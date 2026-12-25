@@ -4,12 +4,16 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use ::store::glance::{self, Glance, GlanceMark, Glances};
+use ::store::labels::{self, Labels};
+use abi::open::Open;
+use borsh_json::Interface;
 use serde::{Deserialize, Serialize};
 
 use serde_json::{Value, json};
 
-use super::{Unanswered, ask, read};
-use crate::labels::tests::{Plain, schema_of};
+use super::{Unanswered, ask, only, read};
+use crate::labels::tests::{Answered, Plain, Titled, schema_of};
 use crate::methods::{BlobSection, Capability, NamedQuery, Query as Ask, Sectioned};
 use crate::testing::TestAppContext;
 use crate::{Context, Entity, IntoElement, Render, View, Window};
@@ -191,4 +195,40 @@ fn a_program_asked_by_its_interface_answers_or_says_why_not() {
     assert_eq!(said_to(&mut cx, &view, json!(7)), "illegible");
     cx.host().refuse::<NamedQuery>("unauthorized", "not yours");
     assert_eq!(said_to(&mut cx, &view, json!(7)), "refused: not yours");
+}
+
+#[test]
+fn what_one_query_needs_of_an_interface_reads_as_the_whole_does_and_knows_no_other() {
+    let whole = Interface::read(&schema_of::<Titled>()).unwrap();
+    let path = vec!["7".to_owned()];
+    let labels = Labels {
+        height: 1,
+        items: vec![(path.clone(), Some("Roadmap".to_owned()))],
+        next: None,
+    };
+    let glance = Glance {
+        words: "2 wait on you".into(),
+        mark: GlanceMark::Due,
+        who: vec![7],
+    };
+    let glances = Glances {
+        height: 1,
+        items: vec![(path.clone(), Some(Open::of(&glance)))],
+        next: None,
+    };
+    let replies = [
+        (labels::QUERY, Answered::LinkPreviews(labels)),
+        (glance::QUERY, Answered::LinkGlances(glances)),
+    ];
+    for (query, reply) in replies {
+        let part = Interface::read(&abi::encode(&only(&whole, query))).unwrap();
+        let asked = labels::query(query, std::slice::from_ref(&path), &Value::Null, 2);
+        let written = part.encode_query(&asked).unwrap();
+        assert_eq!(written, whole.encode_query(&asked).unwrap());
+        let said = abi::encode(&reply);
+        let read = part.decode_reply(&said).unwrap();
+        assert_eq!(read, whole.decode_reply(&said).unwrap());
+        let another = json!({"other": 1});
+        assert!(whole.encode_query(&another).is_ok() & part.encode_query(&another).is_err());
+    }
 }

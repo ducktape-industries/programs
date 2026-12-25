@@ -1,5 +1,5 @@
 //! Driver-owned host requests and cancellable streams.
-use crate::asks::{Asks, QUERY};
+use crate::asks::{Asked, Asks, QUERY, of_the_host};
 use crate::drawing::Drawing;
 use futures::future::Either;
 use std::cell::{Cell, RefCell};
@@ -15,6 +15,8 @@ use futures::{Stream, StreamExt};
 use std::rc::Rc;
 
 use crate::wire::Request;
+
+const LASTS_AND_IS_SMALL: [&str; 1] = [methods::BlobManifest::KIND];
 
 /// What one answer carries; the host's refusal is the `Err`.
 ///
@@ -307,6 +309,14 @@ impl Host {
             asks.hears_what_may_change();
         }
     }
+    pub(crate) fn known(&self, asked: &Asked) -> Option<Vec<u8>> {
+        self.asks.as_ref()?.known(asked)
+    }
+    pub(crate) fn learns(&self, asked: Asked, said: Vec<u8>) {
+        if let Some(asks) = &self.asks {
+            asks.learns(asked, Rc::new(said));
+        }
+    }
     /// The same host for an op the view answers for itself, or that a press sent on the side (a place
     /// marked read): one refused is not felt as [`Haptic::Failed`].
     pub fn unfelt(&self) -> Host {
@@ -428,9 +438,13 @@ impl Host {
         let payload = D::encode_request(&request);
         let is_a_question = D::KIND == QUERY;
         let standing = self.asks.as_ref().filter(|_| is_a_question);
-        let answer = match standing {
-            Some(asks) => Either::Left(asks.answer(self, payload)),
-            None => {
+        let goes_with_the_state = LASTS_AND_IS_SMALL.contains(&D::KIND);
+        let kept_as = goes_with_the_state.then(|| of_the_host(D::KIND, payload.clone()));
+        let known = kept_as.as_ref().and_then(|asked| self.known(asked));
+        let answer = match (known, standing) {
+            (Some(said), _) => Either::Left(Either::Left(std::future::ready(Ok(said)))),
+            (None, Some(asks)) => Either::Left(Either::Right(asks.answer(self, payload))),
+            (None, None) => {
                 let response = self.request(D::KIND, &payload);
                 self.remember(response.id, &request);
                 Either::Right(response)
@@ -438,12 +452,17 @@ impl Host {
         };
         let (host, press) = (self.clone(), self.asked_by());
         async move {
-            let answer = answer.await.and_then(|bytes| {
+            let said = answer.await;
+            let kept = kept_as.zip(said.as_ref().ok().cloned());
+            let answer = said.and_then(|bytes| {
                 D::decode_reply(&bytes).map_err(|error| host.misread::<D>(error))
             });
             let lasts = answer.as_ref().is_ok_and(D::lasts);
             if !(is_a_question | lasts) {
                 host.heard_what_may_change();
+            }
+            if let Some((asked, said)) = kept.filter(|_| lasts) {
+                host.learns(asked, said);
             }
             if let Some(refusal) = D::refused(&answer) {
                 host.refused(press, refusal);

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{Labels, Standings};
 use crate::methods::{
-    BlobSection, Call, Capability, NamedChanges, NamedQuery, Query as Ask, Sectioned,
+    BlobSection, Call, Capability, NamedChanges, NamedQuery, Query as Ask, Sectioned, StoreGet,
 };
 use crate::testing::TestAppContext;
 use crate::{Context, IntoElement, Render, View, Window};
@@ -24,20 +24,22 @@ pub(crate) enum Op {
 }
 
 #[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
-enum Asked {
+pub(crate) enum Asked {
     Other(u8),
     LinkPreviews(::store::labels::LinkPreviews),
     LinkStandings(::store::standings::LinkStandings),
+    LinkGlances(::store::glance::LinkGlances),
 }
 
 #[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
-enum Answered {
+pub(crate) enum Answered {
     Other(u8),
     LinkPreviews(::store::labels::Labels),
     LinkStandings(::store::standings::Standings),
+    LinkGlances(::store::glance::Glances),
 }
 
-struct Titled;
+pub(crate) struct Titled;
 
 impl ::program::Program for Titled {
     const NAME: &'static str = "titled";
@@ -199,7 +201,7 @@ fn host_with_programs(cx: &mut TestAppContext, titled_answers: Rc<Cell<bool>>) {
         let ask = match abi::decode(&call.body).unwrap() {
             Asked::LinkPreviews(ask) => ask,
             Asked::LinkStandings(ask) => return Ok(abi::encode(&stood(ask))),
-            Asked::Other(_) => panic!("a question of links"),
+            Asked::Other(_) | Asked::LinkGlances(_) => panic!("a question of links"),
         };
         let labels = ::store::labels::Labels {
             height: 1,
@@ -260,6 +262,29 @@ fn labelled_unlabelled_and_failed_reads() {
             linked.labels.label(&link("plain", &["a", "b"])),
             Some("plain · a/b")
         );
+    });
+}
+
+#[test]
+fn a_view_started_from_its_state_reads_its_links_before_the_host_says_anything() {
+    let mut cx = TestAppContext::new();
+    host_with_programs(&mut cx, Rc::new(Cell::new(true)));
+    cx.open::<Linked>();
+    cx.run_until_parked();
+    let state = cx.snapshot().unwrap();
+    let mut cx = TestAppContext::new();
+    cx.host().never::<Ask<programs_contract::Contract>>();
+    cx.host().never::<NamedQuery>();
+    cx.host().never::<BlobSection>();
+    cx.host().never::<StoreGet>();
+    let view = cx.restore::<Linked>(&state).unwrap();
+    view.read(|linked| {
+        let titled = link("titled", &["7"]);
+        assert_eq!(linked.labels.label(&titled), Some("Roadmap"));
+        let standing = linked.standings.answer(&titled).cloned();
+        assert_eq!(standing, Some(held_by_a_person()));
+        let plain = link("plain", &["a", "b"]);
+        assert_eq!(linked.labels.label(&plain), Some("plain · a/b"));
     });
 }
 

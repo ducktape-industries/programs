@@ -2,6 +2,7 @@
 use std::rc::Rc;
 
 use borsh_json::Interface;
+use serde_json::json;
 use view::Host;
 use view::design;
 use view::schema::{self, Unanswered};
@@ -19,10 +20,12 @@ pub(crate) struct Failed;
 pub(crate) async fn ask(
     host: &Host,
     program: &str,
-    query: &serde_json::Value,
+    query: &str,
+    asked: serde_json::Value,
 ) -> Result<Option<serde_json::Value>, Failed> {
-    let interface = schema::read(host, program).await.map_err(|_| Failed)?;
-    match schema::ask(host, program, &interface, query).await {
+    let interface = schema::read_for(host, program, query).await;
+    let interface = interface.map_err(|_| Failed)?;
+    match schema::ask(host, program, &interface, &json!({ query: asked })).await {
         Ok(reply) => Ok(Some(reply)),
         Err(Unanswered::Unfit(_)) => Ok(None),
         Err(Unanswered::Refused(_) | Unanswered::Illegible(_)) => Err(Failed),

@@ -27,7 +27,7 @@ async fn page(host: Host, link: String, after: Option<Vec<u8>>) -> Result<Page<L
     let Ok(link) = ducklink::Link::parse(&link) else {
         return Ok(none);
     };
-    let interface = match schema::read(&host, &link.program).await {
+    let interface = match schema::read_for(&host, &link.program, QUERY).await {
         Ok(interface) => interface,
         Err(Unread::Refused(refusal)) => return Err(refusal),
         Err(_) => return Ok(none),

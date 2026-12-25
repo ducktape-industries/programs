@@ -12,7 +12,8 @@ use newest_view::testing::{
 };
 use subscriptions::Subscriptions;
 use view::methods::{
-    ChainHeads, Head, HostSession, HostShowing, HostTitle, LinkPlace, NamedQuery, Session, StoreGet,
+    BlobSection, ChainHeads, Head, HostSession, HostShowing, HostTitle, LinkPlace, NamedQuery,
+    Session, StoreGet,
 };
 use view::motion::Timing;
 use view::prelude::Query as Asked;
@@ -1110,6 +1111,28 @@ fn at_the_largest_letters_a_rows_words_go_under_its_face_and_none_are_cut() {
     assert_eq!(cx.cut(), Vec::<String>::new());
 }
 
+#[test]
+fn now_opened_again_holds_what_it_left_in_its_first_picture_before_anything_answers() {
+    let mut left = opened(&ada_at_three_things());
+    at(&mut left, 10_000);
+    let state = left.snapshot().unwrap();
+    let mut cx = TestAppContext::new();
+    cx.host().never::<Asked<conversations_contract::Contract>>();
+    cx.host().never::<Asked<Harness>>();
+    cx.host().never::<Asked<identity_contract::Contract>>();
+    cx.host().never::<Asked<programs_contract::Contract>>();
+    cx.host().never::<Asked<subscriptions_contract::Contract>>();
+    cx.host().never::<NamedQuery>();
+    cx.host().never::<BlobManifest>();
+    cx.host().never::<BlobSection>();
+    cx.host().never::<StoreGet>();
+    cx.simulate_resize(862., 800.);
+    cx.restore::<Now>(&state).unwrap();
+    assert_eq!((rows(&cx), cx.texts()), (rows(&left), left.texts()));
+    let moved_since: usize = cx.reports().iter().map(|tick| tick.patches).sum();
+    assert_eq!(moved_since, 0, "it was the first picture");
+}
+
 /// The network says who acted and who works, and is slow with every word of what they did.
 #[test]
 fn now_opened_again_stands_as_it_was_left_before_the_network_has_said_it_all() {
@@ -1120,13 +1143,9 @@ fn now_opened_again_stands_as_it_was_left_before_the_network_has_said_it_all() {
     net.serve(&cx);
     cx.host().never::<Asked<conversations_contract::Contract>>();
     cx.host().never::<NamedQuery>();
-    cx.host().never::<StoreGet>();
     let session = cx.host().stream::<HostSession>();
     cx.restore::<Now>(&state).unwrap();
     cx.simulate_resize(862., 800.);
-    cx.run_until_parked();
-    cx.host().handle::<StoreGet>(|_| Ok(None));
-    cx.host().answer_held::<StoreGet>();
     cx.run_until_parked();
     let as_it_was = (rows(&left), left.texts());
     assert_eq!((rows(&cx), cx.texts()), as_it_was, "ahead of the session");

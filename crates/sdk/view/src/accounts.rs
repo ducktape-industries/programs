@@ -12,6 +12,7 @@ use program::abi::open::Open;
 use crate::faces::{Faces, Portraits};
 use crate::host::{Error, Host};
 use crate::methods::Capability;
+use crate::standing::answered;
 use crate::{Context, Standing, Task, View};
 
 type Answered = Result<Vec<Option<Open<Face>>>, Error>;
@@ -91,6 +92,7 @@ pub struct Accounts {
     afar: BTreeMap<(LinkId, AccountNumber), Standing>,
     groups: BTreeMap<u64, Standing>,
     keeps: bool,
+    meeting: Option<Task<()>>,
     asking: Option<Task<()>>,
 }
 
@@ -107,22 +109,27 @@ impl Accounts {
         let shown = Shown { of, then };
         let mut accounts = Accounts::default();
         accounts.faces.portraits = Some(cx.new(Portraits::new));
-        let wanted = accounts.names().wanted();
+        accounts.meet(last_shown(cx));
+        let (wanted, links) = (accounts.names().wanted(), accounts.names().links());
+        wanted.note(|wants| {
+            wants.links.extend(links);
+            true
+        });
         accounts.keeps = V::CAPABILITIES.contains(&Capability::Store);
-        let kept = accounts
-            .keeps
-            .then(|| crate::store::get::<Vec<Open<Face>>>(&cx.host(), KEPT));
+        accounts.meeting = accounts.keeps.then(|| {
+            let kept = crate::store::get::<Vec<Open<Face>>>(&cx.host(), KEPT);
+            cx.spawn(async move |this, cx| {
+                let kept = kept.await.ok().flatten().unwrap_or_default();
+                let _ = this.update(cx, |view, cx| {
+                    let kept = kept.iter().filter_map(Open::read);
+                    of(view).faces.names.keep(kept);
+                    shown.moved(view, cx);
+                });
+            })
+        });
         accounts.asking = Some(cx.spawn(async move |this, cx| {
-            let kept = match kept {
-                Some(kept) => kept.await.ok().flatten().unwrap_or_default(),
-                None => Vec::new(),
-            };
-            let drawn = this.update(cx, |view, cx| {
-                let kept = kept.iter().filter_map(Open::read);
-                of(view).faces.names.keep(kept);
-                shown.moved(view, cx);
-            });
-            if drawn.is_err() {
+            let begun = this.update(cx, |view, cx| shown.moved(view, cx));
+            if begun.is_err() {
                 return;
             }
             loop {
@@ -206,6 +213,15 @@ impl Accounts {
         accounts.faces.names = Names::of(faces);
         accounts
     }
+}
+
+fn last_shown<V>(cx: &Context<V>) -> Vec<Face> {
+    let said = cx.inner.memory.said_by(identity_contract::PROGRAM);
+    let said = said
+        .iter()
+        .map(|said| answered::<identity_contract::ask::Faces>(said));
+    let faces = said.flatten().flatten().flatten();
+    faces.filter_map(|face| face.read()).collect()
 }
 
 fn ask<V: View>(view: &mut V, fresh: Vec<AccountNumber>, cx: &mut Context<V>, shown: Shown<V>) {
@@ -564,6 +580,8 @@ mod tests {
     type Logos = methods::Query<profile_contract::Contract>;
     type People = Rc<RefCell<Vec<Face>>>;
 
+    const AFAR: u64 = FOREIGN | 1;
+
     #[derive(Default, Serialize, Deserialize)]
     struct Door {
         #[serde(skip)]
@@ -608,9 +626,20 @@ mod tests {
     impl Render for Keeper {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             let names = self.accounts.names();
-            let called = [1, 2, 3].map(|number| names.member(&Principal::Account(number)));
+            let called = [1, 2, 3, AFAR].map(|number| names.member(&Principal::Account(number)));
             crate::div().children(called)
         }
+    }
+
+    fn chief_afar() -> Face {
+        Face::from(Profile {
+            number: AFAR,
+            name: "chief".into(),
+            kind: Kind::Foreign {
+                link: 1,
+                account: 18,
+            },
+        })
     }
 
     fn linked(name: &str) -> crosspond_contract::Reply {
@@ -698,6 +727,27 @@ mod tests {
     }
 
     #[test]
+    fn a_view_opened_again_draws_the_faces_it_left_in_its_first_picture() {
+        let mut left = TestAppContext::new();
+        let people = people();
+        people.borrow_mut().push(chief_afar());
+        serve(&left, &people);
+        left.host().handle::<Crosspond>(|_| Ok(linked("there")));
+        left.host().handle::<StoreGet>(|_| Ok(None));
+        left.open::<Keeper>();
+        left.run_until_parked();
+        let state = left.snapshot().unwrap();
+        let mut cx = TestAppContext::new();
+        cx.host().never::<Identity>();
+        cx.host().never::<Crosspond>();
+        cx.host().never::<StoreGet>();
+        cx.restore::<Keeper>(&state).unwrap();
+        assert_eq!(cx.texts(), ["ada", "grace", "alan", "there/chief"]);
+        let moved_since: usize = cx.reports().iter().map(|tick| tick.patches).sum();
+        assert_eq!(moved_since, 0, "it was the first picture");
+    }
+
+    #[test]
     fn faces_an_older_build_kept_with_fewer_fields_are_drawn_before_identity_answers() {
         let mut cx = TestAppContext::new();
         let kept: Vec<_> = (people().take().into_iter())
@@ -721,7 +771,6 @@ mod tests {
 
     #[test]
     fn a_person_afar_wears_the_logo_their_network_shows_and_keeps_their_name_without_one() {
-        const AFAR: u64 = FOREIGN | 1;
         let logo = |shown: Option<Picture>| LinkedLogo {
             revision: 1,
             told: None,
@@ -741,15 +790,7 @@ mod tests {
             (None, None),
         ] {
             let mut cx = TestAppContext::new();
-            let chief = Face::from(Profile {
-                number: AFAR,
-                name: "chief".into(),
-                kind: Kind::Foreign {
-                    link: 1,
-                    account: 18,
-                },
-            });
-            serve(&cx, &Rc::new(RefCell::new(vec![chief])));
+            serve(&cx, &Rc::new(RefCell::new(vec![chief_afar()])));
             cx.host().handle::<Crosspond>(|asked| match asked {
                 crosspond_contract::Query::Link { link: 1 } => Ok(linked("there")),
                 asked => panic!("the linked network's name alone: {asked:?}"),

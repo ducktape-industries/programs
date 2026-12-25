@@ -311,7 +311,7 @@ async fn read<Q: Question>(
     paths: &[Path],
     limit: u64,
 ) -> Read<Q::Answer> {
-    let interface = match schema::read(host, target).await {
+    let interface = match schema::read_for(host, target, Q::QUERY).await {
         Ok(interface) => interface,
         Err(Unread::Refused(_) | Unread::NoCode) => return Read::Unstood,
         Err(_) => return Read::Refused,

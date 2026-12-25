@@ -1,17 +1,20 @@
 //! A program's interface as its live code's schema section packs it, read once per code and kept
-//! in the view's store, so a view asks any program a query by its names.
+//! in the view's store, so a view asks any program a query by its names. What one query needs of it
+//! (`read_for`) goes with the view's state, as the answers do.
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use abi::BlobId;
+use abi::{BlobId, open};
+use borsh::schema::{BorshSchemaContainer, Declaration, Definition, Fields};
 use borsh_json::{Fault, Interface};
 use futures::FutureExt as _;
 use futures::future::{LocalBoxFuture, Shared};
 use serde_json::Value;
 
+use crate::asks::of_the_host;
 use crate::host::{Error, Host, malformed};
-use crate::methods::{BlobSection, Call, NamedQuery, SectionAsk};
+use crate::methods::{self, BlobSection, Call, Method as _, NamedQuery, SectionAsk};
 use crate::store;
 
 /// Why a program's interface did not read.
@@ -80,17 +83,39 @@ pub(crate) struct Schemas(Rc<RefCell<BTreeMap<BlobId, Reading>>>);
 const KEPT_SCHEMA: &str = "widget-schema/";
 
 pub async fn read(host: &Host, program: &str) -> Schema {
-    let schemas = host.schemas();
+    let code = code_of(host, program).await?;
+    whole(host, program, code).await
+}
+
+pub async fn read_for(host: &Host, program: &str, query: &str) -> Schema {
+    let code = code_of(host, program).await?;
+    let asked = methods::encode(&(section_ask(code), query.to_owned()));
+    let asked = of_the_host(BlobSection::KIND, asked);
+    if let Some(section) = host.known(&asked) {
+        return interface_of(&section);
+    }
+    let whole = whole(host, program, code).await?;
+    let section = methods::encode(&only(&whole, query));
+    let interface = interface_of(&section);
+    host.learns(asked, section);
+    interface
+}
+
+async fn code_of(host: &Host, program: &str) -> Result<BlobId, Unread> {
     let asked = programs_contract::ask::Program(program.to_owned());
     let (_, entry) = host.query(asked).await.map_err(Unread::Refused)?;
-    let entry = entry.ok_or(Unread::NoProgram)?;
+    Ok(entry.ok_or(Unread::NoProgram)?.code)
+}
+
+async fn whole(host: &Host, program: &str, code: BlobId) -> Schema {
+    let schemas = host.schemas();
     let reading = schemas
         .0
         .borrow_mut()
-        .entry(entry.code)
+        .entry(code)
         .or_insert_with(|| {
             let (host, program) = (host.standing_nothing(), program.to_owned());
-            async move { code_schema(&host, &program, entry.code).await }
+            async move { code_schema(&host, &program, code).await }
                 .boxed_local()
                 .shared()
         })
@@ -100,14 +125,85 @@ pub async fn read(host: &Host, program: &str) -> Schema {
     if asks_again {
         host.heard_what_may_change();
         let mut held = schemas.0.borrow_mut();
-        let still_this_read = held
-            .get(&entry.code)
-            .is_some_and(|held| held.ptr_eq(&reading));
+        let still_this_read = held.get(&code).is_some_and(|held| held.ptr_eq(&reading));
         if still_this_read {
-            held.remove(&entry.code);
+            held.remove(&code);
         }
     }
     schema
+}
+
+fn section_ask(code: BlobId) -> SectionAsk {
+    SectionAsk {
+        id: match code {
+            BlobId::Sha256(digest) => format!("sha256:{}", abi::hex(&digest)),
+            BlobId::Sha1(digest) => format!("sha1:{}", abi::hex(&digest)),
+        },
+        name: ::program::schema::SECTION.to_owned(),
+    }
+}
+
+fn only(interface: &Interface, query: &str) -> BorshSchemaContainer {
+    let whole = &interface.schema;
+    let mut kept = BTreeMap::new();
+    let mut fields = Vec::new();
+    let sides = [
+        ("op", &interface.op),
+        ("query", &interface.query),
+        ("reply", &interface.reply),
+    ];
+    for (side, declared) in sides {
+        let definition = whole.get_definition(declared);
+        let Some(Definition::Enum {
+            tag_width,
+            variants,
+        }) = definition
+        else {
+            fields.push((side.to_owned(), declared.clone()));
+            continue;
+        };
+        let mut variants = variants.clone();
+        variants.retain(|(_, name, _)| (side != "op") & (borsh_json::spelled(name) == query));
+        let its_part = Definition::Enum {
+            tag_width: *tag_width,
+            variants,
+        };
+        let named = format!("{side} of {query}");
+        fields.push((side.to_owned(), named.clone()));
+        kept.insert(named, its_part);
+    }
+    let of_the_sides = fields.iter().map(|(_, declared)| declared.clone());
+    let mut reached: Vec<Declaration> = of_the_sides.collect();
+    reached.extend(kept.values().flat_map(named_in));
+    while let Some(next) = reached.pop() {
+        let held = open::held(&next).or_else(|| open::later(&next));
+        reached.extend(held.map(str::to_owned));
+        let definition = whole.get_definition(&next);
+        let unmet = definition.filter(|_| !kept.contains_key(&next));
+        if let Some(definition) = unmet {
+            reached.extend(named_in(definition));
+            kept.insert(next, definition.clone());
+        }
+    }
+    let root = Definition::Struct {
+        fields: Fields::NamedFields(fields),
+    };
+    kept.insert(whole.declaration().clone(), root);
+    BorshSchemaContainer::new(whole.declaration().clone(), kept)
+}
+
+fn named_in(definition: &Definition) -> Vec<Declaration> {
+    match definition {
+        Definition::Primitive(_) => Vec::new(),
+        Definition::Sequence { elements, .. } => vec![elements.clone()],
+        Definition::Tuple { elements } => elements.clone(),
+        Definition::Enum { variants, .. } => variants.iter().map(|(_, _, of)| of.clone()).collect(),
+        Definition::Struct { fields } => match fields {
+            Fields::NamedFields(fields) => fields.iter().map(|(_, of)| of.clone()).collect(),
+            Fields::UnnamedFields(fields) => fields.clone(),
+            Fields::Empty => Vec::new(),
+        },
+    }
 }
 
 async fn code_schema(host: &Host, program: &str, code: BlobId) -> Schema {
@@ -121,16 +217,8 @@ async fn code_schema(host: &Host, program: &str, code: BlobId) -> Schema {
     if let Some(interface) = kept {
         return Ok(interface);
     }
-    let id = match code {
-        BlobId::Sha256(digest) => format!("sha256:{}", abi::hex(&digest)),
-        BlobId::Sha1(digest) => format!("sha1:{}", abi::hex(&digest)),
-    };
-    let asked = SectionAsk {
-        id,
-        name: ::program::schema::SECTION.to_owned(),
-    };
     let sectioned = host
-        .ask::<BlobSection>(asked)
+        .ask::<BlobSection>(section_ask(code))
         .await
         .map_err(Unread::Refused)?
         .ok_or(Unread::NoCode)?;

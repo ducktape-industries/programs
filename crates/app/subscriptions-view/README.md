@@ -4,8 +4,9 @@ Now, the screen: who works at this moment and on what, and under them the last t
 how long ago. It rides subscriptions, whose fact its list shows, and is opened by Now's head above Desk
 (`crates/app/sidebar/README.md`), from Resources, or by its link, `@ducktape-industries/subscriptions/now`.
 
-It keeps nothing of its own but whose screen it was, so that one opened again reads at once, before the app says who
-reads it, and is answered as it last heard until the network answers (view's README, "What changed"). Who works is
+It keeps nothing of its own but whose screen it was and the time its ages were told by, so that one opened again reads
+at once, before the app says who reads it, and is answered as it last heard until the network answers (view's README,
+"What changed"): its first picture holds what the last one did. Who works is
 harness's fact, read, ordered and named by `working-view`'s `AtWork`; the last thing an account did is subscriptions'
 (`Newest`), worded by `newest-view` as the Desk words it. A person has no fact of being at work, only a last act, so a
 person is always in the list, and no account is said to be busy because it acted lately. The reader's own line is here,

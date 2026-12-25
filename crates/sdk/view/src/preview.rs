@@ -7,15 +7,18 @@ use crate::methods::{Call, NamedQuery};
 
 pub use program::preview::{Preview, PreviewBody};
 
+const PREVIEW: &str = "link_preview";
+
 pub async fn read(host: &Host, link: &ducklink::Link, lines: u64) -> Option<Preview> {
-    let interface = crate::schema::read(host, &link.program).await.ok()?;
-    let query = json!({"link_preview": {"path": link.tail, "lines": lines}});
+    let interface = crate::schema::read_for(host, &link.program, PREVIEW).await;
+    let interface = interface.ok()?;
+    let query = json!({PREVIEW: {"path": link.tail, "lines": lines}});
     let asked = Call {
         target: link.program.clone(),
         body: interface.encode_query(&query).ok()?,
     };
     let bytes = host.ask::<NamedQuery>(asked).await.ok()?;
-    interface.decode_reply(&bytes).ok()?.get("link_preview")?;
+    interface.decode_reply(&bytes).ok()?.get(PREVIEW)?;
     Preview::answered(bytes.get(1..)?)
 }
 

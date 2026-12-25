@@ -670,7 +670,7 @@ its `Submitted` (the explorer's Send an op writes the bytes the same way).
 
 The labels of the duck:// links a view draws come from `labels::Labels`: `show(chain, links,
 limit, cx, of)` asks each linked program's `link_previews` (`store::labels`) by that program's own
-schema (`schema::read`: the code's schema section, read with `blob.section` once per code for
+schema (`schema::read_for`: the code's schema section, read with `blob.section` once per code for
 the whole view however many readers in it ask at once, so the code itself stays on the host), its links asked `limit` to a question and those questions all at once, and
 reads again when the program writes or its code changes; `label(link)` is what to draw. A
 program with no `link_previews` labels its links `program · path`; a failed read labels nothing.
@@ -689,8 +689,10 @@ A program a view links no contract of is asked by name: `schema::read(host, prog
 interface and `schema::ask(host, program, &interface, &query)` writes a query of it from JSON, asks it
 as the reader and reads the answer back, or says why there is none (`Unanswered`: the program takes no
 such query, it was refused, the answer does not read). `design::unread` words an interface that did
-not read. The labels, chat-view's widgets, conversations-view's program posts and json-render's
-`queries` all ask through it.
+not read. A reader that knows the one query it will ask reads `schema::read_for(host, program, query)`,
+as much of the interface as that query needs, which goes with the view's state: the labels,
+`view::preview`, harness-view's lines said and conversations-view's offers do. Chat-view's widgets,
+conversations-view's program posts and json-render's `queries` read it whole.
 
 `while_drawn(held, child)` holds a value for as long as `child` is drawn: one a frame no longer draws
 is dropped once that frame is taken, and a kept row (`cx.memo`) goes on holding its own. What a view
@@ -1227,7 +1229,14 @@ bytes differ. A program declares nothing for this, and moving a table changes no
   ends as it began, so a list whose rows ask again of what they were answered comes whole from what
   was last heard, and never waits for the node once per ask. A refusal that holds no node's word
   (`host::unheard`) takes none of it away. A read that fails over remembered answers lands no
-  failure: it is made again of the node's. What a read asks of the host itself is not remembered.
+  failure: it is made again of the node's. What a read asks of the host itself is remembered where it
+  lasts and is small: a program's manifest (`BlobManifest`) that this app could read, and what one
+  query needs of a program's interface (`schema::read_for`). A manifest it could not read is asked
+  anew, since the app after an update may. A content whole (`blob.get`, `blob.section`), the store and
+  all that may change are asked anew too, so what is made of them is not in the first picture.
+- The names of the accounts a view last showed stand in its first picture, those of a linked
+  network included: `Accounts` meets them as it begins, and asks for each one drawn all the same. A
+  face's picture is a content, and comes after.
 - A view that goes leaves the answers that what it shows was made of, the pages its lists have read on
   to included, so the next one shows the same. A newer answer to one of those questions does not take
   its place: what a read under way has heard, or one that was refused, is not shown yet, and half of it

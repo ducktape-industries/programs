@@ -858,6 +858,36 @@ mod tests {
     }
 
     #[test]
+    fn a_page_opened_again_hears_what_lasts_of_the_host_as_it_last_did() {
+        let beside_a_manifest: fn(&mut History) = |history| history.beside.set(Beside::AManifest);
+        let of_a_view = |view| methods::Manifested { size: 1, view };
+        let unread = methods::CarriedView {
+            size: 1,
+            manifest: None,
+        };
+        let answers = [
+            (Some(of_a_view(None)), PER_PAGE as usize),
+            (Some(of_a_view(Some(unread))), 0),
+            (None, 0),
+        ];
+        for (manifest, shown) in answers {
+            let mut cx = TestAppContext::new();
+            serve(&cx, 100);
+            cx.host()
+                .handle::<methods::BlobManifest>(move |_| Ok(manifest.clone()));
+            cx.open_dressed::<History>(beside_a_manifest);
+            let state = cx.snapshot().unwrap();
+            let mut cx = TestAppContext::new();
+            cx.host().never::<Query<Numbers>>();
+            cx.host().never::<methods::BlobManifest>();
+            let view = cx
+                .restore_dressed::<History>(&state, beside_a_manifest)
+                .unwrap();
+            rows(&view, |rows| assert_eq!(rows.rows().len(), shown));
+        }
+    }
+
+    #[test]
     fn a_page_held_that_moved_is_drawn_and_one_that_did_not_asks_nothing() {
         let mut cx = TestAppContext::new();
         let listing = serve(&cx, 500);

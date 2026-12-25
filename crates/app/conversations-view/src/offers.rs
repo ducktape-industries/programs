@@ -164,13 +164,15 @@ fn program_of(link: &str) -> Option<String> {
     ducklink::Link::parse(link).ok().map(|link| link.program)
 }
 
+const ACTIONS: &str = "link_actions";
+
 async fn offers_something(host: &view::Host, link: &str, reader: u64) -> Result<bool, Failed> {
     let Ok(link) = ducklink::Link::parse(link) else {
         return Ok(false);
     };
-    let query = json!({"link_actions": {"path": link.tail, "reader": reader}});
-    let reply = crate::program_schema::ask(host, &link.program, &query).await?;
-    let offered = reply.as_ref().and_then(|it| it.get("link_actions"));
+    let asked = json!({"path": link.tail, "reader": reader});
+    let reply = crate::program_schema::ask(host, &link.program, ACTIONS, asked).await?;
+    let offered = reply.as_ref().and_then(|it| it.get(ACTIONS));
     let offered = offered.and_then(serde_json::Value::as_array);
     Ok(offered.is_some_and(|actions| !actions.is_empty()))
 }

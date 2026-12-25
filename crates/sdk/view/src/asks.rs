@@ -2,7 +2,8 @@
 //! after each block its program wrote where none stands. The answers that what a slot shows was made of
 //! (`Held::shown`, moved by `Landed` alone) go with the view's state (`Memory`): a read that begins
 //! before a node has answered the instance started from it is answered as last heard, however many
-//! asks deep, and one that begins later hears the node alone.
+//! asks deep, and one that begins later hears the node alone. What the host itself says that lasts
+//! goes with them ([`of_the_host`]).
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::future::{Future, poll_fn};
@@ -26,6 +27,13 @@ type Said = Rc<Vec<u8>>;
 pub(crate) const QUERY: &str = "program.query";
 const WATCH: &str = "program.watch";
 
+pub(crate) fn of_the_host(method: &str, asked: Vec<u8>) -> Asked {
+    crate::wire::encode(&Call {
+        target: method.to_owned(),
+        body: asked,
+    })
+}
+
 /// What a read asks through: every program query asked on its [`host`](Self::host) stands for as
 /// long as the slot the read lands in, and the read runs again when the answer moves.
 pub struct Reading {
@@ -42,8 +50,8 @@ impl Reading {
     }
 }
 
-/// One question: the `Call` a query carries.
-type Asked = Vec<u8>;
+/// One question: the `Call` a query carries, or one [`of_the_host`].
+pub(crate) type Asked = Vec<u8>;
 
 /// The answers one part of a read was made of, a listing's page say, each by its question and
 /// number: the part stands while each of them is still the newest ([`Asks::stands`]).
@@ -77,6 +85,8 @@ enum Latest {
     Answered(Result<Said, Error>),
     /// Nothing stands for it: the next read asks the program itself.
     Unread,
+    /// What the host said of what never changes: nothing need stand for it.
+    Lasts(Said),
 }
 
 struct Question {
@@ -87,13 +97,15 @@ struct Question {
     /// What it said to the read under way, unless that was a refusal.
     read: Option<Said>,
     silent: bool,
-    _heard: Task<()>,
+    _heard: Option<Task<()>>,
 }
 
 impl Question {
     fn newest(&self) -> Option<&Said> {
         match &self.latest {
-            Latest::Answered(Ok(said)) | Latest::Remembered(said) => Some(said),
+            Latest::Answered(Ok(said)) | Latest::Remembered(said) | Latest::Lasts(said) => {
+                Some(said)
+            }
             Latest::Answered(Err(_)) | Latest::Waiting(_) | Latest::Unread => None,
         }
     }
@@ -144,6 +156,16 @@ impl Memory {
         let answers = Rc::new(answers);
         *self.still_read.borrow_mut() = Rc::downgrade(&answers);
         *self.until_a_node_answers.borrow_mut() = Some(answers);
+    }
+
+    pub(crate) fn said_by(&self, program: &str) -> Vec<Vec<u8>> {
+        let last_heard = self.until_a_node_answers.borrow().clone();
+        let answers = last_heard.iter().flat_map(|answers| answers.iter());
+        let its_own = answers.filter(|(asked, _)| {
+            let asked = crate::wire::decode_asked::<Call>(asked);
+            asked.is_ok_and(|call| call.target == program)
+        });
+        its_own.map(|(_, said)| said.clone()).collect()
     }
 
     /// All that was heard, what is shown over what came since.
@@ -278,7 +300,9 @@ impl Asks {
         let stands = given.answers.iter().all(|(asked, number)| {
             let question = held.asked.get(asked);
             question.is_some_and(|question| {
-                matches!(question.latest, Latest::Answered(_)) & (question.number == *number)
+                let is_the_newest =
+                    matches!(question.latest, Latest::Answered(_) | Latest::Lasts(_));
+                is_the_newest & (question.number == *number)
             })
         });
         let stands = stands & !given.is_loose;
@@ -479,9 +503,46 @@ impl Asks {
             number,
             read: None,
             silent: false,
-            _heard: App::from_state(app).spawn(async move |_| hearing.await),
+            _heard: Some(App::from_state(app).spawn(async move |_| hearing.await)),
         };
         held.asked.insert(asked.clone(), question);
+    }
+
+    pub(crate) fn known(&self, asked: &Asked) -> Option<Vec<u8>> {
+        let held = self.held.borrow();
+        let said = held.asked.get(asked).and_then(Question::newest).cloned();
+        drop(held);
+        let last_heard = || self.last_heard.as_ref()?.get(asked).cloned().map(Rc::new);
+        let said = said.or_else(last_heard)?;
+        self.learns(asked.clone(), said.clone());
+        Some(said.to_vec())
+    }
+
+    pub(crate) fn learns(&self, asked: Asked, said: Said) {
+        let mut held = self.held.borrow_mut();
+        let run = held.run;
+        let known = held.asked.get_mut(&asked).map(|question| {
+            question.run = run;
+            question.read = question.newest().cloned();
+            question.number
+        });
+        let number = known.unwrap_or_else(|| {
+            let number = held.next_number();
+            let question = Question {
+                run,
+                latest: Latest::Lasts(said.clone()),
+                number,
+                read: Some(said),
+                silent: false,
+                _heard: None,
+            };
+            held.asked.insert(asked.clone(), question);
+            number
+        });
+        drop(held);
+        if let Some(given) = &self.given {
+            given.hears(asked, Some(number));
+        }
     }
 
     fn as_last_heard(&self, asked: &Asked) -> Latest {
@@ -507,6 +568,7 @@ impl Asks {
                 held.from_memory = true;
                 Poll::Ready(Some((Ok(said.to_vec()), number)))
             }
+            Latest::Lasts(said) => Poll::Ready(Some((Ok(said.to_vec()), number))),
             Latest::Unread => Poll::Ready(None),
             Latest::Waiting(wakers) => {
                 wakers.push(waker.clone());
@@ -576,7 +638,7 @@ fn hear(asks: &Weak<RefCell<Held>>, asked: &Asked, latest: Latest) {
                 waker.wake();
             }
         }
-        Latest::Answered(_) | Latest::Remembered(_) | Latest::Unread => {
+        Latest::Answered(_) | Latest::Remembered(_) | Latest::Unread | Latest::Lasts(_) => {
             held.moves += 1;
             held.wake_its_reader();
         }

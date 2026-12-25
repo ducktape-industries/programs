@@ -1830,6 +1830,15 @@ pub struct CarriedView {
     /// it does not know, or a capability it does not know.
     pub manifest: Option<crate::manifest::Manifest>,
 }
+
+fn is_what_the_blob_says(found: &Option<Manifested>) -> bool {
+    let Some(found) = found else {
+        return false;
+    };
+    let view = found.view.as_ref();
+    view.is_none_or(|view| view.manifest.is_some())
+}
+
 /// `blob.section`'s ask: a blob by `sha256:<hex>` or `sha1:<hex>` id, and the name of the
 /// custom section to read from it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
@@ -2234,8 +2243,9 @@ methods! {
     // blob's `sha256:<hex>` or `sha1:<hex>` id: the host reads the manifest
     // as it would to seat the view, without fetching the bytes into the
     // view. Any blob may be named, as with `blob.get`. `None` where the
-    // node holds no blob by that id.
-    BlobManifest, "blob.manifest", String, Option<Manifested> => Option::is_some;
+    // node holds no blob by that id. A manifest this host cannot read says
+    // something of the host, which the next one may read, so it does not last.
+    BlobManifest, "blob.manifest", String, Option<Manifested> => is_what_the_blob_says;
     /// `blob.section`: one custom section of a blob, read on the host as `blob.manifest` reads
     /// the blob, so the rest of its bytes never reach the view.
     BlobSection, "blob.section", SectionAsk, Option<Sectioned> => Option::is_some;

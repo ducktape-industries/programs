@@ -38,7 +38,6 @@ pub struct Now {
     at_work: AtWork,
     #[serde(skip)]
     lines: Option<Paged<Line, Now>>,
-    #[serde(skip)]
     now: Option<u64>,
     #[serde(skip)]
     accounts: Accounts,
