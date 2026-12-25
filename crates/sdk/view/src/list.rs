@@ -657,7 +657,8 @@ type MovedSince = Box<dyn FnOnce(Rc<dyn Any>, &mut Window, &mut App) -> RowsMove
 /// inside a row never meet another row's or another list's. Give a row
 /// that can move (history landing above it) its item's key as its id, and
 /// its listeners stay its own wherever it goes. Two rows named by one key
-/// are refused, naming the id and its scope.
+/// are refused, naming the id and its scope. A row is as wide as the list,
+/// however its root lays out what is in it, unless that names a width.
 ///
 /// A `state` is one list's: it holds that list's window of rows and the
 /// commands waiting for it, so two lists drawn with one state in a frame

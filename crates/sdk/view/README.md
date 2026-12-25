@@ -456,6 +456,12 @@ the present shape, so a view runs on an app from before the change with nothing 
   twice in a scope are refused by the host, naming the id and its scope; a
   view's test fails in the same words, since `TestAppContext` holds every
   frame to the host's sanitizer.
+- A row of a `list` or a `uniform_list` is as wide as its list, whether its
+  root is a block, a flex or a grid, so it needs no `w_full()`; a root that
+  names a width keeps it. The host lays each row out by itself, where a flex
+  alone is as wide as its words, and the kit gives it the list's width
+  (`src/tests/row_width.rs`). What sets a row in from the list's edge is its
+  padding: a margin beside it stands outside that width.
 - A style the pointer decides changes how a node looks, never whether it is
   laid out. gpui lays a frame out and prepaints it before it hit-tests the
   pointer, then paints with the pointer it reads there, so a node shown only

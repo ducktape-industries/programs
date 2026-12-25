@@ -12,7 +12,7 @@ use crate::measured::Read;
 use crate::memo::Why;
 use crate::{App, Window, slots, wire};
 use gpui::{
-    ElementId, ListHorizontalSizingBehavior, ListSizingBehavior, Overflow, ScrollStrategy,
+    Display, ElementId, ListHorizontalSizingBehavior, ListSizingBehavior, Overflow, ScrollStrategy,
     SharedString, StyleRefinement, Styled,
 };
 use std::any::Any;
@@ -124,6 +124,7 @@ pub struct Lowering<'a> {
     app: &'a mut App,
     authored_path: Vec<wire::ElementIdWire>,
     row: Option<usize>,
+    is_a_row: bool,
     lists: Vec<(crate::ListState, Vec<wire::ElementIdWire>)>,
     lowered: usize,
     entities: Vec<u64>,
@@ -150,6 +151,7 @@ impl<'a> Lowering<'a> {
             app,
             authored_path: Vec::new(),
             row: None,
+            is_a_row: false,
             lists: Vec::new(),
             lowered: 0,
             entities: Vec::new(),
@@ -167,6 +169,7 @@ impl<'a> Lowering<'a> {
             app,
             authored_path: Vec::new(),
             row: None,
+            is_a_row: false,
             lists: Vec::new(),
             lowered: 0,
             entities: Vec::new(),
@@ -418,6 +421,7 @@ impl<'a> Lowering<'a> {
     pub(crate) fn lower_element<E: Element>(&mut self, element: E) -> wire::Node {
         let defers = element.defers();
         let row = if defers { None } else { self.row.take() };
+        self.is_a_row = row.is_some();
         self.lowered += usize::from(!defers);
         let segment = wire::identity::segment(element.id().map(wire_id), row);
         let entered = segment.is_some();
@@ -596,6 +600,15 @@ impl Styled for Div {
     }
 }
 
+/// A list lays each row out as a tree of its own, where only a block is as wide as the list: a
+/// flex or a grid is as wide as its words.
+fn fill_the_list(style: &mut StyleRefinement) {
+    let is_a_block = matches!(style.display, None | Some(Display::Block));
+    if !is_a_block & style.size.width.is_none() {
+        style.size.width = Some(gpui::relative(1.).into());
+    }
+}
+
 impl Element for Div {
     fn id(&self) -> Option<ElementId> {
         self.interactivity.id.clone()
@@ -610,6 +623,9 @@ impl Element for Div {
         if id.is_some() {
             let (rem, touch) = (lowering.rem_size(), lowering.touch());
             Self::finish_style(&mut interactivity.base_style, rem, touch);
+        }
+        if lowering.is_a_row {
+            fill_the_list(&mut interactivity.base_style);
         }
         let style = lowering.style(&interactivity.base_style);
         let wire_interactivity = interactivity.into_wire(lowering);

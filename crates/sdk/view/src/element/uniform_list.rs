@@ -111,7 +111,8 @@ pub struct UniformList {
 /// Each row is a scope of its own, under the list's `id`: a row is filed
 /// under the id of its root element, else under its index, and the ids
 /// inside a row never meet another row's. Two rows named by one key are
-/// refused, naming the id and its scope.
+/// refused, naming the id and its scope. A row is as wide as the list,
+/// unless its root names a width.
 ///
 /// The host draws the list's scroll bar in a gutter it keeps beside the
 /// list, outside the list's own box: no view makes room for it.
