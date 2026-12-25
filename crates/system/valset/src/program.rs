@@ -186,6 +186,11 @@ impl Program for Valset {
             Query::Door => Reply::Door {
                 open: door_open(ctx)?,
             },
+            Query::Asked { page } => Reply::Asked(
+                crate::asked::ASKED
+                    .range(ctx, &page)?
+                    .map(|(_, asked)| Open::of(&asked)),
+            ),
             Query::Words { change } => {
                 Reply::Words(crate::notices::words(ctx, &change.0)?.map(Box::new))
             }
@@ -203,7 +208,8 @@ impl Awaiting for Valset {
             Op::Carry { role, op } if from_itself => carry(&ctx, role, op).await,
             Op::Lapse if from_itself => lapse(&ctx),
             Op::Tell if from_itself => tell(&ctx),
-            Op::Carry { .. } | Op::Lapse | Op::Tell => Err(not_its_own()),
+            Op::TellAsked { after } if from_itself => crate::asked::tell(&ctx, after),
+            Op::Carry { .. } | Op::Lapse | Op::Tell | Op::TellAsked { .. } => Err(not_its_own()),
             op => execute(&ctx, op),
         }
     }

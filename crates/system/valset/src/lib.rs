@@ -3,6 +3,7 @@
 //! validator votes with its node key, or through the user who manages the program account its
 //! node key sits on: any of that user's devices votes for it.
 mod announced;
+mod asked;
 mod kept;
 mod notices;
 mod program;
@@ -84,6 +85,13 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Lapse => ("End what can no longer pass".into(), vec![]),
         Op::Tell => ("Tell who still has to vote".into(), vec![]),
         Op::VoteSince { motion, .. } => voted("Vote", motion),
+        Op::Ask { motion, note } => {
+            let (title, mut fields) = voted("Ask for votes", motion);
+            fields.push(field("note", Value::text(note)));
+            (title, fields)
+        }
+        Op::Decline(motion) => voted("Decline to vote", motion),
+        Op::TellAsked { .. } => ("Ask who still has to vote".into(), vec![]),
     };
     describe::Description { title, fields }
 }
@@ -197,17 +205,29 @@ fn voted(act: &str, motion: &Motion) -> (String, Vec<describe::Field>) {
             ),
             activation(change),
         ),
+        Motion::Begin(begin) => (
+            format!("adopt protocol {}", begin.version),
+            previous(begin.previous).to_vec(),
+        ),
     };
     (format!("{act} · {verb}"), fields)
 }
 
+fn previous(previous: protocol::Activation) -> [describe::Field; 2] {
+    use describe::{Value, field};
+    [
+        field("previous version", Value::count(previous.version)),
+        field("previous start", Value::count(previous.from)),
+    ]
+}
+
 fn activation(change: &protocol::Upgrade) -> Vec<describe::Field> {
     use describe::{Value, field};
-    vec![
-        field("previous version", Value::count(change.previous.version)),
-        field("previous start", Value::count(change.previous.from)),
-        field("first block", Value::count(change.next.from)),
-    ]
+    let begins = field("first block", Value::count(change.next.from));
+    previous(change.previous)
+        .into_iter()
+        .chain([begins])
+        .collect()
 }
 
 fn queries_word(policy: QueryPolicy) -> &'static str {

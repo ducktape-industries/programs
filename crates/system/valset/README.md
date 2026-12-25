@@ -76,6 +76,44 @@ A `VoteSince` that finds its motion passed took no vote, and its call hears the 
 the op's work is over, and with that work where it goes on. `Decision` keeps the block of the vote that
 passed the motion, however many blocks later the op it sent is answered.
 
+## Asking for a vote
+
+A vote is a person's own act, and the person is rarely looking at the network when something needs one. So
+any account may have valset ask (`Ask { motion, note }`, `src/asked.rs`): each account that manages a
+validator still to vote gets one request at the approvals role, saying who asks, what the motion brings
+(`note`), what a vote does and what cannot be undone. valset asks, and not whoever wants the vote, because
+valset alone knows who votes, who has, and when the motion is over: a request asked by anyone else outlives
+its vote.
+
+- A request is a choice of valset's own (`approvals_contract::Target::Choice`), its key `request_key`. Its
+  approve is the signer's `VoteSince { motion, since }`, `since` the block before it was asked, so an approval
+  that comes after the motion passed opens nothing. Its decline is `Decline(motion)`, which is no vote
+  against, since there is none. The signer sends either as themselves: valset casts no vote for anyone.
+- A vote or a decline settles the signer's own request in its frame. A refusal by approvals there leaves the
+  vote standing, and a vote by a validator's node key sends approvals nothing, so no program that fills that
+  role can hold votes back. Every request the motion no longer needs is taken back in a run of its own, as
+  the motion passes, as another vote for the same validator lands, and as the motion can pass no more.
+- Who declined, or took their vote back, is asked again only by a new `Ask`, which takes back what still
+  waits for the motion and asks everyone left under its own words. A validator seated meanwhile is asked with
+  the rest: an op that moves a vote or a seat books a walk over what is asked for (`TellAsked`, valset
+  alone), which reads the accounts anew. Any account may ask, so the walk goes a page a run, and no vote's own
+  frame walks it.
+- One core is asked for at a time: `Ask` for a `CoreUpdate` takes the place of the one before, so nobody
+  approves a version a newer one replaced, and so does one `Begin` for another. A `CoreUpdate` is void once
+  something else is decided, so one that waits as an `Upgrade` or `Begin` passes goes on under the new number
+  of decisions, and its people are asked anew at the block that decision is active. An `Ask` sent while a
+  decision is still ahead waits for that block the same way.
+- A request can wait for days, and whoever brought a core's files, or the web app's, may let go of them the
+  day after. So valset holds what a motion puts in force on lines of its own (`hold_files`) for as long as
+  the motion is asked for, and lets go once it is in force, which holds the files for good, or over.
+- A motion asked for sends no notice of its own ("Who is told that a vote waits"): its request is the notice.
+
+`Asked` lists what is asked for, whom each waits on and who declined, each row `Open`, as `Waiting`'s are, so
+a reader built before a kind of motion reads past it. `Ask` is refused where nothing fills the approvals
+role, for a motion `Vote` would refuse, and where nobody is left to ask: a validator whose node key sits on
+no managed account votes with that key (`ducktape vote`). A motion that vouches for the voter's own node
+(`UpgradeVouched`) is a poor thing to ask for, since whoever answers has not looked at that node.
+
 ## Protocol decisions
 
 The same validators and managers vote with `Vote` for the execution protocol.
@@ -126,8 +164,8 @@ replaces it. Enacting it holds every binary (line `core/<version>/`) and keeps t
 `protocol/core/<version>`, replacing an earlier one for that version; `Core { version }`
 answers it. Nodes and the app take a version's binaries from this record, never from a file
 outside the chain. A followed network's core release arrives through release
-(`crates/app/release`), which fetches its binaries, and release's ring account asks the
-validators for `CoreUpdate`. Once a vote chose binaries, valset announces them at the
+(`crates/app/release`), which fetches its binaries and then has valset ask the validators' people for
+the `CoreUpdate` ("Asking for a vote"). Once a vote chose binaries, valset announces them at the
 subscriptions role (`valset/core`, the contract's `Adopted`), and release ends the arrival they
 came in. `Motions` lists neither, as it lists no protocol vote, and `Ballots`,
 older than `CoreUpdate`, lists `Core` alone; `Waiting` lists every kind.
@@ -204,7 +242,8 @@ recipient votes, as the motion passes or is taken back, and a new validator hear
 motion that can pass no more, since the block it names has come, is worded no longer from that block on
 (`Words` answers none, as `Waiting` leaves it out), and its notice goes back as `Lapse` ends it. The
 notice names who voted first as the one who proposes it. A validator whose node key sits on no managed
-agent has nobody to tell. The words are read from here when a notice is shown (`Words`), and its link
+agent has nobody to tell. A motion people were asked to vote for ("Asking for a vote") has no notice here
+beside its request. The words are read from here when a notice is shown (`Words`), and its link
 opens the vote in this program's own view. The network votes the same where nothing fills the
 notifications role, where what fills it refuses a report, and where the identity program refuses to say
 who manages whom: the telling is a run of its own, so a notice never costs a vote.

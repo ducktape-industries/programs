@@ -1,36 +1,25 @@
 //! The pane of the network's own software: what is newest and where it comes from, how far the
 //! computers are with it, and the vote that takes the network there.
-use view::Div;
+use valset_contract::Motion;
+use valset_contract::protocol::Upgrade;
 use view::design::Kind;
 use view::prelude::*;
+use view::{Div, Stateful};
 
-use super::{On, computers, danger, fact, group, heading, quiet, source, vote, waits_for};
-use crate::by_vote::{ByVote, Goes};
+use super::request::Approval;
+use super::{On, computers, danger, fact, group, heading, quiet, request, source, vote, waits_for};
+use crate::by_vote::ByVote;
 use crate::releases::{Arrival, Files};
 use crate::software::Software;
-use crate::{Busy, NetworkSettings};
+use crate::votes::{Vote, vouches};
+use crate::{Busy, NetworkSettings, words};
 
 const RESTARTS: &str = "each computer restarts into the new version by itself. The network may pause for a moment meanwhile.";
-const OLDER_STOP: &str =
-    "A computer still on an older version stops following the network until it is updated.";
 const NOT_YOURS: &str =
     "Whoever this network tells of its updates has it brought here, or the validators’ vote does.";
-const BROUGHT_FIRST: &str = "Its files are brought here first. The vote comes after that.";
-
-fn does(software: &Software, update: &ByVote) -> String {
-    match (&update.goes, software.passes_alone()) {
-        (Goes::Core { .. }, true) => format!("When you update, {RESTARTS}"),
-        (Goes::Core { .. }, false) => {
-            format!("Once enough validators have voted, {RESTARTS}")
-        }
-        (Goes::Version { .. }, true) => format!(
-            "When you update, the network moves to the newest version by itself a little later. {OLDER_STOP}"
-        ),
-        (Goes::Version { .. }, false) => format!(
-            "Once enough validators have voted, the network moves to the newest version. {OLDER_STOP}"
-        ),
-    }
-}
+const BROUGHT_FIRST: &str =
+    "Its files are brought here first. The validators are asked to approve it after that.";
+const FOR_ITS_OWN_NODE: &str = "This network cannot tell yet what its computers run, so each validator votes for itself. Run this command on each of your validators that already runs the version this begins.";
 
 fn from(on: On, arrival: &Arrival) -> Div {
     let release = design::grouped(arrival.release);
@@ -89,24 +78,89 @@ fn bringing(on: On) -> Option<Div> {
 }
 
 fn update(on: On, software: &Software, update: &ByVote, cx: &mut Context<NetworkSettings>) -> Div {
-    let label = match update.leading() {
-        Some(_) => "Agree",
-        None => "Update",
-    };
-    let is_voted = !software.passes_alone() || update.leading().is_some();
+    let once = request::once_approved(on.network);
+    let is_voted = software.needed > 1 || update.leading().is_some();
     let votes = is_voted.then(|| computers::votes(on, software, update));
+    let press = ("Ask for approval", Kind::Primary);
     group()
-        .child(quiet(does(software, update), on))
+        .child(quiet(format!("{once}, {RESTARTS}"), on))
         .children(source::another(on, software, update, cx))
         .children(votes)
         .children(bringing(on))
-        .children(computers::cast(
-            on,
-            software,
-            update,
-            (label, Kind::Primary),
-            cx,
-        ))
+        .child(computers::approval(on, software, update, press, cx))
+}
+
+/// What passes with a vote this page does not itself offer, as the end of a sentence.
+fn then(motion: &Motion) -> &'static str {
+    match motion {
+        Motion::Core(_) | Motion::CoreUpdate(_) => RESTARTS,
+        Motion::Upgrade(_) | Motion::UpgradeVouched(_) | Motion::Begin(_) => {
+            "the new rules begin for every computer."
+        }
+        _ => "it takes effect.",
+    }
+}
+
+fn by_a_request(
+    on: On,
+    software: &Software,
+    (vote, motion): (&Vote, &Motion),
+    cx: &mut Context<NetworkSettings>,
+) -> Div {
+    let once = request::once_approved(on.network);
+    let begins_rules = matches!(motion, Motion::Upgrade(_) | Motion::Begin(_));
+    let warns = begins_rules.then(|| quiet(computers::RULES_BEGIN, on));
+    let words = group()
+        .child(quiet(format!("{once}, {}", then(motion)), on))
+        .children(warns);
+    if !software.can_ask() {
+        let is_said_already = software.core.after_valset;
+        return words.children((!is_said_already).then(|| computers::valset_first(on)));
+    }
+    let has_voted = vote.has_a_vote_of(&software.voices);
+    let approval = Approval {
+        ask_id: format!("network-ask-{}", vote.id),
+        take_back_id: format!("network-take-back-{}", vote.id),
+        request: software.request_for(motion),
+        voted: has_voted.then(|| motion.clone()),
+    };
+    let asked = motion.clone();
+    let ask = move |view: &mut NetworkSettings, cx: &mut Context<NetworkSettings>| {
+        view.ask(asked.clone(), cx);
+    };
+    words.child(approval.shown(on, ("Ask for approval", Kind::Outline), ask, cx))
+}
+
+/// A vote for the validators' own nodes, cast on each by its command.
+fn by_command(on: On, (vote, change): (&Vote, &Upgrade), cx: &mut Context<NetworkSettings>) -> Div {
+    let voices = &on.network.voices;
+    let is_still_to_run = on.network.votes_here() && !vote.has_every_vote_of(voices);
+    let to_run = is_still_to_run.then(|| {
+        let command = computers::command(on, change, cx);
+        group().child(quiet(FOR_ITS_OWN_NODE, on)).child(command)
+    });
+    let motions = vote.motion.iter().cloned().collect();
+    let votes = [true, vote.has_a_vote_of(voices)];
+    let about = words::title(on.network, vote);
+    let take_back = vote::verbs(on, &vote.id, motions, ("", &about), votes, cx);
+    group().children(to_run).children(take_back)
+}
+
+fn also_waits(
+    on: On,
+    software: &Software,
+    vote: &Vote,
+    cx: &mut Context<NetworkSettings>,
+) -> Stateful<Div> {
+    let goes_on = vote.motion.as_ref().map(|motion| match vouches(motion) {
+        Some(change) => by_command(on, (vote, &change), cx),
+        None => by_a_request(on, software, (vote, motion), cx),
+    });
+    group()
+        .id(ElementId::Name(format!("network-vote-{}", vote.id).into()))
+        .child(heading(words::title(on.network, vote), on))
+        .child(fact("Agreed", vote::agreed(on, &vote.voters), on))
+        .children(goes_on)
 }
 
 pub fn sections(on: On, cx: &mut Context<NetworkSettings>) -> Vec<Div> {
@@ -131,7 +185,7 @@ pub fn sections(on: On, cx: &mut Context<NetworkSettings>) -> Vec<Div> {
     });
     let mut others = Vec::new();
     for other in votes {
-        others.push(vote::titled(on, other, cx));
+        others.push(also_waits(on, software, other, cx));
     }
     let another = (!others.is_empty()).then(|| {
         let head = heading("Also waiting for votes", on);

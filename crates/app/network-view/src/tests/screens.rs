@@ -5,7 +5,7 @@ use valset::{Motion, Setting};
 use view::testing::{Screen, TestAppContext, export_screens};
 
 use super::host::*;
-use super::software::{first_jump, hears_no_node};
+use super::software::{first_jump, hears_no_node, offered_core, rules_beside_a_core};
 
 const TWO_SECONDS: Motion = Motion::Setting(Setting::BlockTime { millis: 2000 });
 
@@ -78,6 +78,37 @@ fn fails() -> Turns {
     }
 }
 
+fn updates(net: Net) -> Net {
+    let nodes = vec![runs(Some(OLD_CORE), 1); net.validators + net.residents];
+    Net {
+        core: Software {
+            nodes,
+            ..Software::default()
+        },
+        ..net
+    }
+}
+
+fn asked(mut net: Net) -> Net {
+    net.asks(&offered_core(), String::new());
+    net
+}
+
+fn decided_alone(touch: bool) -> Net {
+    let Net {
+        validators,
+        residents,
+        needed,
+        ..
+    } = Net::alone();
+    Net {
+        validators,
+        residents,
+        needed,
+        ..network(touch)
+    }
+}
+
 fn vouches(touch: bool) -> Net {
     let motion = Motion::UpgradeVouched(first_jump());
     Net {
@@ -106,6 +137,10 @@ fn shown(state: &str) -> TestAppContext {
         "propose" => pressed(network(touch), "block-time"),
         "agree" => pressed(agrees(touch), "block-time"),
         "moving" => pressed(moves(touch, follows(), 4), "software"),
+        "update" => pressed(updates(network(touch)), "software"),
+        "asked" => pressed(asked(updates(network(touch))), "software"),
+        "asked-one" => pressed(asked(updates(decided_alone(touch))), "software"),
+        "beside" => pressed(rules_beside_a_core(updates(network(touch))), "software"),
         "failed" => pressed(moves(touch, fails(), 0), "software"),
         "command" => pressed(vouches(touch), "software"),
         other => panic!("no screen {other}"),
@@ -123,11 +158,15 @@ const fn screen(name: &'static str, touch: bool, height: u32) -> Screen {
     }
 }
 
-const SCREENS: [Screen; 13] = [
+const SCREENS: [Screen; 21] = [
     screen("software", false, 760),
     screen("propose", false, 760),
     screen("agree", false, 760),
     screen("moving", false, 760),
+    screen("update", false, 760),
+    screen("asked", false, 760),
+    screen("asked-one", false, 760),
+    screen("beside", false, 760),
     screen("failed", false, 760),
     screen("command", false, 760),
     screen("phone-list", true, 844),
@@ -135,6 +174,10 @@ const SCREENS: [Screen; 13] = [
     screen("phone-propose", true, 844),
     screen("phone-agree", true, 844),
     screen("phone-moving", true, 844),
+    screen("phone-update", true, 844),
+    screen("phone-asked", true, 844),
+    screen("phone-asked-one", true, 844),
+    screen("phone-beside", true, 844),
     screen("phone-failed", true, 844),
     screen("phone-command", true, 844),
 ];

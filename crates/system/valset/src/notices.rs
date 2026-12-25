@@ -13,6 +13,7 @@ use notifications_contract::{
 use scheduler_contract::run_apart;
 use store::{Item, Map};
 
+use crate::asked::is_asked;
 use crate::rules::{
     MEMBERS, VOTES, account_of, block_time, manager_of, member_cap, motion_of, preparation_memory,
     validators,
@@ -37,10 +38,40 @@ struct Waits {
     proposed_by: Actor,
 }
 
+/// Each validator whose node key sits on an account someone manages, and who that is.
+pub(crate) struct Managed(Vec<(Vec<u8>, AccountNumber)>);
+
+pub(crate) fn managed(ctx: &QueryCtx) -> Result<Managed, Error> {
+    let managed = validators(ctx)?
+        .into_iter()
+        .filter_map(|key| match manager_of(ctx, &key) {
+            Ok(manager) => Some(Ok((key, manager?))),
+            Err(refusal) => Some(Err(refusal)),
+        });
+    Ok(Managed(managed.collect::<Result<_, Error>>()?))
+}
+
+impl Managed {
+    pub(crate) fn still_to_vote(&self, voters: &[Vec<u8>]) -> Vec<AccountNumber> {
+        let left = self.0.iter().filter(|(key, _)| !voters.contains(key));
+        let mut to: Vec<AccountNumber> = left.map(|(_, manager)| *manager).collect();
+        to.sort_unstable();
+        to.dedup();
+        to
+    }
+
+    fn manager_of(&self, voter: &[u8]) -> Option<AccountNumber> {
+        let mut managed = self.0.iter();
+        let (_, manager) = managed.find(|(key, _)| key == voter)?;
+        Some(*manager)
+    }
+}
+
 pub(crate) fn tell_apart(ctx: &ExecCtx) {
     if notifications_contract::seated(ctx.env()).is_some() {
         run_apart(ctx, ctx.env().program.clone(), abi::encode(&Op::Tell));
     }
+    crate::asked::tell_from_the_first(ctx);
 }
 
 pub(crate) fn tell(ctx: &ExecCtx) -> Result<(), Error> {
@@ -64,32 +95,23 @@ fn still_to_vote(ctx: &QueryCtx) -> Result<Vec<Waits>, Error> {
     if votes.is_empty() {
         return Ok(Vec::new());
     }
-    let managed: Vec<(Vec<u8>, AccountNumber)> = validators(ctx)?
-        .into_iter()
-        .filter_map(|key| match manager_of(ctx, &key) {
-            Ok(manager) => Some(Ok((key, manager?))),
-            Err(refusal) => Some(Err(refusal)),
-        })
-        .collect::<Result<_, Error>>()?;
+    let managed = managed(ctx)?;
     let schedule = Schedule::read(ctx)?;
     let env = ctx.env();
     let mut waiting = Vec::new();
     for (motion, voters) in votes {
         let read = motion_of(&motion)?;
         let can_pass = schedule.permits(&env.chain_id, env.height, &read);
-        let left = managed.iter().filter(|(key, _)| !voters.contains(key));
-        let mut to: Vec<AccountNumber> = left.map(|(_, manager)| *manager).collect();
-        to.sort();
-        to.dedup();
-        let calls_for_someone = can_pass.is_ok() && !to.is_empty();
+        let to = managed.still_to_vote(&voters);
+        let hears_by_a_request = is_asked(ctx, &motion);
+        let calls_for_someone = can_pass.is_ok() && !to.is_empty() && !hears_by_a_request;
         let Some(first) = voters.first().filter(|_| calls_for_someone) else {
             continue;
         };
-        let manager = managed.iter().find(|(key, _)| key == first);
         waiting.push(Waits {
             now: Told { motion, to },
-            proposed_by: match manager {
-                Some((_, manager)) => Actor::Account(*manager),
+            proposed_by: match managed.manager_of(first) {
+                Some(manager) => Actor::Account(manager),
                 None => Actor::Key(first.clone()),
             },
         });
@@ -164,12 +186,12 @@ pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Er
     }))
 }
 
-struct Proposed {
-    called: String,
-    instead: Option<String>,
+pub(crate) struct Proposed {
+    pub(crate) called: String,
+    pub(crate) instead: Option<String>,
 }
 
-fn proposed(ctx: &QueryCtx, motion: &Motion) -> Result<Proposed, Error> {
+pub(crate) fn proposed(ctx: &QueryCtx, motion: &Motion) -> Result<Proposed, Error> {
     let called = |called: &str| (called.to_owned(), None);
     let (called, instead) = match motion {
         Motion::Promote { key } => (format!("{} as a validator", computer(ctx, key)?), None),
@@ -197,6 +219,10 @@ fn proposed(ctx: &QueryCtx, motion: &Motion) -> Result<Proposed, Error> {
             let version = change.next.version;
             let from = change.next.from;
             let begins = format!("Version {version} begins at block {from}.");
+            ("new rules".to_owned(), Some(begins))
+        }
+        Motion::Begin(begin) => {
+            let begins = format!("Version {} begins soon after enough agree.", begin.version);
             ("new rules".to_owned(), Some(begins))
         }
         Motion::Core(_) | Motion::CoreUpdate(_) => {

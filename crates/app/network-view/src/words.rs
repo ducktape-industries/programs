@@ -78,6 +78,7 @@ fn software(motion: &Motion) -> Option<String> {
         }
         Motion::Core(core) => format!("Run {}", files(&core.platforms)),
         Motion::Upgrade(change) | Motion::UpgradeVouched(change) => upgrade(change),
+        Motion::Begin(begin) => format!("Begin the rules of version {}", begin.version),
         Motion::ImportProtocol(import) => format!(
             "Record how this network began, and start version {} from block {}. {}",
             import.founding.version,

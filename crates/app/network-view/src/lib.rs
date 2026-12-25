@@ -15,6 +15,7 @@ mod core;
 mod following;
 mod network;
 mod releases;
+mod request;
 mod schedule;
 mod setting;
 mod software;
@@ -46,6 +47,7 @@ const NODES_ROUTE: &str = "here";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Busy {
     Voting,
+    Asking,
     TakingBack,
     Fetching,
     Bringing { done: usize, of: usize },
@@ -448,18 +450,28 @@ impl NetworkSettings {
         self.act(Busy::Fetching, work, cx);
     }
 
-    fn vote_on_the_software(&mut self, cx: &mut Context<Self>) {
+    fn ask(&mut self, motion: Motion, cx: &mut Context<Self>) {
+        let host = cx.host();
+        let note = String::new();
+        let work = async move {
+            let sent = host.ask::<Submit<Valset>>(Op::Ask { motion, note }).await;
+            Ok(refused(&host, sent).await.into_iter().collect())
+        };
+        self.act(Busy::Asking, work, cx);
+    }
+
+    fn ask_for_the_software(&mut self, cx: &mut Context<Self>) {
         let Some(shown) = self.software.ready().cloned() else {
             return;
         };
         if self.busy.is_some() {
             return;
         }
-        self.begin(Busy::Voting);
+        self.begin(Busy::Asking);
         let (host, reader) = (cx.host(), self.reader.clone());
         let work = async move {
             let now = software::read(host, reader).await?;
-            let goes = |software: &Software| software.casts().map(|vote| vote.goes.clone());
+            let goes = |software: &Software| software.asks().map(|vote| vote.goes.clone());
             Ok((goes(&now) == goes(&shown)).then_some(now))
         };
         let looks = cx.land(work, |view, answer: Result<Option<Software>, Error>, cx| {
@@ -468,8 +480,7 @@ impl NetworkSettings {
                 Ok(None) => return view.ends(vec![CHANGED.to_owned()], cx),
                 Err(refusal) => return view.ends(vec![design::sentence(&refusal)], cx),
             };
-            let op = software.casts().and_then(|vote| software.op(vote));
-            let Some(op) = op else {
+            let Some(op) = software.ask() else {
                 return view.ends(vec![CHANGED.to_owned()], cx);
             };
             let left = software.brings();
@@ -484,16 +495,16 @@ impl NetworkSettings {
         cx.notify();
         let host = cx.host();
         if bringing.left.is_empty() {
-            self.busy = Some(Busy::Voting);
-            let cast = async move {
+            self.busy = Some(Busy::Asking);
+            let asks = async move {
                 let sent = host.ask::<Submit<Valset>>(bringing.op).await;
                 Ok(refused(&host, sent).await.into_iter().collect())
             };
-            let cast = cx.land(cast, |view, answer: Result<Vec<String>, Error>, cx| {
+            let asks = cx.land(asks, |view, answer: Result<Vec<String>, Error>, cx| {
                 let refused = |refusal| vec![design::sentence(&refusal)];
                 view.ends(answer.unwrap_or_else(refused), cx);
             });
-            self.acting = Some(cast);
+            self.acting = Some(asks);
             return;
         }
         let of = bringing.of;
@@ -525,7 +536,8 @@ impl NetworkSettings {
     fn done(&self, act: Busy) -> String {
         let about = self.title(&self.place());
         match act {
-            Busy::Voting | Busy::Bringing { .. } => format!("Your vote is in: {about}"),
+            Busy::Voting => format!("Your vote is in: {about}"),
+            Busy::Asking | Busy::Bringing { .. } => format!("Asked for approval: {about}"),
             Busy::TakingBack => format!("Your vote is taken back: {about}"),
             Busy::Fetching => "The new version is being brought here".to_owned(),
             Busy::Following { link, act } => {

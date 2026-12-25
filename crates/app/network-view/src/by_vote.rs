@@ -2,18 +2,20 @@
 //! already open for the same (README).
 use serde::{Deserialize, Serialize};
 use valset_contract::protocol::{Activation, Source, Upgrade, after_opening};
-use valset_contract::{CoreUpdate, Later, Motion, Open};
+use valset_contract::{Begin, CoreUpdate, Later, Motion, Open};
 use view::methods::catalog::CorePlatform;
 use view::prelude::*;
 
 use crate::core;
+use crate::request::Request;
 use crate::who::{self, Who};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ByVote {
     pub goes: Goes,
     pub ballots: Vec<Ballot>,
-    pub asked: Option<Who>,
+    pub request: Option<Request>,
+    pub another_voter: Option<Who>,
 }
 
 /// A vote open for it, and who cast one.
@@ -62,7 +64,8 @@ impl ByVote {
         Self {
             goes,
             ballots: Vec::new(),
-            asked: None,
+            request: None,
+            another_voter: None,
         }
     }
 
@@ -80,27 +83,51 @@ impl ByVote {
         is_for_it
     }
 
+    pub fn waits_for_approval(&self) -> bool {
+        let is_asked = self.request.as_ref().is_some_and(Request::waits);
+        is_asked || !self.ballots.is_empty()
+    }
+
     pub fn leading(&self) -> Option<&Ballot> {
         self.ballots.iter().max_by_key(|ballot| ballot.voters.len())
     }
 
-    /// What to vote for: the motion furthest along, or one to open, where `counted` is the first block
-    /// by which every vote it takes can be cast.
-    pub fn motion(&self, counted: u64) -> Option<Motion> {
-        match self.leading() {
-            Some(ballot) => abi::decode(&ballot.motion).ok(),
-            None => self.goes.opens(counted),
+    pub fn is_asked_by(&mut self, requests: &[Request]) {
+        let is_for_it = |request: &&Request| {
+            let motion = abi::decode::<Motion>(&request.motion);
+            motion.is_ok_and(|motion| self.goes.is_what(&motion))
+        };
+        self.request = requests.iter().find(is_for_it).cloned();
+    }
+
+    /// The motion people are asked to approve already: the one furthest along.
+    fn stands(&self) -> Option<Motion> {
+        let voted = self.leading().map(|ballot| &ballot.motion);
+        let asked = self.request.as_ref().map(|request| &request.motion);
+        abi::decode(voted.or(asked)?).ok()
+    }
+
+    pub fn motion(&self) -> Option<Motion> {
+        self.stands().or_else(|| self.goes.opens())
+    }
+
+    /// The version each validator votes for from its own computer, where `counted` is the first block by
+    /// which every vote it takes can be cast.
+    pub fn by_command(&self, counted: u64) -> Option<Upgrade> {
+        match self.stands() {
+            Some(Motion::Upgrade(change) | Motion::UpgradeVouched(change)) => Some(change),
+            _ => self.goes.upgrades(counted),
         }
     }
 
-    pub async fn read_who_to_ask(&mut self, host: &Host, ours: &[Vec<u8>]) -> Result<(), Error> {
+    pub async fn read_another_voter(&mut self, host: &Host, ours: &[Vec<u8>]) -> Result<(), Error> {
         let voters = self.leading().filter(|_| self.source_apart().is_some());
         let voters = voters.map(|ballot| ballot.voters.as_slice());
         let mut voters = voters.unwrap_or_default().iter();
         let Some(other) = voters.find(|voter| !ours.contains(voter)).cloned() else {
             return Ok(());
         };
-        self.asked = Some(who::read(host, &other).await?);
+        self.another_voter = Some(who::read(host, &other).await?);
         Ok(())
     }
 
@@ -109,8 +136,7 @@ impl ByVote {
             return None;
         };
         let given: Source = abi::open::read(source.as_ref()?)?;
-        let motion: Motion = abi::decode(&self.leading()?.motion).ok()?;
-        let Motion::CoreUpdate(update) = motion else {
+        let Motion::CoreUpdate(update) = self.stands()? else {
             return None;
         };
         let voted = update.read()?.source.0;
@@ -166,11 +192,24 @@ impl Goes {
                 let offered = (*runs, *since, *next, *vouched);
                 (was.version, was.from, becomes.version, is_vouched) == offered
             }
+            (
+                Self::Version {
+                    runs,
+                    since,
+                    next,
+                    vouched: false,
+                    ..
+                },
+                Motion::Begin(begin),
+            ) => {
+                let was = begin.previous;
+                (was.version, was.from, begin.version) == (*runs, *since, *next)
+            }
             _ => false,
         }
     }
 
-    fn opens(&self, counted: u64) -> Option<Motion> {
+    fn opens(&self) -> Option<Motion> {
         Some(match self {
             Self::Core {
                 previous,
@@ -182,27 +221,37 @@ impl Goes {
                 source: Later(source.clone().map(Open::carried)),
             })),
             Self::Version {
-                runs,
-                since,
-                next,
-                epoch_length,
-                vouched,
-            } => {
-                let upgrade = Upgrade {
-                    previous: Activation {
-                        version: *runs,
-                        from: *since,
-                    },
-                    next: Activation {
-                        version: *next,
-                        from: after_opening(counted, *epoch_length)?,
-                    },
-                };
-                match vouched {
-                    true => Motion::UpgradeVouched(upgrade),
-                    false => Motion::Upgrade(upgrade),
-                }
-            }
+                runs, since, next, ..
+            } => Motion::Begin(Begin {
+                previous: Activation {
+                    version: *runs,
+                    from: *since,
+                },
+                version: *next,
+            }),
+        })
+    }
+
+    fn upgrades(&self, counted: u64) -> Option<Upgrade> {
+        let Self::Version {
+            runs,
+            since,
+            next,
+            epoch_length,
+            ..
+        } = self
+        else {
+            return None;
+        };
+        Some(Upgrade {
+            previous: Activation {
+                version: *runs,
+                from: *since,
+            },
+            next: Activation {
+                version: *next,
+                from: after_opening(counted, *epoch_length)?,
+            },
         })
     }
 }

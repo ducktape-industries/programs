@@ -11,6 +11,7 @@ mod coming;
 mod computers;
 mod following;
 mod list;
+mod request;
 mod software;
 mod source;
 mod value;
@@ -66,17 +67,35 @@ fn command(
 #[derive(Clone, Copy)]
 enum Elsewhere {
     Apps,
+    Approvals,
     Nodes,
 }
 
 fn opens(on: On, place: Elsewhere) -> Option<Div> {
-    let (id, label, program) = match place {
-        Elsewhere::Apps => ("network-to-apps", "Open Apps", updates_contract::PROGRAM),
-        Elsewhere::Nodes => ("network-to-the-nodes", "Open Nodes", halo_contract::PROGRAM),
+    use design::Kind::{Outline, Primary};
+    let (id, label, kind, program) = match place {
+        Elsewhere::Apps => (
+            "network-to-apps",
+            "Open Apps",
+            Outline,
+            updates_contract::PROGRAM,
+        ),
+        Elsewhere::Approvals => (
+            "network-to-approvals",
+            "Open Approvals",
+            Primary,
+            approvals_contract::PROGRAM,
+        ),
+        Elsewhere::Nodes => (
+            "network-to-the-nodes",
+            "Open Nodes",
+            Outline,
+            halo_contract::PROGRAM,
+        ),
     };
     let link = ducklink::mint(&on.view.chain, program, &[])?;
     let open = move |_: &ClickEvent, _: &mut Window, cx: &mut App| cx.host().open_link(&link);
-    let open = design::button(id, label, on.ladder, on.theme, open).kind(design::Kind::Outline);
+    let open = design::button(id, label, on.ladder, on.theme, open).kind(kind);
     Some(div().flex().child(open))
 }
 

@@ -3,6 +3,7 @@ pub mod protocol;
 pub mod tools;
 pub mod web;
 
+use ::program::AccountNumber;
 pub use abi::carrier::Runs;
 pub use abi::carrier::valset::{Grant, INVITE_NAMESPACE, Invite, registered_halo};
 pub use abi::kernel::validators::{Genesis, Limits, MAX_MEMBERS, Member, QueryPolicy};
@@ -49,6 +50,18 @@ pub enum Op {
         motion: Motion,
         since: u64,
     },
+    /// Asks each person whose validators have not voted for the motion to approve it, through the
+    /// approvals role; `note` says what it brings.
+    Ask {
+        motion: Motion,
+        note: String,
+    },
+    /// The sender turns down the request to vote for the motion.
+    Decline(Motion),
+    /// valset's own: brings a page of what `Ask` asked up to who has still to vote, and books the next.
+    TellAsked {
+        after: Option<Vec<u8>>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -89,6 +102,15 @@ pub enum Motion {
     /// An `Upgrade` where nodes do not yet say what they execute (below `Version::Running`): who votes
     /// it says that their own node executes the version, so one vote never counts for two validators.
     UpgradeVouched(Upgrade),
+    /// An `Upgrade` that names no block: it begins at the first one it can once the vote passes.
+    Begin(Begin),
+}
+
+/// `previous` is the version in force as the vote opened: it is void once another is decided.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Begin {
+    pub previous: Activation,
+    pub version: u64,
 }
 
 /// What the validators' vote moves of what the network runs on.
@@ -323,6 +345,9 @@ pub enum Query {
     #[ask(Reply::LinkEnds(::store::ends::Endings))]
     #[tool_query(description = "What ends a wait at each of the link paths given, for whoever is about to wait there, a page at a time: web and core always Comes, as the validators' vote next puts up a web app or chooses what the nodes run. Null for a path where nothing ends a wait. An omitted limit answers one path.", example = crate::tools::link_ends)]
     LinkEnds(::store::ends::LinkEnds),
+    #[ask(Reply::Asked(PageResponse<Open<Asked>>))]
+    #[tool_query(description = "A page of the motions someone asked the validators' people to approve (Ask) that have not passed: each with who asked and their note, the accounts whose request at the approvals role still waits (waits_on) and those that turned it down (declined). A request is approvals' choice of valset under the key the motion's sha256 in hex, a slash and the account's number. waits_on is empty while the last decision on what the nodes run is not active yet: a core asked for meanwhile is asked once it is.", example = crate::tools::asked)]
+    Asked { page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -372,6 +397,23 @@ pub enum Reply {
     },
     Words(Option<Box<notifications_contract::Words>>),
     LinkEnds(::store::ends::Endings),
+    Asked(PageResponse<Open<Asked>>),
+}
+
+/// A motion people were asked to approve, who asked, and whose answer it waits on.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Asked {
+    pub motion: Open<Motion>,
+    pub by: AccountNumber,
+    pub note: String,
+    pub waits_on: Vec<AccountNumber>,
+    pub declined: Vec<AccountNumber>,
+}
+
+/// The key of the request that asks `account` to vote for the motion of this sha256, at the
+/// approvals role.
+pub fn request_key(motion: &[u8], account: AccountNumber) -> String {
+    format!("{}/{account}", abi::hex(motion))
 }
 
 /// A motion waiting for votes, in its own bytes, and the validators still seated that cast one.
@@ -459,7 +501,10 @@ fn op_variants_only_append() {
             "Carry",
             "Lapse",
             "Tell",
-            "VoteSince"
+            "VoteSince",
+            "Ask",
+            "Decline",
+            "TellAsked"
         ]
     );
 }

@@ -5,15 +5,14 @@ use view::Div;
 use view::design::Kind;
 use view::prelude::*;
 
-use super::{Elsewhere, On, computers, fact, group, heading, opens, quiet};
+use super::{Elsewhere, On, fact, group, heading, opens, quiet};
 use crate::values::{self, Change};
-use crate::votes::{self, Vote};
+use crate::votes::Vote;
 use crate::words::{self, joined};
 use crate::{Busy, NetworkSettings};
 
 const OVER: &str = "It passed, or it was taken back. The list shows how the network stands now.";
 const TOO_OLD: &str = "This page is from before this vote, so it cannot say what it does. Update Validators in Apps before you vote on it.";
-const FOR_ITS_OWN_NODE: &str = "This network cannot tell yet what its computers run, so each validator votes for itself. Run this command on each of your validators that already runs the version this begins.";
 const TOLD: &str = "The other validators were told, and agree on this page.";
 
 /// When a change the validators agree on begins.
@@ -186,17 +185,16 @@ pub fn block(on: On, vote: &Vote, begins: Begins, cx: &mut Context<NetworkSettin
     };
     let [has_all, has_any] = [vote.has_every_vote_of(voices), vote.has_a_vote_of(voices)];
     let what = what.child(quiet(happens(on, vote, begins), on));
-    let vouched = votes::vouches(&motion);
-    let still_to_run = vouched.filter(|_| on.network.votes_here() && !has_all);
-    let to_run = still_to_run.map(|change| {
-        let command = computers::command(on, &change, cx);
-        group().child(quiet(FOR_ITS_OWN_NODE, on)).child(command)
-    });
-    let offers_no_press = has_all || vouched.is_some();
-    let votes = [offers_no_press, has_any];
+    let votes = [has_all, has_any];
     let about = words::title(on.network, vote);
-    let verbs = verbs(on, &vote.id, vec![motion], ("Agree", &about), votes, cx);
-    what.children(to_run).children(verbs)
+    what.children(verbs(
+        on,
+        &vote.id,
+        vec![motion],
+        ("Agree", &about),
+        votes,
+        cx,
+    ))
 }
 
 pub fn titled(on: On, vote: &Vote, cx: &mut Context<NetworkSettings>) -> Div {

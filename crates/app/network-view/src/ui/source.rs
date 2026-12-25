@@ -57,14 +57,18 @@ pub fn another(
     vote: &ByVote,
     cx: &Context<NetworkSettings>,
 ) -> Option<Div> {
-    let has_no_vote_to_cast = software.is_in(vote);
+    let has_no_vote_to_cast = software.voices.is_empty() || software.is_in(vote);
     if has_no_vote_to_cast {
         return None;
     }
+    let comes_from_a_release = software.arrival.is_some();
     let apart = vote.source_apart()?;
-    let ask = vote.asked.as_ref().map(|who| {
+    if comes_from_a_release && matches!(apart, Apart::Unnamed { .. }) {
+        return None;
+    }
+    let ask = vote.another_voter.as_ref().map(|who| {
         let who = who.person();
-        format!(" Ask {who}, who voted for it, before you vote.")
+        format!(" Ask {who}, who voted for it, before you approve.")
     });
     let words = format!("{}{}", says(&apart), ask.unwrap_or_default());
     let (voted, given) = match &apart {

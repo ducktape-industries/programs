@@ -2,7 +2,7 @@
 use std::collections::BTreeMap;
 
 use ::program::{
-    Error, ExecCtx, QueryCtx, Reply, decoded, invalid, is_name, not_found, wrong_state,
+    BlobId, Error, ExecCtx, QueryCtx, Reply, decoded, invalid, is_name, not_found, wrong_state,
 };
 use abi::version::Version;
 use store::Item;
@@ -13,7 +13,7 @@ use valset_contract::protocol::{
 };
 
 use crate::announced::announce;
-use crate::{CoreUpdate, Genesis, Motion, Op, Open, PROGRAM, Runs, rules, turns};
+use crate::{Begin, CoreUpdate, Genesis, Motion, Op, Open, PROGRAM, Runs, rules, turns};
 
 /// Set while a `CoreUpdate` is the last decision, so that no `Core` left open replaces its binaries.
 pub(crate) const UPDATED: Item<bool> = Item::new("protocol/updated");
@@ -119,10 +119,22 @@ impl Schedule {
             Motion::Upgrade(change) | Motion::UpgradeVouched(change) => {
                 self.upgrading(height, change)
             }
+            Motion::Begin(begin) => self.beginning(height, begin).map(drop),
             Motion::Core(core) => self.naming(core.version),
             Motion::CoreUpdate(update) => self.updating(height, asked(update)?.previous),
             _ => Ok(()),
         }
+    }
+
+    /// The block a core refused only until the last decision is active can pass from.
+    pub(crate) fn permits_from(&self, height: u64, motion: &Motion) -> Option<u64> {
+        let Self::Recorded { latest, .. } = self else {
+            return None;
+        };
+        let from = latest.from;
+        let is_ahead = height < from;
+        let permitted = || self.permits(&[], from, motion).is_ok();
+        (is_ahead && permitted()).then_some(from)
     }
 
     fn importing(&self, network: &[u8], height: u64, proposal: &Import) -> Result<(), Error> {
@@ -204,18 +216,27 @@ impl Schedule {
         Ok((*latest, *epoch_length))
     }
 
-    fn upgrading(&self, height: u64, upgrade: &Upgrade) -> Result<(), Error> {
+    /// The first block the version can begin at.
+    pub(crate) fn beginning(&self, height: u64, begin: &Begin) -> Result<u64, Error> {
         let Self::Recorded { latest, .. } = self else {
             return Err(wrong_state("the ledger has no initial protocol"));
         };
-        if *latest != upgrade.previous {
+        if *latest != begin.previous {
             return Err(wrong_state("the motion must extend the latest decision"));
         }
         let (latest, epoch_length) = self.settled(height)?;
-        if upgrade.next.version <= latest.version {
+        if begin.version <= latest.version {
             return Err(invalid("the protocol version must advance"));
         }
-        let first = earliest(height, epoch_length)?;
+        earliest(height, epoch_length)
+    }
+
+    fn upgrading(&self, height: u64, upgrade: &Upgrade) -> Result<(), Error> {
+        let begin = Begin {
+            previous: upgrade.previous,
+            version: upgrade.next.version,
+        };
+        let first = self.beginning(height, &begin)?;
         if upgrade.next.from < first {
             return Err(invalid(format!(
                 "the first possible activation is block {first}"
@@ -276,6 +297,16 @@ pub(crate) fn import(ctx: &ExecCtx, proposal: Box<Import>) {
     );
 }
 
+pub(crate) fn begin(ctx: &ExecCtx, begin: Begin) -> Result<(), Error> {
+    let from = Schedule::read(ctx)?.beginning(ctx.env().height, &begin)?;
+    let next = Activation {
+        version: begin.version,
+        from,
+    };
+    let previous = begin.previous;
+    adopt(ctx, Upgrade { previous, next })
+}
+
 pub(crate) fn adopt(ctx: &ExecCtx, upgrade: Upgrade) -> Result<(), Error> {
     goes_on(ctx, &upgrade)?;
     let adoption = Adoption {
@@ -285,7 +316,8 @@ pub(crate) fn adopt(ctx: &ExecCtx, upgrade: Upgrade) -> Result<(), Error> {
     CHANGES.put(ctx, &upgrade.next.from, &adoption);
     LATEST.put(ctx, &upgrade.next.from);
     UPDATED.remove(ctx);
-    decided(ctx)
+    decided(ctx)?;
+    crate::asked::go_on(ctx, upgrade.next.from)
 }
 
 pub(crate) fn asked(update: &Open<CoreUpdate>) -> Result<CoreUpdate, Error> {
@@ -340,14 +372,25 @@ pub(crate) fn choose(ctx: &ExecCtx, core: Core, source: Option<Open<Source>>) ->
     Ok(())
 }
 
+pub(crate) fn files(platforms: &[Platform]) -> impl Iterator<Item = BlobId> {
+    let binaries = platforms
+        .iter()
+        .flat_map(|platform| [&platform.node, &platform.halo]);
+    binaries.map(|binary| binary.blob)
+}
+
+/// Holds a core's files before it lets go of those it takes the place of, which may be the same.
 fn hold(ctx: &ExecCtx, core: &Core) -> Result<(), Error> {
-    let line = core_line(core.version);
-    ctx.blob_release_lines(line.clone());
-    for platform in &core.platforms {
-        for binary in [&platform.node, &platform.halo] {
-            let mut held = line.clone().into_bytes();
-            held.extend(abi::encode(&binary.blob));
-            ctx.blob_hold_on(binary.blob, held)?;
+    let line = |file: &BlobId| [core_line(core.version).into_bytes(), abi::encode(file)].concat();
+    let before = CORES.get(ctx, &core.version)?;
+    let named: Vec<BlobId> = files(&core.platforms).collect();
+    for file in &named {
+        ctx.blob_hold_on(*file, line(file))?;
+    }
+    let before = before.as_ref().map(|core| files(&core.platforms));
+    for file in before.into_iter().flatten() {
+        if !named.contains(&file) {
+            ctx.blob_release_lines(line(&file));
         }
     }
     CORES.put(ctx, &core.version, core);
@@ -360,12 +403,16 @@ pub(crate) fn lapses(ctx: &ExecCtx, motion: &Motion) -> Result<(), Error> {
         Motion::ImportProtocol(proposal) => proposal.requested,
         _ => return Ok(()),
     };
-    let lapse = scheduler_contract::Op::Schedule {
+    book(ctx, height, &Op::Lapse)
+}
+
+pub(crate) fn book(ctx: &ExecCtx, height: u64, op: &Op) -> Result<(), Error> {
+    let run = scheduler_contract::Op::Schedule {
         height,
         target: ctx.env().program.clone(),
-        payload: abi::encode(&Op::Lapse),
+        payload: abi::encode(op),
     };
     let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
-    ctx.emit(scheduler, &lapse, Reply::Wanted);
+    ctx.emit(scheduler, &run, Reply::Wanted);
     Ok(())
 }

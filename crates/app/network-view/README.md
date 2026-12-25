@@ -18,7 +18,7 @@ and what a vote would make it:
 
 | Group | Setting | What says it now | What changes it |
 | --- | --- | --- | --- |
-| Software | Software version | valset `Core`, `Running`, `Turns` | `CoreUpdate`, `Upgrade` |
+| Software | Software version | valset `Core`, `Running`, `Turns`, `Asked` | valset `Ask` for a `CoreUpdate` or `Begin` |
 | | Updates from | release `Follows`, `Followable` | release's own ops, below |
 | Who joins and reads | New computers | valset `Door` | `Door` |
 | | Computer limit | valset `MemberCap` | `MemberCap` |
@@ -58,7 +58,8 @@ others passed it meanwhile the press finds it done, and nothing opens anew. One 
 names none.
 
 The buttons are Propose where other validators have to agree, Agree on a vote someone opened, Take back
-for one's own (`Unvote`), and Change where the reader is the only validator. The words before the press say when the
+for one's own (`Unvote`), and Change where the reader is the only validator. A vote on the network's
+software has none of the first two: it is asked for ("Asking"). The words before the press say when the
 reader's vote is enough, so nothing asks twice. "Propose something else" stands beside an open vote for a
 number, else anyone's odd proposal would keep the others from making one.
 
@@ -95,65 +96,83 @@ runs (valset `Running`), and says how many computers run the newest in place of 
 update waits where the voted binaries are others, or none were voted and some validator runs another
 build.
 
-Its vote is `Vote(CoreUpdate)`, which names the binaries and the source the release says they were built
-from (`chain.core_source`, passed over by an app or node that does not answer it, and where its commit is
-not the offer's), and no protocol version: the version stays. The vote carries the decision it was made
-on (valset `Decisions`, read with the rest), so one left open does nothing once the network decided
-otherwise, and the next press opens another. A press joins the open vote for the same binaries, whatever
-source that one names, since two votes for one core would split the validators. Where it names none, or
-another than this page was given, a reader who has not voted yet sees that before the press, with both
-sources and the name of another validator who voted for it, to ask: the source is the
-word of whoever opened the vote, and `ducktape core check` holds the binaries against it.
+What moves the network is a `CoreUpdate`, which names the binaries and the source the release says they were
+built from (`chain.core_source`, passed over by an app or node that does not answer it, and where its commit
+is not the offer's), and no protocol version: the version stays. It carries the decision it was made on
+(valset `Decisions`, read with the rest), so one left open does nothing once the network decided otherwise.
+The page asks for the motion that is open or asked for already for the same binaries, whatever source it
+names, since two for one core would split the validators. Where it names none, or another than this page was
+given, a reader who has not voted yet sees that before approving, with both sources and the name of another
+validator who voted for it, to ask: the source is the word of whoever opened the vote, and
+`ducktape core check` holds the binaries against it. A core a followed network sent is asked for by release,
+whose record of it says no build inputs, so that request names no source and the pane does not hold it
+against it: it says which network and which release the files came from.
+
+### Asking
+
+No press of this pane is a vote. A core moves every computer of the network and new rules cannot be undone,
+so a validator's person decides them from a request in Approvals, which says what happens and is answered
+once, and which finds them on whatever device they hold. The page's own press is *Ask for approval*
+(valset `Ask`): valset asks each person who manages a validator still to vote (its README, "Asking for a
+vote"). Anyone with an account may press it, since asking decides nothing. A core that a followed network
+sent is asked for by release as its files arrive, so there the page has nothing left to press.
+
+While a request waits the pane names whom it waits on and who declined (valset `Asked`), and offers the
+reader it waits on *Open Approvals*. One's own vote stands beside it with *Take back my vote*. Where everyone
+who could be asked declined, the press asks them again.
+
+A vote on the software that the pane itself does not stand for, such as new rules beside a newer core or a
+core with other files, stands under Also waiting for votes and is taken the same way (`ui/request.rs`
+`Approval`): its request, *Ask for approval* and *Take back my vote*. No path of this pane offers *Agree*.
 
 Validators restart into a voted core one at a time (valset `Turns`), the first of them on trial, and the
 pane follows that: who tries it first, who restarts now, whose turn is still to come with how many
 computers that do not validate, and how many computers run it. `turning.rs` reads it and picks the one
-press it can need:
+thing it can need, asked for as an update is:
 
-- *Try this version again*, after the first went back to the version before. It votes the same core once
+- *Ask to try this version again*, after the first went back to the version before, for the same core once
   more. The pane says first that the network goes on as it was, and the button is a quiet one, since the same
   files most likely fail again and a newer version shows up here by itself.
-- *Let another go first*, while the first is away and seven or more validators can spare a second. With
-  fewer the pane says what is left: its owner, by name, starts its computer again, or the validators vote it
-  out (four to six).
-- *Begin the new rules*, once a quorum of the validators executes a newer version than the network runs and
-  none is on trial. It is an `Upgrade` vote to the version that quorum shares, so one validator that is off
-  holds nobody back. It cannot be undone, so Update never sends it, and the pane says so beside the
-  button.
+- *Ask to let another go first*, while the first is away and seven or more validators can spare a second.
+  With fewer the pane says what is left: its owner, by name, starts its computer again, or the validators
+  vote it out (four to six).
+- *Ask to begin the new rules*, once a quorum of the validators executes a newer version than the network
+  runs and none is on trial. It asks for `Begin` with the version that quorum shares, so one validator that
+  is off holds nobody back, and it names no block, so a request answered days later still begins them. It
+  cannot be undone, so no request for a core holds it, and the pane says so beside the button.
 
 A network whose valset keeps no `Turns` shows neither of the first two, and the pane says how far it is as
-it did. *Begin the new rules* shows there too, since it rests on what the validators run alone.
+it did. *Ask to begin the new rules* shows there too, since it rests on what the validators run alone.
 
 An update of the core takes no app with it and waits for none. No version a core brings needs an app's
 update (core `abi::version`), so a network whose apps are its own or older takes a core like any other.
-The one app that can have to go first is valset, where the network's own does not know this vote: the
-page then says to update Validators in Apps.
+The one app that can have to go first is valset, where the network's own does not know this vote or cannot
+ask for one yet (it answers no `Asked`): the page then says to update Validators in Apps.
 
-Update brings each platform's binaries onto the network one put at a time, each what the connected node
-offers (`BlobBody::Offered`, kind `core`), and votes after the last. A binary the network holds is answered at once, so a press that stopped half way, or another
-validator's, goes on from the binary it was at.
+The press brings each platform's binaries onto the network one put at a time, each what the connected node
+offers (`BlobBody::Offered`, kind `core`), and asks after the last, since a motion is refused until its
+binaries are held. A binary the network holds is answered at once, so a press that stopped half way, or
+another person's, goes on from the binary it was at.
 
-A core a followed network sent (release `Latest`) stands in place of the node's offer: offered once
-release holds its bytes, or fetched first by a press (release `Go`). Its release says the protocol it
+A core a followed network sent (release `Latest`) stands in place of the node's offer: asked for once
+release holds its bytes, which a press brings where the channel waits for one (release `Go`). Its release says the protocol it
 runs, so one older than the network's is no update. release hears from valset that the vote took it up,
 so the page tells it nothing, and that core still stands there: the node offers none older than its own
 build, which can be older than the core the network just voted. Where no followed network sent one, or
 the network follows nobody, the node's offer stands, as on a network without release.
 
-Its pane says before the press that computers restart by themselves and that the network may pause for a
-moment meanwhile, so the press sends the vote without asking again.
+Its pane says that computers restart by themselves once it is approved and that the network may pause for a
+moment meanwhile, and the request says the same.
 
 A network whose protocol is older than `Version::Running` does not hear what its nodes run, and nodes
 built before it take no voted core by themselves, so its first jump is an `UpgradeVouched` vote to the
-version the connected node executes, or an `Upgrade` where valset keeps no `Turns` yet. The page offers
-the press only where that node is the reader's one validator and runs the newer version already: a vote
-that passes then means more than two thirds of the validators can execute it. A press by someone who
-holds several would count for each of them, and the page has seen only one, so the pane gives the command
-to run on each instead, with the numbers of the open vote where there is one, since votes with other
-numbers do not count together. An open vote of this kind that the page has not checked against the
-reader's node, on a phone for one, stands under Also waiting for votes with its own command and no Agree
-(`votes.rs` `vouches`): a press there would say something of a node nobody looked at. A computer left on
-an older version stops following the network from there, and the pane says so before the press.
+version the connected node executes, or an `Upgrade` where valset keeps no `Turns` yet. Such a vote speaks
+for the voter's own node, which nobody answering a request has looked at, so nothing is asked for here: the
+pane gives the command to run on each validator's computer (`ducktape vote protocol upgrade`), with the
+numbers of the open vote where there is one, since votes with other numbers do not count together. An open
+vote of this kind the pane does not stand for is under Also waiting for votes with its own command
+(`votes.rs` `vouches`). A computer left on an older version stops following the network from there, and
+the pane says so before the command.
 
 ## Updates from
 

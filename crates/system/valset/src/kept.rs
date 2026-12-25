@@ -35,4 +35,6 @@ pub(crate) const TABLES: &[Table] = &[
     PREPARATION.table(),
     TOLD.table(),
     REPORTS.table(),
+    crate::asked::ASKED.table(),
+    crate::asked::NEWEST.table(),
 ];

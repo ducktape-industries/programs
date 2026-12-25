@@ -40,6 +40,8 @@ pub struct Core {
     pub turning: Option<Turning>,
     pub by_each: Option<ByVote>,
     pub update: Option<ByVote>,
+    /// The network's valset is from before it could ask for the vote that comes next.
+    pub after_valset: bool,
 }
 
 impl Core {
@@ -56,6 +58,14 @@ impl Core {
         let update = self.update.as_mut();
         update.into_iter().chain(press).chain(self.by_each.as_mut())
     }
+
+    /// Where the network's valset asks nobody to vote yet.
+    pub fn asks_nobody(&mut self) {
+        let turning = self.turning.as_mut();
+        let press = turning.and_then(|turning| turning.press.take());
+        let update = self.update.take();
+        self.after_valset |= update.or(press).is_some();
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,8 +77,6 @@ pub enum Stands {
     Moving,
     /// The network is older than its nodes can say, and no press on this page can take it further.
     Elsewhere,
-    /// The network's valset is from before the vote that takes it there.
-    AfterValset,
     /// The network recorded no protocol, so there is nothing to vote beside.
     Unrecorded,
     Unread(Unread),
@@ -146,6 +154,7 @@ fn unrecorded() -> Core {
         turning: None,
         by_each: None,
         update: None,
+        after_valset: false,
     }
 }
 
@@ -197,12 +206,10 @@ pub async fn read(
     };
     let (stands, goes) = network.stands(voices, newest);
     let takes_the_vote = matches!(goes, Some(Goes::Core { .. }));
-    let (stands, goes) = match takes_the_vote && !knows_the_vote {
-        true => (Stands::AfterValset, None),
-        false => (stands, goes),
-    };
+    let after_valset = takes_the_vote && !knows_the_vote;
+    let goes = goes.filter(|_| !after_valset);
     let is_the_first_jump = matches!(goes, Some(Goes::Version { .. }));
-    let (stands, goes, by_each) = match is_the_first_jump && voices.len() > 1 {
+    let (stands, goes, by_each) = match is_the_first_jump {
         true => (Stands::Unbegun, None, goes.map(ByVote::new)),
         false => (stands, goes, None),
     };
@@ -241,6 +248,7 @@ pub async fn read(
         turning,
         by_each,
         update: goes.map(ByVote::new),
+        after_valset,
     })
 }
 

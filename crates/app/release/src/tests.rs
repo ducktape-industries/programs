@@ -17,7 +17,8 @@ use programs::{Change, ENDED_KIND, Entry, SCHEDULED_KIND, Why};
 use protocol::{Peer, Protocol};
 use release_protocol::{Answer, Arrival as Taken, ReleasePeer};
 use subscriptions_contract::Announcement;
-use valset_contract::{Adopted, web::Web};
+use valset_contract::protocol::{Activation, Binary, Core, Platform};
+use valset_contract::{Adopted, CoreUpdate, Later, Motion, web::Web};
 
 use ::program::schema::Callee;
 
@@ -72,8 +73,11 @@ thread_local! {
     static PROGRAMS_ANSWERS: Cell<bool> = const { Cell::new(true) };
     static MAY_UPDATE: Cell<bool> = const { Cell::new(false) };
     static CLOSED_LINKS: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
+    static VOTED_CORE: RefCell<Option<Core>> = const { RefCell::new(None) };
 }
 const LEN: u64 = 5;
+const IN_FORCE: u64 = 4;
+const DECISIONS: u64 = 3;
 const CROSSPOND: &str = "crosspond";
 const ATTRIBUTION: &str = "ducktape-industries/attribution";
 const SUBSCRIPTIONS: &str = "ducktape-industries/subscriptions";
@@ -237,14 +241,24 @@ fn crosspond_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
 }
 
 fn validators_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
+    validators_answer(&decoded(request)?).map(|reply| abi::encode(&reply))
+}
+
+fn validators_answer(query: &valset_contract::Query) -> Result<valset_contract::Reply, Error> {
     use valset_contract::{Query, Reply};
-    match decoded::<Query>(request)? {
-        Query::Web => Ok(abi::encode(&Reply::Web(Some(Web {
+    Ok(match query {
+        Query::Web => Reply::Web(Some(Web {
             archive: SERVED,
             before: None,
-        })))),
-        other => Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
-    }
+        })),
+        Query::ProtocolAt { .. } => Reply::ProtocolAt(Some(Activation {
+            version: IN_FORCE,
+            from: 1,
+        })),
+        Query::Core { version: IN_FORCE } => Reply::Core(VOTED_CORE.with_borrow(Clone::clone)),
+        Query::Decisions => Reply::Decisions(DECISIONS),
+        other => return Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
+    })
 }
 
 fn leb(mut n: usize) -> Vec<u8> {
@@ -1525,39 +1539,103 @@ fn a_web_app_the_vote_put_up_waits_no_more_whoever_asked_for_the_vote() {
     assert!(!reports.is_empty() && told(&reports).is_empty());
 }
 
+fn core(protocol: u64, node: BlobId, halo: BlobId) -> What {
+    let code = |blob| Code { blob, len: LEN };
+    let linux = release_protocol::Platform {
+        name: "linux-x86_64".into(),
+        node: code(node),
+        halo: code(halo),
+    };
+    What::Core {
+        protocol,
+        platforms: vec![linux],
+    }
+}
+
+fn voted(node: BlobId, halo: BlobId) -> Core {
+    let binary = |blob| Binary { blob, len: LEN };
+    let linux = Platform {
+        name: "linux-x86_64".into(),
+        node: binary(node),
+        halo: binary(halo),
+    };
+    Core {
+        version: IN_FORCE,
+        platforms: vec![linux],
+    }
+}
+
 #[test]
 fn a_core_the_vote_chose_waits_no_more_and_another_one_leaves_it_waiting() {
-    use valset_contract::protocol::{Binary, Core, Platform};
     let host = host();
     follow(&host, STABLE, false);
-    let code = |blob| Code { blob, len: LEN };
-    let platforms = vec![release_protocol::Platform {
-        name: "linux-x86_64".into(),
-        node: code(NEW),
-        halo: code(OTHER),
-    }];
-    let core = What::Core {
-        protocol: 4,
-        platforms,
-    };
-    arrive(&host, &peer(THEIRS), released(STABLE, core)).unwrap();
+    let sent = released(STABLE, core(IN_FORCE, NEW, OTHER));
+    arrive(&host, &peer(THEIRS), sent).unwrap();
     assert_eq!(stands(&host, 1), State::Announced);
     let runs = |node, halo| {
-        let binary = |blob| Binary { blob, len: LEN };
-        let platform = Platform {
-            name: "linux-x86_64".into(),
-            node: binary(node),
-            halo: binary(halo),
-        };
-        let core = Core {
-            version: 4,
-            platforms: vec![platform],
-        };
-        hears_adopted(&host, &Adopted::Core(core));
+        hears_adopted(&host, &Adopted::Core(voted(node, halo)));
         stands(&host, 1)
     };
     assert_eq!(runs(NEW, LIVE), State::Announced);
     assert_eq!(runs(NEW, OTHER), State::Landed);
+}
+
+fn asked_for_after_its_files_came(protocol: u64) -> Vec<valset_contract::Op> {
+    let host = host();
+    follow(&host, STABLE, true);
+    let sent = released(STABLE, core(protocol, NEW, LIVE));
+    arrive(&host, &peer(THEIRS), sent).unwrap();
+    let requests = sent_to(&host.take_emitted(), CROSSPOND);
+    let requests = requests.into_iter().zip([(77, NEW), (78, LIVE)]);
+    for ((seq, _), (request, blob)) in requests {
+        let output = abi::encode(&request);
+        replied(&host, seq, Outcome::Applied { output });
+        assert_eq!(stands(&host, 1), State::Requesting);
+        let state = Carrying::Received;
+        let carried = Carried {
+            request,
+            blob,
+            state,
+        };
+        let arrival = 1;
+        run(&host, from_crosspond(), Op::Carried { arrival, carried }).unwrap();
+    }
+    assert_eq!(stands(&host, 1), State::ReadyToSet);
+    let emitted = host.take_emitted();
+    let tells = told(&sent_to(&emitted, ATTRIBUTION));
+    assert_eq!(tells, [(RING, Some(Strength::Alert))]);
+    let asked = sent_to(&emitted, "valset").into_iter();
+    asked.map(|(_, op)| decoded(&op).unwrap()).collect()
+}
+
+#[test]
+fn a_core_whose_files_are_here_has_the_validators_asked_for_their_votes() {
+    let motion = Motion::CoreUpdate(valset_contract::Open::of(&CoreUpdate {
+        previous: DECISIONS,
+        platforms: voted(NEW, LIVE).platforms,
+        source: Later(None),
+    }));
+    let note = released(STABLE, core(IN_FORCE, NEW, LIVE)).note;
+    let ask = valset_contract::Op::Ask { motion, note };
+    assert_eq!(asked_for_after_its_files_came(IN_FORCE), [ask]);
+}
+
+#[test]
+fn nobody_is_asked_to_go_back_to_a_core_of_older_rules() {
+    assert_eq!(asked_for_after_its_files_came(IN_FORCE - 1), []);
+}
+
+#[test]
+fn a_core_the_network_voted_already_is_not_brought_again() {
+    let host = host();
+    follow(&host, STABLE, true);
+    VOTED_CORE.set(Some(voted(NEW, OTHER)));
+    let sent = || released(STABLE, core(IN_FORCE, NEW, OTHER));
+    let taken = arrive(&host, &peer(THEIRS), sent()).unwrap();
+    assert_eq!(taken, Taken::AlreadyHave);
+    VOTED_CORE.set(Some(voted(NEW, LIVE)));
+    let taken = arrive(&host, &peer(THEIRS), Released { n: 2, ..sent() }).unwrap();
+    assert_eq!(taken, Taken::Announced);
 }
 
 #[test]

@@ -79,6 +79,37 @@
       }
     ],
     [
+      "Asked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "motion",
+                "Open<Motion>"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "note",
+                "String"
+              ],
+              [
+                "waits_on",
+                "Vec<u64>"
+              ],
+              [
+                "declined",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Assignment",
       {
         "struct": {
@@ -315,6 +346,25 @@
               [
                 "archive",
                 "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Begin",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "previous",
+                "Activation"
+              ],
+              [
+                "version",
+                "u64"
               ]
             ]
           }
@@ -826,8 +876,25 @@
               12,
               "UpgradeVouched",
               "Motion__UpgradeVouched"
+            ],
+            [
+              13,
+              "Begin",
+              "Motion__Begin"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Motion__Begin",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Begin"
+            ]
+          }
         }
       }
     ],
@@ -1780,8 +1847,42 @@
               11,
               "VoteSince",
               "Op__VoteSince"
+            ],
+            [
+              12,
+              "Ask",
+              "Op__Ask"
+            ],
+            [
+              13,
+              "Decline",
+              "Op__Decline"
+            ],
+            [
+              14,
+              "TellAsked",
+              "Op__TellAsked"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__Ask",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "motion",
+                "Motion"
+              ],
+              [
+                "note",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1822,6 +1923,18 @@
                 "speaks",
                 "Vec<String>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Decline",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Motion"
             ]
           }
         }
@@ -1890,6 +2003,21 @@
       }
     ],
     [
+      "Op__TellAsked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Unvote",
       {
         "struct": {
@@ -1944,6 +2072,19 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Open<Asked>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],
@@ -2687,6 +2828,29 @@
       }
     ],
     [
+      "PageResponse<Open<Asked>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Asked>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Open<Waiting>>",
       {
         "struct": {
@@ -2937,6 +3101,11 @@
               26,
               "LinkEnds",
               "Query__LinkEnds"
+            ],
+            [
+              27,
+              "Asked",
+              "Query__Asked"
             ]
           ]
         }
@@ -2975,6 +3144,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Asked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -3424,8 +3608,25 @@
               25,
               "LinkEnds",
               "Reply__LinkEnds"
+            ],
+            [
+              26,
+              "Asked",
+              "Reply__Asked"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Asked",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<Asked>>"
+            ]
+          }
         }
       }
     ],
@@ -4209,6 +4410,14 @@
               [
                 "reports",
                 "u64"
+              ],
+              [
+                "asked/",
+                "Asked"
+              ],
+              [
+                "asked-newest/",
+                "Vec<u8>"
               ]
             ]
           }
@@ -4358,6 +4567,19 @@
       {
         "sequence": {
           "elements": "Membership",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Asked>>",
+      {
+        "sequence": {
+          "elements": "Open<Asked>",
           "length_range": {
             "end": 4294967295,
             "start": 0

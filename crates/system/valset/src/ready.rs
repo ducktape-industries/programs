@@ -1,7 +1,7 @@
 //! Who executes a protocol version by what the nodes say they run: a version begins only where a
 //! quorum does, and no seat changes hands so that the version ahead would find fewer.
 use ::program::{Error, QueryCtx, invalid, wrong_state};
-use valset_contract::protocol::{Activation, CORES, Core, LATEST, Upgrade};
+use valset_contract::protocol::{Activation, CORES, Core, LATEST};
 
 use crate::{Open, Role, protocol::Source, rules, schedule, turns};
 
@@ -29,8 +29,7 @@ fn named(keys: &[&Vec<u8>]) -> String {
     keys.iter().map(short).collect::<Vec<_>>().join(", ")
 }
 
-pub(crate) fn to_begin(ctx: &QueryCtx, upgrade: &Upgrade) -> Result<(), Error> {
-    let version = upgrade.next.version;
+pub(crate) fn to_begin(ctx: &QueryCtx, version: u64) -> Result<(), Error> {
     if !turns::told_here(ctx)? {
         return Err(wrong_state(format!(
             "no node says here whether it executes version {version}, and one that does not stops at it: each validator whose own node executes it votes upgrade_vouched instead"

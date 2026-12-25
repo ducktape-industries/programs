@@ -1,19 +1,19 @@
 //! The network's own core in its pane: how many of the network's computers run the newest version,
 //! whose turn it is, and the vote it takes on the way (README).
-use valset_contract::Motion;
 use valset_contract::protocol::Upgrade;
 use view::Div;
 use view::design::Kind;
 use view::prelude::*;
 
+use super::request::Approval;
 use super::{Elsewhere, On, around, fact, group, opens, quiet, source};
+use crate::NetworkSettings;
 use crate::by_vote::ByVote;
 use crate::core::{Core, Stands, Unread};
 use crate::software::Software;
 use crate::turning::{First, Turning};
 use crate::who::Who;
 use crate::words::{counted, joined};
-use crate::{Busy, NetworkSettings};
 
 const NEWEST: &str = "Every computer of this network runs the newest version.";
 const TOO_OLD_TO_SAY: &str = "Whether this is the newest version could not be read: the app, or the node it is connected to, is from before it could tell. Update that first.";
@@ -21,11 +21,12 @@ const UNBEGUN: &str = "This network runs the newest version, but its new rules h
 const MOVING: &str = "Each computer restarts into the new version by itself. The network may pause for a moment meanwhile.";
 const ELSEWHERE: &str = "This network is from before it could tell what its computers run. Update it from a computer whose own node already runs the newest version.";
 const BY_EACH: &str = "This network cannot tell yet what its computers run, so each of your validators votes for itself. Run this command on each one that already runs the newest version.";
-const AFTER_VALSET: &str = "A newer version is here, but the Validators app this network runs does not know the vote for it yet. Update Validators in Apps, then come back.";
+const NEWER: &str = "A newer version is here.";
+const AFTER_VALSET: &str = "The Validators app this network runs cannot ask for approval yet. Update Validators in Apps, then come back.";
 const UNRECORDED: &str = "This network has not recorded which version it runs, so its software cannot be updated from this page.";
-const RULES_BEGIN: &str = "Once the new rules begin, the network cannot go back. A computer still on an older version stops following it until it is updated.";
+pub const RULES_BEGIN: &str = "Once the new rules begin, the network cannot go back. A computer still on an older version stops following it until it is updated.";
 const GOES_ON: &str = "The network goes on as before, on the version it had.";
-const NEWER_OR_AGAIN: &str = "A newer version shows up here once there is one. Until then the validators can vote to try this one again.";
+const NEWER_OR_AGAIN: &str = "A newer version shows up here once there is one. Until then the validators can approve trying this one again.";
 
 fn stands_words(on: On, core: &Core) -> Option<String> {
     let words = match &core.stands {
@@ -40,7 +41,7 @@ fn stands_words(on: On, core: &Core) -> Option<String> {
             });
         }
         Stands::Elsewhere => ELSEWHERE,
-        Stands::AfterValset => AFTER_VALSET,
+        Stands::Waits if core.after_valset => NEWER,
         Stands::Unrecorded => UNRECORDED,
         Stands::Unread(Unread::TooOld) => TOO_OLD_TO_SAY,
         Stands::Unread(Unread::Refused(_)) | Stands::Waits => return None,
@@ -92,9 +93,9 @@ fn first_words(turning: &Turning) -> Option<Vec<String>> {
 
 fn press_label(turning: &Turning) -> &'static str {
     match (&turning.first, turning.begins_rules()) {
-        (_, true) => "Begin the new rules",
-        (Some(First::Tries(_)), false) => "Let another go first",
-        _ => "Try this version again",
+        (_, true) => "Ask to begin the new rules",
+        (Some(First::Tries(_)), false) => "Ask to let another go first",
+        _ => "Ask to try this version again",
     }
 }
 
@@ -115,7 +116,13 @@ fn press(
         .children(warns)
         .children(source::another(on, software, vote, cx))
         .child(votes(on, software, vote))
-        .children(cast(on, software, vote, (press_label(turning), kind), cx))
+        .child(approval(
+            on,
+            software,
+            vote,
+            (press_label(turning), kind),
+            cx,
+        ))
 }
 
 pub fn votes(on: On, software: &Software, vote: &ByVote) -> Div {
@@ -123,43 +130,29 @@ pub fn votes(on: On, software: &Software, vote: &ByVote) -> Div {
     fact("Votes", counted(voters as u64, software.needed), on)
 }
 
-pub fn cast(
+/// Asking for the vote the pane itself stands for, whose files the press brings first.
+pub fn approval(
     on: On,
     software: &Software,
     vote: &ByVote,
-    (label, kind): (&'static str, Kind),
+    press: (&'static str, Kind),
     cx: &mut Context<NetworkSettings>,
-) -> Option<Div> {
-    if software.voices.is_empty() {
-        return None;
-    }
-    let busy = on.view.busy;
-    if software.is_in(vote) {
-        let motion = vote
-            .leading()
-            .and_then(|ballot| abi::decode(&ballot.motion).ok());
-        let motions: Vec<Motion> = motion.into_iter().collect();
-        let back = cx.listener(move |view: &mut NetworkSettings, _: &ClickEvent, _, cx| {
-            view.take_back(motions.clone(), cx);
-        });
-        let id = "network-software-take-back";
-        let back = design::button(id, "Take back my vote", on.ladder, on.theme, back)
-            .kind(Kind::Outline)
-            .enabled(busy.is_none())
-            .busy(busy == Some(Busy::TakingBack));
-        let is_in = "Your vote is in. The other validators were told, and vote on this page too.";
-        let words = quiet(is_in, on);
-        return Some(group().child(words).child(div().flex().child(back)));
-    }
-    let pressed = cx.listener(|view: &mut NetworkSettings, _: &ClickEvent, _, cx| {
-        view.vote_on_the_software(cx);
-    });
-    let is_going = matches!(busy, Some(Busy::Voting | Busy::Bringing { .. }));
-    let verb = design::button("network-software-vote", label, on.ladder, on.theme, pressed)
-        .kind(kind)
-        .enabled(busy.is_none())
-        .busy(is_going);
-    Some(div().flex().child(verb))
+) -> Div {
+    let leading = vote.leading().filter(|_| software.is_in(vote));
+    let approval = Approval {
+        ask_id: "network-ask".to_owned(),
+        take_back_id: "network-software-take-back".to_owned(),
+        request: vote.request.as_ref(),
+        voted: leading.and_then(|ballot| abi::decode(&ballot.motion).ok()),
+    };
+    approval.shown(on, press, NetworkSettings::ask_for_the_software, cx)
+}
+
+/// Where the network's valset asks nobody to vote yet.
+pub fn valset_first(on: On) -> Div {
+    group()
+        .child(quiet(AFTER_VALSET, on))
+        .children(opens(on, Elsewhere::Apps))
 }
 
 fn by_each(
@@ -168,9 +161,7 @@ fn by_each(
     vote: &ByVote,
     cx: &Context<NetworkSettings>,
 ) -> Option<Div> {
-    let (Motion::Upgrade(change) | Motion::UpgradeVouched(change)) = software.motion(vote)? else {
-        return None;
-    };
+    let change = software.by_command(vote)?;
     Some(command(on, &change, cx).child(votes(on, software, vote)))
 }
 
@@ -225,10 +216,7 @@ pub fn section(on: On, software: &Software, cx: &mut Context<NetworkSettings>) -
     let turns = turning.and_then(|turning| Some((turning, turning.press.as_ref()?)));
     let vote = turns.map(|(turning, vote)| press(on, software, turning, vote, cx));
     let vote = vote.or_else(|| by_each(on, software, core.by_each.as_ref()?, cx));
-    let waits_for_an_app = matches!(core.stands, Stands::AfterValset) & turning.is_none();
-    let apps = waits_for_an_app
-        .then(|| opens(on, Elsewhere::Apps))
-        .flatten();
+    let apps = core.after_valset.then(|| valset_first(on));
     let unread = unread(on, core, cx);
     let has_something_to_say = !words.is_empty() || count.is_some() || unread.is_some();
     let words = words.into_iter().map(|words| quiet(words, on));

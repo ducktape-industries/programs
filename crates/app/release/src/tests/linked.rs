@@ -33,6 +33,23 @@ impl Program for Notices {
     }
 }
 
+struct Validators;
+
+impl Program for Validators {
+    const NAME: &'static str = "valset";
+    type Op = valset_contract::Op;
+    type Query = valset_contract::Query;
+    type Reply = valset_contract::Reply;
+
+    fn execute(_: &ExecCtx, _: valset_contract::Op) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn query(_: &QueryCtx, query: Self::Query) -> Result<Self::Reply, Error> {
+        validators_answer(&query)
+    }
+}
+
 fn chain_roles() -> Roles {
     roles()
         .iter()
@@ -70,6 +87,7 @@ fn founded() -> MockChain {
     chain.seat::<subscriptions::Subscriptions>(SUBSCRIPTIONS);
     chain.seat::<crosspond_rig::halo::Halo>("halo");
     chain.seat::<Notices>(ATTRIBUTION);
+    chain.seat::<Validators>(MockHost::role(abi::role::VALIDATORS));
     chain.seat::<Release>(PROGRAM);
     chain.register(CROSSPOND, 901);
     chain.hold(RING_KEY.to_vec(), RING);

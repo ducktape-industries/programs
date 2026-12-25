@@ -107,7 +107,7 @@ pub(crate) fn found_on(ctx: &ExecCtx, settings: &BTreeMap<String, Vec<u8>>) -> R
 }
 
 pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
-    let signer = ctx.env().signer()?;
+    let signer = ctx.env().signer();
     let moves_votes = matches!(
         op,
         Op::Leave | Op::Vote(_) | Op::VoteSince { .. } | Op::Unvote(_)
@@ -117,16 +117,18 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
             address,
             halo,
             invite,
-        } => enroll(ctx, signer, address, halo, invite),
-        Op::Leave => leave(ctx, signer),
-        Op::Vote(motion) => vote(ctx, signer, motion),
-        Op::VoteSince { motion, since } => vote_since(ctx, signer, motion, since),
-        Op::Unvote(motion) => unvote(ctx, signer, motion),
-        Op::SetHalo { halo } => set_halo(ctx, signer, halo),
-        Op::ClearHalo => clear_halo(ctx, signer),
-        Op::Declare { speaks } => declare(ctx, signer, speaks),
-        Op::WithdrawInvite { nonce } => withdraw_invite(ctx, &signer, &nonce),
-        Op::Carry { .. } | Op::Lapse | Op::Tell => Err(not_its_own()),
+        } => enroll(ctx, signer?, address, halo, invite),
+        Op::Leave => leave(ctx, signer?),
+        Op::Vote(motion) => vote(ctx, signer?, motion),
+        Op::VoteSince { motion, since } => vote_since(ctx, signer?, motion, since),
+        Op::Unvote(motion) => unvote(ctx, signer?, motion),
+        Op::SetHalo { halo } => set_halo(ctx, signer?, halo),
+        Op::ClearHalo => clear_halo(ctx, signer?),
+        Op::Declare { speaks } => declare(ctx, signer?, speaks),
+        Op::WithdrawInvite { nonce } => withdraw_invite(ctx, &signer?, &nonce),
+        Op::Ask { motion, note } => crate::asked::ask(ctx, motion, note),
+        Op::Decline(motion) => crate::asked::decline(ctx, &motion),
+        Op::Carry { .. } | Op::Lapse | Op::Tell | Op::TellAsked { .. } => Err(not_its_own()),
     }?;
     if moves_votes {
         crate::notices::tell_apart(ctx);
@@ -345,6 +347,7 @@ fn vote(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion) -> Result<(), Error> {
             voters.push(voice);
         }
     }
+    crate::asked::voted(ctx, &motion)?;
     let needed = quorum(validators.len());
     let passed = voters.len() >= needed;
     let work = named(ctx, &motion);
@@ -398,6 +401,7 @@ fn unvote(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion) -> Result<(), Error> {
     left.retain(|voter| !voices.contains(voter));
     left.retain(|voter| validators.contains(voter));
     keep_votes(ctx, &motion, &left)?;
+    crate::asked::unvoted(ctx, &motion)?;
     counted(ctx, &left, quorum(validators.len()));
     Ok(())
 }
@@ -611,7 +615,7 @@ fn became(ctx: &ExecCtx, motion: &Motion, outcome: Outcome) -> Result<(), Error>
     Ok(())
 }
 
-fn named(ctx: &QueryCtx, motion: &Motion) -> Vec<u8> {
+pub(crate) fn named(ctx: &QueryCtx, motion: &Motion) -> Vec<u8> {
     ctx.sha256(abi::encode(motion)).to_vec()
 }
 
@@ -743,6 +747,12 @@ pub(crate) fn waiting<T>(
 }
 
 fn admissible(ctx: &QueryCtx, motion: &Motion) -> Result<(), Error> {
+    scheduled(ctx, motion)?;
+    fits_here(ctx, motion)
+}
+
+/// Whether a motion fits the network beside its protocol schedule.
+pub(crate) fn fits_here(ctx: &QueryCtx, motion: &Motion) -> Result<(), Error> {
     match motion {
         Motion::Promote { key } => promotable(ctx, key),
         Motion::Demote { key } => demotable(ctx, key),
@@ -750,22 +760,15 @@ fn admissible(ctx: &QueryCtx, motion: &Motion) -> Result<(), Error> {
         Motion::Door { open } => door_moves(ctx, *open),
         Motion::Role { role, .. } => ctx.env().role(role).map(drop),
         Motion::Queries { policy } => queries_move(ctx, *policy),
-        Motion::ImportProtocol(_) => scheduled(ctx, motion),
-        Motion::Upgrade(upgrade) => {
-            scheduled(ctx, motion)?;
-            ready::to_begin(ctx, upgrade)
-        }
-        Motion::UpgradeVouched(_) => {
-            scheduled(ctx, motion)?;
-            ready::to_vouch(ctx)
-        }
+        Motion::ImportProtocol(_) => Ok(()),
+        Motion::Upgrade(upgrade) => ready::to_begin(ctx, upgrade.next.version),
+        Motion::Begin(begin) => ready::to_begin(ctx, begin.version),
+        Motion::UpgradeVouched(_) => ready::to_vouch(ctx),
         Motion::Core(core) => {
-            scheduled(ctx, motion)?;
             ready::to_replace(ctx, core)?;
             crate::schedule::held(ctx, &core.platforms)
         }
         Motion::CoreUpdate(update) => {
-            scheduled(ctx, motion)?;
             let update = crate::schedule::asked(update)?;
             let in_force = crate::schedule::in_force(ctx, ctx.env().height)?;
             ready::to_run(update.source.0.as_ref(), in_force)?;
@@ -776,18 +779,19 @@ fn admissible(ctx: &QueryCtx, motion: &Motion) -> Result<(), Error> {
     }
 }
 
-fn scheduled(ctx: &QueryCtx, motion: &Motion) -> Result<(), Error> {
+pub(crate) fn scheduled(ctx: &QueryCtx, motion: &Motion) -> Result<(), Error> {
     let env = ctx.env();
     crate::schedule::Schedule::read(ctx)?.permits(&env.chain_id, env.height, motion)
 }
 
 fn enact(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
     let work = named(ctx, &motion);
-    if let Motion::Role { role, op } = motion {
-        return sent(ctx, role, op);
-    }
     let passed = motion.clone();
     put_in_force(ctx, motion)?;
+    crate::asked::passed(ctx, &passed)?;
+    if matches!(passed, Motion::Role { .. }) {
+        return Ok(());
+    }
     decide(ctx, &passed, Outcome::Applied);
     Unhindered(ctx).end(&work, WorkEnd::done("the motion passed and was enacted"))
 }
@@ -808,6 +812,10 @@ fn put_in_force(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
         }
         Motion::Upgrade(change) | Motion::UpgradeVouched(change) => {
             crate::schedule::adopt(ctx, change)?;
+            lapsed(ctx)
+        }
+        Motion::Begin(begin) => {
+            crate::schedule::begin(ctx, begin)?;
             lapsed(ctx)
         }
         Motion::Queries { policy } => {

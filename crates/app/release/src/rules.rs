@@ -3,8 +3,9 @@
 //! else left for a person to install, and moved by what programs and valset announce of it.
 use ::program::schema::{CALLS_SECTION, SECTION as SCHEMA_SECTION, judge};
 use ::program::{
-    AccountNumber, Error, ExecCtx, MessageId, Outcome, ProgramId, QueryCtx, Reply as Wanted,
-    invalid, is_name, not_found, unauthorized, unexpected_reply, wrong_state,
+    AccountNumber, Error, ExecCtx, Interface, MessageId, Outcome, ProgramId, QueryCtx,
+    Reply as Wanted, code, invalid, is_name, not_found, unauthorized, unexpected_reply,
+    wrong_state,
 };
 use ::program::{answers, requires};
 use awaits_contract::{Ending, Ends as _, Unhindered, WorkWent};
@@ -22,7 +23,8 @@ use release_protocol::{Answer, Arrival as Taken, Code, Params, Released, What};
 use scheduler_contract::{RunRefused, When, again_next_block, run_apart};
 use store::{PageRequest, PageResponse};
 use subscriptions_contract::Announcement;
-use valset_contract::{Adopted, web};
+use valset_contract::protocol::{Activation, Binary, Core, Platform};
+use valset_contract::{Adopted, CoreUpdate, Later, Motion, Open, web};
 
 use crate::state::{
     ANSWERS, ARRIVALS, AUTO, Brought, CAUGHT_UP_TO, FOLLOWS, GOING, HEARD, HEARS, HELD_FOR, LANDS,
@@ -501,7 +503,7 @@ pub(crate) fn followed(ctx: &ExecCtx, peer: &Peer, channel: String) -> Result<()
     let heard = protocol::heard::<release_protocol::Release>(ctx, peer.link)?;
     if protocol::chosen::<release_protocol::Release>(&heard).is_none() {
         return Err(Error::new(
-            ::program::code::NOT_YET,
+            code::NOT_YET,
             format!(
                 "this network has heard no version of the release protocol link {} speaks yet, so it could tell it nothing",
                 peer.link
@@ -797,12 +799,46 @@ fn code_under(
 }
 
 fn served_web(ctx: &QueryCtx) -> Result<Option<crate::BlobId>, Error> {
-    use valset_contract::{Query, Reply};
-    let valset = ctx.env().role(abi::role::VALIDATORS)?.clone();
-    match ctx.query::<Query, Reply>(&valset, &Query::Web)? {
-        Reply::Web(served) => Ok(served.map(|web| web.archive)),
-        other => Err(unexpected_reply(&valset, "Web", &other)),
+    let served = of_valset(ctx, valset_contract::ask::Web)?;
+    Ok(served.map(|web| web.archive))
+}
+
+fn of_valset<A>(ctx: &QueryCtx, asked: A) -> Result<A::Reply, Error>
+where
+    A: ::program::Ask,
+    A::Program: Interface<Query = valset_contract::Query, Reply = valset_contract::Reply>,
+{
+    let env = ctx.env();
+    let valset = env.role(abi::role::VALIDATORS)?;
+    let asked: valset_contract::Query = asked.into();
+    A::answer(ctx.query(valset.as_str(), &asked)?).ok_or_else(|| {
+        let another = format!("{valset} answered {asked:?} with another question's reply");
+        Error::new(code::UNEXPECTED_REPLY, another)
+    })
+}
+
+fn in_force(ctx: &QueryCtx) -> Result<Option<Activation>, Error> {
+    let height = ctx.env().height;
+    of_valset(ctx, valset_contract::ask::ProtocolAt { height })
+}
+
+fn runs_already(ctx: &QueryCtx, what: &What, code: Option<crate::BlobId>) -> Result<bool, Error> {
+    if !matches!(what, What::Core { .. }) {
+        return Ok(code.is_some_and(|code| blob_ids(what) == [code]));
     }
+    let Some(Activation { version, .. }) = in_force(ctx)? else {
+        return Ok(false);
+    };
+    let core = of_valset(ctx, valset_contract::ask::Core { version })?;
+    Ok(core.is_some_and(|core| brings(&core, what)))
+}
+
+fn brings(core: &Core, what: &What) -> bool {
+    let binaries = core.platforms.iter();
+    let binaries: Vec<crate::BlobId> = binaries
+        .flat_map(|platform| [platform.node.blob, platform.halo.blob])
+        .collect();
+    blob_ids(what).iter().all(|blob| binaries.contains(blob))
 }
 
 fn supersede_arrival(ctx: &ExecCtx, older: &mut Arrival) -> Result<(), Error> {
@@ -880,8 +916,7 @@ pub(crate) fn released(ctx: &ExecCtx, peer: &Peer, released: Released) -> Result
         supersede_arrival(ctx, &mut kept)?;
         LATEST.remove(ctx, known_as);
     }
-    let runs_already = runs.is_some_and(|code| blobs == [code]);
-    if runs_already {
+    if runs_already(ctx, &released.what, runs)? {
         return Ok(Taken::AlreadyHave);
     }
     let n = NEXT_ARRIVAL.get(ctx)?.unwrap_or(1);
@@ -1046,7 +1081,7 @@ fn stands_there(
         return Ok(true);
     }
     let runs = code_under(ctx, &arrived.released.what, standing)?;
-    let runs_it = carries(arrived, runs);
+    let runs_it = runs_already(ctx, &arrived.released.what, runs)?;
     if runs_it {
         runs_now(ctx, arrived)?;
     }
@@ -1283,20 +1318,19 @@ fn judge_callers(ctx: &ExecCtx, moved: impl Iterator<Item = ProgramId>) -> Resul
 }
 
 fn vote_adopted(ctx: &ExecCtx, adopted: &Adopted) -> Result<(), Error> {
-    let (subject, adopts) = match adopted {
-        Adopted::Web(served) => ("web", vec![served.archive]),
-        Adopted::Core(core) => {
-            let binaries = core.platforms.iter();
-            let binaries = binaries.flat_map(|platform| [platform.node.blob, platform.halo.blob]);
-            ("core", binaries.collect())
-        }
+    let subject = match adopted {
+        Adopted::Web(_) => "web",
+        Adopted::Core(_) => "core",
     };
     let Some(newest) = LATEST.get(ctx, &subject.to_owned())? else {
         return Ok(());
     };
     let mut arrived = arrival(ctx, newest)?;
-    let carried = blob_ids(&arrived.released.what);
-    match carried.iter().all(|blob| adopts.contains(blob)) {
+    let is_it = match adopted {
+        Adopted::Web(served) => carries(&arrived, Some(served.archive)),
+        Adopted::Core(core) => brings(core, &arrived.released.what),
+    };
+    match is_it {
         true => landed(ctx, &mut arrived),
         false => Ok(()),
     }
@@ -1460,12 +1494,51 @@ fn place(ctx: &ExecCtx, mut arrived: Arrival) -> Result<(), Error> {
     if stands_there(ctx, &mut arrived, standing)? {
         return Ok(());
     }
+    if is_the_votes(&arrived.released.what) {
+        move_to(ctx, &mut arrived, State::ReadyToSet)?;
+        return ask_for_votes(ctx, &arrived.released);
+    }
     let is_told_and_may = told_go && set_of(ctx, standing, &arrived)?.is_some();
     let installs = is_told_and_may || is_automatic(ctx, &arrived);
     match installs {
         true => apply_unless_held(ctx, standing, arrived),
         false => move_to(ctx, &mut arrived, State::ReadyToSet),
     }
+}
+
+/// Has valset ask whoever votes here for the core that came (valset README, "Asking for a vote").
+/// A refusal leaves it waiting for a vote with its account told.
+fn ask_for_votes(ctx: &ExecCtx, released: &Released) -> Result<(), Error> {
+    let What::Core {
+        protocol,
+        platforms,
+    } = &released.what
+    else {
+        return Ok(());
+    };
+    let goes_back = in_force(ctx)?.is_some_and(|now| *protocol < now.version);
+    if goes_back {
+        return Ok(());
+    }
+    let binary = |code: &Code| Binary {
+        blob: code.blob,
+        len: code.len,
+    };
+    let platforms = platforms.iter().map(|platform| Platform {
+        name: platform.name.clone(),
+        node: binary(&platform.node),
+        halo: binary(&platform.halo),
+    });
+    let motion = Motion::CoreUpdate(Open::of(&CoreUpdate {
+        previous: of_valset(ctx, valset_contract::ask::Decisions)?,
+        platforms: platforms.collect(),
+        source: Later(None),
+    }));
+    let note = released.note.clone();
+    let valset = ctx.env().role(abi::role::VALIDATORS)?.clone();
+    let ask = valset_contract::Op::Ask { motion, note };
+    ctx.emit(valset, &ask, Wanted::Wanted);
+    Ok(())
 }
 
 /// Why a release is held for review, each reason with the callee it is about, and over what code.

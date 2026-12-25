@@ -1,0 +1,489 @@
+//! The votes people are asked for: valset beside approvals, awaits and the scheduler, on a network
+//! where Ada manages one validator, Bob two and nobody the fourth.
+use std::collections::BTreeSet;
+
+use ::program::{BlobId, MockChain, ProgramId};
+use abi::carrier::{Act, valset};
+use approvals::{Answered, Approval, State, Target};
+use identity_contract::mock::Profiles as _;
+
+use super::notices::managed;
+use super::*;
+use crate::protocol::{Activation, Binary, Platform};
+use crate::{Asked, Begin, CoreUpdate, Later, Runs};
+
+const RULES: u64 = abi::version::Version::Running as u64;
+const PUBLISHER: &str = "a-network/release";
+const NOTE: &str = "Pictures open at once.";
+const ADAS: u8 = 20;
+const BOBS: u8 = 21;
+const NOBODYS: u8 = 4;
+const EPOCHS: u64 = 12;
+/// The blocks what a vote books runs in: the telling, then what that takes back.
+const SETTLED: u64 = 3;
+
+fn network() -> MockChain {
+    let roles = MockHost::roles_with(abi::role::APPROVALS, approvals::PROGRAM);
+    let mut chain = MockChain::founded(roles);
+    chain.seat_awaiting::<Valset>(crate::PROGRAM);
+    chain.seat::<approvals::Approvals>(approvals::PROGRAM);
+    chain.seat::<awaits::Awaits>(awaits::PROGRAM);
+    chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
+    for (program, account) in [
+        (crate::PROGRAM, 900),
+        (approvals::PROGRAM, 901),
+        (PUBLISHER, 902),
+    ] {
+        chain.register(program, account);
+    }
+    for (user, holds) in [(ADA, ADAS), (BOB, BOBS)] {
+        chain.profile(profile(user, Kind::User));
+        chain.hold(key(holds), user);
+    }
+    for (agent, manager, validator) in [(11, ADA, 1), (12, BOB, 2), (13, BOB, 3)] {
+        chain.profile(managed(agent, manager));
+        chain.hold(key(validator), agent);
+    }
+    let params = (
+        settings::genesis(&[1, 2, 3, NOBODYS]),
+        settings::founding(RULES),
+        settings::named(None),
+    );
+    chain.init(crate::PROGRAM, &params).unwrap();
+    passes(&chain, 6);
+    chain
+}
+
+fn passes(chain: &MockChain, blocks: u64) {
+    let height = chain.env(crate::PROGRAM).height;
+    chain.at(height + blocks, 0);
+}
+
+fn sends(chain: &MockChain, signer: u8, op: &Op) -> Result<(), Error> {
+    chain.submit(Origin::Signed(key(signer)), crate::PROGRAM, op)?;
+    passes(chain, SETTLED);
+    Ok(())
+}
+
+fn asks_for(motion: &Motion) -> Op {
+    Op::Ask {
+        motion: motion.clone(),
+        note: NOTE.into(),
+    }
+}
+
+fn asks(chain: &MockChain, motion: &Motion) {
+    sends(chain, ADAS, &asks_for(motion)).unwrap();
+}
+
+fn requests(chain: &MockChain, signer: AccountNumber) -> Vec<Approval> {
+    let page = PageRequest::default();
+    let waiting = approvals::Query::Waiting { signer, page };
+    match chain.query(approvals::PROGRAM, &waiting).unwrap() {
+        approvals::Reply::Approvals(page) => page.items,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn request(chain: &MockChain, signer: AccountNumber) -> Approval {
+    let [request] = requests(chain, signer).try_into().unwrap();
+    request
+}
+
+fn answers(chain: &MockChain, signer: u8, request: &Approval, answered: &Answered) {
+    let Target::Choice {
+        program,
+        approve,
+        decline,
+        ..
+    } = &request.target
+    else {
+        panic!("{request:?}");
+    };
+    let op = match answered {
+        Answered::Approved => approve,
+        _ => decline,
+    };
+    let signed = Origin::Signed(key(signer));
+    chain.submit_raw(signed, program.clone(), op).unwrap();
+    passes(chain, SETTLED);
+}
+
+fn approves(chain: &MockChain, signer: u8, request: &Approval) {
+    answers(chain, signer, request, &Answered::Approved);
+}
+
+fn became(chain: &MockChain, request: &Approval) -> (State, Vec<Answered>) {
+    let read = approvals::Query::Approval { n: request.n };
+    match chain.query(approvals::PROGRAM, &read).unwrap() {
+        approvals::Reply::Approval(Some(now)) => {
+            let answers = now.answers.into_iter().map(|answer| answer.answered);
+            (now.state, answers.collect())
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+fn asked(chain: &MockChain) -> Vec<Asked> {
+    let page = PageRequest::default();
+    match chain.query(crate::PROGRAM, &Query::Asked { page }).unwrap() {
+        Reply::Asked(page) => page.items.iter().map(|row| row.read().unwrap()).collect(),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn outcome(chain: &MockChain, motion: &Motion) -> Option<Outcome> {
+    let motion = motion.clone();
+    match chain.query(crate::PROGRAM, &Query::Decision { motion }) {
+        Ok(Reply::Decision(decision)) => decision.map(|decision| decision.outcome),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn opens() -> Motion {
+    Motion::Door { open: true }
+}
+
+fn core(chain: &MockChain, node: u8) -> Motion {
+    let Ok(Reply::Decisions(previous)) = chain.query(crate::PROGRAM, &Query::Decisions) else {
+        panic!()
+    };
+    let binary = |of: u8| Binary {
+        blob: chain.put_blob("core", vec![of; 3]).unwrap(),
+        len: 3,
+    };
+    let linux = Platform {
+        name: "linux-x86_64".into(),
+        node: binary(node),
+        halo: binary(100),
+    };
+    Motion::CoreUpdate(Open::of(&CoreUpdate {
+        previous,
+        platforms: vec![linux],
+        source: Later(None),
+    }))
+}
+
+fn files(motion: &Motion) -> Vec<BlobId> {
+    let Motion::CoreUpdate(update) = motion else {
+        panic!("{motion:?}");
+    };
+    let update = update.read().unwrap();
+    let mut files: Vec<BlobId> = crate::schedule::files(&update.platforms).collect();
+    files.sort();
+    files
+}
+
+/// Ends the upload that brought a core's files, so that they last as long as valset holds them.
+fn its_upload_ends(chain: &MockChain, motion: &Motion) {
+    let host = chain.host(crate::PROGRAM);
+    for file in files(motion) {
+        host.borrow_mut().holders.insert(file, BTreeSet::new());
+    }
+}
+
+fn valset_holds(chain: &MockChain) -> Vec<BlobId> {
+    let host = chain.host(crate::PROGRAM);
+    let mut held: Vec<BlobId> = host.borrow().lines.values().copied().collect();
+    held.sort();
+    held
+}
+
+fn in_force(chain: &MockChain) -> Activation {
+    let height = chain.env(crate::PROGRAM).height;
+    match chain.query(crate::PROGRAM, &Query::ProtocolAt { height }) {
+        Ok(Reply::ProtocolAt(Some(activation))) => activation,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn every_node_executes(chain: &MockChain, protocol: u64) {
+    let runs = Runs {
+        commit: None,
+        core: None,
+        protocol,
+        leaves: Later(None),
+        went_back: Later(None),
+    };
+    let host = chain.host(crate::PROGRAM);
+    for validator in [1, 2, 3, NOBODYS] {
+        let env = Env {
+            origin: Origin::Signed(key(validator)),
+            ..chain.env(crate::PROGRAM)
+        };
+        let act = Act::Valset(valset::Act::Runs(Open::of(&runs)));
+        host.attempt(|| Valset::carrier(&host.exec(env), act))
+            .unwrap();
+    }
+}
+
+fn next_rules(chain: &MockChain) -> Motion {
+    every_node_executes(chain, RULES + 1);
+    Motion::Begin(Begin {
+        previous: in_force(chain),
+        version: RULES + 1,
+    })
+}
+
+fn both_approve(chain: &MockChain) {
+    for (signer, user) in [(ADAS, ADA), (BOBS, BOB)] {
+        let request = request(chain, user);
+        approves(chain, signer, &request);
+    }
+}
+
+#[test]
+fn each_person_gets_one_request_and_their_approval_is_their_own_vote() {
+    let chain = network();
+    asks(&chain, &opens());
+    let (adas, bobs) = (request(&chain, ADA), request(&chain, BOB));
+    assert_eq!(asked(&chain)[0].waits_on, [ADA, BOB]);
+    assert_eq!(
+        bobs.why,
+        "account 10 asks for your vote for letting any computer join\n\
+         Pictures open at once.\n\
+         Approving casts your vote. It passes once 3 of 4 are in.\n\
+         If you decline, nothing changes."
+    );
+    approves(&chain, BOBS, &bobs);
+    let approved = (State::Closed, vec![Answered::Approved]);
+    assert_eq!(became(&chain, &bobs), approved);
+    assert_eq!(asked(&chain)[0].waits_on, [ADA]);
+    assert_eq!(outcome(&chain, &opens()), None, "two votes of three");
+    approves(&chain, ADAS, &adas);
+    assert_eq!(became(&chain, &adas), approved);
+    assert_eq!(outcome(&chain, &opens()), Some(Outcome::Applied));
+    assert_eq!(asked(&chain), []);
+}
+
+#[test]
+fn a_vote_cast_elsewhere_settles_its_request_and_one_that_passes_takes_the_rest_back() {
+    let chain = network();
+    asks(&chain, &opens());
+    let (adas, bobs) = (request(&chain, ADA), request(&chain, BOB));
+    sends(&chain, BOBS, &Op::Vote(opens())).unwrap();
+    let approved = (State::Closed, vec![Answered::Approved]);
+    assert_eq!(became(&chain, &bobs), approved);
+    sends(&chain, NOBODYS, &Op::Vote(opens())).unwrap();
+    assert_eq!(outcome(&chain, &opens()), Some(Outcome::Applied));
+    assert_eq!(became(&chain, &adas), (State::Withdrawn, vec![]));
+    approves(&chain, ADAS, &adas);
+    assert_eq!(motions(&chain), [], "a late approval opens nothing anew");
+}
+
+fn motions(chain: &MockChain) -> Vec<Open<crate::Waiting>> {
+    let page = PageRequest::default();
+    match chain.query(crate::PROGRAM, &Query::Waiting { page }) {
+        Ok(Reply::Waiting { page, .. }) => page.items,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_nodes_own_vote_takes_back_the_request_to_who_manages_it() {
+    let chain = network();
+    asks(&chain, &opens());
+    let adas = request(&chain, ADA);
+    sends(&chain, 1, &Op::Vote(opens())).unwrap();
+    assert_eq!(became(&chain, &adas), (State::Withdrawn, vec![]));
+    assert_eq!(asked(&chain)[0].waits_on, [BOB]);
+}
+
+#[test]
+fn who_declines_or_takes_a_vote_back_is_asked_again_only_by_a_new_ask() {
+    let chain = network();
+    asks(&chain, &opens());
+    let bobs = request(&chain, BOB);
+    answers(&chain, BOBS, &bobs, &Answered::Declined);
+    let declined = (State::Closed, vec![Answered::Declined]);
+    assert_eq!(became(&chain, &bobs), declined);
+    sends(&chain, BOBS, &Op::Decline(opens())).unwrap();
+    sends(&chain, ADAS, &Op::Vote(opens())).unwrap();
+    sends(&chain, ADAS, &Op::Unvote(opens())).unwrap();
+    let after = asked(&chain).remove(0);
+    assert_eq!((after.waits_on, after.declined), (vec![], vec![BOB, ADA]));
+    assert_eq!(requests(&chain, ADA), []);
+    sends(&chain, ADAS, &Op::Vote(opens())).unwrap();
+    assert_eq!(asked(&chain)[0].declined, [BOB]);
+    sends(&chain, ADAS, &Op::Unvote(opens())).unwrap();
+    asks(&chain, &opens());
+    both_approve(&chain);
+    assert_eq!(outcome(&chain, &opens()), Some(Outcome::Applied));
+}
+
+#[test]
+fn an_ask_sent_again_takes_the_place_of_the_one_before_it() {
+    let chain = network();
+    asks(&chain, &opens());
+    let before = request(&chain, ADA);
+    let again = Op::Ask {
+        motion: opens(),
+        note: "Anyone can then add a computer.".into(),
+    };
+    sends(&chain, BOBS, &again).unwrap();
+    assert_eq!(became(&chain, &before), (State::Withdrawn, vec![]));
+    let now = request(&chain, ADA).why;
+    assert!(now.starts_with("account 14 asks for your vote"), "{now}");
+    assert!(now.contains("Anyone can then add a computer."), "{now}");
+}
+
+#[test]
+fn a_newer_core_is_asked_for_in_place_of_the_one_before_it() {
+    let chain = network();
+    let (first, second) = (core(&chain, 1), core(&chain, 2));
+    asks(&chain, &first);
+    let replaced = request(&chain, ADA);
+    let release = || Origin::Program(ProgramId::from(PUBLISHER));
+    chain
+        .submit(release(), crate::PROGRAM, &asks_for(&second))
+        .unwrap();
+    passes(&chain, SETTLED);
+    assert_eq!(became(&chain, &replaced), (State::Withdrawn, vec![]));
+    let why = request(&chain, ADA).why;
+    let headline = "release asks for your vote to update the software this network runs\n";
+    assert!(why.starts_with(headline), "{why}");
+    both_approve(&chain);
+    assert_eq!(outcome(&chain, &first), None);
+    assert_eq!(outcome(&chain, &second), Some(Outcome::Applied));
+}
+
+#[test]
+fn the_files_of_a_core_are_held_for_as_long_as_people_are_asked_for_it() {
+    let chain = network();
+    let (first, second) = (core(&chain, 1), core(&chain, 2));
+    for motion in [&first, &second] {
+        its_upload_ends(&chain, motion);
+    }
+    for motion in [&first, &first, &second] {
+        asks(&chain, motion);
+        assert_eq!(valset_holds(&chain), files(motion));
+    }
+    both_approve(&chain);
+    assert_eq!(outcome(&chain, &second), Some(Outcome::Applied));
+    assert_eq!(valset_holds(&chain), files(&second), "as the voted core");
+}
+
+#[test]
+fn a_core_voted_once_more_keeps_the_files_that_valset_alone_holds() {
+    let chain = network();
+    for _ in 0..2 {
+        let motion = core(&chain, 1);
+        its_upload_ends(&chain, &motion);
+        for voter in [ADAS, BOBS] {
+            sends(&chain, voter, &Op::Vote(motion.clone())).unwrap();
+        }
+        assert_eq!(outcome(&chain, &motion), Some(Outcome::Applied));
+        assert_eq!(valset_holds(&chain), files(&motion));
+    }
+}
+
+#[test]
+fn a_core_asked_for_before_new_rules_are_decided_is_asked_again_once_they_begin() {
+    let chain = network();
+    let asked_first = core(&chain, 1);
+    its_upload_ends(&chain, &asked_first);
+    asks(&chain, &asked_first);
+    let rules = next_rules(&chain);
+    for voter in [ADAS, BOBS] {
+        sends(&chain, voter, &Op::Vote(rules.clone())).unwrap();
+    }
+    assert_eq!(outcome(&chain, &rules), Some(Outcome::Applied));
+    assert_eq!(requests(&chain, ADA), [], "the new rules are not active");
+    let waits = asked(&chain).remove(0);
+    assert_eq!((waits.waits_on, waits.note), (vec![], NOTE.to_owned()));
+    assert_eq!(valset_holds(&chain), files(&asked_first));
+    passes(&chain, EPOCHS);
+    assert_eq!(in_force(&chain).version, RULES + 1);
+    both_approve(&chain);
+    assert_eq!(outcome(&chain, &asked_first), None);
+    let went_on = waits.motion.read().unwrap();
+    assert_eq!(outcome(&chain, &went_on), Some(Outcome::Applied));
+}
+
+#[test]
+fn a_core_asked_for_while_a_decision_is_still_ahead_waits_for_it() {
+    let chain = network();
+    let rules = next_rules(&chain);
+    sends(&chain, ADAS, &Op::Vote(rules.clone())).unwrap();
+    let in_this_block = |signer: u8, op: &Op| {
+        let signed = Origin::Signed(key(signer));
+        chain.submit(signed, crate::PROGRAM, op)
+    };
+    in_this_block(BOBS, &Op::Vote(rules)).unwrap();
+    let next = core(&chain, 1);
+    let Motion::CoreUpdate(update) = &next else {
+        panic!()
+    };
+    let mut unheld = update.read().unwrap();
+    unheld.platforms[0].node.blob = abi::BlobId::Sha256([9; 32]);
+    let unheld = Motion::CoreUpdate(Open::of(&unheld));
+    assert!(in_this_block(ADAS, &asks_for(&unheld)).is_err());
+    in_this_block(ADAS, &asks_for(&next)).unwrap();
+    assert_eq!(in_force(&chain).version, RULES);
+    assert_eq!(requests(&chain, ADA), []);
+    passes(&chain, EPOCHS);
+    both_approve(&chain);
+    assert_eq!(outcome(&chain, &next), Some(Outcome::Applied));
+}
+
+#[test]
+fn rules_that_name_no_block_begin_at_the_first_they_can_whenever_the_vote_passes() {
+    let chain = network();
+    let rules = next_rules(&chain);
+    asks(&chain, &rules);
+    let why = request(&chain, ADA).why;
+    assert!(why.contains("This cannot be undone"), "{why}");
+    passes(&chain, 4 * EPOCHS);
+    let passed_at = chain.env(crate::PROGRAM).height + 1;
+    both_approve(&chain);
+    let began = passed_at..=passed_at + EPOCHS;
+    passes(&chain, EPOCHS);
+    let now = in_force(&chain);
+    assert_eq!(now.version, RULES + 1);
+    assert!(began.contains(&now.from), "{now:?}");
+}
+
+#[test]
+fn a_seat_given_meanwhile_is_asked_too() {
+    let chain = network();
+    asks(&chain, &opens());
+    let invited = signed(
+        1,
+        Grant {
+            network: chain.env(crate::PROGRAM).chain_id,
+            nonce: [7; 16],
+            expires: u64::MAX,
+        },
+    );
+    chain.host(crate::PROGRAM).borrow_mut().verifier =
+        Some(Box::new(|_, key, _, message, signature| {
+            signature == [key, message].concat()
+        }));
+    chain.profile(profile(15, Kind::User));
+    chain.profile(managed(14 + 2, 15));
+    chain.hold(key(5), 16);
+    sends(&chain, 5, &enroll(5, Some(invited))).unwrap();
+    for voter in [1, 2, 3] {
+        let seats = Op::Vote(Motion::Promote { key: key(5) });
+        sends(&chain, voter, &seats).unwrap();
+    }
+    assert_eq!(asked(&chain)[0].waits_on, [ADA, BOB, 15]);
+    request(&chain, 15);
+}
+
+#[test]
+fn an_ask_that_reaches_nobody_or_could_not_be_voted_for_is_refused() {
+    let chain = network();
+    let closed_already = Motion::Door { open: false };
+    let refused = sends(&chain, ADAS, &asks_for(&closed_already)).unwrap_err();
+    assert_eq!(refused.code, code::WRONG_STATE);
+    let unasked = sends(&chain, ADAS, &Op::Decline(opens())).unwrap_err();
+    assert_eq!(unasked.code, code::WRONG_STATE);
+    chain.profile(managed(12, ADA));
+    chain.profile(managed(13, ADA));
+    chain.profile(profile(11, Kind::User));
+    sends(&chain, ADAS, &Op::Vote(opens())).unwrap();
+    let nobody = sends(&chain, ADAS, &asks_for(&opens())).unwrap_err();
+    assert!(nobody.message.starts_with("nobody is left to ask"));
+    assert_eq!(asked(&chain), []);
+}

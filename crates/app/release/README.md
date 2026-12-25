@@ -117,7 +117,8 @@ stateDiagram-v2
   own, so release takes every name programs answers this network ran an app by (`Standing`) for the
   same app: whichever name a release came by, it is Set under the name that runs, replaces the
   arrival that came by another, and shares its source. So `Latest` holds one arrival of each app.
-- Code that already runs, the web app the network serves already (valset's `Web`), or a release
+- Code that already runs, the web app the network serves already (valset's `Web`), the core it voted
+  already (`Core` of the version in force), or a release
   whose code is already being fetched or applied from a channel still followed over an open link, is
   answered `AlreadyHave`. So is one older than the last heard of that app from its source, by their
   numbers on the channel, whether or not the newer was kept: a first follow is sent the newest release
@@ -182,6 +183,11 @@ stateDiagram-v2
   archive (valset README, The web app), whatever `auto` says: the page runs with the keys of whoever
   opens it. With `auto` off neither is fetched before a `Go`, since their bytes are large and a vote
   follows anyway.
+- As a core's bytes are here release has valset ask whoever votes for it (valset `Ask`, with the release's
+  note), so an operator approves a new core and starts nothing. release casts no vote and tells the ring
+  account of the arrival all the same: where valset refuses the ask, as one too old to know it does or one
+  with nobody to ask, that account is who brings it to a vote. A core that executes a version older than the
+  network's is not asked for, since it could not follow the network.
 - Which change waits, landed or ended belongs to programs, and which web app and core the network
   took up to valset, so release asks neither at a block of its own: it subscribes to both at the
   subscriptions role and hears each move (`Announced`), its own Set's as a person's. A change that

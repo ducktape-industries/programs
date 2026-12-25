@@ -12,7 +12,7 @@ use crate::protocol::{Activation, Upgrade, after_opening};
 const CID: AccountNumber = 15;
 const FEED: &str = "feed";
 
-fn managed(number: AccountNumber, manager: AccountNumber) -> Profile {
+pub(super) fn managed(number: AccountNumber, manager: AccountNumber) -> Profile {
     let kind = Kind::Program {
         script: None,
         manager,
@@ -153,6 +153,32 @@ fn a_waiting_vote_is_told_to_who_manages_the_validators_still_to_vote_until_it_p
     assert!(passed[0].revision > first[0].revision);
     assert_eq!(words(&store, &first[0]), None);
     assert_eq!(ask(&store, Query::Door), Reply::Door { open: true });
+}
+
+#[test]
+fn a_motion_people_were_asked_to_vote_for_is_not_told_beside_its_request() {
+    let store = network();
+    let asking = |origin: Origin, sender: Option<AccountNumber>| {
+        let seated = seated(origin, sender);
+        let roles = MockHost::roles_and(seated.roles, abi::role::APPROVALS, approvals::PROGRAM);
+        Env { roles, ..seated }
+    };
+    let asks = Op::Ask {
+        motion: opens(),
+        note: String::new(),
+    };
+    for op in [asks, Op::Vote(opens())] {
+        let frame = asking(Origin::Signed(key(20)), Some(ADA));
+        store
+            .attempt(|| Valset::execute(&store.exec(frame), op))
+            .unwrap();
+    }
+    store.take_emissions();
+    let itself = asking(Origin::Program(crate::PROGRAM.into()), None);
+    store
+        .attempt(|| crate::notices::tell(&store.exec(itself)))
+        .unwrap();
+    assert!(store.take_emissions().is_empty());
 }
 
 #[test]

@@ -26,6 +26,12 @@ impl Who {
     }
 }
 
+pub async fn name(host: &Host, number: u64) -> Result<String, Error> {
+    let profile = identity_contract::ask::Profile { number };
+    let profile = host.query(profile).await?;
+    Ok(profile.map_or_else(|| format!("account {number}"), |profile| profile.name))
+}
+
 pub async fn read(host: &Host, key: &[u8]) -> Result<Who, Error> {
     let of_key = identity_contract::ask::OfKey { key: key.to_vec() };
     let number = match host.query(of_key).await {

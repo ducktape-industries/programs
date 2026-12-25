@@ -6775,6 +6775,7 @@ name = "network-view"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "approvals-contract",
  "crosspond",
  "crosspond-contract",
  "ducklink",

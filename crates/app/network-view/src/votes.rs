@@ -54,6 +54,7 @@ fn setting(motion: &Motion) -> Option<Setting> {
         | Motion::CoreUpdate(_)
         | Motion::Upgrade(_)
         | Motion::UpgradeVouched(_)
+        | Motion::Begin(_)
         | Motion::ImportProtocol(_) => Setting::Software,
         Motion::Door { .. } => Setting::Door,
         Motion::Queries { .. } => Setting::Reading,

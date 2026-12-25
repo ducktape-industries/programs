@@ -18,8 +18,8 @@ use valset::protocol::{
     Activation, Adoption, Binary, Core, Founding, Platform, Source, Start, Turns, Upgrade,
 };
 use valset::{
-    Decision, Later, Limits, Motion, NextBlockTime, NextLimits, NextPreparationMemory, QueryPolicy,
-    Runs, Setting, Valset, Voted, Waiting,
+    Asked, Decision, Later, Limits, Motion, NextBlockTime, NextLimits, NextPreparationMemory,
+    QueryPolicy, Runs, Setting, Valset, Voted, Waiting,
 };
 use view::methods::catalog::{CoreBinary, CoreOffer, CorePlatform};
 use view::methods::{
@@ -44,6 +44,7 @@ pub const RELEASE: u64 = 55;
 const RELEASER: &str = "wasabi/updates";
 pub const SEALPOND: u64 = 3;
 pub const SEALGARDEN: u64 = 4;
+pub const READER: u64 = 21;
 const PEOPLE: [&str; 5] = ["Eddy", "Kevin", "Mina", "Orthory", "Sam"];
 const TEN_BLOCKS_IN_AT_3_40_PM: u64 = 56_400_000;
 
@@ -65,6 +66,9 @@ pub struct Net {
     pub limits: Option<(Option<Limits>, Option<NextLimits>)>,
     pub preparing: Option<(u64, Option<NextPreparationMemory>)>,
     pub waiting: Vec<Open<Waiting>>,
+    pub asked: Vec<Asked>,
+    /// Whether the network's valset can ask people to vote.
+    pub can_ask: bool,
     /// Whether the network's valset can read a vote that names a block.
     pub reads_a_block_in_a_vote: bool,
     pub scheduled: Vec<Pending>,
@@ -228,6 +232,8 @@ impl Default for Net {
             limits: Some((None, None)),
             preparing: Some((1 << 30, None)),
             waiting: Vec::new(),
+            asked: Vec::new(),
+            can_ask: true,
             reads_a_block_in_a_vote: true,
             scheduled: Vec::new(),
             core: Software {
@@ -260,6 +266,30 @@ impl Net {
 
     fn members(&self) -> usize {
         self.validators + self.residents
+    }
+
+    /// Whom valset asks to approve a motion: who manages each validator that has not voted for it.
+    pub fn asks(&mut self, motion: &Motion, note: String) {
+        let voted: Vec<Vec<u8>> = (self.waiting.iter())
+            .filter_map(Open::read)
+            .filter(|waiting| waiting.motion.read().as_ref() == Some(motion))
+            .flat_map(|waiting| waiting.voters)
+            .collect();
+        let left = (0..self.validators).filter(|at| !voted.contains(&node_key(*at)));
+        let mut waits_on: Vec<u64> = left
+            .map(|at| match at < self.voices {
+                true => READER,
+                false => at as u64 + 1,
+            })
+            .collect();
+        waits_on.dedup();
+        self.asked.push(Asked {
+            motion: Open::of(motion),
+            by: READER,
+            note,
+            waits_on,
+            declined: Vec::new(),
+        });
     }
 
     fn has_open(&self, motion: &Motion) -> bool {
@@ -476,6 +506,8 @@ fn valset_answers(net: &Net, query: &valset::Query) -> Result<valset::Reply, Err
             needed: net.needed,
             page: page(net.waiting.clone()),
         },
+        Ask::Asked { .. } if !net.can_ask => return Err(older()),
+        Ask::Asked { .. } => Reply::Asked(page(net.asked.iter().map(Open::of).collect())),
         Ask::QueryPolicy => Reply::QueryPolicy(net.reading),
         Ask::Door => Reply::Door {
             open: net.door.ok_or_else(older)?,
@@ -748,6 +780,10 @@ fn takes_submits(cx: &TestAppContext, held: &Held) {
                     false => Voted::Enacted,
                 })
             }
+            valset::Op::Ask { motion, note } => {
+                net.borrow_mut().asks(&motion, note);
+                Vec::new()
+            }
             valset::Op::Unvote(motion) => {
                 net.borrow_mut().takes_back(&motion);
                 Vec::new()
@@ -853,7 +889,7 @@ pub fn on_chain(net: Net) -> (TestAppContext, Held) {
         connected: true,
         chain_id: "wasabi#725bcad1".into(),
         signer: "ab".into(),
-        account: Some(21),
+        account: Some(READER),
         ..Session::default()
     });
     cx.simulate_touch(touch);

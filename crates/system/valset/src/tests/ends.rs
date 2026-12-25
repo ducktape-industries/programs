@@ -217,11 +217,12 @@ fn nobody_else_sends_a_passed_op_on_tells_of_a_vote_or_ends_one() {
         },
         Op::Lapse,
         Op::Tell,
+        Op::TellAsked { after: None },
     ] {
         let forged = chain.submit(Origin::Signed(key(1)), crate::PROGRAM, &op);
         assert_eq!(forged.unwrap_err().code, code::UNAUTHORIZED);
     }
-    for op in [Op::Lapse, Op::Tell] {
+    for op in [Op::Lapse, Op::Tell, Op::TellAsked { after: None }] {
         let itself = Origin::Program(crate::PROGRAM.into());
         chain.submit(itself, crate::PROGRAM, &op).unwrap();
     }
