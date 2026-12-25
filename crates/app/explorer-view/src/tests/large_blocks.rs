@@ -296,21 +296,30 @@ fn a_new_head_asks_for_its_own_blocks_and_the_page_on_its_way_still_lands() {
 }
 
 #[test]
-fn a_programs_list_left_from_its_top_reads_its_newest_page_once_the_top_is_back() {
+fn a_programs_list_left_by_one_row_stands_and_reads_its_newest_page_once_the_top_is_back() {
+    a_list_left_and_gone_back_to(|_| ());
+    a_list_left_and_gone_back_to(|cx| cx.simulate_touch(true));
+    a_list_left_and_gone_back_to(|cx| cx.simulate_resize(390., 844.));
+}
+
+fn a_list_left_and_gone_back_to(lay_out: impl FnOnce(&mut TestAppContext)) {
     let (mut cx, held, tip, _) = served(u32::MAX);
     let heads = cx.host().stream::<ChainHeads>();
     chat_transactions(&mut cx);
+    lay_out(&mut cx);
+    cx.run_until_parked();
     let read = rows_of(&held, &to_chat(&cx));
-    cx.simulate_range("explorer-transactions", read / 2..read);
+    cx.simulate_range("explorer-transactions-list", 1..read / 2);
     cx.run_until_parked();
     let scrolled = to_chat(&cx).len();
     a_block(&mut cx, &heads, (&held, &tip), one_to_chat(0xd4));
     assert_eq!(
         to_chat(&cx).len(),
         scrolled,
-        "no row moves under a reader further down"
+        "no row moves under a reader one row down"
     );
-    cx.simulate_range("explorer-transactions", 0..read / 2);
+    assert!(cx.find("explorer-tx-13-0").is_none(), "{:?}", cx.texts());
+    cx.simulate_range("explorer-transactions-list", 0..read / 2);
     cx.run_until_parked();
     a_block(&mut cx, &heads, (&held, &tip), one_to_chat(0xd5));
     let asked = to_chat(&cx);

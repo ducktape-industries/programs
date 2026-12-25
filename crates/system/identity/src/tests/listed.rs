@@ -1,6 +1,5 @@
 //! What a view asks of the accounts: never everyone's, which grow with the network, and of the
 //! lists it does read it leaves a revoked account out, or says that it is one.
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use crate::{Account, Card, Category, Control, Kind, Life, Standing};
@@ -13,18 +12,14 @@ const EVERYONE: [&str; 3] = [
 
 const LISTS_THEM_A_PAGE_AS_SCROLLED: &str = "app/explorer-view/src/queries.rs";
 
-const READS: [&str; 3] = [
+const READS: [&str; 4] = [
     "identity_contract::ask::Managed {",
+    "harness_contract::ask::Setups {",
     "harness_contract::ask::Cards {",
     "harness_contract::ask::Agents {",
 ];
 
 const FILTERS: [&str; 3] = [".revoked", "Standing::Revoked", "Standing::Active"];
-
-const LOOKUPS: [(&str, &str); 1] = [(
-    "app/harness-view/src/read.rs",
-    "the agent view's groups fold revoked agents (ui/mod.rs)",
-)];
 
 #[test]
 fn a_revoked_agent_is_said_to_be_one() {
@@ -140,21 +135,15 @@ fn no_view_reads_everyones_accounts() {
 
 #[test]
 fn every_view_reading_a_list_of_agents_knows_the_revoked_ones() {
-    let views = views();
-    let reads = |(_, source): &&(String, String)| names(source, &READS);
-    let reading: Vec<&(String, String)> = views.iter().filter(reads).collect();
-    let is_lookup = |at: &str| LOOKUPS.iter().any(|(path, _)| *path == at);
-    let unfiltered: Vec<&str> = (reading.iter())
-        .filter(|(at, source)| !names(source, &FILTERS) & !is_lookup(at))
-        .map(|(at, _)| at.as_str())
+    let reading = views()
+        .into_iter()
+        .filter(|(_, source)| names(source, &READS));
+    let unfiltered: Vec<String> = reading
+        .filter(|(_, source)| !names(source, &FILTERS))
+        .map(|(at, _)| at)
         .collect();
     assert!(
         unfiltered.is_empty(),
         "these read a list of agents and never ask which are revoked: {unfiltered:?}"
     );
-    let read: BTreeSet<&str> = reading.iter().map(|(at, _)| at.as_str()).collect();
-    let stale: Vec<_> = (LOOKUPS.iter())
-        .filter(|(path, _)| !read.contains(path))
-        .collect();
-    assert!(stale.is_empty(), "these read no list any more: {stale:?}");
 }

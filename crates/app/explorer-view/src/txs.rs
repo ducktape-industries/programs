@@ -105,9 +105,10 @@ impl Txs {
             .any(|(_, lands, _)| *lands != Lands::Above)
     }
 
-    fn newest_in_sight(&self) -> Option<usize> {
-        let rows = self.in_sight.last().cloned().unwrap_or_default();
-        (rows.start == 0).then_some(rows.len())
+    fn newest_in_sight(&self, first_in_sight: usize) -> Option<usize> {
+        let drawn = self.in_sight.last().cloned().unwrap_or_default();
+        let is_at_top = drawn.is_empty() || first_in_sight == 0;
+        is_at_top.then_some(drawn.end)
     }
 
     pub(crate) fn shows(&mut self, rows: Vec<Range<usize>>, spans: Vec<(TxPlace, TxPlace)>) {
@@ -140,14 +141,20 @@ impl Txs {
         self.reads.push((ask, lands, task));
     }
 
-    pub(crate) fn follow(&mut self, chain: &Chain, rows_fit: usize, cx: &mut Context<Self>) {
+    pub(crate) fn follow(
+        &mut self,
+        chain: &Chain,
+        first_in_sight: usize,
+        rows_fit: usize,
+        cx: &mut Context<Self>,
+    ) {
         let TxList::To(program) = self.list.clone() else {
             return;
         };
         let (Some(top), Some(oldest)) = (chain.top(), chain.bottom()) else {
             return;
         };
-        let Some(in_sight) = self.newest_in_sight() else {
+        let Some(in_sight) = self.newest_in_sight(first_in_sight) else {
             self.followed = None;
             return;
         };

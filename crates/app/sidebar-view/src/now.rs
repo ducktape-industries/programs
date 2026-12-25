@@ -367,7 +367,10 @@ async fn newest(host: Host, chain: String, reader: Option<u64>) -> Result<Vec<Di
     };
     let (mut shown, mut after, mut left) = (Vec::new(), None, first.limit());
     loop {
-        let limit = left.min(the_lines_and_the_reader);
+        let limit = match &after {
+            None => left.min(the_lines_and_the_reader),
+            Some(_) => left,
+        };
         let (kept, next) = newest_view::page(&host, after, Some(limit)).await?;
         left -= limit;
         let others = (kept.into_iter()).filter(|newest| Some(newest.by) != reader);

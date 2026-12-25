@@ -528,6 +528,7 @@ fn a_live_bump_re_reads_and_a_snapshot_restores_the_choice() {
     restored.host().never::<Query<Valset>>();
     restored.host().never::<ChainBlocks>();
     restored.host().never::<Query<ownership::Ownership>>();
+    restored.host().never::<Query<Activity>>();
     restored.host().runs(&[chat::PROGRAM]);
     let view = restored.restore::<Members>(&bytes).unwrap();
     restored.run_until_parked();

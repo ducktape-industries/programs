@@ -188,6 +188,7 @@ pub(super) fn transactions(view: &Explorer, program: Option<&str>, cx: Cx, k: &L
     let list = match matching {
         0 => quiet("explorer-no-txs", words::no_transactions_in(held(view)), k),
         _ => tx_window(
+            view,
             "explorer-transactions-list",
             of,
             matching,

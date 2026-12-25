@@ -11,7 +11,7 @@ use crate::chain::TxRow;
 use crate::decode::ago;
 use crate::state::Route;
 use crate::txs::{Lands, Sight, TxList, Txs, reaching};
-use crate::{Explorer, WINDOW, queries};
+use crate::{Explorer, LEAST_LIST, WINDOW, queries};
 
 fn rows_fit(cx: &App) -> usize {
     cx.measure(|size| (size.height / crate::ui::ROW_H).ceil().max(1.) as usize)
@@ -402,9 +402,17 @@ impl Explorer {
         };
         let is_on_show = txs.get().is_of(&TxList::To(program));
         if is_on_show {
-            let (chain, fit) = (&self.chain, rows_fit(cx));
-            txs.update(cx, |txs, cx| txs.follow(chain, fit, cx));
+            let (chain, first, fit) = (&self.chain, self.first_in_sight(cx), rows_fit(cx));
+            txs.update(cx, |txs, cx| txs.follow(chain, first, fit, cx));
         }
+    }
+
+    fn first_in_sight(&self, cx: &App) -> usize {
+        let list = match design::one_page(LEAST_LIST, cx) {
+            true => &self.phone_rows,
+            false => &self.scroll,
+        };
+        list.logical_scroll_top_index()
     }
 }
 

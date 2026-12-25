@@ -172,15 +172,13 @@ fn now_reads_on_to_the_end_of_a_page_and_fewer_than_three_lines_are_an_answer() 
     let kept = Rc::new(RefCell::new(kept));
     let mut cx = opened(&kept, Some(READER));
     assert!(says(&cx, 1).is_some(), "the last row of the page");
+    assert_eq!(asked(&cx), [4, 16], "the rest of the page is one question");
     kept.borrow_mut().push(unread(21));
     cx.host().stand::<Subscriptions>().moved();
     cx.run_until_parked();
     assert!(cx.find("sidebar-now").is_none());
-    assert!(
-        asked(&cx).chunks(5).all(|read| read == [4; 5]),
-        "a read goes no further than the twenty of a page: {:?}",
-        asked(&cx)
-    );
+    let once_more = [4, 16, 16];
+    assert_eq!(asked(&cx), once_more, "its first four rows stand");
 }
 
 #[test]

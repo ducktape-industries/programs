@@ -573,6 +573,7 @@ pub(super) enum Who {
 }
 
 pub(super) fn tx_window(
+    view: &Explorer,
     id: &'static str,
     of: TxList,
     count: usize,
@@ -594,6 +595,7 @@ pub(super) fn tx_window(
                 .collect::<Vec<_>>()
         }),
     )
+    .track_scroll(&view.phone_rows)
     .flex_1()
     .min_h_0();
     div()

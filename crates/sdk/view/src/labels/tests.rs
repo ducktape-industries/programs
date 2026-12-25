@@ -318,7 +318,8 @@ fn many_links_are_asked_a_page_to_a_question_and_all_at_once() {
     let view = cx.open::<Five>();
     cx.run_until_parked();
     let asked = cx.host().requests::<NamedQuery>();
-    let paths = asked.iter().map(|call| match abi::decode(&call.body) {
+    let of_titled = asked.iter().filter(|call| call.target == "titled");
+    let paths = of_titled.map(|call| match abi::decode(&call.body) {
         Ok(Asked::LinkPreviews(ask)) => ask.paths.concat(),
         other => panic!("a question of labels: {other:?}"),
     });

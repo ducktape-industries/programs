@@ -298,6 +298,10 @@ pub struct Explorer {
     /// list at a time, as `cursor`; a page opens at its top (`go`)
     #[serde(skip)]
     pub(crate) scroll: UniformListScrollHandle,
+    /// where the list of transactions stands on one page (`ui::phone`): read
+    /// and never asked to move, so a page gone back to stands where it was left
+    #[serde(skip)]
+    pub(crate) phone_rows: UniformListScrollHandle,
     #[serde(skip)]
     pub(crate) suggested: UniformListScrollHandle,
     #[serde(skip)]

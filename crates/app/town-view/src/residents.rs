@@ -91,14 +91,10 @@ async fn record(
     if unfit {
         return Err("Resident file is executable or too large".into());
     }
-    let bytes = async { file_reads::bytes(host, file).await.map_err(said) };
-    let (owned, guarded, bytes) = futures::join!(
-        owned(host, account, paths),
-        guarded(host, account, paths),
-        bytes,
-    );
+    let (owned, guarded) =
+        futures::join!(owned(host, account, paths), guarded(host, account, paths));
     owned.and(guarded)?;
-    let bytes = bytes?;
+    let bytes = file_reads::bytes(host, file).await.map_err(said)?;
     if bytes.len() as u64 != *size {
         return Err("Incomplete or inconsistent resident read".into());
     }

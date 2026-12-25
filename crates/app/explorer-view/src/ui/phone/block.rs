@@ -81,7 +81,7 @@ fn found(view: &Explorer, block: &BlockRow, cx: Cx, k: &Look) -> AnyElement {
         .map(|sentence| refused(&sentence, cx, k));
     let list = match count {
         0 => quiet("explorer-block-empty", words::NO_BLOCK_TRANSACTIONS, k),
-        _ => tx_window("explorer-block-txs", of, count, Who::Signer, cx, k),
+        _ => tx_window(view, "explorer-block-txs", of, count, Who::Signer, cx, k),
     };
     let list = match k.ladder.narrow {
         true => div()

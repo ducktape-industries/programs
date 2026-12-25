@@ -144,9 +144,9 @@ question, read and worded by `newest-view`, which the screen of Now alone (`crat
 words its lines with too. A line is shown only where the program that announced it names the thing to this reader
 (`link_previews`, a posted message's own row through conversations), so what the reader may not see leaves no
 trace. The reader's own acts are left out, and so is what a program did by itself, by its own account
-(`Control::System`): compute keeping a run's log is no line. The view reads them newest first, four rows at a time
-(the three lines and the reader's own), and stops at the third line it may show or once it has read as many as one
-page holds; fewer than three are the whole answer. A new line comes in from below, the
+(`Control::System`): compute keeping a run's log is no line. The view reads the newest four (the three lines and the
+reader's own) and, where those hold fewer than three lines it may show, the rest of one page in one question more;
+fewer than three are then the whole answer. A new line comes in from below, the
 dot beside the head beats once, and all rests until the next. A network whose subscriptions has no `Newest`
 shows no Now. On a phone it stands in Desk, between the title and the tabs, as one row a finger high: the dot,
 the newest line, and a chevron. A newer line rolls the one before it up and out within that row. A press unfolds

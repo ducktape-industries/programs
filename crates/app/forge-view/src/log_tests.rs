@@ -130,7 +130,7 @@ fn a_long_log_reads_the_pages_its_list_shows() {
     cx.simulate_range("forge-log", 50..64);
     let scrolled = (pages(&cx), listed(&cx));
     cx.simulate_range("forge-log", 50..64);
-    cx.simulate_range("forge-log", 60..74);
+    cx.simulate_range("forge-log", 40..54);
     let held = (pages(&cx).len(), bytes.get());
     let pushed_to = |query: &Query| match (query, long_log(query)) {
         (

@@ -49,8 +49,9 @@ apart they are. Where a program's transactions are is not known before they are 
 ask reaches twice as far as the last.
 
 A new head adds to a program's list. Only the blocks since the last are asked for, none if they
-carry nothing, and a page on its way still lands. A reader further down the list is not followed:
-back at its top, the next head reads the newest page anew.
+carry nothing, and a page on its way still lands. Only a reader whose first row is the list's own is
+followed, so no row moves under one who left the top by so much as a row: back there, the next head
+reads the newest page anew.
 
 ## What a program was built from
 
