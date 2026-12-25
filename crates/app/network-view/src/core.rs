@@ -14,13 +14,11 @@ use view::prelude::*;
 use crate::by_vote::{ByVote, Goes};
 use crate::turning::{self, Turning};
 
-/// The newest core this page knows of, or why its node could read none. A release a channel brought
-/// says the protocol it runs.
+/// The newest core this page knows of, or why its node could read none.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Newest {
     pub offer: CoreOffer,
     pub source: Option<Vec<u8>>,
-    pub protocol: Option<u64>,
     pub unread: Option<Unread>,
 }
 
@@ -260,12 +258,7 @@ struct Network {
 
 impl Network {
     fn offered<'a>(&self, newest: &'a Newest) -> Option<&'a [CorePlatform]> {
-        let goes_back = newest
-            .protocol
-            .is_some_and(|protocol| protocol < self.latest.version);
-        Some(newest.offer.platforms.as_slice())
-            .filter(|platforms| !platforms.is_empty())
-            .filter(|_| !goes_back)
+        Some(newest.offer.platforms.as_slice()).filter(|platforms| !platforms.is_empty())
     }
 
     fn known<'a>(&'a self, newest: &'a Newest) -> Option<&'a [CorePlatform]> {

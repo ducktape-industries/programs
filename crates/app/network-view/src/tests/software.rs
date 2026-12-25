@@ -505,15 +505,15 @@ fn a_newest_version_that_could_not_be_read_is_read_again_by_a_press() {
     assert!(cx.find(GO).is_some(), "{:?}", cx.texts());
 }
 
-fn newer(state: release::State) -> release::Arrival {
+fn sent_core(state: release::State, protocol: u64, core: u8) -> release::Arrival {
     let code = |byte| release::Code {
         blob: blob(byte),
         len: 3,
     };
     let platform = |platform: Platform| release::Platform {
         name: platform.name,
-        node: code(NEW_CORE),
-        halo: code(NEW_CORE + 1),
+        node: code(core),
+        halo: code(core + 1),
     };
     release::Arrival {
         n: 1,
@@ -522,8 +522,8 @@ fn newer(state: release::State) -> release::Arrival {
             channel: release::STABLE.into(),
             n: 42,
             what: release::What::Core {
-                protocol: GROWTH,
-                platforms: platforms(NEW_CORE).into_iter().map(platform).collect(),
+                protocol,
+                platforms: platforms(core).into_iter().map(platform).collect(),
             },
             note: "Validators restart one by one.".into(),
             source: None,
@@ -539,7 +539,7 @@ fn newer(state: release::State) -> release::Arrival {
 fn arrived(state: release::State, offers: CoreOffer) -> Net {
     Net {
         releases: Some(Releases {
-            arrivals: vec![newer(state)],
+            arrivals: vec![sent_core(state, GROWTH, NEW_CORE)],
             ..Releases::follows_sealpond()
         }),
         ..alone(Software {
@@ -583,4 +583,64 @@ fn a_version_not_here_yet_is_brought_first_and_not_put_to_the_vote() {
     assert!(sent(&cx).is_empty());
     reads(&cx, &["Its files are being brought here.", "Fetching"]);
     has_none(&cx, &[FETCH]);
+}
+
+#[test]
+fn a_network_sent_no_version_it_can_take_is_offered_the_one_its_node_offers() {
+    let sent_an_older_protocol = Releases {
+        arrivals: vec![sent_core(release::State::ReadyToSet, GROWTH - 1, OLD_CORE)],
+        ..Releases::follows_sealpond()
+    };
+    for releases in [
+        Releases::default(),
+        Releases::follows_sealpond(),
+        sent_an_older_protocol,
+    ] {
+        let mut cx = shows(Net {
+            releases: Some(releases),
+            ..alone(Software::default())
+        });
+        press(&mut cx, GO);
+        assert_eq!(sent(&cx), [core_vote()]);
+        reads(&cx, &["Updating"]);
+    }
+}
+
+#[test]
+fn a_sent_version_just_voted_is_not_offered_back_for_the_one_its_node_still_runs() {
+    let the_nodes_own = CoreOffer {
+        platforms: named(OLD_CORE),
+        ..Software::default().offers.unwrap()
+    };
+    let landed = arrived(release::State::Landed, the_nodes_own);
+    let cx = shows(Net {
+        core: Software {
+            voted: Some(core(NEW_CORE)),
+            nodes: vec![runs(Some(OLD_CORE), 1)],
+            ..landed.core
+        },
+        ..landed
+    });
+    reads(&cx, &["Updating"]);
+    has_none(&cx, &[GO, FETCH]);
+}
+
+#[test]
+fn a_network_that_follows_nobody_is_offered_the_newest_version_before_the_rules_its_node_knows() {
+    let ahead = runs(None, 1).map(|runs| Runs {
+        protocol: GROWTH + 1,
+        ..runs
+    });
+    let mut cx = shows(Net {
+        releases: Some(Releases::default()),
+        ..alone(Software {
+            voted: None,
+            nodes: vec![ahead],
+            ..Software::default()
+        })
+    });
+    reads(&cx, &["Update"]);
+    assert!(!cx.has_text("Begin the new rules"), "{:?}", cx.texts());
+    press(&mut cx, GO);
+    assert_eq!(sent(&cx), [core_vote()]);
 }

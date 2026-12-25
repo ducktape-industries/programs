@@ -1,5 +1,5 @@
-//! The newest core a followed network sent, where this network takes its updates from others, and
-//! whether its files are here yet (README).
+//! The newest core this network can take: one a followed network sent, with whether its files are here
+//! yet, else the one the connected node offers (README).
 use release_contract::{Newest as Sent, Op, State, What};
 use releaser::Releaser;
 use view::methods::catalog::{CoreBinary, CoreOffer, CorePlatform};
@@ -72,9 +72,31 @@ fn platforms(sent: &[release_contract::Platform]) -> Vec<CorePlatform> {
         .collect()
 }
 
-fn in_place_of(here: Newest, sent: Option<(u64, Vec<CorePlatform>)>) -> Newest {
-    let (protocol, platforms) = sent.unzip();
-    let platforms = platforms.unwrap_or_default();
+/// What the connected node offers, and what a followed network sent.
+pub struct Cores {
+    here: Newest,
+    sent: Option<SentCore>,
+}
+
+struct SentCore {
+    protocol: u64,
+    platforms: Vec<CorePlatform>,
+    /// None once a vote took it up.
+    arrival: Option<Arrival>,
+}
+
+impl Cores {
+    pub fn newest_for(self, network_protocol: Option<u64>) -> (Newest, Option<Arrival>) {
+        let Self { here, sent } = self;
+        let goes_back = |sent: &SentCore| network_protocol.is_some_and(|runs| sent.protocol < runs);
+        match sent.filter(|sent| !goes_back(sent)) {
+            Some(sent) => (in_place_of(here, sent.platforms), sent.arrival),
+            None => (here, None),
+        }
+    }
+}
+
+fn in_place_of(here: Newest, platforms: Vec<CorePlatform>) -> Newest {
     let is_the_nodes_own = here.offer.platforms == platforms;
     Newest {
         offer: CoreOffer {
@@ -82,16 +104,15 @@ fn in_place_of(here: Newest, sent: Option<(u64, Vec<CorePlatform>)>) -> Newest {
             platforms,
             ..here.offer
         },
-        protocol,
         source: here.source.filter(|_| is_the_nodes_own),
         unread: None,
     }
 }
 
-pub async fn newest(host: &Host, account: Option<u64>) -> Result<(Newest, Option<Arrival>), Error> {
+pub async fn read(host: &Host, account: Option<u64>) -> Result<Cores, Error> {
     let (here, releaser) = futures::join!(core::newest(host), releaser::here(host));
     let Some(releaser) = releaser? else {
-        return Ok((here, None));
+        return Ok(Cores { here, sent: None });
     };
     let asker = account;
     let latest = releaser.all(host, |page| release_contract::ask::Latest { page, asker });
@@ -102,24 +123,30 @@ pub async fn newest(host: &Host, account: Option<u64>) -> Result<(Newest, Option
         let mut follows = follows.iter();
         follows.any(|follow| (follow.link, &follow.channel) == from)
     };
-    let cores = latest.into_iter().filter(is_followed);
-    let mut cores = cores.filter_map(|sent| {
+    let sent = latest.into_iter().filter(is_followed);
+    let mut cores = sent.filter_map(|sent| {
         let What::Core {
             protocol,
-            platforms: sent_platforms,
+            platforms: brought,
         } = &sent.arrival.released.what
         else {
             return None;
         };
-        let brought = (*protocol, platforms(sent_platforms));
-        Some((files(&sent.arrival.state), brought, sent))
+        let core = SentCore {
+            protocol: *protocol,
+            platforms: platforms(brought),
+            arrival: None,
+        };
+        Some((core, sent))
     });
-    let Some((files, brought, sent)) = cores.next_back() else {
-        return Ok((in_place_of(here, None), None));
+    let Some((core, sent)) = cores.next_back() else {
+        return Ok(Cores { here, sent: None });
     };
-    let newest = in_place_of(here, Some(brought));
-    let Some(files) = files else {
-        return Ok((newest, None));
+    let Some(files) = files(&sent.arrival.state) else {
+        return Ok(Cores {
+            here,
+            sent: Some(core),
+        });
     };
     let released = sent.arrival.released;
     let name = following::name(host, sent.arrival.link).await?;
@@ -132,7 +159,11 @@ pub async fn newest(host: &Host, account: Option<u64>) -> Result<(Newest, Option
         files,
         yours: sent.gives_go,
     };
-    Ok((newest, Some(arrival)))
+    let sent = Some(SentCore {
+        arrival: Some(arrival),
+        ..core
+    });
+    Ok(Cores { here, sent })
 }
 
 pub async fn fetch(host: Host, arrival: Arrival) -> Result<Vec<String>, Error> {

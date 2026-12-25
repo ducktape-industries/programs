@@ -131,10 +131,14 @@ page then says to update Validators in Apps.
 
 Update brings each platform's binaries onto the network one put at a time, each what the connected node
 offers (`BlobBody::Offered`, kind `core`), and votes after the last. A binary the network holds is answered at once, so a press that stopped half way, or another
-validator's, goes on from the binary it was at. A core a followed network sent is offered here too, once
-release holds its bytes (release `Latest`), or fetched first by a press (release `Go`). Its release says
-the protocol it runs, so one older than the network's is no update. release hears
-from valset that the vote took it up, so the page tells it nothing.
+validator's, goes on from the binary it was at.
+
+A core a followed network sent (release `Latest`) stands in place of the node's offer: offered once
+release holds its bytes, or fetched first by a press (release `Go`). Its release says the protocol it
+runs, so one older than the network's is no update. release hears from valset that the vote took it up,
+so the page tells it nothing, and that core still stands there: the node offers none older than its own
+build, which can be older than the core the network just voted. Where no followed network sent one, or
+the network follows nobody, the node's offer stands, as on a network without release.
 
 Its pane says before the press that computers restart by themselves and that the network may pause for a
 moment meanwhile, so the press sends the vote without asking again.

@@ -110,12 +110,14 @@ fn on_the_way(core: &Core) -> &'static str {
 }
 
 pub async fn read(host: Host, reader: Reader) -> Result<Software, Error> {
-    let (clock, protocol, voices, (newest, arrival)) = futures::try_join!(
+    let (clock, protocol, voices, cores) = futures::try_join!(
         BlockClock::read(&host),
         schedule_view::protocol(&host),
         schedule_view::voices(&host, &reader),
-        releases::newest(&host, reader.account),
+        releases::read(&host, reader.account),
     )?;
+    let network_protocol = protocol.latest().map(|latest| latest.version);
+    let (newest, arrival) = cores.newest_for(network_protocol);
     let height = clock.height;
     let (mut core, open) = futures::try_join!(
         core::read(&host, height, &protocol, &voices, &newest),
