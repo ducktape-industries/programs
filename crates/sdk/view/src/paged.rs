@@ -952,13 +952,14 @@ mod tests {
         for cursors in [Cursors::NameARow, Cursors::CountRows, Cursors::PinWrites] {
             for pages in [3, 20] {
                 let mut read = Read::to(pages, cursors);
+                read.cx.simulate_range("history", 0..14);
                 read.asks_after(|listing| come.clone().for_each(|row| listing.add(row)));
                 assert_eq!(read.held(), pages * page);
                 read.asks_after(|listing| come.clone().for_each(|row| listing.remove(row)));
                 assert_eq!(
                     read.held(),
                     (pages - 1) * page,
-                    "its end stays where it was"
+                    "a reader at the top is read no further"
                 );
             }
         }
