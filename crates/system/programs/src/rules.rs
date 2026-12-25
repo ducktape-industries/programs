@@ -261,7 +261,7 @@ pub(crate) fn own_namespace(ctx: &ExecCtx, namespace: String, to: Holder) -> Res
     let named = !namespace.is_empty() && !namespace.contains('/');
     if !named {
         return Err(invalid(format!(
-            "{namespace:?} is no namespace: a namespace is the owner part of an owner/name id, with no /"
+            "{namespace:?} is no namespace: a namespace is the owner part of an owner/name id, with no /. To share or hand on one program, send Own"
         )));
     }
     let shown = format!("{namespace}/");
@@ -454,9 +454,9 @@ fn by_account(ctx: &QueryCtx, scheduled: &Scheduled, account: AccountNumber) -> 
     }
     let earliest = ctx.env().height.checked_add(NOTICE);
     if earliest.is_none_or(|earliest| scheduled.height < earliest) {
-        let min = earliest.map_or_else(|| "past the last".into(), |h| h.to_string());
+        let height = scheduled.height;
         return Err(invalid(format!(
-            "a change by an account lands at least {NOTICE} blocks after the block that carries it: at block {min} or later"
+            "a change by an account lands at least {NOTICE} blocks after the block that carries it, and block {height} is nearer than that or gone by. Send the same change by schedule_over_in with blocks {NOTICE}, which counts from the block that carries it, so it holds however long a person takes to approve it. Only changes that must share one block name its height, one still {NOTICE} blocks off once the last of them is approved"
         )));
     }
     if let Some(height) = pending_vote_height(ctx, name)? {
@@ -490,6 +490,17 @@ fn pending_vote_height(ctx: &QueryCtx, name: &str) -> Result<Option<u64>, Error>
 }
 
 fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
+    if let Some(code) = scheduled.change.code() {
+        held_code(ctx, code)?;
+        runs_at(ctx, code, scheduled.height)?;
+    }
+    if let Change::SetView(view) = &scheduled.change
+        && let Some(id) = written(ctx, view.view)?.id
+    {
+        return Err(invalid(format!(
+            "this code is a program, written as {id}, and SetView puts up a screen with no program behind it: schedule it as a Set of {id}, which brings its own screen"
+        )));
+    }
     let env = ctx.env();
     let by = actor(&env, scheduled.change.program())?;
     let changes = match by {
@@ -505,10 +516,6 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
             "a change lands at a later block than {}",
             env.height
         )));
-    }
-    if let Some(code) = scheduled.change.code() {
-        held_code(ctx, code)?;
-        runs_at(ctx, code, scheduled.height)?;
     }
     let name = scheduled.change.program();
     let landing = scheduled.change.lands();
@@ -536,9 +543,16 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
     let a_new_id_without_its_owner = free && names_no_owner;
     if a_new_id_without_its_owner {
         let id = landing.unwrap_or_default();
-        return Err(invalid(format!(
-            "{id} is a new id, and a new id names its owner: <owner>/{id}"
-        )));
+        let code = scheduled.change.code();
+        let own = code.and_then(|code| written(ctx, code).ok()?.id);
+        return Err(invalid(match own.filter(|own| own.contains('/')) {
+            Some(own) => format!(
+                "{id} is a new id, and a new id names its owner. This code was written as {own}, and its own screen and the programs that call it ask for that id alone: put it up as {own}"
+            ),
+            None => {
+                format!("{id} is a new id, and a new id names its owner: <owner>/{id}")
+            }
+        }));
     }
     if let Change::Publish { roles, .. } = &scheduled.change {
         declarable(roles)?;
@@ -1149,7 +1163,7 @@ fn ended(
     };
     if let Some(change) = change {
         announced::ended(ctx, change, scheduled_by, &ended);
-        Unhindered(ctx).end(at, came_to(ctx, change, &ended.unlanded))?;
+        Unhindered(ctx).end(at, came_to(ctx, at, change, &ended.unlanded))?;
     }
     let Some((hears, told)) = told else {
         return Ok(());
@@ -1162,13 +1176,19 @@ fn ended(
     Ok(())
 }
 
-fn came_to(ctx: &QueryCtx, change: &Change, unlanded: &Option<Why>) -> WorkEnd {
+fn came_to(ctx: &QueryCtx, at: &At, change: &Change, unlanded: &Option<Why>) -> WorkEnd {
     let name = change.program();
     let height = ctx.env().height;
     let outcome = match unlanded {
         None => WorkEnd::done(match change {
-            Change::Set(_) | Change::Publish { .. } => {
-                format!("{name} runs the new code since block {height}")
+            Change::Set(entry) | Change::Publish { entry, .. } => {
+                let lands = format!("{name} runs the new code since block {height}");
+                match asked_under_another(ctx, at, entry) {
+                    Ok(Some(id)) => format!(
+                        "{lands}, but the code was written as {id}: its own screen and the programs that call it ask for {id} and do not find it under {name}. Unless {name} is meant as a second copy, put the code up as {id}, asking whoever holds that name where you do not, and remove {name}"
+                    ),
+                    Ok(None) | Err(_) => lands,
+                }
             }
             Change::SetView(_) => format!("{name} shows its new view since block {height}"),
             Change::Remove(_) | Change::RemoveView(_) => {
@@ -1192,14 +1212,24 @@ fn came_to(ctx: &QueryCtx, change: &Change, unlanded: &Option<Why>) -> WorkEnd {
     outcome.at(address_of(&ctx.env().program, runs_as))
 }
 
+fn asked_under_another(ctx: &QueryCtx, at: &At, entry: &Entry) -> Result<Option<ProgramId>, Error> {
+    let Some(id) = written(ctx, entry.code)?.id else {
+        return Ok(None);
+    };
+    let landed = LANDED.get(ctx, &(newest_first(at.0), at.1.clone()))?;
+    let is_new = landed.is_some_and(|landed| landed.before.is_none());
+    let found = program_at(ctx, ctx.env().height, id.clone())?;
+    let here = found.is_some_and(|found| found.program == entry.program);
+    Ok((is_new && !here).then_some(id))
+}
+
 pub(crate) fn cancel(ctx: &ExecCtx, height: u64, program: ProgramId) -> Result<(), Error> {
     let by = actor(&ctx.env(), &program)?;
     let key = (height, program);
     if !SCHEDULE.has(ctx, &key) {
-        let Some(account) = by else {
-            return Ok(());
-        };
-        held_by(ctx, &key.1, account)?;
+        if let Some(account) = by {
+            held_by(ctx, &key.1, account)?;
+        }
         return gone_already(ctx, &key);
     }
     if by.is_some() && !BY.has(ctx, &key) {
@@ -1220,11 +1250,13 @@ pub(crate) fn cancel(ctx: &ExecCtx, height: u64, program: ProgramId) -> Result<(
     forget(ctx, [(key, cancelled)])
 }
 
+const OFF: &str = "A program that runs is taken off the network by ScheduleOverIn with a Remove";
+
 fn gone_already(ctx: &QueryCtx, at: &At) -> Result<(), Error> {
     let (height, name) = at;
     if LANDED.has(ctx, &(newest_first(*height), name.clone())) {
         return Err(wrong_state(format!(
-            "the change to {name} at {height} landed: nothing waits there to be cancelled"
+            "the change to {name} at {height} landed: nothing waits there to be cancelled. {OFF}"
         )));
     }
     let newest = UNLANDED.range(ctx, &PageRequest::default())?;
@@ -1234,7 +1266,9 @@ fn gone_already(ctx: &QueryCtx, at: &At) -> Result<(), Error> {
         .any(|ended| !matches!(ended.why, Why::Refused(_)));
     match taken_back {
         true => Ok(()),
-        false => Err(not_found(format!("{name} does not change at {height}"))),
+        false => Err(not_found(format!(
+            "{name} does not change at {height}: Scheduled lists what waits. {OFF}"
+        ))),
     }
 }
 

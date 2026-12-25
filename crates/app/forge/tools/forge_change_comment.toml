@@ -1,5 +1,5 @@
 answer = "nil"
-description = "Comment on a change of a forge repository, as your account: a review with the verdict Comment, pinned to the change's current head. A closed or merged change still takes one."
+description = "Comment on a change of a forge repository, as your account: a review with the verdict Comment, pinned to the change's current head. With path and line it stands at that line of the file, where whoever reads the change sees it beside the code; without them it speaks of the change as a whole. To approve or ask for changes, or to write at several lines in one review, send forge's op review_submit. A closed or merged change still takes a comment."
 name = "forge_change_comment"
 doing = "commenting on a change"
 icon = "message-square-text"
@@ -8,12 +8,22 @@ icon = "message-square-text"
 description = "the comment, in Markdown"
 type = "string"
 
+[input.line]
+description = "with path: the line the comment is about, copied word for word as the change leaves the file, like return total * 10, never its number; where the file reads so more than once, begin some lines above and end with that line"
+optional = true
+type = "string"
+
 [input.number]
 description = "the change's number, as forge_changes lists them"
 type = "integer"
 
 [input.number.schema]
 minimum = 1
+
+[input.path]
+description = "with line: the file the comment is about, like src/main.rs"
+optional = true
+type = "string"
 
 [input.repo]
 description = "a repository name, as forge_repos lists them"
@@ -26,7 +36,9 @@ json = "$forge.json"
 as = "forge"
 op = "ducktape-industries/forge"
 
-[step.body.tool.change_comment]
+[step.body.tool.comment]
 body = "$body"
+line = "$line"
 number = "$number"
+path = "$path"
 repo = "$repo"

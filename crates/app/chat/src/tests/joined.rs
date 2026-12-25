@@ -129,11 +129,19 @@ fn a_room_opened_inviting_seats_its_opener_and_each_invited() {
         name: "team".into(),
         post_policy: PostPolicy::MembersOnly,
         meta: Default::default(),
-        invited: vec![BO, CY],
+        invited: vec![BO, ADA, CY],
     };
     chat.ok(&ADA, open);
     assert_eq!(seats(&chat, "team"), [ADA, BO, CY]);
     assert_eq!(counts(&chat, &["team"]), [3]);
+    let opened: crate::OpenedRoom = abi::decode(&chat.store.borrow().output).unwrap();
+    let seated = [
+        "user1 (account 1)",
+        "user2 (account 2)",
+        "user3 (account 3)",
+    ];
+    assert_eq!(opened.channel_id, "team");
+    assert_eq!(opened.seated, seated);
 }
 
 #[test]

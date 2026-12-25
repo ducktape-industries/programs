@@ -32,14 +32,18 @@ fn may_start(ctx: &QueryCtx, started: &Started) -> Result<bool, Error> {
     if ENROLLED.has(ctx, repo) {
         return Ok(true);
     }
-    let staged = matches!(started.event, Event::Merge { .. });
-    let line_would_wait_for_ci = staged && !runs::wanted(ctx, repo)?.is_empty();
-    match line_would_wait_for_ci {
-        false => Ok(false),
-        true => Err(wrong_state(format!(
-            "{repo} requires statuses of forge-ci, which is not turned on for it here: whoever may change its settings turns it on with Enroll"
-        ))),
-    }
+    let would_wait_in_vain = match &started.event {
+        Event::Dispatch { event_type } => format!(
+            "dispatch {event_type} starts nothing in {repo}, since forge-ci is not turned on for it here"
+        ),
+        Event::Merge { .. } if !runs::wanted(ctx, repo)?.is_empty() => {
+            format!("{repo} requires statuses of forge-ci, which is not turned on for it here")
+        }
+        _ => return Ok(false),
+    };
+    Err(wrong_state(format!(
+        "{would_wait_in_vain}: whoever may change its settings turns it on with Enroll"
+    )))
 }
 
 pub(crate) async fn happened(ctx: &Ctx, events: Vec<Watched>) -> Result<(), Error> {

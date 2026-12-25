@@ -330,3 +330,18 @@ fn source_and_target_movement_keep_the_existing_cas_refusal() {
         }
     }
 }
+
+#[test]
+fn a_merge_that_waits_for_a_review_gives_the_op_its_reviewer_signs() {
+    let (mut rig, story) = setup();
+    submit(&mut rig, &story, b"talker", Verdict::Approve, None);
+
+    let refused = rig.refused(&merge(&story, false, Some(1))).message;
+
+    let source = &story.feature;
+    let approve = format!(
+        r#"{{"review_submit": {{"repo": "{REPO}", "n": 1, "review": {{"commit_oid": "{source}", "base_oid": null, "verdict": "approve", "body": "", "comments": []}}}}}}"#
+    );
+    assert!(refused.contains(&approve), "{refused}");
+    assert!(refused.contains("account 2"), "{refused}");
+}

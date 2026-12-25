@@ -40,8 +40,8 @@ fn started(
     now: u64,
 ) -> Result<Vec<u64>, Error> {
     valid_id(&id)?;
-    if CALLS.has(ctx, &id) {
-        return Err(already_exists(format!("there is a call {id} already")));
+    if let Some(there) = CALLS.get(ctx, &id)? {
+        return Err(already_exists(taken(&id, &there, me)));
     }
     let mut call = Call {
         caller: me,
@@ -59,6 +59,16 @@ fn started(
         ask(ctx, &id, account, Asking::Ring)?;
     }
     Ok(rung)
+}
+
+fn taken(id: &str, there: &Call, me: u64) -> String {
+    let its_own = there.caller == me && !there.over();
+    match its_own {
+        true => format!(
+            "you have started call {id} already, and a call stays the kind it was started as: Start, StartIn and StartPublic each start one whole. If this is not the kind you want, End it and send that one op alone, with an id never used"
+        ),
+        false => format!("there is a call {id} already: start yours with an id never used"),
+    }
 }
 
 fn ends_once_answered(ctx: &ExecCtx, id: &str, asked: &[u64]) -> Result<(), Error> {
@@ -183,7 +193,10 @@ pub(crate) fn join(
     }
     sit(ctx, &id, &call, me)?;
     speak_through(ctx, &id, me, node, entering)?;
-    ask_ends(ctx, &id, me, WorkEnd::done(format!("account {me} joined")))?;
+    let came = format!(
+        "account {me} joined, and the call goes on until everyone in it, you too, sends Leave"
+    );
+    ask_ends(ctx, &id, me, WorkEnd::done(came))?;
     tell_door(ctx, &id, &call)?;
     // in: the knock that let them in has done its work
     knock_ends(ctx, &id, me);

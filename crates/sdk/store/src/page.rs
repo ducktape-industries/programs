@@ -82,7 +82,9 @@ impl PageRequest {
         let cursor: Cursor =
             abi::decode(bytes).map_err(|_| invalid("a page cursor does not decode"))?;
         if cursor.scope != scope {
-            return Err(stale("the cursor belongs to another listing"));
+            return Err(stale(
+                "the cursor belongs to another listing: send it with everything else the question held when it answered this next, or leave it out to start over",
+            ));
         }
         Ok(Some(cursor))
     }

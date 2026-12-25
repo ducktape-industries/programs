@@ -7,8 +7,8 @@ use forge_ci_contract::{Need, State};
 use forge_contract::CheckState;
 
 use crate::state::{
-    CHECKS, CHECKS_AT_COMMIT, CHECKS_GOING, CHECKS_OF_RUN, CheckRow, Job, LAST_CHECK, RUNS_WAITING,
-    RunRow, load_check, load_run, next, of_run,
+    CHECKS, CHECKS_AT_COMMIT, CHECKS_GOING, CHECKS_OF_RUN, CHECKS_UNTAKEN, CheckRow, Job,
+    LAST_CHECK, RUNS_WAITING, RunRow, load_check, load_run, next, of_run,
 };
 use crate::{announced, asks, forge, keeps, lines, offers, red};
 
@@ -106,6 +106,7 @@ fn close(
     check.log = ending.log.or(check.log);
     CHECKS.put(ctx, &check.id, &check);
     CHECKS_GOING.remove(ctx, &(run.repo.clone(), check.id));
+    CHECKS_UNTAKEN.remove(ctx, &check.id);
     announced::ended(ctx, run, &check);
     let stands = newest_that_stands(ctx, run, &check)?;
     let owner = stands.as_ref().unwrap_or(&check);

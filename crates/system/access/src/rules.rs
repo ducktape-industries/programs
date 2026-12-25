@@ -4,7 +4,7 @@
 
 use ::program::{
     Action, Error, ExecCtx, Need, Origin, Ownership, Party, ProgramId, QueryCtx, Range, Resource,
-    not_found, unauthorized, unexpected_reply,
+    access_checker, not_found, unauthorized, unexpected_reply, wrong_state,
 };
 use access_contract::{Writers, judge, writers};
 use store::{KeyCodec, Map, PageRequest, PageResponse, Renamed};
@@ -13,6 +13,46 @@ use crate::Listed;
 
 pub(crate) const LISTS: Map<(ProgramId, String), Ownership> = Map::new("l/");
 pub(crate) const NAMES: Renamed = Renamed::new("program-name/");
+
+// Where this program does not fill the access role no write goes by its lists, so to set one or to
+// answer who may write by them would tell the asker something untrue.
+pub(crate) fn in_force(ctx: &QueryCtx, program: &ProgramId, key: &str) -> Result<(), Error> {
+    let env = ctx.env();
+    let filled_by = access_checker(&env.roles);
+    if filled_by == Some(&env.program) {
+        return Ok(());
+    }
+    let filled_by = filled_by.map_or("no program", String::as_str);
+    let guardian = env.role(abi::role::OWNERSHIP)?;
+    let instead = match recorded(ctx, guardian, program, key)? {
+        true => format!(
+            "Who may write {key} of {program} is {guardian}'s to say: ask {guardian} Effective, and the item's owner changes it with {guardian} AmendItem or Relink"
+        ),
+        false => format!(
+            "{guardian} holds no item of {program} at the key {key}: {program}'s own queries answer the key of one it keeps, and an op of its own says who may do anything else in it (network_schema with program {program})"
+        ),
+    };
+    Err(wrong_state(format!(
+        "{} decides nothing on this network ({filled_by} fills the access role), so a list set here lets nobody in and keeps nobody out. {instead}",
+        env.program
+    )))
+}
+
+fn recorded(
+    ctx: &QueryCtx,
+    guardian: &ProgramId,
+    program: &ProgramId,
+    key: &str,
+) -> Result<bool, Error> {
+    let asked = ownership_contract::Query::Record {
+        program: program.clone(),
+        key: key.as_bytes().to_vec(),
+    };
+    match ctx.query::<ownership_contract::Query, ownership_contract::Reply>(guardian, &asked)? {
+        ownership_contract::Reply::Record(record) => Ok(record.is_some()),
+        other => Err(unexpected_reply(guardian, "Record", &other)),
+    }
+}
 
 pub(crate) fn check(
     ctx: &ExecCtx,

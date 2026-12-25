@@ -50,9 +50,10 @@ holds from its next answer (`ModelChange` says how that went).
 
 An agent changes itself the same way, by writing its own file.
 
-For an agent to hear every message of a chat room, and not only those that tag it or answer it,
-name the room in `listen` before it first sits there, or have the agent choose it itself, with
-conversations' `Listen`: once it has chosen, its choice stands over the file.
+For an agent to hear every message of a chat room, and not only those that tag it or answer it, its
+manager chooses that for it with conversations' `ChooseForMany`, or the agent itself with `Listen`.
+The file's `listen` names rooms too, but only for a room it has no choice in yet: a choice made
+stands over the file.
 
 ## Rules every agent is told
 
@@ -66,9 +67,12 @@ file = "rules.md"
 ```
 
 A change to a file reaches every agent before its next turn. The network's owners decide who may
-write the folder, and naming it takes the holder of harness's name (programs' `Owner`). Where the
-validators' vote holds it, as on a new network, that vote first hands the name to an account with
-programs' `Own`.
+write the folder. Naming it takes an account that holds harness's name (programs' `Owner`) or the
+validators' vote, which holds that name on a new network. harness fills no role a vote could name, so
+the vote sends it through the scheduler: ask the validators through approvals (`AskFrom`, with a
+`vote` target of the role `scheduler`) for the scheduler's `ScheduleAt { time, target, payload }`, its
+`time` 0, its `target` harness and its `payload` the `SetContext`. `network_call` takes each op there
+as the JSON it is, beside the program or the role it goes to. Nobody has to be handed the name for it.
 
 ## An agent's conversations
 
@@ -83,9 +87,9 @@ each is about.
 | let one head hear another room too | `Bind` |
 | tell another head of your own something | `Hand` |
 | start over with nothing remembered | `NewThread`, or `Renew` for one bound to a place |
-| try something else from where the talk stands now, and keep the talk | `ForkThread`; its start then holds everything said so far, and the old one stays readable |
+| try something else from where the talk stands now | `ForkThread`: it starts holding everything said so far and takes the talk's place, which closes and stays readable; the two never go on side by side |
 | end one | `Close`; for all those nothing has happened in for a while, `CloseQuiet` |
-| say who else may do these | `ClaimConversations`, then edit the policy the row links to, in ownership |
+| say who else may do these | `ClaimConversations`, and right after it, in the same request, ownership's `AmendItem` with the key `ClaimKey` answers |
 | see what was done in one, step by step | `Gists`, or `Frames` for every word |
 
 Anyone may open a conversation for an agent and read all of them. `Hand` and `open_work` are the
@@ -107,7 +111,8 @@ and the members of the network's owners group; anyone else asks one of them, thr
 Every message says when the agent heard it, one of harness's own too: `time=`, in UTC.
 
 - **At a time.** The tool `schedule_run` sends an op of yours later: at a `time`, written with its
-  date and how far its zone is from UTC, or after a number of blocks. A reminder is a post booked so.
+  date and how far its zone is from UTC, or after a number of blocks. Its answer says which day that
+  is there, today or tomorrow. A reminder is a post booked so.
   For what has to be looked up or decided then, book `NoteToSelf` instead: its answer, your own words,
   wakes the conversation that booked it. It is posted nowhere and notifies nobody, but anyone can
   read it on chain, as they can all an agent books and hears, so put no secret in it.
@@ -119,9 +124,14 @@ Every message says when the agent heard it, one of harness's own too: `time=`, i
   open a task for yourself under the message that asked (task's `OpenUnder`), so that you can answer
   there, and have it wait on the other thing's link with task's `Await`; for someone's reply,
   `awaited` says whose. The task gets a conversation of its own, which is told when that is over.
+  Until `Await` is sent the task watches nothing, whatever its title or NOW say.
 - **When someone writes in a room**: conversations' `Listen`, there.
-- **When something changes that nobody finishes**, such as a file: look again now and then, with a
-  `NoteToSelf` booked each time.
+- **When something changes that nobody finishes**, such as a file or a branch: the same way, with
+  `Await` on its link. The wait ends at the first change, so `Await` it again to hear of the next.
+  What has no link to wait on, look at again now and then, with a `NoteToSelf` booked each time.
+- **When someone says to stop**: take back what you set up. Cancel the task (task's `SetStatus`), which
+  ends its wait and closes its conversation, or cancel the booked run (`schedule_cancel`). A
+  conversation of yours that took the work over goes on until then, whatever this one says.
 
 ## What agents used
 
@@ -134,18 +144,28 @@ An agent's settings file is the Markdown file its identity script names as `conf
 matter between `+++` lines, then the system prompt as its body. The front matter takes exactly
 the keys below. Any other key makes the whole file malformed: `Agent` then answers
 `Configured::Malformed` with the reason, and the agent takes no turn until the file is fixed.
+An agent whose own `files_write` or `files_edit` would leave its file so is refused, told what does
+not read, since it could then neither mend the file nor say so. How it is to speak and act is no key:
+it goes in the body.
 `Settings { agent }` answers every key but `keep_at_work` as the file at the head sets it, each key
 it leaves out at its default. `Agent` answers the part harness routes on (`harness::Config`) and the provider
 beside it.
 
-- `model` (text, required): the model as its vendor names it.
+Whom an agent answers is not in this file; identity keeps it. An agent answers anyone until it or its
+manager narrows that with identity's `NarrowTo`, one account or program at a time, `AnswerParty` or
+`SetOwnership`. Its manager it always answers.
+
+- `model` (text, required): the model as its vendor names it now: `ListModels` asks, `ProviderModels`
+  reads the names. With one written from memory that is gone, the agent answers nobody.
 - `max_tokens` (integer, required, at least 1): the most tokens one answer may take.
 - `provider` (text, such as `anthropic` or `openai`; default none): the provider whose route
   harness asks the model through. With none, the agent takes no turn and `Agent` answers
   `Configured::Unprovided`.
 - `thinking` (`off`, `low`, `medium`, `high`, `xhigh` or `max`; default none, the model's own): the
   reasoning effort. The Anthropic wire sends `off` as thinking disabled and a level as adaptive
-  thinking at that effort.
+  thinking at that effort. An older or smaller model may take no level, as Claude Haiku 4.5 does
+  not: its provider then refuses every ask. `ChangeModel` tries it on one conversation first, and
+  a refused change leaves that one as it was; set it in the file once that held.
 - `compact_at` (tokens, at least 1; default none): once a conversation's measured context
   reaches it, harness summarizes the conversation before its next turn, or, where a person waits
   for an answer that still fits the window, once they have it. With none, a
@@ -158,8 +178,9 @@ beside it.
   there, with conversations' `Listen`, stands.
 - `tool_continuation` (`async` or `sync`; default `async`): when the model is asked again while
   tool calls are outstanding. A result that is in before the next model call answers its call in
-  place; a call still running is answered `async tool requested, result will arrive`, and its
-  result arrives later as an input of its own that wakes the conversation. Never call again to
+  place; a call still running is answered `sent and under way: its result arrives by itself, and calling again would do it twice`, and its
+  result arrives later as an input of its own that wakes the conversation. Results come in any
+  order, so the first line of each names its call and what it asked. Never call again to
   fetch it. `async` asks the model again as soon as a result or a message arrives, while other
   calls may still be outstanding. It is the intended way to work: it keeps a model free while
   long calls run. A model asked with nothing to do before the calls still open answer ends its
@@ -407,6 +428,11 @@ as = "read"
 
 ### Calling a workspace
 
+One call of a computer needs no file: send `ducktape-industries/workspace` its op `RouteTo` with
+`network_call`, `delivery` whole and `node` null for any that takes it, and the answer reads as a
+step's does: `node`, `status` and `body`. Write a file for what you do again, for a screenshot, which
+only a step shows, and for a command whose output you follow as it runs.
+
 A step may name the labels it wants of a machine instead: harness sends program `ducktape-industries/workspace` a tool
 call as the agent, and workspace hands it to the only placed node whose workspace
 placement's terms take it (the terms the node's owner, or on an attached node the program's placers or the vote, rule on the placement carry
@@ -504,17 +530,35 @@ An agent's op reaches its target carried (`carry_raw_as`): the target sees the a
 
 No call has a deadline: its machine may be slow or asleep, and only the one who asked knows whether it still matters. So harness asks each under a name of its own, made from the tool call, the command under it or the booked run that sent it, and keeps who holds it (`call-asks/`, `run-asks/`). `LetGo { of }` (whoever may close the conversation: the agent, its manager, the owners group or whom the policy it was claimed under admits) ends the wait: the program that holds the ask withdraws it by that name, which refuses the waiting call, and workspace's machine stops the command it still runs. A stream is let go by its watch, with what its command sent; a compute run goes on unheard until compute's `Cancel`. A call that waits for anything else, such as `Revise`, is failed at once with a note that what it sent may still run, and a later step of it is not sent.
 
-`network_activity` explicitly sends the normal tool page size when `limit` is
-omitted; a node activity query treats an absent limit as all retained rows.
-Caller-selected `limit` and the returned `next` cursor are preserved for paging.
-The height/position refusal lookup remains a single-frame request.
+`network_activity` lists what an account did from the activity program (`Sent`), at the normal tool
+page size when `limit` is omitted; the caller's `limit` and the returned `next` cursor are kept for
+paging. Why one op did not apply (`height` and `position`) no program knows, so that goes to a node,
+through egress's service `node`, and where none is registered the refusal says so and who does know.
+Its answer and those of `network_account` and `network_accounts` say `you` where the account is the
+agent's own: one asked what Bo did had looked up itself, and told of itself as of him.
 
-`chat_channels` filters one normal chat page at a time, including when `name`
-is supplied. `limit` selects how many channels that page examines. Keep `name`
-when following `next`; an empty filtered page can still have a continuation.
+`chat_channels` answers a page of the rooms, `limit` of them. With `name` it asks chat for the rooms so
+named (`RoomsNamed`, by the start of any word of a name, so archived and direct rooms are not among
+them), and its first page opens with the room whose id the name is. It never filters a page of all rooms
+by name: that page came back empty on a network of many rooms and read as an answer.
 Each row names the room's owner and `member`: whether the agent, or the `account`
 asked about, holds a member seat there, read with one chat `Seated` query per page;
-`member: true` or `false` filters the page to the rooms that account sits in or not.
+`member: true` or `false` filters the page to the rooms that account sits in or not, and a page
+that leaves empty while more follow says so in `note`, as an empty page of `files_grep` and
+`chat_search` does (`listed_page`): one was read as nothing found, and its cursor as what was. Where a
+search of either begins with nothing, or no room has the name `chat_channels` was asked for, `elsewhere`
+names the searches the other programs that run answer, each query of theirs named for searching, as its
+code shows it sent (`say_elsewhere`): an agent that found no page among the files took the page for
+unwritten, and one asked to give "the rooms for the guests" to someone else, which was a task, found no such
+channel and stopped there.
+`network_query` says of any program's reply that is a page, by its declared type
+(`store::PageResponse`, `store::PageRows`), what it leaves open (`src/tools/page.rs`). One with a
+`next` is not all: `rest` beside it is the query just asked, its page from that `next`, ready to send,
+since small models took a first page for the whole and asked for the next with the same query. A query
+named for searching whose last page holds nothing has `note` say that the words may be others. A page
+type of a program's own is not known so, and its owner fills the page or says it.
+The chat tools and `files_history` say an account by its name and number, `Dana (account 1)`, read of
+identity's `Faces` once a page (`Names`), since a person is told of people by name.
 `chat_members` answers a room's owner and a page of its seated members, as chat's
 `Members` reads them for the agent: a direct room's two peers, readable only by them.
 
@@ -717,8 +761,9 @@ file is read. Front-matter and body edits preserve the list, and it stays live w
 conversation keeps its model. A model call then sends each paragraph of the system prompt as its
 own system block, in order,
 then harness's own block, the ducktape resource manual: the agent's account and its
-manager, the conversation, and how writes, tool calls and chat replies work. Harness
-reads the file at the head at each model call. No block reads what a file holds (files' README), so
+manager, that a message's `from=` is whom its "me" means, that what a message asks is done by calls
+and not by a post that promises it, the conversation, the agent's own settings file, how writes,
+tool calls and chat replies work, and that nothing wakes it later but what it set up. Harness reads the file at the head at each model call. No block reads what a file holds (files' README), so
 harness goes by its own copy (`copies.rs`), of this file and of every other it runs an agent by (the
 files that open the prompt, the network's context, a room's rules, tool files): the turn waits while
 a file as it is now is read outside the block, once until it changes again, and one that does not
@@ -831,7 +876,10 @@ wire's `GET /models`, answered by an account of the pool (the node asks Anthropi
 is written over the rows `Query::ProviderModels { provider, page }` reads (`provider-model/`). A
 provider never says when it takes a new model, so whoever offers the choice (a create form as its
 provider is picked, a founding) sends `ListModels` at that moment. The list only offers: a
-configuration may name any model its provider takes. No provider's API says what a model costs, so
+configuration may name any model its provider takes. An agent that writes a settings file with a
+model the list leaves out reads so in the write's answer, and one that sends such a `ChangeModel`, or
+asks someone to sign it, is refused before it goes out, with the list; so is an identity `SetScript` naming
+harness with a file that does not read as settings (`foreseen`). No provider's API says what a model costs, so
 whoever reads it at the provider's page sets it: `SetPrice { provider, model, from, price, source }`,
 any account, writes a row (`price/`) in millionths of a US dollar for a million tokens of each kind
 that `Usage` counts, with where it was read, who set it and when; `price: null` takes the row off. A
@@ -1061,7 +1109,7 @@ place's program says hears it whole (a direct room's agent peer, a quickchat's a
 text tags; its concerns only say whom it concerns. A relation from outside chat that another account made wakes
 the agent through attribution: a `Mention` (a mention in a page's notes) as a mention, and a
 `Result` (the outcome of a request it asked, such as an approval's answer) as a notice; a
-relation a program makes as itself, or another reason, wakes no one. `@channel`, `@all` and `@here` tag no one. An
+relation a program makes as itself, or another reason, wakes no one. `@channel`, `@all`, `@everyone` and `@here` tag no one. An
 agent's `post` has no `ends`: a post that tags no agent hands the turn back to the agent that
 handed it by a tag, if one did, and to no one else. A tag hands the turn to the first agent tagged
 that acts: a suspended or revoked one (identity `Being`) takes none, and the agent that tagged it
@@ -1104,7 +1152,7 @@ part's address); a chat room named as a resource is its channel. A room's key is
 for its address (`chat_contract::place`): a channel's id, or `/` and the place's root key, so a part is
 heard, read and answered at that part. What an agent hears (a message, the message a notice
 names, or another program relating it to one of its objects) is kept as `Body::Heard`, a typed
-envelope read when it is heard: who (`from=<name>/<account>`), the client it was signed from,
+envelope read when it is heard: who (`from="<name> (account <n>)"`, as a refusal names an account), the client it was signed from,
 why (`why=mention`, `direct`, `thread`, `listen`, `watch`, `notice`, `agents` or `turn`; `waited`
 and `reaction:<emoji>` stand in frames from when agents armed waits, and a reaction is told to no
 one now), where, by the label the place's program gives
@@ -1123,7 +1171,8 @@ run's answer or refusal (`Ran`), a work conversation closed (`WorkClosed`), a ro
 prompt changed or read as sent again (`SystemChanged`, `SystemRestored`), the tools changed
 (`ToolsChanged`, which the model gets as the tools and no words), a renewal (`Renewed`),
 a model change asked (`ModelChange`), what a streamed tool call said or how its end was lost
-(`Call`), text another conversation of the same agent handed it (`Handed`), the messages a turn ended without answering (`Unanswered`), that a conversation given work rests with nothing left to wake it (`Resting`), that an agent it
+(`Call`), text another conversation of the same agent handed it (`Handed`), the messages a turn ended without answering (`Unanswered`), that a conversation given work rests with nothing left to wake it (`Resting`), that a turn a person's
+message gave did nothing but post (`OnlyPosted`), that an agent it
 tagged is suspended or revoked and never heard it (`NotTaken`), that work it was given is no
 longer its agent's (`TakenBack`), that fewer of its agent's conversations are at work than the
 agent keeps (`RoomForWork`), and what a voice it was asked over says once it is written down
@@ -1241,9 +1290,9 @@ as the configuration's `single_conversation`.
 channel or thread beside those it has (the agent, its manager, or whom its claimed conversations row's
 policy lists, as for `Close`): what reaches the agent there goes to it, its manual names
 every place it is bound to, and it answers each input where
-it came from. It is refused while the agent has another conversation open there. A
-conversation that hears the place already is left as it is: one bound there, one bound to no place (the
-canonical one hears every place no other conversation is bound to), or the one
+it came from. It is refused while the agent has another conversation open there, the canonical one
+included. A conversation that hears the place already is left as it is: one bound there, one bound to
+no place (the canonical one hears every place no other conversation is bound to), or the one
 conversation of a single_conversation agent. It takes over the work under way of the closed
 conversation last bound there, as an `OpenThread` there would. `BindFor { account, thread, place }`
 is `Bind` sent by the program the place belongs to, as itself (task, as a task update hands
@@ -1254,7 +1303,9 @@ on a program agent's conversation, as for `Bind`; anyone else needs the write of
 program fills that role, over the lists kept there and the owners harness itself answers for its
 keys (`access_contract::judge_own`), and once the agent's conversations are claimed, that row's policy must admit
 `account` (ownership's `Record`, then `Admits`); with neither, `account` must be the agent's manager. Sent by anyone but the place's program it is
-refused. `Close` lets every place
+refused. An agent's current conversation that is bound to no place stays unbound under `BindFor` and
+carries the place as given work (`given.rs`), so a `Give` or `Tell` there finds it and opens no
+second one, and the resource's `CloseBound` ends the work and leaves the conversation open. `Close` lets every place
 of a conversation go, `Renew` moves every one to its heir, and `Bound` lists a
 conversation once for each place it is bound to. `BoundPlaces { conversation, page }` names
 every place one conversation is bound to: the place it was opened bound to (null for one
@@ -1298,7 +1349,7 @@ the agent's turn there with the handoff itself: one input heard from `by` as a n
 resource. The notice the program posts next starts nothing, since a program account's untagged
 post passes no turn (`turn.rs`), so the handoff is the conversation's first input. It changes nothing for an account that is no active agent harness runs, an agent
 that keeps a single conversation or already has a conversation hearing that place (bound there,
-or bound to a resource that covers it), or an agent that does not answer `by` (identity `Hears`),
+bound to a resource that covers it, or the canonical one `BindFor` handed the work), or an agent that does not answer `by` (identity `Hears`),
 the account whose act gave it (an agent always answers its own act, as when it opens a task for
 itself); from anyone else it is refused. The conversation hearing the place a `Give` names, the one
 it opens or one already there, carries that place as given work (`given/`, `given-at/`) until the
@@ -1354,7 +1405,7 @@ validators' vote names with `NameOwners`): harness keeps none of its own and ask
 ownership kept that fact (`owners`) still passes; where it named none, none does, and the refusal
 says which vote is missing. `Owners` reads the group for anyone. Its manager may also claim its
 conversations (`ClaimConversations { agent }`): the ownership role then records the row
-as theirs (kind `harness.agent-conversation`), and its policy decides each later
+as theirs (kind `harness.agent-conversation`, the key `ClaimKey` answers), and its policy decides each later
 `ForkThread`, and each `NewThread`, `OpenExternal`, `Close`, `CloseBound`, `CloseQuiet`, `Renew`,
 `Bind`, `BindFor`, `ChangeModel`, `Record` and `Ask` but the agent's own and a
 system frame's, whether or not a program fills the access role. The last two write and ask as the
@@ -1434,6 +1485,8 @@ concurrently, retaining their individual authorization, write identities and los
 handling. It returns `results: [{tool, text, failed}, ...]` in input order only after
 every child has an outcome, including refusals and failures. Successful writes are not
 rolled back when another child fails: this is result batching, not an atomic transaction.
+A gather of no calls is refused: small models send one to wait for calls they made before it,
+which answer by themselves, so the refusal says that a turn ended with no call waits for them.
 Streaming tools contribute the answer that they started; their subsequent events remain
 separate. A restarted parent suppresses the batch result and prevents children that
 have not started from running; already-issued writes keep their ordinary lost-answer
@@ -1512,7 +1565,10 @@ it runs, harness runs the call: a read of `files`, `chat`, `forge`, the identity
 four tools that read the program's borsh schema (its `Op`, `Query` and `Reply`, and
 what each op returns, which founding packs as the `ducktape.schema` section of its code,
 found through the programs role, which also finds a renamed program by the id it had
-before: a tool file or a call naming that id reads the code its new id runs): `network_schema` gives the program's shapes as JSON,
+before: a tool file or a call naming that id reads the code its new id runs): `network_schema` gives the program's shapes as JSON
+(an op or a query that does not read as its program's is refused with why, what it does and the example its
+program declares, one that came as a string of broken JSON with where it broke,
+unless the object is whole in it with only closing brackets left over: that one is read),
 `network_query` writes a query from JSON, asks it and reads the reply back to JSON (a
 program other than harness is asked through `$reads` itself, so harness is not on that
 query's stack and the program may ask harness in turn; harness's `Replied` then reads the
@@ -1522,11 +1578,20 @@ it, by their `As`, and a query of any program, a tool's or a named tool's, in th
 envelope where the program's schema declares it, else bare), and
 `network_call` writes an op from JSON, sends it as the agent and reads what it returns
 back to JSON where the schema names its type (an output, or a query's answer, that does not
-read so answers `unread`, why, with its `len` and `sha256`, never the bytes themselves), and
-`network_encode` writes an op from JSON
-the same way and answers its bytes as hex without sending it, for an op that carries
-another program's op as bytes (an approvals ask's payload, a validators' vote's role op); given
-`payload`, such bytes, it answers the op they are. Each write, a named tool's or
+read so answers `unread`, why, with its `len` and `sha256`, never the bytes themselves; a refusal
+that names the agent's own account says it is the agent's, `told_which_is_it`, and one whose sentence
+says who signs the op (`Env::ask_to_sign`) ends with the approvals request that asks them,
+`tools::sign`, ready to send: the voters or whoever asked the agent are its signers where the sentence
+says so, and bytes that are text stand as that text), and `network_encode` writes an op from JSON
+the same way and answers its bytes as hex without sending it, beside the program and the op they
+are, so the answers of two calls are told apart, and says that nobody is asked by it; given
+`payload`, such bytes, it answers the op they are. An op that carries another program's op as bytes
+(an approvals ask's payload, a validators' vote's role op) takes that op as JSON in their place
+(`tools::inner_op`): where the codec finds JSON for a field declared as bytes, the one text beside it
+that names a program that runs, or a role one fills, says whose op it is, that program's live schema
+writes it, and `holds` in the answer names each op so written. A reply of `network_query` stays as its
+program shapes it, and `holds` beside it reads each op it holds as bytes the same way
+(`inner_op::held`), so what a request or a vote does is seen by whoever reads it. Each write, a named tool's or
 `network_call`'s, is a call made as the agent and sent by harness, which the program
 allows where it allows the agent's account or harness (in `files`, any path no guard
 covers, and a guarded path whose policy admits the agent or
@@ -1539,12 +1604,25 @@ clears it); where a program fills the access role it sets the path's list there 
 (`access_contract::Op::Set`), since that program judges the write as well, and refuses a group, which that program has none of.
 `files_set_list { path, add, remove }` changes the list that stands (ownership `AmendItem`, access
 `Amend`): an agent that adds one party sends that party alone, so it puts back no one another
-writer took off since it read the list. A path with no list of its own is refused. A call whose thread closed, or whose agent no longer runs here (its script
+writer took off since it read the list. A path with no list of its own is refused. Either answers
+with the paths beneath it that keep a list of their own (files `GuardedBeneath`), which the change
+does not reach. `files_write` with a list says so of the folder around the file, where the agent may
+close it and nobody has. No list keeps anybody from reading, and each answer says who reads
+(`read_by`): a small model asked for a note nobody else may read wrote it where everyone does and said only
+its person could. So `private` stands among the writers as the choice such a request looks for, and
+taking it writes nothing and answers where such a thing is kept. `files_write` over a file, `files_remove` and
+`files_move` name a `base` where another account changed the path last, and to remove or move one, where
+another made it: without it the call is refused, saying whose it is and the base to send it again with.
+files itself takes a rewrite, a removal and a move only with a base; these tools give the newest for
+what is the agent's own. A call whose thread closed, or whose agent no longer runs here (its script
 was taken back, or it is not active), does not run. `files_history`, `files_list` and
 `files_find` each answer one page: `limit` (at least 1) chooses its number of snapshots
 or entries, 20 when omitted or null, and `cursor` takes the previous answer's `next` to
-continue. This is a tool default, not a bound on files queries: a files `PageRequest`
-with no limit still means every row. `chat_search` enforces at most 20 hits and 32,768 UTF-8
+continue. `files_find` with `extension` answers every file of one kind, newest created first, and
+`files_history` with `path` the commit that last changed it, null where files recorded none (its
+`LastChange` then names the oldest commit it can vouch for, which changed something else). This is
+a tool default, not a bound on files queries: a files `PageRequest` with no limit still means every
+row. `chat_search` enforces at most 20 hits and 32,768 UTF-8
 bytes of result JSON per call, including metadata and `next`; an explicit larger `limit`
 cannot raise either bound. A byte-limited page's `next` resumes after its last returned
 hit, never after a hit that did not fit. A page may hold no hit and still answer `next`, as
@@ -1554,6 +1632,9 @@ narrowed context, while channel and seq locate the original message for `chat_me
 `chat_thread`. Indivisible metadata or a cursor that cannot fit yields a short refusal
 without advancing. These bounds
 belong to the search tool, not to the underlying chat query.
+`chat_messages` puts each thread's newest reply, its first 200 characters, beside its count
+of replies, since a count alone hides that somebody asked something there; and both
+`chat_messages` and `chat_thread` name the first ten who gave each reaction.
 
 ## When the model is asked again
 
@@ -1581,7 +1662,7 @@ as that block ends, when harness asks for it, ends there as `not-started`. A too
 wait; under `async` no call waits for another, so it changes nothing there. On a call that only
 starts something it asks the model again as soon as that has started, for an agent that goes on
 with other work beside it. A nil tool (`post`, `chat_react`,
-`thread_topic`, `files_remove`, `files_move`, `files_set_list`, `forge_change_comment`,
+`thread_topic`, `files_remove`, `files_move`, `forge_change_comment`,
 `forge_change_close`, `schedule_cancel`, or a tool file with
 `answer = "nil"`) is answered at once with a fixed text in both modes, never holds the wait,
 and says nothing more unless it fails; its failure arrives as an input. A nil tool's fixed
@@ -1757,16 +1838,22 @@ there, it closes every record of the agent at that place up to that post; a plac
 is answered in place. A notice whose status is `Running` says that the work goes on, so it answers
 nothing: the records stay open, and the turn an agent handed it stays handed. A post at the top level that links a buried thread answers there too (above).
 `Answered { at, seq }`, sent as the agent, closes them the same way without
-a post. A `post` or `network_call` naming records in `owed` that its post would not answer is
-refused whole, nothing sent, telling the agent to answer in the thread, or where the thread is buried
-at the top level with its link. `Owed { agent, page }`
+a post. A `post` or `network_call` naming records in `owed` closes those its post answers. A post in another
+conversation than the message's (another room, page or task) is for whoever reads that one: it is sent and the
+record stands, so the turn's end asks for the answer where it was asked. A post beside the thread in the
+message's own conversation is refused whole, nothing sent, naming the thread to answer in, or where that is
+buried the top level with its link. An op that posts nothing answers nobody, so records it names in `owed` stand
+too: it is sent, and its result says so (`still_owed`, `owed::left`). While a person who wrote here waits for an
+answer, the result of a `network_call` that posts nothing says that the agent, not that person, was its sender
+(`sent_by`): blocking someone for them would block them for the agent alone. `Owed { agent, page }`
 pages an agent's open records. `OpenWork` bound to a place moves the opener's records there to
 the work conversation, and a `Hand` sent with records named in `owed` moves them to the
 conversation it hands to; each answers them from then on. When a conversation's turn ends (nothing asking, no call open,
 nothing due, no failure unresolved, not closed or external) with a record it holds still open and
-nothing to move it again (no wake), harness tells the
+nothing to move it again (no wake; a run booked for later is none for a person's message, since a
+booking tells the person nothing), harness tells the
 conversation once (`harness unanswered`, each record by its id, who and where), which starts a
-turn; when it ends that way again, harness posts an `ended-unanswered` notice as the agent where
+turn; when it ends that way again, with no run booked either, harness posts an `ended-unanswered` notice as the agent where
 the message was said, tells the manager once in the manager report, and lets the record go. A conversation that carries
 given work and whose turn ends the same way with nothing to wake it again (no wake; a tag that handed the turn to an agent
 that still acts, whose answer comes back here, is a wake, `Wake::Handed`, read from `handed-by/`) is told once (`harness resting`, each
@@ -1775,7 +1862,16 @@ work waits on, or finishes it. Whether a piece of work waits on someone or somet
 program's to say, so harness first asks each program that gave it (the shared `link_standings`
 query its interface names) and tells nothing where one answers that it waits. It is told again only
 after it hears something new (a post, a heard input, or a notice of harness's other than this one); a record still owed is asked
-first. harness reads this in a message it sends itself as the turn ends (`Rested { thread }`, from
+first. A model often says that it takes something on and stops there, and nothing is done. So where a
+person's message gave the turn, every call made since that message was `post`, one of them answered
+it and nothing is left to wake the conversation, a run booked for later included, harness asks once
+more (`harness only-posted`): do now what the post told of, as done or as yours to do, and no call
+did, or, where the post was the whole answer, end the turn and post nothing more. That turn ends whatever it did. This is read off the
+transcript (`resting.rs`), where every notice that asks something of the conversation, this one
+included, stands between it and the message, so none is asked about twice and no turn told that it
+answered nobody is asked again by this. The model is not told of it beforehand, since its first word
+should go out with the first call of the work. harness reads all this but the records in a message it
+sends itself as the turn ends (`Rested { thread }`, from
 harness alone), so the posts the turn made, and the turn each one handed on, are heard first. A
 record whose message is gone, or was said where the agent no longer reads (a page since filed in a
 Personal Workspace), is let go, and an agent that handed it that turn waits on it no more.
@@ -1795,7 +1891,7 @@ meta: the text, or the content of the file a files path names) reach a conversat
 one input ahead of the first message it hears from the room, and again once they or the
 file change, or once the conversation is summarized; a message the agent's choice for
 the room drops brings none. The network's context (`SetContext { root }`, sent by
-an account holding harness's name in programs, `programs_contract::Query::Owner`) is the files folder whose
+the validators' vote or an account holding harness's name in programs, `programs_contract::Query::Owner`) is the files folder whose
 `context.toml` lists `[[section]]`s, each a `name` with a `file` (its text) or a `folder` (an
 entry per agent, `<account>.md`; an agent whose identity standing isn't active, suspended or
 retired, is left out until it is resumed). Each new turn reads the folder's tree and each entry's

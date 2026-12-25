@@ -24,6 +24,7 @@ pub(crate) const RUNS_WAITING: Set<u64> = Set::new("waits/");
 pub(crate) const CHECKS_GOING: Set<(String, u64)> = Set::new("going/");
 pub(crate) const CHECKS_OFFERED: Set<(u64, u64)> = Set::new("offered/");
 pub(crate) const CHECK_HANDED_BY_MESSAGE: Map<u64, u64> = Map::new("handing/");
+pub(crate) const CHECKS_UNTAKEN: Set<u64> = Set::new("untaken/");
 pub(crate) const RUNS_HELD_ON_LANE: Set<(Vec<u8>, u64)> = Set::new("holding/");
 pub(crate) const CHANGE_LANDED_AS: Map<(String, String), u64> = Map::new("landed/");
 pub(crate) const LAST_RUN_PASSED: Map<(String, Vec<u8>, String), u64> = Map::new("passed/");
@@ -47,6 +48,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     CHECKS_GOING.table(),
     CHECKS_OFFERED.table(),
     CHECK_HANDED_BY_MESSAGE.table(),
+    CHECKS_UNTAKEN.table(),
     RUNS_HELD_ON_LANE.table(),
     CHANGE_LANDED_AS.table(),
     LAST_RUN_PASSED.table(),

@@ -470,6 +470,13 @@ pub(crate) fn rooms_of() -> Query {
     }
 }
 
+pub(crate) fn transferred() -> Op {
+    let key = crate::owned_key(&room());
+    Op::Transferred {
+        event: ownership_contract::KeyEvent::Transferred { key },
+    }
+}
+
 pub(crate) fn set_newcomers_room() -> Op {
     Op::SetNewcomersRoom {
         channel_id: Some(room()),

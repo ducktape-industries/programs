@@ -59,6 +59,27 @@ than `Runs::BYTES`, core's limit beside the shape, so no member decides how much
 It writes whenever that differs from the row, and the row leaves with the member. `Running`
 pages through every member's, so whether a voted core reached them all is one read.
 
+## Letting a computer in
+
+A computer joins with an invite, which a validator's own key signs, so the computer that validates makes
+it by command and no op does. With `ducktape` on both (https://ducktape.industries/start.md, step 1):
+
+1. On the validator's computer, `ducktape --workspace <the node's folder> invite` prints an invite that
+   lets one computer in, good for 72 hours. `ducktape --workspace <its owner's wallet folder> --node <the
+   node's address> access` prints the text the other computer reaches this network by; it begins with 🦆.
+2. Both texts go to the other person in private: whoever holds them gets in, and what is posted on the
+   network everyone reads.
+3. On the new computer, `ducktape --workspace <a new folder> run --join '<the 🦆 text>' --invite <the
+   invite>`. It needs no address of its own and no open port.
+
+It joins as a resident, which follows the network and does not vote. A vote (`Motion::Promote`) makes it a
+validator: two or three of those still stop when one is away, four go on.
+
+Without an invite, a vote opens the door (`Motion::Door`), the new computer runs the same command
+without `--invite`, and a second vote closes it. While it is open any computer that reaches the network
+joins. Ask for each vote with `Ask`. An account for the other person is another matter: identity's
+`## Invites`.
+
 ## How a vote ends
 
 A vote counted leaves the motion open, so the call that cast it ends when the motion does: enacted,
@@ -247,6 +268,10 @@ beside its request. The words are read from here when a notice is shown (`Words`
 opens the vote in this program's own view. The network votes the same where nothing fills the
 notifications role, where what fills it refuses a report, and where the identity program refuses to say
 who manages whom: the telling is a run of its own, so a notice never costs a vote.
+
+`valset_contract::voters` is the one place that says which accounts cast these votes, read from
+`Validators` and identity: the manager of a validator's active agent, and a user who holds the node key
+themselves. approvals asks it who may sign a request for a vote.
 
 `Door` answers whether any computer may enroll.
 

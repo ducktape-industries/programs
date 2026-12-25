@@ -233,6 +233,15 @@ this one.
   `Edit`. A `<@N>` mention shows account N's name from identity (`Get`), or N when it has none.
   pages picks the ids, from one past the higher of `highest/` and the page's highest block, and
   answers them in document order; markdown that reads as no blocks writes nothing.
+- `Reword { page, tag, changes }` — whoever may edit the page. Each change names a block, the words
+  `find` that stand there once, letter for letter, and the inline markdown `with` that takes their
+  place, so nobody who writes counts bytes: a count one off spoils a page without a refusal.
+  Words that stand twice, or not at all, are refused, and so is a `find` that takes in a part of a
+  mention. It splices no more than differs (`reword.rs`), so a mention, a style or another writer's
+  words beside the change stay; new words take the styles of the ones they replace, and a link in
+  `with` takes the place of the link there. In a block of code or raw markdown `with` is taken as it
+  is. It lands through the same path, history and feed as `Edit`, as `Text` and `Marked` changes,
+  and answers each change's whole block in markdown as it reads after it.
 - `Freeze { page, note, marks }` — whoever may edit the page. Answers the version's number.
 - `Seen { page, seq }` — any account, for its own cursor only: a lower seq leaves it, one past the
   page's seq is refused.
@@ -298,7 +307,8 @@ this one.
   people. A view sends it when the node answers that the
   room is not open yet, so it is sent once in a page's life. Refused for a page that is removed or
   kept in a Personal Workspace.
-- `ShowPlace { shown }` — any account, for itself. Whether the others on a page may see which block
+- `ShowPlace { shown }` — any person, for themselves; an agent, which nobody sees on a page, is
+  refused with whom to ask. Whether the others on a page may see which block
   it is on, on every page; they may until it says otherwise. The account's own view keeps it (it
   says no place while this is off), and it still sees where the others are.
 - `Discuss` — anyone. Registers pages with conversations as a program whose pages are discussed

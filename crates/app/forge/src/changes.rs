@@ -113,8 +113,29 @@ pub(crate) struct Amend {
     pub remove: Vec<Principal>,
 }
 
+impl Amend {
+    fn asks_for_nothing(&self) -> bool {
+        let rewrites = self
+            .body
+            .as_ref()
+            .is_some_and(|body| body.over != body.text);
+        let asks = [
+            self.title.is_some(),
+            rewrites,
+            !self.add.is_empty(),
+            !self.remove.is_empty(),
+        ];
+        !asks.contains(&true)
+    }
+}
+
 pub(crate) fn amend(ctx: &ExecCtx, repo: &str, n: u64, fields: Amend) -> Result<OpReply, Error> {
     let change = to_edit(ctx, repo, n)?;
+    if fields.asks_for_nothing() {
+        return Err(invalid(format!(
+            r#"this asks to change nothing of {repo} change {n}: title is null, body is null or says what it is over, and add and remove are empty. add names who is to review it and remove who is to review it no more, each as {{"account": <its number>}}"#
+        )));
+    }
     let title = fields.title.filter(|title| *title != change.title);
     let body = fields
         .body
@@ -287,7 +308,7 @@ fn shown(revision: &Revision) -> String {
 }
 
 fn conflicting(target: &str, source: Option<&Revision>, then: &str) -> String {
-    let files = "that writes each file named here as it should be (the forge_commit tool's merge)";
+    let files = "(the forge_commit tool's merge) that mends each file named here by an edit of the clash alone, from its <<<<<<< ours line to its >>>>>>> theirs line: a file written whole from this refusal loses the lines it does not show";
     let merge = match source {
         None => format!("on top of the source {files}"),
         Some(Revision::Oid(commit)) => {
@@ -366,10 +387,10 @@ pub(crate) fn require_review(
     if reviewed(ctx, repo, change, &source)? {
         return Ok(());
     }
-    Err(wrong_state(unapproved(repo, change)))
+    Err(wrong_state(unapproved(ctx, repo, change, &source)))
 }
 
-fn unapproved(repo: &str, change: &Change) -> String {
+fn unapproved(ctx: &QueryCtx, repo: &str, change: &Change, source: &Oid) -> String {
     let asked: Vec<String> = change
         .reviewers
         .iter()
@@ -377,15 +398,21 @@ fn unapproved(repo: &str, change: &Change) -> String {
         .filter_map(|reviewer| Some(format!("account {}", reviewer.account()?)))
         .collect();
     let n = change.n;
-    match asked.is_empty() {
-        true => format!(
+    if asked.is_empty() {
+        return format!(
             "{repo} merges only what a reviewer approved, and change {n} names none but its author: name one with ChangeEdit, who then approves it with ReviewSubmit"
-        ),
-        false => format!(
-            "{repo} merges only what a reviewer approved, and change {n} waits for an Approve (ReviewSubmit) of its source as it is now from {}",
-            asked.join(" or ")
-        ),
+        );
     }
+    let reviewer = asked.join(" or ");
+    let source = source.to_hex();
+    let approve = format!(
+        r#"{}'s op {{"review_submit": {{"repo": "{repo}", "n": {n}, "review": {{"commit_oid": "{source}", "base_oid": null, "verdict": "approve", "body": "", "comments": []}}}}}}"#,
+        ctx.env().program
+    );
+    format!(
+        "{repo} merges only what a reviewer approved, and change {n} waits for an Approve of its source as it is now from {reviewer}: a review counts as its sender's, so one that another account submits for them does not. {}",
+        ctx.env().ask_to_sign(&reviewer, &approve)
+    )
 }
 
 pub(crate) fn reviewed(

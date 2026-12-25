@@ -9,6 +9,8 @@ approvals-contract = { path = "contract" }
 awaits-contract = { path = "../../system/awaits/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 abi = { workspace = true }
+# what an op's bytes say, by the schema of the program they go to
+borsh-json = { workspace = true }
 describe = { path = "../../sdk/describe" }
 # a request's origin is a duck:// link
 ducklink = { workspace = true }

@@ -1,8 +1,82 @@
 //! The sentence that ends a refusal for want of someone else's signature: whom to ask for it, as the
-//! refusal names them, or the validators for a role's vote, and the program that takes the request.
+//! refusal names them, or the validators for a vote, which reaches a program that fills no role by the
+//! scheduler, and the program that takes the request; and, where the signer has to send something else
+//! than what was refused, those ops.
+//! Whoever sent the refused op reads the sentence back here.
+use abi::AccountNumber;
+
 use crate::Env;
 
+/// The signer of what its sender did for someone else, and only that one can do for themselves.
+pub const WHOEVER_ASKED: &str = "whoever asked you for this";
+
+const THIS_OP: &str = "this op";
+const AS_A_VOTE: &str = "this op as a vote of the role ";
+const BY_THE_SCHEDULER: &str = "ScheduleAt { time: 0, target: ";
+const INSTEAD: &str = "instead, in one request, these ops of ";
+
+/// What a refusal asks someone else to sign.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Asked {
+    /// The accounts it names, none where it names them otherwise.
+    pub signers: Vec<AccountNumber>,
+    /// It asks whoever asked the sender, whom the refusing program does not know.
+    pub is_the_asker: bool,
+    pub what: Unsigned,
+}
+
+/// What the signers send: the refused op, by one way or another, or other ops in its place.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unsigned {
+    Itself,
+    AsVoteOf(String),
+    ByTheScheduler,
+    Instead { program: String, ops: Vec<Vec<u8>> },
+}
+
+fn unsigned(what: &str) -> Option<Unsigned> {
+    if what == THIS_OP {
+        return Some(Unsigned::Itself);
+    }
+    if let Some(role) = what.strip_prefix(AS_A_VOTE) {
+        let in_a_role = |letter: char| letter.is_ascii_alphanumeric() || "-_/".contains(letter);
+        let is_a_role = !role.is_empty() && role.chars().all(in_a_role);
+        return is_a_role.then(|| Unsigned::AsVoteOf(role.to_owned()));
+    }
+    if let Some(rest) = what.strip_prefix(INSTEAD) {
+        let (program, ops) = rest.split_once(": ")?;
+        let ops: Option<Vec<Vec<u8>>> = ops.split(", ").map(abi::unhex).collect();
+        return Some(Unsigned::Instead {
+            program: program.to_owned(),
+            ops: ops?,
+        });
+    }
+    let (program, _) = what.strip_prefix(BY_THE_SCHEDULER)?.split_once(',')?;
+    (what == by_the_scheduler(program)).then_some(Unsigned::ByTheScheduler)
+}
+
+fn by_the_scheduler(program: &str) -> String {
+    format!(
+        "{BY_THE_SCHEDULER}{program}, payload: this op's bytes }} as a vote of the role scheduler, which sends {program} this op as the vote"
+    )
+}
+
 impl Env {
+    /// The ask a refusal ends with, which is the program's own: what stands before it may be words
+    /// of anyone's, such as an account's name, and read like an ask.
+    pub fn asked_in(&self, refusal: &str) -> Option<Asked> {
+        let approvals = self.role(abi::role::APPROVALS).ok()?;
+        let (before, what) = refusal.rsplit_once(&format!(" through {approvals} to sign "))?;
+        let (_, signer) = before.rsplit_once("Ask ")?;
+        Some(Asked {
+            signers: accounts_in(signer),
+            is_the_asker: signer == WHOEVER_ASKED,
+            what: unsigned(what)?,
+        })
+    }
+
+    /// The refusal ends with this sentence, and where several may sign, with the one that asks whom
+    /// its reader had best ask.
     pub fn ask_to_sign(&self, signer: &str, what: &str) -> String {
         match self.role(abi::role::APPROVALS) {
             Ok(approvals) => format!("Ask {signer} through {approvals} to sign {what}"),
@@ -10,14 +84,57 @@ impl Env {
         }
     }
 
-    pub fn ask_to_vote(&self, role: &str) -> String {
-        let what = format!("this op as a vote of the role {role}");
-        self.ask_to_sign("each validator", &what)
+    /// For a signer who has to send ops of this program other than the one refused: all of them, in
+    /// one request.
+    pub fn ask_to_sign_instead(&self, signer: &str, ops: &[Vec<u8>]) -> String {
+        self.ask_to_sign_of(&self.program, signer, ops)
     }
+
+    /// The same, where those ops are another program's.
+    pub fn ask_to_sign_of(&self, program: &str, signer: &str, ops: &[Vec<u8>]) -> String {
+        let ops: Vec<String> = ops.iter().map(|op| abi::hex(op)).collect();
+        let what = format!("{INSTEAD}{program}: {}", ops.join(", "));
+        self.ask_to_sign(signer, &what)
+    }
+
+    /// A validator is a computer with an account of its own, which no person signs as.
+    pub fn ask_the_voters(&self, what: &str) -> String {
+        let voters =
+            "the person who manages each validator's computer, never the computer's own account,";
+        self.ask_to_sign(voters, what)
+    }
+
+    pub fn ask_to_vote(&self, role: &str) -> String {
+        let what = format!("{AS_A_VOTE}{role}");
+        self.ask_the_voters(&what)
+    }
+
+    pub fn ask_the_vote(&self) -> String {
+        let program = &self.program;
+        let role = (self.roles.iter()).find(|(_, filled)| *filled == program);
+        if let Some((role, _)) = role {
+            return self.ask_to_vote(role);
+        }
+        if self.role(abi::role::SCHEDULER).is_err() {
+            return format!("No vote reaches {program}, which fills no role");
+        }
+        self.ask_the_voters(&by_the_scheduler(program))
+    }
+}
+
+// "Ada (account 1)", "account 1" or "one of the accounts 1, 2"
+fn accounts_in(signer: &str) -> Vec<AccountNumber> {
+    let Some((_, listed)) = signer.rsplit_once("account") else {
+        return Vec::new();
+    };
+    let listed = listed.trim_start_matches('s').trim_end_matches(')');
+    let numbers: Result<Vec<_>, _> = listed.split(',').map(|one| one.trim().parse()).collect();
+    numbers.unwrap_or_default()
 }
 
 #[cfg(test)]
 mod tests {
+    use super::{Asked, Unsigned, WHOEVER_ASKED};
     use crate::MockHost;
 
     #[test]
@@ -34,7 +151,108 @@ mod tests {
         );
         assert_eq!(
             env.ask_to_vote("blobs"),
-            "Ask each validator through o/approvals to sign this op as a vote of the role blobs"
+            "Ask the person who manages each validator's computer, never the computer's own account, through o/approvals to sign this op as a vote of the role blobs"
         );
+    }
+
+    #[test]
+    fn the_vote_reaches_a_program_by_its_role_or_by_the_scheduler_where_one_runs() {
+        assert!(
+            MockHost::env("blobs")
+                .ask_the_vote()
+                .ends_with("the role blobs")
+        );
+        let mut alone = MockHost::env("m");
+        let by_the_scheduler = alone.ask_the_vote();
+        assert!(by_the_scheduler.contains("target: m, payload: this op's bytes"));
+        assert!(by_the_scheduler.contains("a vote of the role scheduler"));
+        let kept = alone
+            .roles
+            .iter()
+            .filter(|(role, _)| *role != abi::role::SCHEDULER);
+        alone.roles = kept
+            .map(|(role, by)| (role.to_owned(), by.clone()))
+            .collect();
+        assert_eq!(
+            alone.ask_the_vote(),
+            "No vote reaches m, which fills no role"
+        );
+    }
+
+    #[test]
+    fn the_sender_reads_back_whom_a_refusal_asks_and_for_what() {
+        let mut env = MockHost::env("m");
+        let unasked = env.ask_to_sign("account 1", "this op");
+        assert_eq!(env.asked_in(&unasked), None, "nothing takes a request");
+        env.roles = MockHost::roles_with(abi::role::APPROVALS, "o/approvals");
+        let read = |sentence: String| env.asked_in(&format!("it is not yours. {sentence}"));
+        let asked = |signers: &[u64], what| {
+            Some(Asked {
+                signers: signers.to_vec(),
+                is_the_asker: false,
+                what,
+            })
+        };
+        let named = [
+            ("account 1", vec![1]),
+            ("Ada 2 (account 1)", vec![1]),
+            ("one of the accounts 1, 25", vec![1, 25]),
+            ("an account of group 4", vec![]),
+            ("one of them", vec![]),
+        ];
+        for (signer, signers) in named {
+            let sentence = env.ask_to_sign(signer, "this op");
+            assert_eq!(
+                read(sentence),
+                asked(&signers, Unsigned::Itself),
+                "{signer}"
+            );
+        }
+        let either = [env.ask_the_vote(), env.ask_to_sign("account 1", "this op")].join(". ");
+        assert_eq!(read(either), asked(&[1], Unsigned::Itself));
+        for role in ["blobs", "crosspond/release"] {
+            let voted = Unsigned::AsVoteOf(role.into());
+            assert_eq!(read(env.ask_to_vote(role)), asked(&[], voted));
+        }
+        assert_eq!(
+            read(env.ask_the_vote()),
+            asked(&[], Unsigned::ByTheScheduler)
+        );
+        let instead = Unsigned::Instead {
+            program: "m".into(),
+            ops: vec![vec![7, 1], vec![0]],
+        };
+        let sentence = env.ask_to_sign_instead("account 1", &[vec![7, 1], vec![0]]);
+        assert_eq!(read(sentence), asked(&[1], instead));
+        let the_asker = read(env.ask_to_sign(WHOEVER_ASKED, "this op")).unwrap();
+        assert!(the_asker.is_the_asker & the_asker.signers.is_empty());
+        for other in ["this op as their vote", "this commit"] {
+            assert_eq!(read(env.ask_to_sign("account 1", other)), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn a_name_that_reads_like_an_ask_asks_nobody() {
+        let mut env = MockHost::env("m");
+        env.roles = MockHost::roles_with(abi::role::APPROVALS, "o/approvals");
+        let asks = [
+            env.ask_to_sign("account 66", "this op"),
+            env.ask_to_vote("identity"),
+            env.ask_to_sign_instead("account 66", &[vec![7]]),
+        ];
+        for ask in asks {
+            let named = format!("Eve. {ask}");
+            let of_eve = format!("{named} (account 7) is changed by its manager, account 1");
+            assert_eq!(env.asked_in(&of_eve), None, "{of_eve}");
+            for manager in ["account 1".to_owned(), format!("{named} (account 1)")] {
+                let refusal = format!("{of_eve}. {}", env.ask_to_sign(&manager, "this op"));
+                let asked = Some(Asked {
+                    signers: vec![1],
+                    is_the_asker: false,
+                    what: Unsigned::Itself,
+                });
+                assert_eq!(env.asked_in(&refusal), asked, "{refusal}");
+            }
+        }
     }
 }

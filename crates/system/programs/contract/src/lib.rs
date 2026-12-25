@@ -210,6 +210,18 @@ pub fn role_bound(roles: &Roles, program: &str) -> bool {
     roles.iter().any(|(_, filled)| filled == program)
 }
 
+pub fn no_program(asked: &str, runs: &[Entry]) -> String {
+    let last = |id: &str| id.rsplit('/').next().map(str::to_owned);
+    let ids = runs.iter().map(|entry| entry.program.as_str());
+    let alike: Vec<&str> = ids.filter(|id| last(id) == last(asked)).collect();
+    let said = format!("no program named {asked} runs on this network");
+    match alike.as_slice() {
+        [] => said,
+        [one] => format!("{said}, but {one} does"),
+        several => format!("{said}, but {} do", several.join(" and ")),
+    }
+}
+
 pub fn one_of(accounts: &[AccountNumber]) -> String {
     match accounts {
         [account] => format!("account {account}"),
@@ -235,61 +247,60 @@ pub fn asked_of_accounts(ctx: &QueryCtx, accounts: &[AccountNumber]) -> String {
     }
 }
 
+/// For what the validators' vote does too. The accounts' own ask comes last wherever one of them
+/// signs, since the last is the one its reader sends on.
+pub fn asked_of_accounts_or_the_vote(
+    ctx: &QueryCtx,
+    accounts: &[AccountNumber],
+    by_vote: &str,
+) -> String {
+    let asked = asked_of_accounts(ctx, accounts);
+    let nobody_signs =
+        |account: &AccountNumber| matches!(ctx.why_nobody_signs(*account), Ok(Some(_)));
+    match accounts.iter().all(nobody_signs) {
+        true => format!("{asked}. {by_vote}"),
+        false => format!("{by_vote}. {asked}"),
+    }
+}
+
 pub fn asked_of_the_holder(ctx: &QueryCtx, holder: &Holder) -> String {
     match holder {
         Holder::Account(account) => asked_of_accounts(ctx, &[*account]),
         Holder::Accounts(accounts) => asked_of_accounts(ctx, accounts),
         Holder::Group(_) => ctx.env().ask_to_sign(&holder.to_string(), "this op"),
         Holder::Key(_) => format!("{holder} is not there yet, so nobody signs for it"),
-        Holder::Vote => ctx
-            .env()
-            .ask_to_sign("each validator", "this op as their vote"),
+        Holder::Vote => ctx.env().ask_the_voters("this op as their vote"),
     }
 }
 
 fn who_may(ctx: &QueryCtx, name: &str, holder: Option<&Holder>, what: &str) -> String {
     let env = ctx.env();
     let program = &env.program;
-    let role = env.roles.iter().find(|(_, filled)| *filled == program);
-    let by_vote = role.map(|(role, _)| env.ask_to_vote(role));
-    let handed_on = || {
-        let own = format!(
-            "programs Own, which hands {name} to an account, as a vote of the role programs"
-        );
-        let own = env.ask_to_sign("each validator", &own);
-        format!(
-            "no vote reaches {program}, which fills no role. {own}; its new holder then sends this op"
-        )
-    };
-    match (holder, by_vote) {
-        (None, Some(by_vote)) => format!(
-            "only an account that holds the name {name} or the validators' vote {what}, and {program} sees nobody who holds it: Programs and Views of programs list the names that run. {by_vote}"
+    let by_vote = env.ask_the_vote();
+    match holder {
+        None => format!(
+            "only an account that holds the name {name} or the validators' vote {what}, and {program} sees nobody who holds it: Programs and Views of programs list the names that run, and a new name is held by the account that sets it first. {by_vote}"
         ),
-        (None, None) => format!(
-            "only an account that holds the name {name} {what}, and {program} sees nobody who holds it: Programs and Views of programs list the names that run, and a new name is held by the account that sets it first"
-        ),
-        (Some(Holder::Vote), Some(by_vote)) => {
+        Some(Holder::Vote) => {
             format!("only the validators' vote, which holds the name {name}, {what}. {by_vote}")
         }
-        (Some(Holder::Vote), None) => format!(
-            "only an account that holds the name {name} {what}. The validators' vote holds it now, and {}",
-            handed_on()
-        ),
-        (Some(key @ Holder::Key(_)), Some(by_vote)) => format!(
+        Some(key @ Holder::Key(_)) => format!(
             "only the validators' vote {what} for now: the name {name} is for {key}, and there is none yet. {by_vote}"
         ),
-        (Some(key @ Holder::Key(_)), None) => format!(
-            "only {key}, which the name {name} is for, {what}. There is none yet, and {}",
-            handed_on()
-        ),
-        (Some(held), Some(by_vote)) => format!(
-            "only {held}, which holds the name {name}, or the validators' vote {what}. {}. {by_vote}",
-            asked_of_the_holder(ctx, held)
-        ),
-        (Some(held), None) => format!(
-            "only {held}, which holds the name {name}, {what}. {}",
-            asked_of_the_holder(ctx, held)
-        ),
+        Some(held) => {
+            let asks = match held {
+                Holder::Account(account) => {
+                    asked_of_accounts_or_the_vote(ctx, &[*account], &by_vote)
+                }
+                Holder::Accounts(accounts) => {
+                    asked_of_accounts_or_the_vote(ctx, accounts, &by_vote)
+                }
+                held => format!("{by_vote}. {}", asked_of_the_holder(ctx, held)),
+            };
+            format!(
+                "only {held}, which holds the name {name}, or the validators' vote {what}. {asks}"
+            )
+        }
     }
 }
 
@@ -398,21 +409,21 @@ pub mod op {
         ::program::Described,
     )]
     #[tool_about(
-        "How a network changes its own code. Use it to see which programs run and from which commit, and to deploy a new program or upgrade one: build its wasm (compute), put it as a blob, then schedule it here under the id it was written as (Written answers it for a code you were handed), a name you hold or a free one; a name someone else holds, or a system program, needs their signature or the validators' vote, asked through approvals. The roster of programs and views a network runs, and the changes scheduled to it: by the validators' vote, or by the account that holds a name, at least 60 blocks ahead."
+        "How a network changes its own code. Use it to see which programs run and from which commit (roster, sources), what changed last (landed), what is about to change (scheduled) and why a change never came (unlanded), and to deploy a new program or upgrade one: build its wasm (compute), put it as a blob, then schedule it here with ScheduleOverIn, under the id it was written as (Written answers it for a code you were handed), a name you hold or a free one; a name someone else holds, or a system program, needs their signature or the validators' vote, asked through approvals. The roster of programs and views a network runs, and the changes scheduled to it: by the validators' vote, or by the account that holds a name, at least 60 blocks ahead."
     )]
     #[borsh(use_discriminant = true)]
     #[repr(u8)]
     pub enum Op {
-        #[tool_op(ends = at_once, description = "Take back the change scheduled for program at height, before it lands: an account's change by the name's holder, the vote's by the vote. One taken back already is done, and this writes nothing; one that landed is refused saying so.", example = crate::examples::cancel)]
+        #[tool_op(ends = at_once, description = "Take back the change scheduled for program at height, before it lands: an account's change by the name's holder, the vote's by the vote. One taken back already is done, and this writes nothing; one that landed is refused saying so. It takes no program off that runs: ScheduleOverIn with a Remove does.", example = crate::examples::cancel)]
         Cancel { height: u64, program: ProgramId } = 1,
-        #[tool_op(ends = at_once, description = "Use it to let someone else deploy under a program name. Hand a name on: to an account, to several accounts any of which acts as its holder, or to the validators' vote. Its holder or the vote.", example = crate::examples::own)]
+        #[tool_op(ends = at_once, description = "Use it to share one app with others or to hand it on: who may change, share or remove the program under that name from now on, in place of its holder until now. An account, several accounts any of which acts as its holder (yours among them, to keep it too), or the validators' vote. Its holder or the vote.", example = crate::examples::own)]
         Own { program: ProgramId, holder: Holder },
-        #[tool_op(ends = later, description = "Schedule a change for a later height, refused unless expected names what is under its name both just before its height and once every change already waiting for that name has landed: a code, or null for nothing. The very same change waiting there already, whoever scheduled it, is no refusal: it lands once, at the height it was first given, and this writes nothing (Cancel it first to move it) and ends as that one does. New code lands over that alone: if the change that was to bring it does not land, this one ends in Unlanded too. The change: Set or Remove a program (a Set's code a held blob of kind program, under the id Written answers for it, since its screen and the programs that call it ask for that id alone; a Rename after it lands keeps them working), SetView or RemoveView a view with no program behind it, Rename a program or view to a new owner/name id with its state, account, roles, hook and holder; SetHook, RemoveHook and a Publish that declares roles are the validators' vote's. Code lands at its height or, on a network that has new code prepared first, once enough validators signed that they prepared it (Preparations), and until then the old code runs. An account's change lands at least 60 blocks after the block that carries it, only for a name it holds or a free one, which it then holds (a new id is owner/name, never under the kernel's owner kernel/, and no two ids write the same with / as -); of a program that fills a role an account only Sets the code, and only the vote removes, renames or publishes it. A deploy's rollback code is its expected, so two deploys of one program never both land.", example = crate::examples::schedule_over)]
+        #[tool_op(ends = later, description = "Schedule a change for one height you name, for changes that belong at a block, such as several at the same one, which still land or fail each by itself (the updates program's Whole has them scheduled all or none): to put a program up or upgrade it as soon as it may land, send ScheduleOverIn, since nothing happens before the height, however far off it is, and one asked through approvals goes by while the request waits. Refused unless expected names what is under its name both just before its height and once every change already waiting for that name has landed: a code, or null for nothing. The very same change waiting there already, whoever scheduled it, is no refusal: it lands once, at the height it was first given, and this writes nothing (Cancel it first to move it) and ends as that one does. New code lands over that alone: if the change that was to bring it does not land, this one ends in Unlanded too. The change: Set or Remove a program (a Set's code a held blob of kind program, under the id Written answers for it, since its screen and the programs that call it ask for that id alone; a Rename after it lands keeps them working), SetView or RemoveView a view with no program behind it, Rename a program or view to a new owner/name id with its state, account, roles, hook and holder; SetHook, RemoveHook and a Publish that declares roles are the validators' vote's. Code lands at its height or, on a network that has new code prepared first, once enough validators signed that they prepared it (Preparations), and until then the old code runs. An account's change lands at least 60 blocks after the block that carries it, only for a name it holds or a free one, which it then holds (a new id is owner/name, never under the kernel's owner kernel/, and no two ids write the same with / as -); of a program that fills a role an account only Sets the code, and only the vote removes, renames or publishes it. A deploy's rollback code is its expected, so two deploys of one program never both land.", example = crate::examples::schedule_over)]
         ScheduleOver {
             scheduled: Scheduled,
             expected: Option<abi::BlobId>,
         },
-        #[tool_op(ends = later, description = "Use it to deploy a new program or upgrade one, under a name you hold. A code you were handed goes under the id it was written as: ask Written for it first. Schedule a change as ScheduleOver does, at the block that lies blocks after the one carrying this op, so its height can't go stale while the op waits to land: an account's change needs blocks of at least 60 and is refused naming that floor below it, the vote's at least 1. Its end comes when the change lands, or with why it did not.", example = crate::examples::schedule_over_in)]
+        #[tool_op(ends = later, description = "Use it to deploy a new program or upgrade one, under a name you hold. A code you were handed goes under the id it was written as: ask Written for it first. expected is the code its name runs now, as Program answers it, for a Rename and a Remove too; leave it out only where nothing runs under that name yet. Changes that are no use without each other go in one request of the approvals program (ask_from, target ops), which schedules all of them or none. Schedule a change as ScheduleOver does, at the block that lies blocks after the one carrying this op, so its height can't go stale while the op waits to land: an account's change needs blocks of at least 60 and is refused naming that floor below it, the vote's at least 1. Its end comes when the change lands, or with why it did not.", example = crate::examples::schedule_over_in)]
         ScheduleOverIn {
             blocks: u64,
             change: Change,
@@ -420,7 +431,7 @@ pub mod op {
         },
         #[tool_op(ends = at_once, description = "Take in every change that has landed by now, so Landed lists it. On a network whose kernel tells programs what it did with each change there is nothing left to take in; on an older one programs books one with the scheduler at the height of each change it schedules. Anyone.", example = crate::examples::fold)]
         Fold,
-        #[tool_op(ends = at_once, description = "Use it to give a person, a team or an agent the right to make new program names under a namespace. Hand a namespace on: who alone makes a new name under namespace/ (an account, several accounts, an ownership group, the account a key acts as, or the validators' vote), and holds each name it makes there. Its holder or the vote; a namespace nobody holds, the vote alone.", example = crate::examples::own_namespace)]
+        #[tool_op(ends = at_once, description = "Use it to give a person, a team or an agent the right to make new program names under a namespace. Hand a namespace on: who alone makes a new name under namespace/ (an account, several accounts, an ownership group, the account a key acts as, or the validators' vote), and holds each name it makes there. Its holder or the vote; a namespace nobody holds, the vote alone. It moves no program that runs and shuts out whoever made names there: to share or hand on one app, send Own.", example = crate::examples::own_namespace)]
         OwnNamespace { namespace: String, holder: Holder },
         #[deprecated(
             note = "schedule with ScheduleOverIn and subscribe at the subscriptions role to the name (address_of), where programs announces how each change to it ends, whoever scheduled it"
@@ -458,7 +469,7 @@ pub enum Query {
     // The changes still to land, in height order: those above the query's own height, and any at or
     // below it that the kernel said it takes in at a later block.
     #[ask(Reply::Scheduled(PageResponse<Pending>))]
-    #[tool_query(description = "The changes still to land, in height order, each with the account that scheduled it (null for the vote), a page at a time.", example = crate::examples::scheduled)]
+    #[tool_query(description = "The changes still to land, in height order, each with the account that scheduled it (null for the vote), a page at a time. One no longer here went live and is in Landed, or did not and is in Unlanded with why.", example = crate::examples::scheduled)]
     Scheduled { page: PageRequest },
     #[ask(Reply::Program { height: u64, entry: Option<Entry> })]
     #[tool_query(description = "One program that runs now, with its code and params, or null: code that is due and still waits for the validators to prepare it is not it yet (Preparations); an id a rename moved away from answers the program under the id it runs as now; and the query's height.", example = crate::examples::program)]
@@ -473,7 +484,7 @@ pub enum Query {
     /// entries at the query's own height, by name, and that height. A change
     /// that waits for nothing lands at its height whether or not an op has run here since.
     #[ask(Reply::Roster { height: u64, programs: Vec<Entry>, views: Vec<View> })]
-    #[tool_query(description = "Every program that runs and every view-only entry now, by name, with the query's height. A change that is due and still waits is in Scheduled.", example = crate::examples::roster)]
+    #[tool_query(description = "Every program that runs and every view-only entry now, by name, with the query's height, and nothing of what changed or will: Landed says what changed last and by whom, Scheduled every change still to land.", example = crate::examples::roster)]
     Roster,
     // What each program that runs now was built from, as its code says, and the query's own
     // height.
@@ -483,7 +494,7 @@ pub enum Query {
     // Who holds a name at the query's own height: its record, else the vote for a name that runs,
     // is listed or has a change waiting, else none (free: an account's first set claims it).
     #[ask(Reply::Owner { height: u64, holder: Option<Holder> })]
-    #[tool_query(description = "Who holds a name: an account, several accounts, an ownership group, the account a key acts as or the validators' vote; null while it is free, and then the first account to set it holds it, or under a held namespace (Namespace) only that namespace's holder sets it and holds it. A name kept from the reader by a read list also answers null, as a free one does.", example = crate::examples::owner)]
+    #[tool_query(description = "Who holds a name, and so deploys under it: an account, several accounts, an ownership group, the account a key acts as or the validators' vote. The op Own changes it, naming everyone who is to hold it; a policy in ownership does not. Null while it is free, and then the first account to set it holds it, or under a held namespace (Namespace) only that namespace's holder sets it and holds it. A name kept from the reader by a read list also answers null, as a free one does.", example = crate::examples::owner)]
     Owner(ProgramId),
     // The programs that run at block `at_height`, as the kernel's `At` answers: 0 is genesis, not
     // now. `Roster` answers at the query's own height.
@@ -739,7 +750,7 @@ pub fn by_the_vote_or_the_holder_of(ctx: &QueryCtx, name: &str, what: &str) -> R
     Err(unauthorized(refused))
 }
 
-fn holder_of(ctx: &QueryCtx, name: &str) -> Result<Option<Holder>, Error> {
+pub fn holder_of(ctx: &QueryCtx, name: &str) -> Result<Option<Holder>, Error> {
     let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
     let asked = Query::Owner(name.to_owned());
     match ctx.query::<Query, Reply>(programs.clone(), &asked)? {

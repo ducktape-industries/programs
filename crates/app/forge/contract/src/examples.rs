@@ -600,7 +600,7 @@ pub(crate) fn status_required() -> Query {
 
 pub(crate) fn link_previews() -> Query {
     Query::LinkPreviews(::store::labels::LinkPreviews {
-        paths: vec![vec![repo(), "1".into()]],
+        paths: vec![vec![repo(), "change".into(), "1".into()]],
         page: page(),
     })
 }

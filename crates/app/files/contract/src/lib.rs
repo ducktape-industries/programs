@@ -49,7 +49,7 @@ pub fn chunk_lengths(size: u64, chunks: usize) -> Vec<u64> {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "The network's shared disk: documents, data, tool files, captured answers, build outputs and anything people or agents keep. It keeps the newest contents of each path, and of every change a record: who made it, when, its message and the paths it touched. To keep an earlier version of a file, put it at a path of its own before you write over it. Use it to store and share anything that is not code under review (forge) or a document people edit together (pages), and to guard who may write a folder. The network's versioned filesystem: every commit is a snapshot. A path's writers are the policy of its nearest guard at or above it in the ownership program, else anyone. The namespace roots files' params name are written by the chain alone: write beneath them. Only the head is kept whole: a read at an older snapshot answers not_found (pruned on this node) once a newer commit let its objects go, unless no commit has changed the path since, when it reads from the head. What a file holds is read outside a block, by a query (Read, Grep, GrepAny, GrepFiles, LinkPreview) or by a program's op through $reads: a network may keep contents in storages instead of on its validators (the blobs program), and an op that asks one of these itself is then refused wrong_state. What stands at a path, its size, its meta and its Spans answer an op as ever."
+    "The network's shared disk: documents, data, tool files, captured answers, build outputs and anything people or agents keep. It keeps the newest contents of each path, and of every change a record: who made it, when, its message and the paths it touched. To keep an earlier version of a file, put it at a path of its own before you write over it. Use it to store and share anything that is not code under review (forge) or a document people edit together (pages), and to guard who may write a folder. Everyone on the network can read every file, whoever wrote or guards it, save in a sealed folder: what only some may know does not go here in the clear. The network's versioned filesystem: every commit is a snapshot. A path's writers are the policy of its nearest guard at or above it in the ownership program, else anyone. The namespace roots files' params name are written by the chain alone: write beneath them. Only the head is kept whole: a read at an older snapshot answers not_found (pruned on this node) once a newer commit let its objects go, unless no commit has changed the path since, when it reads from the head. What a file holds is read outside a block, by a query (Read, Grep, GrepAny, GrepFiles, LinkPreview) or by a program's op through $reads: a network may keep contents in storages instead of on its validators (the blobs program), and an op that asks one of these itself is then refused wrong_state. What stands at a path, its size, its meta and its Spans answer an op as ever."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -662,6 +662,9 @@ pub enum Query {
     #[ask(Reply::LinkEnds(::store::ends::Endings))]
     #[tool_query(description = "What ends a wait at each of the link paths given, for whoever is about to wait there, a page at a time: a path outside a sealed personal folder always Comes, at the next commit that names it or a path below it. Null for a path where nothing ends a wait. An omitted limit answers one path.", example = examples::link_ends)]
     LinkEnds(::store::ends::LinkEnds),
+    #[ask(Reply::Paths(PageRows<String>))]
+    #[tool_query(description = "The paths beneath path that keep a guard of their own, in path order, a page at a time: each one's own policy decides who writes it, so whoever is let in or taken off at path is neither there (GuardKey asked of one names it and its key). One in a sealed folder the reader may not read is left out, so a page may hold few and still go on.", example = examples::guarded_beneath)]
+    GuardedBeneath { path: String, page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -736,6 +739,7 @@ pub enum Reply {
     LastChanges(Vec<Option<BlobId>>),
     GuardKey(Option<GuardKey>),
     LinkEnds(::store::ends::Endings),
+    Paths(PageRows<String>),
 }
 
 /// files as its callers speak to it.

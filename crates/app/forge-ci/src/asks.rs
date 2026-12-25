@@ -1,14 +1,17 @@
 //! Who asked for checks: one ask for each call that starts some, over once each event it brought was
-//! acted on and every run that answers it has ended, which is said to whoever made the call.
+//! acted on and every run that answers it has ended or waits for a runner that is not there, which is
+//! said to whoever made the call.
 use ::program::{Error, ExecCtx, QueryCtx};
 use awaits_contract::{Ending, Ends as _, WorkEnd, WorkWent};
 use forge_ci_contract::{Event, State};
 
-use crate::checks::{ended_all, newest_attempts};
+use crate::checks::newest_attempts;
 use crate::runs::{Started, branch, short};
 use crate::state::{
-    ASKS, ASKS_OF_RUN, AskRow, CheckRow, LAST_ASK, RUNS_OF_ASK, RunRow, load_run, next, of_run,
+    ASKS, ASKS_OF_RUN, AskRow, CHECKS_UNTAKEN, CheckRow, LAST_ASK, RUNS_OF_ASK, RunRow, load_run,
+    next, of_run,
 };
+use crate::workflow::WORKFLOWS;
 use crate::{forge, red};
 
 const SAID_OF: [State; 5] = [
@@ -129,7 +132,7 @@ fn settle(ctx: &ExecCtx, ask: u64) -> Result<(), Error> {
     let mut runs = Vec::new();
     for (_, id) in RUNS_OF_ASK.scan(ctx, RUNS_OF_ASK.prefix_of(&ask))? {
         let checks = of_run(ctx, id)?;
-        if !ended_all(&checks) {
+        if !comes_to_rest(ctx, &checks) {
             return Ok(());
         }
         runs.push((load_run(ctx, id)?, checks));
@@ -140,6 +143,13 @@ fn settle(ctx: &ExecCtx, ask: u64) -> Result<(), Error> {
     }
     ASKS.remove(ctx, &ask);
     ctx.end(&ask, outcome(row, &runs))
+}
+
+fn comes_to_rest(ctx: &QueryCtx, checks: &[CheckRow]) -> bool {
+    let is_untaken = |check: &&CheckRow| CHECKS_UNTAKEN.has(ctx, &check.id);
+    let one_is_untaken = checks.iter().any(|check| is_untaken(&check));
+    let mut going = checks.iter().filter(|check| check.state.going());
+    going.all(|check| is_untaken(&check) || (one_is_untaken && check.state == State::Waiting))
 }
 
 /// How one check ended, or a workflow file that could start none.
@@ -168,6 +178,14 @@ fn is_red(state: State) -> bool {
 }
 
 fn outcome(ask: AskRow, runs: &[(RunRow, Vec<CheckRow>)]) -> WorkEnd {
+    if let Some(waits) = waiting_for_a_runner(&ask.of, runs) {
+        return WorkEnd {
+            went: WorkWent::Failed,
+            said: waits,
+            link: ask.link,
+            data: None,
+        };
+    }
     let ended: Vec<Ended> = runs.iter().flat_map(ended).collect();
     let red = ended.iter().find(|check| is_red(check.state));
     let gave_way = ended.iter().any(|check| check.state == State::Superseded);
@@ -185,9 +203,24 @@ fn outcome(ask: AskRow, runs: &[(RunRow, Vec<CheckRow>)]) -> WorkEnd {
     }
 }
 
+fn waiting_for_a_runner(of: &str, runs: &[(RunRow, Vec<CheckRow>)]) -> Option<String> {
+    let checks = || runs.iter().flat_map(|(_, checks)| newest_attempts(checks));
+    let going = checks().filter(|check| check.state.going()).count();
+    let untaken = checks().find(|check| check.state == State::Queued)?;
+    let so_many = checks().count();
+    Some(format!(
+        "{going} of {so_many} checks on {of} wait and have not run: {}. They stay queued and run by themselves once that changes, which is not said here again: Checks lists how they end",
+        untaken.summary
+    ))
+}
+
 fn said(of: &str, ended: &[Ended]) -> String {
     let checks = match ended.len() {
-        0 => return format!("no checks run on {of}"),
+        0 => {
+            return format!(
+                "no checks run on {of}: no .toml file in {WORKFLOWS} there starts on it"
+            );
+        }
         1 => "1 check".to_owned(),
         several => format!("{several} checks"),
     };

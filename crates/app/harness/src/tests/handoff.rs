@@ -156,7 +156,8 @@ fn an_agents_untagged_reply_to_another_agent_wakes_no_one() {
     chain.at(5, 0);
     let_call_run(chain, "toolu_r");
     chain.at(6, 0);
-    assert!(called(chain).is_empty(), "no turn follows");
+    let follows = super::accounts::turns_open(chain, scout);
+    assert!(follows.is_empty(), "no turn follows");
     let unheard = posts(chain, scout)
         .iter()
         .all(|text| !text.contains("over to whoever"));
@@ -200,7 +201,8 @@ fn a_persons_untagged_reply_wakes_the_agent_that_answered_last_in_the_thread() {
     );
     chain.at(4, 0);
     let_call_run(chain, "toolu_a");
-    chain.at(5, 0);
+    nothing_left(chain, 5);
+    chain.at(6, 0);
     let reply = ::conversations::Op::Post {
         at: ::conversations::Address::in_thread(chat::room("general"), Some(1)),
         message_id: "a3".into(),

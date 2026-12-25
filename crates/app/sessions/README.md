@@ -22,7 +22,7 @@ A node sends `Unsigned` and `Fail` from the protocol version `RoomFaults` on, so
 
 ## Queries
 
-- `Session(session)`: the session's row, or none. While the session's program does not run, the row reads as ended. The kept row is left as it was, so the session goes on once its program runs again. Its `redo` names, for each run of voided commits, the one to be committed again next, in the order they are taken: the rest of a run follows the one named, and an empty `redo` means nothing is left to commit again.
+- `Session(session)`: the session's row, or none. A row with a leader that has not ended is an open room. A leader commits only while someone is in the room or something is left to commit, so an empty room's tip, commits and `since` stand still, and that is no fault. If its leader is gone, another member takes the room a period after somebody next comes to it. While the session's program does not run, the row reads as ended. The kept row is left as it was, so the session goes on once its program runs again. Its `redo` names, for each run of voided commits, the one to be committed again next, in the order they are taken: the rest of a run follows the one named, and an empty `redo` means nothing is left to commit again.
 - `Sessions { after, limit }`: up to `limit` sessions with their rows, read as `Session` reads them, from the one after `after`.
 - `Commits { session, after, limit }`: up to `limit` commits, from the one after `after`. One in a voided run reads as voided by the commit whose settlement voided the run, unless it was found forged or unsigned itself.
 - `Barred { after, limit }`: up to `limit` node keys barred from leading, from the one after `after`.

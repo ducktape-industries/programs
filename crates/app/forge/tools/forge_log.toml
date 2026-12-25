@@ -1,4 +1,4 @@
-description = "A repository's commit history from a branch or commit, newest first: id, author, time and summary line."
+description = "A repository's commit history from a branch or commit, newest first: id, author, time and summary line. What a commit changed, file by file, is forge's query diff from its parent (base) to it (head), with path null."
 name = "forge_log"
 doing = "reading code history"
 icon = "rotate-ccw-clock"
@@ -21,7 +21,7 @@ description = "a repository name, as forge_repos lists them"
 type = "string"
 
 [input.rev]
-description = "a branch (main), a ref (refs/heads/main) or a commit id; the repository's default branch if omitted"
+description = "a branch (main), a tag (v1), a ref (refs/heads/main) or a commit id; the repository's default branch if omitted"
 optional = true
 type = "string"
 

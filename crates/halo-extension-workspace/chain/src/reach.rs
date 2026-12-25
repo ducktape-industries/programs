@@ -63,6 +63,10 @@ pub(crate) struct Changed {
 }
 
 impl Changed {
+    fn closes_alone(&self) -> bool {
+        self.open.is_empty() && self.connect.is_empty()
+    }
+
     fn on(self, agent: AccountNumber, reach: Reach) -> Result<Reach, Error> {
         match reach {
             Reach::Unconfined => {
@@ -137,7 +141,11 @@ pub(crate) async fn change(
     agent: AccountNumber,
     changed: Changed,
 ) -> Result<(), Error> {
-    owned_by_the_sender(ctx, &node)?;
+    let left = match changed.closes_alone() {
+        true => left_running(ctx, &node, agent)?,
+        false => String::new(),
+    };
+    owned_by_the_sender(ctx, &node, &left)?;
     let stood = reach_of(ctx, node.clone(), agent)?;
     let now = changed.on(agent, stood.clone())?;
     match now == stood {
@@ -146,12 +154,28 @@ pub(crate) async fn change(
     }
 }
 
-fn owned_by_the_sender(ctx: &Ctx, node: &[u8]) -> Result<AccountNumber, Error> {
+/// What closing paths leaves an agent with, for whoever means to take it off the computer.
+fn left_running(ctx: &Ctx, node: &[u8], agent: AccountNumber) -> Result<String, Error> {
+    let Some(slot) = halo_queue::placed_on(ctx, node)? else {
+        return Ok(String::new());
+    };
+    let callers = halo_queue::terms_of(ctx, slot.id)?.callers;
+    Ok(match callers.unwrap_or_default().contains(&agent) {
+        true => format!(
+            "This closes paths alone, and account {agent} goes on running commands there: to take it off that computer, ask instead for halo's ChangeTerms of slot {} removing it from the callers, {}. ",
+            slot.id,
+            crate::callers_changed(slot.id, &[], &[agent])
+        ),
+        false => String::new(),
+    })
+}
+
+fn owned_by_the_sender(ctx: &Ctx, node: &[u8], left: &str) -> Result<AccountNumber, Error> {
     let owner = halo_queue::owner_of(ctx, node)?;
     let sender = ctx.sender_account()?;
     if sender != owner {
         return Err(unauthorized(format!(
-            "node {} is account {owner}'s, and only its owner sets how far an agent reaches on it, not account {sender}. {}",
+            "node {} is account {owner}'s, and only its owner sets how far an agent reaches on it, not account {sender}. {left}{}",
             abi::hex(node),
             ctx.ask_account_to_sign(owner, "this op")?
         )));
@@ -165,7 +189,7 @@ pub(crate) async fn set(
     agent: AccountNumber,
     reach: Option<Reach>,
 ) -> Result<(), Error> {
-    let owner = owned_by_the_sender(ctx, &node)?;
+    let owner = owned_by_the_sender(ctx, &node, "")?;
     BEFORE.remove(ctx, &(node.clone(), agent));
     let key = (node.clone(), owner, agent);
     let now = match reach {

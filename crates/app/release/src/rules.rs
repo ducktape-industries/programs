@@ -15,8 +15,8 @@ use notifications_contract::{
     Actor, Change as Told, Noted, Object, Reason, Report, Strength, Words, WordsAsk, for_the_seat,
 };
 use programs_contract::{
-    Change, ChangeEnded, ENDED_KIND, Entry, NOTICE, Pending as Due, SCHEDULED_KIND, Standing, View,
-    Why, name_at,
+    Change, ChangeEnded, ENDED_KIND, Entry, Holder, NOTICE, Pending as Due, SCHEDULED_KIND,
+    Standing, View, Why, name_at,
 };
 use protocol::Peer;
 use release_protocol::{Answer, Arrival as Taken, Code, Params, Released, What};
@@ -32,8 +32,8 @@ use crate::state::{
     SUBSCRIBERS, TOLD_GO, WAITING, Waiting,
 };
 use crate::{
-    Answered, Arrival, Fetch, Follow, Following, Newest, Note, OBJECT, Op, Published, Source,
-    State, Took, UPDATES,
+    Answered, Arrival, Fetch, Follow, Following, Newest, Note, OBJECT, Op, Published, STABLE,
+    Source, State, Took, UPDATES,
 };
 
 pub(crate) const PAGE: u64 = crosspond_contract::MAX_PAGE as u64;
@@ -45,7 +45,7 @@ fn channel_name(channel: &str) -> Result<(), Error> {
         return Ok(());
     }
     Err(invalid(format!(
-        "{channel:?} is no channel name: 1..=64 of [a-z0-9_-], since it names notices and keys"
+        "{channel:?} is no channel name: 1..=64 of [a-z0-9_-]. A channel is named after no app: it carries every app a network shares to each network that follows it, and {STABLE} is the one everybody is meant to follow"
     )))
 }
 
@@ -159,18 +159,25 @@ fn blob_line(line: String, blob: &crate::BlobId) -> Vec<u8> {
     line
 }
 
-fn held_at_length(ctx: &QueryCtx, code: &Code) -> Result<(), Error> {
-    let held = ctx
-        .blob_stat(code.blob)
-        .is_some_and(|header| header.len == code.len);
-    if held {
-        return Ok(());
+fn at_held_length(ctx: &QueryCtx, code: &mut Code) -> Result<(), Error> {
+    let held = ctx.blob_stat(code.blob).ok_or_else(|| {
+        let blob = abi::hex(code.blob.digest());
+        not_found(format!(
+            "blob {blob} is not held here: publish code this network runs, or a blob put on it first"
+        ))
+    })?;
+    code.len = held.len;
+    Ok(())
+}
+
+fn codes(what: &mut What) -> Vec<&mut Code> {
+    match what {
+        What::Program { code, .. } | What::View { code, .. } | What::Web { code } => vec![code],
+        What::Core { platforms, .. } => platforms
+            .iter_mut()
+            .flat_map(|platform| [&mut platform.node, &mut platform.halo])
+            .collect(),
     }
-    Err(not_found(format!(
-        "blob {} of {} bytes is not held here: publish only prebuilt code held at its length",
-        abi::hex(code.blob.digest()),
-        code.len
-    )))
 }
 
 fn blob_ids(what: &What) -> Vec<crate::BlobId> {
@@ -188,7 +195,7 @@ pub(crate) struct Publishing {
 pub(crate) fn publish(ctx: &ExecCtx, publishing: Publishing) -> Result<(), Error> {
     let Publishing {
         channel,
-        what,
+        mut what,
         note,
         source,
         tag,
@@ -206,8 +213,8 @@ pub(crate) fn publish(ctx: &ExecCtx, publishing: Publishing) -> Result<(), Error
             web::held_archive(ctx, code.blob)?;
         }
     }
-    for code in what.blobs() {
-        held_at_length(ctx, &code)?;
+    for code in codes(&mut what) {
+        at_held_length(ctx, code)?;
     }
     let subject = what.subject();
     let replaced = NEWEST.get(ctx, &(channel.clone(), subject.clone()))?;
@@ -1739,6 +1746,9 @@ fn holds_release(ctx: &QueryCtx, account: Option<AccountNumber>) -> Result<bool,
 
 pub(crate) fn go(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
     let arrived = arrival(ctx, n)?;
+    if let Some(whose) = someone_elses_set(ctx, &arrived)? {
+        return Err(wrong_state(whose));
+    }
     may_answer(ctx, &arrived, "applies an arrived release")?;
     if arrived.state == State::Landed {
         return Unhindered(ctx).ending(Ending::Now);
@@ -1755,6 +1765,39 @@ pub(crate) fn go(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
         )));
     }
     take_go(ctx, arrived)
+}
+
+// No go puts in a release whose name release may not Set: whose Set it is, and which one.
+fn someone_elses_set(ctx: &QueryCtx, arrived: &Arrival) -> Result<Option<String>, Error> {
+    let (name, set, code) = match &arrived.released.what {
+        What::Program {
+            name,
+            code,
+            params: Params::Changed,
+        } => (
+            name,
+            "Set, with params of your own since the publisher changed theirs,",
+            code,
+        ),
+        What::Program { name, code, .. } => (name, "Set", code),
+        What::View { name, code } => (name, "SetView", code),
+        What::Core { .. } | What::Web { .. } => return Ok(None),
+    };
+    if arrived.state != State::ReadyToSet || is_releases_to_set(ctx, arrived)? {
+        return Ok(None);
+    }
+    let Some(holder) = programs_contract::holder_of(ctx, name)? else {
+        return Ok(None);
+    };
+    let ask = match &holder {
+        Holder::Vote => (ctx.env()).ask_the_voters("that op as a vote of the role programs"),
+        holder => (ctx.env()).ask_to_sign(&holder.to_string(), "that op"),
+    };
+    Ok(Some(format!(
+        "arrived release {} is fetched and ready, and a go puts in only what release itself may Set: {name} is for {holder} to change. That op is ScheduleOverIn of programs, with blocks {NOTICE}: a {set} of {name} to code {}, with the rest and expected as {name} runs now, which Program of programs answers. {ask}",
+        arrived.n,
+        abi::hex(code.blob.digest())
+    )))
 }
 
 fn takes_go(ctx: &QueryCtx, arrived: &Arrival) -> Result<bool, Error> {

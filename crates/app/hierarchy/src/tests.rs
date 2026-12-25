@@ -672,6 +672,7 @@ fn a_programs_rename_keeps_each_entrys_arrival_under_its_new_address() {
 }
 
 #[test]
+#[allow(deprecated)]
 fn migrate_order_is_refused_now_that_an_upgrade_puts_every_level_in_one_order() {
     let host = host();
     assert!(send(&host, TECH, Op::MigrateOrder).is_err());

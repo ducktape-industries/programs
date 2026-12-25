@@ -99,7 +99,7 @@ fn heard(chain: &MockChain) -> Vec<WorkEnd> {
 fn an_asker_hears_the_end_once_by_its_own_call() {
     let request = ducklink::path(PROGRAM, &["1"]);
     for (answered, end) in [
-        (Op::Ran { n: 1 }, WorkEnd::done("ran by 15")),
+        (Op::Ran { n: 1 }, WorkEnd::done(RAN_BY_15)),
         (Op::Decline { n: 1 }, WorkEnd::failed("declined by 15")),
     ] {
         let chain = asked(probe(), vec![ORTHORY]);

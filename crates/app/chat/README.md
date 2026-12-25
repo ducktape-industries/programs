@@ -58,6 +58,20 @@ room's owner posts there seated or not, so whether someone may post is `ChannelR
 what `Seated` says. `Query::Member { channel_id, principal }` answers one principal's seat in a
 room, or null.
 
+## Whose a room is
+
+A room is its opener's until ownership's `Transfer` hands its record to another account, a group or the
+validators' vote. The room's own row takes its owner's writes alone, so chat cannot put the new owner in it: chat
+watches ownership (`ownership_contract::watch`), each hand-over arrives as `Transferred { event }`, and
+chat reads the record and keeps whose the room is now in `handed-to/<room>` (`src/whose.rs`). Every read
+of a room's row goes through it (`state::room`), so `Channel`, `Channels`, `Rooms` and who may post in a members-only
+room name the owner the record names. A group or the vote reads as `Root`: no one account posts there as its
+owner. The next write of the row, which only the new owner's side can make, puts that owner in the row and
+drops the note. Anyone may send `Transferred`, since only the record decides. A direct room stays its two
+people's whatever its record says, since its owner is one of the two who read it. A room handed over before chat
+watched is found by the upgrade's walk, whose first page starts the watch, so a hand-over made while it
+walks is heard on either side of it.
+
 ## Joining
 
 A seat is joining a room: a reader's room list is the rooms they sit in. `Join { channel_id,
@@ -71,7 +85,9 @@ seats someone new, writes chat's own notice of kind `joined` in the room's timel
 joined and with a paragraph naming who added them when someone else did (`joined_by` reads it
 back). It is placed without the hearing a post takes, so it tells no one and wakes no agent;
 posting, listening, opening a room and the walks below seat without one. `CreateChannel` seats its creator,
-and `CreateChannelInviting` also each of `invited`. `Query::MemberCounts { channel_ids }` answers
+and `CreateChannelInviting` also each of `invited`. It, `CreateDmChannel` and `CreateForeignDm`
+answer an `OpenedRoom`: the room's id and who sits in it, each by name, so an account number that
+was a guess, or a room opened between the wrong two, shows in the answer. `Query::MemberCounts { channel_ids }` answers
 how many sit in each, in the order asked. `JoinEveryone { limit }` is the one-time move to this
 rule: it seats every user account that holds a key (identity's users; agents join where they
 post or listen, so `@agents` still reaches the agents a room has) in each room open to every poster that

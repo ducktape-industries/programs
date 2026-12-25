@@ -58,10 +58,13 @@ Every op but `keep` is for any account of this network, and within a kept folder
   alone, or, of a program that registers every resource, an address or an entry parent that no
   registration for everyone covers (its own or one of an address above it, as a page covers its
   blocks' addresses) refuses the whole op.
-- `file_kept {filings}`: files as `file` does, and refuses the whole as stale where it would take
+- `file_kept {filings}`: moves what is private already without showing it to others, and makes
+  nothing private by itself. It files as `file` does, and refuses the whole as stale where it would take
   something out of the sender's kept folder. A person who moves a private page under another means
   it to stay private, and another device of theirs may have taken that other page out a moment
   before: `file` cannot tell that from showing it to everyone on purpose, so the sender says which.
+  It answers `{read_by_everyone}`: the addresses that sit in no kept folder after it, so whoever
+  meant one to be private hears that it is not.
 - `unfile {addresses}`: each is Ungrouped again; the entries under it stay under it.
 - `unfile_kept {addresses}`: as `unfile`, but one within the sender's kept folder goes last to the
   top of that folder with what is under it, so a page dragged out from under another stays as
@@ -100,7 +103,8 @@ Every op but `keep` is for any account of this network, and within a kept folder
 - `sweep {program, page}`: anyone, a page at a time: ends each entry of a program that registers
   all that no registration covers (left by a removal made before its program ended what it
   removes) and takes out each left in a deleted folder. Answers the next cursor, null at the end.
-- `migrate_order`: retired, and refused. It once moved each level's rows, kept with the folders
+- `migrate_order` (deprecated): refused, naming `move_folder` and `file`, whose spot orders a
+  level. It once moved each level's rows, kept with the folders
   apart from the entries, into the one order, which an upgrade now does itself; its place is kept
   so its number is never reused.
 - `carry_on`: anyone: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to

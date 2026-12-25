@@ -1,4 +1,4 @@
-//! A typed `@name` as a message is posted or edited: `@channel`, `@all`, `@here` and `@agents`
+//! A typed `@name` as a message is posted or edited: `RoomMention`'s words (`@all`, `@everyone`)
 //! become room mentions, a name one account holds or `@network/name` (`@name@network`, `@18@network`)
 //! its mention, and only where the place's program lets that account be named; else it stays text.
 use std::collections::{BTreeMap, BTreeSet};
@@ -29,10 +29,10 @@ impl Mention {
         }
     }
 
-    fn room(mention: RoomMention) -> Mention {
+    fn room(mention: RoomMention, word: &str) -> Mention {
         Mention {
             mark: Mark::RoomMention(mention),
-            text: format!("@{}", mention.word()),
+            text: format!("@{word}"),
         }
     }
 
@@ -176,7 +176,7 @@ fn resolved_here(
     for typed in wanted {
         let mention = match typed {
             Typed::Local(name) => RoomMention::named(name)
-                .map(Mention::room)
+                .map(|mention| Mention::room(mention, name))
                 .or_else(|| holding.get(name).copied().map(Mention::account)),
             Typed::Foreign { name, network } if *network == here => {
                 let number = name.parse::<AccountNumber>().ok();

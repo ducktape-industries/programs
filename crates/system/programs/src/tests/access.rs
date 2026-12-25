@@ -498,7 +498,7 @@ fn every_account_a_holder_lists_changes_the_name_and_hands_it_on() {
 fn a_change_the_vote_left_waiting_holds_the_name_against_accounts() {
     let (store, code) = seated();
     run(&store, vote(), at(5_000, set("chat", code))).unwrap();
-    let another = set("chat", BlobId::Sha256([3; 32]));
+    let another = set_with("chat", code, 2);
     assert_eq!(
         refused(&store, by(CAROL), at(EARLIEST, another)),
         code::WRONG_STATE

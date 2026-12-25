@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 
 use ::program::kernel::error_from;
 use ::program::{
-    AccountNumber, Ctx, Error, ExecCtx, Principal, QueryCtx, Reply, Scheme, capacity, code,
-    corrupt, decoded, invalid, not_found, unauthorized, unexpected_reply, wrong_state,
+    AccountNumber, Ctx, Error, ExecCtx, Principal, QueryCtx, Reply, Scheme, capacity, corrupt,
+    decoded, invalid, not_found, unauthorized, wrong_state,
 };
 use abi::kernel::validators::{
     BLOCK_TIME_MS, LIMITS, Limits, MAX_MEMBERS, PREPARATION_BYTES, PREPARATION_MEMORY,
@@ -16,11 +16,11 @@ use abi::version::Version;
 use approvals_contract::VoteCame;
 use awaits_contract::{AwaitedCall, BringTo, Ending, Ends as _, Unhindered, WorkEnd};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::{self as identity, Kind, Standing};
 use scheduler_contract::run_apart;
 use store::{Item, Map, PageRequest, PageResponse, Set};
 
 use crate::schedule::next_epoch;
+use crate::voters::{manager_of, voters_among};
 use crate::{
     Ballot, Decision, Genesis, INVITE_NAMESPACE, Invite, Membership, Motion, Op, Outcome, PROGRAM,
     Pending, QueryPolicy, Role, Runs, Setting, Voted, Waiting, ready, turns,
@@ -107,7 +107,10 @@ pub(crate) fn found_on(ctx: &ExecCtx, settings: &BTreeMap<String, Vec<u8>>) -> R
 }
 
 pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
-    let signer = ctx.env().signer();
+    let signer = ctx
+        .env()
+        .signer()
+        .map_err(|refused| asked_of_the_voters(ctx, &op, refused));
     let moves_votes = matches!(
         op,
         Op::Leave | Op::Vote(_) | Op::VoteSince { .. } | Op::Unvote(_)
@@ -134,6 +137,41 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         crate::notices::tell_apart(ctx);
     }
     Ok(())
+}
+
+const ASK_FOR_IT: &str = "The people who manage the validators' computers vote: ask them all at once by sending valset {\"ask\":{\"motion\":<the motion you sent>,\"note\":\"<what it brings, in plain words>\"}}";
+
+fn asked_of_the_voters(ctx: &QueryCtx, op: &Op, refused: Error) -> Error {
+    let ask = match op {
+        Op::Vote(_) | Op::VoteSince { .. } => ask_for_the_vote(ctx),
+        Op::Unvote(_) => ask_each_voter(ctx),
+        _ => return refused,
+    };
+    unauthorized(format!("{}. {ask}", refused.message))
+}
+
+fn ask_for_the_vote(ctx: &QueryCtx) -> String {
+    match ctx.env().role(abi::role::APPROVALS) {
+        Ok(_) => ASK_FOR_IT.into(),
+        Err(_) => ask_each_voter(ctx),
+    }
+}
+
+fn ask_each_voter(ctx: &QueryCtx) -> String {
+    let voters = validators(ctx).and_then(|keys| voters_among(ctx, &keys));
+    let voters = voters.unwrap_or_default().into_iter();
+    let voters: Vec<String> = voters.map(|account| account.to_string()).collect();
+    let what = "this op";
+    let env = ctx.env();
+    let ask = match voters.as_slice() {
+        [] => env.ask_the_voters(what),
+        [only] => env.ask_to_sign(&format!("account {only}"), what),
+        several => {
+            let each = format!("each of the accounts {}", several.join(", "));
+            env.ask_to_sign(&each, what)
+        }
+    };
+    format!("It goes to them as it stands, never as a role's op. {ask}")
 }
 
 pub(crate) fn not_its_own() -> Error {
@@ -335,7 +373,7 @@ fn leave(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
 fn vote(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion) -> Result<(), Error> {
     admissible(ctx, &motion)?;
     let validators = validators(ctx)?;
-    let voices = own_voices(ctx, &validators, &signer)?;
+    let voices = own_voices(ctx, &validators, &signer, ask_for_the_vote)?;
     if matches!(motion, Motion::UpgradeVouched(_)) {
         ready::to_vouch_for_one(&voices)?;
     }
@@ -376,7 +414,7 @@ fn vote_since(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion, since: u64) -> Res
     let Some(passed) = passed.filter(|passed| passed.height > since) else {
         return vote(ctx, signer, motion);
     };
-    own_voices(ctx, &validators(ctx)?, &signer)?;
+    own_voices(ctx, &validators(ctx)?, &signer, ask_for_the_vote)?;
     let work = named(ctx, &motion);
     let is_on_its_way = passed.outcome == Outcome::Sent;
     let goes_on = is_on_its_way || matches!(ctx.awaited(&work), Ok(true));
@@ -391,7 +429,7 @@ fn vote_since(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion, since: u64) -> Res
 
 fn unvote(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion) -> Result<(), Error> {
     let validators = validators(ctx)?;
-    let voices = own_voices(ctx, &validators, &signer)?;
+    let voices = own_voices(ctx, &validators, &signer, ask_each_voter)?;
     let record = abi::encode(&motion);
     let cast = VOTES.get(ctx, &record)?.unwrap_or_default();
     if cast.is_empty() {
@@ -419,13 +457,18 @@ fn still_open(ctx: &QueryCtx, motion: &Motion) -> Result<(), Error> {
     }
 }
 
-fn own_voices(ctx: &ExecCtx, validators: &[Vec<u8>], signer: &[u8]) -> Result<Vec<Vec<u8>>, Error> {
+fn own_voices(
+    ctx: &ExecCtx,
+    validators: &[Vec<u8>],
+    signer: &[u8],
+    ask: fn(&QueryCtx) -> String,
+) -> Result<Vec<Vec<u8>>, Error> {
     let sender = ctx.env().sender.as_ref().and_then(Principal::account);
     let voices = voices(ctx, validators, signer, || Ok(sender))?;
     if voices.is_empty() {
         return Err(unauthorized(format!(
-            "only a validator's node key, or the account that manages the account that key is on, votes. {}. Validators lists the keys, and identity's OfKey the account a key is on",
-            ctx.env().ask_to_sign("each of them", "this op")
+            "only a validator's node key, or the account that manages the account that key is on, votes: Validators lists the keys, and identity's OfKey the account a key is on. {}",
+            ask(ctx)
         )));
     }
     Ok(voices)
@@ -657,35 +700,6 @@ pub(crate) fn voices(
         }
     }
     Ok(voices)
-}
-
-pub(crate) fn manager_of(ctx: &QueryCtx, key: &[u8]) -> Result<Option<AccountNumber>, Error> {
-    let Some(account) = account_of(ctx, key)? else {
-        return Ok(None);
-    };
-    let bound = &ctx.env().role(abi::role::IDENTITY)?.clone();
-    let profile = match ctx.query(bound, &identity::Query::Profile { number: account })? {
-        identity::Reply::Profile(profile) => profile,
-        other => return Err(unexpected_reply(bound, "Profile", &other)),
-    };
-    Ok(profile.and_then(|profile| match profile.kind {
-        Kind::Program {
-            manager,
-            standing: Standing::Active,
-            ..
-        } => Some(manager),
-        _ => None,
-    }))
-}
-
-pub(crate) fn account_of(ctx: &QueryCtx, key: &[u8]) -> Result<Option<AccountNumber>, Error> {
-    let bound = &ctx.env().role(abi::role::IDENTITY)?.clone();
-    match ctx.query(bound, &identity::Query::OfKey { key: key.to_vec() }) {
-        Ok(identity::Reply::Number(account)) => Ok(account),
-        Ok(other) => Err(unexpected_reply(bound, "Account", &other)),
-        Err(refusal) if refusal.code == code::UNAUTHORIZED => Ok(None),
-        Err(refusal) => Err(refusal),
-    }
 }
 
 pub(crate) fn motions(record: &[u8], voters: Vec<Vec<u8>>) -> Option<Pending> {

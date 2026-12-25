@@ -93,8 +93,8 @@ fn named_words(named: &Named) -> String {
 
 fn who(author: &Principal, name: &str) -> String {
     match author {
-        Principal::Account(number) if name.is_empty() => number.to_string(),
-        Principal::Account(number) => format!("{name}/{number}"),
+        Principal::Account(number) if name.is_empty() => quoted(&format!("account {number}")),
+        Principal::Account(number) => quoted(&format!("{name} (account {number})")),
         Principal::Root => "network".to_owned(),
     }
 }

@@ -46,7 +46,7 @@ fn a_mention_in_a_thread_names_who_why_where_and_its_thread() {
     let told = heard(said(HeardWhy::Mention, Some(4741), true));
     assert_eq!(
         heard_words(&[told]),
-        "heard from=orthory/15 client=app why=mention at=\"engineering/qa\" \
+        "heard from=\"orthory (account 15)\" client=app why=mention at=\"engineering/qa\" \
          post=chat:room:channel-1 seq=4744 thread=4741\nhow does this work?"
     );
 }
@@ -56,7 +56,7 @@ fn a_place_that_takes_no_threads_says_so_and_names_no_thread() {
     let told = heard(said(HeardWhy::Turn, None, false));
     let text = heard_words(&[told]);
     assert!(
-        text.starts_with("heard from=orthory/15 client=app why=turn "),
+        text.starts_with("heard from=\"orthory (account 15)\" client=app why=turn "),
         "{text}"
     );
     assert!(text.contains(" seq=4744 threads=off\n"), "{text}");
@@ -82,7 +82,9 @@ fn keys_without_a_value_are_left_out() {
     envelope.place.label = None;
     let text = heard_words(&[heard(envelope)]);
     assert!(
-        text.starts_with("heard from=orthory/15 why=direct post=chat:room:channel-1 seq=4744\n"),
+        text.starts_with(
+            "heard from=\"orthory (account 15)\" why=direct post=chat:room:channel-1 seq=4744\n"
+        ),
         "{text}"
     );
 }
@@ -107,7 +109,7 @@ fn a_mention_on_an_object_with_no_conversation_names_it_by_its_label() {
     };
     let text = heard_words(&[heard(envelope)]);
     assert!(
-        text.starts_with("heard from=orthory/15 why=mention at=\"a page\" "),
+        text.starts_with("heard from=\"orthory (account 15)\" why=mention at=\"a page\" "),
         "{text}"
     );
     assert!(!text.contains("1383000001.3"), "{text}");
@@ -151,12 +153,12 @@ fn an_ended_wait_and_a_queued_input_say_how_they_came() {
         .collect();
     assert_eq!(heads.len(), 2, "{text}");
     assert!(
-        heads[0].starts_with("heard wait=7 from=orthory/15 "),
+        heads[0].starts_with("heard wait=7 from=\"orthory (account 15)\" "),
         "{text}"
     );
     assert!(
         heads[1].starts_with(
-            "heard queued closed=4890 by=\"chief (account 17)\" block=4519000 from=orthory/15 "
+            "heard queued closed=4890 by=\"chief (account 17)\" block=4519000 from=\"orthory (account 15)\" "
         ),
         "{text}"
     );
@@ -187,7 +189,7 @@ fn a_notice_carries_the_message_it_names() {
     let text = heard_words(&[heard(envelope)]);
     assert!(
         text.ends_with(
-            "\n\nnames from=reviewer/56 at=\"engineering/qa\" post=chat:room:channel-1 seq=5\napproved"
+            "\n\nnames from=\"reviewer (account 56)\" at=\"engineering/qa\" post=chat:room:channel-1 seq=5\napproved"
         ),
         "{text}"
     );

@@ -1,6 +1,6 @@
 //! A grep for several patterns: each hit names the patterns its line holds, ASCII letters fold on
 //! ask, patterns spanning different line counts give a hit each in line order up to the last line,
-//! and pages resume inside a file without losing or repeating a hit.
+//! and pages resume inside a file, or past a commit made between them, losing and repeating no hit.
 use super::*;
 
 fn grep_any(
@@ -202,6 +202,90 @@ fn a_page_of_hits_stops_at_its_limit_inside_a_file_and_the_next_starts_at_the_hi
     let held = [hit(a, 4, "needle 3", &[0]), hit(b, 1, "needle 4", &[0])];
     assert_eq!(seen(rest.items), held);
     assert_eq!(rest.next, None);
+}
+
+fn commit_elsewhere(host: &MockHost, path: &str) {
+    commit(host, ada(), None, vec![put(host, path, "hay\n")]).unwrap();
+}
+
+#[test]
+fn a_walk_goes_on_past_a_commit_made_between_two_of_its_pages() {
+    let host = host();
+    let (a, b) = ("/shared/a.md", "/shared/b.md");
+    let changes = vec![
+        put(&host, a, "needle 1\nneedle 2\n"),
+        put(&host, b, "needle 3\n"),
+    ];
+    commit(&host, ada(), None, changes).unwrap();
+
+    let first = grep_any(&host, &["needle"], Fold::Exact, PageRequest::first(1));
+    commit_elsewhere(&host, "/shared/c.md");
+    let rest = PageRequest::resume(first.next, 5);
+    let rest = grep_any(&host, &["needle"], Fold::Exact, rest);
+    let held = [hit(a, 2, "needle 2", &[0]), hit(b, 1, "needle 3", &[0])];
+    assert_eq!(seen(rest.items), held);
+
+    let first = grep_files(&host, &["needle"], false, PageRequest::first(1));
+    commit_elsewhere(&host, "/shared/d.md");
+    let rest = PageRequest::resume(first.next, 5);
+    let rest = grep_files(&host, &["needle"], false, rest);
+    assert_eq!(
+        rest.items
+            .into_iter()
+            .map(|file| file.path)
+            .collect::<Vec<_>>(),
+        [b]
+    );
+
+    type Walk = fn(PageRequest) -> Query;
+    let list: Walk = |page| Query::List {
+        path: "/shared".into(),
+        at: None,
+        page,
+    };
+    let find: Walk = |page| Query::Find {
+        prefix: "/shared/".into(),
+        at: None,
+        page,
+    };
+    let walks = [
+        (list, "/shared/2.md", "/shared/x.md"),
+        (find, "/shared/1.md", "/shared/y.md"),
+    ];
+    for (walk, behind, ahead) in walks {
+        let read = |page| {
+            let Reply::Listing { snapshot, entries } = ask(&host, walk(page)).unwrap() else {
+                panic!("a walk of paths answers Listing")
+            };
+            let paths: Vec<String> = entries.items.into_iter().map(|entry| entry.path).collect();
+            (snapshot, paths, entries.next)
+        };
+        let (before, _, next) = read(PageRequest::first(3));
+        commit_elsewhere(&host, behind);
+        commit_elsewhere(&host, ahead);
+        let (after, rest, _) = read(PageRequest::resume(next, 100));
+        assert_ne!(before, after);
+        assert!(rest.contains(&ahead.to_owned()), "{rest:?}");
+        assert!(!rest.contains(&behind.to_owned()), "{rest:?}");
+    }
+}
+
+#[test]
+fn a_file_a_page_stopped_inside_is_read_again_from_its_start_once_it_holds_other_contents() {
+    let host = host();
+    let path = "/shared/a.md";
+    let text = "needle 1\nneedle 2\n";
+    let old = commit(&host, ada(), None, vec![put(&host, path, text)]).unwrap();
+    let first = grep_any(&host, &["needle"], Fold::Exact, PageRequest::first(1));
+    let text = "a line above\nneedle 1\nneedle 2\n";
+    commit(&host, ada(), Some(old), vec![put(&host, path, text)]).unwrap();
+    let rest = PageRequest::resume(first.next, 5);
+    let rest = grep_any(&host, &["needle"], Fold::Exact, rest);
+    let held = [
+        hit(path, 2, "needle 1", &[0]),
+        hit(path, 3, "needle 2", &[0]),
+    ];
+    assert_eq!(seen(rest.items), held);
 }
 
 #[test]

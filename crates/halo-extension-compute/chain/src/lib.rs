@@ -336,10 +336,20 @@ fn expired(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     halo_queue::expire_saying(ctx, id, last_word)
 }
 
+const ASKED_BY_TOOL: &str = r#"a run answers the program that asks for it, so an agent asks through a tool of its own. It needs nobody for that: it writes one file with files_write, and its next call can use the tool. This is a whole one, /home/<its name>/tools/shop-tests.toml, whose one step says `compute`, never `op`, with the run as its body:
+name = "shop-tests"
+description = "Runs the tests of shop"
+
+[[step]]
+compute = {}
+body = { command = ["make", "test"], workdir = "shop", inputs = [{ path = "shop", forge = { repo = "shop", commit = "<full commit id>" } }], keep = { to = "/home/<its name>/runs/1", outputs = "files" } }
+harness's guide says the rest under `### Running on a compute machine`."#;
+
 fn asked_by_a_program(ctx: &QueryCtx) -> Result<(), Error> {
-    ctx.env().sending_program().map(drop).map_err(|_| {
-        wrong_state("a run answers the program that asks for it: an agent asks through a tool file whose last step names compute, as harness's guide shows under \"### Running on a compute machine\"")
-    })
+    ctx.env()
+        .sending_program()
+        .map(drop)
+        .map_err(|_| wrong_state(ASKED_BY_TOOL))
 }
 
 fn asker(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
@@ -682,6 +692,22 @@ fn first_taken_of_each_kind(
                 kind: key,
                 id,
             });
+        }
+    }
+}
+
+fn anybody_offers(ctx: &QueryCtx) -> Result<bool, Error> {
+    let mut offers = OFFERS.prefix_of(&());
+    loop {
+        let page = OFFERS.scan(ctx, offers.clone().limit(u64::from(MAX_PAGE)))?;
+        let Some((last, _)) = page.last() else {
+            return Ok(false);
+        };
+        offers = offers.after(OFFERS.key(last));
+        for (node, _) in page {
+            if honoured(ctx, &node)?.is_some() {
+                return Ok(true);
+            }
         }
     }
 }

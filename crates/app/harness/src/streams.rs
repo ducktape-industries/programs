@@ -126,7 +126,7 @@ async fn settle(ctx: &Ctx, thread: u64, segment: Segment) -> Result<(), Error> {
     if settled.carry_on || ended {
         converse(ctx, thread).await;
     } else if called {
-        crate::turns::rest(ctx, thread).await?;
+        crate::resting::rest(ctx, thread).await?;
     }
     Ok(())
 }

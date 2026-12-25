@@ -431,7 +431,7 @@ fn a_receipted_read_arrives_as_blob_backed_new_input_not_a_second_tool_result() 
     );
     let text = last["content"][0]["text"].as_str().unwrap();
     assert!(
-        text.starts_with("Result of tool call toolu_late (files_grep):"),
+        text.starts_with("Result of tool call toolu_late (files_grep), which asked {"),
         "{text}"
     );
     assert!(text.contains("read at h4:"), "{text}");

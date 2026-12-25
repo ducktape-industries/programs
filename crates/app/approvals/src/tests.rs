@@ -1,7 +1,7 @@
 //! Approvals on a `MockChain` beside attribution: asking, each signer's answer, what each answer
 //! tells the asker, and what a link shows and offers.
 use ::program::preview::PreviewBody;
-use ::program::{AccountNumber, Error, MockChain, MockHost, Origin, Work, code};
+use ::program::{AccountNumber, Error, MockChain, MockHost, Origin, Program, QueryCtx, Work, code};
 use attribution::{Actor, Attribution, Object, Reason, Source};
 
 use crate::{
@@ -12,6 +12,7 @@ use crate::{
 mod ends;
 mod history;
 mod origins;
+mod reads;
 mod several;
 mod standings;
 mod suggestions;
@@ -23,6 +24,8 @@ const ORTHORY: AccountNumber = 15;
 const EDDY: AccountNumber = 18;
 const STRANGER: AccountNumber = 99;
 const PROBE: AccountNumber = 903;
+const COMPUTER: AccountNumber = 35;
+const RAN_BY_15: &str = "ran by 15: they sent the op themselves and recorded that it applied, so it is done and there is nothing left for you to send";
 const TASK: &str = "duck://example-0a1b2c3d/@ducktape-industries/task/7";
 
 fn key(account: AccountNumber) -> Vec<u8> {
@@ -31,6 +34,23 @@ fn key(account: AccountNumber) -> Vec<u8> {
 
 fn signed(account: AccountNumber) -> Origin {
     Origin::Signed(key(account))
+}
+
+struct Validators;
+
+impl Program for Validators {
+    const NAME: &'static str = valset_contract::PROGRAM;
+    type Op = ();
+    type Query = valset_contract::Query;
+    type Reply = valset_contract::Reply;
+
+    fn query(_: &QueryCtx, query: Self::Query) -> Result<Self::Reply, Error> {
+        let valset_contract::Query::Validators = query else {
+            panic!("approvals asks only who the validators are");
+        };
+        let keys = [ORTHORY, EDDY, STRANGER, COMPUTER].map(key).to_vec();
+        Ok(valset_contract::Reply::Validators(keys))
+    }
 }
 
 fn chain() -> MockChain {
@@ -43,6 +63,7 @@ fn chain() -> MockChain {
     chain.seat::<Approvals>(PROGRAM);
     chain.seat::<Attribution>(attribution::PROGRAM);
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
+    chain.seat::<Validators>(&MockHost::role(abi::role::VALIDATORS));
     chain.register(PROGRAM, 900);
     chain.register(attribution::PROGRAM, 902);
     chain.register("probe", PROBE);
@@ -245,7 +266,7 @@ fn each_change_is_told_as_the_account_whose_op_made_it() {
         told(&chain, ASKER),
         [(
             Reason::Result,
-            b"ran by 15".to_vec(),
+            RAN_BY_15.as_bytes().to_vec(),
             Actor::Account(ORTHORY)
         )]
     );

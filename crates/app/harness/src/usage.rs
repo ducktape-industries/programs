@@ -164,6 +164,22 @@ pub(crate) fn recorded(ctx: &ExecCtx, row: &ThreadRow, frame: &Frame) -> Result<
     Ok(())
 }
 
+// a time that has not come holds nothing, which reads as if nobody had used anything
+pub(crate) fn begun(ctx: &QueryCtx, from: u64) -> Result<(), Error> {
+    let now = ctx.env().time;
+    if from < now.saturating_add(stats::DAY) {
+        return Ok(());
+    }
+    let today = now / stats::DAY * stats::DAY;
+    let utc = crate::clock::utc;
+    Err(program::invalid(format!(
+        "from {from} is {}, which has not come: it is {} now, and today in UTC is from {today} to {}",
+        utc(from),
+        utc(now),
+        today + stats::DAY
+    )))
+}
+
 pub(crate) fn read(
     ctx: &QueryCtx,
     agent: u64,

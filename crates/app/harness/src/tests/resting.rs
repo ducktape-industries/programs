@@ -245,6 +245,30 @@ fn a_given_conversation_whose_work_is_under_way_is_told_nothing() {
 }
 
 #[test]
+fn a_canonical_conversation_handed_work_is_told_it_rests_as_a_bound_one_is() {
+    let world = world();
+    let chain = &world.chain;
+    room(&world, "j-a");
+    let thread = world.opened("m1", "j-a is yours now", Some(WINDOW));
+    let resource = crate::rooms::address_of("j-a").unwrap().resource;
+    let its_own = ::program::Origin::Program(resource.program.as_str().into());
+    let hand = Op::BindFor {
+        account: world.agent,
+        thread,
+        place: crate::Place::Resource {
+            resource,
+            root: None,
+        },
+    };
+    chain.submit(its_own.clone(), PROGRAM, &hand).unwrap();
+    chain.at(3, 0);
+    ends(chain, "Noted.");
+    assert_eq!(told_resting(chain, thread), 1);
+    takes_back(&world, its_own, world.ada).unwrap();
+    assert_eq!(told_taken_back(chain, thread), 1);
+}
+
+#[test]
 fn a_conversation_never_given_work_is_never_told_it_rests() {
     let world = world();
     let chain = &world.chain;

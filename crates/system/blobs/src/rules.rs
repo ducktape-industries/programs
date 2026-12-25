@@ -249,8 +249,30 @@ fn numbered(key: &[u8], prefix: &[u8]) -> Option<u64> {
     Some(u64::from_be_bytes(number.try_into().ok()?))
 }
 
+/// A range walks past what others put, but one bundle named alone is meant, so whose it is gets said.
+fn its_own_where_one_is_named(
+    ctx: &ExecCtx,
+    named: std::ops::Range<u64>,
+    sender: AccountNumber,
+) -> Result<(), Error> {
+    let n = named.start;
+    if n.checked_add(1) != Some(named.end) {
+        return Ok(());
+    }
+    match bundle(ctx, n)? {
+        Some(put) if put.putter != sender => Err(unauthorized(format!(
+            "bundle {n} was put by account {}, which alone lets go of it, not account {sender}. {}",
+            put.putter,
+            ctx.env()
+                .ask_to_sign(&format!("account {}", put.putter), "this op")
+        ))),
+        _ => Ok(()),
+    }
+}
+
 pub(crate) fn release(ctx: &ExecCtx, from: u64, to: u64, kind: String) -> Result<(), Error> {
     let sender = ctx.sender_account()?;
+    its_own_where_one_is_named(ctx, from..to, sender)?;
     let mut released: u64 = 0;
     let mut spent: u64 = 0;
     let mut next = None;

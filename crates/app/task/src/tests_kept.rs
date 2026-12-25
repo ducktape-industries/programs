@@ -122,6 +122,18 @@ fn river(host: &MockHost, account: u64) -> Vec<TaskId> {
     listed.items.iter().map(|row| row.id).collect()
 }
 
+fn found(host: &MockHost, account: u64) -> Vec<TaskId> {
+    let page = PageRequest {
+        after: None,
+        limit: Some(20),
+    };
+    let text = "asked".into();
+    let Reply::Tasks(listed) = ask(host, account, Query::Search { text, page }).unwrap() else {
+        panic!("a search answers tasks");
+    };
+    listed.items.iter().map(|row| row.id).collect()
+}
+
 fn lines(host: &MockHost, account: u64) -> Vec<TaskId> {
     let page = PageRequest {
         after: None,
@@ -184,6 +196,8 @@ fn a_kept_task_is_read_and_changed_by_its_owner_alone() {
     assert_eq!(river(&host, TECH), [2]);
     assert_eq!(lines(&host, ORTHORY), [1, 2]);
     assert_eq!(lines(&host, TECH), [2]);
+    assert_eq!(found(&host, ORTHORY), [2, 1]);
+    assert_eq!(found(&host, TECH), [2]);
 
     assert!(send(&host, TECH, set_now(1)).is_err());
     assert!(send(&host, ORTHORY, set_now(1)).is_ok());

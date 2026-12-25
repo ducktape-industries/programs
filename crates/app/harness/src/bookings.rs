@@ -150,13 +150,15 @@ pub(crate) async fn book(
     Ok(())
 }
 
+const NOTED: &str = "Your own note, which nobody else has seen. Do what it says now; what it holds for someone reaches them only once you post it to them.";
+
 pub(crate) fn noted(ctx: &ExecCtx, text: &str) -> Result<(), Error> {
     if text.trim().is_empty() {
         return Err(invalid(
             "a note to yourself carries text: say what you are to do when it wakes you",
         ));
     }
-    ctx.set_return_data(abi::encode(&text));
+    ctx.set_return_data(abi::encode(&format!("{NOTED}\n{text}")));
     Ok(())
 }
 

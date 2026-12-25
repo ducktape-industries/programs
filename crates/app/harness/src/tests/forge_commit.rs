@@ -33,6 +33,7 @@ pub(super) fn forged(max_objects: u64) -> World {
 
 fn seated(with: &Bounds) -> World {
     let mut world = world();
+    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
     world.chain.seat_awaiting::<forge::Forge>(forge::PROGRAM);
     registered(&world.chain);
     world.chain.init(forge::PROGRAM, with).unwrap();
@@ -335,6 +336,21 @@ fn a_repository_someone_else_owns_takes_the_agents_commit_while_its_list_lets_an
         hash: ::program::HashKind::Sha1,
     };
     chain.submit(signed(ADA), forge::PROGRAM, &create).unwrap();
+    let anyone = ownership::Op::Create {
+        name: "anyone".into(),
+        write: ownership::Writers::Anyone,
+    };
+    let made = chain
+        .submit(signed(ADA), ownership::PROGRAM, &anyone)
+        .unwrap();
+    let relink = ownership::Op::Relink {
+        program: forge::PROGRAM.into(),
+        key: forge::owned_repo_key("ada"),
+        policy: abi::decode(&made).unwrap(),
+    };
+    chain
+        .submit(signed(ADA), ownership::PROGRAM, &relink)
+        .unwrap();
     set_list(
         chain,
         ADA,

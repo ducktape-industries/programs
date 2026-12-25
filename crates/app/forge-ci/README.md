@@ -44,7 +44,9 @@ do.
 Settings }`, the rule forge judges a change of the repository's settings by. Turning on starts
 nothing by itself, but for the open change it names: that one's head starts what its opening would
 have, and the answer is how many runs that made. Where it is on already, a second `Enroll` starts
-nothing and whoever turned it on stays named. Turning off ends every check still going there, and
+nothing and whoever turned it on stays named. Turning on is refused while a workflow file at the
+default branch's newest commit does not read, naming the file and why: nothing in it would run, and
+whoever turns it on is there to mend it. Turning off ends every check still going there, and
 stops only what starts: where a change closes, merges or leaves its line after that, forge-ci still
 ends what it ran for it and lets go of the outputs it held. `Enrolled { repo }` and `Repos` say
 where it is on.
@@ -85,17 +87,21 @@ line with the same words once it is the front.
 
 A push, an opened change, a dispatch, a `Trigger`, a `Rerun`, a `Start` or an `Enroll` with a change
 answers at once, and its end comes later (awaits' README): once every run it started is over, in one
-sentence that counts its checks and names each that failed, or says that none ran. It is Failed where
-one failed and Withdrawn where none did and something newer replaced one. forge holds the call it makes
-here for whoever called it, so an agent that pushed hears its checks end as the end of its own push.
+sentence that counts its checks and names each that failed, or says that none ran because no `.toml`
+file in `.forge/workflows` starts on it. Where the runner says that nobody is there to take a check
+(`Untaken`, below), the end is that they wait, for what, and that they run by themselves once it is
+there: a network starts with no computer offered, and an end that waited for one might never come. It is Failed where one failed and Withdrawn where none did
+and something newer replaced one. forge holds the call it makes here for whoever called it, so an
+agent that pushed hears its checks end as the end of its own push.
 A push that starts nothing ends with its answer, and a trigger or a check run again that finds its
 run still going ends with that run.
 
 `asks.rs` keeps one numbered ask for each such call: the events not acted on yet and the runs not
 over yet. What a person signs has no call to end, so nothing is kept for it.
 
-One event forge-ci refuses on purpose: a squash staged (`Staged`) in a repository that requires
-statuses of forge-ci and is not turned on, whose change would otherwise wait for a status nobody
+Two events forge-ci refuses on purpose in a repository that is not turned on, with who turns it on:
+a dispatch, whose sender would otherwise take silence for a run, and a squash staged (`Staged`)
+where statuses of forge-ci are required, whose change would otherwise wait for a status nobody
 sends. Where forge-ci is turned off after it took a squash and before it acted on it, each status
 the line waits for is `Errored`, and the run says the same words.
 
@@ -118,7 +124,9 @@ steps = ["python3 -m unittest"]
 
 Its one check is the status `tests.toml#unit`. The file is read where it is committed: on a push, at
 the pushed commit; on a change, as the merge would leave it, so a file on `main` runs for each change
-into `main`. It starts nothing until the repository is turned on (`Enroll`).
+into `main`. It starts nothing until the repository is turned on (`Enroll`), and its checks then
+wait, queued, until a computer of the network offers to run them (compute's `Offers`, where compute
+runs them): where none does, whoever asked for the tests is told that nothing tests their code yet.
 
 To let nothing into a branch while the check fails, forge's `RequireStatus { repo, context:
 "tests.toml#unit", reporter, required: true }` names it, `reporter` being forge-ci's account, which
@@ -260,6 +268,10 @@ check, `at` where it runs as a `duck://` path (`@ducktape-industries/compute/run
 whatever ends it, no machine or a broken one too, then lets the call end. A runner that refuses the
 call, or lets it end without a report, ends the check `Errored` with its words; one whose code
 declares no op at `deliver` is older than this contract, and the check says to update it.
+While nobody at all is there to take a check, the runner says so once with `Untaken { check, why }`:
+the check stays `Queued` with `why` as its summary, whoever asked for it hears that it waits, and a
+`Claim` goes on as ever. A machine that is there and full is no such case, and the runner says
+nothing of it.
 `Asked::Withdrawn { check, at }` asks it to stop, `at` as the claim said and none where forge-ci has
 heard no claim, and whatever it reports afterwards is refused.
 
@@ -309,7 +321,7 @@ tagging no one, so it hands no agent its turn.
 |---|---|
 | `Enroll`, `Withdraw` | an account that may change the repository's settings in forge |
 | `Trigger`, `Rerun`, `Start` | an account that may push to the repository, where forge-ci is on |
-| `Claim`, `Report` | the accounts a check's job names, or the program it was offered to; once claimed, the claimant |
+| `Claim`, `Report`, `Untaken` | the accounts a check's job names, or the program it was offered to; once claimed, the claimant |
 | `Heard`, `Happened` | the program in the forge role |
 | `Act`, `ActFor`, `NotActed`, `Make`, `Hand` | forge-ci itself |
 

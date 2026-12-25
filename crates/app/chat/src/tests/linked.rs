@@ -881,10 +881,12 @@ fn a_local_write_names_a_user_of_another_network_only_in_a_linked_channel() {
 #[test]
 fn a_direct_room_with_a_user_of_another_network_carries_each_side_to_the_other() {
     let chain = chain();
-    chain
+    let opened = chain
         .submit(signed(ADA), crate::PROGRAM, &foreign_dm(CHIEF))
         .unwrap();
     let dm = crate::foreign_dm_channel_id(1, 18, LINK);
+    let opened: crate::OpenedRoom = abi::decode(&opened).unwrap();
+    assert_eq!(opened.channel_id, dm);
     assert_eq!(crate::foreign_dm_peers(&dm), Some((1, LINK, 18)));
     assert_eq!(crate::dm_peers(&dm), None);
     assert!(crate::is_direct(&dm));
@@ -1303,7 +1305,7 @@ fn a_pond_room_open_already_is_kept_as_its_holder_has_it_whoever_opens_it_again(
     chain.submit(signed(ADA), crate::PROGRAM, &unlink).unwrap();
     let refused = chain.submit(signed(BO), crate::PROGRAM, &open).unwrap_err();
     assert_eq!(refused.code, code::UNAUTHORIZED);
-    let next = "Ask account 1 to send a Link of pond@";
+    let next = "Ask Ada (account 1) to send a Link of pond@";
     assert!(refused.message.contains(next), "{refused}");
 }
 

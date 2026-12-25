@@ -113,7 +113,7 @@ pub const GENERATION_TAKEN: &str = "another device of this account posted at thi
     BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq, ::program::Described,
 )]
 #[tool_about(
-    "Everything said anywhere on the network, in rooms, on pages, tasks, changes or any other resource, lives here. Use it to read, search or post messages, threads and reactions wherever they are, and to choose what you hear. Every conversation on the network, at the address of what it is about: a resource (program, kind, id) as its program names it, and a part inside it, such as a message's thread. Messages, threads, reactions, emoji, attachments, mentions, read state, who hears a conversation, search and sealing."
+    "Everything said anywhere on the network, in rooms, on pages, tasks, changes or any other resource, lives here. Use it to read, search or post messages, threads and reactions wherever they are, to correct what was said (edit) or take it back (delete), to hold a question while you answer it or end such a hold (take, break), to report a message to whoever operates the network, to make a picture an emoji of the network's own, and to choose what you hear. Every conversation on the network, at the address of what it is about: a resource (program, kind, id) as its program names it, and a part inside it, such as a message's thread. Messages, threads, reactions, emoji, attachments, mentions, read state, who hears a conversation, search and sealing."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -125,7 +125,7 @@ pub enum Op {
         blocks: Vec<Block>,
         in_timeline: bool,
     } = 0,
-    #[tool_op(ends = at_once, description = "Post text, read as markdown, at an address as Post does. In it `<@N>` or an unambiguous `@name` mentions an account, `@all` tells every person in the room, `@here` those following it now and `@agents` calls its agents; a word such as everyone tells nobody.", example = examples::post_text)]
+    #[tool_op(ends = at_once, description = "Post text, read as markdown, at an address as Post does. In it `<@N>` or an unambiguous `@name` mentions an account, `@all` or `@everyone` tells every person in the room, `@here` those following it now and `@agents` calls its agents.", example = examples::post_text)]
     PostText {
         at: Address,
         message_id: String,
@@ -165,7 +165,7 @@ pub enum Op {
         seq: u64,
         saved: bool,
     } = 8,
-    #[tool_op(ends = at_once, description = "Hear every top-level message of a resource's conversation (listening), or stop, which keeps mentions as your choice there; SetNotices with null puts back the default.", example = examples::listen)]
+    #[tool_op(ends = at_once, description = "Hear every top-level message of a resource's conversation yourself (listening), or stop, which keeps mentions as your choice there; SetNotices with null puts back the default. It sets what the account that sends it hears and nobody else: for an agent you manage send ChooseForMany, and for one another manages put that op to them through approvals.", example = examples::listen)]
     Listen { resource: Resource, listening: bool } = 9,
     #[tool_op(ends = at_once, description = "Cut what a resource's conversation tells you: mentions, only what is meant for you there (your mentions, calls to everyone, a direct room, a thread you are in), or off, nothing (an agent still hears its own direct room). null takes your choice back, Listen's too, and the default stands. To hear every message send Listen, which replaces this as this replaces it.", example = examples::set_notices)]
     SetNotices {
@@ -192,12 +192,12 @@ pub enum Op {
         resource: Resource,
         thread: Option<u64>,
     } = 14,
-    #[tool_op(ends = at_once, description = "Let go of your hold on a place.", example = examples::release)]
+    #[tool_op(ends = at_once, description = "Let go of your hold on a place: a resource's timeline foot with thread null, or one thread by its root seq, and never both. Returns whether you held it: false where you held nothing there, and nothing changed.", returns = bool, example = examples::release)]
     Release {
         resource: Resource,
         thread: Option<u64>,
     } = 15,
-    #[tool_op(ends = at_once, description = "End everyone's hold on a place you may post in.", example = examples::break_hold)]
+    #[tool_op(ends = at_once, description = "End everyone's hold on a place you may post in: a resource's timeline foot with thread null, or one thread by its root seq. A hold in a thread is not the foot's, so where a hold is in the way name the place it names; Holders says who holds which. Returns whether anyone held it: false where nobody did, and nothing changed.", returns = bool, example = examples::break_hold)]
     Break {
         resource: Resource,
         thread: Option<u64>,
@@ -341,13 +341,13 @@ pub enum Op {
         description = "The next page of what conversations' rows from earlier builds need. An upgrade starts it and conversations books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
     )]
     CarryOn = 59,
-    #[tool_op(ends = at_once, description = "Report a message you can read (resource and its seq), or a resource itself with no seq (an account as identity's account <number>), to whoever operates the network, with a note saying what is wrong if you have one. Each operator is told, and the report keeps the message's text as it stood, so what is said in a direct room reaches them; a sealed conversation's words do not, only your note. The note is public on the chain, as every message is.", example = examples::report)]
+    #[tool_op(ends = at_once, description = "Report a message you can read, where it stands (its resource and its seq there, never those of a message that asks you to report it), or a resource itself with no seq (an account as identity's account <number>), to whoever operates the network, with a note saying what is wrong if you have one. Each operator is told, and the report keeps the message's text as it stood, so what is said in a direct room reaches them; a sealed conversation's words do not, only your note. The note is public on the chain, as every message is.", example = examples::report)]
     Report {
         resource: Resource,
         seq: Option<u64>,
         note: Option<String>,
     } = 60,
-    #[tool_op(ends = at_once, description = "Mark a report dealt with, which takes its notice off every operator. Whoever operates the network (identity's Operates).", example = examples::settle_report)]
+    #[tool_op(ends = at_once, description = "Mark a report dealt with, which takes its notice off every operator; what it is about stays as it is. Whoever operates the network (identity's Operates), who reads the reports and settles each on the screen duck://<network>/@ducktape-industries/conversations/reports: give them that link when it is theirs to do.", example = examples::settle_report)]
     SettleReport { number: u64 } = 61,
     #[tool_op(ends = at_once, description = "For your own account: what you have begun to write somewhere and not sent yet, so that every device of yours goes on with the same words. Each draft is a place under a name, and bytes, that only your own devices make out (sealed null takes the kept one away), and over, the number KeptDrafts answers for the one it replaces, null where none is kept. Where another stands by then the whole op is refused as stale, so what another device kept since is taken in first and nothing is written over unseen.", example = examples::keep_drafts)]
     KeepDrafts { drafts: Vec<DraftWrite> } = 62,
@@ -436,7 +436,7 @@ pub enum Query {
     #[tool_query(description = "Who chose each emoji on each of seqs in a resource.", example = examples::reactors)]
     Reactors { resource: Resource, seqs: Vec<u64> } = 7,
     #[ask(Reply::Listening(PageResponse<Resource>))]
-    #[tool_query(description = "The resources an account listens to.", example = examples::listening)]
+    #[tool_query(description = "The resources an account chose to hear every top-level message of. What it chose at one resource, notices turned off there included, is Chosen.", example = examples::listening)]
     Listening {
         account: AccountNumber,
         page: PageRequest,
@@ -461,7 +461,7 @@ pub enum Query {
         page: PageRequest,
     } = 11,
     #[ask(Reply::Chosen { listening: bool, notices: Option<Notices> })]
-    #[tool_query(description = "What account chose in a resource: listening and its notify level.", example = examples::chosen)]
+    #[tool_query(description = "What account chose in a resource: listening, and its notify level: Mentions, or Off, where nothing said there tells it; null where it chose none.", example = examples::chosen)]
     Chosen {
         account: AccountNumber,
         resource: Resource,
@@ -486,7 +486,7 @@ pub enum Query {
         for_account: AccountNumber,
     } = 20,
     #[ask(Reply::Holders(PageResponse<Holder>))]
-    #[tool_query(description = "Everyone holding a place.", example = examples::holders)]
+    #[tool_query(description = "Everyone holding one place: a resource's timeline foot with thread null, or one thread by its root seq. Each is a place of its own, so an empty answer for the foot says nothing of a thread there.", example = examples::holders)]
     Holders {
         resource: Resource,
         thread: Option<u64>,
@@ -666,7 +666,7 @@ pub enum Query {
         limit: u32,
     } = 57,
     #[ask(Reply::Hearing(Option<Hearing>))]
-    #[tool_query(description = "Who hears a resource by default, as its program states it through its hearing hook: an owner and the level it hears at; null where the program registered no hearing or states none for the resource.", example = examples::hearing)]
+    #[tool_query(description = "Who hears a resource by default, as its program states it through its hearing hook: an owner and the level it hears at; null where the program registered no hearing or states none for the resource. What one account hears there, by its own choice, is Hears.", example = examples::hearing)]
     Hearing { resource: Resource } = 58,
     #[ask(Reply::Reached(PageResponse<AccountNumber>))]
     #[tool_query(description = "Everyone the message of message_id reaches by itself: each person it relates to and each account it tags, none where they turned its place off.", example = examples::reached)]
@@ -830,7 +830,7 @@ pub enum Query {
         change: Box<notifications_contract::Reported>,
     } = 93,
     #[ask(Reply::Reports(PageResponse<ReportRow>))]
-    #[tool_query(description = "What was reported to whoever operates the network, newest first, a page at a time: what each is about with its author and text as it stood, the note, who reported it and when, and who settled it. Refused to anyone who does not operate the network (identity's Operators lists who does).", example = examples::reports)]
+    #[tool_query(description = "What was reported to whoever operates the network, newest first, a page at a time: what each is about with its author and text as it stood, the note, who reported it and when, and who settled it. Refused to anyone who does not operate the network (identity's Operators lists who does): they read them and settle each on the screen duck://<network>/@ducktape-industries/conversations/reports, so a refused reader gives one of them that link.", example = examples::reports)]
     Reports { page: PageRequest } = 94,
     #[ask(Reply::NewReports(u64))]
     #[tool_query(description = "How many reports nobody has settled yet. Refused to anyone who does not operate the network.", example = examples::new_reports)]

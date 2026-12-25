@@ -467,7 +467,7 @@ fn a_home_page_is_edited_only_by_its_account() {
     let by_another = host.refused(|| run(&host, BO, 1, made.clone()));
     assert_eq!(by_another.code, code::UNAUTHORIZED);
     assert!(
-        by_another.message.contains("Ask account 1 "),
+        by_another.message.contains("Ask Ada (account 1) "),
         "{by_another:?}"
     );
     run(&host, ADA, 1, made).unwrap();
@@ -731,7 +731,7 @@ fn only_its_account_removes_a_home_page() {
     let by_another = run(&host, ADA, 4, Op::RemovePage { page: PAGE }).unwrap_err();
     assert_eq!(by_another.code, code::UNAUTHORIZED);
     assert!(
-        by_another.message.contains("Ask account 2 "),
+        by_another.message.contains("Ask Bo (account 2) "),
         "{by_another:?}"
     );
     run(&host, BO, 5, Op::RemovePage { page: PAGE }).unwrap();

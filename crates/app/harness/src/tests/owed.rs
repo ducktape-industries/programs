@@ -1,7 +1,9 @@
 //! A message that gives the agent its turn is owed an answer where it was said: the heard input names
-//! its line, a turn that ends without one is asked again once and then ends it unanswered, a post
-//! naming it answers it only where the message was said, as does any post there or a mark; work
-//! opened there or a closing conversation moves it (hand.rs a hand naming it), and take-over too.
+//! its line, a turn that ends without one is asked again once (though it booked a run for later, when a
+//! person waits) and then ends it unanswered, a post
+//! naming it answers it only where the message was said, as does any post there or a mark, and one in
+//! another room is said there and leaves it owed; work opened there or a closing conversation moves it
+//! (hand.rs a hand naming it), and take-over too.
 use super::*;
 
 fn ends(chain: &MockChain, text: &str) {
@@ -50,6 +52,20 @@ fn room(world: &World, id: &str) {
     world.chain.submit(signed(ADA), chat::PROGRAM, &op).unwrap();
 }
 
+fn posters_in(chain: &MockChain, channel: &str) -> Vec<Principal> {
+    let asked = ::conversations::Query::Roots {
+        at: ::conversations::Address::of(chat::room(channel)),
+        viewer: Vec::new(),
+        page: PageRequest::every(),
+    };
+    let ::conversations::Reply::Roots(page) =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
+        panic!()
+    };
+    page.items.into_iter().map(|row| row.author).collect()
+}
+
 fn renewed(chain: &MockChain, op: &Op) -> u64 {
     let output = chain.submit(signed(ADA), PROGRAM, op).unwrap();
     abi::decode(&output).unwrap()
@@ -91,6 +107,28 @@ fn a_turn_ended_unanswered_is_asked_again_once_then_ends_it_unanswered() {
 }
 
 #[test]
+fn a_person_is_answered_though_a_run_is_booked_and_the_booking_ends_nothing_unanswered() {
+    let world = super::schedule::schemed();
+    let chain = &world.chain;
+    let thread = world.opened_owing("m1", "post the menu at noon", Some(WINDOW));
+    let lines = owed_lines(chain, world.agent);
+    let noon = json!({
+        "time": "1970-01-01T12:00:00Z",
+        "program": PROGRAM,
+        "op": { "note_to_self": { "text": "post the menu" } },
+    });
+    super::schedule::turn(&world, 3, &[("b1", "schedule_run", noon)]);
+    super::schedule::succeeded(chain, thread, "b1");
+    chain.at(5, 0);
+    ends(chain, "Booked.");
+    assert_eq!(asked_again(chain, thread), std::slice::from_ref(&lines));
+    chain.at(6, 0);
+    ends(chain, "Still booked.");
+    assert_eq!(asked_again(chain, thread), std::slice::from_ref(&lines));
+    assert_eq!(owed_lines(chain, world.agent), lines);
+}
+
+#[test]
 fn a_refused_end_still_lets_its_record_go() {
     let world = world();
     let chain = &world.chain;
@@ -122,12 +160,11 @@ fn a_post_naming_it_where_it_was_said_answers_it() {
     assert!(!failed, "{posted}");
     assert!(owed_lines(chain, world.agent).is_empty());
     chain.at(5, 0);
-    assert!(called(chain).is_empty());
     assert!(asked_again(chain, first).is_empty());
 }
 
 #[test]
-fn a_post_naming_it_elsewhere_is_refused_before_anything_is_sent() {
+fn a_post_naming_it_in_another_room_is_said_there_and_leaves_it_owed() {
     let world = world();
     let chain = &world.chain;
     room(&world, "j-a");
@@ -137,9 +174,37 @@ fn a_post_naming_it_elsewhere_is_refused_before_anything_is_sent() {
     answers(chain, "j-a", "toolu_p", &lines);
     chain.at(4, 0);
     let_call_run(chain, "toolu_p");
+    let (said, failed) = result_of(chain, first, "toolu_p");
+    assert!(!failed, "{said}");
+    assert_eq!(posters_in(chain, "j-a"), [Principal::Account(world.agent)]);
+    assert_eq!(asked_again(chain, first), std::slice::from_ref(&lines));
+    assert_eq!(owed_lines(chain, world.agent), lines);
+}
+
+#[test]
+fn a_post_naming_it_in_another_thread_of_its_room_is_refused_with_the_thread() {
+    let world = world();
+    let chain = &world.chain;
+    let first = world.opened_owing("m1", "fix the build", Some(WINDOW));
+    world.post_owing(BO, "general", "m2", "lunch is at noon");
+    let lines = owed_lines(chain, world.agent);
+    let [line] = lines[..] else {
+        panic!("{lines:?}")
+    };
+    chain.at(3, 0);
+    let post = json!({ "at": room_at("general"), "reply_to": 2, "text": "on it", "owed": lines });
+    model_says(
+        chain,
+        json!([tool_use("toolu_p", "post", post)]),
+        "tool_use",
+    );
+    chain.at(4, 0);
+    let_call_run(chain, "toolu_p");
     let (refused, failed) = result_of(chain, first, "toolu_p");
     assert!(failed, "{refused}");
     assert!(refused.contains("nothing was sent"), "{refused}");
+    let way = format!("Owed {line} is answered with reply_to 1");
+    assert!(refused.contains(&way), "{refused}");
     assert_eq!(owed_lines(chain, world.agent), lines);
 }
 

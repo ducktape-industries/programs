@@ -9,6 +9,15 @@ only.
 
 `forge_contract::ROLE` is `forge` (`abi::role::FORGE`). Whatever reaches forge without naming it asks the program the network binds to that role: forge-sync, and core's `ducktape vote`, which holds a program's new code to the lineage of the live one, and `git duck create <name>`. A founding binds it (`crates/sdk/founding/founding.toml`). A network founded before that, or whose git host is another program, binds it by the validators' vote, with a programs `Publish` that names the program's live code and params and `roles: ["forge"]`. While none is bound, forge-sync refuses, `ducktape vote` says the lineage is not checked and leaves it to the vote, and `git duck create` asks for the repository's link.
 
+## A repository on a person's computer
+
+A person works on a repository with ordinary git over its `duck://` link, `duck://<network>/<this program's id>/<repo>`. git reads such a link through `git-remote-duck`, which is the `ducktape` binary under another name and does not come with git, so a computer is set up once:
+
+1. Put `ducktape` on `PATH` with two links to it, `git-remote-duck` and `git-duck`. `https://dl.ducktape.industries/ducktape/release.json` names the stable binary of each platform and its sha256. In the folder that holds it: `chmod 755 ducktape; ln -sf ducktape git-remote-duck; ln -sf ducktape git-duck`.
+2. `git duck login <node-url>`, with the address of a node of this network, such as the one the person's app opens it at. It tells git where the network answers, makes this computer a key of its own and prints a code, which the person types in the app on a device already on their account, under add another device. Pushes are then that account's. Clone and fetch need no key: `git duck login --read-only <node-url>` is enough for them. A computer whose app runs a node of the network clones with no login.
+
+Then `git clone <link>`, and `git push` sends commits back, straight to the branch where the account may push (`Access` says whose list that is). Someone who may not push makes a repository of their own with `git duck create <name>`, pushes there, and opens a change in the first one from that commit's id. `git duck status` names each network git knows, its node, and the account this computer's key is on.
+
 ## Decisions in one screen
 
 - `gitcore` reads commit/tree/blob objects through the sandbox: an object Forge
@@ -380,7 +389,7 @@ not independent object-retention roots; a surviving change is what needs its OID
 | --- | --- |
 | `Create { repo: r, hash: HashKind::Sha1 }` | actor owns a new repo; a name in a space (~account/name) needs the space's key; empty output |
 | `RequireReview { repo: r, required: true }` | repository settings writers opt into independent approval of the source for both merge APIs; `ReviewRequired { repo: r }` reads the flag; empty output |
-| `RequireStatus { repo: r, context: "gates.toml#tests".into(), reporter, required: true }` | repository settings writers require that context's `Passed` status from `reporter` on the commit a merge line lands, and `Merge` and `SquashMerge` refuse and `Push` moves none of its protected branches while one is required, and `MergeAsk` refuses a change whose own head carries it `Failed` (`required: false` drops it); `StatusRequired { repo: r, page }` lists them; empty output |
+| `RequireStatus { repo: r, context: "gates.toml#tests".into(), reporter, required: true }` | repository settings writers require that context's `Passed` status from `reporter` on the commit a merge line lands, and `Merge` and `SquashMerge` refuse and `Push` moves none of its protected branches while one is required, and `MergeAsk` refuses a change whose own head carries it `Failed` (`required: false` drops it); `StatusRequired { repo: r, page }` lists them; `OpReply::Required { height, context, required, still_runs }`, where `still_runs` says that the program in the role `ci` goes on running its checks there though nothing waits for this one, and names the op that stops them |
 | `SetMergeDepth { repo: r, depth: 3 }` | repository settings writers say how many changes of each merge line are tested at once, 1 or more, 1 where it was never set; a squash that stands already is kept while the commit it is built on is still the one in front of it; `MergeTested { repo: r, into, page }` reads it; empty output |
 | `Configure { repo: r, settings: Settings::default() }` | repository settings writers set every setting at once, whatever stood: the default ref and the force/delete policy; empty output |
 | `SettingsEdit { repo: r, head: None, allow_force: Some(true), allow_delete: None }` | repository settings writers change the settings it names; `None` leaves one unchanged, so two people who change different ones both keep theirs; a `head` the repository has no ref for is `not_found` once it has refs; empty output |
@@ -483,6 +492,11 @@ that moves between reading `expected_into`/`expected_from` and the merge
 retains the existing `stale` refusal.
 `ReviewRequired` answers the repository's current opt-in flag.
 
+`RequireStatus` takes an account as `reporter` and refuses `root`, which reports nothing. A
+status the program in the `ci` role would report is required only while that program is on for the
+repository (its `Enrolled`): off, nothing would report it and no change could merge, so the refusal
+names the op that turns it on. A commit that brings a workflow file to a repository where it is off
+is answered with that op too (`checks` of `forge_commit`), since nothing starts the file.
 With `RequireStatus { context, reporter, required: true }`, `Merge` and `SquashMerge` refuse
 `wrong_state`, pointing to the merge line. `MergeAsk { repo, n, expected_from }` (whoever the
 repository's policy admits, under the same review requirement as a merge) puts change `n` at the
@@ -943,7 +957,7 @@ suite's is `crates/app/forge-ci`), and needs four things of forge:
   status of its own, `ci refused this commit:
   <why>`, on the commit it told of, and where the commit is a staged squash that waits for that
   program's word, which will not come now, takes the change out of the line with the same words,
-  once it is the front.
+  once it is the front. A program that called forge hears the refusal as the end of its own op.
 - **What a commit holds**: `Folder { repo, at, into, path, page }`, the files right under a folder at a
   commit, each as text or why it is not; with `into`, as a merge of the two would leave them,
   `Unmerged` where both sides changed one and the two do not merge.
@@ -984,17 +998,26 @@ forge answers the forge_* agent tools itself. Their tool files are `crates/app/f
 wherever forge runs, and each sends one of:
 
 - `Query::Tool(ToolQuery)`: repos, log, tree, read, find, grep, changes, change, with the tool's
-  own arguments (a branch, a full ref or a commit id as text; the head branch where it is
-  omitted). `Reply::Tool { height, json }` is the JSON text the tool shows. A tool file made of
-  queries alone runs off the block path, as a read. A page of find or grep ends where one
-  question's reads do, perhaps with nothing found yet, and `next` goes on from there.
+  own arguments (a branch, a tag, a full ref or a commit id as text; a bare name is a branch, and
+  a tag where no branch has it; the head branch where it is omitted).
+  `Reply::Tool { height, json }` is the JSON text the tool shows. A tool file made of queries
+  alone runs off the block path, as a read. A page of find or grep ends where one question's reads
+  do, perhaps with nothing found yet, and `next` goes on from there. A page of repos also says
+  that a computer is set up before `git clone` works there.
 - `Op::Tool(ToolOp)`: change_open, change_comment and change_close run as the op they make
-  (`ChangeOpen`; `ReviewSubmit` with the verdict Comment pinned to the change's current head;
+  (`ChangeOpen`; `ReviewSubmit` with the verdict Comment pinned to the change's current head, its
+  body on the whole change or, given a path and a line's own words, one comment at the line that
+  reads so, refused where the file reads so nowhere or at several lines;
   `ChangeClose`) and are judged by that op's needs; commit builds its commit in forge (sources read
   from files, span edits, copies, a 3-way merge), creates a missing repository and pushes, needing
-  a write of the repository. Each answers `ToolSaid { json, number }`: the JSON text, and the
-  number of the change it acted on, which forge_change_open's tool file asks forge's
-  `Conversation` with for the change's conversation it binds the calling conversation to.
+  a write of the repository. A copy whose path and own path are both `""` puts the whole branch back
+  as it was at the commit it names, files made since gone. A branch named as a tag is refused with
+  the `Receive` that makes the tag, and so is a commit that changes no file and merges nothing.
+  Someone who may not push is refused before anything is built, and told that its owner may sign
+  the same op, that `Access` says how to be let in, and how to suggest a change. Each answers
+  `ToolSaid { json, number }`: the JSON text, and the number of the change it acted on, which
+  forge_change_open's tool file asks forge's `Conversation` with for the change's conversation it
+  binds the calling conversation to.
 
 `forge_change` keeps change metadata and returns a page of reviews with `next`, each naming its
 number on the change as `id`, counted from 1. `limit` chooses

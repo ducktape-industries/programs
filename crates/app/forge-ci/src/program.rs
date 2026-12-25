@@ -62,6 +62,7 @@ impl Awaiting for ForgeCi {
                 log,
                 outputs,
             } => offers::report(&ctx, check, ended, summary, log, outputs),
+            Op::Untaken { check, why } => offers::untaken(&ctx, check, why),
             Op::Heard(event) => events::happened(&ctx, vec![event]).await,
             Op::Happened { events } => events::happened(&ctx, events).await,
             Op::Act { event } => events::act(&ctx, None, event).await,

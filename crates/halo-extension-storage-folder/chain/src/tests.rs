@@ -114,7 +114,7 @@ fn a_nodes_owner_alone_sets_its_place_and_its_key_alone_says_what_it_found() {
     assert_eq!(refused.code, code::UNAUTHORIZED);
     says(&chain, OWNER, &set(Some("files"))).unwrap();
     assert_eq!(state(&chain), State::Untried);
-    let ask = format!("Ask account {} to send this op", place(&chain).unwrap().by);
+    let ask = format!("(account {}) to send this op", place(&chain).unwrap().by);
     assert!(refused.message.ends_with(&ask), "{refused}");
     let found = tried(&chain, MINE, None);
     assert!(says(&chain, OWNER, &found).is_err());
@@ -203,7 +203,7 @@ fn blobs_hears_of_a_listed_place_from_its_node_and_the_vote_takes_it_out_before_
     let node = NODE.to_vec();
     let refused = says(&chain, OWNER, &Op::Drop { node: node.clone() }).unwrap_err();
     assert_eq!(refused.code, code::WRONG_STATE);
-    let ask = "Ask each validator to send Unlist of blobs, as a vote of the role blobs";
+    let ask = "Ask the person who manages each validator's computer, never the computer's own account, to send Unlist of blobs, as a vote of the role blobs";
     assert!(refused.message.ends_with(ask), "{refused}");
     voted(
         &chain,

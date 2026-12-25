@@ -5,6 +5,7 @@ use ::program::{Error, QueryCtx};
 use gitcore::Hash;
 
 use crate::changes::{as_kept, check_branch};
+use crate::checks::is_required;
 use crate::state::{
     AUTHORED, INITIAL_REF_TARGETS, MERGE_PLACE, STATUS_REQUIRED, archived, load_change, load_ref,
     load_repo, load_review, parse_oid, ref_key, repo_hash,
@@ -20,7 +21,7 @@ pub(crate) fn asked(ctx: &QueryCtx, actor: &Principal, op: &Op) -> Result<Asked,
     if repository_stands(ctx, op)? {
         return Ok(Asked::Stands(None));
     }
-    Ok(match change_stands(ctx, actor, op)? {
+    Ok(match answer_stands(ctx, actor, op)? {
         Some(reply) => Asked::Stands(Some(reply)),
         None => Asked::Anew,
     })
@@ -35,16 +36,6 @@ fn repository_stands(ctx: &QueryCtx, op: &Op) -> Result<bool, Error> {
             load_repo(ctx, repo)?;
             *asked == archived(ctx, repo)
         }
-        Op::RequireStatus {
-            repo,
-            context,
-            reporter,
-            required,
-        } => {
-            load_repo(ctx, repo)?;
-            let stands = STATUS_REQUIRED.get(ctx, &(repo.clone(), context.clone()))?;
-            stands.as_ref() == required.then_some(reporter)
-        }
         Op::DeleteBranch { repo, branch, .. } => {
             let hash = repo_hash(&load_repo(ctx, repo)?);
             check_branch(branch)?;
@@ -55,10 +46,22 @@ fn repository_stands(ctx: &QueryCtx, op: &Op) -> Result<bool, Error> {
     })
 }
 
-fn change_stands(ctx: &QueryCtx, actor: &Principal, op: &Op) -> Result<Option<OpReply>, Error> {
+fn answer_stands(ctx: &QueryCtx, actor: &Principal, op: &Op) -> Result<Option<OpReply>, Error> {
     let height = ctx.env().height;
     let as_it_is = |n: u64| OpReply::Change { height, n };
     Ok(match op {
+        Op::RequireStatus {
+            repo,
+            context,
+            reporter,
+            required,
+        } => {
+            load_repo(ctx, repo)?;
+            let stands = STATUS_REQUIRED.get(ctx, &(repo.clone(), context.clone()))?;
+            let as_asked = stands.as_ref() == required.then_some(reporter);
+            let says = || is_required(ctx, repo, context, reporter, *required);
+            as_asked.then(says).transpose()?
+        }
         Op::ChangeClose { repo, n } => {
             let closed = load_change(ctx, repo, *n)?.state == ChangeState::Closed;
             closed.then(|| as_it_is(*n))

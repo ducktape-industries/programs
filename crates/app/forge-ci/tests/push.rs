@@ -372,3 +372,19 @@ fn only_forge_tells_ci_what_happened_and_only_ci_takes_its_own_steps() {
     }
     assert_eq!(world.checks(&tip.to_hex()).len(), 1);
 }
+
+#[test]
+fn ci_is_not_turned_on_over_a_workflow_file_that_does_not_read() {
+    let mut world = World::off();
+    let broken = world.main_with("[test]\njobs = 1\n");
+
+    let refused = world.enroll().unwrap_err();
+
+    let names_the_file = ".forge/workflows/ci.toml at project's newest commit does not read";
+    assert!(refused.message.contains(names_the_file), "{refused}");
+    let asked = Query::Enrolled { repo: REPO.into() };
+    assert_eq!(world.ask(&asked), Reply::Enrolled(None));
+
+    world.next_main(broken, BUILD);
+    world.enroll().unwrap();
+}

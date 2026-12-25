@@ -553,7 +553,7 @@ pub(crate) fn await_on(
     match is_its_own_talk {
         true if awaited.is_none() => {
             return Err(invalid(format!(
-                "task {id} waits on its own conversation only for someone's answer: say whose in awaited"
+                "task {id} waits on its own conversation only for someone's answer: say whose in awaited, or set it Done (SetStatus) if its work is over"
             )));
         }
         true => {}

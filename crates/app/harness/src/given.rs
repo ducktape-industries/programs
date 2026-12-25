@@ -9,9 +9,9 @@ use store::standings::{On, QUERY, Stage, Standings};
 use store::{Map, Set};
 
 use crate::agents::thread;
-use crate::state::THREADS;
-use crate::turns::say;
-use crate::{Body, HarnessNotice, Op, Place, ThreadRow};
+use crate::resting::{Rest, rest_of};
+use crate::turns::wake_with;
+use crate::{Body, HarnessNotice, Place, ThreadRow};
 
 pub(crate) const GIVEN: Set<(u64, String)> = Set::new("given/");
 pub(crate) const GIVEN_AT: Set<(String, u64)> = Set::new("given-at/");
@@ -20,6 +20,10 @@ pub(crate) const TOLD: Map<u64, u64> = Map::new("resting-told/");
 pub(crate) fn given(ctx: &ExecCtx, conversation: u64, place: &str) {
     GIVEN.insert(ctx, &(conversation, place.to_owned()));
     GIVEN_AT.insert(ctx, &(place.to_owned(), conversation));
+}
+
+pub(crate) fn carries(ctx: &QueryCtx, conversation: u64, place: &str) -> bool {
+    GIVEN.has(ctx, &(conversation, place.to_owned()))
 }
 
 fn let_go(ctx: &ExecCtx, conversation: u64, place: String) {
@@ -69,12 +73,7 @@ pub(crate) fn taken_back(
             place: Some(place.clone()),
             by,
         };
-        say(ctx, &mut row, Body::Harness { notice })?;
-        THREADS.put(ctx, &conversation, &row);
-        let resume = Op::Resume {
-            thread: conversation,
-        };
-        ctx.emit(&ctx.env().program, &resume, ::program::Reply::None);
+        wake_with(ctx, &mut row, notice)?;
     }
     Ok(())
 }
@@ -119,39 +118,24 @@ pub(crate) fn rested(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         return Ok(());
     }
     let mut row = thread(ctx, id)?;
-    if !nothing_wakes(ctx, &row)? {
-        return Ok(());
+    match rest_of(ctx, &row)? {
+        Rest::Over => {}
+        Rest::OnlyBooked | Rest::WorkGoesOn => return Ok(()),
     }
     let given = still_given(ctx, &row)?;
     if given.is_empty() {
         return Ok(());
     }
     let notice = HarnessNotice::Resting { given };
-    say(ctx, &mut row, Body::Harness { notice })?;
-    THREADS.put(ctx, &id, &row);
+    wake_with(ctx, &mut row, notice)?;
     TOLD.put(ctx, &id, &ctx.env().height);
-    let resume = Op::Resume { thread: id };
-    ctx.emit(&ctx.env().program, &resume, ::program::Reply::None);
     Ok(())
-}
-
-fn nothing_wakes(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
-    let idle = row.rests();
-    let here = idle && !row.closed && !crate::external::is_external(ctx, row.id);
-    if !here {
-        return Ok(false);
-    }
-    if crate::failures::unresolved(ctx, row)? {
-        return Ok(false);
-    }
-    Ok(crate::wakes::wakes(ctx, row.id)?.is_empty())
 }
 
 fn still_given(ctx: &ExecCtx, row: &ThreadRow) -> Result<Vec<String>, Error> {
     let mut given = Vec::new();
     for (_, place) in GIVEN.scan(ctx, GIVEN.prefix_of(&row.id))? {
-        let places = std::slice::from_ref(&place);
-        let heard = crate::conversations::heard_at(ctx, row.agent, places)?;
+        let heard = crate::conversations::carrying_at(ctx, row.agent, &place)?;
         let heard_here = heard.is_some_and(|(found, _, _)| found.id == row.id);
         if !heard_here {
             let_go(ctx, row.id, place);

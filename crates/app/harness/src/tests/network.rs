@@ -1176,3 +1176,49 @@ fn an_agent_reads_its_own_notices_and_no_one_elses() {
     let adas = refusal(&world.chain, thread, "q_adas");
     assert!(adas.contains("unauthorized"), "{adas}");
 }
+
+#[test]
+fn a_refusal_that_names_the_agents_own_account_says_it_is_the_agents() {
+    let told = |refused: &str| crate::calls::told_which_is_it(12, refused.to_owned());
+    let its_own = "unauthorized: account 12 does not manage account 120: account 1 does";
+    assert_eq!(told(its_own), format!("{its_own} (account 12 is you)"));
+    let others = "unauthorized: account 120 does not manage account 1";
+    assert_eq!(told(others), others);
+}
+
+#[test]
+fn a_search_that_finds_nothing_names_the_searches_of_the_other_programs() {
+    let world = schemed();
+    let chain = &world.chain;
+    let of_files = json!({ "pattern": "submarine" });
+    let of_messages = json!({ "text": "submarine" });
+    let of_rooms = json!({ "name": "submarine" });
+    let found = json!({ "pattern": "a", "prefix": CONFIG });
+    let calls = [
+        ("files", "files_grep", of_files),
+        ("messages", "chat_search", of_messages),
+        ("rooms", "chat_channels", of_rooms),
+        ("found", "files_grep", found),
+    ];
+    let thread = called(&world, &calls);
+    for (call, listed) in [("files", "files"), ("rooms", "channels")] {
+        let nothing = json_result(chain, thread, call);
+        assert_eq!(nothing[listed], json!([]));
+        let searches = nothing["elsewhere"]["searches"].as_array().unwrap();
+        let of_messages = searches.iter().find(|search| {
+            let asked = &search["query"]["text_search"]["text"];
+            asked.is_string() & (search["program"] == ::conversations::PROGRAM)
+        });
+        assert!(of_messages.is_some(), "{nothing}");
+    }
+    let own = |search: &&Value| search["program"] == ::conversations::PROGRAM;
+    let nothing = json_result(chain, thread, "messages");
+    let others = nothing["elsewhere"]["searches"].as_array();
+    assert!(
+        !others.into_iter().flatten().any(|search| own(&search)),
+        "{nothing}"
+    );
+    let found = json_result(chain, thread, "found");
+    assert_eq!(found["files"], json!([CONFIG]));
+    assert_eq!(found["elsewhere"], Value::Null);
+}

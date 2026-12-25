@@ -155,10 +155,21 @@ pub(crate) fn sync(ctx: &ExecCtx, local: String) -> Result<(), Error> {
         programs_contract::by_the_vote_or_the_names_holder(
             ctx,
             "restarts a sync that has not ended",
-        )?;
+        )
+        .map_err(|refused| ends_by_itself(&local, refused))?;
     }
     stopped(ctx, &row)?;
     start(ctx, row)
+}
+
+fn ends_by_itself(local: &str, refused: Error) -> Error {
+    let waits = format!(
+        "mirror {local} is syncing already, and that ends by itself: the query Mirrors says where it stands, idle once it is in step"
+    );
+    Error::new(
+        refused.code,
+        format!("{waits}. Otherwise {}", refused.message),
+    )
 }
 
 fn stopped(ctx: &ExecCtx, row: &Mirror) -> Result<(), Error> {
@@ -456,7 +467,9 @@ fn done(ctx: &ExecCtx, mut row: Mirror) -> Result<(), Error> {
     let Mirror {
         local, link, repo, ..
     } = &row;
-    let in_step = format!("mirror {local} is in step with {repo} of the network over link {link}");
+    let in_step = format!(
+        "mirror {local} is in step with {repo} of the network over link {link} as it stands now. What is pushed there from here on comes over only when somebody sends sync for {local} again"
+    );
     sync_ended(ctx, &row, WorkEnd::done(in_step))?;
     row.synced = Some(ctx.env().height);
     moved(ctx, row, Syncing::Idle)

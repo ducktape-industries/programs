@@ -832,6 +832,37 @@
       }
     ],
     [
+      "CommentArgs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "number",
+                "u64"
+              ],
+              [
+                "body",
+                "String"
+              ],
+              [
+                "path",
+                "Option<String>"
+              ],
+              [
+                "line",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "CommitArgs",
       {
         "struct": {
@@ -3767,6 +3798,11 @@
               6,
               "Left",
               "OpReply__Left"
+            ],
+            [
+              7,
+              "Required",
+              "OpReply__Required"
             ]
           ]
         }
@@ -3877,6 +3913,33 @@
               [
                 "oid",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "OpReply__Required",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "context",
+                "String"
+              ],
+              [
+                "required",
+                "bool"
+              ],
+              [
+                "still_runs",
+                "Option<String>"
               ]
             ]
           }
@@ -10004,6 +10067,10 @@
                 "Option<Vec<u8>>"
               ],
               [
+                "RequireStatus",
+                "OpReply"
+              ],
+              [
                 "Tool",
                 "ToolSaid"
               ],
@@ -11090,6 +11157,11 @@
               3,
               "Commit",
               "ToolOp__Commit"
+            ],
+            [
+              4,
+              "Comment",
+              "ToolOp__Comment"
             ]
           ]
         }
@@ -11167,6 +11239,18 @@
                 "reviewers",
                 "Option<Vec<u64>>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolOp__Comment",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "CommentArgs"
             ]
           }
         }

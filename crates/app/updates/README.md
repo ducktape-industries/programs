@@ -29,6 +29,12 @@ together only changes that will all pass or all still be counted, as the Apps pa
 programs refused a change is in its own step's receipt, which the refused frame keeps: the page reads
 it there (crates/sdk/vote-view).
 
+An agent sends no `$bulk`: its `network_call` carries one op to one program. It asks a person for the
+changes and `Whole`, in that order, as one request of approvals (`AskFrom` with `Target::Ops`), which
+the person's app sends as one `$bulk` when they approve it. `Whole` names heights, so the request does
+too (programs `ScheduleOver`), and each must still lie 60 blocks ahead when the person approves. A free
+name is then the approver's.
+
 `Scheduled` answers which of the changes asked stand, for a reader about to send them.
 
 Anyone calls both. The program keeps nothing and asks only programs, so a network of any age adds it

@@ -114,8 +114,11 @@ fn a_height_picked_a_block_before_the_op_lands_is_refused_and_notice_blocks_in_l
     };
     let stale = store.refused(|| Programs::execute(&store.exec(by(CAROL, LANDS_IN)), picked));
     assert_eq!(stale.code, code::INVALID_INPUT, "{}", stale.message);
-    let first = (LANDS_IN + NOTICE).to_string();
-    assert!(stale.message.contains(&first), "{}", stale.message);
+    let by_blocks = format!("schedule_over_in with blocks {NOTICE}");
+    assert!(stale.message.contains(&by_blocks), "{}", stale.message);
+    let gone_by_once_approved = (LANDS_IN + NOTICE).to_string();
+    let named = stale.message.contains(&gone_by_once_approved);
+    assert!(!named, "{}", stale.message);
     let landed = Programs::execute(&store.exec(by(CAROL, LANDS_IN)), over_in(NOTICE, set, None));
     assert!(landed.is_ok(), "{landed:?}");
     assert_eq!(

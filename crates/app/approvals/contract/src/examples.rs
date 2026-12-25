@@ -15,17 +15,19 @@ pub(crate) fn ask() -> Op {
     }
 }
 
-pub(crate) fn ask_from() -> Op {
+pub fn ask_from() -> Op {
     let why = [
-        "tech may write in your folder /home/ada/notes.",
-        "You asked for each meeting's minutes there, and only you can open that folder to it.",
-        "If you don't approve, tech keeps the minutes in its own folder and sends you links.",
-        "You can take it back at any time from the folder's settings.",
+        "Your profile will say \"Runs the harbor office\".",
+        "You asked for that line in the chat this came from, and only you can change your profile.",
+        "If you don't approve, it stays as it is.",
+        "You can change it back at any time in your profile.",
     ];
+    let line = "Runs the harbor office";
+    let set_bio = (46u8, 15u64, Some(line.to_owned()));
     Op::AskFrom {
         target: Target::Op {
-            program: "ducktape-industries/files".into(),
-            payload: vec![0],
+            program: abi::role::IDENTITY.into(),
+            payload: abi::encode(&set_bio),
         },
         why: why.join("\n"),
         signers: vec![15],

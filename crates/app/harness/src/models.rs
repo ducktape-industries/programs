@@ -20,6 +20,21 @@ pub(crate) fn listed(
     Ok(models.map(|(_, row)| row))
 }
 
+/// What an agent reads of a model that the list last read of its provider leaves out. A provider may
+/// take one all the same, so a settings file naming it is written, and this said beside it.
+pub(crate) fn unlisted(ctx: &QueryCtx, provider: &str, model: &str) -> Option<String> {
+    let of_it = PROVIDER_MODELS.prefix_of(&provider.to_owned());
+    let listed = PROVIDER_MODELS.scan(ctx, of_it).ok()?;
+    if listed.is_empty() || listed.iter().any(|(_, row)| row.id == model) {
+        return None;
+    }
+    let ids: Vec<_> = listed.into_iter().map(|(_, row)| row.id).collect();
+    Some(format!(
+        "{provider} lists no model {model}, and an agent on a model its provider does not take answers nobody. It lists {}",
+        ids.join(", ")
+    ))
+}
+
 pub(crate) async fn list(ctx: &Ctx, provider: String) -> Result<(), Error> {
     match asked(ctx, &provider).await {
         Ok(offered) => {

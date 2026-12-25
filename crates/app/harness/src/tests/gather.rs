@@ -200,25 +200,44 @@ fn a_gather_kept_before_the_cut_whose_reply_was_taken_back_is_released_unsaid() 
 }
 
 #[test]
-fn empty_and_refused_batches_each_complete_once() {
-    for calls in [json!([]), json!([{"tool":"missing_tool", "input":{}}])] {
-        let count = calls.as_array().unwrap().len();
-        let world = super::schedule::schemed();
-        let chain = &world.chain;
-        served(chain);
-        let thread = world.opened("m1", "gather", Some(WINDOW));
-        chain.at(3, 0);
-        model_says(chain, json!([gather(calls)]), "tool_use");
-        chain.at(4, 0);
-        let_call_run(chain, "g");
-        let result = results(chain, thread);
-        assert_eq!(result["results"].as_array().unwrap().len(), count);
-        if count > 0 {
-            assert_eq!(result["results"][0]["failed"], true);
-        }
-        assert_eq!(thread_row(chain, thread).open_calls, 0);
-        assert!(assigned(chain, "pods").is_empty());
-    }
+fn a_refused_batch_completes_once() {
+    let world = super::schedule::schemed();
+    let chain = &world.chain;
+    served(chain);
+    let thread = world.opened("m1", "gather", Some(WINDOW));
+    chain.at(3, 0);
+    let missing = json!([{"tool":"missing_tool", "input":{}}]);
+    model_says(chain, json!([gather(missing)]), "tool_use");
+    chain.at(4, 0);
+    let_call_run(chain, "g");
+    let result = results(chain, thread);
+    assert_eq!(result["results"].as_array().unwrap().len(), 1);
+    assert_eq!(result["results"][0]["failed"], true);
+    assert_eq!(thread_row(chain, thread).open_calls, 0);
+    assert!(assigned(chain, "pods").is_empty());
+}
+
+#[test]
+fn a_gather_of_no_calls_is_refused_with_how_an_agent_waits() {
+    let world = super::schedule::schemed();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "gather", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(chain, json!([gather(json!([]))]), "tool_use");
+    chain.at(4, 0);
+    let_call_run(chain, "g");
+    let refused = frames(chain, thread)
+        .into_iter()
+        .find_map(|body| match body {
+            Body::Arrived { call, text, .. } if call == "g" => Some(text),
+            _ => None,
+        })
+        .expect("the gather is answered");
+    assert!(
+        refused.contains("to wait for it end the turn with no call"),
+        "{refused}"
+    );
+    assert_eq!(thread_row(chain, thread).open_calls, 0);
 }
 
 #[test]

@@ -46,25 +46,25 @@ pub fn group_id(chain_id: &[u8], channel_id: &str) -> Vec<u8> {
     BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq, ::program::Described,
 )]
 #[tool_about(
-    "Where people and agents talk: rooms for a team, a topic or a job, and direct rooms between two. Use it to find or open the room a discussion belongs in and to seat people; what is said there is posted and read through conversations. Rooms and direct rooms: who sits in each, its name, owner, post policy, meta and archive, and the names the sidebar shows. Who may post in a room is its policy's to say, and everyone on the network reads every room but a direct or a sealed one. A room's messages are its conversation in the conversations program."
+    "Where people and agents talk: rooms for a team, a topic or a job, and direct rooms between two. Use it to find the room a discussion belongs in, to open one and seat everyone it is for, whoever asked you for it too (create_channel_inviting), or to close one (set_channel_archived); what is said there is posted and read through conversations. A new room reaches this network's own accounts alone: the one shared with the people of a linked network is that link's pond, a room on each side with the same words in both (open_pond). Rooms and direct rooms: who sits in each, its name, owner, post policy, meta and archive, and the names the sidebar shows. Who may post in a room is its policy's to say, and everyone on the network reads every room but a direct or a sealed one. A room's messages are its conversation in the conversations program."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Open a channel you own, and join it (a seat). channel_id has no '/', and an id with ':' belongs to the program its prefix names; `dm-` ids open only through CreateDmChannel. Open lets anyone post; MembersOnly lets you and its members, and everyone on the network still reads it unless it is sealed. name is any text that is not blank.", example = examples::create)]
+    #[tool_op(ends = at_once, description = "Open a channel you own, you alone seated in it; CreateChannelInviting seats others with it. Its words stay on this network: the room shared with the people of a linked network is that link's pond, which OpenPond opens, and Link joins a room of yours to one there. It is yours until ownership's Transfer hands it to another, its key there being the bytes of `channel/<channel_id>` and two zero bytes. channel_id has no '/', and an id with ':' belongs to the program its prefix names; `dm-` ids open only through CreateDmChannel. Open lets anyone post; MembersOnly lets you and its members, and everyone on the network still reads it unless it is sealed. name is any text that is not blank.", example = examples::create)]
     CreateChannel {
         channel_id: String,
         name: String,
         post_policy: PostPolicy,
     } = 0,
-    #[tool_op(ends = at_once, description = "Open the members-only room between you and counterpart, id `dm-<lower>-<higher>`. Only the two of you see it in the app, but its text is public on chain like every message's: a secret never goes in a plain post. Only a sealed room hides one, from whoever runs the network too, and only people's own devices seal: a direct room between two people seals by itself once both have opened chat in the app, and the people of a members-only room seal it there (Seal this channel, in its details). An agent holds no such keys, so no room with one in it is sealed. Opening it again does nothing. Refused when counterpart blocks you (identity's Block), and while either of the two blocks the other, the blocked one writes nothing there.", example = examples::dm)]
+    #[tool_op(ends = at_once, description = "Open the members-only room between you, the account that sends this, and counterpart, id `dm-<lower>-<higher>`: a room between two others is theirs to open, and opening one starts nothing over (harness's NewThread gives someone a fresh conversation with an agent). Only the two of you see it in the app, but its text is public on chain like every message's: a secret never goes in a plain post. Only a sealed room hides one, from whoever runs the network too, and only people's own devices seal: a direct room between two people seals by itself once both have opened chat in the app, and the people of a members-only room seal it there (Seal this channel, in its details). An agent holds no such keys, so no room with one in it is sealed. Returns the room's id and the two who sit in it, each by name; opening it again changes nothing. Refused when counterpart blocks you (identity's Block), and while either of the two blocks the other, the blocked one writes nothing there.", returns = OpenedRoom, example = examples::dm)]
     CreateDmChannel {
         counterpart: AccountNumber,
         name: String,
     } = 1,
     #[tool_op(ends = at_once, description = "Rename a channel. Its owner, or whom the owner lists; never a direct room. name is any text that is not blank.", example = examples::rename)]
     RenameChannel { channel_id: String, name: String } = 2,
-    #[tool_op(ends = at_once, description = "Archive a channel (no one posts there) or bring it back. Archiving ends every hold in it. Its owner, or whom the owner lists; never a direct room.", example = examples::archive)]
+    #[tool_op(ends = at_once, description = "Close a channel, or open it again (archived: false): once archived nobody posts there, its owner included, it leaves the lists of rooms and of rooms by name, and everything said in it stays to be read. Archiving ends every hold in it. Its owner, or whom the owner lists; never a direct room.", example = examples::archive)]
     SetChannelArchived { channel_id: String, archived: bool } = 3,
     #[tool_op(ends = at_once, description = "Seat or unseat a principal in a channel's members: a seat is having joined the room. Anyone seats anyone in a room open to every poster (an invite); seating in a members-only room, and unseating another, are its owner's, or whom the owner lists. Unseating takes off what the room's notify level was for the principal, and ends the holds of someone who may then no longer post there. Join is how an account joins or leaves by itself. Seating someone new writes a line in the room's timeline that they joined and who added them, told to no one. In a sealed room only a person is seated, and a seat or an unseat of a reader holding a leaf marks the room Behind until a Commit. Never a direct room.", example = examples::seat)]
     SetMembership {
@@ -93,7 +93,7 @@ pub enum Op {
         after: Option<Vec<u8>>,
         limit: u64,
     } = 17,
-    #[tool_op(ends = at_once, description = "Set who may post in a channel: Open lets anyone, MembersOnly its owner and its seated members; who reads it stays as it is. Going members-only ends the holds of everyone it shuts out. Whoever may rename the channel; never a direct room, and a sealed room is never opened.", example = examples::set_post_policy)]
+    #[tool_op(ends = at_once, description = "Set who may post in a channel: Open lets anyone, MembersOnly its owner and its seated members; who reads it stays as it is. It closes no room: SetChannelArchived ends all posting there. Going members-only ends the holds of everyone it shuts out. Whoever may rename the channel; never a direct room, and a sealed room is never opened.", example = examples::set_post_policy)]
     SetPostPolicy {
         channel_id: String,
         post_policy: PostPolicy,
@@ -108,14 +108,14 @@ pub enum Op {
         channel_id: String,
         write: PeerWrite,
     } = 34,
-    #[tool_op(ends = at_once, description = "Open the members-only room between you and a user of another network crosspond holds a confirmed open link to (counterpart: the account identity issued them here), id `dm-<you>-<their account there>@<link>`. What either of you writes there reaches the other through crosspond, and the first write to arrive opens the room on their side. Only the two of you see it in the app, but its text is public on both chains: a secret never goes in a plain post. Opening it again does nothing.", example = examples::foreign_dm)]
+    #[tool_op(ends = at_once, description = "Open the members-only room between you and a user of another network crosspond holds a confirmed open link to (counterpart: the account identity issued them here), id `dm-<you>-<their account there>@<link>`. What either of you writes there reaches the other through crosspond, and the first write to arrive opens the room on their side. Only the two of you see it in the app, but its text is public on both chains: a secret never goes in a plain post. Returns the room's id and the two who sit in it, each by name; opening it again changes nothing.", returns = OpenedRoom, example = examples::foreign_dm)]
     CreateForeignDm {
         counterpart: AccountNumber,
         name: String,
     } = 47,
     #[tool_op(ends = at_once, description = "Join a channel (take a seat), or leave it (joined: false): any account, for itself. A room open to every poster takes anyone; a members-only room seats only whom its owner, or whom the owner lists, seats (SetMembership). Leaving is always yours, and takes off your notify level there. Joining writes a line in the room's timeline that you joined, told to no one. Never a direct room.", example = examples::join)]
     Join { channel_id: String, joined: bool } = 57,
-    #[tool_op(ends = at_once, description = "CreateChannelWithMeta that also seats each of invited at once, beside you: they have joined the room as it opens.", example = examples::create_inviting)]
+    #[tool_op(ends = at_once, description = "Open a channel you own with its meta, as CreateChannelWithMeta does, and seat each of invited in it at once: they have joined the room as it opens. Only you and invited sit in it: returns the room's id and who that is, each by name, so a number that was a guess shows, and whoever asked you for the room, if left out, shows by their absence. SetMembership seats one more or unseats one.", returns = OpenedRoom, example = examples::create_inviting)]
     CreateChannelInviting {
         channel_id: String,
         name: String,
@@ -195,6 +195,8 @@ pub enum Op {
         value: Option<String>,
         over: Option<String>,
     } = 88,
+    #[tool_op(ends = at_once, description = "What the ownership role tells chat when a room is handed to another owner there (its Transfer): chat reads from the room's record whose it is and answers that owner from then on, as the one who posts in a members-only room without a seat. A direct room stays its two people's, and an event about anything else changes nothing. Anyone may, since only the record says whose the room is.", example = examples::transferred)]
+    Transferred { event: ownership_contract::KeyEvent } = 89,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -493,6 +495,22 @@ pub struct Room {
     pub seated: bool,
 }
 
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct OpenedRoom {
+    pub channel_id: String,
+    pub seated: Vec<String>,
+}
+
 /// A room as a finder shows it.
 #[derive(
     BorshSerialize,
@@ -742,6 +760,7 @@ fn op_variants_only_append() {
             "SetNewcomersRoom",
             "Announced",
             "SetChannelMetaOver",
+            "Transferred",
         ]
     );
 }

@@ -1,0 +1,96 @@
+//! A name given to a forge_* tool reads as git reads it: a branch, else a tag, and one the repository
+//! has as neither is refused by that name.
+mod common;
+use common::*;
+
+use forge::RefMove;
+use forge::tool::{CommitArgs, FileArg, LogArgs, ToolOp, ToolQuery, ToolSaid};
+use serde_json::Value;
+
+const REPO: &str = "orchard";
+
+fn commit(content: &str, from: Option<&str>, branch: Option<&str>) -> Op {
+    Op::Tool(ToolOp::Commit(CommitArgs {
+        repo: REPO.into(),
+        branch: branch.map(str::to_owned),
+        from: from.map(str::to_owned),
+        merge: None,
+        files: vec![FileArg {
+            path: "trees.txt".into(),
+            content: Some(content.into()),
+            source: None,
+            executable: None,
+            edits: None,
+            copy: None,
+            blob: None,
+        }],
+        remove: None,
+        message: content.into(),
+        base: None,
+        snapshot: None,
+    }))
+}
+
+fn made(output: &[u8]) -> Value {
+    let said: ToolSaid = abi::decode(output).unwrap();
+    serde_json::from_str(&said.json).unwrap()
+}
+
+fn log(sandbox: &MemorySandbox, rev: &str) -> Result<Value, program::Error> {
+    let asked = Query::Tool(ToolQuery::Log(LogArgs {
+        repo: REPO.into(),
+        rev: Some(rev.into()),
+        limit: None,
+        cursor: None,
+    }));
+    match abi::decode::<Reply>(&ask(sandbox, &asked)?).unwrap() {
+        Reply::Tool { json, .. } => Ok(serde_json::from_str(&json).unwrap()),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn grown_since_v1() -> (MemorySandbox, String, String) {
+    let sandbox = founded_under_ownership();
+    let first = made(&act(&sandbox, OWNER, &commit("pears\n", None, None)).unwrap());
+    let first = first["commit"].as_str().unwrap().to_owned();
+    let tag = Op::Receive {
+        repo: REPO.into(),
+        pack: None,
+        shallow: Vec::new(),
+        refs: vec![RefMove {
+            name: b"refs/tags/v1".to_vec(),
+            old: None,
+            new: Some(first.clone()),
+        }],
+    };
+    act(&sandbox, OWNER, &tag).unwrap();
+    let next = made(&act(&sandbox, OWNER, &commit("apples\n", None, None)).unwrap());
+    let next = next["commit"].as_str().unwrap().to_owned();
+    (sandbox, first, next)
+}
+
+#[test]
+fn a_tag_is_read_by_its_name_alone_unless_a_branch_has_it() {
+    let (sandbox, first, next) = grown_since_v1();
+    assert_eq!(log(&sandbox, "v1").unwrap()["tip"], first.as_str());
+    assert_eq!(log(&sandbox, "main").unwrap()["tip"], next.as_str());
+
+    let again = commit("plums\n", Some("v1"), Some("v1"));
+    let branch = made(&act(&sandbox, OWNER, &again).unwrap());
+    assert_eq!(branch["parent"], first.as_str());
+    assert_eq!(log(&sandbox, "v1").unwrap()["tip"], branch["commit"]);
+}
+
+#[test]
+fn a_name_that_is_neither_is_refused_by_that_name() {
+    let (sandbox, _, _) = grown_since_v1();
+    let refused = log(&sandbox, "v2").unwrap_err();
+    assert_eq!(refused.code, program::code::NOT_FOUND);
+    assert!(
+        refused
+            .message
+            .contains("no branch and no tag named v2: the query Refs"),
+        "{}",
+        refused.message
+    );
+}

@@ -131,7 +131,7 @@ pub fn under(address: &str, program: &str) -> Option<String> {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "From a program: be handed every activity announced at address (a duck:// path without the network, like @ducktape-industries/forge/programs/change/12), below it or naming it as related, each as an op of your own whose bytes are deliver followed by the borsh Announcement. Subscribing again replaces deliver.", example = examples::subscribe)]
+    #[tool_op(ends = at_once, description = "From a program: be handed every activity announced at address (a duck:// path without the network, like @ducktape-industries/forge/programs/change/12), below it or naming it as related, each as an op of your own whose bytes are deliver followed by the borsh Announcement. Subscribing again replaces deliver. An account is refused: what wakes an agent when something happens is in the guide of the program that runs it.", example = examples::subscribe)]
     Subscribe { address: String, deliver: Vec<u8> } = 0,
     #[tool_op(ends = at_once, description = "From a program: stop being handed what is announced at address. An activity already announced is still handed.", example = examples::unsubscribe)]
     Unsubscribe { address: String } = 1,

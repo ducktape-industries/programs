@@ -62,19 +62,19 @@ impl RoomMention {
         RoomMention::Agents,
     ];
 
-    pub fn word(self) -> &'static str {
+    pub fn words(self) -> &'static [&'static str] {
         match self {
-            RoomMention::Channel => "channel",
-            RoomMention::All => "all",
-            RoomMention::Here => "here",
-            RoomMention::Agents => "agents",
+            RoomMention::Channel => &["channel"],
+            RoomMention::All => &["all", "everyone"],
+            RoomMention::Here => &["here"],
+            RoomMention::Agents => &["agents"],
         }
     }
 
     pub fn named(word: &str) -> Option<RoomMention> {
         RoomMention::EVERY
             .into_iter()
-            .find(|mention| mention.word() == word)
+            .find(|mention| mention.words().contains(&word))
     }
 
     pub fn wakes_agents(self) -> bool {

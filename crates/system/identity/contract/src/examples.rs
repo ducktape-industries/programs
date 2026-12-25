@@ -189,7 +189,7 @@ pub(crate) fn set_look() -> Op {
 pub(crate) fn set_avatar() -> Op {
     Op::SetAvatar {
         account: 21,
-        avatar: None,
+        avatar: Some(abi::BlobId::Sha256([7; 32])),
     }
 }
 

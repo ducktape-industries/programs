@@ -2698,6 +2698,25 @@
       }
     ],
     [
+      "PageRows<String>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<String>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Party",
       {
         "enum": {
@@ -3330,6 +3349,11 @@
               51,
               "LinkEnds",
               "Query__LinkEnds"
+            ],
+            [
+              52,
+              "GuardedBeneath",
+              "Query__GuardedBeneath"
             ]
           ]
         }
@@ -3788,6 +3812,25 @@
               [
                 "path",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__GuardedBeneath",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -4522,6 +4565,11 @@
               45,
               "LinkEnds",
               "Reply__LinkEnds"
+            ],
+            [
+              46,
+              "Paths",
+              "Reply__Paths"
             ]
           ]
         }
@@ -4922,6 +4970,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Party>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Paths",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<String>"
             ]
           }
         }

@@ -1,5 +1,5 @@
 //! Explicitly gather independent calls into one ordered result.
-use ::program::{Error, ExecCtx};
+use ::program::{Error, ExecCtx, invalid};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -39,6 +39,11 @@ impl Tool for Gather {
     }
 
     fn run(_: &ExecCtx, _: &Seat, args: Args) -> Result<Run, Error> {
+        if args.calls.is_empty() {
+            return Err(invalid(
+                "a gather with no calls waits for nothing: what you called already answers by itself, and each answer wakes you, so to wait for it end the turn with no call",
+            ));
+        }
         Ok(Run::Gather(args.calls))
     }
 }

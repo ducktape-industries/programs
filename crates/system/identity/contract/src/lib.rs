@@ -17,7 +17,7 @@ pub use abi::kernel::identity::{
 };
 use abi::open::{Later, Open};
 pub use abi::{AccountNumber, FOREIGN};
-pub use acting::{account_of, by_itself, nobody_signs_for};
+pub use acting::{account_of, by_itself, name_and_number, nobody_signs_for};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{BlobId, Scheme};
 pub use program::{Ownership, Party};
@@ -723,7 +723,7 @@ pub struct AskingAnswer {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Who is who on the network. Use it to look up an account by number or name, see whether it is a person or an agent and who manages it, create an agent, or add or remove a signing key. A program asks it for an account of a resource it keeps, to act as that resource and nothing else. Accounts and who acts as each: users and the keys they hold, program accounts (agents) with their manager, keys and script, the accounts of resources, each acted as by the program that keeps the resource, and each program's own system account."
+    "Who is who on the network. Use it to look up an account by number or name, see whether it is a person or an agent and who manages it, create an agent's account (CreateAgent; it answers nobody until SetScript, and harness's guide has every step), choose whom you or an agent of yours answers and whom not (NarrowTo, AnswerParty), pause an agent (Suspend), get rid of one for good (Revoke) or hand it to someone else (SetManager), give an account its name, bio, status and picture (SetAvatar; SetLook for a second one shown only while it is asleep or at work), block someone (for the sender alone: a person signs their own), invite a person (they make the link themselves, in the app's Settings under Invites), or add or remove a signing key. A program asks it for an account of a resource it keeps, to act as that resource and nothing else. Accounts and who acts as each: users and the keys they hold, program accounts (agents) with their manager, keys and script, the accounts of resources, each acted as by the program that keeps the resource, and each program's own system account."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -731,7 +731,7 @@ pub enum Op {
     /// A user's account, holding the signing key.
     #[tool_op(ends = at_once, description = "Create a user's account for the signing key, which must hold no account yet; it becomes the account's first key. Returns the new account's number.", returns = AccountNumber, example = examples::create)]
     Create { name: String, scheme: Scheme } = 1,
-    #[tool_op(ends = at_once, description = "Create a program account of the Agent category that you manage, with no key and no script yet. Any account that acts may. Returns its number.", returns = AccountNumber, example = examples::create_agent)]
+    #[tool_op(ends = at_once, description = "Create a program account of the Agent category that you manage, with no key and no script yet: it answers nobody until SetScript names the program that runs it and the settings file that program reads. The guide of the program that runs agents has every step, up to the check that it runs (harness: network_schema with guide). Any account that acts may. Returns its number.", returns = AccountNumber, example = examples::create_agent)]
     CreateAgent { name: String },
     #[tool_op(ends = at_once, description = "Add the signing key to consent.account: a key already on it signs the consent (Admission under ducktape:identity:consent). Or a program account's manager signs and the new key consents to itself. Never a system account's or a revoked one's. For an account that manages itself or whose manager is revoked, a key already on it consents as for any account; otherwise only the validators' vote, as its manager. A key that is on the account already and sends this again changes nothing.", example = examples::add_key)]
     AddKey {
@@ -739,12 +739,12 @@ pub enum Op {
         label: Option<String>,
         consent: Consent,
     },
-    #[tool_op(ends = at_once, description = "Remove a key: an account's own key removes itself or a junior one. A junior key asking to remove a senior key records its agreement; the senior key goes once two of the account's other keys have agreed, or one where the account holds only two keys (RemovalAgreements reads what is recorded). Never the last key. A program account's manager removes any of its keys. A key that was on the account and went before changes nothing.", example = examples::remove_key)]
+    #[tool_op(ends = at_once, description = "Remove a key, as when the device that holds it is lost: Get lists the keys that act as an account, each under the label its device was added with. An account's own key removes itself or a junior one. A junior key asking to remove a senior key records its agreement; the senior key goes once two of the account's other keys have agreed, or one where the account holds only two keys (RemovalAgreements reads what is recorded). Never the last key. A program account's manager removes any of its keys. A key that was on the account and went before changes nothing.", example = examples::remove_key)]
     RemoveKey {
         account: AccountNumber,
         key: Vec<u8>,
     },
-    #[tool_op(ends = at_once, description = "Rename an account: a user or a system account itself, a program account's manager or the account itself; not a revoked account. The name it has already changes nothing.", example = examples::set_name)]
+    #[tool_op(ends = at_once, description = "Rename an account: a user or a system account itself, a program account's manager or the account itself; not a revoked account. account names whose name it is: a person who says \"my name\" means their own number, not yours, and signs it themselves (approvals AskFrom asks them). The name it has already changes nothing.", example = examples::set_name)]
     SetName {
         account: AccountNumber,
         name: String,
@@ -759,14 +759,14 @@ pub enum Op {
     Suspend { account: AccountNumber },
     #[tool_op(ends = at_once, description = "Let a suspended account act again. A program account's manager or the account itself lifts its pause; an operator of the network or the validators' vote lifts the network's suspension. An account that was both paused and suspended acts once both are lifted. One that acts already stays as it is.", example = examples::resume)]
     Resume { account: AccountNumber },
-    #[tool_op(ends = at_once, description = "Stop an account for good: its keys are dropped and its avatar, looks, bio and status cleared; its number, name and history stay. The account itself, a program account's manager, and the validators' vote for any user or program account; only the vote revokes another user's account, one that manages itself or one whose manager is revoked. One revoked already stays as it is.", example = examples::revoke)]
+    #[tool_op(ends = at_once, description = "Stop an account for good, which is how an agent is got rid of (Suspend only pauses one): its keys are dropped and its avatar, looks, bio and status cleared; its number, name and history stay. The account itself, a program account's manager, and the validators' vote for any user or program account; only the vote revokes another user's account, one that manages itself or one whose manager is revoked. One revoked already stays as it is.", example = examples::revoke)]
     Revoke { account: AccountNumber },
     #[tool_op(ends = at_once, description = "Set whom a program account answers: Anyone (the default), Owner (its manager only) or Listed (its manager and these accounts or programs). Its manager or the account itself, not once revoked.", example = examples::set_ownership)]
     SetOwnership {
         account: AccountNumber,
         ownership: Ownership,
     },
-    #[tool_op(ends = at_once, description = "Name the program that runs a program account's actions (calls) and the config it reads (harness: the agent's config file in files), or null to take it back. Its manager or the account itself, not once revoked.", example = examples::set_script)]
+    #[tool_op(ends = at_once, description = "Name the program that runs a program account's actions (calls) and the config it reads (harness: the agent's config file in files), or null to take it back. Nothing here opens that file: ask the program whether it can run the agent (harness: its query Agent) before you say it is ready. Its manager or the account itself, not once revoked.", example = examples::set_script)]
     SetScript {
         account: AccountNumber,
         script: Option<Script>,
@@ -782,7 +782,7 @@ pub enum Op {
         account: AccountNumber,
         manager: AccountNumber,
     },
-    #[tool_op(ends = at_once, description = "Set or clear an account's custom status, under the same authority as profile editing. The execution actor is recorded as its setter. Blank or null clears it. The text that stands already changes nothing, its setter included.", example = examples::set_status)]
+    #[tool_op(ends = at_once, description = "Set or clear an account's custom status, under the same authority as profile editing. account names whose status it is: a person who says \"my status\" means their own number, not yours, and signs it themselves (approvals AskFrom asks them). The execution actor is recorded as its setter. Blank or null clears it. The text that stands already changes nothing, its setter included.", example = examples::set_status)]
     SetStatus {
         account: AccountNumber,
         text: Option<String>,
@@ -857,7 +857,7 @@ pub enum Op {
     },
     #[tool_op(ends = at_once, description = "The program bound to the halo role, acting as itself, alone, for a node it lists by key. active gives an Ed25519 key that never held an account a program account halo manages (Agent, no script, named machine- and the key's first 8 hex digits, the key labelled halo node), and lets the account halo manages for the key act again; not active stops it acting, its key kept. active refuses, saying why, a key that is no Ed25519 key, a key that held an account before and one whose account is revoked. A key on an account halo does not manage changes nothing, and so does the same state twice. Returns the account halo manages for the key, or null.", returns = Option<AccountNumber>, example = examples::node_account)]
     NodeAccount { key: Vec<u8>, active: bool },
-    #[tool_op(ends = at_once, description = "Make an invite: key is the 32-byte Ed25519 public key of the secret a device of yours made and hands, with the node's access info, to whom it invites. The app sends this for a person, in Settings under Invites, and shows the link or QR code to hand over: ask them to make it there, since whoever holds the secret can come in with it. It stands under your account until CreateInvited or AddKeyInvited uses it up or you withdraw it; while it stands, a node's halo takes a device that proves that secret over the node's key and its own (node_seal::reach). Any account that acts may.", example = examples::invite)]
+    #[tool_op(ends = at_once, description = "Make an invite. The person who invites makes it, on their own device: the app's Settings, under Invites, makes a link and its QR code, which they send to whom they invite, and who opens it comes in. An agent tells them that and sends no op, since whoever holds the invite's secret can come in with it. key is the 32-byte Ed25519 public key of that secret, which the inviting device made and hands over with the node's access info. It stands under your account until CreateInvited or AddKeyInvited uses it up or you withdraw it; while it stands, a node's halo takes a device that proves that secret over the node's key and its own (node_seal::reach). Any account that acts may.", example = examples::invite)]
     Invite { key: Vec<u8> },
     #[tool_op(ends = at_once, description = "Withdraw an invite before it is used, by the key it stands under, which Invites lists for its maker. The account that made it alone.", example = examples::withdraw_invite)]
     WithdrawInvite { key: Vec<u8> },
@@ -911,7 +911,7 @@ pub enum Op {
         description = "The next page of what identity's rows from earlier builds need. An upgrade starts it and identity books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
     )]
     CarryOn,
-    #[tool_op(ends = at_once, description = "Block an account, or with blocked false take the block back. While it stands, what that account sends straight to you is refused (a direct message, a notice, a call), and what it posts where others read too is left out of what you read. The list is public, as everything on the chain is. Any account, for itself.", example = examples::block)]
+    #[tool_op(ends = at_once, description = "Block an account for the account that sends this op and for no one else, or with blocked false take the block back. A person who asks you to block someone signs it themselves, asked as a request in approvals: sent by you, it blocks that account for you and still lets it reach them. While it stands, what the blocked account sends straight to the sender of this op is refused (a direct message, a notice, a call), and what it posts where others read too is left out of what the sender reads. The list is public, as everything on the chain is.", example = examples::block)]
     Block {
         account: AccountNumber,
         blocked: bool,
@@ -935,7 +935,7 @@ pub enum Op {
         party: Party,
         answered: bool,
     },
-    #[tool_op(ends = at_once, description = "Set an account's avatar (a blob), or clear it with null, and leave its bio as it is now. Whoever may rename it; not a revoked account. identity holds the avatar while the account shows it, as for SetProfile, and an avatar no one holds is refused.", example = examples::set_avatar)]
+    #[tool_op(ends = at_once, description = "Set an account's avatar (a blob, so its bytes are put on the network first: harness's blob_put takes them from a file), or clear it with null, and leave its bio as it is now. account names whose picture it is: a person who says \"my picture\" means their own number, not yours, and signs it themselves (approvals AskFrom asks them). A picture shown only while it is asleep, at work or in another state is SetLook's. Whoever may rename it; not a revoked account. identity holds the avatar while the account shows it, as for SetProfile, and an avatar no one holds is refused.", example = examples::set_avatar)]
     SetAvatar {
         account: AccountNumber,
         avatar: Option<BlobId>,
@@ -946,7 +946,7 @@ pub enum Op {
         id: String,
         name: String,
     },
-    #[tool_op(ends = at_once, description = "Set an account's bio, or clear it with null, and leave its avatar as it is now. Whoever may rename it; not a revoked account. The bio it has already changes nothing.", example = examples::set_bio)]
+    #[tool_op(ends = at_once, description = "Set an account's bio, or clear it with null, and leave its avatar as it is now. account names whose bio it is: a person who says \"my bio\" means their own number, not yours, and signs it themselves (approvals AskFrom asks them). Whoever may rename it; not a revoked account. The bio it has already changes nothing.", example = examples::set_bio)]
     SetBio {
         account: AccountNumber,
         bio: Option<String>,
@@ -983,7 +983,7 @@ pub enum Query {
     /// not act), a program's account, one account's profile and every
     /// account's.
     #[ask(Reply::Number(Option<AccountNumber>))]
-    #[tool_query(description = "The account a key acts as, or null, as for a reader key, which acts as no account; refused while that account does not act.", example = examples::of_key)]
+    #[tool_query(description = "The account a key acts as, or null, as for a reader key, which acts as no account; refused while that account does not act. The other way round, an account's keys, each under its label, are in Get.", example = examples::of_key)]
     OfKey { key: Vec<u8> },
     #[ask(Reply::Number(Option<AccountNumber>))]
     #[tool_query(description = "A program's own account number, or null.", example = examples::of_program)]
@@ -1066,7 +1066,7 @@ pub enum Query {
     #[tool_query(description = "A signing key's device record: its account, kind and one entry per program that keeps device keys on it, or null.", example = examples::device)]
     Device { key: Vec<u8> },
     #[ask(Reply::Devices(PageResponse<Device>))]
-    #[tool_query(description = "An account's device records, a page at a time.", example = examples::devices)]
+    #[tool_query(description = "An account's device records, a page at a time: what each device keeps for sealed conversations. A device with no record here may still act as the account: the keys that act as it, each with its label, are in Get, and RemoveKey takes away a lost one's.", example = examples::devices)]
     Devices {
         account: AccountNumber,
         page: PageRequest,
@@ -1148,7 +1148,7 @@ pub enum Query {
     #[tool_query(description = "The account that made the invite key names, while it stands; null once it is used or withdrawn, or if it was never made.", example = examples::invite_of)]
     Invite { key: Vec<u8> },
     #[ask(Reply::Invites(PageResponse<Vec<u8>>))]
-    #[tool_query(description = "The keys of the invites maker made that still stand, a page at a time: what its maker lists to withdraw one.", example = examples::invites)]
+    #[tool_query(description = "The keys of the invites an account made that still stand, a page at a time: what WithdrawInvite takes. maker is that account's number: a person's own invites are under that person's, never under yours.", example = examples::invites)]
     Invites {
         maker: AccountNumber,
         page: PageRequest,
@@ -1157,7 +1157,7 @@ pub enum Query {
     #[tool_query(description = "A signing key's device record with only the entry that serves program: the newest under program's id or one it was renamed from or to; null when the key keeps no such entry.", example = examples::device_entry)]
     DeviceEntry { key: Vec<u8>, program: ProgramId },
     #[ask(Reply::Devices(PageResponse<Device>))]
-    #[tool_query(description = "An account's device records, a page at a time, each with only the entry that serves program across renames (none where it keeps none).", example = examples::device_entries)]
+    #[tool_query(description = "An account's device records, a page at a time, each with only the entry that serves program across renames (none where it keeps none). The keys that act as the account, each under its device's label, are in Get.", example = examples::device_entries)]
     DeviceEntries {
         account: AccountNumber,
         program: ProgramId,
@@ -1387,6 +1387,9 @@ impl CallsAccount for program::QueryCtx {
 pub trait AsksAccount {
     fn why_nobody_signs(&self, number: AccountNumber) -> Result<Option<String>, program::Error>;
 
+    /// Whether a program acts as it, so what it does for somebody it does as itself.
+    fn is_an_agent(&self, number: AccountNumber) -> Result<bool, program::Error>;
+
     fn ask_account_to_sign(
         &self,
         number: AccountNumber,
@@ -1400,13 +1403,23 @@ impl AsksAccount for program::QueryCtx {
         Ok(held.and_then(|held| nobody_signs_for(number, &held.kind)))
     }
 
+    fn is_an_agent(&self, number: AccountNumber) -> Result<bool, program::Error> {
+        let kind = profile_of(self, number)?.map(|held| held.kind);
+        Ok(matches!(kind, Some(Kind::Program { .. })))
+    }
+
     fn ask_account_to_sign(
         &self,
         number: AccountNumber,
         what: &str,
     ) -> Result<String, program::Error> {
-        Ok(self.why_nobody_signs(number)?.unwrap_or_else(|| {
-            let signer = format!("account {number}");
+        let held = profile_of(self, number)?;
+        let nobody = held
+            .as_ref()
+            .and_then(|held| nobody_signs_for(number, &held.kind));
+        Ok(nobody.unwrap_or_else(|| {
+            let name = held.map(|held| held.name).unwrap_or_default();
+            let signer = name_and_number(&name, number);
             self.env().ask_to_sign(&signer, what)
         }))
     }

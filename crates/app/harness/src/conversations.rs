@@ -104,6 +104,20 @@ pub(crate) fn heard_at(
     Ok(None)
 }
 
+pub(crate) fn carrying_at(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    place: &str,
+) -> Result<Option<(ThreadRow, String, bool)>, Error> {
+    let place = place.to_owned();
+    if let Some(found) = heard_at(ctx, agent, std::slice::from_ref(&place))? {
+        return Ok(Some(found));
+    }
+    let unbound = current(ctx, agent)?;
+    let carries = unbound.filter(|row| crate::given::carries(ctx, row.id, &place));
+    Ok(carries.map(|row| (row, place, false)))
+}
+
 pub(crate) fn review_requested(
     ctx: &ExecCtx,
     agent: &Agent,
@@ -431,7 +445,7 @@ pub(crate) fn given(
         root: None,
     };
     let key = place.key();
-    if let Some((row, _, _)) = heard_at(ctx, agent.number, std::slice::from_ref(&key))? {
+    if let Some((row, _, _)) = carrying_at(ctx, agent.number, &key)? {
         crate::given::given(ctx, row.id, &key);
         return Ok(None);
     }
@@ -473,7 +487,7 @@ pub(crate) fn told(
     };
     let key = place.key();
     let by = Principal::Account(by);
-    let found = match heard_at(ctx, running.number, std::slice::from_ref(&key))? {
+    let found = match carrying_at(ctx, running.number, &key)? {
         Some(found) => Some(found),
         None => given_at(ctx, &running, place, &by)?,
     };
@@ -505,7 +519,7 @@ fn given_at(
         return Ok(None);
     }
     let key = place.key();
-    if let Some(found) = heard_at(ctx, agent.number, std::slice::from_ref(&key))? {
+    if let Some(found) = carrying_at(ctx, agent.number, &key)? {
         return Ok(Some(found));
     }
     let its_own_act = *by == Principal::Account(agent.number);
@@ -707,7 +721,13 @@ pub(crate) fn bind_for(
     }
     let row = unclosed(ctx, id, &place)?;
     crate::gate::admits(ctx, account, &row)?;
-    attach(ctx, id, &row, place)
+    let key = place.key();
+    attach(ctx, id, &row, place)?;
+    let unbound = current(ctx, row.agent)?.is_some_and(|current| current.id == id);
+    if unbound {
+        crate::given::given(ctx, id, &key);
+    }
+    Ok(())
 }
 
 fn unclosed(ctx: &QueryCtx, id: u64, place: &Place) -> Result<ThreadRow, Error> {
@@ -723,11 +743,9 @@ fn unclosed(ctx: &QueryCtx, id: u64, place: &Place) -> Result<ThreadRow, Error> 
 
 fn attach(ctx: &ExecCtx, id: u64, row: &ThreadRow, place: Place) -> Result<(), Error> {
     let agent = agent_named(ctx, row.agent)?;
-    let hears_already = binding(ctx, row)?.is_none() || crate::agents::keeps_one(ctx, &agent.path);
-    if hears_already {
+    if crate::agents::keeps_one(ctx, &agent.path) {
         return Ok(());
     }
-    located(ctx, &agent, &place)?;
     let key = (row.agent, place.key());
     if let Some(bound) = BOUND.get(ctx, &key)? {
         if bound.thread == id {
@@ -740,6 +758,11 @@ fn attach(ctx: &ExecCtx, id: u64, row: &ThreadRow, place: Place) -> Result<(), E
             place.words()
         )));
     }
+    let hears_already = binding(ctx, row)?.is_none();
+    if hears_already {
+        return Ok(());
+    }
+    located(ctx, &agent, &place)?;
     ALSO.put(ctx, &(id, key.1.clone()), &place);
     crate::channels::bound(ctx, &place, id);
     crate::answering::say(ctx, row.agent, &place, true)?;
@@ -855,11 +878,24 @@ fn written_at(
         }
     }
     let own: Vec<&Place> = places.iter().collect();
+    let who_speaks_there = match current(ctx, row.agent)?.filter(|speaks| speaks.id != row.id) {
+        Some(speaks) => format!(
+            "Conversation {} speaks there. {}",
+            speaks.id,
+            handing(row.id, speaks.id)
+        ),
+        None => "The agent's canonical conversation speaks wherever no other is bound".to_owned(),
+    };
     Err(wrong_state(format!(
-        "conversation {} is bound to {}: it posts, listens and waits there alone, not in chat channel {channel}, and besides posts only in the channels its agent's also_posts_in names; the agent's canonical conversation speaks wherever no other conversation is bound",
+        "conversation {} is bound to {}: it posts, listens and waits there alone, not in chat channel {channel}, and besides posts only in the channels its agent's also_posts_in names. {who_speaks_there}",
         row.id,
         crate::agents::listed(&own)
     )))
+}
+
+fn handing(from: u64, to: u64) -> String {
+    let hand = serde_json::json!({ "hand": { "from": from, "to": to, "text": "what to do, or to say and where" } });
+    format!("Hand it what it should do or say with harness: {hand}")
 }
 
 fn carries_on_in_place(
@@ -915,8 +951,10 @@ fn held_elsewhere(
         .find(|place| place.key() == key)
         .map_or(key, Place::words);
     Err(wrong_state(format!(
-        "{place} is bound to conversation {} of agent {}: post there from that conversation, not from conversation {}",
-        bound.id, row.agent, row.id
+        "{place} is bound to conversation {} of agent {}: only that conversation posts there. {}",
+        bound.id,
+        row.agent,
+        handing(row.id, bound.id)
     )))
 }
 

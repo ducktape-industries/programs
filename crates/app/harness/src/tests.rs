@@ -29,6 +29,7 @@ mod file_tools;
 mod files_diff;
 mod files_write;
 mod final_errors;
+mod foreseen;
 mod forge_commit;
 mod forge_copy;
 mod forge_merge;
@@ -56,6 +57,7 @@ mod network;
 mod network_context;
 mod node_activity;
 mod notices;
+mod only_posted;
 mod opens_with;
 mod oversize;
 mod owed;
@@ -512,6 +514,7 @@ fn world_seating(id: &str, roles: ::program::Roles) -> World {
     SEATED.with(|seated| *seated.borrow_mut() = id.to_owned());
     PROMPTS.with(|prompts| prompts.set(false));
     let notices = roles.get(notifications_contract::ROLE).cloned();
+    let lists_decide = roles.get(abi::role::ACCESS).is_some();
     let mut chain = MockChain::founded(roles);
     chain.list_a_storage();
     chain.seat::<identity::Identity>(identity::PROGRAM);
@@ -592,7 +595,9 @@ fn world_seating(id: &str, roles: ::program::Roles) -> World {
     };
     let agent = number(identity_op(&chain, ADA, create).unwrap());
     commit(&chain, ADA, CONFIG, &md(&scout()));
-    list(&chain, ADA, CONFIG, ::program::Ownership::Owner);
+    if lists_decide {
+        list(&chain, ADA, CONFIG, ::program::Ownership::Owner);
+    }
     scripted(&chain, agent, CONFIG);
     keyed(&chain, agent);
     chain
@@ -998,6 +1003,16 @@ fn model_says(chain: &MockChain, content: Value, stop: &str) {
     model_says_after(chain, content, stop, 10);
 }
 
+// the ask that follows a turn which only posted, answered with nothing left to do
+fn nothing_left(chain: &MockChain, at: u64) {
+    chain.at(at, 0);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Nothing is left." }]),
+        "end_turn",
+    );
+}
+
 fn model_says_after(chain: &MockChain, content: Value, stop: &str, input_tokens: u64) {
     let (request, head) = open_request(chain);
     assert_eq!(path(&head), model_wire::TURN);
@@ -1161,10 +1176,15 @@ fn result_of(chain: &MockChain, thread: u64, call: &str) -> (String, bool) {
             Body::Read {
                 call: done, blob, ..
             } if done == call => Some((read_text(chain, &blob), false)),
+            Body::Refused {
+                call: done,
+                problem,
+                ..
+            } if done == call => Some((problem, true)),
             _ => None,
         })
         .last()
-        .expect("the call has a result")
+        .unwrap_or_else(|| panic!("{call} has no result"))
 }
 
 fn thread_row(chain: &MockChain, thread: u64) -> ThreadRow {
@@ -1208,7 +1228,7 @@ fn a_heard_post_names_the_client_its_poster_signed_from() {
     let text = sent["messages"][0]["content"][0]["text"].as_str().unwrap();
     assert!(
         text.starts_with(&format!(
-            "heard owed=1 from=Ada/{} client=ducktape-app/1 (linux; cef) why=mention at=\"general\" post=ducktape-industries/chat:room:general seq=1 time=",
+            "heard owed=1 from=\"Ada (account {})\" client=ducktape-app/1 (linux; cef) why=mention at=\"general\" post=ducktape-industries/chat:room:general seq=1 time=",
             world.ada
         )),
         "{text}"
@@ -1256,7 +1276,7 @@ fn a_chat_that_answers_no_clients_still_wakes_the_agent_naming_none() {
     let text = sent["messages"][0]["content"][0]["text"].as_str().unwrap();
     assert!(
         text.starts_with(&format!(
-            "heard owed=1 from=Ada/{} why=mention at=\"general\" post=ducktape-industries/chat:room:general seq=1 time=",
+            "heard owed=1 from=\"Ada (account {})\" why=mention at=\"general\" post=ducktape-industries/chat:room:general seq=1 time=",
             world.ada
         )),
         "{text}"
@@ -1319,7 +1339,7 @@ fn a_mention_by_its_manager_asks_the_model_in_the_agents_conversation() {
     let text = sent["messages"][0]["content"][0]["text"].as_str().unwrap();
     assert!(
         text.starts_with(&format!(
-            "heard owed=1 from=Ada/{} why=mention at=\"general\" post=ducktape-industries/chat:room:general seq=1 time=",
+            "heard owed=1 from=\"Ada (account {})\" why=mention at=\"general\" post=ducktape-industries/chat:room:general seq=1 time=",
             world.ada
         )),
         "{text}"
@@ -1405,7 +1425,10 @@ fn a_direct_message_reaches_the_agent_and_only_those_it_answers_are_heard() {
         same.id, thread.id,
         "another person continues the one conversation"
     );
-    let bo = format!(" from=Bo/{} why=mention at=\"general\"", world.bo);
+    let bo = format!(
+        " from=\"Bo (account {})\" why=mention at=\"general\"",
+        world.bo
+    );
     let owed_from_bo = |text: String| text.starts_with("heard owed=") && text.contains(&bo);
     assert!(
         frames(chain, thread.id)
@@ -1432,6 +1455,7 @@ fn a_persons_untagged_reply_in_a_thread_the_agent_answered_wakes_it_and_it_answe
     model_says(chain, json!([in_thread("toolu_a", "on it")]), "tool_use");
     chain.at(4, 0);
     let_call_run(chain, "toolu_a");
+    nothing_left(chain, 5);
     chain.at(7, 0);
     let in_adas_thread = |id: &str, text: String| ::conversations::Op::Post {
         at: ::conversations::Address::in_thread(chat::room("general"), Some(1)),
@@ -1459,12 +1483,12 @@ fn a_persons_untagged_reply_in_a_thread_the_agent_answered_wakes_it_and_it_answe
         "the agent's one conversation continues"
     );
     let posts = posts();
-    let [_, heard] = &posts[..] else {
+    let [.., heard] = &posts[..] else {
         panic!("{posts:?}")
     };
     assert!(
         heard.starts_with(&format!(
-            "heard owed=2 from=Ada/{} why=thread at=\"general\" post=ducktape-industries/chat:room:general seq=3 thread=1\n",
+            "heard owed=2 from=\"Ada (account {})\" why=thread at=\"general\" post=ducktape-industries/chat:room:general seq=3 thread=1\n",
             world.ada
         )),
         "{heard}"
@@ -1883,7 +1907,7 @@ fn a_write_is_the_agents_and_reaches_only_where_the_agent_may_write() {
         tool_use(
             "toolu_m",
             "files_write",
-            json!({ "path": CONFIG, "content": "x", "base": abi::hex(network::head(chain).digest()) })
+            json!({ "path": CONFIG, "content": md(&scout()), "base": abi::hex(network::head(chain).digest()) })
         ),
         tool_use(
             "toolu_r",
@@ -2229,6 +2253,46 @@ fn an_agent_changes_a_write_list_by_who_comes_and_goes_and_keeps_what_changed_me
     assert_eq!(guard_of(chain, path).write, without_bo);
     let in_access = ::program::Ownership::Listed(vec![::program::Party::Program(PROGRAM.into())]);
     assert_eq!(listed(chain, path).1, Some(in_access));
+}
+
+#[test]
+fn a_list_on_a_folder_answers_which_files_beneath_it_keep_their_own() {
+    let mut world = world_without_access();
+    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    let chain = &world.chain;
+    let thread = world.opened("m1", "write", Some(WINDOW));
+    chain.at(3, 0);
+    let only_me = json!({ "who": "creator" });
+    let anyone = json!({ "who": "anyone" });
+    let on = |path: &str, write: &Value| json!({ "path": path, "write": write });
+    let calls = json!([
+        tool_use(
+            "toolu_w",
+            "files_write",
+            json!({ "path": "/shared/desk/rates.txt", "content": "day 40", "write": only_me })
+        ),
+        tool_use("toolu_f", "files_set_list", on("/shared/desk", &anyone)),
+        tool_use(
+            "toolu_r",
+            "files_set_list",
+            on("/shared/desk/rates.txt", &anyone)
+        ),
+    ]);
+    model_says(chain, calls, "tool_use");
+    chain.at(4, 0);
+    let answered = ["toolu_w", "toolu_f", "toolu_r"].map(|call| {
+        let_call_run(chain, call);
+        let (text, failed) = result_of(chain, thread, call);
+        assert!(!failed, "{call}: {text}");
+        serde_json::from_str::<Value>(&text).unwrap()
+    });
+    assert_eq!(answered[1]["write"], "set");
+    assert_eq!(
+        answered[1]["unchanged"]["paths"],
+        json!(["/shared/desk/rates.txt"])
+    );
+    assert_eq!(answered[2]["write"], "set");
+    assert_eq!(answered[2]["unchanged"], Value::Null);
 }
 
 fn notices(chain: &MockChain, thread: u64) -> Vec<String> {
@@ -2709,7 +2773,7 @@ fn a_result_that_alone_overflows_the_window_is_left_out_and_the_model_searches_a
     );
     assert_eq!(
         result["text"],
-        Body::arrived("toolu_l", "files_list", &note, false)
+        Body::arrived("toolu_l", "files_list", r#"{"path":"/"}"#, &note, false)
     );
     let Reply::Withheld(left_out) = chain.query(PROGRAM, &Query::Withheld { thread }).unwrap()
     else {

@@ -13,7 +13,7 @@ fn ids(text: &str) -> Vec<String> {
 }
 
 #[test]
-fn chat_channels_with_a_name_lists_only_the_channels_whose_name_or_id_holds_it_in_any_case() {
+fn chat_channels_finds_a_room_by_a_word_of_its_name_in_any_case_and_by_its_id() {
     let world = world();
     let chain = &world.chain;
     for (id, name) in [("j-071", "j-071 · efficiency"), ("eng-room", "Engineering")] {
@@ -29,12 +29,25 @@ fn chat_channels_with_a_name_lists_only_the_channels_whose_name_or_id_holds_it_i
     let calls = json!([
         tool_use("toolu_id", "chat_channels", json!({ "name": "J-071" })),
         tool_use("toolu_name", "chat_channels", json!({ "name": "engineer" })),
+        tool_use(
+            "toolu_hash",
+            "chat_channels",
+            json!({ "name": "#engineering" })
+        ),
+        tool_use("toolu_room", "chat_channels", json!({ "name": "eng-room" })),
         tool_use("toolu_none", "chat_channels", json!({ "name": "nowhere" })),
         tool_use("toolu_all", "chat_channels", json!({})),
     ]);
     model_says(chain, calls, "tool_use");
     chain.at(4, 0);
-    for call in ["toolu_id", "toolu_name", "toolu_none", "toolu_all"] {
+    for call in [
+        "toolu_id",
+        "toolu_name",
+        "toolu_hash",
+        "toolu_room",
+        "toolu_none",
+        "toolu_all",
+    ] {
         let_call_run(chain, call);
     }
     let answer = |call| {
@@ -43,62 +56,45 @@ fn chat_channels_with_a_name_lists_only_the_channels_whose_name_or_id_holds_it_i
         ids(&text)
     };
     assert_eq!(answer("toolu_id"), ["j-071"]);
-    assert_eq!(answer("toolu_name"), ["eng-room"]);
+    for call in ["toolu_name", "toolu_hash", "toolu_room"] {
+        assert_eq!(answer(call), ["eng-room"], "{call}");
+    }
     assert!(answer("toolu_none").is_empty());
     assert_eq!(answer("toolu_all"), ["eng-room", "general", "j-071"]);
 }
 
 #[test]
-fn named_channel_pages_preserve_matches_and_empty_page_continuations() {
+fn a_page_of_rooms_so_named_holds_rooms_and_an_empty_one_says_that_more_follow() {
     let world = world();
     let chain = &world.chain;
-    let names = ["a-match", "b-else", "c-match"];
-    for name in names {
-        chain
-            .submit(
-                signed(ADA),
-                chat::PROGRAM,
-                &chat::Op::CreateChannel {
-                    channel_id: name.into(),
-                    name: name.into(),
-                    post_policy: chat::PostPolicy::Open,
-                },
-            )
-            .unwrap();
+    for name in ["a-match", "b-else", "c-match"] {
+        let create = chat::Op::CreateChannel {
+            channel_id: name.into(),
+            name: name.into(),
+            post_policy: chat::PostPolicy::Open,
+        };
+        chain.submit(signed(ADA), chat::PROGRAM, &create).unwrap();
     }
     let thread = world.opened("m1", "find matching rooms", Some(WINDOW));
     let mut cursor = Value::Null;
-    let mut found = Vec::new();
-    let mut height = 3;
-    let mut empty_with_next = false;
-    loop {
+    for (height, wanted) in [(3, "a-match"), (5, "c-match")] {
         let call = format!("page-{height}");
-        super::forge_tools::turn(
-            chain,
-            height,
-            &[(
-                &call,
-                "chat_channels",
-                json!({"name":"MATCH", "limit":1, "cursor":cursor}),
-            )],
-        );
+        let input = json!({ "name": "MATCH", "limit": 1, "cursor": cursor });
+        super::forge_tools::turn(chain, height, &[(&call, "chat_channels", input)]);
         let answer = super::forge_tools::answered(chain, thread, &call);
-        let items = answer["channels"].as_array().unwrap();
-        assert!(items.len() <= 1);
+        assert_eq!(answer["channels"][0]["id"], wanted, "{answer}");
+        assert!(answer.get("note").is_none(), "{answer}");
         cursor = answer["next"].clone();
-        empty_with_next |= items.is_empty() && !cursor.is_null();
-        found.extend(
-            items
-                .iter()
-                .map(|item| item["id"].as_str().unwrap().to_owned()),
-        );
-        if cursor.is_null() {
-            break;
-        }
-        height += 2;
     }
-    assert_eq!(found, ["a-match", "c-match"]);
-    assert!(empty_with_next);
+    let mine = json!({ "member": true, "limit": 1 });
+    super::forge_tools::turn(chain, 7, &[("mine", "chat_channels", mine)]);
+    let answer = super::forge_tools::answered(chain, thread, "mine");
+    assert!(
+        answer["channels"].as_array().unwrap().is_empty(),
+        "{answer}"
+    );
+    assert!(!answer["next"].is_null(), "{answer}");
+    assert!(answer["note"].as_str().unwrap().contains("more to read"));
 }
 
 #[test]
@@ -196,9 +192,9 @@ fn chat_channels_says_each_rooms_owner_and_whose_seat_and_chat_members_lists_the
             .cloned()
             .unwrap()
     };
-    let ada = json!(format!("account {}", world.ada));
-    let agent = json!(format!("account {}", world.agent));
-    let bo = json!(format!("account {}", world.bo));
+    let ada = json!(format!("Ada (account {})", world.ada));
+    let agent = json!(format!("Scout (account {})", world.agent));
+    let bo = json!(format!("Bo (account {})", world.bo));
     assert_eq!(row("crew")["owner"], ada);
     assert_eq!(row("crew")["member"], true);
     assert_eq!(row("lobby")["member"], false);

@@ -146,7 +146,13 @@ pub(crate) fn route_to() -> Op {
     Op::RouteTo {
         node: Some(NODE.to_vec()),
         want: Want::default(),
-        call: read_readme(),
+        call: ToolCall {
+            tool: Tool::Bash {
+                command: "df -h /".into(),
+                background: false,
+            },
+            every: None,
+        },
         delivery: Delivery::Whole,
         wait: None,
         carry: None,

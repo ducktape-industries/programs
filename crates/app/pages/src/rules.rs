@@ -11,6 +11,7 @@ use store::{PageRequest, PageResponse, PageRows};
 
 use crate::history::{self, Touched};
 use crate::markdown::{self, Names, Node};
+use crate::reword::{self, Put};
 use crate::search::Indexed;
 use crate::state::{
     ALONE, AUTHORS, BLOCKS, FEED, HIGHEST_BLOCK, LOG, Logged, ORDER, PAGES, PLACED, REMOVED,
@@ -20,7 +21,7 @@ use crate::text::{self, Misfit};
 use crate::written::Written;
 use crate::{
     BlockEdit, BlockId, Change, Event, KEPT_FOR_THE_FRAME_ANCHOR_WINDOW, Kind, Listed, Marked,
-    Page, PageBlock, PageId, Place, Since, Splice, Style, TITLE, Titled, notes, order,
+    Page, PageBlock, PageId, Place, Rewording, Since, Splice, Style, TITLE, Titled, notes, order,
 };
 
 pub(crate) fn misfit(misfit: Misfit) -> Error {
@@ -248,15 +249,48 @@ pub(crate) fn write_markdown(
     Ok(())
 }
 
+pub(crate) fn reword(
+    ctx: &ExecCtx,
+    page: PageId,
+    tag: u64,
+    asked: Vec<Rewording>,
+) -> Result<(), Error> {
+    let (sender, row) = editor(ctx, page)?;
+    let written = Written::read(ctx, &row, &[])?;
+    let read = land(ctx, (sender, row), tag, written, |editing| {
+        let mut changes = Vec::new();
+        let mut read = Vec::new();
+        for change in asked {
+            changes.extend(editing.reword(&change)?);
+            read.push(editing.reads(change.block)?);
+        }
+        Ok((changes, read))
+    })?;
+    ctx.set_return_data(abi::encode(&read));
+    Ok(())
+}
+
+fn is_plain(kind: &Kind) -> bool {
+    matches!(kind, Kind::Code { .. } | Kind::Raw)
+}
+
+fn read_as(ctx: &ExecCtx, kind: &Kind, words: &str) -> Result<(String, Vec<Marked>), Error> {
+    if is_plain(kind) {
+        return Ok((words.to_owned(), Vec::new()));
+    }
+    let names = names_of(ctx, &markdown::mentioned(words))?;
+    Ok(markdown::read_inline(words, &names))
+}
+
 fn names_of(ctx: &ExecCtx, accounts: &BTreeSet<AccountNumber>) -> Result<Names, Error> {
     let mut names = Names::new();
     for account in accounts {
-        let asked = identity_contract::Query::Get { number: *account };
-        let identity_contract::Reply::Account(found) = ctx.query("identity", &asked)? else {
-            return Err(invalid("identity answered Get with another reply"));
+        let asked = identity_contract::Query::Profile { number: *account };
+        let identity_contract::Reply::Profile(found) = ctx.query("identity", &asked)? else {
+            return Err(invalid("identity answered Profile with another reply"));
         };
         if let Some(found) = found {
-            names.insert(*account, found.card.name);
+            names.insert(*account, found.name);
         }
     }
     Ok(names)
@@ -322,23 +356,38 @@ fn apply_edits(
     tag: u64,
     edits: Vec<BlockEdit>,
 ) -> Result<Vec<u64>, Error> {
-    let (sender, mut row) = editor(ctx, page)?;
+    let (sender, row) = editor(ctx, page)?;
+    let written = Written::read(ctx, &row, &edits)?;
+    land(ctx, (sender, row), tag, written, |editing| {
+        let mut changes = Vec::new();
+        let mut revs = Vec::new();
+        for edit in edits {
+            let (made, rev) = editing.apply(edit)?;
+            changes.extend(made);
+            revs.push(rev);
+        }
+        Ok((changes, revs))
+    })
+}
+
+fn land<T>(
+    ctx: &ExecCtx,
+    (sender, mut row): (AccountNumber, Page),
+    tag: u64,
+    written: Written,
+    apply: impl FnOnce(&mut Editing<'_>) -> Result<(Vec<Change>, T), Error>,
+) -> Result<T, Error> {
+    let page = row.id;
     let mut editing = Editing {
         ctx,
         page,
         sender,
         height: ctx.env().height,
         words: Indexed::of(&row),
-        written: Written::read(ctx, &row, &edits)?,
+        written,
         touched: Touched::default(),
     };
-    let mut changes = Vec::new();
-    let mut revs = Vec::new();
-    for edit in edits {
-        let (made, rev) = editing.apply(edit)?;
-        changes.extend(made);
-        revs.push(rev);
-    }
+    let (changes, answer) = apply(&mut editing)?;
     row.seq += 1;
     let touched = &editing.touched;
     history::plan(ctx, page, sender, row.seq, touched)?.write(ctx, page);
@@ -357,7 +406,7 @@ fn apply_edits(
     FEED.put(ctx, &(page, row.seq), &event);
     PAGES.put(ctx, &page, &row);
     editing.prune_feed()?;
-    Ok(revs)
+    Ok(answer)
 }
 
 fn mentions_in(row: Option<&PageBlock>) -> BTreeSet<AccountNumber> {
@@ -625,6 +674,41 @@ impl Editing<'_> {
             on,
         };
         Ok((change, rev))
+    }
+
+    fn reword(&mut self, asked: &Rewording) -> Result<Vec<Change>, Error> {
+        let row = self.block(asked.block)?;
+        let said = read_as(self.ctx, &row.kind, &asked.with)?;
+        let put = Put::over(&row, &asked.find, said)?;
+        let mut changes = Vec::new();
+        if put.changes_words() {
+            let (change, _) = self.edit_text(row.id, row.rev, vec![put.splice])?;
+            changes.push(change);
+        }
+        for mark in put.marks {
+            let stands = self.block(row.id)?;
+            let mut rev = stands.rev;
+            for (style, on) in reword::settings(&stands.marks, &mark) {
+                let over = (mark.start, mark.end);
+                let (change, made) = self.mark(row.id, rev, over, style, on)?;
+                changes.push(change);
+                rev = made;
+            }
+        }
+        Ok(changes)
+    }
+
+    fn reads(&self, block: BlockId) -> Result<String, Error> {
+        let row = self.block(block)?;
+        if is_plain(&row.kind) {
+            return Ok(row.text);
+        }
+        let words = markdown::write_inline(&row.text, &row.marks);
+        Ok(match (&row.kind, row.checked) {
+            (Kind::Todo { .. }, true) => format!("- [x] {words}"),
+            (Kind::Todo { .. }, false) => format!("- [ ] {words}"),
+            _ => words,
+        })
     }
 
     fn not_inside(&self, block: BlockId, parent: Option<PageBlock>) -> Result<(), Error> {

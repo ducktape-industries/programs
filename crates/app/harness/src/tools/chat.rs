@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ::program::{BlobId, Error, ExecCtx, Principal, QueryCtx, invalid};
 use borsh_json::Interface;
 use chat_contract::{ChannelInfo, Query, Reply};
-use conversations_contract::MsgRow;
+use conversations_contract::{MsgRow, Reaction, Resource, SomeReactors};
 use identity_contract::AccountNumber;
 use json_render_spec::misfit;
 use serde::{Deserialize, Serialize};
@@ -15,9 +15,10 @@ use store::PageRequest;
 
 use super::prefix::prefix;
 use super::{
-    LISTED, ReadTool, Run, Seat, Show, Tool, Undo, Write, cursor_schema, next, object, page,
-    principal, unexpected,
+    LISTED, Names, ReadTool, Run, Seat, Show, Tool, Undo, Write, cursor_schema, listed_page, next,
+    object, page, unexpected,
 };
+use crate::network_list::say_elsewhere;
 use crate::schema::schema_of;
 
 fn ask(ctx: &QueryCtx, seat: &Seat, query: Query) -> Result<Reply, Error> {
@@ -36,26 +37,44 @@ fn agent(seat: &Seat) -> Principal {
     Principal::Account(seat.agent)
 }
 
-fn channel(ctx: &QueryCtx, info: &ChannelInfo, member: bool) -> Value {
+fn channel(ctx: &QueryCtx, names: &Names, info: &ChannelInfo, member: bool) -> Value {
     json!({
         "id": info.channel.id,
         "name": info.channel.name,
-        "owner": principal(ctx, &info.channel.owner),
+        "owner": names.said(ctx, &info.channel.owner),
         "member": member,
         "members_only": info.channel.members_only(),
         "archived": info.channel.archived,
     })
 }
 
-fn message(ctx: &QueryCtx, seat: &Seat, row: &MsgRow) -> Result<Value, Error> {
-    let reactions: Vec<Value> = row
-        .reactions
-        .iter()
-        .map(|reaction| json!({ "emoji": reaction.emoji, "count": reaction.count }))
+// How many who chose an emoji are named beside it; its count says how many there are.
+const REACTORS_NAMED: u64 = 10;
+const NEWEST_REPLY_CHARS: usize = 200;
+
+fn message(
+    ctx: &QueryCtx,
+    seat: &Seat,
+    names: &Names,
+    reactors: &[SomeReactors],
+    row: &MsgRow,
+) -> Result<Value, Error> {
+    let by = |emoji: &str| -> Vec<Value> {
+        (reactors.iter())
+            .filter(|some| some.seq == row.seq && some.emoji == emoji)
+            .flat_map(|some| &some.by)
+            .map(|who| names.said(ctx, who))
+            .collect()
+    };
+    let reactions: Vec<Value> = (row.reactions.iter())
+        .map(|reaction| {
+            let Reaction { emoji, count, .. } = reaction;
+            json!({ "emoji": emoji, "count": count, "by": by(emoji) })
+        })
         .collect();
     Ok(json!({
         "seq": row.seq,
-        "author": principal(ctx, &row.author),
+        "author": names.said(ctx, &row.author),
         "time": row.time,
         "text": crate::voices::text(ctx, seat.agent, row)?,
         "reply_to": row.thread,
@@ -67,7 +86,67 @@ fn message(ctx: &QueryCtx, seat: &Seat, row: &MsgRow) -> Result<Value, Error> {
 }
 
 fn listed(ctx: &QueryCtx, seat: &Seat, rows: &[MsgRow]) -> Result<Vec<Value>, Error> {
-    rows.iter().map(|row| message(ctx, seat, row)).collect()
+    let reactors = reactors(ctx, seat, rows)?;
+    let authors = rows.iter().map(|row| &row.author);
+    let names = Names::of(
+        ctx,
+        authors.chain(reactors.iter().flat_map(|some| &some.by)),
+    );
+    rows.iter()
+        .map(|row| message(ctx, seat, &names, &reactors, row))
+        .collect()
+}
+
+fn reactors(ctx: &QueryCtx, seat: &Seat, rows: &[MsgRow]) -> Result<Vec<SomeReactors>, Error> {
+    let reacted = || rows.iter().filter(|row| !row.reactions.is_empty());
+    let resource = reacted().find_map(|row| Resource::of_key(&row.root_key));
+    let Some(resource) = resource else {
+        return Ok(Vec::new());
+    };
+    let asked = conversations_contract::Query::SomeReactors {
+        resource,
+        seqs: reacted().map(|row| row.seq).collect(),
+        each: REACTORS_NAMED,
+    };
+    match said(ctx, seat, asked)? {
+        conversations_contract::Reply::SomeReactors(some) => Ok(some),
+        other => Err(unexpected(
+            conversations_contract::PROGRAM,
+            "SomeReactors",
+            &other,
+        )),
+    }
+}
+
+// A count of replies says that there is a thread, not that its last word is a question to the reader.
+fn newest_reply(ctx: &QueryCtx, seat: &Seat, row: &MsgRow) -> Result<Option<Value>, Error> {
+    let resource = Resource::of_key(&row.root_key).filter(|_| row.reply_count > 0);
+    let Some(resource) = resource else {
+        return Ok(None);
+    };
+    let asked = conversations_contract::Query::RepliesBetween {
+        resource,
+        root_seq: row.seq,
+        viewer: Vec::new(),
+        from: 0,
+        before: None,
+        page: PageRequest::first(1),
+    };
+    let conversations_contract::Reply::Thread { replies, .. } = said(ctx, seat, asked)? else {
+        return Ok(None);
+    };
+    let Some(newest) = replies.items.first().filter(|row| !row.deleted) else {
+        return Ok(None);
+    };
+    let text = crate::voices::text(ctx, seat.agent, newest)?;
+    let mut shown: String = text.chars().take(NEWEST_REPLY_CHARS).collect();
+    if shown.len() < text.len() {
+        shown.push('…');
+    }
+    let author = Names::of(ctx, [&newest.author]).said(ctx, &newest.author);
+    Ok(Some(
+        json!({ "seq": newest.seq, "author": author, "text": shown }),
+    ))
 }
 
 fn messages(
@@ -75,10 +154,13 @@ fn messages(
     seat: &Seat,
     rows: &chat_contract::PageResponse<MsgRow>,
 ) -> Result<Value, Error> {
-    Ok(json!({
-        "messages": listed(ctx, seat, &rows.items)?,
-        "next": next(&rows.next),
-    }))
+    let mut messages = listed(ctx, seat, &rows.items)?;
+    for (message, row) in messages.iter_mut().zip(&rows.items) {
+        if let Some(newest) = newest_reply(ctx, seat, row)? {
+            message["newest_reply"] = newest;
+        }
+    }
+    Ok(json!({ "messages": messages, "next": next(&rows.next) }))
 }
 
 fn channel_schema() -> Value {
@@ -122,9 +204,32 @@ fn seated(
     }
 }
 
-fn named(info: &ChannelInfo, wanted: &str) -> bool {
-    info.channel.name.to_lowercase().contains(wanted)
-        || info.channel.id.to_lowercase().contains(wanted)
+// the rooms chat finds by name, and first the one whose id the name is, as a link to a room holds it
+fn named(
+    ctx: &ExecCtx,
+    seat: &Seat,
+    name: &str,
+    page: PageRequest,
+) -> Result<(Vec<ChannelInfo>, Option<Vec<u8>>), Error> {
+    let name = name.trim().trim_start_matches('#');
+    let is_first_page = page.after.is_none();
+    let starts = name.to_owned();
+    let found = match ask(ctx, seat, Query::RoomsNamed { starts, page })? {
+        Reply::RoomNames(found) => found,
+        other => return Err(unexpected(chat_contract::PROGRAM, "RoomsNamed", &other)),
+    };
+    let mut ids: Vec<String> = found.items.into_iter().map(|room| room.id).collect();
+    if is_first_page && !ids.iter().any(|id| id == name) {
+        ids.insert(0, name.to_owned());
+    }
+    let reader = Some(agent(seat));
+    match ask(ctx, seat, Query::RoomsOf { reader, ids })? {
+        Reply::RoomsOf(rooms) => {
+            let rooms = rooms.into_iter().map(|room| room.info).collect();
+            Ok((rooms, found.next))
+        }
+        other => Err(unexpected(chat_contract::PROGRAM, "RoomsOf", &other)),
+    }
 }
 
 pub(crate) struct Channels;
@@ -133,16 +238,16 @@ impl Tool for Channels {
     const NAME: &'static str = "chat_channels";
     const DOING: &'static str = "reading chat";
     const ICON: &'static str = "messages-square";
-    const DESCRIPTION: &'static str = "List the network's chat channels: id, name, owner, whether you (or account) hold a member seat there, whether only members post, and the newest message's seq. Only the owner and seated members post in a members-only room. The app shows a direct room only to its two seated peers, but what is written there is public on chain, as every message is: never put a secret in a chat message. Only a sealed room hides one, and only two people seal a room. With name, filter each page to channels whose name or id holds it; with member, to the rooms where you (or account) hold a seat, or don't. A page can be empty with a next cursor.";
+    const DESCRIPTION: &'static str = "List the network's chat channels: id, name, owner, whether you (or account) hold a member seat there, and whether only members post. Only the owner and seated members post in a members-only room. The app shows a direct room only to its two seated peers, but what is written there is public on chain, as every message is: never put a secret in a chat message. Only a sealed room hides one, and only two people seal a room. With name, only the rooms so named; with member, only those where you (or account) hold a seat, or don't.";
     type Args = ChannelsArgs;
 
     fn schema() -> Value {
         object(
             json!({
-                "name": { "type": "string", "description": "only the channels whose name or id holds this text, in any case, like design or engineering" },
+                "name": { "type": "string", "description": "only the rooms whose name starts with this or has a word that does, in any case, and the one with this id, like design or engineering; no archived or direct room is found by its name" },
                 "account": { "type": "integer", "minimum": 1, "description": "whose seat each channel's member says, like the account you mean to point there; you if omitted" },
                 "member": { "type": "boolean", "description": "true: only the rooms where you (or account) hold a member seat; false: only the rooms where not; every room if omitted" },
-                "limit": { "type": "integer", "minimum": 1, "description": "at most this many channels examined per page; the normal chat page if omitted" },
+                "limit": { "type": "integer", "minimum": 1, "description": "at most this many rooms read a page; the normal chat page if omitted" },
                 "cursor": cursor_schema(),
             }),
             &[],
@@ -152,25 +257,31 @@ impl Tool for Channels {
     fn run(ctx: &ExecCtx, seat: &Seat, args: ChannelsArgs) -> Result<Run, Error> {
         let mut asked = page(&args.cursor)?;
         asked.limit = args.limit;
-        let rows = channels(ctx, seat, asked)?;
+        let (rooms, more) = match &args.name {
+            Some(name) => named(ctx, seat, name, asked)?,
+            None => {
+                let rows = channels(ctx, seat, asked)?;
+                (rows.items, rows.next)
+            }
+        };
         let account = args.account.map_or_else(|| agent(seat), Principal::Account);
-        let seats = seated(ctx, seat, account, &rows.items)?;
-        let wanted = args.name.map(|name| name.to_lowercase());
-        let listed: Vec<Value> = rows
-            .items
+        let seats = seated(ctx, seat, account, &rooms)?;
+        let names = Names::of(ctx, rooms.iter().map(|info| &info.channel.owner));
+        let listed: Vec<Value> = rooms
             .iter()
             .filter_map(|info| {
                 let member = seats.contains(&info.channel.id);
-                let is_named = wanted.as_ref().is_none_or(|name| named(info, name));
-                let is_seated_as_asked = args.member.is_none_or(|asked| asked == member);
-                let is_listed = is_named && is_seated_as_asked;
-                is_listed.then(|| channel(ctx, info, member))
+                let is_listed = args.member.is_none_or(|asked| asked == member);
+                is_listed.then(|| channel(ctx, &names, info, member))
             })
             .collect();
-        Ok(Run::Done(json!({
-            "channels": listed,
-            "next": next(&rows.next),
-        })))
+        let is_whole = args.cursor.is_none() && more.is_none();
+        let none_so_named = args.name.is_some() && is_whole && rooms.is_empty();
+        let mut answer = listed_page("channels", listed, &more);
+        if none_so_named {
+            say_elsewhere(ctx, chat_contract::PROGRAM, &mut answer);
+        }
+        Ok(Run::Done(answer))
     }
 }
 
@@ -222,13 +333,11 @@ impl Tool for Members {
             Reply::Members(rows) => rows,
             other => return Err(unexpected(chat_contract::PROGRAM, "Members", &other)),
         };
-        let members: Vec<Value> = rows
-            .items
-            .iter()
-            .map(|row| principal(ctx, &row.principal))
-            .collect();
+        let seated = rows.items.iter().map(|row| &row.principal);
+        let names = Names::of(ctx, seated.clone().chain([&room.channel.owner]));
+        let members: Vec<Value> = seated.map(|one| names.said(ctx, one)).collect();
         Ok(Run::Done(json!({
-            "owner": principal(ctx, &room.channel.owner),
+            "owner": names.said(ctx, &room.channel.owner),
             "members": members,
             "next": next(&rows.next),
         })))
@@ -248,7 +357,7 @@ impl Tool for Messages {
     const NAME: &'static str = "chat_messages";
     const DOING: &'static str = "reading chat";
     const ICON: &'static str = "messages-square";
-    const DESCRIPTION: &'static str = "Read a chat channel's messages, newest first, without their thread replies (chat_thread reads those): the newest limit of them (20 if omitted), and `next` reads the older ones.";
+    const DESCRIPTION: &'static str = "Read a chat channel's messages, newest first, with the count of each one's thread replies and the newest of them, cut short (chat_thread reads them all): the newest limit of them (20 if omitted), and `next` reads the older ones. A reaction names who gave it, the first ten; conversations' ReactorsOf lists everyone.";
     type Args = MessagesArgs;
 
     fn schema() -> Value {
@@ -296,7 +405,7 @@ impl Tool for Thread {
     const NAME: &'static str = "chat_thread";
     const DOING: &'static str = "reading chat";
     const ICON: &'static str = "messages-square";
-    const DESCRIPTION: &'static str = "Read a chat message and the replies in its thread.";
+    const DESCRIPTION: &'static str = "Read a chat message and the replies in its thread. A reaction names who gave it, the first ten; conversations' ReactorsOf lists everyone.";
     type Args = ThreadArgs;
 
     fn schema() -> Value {
@@ -319,7 +428,7 @@ impl Tool for Thread {
         };
         match said(ctx, seat, asked)? {
             conversations_contract::Reply::Thread { root, replies } => Ok(Run::Done(json!({
-                "root": root.as_ref().map(|row| message(ctx, seat, row)).transpose()?,
+                "root": listed(ctx, seat, root.as_slice())?.pop(),
                 "replies": listed(ctx, seat, &replies.items)?,
                 "next": next(&replies.next),
             }))),
@@ -383,7 +492,7 @@ fn hit(
     Ok(json!({
         "channel": crate::rooms::room(row),
         "seq": row.seq,
-        "author": principal(ctx, &row.author),
+        "author": crate::agents::name_of(ctx, &row.author),
         "time": row.time,
         "reply_to": row.thread,
         "snippets": snippets,
@@ -442,7 +551,10 @@ impl ReadTool for Search {
             }
         };
         let mut hits = Vec::new();
-        let mut answer = json!({ "hits": [], "next": next(&rows.next) });
+        let mut answer = listed_page("hits", Vec::new(), &rows.next);
+        if args.cursor.is_none() & rows.items.is_empty() {
+            say_elsewhere(ctx, conversations_contract::PROGRAM, &mut answer);
+        }
         for (at, row) in rows.items.iter().enumerate() {
             hits.push(hit(ctx, seat, row, &terms, args.around)?);
             let ends_the_page = at + 1 == rows.items.len();
@@ -814,7 +926,7 @@ impl Tool for Post {
     const DOING: &'static str = "posting";
     const ICON: &'static str = "send";
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
-    const DESCRIPTION: &'static str = "Post a message at a conversation's place, or a reply in a message's thread there. A thread, or a block's comments on a page, is buried once 5 newer posts were started at the top level since a person last wrote there: a post there is refused, so say it at the top level with the thread's link in the text, which counts as said in that thread. `at` names the place as conversations does: a chat channel is {\"resource\": {\"program\": \"ducktape-industries/chat\", \"kind\": \"room\", \"id\": \"<channel id>\"}}, and any other place (a page, a block of it) is the `post at` its heard message names. Markdown works; `<@N>` mentions account N, and `@name` mentions the one account named so. A mention calls that account, and notifies a person, wherever in the prose it stands; inside code it is only text. To write about someone without calling them, as a record or a quote does, write their name without the @. The message is yours, and the place's program allows it where it allows your account. Link a message citation as duck://<network-label>-<salt>/@ducktape-industries/chat/<channel-id>/<seq> (plain or a Markdown target), built from the known network, channel id and seq without a lookup, and code as duck://<network-label>-<salt>/@ducktape-industries/forge/<repo>/blob/<commit>/<path>/L<first>-L<last> with the full commit id. To give a result first and fold its explanation under it, as a report or a discussion does, put the explanation between a `<details>` line and a `</details>` line, with a `<summary>label</summary>` line right after `<details>`: readers see the text above it and the label, and open the rest. A file of files goes under the text as an attachment (attachments: its path, its snapshot or the newest, and its content type). Figures, comparisons, status and charts read better drawn than told: a fenced block in `text` draws as a screen of cards, tables, metrics and graphs, as `text` says. It lands whole once you finish it, and your draft shows where it goes as soon as at and reply_to are given, then its text as you write it, so give at and reply_to before text. A post hands the turn to the first agent it tags; one that tags no agent hands it back to the agent whose tag gave you this turn there, if one did, and to no one else. A call runs as soon as it is written, while the rest of the turn is still being written, so answer a person's message first: make its post the turn's first call, before any read, put the calls that start the work after it, and post what they find once it is known. Answer an agent's message once, with the result, when the work is done: only your first post there goes back to that agent untagged. A turn that posts ends with it unless another of its calls brings a result back.";
+    const DESCRIPTION: &'static str = "Post a message at a conversation's place, or a reply in a message's thread there. It only adds a new message: changing or deleting one, saving one or taking a question on is an op of conversations' own (network_call), done before you say that it is. Only whoever reads that place sees it, so `at` is where the words are for: an answer goes where you were asked, and words for someone else to a room they sit in or your direct room with them (chat create_dm_channel), without `owed`. A thread, or a block's comments on a page, is buried once 5 newer posts were started at the top level since a person last wrote there: a post there is refused, so say it at the top level with the thread's link in the text, which counts as said in that thread. `at` names the place as conversations does: a chat channel is {\"resource\": {\"program\": \"ducktape-industries/chat\", \"kind\": \"room\", \"id\": \"<channel id>\"}}, and any other place (a page, a block of it) is the `post at` its heard message names. Markdown works; `<@N>` mentions account N, and `@name` mentions the one account named so. In a room `@all`, `@everyone` or `@channel` calls every person in it, `@here` those in the app now and `@agents` its agents; no other word calls a group. A mention calls that account, and notifies a person, wherever in the prose it stands; inside code it is only text. To write about someone without calling them, as a record or a quote does, write their name without the @. The message is yours, and the place's program allows it where it allows your account. Link a message citation as duck://<network-label>-<salt>/@ducktape-industries/chat/<channel-id>/<seq> (plain or a Markdown target), built from the known network, channel id and seq without a lookup, and code as duck://<network-label>-<salt>/@ducktape-industries/forge/<repo>/blob/<commit>/<path>/L<first>-L<last> with the full commit id. To give a result first and fold its explanation under it, as a report or a discussion does, put the explanation between a `<details>` line and a `</details>` line, with a `<summary>label</summary>` line right after `<details>`: readers see the text above it and the label, and open the rest. A file of files goes under the text as an attachment (attachments: its path, its snapshot or the newest, and its content type). Figures, comparisons, status and charts read better drawn than told: a fenced block in `text` draws as a screen of cards, tables, metrics and graphs, as `text` says. It lands whole once you finish it, and your draft shows where it goes as soon as at and reply_to are given, then its text as you write it, so give at and reply_to before text. A post hands the turn to the first agent it tags; one that tags no agent hands it back to the agent whose tag gave you this turn there, if one did, and to no one else: an agent hears you in a direct room with it too only where you tag it. A call runs as soon as it is written, while the rest of the turn is still being written, so tell the person who asked, where they asked, that you are on it, never that it is done while the call that does it has no answer, before you read anything, put the calls that do the work after it, words they asked you to say elsewhere among them, and post what came of it once it is known. Where the rest waits on someone else, say there what you found so far and whom you wait on before the turn ends. Answer an agent's message once, with the result, when the work is done: only your first post there goes back to that agent untagged. A turn that posts ends with it unless another of its calls brings a result back, so a post alone that promises something leaves it undone.";
     const WRITES: bool = true;
     type Args = PostArgs;
 
@@ -942,7 +1054,7 @@ impl Tool for React {
     const ICON: &'static str = "face-slightly-smiling";
     const OWN_AFFAIR: bool = true;
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
-    const DESCRIPTION: &'static str = "React to a chat message with one emoji, as yourself: a fully-qualified Unicode emoji, like 👍, or a custom emoji the network holds, written :name: (chat Emojis lists them). Anything else is refused.";
+    const DESCRIPTION: &'static str = "React to a chat message with one emoji, as yourself: a fully-qualified Unicode emoji, like 👍, or a custom emoji the network holds, written :name: (conversations' Emojis lists them, and its AddEmoji makes one of a picture). Anything else is refused.";
     const WRITES: bool = true;
     const READS_FORMING_INPUT: bool = true;
     type Args = ReactArgs;

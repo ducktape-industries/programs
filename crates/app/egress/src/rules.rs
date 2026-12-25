@@ -568,10 +568,12 @@ impl Eligible {
         let service = &self.service;
         not_found(match (&self.needs, &self.servers) {
             (None, _) => format!(
-                "{service} has no endpoint, so no node can answer it: Endpoint gives it one"
+                "{service} has no endpoint, so no node can answer it: its owner sends Endpoint with its address as base"
             ),
             (Some(_), Some(Servers::Nobody)) => {
-                format!("no one chose who answers {service}: Servers or Assign does")
+                format!(
+                    "no one chose who answers {service}: its owner sends Servers with servers anyone, for any node that runs egress, or Assign with the nodes that may"
+                )
             }
             (Some(_), None) => format!(
                 "none of the nodes Assign named for {service} runs egress with the grants it needs: Servers or Assign chooses again"

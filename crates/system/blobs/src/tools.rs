@@ -73,10 +73,10 @@ impl Described for Ops {
             ),
             op(
                 "Release",
-                "End the sender's own bundles' custody, over bundles numbered from up to but not including to, of every blob of kind they name, whether or not a program holds it; a blob nothing else holds is then dropped by every node. Those bundles name no blob of kind any more, and one left naming nothing is deleted. It reads only the sender's own bundles, through their index by putter, so bundles another account put cost it nothing; a bundle recorded before that index is found once Index has reached it. One frame spends a page of 1024 on the sender's bundles in the range, one for each bundle it reads and one for each blob of kind it ends, and stops after the bundle that reaches it. Returns released, how many claims the sender's bundles dropped, and next, the bundle to send as from to go on, or null once the range is walked.",
+                "Let the network drop blobs you put that nothing uses. To drop one, ask Held with its id, which answers the bundle n it is in and its kind, and release from n to n + 1 of that kind: only the account that put it may, so for a person's blob ask them to sign this op. Ends the sender's own bundles' custody, over bundles numbered from up to but not including to, of every blob of kind they name, whether or not a program holds it; a blob nothing else holds is then dropped by every node. Those bundles name no blob of kind any more, and one left naming nothing is deleted. It reads only the sender's own bundles, through their index by putter, so bundles another account put cost it nothing; a bundle recorded before that index is found once Index has reached it. One frame spends a page of 1024 on the sender's bundles in the range, one for each bundle it reads and one for each blob of kind it ends, and stops after the bundle that reaches it. Returns released, how many claims the sender's bundles dropped, and next, the bundle to send as from to go on, or null once the range is walked.",
                 Op::Release {
-                    from: 0,
-                    to: 100,
+                    from: 12,
+                    to: 13,
                     kind: "output".into(),
                 },
             ),

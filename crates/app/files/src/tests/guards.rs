@@ -151,6 +151,42 @@ fn a_path_is_guarded_by_its_owner_alone() {
 }
 
 #[test]
+fn the_guards_beneath_a_folder_are_named_a_page_at_a_time() {
+    let chain = chain();
+    let kept = ["/shared/plan", "/shared/plan/a", "/shared/plan/b/c"];
+    for path in [kept[1], kept[2], "/shared/plan/open", "/shared/planned"] {
+        write(&chain, ADA, path).unwrap();
+    }
+    for path in kept {
+        guard(&chain, ADA, path).unwrap();
+    }
+    let beneath = |path: &str, page: PageRequest| {
+        let path = path.into();
+        let asked = Query::GuardedBeneath { path, page };
+        let Reply::Paths(paths) = chain.query(PROGRAM, &asked).unwrap() else {
+            panic!("GuardedBeneath answers paths");
+        };
+        paths
+    };
+    assert_eq!(
+        beneath("/shared/plan", PageRequest::every()).items,
+        kept[1..]
+    );
+    assert_eq!(
+        beneath("/shared/plan/", PageRequest::every()).items,
+        kept[1..]
+    );
+    assert_eq!(beneath("/", PageRequest::every()).items, kept);
+    let none = beneath("/shared/plan/a", PageRequest::every());
+    assert_eq!((none.items, none.next), (Vec::new(), None));
+    let first = beneath("/shared/plan", PageRequest::resume(None, 1));
+    assert_eq!(first.items, kept[1..2]);
+    assert!(first.next.is_some());
+    let second = beneath("/shared/plan", PageRequest::resume(first.next, 1));
+    assert_eq!((second.items, second.next), (vec![kept[2].into()], None));
+}
+
+#[test]
 fn the_key_answered_for_a_path_is_the_one_its_policy_is_asked_and_changed_by() {
     let chain = chain();
     write(&chain, ADA, "/shared/plan/a").unwrap();
@@ -206,7 +242,10 @@ fn a_guard_refused_to_another_names_whom_to_ask() {
     };
     let refusal = chain.submit(signed(BO), PROGRAM, &op).unwrap_err();
     assert_eq!(refusal.code, code::UNAUTHORIZED);
-    assert!(refusal.message.contains("Ask account 1 "), "{refusal:?}");
+    assert!(
+        refusal.message.contains("Ask ada (account 1) "),
+        "{refusal:?}"
+    );
 }
 
 #[test]

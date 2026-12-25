@@ -171,19 +171,19 @@ pub struct AskEntry {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Where a person keeps a credential, an API key, a token or a password, and has it delivered to a device of theirs or of someone they let read it. Use it to store one, say who may read it and ask for one on a device. It holds the refs of secrets (secret/<owner>/<name>), the ownership policy id each names for reading, where each value is held, and the asks a person's device makes for one, which one judge rules. A secret is its maker's, so the person whose it is makes it, puts the value in and gets it back on this program's own screen, duck://<network>/@ducktape-industries/secrets, on a device of theirs. An agent sends them there, or asks them through approvals to sign a Create, and never asks for the value: a secret an agent makes is the agent's own. No value comes here in the clear: the vault, this program's halo code, keeps the values and answers each approved delivery sealed to the device that asked. No program is handed a value, and nothing signs with one. An owner's ops act on a secret of the sender's own; the vault's and an asking key's are signed by that key."
+    "Where a person keeps a credential, an API key, a token or a password, and has it delivered to a device of theirs or of someone they let read it. Use it to store one, say who may read it, find one somebody shared with you (it is here, never in a chat) and ask for one on a device. An AI provider's key or login that this network's agents run on is not here: the model program keeps those, and its Status finds one by its name. It holds the refs of secrets (secret/<owner>/<name>), the ownership policy id each names for reading, where each value is held, and the asks a person's device makes for one, which one judge rules. A secret is its maker's, so the person whose it is makes it, puts the value in and gets it back on this program's own screen, duck://<network>/@ducktape-industries/secrets, on a device of theirs. That screen shows a person their own secrets alone so far: who else may read one is set by its maker's signature on a Create or SetAccess naming a policy that lists them, then an Offer, and one that somebody shared does not open there yet, so say so before you send a reader to it. An agent finds a person's secrets under that person's account (Refs with them as the owner), never under its own, sends the maker to that screen to put the value in, asks them through approvals to sign the rest, and never asks for the value: a secret an agent makes is the agent's own. No value comes here in the clear: the vault, this program's halo code, keeps the values and answers each approved delivery sealed to the device that asked. No program is handed a value, and nothing signs with one. An owner's ops act on a secret of the sender's own; the vault's and an asking key's are signed by that key."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Make a secret of yours, a Value. Access names the ownership policy reading it follows (null: you alone). Nothing signs with a secret or injects one, so a Key kind and a sign or inject policy are refused. Its row is claimed as yours (kind secrets.secret), and who may write its value in the vault is that row's own ownership policy. A blank name, or one you already hold, is refused.", example = crate::examples::create)]
+    #[tool_op(ends = at_once, description = "Make a secret of yours, a Value. Access names by its id the ownership policy reading it follows (null: you alone), never an account: to let one person read it, make a policy that lists them (ownership Create) and name the id that returns. Nothing signs with a secret or injects one, so a Key kind and a sign or inject policy are refused. Its row is claimed as yours (kind secrets.secret), and who may write its value in the vault is that row's own ownership policy. A blank name, or one you already hold, is refused.", example = crate::examples::create)]
     Create {
         name: String,
         kind: SecretKind,
         label: String,
         access: Access,
     } = 0,
-    #[tool_op(ends = at_once, description = "Set which ownership policy reading one of your secrets follows (null: you alone). A sign or inject policy is refused, since nothing uses either. Writes nothing when it is unchanged.", example = crate::examples::set_access)]
+    #[tool_op(ends = at_once, description = "Set which ownership policy, by its id, reading one of your secrets follows (null: you alone). It is never an account's number: to let one person read it, make a policy that lists them (ownership Create) and name the id that returns. A sign or inject policy is refused, since nothing uses either. Writes nothing when it is unchanged.", example = crate::examples::set_access)]
     SetAccess { name: String, access: Access } = 1,
     #[tool_op(ends = at_once, description = "Rename the label people see for one of your secrets.", example = crate::examples::relabel)]
     Relabel { name: String, label: String } = 2,
@@ -280,7 +280,7 @@ pub enum Query {
     #[tool_query(description = "One secret's ref by owner and name: its kind, label, access policies and creation time (ms); null for none.", example = crate::examples::secret)]
     Ref { owner: AccountNumber, name: String } = 0,
     #[ask(Reply::Refs(PageResponse<RefRow>))]
-    #[tool_query(description = "A page of an owner's secrets, by name.", example = crate::examples::refs)]
+    #[tool_query(description = "A page of the secrets an account made, by name: a person's stand under that person's account, not under their agent's.", example = crate::examples::refs)]
     Refs {
         owner: AccountNumber,
         page: PageRequest,

@@ -2,6 +2,7 @@
 //! named people to run themselves, or a program asks a choice of two of its own ops and settles
 //! it; each request keeps who answered it.
 mod program;
+mod reads;
 mod rules;
 mod state;
 #[cfg(test)]

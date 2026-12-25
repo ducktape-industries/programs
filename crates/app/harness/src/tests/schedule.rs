@@ -647,7 +647,7 @@ pub(super) fn asked_after_a_long_wait(chain: &MockChain) {
 fn within(blocks: u64, mut run: Value) -> Value {
     let fields = run.as_object_mut().unwrap();
     fields.remove("height");
-    fields.insert("in".into(), json!(blocks));
+    fields.insert("blocks".into(), json!(blocks));
     run
 }
 
@@ -693,7 +693,7 @@ fn a_run_booked_at_a_height_and_in_blocks_at_once_is_refused_and_books_nothing()
     let chain = &world.chain;
     let thread = world.opened("m1", "book it twice over", Some(WINDOW));
     let mut both = book(20, "general", "both");
-    both["in"] = json!(5);
+    both["blocks"] = json!(5);
     turn(&world, 3, &[("b1", "schedule_run", both)]);
     let text = refused(chain, thread, "b1");
     assert!(text.starts_with(code::INVALID_INPUT), "{text}");
@@ -797,6 +797,17 @@ fn a_note_booked_for_a_time_wakes_its_conversation_in_the_first_block_at_it() {
     let nine = note_at("1970-01-02T09:00:00+09:00");
     turn(&world, 3, &[("b1", "schedule_run", nine)]);
     let entry = entry_of(chain, thread, "b1");
+    let booked = answered(chain, thread, "b1");
+    assert_eq!(
+        ["time", "now", "in", "day"].map(|key| booked[key].as_str().unwrap()),
+        [
+            "1970-01-02T09:00:00+09:00",
+            "1970-01-01T09:00:00+09:00",
+            "1d 0h 0m",
+            "tomorrow"
+        ],
+        "its date and hour stand in the zone it was named in, beside how far off it is"
+    );
     turn(&world, 5, &[("l1", "schedule_list", json!({}))]);
     let listed = answered(chain, thread, "l1");
     let row = &listed["runs"][0];
@@ -836,7 +847,7 @@ fn a_run_booked_for_no_time_to_come_is_refused_saying_what_time_it_is() {
     let chain = &world.chain;
     let thread = world.opened("m1", "book three runs", Some(WINDOW));
     let mut twice = note_at("1970-01-02T09:00:00+09:00");
-    twice["in"] = json!(5);
+    twice["blocks"] = json!(5);
     let runs = [
         ("b1", "schedule_run", note_at("1969-12-31T23:59:00Z")),
         ("b2", "schedule_run", note_at("tomorrow at nine")),
@@ -845,7 +856,7 @@ fn a_run_booked_for_no_time_to_come_is_refused_saying_what_time_it_is() {
     turn(&world, 3, &runs);
     let over = refused(chain, thread, "b1");
     assert!(
-        over.contains("is over: it is 1970-01-01T00:00:00Z now"),
+        over.contains("is over: it is 1970-01-01T00:00:00Z now, and that hour comes next at 1970-01-01T23:59:00Z"),
         "{over}"
     );
     let unread = refused(chain, thread, "b2");

@@ -793,7 +793,7 @@ fn last_blob(host: &MockHost, arrival: u64, blob: BlobId) -> Op {
 }
 
 #[test]
-fn a_release_is_published_by_its_names_holder_of_code_held_at_its_length() {
+fn a_release_is_published_by_its_names_holder_of_code_held_here() {
     let host = host();
     let refused = publish(&host, STRANGER, PUBLISHED).unwrap_err();
     assert_eq!(refused.code, code::UNAUTHORIZED);
@@ -824,6 +824,36 @@ fn each_follower_is_offered_a_release_then_told_it() {
             format!("send for {OWN}")
         ]
     );
+}
+
+#[test]
+fn a_release_carries_the_length_its_code_is_held_at_whatever_its_op_says() {
+    let host = host();
+    followed(&host, &peer(THEIRS)).unwrap();
+    host.take_emitted();
+    let framed = Code {
+        blob: PUBLISHED,
+        len: LEN + 16,
+    };
+    let op = Op::Publish {
+        channel: STABLE.into(),
+        what: What::Program {
+            name: CHAT.into(),
+            code: framed,
+            params: Params::Kept,
+        },
+        note: "Chat keeps a draft per thread.".into(),
+        source: None,
+        tag: None,
+    };
+    run(&host, signed(HOLDER), op).unwrap();
+    let offered = sent_to(&host.take_emitted(), CROSSPOND)
+        .iter()
+        .find_map(|(_, payload)| match decoded(payload).unwrap() {
+            crosspond_contract::Op::Offer { blobs, .. } => Some(blobs),
+            _ => None,
+        });
+    assert_eq!(offered, Some(vec![(PUBLISHED, LEN)]));
 }
 
 #[test]
@@ -2178,8 +2208,12 @@ fn a_go_on_a_channel_by_hand_sets_nothing_by_the_right_given_for_another() {
     fetched(&host);
     assert_eq!(stands(&host, 1), State::ReadyToSet);
     assert_eq!(set_sent(&host), None);
-    let refused = run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap_err();
-    assert_eq!(refused.code, code::WRONG_STATE);
+    for sender in [RING, STRANGER] {
+        let refused = run(&host, signed(sender), Op::Go { arrival: 1 }).unwrap_err();
+        assert_eq!(refused.code, code::WRONG_STATE);
+        let whose = format!("{BOARD} is for account {HOLDER} to change");
+        assert!(refused.message.contains(&whose), "{}", refused.message);
+    }
     run(&host, signed(RING), Op::GoLatest { after: None }).unwrap();
     assert_eq!(stands(&host, 1), State::ReadyToSet);
     assert_eq!(set_sent(&host), None);

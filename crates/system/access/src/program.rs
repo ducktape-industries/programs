@@ -5,7 +5,9 @@ use ::program::{Error, ExecCtx, Need, Ownership, Party, Program, QueryCtx, Resou
 use abi::{carrier, kernel};
 
 use crate::reads::{readable, readers, renamed, set_readers};
-use crate::rules::{amend, check, judged, list, lists, moved, resource_of, set, writers_of};
+use crate::rules::{
+    amend, check, in_force, judged, list, lists, moved, resource_of, set, writers_of,
+};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Access;
@@ -42,6 +44,7 @@ impl Program for Access {
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         match op {
             Op::Set { program, key, list } => {
+                in_force(ctx, &program, &key)?;
                 let list = list.map(|list| ctx.ownership_runs_as(list)).transpose()?;
                 set(ctx, ctx.runs_as(&program)?, key, list)
             }
@@ -51,6 +54,7 @@ impl Program for Access {
                 add,
                 remove,
             } => {
+                in_force(ctx, &program, &key)?;
                 let now = |parties| ctx.ownership_runs_as(Ownership::Listed(parties));
                 amend(ctx, ctx.runs_as(&program)?, key, &now(add)?, &now(remove)?)
             }
@@ -96,11 +100,15 @@ impl Program for Access {
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         Ok(match query {
-            Query::List { program, key } => Reply::List(list(ctx, &ctx.runs_as(&program)?, &key)?),
+            Query::List { program, key } => {
+                in_force(ctx, &program, &key)?;
+                Reply::List(list(ctx, &ctx.runs_as(&program)?, &key)?)
+            }
             Query::Resource { program, key } => {
                 Reply::Resource(resource_of(ctx, &ctx.runs_as(&program)?, &key)?)
             }
             Query::Writers { program, key } => {
+                in_force(ctx, &program, &key)?;
                 Reply::Writers(writers_of(ctx, &ctx.runs_as(&program)?, &key)?)
             }
             Query::Lists { program, page } => {
@@ -113,6 +121,9 @@ impl Program for Access {
                 actor,
                 needs,
             } => {
+                for need in &needs {
+                    in_force(ctx, &program, &need.key)?;
+                }
                 let actor = actor.into_iter().map(|party| ctx.party_runs_as(party));
                 let actor = actor.collect::<Result<Vec<Party>, _>>()?;
                 Reply::Judged(judged(ctx, &ctx.runs_as(&program)?, &actor, &needs)?)

@@ -220,10 +220,10 @@ pub type Labels = ::store::labels::Labels;
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Live voice and video calls. Use it to ring someone, start a call in a room or place, or let people into one. Calls between people over the node's live tracks: who was rung and when, who joined, declined or knocked, and a grant row for each person in it, so only they hear it and publish their camera and microphone in the call's room. Pictures and voices never touch the chain."
+    "Live voice and video calls. Use it to ring someone, start a call in a room or place, open one anyone may walk into (StartPublic), ask to come into one you were not asked into (Knock), let people in, or see whether a room has a call on now (InPlace) and who is in it (Call). Calls between people over the node's live tracks: who was rung and when, who joined, declined or knocked, and a grant row for each person in it, so only they hear it and publish their camera and microphone in the call's room. Pictures and voices never touch the chain."
 )]
 pub enum Op {
-    #[tool_op(ends = later, description = "Start call `call` (an id the caller mints, unused before) with the sender in it, ringing each of `invited` for 45 seconds. The sender has their row in the room at once; each of the others gets theirs when they Join, and hears nothing before. With no one invited its caller shares its link; the call stays open while anyone is in it. Its end comes once each one it rang joined, declined, did not answer in time or can no longer, and says so of each.", example = examples::start)]
+    #[tool_op(ends = later, description = "Start call `call` (an id the caller makes up from letters, digits, `-` and `_`, never used before) with the sender in it, ringing each of `invited` for 45 seconds. The sender is in it at once, with their row in the room, and stays in it until they send Leave; each of the others gets theirs when they Join, and hears nothing before. With no one invited its caller shares its link; the call stays open while anyone is in it. Its end comes once each one it rang joined, declined, did not answer in time or can no longer, and says so of each.", example = examples::start)]
     Start { call: String, invited: Vec<u64> },
     #[tool_op(ends = later, description = "Ask `accounts` into a call the sender is in, each rung from now: one asked before rings again, one who declined is asked again, one in the call already is left as they are. Its end comes once each one it rang joined, declined, did not answer in time or can no longer, and says so of each.", example = examples::invite)]
     Invite { call: String, accounts: Vec<u64> },
@@ -241,7 +241,7 @@ pub enum Op {
     Admit { call: String, account: u64 },
     #[tool_op(ends = at_once, description = "Someone in the call turns `account`'s waiting knock away. No longer waiting, or turned away already, nothing changes; let in by someone else first, it is refused naming who.", example = examples::turn_away)]
     TurnAway { call: String, account: u64 },
-    #[tool_op(ends = at_once, description = "Start call `call` as Start does, as a public room titled `title`: anyone joins it unasked, and it is listed while someone is in it.", example = examples::start_public)]
+    #[tool_op(ends = at_once, description = "Start call `call` for anyone on the network, as a public room titled `title`: this one op starts it, with the sender in it, so send no Start before it. Anyone joins it unasked, and it is listed while someone is in it. `call` is an id as Start takes it.", example = examples::start_public)]
     StartPublic { call: String, title: Option<String> },
     #[tool_op(ends = later, description = "Start call `call` as Start does, held at `place`: a chat channel the sender may post in, or a thread there. Whoever may post there joins it unasked, and is out of it when they no longer may, unless they were asked in. One call is live at a place at a time; once it ends the place takes the next. Its end comes once each one it rang joined, declined, did not answer in time or can no longer, and says so of each.", example = examples::start_in)]
     StartIn {
@@ -310,7 +310,7 @@ pub enum Query {
     #[tool_query(description = "Public room `id` while someone is in it; null otherwise.", example = examples::public_room)]
     PublicRoom { id: String },
     #[ask(Reply::Placed(Option<Placed>))]
-    #[tool_query(description = "The call live at `place` (a chat channel, or a thread there): its id, caller, how many are in it and when it started; null for none.", example = examples::in_place)]
+    #[tool_query(description = "The call live at `place` (a chat channel, or a thread there): its id, caller, how many are in it and when it started; null for none. Who they are, Call names by that id.", example = examples::in_place)]
     InPlace { place: Place },
     #[ask(Reply::LiveChannels(Vec<String>))]
     #[tool_query(description = "Which of `channels` hold a live call in the channel itself, not in a thread, in the order asked.", example = examples::in_channels)]

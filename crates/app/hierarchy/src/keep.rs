@@ -4,8 +4,8 @@
 use std::cell::OnceCell;
 
 use ::program::{
-    AccountNumber, Error, ExecCtx, Origin, QueryCtx, Reply as Answer, invalid, stale, unauthorized,
-    wrong_state,
+    AccountNumber, Error, ExecCtx, Origin, QueryCtx, Reply as Answer, WHOEVER_ASKED, invalid,
+    stale, unauthorized, wrong_state,
 };
 use identity_contract::{AsksAccount as _, Reading, ReadingAccount as _};
 
@@ -13,7 +13,7 @@ use crate::address;
 use crate::names::{NAMES, shown};
 use crate::rules::{filed_under, holds_entries, under};
 use crate::state::{ENDED_KEPT, FOLDERS, KEEPING, KEPT_FOLDERS};
-use crate::{Child, Filing, Hooks, Parent};
+use crate::{Child, Filing, Hooks, Op, Parent, Spot};
 
 pub(crate) fn keeper(ctx: &QueryCtx, parent: &Parent) -> Result<Option<AccountNumber>, Error> {
     let mut at = parent.clone();
@@ -136,7 +136,11 @@ pub(crate) fn filing(ctx: &QueryCtx, by: AccountNumber, filing: &Filing) -> Resu
     writes_in(ctx, by, from)?;
     writes_in(ctx, by, to)?;
     if from != to {
-        crossing(ctx, &filing.address, to)?;
+        crossing(
+            ctx,
+            &filing.address,
+            to.map(|owner| (owner, &filing.parent)),
+        )?;
     }
     Ok(())
 }
@@ -168,7 +172,11 @@ pub(crate) fn taking_out(ctx: &QueryCtx, by: AccountNumber, filed: &str) -> Resu
     Ok(())
 }
 
-fn crossing(ctx: &QueryCtx, address: &str, into: Option<AccountNumber>) -> Result<(), Error> {
+fn crossing(
+    ctx: &QueryCtx,
+    address: &str,
+    into: Option<(AccountNumber, &Parent)>,
+) -> Result<(), Error> {
     if holds_entries(ctx, address)? {
         let address = shown(ctx, address.to_owned())?;
         return Err(wrong_state(format!(
@@ -176,12 +184,17 @@ fn crossing(ctx: &QueryCtx, address: &str, into: Option<AccountNumber>) -> Resul
         )));
     }
     match into {
-        Some(owner) => alone(ctx, address, owner),
+        Some((owner, parent)) => alone(ctx, address, owner, parent),
         None => Ok(()),
     }
 }
 
-fn alone(ctx: &QueryCtx, address: &str, owner: AccountNumber) -> Result<(), Error> {
+fn alone(
+    ctx: &QueryCtx,
+    address: &str,
+    owner: AccountNumber,
+    parent: &Parent,
+) -> Result<(), Error> {
     let filed = address::read(address)?;
     let program = &NAMES.now(ctx, &filed.program)?;
     let address = shown(ctx, address.to_owned())?;
@@ -202,12 +215,42 @@ fn alone(ctx: &QueryCtx, address: &str, owner: AccountNumber) -> Result<(), Erro
             )));
         }
     };
-    match held_alone {
-        true => Ok(()),
-        false => Err(wrong_state(format!(
-            "{address} is not account {owner}'s alone: only what that account made, holds itself and nobody else has changed goes into its Personal Workspace. Make a new one as account {owner} and file that there; this one stays where it is"
-        ))),
+    if held_alone {
+        return Ok(());
     }
+    let why = format!(
+        "{address} is not account {owner}'s alone and stays where it is: only what that account made, holds itself and nobody else has changed goes into its Personal Workspace, which nobody else sees. To keep it for account {owner}, make a new one as that account and file that there"
+    );
+    if !ctx.is_an_agent(owner)? {
+        return Err(wrong_state(why));
+    }
+    let ask_them = ask_for_their_own(ctx, &address, parent)?;
+    Err(wrong_state(format!(
+        "{why}. To keep it for whoever asked you, this folder is the wrong one: it is account {owner}'s, and they never see it; theirs is one they make themselves. {ask_them}"
+    )))
+}
+
+// The folder of that name that whoever asked makes for themselves, and the filing.
+fn ask_for_their_own(ctx: &QueryCtx, address: &str, parent: &Parent) -> Result<String, Error> {
+    let named = match parent {
+        Parent::Folder(folder) => FOLDERS.get(ctx, folder)?.map(|row| row.name),
+        Parent::Top | Parent::Entry(_) => None,
+    };
+    let Some(name) = named else {
+        let both = "create_kept and then file_by_path, both in one request";
+        return Ok(ctx.env().ask_to_sign(WHOEVER_ASKED, both));
+    };
+    let make = Op::CreateKept {
+        name: name.clone(),
+        description: String::new(),
+        spot: Spot::Last,
+    };
+    let file = Op::FileByPath {
+        address: address.to_owned(),
+        folders: vec![name],
+    };
+    let ops = [make, file].map(|op| abi::encode(&op));
+    Ok(ctx.env().ask_to_sign_instead(WHOEVER_ASKED, &ops))
 }
 
 pub(crate) fn tell(ctx: &ExecCtx, address: &str) -> Result<(), Error> {

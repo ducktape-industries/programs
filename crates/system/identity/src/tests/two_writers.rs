@@ -162,7 +162,7 @@ fn two_who_hand_one_agent_on_are_told_who_manages_it() {
     assert_eq!(
         refused.message,
         format!(
-            "account {agent} is changed by its manager, account {bob}, or by itself. Ask account {bob} to send this op"
+            "Scout (account {agent}) is changed by its manager, account {bob}, or by itself. Ask Bob (account {bob}) to send this op"
         )
     );
 }

@@ -1,6 +1,6 @@
 use crosspond_contract::{
-    CertificateKind, Coordinators, Header, LONGEST_OP_PROOF, Link, LinkId, Op, Packet, Relay, Row,
-    Rows, StateProof, commitment_key, low_key, max_packet, people_key, reads_key,
+    Beginning, CertificateKind, Coordinators, Header, LONGEST_OP_PROOF, Link, LinkId, Op, Packet,
+    Relay, Row, Rows, StateProof, commitment_key, low_key, max_packet, people_key, reads_key,
 };
 
 use std::pin::pin;
@@ -13,7 +13,8 @@ use program::Error;
 
 use crate::owed::still;
 use crate::relay::{
-    Sought, Trusting, batched, carried, catch_up, delivered, fitted, kept, rotated, walk,
+    Sought, Trusting, batched, carried, catch_up, delivered, fitted, kept, rotated, unanswered,
+    walk,
 };
 use crate::served::landable;
 use crate::wire::{Ask, Frames, Meta, Paired, Told, framed};
@@ -1129,4 +1130,37 @@ fn a_row_the_close_holds_at_another_value_is_not_the_one_asked() {
     let (found, before) = found_at(9, changed, &[written(7)]);
     assert_eq!(found, Found::Absent);
     assert_eq!(before, [None]);
+}
+
+#[test]
+fn a_join_a_relay_ends_without_a_word_says_that_its_network_has_to_update() {
+    let founded = Op::JoinFounded {
+        network: [1; 32],
+        name: "pine".to_owned(),
+        genesis: 1,
+        beginning: Beginning {
+            version: 21,
+            epoch_length: 64,
+            validators: vec![vec![2; 32]],
+        },
+        links: Vec::new(),
+        header: header(),
+        peer: HOME,
+        opened: proof(0),
+        halos: Vec::new(),
+        halos_proof: proof(1),
+    };
+    assert!(unanswered(&founded).contains("once it has updated"));
+    let older = Op::Join {
+        network: [1; 32],
+        name: "pine".to_owned(),
+        genesis: 1,
+        epoch_length: 64,
+        header: header(),
+        peer: HOME,
+        opened: proof(0),
+        halos: Vec::new(),
+        halos_proof: proof(1),
+    };
+    assert!(!unanswered(&older).contains("updated"));
 }

@@ -63,6 +63,16 @@ fn a_squash_refuses_while_a_status_is_required_whatever_the_source_carries() {
 }
 
 #[test]
+fn a_status_required_of_root_is_refused_since_no_account_could_ever_report_it() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    Story::pushed(&mut rig);
+    let refused = rig.refused(&require(Principal::Root, true));
+    assert!(refused.message.contains("OfProgram"), "{}", refused.message);
+    assert_eq!(required(&mut rig), Vec::new());
+    rig.execute(&require(Principal::Root, false)).unwrap();
+}
+
+#[test]
 fn the_requirement_is_the_settings_writers_and_reads_back() {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
     let story = Story::pushed(&mut rig);

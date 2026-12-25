@@ -1,6 +1,7 @@
 //! The validators program's interface: its members and queries, its ops and votes.
 pub mod protocol;
 pub mod tools;
+pub mod voters;
 pub mod web;
 
 use ::program::AccountNumber;
@@ -262,7 +263,7 @@ impl Membership {
 #[ask(Contract)]
 pub enum Query {
     #[ask(Reply::Validators(Vec<Vec<u8>>))]
-    #[tool_query(description = "The seated validators' node keys, in key order.", example = crate::tools::validators)]
+    #[tool_query(description = "The seated validators' node keys, in key order. A key acts as its computer's own account (identity of_key), and the person who casts its vote is that account's manager (identity get): a request for the vote is asked of the manager, since nobody answers one asked of the computer.", example = crate::tools::validators)]
     Validators,
     #[ask(Reply::Members(Vec<Member>))]
     #[tool_query(description = "Every member, validator or resident, with its key, address and halo.", example = crate::tools::members)]
@@ -280,7 +281,7 @@ pub enum Query {
     #[tool_query(description = "The validators a frame signed by key votes for: key itself when it is one, else the validators whose node keys sit on active program accounts that key's account manages. Empty: key does not vote.", example = crate::tools::voices)]
     Voices { key: Vec<u8> },
     #[ask(Reply::QueryPolicy(QueryPolicy))]
-    #[tool_query(description = "Which queries the network answers: Signed, only queries signed by a key, or Open, unsigned ones too; a network founded before the policy existed answers Signed.", example = crate::tools::query_policy)]
+    #[tool_query(description = "Which queries the network answers: Signed, only queries signed by a key, or Open, unsigned ones too; a network founded before the policy existed answers Signed. The other policy is a Vote of the motion Queries, which you ask for with Ask.", example = crate::tools::query_policy)]
     QueryPolicy,
     /// The keys of the members that have no direct halo address.
     #[ask(Reply::HaloCleared(Vec<Vec<u8>>))]
@@ -302,7 +303,7 @@ pub enum Query {
     #[tool_query(description = "The node and halo binaries the vote adopted for protocol version, one entry per platform, each a blob held here by its sha256 id and length; null while it adopted none.", example = crate::tools::core)]
     Core { version: u64 },
     #[ask(Reply::Web(Option<Web>))]
-    #[tool_query(description = "The web app every node of the network serves under /app: archive, the one the vote put up, a blob of kind web held here, and before, the one it replaced, held too so a vote can go back to it; null while the vote put none up, when each node serves the page it has.", example = crate::tools::web)]
+    #[tool_query(description = "The web app every node of the network serves under /app: archive, the one the vote put up, a blob of kind web held here, and before, the one it replaced, held too so a vote can go back to it; null while the vote put none up, when each node serves the page it has. Another one is a Vote of the motion Web, which you ask for with Ask.", example = crate::tools::web)]
     Web,
     #[ask(Reply::ProtocolAt(Option<Activation>))]
     #[tool_query(description = "The protocol version in force at a block and the block it began at, by the upgrades enacted so far; null before the first version, or while none is recorded.", example = crate::tools::protocol_at)]
@@ -314,7 +315,7 @@ pub enum Query {
     #[tool_query(description = "A page of the motions waiting for votes, whatever their kind, each with the seated validators that voted for it, and how many votes pass one now. Each motion stands in its own bytes, so a reader passes over a kind it does not know and reads the rest. Pages advance over examined votes, so one can be empty with a cursor.", example = crate::tools::waiting)]
     Waiting { page: PageRequest },
     #[ask(Reply::Limits { now: Option<Limits>, next: Option<NextLimits> })]
-    #[tool_query(description = "What a run and a block may spend: now, the fuel one frame may spend, the memory_bytes one run may hold and the block_fuel one block may spend, or null while the network runs without limits; next, what a vote has coming (its limits, or null for none) and from, the block it begins at, or null while nothing is coming.", example = crate::tools::limits)]
+    #[tool_query(description = "What a run and a block may spend: now, the fuel one frame may spend, the memory_bytes one run may hold and the block_fuel one block may spend, or null while the network runs without limits; next, what a vote has coming (its limits, or null for none) and from, the block it begins at, or null while nothing is coming. Other limits are a Vote of the motion Setting, which you ask for with Ask.", example = crate::tools::limits)]
     Limits,
     #[ask(Reply::Running(PageResponse<Running>))]
     #[tool_query(description = "A page of what each member's node says it runs, in key order: the commit it was built from (null where the build names none), the voted core it became (null when it runs a binary a person put there), and the highest protocol version it executes. A member whose node has said nothing is absent.", example = crate::tools::running)]
@@ -326,7 +327,7 @@ pub enum Query {
     #[tool_query(description = "The most members, validators and residents together, the network admits. A vote moves it at once; one below today's membership removes no one and only refuses the next to join.", example = crate::tools::member_cap)]
     MemberCap,
     #[ask(Reply::BlockTime { now: Option<u64>, next: Option<NextBlockTime> })]
-    #[tool_query(description = "The time between blocks: now, its milliseconds, or null while the network keeps the block time it was founded with and this program was never told it (a node's status answers that one); next, what a vote has coming (its millis) and from, the block it begins at, or null while nothing is coming.", example = crate::tools::block_time)]
+    #[tool_query(description = "The time between blocks: now, its milliseconds, or null while the network keeps the block time it was founded with and this program was never told it (a node's status answers that one); next, what a vote has coming (its millis) and from, the block it begins at, or null while nothing is coming. Another one is a Vote of the motion Setting, which you ask for with Ask.", example = crate::tools::block_time)]
     BlockTime,
     #[ask(Reply::PreparationMemory { now: u64, next: Option<NextPreparationMemory> })]
     #[tool_query(description = "The memory a validator's node may use to prepare one new program code before it signs that it did: now, its bytes; next, what a vote has coming (its bytes) and from, the block it begins at, or null while nothing is coming. Code that needs more is prepared by no node and never lands, so read it when programs' Preparations shows a code nobody signs.", example = crate::tools::preparation_memory)]
@@ -335,7 +336,7 @@ pub enum Query {
     #[tool_query(description = "How far the network is with the core it adopted last: the decision that adopted it (as Decisions counts them) and the version it stands under in Core; signed, whether a validator has signed a final block as that core; failed, the first validator that went back from it before any had, and why; away, the validators that said they leave to become it and are not back, in the order they said it; and source, where its binaries come from and what builds them again. While signed is false one validator alone may be away, and after failed none goes until another vote. Null while no core was adopted, or where the version in force has no word for what a node runs, when every node moves at once.", example = crate::tools::turns)]
     Turns,
     #[ask(Reply::Door { open: bool })]
-    #[tool_query(description = "Whether any computer may enroll: open, or closed, when enrolling takes an invite a validator signed.", example = crate::tools::door)]
+    #[tool_query(description = "Whether any computer may enroll to run this network: open, or closed, when enrolling takes an invite a validator signed. Whether other networks may link with this one by themselves is crosspond's Door.", example = crate::tools::door)]
     Door,
     #[ask(Reply::Words(Option<Box<notifications_contract::Words>>))]
     #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the words of the notice change names, as this program reported it (a vote that waits for the validators the recipient manages: who proposes it, what it changes, and its link); null once that vote waits no more.", example = crate::tools::words)]

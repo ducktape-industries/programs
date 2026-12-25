@@ -141,6 +141,14 @@ fn chain() -> MockChain {
     chain_with(MockHost::roles())
 }
 
+fn unbound() -> Roles {
+    MockHost::roles()
+        .iter()
+        .filter(|(role, _)| *role != abi::role::ACCESS)
+        .map(|(role, program)| (role.to_owned(), program.clone()))
+        .collect()
+}
+
 fn chain_with(roles: Roles) -> MockChain {
     let mut chain = MockChain::founded(roles);
     identity_contract::mock::answer_identity(&chain);
@@ -270,14 +278,55 @@ fn a_program_asked_who_writes_its_own_key_answers_what_the_gate_decides() {
 
 #[test]
 fn where_no_program_fills_the_role_a_programs_own_key_is_refused_to_no_one() {
-    let unbound: Roles = MockHost::roles()
-        .iter()
-        .filter(|(role, _)| *role != abi::role::ACCESS)
-        .map(|(role, program)| (role.to_owned(), program.clone()))
-        .collect();
-    let chain = chain_with(unbound);
+    let chain = chain_with(unbound());
     own(&chain, ADA, "post", Some(Ownership::Owner));
     assert_eq!(judged_by_itself(&chain, CY, "post"), None);
+}
+
+#[test]
+fn where_no_program_fills_the_role_a_list_is_neither_set_nor_answered_from() {
+    let mut chain = chain_with(unbound());
+    chain.seat::<reads::Owners>("ownership");
+    own(&chain, ADA, "post", Some(Ownership::Owner));
+    let amend = Op::Amend {
+        program: "notes".into(),
+        key: "post".into(),
+        add: vec![Party::Account(BEA)],
+        remove: Vec::new(),
+    };
+    let list = Query::List {
+        program: "notes".into(),
+        key: "post".into(),
+    };
+    let writers = Query::Writers {
+        program: "notes".into(),
+        key: "post".into(),
+    };
+    let judge = Query::Judge {
+        program: "notes".into(),
+        actor: vec![Party::Account(CY)],
+        needs: vec![Need::write("post")],
+    };
+    let asked = |query| chain.query::<Query, Reply>(PROGRAM, query).unwrap_err();
+    let refusals = [
+        set(&chain, ADA, "post", Some(Ownership::Anyone)).unwrap_err(),
+        chain.submit(signed(ADA), PROGRAM, &amend).unwrap_err(),
+        asked(&list),
+        asked(&writers),
+        asked(&judge),
+    ];
+    for refusal in refusals {
+        assert_eq!(refusal.code, code::WRONG_STATE);
+        assert!(refusal.message.contains("ownership Effective"), "{refusal}");
+    }
+    let no_item = set(&chain, ADA, "link", Some(Ownership::Anyone)).unwrap_err();
+    assert_eq!(no_item.code, code::WRONG_STATE);
+    let said = no_item.message;
+    assert!(
+        said.contains("ownership holds no item of notes at the key link"),
+        "{said}"
+    );
+    assert!(!said.contains("Effective"), "{said}");
 }
 
 #[test]

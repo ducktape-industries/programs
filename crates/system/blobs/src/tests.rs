@@ -442,6 +442,16 @@ fn its_putter_releases_its_bundles_claims_on_one_kind_over_a_range() {
         sender: Some(::program::Principal::Account(2)),
         ..at(9)
     };
+    let one = Op::Release {
+        from: first,
+        to: later,
+        kind: "chunk".into(),
+    };
+    let not_theirs = host
+        .attempt(|| Blobs::execute(&host.exec(another_account.clone()), one))
+        .unwrap_err();
+    assert_eq!(not_theirs.code, code::UNAUTHORIZED);
+    assert!(not_theirs.message.contains("Ask account "), "{not_theirs}");
     assert_eq!(release(&host, another_account, 0, 2, "chunk"), 0);
     assert_eq!(
         held(&host, chunk.id).map(|holding| holding.bundle),

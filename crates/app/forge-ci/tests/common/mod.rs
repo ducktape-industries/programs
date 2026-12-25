@@ -155,15 +155,16 @@ struct NoCiYet;
 impl Program for NoCiYet {
     const NAME: &'static str = forge_ci::PROGRAM;
     type Op = Op;
-    type Query = ();
-    type Reply = ();
+    type Query = Query;
+    type Reply = Reply;
 
     fn execute(_: &ExecCtx, _: Op) -> Result<(), Error> {
         Ok(())
     }
 
-    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
-        Ok(())
+    fn query(_: &QueryCtx, _: Query) -> Result<Reply, Error> {
+        let turned_on = forge_ci::Enrolment { by: 1, height: 1 };
+        Ok(Reply::Enrolled(Some(turned_on.into())))
     }
 }
 

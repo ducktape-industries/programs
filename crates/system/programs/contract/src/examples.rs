@@ -3,25 +3,28 @@
 use crate::{Change, Entry, Holder, Op, PageRequest, Query, Scheduled};
 
 const AT: u64 = 300_000;
+// Gone by on every network in use: an op sent as the example stands is refused at once, naming
+// ScheduleOverIn, where a height to come would keep the change waiting for days.
+const GONE_BY: u64 = 60;
 
 fn chat() -> String {
     "ducktape-industries/chat".into()
 }
 
-fn set_chat() -> Scheduled {
-    Scheduled {
-        height: AT,
-        change: Change::Set(Entry {
-            program: chat(),
-            code: abi::BlobId::Sha256([0; 32]),
-            params: Vec::new(),
-        }),
-    }
+fn set_chat() -> Change {
+    Change::Set(Entry {
+        program: chat(),
+        code: abi::BlobId::Sha256([0; 32]),
+        params: Vec::new(),
+    })
 }
 
 pub(crate) fn schedule_over() -> Op {
     Op::ScheduleOver {
-        scheduled: set_chat(),
+        scheduled: Scheduled {
+            height: GONE_BY,
+            change: set_chat(),
+        },
         expected: Some(abi::BlobId::Sha256([1; 32])),
     }
 }
@@ -29,7 +32,7 @@ pub(crate) fn schedule_over() -> Op {
 pub(crate) fn schedule_over_in() -> Op {
     Op::ScheduleOverIn {
         blocks: crate::NOTICE,
-        change: set_chat().change,
+        change: set_chat(),
         expected: Some(abi::BlobId::Sha256([1; 32])),
     }
 }

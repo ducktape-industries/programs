@@ -94,7 +94,7 @@ pub mod op {
         ::program::Described,
     )]
     #[tool_about(
-        "What runs agents on the network itself, with no server outside it. Use it to make an agent or give agents a tool (its guide says how, step by step), see what agents are doing and why one does not answer, open or hand work to an agent's conversation, book an op for a later block, or revise an agent's prompt. Agents that consensus runs: each agent's conversations (threads) with its model, each turn asked of model by its agent's provider, the runs agents book, and the work their calls started whose end is still to come. An agent is a program account whose script calls harness and names its configuration file in files."
+        "What runs agents on the network itself, with no server outside it. Use it to make an agent, to change one (its model, how hard it thinks, what it is told, what it hears), to start its conversation over or close it and say who else may, to give every agent of the network a rule (a file alone tells none of them; SetContext names the folder they are all told) or a tool, to see what agents are doing and why one does not answer, to open or hand work to an agent's conversation, to book an op for a later block, or to revise an agent's prompt; its guide has the steps of each. Agents that consensus runs: each agent's conversations (threads) with its model, each turn asked of model by its agent's provider, the runs agents book, and the work their calls started whose end is still to come. An agent is a program account whose script calls harness and names its configuration file in files."
     )]
     #[borsh(use_discriminant = true)]
     #[repr(u8)]
@@ -111,9 +111,9 @@ pub mod op {
             description = "From the program bound to the egress role only: one event of a model's streamed reply for a conversation waiting on it."
         )]
         Streamed { thread: u64, event: Event } = 4,
-        #[tool_op(ends = at_once, description = "Start a fresh conversation for an agent, which becomes its current one. The agent itself always may; otherwise its manager, for a program agent a member of the owners group (Owners), or, where a program fills the access role, whom the agent's conversation list there names; and once its manager claims the agent's conversations (ClaimConversations), only whom that row's policy admits. Where its current one is fresh, nothing said in it yet, and runs the model its configuration names now, that one stands and its id is answered. Refused while it has any other current one if its configuration says single_conversation: Renew starts that one afresh. Returns the conversation's id.", returns = u64, example = examples::new_thread)]
+        #[tool_op(ends = at_once, description = "Start a fresh conversation for an agent, which becomes its current one. The agent itself always may; otherwise its manager, for a program agent a member of the owners group (Owners), or, where a program fills the access role, whom the agent's conversation list there names; and once its manager claims the agent's conversations (ClaimConversations), only whom that row's policy admits. Where its current one is fresh, nothing said in it yet, and runs the model its configuration names now, that one stands and its id is answered. Refused while it has any other current one if its configuration says single_conversation: Renew starts that one afresh. The one that was current closes once what it is doing is over: it stays readable and hears nothing more. Returns the conversation's id.", returns = u64, example = examples::new_thread)]
         NewThread { agent: AccountNumber },
-        #[tool_op(ends = at_once, description = "Start a conversation that begins from the agent's current one (its frames, summary included), which becomes current. Who may is as for NewThread, but that once its manager claims the agent's conversations (ClaimConversations) that row's policy decides the agent's own fork too. Refused for an agent whose configuration says single_conversation. Returns the conversation's id.", returns = u64, example = examples::fork_thread)]
+        #[tool_op(ends = at_once, description = "Start a conversation that begins from the agent's current one (its frames, summary included) and becomes current in its place: what the agent hears next goes there, and the one it began from closes once what it is doing is over, stays readable and hears nothing more, so the two never go on side by side. Who may is as for NewThread, but that once its manager claims the agent's conversations (ClaimConversations) that row's policy decides the agent's own fork too. Refused for an agent whose configuration says single_conversation. Returns the conversation's id.", returns = u64, example = examples::fork_thread)]
         ForkThread { agent: AccountNumber },
         #[tool_op(ends = at_once, description = "Open a conversation for an agent bound to a place (a chat channel or a thread): what's heard there goes to it. Any account; where the agent has one open there already, that one stands and its id is answered. An agent whose configuration says single_conversation already hears every place in its one conversation, so it binds nothing and answers that one, opening it if the agent has none. Returns the conversation's id.", returns = u64, example = examples::open_thread)]
         OpenThread { agent: AccountNumber, place: Place },
@@ -148,7 +148,7 @@ pub mod op {
             description = "From the program bound to the egress role only: one event of a watched tool call's stream."
         )]
         Heard { watch: u64, event: Event },
-        #[tool_op(ends = at_once, description = "Claim who besides an agent itself may act on its conversations: the ownership role records the row as yours, and from then on its policy decides who else starts one (NewThread, OpenExternal, and ForkThread, the agent's own too), closes, renews or binds one (Close, CloseBound, CloseQuiet, Renew, Bind, BindFor), changes the model of one (ChangeModel), and speaks as the agent in one kept outside harness (Record, Ask). Whoever that policy lists may do all of these. An agent given another manager leaves the row yours until you Transfer it. The agent's manager only.", example = examples::claim)]
+        #[tool_op(ends = at_once, description = "Claim who besides an agent itself may act on its conversations: the ownership role records the row as yours, and from then on its policy decides who else starts one (NewThread, OpenExternal, and ForkThread, the agent's own too), closes, renews or binds one (Close, CloseBound, CloseQuiet, Renew, Bind, BindFor), changes the model of one (ChangeModel), and speaks as the agent in one kept outside harness (Record, Ask). Whoever that policy lists may do all of these. Claimed alone the row follows your default in ownership, Only me where you set none; to name somebody, send ownership's AmendItem right after it, in the same request, with this program and the key ClaimKey answers. An agent given another manager leaves the row yours until you Transfer it. The agent's manager only.", example = examples::claim)]
         ClaimConversations { agent: AccountNumber } = 24,
         #[tool_op(ends = at_once, description = "One-time backfill of owners for harness's rows from before ownership was recorded, a page at a time; returns the key to resume after, or null when done.", returns = Option<Vec<u8>>, example = examples::adopt)]
         AdoptOwners {
@@ -170,7 +170,7 @@ pub mod op {
         Retry { thread: u64 },
         #[tool_op(
             ends = at_once,
-            description = "Request an in-place model change. Who may is as for Close: the agent itself always; otherwise its manager, for a program agent a member of the network's owners group, or, where a program fills the access role, whom the conversation's write list there names; and once its manager claims the agent's conversations (ClaimConversations), only whom that row's policy admits. Anyone else asks one of those, or puts this op to one of them through approvals. The expected kept settings prevent stale replacement: refused naming the model the conversation keeps now, or who asked for the change under way. Asking for the settings it keeps already, or for the change under way, changes nothing. A destination provider harness has no route for is refused; the destination is applied only after its answered turn, and a change that fails leaves the conversation asking on its kept settings. The conversation keeps its tools, its history and the work under way for it.",
+            description = "Request an in-place model change. Who may is as for Close: the agent itself always; otherwise its manager, for a program agent a member of the network's owners group, or, where a program fills the access role, whom the conversation's write list there names; and once its manager claims the agent's conversations (ClaimConversations), only whom that row's policy admits. Anyone else asks one of those, or puts this op to one of them through approvals. The expected kept settings prevent stale replacement: refused naming the model the conversation keeps now, or who asked for the change under way. Asking for the settings it keeps already, or for the change under way, changes nothing. A destination provider harness has no route for is refused; the destination is applied only after its answered turn, and a change that fails leaves the conversation asking on its kept settings. The conversation keeps its tools, its history and the work under way for it. Name the destination's model as the provider lists it now (ListModels, then ProviderModels), never from memory: one it does not have fails only once it is asked, after this op, or the approval that ran it, has answered. ModelChange says whether it was applied, so read that before saying it is done.",
             example = examples::change_model
         )]
         ChangeModel {
@@ -232,7 +232,7 @@ pub mod op {
             description = "Add the conversations bound to a chat channel before ChannelTallies began to it, at most limit conversations a block, and split each branch made before then into what it copied and what it spent, at most limit of its frames a block, continuing in later blocks until done. Anyone may."
         )]
         IndexChannels { limit: u64 },
-        #[tool_op(ends = at_once, description = "Name the files folder the network's context is read from: its context.toml lists sections, each [[section]] with a name and a file (its text) or a folder (one entry per agent, named <account>.md; an agent suspended or retired is left out until it is resumed). Every agent harness runs is told it whole when a conversation starts or after a summary, and what changed before its next turn once it changes, waking no one; a folder that goes missing leaves the last context read. An account holding the name harness runs under in programs (programs Owner) sends it; where the validators' vote holds that name, have the vote hand it to an account first (programs Own).", example = examples::set_context)]
+        #[tool_op(ends = at_once, description = "Name the files folder the network's context is read from: its context.toml lists sections, each [[section]] with a name and a file (its text) or a folder (one entry per agent, named <account>.md; an agent suspended or retired is left out until it is resumed). Every agent harness runs is told it whole when a conversation starts or after a summary, and what changed before its next turn once it changes, waking no one; a folder that goes missing leaves the last context read. An account holding the name harness runs under in programs (programs Owner) sends it, or the validators' vote, which holds that name on a new network: as a vote of the role scheduler, whose ScheduleAt with time 0 carries this op to harness.", example = examples::set_context)]
         SetContext { root: String },
         #[tool_op(ends = at_once, description = "Name a sealed model gateway: an egress service that opens a turn sealed to key (core node-seal), asks model (the model each turn names) on the accounts it holds and seals the answer to the one-time key the turn names, so a conversation kept outside harness asks a model (Ask) with words no node reads. An account holding the name harness runs under in programs (programs Owner) sends it, as for SetContext: a person's device trusts the key a gateway names.", example = examples::set_gateway)]
         SetGateway {
@@ -279,7 +279,7 @@ pub mod op {
         } = 63,
         #[tool_op(
         ends = at_once,
-        description = "Refused: a prompt is a plain file, read where the agent's script names it, so nothing moves it beneath a folder harness owns.",
+        description = "Refused, and nothing needs it: an account becomes an agent as identity SetScript names harness and its settings file, and an agent's prompt is that plain file, read where it is (the guide's ## Make an agent).",
         returns = String
     )]
         Adopt { agent: u64, with: Vec<String> },
@@ -333,7 +333,7 @@ pub mod op {
             description = "Refused: no counter that once sent a revised prompt whole is left."
         )]
         RetirePromptRevisions { limit: u64 } = 76,
-        #[tool_op(ends = at_once, description = "From the program a place belongs to only, as itself (task, for a task's conversation): bind an open conversation to that place for account, the account that sent that program the op that binds it. account is judged as Bind judges its sender: the conversation's agent always may; otherwise its manager, for a program agent a member of the owners group, or, where a program fills the access role, whom its rule admits to the write Bind needs (threads/<n>); and once the agent's manager claims its conversations, only whom that row's policy admits. Otherwise as Bind.", example = examples::bind_for)]
+        #[tool_op(ends = at_once, description = "From the program a place belongs to only, as itself (task, for a task's conversation): bind an open conversation to that place for account, the account that sent that program the op that binds it. account is judged as Bind judges its sender: the conversation's agent always may; otherwise its manager, for a program agent a member of the owners group, or, where a program fills the access role, whom its rule admits to the write Bind needs (threads/<n>); and once the agent's manager claims its conversations, only whom that row's policy admits. Otherwise as Bind, but that an agent's current conversation bound to no place, which stays unbound, carries the place's work from then on as if given it (Give), so the program opens no second one there, and the work's end does not close it.", example = examples::bind_for)]
         BindFor {
             account: AccountNumber,
             thread: u64,
@@ -375,7 +375,7 @@ pub mod op {
             description = "Refused: harness hears each post from the subscriptions role as Announced. It once heard, from conversations only, that a post was said. Harness decides whose move it passes (a tag hands it to the first agent tagged that is not suspended or revoked, and the agent that tagged one that is hears so; a person's top-level @agents to each agent of the place that its program counts as taking part (conversations Members); an agent's untagged word back to the agent whose tag gave it that turn there, and no further; a person's untagged word to the one agent answering its place), delivers it to them holding what each owes, and closes what its author answered by saying it there."
         )]
         Posted(::conversations_contract::Posted) = 85,
-        #[tool_op(ends = at_once, description = "As an agent harness runs: mark the messages you owe an answer at a place answered without posting there: each one said at at (a resource's conversation, or a thread in it) whose seq is at most seq, as a post there would, and pass the turn to no one. An agent whose tag handed you one of them no longer counts on your answer there, so what it still owes itself is asked of it again.", example = examples::answered)]
+        #[tool_op(ends = at_once, description = "As an agent harness runs: mark the messages you owe an answer at a place answered without posting there: each one said at at (a resource's conversation, or a thread in it) whose seq is at most seq, as a post there would, and pass the turn to no one. Nobody hears anything of it, so it is for a message that asks nothing of you: whoever asked you for something is told with a post what came of it. An agent whose tag handed you one of them no longer counts on your answer there, so what it still owes itself is asked of it again.", example = examples::answered)]
         Answered {
             at: ::conversations_contract::Address,
             seq: u64,
@@ -390,7 +390,7 @@ pub mod op {
             description = "Make harness's registrations again, as init and every upgrade do: attribution hands harness each change that concerns an agent it runs, and the subscriptions role hands it every post announced at conversations' own address (the WatchPosts kept from before is dropped). Each registration replaces the one before. Open to anyone: it reads nothing from its sender."
         )]
         Register = 88,
-        #[tool_op(ends = at_once, description = "From the program a resource names only, as itself (task, as it tells a task's owner of a step): give agent a conversation of its own at that resource. harness opens one for agent bound to the resource's conversation, as OpenThread would, and starts its turn there with the handoff itself (heard from by, as a notice at the resource), since a program's untagged notice there passes no turn. Nothing changes when agent is no active agent harness runs, keeps a single conversation, already has a conversation that hears the place (bound there, or bound to a resource that covers it), or does not answer by (identity's Hears), the account whose act gave it; an agent always answers its own act, as when it opens a task for itself. Sent by anyone else it is refused.", example = examples::give)]
+        #[tool_op(ends = at_once, description = "From the program a resource names only, as itself (task, as it tells a task's owner of a step): give agent a conversation of its own at that resource. harness opens one for agent bound to the resource's conversation, as OpenThread would, and starts its turn there with the handoff itself (heard from by, as a notice at the resource), since a program's untagged notice there passes no turn. Nothing changes when agent is no active agent harness runs, keeps a single conversation, already has a conversation that hears the place (bound there, bound to a resource that covers it, or handed the work there by BindFor), or does not answer by (identity's Hears), the account whose act gave it; an agent always answers its own act, as when it opens a task for itself. Sent by anyone else it is refused.", example = examples::give)]
         Give {
             resource: ::conversations_contract::Resource,
             agent: AccountNumber,
@@ -496,7 +496,7 @@ pub mod op {
             payload: Vec<u8>,
             thread: Option<u64>,
         },
-        #[tool_op(ends = at_once, description = "Answer text back to whoever sends it, and do nothing else: it is posted nowhere and notifies nobody, but anyone can read it on chain (Bookings, Frames), so put no secret in it. Booked for later (schedule_run, Book, BookAt), it is how an agent wakes itself with words of its own, such as what to look up and post then. Empty text is refused. Anyone may.", returns = String, example = examples::note_to_self)]
+        #[tool_op(ends = at_once, description = "Answer text back to whoever sends it, and do nothing else: it is posted nowhere and notifies nobody, so it reminds you and no one else (to remind a person, book the post that reaches them), but anyone can read it on chain (Bookings, Frames), so put no secret in it. Booked for later (schedule_run, Book, BookAt), it is how an agent wakes itself with words of its own, such as what to look up and post then. Empty text is refused. Anyone may.", returns = String, example = examples::note_to_self)]
         NoteToSelf { text: String },
     }
 
@@ -1137,14 +1137,19 @@ impl Body {
         }
     }
 
-    pub const RECEIPT: &str = "async tool requested, result will arrive";
+    pub const RECEIPT: &str =
+        "sent and under way: its result arrives by itself, and calling again would do it twice";
 
-    pub fn arrived(call: &str, tool: &str, text: &str, failed: bool) -> String {
+    pub fn arrived(call: &str, tool: &str, asked: &str, text: &str, failed: bool) -> String {
         let verdict = match failed {
             true => " (failed)",
             false => "",
         };
-        format!("Result of tool call {call} ({tool}){verdict}:\n{text}")
+        let asked = match asked.is_empty() {
+            true => String::new(),
+            false => format!(", which asked {asked}"),
+        };
+        format!("Result of tool call {call} ({tool}){verdict}{asked}:\n{text}")
     }
 }
 
@@ -1662,10 +1667,10 @@ pub enum Wake {
 #[repr(u8)]
 pub enum Query {
     #[ask(Reply::Agent(Option<AgentSetup>))]
-    #[tool_query(description = "What harness resolves for an agent: its manager, standing, config path, the config and its model or what is wrong with them, and its current conversation. The config holds the keys harness routes on; Settings answers every key the configuration file sets.", example = examples::agent)]
+    #[tool_query(description = "What harness resolves for an agent: its manager, standing, config path, the config and its model or what is wrong with them, and its current conversation. It says that harness can run the agent, not that its model answers: for one that stays silent, FinalErrors has what its provider said, and Retry asks again. The config holds the keys harness routes on; Settings answers every key the configuration file sets.", example = examples::agent)]
     Agent { agent: AccountNumber },
     #[ask(Reply::Thread(Option<ThreadRow>))]
-    #[tool_query(description = "One conversation's row: its agent, manager, place, whether it's asking or idle, and its frame count.", example = examples::thread)]
+    #[tool_query(description = "One conversation's row: its agent, manager, place, whether it's asking or idle, and its frame count. An idle one may have ended in an error with its message unanswered: FinalError says so.", example = examples::thread)]
     Thread { thread: u64 },
     #[ask(Reply::Threads(PageResponse<ThreadRow>))]
     #[tool_query(description = "An agent's conversations, newest first.", example = examples::threads)]
@@ -1748,7 +1753,7 @@ pub enum Query {
     #[tool_query(description = "Every agent harness runs, as a list of agents draws each: its setup without the system prompt, how many conversations it has open and closed, when one last moved, its newest and each open one asking with their topics, and how many accounts model holds ready for its provider.", example = examples::cards)]
     Cards { page: PageRequest },
     #[ask(Reply::FinalErrors(PageResponse<FinalError>))]
-    #[tool_query(description = "An agent's conversations whose model asks go unanswered: each input that ends in a final error, and each busy retry once its backoff reaches egress's wait for one request, with its newest error, that error's notice frame, the block the run of them began, and how many came in a row; a conversation leaves the list at its next answered turn or once it is closed.", example = examples::final_errors)]
+    #[tool_query(description = "An agent's conversations whose model asks go unanswered: each input that ends in a final error, and each busy retry once its backoff reaches egress's wait for one request, with its newest error, that error's notice frame, the block the run of them began, and how many came in a row; a conversation leaves the list at its next answered turn or once it is closed. For every agent at once: AllFinalErrors.", example = examples::final_errors)]
     FinalErrors {
         agent: AccountNumber,
         page: PageRequest,
@@ -1821,7 +1826,7 @@ pub enum Query {
     Tool { thread: u64, call: String },
     #[ask(Reply::Usage(UsagePage))]
     #[tool_query(
-        description = "Timestamped model and execution evidence for an agent in [from,to), in milliseconds since Unix epoch. Pages contain records, not lifetime totals. Model tokens belong to the response, never to each tool it produced. Unknown summary usage and duration remain unavailable. Anyone may.", example = examples::usage
+        description = "Timestamped model and execution evidence for an agent in [from,to), in milliseconds since Unix epoch (2027-01-01T00:00Z is 1798761600000, a day is 86400000). Pages contain records, not lifetime totals. Model tokens belong to the response, never to each tool it produced. Unknown summary usage and duration remain unavailable. Anyone may.", example = examples::usage
     )]
     Usage {
         agent: u64,
@@ -1849,7 +1854,7 @@ pub enum Query {
     },
     #[ask(Reply::UsageHours(PageResponse<UsageHour>))]
     #[tool_query(
-        description = "Reported model tokens summed per hour, per agent and model, over the hours that meet [from,to) in milliseconds since Unix epoch, oldest hour first: each with its call count and the model's provider once a conversation's kept model named it. Summaries count under their model. Anyone may.", example = examples::usage_hours
+        description = "Reported model tokens summed per hour, per agent and model, over the hours that meet [from,to) in milliseconds since Unix epoch (2027-01-01T00:00Z is 1798761600000, a day is 86400000), oldest hour first: each with its call count and the model's provider once a conversation's kept model named it. Summaries count under their model. Anyone may.", example = examples::usage_hours
     )]
     UsageHours {
         from: u64,
@@ -1858,7 +1863,7 @@ pub enum Query {
     } = 57,
     #[ask(Reply::UsageThreadHours(PageResponse<ThreadHour>))]
     #[tool_query(
-        description = "One agent's reported model tokens summed per hour and conversation over the hours that meet [from,to) in milliseconds since Unix epoch, oldest hour first, each with its call count. Anyone may.", example = examples::usage_thread_hours
+        description = "One agent's reported model tokens summed per hour and conversation over the hours that meet [from,to) in milliseconds since Unix epoch (2027-01-01T00:00Z is 1798761600000, a day is 86400000), oldest hour first, each with its call count. Anyone may.", example = examples::usage_thread_hours
     )]
     UsageThreadHours {
         agent: u64,
@@ -1868,7 +1873,7 @@ pub enum Query {
     },
     #[ask(Reply::UsageStats(UsageStats))]
     #[tool_query(
-        description = "One agent's usage summed over the UTC hours that meet [from,to) in milliseconds since Unix epoch: overall, or per model, tool, egress service and method, failure reason or conversation (facets). Each sum counts responses and their tokens, summaries, tool runs, refusals, retries, model failures and egress requests with their outcomes, statuses and durations (count, total and a spread of slots for percentiles). With step (a whole number of hours) the sums are split into buckets of step from the hour of from, oldest first, a page holding at most limit buckets (whole days of a bucket read from day sums); without it, one sum per facet over the range, the most tokens then the most calls first. complete says every record saved before the stats began is in them. spreads true keeps each timing's spread of slots; left out or false, every spread comes back empty and its count and total stand. A page at a time. Anyone may.", example = examples::usage_stats
+        description = "One agent's usage summed over the UTC hours that meet [from,to) in milliseconds since Unix epoch (2027-01-01T00:00Z is 1798761600000, a day is 86400000): overall, or per model, tool, egress service and method, failure reason or conversation (facets). Each sum counts responses and their tokens, summaries, tool runs, refusals, retries, model failures and egress requests with their outcomes, statuses and durations (count, total and a spread of slots for percentiles). With step (a whole number of hours) the sums are split into buckets of step from the hour of from, oldest first, a page holding at most limit buckets (whole days of a bucket read from day sums); without it, one sum per facet over the range, the most tokens then the most calls first. complete says every record saved before the stats began is in them. spreads true keeps each timing's spread of slots; left out or false, every spread comes back empty and its count and total stand. A page at a time. Anyone may.", example = examples::usage_stats
     )]
     UsageStats {
         agent: u64,
@@ -1881,7 +1886,7 @@ pub enum Query {
     },
     #[ask(Reply::UsageCalls(UsagePage))]
     #[tool_query(
-        description = "One agent's usage records in [from,to) in milliseconds since Unix epoch, newest first, those of one facet (a model, tool, egress service and method, failure reason or conversation) or all. A page walks at most limit records, so it may hold fewer, or none, and still have next. Anyone may.", example = examples::usage_calls
+        description = "One agent's usage records in [from,to) in milliseconds since Unix epoch (2027-01-01T00:00Z is 1798761600000, a day is 86400000), newest first, those of one facet (a model, tool, egress service and method, failure reason or conversation) or all. A page walks at most limit records, so it may hold fewer, or none, and still have next. Anyone may.", example = examples::usage_calls
     )]
     UsageCalls {
         agent: u64,
@@ -1934,7 +1939,7 @@ pub enum Query {
     SealedAnswer { thread: u64 },
     #[ask(Reply::UsageByAgent(UsageByAgent))]
     #[tool_query(
-        description = "Every agent's usage summed over the UTC hours that meet [from,to) in milliseconds since Unix epoch, one row per agent by account number: the overall sum UsageStats answers for one agent, its timings without their spread of slots. A page walks at most limit agents, so it may hold fewer rows (an agent with nothing in the range is left out) and still have next. complete says every record saved before the stats began is in them. Anyone may.", example = examples::usage_by_agent
+        description = "Every agent's usage summed over the UTC hours that meet [from,to) in milliseconds since Unix epoch (2027-01-01T00:00Z is 1798761600000, a day is 86400000), one row per agent by account number: the overall sum UsageStats answers for one agent, its timings without their spread of slots. A page walks at most limit agents, so it may hold fewer rows (an agent with nothing in the range is left out) and still have next. complete says every record saved before the stats began is in them. Anyone may.", example = examples::usage_by_agent
     )]
     UsageByAgent {
         from: u64,
@@ -2038,7 +2043,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Owed(PageResponse<Owed>))]
-    #[tool_query(description = "The answers an agent owes, a page at a time in the order the messages were said at each place: each message that gave it the turn and that it has not answered where it was said, by its record number (the owed=<n> its heard input names), with the address it was said at, its seq, its message_id and who said it. Anyone may.", example = examples::owed)]
+    #[tool_query(description = "The answers an agent owes, a page at a time in the order the messages were said at each place: each message that gave it the turn and that it has not answered where it was said, by its record number (the owed=<n> its heard input names), with the address it was said at, its seq, its message_id and who said it. What it asks is in the message itself: chat_messages or chat_thread reads it by its seq, conversations' MessageById by its message_id. Anyone may.", example = examples::owed)]
     Owed {
         agent: AccountNumber,
         page: PageRequest,
@@ -2087,7 +2092,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Agents(PageRows<AccountNumber>))]
-    #[tool_query(description = "Which accounts are agents: each one whose script calls harness, and each one harness keeps an external agent's conversations for, by number alone, a page at a time. AgentCard draws one of them and Cards draws them all; this moves only when an agent is made or taken back. Setups answers how each is set up beside it, and AgentNow what one does now. Anyone may.", example = examples::agents)]
+    #[tool_query(description = "Which accounts are agents: each one whose script calls harness, and each one harness keeps an external agent's conversations for, by number alone, a page at a time. AgentCard draws one of them and Cards draws them all; this moves only when an agent is made or taken back. Setups answers how each is set up beside it, and AgentNow what one does now. To find one by its name, ask identity's Named (network_accounts). Anyone may.", example = examples::agents)]
     Agents { page: PageRequest },
     #[ask(Reply::Conversing(Conversing))]
     #[tool_query(description = "What an agent's conversations are doing now, as numbers: how many are open, which of those wait on a model (newest first), its newest conversation, open or closed, and when one of the open ones or the newest last moved. SessionRows with Named draws the ones named, and ConversationsOpened counts them all: a reader that keeps this current is told no conversation it does not draw. An agent with none answers zeros and nulls. Anyone may.", example = examples::conversing)]
@@ -2211,6 +2216,9 @@ pub enum Query {
     #[ask(Reply::LinkGlances(::store::glance::Glances))]
     #[tool_query(description = "What stands now, for whoever reads it, at what a reader's links name, a page at a time: with an empty path, the agents at work, as AtWork says who works, as the few words that fit beside this program's name, whether a person's hand is wanted (due), something goes on (works) or neither (rests), and the accounts the words count; null for every other path and when there is nothing to say. An omitted limit returns one reference.", example = examples::link_glances)]
     LinkGlances(::store::glance::LinkGlances),
+    #[ask(Reply::ClaimKey(Vec<u8>))]
+    #[tool_query(description = "The key ownership knows an agent's conversations by once its manager claims them (ClaimConversations): ownership's AmendItem lets somebody act on them or stops letting them, and its Effective says whom it lets. It is the same before the claim and after, so one request can hold both. Anyone may.", example = examples::claim_key)]
+    ClaimKey { agent: AccountNumber },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2310,6 +2318,7 @@ pub enum Reply {
     StepsAt(WhenNoted<Vec<Open<StepsBy>>>),
     CallEnd(WhenNoted<Option<Frame>>),
     LinkGlances(::store::glance::Glances),
+    ClaimKey(Vec<u8>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2613,6 +2622,7 @@ fn query_variants_only_append() {
             "StepsAt",
             "CallEnd",
             "LinkGlances",
+            "ClaimKey",
         ]
     );
 }

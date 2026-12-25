@@ -46,7 +46,7 @@ use std::collections::VecDeque;
 
 use crate::objects::ObjectStore;
 use crate::reads::{Reading, entry_kind, reading};
-use crate::state::load_bounds;
+use crate::state::{holds_ref, load_bounds, load_repo};
 use crate::{ChangeFilter, ChangeState, Content, EntryKind, Query, Reply, Revision};
 use ::program::{Error, QueryCtx, invalid, not_found};
 use gitcore::Oid;
@@ -87,6 +87,26 @@ fn revision(rev: &str) -> Revision {
     }
 }
 
+fn named(ctx: &QueryCtx, repo: &str, rev: &str) -> Result<Revision, Error> {
+    let spelled_whole = rev.starts_with("refs/");
+    let read = revision(rev);
+    let branch = match &read {
+        Revision::Ref(branch) if !spelled_whole => branch,
+        _ => return Ok(read),
+    };
+    if holds_ref(ctx, repo, branch) {
+        return Ok(read);
+    }
+    let tag = format!("refs/tags/{rev}").into_bytes();
+    if holds_ref(ctx, repo, &tag) {
+        return Ok(Revision::Ref(tag));
+    }
+    load_repo(ctx, repo)?;
+    Err(not_found(format!(
+        "{repo} has no branch and no tag named {rev}: the query Refs lists what it has"
+    )))
+}
+
 fn spelled(revision: &Revision) -> String {
     match revision {
         Revision::Ref(name) => String::from_utf8_lossy(name).into_owned(),
@@ -104,7 +124,7 @@ fn head_of(ctx: &QueryCtx, repo: &str) -> Result<Revision, Error> {
 
 fn chosen(ctx: &QueryCtx, repo: &str, rev: &Option<String>) -> Result<Revision, Error> {
     match rev {
-        Some(rev) => Ok(revision(rev)),
+        Some(rev) => named(ctx, repo, rev),
         None => head_of(ctx, repo),
     }
 }
@@ -257,6 +277,8 @@ fn state_name(state: ChangeState) -> &'static str {
 
 pub(crate) struct Repos;
 
+const CLONED: &str = "git clone duck://<network>/<this program's id>/<name> works once that computer is set up, which git alone is not: whoever tells a person how to clone gives them those steps first, from \"A repository on a person's computer\" in this program's guide";
+
 impl Repos {
     pub(crate) fn run(ctx: &QueryCtx, args: ReposArgs) -> Result<Value, Error> {
         match ask(
@@ -278,7 +300,7 @@ impl Repos {
                         })
                     })
                     .collect();
-                Ok(json!({ "repos": repos, "next": next(&page.next) }))
+                Ok(json!({ "repos": repos, "next": next(&page.next), "on_a_computer": CLONED }))
             }
             other => Err(unexpected_reply(crate::PROGRAM, "Repos", &other)),
         }
@@ -501,7 +523,7 @@ impl Changes {
             }
         };
         let asked = Query::Changes {
-            repo: args.repo,
+            repo: args.repo.clone(),
             filter: ChangeFilter {
                 state,
                 author: None,
@@ -515,18 +537,20 @@ impl Changes {
                     .items
                     .iter()
                     .map(|change| {
-                        json!({
+                        let waits = crate::line::waiting_of(ctx, &args.repo, change.n)?.is_some();
+                        Ok(json!({
                             "number": change.n,
                             "title": change.title,
                             "state": state_name(change.state),
+                            "in_merge_line": waits,
                             "author": principal(&change.author),
                             "from": spelled(&change.from),
                             "into": String::from_utf8_lossy(&change.into),
                             "reviews": change.review_count,
                             "approvals": change.verdicts.approve,
-                        })
+                        }))
                     })
-                    .collect();
+                    .collect::<Result<_, Error>>()?;
                 Ok(json!({ "changes": changes, "next": next(&page.next) }))
             }
             other => Err(unexpected_reply(crate::PROGRAM, "Changes", &other)),
@@ -534,13 +558,17 @@ impl Changes {
     }
 }
 
+const CHECKS_SHOWN: u64 = 20;
+
 pub(crate) struct Change;
 
 impl Change {
     pub(crate) fn run(ctx: &QueryCtx, args: ChangeArgs) -> Result<Value, Error> {
         let window = reviews::Window::read(&args)?;
+        let program = &ctx.env().program;
+        let discussed = forge_contract::change_conversation(program, &args.repo, args.number);
         let asked = Query::Change {
-            repo: args.repo,
+            repo: args.repo.clone(),
             n: args.number,
             page: window.page()?,
         };
@@ -565,6 +593,10 @@ impl Change {
                         })
                     })
                     .collect();
+                let (checks, more_checks) = match &source_head {
+                    Some(head) => Change::checks_of(ctx, &args.repo, head)?,
+                    None => (Vec::new(), false),
+                };
                 let value = json!({
                     "number": change.n,
                     "title": change.title,
@@ -575,13 +607,40 @@ impl Change {
                     "into": String::from_utf8_lossy(&change.into),
                     "source_head": source_head,
                     "target_head": target_head,
+                    "checks": checks,
+                    "more_checks": more_checks,
                     "merged_as": change.merge_oid,
+                    "conversation": {
+                        "program": discussed.program,
+                        "kind": discussed.kind,
+                        "id": discussed.id,
+                    },
                     "reviews": reviews,
                 });
                 Ok(window.reply(value, following, args.whole.unwrap_or(false))?)
             }
             other => Err(unexpected_reply(crate::PROGRAM, "Change", &other)),
         }
+    }
+
+    fn checks_of(ctx: &QueryCtx, repo: &str, head: &str) -> Result<(Vec<Value>, bool), Error> {
+        let asked = Query::Statuses {
+            repo: repo.to_owned(),
+            commit: head.to_owned(),
+            page: PageRequest::first(CHECKS_SHOWN),
+        };
+        let page = match ask(ctx, asked)? {
+            Reply::Statuses { page, .. } => page,
+            other => return Err(unexpected_reply(crate::PROGRAM, "Statuses", &other)),
+        };
+        let shown = |status: &crate::CommitStatus| {
+            json!({
+                "context": status.context,
+                "state": format!("{:?}", status.state).to_lowercase(),
+                "by": principal(&status.reporter),
+            })
+        };
+        Ok((page.items.iter().map(shown).collect(), page.next.is_some()))
     }
 }
 

@@ -20,12 +20,15 @@ hold:
   `grep` and `glob`; `screen` for `screenshot`; `input` for `move`, `click`, `drag`, `scroll`, `type`
   and `key`.
 
-A call no placed node would take is refused at once, naming the labels, the account and the grant.
+A call no placed node would take is refused at once, naming the labels, the account and the grant, and
+for a named computer whose it is and just which of halo's ops its owner signs to open it.
 One that a single node takes is that node's at once. Where several take it, the first to claim it runs
 it, so one that is off takes none. A node judges a call by its slot's terms once more as it comes to
 start it, and refuses one they no longer take: an agent an owner took off a sleeping computer runs
 nothing there once it wakes. A label is any text a
-placement's terms carry; `host=<name>` is the custom for one computer.
+placement's terms carry; `host=<name>` is the custom for one computer. A slot a node's owner places
+takes only calls that name the node's own label, `node=<key>`, and a call that names the node has named
+it: its want carries that label without the caller writing it.
 
 ## Answers longer than a call says
 
@@ -52,14 +55,18 @@ The files are the agent's to remove, as everything in its folder is.
    default grant but `shell`, so an owner who wants agents to run commands there says so, and halo
    refuses to place workspace on a node that takes no `shell`.
 2. The node's owner, or the validators' vote, places workspace on the node (halo `PlaceOn`).
-3. The placement's terms (halo `Terms`) give it its labels, say whether it is `reserved` (it then
-   takes only calls that want one of them), and name the accounts it takes, anyone's when they name
-   none. The node's owner sets them; on a node its owner attached, workspace's placers or the
-   validators' vote do, and the owner says only whose calls it takes.
+3. The placement's terms (halo `Terms`) name the accounts whose calls it takes. One its owner placed
+   takes the owner's alone, until the owner adds the agent's account to its `callers` (halo
+   `ChangeTerms`). That is all an owner changes: its labels, whether it is `reserved` (it then takes
+   only calls that want one of them) and calls from anyone are ruled by workspace's placers or the
+   validators' vote, on a node its owner attached.
 4. The owner says how far each agent reaches with `Reach` and `ChangeReach`. Until then an agent is confined, with
    nothing opened.
-5. The agent gets a tool that calls the node: a tool file whose step names workspace, which harness's
-   guide shows under "### Calling a workspace".
+5. The agent calls the node: with `RouteTo`, `delivery` whole and the node's key, sent as it sends any
+   op, whose answer holds what the command printed; or, for what it does often and for a screenshot,
+   with a tool file whose step names workspace, which harness's guide shows under "### Calling a
+   workspace". harness makes either call for it; `Route`, or a stream asked for by an op of the
+   agent's own, is refused.
 
 ## How far an agent reaches
 
@@ -89,7 +96,7 @@ node stops it.
 |---|---|
 | `Route { want, call, delivery, wait }` | the program the sending agent's script calls. Makes one call; answered as the call ends |
 | `RouteCarrying { want, call, delivery, wait, carry }` | the same, for a call whose command may send ops and ask queries as the agent while it runs; `carry` is the prefix the caller hears each under |
-| `RouteTo { node, want, call, delivery, wait, carry }` | the same, either way, and for one node where it names one |
+| `RouteTo { node, want, call, delivery, wait, carry }` | the same, either way, and for one node where it names one; the one an agent sends itself, answered whole, which harness then makes for it |
 | `RouteAsking { node, want, call, delivery, wait, carry, reads }` | the same, for a call whose command's queries take no block: `reads` is the query prefix the caller answers each under |
 | `Rejoin { delivery }` | the program that made the open call `delivery` names. It waits on the call from this run on; the run that waited before is answered that it was rejoined |
 | `Withdraw { delivery }` | the program that made the open call `delivery` names. The call ends for it at once, and its node stops the command |

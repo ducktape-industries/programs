@@ -1,14 +1,16 @@
-//! What each op checks and writes and each query answers: opening numbers a quickchat, lists it
-//! for both its peers and binds its agent, asking also titles it with its first message's first
-//! line and posts that message as the opener; naming it is its two peers', the opener's final.
+//! Opening numbers a quickchat, lists it for both its peers and binds its agent; asking also
+//! titles it with its first message's first line and posts that message as the opener, tagging its
+//! agent for an opener that is no person; naming it is its two peers', the opener's final.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized, wrong_state};
 
 use crate::discussed::{bind, follow, post_as, shown};
+use conversations_contract::{Block, Mark, Span, attributed};
 use identity_contract::ReadingAccount as _;
 
 use crate::state::{MINE, NEXT, QUICKCHATS};
 use crate::{
-    AccountNumber, PageRequest, PageResponse, QuickchatId, QuickchatRow, Stamp, Title, Titler,
+    AccountNumber, PageRequest, PageResponse, Principal, QuickchatId, QuickchatRow, Stamp, Title,
+    Titler,
 };
 
 pub(crate) fn newest_first(quickchat: QuickchatId) -> QuickchatId {
@@ -57,14 +59,44 @@ pub(crate) fn ask(
     ctx: &ExecCtx,
     agent: AccountNumber,
     message_id: String,
-    blocks: Vec<conversations_contract::Block>,
+    blocks: Vec<Block>,
 ) -> Result<QuickchatId, Error> {
+    let opener = ctx.sender_account()?;
     let id = open_titled(ctx, agent, titled_by_its_question(&blocks))?;
-    post_as(ctx, id, ctx.sender_account()?, message_id, blocks);
+    let wakes_it =
+        attributed::mentioned(&blocks).any(|account| account == agent) || is_person(ctx, opener)?;
+    let blocks = match wakes_it {
+        true => blocks,
+        false => tagging(agent, blocks),
+    };
+    post_as(ctx, id, opener, message_id, blocks);
     Ok(id)
 }
 
-fn titled_by_its_question(blocks: &[conversations_contract::Block]) -> Option<Title> {
+fn is_person(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
+    use identity_contract::{Being, Query, Reply};
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    match ctx.query::<Query, Reply>(&identity, &Query::Being { number: account })? {
+        Reply::Being(being) => Ok(being == Some(Being::Person)),
+        other => Err(::program::unexpected_reply(&identity, "Being", &other)),
+    }
+}
+
+fn tagging(agent: AccountNumber, mut blocks: Vec<Block>) -> Vec<Block> {
+    let tag = Span {
+        text: format!("<@{agent}>"),
+        marks: vec![Mark::Mention(Principal::Account(agent))],
+    };
+    match blocks.first_mut() {
+        Some(Block::Paragraph(said)) => {
+            said.splice(0..0, [tag, Span::plain(" ")]);
+        }
+        _ => blocks.insert(0, Block::Paragraph(vec![tag])),
+    }
+    blocks
+}
+
+fn titled_by_its_question(blocks: &[Block]) -> Option<Title> {
     let said = conversations_contract::plain_text(blocks);
     let first_line = said.lines().map(str::trim).find(|line| !line.is_empty())?;
     Some(Title {

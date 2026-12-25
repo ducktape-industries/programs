@@ -62,16 +62,16 @@ pub struct Repo {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Where code lives and is reviewed and merged: the network's git host. Use it whenever code is written, reviewed or shipped: push a branch, open a change, review, merge, ask for a workflow by its event; a CI program runs the checks, reports each as a commit's status, and builds from it. Git repositories on the network: refs, commits, trees and blobs to read, pushes, changes (pull requests) with reviews, squash merges, rebases, required checks and merge queues. Refs, paths and git names are bytes: write them as hex or {\"utf8\": text}; oids are full hex, never a short prefix. A field whose schema says Revision takes {\"ref\": bytes} or {\"oid\": hex}, so a branch there is {\"ref\": {\"utf8\": \"refs/heads/dev\"}}. Check the field's schema: into is bytes in Merge, SquashMerge and ChangeOpen, but a Revision in Compare and Compares. Clone and push with git over duck:// as well."
+    "Where code lives and is reviewed and merged: the network's git host. Use it whenever code is written, reviewed or shipped: push a branch, mark a version with a tag, open a change, review, merge, ask for a workflow by its event; a CI program runs the checks, reports each as a commit's status, and builds from it. A project people name in passing, when they speak of its code, its tests or what waits to go into it, is most often a repository here: look for the name with forge_repos before asking what it is. Everyone on the network reads every repository, so code that only some may see does not belong here. Git repositories on the network: refs, commits, trees and blobs to read, pushes, changes (pull requests) with reviews, squash merges, rebases, required checks and merge queues. Refs, paths and git names are bytes: write them as hex or {\"utf8\": text}; oids are full hex, never a short prefix. A field whose schema says Revision takes {\"ref\": bytes} or {\"oid\": hex}, so a branch there is {\"ref\": {\"utf8\": \"refs/heads/dev\"}}. Check the field's schema: into is bytes in Merge, SquashMerge and ChangeOpen, but a Revision in Compare and Compares. Clone and push with git over duck:// as well: git on a computer knows such a link only once that computer is set up, so whoever tells a person how to clone gives them those steps too, from this guide's \"A repository on a person's computer\"."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Create a repository you own, with sha1 or sha256 objects. Its name is unique and every op names it: a plain name, or ~<account>/<name> in the space of an account the identity role holds, where that account alone creates (and, where a program fills the access role, whom it lists there on the space's key ~<account>).", example = crate::examples::create)]
+    #[tool_op(ends = at_once, description = "Create a repository you own, with sha1 or sha256 objects. You alone put code in it until you let someone in, and everyone on the network reads it, as they read every repository: what only some may see goes into a sealed folder of files instead. Its name is unique and every op names it: a plain name, or ~<account>/<name> in the space of an account the identity role holds, where that account alone creates (and, where a program fills the access role, whom it lists there on the space's key ~<account>).", example = crate::examples::create)]
     Create { repo: String, hash: HashKind },
     #[tool_op(ends = at_once, description = "Set every one of a repository's settings at once, whatever stood: its head branch and whether pushes may force or delete refs. SettingsEdit changes the ones it names and leaves the rest. Whoever its policy admits (its owner by default).", example = crate::examples::configure)]
     Configure { repo: String, settings: Settings },
-    #[tool_op(ends = later, description = "A git receive-pack: request is its pkt-lines (`<old> <new> <ref>\\0report-status`, then 0000) and pack a blob of the pack. Objects land once the pack unpacks; each ref moves where the repository's policy admits you, its settings allow it, it fast-forwards unless force is allowed and it is not a protected branch of a repository that requires statuses, which only its merge line moves. Refused whole when it brings a new file larger than the network's limit (FileLimit), naming the file. It runs whole: a network that limits a run's fuel has room for a few thousand objects or some tens of refs in one, and Receive goes on where a run ended. Returns git's report. Ends when the last check it started has, where CI runs some for it.", example = crate::examples::push)]
+    #[tool_op(ends = later, description = "What git itself sends when it pushes. To put a tag or a branch at a commit forge holds, or to move one, send Receive instead, which takes plain fields. A git receive-pack: request is its pkt-lines (`<old> <new> <ref>\\0report-status`, then 0000) and pack a blob of the pack. Objects land once the pack unpacks; each ref moves where the repository's policy admits you, its settings allow it, it fast-forwards unless force is allowed and it is not a protected branch of a repository that requires statuses, which only its merge line moves. Refused whole when it brings a new file larger than the network's limit (FileLimit), naming the file. It runs whole: a network that limits a run's fuel has room for a few thousand objects or some tens of refs in one, and Receive goes on where a run ended. Returns git's report. Ends when the last check it started has, where CI runs some for it.", example = crate::examples::push)]
     Push {
         repo: String,
         request: Vec<u8>,
@@ -136,7 +136,7 @@ pub enum Op {
         expected_head: String,
     },
     // Change `n` takes `from` as its source; its number, reviews and channel stay.
-    #[tool_op(ends = later, description = "Point change n at another source; its number, reviews and channel stay. Its author, or whom the change's policy admits. Ends when the last check it started has, where CI runs some for it.", returns = OpReply, example = crate::examples::repoint)]
+    #[tool_op(ends = later, description = "Give change n another source (from): the branch it brings in, or a commit, which nothing pushed later moves. Where it goes in stays; to send open changes into another branch, send Retarget. It is brought up to date with where it goes in by Rebase, not by this. Its number, reviews and channel stay. Its author, or whom the change's policy admits. Ends when the last check it started has, where CI runs some for it.", returns = OpReply, example = crate::examples::repoint)]
     ChangeRepoint {
         repo: String,
         n: u64,
@@ -149,7 +149,7 @@ pub enum Op {
         branch: Vec<u8>,
         expected: String,
     },
-    #[tool_op(ends = at_once, description = "Protect a branch from deletion and rebases, and where the repository requires statuses from every push, so that only its merge line moves it; or stop. A repository's head is always protected. Whoever its policy admits.", example = crate::examples::protect)]
+    #[tool_op(ends = at_once, description = "Protect a branch from deletion and rebases, and where the repository requires statuses from every push, so that only its merge line moves it; or stop. In any other repository whoever may push still moves it: to let nobody change a repository any more, Archive it. A repository's head is always protected. Whoever its policy admits.", example = crate::examples::protect)]
     Protect {
         repo: String,
         branch: Vec<u8>,
@@ -174,9 +174,9 @@ pub enum Op {
     } = 23,
     // An archived repository leaves `Repos`, refuses every op but this one and still answers
     // every read and clone; `archived: false` restores it.
-    #[tool_op(ends = at_once, description = "Archive a repository (it leaves Repos and refuses every op but this one, while every read and clone still answers) or restore it with archived false; one that stands so already changes nothing. Whoever its policy admits.", example = crate::examples::archive)]
+    #[tool_op(ends = at_once, description = "Make a repository read only, as for a project that is over: nobody changes it any more, it leaves Repos and refuses every op but this one, while every read and clone still answers. archived false restores it; one that stands so already changes nothing. Whoever its policy admits.", example = crate::examples::archive)]
     Archive { repo: String, archived: bool },
-    #[tool_op(ends = later, description = "Say that event_type was dispatched at at, with payload as given, to the program in the role ci and to whoever subscribes to the repository: a branch ref resolves to its head, an oid must be a full commit id forge holds, anything else is refused. Whoever may push to the repository, by the very gate a Push answers to. Ends when the last check it started has, or says that none run.", example = crate::examples::dispatch)]
+    #[tool_op(ends = later, description = "Say that event_type was dispatched at at, with payload as given, to the program in the role ci and to whoever subscribes to the repository: a branch ref resolves to its head, an oid must be a full commit id forge holds, anything else is refused. The program in the role ci starts the workflow files whose dispatch names event_type, once it is turned on for the repository. Whoever may push to the repository, by the very gate a Push answers to. Ends when the last check it started has, or says why none runs.", example = crate::examples::dispatch)]
     Dispatch {
         repo: String,
         event_type: String,
@@ -197,7 +197,7 @@ pub enum Op {
     },
     #[tool_op(ends = at_once, description = "Require, for a change to merge in this repository, that one of its named reviewers other than its author approve it: that reviewer's newest verdict but a Comment is an Approve, and what they read covers the source head. The target may have moved since. It holds merges alone (Merge, SquashMerge, MergeAsk): whoever may push still moves a branch by a push, with nobody's approval, except its head and the protected ones once the repository requires a status too (RequireStatus). Or stop requiring it. Whoever the repository settings policy admits.", example = crate::examples::require_review)]
     RequireReview { repo: String, required: bool },
-    #[tool_op(ends = at_once, description = "Require that the commit a merge line lands in this repository (MergeAsk) carry a Passed status in context reported by reporter (a status is its reporter's, so the requirement names whose; forge's own account stands for whatever program fills the role ci), or stop requiring it with required false; while one is required, SquashMerge and Merge refuse, and MergeAsk refuses a change whose own head carries it Failed. Whoever the repository settings policy admits.", example = crate::examples::require_status)]
+    #[tool_op(ends = at_once, description = "Require that the commit a merge line lands in this repository (MergeAsk) carry a Passed status in context reported by reporter (a status is its reporter's, so the requirement names whose; forge's own account stands for whatever program fills the role ci, and forge-ci names a context by the workflow file and its job, like tests.toml#unit), or stop requiring it with required false: changes then merge without it, and the checks themselves go on running until forge-ci's Withdraw turns them off, which the answer's still_runs then says. While one is required, SquashMerge and Merge refuse, and MergeAsk refuses a change whose own head carries it Failed. Refused for a status forge-ci would report while forge-ci is not turned on for the repository. Whoever the repository settings policy admits.", returns = OpReply, example = crate::examples::require_status)]
     RequireStatus {
         repo: String,
         context: String,
@@ -220,7 +220,7 @@ pub enum Op {
     Discuss = 46,
     #[tool_op(ends = at_once, description = "Stop telling program forge's events once the programs role says it no longer runs: its watcher row goes. Refused while it runs. Anyone may.", example = crate::examples::unwatch)]
     Unwatch { program: ::program::ProgramId },
-    #[tool_op(ends = at_once, description = "Point every open change of repo whose target is the branch from (a full ref name, like refs/heads/dev) at the branch into, which must exist, limit changes a block from after (the cursor this op answers), sending itself the next page; refused while from's merge line holds a change. Numbers, reviews and conversations stay. Whoever the repository's policy admits. Returns where the next page starts, or null when that was the last.", returns = Option<Vec<u8>>, example = crate::examples::retarget)]
+    #[tool_op(ends = at_once, description = "Send every open change of repo that goes into the branch from (a full ref name, like refs/heads/dev) into the branch into instead, which must exist: one op for them all, whoever opened them. It moves limit changes a block from after (the cursor this op answers), sending itself the next page; refused while from's merge line holds a change. Numbers, reviews and conversations stay. Whoever the repository's policy admits. Returns where the next page starts, or null when that was the last.", returns = Option<Vec<u8>>, example = crate::examples::retarget)]
     Retarget {
         repo: String,
         from: Vec<u8>,
@@ -269,7 +269,7 @@ pub enum Op {
         into: Vec<u8>,
         refused: scheduler_contract::RunRefused,
     },
-    #[tool_op(ends = at_once, description = "Change what you changed of a change and leave the rest as it stands by now. title sets it. body names in over the whole body you wrote yours from, and what you changed of it goes into the body that stands by now: nothing someone else wrote since is lost, and where you both changed the same words both are there, theirs first. remove takes reviewers off, then add asks more; whoever else is asked stays. What already stands is left as it is, and an op that changes nothing writes and tells nothing. Its author, or whom the change's policy admits.", returns = OpReply, example = crate::examples::amend)]
+    #[tool_op(ends = at_once, description = "Change what you changed of a change and leave the rest as it stands by now. title sets it. body names in over the whole body you wrote yours from, and what you changed of it goes into the body that stands by now: nothing someone else wrote since is lost, and where you both changed the same words both are there, theirs first. remove takes reviewers off, then add asks more; whoever else is asked stays. What already stands is left as it is, and an op that changes nothing by then writes and tells nothing; one that asks for no change at all is refused. Its author, or whom the change's policy admits.", returns = OpReply, example = crate::examples::amend)]
     ChangeAmend {
         repo: String,
         n: u64,
@@ -604,7 +604,7 @@ pub enum Query {
     },
     // every status of a commit, by reporter, then context
     #[ask(Reply::Statuses { height: u64, page: PageResponse<CommitStatus> })]
-    #[tool_query(description = "Every status of a commit, by reporter then context, with state, url and height.", example = crate::examples::statuses)]
+    #[tool_query(description = "How the tests and other checks of a commit stand, whoever runs them: every status of it, by reporter then context, with state, url and height.", example = crate::examples::statuses)]
     Statuses {
         repo: String,
         commit: String,
@@ -640,7 +640,7 @@ pub enum Query {
         from: Vec<Revision>,
     },
     #[ask(Reply::ReviewRequests { height: u64, page: PageResponse<ChangeSummary> })]
-    #[tool_query(description = "The open changes, across every repository, that ask principal's review at their current head, paged over the changes principal is involved in. A page can be empty with a next cursor: go on until next is null.", example = crate::examples::review_requests)]
+    #[tool_query(description = "The open changes, across every repository, that wait for principal's review of their current head. principal is whose review they ask for: when a person asks you what waits for them, their account, not yours. Paged over the changes principal is involved in. A page can be empty with a next cursor: go on until next is null.", example = crate::examples::review_requests)]
     ReviewRequests {
         principal: Principal,
         page: PageRequest,
@@ -684,7 +684,7 @@ pub enum Query {
     #[tool_query(description = "A preview of the link to path (its decoded components): a code link's lines from its first, at most lines of them and none past its last; a change's title and state; null where the link names nothing forge holds.", example = crate::examples::link_preview)]
     LinkPreview { path: Vec<String>, lines: u64 },
     #[ask(Reply::Tool { height: u64, json: String })]
-    #[tool_query(description = "What a forge_* tool answers: its arguments as the tool takes them (a branch, a full ref or a commit id as text, the head branch where it is omitted; paths as text), and its answer as the JSON text the tool shows.", example = crate::examples::tool)]
+    #[tool_query(description = "What a forge_* tool answers: its arguments as the tool takes them (a branch, a tag, a full ref or a commit id as text, the head branch where it is omitted; paths as text), and its answer as the JSON text the tool shows.", example = crate::examples::tool)]
     Tool(crate::tool::ToolQuery),
     #[ask(Reply::Review { height: u64, review: Review })]
     #[tool_query(description = "One review of a change, by its id.", example = crate::examples::review_query)]
@@ -1551,6 +1551,14 @@ pub enum OpReply {
         height: u64,
         n: u64,
         reason: String,
+    },
+    /// Whether a status is required of a merge by now, and what goes on running although nothing
+    /// waits for it any more, with the op that stops it.
+    Required {
+        height: u64,
+        context: String,
+        required: bool,
+        still_runs: Option<String>,
     },
 }
 

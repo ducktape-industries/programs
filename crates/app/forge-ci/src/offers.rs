@@ -17,9 +17,10 @@ use programs_contract::Entry;
 use crate::checks::{Ending, finish};
 use crate::events::from_itself;
 use crate::state::{
-    CHECK_HANDED_BY_MESSAGE, CHECKS, CHECKS_OFFERED, CheckRow, Handed, RunRow, load_check, load_run,
+    CHECK_HANDED_BY_MESSAGE, CHECKS, CHECKS_OFFERED, CHECKS_UNTAKEN, CheckRow, Handed, RunRow,
+    load_check, load_run,
 };
-use crate::{keeps, state};
+use crate::{asks, keeps, state};
 
 const NO_RUNNER: &str =
     "this network's forge-ci names no program that runs checks, nor does the job name an account";
@@ -273,12 +274,32 @@ pub(crate) fn claim(ctx: &ExecCtx, id: u64, at: Option<String>) -> Result<(), Er
     for runner in &run.job(&check.job)?.runners {
         CHECKS_OFFERED.remove(ctx, &(*runner, id));
     }
+    if CHECKS_UNTAKEN.has(ctx, &id) {
+        CHECKS_UNTAKEN.remove(ctx, &id);
+        check.summary.clear();
+    }
     check.state = State::Running;
     check.claimant = Some(account);
     check.started = Some(ctx.env().height);
     check.at = at;
     CHECKS.put(ctx, &id, &check);
     Ok(())
+}
+
+pub(crate) fn untaken(ctx: &ExecCtx, id: u64, why: String) -> Result<(), Error> {
+    let account = ctx.sender_account()?;
+    let mut check = load_check(ctx, id)?;
+    is_a_runner(ctx, &check, account)?;
+    if check.state != State::Queued {
+        return Err(wrong_state(format!(
+            "check {id} is {}, not queued, so it waits for nobody to take it",
+            check.state.word()
+        )));
+    }
+    check.summary = why;
+    CHECKS.put(ctx, &id, &check);
+    CHECKS_UNTAKEN.insert(ctx, &id);
+    asks::run_moved(ctx, check.run)
 }
 
 pub(crate) fn report(

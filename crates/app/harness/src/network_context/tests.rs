@@ -30,18 +30,26 @@ fn the_whole_context_lists_each_section_and_asks_an_agent_without_an_entry_to_wr
             piece("Agents", "17", "chief (account 17): runs the board."),
         ],
     );
-    let said = notice_words(&whole(&now, 17));
+    let said = notice_words(&whole(&now, 17).unwrap());
     assert!(said.contains("## Network\nWhat this network is."), "{said}");
     assert!(
         said.contains("## Agents\n- chief (account 17): runs the board."),
         "{said}"
     );
     assert!(!said.contains("missing"), "{said}");
-    let unlisted = notice_words(&whole(&now, 21));
+    let unlisted = notice_words(&whole(&now, 21).unwrap());
     assert!(
         unlisted.contains("write /shared/network/agents/21.md"),
         "{unlisted}"
     );
+}
+
+#[test]
+fn a_context_that_lists_nothing_is_not_told() {
+    let mut now = told(1, Vec::new());
+    assert!(whole(&now, 21).is_some(), "an entry is still asked for");
+    now.entry_folders.clear();
+    assert!(whole(&now, 21).is_none());
 }
 
 #[test]

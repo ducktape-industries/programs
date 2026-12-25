@@ -1467,6 +1467,25 @@
               [
                 "CreateKept",
                 "u64"
+              ],
+              [
+                "FileKept",
+                "Shown"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Shown",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "read_by_everyone",
+                "Vec<String>"
               ]
             ]
           }

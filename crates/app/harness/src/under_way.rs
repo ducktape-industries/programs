@@ -163,7 +163,7 @@ pub(crate) fn followed(answer: String, started: &[UnderWay]) -> String {
         .map(|row| row.about.as_deref().unwrap_or(&row.program))
         .collect();
     let says = format!(
-        "This is the first answer, and the work goes on: {}. How it ends comes to this conversation by itself, as one message.",
+        "Not done yet, so tell nobody that it is: this is the first answer, and the work goes on: {}. How it ends comes to this conversation by itself, as one message.",
         what.join(", ")
     );
     match serde_json::from_str::<Value>(&answer) {

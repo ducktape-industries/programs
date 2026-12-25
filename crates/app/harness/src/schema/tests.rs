@@ -177,6 +177,13 @@ fn a_program_without_a_readable_schema_says_why() {
 }
 
 #[test]
+fn a_program_asked_under_an_owner_it_lacks_is_told_by_the_id_it_runs_as() {
+    let refused = asked(&chain(), "ducktape-industries/chat").err();
+    let said = "no program named ducktape-industries/chat runs on this network, but chat does";
+    assert_eq!(refused.map(|error| error.message), Some(said.to_owned()));
+}
+
+#[test]
 fn an_interface_read_in_a_frame_is_kept_so_the_next_read_takes_nothing_from_the_code() {
     let chain = chain();
     let host = chain.host(crate::PROGRAM);

@@ -7,8 +7,7 @@ use store::Map;
 
 use crate::agents::{keep_at_work, running, thread};
 use crate::copies;
-use crate::state::THREADS;
-use crate::{Body, HarnessNotice, KeptAtWork, Op, ThreadRow, ToldOfRoom};
+use crate::{Body, HarnessNotice, KeptAtWork, ThreadRow, ToldOfRoom};
 
 pub(crate) const TOLD: Map<AccountNumber, ToldOfRoom> = Map::new("room-told/");
 
@@ -66,15 +65,12 @@ pub(crate) fn rested(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         return Ok(());
     }
     let notice = HarnessNotice::RoomForWork { at_work, keep };
-    crate::turns::say(ctx, &mut current, Body::Harness { notice })?;
-    THREADS.put(ctx, &current.id, &current);
+    crate::turns::wake_with(ctx, &mut current, notice)?;
     let told = ToldOfRoom {
         conversation: current.id,
         height: ctx.env().height,
     };
     TOLD.put(ctx, &number, &told);
-    let resume = Op::Resume { thread: current.id };
-    ctx.emit(&ctx.env().program, &resume, ::program::Reply::None);
     Ok(())
 }
 

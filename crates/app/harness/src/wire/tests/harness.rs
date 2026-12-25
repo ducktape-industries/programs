@@ -263,14 +263,14 @@ fn failed_with_a_picture() -> (Vec<(Role, Vec<Frame>)>, Looks) {
 }
 
 fn request(wire: Wire, header: &Header) -> String {
-    request_of(wire, header, conversation(), &Looks::new())
+    request_of(wire, header, conversation(), &Beside::default())
 }
 
 fn request_of(
     wire: Wire,
     header: &Header,
     groups: Vec<(Role, Vec<Frame>)>,
-    looks: &Looks,
+    beside: &Beside,
 ) -> String {
     let mut text = super::header(wire, header);
     let count = groups.len();
@@ -280,7 +280,7 @@ fn request_of(
             wire,
             role,
             &frames,
-            looks,
+            beside,
             &Lanes::new(),
             first,
             last,
@@ -322,7 +322,11 @@ fn a_failed_result_with_a_picture_answers_in_words_and_shows_the_picture_after_t
         cache_key: "7",
     };
     let (groups, looks) = failed_with_a_picture();
-    let own = request_of(Wire::AnthropicMessages, &header, groups.clone(), &looks);
+    let beside = Beside {
+        looks,
+        ..Beside::default()
+    };
+    let own = request_of(Wire::AnthropicMessages, &header, groups.clone(), &beside);
     let own: serde_json::Value = serde_json::from_str(&own).unwrap();
     let content = own["messages"][2]["content"].as_array().unwrap();
     let kinds: Vec<&str> = content
@@ -333,7 +337,7 @@ fn a_failed_result_with_a_picture_answers_in_words_and_shows_the_picture_after_t
     assert_eq!(content[0]["is_error"], true);
     assert_eq!(content[0]["content"], "one of its calls failed");
     assert_eq!(content[2]["text"], "/shared/shot.png");
-    let asked = request_of(Wire::Harness, &header, groups, &looks);
+    let asked = request_of(Wire::Harness, &header, groups, &beside);
     let asked: model_wire::Request = serde_json::from_str(&asked).unwrap();
     assert_eq!(adapter::body(&asked, Ask::Turn), own);
 }
@@ -381,14 +385,14 @@ fn an_empty_text_goes_out_as_no_block_on_either_wire() {
         (Role::Assistant, vec![frame(3, turn)]),
         (Role::User, vec![post(4, "next")]),
     ];
-    let looks = Looks::new();
-    let own = request_of(Wire::AnthropicMessages, &header, groups.clone(), &looks);
+    let beside = Beside::default();
+    let own = request_of(Wire::AnthropicMessages, &header, groups.clone(), &beside);
     let own: serde_json::Value = serde_json::from_str(&own).unwrap();
     assert_eq!(empty_texts(&own), 0, "{own}");
     let said = own["messages"][1]["content"].as_array().unwrap();
     assert_eq!(said.len(), 1);
     assert_eq!(said[0]["text"], "Ask it in a messenger. ");
-    let asked = request_of(Wire::Harness, &header, groups, &looks);
+    let asked = request_of(Wire::Harness, &header, groups, &beside);
     let asked: model_wire::Request = serde_json::from_str(&asked).unwrap();
     assert_eq!(adapter::body(&asked, Ask::Turn), own);
 }

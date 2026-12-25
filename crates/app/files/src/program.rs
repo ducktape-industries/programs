@@ -290,6 +290,9 @@ impl Program for Files {
                     }),
                 }))
             }
+            Query::GuardedBeneath { path, page } => {
+                Ok(Reply::Paths(crate::guards::beneath(ctx, &path, &page)?))
+            }
             Query::Homes { accounts } => Ok(Reply::Homes(crate::homes::homes(ctx, accounts)?)),
             Query::Owner { path } => Ok(Reply::Owner(match crate::sight::hidden(ctx, &path)? {
                 true => None,

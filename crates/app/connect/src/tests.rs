@@ -624,6 +624,37 @@ fn a_person_reads_what_acts_for_them_now_and_nothing_that_no_longer_does() {
 }
 
 #[test]
+fn a_page_holds_as_many_connections_as_asked_for_whatever_accounts_without_one_lie_between() {
+    let chain = chain();
+    let (eddy, duet) = connected(&chain);
+    made(&chain, EDDY, "Alone");
+    made(&chain, EDDY, "Apart");
+    let solo = Agent::New {
+        name: "Solo".into(),
+        bio: None,
+    };
+    let id = request(&chain, signed_in(asking(eddy, solo, 6), SECOND)).unwrap();
+    let solo = approve(&chain, EDDY, id).unwrap();
+    issue(&chain, verified_by(issuing(id, 6, 7, 8), SECOND)).unwrap();
+    let page = |by, after, limit| {
+        let page = PageRequest::resume(after, limit);
+        let Ok(Reply::Connected(page)) = chain.query(PROGRAM, &Query::Connected { by, page })
+        else {
+            panic!("connect answers Connected with connections")
+        };
+        let shown: Vec<Connection> = page.items.iter().filter_map(Open::read).collect();
+        let accounts: Vec<AccountNumber> = shown.iter().map(|shown| shown.account).collect();
+        (accounts, page.next)
+    };
+    assert_eq!(page(eddy, None, 2).0, [duet, solo]);
+    let (first, more) = page(eddy, None, 1);
+    assert_eq!(first, [duet]);
+    assert_eq!(page(eddy, more, 1).0, [solo]);
+    let nobody = account_of(&chain, ORTHORY);
+    assert_eq!(page(nobody, None, 1), (Vec::new(), None));
+}
+
+#[test]
 fn a_connection_shows_no_more_once_disconnected_or_handed_to_someone_else() {
     let chain = chain();
     let (eddy, agent) = connected(&chain);

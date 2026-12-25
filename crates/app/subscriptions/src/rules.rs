@@ -66,7 +66,12 @@ pub(crate) fn seed(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
 }
 
 pub(crate) fn subscribe(ctx: &ExecCtx, address: &str, deliver: Vec<u8>) -> Result<(), Error> {
-    let subscriber = ctx.env().sending_program()?;
+    let subscriber = ctx.env().sending_program().map_err(|refused| {
+        unauthorized(format!(
+            "{}: an activity is handed to a program's own code. What wakes an agent when something happens is in the guide of the program that runs it",
+            refused.message
+        ))
+    })?;
     SUBSCRIBED.put(ctx, &subscription(ctx, address, &subscriber)?, &deliver);
     Ok(())
 }

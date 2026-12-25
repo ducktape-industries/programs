@@ -166,9 +166,14 @@ fn an_idle_compaction_that_fails_after_a_turn_ended_on_its_post_compacts_again_b
     world.mention("m2", "tell them");
     chain.at(4, 4 * BLOCK_MS);
     let told = json!({ "at": room_at("general"), "text": "Told." });
-    let post = json!([tool_use("p1", "post", told)]);
-    model_says_after(chain, post, "tool_use", 150_000);
+    let topic = json!({ "topic": "telling them" });
+    let calls = json!([
+        tool_use("t1", "thread_topic", topic),
+        tool_use("p1", "post", told)
+    ]);
+    model_says_after(chain, calls, "tool_use", 150_000);
     chain.at(5, 5 * BLOCK_MS);
+    let_call_run(chain, "t1");
     let_call_run(chain, "p1");
     assert!(called(chain).is_empty(), "the turn ended on its post");
     fails_then_compacts_by_retry(&world, thread);

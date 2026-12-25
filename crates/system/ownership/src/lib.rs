@@ -263,8 +263,10 @@ fn named(key: &[u8]) -> describe::Value {
     }
 }
 
+const KEY_END: &[u8] = &[0, 0];
+
 fn visible_text_of(key: &[u8]) -> Option<&str> {
-    let unended = key.strip_suffix(&[0, 0]).unwrap_or(key);
+    let unended = key.strip_suffix(KEY_END).unwrap_or(key);
     let seen = |letter: char| letter.is_alphanumeric() || letter.is_ascii_graphic();
     let name = std::str::from_utf8(unended).ok()?;
     (!name.is_empty() && name.chars().all(seen)).then_some(name)

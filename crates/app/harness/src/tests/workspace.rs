@@ -454,6 +454,55 @@ fn history_list_and_find_answer_one_bounded_page_unless_given_a_limit() {
 }
 
 #[test]
+fn every_file_of_a_kind_is_found_newest_first_and_a_path_tells_who_changed_it_last() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "look around", Some(WINDOW));
+    put(chain, "/shared/spring/a.csv", "1", false, &[]);
+    chain.at(3, 1_798_000_000_000);
+    let june = put(chain, "/shared/summer/june.csv", "2", false, &[]);
+    chain.at(4, 1_798_000_060_000);
+    put(chain, "/shared/summer/plan.md", "x", false, &[]);
+    turn(
+        chain,
+        5,
+        &[
+            ("c1", "files_find", json!({ "extension": ".csv" })),
+            (
+                "c2",
+                "files_find",
+                json!({ "extension": "csv", "prefix": "/shared/spring/" }),
+            ),
+            ("c3", "files_find", json!({})),
+            (
+                "c4",
+                "files_history",
+                json!({ "path": "/shared/summer/june.csv" }),
+            ),
+            ("c5", "files_history", json!({ "path": "/shared/nowhere" })),
+        ],
+    );
+    let found = |call: &str| {
+        let said = said_by(chain, thread, call);
+        let entries = said["entries"].as_array().unwrap().iter();
+        entries
+            .map(|entry| entry["path"].clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        found("c1"),
+        ["/shared/summer/june.csv", "/shared/spring/a.csv"]
+    );
+    assert_eq!(found("c2"), ["/shared/spring/a.csv"]);
+    let (text, failed) = result_of(chain, thread, "c3");
+    assert!(failed && text.starts_with(code::INVALID_INPUT), "{text}");
+    let last = said_by(chain, thread, "c4")["last_change"].clone();
+    assert_eq!(last["snapshot"], abi::hex(june.digest()));
+    assert_eq!(last["time"], "2026-12-23T04:26:40Z");
+    assert_eq!(said_by(chain, thread, "c5")["last_change"], Value::Null);
+}
+
+#[test]
 fn a_rewrite_keeps_the_files_meta_and_its_mode_unless_the_call_gives_one() {
     let world = world();
     let chain = &world.chain;
@@ -539,6 +588,45 @@ fn a_write_that_names_a_list_writes_the_file_then_sets_its_list() {
     assert!(!failed, "{text}");
     let answer: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(answer["write"], Value::Null, "no list, no list set");
+}
+
+#[test]
+fn a_write_list_says_what_it_leaves_open_and_that_none_keeps_anybody_from_reading() {
+    let mut world = world();
+    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    let chain = &world.chain;
+    let thread = world.opened("m1", "keep the plan", Some(WINDOW));
+    let own = json!({ "who": "owner_writes_everyone_reads" });
+    let list = |path: &str| json!({ "path": path, "content": "one\n", "write": own });
+    turn(
+        chain,
+        3,
+        &[("c1", "files_write", list("/shared/plan/list.md"))],
+    );
+    let answer = said_by(chain, thread, "c1");
+    let open = answer["still_open"].as_str().unwrap();
+    assert!(open.starts_with("/shared/plan, "), "{answer}");
+    assert!(answer["read_by"].is_string(), "{answer}");
+
+    let folder = json!({ "path": "/shared/plan", "write": own });
+    turn(chain, 5, &[("c2", "files_set_list", folder)]);
+    said_by(chain, thread, "c2");
+    turn(
+        chain,
+        7,
+        &[("c3", "files_write", list("/shared/plan/next.md"))],
+    );
+    let answer = said_by(chain, thread, "c3");
+    assert_eq!(answer["still_open"], Value::Null, "{answer}");
+
+    let diary =
+        json!({ "path": "/shared/plan/diary.md", "content": "x", "write": { "who": "private" } });
+    turn(chain, 9, &[("c4", "files_write", diary)]);
+    let (refused, failed) = result_of(chain, thread, "c4");
+    assert!(
+        failed && refused.contains("nothing was written"),
+        "{refused}"
+    );
 }
 
 fn said_by(chain: &MockChain, thread: u64, call: &str) -> Value {

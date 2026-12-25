@@ -14,6 +14,8 @@ use runner::{CheckOffer, CheckOutput, Ended, Runner};
 
 pub const PROGRAM: &str = "ducktape-industries/forge-ci";
 pub const ROLE: &str = "ci";
+/// The folder of a repository whose `.toml` files are its workflow files.
+pub const WORKFLOWS: &str = ".forge/workflows";
 
 pub struct Contract;
 
@@ -37,14 +39,14 @@ pub struct Params {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "What runs a repository's checks: turn it on for a forge repository and each workflow file it keeps under .forge/workflows/ starts on the events it names (a push, a change opened or updated, a dispatch, a trigger, a merge line's squash), each job one check. Use it to see what a commit's checks are doing and why one failed, to start or run one again, and, as a runner, to take checks and say how they ended. It runs nothing in a repository until someone who may change its settings turns it on there, so a mirror runs none of its source's jobs. It hears forge and reports each check to forge as a commit status of its own account, named <workflow file>#<job>; which statuses a repository requires before a merge stays forge's. A check runs on the program forge-ci's params name (compute, where a network says so), or on an account its job names as a runner."
+    "What runs a repository's checks: turn it on for a forge repository and each workflow file it keeps under .forge/workflows/, a TOML file as this program's guide shows it, starts on the events it names (a push, a change opened or updated, a dispatch, a trigger, a merge line's squash), each job one check. Use it to see what a commit's checks are doing and why one failed, to start or run one again, and, as a runner, to take checks and say how they ended. It runs nothing in a repository until someone who may change its settings turns it on there, so a mirror runs none of its source's jobs. It hears forge and reports each check to forge as a commit status of its own account, named <workflow file>#<job>; which statuses a repository requires before a merge stays forge's. A check runs on the program forge-ci's params name (compute, where a network says so), or on an account its job names as a runner."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = later, description = "Turn a repository's workflows on here: the TOML files under .forge/workflows/ at each commit, which \"A workflow file\" in this program's guide shows whole. A check waits queued while no machine that has its labels is offered (compute's Offers). Whoever may change the repository's settings in forge. change, an open change of it, starts at its head as Start starts it; every other change starts with its next push, or with Start. Sent where they are on already it starts nothing, and whoever turned them on first stays named. Returns how many runs that started, and ends when their checks have.", returns = u64, example = crate::examples::enroll)]
+    #[tool_op(ends = later, description = "Turn a repository's workflows on here: the TOML files under .forge/workflows/ at each commit, which \"A workflow file\" in this program's guide shows whole. A check waits queued while no machine that has its labels is offered. Where no computer offers to run any, whoever asked for the checks hears that at once and each stays queued until one does: tell them so, for a required check holds every merge until then. Whoever may change the repository's settings in forge. change, an open change of it, starts at its head as Start starts it; every other change starts with its next push, or with Start. Sent where they are on already it starts nothing, and whoever turned them on first stays named. Returns how many runs that started, and ends when their checks have.", returns = u64, example = crate::examples::enroll)]
     Enroll { repo: String, change: Option<u64> } = 0,
-    #[tool_op(ends = later, description = "Run the workflows that take a trigger at a commit (a full id, or a branch for its newest commit), beside what already ran there; a workflow whose triggered run still goes there starts no second one. The runs start in the next block, and Checks at that commit lists them. Whoever may push to the repository; refused where the repository is not turned on, and at a commit a merge line is checking, whose own checks decide it. Ends when the checks it asks for have, or says that none run.", example = crate::examples::trigger)]
+    #[tool_op(ends = later, description = "Run the workflows that take a trigger at a commit (a full id, or a branch for its newest commit), beside what already ran there; a workflow whose triggered run still goes there starts no second one. The runs start in the next block, and Checks at that commit lists them. Whoever may push to the repository; refused where the repository is not turned on, and at a commit a merge line is checking, whose own checks decide it. Ends when the checks it asks for have, or says that none run or that no computer is there to run them.", example = crate::examples::trigger)]
     Trigger { repo: String, commit: String } = 1,
     #[tool_op(ends = later, description = "Run one check again, as a new attempt of its job in the same run: one that ended, one that runs, or one no runner has claimed yet, whose own attempt is taken back. A check whose newer attempt still goes starts no other: name that attempt to take it back. Whoever may push to the repository; refused where a newer run took that one's place, and while the check waits for a job or a run before it. Start starts a whole change. Ends when every check of that run has.", example = crate::examples::rerun)]
     Rerun { check: u64 } = 2,
@@ -66,9 +68,9 @@ pub enum Op {
     Make { event: Watched } = 7,
     #[tool_op(ends = at_once, description = "forge-ci alone: offer a ready check to its runner, by listing it for the accounts its job names or by calling the program forge-ci's params name, and end the check where nobody can be asked to run it or that program lets it go without a report.", example = crate::examples::hand)]
     Hand { check: u64 } = 8,
-    #[tool_op(ends = at_once, description = "Turn a repository's workflows off here, which ends the checks still going there. Whoever may change the repository's settings in forge.", example = crate::examples::withdraw)]
+    #[tool_op(ends = at_once, description = "Turn a repository's workflows off here, which ends the checks still going there and runs none for what comes later. A status of theirs the repository requires (forge's StatusRequired) then comes from nobody, and no change merges until forge's RequireStatus with required false lifts it. Whoever may change the repository's settings in forge.", example = crate::examples::withdraw)]
     Withdraw { repo: String } = 9,
-    #[tool_op(ends = later, description = "Start an open change's checks at its head, as opening it does: for one whose checks never ran, because forge-ci refused the news of it, was off then or came later. What runs or passed there already stands. Whoever may push to the repository; refused where the repository is not turned on. Returns how many runs it started, and ends when their checks have, or says that none run.", returns = u64, example = crate::examples::start)]
+    #[tool_op(ends = later, description = "Start an open change's checks at its head, as opening it does: for one whose checks never ran, because forge-ci refused the news of it, was off then or came later. What runs or passed there already stands. Whoever may push to the repository; refused where the repository is not turned on. Returns how many runs it started, and ends when their checks have, or says that none run; one that no computer is there to take stays queued, and that is said at once.", returns = u64, example = crate::examples::start)]
     Start { repo: String, change: u64 } = 10,
     #[tool_op(ends = later, description = "The program in the forge role tells the program in the ci role what one op of its own made happen, every event at once, in the block it happened. forge-ci acts on each a block later. It ends when every check they start has ended, or says that none run where a change was opened or a dispatch sent; a push that starts no workflow file ends with this answer, and so does a squash staged in a merge line, whose end is the line's. A refusal undoes nothing there: forge puts an errored status with the refusal on each commit it told of, and takes a change out of its merge line where forge-ci refuses the squash it was staged as.", example = crate::examples::happened)]
     Happened { events: Vec<Watched> } = 11,
@@ -80,6 +82,8 @@ pub enum Op {
         event: Watched,
         refused: RunRefused,
     } = 13,
+    #[tool_op(ends = at_once, description = "The program a check was offered to says that nobody there can take it as things stand, and why. The check stays queued with that line as its summary and runs once somebody does, while whoever asked for it hears now that it waits and for what, instead of waiting for an end that may never come.", example = crate::examples::untaken)]
+    Untaken { check: u64, why: String } = 14,
 }
 
 #[derive(
@@ -117,7 +121,7 @@ pub enum Query {
     #[tool_query(description = "One check: its state, why it ended so, its log, where it runs, what it needed and what it produced. One that stays queued waits for a machine that has its job's labels and toolchain: compute's Offers says what each has.", example = crate::examples::check)]
     Check { id: u64 } = 4,
     #[ask(Reply::Checks(PageResponse<Open<crate::Check>>))]
-    #[tool_query(description = "The checks of a commit, oldest first, a page at a time. A run that queued none (its file does not read, say) is in Runs alone, which says why.", example = crate::examples::checks)]
+    #[tool_query(description = "The checks forge-ci keeps of a commit, oldest first, a page at a time. None here is not yet no tests: whoever else runs some reports them to forge, whose Statuses has every one of a commit, these too. A run that queued none (its file does not read, say) is in Runs alone, which says why.", example = crate::examples::checks)]
     Checks {
         repo: String,
         commit: String,

@@ -80,7 +80,7 @@ fn commit_of(output: &[u8]) -> String {
 }
 
 fn seeded() -> (MemorySandbox, String) {
-    let sandbox = founded();
+    let sandbox = founded_under_ownership();
     let files = vec![written("README.md", "teh team\n"), written("a.txt", "a\n")];
     let made = act(&sandbox, OWNER, &commit_to(THEIRS, None, files)).unwrap();
     (sandbox, commit_of(&made))
@@ -100,14 +100,12 @@ fn a_repository_of_ones_own_starts_from_anothers_commit_and_its_commit_opens_a_c
         }]),
         ..file("README.md")
     };
-    assert!(
-        act(
-            &sandbox,
-            WRITER,
-            &commit_to(THEIRS, None, vec![edit.clone()])
-        )
-        .is_err()
-    );
+    let straight_in = commit_to(THEIRS, None, vec![edit.clone()]);
+    let error = refused(&sandbox, WRITER, &straight_in);
+    let the_op_its_owner_may_sign = r#"{"tool": {"commit": "#;
+    for step in [the_op_its_owner_may_sign, "Access", "of your own"] {
+        assert!(error.message.contains(step), "{}", error.message);
+    }
 
     let made = act(
         &sandbox,
@@ -119,6 +117,15 @@ fn a_repository_of_ones_own_starts_from_anothers_commit_and_its_commit_opens_a_c
     let mine = commit_of(&made);
     act(&sandbox, WRITER, &suggest(&mine)).unwrap();
     act(&sandbox, OWNER, &merge(&theirs, &mine)).unwrap();
+}
+
+#[test]
+fn the_commit_refused_to_someone_who_may_not_push_lands_once_the_owner_sends_it() {
+    let (sandbox, theirs) = seeded();
+    let commit = commit_to(THEIRS, None, vec![written("README.md", "the team\n")]);
+    refused(&sandbox, WRITER, &commit);
+    let made = act(&sandbox, OWNER, &commit).unwrap();
+    assert_eq!(said(&made)["parent"], theirs.as_str());
 }
 
 #[test]

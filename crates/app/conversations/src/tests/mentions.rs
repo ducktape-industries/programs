@@ -122,3 +122,18 @@ fn a_room_word_is_stored_as_a_room_mention() {
     ];
     assert_eq!(marks, expected);
 }
+
+#[test]
+fn everyone_is_the_call_all_is_and_keeps_its_own_word() {
+    let mut chat = Talk::with_room(Posting::Anyone);
+    chat.post(&ADA, "m1", "@Everyone the van is here", None);
+    let spans: Vec<crate::Span> = (chat.message(1).blocks.iter())
+        .flat_map(crate::Block::spans)
+        .cloned()
+        .collect();
+    let call = crate::Span {
+        text: "@everyone".into(),
+        marks: vec![crate::Mark::RoomMention(crate::RoomMention::All)],
+    };
+    assert_eq!(spans, [call, crate::Span::plain(" the van is here")]);
+}

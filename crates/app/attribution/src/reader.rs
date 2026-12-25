@@ -31,7 +31,7 @@ impl Reader {
         match self.is(recipient) {
             true => Ok(()),
             false => Err(unauthorized(format!(
-                "what account {recipient} is told is read by its own keys and its own program: you are neither"
+                "what account {recipient} is told is read by its own keys and its own program: you are neither. What others may know of it, the program it is about answers: of a message, conversations' Reached (whom it reaches) and Hears (what an account hears of a room)"
             ))),
         }
     }

@@ -12,7 +12,7 @@ pub type StorageFolder = Keeps<Folder>;
 
 impl Kind for Folder {
     const PROGRAM: &'static str = PROGRAM;
-    const ABOUT: &'static str = "Keeps the contents of the network's files in a folder on a computer you choose, so a validator needs only a small disk. Use it to store them at home, on an external disk or on a mounted NAS: place this program on that computer's node, name the folder with Set, and once Place says it works have the validators list it on the blobs program, which says what moves there and when members let go of theirs. It is one kind of storage; storage-bucket is another, and anyone can publish more.";
+    const ABOUT: &'static str = "Keeps the contents of the network's files in a folder on a computer you choose, so a validator needs only a small disk. Use it to store them at home, on an external disk or on a mounted NAS: place this program on that computer's node (halo's NodesOf lists a person's own, so nobody is asked for a key), name the folder with Set, by a plain name such as archive and never a path, and once Place says it works have the validators list it on the blobs program, which says what moves there and when members let go of theirs. It is one kind of storage; storage-bucket is another, and anyone can publish more.";
     const GRANTS: &'static [Capability] = &[
         Capability::Workdir,
         Capability::Secrets,

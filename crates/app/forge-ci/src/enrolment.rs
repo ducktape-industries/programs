@@ -1,7 +1,7 @@
 //! Turning a repository's workflows on and off, by whoever forge lets change its settings, and what
 //! is said of a change whose workflow files never ran: forge-ci is off, or missed them, and `start`
 //! runs them. `arrived` is what it asks forge a block later, when the forge it came with runs.
-use ::program::{Ctx, Error, ExecCtx, Principal, QueryCtx, unauthorized, wrong_state};
+use ::program::{Ctx, Error, ExecCtx, Principal, QueryCtx, invalid, unauthorized, wrong_state};
 use awaits_contract::{Ending, Ends as _};
 use forge_ci_contract::{Enrolment, Event, Unstarted};
 use forge_contract::{Change, ChangeState, Right, Watched};
@@ -9,6 +9,7 @@ use scheduler_contract::next_block;
 
 use crate::forge::Heads;
 use crate::state::{ENROLLED, LAST_RUN};
+use crate::workflow::{WORKFLOWS, parse};
 use crate::{asks, checks, events, forge};
 
 fn owner_of(repo: &str) -> String {
@@ -39,6 +40,7 @@ pub(crate) async fn enroll(ctx: &Ctx, repo: String, change: Option<u64>) -> Resu
     let by = whoever_may_turn_it(ctx, &repo)?;
     let was_on = ENROLLED.has(ctx, &repo);
     if !was_on {
+        its_workflows_read(ctx, &repo)?;
         let height = ctx.env().height;
         ENROLLED.put(ctx, &repo, &Enrolment { by, height });
     }
@@ -50,6 +52,22 @@ pub(crate) async fn enroll(ctx: &Ctx, repo: String, change: Option<u64>) -> Resu
         }
     };
     ctx.set_return_data(abi::encode(&started));
+    Ok(())
+}
+
+fn its_workflows_read(ctx: &QueryCtx, repo: &str) -> Result<(), Error> {
+    let Some(head) = forge::newest(ctx, repo)? else {
+        return Ok(());
+    };
+    for file in forge::workflows_of(ctx, repo, &head, None)? {
+        let Err(why) = file.text.and_then(|text| parse(&text)) else {
+            continue;
+        };
+        return Err(invalid(format!(
+            "{WORKFLOWS}/{} at {repo}'s newest commit does not read, so nothing in it would run: {why}. Mend it as \"A workflow file\" in this program's guide shows one whole, then turn it on",
+            file.name
+        )));
+    }
     Ok(())
 }
 

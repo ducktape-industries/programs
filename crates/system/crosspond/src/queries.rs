@@ -418,22 +418,27 @@ pub(crate) fn linked(
 pub(crate) fn takes(
     ctx: &QueryCtx,
     role: &str,
-    after: Option<LinkId>,
+    mut after: Option<LinkId>,
     limit: Option<u32>,
 ) -> Result<Links, Error> {
-    let after = after.map(|link| LINKS.key(&link));
-    let batch = LINKS.batch(ctx, after.as_deref(), page(limit))?;
-    let next = batch
-        .next
-        .as_ref()
-        .and_then(|_| batch.rows.last().map(|(link, _)| *link));
-    let mut links = Vec::new();
-    for (link, _) in batch.rows.into_iter().filter(|(_, row)| !row.closed) {
-        if crate::rules::carriage::open_to(ctx, link, role)? {
-            links.push(link);
+    loop {
+        let from = after.map(|link| LINKS.key(&link));
+        let batch = LINKS.batch(ctx, from.as_deref(), page(limit))?;
+        let next = batch
+            .next
+            .as_ref()
+            .and_then(|_| batch.rows.last().map(|(link, _)| *link));
+        let mut links = Vec::new();
+        for (link, _) in batch.rows.into_iter().filter(|(_, row)| !row.closed) {
+            if crate::rules::carriage::open_to(ctx, link, role)? {
+                links.push(link);
+            }
         }
+        if !links.is_empty() || next.is_none() {
+            return Ok((links, next));
+        }
+        after = next;
     }
-    Ok((links, next))
 }
 
 pub(crate) fn to(

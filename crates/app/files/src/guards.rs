@@ -8,9 +8,11 @@ use ::program::{
 use identity_contract::AsksAccount as _;
 
 use crate::gate::resource;
-use crate::paths::{Roots, change_path, join};
+use crate::paths::{Roots, change_path, join, segments};
+use crate::queries::NO_PATH_OF_FILES;
+use crate::sight::Sight;
 use crate::state::{GUARDED, PathGuard};
-use crate::{Op, PROGRAM};
+use crate::{Op, PROGRAM, PageRequest, PageRows};
 
 pub(crate) fn nearest(
     ctx: &QueryCtx,
@@ -42,11 +44,42 @@ pub(crate) fn at_or_beneath(
         .map(|row| (path.clone(), row))
         .into_iter()
         .collect();
-    let mut beneath = GUARDED.key(&());
-    beneath.extend_from_slice(path.as_bytes());
-    beneath.push(b'/');
-    rows.extend(GUARDED.scan(ctx, Range::prefix(beneath))?);
+    rows.extend(GUARDED.scan(ctx, Range::prefix(keys_beneath(&path)))?);
     Ok(rows)
+}
+
+fn keys_beneath(path: &str) -> Vec<u8> {
+    let mut beneath = GUARDED.key(&());
+    beneath.extend_from_slice(path.trim_end_matches('/').as_bytes());
+    beneath.push(b'/');
+    beneath
+}
+
+pub(crate) fn beneath(
+    ctx: &QueryCtx,
+    path: &str,
+    page: &PageRequest,
+) -> Result<PageRows<String>, Error> {
+    let folder = match path.trim_end_matches('/') {
+        "" => "/",
+        folder => folder,
+    };
+    let path = join(&segments(folder)?);
+    let listing = page.listing(ctx, PageRequest::scope_of(&path))?;
+    let mut rows = GUARDED.scan(ctx, listing.scan_ahead(&keys_beneath(&path)))?;
+    let more = rows.len() as u64 > listing.limit();
+    if more {
+        rows.pop();
+    }
+    let last = rows.last().map(|(guarded, _)| GUARDED.key(guarded));
+    let sight = Sight::of(ctx);
+    let mut seen = Vec::with_capacity(rows.len());
+    for (guarded, _) in rows {
+        if !sight.hides(&segments(&guarded)?)? {
+            seen.push(guarded);
+        }
+    }
+    Ok(listing.page(seen, last.filter(|_| more)).into())
 }
 
 pub(crate) fn claim_carried(
@@ -143,9 +176,11 @@ pub(crate) fn guard(ctx: &ExecCtx, path: String) -> Result<(), Error> {
     let by = ctx.env().sender.as_ref().and_then(|by| by.account());
     crate::homes::record_those_made_before(ctx, &roots)?;
     crate::homes::settle(ctx, &roots, &segments, by)?;
-    let owner = resource(ctx, &path)?
-        .owner
-        .ok_or_else(|| not_found(format!("nothing owns {path}: nothing is there yet")))?;
+    let owner = resource(ctx, &path)?.owner.ok_or_else(|| {
+        not_found(format!(
+            "nothing owns {path}: nothing is there yet. {NO_PATH_OF_FILES}"
+        ))
+    })?;
     let env = ctx.env();
     let theirs = match &owner {
         Party::Account(number) => env.sender.as_ref().and_then(|by| by.account()) == Some(*number),

@@ -140,3 +140,17 @@ fn what_already_stands_is_left_as_it_is() {
         "nothing is written, not when it was updated"
     );
 }
+
+#[test]
+fn an_edit_that_asks_for_no_change_is_refused() {
+    let (mut rig, n) = opened();
+    let body = record(&rig, n).body;
+    for asked in [amend(n, NOTHING), written(n, &body, &body)] {
+        let refused = rig.refused(&asked);
+        assert_eq!(refused.code, "invalid_input", "{refused}");
+        assert!(
+            refused.message.contains("add names who is to review it"),
+            "{refused}"
+        );
+    }
+}

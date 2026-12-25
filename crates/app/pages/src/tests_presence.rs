@@ -5,6 +5,8 @@ use std::rc::Rc;
 
 use ::program::live::{Grant, key};
 use ::program::{MockHost, code};
+use identity_contract::mock::{HostIdentity as _, Roster};
+use identity_contract::{Category, Kind as Whose, Profile, Standing};
 
 use crate::tests_kept::{
     ORTHORY, TECH, ask, beside_a_workspace, make, orthory_keeps_page_seven, send, told,
@@ -99,4 +101,27 @@ fn an_account_keeps_its_own_place_to_itself_until_it_shows_it_again() {
     assert!(shown(ORTHORY));
     send(&host, TECH, Op::ShowPlace { shown: true }).unwrap();
     assert!(shown(TECH));
+}
+
+#[test]
+fn an_agent_which_nobody_sees_on_a_page_is_sent_to_the_person_it_does_it_for() {
+    let Seat { host, .. } = page_seven();
+    let agent = Whose::Program {
+        manager: ORTHORY,
+        category: Category::Agent,
+        standing: Standing::Active,
+        script: None,
+    };
+    let people = [(ORTHORY, Whose::User), (TECH, agent)];
+    let profiles = people.map(|(number, kind)| Profile {
+        number,
+        name: format!("a{number}"),
+        kind,
+    });
+    host.identity(Roster::from(profiles.to_vec()));
+    let refused = send(&host, TECH, Op::ShowPlace { shown: false }).unwrap_err();
+    assert_eq!(refused.code, code::WRONG_STATE);
+    let ends = MockHost::env(PROGRAM).ask_to_sign(::program::WHOEVER_ASKED, "this op");
+    assert!(refused.to_string().ends_with(&ends), "{refused}");
+    send(&host, ORTHORY, Op::ShowPlace { shown: false }).unwrap();
 }

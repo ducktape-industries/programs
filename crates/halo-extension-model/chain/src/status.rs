@@ -65,6 +65,14 @@ pub(super) fn unknown(key: &Key) -> Error {
 pub(super) fn rename(ctx: &ExecCtx, account: Registered, label: &str) -> Result<(), Error> {
     let key = account.key();
     let current = ACCOUNTS.get(ctx, &key)?.ok_or_else(|| unknown(&key))?;
+    let registered = number(ctx, &key)?;
+    if account.number.is_some() && registered != account.number {
+        let now = registered.map_or("null".to_owned(), |number| number.to_string());
+        return Err(wrong_state(format!(
+            "account.number is not {} account {}'s registration, which is {now} now: send it with that number, or with none for the one that stands",
+            key.0, key.1
+        )));
+    }
     if ctx.sender_account()? != current.owner {
         return Err(unauthorized(format!(
             "{} account {} is named by account {}, which added it. {}",
@@ -72,12 +80,6 @@ pub(super) fn rename(ctx: &ExecCtx, account: Registered, label: &str) -> Result<
             key.1,
             current.owner,
             ctx.ask_account_to_sign(current.owner, "this op")?
-        )));
-    }
-    if number(ctx, &key)? != account.number {
-        return Err(wrong_state(format!(
-            "the number given is not the one {} account {} is registered under now: Status answers that as registration",
-            key.0, key.1
         )));
     }
     named(ctx, &key, label);

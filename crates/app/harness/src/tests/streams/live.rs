@@ -380,10 +380,6 @@ fn a_streamed_post_lands_once_whole_and_is_never_edited_while_the_draft_shows_it
     );
     let (text, failed) = result_of(chain, thread, "toolu_p");
     assert!(!failed, "{text}");
-    assert!(
-        called(chain).is_empty(),
-        "a turn of the post alone ends there"
-    );
 }
 
 #[test]

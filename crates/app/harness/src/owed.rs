@@ -2,7 +2,7 @@
 //! held by the conversation that heard it until the agent answers it where it was said, by posting
 //! there or marking it answered. A turn that ends with one open and nothing left to move it is asked
 //! again once and ended unanswered after; a closing conversation hands its records to the live one.
-use ::program::{Ctx, Error, ExecCtx, QueryCtx, code, invalid, unexpected_reply};
+use ::program::{Ctx, Error, ExecCtx, Principal, QueryCtx, code, invalid, unexpected_reply};
 pub(crate) use harness_contract::Owed;
 use std::collections::BTreeMap;
 
@@ -19,9 +19,10 @@ use crate::agents::{places_of, running, sender_words, thread};
 
 use crate::conversations::route;
 use crate::notice::UnansweredCall;
+use crate::resting::{Rest, rest_of};
 use crate::state::{PLACES, THREADS};
 use crate::tools::Write;
-use crate::turns::say;
+use crate::turns::{say, wake_with};
 use crate::{Body, Closed, Envelope, HarnessNotice, HeardInput, Op, Place, ThreadRow, Via};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -82,7 +83,7 @@ pub(crate) fn schema() -> Value {
     json!({
         "type": "array",
         "items": { "type": "integer" },
-        "description": "the answers this call gives: each owed=<n> of a message you heard that gave you the turn. Answer each in its message's thread (reply_to its thread's root, the message itself when it was said at a top level that keeps threads). Where that thread is buried, answer at its place's top level with the thread's link in the text. Harness sends the op, then closes each; where the op posts at a place that does not answer each of them, it is refused whole, before anything is sent"
+        "description": "the answers this post gives: each owed=<n> of a message you heard that gave you the turn, said in that message's thread (reply_to its thread's root, the message itself when it was said at a top level that keeps threads), or, where that thread is buried, at its place's top level with the thread's link in the text. Harness closes each once the post is sent. Words said in another room or place go there and answer none of them: what you owe stands until you say it where you were asked. An op that posts nothing closes none either"
     })
 }
 
@@ -174,7 +175,7 @@ pub(crate) fn to_people(
         let Some(author) = record.envelope.author.account() else {
             continue;
         };
-        if crate::posted::is_person(ctx, author)? {
+        if from_a_person(ctx, &record)? {
             waiting.push((author, record));
         }
     }
@@ -359,46 +360,71 @@ pub(crate) fn marked(
     handoffs_over(ctx, agent, &root_key, vec![thread, its_own_discussion])
 }
 
+pub(crate) enum Answering {
+    Hands { owed: Vec<u64>, to: u64 },
+    Says { closes: Vec<u64>, leaves: Vec<u64> },
+}
+
 pub(crate) fn answering(
     ctx: &QueryCtx,
     agent: AccountNumber,
     owed: Option<Vec<u64>>,
     writes: &[Write],
-) -> Result<Option<Vec<u64>>, Error> {
-    let Some(owed) = owed else {
-        return Ok(None);
-    };
+) -> Result<Answering, Error> {
+    let owed = owed.unwrap_or_default();
+    if owed.is_empty() {
+        return Ok(Answering::Says {
+            closes: owed,
+            leaves: Vec::new(),
+        });
+    }
+    if let Some(to) = handed_in(ctx, writes) {
+        return Ok(Answering::Hands { owed, to });
+    }
     let Some(said) = crate::buried::said_first(ctx, writes)? else {
-        return Ok(Some(owed));
+        return Ok(Answering::Says {
+            closes: Vec::new(),
+            leaves: owed,
+        });
     };
     let mut said_at = crate::buried::carried_on(ctx, agent, &said.at, &said.blocks, None)?;
     said_at.push(said.at.clone());
+    let mut closes = Vec::new();
+    let mut leaves = Vec::new();
     let mut misplaced = Vec::new();
-    let mut buried = Vec::new();
-    for &id in &owed {
+    let mut instead = Vec::new();
+    for id in owed {
         let Some(record) = RECORDS.get(ctx, &id)? else {
             continue;
         };
         let answers_there =
             |at: &Address| record.answered_at(&at.root_key(), at.thread(), u64::MAX);
-        let answers = record.agent == agent && said_at.iter().any(answers_there);
-        if answers {
+        let is_its_own = record.agent == agent;
+        if is_its_own && said_at.iter().any(answers_there) {
+            closes.push(id);
+            continue;
+        }
+        let its_place = crate::rooms::address_of(&record.channel)?;
+        // words in another conversation are for whoever reads that one, so they go there and answer nobody here
+        if is_its_own && its_place.resource != said.at.resource {
+            leaves.push(id);
             continue;
         }
         misplaced.push(id);
-        let its_place = crate::rooms::address_of(&record.channel)?;
         let its_thread = crate::rooms::thread_at(its_place, record.discussion);
-        if record.agent == agent && crate::buried::is_buried(ctx, agent, &its_thread, None)? {
-            let instead = crate::buried::instead(ctx, agent, &its_thread)?;
-            buried.push(format!(". For owed {id}: {instead}"));
+        if is_its_own && crate::buried::is_buried(ctx, agent, &its_thread, None)? {
+            let link = crate::buried::instead(ctx, agent, &its_thread)?;
+            instead.push(format!(". For owed {id}: {link}"));
+        } else if let Some(root) = record.discussion.filter(|_| is_its_own) {
+            instead.push(format!(". Owed {id} is answered with reply_to {root}"));
         }
     }
     match misplaced.is_empty() {
-        true => Ok(Some(owed)),
+        true => Ok(Answering::Says { closes, leaves }),
         false => Err(invalid(format!(
-            "nothing was sent: a post at {} does not answer owed {misplaced:?}; answer each in its message's thread: reply_to its thread's root, the message itself when it was said at a top level that keeps threads{}",
+            "nothing was sent: a post at {} does not answer owed {misplaced:?}. An answer goes in its message's thread, and words that answer nobody go without owed{}",
             said.at.root_key(),
-            buried.concat()
+            instead.concat()
         ))),
     }
 }
@@ -414,6 +440,44 @@ pub(crate) fn mark(ctx: &ExecCtx, agent: AccountNumber, owed: &[u64]) -> Result<
         }
     }
     Ok(())
+}
+
+// Whose act an op was, said while a person who asked for something still waits: an agent asked to
+// do a thing for someone did it as itself and told them it was theirs.
+pub(crate) fn sent_by(
+    ctx: &QueryCtx,
+    thread: u64,
+    agent: AccountNumber,
+) -> Result<Option<String>, Error> {
+    let waiting = to_people(ctx, thread)?;
+    let Some((person, _)) = waiting.last() else {
+        return Ok(None);
+    };
+    let person = crate::agents::name_of(ctx, &Principal::Account(*person));
+    let theirs = match ctx.env().role(abi::role::APPROVALS) {
+        Ok(approvals) => {
+            format!(". For theirs, ask them to sign the op, as a request in {approvals}")
+        }
+        Err(_) => String::new(),
+    };
+    Ok(Some(format!(
+        "you, account {agent}, not {person}, who asked: where it sets something of its sender's own (whom they block, what they hear, save or join), it is set for you and not for them{theirs}"
+    )))
+}
+
+// what an op whose words, if any, went to another place says of the answers it named: they stand
+pub(crate) fn left(ctx: &QueryCtx, thread: u64, owed: &[u64]) -> Result<Option<String>, Error> {
+    let mut standing = Vec::new();
+    for &id in owed {
+        let record = RECORDS.get(ctx, &id)?;
+        if record.is_some_and(|record| record.held_by == Some(thread)) {
+            standing.push(id);
+        }
+    }
+    let said = format!(
+        "nobody has heard an answer where they asked: owed {standing:?} stands until you post one there, or close it with harness Answered where no words are needed"
+    );
+    Ok((!standing.is_empty()).then_some(said))
 }
 
 fn its_agent_still_reads_it(ctx: &QueryCtx, record: &Record) -> Result<bool, Error> {
@@ -484,7 +548,7 @@ pub(crate) fn to_work(ctx: &ExecCtx, from: u64, to: u64, place: &Place) -> Resul
     Ok(())
 }
 
-pub(crate) fn handed_in(ctx: &QueryCtx, writes: &[Write]) -> Option<u64> {
+fn handed_in(ctx: &QueryCtx, writes: &[Write]) -> Option<u64> {
     let me = &ctx.env().program;
     let to_harness = writes.iter().filter(|write| write.target == *me);
     to_harness
@@ -589,21 +653,20 @@ pub(crate) fn deliver(ctx: &ExecCtx, agent: AccountNumber) -> Result<(), Error> 
     Ok(())
 }
 
-fn turn_ended(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
-    let idle = row.rests();
-    let here = idle && !row.closed && !crate::external::is_external(ctx, row.id);
-    Ok(here && !crate::failures::unresolved(ctx, row)? && !moves(ctx, row)?)
-}
-
-fn moves(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
-    Ok(!crate::wakes::wakes(ctx, row.id)?.is_empty())
+fn from_a_person(ctx: &QueryCtx, record: &Record) -> Result<bool, Error> {
+    match record.envelope.author.account() {
+        Some(author) => crate::posted::is_person(ctx, author),
+        None => Ok(false),
+    }
 }
 
 pub(crate) async fn rested(ctx: &Ctx, id: u64) -> Result<(), Error> {
     let row = thread(ctx, id)?;
-    if !turn_ended(ctx, &row)? {
-        return Ok(());
-    }
+    let over = match rest_of(ctx, &row)? {
+        Rest::WorkGoesOn => return Ok(()),
+        Rest::OnlyBooked => false,
+        Rest::Over => true,
+    };
     let mut unasked = Vec::new();
     let mut ended = Vec::new();
     for (_, owed) in RECORDS_BY.scan(ctx, RECORDS_BY.prefix_of(&id))? {
@@ -616,8 +679,9 @@ pub(crate) async fn rested(ctx: &Ctx, id: u64) -> Result<(), Error> {
             continue;
         }
         match record.asked {
-            true => ended.push((owed, record)),
-            false => unasked.push((owed, record)),
+            true if over => ended.push((owed, record)),
+            false if over || from_a_person(ctx, &record)? => unasked.push((owed, record)),
+            _ => {}
         }
     }
     for (owed, record) in ended {
@@ -640,11 +704,7 @@ pub(crate) async fn rested(ctx: &Ctx, id: u64) -> Result<(), Error> {
     }
     let mut row = thread(ctx, id)?;
     let notice = HarnessNotice::Unanswered { calls };
-    say(ctx, &mut row, Body::Harness { notice })?;
-    THREADS.put(ctx, &id, &row);
-    let resume = Op::Resume { thread: id };
-    ctx.emit(&ctx.env().program, &resume, ::program::Reply::None);
-    Ok(())
+    wake_with(ctx, &mut row, notice)
 }
 
 async fn end_unanswered(

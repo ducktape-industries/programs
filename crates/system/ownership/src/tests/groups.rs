@@ -49,13 +49,14 @@ fn a_group_the_vote_manages_changes_only_by_the_vote() {
     assert_eq!(group, Some(made));
     let by_a_member = act(&chain, "ada", &members(owners, vec![2], Vec::new())).unwrap_err();
     assert_eq!(by_a_member.code, code::UNAUTHORIZED);
-    let posing_as_the_vote = Op::CreateGroup {
+    let made_for_the_vote = Op::CreateGroup {
         name: "owners".into(),
         manager: Party::Vote,
         members: vec![1],
     };
-    let refused = act(&chain, "ada", &posing_as_the_vote).unwrap_err();
-    assert_eq!(refused.code, code::UNAUTHORIZED);
+    let hers = group_from(act(&chain, "ada", &made_for_the_vote).unwrap());
+    let once_made = act(&chain, "ada", &members(hers, vec![2], Vec::new())).unwrap_err();
+    assert_eq!(once_made.code, code::UNAUTHORIZED);
     vote(&chain, &members(owners, vec![2], Vec::new())).unwrap();
     assert_eq!(listed(&chain, owners), [1, 2]);
     vote(&chain, &members(owners, Vec::new(), vec![1])).unwrap();
@@ -99,10 +100,11 @@ fn a_group_owns_a_row_its_accounts_manage_and_its_policy_lets_another_group_writ
         manager: Party::Group(owners),
         members: Vec::new(),
     };
-    let refused = act(&chain, "bob", &under_owners("members")).unwrap_err();
+    let members_group = group_from(act(&chain, "bob", &under_owners("members")).unwrap());
+    let joins = members(members_group, vec![2], Vec::new());
+    let refused = act(&chain, "bob", &joins).unwrap_err();
     assert_eq!(refused.code, code::UNAUTHORIZED);
-    let members_group = group_from(act(&chain, "ada", &under_owners("members")).unwrap());
-    act(&chain, "ada", &members(members_group, vec![2], Vec::new())).unwrap();
+    act(&chain, "ada", &joins).unwrap();
     note(&chain, "ada", "n/repo", Some("made")).unwrap();
     let handed = Op::Transfer {
         program: "notes".into(),
@@ -138,6 +140,21 @@ fn a_group_owns_a_row_its_accounts_manage_and_its_policy_lets_another_group_writ
     let refused = note(&chain, "bob", "n/repo", Some("again")).unwrap_err();
     assert_eq!(refused.code, code::UNAUTHORIZED);
     note(&chain, "ada", "n/repo", Some("owner")).unwrap();
+}
+
+#[test]
+fn a_team_made_for_somebody_is_theirs_from_the_start() {
+    let chain = chain();
+    let team = Op::CreateGroup {
+        name: "launch".into(),
+        manager: BOB,
+        members: vec![2],
+    };
+    let team = group_from(act(&chain, "ada", &team).unwrap());
+    let by_its_maker = act(&chain, "ada", &members(team, vec![1], Vec::new())).unwrap_err();
+    assert_eq!(by_its_maker.code, code::UNAUTHORIZED);
+    act(&chain, "bob", &members(team, vec![1], Vec::new())).unwrap();
+    assert_eq!(listed(&chain, team), [1, 2]);
 }
 
 #[test]
@@ -204,4 +221,40 @@ fn a_group_names_only_parties_and_accounts_that_exist() {
         admitted
     };
     assert_eq!((admits(1), admits(2), admits(3)), (true, true, false));
+}
+
+#[test]
+fn a_team_known_by_its_name_is_found_a_page_at_a_time() {
+    let chain = chain();
+    let owners = owners(&chain, vec![1]);
+    let made = act(
+        &chain,
+        "ada",
+        &Op::CreateGroup {
+            name: "Launch".into(),
+            manager: ADA,
+            members: vec![2],
+        },
+    );
+    let launch = group_from(made.unwrap());
+    let page_from = |after| {
+        let page = PageRequest {
+            after,
+            limit: Some(1),
+        };
+        let Reply::Groups(rows) = ask(&chain, Query::Groups { page }) else {
+            panic!("Groups answers groups")
+        };
+        rows
+    };
+    let first = page_from(None);
+    let second = page_from(first.next.clone());
+    let named = |rows: &store::PageRows<Group>| -> Vec<(GroupId, String, Party)> {
+        (rows.items.iter())
+            .map(|group| (group.id, group.name.clone(), group.manager.clone()))
+            .collect()
+    };
+    assert_eq!(named(&first), [(owners, "owners".into(), Party::Vote)]);
+    assert_eq!(named(&second), [(launch, "Launch".into(), ADA)]);
+    assert_eq!(second.next, None);
 }

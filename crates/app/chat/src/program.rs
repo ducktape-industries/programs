@@ -40,6 +40,7 @@ impl Program for Chat {
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         crate::discussed::register(ctx)?;
         crate::opened::noted_from_the_start(ctx);
+        crate::whose::watch(ctx)?;
         moves::land(ctx, crate::upgrade::ASKS, &Op::CarryOn, |ctx| {
             crate::workspace::registers_all(ctx);
             moves::founded(ctx, crate::upgrade::MOVES);
@@ -172,6 +173,7 @@ impl Program for Chat {
             }
             Op::SetNewcomersRoom { channel_id } => crate::newcomers::set(ctx, channel_id),
             Op::Announced(activity) => crate::newcomers::announced(ctx, activity),
+            Op::Transferred { event } => crate::whose::heard(ctx, event),
         }
     }
 

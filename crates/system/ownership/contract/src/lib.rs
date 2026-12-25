@@ -166,12 +166,12 @@ pub struct ScopeDefault {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Shared permission policies and groups: who besides an owner may write what they own. Use it to give a team write access in one place, make or edit a group, or hand an item to a new owner. Who may write each owned key a program holds: every item has an owner and links to one of its owner's policies, which names who besides the owner may write it; the kernel asks once per run that wrote owned keys, and a write the policy does not admit is refused."
+    "Shared permission policies, which are the sharing rules here, and groups: who besides an owner may write what they own. A team is a group here, people under one name that a policy lets in together, not a chat room. Use it to make a team, find one or change who is in it, give a team write access in one place, or hand an item to a new owner. The people who own this network are a group too: Owners names it, and its manager or the validators' vote adds someone (SetMembers), who becomes no validator by it. Who may write each owned key a program holds: every item has an owner and links to one of its owner's policies, which names who besides the owner may write it; the kernel asks once per run that wrote owned keys, and a write the policy does not admit is refused."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Make a policy the sender owns: a name, and who besides the owner may write the items linked to it (Anyone, the Owner alone, or the Listed parties). Returns its id.", returns = PolicyId, example = crate::examples::create)]
+    #[tool_op(ends = at_once, description = "Make a policy the sender owns: a name, and who besides the owner may write the items linked to it (Anyone, the Owner alone, or the Listed parties). It covers the sender's items alone: for someone else's, that person sends it (approvals asks them). Returns its id.", returns = PolicyId, example = crate::examples::create)]
     Create { name: String, write: Writers } = 1,
     #[tool_op(ends = at_once, description = "Say a policy the sender owns whole: its name and who may write its items, in place of whatever either is now, so it undoes what someone else changed since you read it. Amend and Regrant send only what is to change. Refused for a policy whose items were switched to another one, which it names. A built-in policy (Open, Only me) never changes.", example = crate::examples::edit)]
     Edit {
@@ -195,7 +195,7 @@ pub enum Op {
         key: Vec<u8>,
         to: Party,
     },
-    #[tool_op(ends = at_once, description = "Set the policy the sender's new items link to in scope (a Kind of item, a Program, or Global; the most specific wins, else their built-in Only me), or clear it with null. The policy is the sender's and not retired.", example = crate::examples::set_default)]
+    #[tool_op(ends = at_once, description = "Set the policy the sender's new items link to in scope (a Kind of item, a Program, or Global; the most specific wins, else their built-in Only me), or clear it with null. It says who may write what the sender makes from now on, and nothing of what anyone else makes: an agent asked for this by a person has that person sign it, and the Create before it (approvals asks them). The policy is the sender's and not retired.", example = crate::examples::set_default)]
     SetDefault {
         scope: Scope,
         policy: Option<PolicyId>,
@@ -208,7 +208,7 @@ pub enum Op {
     Migrate { height: u64, rows: Rows },
     #[tool_op(ends = at_once, description = "Does nothing and returns true: a program's rename needs no index of the policies and defaults that name it. Anyone.", returns = bool, example = crate::examples::index)]
     Index { limit: u64 },
-    #[tool_op(ends = at_once, description = "Make a group: a name, its manager (an account, a group or the validators' vote, which the sender acts as) and the accounts it starts with, each one that exists. Returns its id. A group owns items and policies and stands in a Listed policy: any account it lists acts for it.", returns = GroupId, example = crate::examples::create_group)]
+    #[tool_op(ends = at_once, description = "Make a group, which is how a team is made: a name, its manager, who alone changes it and who is in it from then on (an account, a group or the validators' vote), and the accounts it starts with, each one that exists. For a team that a person asks you for, the manager is that person, not you. Any account. Returns its id. A group owns items and policies and stands in a Listed policy: any account it lists acts for it.", returns = GroupId, example = crate::examples::create_group)]
     CreateGroup {
         name: String,
         manager: Party,
@@ -243,7 +243,7 @@ pub enum Op {
     },
     #[tool_op(ends = at_once, description = "From a program, in its own message as its own account: be told each time one of its owned keys is handed to another owner (Transfer), as a message of deliver followed by the borsh of a KeyEvent. The event names the key; whose it is now is Record's to say. A refusal of that message never undoes the transfer. An empty deliver stops it.", example = crate::examples::watch)]
     Watch { deliver: Vec<u8> },
-    #[tool_op(ends = at_once, description = "Name the group whose members own this network, in place of the one named before. The programs its owners manage go by this group: harness, model and profile always, and speech where its params name no account. Refused for a group that does not exist. The validators' vote alone.", example = crate::examples::name_owners)]
+    #[tool_op(ends = at_once, description = "Name the group whose members own this network, in place of the one named before. The programs its owners manage go by this group: harness, model and profile always, and speech where its params name no account. Refused for a group that does not exist. The validators' vote alone, asked through approvals AskFrom as target vote with the role ownership and this op.", example = crate::examples::name_owners)]
     NameOwners { group: GroupId },
     #[tool_op(
         ends = at_once,
@@ -325,13 +325,13 @@ pub enum Query {
     #[tool_query(description = "The owner, policy and kind recorded for program's owned key; null for a key with no record.", example = crate::examples::record)]
     Record { program: ProgramId, key: Vec<u8> },
     #[ask(Reply::Policy(Option<crate::Policy>))]
-    #[tool_query(description = "The policy that governs program's key now: the one it links to, or, once it was switched, the policy the switches end at; null for a key with no record.", example = crate::examples::effective)]
+    #[tool_query(description = "The policy that governs program's key now: the one it links to, or, once it was switched, the policy the switches end at; null for a key with no record. An item asked for by its name alone (a path) is refused with its whole key.", example = crate::examples::effective)]
     Effective { program: ProgramId, key: Vec<u8> },
     #[ask(Reply::Policy(Option<crate::Policy>))]
     #[tool_query(description = "One policy by id: its owner, name, writers, and whether it is retired or switched; null for none.", example = crate::examples::policy)]
     Policy { id: PolicyId },
     #[ask(Reply::Policies(PageResponse<crate::Policy>))]
-    #[tool_query(description = "A page of an owner's policies, in id order.", example = crate::examples::policies)]
+    #[tool_query(description = "A page of an owner's policies, in id order, each by its name and whom it lets write: where to look for a sharing rule someone names (owner is that person, {account: n}).", example = crate::examples::policies)]
     Policies { owner: Party, page: PageRequest },
     #[ask(Reply::Linked(PageResponse<crate::Linked>))]
     #[tool_query(description = "A page of the items linked to a policy, each by program and key.", example = crate::examples::linked)]
@@ -346,7 +346,7 @@ pub enum Query {
     #[tool_query(description = "An owner's built-in Only me policy, which lets only the owner write and never changes: what their new items link to when no default of theirs applies, made the first time one needs it; null until then.", example = crate::examples::only_me)]
     OnlyMe { owner: Party },
     #[ask(Reply::Group(Option<crate::Group>))]
-    #[tool_query(description = "One group by id: its name and manager; null for none.", example = crate::examples::group)]
+    #[tool_query(description = "One group by id: its name and manager; null for none. Groups finds the id of one known by its name.", example = crate::examples::group)]
     Group { id: GroupId },
     #[ask(Reply::Members(PageResponse<AccountNumber>))]
     #[tool_query(description = "A page of a group's accounts, in number order.", example = crate::examples::members)]
@@ -370,11 +370,14 @@ pub enum Query {
     #[tool_query(description = "The bytes that open each message by which ownership tells program that a key of its was handed over, as the program's own Watch set them; null for a program that does not watch.", example = crate::examples::watching)]
     Watching { program: ProgramId },
     #[ask(Reply::Owners(Option<GroupId>))]
-    #[tool_query(description = "The group whose members own this network, as the validators' vote named it (NameOwners); null while none is named.", example = crate::examples::owners)]
+    #[tool_query(description = "The group whose members own this network, as the validators' vote named it (NameOwners); null while none is named. It answers a group's number: Members lists who is in it, and its manager, or the vote, puts someone in or takes them out (SetMembers).", example = crate::examples::owners)]
     Owners,
     #[ask(Reply::SwitchedInto(PageRows<PolicyId>))]
     #[tool_query(description = "A page of the policies whose items were switched straight to a policy, in id order; the ones switched to those are asked of each in turn.", example = crate::examples::switched_into)]
     SwitchedInto { policy: PolicyId, page: PageRequest },
+    #[ask(Reply::Groups(PageRows<crate::Group>))]
+    #[tool_query(description = "Every group (team) of this network in number order, a page at a time: each one's number, name and manager. A person names a team by its name, and every op and query here takes its number, so find it here. Names need not be unique: the manager tells two of one name apart.", example = crate::examples::groups)]
+    Groups { page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -394,6 +397,7 @@ pub enum Reply {
     Watching(Option<Vec<u8>>),
     Owners(Option<GroupId>),
     SwitchedInto(PageRows<PolicyId>),
+    Groups(PageRows<Group>),
 }
 
 pub fn network_owners(ctx: &QueryCtx) -> Result<Option<GroupId>, Error> {

@@ -11,7 +11,7 @@ use abi::role::halo::http::{Head, Response};
 pub(crate) use harness_contract::summary_words;
 
 pub(crate) use self::harness::Lanes;
-use crate::pictures::Looks;
+use crate::pictures::{Look, Looks};
 use crate::{Flow, Frame, Partial, Role, Said, ServerTool, Stop, Thinking, Usage, Wire};
 
 pub(crate) struct Header<'a> {
@@ -88,14 +88,34 @@ pub(crate) fn message(
     wire: Wire,
     role: Role,
     frames: &[Frame],
-    looks: &Looks,
+    beside: &Beside,
     lanes: &Lanes,
     first: bool,
     last: bool,
 ) -> String {
     match wire {
-        Wire::AnthropicMessages => anthropic::message(role, frames, looks, first, last),
-        Wire::Harness | Wire::Adapted => harness::message(role, frames, looks, lanes, first),
+        Wire::AnthropicMessages => anthropic::message(role, frames, beside, first, last),
+        Wire::Harness | Wire::Adapted => harness::message(role, frames, beside, lanes, first),
+    }
+}
+
+pub(crate) type Questions = std::collections::BTreeMap<String, String>;
+
+// What a message says beside its frames' own words: what each frame shows, by its seq, and what
+// each call was asked whose result came after its turn, by the call's id.
+#[derive(Default)]
+pub(crate) struct Beside {
+    pub looks: Looks,
+    pub questions: Questions,
+}
+
+impl Beside {
+    fn asked(&self, call: &str) -> &str {
+        self.questions.get(call).map_or("", String::as_str)
+    }
+
+    fn looks(&self, frame: &Frame) -> &[Look] {
+        self.looks.get(&frame.seq).map_or(&[], Vec::as_slice)
     }
 }
 

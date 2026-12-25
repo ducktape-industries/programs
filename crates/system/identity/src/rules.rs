@@ -10,7 +10,7 @@ use store::{Item, Map, Renamed, Set};
 
 use crate::devices::STOPPED;
 use crate::finding::keep;
-use crate::refusals::{no_account, not_its_steward, sent_by, voted};
+use crate::refusals::{called, no_account, not_its_steward, sent_by, voted};
 use crate::{
     Account, AccountNumber, Admission, CONSENT_NAMESPACE, Card, Category, Consent, Control,
     Crossing, FOREIGN, Founder, Genesis, Key, Life, LinkId, Look, Op, PageRequest, PageResponse,
@@ -950,10 +950,15 @@ fn managing(ctx: &ExecCtx, manager: AccountNumber, number: AccountNumber) -> Res
     }
     let acting = acting(ctx)?;
     if acting != manager {
+        let managed = match acting == number {
+            true => "itself".into(),
+            false => called(ctx, number)?,
+        };
+        let sender = called(ctx, acting)?;
         return Err(sent_by(
             ctx,
             manager,
-            format!("account {acting} does not manage account {number}: account {manager} does"),
+            format!("{sender} does not manage {managed}: account {manager} does"),
         ));
     }
     Ok(())
@@ -1130,11 +1135,11 @@ fn remove_own(
     ctx: &ExecCtx,
     number: AccountNumber,
     keys: &[Key],
-    signer: &[u8],
     key: &[u8],
 ) -> Result<Removal, Error> {
+    let signer = ctx.env().signer().unwrap_or_default();
     let held = |wanted: &[u8]| keys.iter().find(|held| held.key == wanted);
-    let remover = held(signer).ok_or_else(|| {
+    let remover = held(&signer).ok_or_else(|| {
         sent_by(
             ctx,
             number,
@@ -1153,7 +1158,7 @@ fn remove_own(
     if !removes_a_senior_key {
         return Ok(Removal::Now);
     }
-    REMOVAL_AGREEMENTS.insert(ctx, &(number, key.to_vec(), signer.to_vec()));
+    REMOVAL_AGREEMENTS.insert(ctx, &(number, key.to_vec(), signer));
     let agreeing =
         REMOVAL_AGREEMENTS.scan(ctx, REMOVAL_AGREEMENTS.prefix_of(&(number, key.to_vec())))?;
     let agreements_needed = crate::agreements_needed_to_remove_a_senior_key(keys.len());
@@ -1309,11 +1314,10 @@ pub(crate) fn remove_key(ctx: &ExecCtx, number: AccountNumber, key: &Vec<u8>) ->
     if let Some(reader) = READER_KEYS.get(ctx, key)? {
         return remove_reader_key(ctx, number, reader);
     }
-    let env = ctx.env();
     let mut account = account(ctx, number)?;
     let (keys, removal) = match &mut account.control {
         Control::User { keys } => {
-            let removal = remove_own(ctx, number, keys, &env.signer()?, key)?;
+            let removal = remove_own(ctx, number, keys, key)?;
             (keys, removal)
         }
         Control::Program {
@@ -1323,7 +1327,7 @@ pub(crate) fn remove_key(ctx: &ExecCtx, number: AccountNumber, key: &Vec<u8>) ->
         } => {
             let by_itself = acting(ctx)? == number;
             let removal = match by_itself {
-                true => remove_own(ctx, number, keys, &env.signer()?, key)?,
+                true => remove_own(ctx, number, keys, key)?,
                 false => remove_managed(ctx, *manager, number, keys, key)?,
             };
             (keys, removal)

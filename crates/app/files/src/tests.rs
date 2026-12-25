@@ -812,7 +812,7 @@ fn an_older_snapshot_answers_pruned_and_history_lists_newest_first() {
 }
 
 #[test]
-fn find_and_grep_page_through_a_snapshot_and_keep_their_cursor_to_it() {
+fn find_and_grep_page_in_path_order_and_keep_their_cursor_to_their_listing() {
     let host = host();
     let files: Vec<Change> = ["/shared/a/1", "/shared/a/2", "/shared/a-b", "/shared/b/3"]
         .into_iter()

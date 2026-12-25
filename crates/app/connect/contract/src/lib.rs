@@ -222,7 +222,7 @@ pub enum Query {
     #[tool_query(description = "The account, client and resource a live access token connects, by the token's SHA-256 hash, asked by the node that took its request; null for a refresh token, a revoked one, one its account's disconnect voided, or any token another node or an unsigned query asks for.", example = crate::examples::token)]
     Token { hash: Vec<u8> } = 2,
     #[ask(Reply::Connected(PageRows<Open<Connection>>))]
-    #[tool_query(description = "What a person has connected now: each agent account they manage that an outside product holds a live access token for, by its name, with each product's own name and the host it was verified from. Answers anyone, as the rows it is read from do. A page walks that many of the accounts the person manages, so one may be short or empty and still have next.", example = crate::examples::connected)]
+    #[tool_query(description = "What a person has connected now, by being that person's account number: an agent's own number answers an empty page, whatever its person connected. It is each agent account they manage that an outside product holds a live access token for, by its name, with each product's own name and the host it was verified from. Answers anyone, as the rows it is read from do. A page holds fewer than asked for only once there are no more.", example = crate::examples::connected)]
     Connected {
         by: AccountNumber,
         page: PageRequest,

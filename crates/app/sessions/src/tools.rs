@@ -37,7 +37,7 @@ fn town() -> Session {
 }
 
 impl Described for Ops {
-    const ABOUT: &'static str = "Fast live rooms, such as a game or a shared space people move around in, that run off chain on a node and settle back on chain. A room program uses it; read sessions to see what is live. The sessions role: a room program declares its rooms' sessions, a member node leads one off chain from the room program's own code and commits each period's log (kept as a blob), and anyone settles a tick whose root the node forged or an input no key signed.";
+    const ABOUT: &'static str = "Fast live rooms, such as a game or a shared space people move around in, that run off chain on a node and settle back on chain. A room program uses it; read sessions to see what is live, and why a room somebody cannot get into has nobody leading it. A member node runs a room itself, so no program has to be placed on halo for it, and a room nobody is in is quiet: its commits stand still, and that is no fault. The sessions role: a room program declares its rooms' sessions, a member node leads one off chain from the room program's own code and commits each period's log (kept as a blob), and anyone settles a tick whose root the node forged or an input no key signed.";
 
     fn tools() -> Vec<Tool> {
         vec![
@@ -149,7 +149,7 @@ impl Described for Queries {
         vec![
             told(
                 "Session",
-                "One session's row: its declaration, leader, tip and commit count, and in redo, for each run of voided commits, the one to be committed again next, the rest of its run after it; null if it was never declared.",
+                "One session's row: its declaration, leader, tip and commit count, and in redo, for each run of voided commits, the one to be committed again next, the rest of its run after it; null if it was never declared. A row with a leader, not ended, is a room that is open, and a person goes into it. While nobody is in it its leader commits nothing, so tip, commits and since stand still however long that lasts: only a room with people in it owes a commit every commit_every blocks, and a leader that is gone from an empty one is replaced once somebody comes. With no leader, Failure says why.",
                 Query::Session(town()),
                 "Session",
             ),
@@ -165,7 +165,7 @@ impl Described for Queries {
             ),
             told(
                 "Sessions",
-                "Up to limit declared sessions with their rows, in session order, from the one after after.",
+                "Up to limit declared sessions with their rows, in session order, from the one after after. A room nobody is in rests: its commits, tip and since stand still, however long that lasts, which is no fault and says nothing of whether one can get in. Failure says of a session why no node leads it, and null where nothing went wrong.",
                 Query::Sessions {
                     after: None,
                     limit: 20,

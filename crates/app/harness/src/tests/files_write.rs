@@ -290,3 +290,132 @@ fn a_refused_commit_lets_its_chunks_go() {
         || held_by(chain, &harness(), &refused_chunk);
     assert!(!held, "a chunk no commit named is held by no one");
 }
+
+fn refused_call(chain: &MockChain, thread: u64, call: &str) -> String {
+    let (text, failed) = result_of(chain, thread, call);
+    assert!(failed, "{call}: {text}");
+    text
+}
+
+fn sent(chain: &MockChain, height: u64, call: &str, tool: &str, input: Value) {
+    chain.at(height, 0);
+    model_says(chain, json!([tool_use(call, tool, input)]), "tool_use");
+    chain.at(height + 1, 0);
+}
+
+#[test]
+fn what_another_account_made_or_changed_last_is_removed_or_moved_only_with_the_base_it_names() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("tidy", "tidy up", Some(WINDOW));
+    commit(chain, ADA, "/shared/fair/plan.md", "Ada's plan");
+    written_by_the_model(chain, thread, 3, "beside", "/shared/fair/notes.md", "mine");
+    chain.at(4, 0);
+    let last = commit(chain, ADA, "/shared/fair/list.md", "Ada's list");
+    let base = abi::hex(last.digest());
+
+    let folder = json!({ "path": "/shared/fair" });
+    let aside = json!({ "from": "/shared/fair/list.md", "to": "/shared/old.md" });
+    let made_by_ada = json!({ "path": "/shared/fair/plan.md" });
+    for (height, call, tool, input) in [
+        (5, "folder", "files_remove", folder),
+        (7, "aside", "files_move", aside),
+        (9, "file", "files_remove", made_by_ada),
+    ] {
+        sent(chain, height, call, tool, input);
+        let refused = refused_call(chain, thread, call);
+        assert!(refused.contains("Ada (account"), "{call}: {refused}");
+        assert!(refused.contains("with base"), "{call}: {refused}");
+    }
+    assert!(refused_call(chain, thread, "folder").contains(&base));
+    assert_eq!(content_of(chain, "/shared/fair/list.md"), b"Ada's list");
+
+    let own = json!({ "path": "/shared/fair/notes.md" });
+    sent(chain, 11, "own", "files_remove", own);
+    assert!(stat(chain, "/shared/fair/notes.md").is_none());
+    let meant = json!({ "path": "/shared/fair/list.md", "base": base });
+    world.mention("more", "and the list");
+    sent(chain, 13, "meant", "files_remove", meant);
+    assert!(stat(chain, "/shared/fair/list.md").is_none());
+}
+
+#[test]
+fn an_agent_is_refused_a_write_of_its_own_settings_that_would_stop_it() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("in-place", "speak Korean", Some(WINDOW));
+    let before = stat(chain, CONFIG).unwrap();
+    let base = abi::hex(super::network::head(chain).digest());
+    let made_up = "+++\nmodel = \"m\"\nvoice_language = \"ko\"\n+++\nYou are Scout.\n";
+    let edit = json!({ "before": "max_tokens", "insert": "voice_language = \"ko\"\n" });
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([
+            tool_use(
+                "whole",
+                "files_write",
+                json!({ "path": CONFIG, "content": made_up, "base": base })
+            ),
+            tool_use(
+                "part",
+                "files_edit",
+                json!({ "path": CONFIG, "edits": [edit] })
+            ),
+        ]),
+        "tool_use",
+    );
+    for call in ["whole", "part"] {
+        let_call_run(chain, call);
+        let (text, failed) = result_of(chain, thread, call);
+        assert!(failed, "{call}: {text}");
+        assert!(
+            text.contains("would stop you") && text.contains("voice_language"),
+            "{call}: {text}"
+        );
+    }
+    assert_eq!(stat(chain, CONFIG).unwrap(), before, "the file stands");
+}
+
+#[test]
+fn files_write_makes_a_path_open_as_another_one_that_is_there() {
+    let world = world();
+    let chain = &world.chain;
+    commit(chain, ADA, "/shared/june.md", "June");
+    let thread = world.opened("link", "latest.md opens the newest report", Some(WINDOW));
+    let write = |call: &str, asked: Value| {
+        let mut input = json!({ "path": "/shared/latest.md" });
+        for (key, value) in asked.as_object().unwrap() {
+            input[key] = value.clone();
+        }
+        tool_use(call, "files_write", input)
+    };
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([
+            write("link", json!({ "link_to": "/shared/june.md" })),
+            write("nowhere", json!({ "link_to": "/shared/july.md" })),
+            write("beside", json!({ "link_to": "june.md" })),
+            write(
+                "both",
+                json!({ "link_to": "/shared/june.md", "content": "June" })
+            ),
+            write("neither", json!({})),
+        ]),
+        "tool_use",
+    );
+    let (text, failed) = result_of(chain, thread, "link");
+    assert!(!failed, "{text}");
+    assert_eq!(content_of(chain, "/shared/latest.md"), b"June");
+    for (call, why) in [
+        ("nowhere", "nothing is at /shared/july.md"),
+        ("beside", "absolute path"),
+        ("both", "one of the two"),
+        ("neither", "one of the two"),
+    ] {
+        let (text, failed) = result_of(chain, thread, call);
+        assert!(failed, "{call}: {text}");
+        assert!(text.contains(why), "{call}: {text}");
+    }
+}

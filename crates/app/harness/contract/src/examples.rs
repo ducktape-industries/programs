@@ -912,6 +912,10 @@ pub(crate) fn links_of() -> Query {
     }
 }
 
+pub(crate) fn claim_key() -> Query {
+    Query::ClaimKey { agent: 21 }
+}
+
 pub(crate) fn may_start() -> Query {
     Query::MayStart {
         agent: 21,
@@ -1082,7 +1086,7 @@ pub(crate) fn change_model() -> Op {
             service: None,
         },
         destination: crate::ModelKept {
-            model: "claude-opus-5-5".into(),
+            model: "a-model-the-provider-lists".into(),
             max_tokens: 32_000,
             thinking: Some(crate::config::Thinking::High),
             compact_at: None,

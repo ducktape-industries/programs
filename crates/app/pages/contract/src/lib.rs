@@ -123,6 +123,14 @@ pub struct PageBlock {
     pub by: AccountNumber,
 }
 
+/// Words that stand once in a block, letter for letter, and the inline markdown put in their place.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Rewording {
+    pub block: BlockId,
+    pub find: String,
+    pub with: String,
+}
+
 /// One edit of one block.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum BlockEdit {
@@ -437,19 +445,19 @@ pub struct Unread {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Shared documents people write, read and comment on together: specs, reports, plans, notes. Use it for anything a person will read or edit, rather than a long chat message or a file. Pages, each kept as rows of blocks: every edit is a small op on a block id, and a text edit read at an older revision is carried over what landed since, so two people edit one page without refusing each other. Each page keeps its history as runs of one author's edits over blocks and frozen versions, and read cursors. Its comments are posted in conversations (ducktape-industries/conversations), at resource kind page and id the page's number, a comment on one block at the part block:<block id>. A page filed in a Personal Workspace is read and changed by that workspace's owner alone: every op and query naming it refuses anyone else, listings leave it out, and its conversation is the owner's alone."
+    "Shared documents people write, read and comment on together: specs, reports, plans, notes. Use it for anything a person will read or edit, rather than a long chat message or a file, and look here first for what people here wrote down and for a document someone names by its title: the query {\"search\": {\"place\": \"shared\", \"text\": \"<its title or its words>\"}} finds it, {\"titles\": {\"place\": \"shared\"}} lists them all, and {\"blocks\": {\"page\": <n>}} reads one. To write one, send {\"create_page\": {\"page\": <a number you make up, 12 digits or more>, \"parent\": null, \"place\": \"shared\", \"title\": \"<title>\"}} (shared: everyone reads and edits it; \"place\": {\"home\": <your account>} makes one everyone reads and you alone edit, chosen here and never changed after) and then {\"write_markdown\": {\"page\": <n>, \"parent\": null, \"after\": null, \"tag\": 1, \"text\": \"<markdown>\"}}, which adds blocks and replaces none; to change words that stand there, {\"reword\": {\"page\": <n>, \"tag\": 1, \"changes\": [{\"block\": <id>, \"find\": \"<the words there>\", \"with\": \"<the words instead, with <@N> where they name someone: it tells account N>\"}]}}; to tick a to-do off, {\"edit\": {\"page\": <n>, \"tag\": 1, \"edits\": [{\"set_checked\": {\"block\": <id>, \"checked\": true}}]}}; to see what others changed since someone last read a page, the query {\"unseen\": {\"account\": <their number>, \"page\": <n>, \"list\": {\"after\": null, \"limit\": null}}}, whose blocks each name the hash of what stood before and after, which {\"shapes\": {\"hashes\": [<hash>, ...], \"list\": {\"after\": null, \"limit\": null}}} reads; to keep a page as it stands before you change it, {\"freeze\": {\"page\": <n>, \"note\": \"<why>\", \"marks\": []}}. Pages, each kept as rows of blocks: every edit is a small op on a block id, and a text edit read at an older revision is carried over what landed since, so two people edit one page without refusing each other. Each page keeps its history as runs of one author's edits over blocks and frozen versions, and read cursors. Its comments are posted in conversations (ducktape-industries/conversations), at resource kind page and id the page's number, a comment on one block at the part block:<block id>. A page filed in a Personal Workspace is read and changed by that workspace's owner alone: every op and query naming it refuses anyone else, listings leave it out, and its conversation is the owner's alone."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Make a page with a client-chosen id, in a place (shared: any account edits it; home: only that account), titled by its block 0. With a parent, a page of the same place, it is filed last under that page's entry (@ducktape-industries/pages/<parent>) in the workspace (ducktape-industries/hierarchy) in the same act, as its maker's filing: under a page in the maker's own Personal Workspace it is the maker's alone from its first moment, and where the workspace would refuse that filing nothing is made. Which page sits under which is the workspace's alone, read with its where and trails and moved with its file. A home page is made only by its account.", example = crate::examples::create_page)]
+    #[tool_op(ends = at_once, description = "Make a page with a client-chosen id, in a place (shared: everyone reads and edits it; home: everyone reads it and only that account edits it), titled by its block 0, which stands as soon as the page is made and holds title already, so a page's words start after it: write_markdown writes them, without the title again. With a parent, a page of the same place, it is filed last under that page's entry (@ducktape-industries/pages/<parent>) in the workspace (ducktape-industries/hierarchy) in the same act, as its maker's filing: under a page in the maker's own Personal Workspace it is the maker's alone from its first moment, and where the workspace would refuse that filing nothing is made. Which page sits under which is the workspace's alone, read with its where and trails and moved with its file. A home page is made only by its account.", example = crate::examples::create_page)]
     CreatePage {
         page: PageId,
         place: Place,
         parent: Option<PageId>,
         title: String,
     } = 0,
-    #[tool_op(ends = at_once, description = "Apply edits to one page's blocks, in order and all or none: insert a block (a client-chosen id), splice its text (UTF-8 bytes, as of a revision: an older one is carried over the edits since, refused stale once the log has let one go), set or cut a style over its text, move it, remove it with its children, set its kind, check a to-do, split it at an offset or join it to another block. Others may be editing the same block, so prefer the edits that carry only what you change: split and join move the words as they stand when the edit lands, and remove_as_read, naming the page seq you read, leaves a block someone has written in since. A value set to what it already is, a block joined or removed as read that is already gone, write nothing and are not refused. tag is the caller's own, given back on the page's feed. The edit extends its author's run of edits when it stays in the run's blocks, and otherwise closes it and opens another; it closes another author's run on a block it touches. Text never splits a mention: what is typed inside one lands at its end, and a delete that reaches into one takes it whole. A Mention mark of <@N> an edit adds to a block tells account N through attribution (object block <page>.<block>), once while it stays. Answers each edit's block revision after it: a join's is the block it went into, and a block that was gone already is 0. Anyone may edit a shared page; a home page only its account.", returns = Vec<u64>, example = crate::examples::edit)]
+    #[tool_op(ends = at_once, description = "Apply edits to one page's blocks, in order and all or none, for what write_markdown (new blocks from markdown) and reword (other words, bold or a mention in a block, found by what it says) do not do, since here every place in a text is counted in bytes: insert a block (a client-chosen id), splice its text (UTF-8 bytes, as of a revision: an older one is carried over the edits since, refused stale once the log has let one go), set or cut a style over its text, move it, remove it with its children, set its kind, check a to-do, split it at an offset or join it to another block. Others may be editing the same block, so prefer the edits that carry only what you change: split and join move the words as they stand when the edit lands, and remove_as_read, naming the page seq you read, leaves a block someone has written in since. A value set to what it already is, a block joined or removed as read that is already gone, write nothing and are not refused. tag is the caller's own, given back on the page's feed. The edit extends its author's run of edits when it stays in the run's blocks, and otherwise closes it and opens another; it closes another author's run on a block it touches. Text never splits a mention: what is typed inside one lands at its end, and a delete that reaches into one takes it whole. A Mention mark of <@N> an edit adds to a block tells account N through attribution (object block <page>.<block>), once while it stays. Answers each edit's block revision after it: a join's is the block it went into, and a block that was gone already is 0. Anyone may edit a shared page; a home page only its account.", returns = Vec<u64>, example = crate::examples::edit)]
     Edit {
         page: PageId,
         tag: u64,
@@ -461,7 +469,7 @@ pub enum Op {
         note: String,
         marks: Vec<Marked>,
     } = 2,
-    #[tool_op(ends = at_once, description = "Move your own read cursor on a page to seq, the page seq you have read through: a lower seq leaves it where it is, one past the page's seq is refused. Any account, for its own cursor.", example = crate::examples::seen)]
+    #[tool_op(ends = at_once, description = "Move your own read cursor on a page to seq, the page seq you have read through: a lower seq leaves it where it is, one past the page's seq is refused. How far you have read, not where you are: which line of a page the others see you on is show_place's. Any account, for its own cursor.", example = crate::examples::seen)]
     Seen { page: PageId, seq: u64 } = 3,
     #[tool_op(ends = at_once, description = "Remove a page, and that page alone (the pages the workspace files under it stay): it leaves placed and behind, page answers null for it, edits and freezes on it are refused, and conversations takes no new comment on it. Nothing is erased: what was written stays readable in the chain's history, and its blocks and comments still read, by whoever could read the page as it was removed: one in a Personal Workspace, its owner alone. A shared page only its maker may remove; a home page only its account. One they removed already stays removed.", example = crate::examples::remove_page)]
     RemovePage { page: PageId } = 7,
@@ -491,13 +499,19 @@ pub enum Op {
     RetellKept { list: PageRequest } = 21,
     #[tool_op(ends = at_once, description = "Open the live room in which the people reading a page now say which block they are on (presence names it), for the accounts that read the page: each of an account's views publishes one stream track, at/<its account's number>/<a name of the view's own>, and hears every other account's. An object there is the whole place: a u32 length and then, in borsh, the block's id (u64) and whether the caret stands in its words (bool), so they are writing there and not reading; the newest one says where that person is, a track that ends that the view is gone, and bytes past those are a later build's to read. A view says its place again whenever it is told that who listens changed. Nothing said there touches the chain. Whoever opens the room first sends this once and the page keeps it, through a removal or a filing in a Personal Workspace, which end it. Refused for a page that is removed or kept in a Personal Workspace, which shows nobody. Anyone who reads the page.", example = crate::examples::prepare_live)]
     PrepareLive { page: PageId } = 22,
-    #[tool_op(ends = at_once, description = "Say whether the others on a page may see which block of it you are on, on every page and from each of your devices; they may until you say otherwise. It hides you from them and nothing from you. Any account, for itself.", example = crate::examples::show_place)]
+    #[tool_op(ends = at_once, description = "Say whether the others on a page may see which block of it you are on, on every page and from each of your devices; they may until you say otherwise. It hides you from them and nothing from you. It speaks for its sender alone, and an agent, which nobody sees on a page, is refused: what a person wants for themselves is an op to ask that person to sign. Any person, for themselves.", example = crate::examples::show_place)]
     ShowPlace { shown: bool } = 23,
     #[tool_op(
         ends = at_once,
         description = "The next page of what pages' rows from earlier builds need. An upgrade starts it and pages books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
     )]
     CarryOn = 24,
+    #[tool_op(ends = at_once, description = "Change words that stand on a page without counting bytes: each change finds, in its block, the words find, letter for letter as blocks gives that block's text, and puts with in their place. find must stand in the block exactly once, so give more of the words around it where it would not. with is inline markdown: **strong**, *emphasis*, `code`, ~~strikethrough~~, [title](url) and <@N>, a mention, which tells account N. To make standing words bold, find them and put them back between **; an empty with takes them out; in a block of code or raw markdown with is taken as it is. New words keep the style of the ones they replace, and the words find and with share are left as they stand. The changes apply in order, all or none, over the blocks as they stand when they land; block 0 is the page's title. New blocks are write_markdown's, and a block's place, kind, tick or removal is edit's. Answers, for each change, its whole block as it reads after it, in markdown, a to-do with its box (- [ ], or - [x] once ticked): read it to see that the page says what was meant. tag is the caller's own, given back on the page's feed. Anyone may edit a shared page; a home page only its account.", returns = Vec<String>, example = crate::examples::reword)]
+    Reword {
+        page: PageId,
+        tag: u64,
+        changes: Vec<Rewording>,
+    } = 25,
 }
 
 #[derive(
@@ -578,7 +592,7 @@ pub enum Query {
     #[tool_query(description = "A page of who edited each block of a page, in block order and by account within a block: each with the seq of that account's last edit to the block and the run it was in.", example = crate::examples::authors)]
     Authors { page: PageId, list: PageRequest } = 14,
     #[ask(Reply::Cursor(u64))]
-    #[tool_query(description = "An account's read cursor on a page: the page seq it has read through, 0 when it never read the page.", example = crate::examples::cursor)]
+    #[tool_query(description = "An account's read cursor on a page: the page seq it has read through, 0 when it never read the page. Not where it is on the page now, which presence answers and show_place hides.", example = crate::examples::cursor)]
     Cursor {
         account: AccountNumber,
         page: PageId,
@@ -619,7 +633,7 @@ pub enum Query {
         anchor: Vec<conversations_contract::Part>,
     } = 26,
     #[ask(Reply::Hits(PageResponse<crate::Hit>))]
-    #[tool_query(description = "Find the pages of a place by words: the pages holding every whitespace-separated term of text, first those whose title holds them (each with in_title), then those with a block that holds them all (with the first such block), each part newest page first. Text is NFC and case folded and cut into words as chat's TextSearch cuts it: the last word may be the start of one (where many words begin so, a page reads some of them, in order, and next goes on to the others), a letter of a script written without spaces is found inside words, and each term must stand in the text as typed: a page that says money back is not found by refund, so ask again with fewer words, or with others its writer may have used, before saying there is none. A page also ends once it has spent what one question may, so it may hold fewer than its limit, or none, and still go on: read on while next is there. A text with no word is refused. A removed page is left out.", example = crate::examples::search)]
+    #[tool_query(description = "Find a page by its title, or by words in it, in a place (shared is every page but the ones in some account's home): the pages holding every whitespace-separated term of text, first those whose title holds them (each with in_title), then those with a block that holds them all (with the first such block), each part newest page first. Text is NFC and case folded and cut into words as chat's TextSearch cuts it: the last word may be the start of one (where many words begin so, a page reads some of them, in order, and next goes on to the others), a letter of a script written without spaces is found inside words, and each term must stand in the text as typed: a page that says money back is not found by refund, so ask again with fewer words, or with others its writer may have used, before saying there is none. A page also ends once it has spent what one question may, so it may hold fewer than its limit, or none, and still go on: read on while next is there. A text with no word is refused. A removed page is left out.", example = crate::examples::search)]
     Search {
         place: Place,
         text: String,
@@ -636,7 +650,7 @@ pub enum Query {
         list: PageRequest,
     } = 31,
     #[ask(Reply::Pages(PageResponse<Listed>))]
-    #[tool_query(description = "The live pages of the numbers given that stand in a place, in the order asked, each with its title, a page at a time; one removed, in another place or missing is left out. What a reader holding placed asks for the pages a block wrote.", example = crate::examples::pages_of)]
+    #[tool_query(description = "What the page numbers you hold already are called, not a way to find a page: the live pages of the numbers given that stand in a place, in the order asked, each with its title, a page at a time; one removed, in another place or missing is left out. What a reader holding placed asks for the pages a block wrote.", example = crate::examples::pages_of)]
     PagesOf {
         place: Place,
         pages: Vec<PageId>,
@@ -751,6 +765,7 @@ fn op_variants_only_append() {
             "PrepareLive",
             "ShowPlace",
             "CarryOn",
+            "Reword",
         ]
     );
 }

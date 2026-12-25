@@ -1,7 +1,7 @@
 //! subscriptions on a `MockChain`: what a stand-in forge announces handed, one frame each in the
 //! same block, to every stand-in subscribed to its address, above it or to a related address.
 use ::program::{
-    Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Reply as Wanted, Work,
+    Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Reply as Wanted, Work, code,
 };
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::Item;
@@ -324,6 +324,27 @@ fn a_program_that_no_longer_runs_loses_its_subscriptions_at_the_first_activity_i
     assert!(world.subscribers("forge/programs").is_empty());
     assert_eq!(world.subscribers(elsewhere), [GONE], "nothing came there");
     assert!(world.undelivered(GONE).is_empty(), "nobody will read them");
+}
+
+#[test]
+fn an_account_that_subscribes_is_told_where_an_agent_is_woken_from() {
+    let world = world();
+    let subscribe = Op::Subscribe {
+        address: CHANGE.into(),
+        deliver: vec![1],
+    };
+    let refused = world
+        .chain
+        .submit(Origin::Signed(KEY.to_vec()), PROGRAM, &subscribe)
+        .unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    assert!(
+        refused
+            .message
+            .ends_with("is in the guide of the program that runs it"),
+        "{refused:?}"
+    );
+    assert!(world.subscribers(CHANGE).is_empty());
 }
 
 #[test]

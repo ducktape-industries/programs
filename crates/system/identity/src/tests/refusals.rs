@@ -21,7 +21,7 @@ fn whoever_may_not_change_an_account_is_told_who_may_and_where_to_ask() {
     let alice = create(&store, ALICE, "Alice");
     let bob = create(&store, BOB, "Bob");
     let agent = create_agent(&store, ALICE, "Scout");
-    let ask_alice = format!("Ask account {alice} through o/approvals to sign this op");
+    let ask_alice = format!("Ask Alice (account {alice}) through o/approvals to sign this op");
     let bobs = by(&store, BOB);
     let hand_over = Op::SetManager {
         account: agent,
@@ -32,7 +32,9 @@ fn whoever_may_not_change_an_account_is_told_who_may_and_where_to_ask() {
         key: ALICE.to_vec(),
     };
     let manager = format!("changed by its manager, account {alice}, or by itself");
-    let managed = format!("does not manage account {agent}: account {alice} does");
+    let managed = format!(
+        "Bob (account {bob}) does not manage Scout (account {agent}): account {alice} does"
+    );
     for (op, why) in [
         (status(alice), "is changed by itself alone"),
         (status(agent), manager.as_str()),
@@ -44,6 +46,22 @@ fn whoever_may_not_change_an_account_is_told_who_may_and_where_to_ask() {
         assert!(said.message.contains(why), "{said:?}");
         assert!(said.message.ends_with(&ask_alice), "{said:?}");
     }
+}
+
+#[test]
+fn an_agent_that_hands_on_itself_for_another_reads_its_own_name() {
+    let store = memory();
+    let alice = create(&store, ALICE, "Alice");
+    let bob = create(&store, BOB, "Bob");
+    let agent = create_agent(&store, ALICE, "Scout");
+    add_agent_key(&store, ALICE, agent, BOT).unwrap();
+    let hand_over = Op::SetManager {
+        account: agent,
+        manager: bob,
+    };
+    let said = refused(&store, &by(&store, BOT), hand_over).message;
+    let why = format!("Scout (account {agent}) does not manage itself: account {alice} does");
+    assert!(said.starts_with(&why), "{said}");
 }
 
 #[test]
@@ -96,6 +114,6 @@ fn an_account_nobody_can_sign_for_sends_no_one_to_ask_it() {
         let said = refused(&store, &alices, status(account));
         assert_eq!(said.code, code::UNAUTHORIZED);
         assert!(said.message.ends_with(why), "{said:?}");
-        assert!(!said.message.contains("Ask account"), "{said:?}");
+        assert!(!said.message.contains("Ask "), "{said:?}");
     }
 }

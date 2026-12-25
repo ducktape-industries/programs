@@ -19,6 +19,8 @@ pub const CHECK_OF: Map<u64, u64> = Map::new("check_of/");
 pub const RUN_OF: Map<(AccountNumber, u64), u64> = Map::new("run_of/");
 pub const UNCLAIMED: Set<u64> = Set::new("unclaimed/");
 
+const NOBODY_OFFERS: &str = "no computer of this network offers to run checks. Somebody who has one that is on whenever checks should run offers it, as compute's guide shows step by step";
+
 pub(crate) async fn asked(ctx: &Ctx, asked: Asked) -> Result<(), Error> {
     match asked {
         Asked::Offered(offer) => {
@@ -56,10 +58,15 @@ async fn offered(ctx: &Ctx, offer: CheckOffer) -> Result<(), Error> {
     let untold = Delivery::Events {
         deliver: Vec::new(),
     };
+    let ci = ctx.env().sending_program()?;
     crate::run_it(ctx, of_the_check, untold, None, None, |id| {
         CHECK_OF.put(ctx, &id, &check);
         RUN_OF.put(ctx, &(account, check), &id);
         UNCLAIMED.insert(ctx, &id);
+        if !crate::anybody_offers(ctx)? {
+            let why = NOBODY_OFFERS.to_owned();
+            ctx.emit(ci, &Said::Untaken { check, why }, Reply::Wanted);
+        }
         Ok(())
     })
     .await

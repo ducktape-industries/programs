@@ -10,17 +10,30 @@ use serde_json::Value;
 
 use crate::agents::{running, thread};
 use crate::let_go::{self, Holder, OWN, Waiter};
+use crate::owed::Answering;
 use crate::public_activity::Does;
 use crate::state::{
-    AWAITED, CALL_POSITIONS, CALLS, LIVE, Live, RELAYING, SHOWN, THREADS, WITH_OPEN_CALLS,
+    AWAITED, CALL_POSITIONS, CALLS, FRAMES, LIVE, Live, RELAYING, SHOWN, THREADS, WITH_OPEN_CALLS,
 };
 use crate::tools::{self, Resolved, Run, Seat, Show, Undo, Write};
 use crate::turns::{append, converse, say_with};
 use crate::watches;
-use crate::{Asking, Body, CallRow, CallState, OwnRun, Said, ThreadRow, UnderWay};
+use crate::wire::Questions;
+use crate::{Asking, Body, CallRow, CallState, Frame, OwnRun, Said, ThreadRow, UnderWay};
 
 pub(crate) fn refusal(error: &Error) -> String {
     format!("{}: {}", error.code, error.message)
+}
+
+// A refusal names the accounts it judged by number, and an agent took its own for that of the
+// person it spoke with.
+pub(crate) fn told_which_is_it(agent: AccountNumber, refused: String) -> String {
+    let named = format!("account {agent}");
+    let mut after = refused.split(&named).skip(1);
+    match after.any(|rest| !rest.starts_with(|next: char| next.is_ascii_digit())) {
+        true => format!("{refused} (account {agent} is you)"),
+        false => refused,
+    }
 }
 
 pub(crate) const QUIET: store::Set<(u64, String)> = store::Set::new("call-quiet/");
@@ -47,6 +60,12 @@ fn call_id_fits(call: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
 }
 
+fn no_tool(named: &str) -> String {
+    format!(
+        "there is no tool named {named}: what a program does is an op, sent with network_call, or a query, asked with network_query, and network_schema lists each program's"
+    )
+}
+
 fn planned(
     ctx: &ExecCtx,
     thread: &ThreadRow,
@@ -55,7 +74,7 @@ fn planned(
     input: &str,
 ) -> (Does, Result<(), String>) {
     let resolved = tools::resolve(ctx, thread.agent, tool)
-        .and_then(|found| found.ok_or_else(|| format!("there is no tool named {tool}")));
+        .and_then(|found| found.ok_or_else(|| no_tool(tool)));
     let read = serde_json::from_str(input).unwrap_or_default();
     let does = match &resolved {
         Ok(tool) => tool.does(&read),
@@ -332,6 +351,44 @@ async fn take_back(ctx: &Ctx, thread: &ThreadRow, row: &CallRow) -> Result<Taken
             Err(error) => TakenBack::Refused(error),
         },
     )
+}
+
+// as much of what a call was asked as a search shows of one line
+const SHOWN_OF_A_QUESTION: usize = 500;
+
+fn on_a_line(input: &str) -> String {
+    let line = input.replace('\n', " ");
+    match line.floor_char_boundary(SHOWN_OF_A_QUESTION) {
+        end if end < line.len() => format!("{}…", &line[..end]),
+        _ => line,
+    }
+}
+
+pub(crate) fn questions(ctx: &QueryCtx, thread: u64, frames: &[Frame]) -> Result<Questions, Error> {
+    let mut found = Questions::new();
+    for frame in frames {
+        let (Body::Arrived { call, .. } | Body::Read { call, .. }) = &frame.body else {
+            continue;
+        };
+        if let Some(input) = in_its_turn(ctx, thread, call)? {
+            found.insert(call.clone(), on_a_line(&input));
+        }
+    }
+    Ok(found)
+}
+
+fn in_its_turn(ctx: &QueryCtx, thread: u64, call: &str) -> Result<Option<String>, Error> {
+    let Some((turn, _)) = CALL_POSITIONS.get(ctx, &(thread, call.to_owned()))? else {
+        return Ok(None);
+    };
+    let Some(Body::Turn { said, .. }) = FRAMES.get(ctx, &(thread, turn))?.map(|frame| frame.body)
+    else {
+        return Ok(None);
+    };
+    Ok(said.into_iter().find_map(|said| match said {
+        Said::ToolUse { id, input, .. } if id == call => Some(input),
+        _ => None,
+    }))
 }
 
 pub(crate) fn notice(ctx: &ExecCtx, id: u64, text: String) -> Result<(), Error> {
@@ -848,7 +905,7 @@ async fn went_on(ctx: &Ctx, id: u64, settled: Settled) -> Result<(), Error> {
             converse(ctx, id).await;
             Ok(())
         }
-        false => crate::turns::rest(ctx, id).await,
+        false => crate::resting::rest(ctx, id).await,
     }
 }
 
@@ -1214,10 +1271,7 @@ async fn performed(
             )));
         }
         Ready::Unknown => {
-            return Ok(Performed::Result((
-                format!("there is no tool named {}", row.tool),
-                true,
-            )));
+            return Ok(Performed::Result((no_tool(&row.tool), true)));
         }
         Ready::Broken(problem) => return Ok(Performed::Result((problem, true))),
         Ready::Runs(tool) => tool,
@@ -1231,9 +1285,9 @@ async fn performed(
         shown: before.as_ref(),
     };
     let does = tool.does(&input);
-    let render: fn(&[u8]) -> Result<Value, Error> = match &tool {
+    let render: tools::Renders = match &tool {
         Resolved::Native(entry) => entry.render,
-        Resolved::File(_) => tools::acknowledged,
+        Resolved::File(_) => |_, output| tools::acknowledged(output),
     };
     let mut next = match tool {
         Resolved::Native(entry) => match entry.act {
@@ -1305,7 +1359,7 @@ async fn performed(
                 next = answer.and_then(|output| then(ctx, &output));
                 continue;
             }
-            Ok(Run::Write(writes)) => (writes, After::Read(Box::new(render)), None),
+            Ok(Run::Write(writes)) => (writes, After::Render(render), None),
             Ok(Run::Read { writes, read }) => (writes, After::Read(read), None),
             Ok(Run::Then { writes, then }) => (writes, After::Then(then), None),
             Ok(Run::Step { step, writes, then }) => (writes, After::Then(then), step),
@@ -1329,19 +1383,28 @@ async fn performed(
         crate::resume::awaiting(ctx, id, call);
         let post_call = crate::gather::origin(ctx, id, call)?;
         let posts = crate::agents::posts_in(ctx, &writes)?;
-        let handed = crate::owed::handed_in(ctx, &writes);
-        let chunks = match row.tool == <tools::interface::Call as tools::Tool>::NAME {
+        let is_an_op = row.tool == <tools::interface::Call as tools::Tool>::NAME;
+        let chunks = match is_an_op {
             true => crate::taken::chunks(ctx, &writes)?,
             false => Vec::new(),
         };
+        let asks_a_signer = (ctx.env().role(abi::role::APPROVALS))
+            .is_ok_and(|asks| writes.iter().any(|to| to.target == *asks));
+        let acts = is_an_op && posts.is_empty() && !asks_a_signer;
+        let mut also = Vec::new();
         let wrote = written(ctx, owner.agent, id, call, OWN, writes).await;
         if wrote.is_ok() {
             crate::taken::end_custody(ctx, owner.agent, chunks).await?;
             crate::agents::own_posts(ctx, owner.agent, id, &post_call, &posts);
-            match (answering, handed) {
-                (Some(owed), Some(to)) => crate::owed::hand(ctx, owner.agent, &owed, to)?,
-                (Some(owed), None) => crate::owed::mark(ctx, owner.agent, &owed)?,
-                (None, _) => {}
+            match answering {
+                Answering::Hands { owed, to } => crate::owed::hand(ctx, owner.agent, &owed, to)?,
+                Answering::Says { closes, leaves } => {
+                    crate::owed::mark(ctx, owner.agent, &closes)?;
+                    also.push(("still_owed", crate::owed::left(ctx, id, &leaves)?));
+                }
+            }
+            if acts {
+                also.push(("sent_by", crate::owed::sent_by(ctx, id, owner.agent)?));
             }
         }
         ctx.blob_release_lines(tools::held_for(id, call));
@@ -1360,21 +1423,31 @@ async fn performed(
         };
         // what it did is kept until its turn is recorded, for a reply that starts over
         SHOWN.put(ctx, &(id, call.to_owned()), &row.input);
-        match after {
-            After::Read(read) => {
-                return Ok(match read(&output) {
-                    Ok(value) => Performed::Result((value.to_string(), false)),
-                    Err(refused) => Performed::Result((refusal(&refused), true)),
-                });
+        let read = match after {
+            After::Render(render) => render(ctx, &output),
+            After::Read(read) => read(&output),
+            After::Then(then) => {
+                next = then(ctx, &output);
+                continue;
             }
-            After::Then(then) => next = then(ctx, &output),
-        }
+        };
+        return Ok(match read {
+            Ok(mut value) => {
+                if let Some(answer) = value.as_object_mut() {
+                    let said = (also.into_iter()).filter_map(|(key, said)| Some((key, said?)));
+                    answer.extend(said.map(|(key, said)| (key.to_owned(), said.into())));
+                }
+                Performed::Result((value.to_string(), false))
+            }
+            Err(refused) => Performed::Result((refusal(&refused), true)),
+        });
     }
 }
 
 // what follows a run's writes: the call's result read from the last one's output, or the run the
 // output leads to
 enum After {
+    Render(tools::Renders),
     Read(tools::Reading),
     Then(tools::Following),
 }
@@ -1433,6 +1506,12 @@ async fn finished(
     let done = match done {
         Done::Said { text, answered } if answered.failed() => {
             let text = crate::gather::failed_projection(ctx, id, call, &text)?.unwrap_or(text);
+            let ready = tools::sign::after(ctx, id, &row, &text);
+            let text = told_which_is_it(thread(ctx, id)?.agent, text);
+            let text = match ready {
+                Some(request) => format!("{text}. {request}"),
+                None => text,
+            };
             Done::Said { text, answered }
         }
         done => done,

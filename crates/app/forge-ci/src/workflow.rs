@@ -6,7 +6,7 @@ use forge_ci_contract::Event;
 use forge_ci_contract::runner::Keep;
 use serde::Deserialize;
 
-pub(crate) const WORKFLOWS: &str = ".forge/workflows";
+pub(crate) use forge_ci_contract::WORKFLOWS;
 
 pub(crate) fn is_a_workflow(file: &str) -> bool {
     file.ends_with(".toml")

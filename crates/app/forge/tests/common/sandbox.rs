@@ -81,6 +81,7 @@ pub const CHECKS_ACCOUNT: u64 = 905;
 const EVENTS: store::Item<Vec<forge::Watched>> = store::Item::new("events");
 const REFUSED_CHANGE: store::Item<u64> = store::Item::new("refused-change");
 const REFUSES_ALL: store::Item<bool> = store::Item::new("refuses-all");
+const IS_OFF: store::Item<bool> = store::Item::new("is-off");
 
 /// What fills the role `ci`: it keeps each event forge tells it, and refuses those it was told to.
 pub struct Checks;
@@ -88,8 +89,8 @@ pub struct Checks;
 impl Program for Checks {
     const NAME: &'static str = CHECKS;
     type Op = forge_ci_contract::Op;
-    type Query = ();
-    type Reply = Vec<forge::Watched>;
+    type Query = forge_ci_contract::Query;
+    type Reply = forge_ci_contract::Reply;
 
     fn execute(ctx: &ExecCtx, op: forge_ci_contract::Op) -> Result<(), Error> {
         let forge_ci_contract::Op::Happened { events: told } = op else {
@@ -109,8 +110,18 @@ impl Program for Checks {
         Ok(())
     }
 
-    fn query(ctx: &QueryCtx, (): ()) -> Result<Vec<forge::Watched>, Error> {
-        Ok(EVENTS.get(ctx)?.unwrap_or_default())
+    fn query(ctx: &QueryCtx, asked: Self::Query) -> Result<Self::Reply, Error> {
+        match asked {
+            forge_ci_contract::Query::Enrolled { .. } => {
+                let is_off = IS_OFF.get(ctx)?.unwrap_or(false);
+                let turned_on = forge_ci_contract::Enrolment { by: 11, height: 1 };
+                let turned_on = (!is_off).then(|| turned_on.into());
+                Ok(forge_ci_contract::Reply::Enrolled(turned_on))
+            }
+            _ => Err(program::wrong_state(
+                "it is asked whether it is on, no more",
+            )),
+        }
     }
 }
 
@@ -169,13 +180,39 @@ impl MemorySandbox {
     }
 }
 
+pub fn roles_with_checks() -> Roles {
+    MockHost::roles_with(forge_ci_contract::ROLE, CHECKS)
+}
+
+pub fn without_access(roles: Roles) -> Roles {
+    roles
+        .iter()
+        .filter(|(role, _)| *role != abi::role::ACCESS)
+        .map(|(role, program)| (role.to_owned(), program.clone()))
+        .collect()
+}
+
 impl MemorySandbox {
     pub fn with_checks() -> Self {
-        MemorySandbox::with_roles(MockHost::roles_with(forge_ci_contract::ROLE, CHECKS))
+        MemorySandbox::with_roles(roles_with_checks())
+    }
+
+    /// The sandbox as a network is founded: no program fills the access role, and ownership's
+    /// policies alone say who may write.
+    pub fn as_founded_networks_are(roles: Roles) -> Self {
+        let mut sandbox = MemorySandbox::with_roles(without_access(roles));
+        sandbox
+            .chain
+            .seat::<ownership::Ownership>(ownership::PROGRAM);
+        sandbox
     }
 
     pub fn checks_refuse_change(&self, n: u64) {
         REFUSED_CHANGE.put(&self.checks(), &n);
+    }
+
+    pub fn checks_are_off(&self) {
+        IS_OFF.put(&self.checks(), &true);
     }
 
     pub fn checks_refuse_all(&self) {
@@ -187,7 +224,7 @@ impl MemorySandbox {
     }
 
     pub fn told_to_checks(&self) -> Vec<forge::Watched> {
-        self.chain.query(CHECKS, &()).unwrap()
+        EVENTS.get(&self.checks()).unwrap().unwrap_or_default()
     }
 
     pub fn list_writers(

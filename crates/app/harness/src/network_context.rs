@@ -65,7 +65,7 @@ pub(crate) fn tell(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
     }
     let notice = match &told {
         Some(told) => notices::changes(told, &now),
-        None => Some(notices::whole(&now, thread.agent)),
+        None => notices::whole(&now, thread.agent),
     };
     CONTEXT_TOLD.put(ctx, &thread.id, &now);
     let Some(notice) = notice else {

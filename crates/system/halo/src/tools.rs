@@ -57,7 +57,7 @@ fn node_key() -> Vec<u8> {
 
 impl Described for Ops {
     const RETURNS: &'static [Return] = <crate::Contract as ::program::Interface>::RETURNS;
-    const ABOUT: &'static str = "What the network's machines can actually do. Before saying the network can't do something, look here: each node lists what its computer offers (http, a shell, a screen, input and the like) and which programs' off-chain code it runs (egress, compute, workspace, model and others); the toolchains a node builds with are its compute offer's and its provider accounts are model's. A node's owner places and unplaces programs on it here. What every halo runs: the lanes halo carries (a name with a wire id, the class its streams are served at most, whether it is served and whether the founding pinned it), the nodes that list themselves by their own key with what each one's computer can do, and the slots placed on them, each running the code its program runs on chain (the programs roster's), with its grants. A lane opens, changes or closes by the validators' vote or by the program its name is namespaced under. Each node's owner switches it by op: which programs it runs (PlaceOn and Unplace), which grants it takes, shell included (Allow; a new node takes every default grant but shell), and whether the chain places on it too (Attach; off on a new node). Where the owner attached the node, each program's placers (PlacersOf) and the validators' vote place, unplace and rule terms as well. A node leaves the list by its own key (Leave), or its owner or the validators' vote take it off (Unlist), so one whose key is lost leaves too. A claim gives the node's key an account of its own, which halo manages and stops when the node leaves the list.";
+    const ABOUT: &'static str = "What the network's machines can actually do. Before saying the network can't do something, look here: each node lists what its computer offers (http, a shell, a screen, input and the like) and which programs' off-chain code it runs (egress, compute, workspace, model and others); the toolchains a node builds with are its compute offer's and its provider accounts are model's. What a computer does for the network is the programs placed on it (Placements, by its key), while Hosting says what it is allowed to do. A node's owner places and unplaces programs on it here, and the validators' vote lets an account decide on its own which computers run one program, such as compute for the network's builds, with no vote each time (PlacersOf). What every halo runs: the lanes halo carries (a name with a wire id, the class its streams are served at most, whether it is served and whether the founding pinned it), the nodes that list themselves by their own key with what each one's computer can do, and the slots placed on them, each running the code its program runs on chain (the programs roster's), with its grants. A lane opens, changes or closes by the validators' vote or by the program its name is namespaced under. Each node's owner switches it by op: which programs it runs (PlaceOn and Unplace), which grants it takes, shell included (ChangeAllowed adds or takes back one, Allow replaces the whole list; a new node takes every default grant but shell), and whether the chain places on it too (Attach; off on a new node). Where the owner attached the node, each program's placers (PlacersOf) and the validators' vote place, unplace and rule terms as well. A node leaves the list by its own key (Leave), or its owner or the validators' vote take it off (Unlist), so one whose key is lost leaves too. That takes a computer off this list alone, never out of the network: which computers belong, listed here or not, is valset's Members, and its vote takes one out. Someone's computer that asks to join the network is on this list already and becomes theirs when they claim it (Claim). A claim gives the node's key an account of its own, which halo manages and stops when the node leaves the list.";
 
     fn tools() -> Vec<Tool> {
         vec![
@@ -100,7 +100,7 @@ impl Described for Ops {
             ),
             op(
                 "Claim",
-                "Claim a node whose Register asks your account: you become its owner, who switches what it runs, the grants it takes and whether the chain places on it. Its slots stay. halo then has identity give the node's key an account of its own that halo manages, if the key never held one, so the node writes as that account. The node's owner may claim it again, which only gives the key its account. A refusal from identity never fails the claim: ask Writes for the account the node got, or why it got none.",
+                "Claim a node whose Register asks your account, as a person's own computer does once it is told to join: node is its key, which Nodes lists with that account as asks, so nobody need be asked for it. You become its owner, who switches what it runs, the grants it takes and whether the chain places on it. Its slots stay. halo then has identity give the node's key an account of its own that halo manages, if the key never held one, so the node writes as that account. The node's owner may claim it again, which only gives the key its account. A refusal from identity never fails the claim: ask Writes for the account the node got, or why it got none.",
                 Op::Claim { node: node_key() },
             ),
             op(
@@ -155,7 +155,7 @@ impl Described for Ops {
             ),
             op(
                 "Allow",
-                "Name the grants a node takes, shell included: its owner only. A node takes the grants its owner allows that its computer can do; a slot whose code needs a grant its owner no longer allows is taken away, and the answer names each one. ChangeAllowed adds and takes back one and leaves the rest.",
+                "Replace the whole list of grants a node takes, shell included: its owner only, and one it leaves out is taken back. To add one, send ChangeAllowed. A node takes the grants its owner allows that its computer can do; a slot whose code needs a grant its owner no longer allows is taken away, and the answer names each one. ChangeAllowed leaves the rest as it is.",
                 Op::Allow {
                     node: node_key(),
                     grants: vec![Capability::Process, Capability::Workdir, Capability::Submit],
@@ -171,7 +171,7 @@ impl Described for Ops {
             ),
             op(
                 "PlacersOf",
-                "Name the ownership policy whose admitted accounts place, unplace and rule terms of one program on nodes whose owner attached them, or none: the validators' vote or that program itself.",
+                "Let accounts decide on their own, with no vote each time, which computers run one program (compute for builds): they place and unplace it and rule its terms on every node whose owner attached it. Names the ownership policy that admits them, which ownership's Create makes, or none, which leaves it to the vote again. By the validators' vote or that program itself.",
                 Op::PlacersOf {
                     program: "ducktape-industries/compute".into(),
                     policy: Some(150),
@@ -179,7 +179,7 @@ impl Described for Ops {
             ),
             op(
                 "Unlist",
-                "Unlist a node by its key with the slots on it and their terms, as Leave does, a page of slots at a time: it answers the slots it took away and whether more remain, and while more do the node stays listed and Unlist again goes on. Its owner or the validators' vote, so a node whose key is lost still leaves the list. Once it is off the list, its key's account stops acting.",
+                "Take a computer off halo's list, by its key, with the slots on it and their terms: off that list alone. One that is a member of the network stays one, listed here or not, until valset's Remove, by the validators' vote. It goes as Leave does, a page of slots at a time: it answers the slots it took away and whether more remain, and while more do the node stays listed and Unlist again goes on. Its owner or the validators' vote, so a node whose key is lost still leaves the list. Once it is off the list, its key's account stops acting.",
                 Op::Unlist { node: node_key() },
             ),
             op(
@@ -291,7 +291,7 @@ impl Described for Queries {
             ),
             query(
                 "Nodes",
-                "Listed nodes in key order after a key, at most limit (100 if omitted), with next to read on.",
+                "The computers that listed themselves with halo, everybody's, in key order after a key, at most limit (100 if omitted), with next to read on; one account's alone are NodesOf's to list, by its number as owner. It is not who belongs to the network: valset's Members answers that, and a member that runs no halo is not here.",
                 Query::Nodes {
                     after: None,
                     limit: Some(20),
@@ -304,7 +304,7 @@ impl Described for Queries {
             ),
             query(
                 "Placements",
-                "The slots on one node in id order after an id, each with its program's code in the programs roster and its grants, at most limit (100 if omitted), with next to read on.",
+                "The slots on one node in id order after an id, each with its program's code in the programs roster and its grants (whose calls it takes is in Terms), at most limit (100 if omitted), with next to read on.",
                 Query::Placements {
                     node: node_key(),
                     after: None,
@@ -318,7 +318,7 @@ impl Described for Queries {
             ),
             query(
                 "Terms",
-                "One slot's terms as its owner or the chain ruled them, or null: none ruled.",
+                "One slot's terms as its owner or the chain ruled them: whose calls it takes (callers, null for anyone's), its labels and whether it takes only calls that want one of them (reserved). Null where none are ruled: it takes anyone's.",
                 Query::Terms { id: 3 },
             ),
             query(
@@ -352,7 +352,7 @@ impl Described for Queries {
             ),
             query(
                 "Hosting",
-                "What one node's owner rules for it: the node, whether the chain places on it, the grants its owner allows and the grants it takes (those within what its computer can do); null for an unlisted key.",
+                "What one node's owner rules for it: the node, whether the chain places on it, the grants its owner allows (allowed) and those of them its computer can do (takes): one in allowed and not in takes is what this computer cannot do, however it is set up; null for an unlisted key. What the computer does for the network is the programs on it, which Placements answers.",
                 Query::Hosting { key: node_key() },
             ),
             query(
@@ -373,7 +373,7 @@ impl Described for Queries {
             ),
             query(
                 "SlotsOf",
-                "The slots of one program that a node runs (those its grants row admits), each with its node, id, code and grants, in node key order after a node key, at most limit (100 if omitted), with next to read on. A slot keeps its id when it is placed again on the same node, and a new slot gets a higher id than every slot before it.",
+                "The slots of one program, on every computer that runs it (those its grants row admits; the slots of one computer are Placements', by its key as node), each with its node, id, code and grants (whose calls it takes is in Terms), in node key order after a node key, at most limit (100 if omitted), with next to read on. A slot keeps its id when it is placed again on the same node, and a new slot gets a higher id than every slot before it.",
                 Query::SlotsOf {
                     program: "ducktape-industries/compute".into(),
                     after: None,
@@ -382,7 +382,7 @@ impl Described for Queries {
             ),
             query(
                 "SlotOf",
-                "One program's slot on one node, by node key, if its grants row admits it: its id, code and grants; null for none.",
+                "One program's slot on one node, by node key, if its grants row admits it: its id, code and grants (whose calls it takes is in Terms); null for none.",
                 Query::SlotOf {
                     program: "ducktape-industries/compute".into(),
                     node: vec![0x7d; 32],

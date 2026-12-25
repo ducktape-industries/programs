@@ -106,11 +106,13 @@ write.
 - **Group** (`Party::Group(id)`): a named set of accounts with a manager. Any account it lists
   acts for it: writes the rows it owns, edits, relinks and transfers them and its policies, and
   writes what a policy listing the group lets it write. `CreateGroup { name, manager, members }`
-  makes one (the sender acts as the manager; each member exists) and returns its id;
+  makes one, for any account, under any manager that exists, as handing it over in the next op would
+  (each member exists), and returns its id;
   `SetMembers` adds and removes accounts, `AmendGroup` renames it, hands it to another manager,
   or both, and `EditGroup` says its name and manager whole, each by the manager. What a group is
   already writes nothing. A manager is an account, another group (any of its accounts
-  manages) or the vote. Queries: `Group`, `Members` (a page), `InGroup`.
+  manages) or the vote. Queries: `Groups` (every group with its number, name and manager, a page at
+  a time: where a team a person calls by its name is found), `Group`, `Members` (a page), `InGroup`.
 - **Vote** (`Party::Vote`): the validators' vote, sent as a valset `Motion::Role` for the
   ownership role. It acts as every party in these ops: it manages any group, edits any policy
   and relinks or transfers any row. A frame that writes a guarded row is judged as before.

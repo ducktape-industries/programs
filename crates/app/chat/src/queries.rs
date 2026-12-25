@@ -4,7 +4,8 @@
 use ::program::{Error, QueryCtx};
 use store::{PageRequest, PageResponse};
 
-use crate::state::{CHANNEL_META, CHANNELS};
+use crate::state::{CHANNEL_META, CHANNELS, room};
+use crate::whose::as_owned;
 use crate::{ChannelInfo, ChannelRow};
 
 fn info(ctx: &QueryCtx, channel: ChannelRow) -> Result<ChannelInfo, Error> {
@@ -18,14 +19,11 @@ pub(crate) fn channels(
 ) -> Result<PageResponse<ChannelInfo>, Error> {
     CHANNELS
         .range(ctx, page)?
-        .try_map(|(_, channel)| info(ctx, channel))
+        .try_map(|(_, row)| info(ctx, as_owned(ctx, row)?))
 }
 
 pub(crate) fn channel(ctx: &QueryCtx, id: &String) -> Result<Option<ChannelInfo>, Error> {
-    CHANNELS
-        .get(ctx, id)?
-        .map(|channel| info(ctx, channel))
-        .transpose()
+    room(ctx, id)?.map(|channel| info(ctx, channel)).transpose()
 }
 
 pub(crate) fn names(ctx: &QueryCtx, ids: &[String]) -> Result<Vec<(String, String)>, Error> {

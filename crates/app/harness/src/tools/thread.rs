@@ -240,7 +240,7 @@ impl Tool for Work {
     const NAME: &'static str = "open_work";
     const DOING: &'static str = "opening work";
     const ICON: &'static str = "split";
-    const DESCRIPTION: &'static str = "Open a work conversation of your own, bound to a place: a chat `channel`, or a `resource`'s conversation (its program, kind and id), with `root` for one thread there. What is heard there goes to it, and its first input is `handoff`, which you write: what it is to do and what it needs to know, since it reads nothing of this conversation. When it closes, this conversation is told, with the topic it set. Answers the work conversation's number.";
+    const DESCRIPTION: &'static str = "Open a work conversation of your own, bound to a place: a chat `channel`, or a `resource`'s conversation (its program, kind and id), with `root` for one thread there. It is for work that runs long beside this conversation, not for what this turn can do. It watches nothing by itself: like this one it wakes only for what it hears and what it set up (harness's guide, ## Later, and when something happens). What is heard there goes to it and it alone speaks there from then on, so answer first what you owe at that place. Its first input is `handoff`, which you write: what it is to do and what it needs to know, since it reads nothing of this conversation. When it closes, this conversation is told, with the topic it set. Answers the work conversation's number.";
     const WRITES: bool = true;
     type Args = WorkArgs;
 
@@ -284,7 +284,7 @@ impl Tool for Work {
         Ok(write(ctx.env().program.clone(), abi::encode(&work)))
     }
 
-    fn render(output: &[u8]) -> Result<Value, Error> {
+    fn render(_: &QueryCtx, output: &[u8]) -> Result<Value, Error> {
         let conversation: u64 = abi::decode(output)
             .map_err(|fault| unexpected_reply(PROGRAM, "OpenWork", &fault.sentence))?;
         Ok(json!({

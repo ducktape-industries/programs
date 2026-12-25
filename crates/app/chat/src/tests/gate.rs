@@ -1,10 +1,10 @@
 //! Chat on a `MockChain` beside access and conversations: a channel is its opener's to rename,
 //! archive, seat and set the posting of until a list the opener sets in the access program lets
-//! others do the same.
+//! others do the same, or ownership hands it to another, whose it is from then on.
 use ::program::{MockChain, Origin, Ownership, Party, code};
 use conversations::{Address, Resource};
 
-use crate::{Op, PostPolicy};
+use crate::{Op, PageRequest, PostPolicy, Principal, Query, Reply};
 
 const ADA: &[u8] = b"ada-key";
 const BO: &[u8] = b"bo-key";
@@ -156,6 +156,110 @@ fn a_refused_join_names_the_owner_to_ask_or_says_nobody_signs_for_it() {
         assert_eq!(refused.code, code::UNAUTHORIZED);
         assert!(refused.message.ends_with(&next), "{refused}");
     }
+}
+
+fn beside_ownership() -> MockChain {
+    let mut chain = chain();
+    chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
+    chain.register(ownership::PROGRAM, 903);
+    chain
+}
+
+fn upgraded(chain: &MockChain) {
+    for _ in 0..12 {
+        run(chain, CY, &Op::CarryOn).unwrap();
+    }
+}
+
+fn adas_room(chain: &MockChain, id: &str) {
+    let create = Op::CreateChannel {
+        channel_id: id.into(),
+        name: id.into(),
+        post_policy: PostPolicy::MembersOnly,
+    };
+    run(chain, ADA, &create).unwrap();
+    let leave = Op::Join {
+        channel_id: id.into(),
+        joined: false,
+    };
+    run(chain, ADA, &leave).unwrap();
+}
+
+fn hand(chain: &MockChain, key: &[u8], room: &str, to: ownership::Party) {
+    let transfer = ownership::Op::Transfer {
+        program: crate::PROGRAM.into(),
+        key: crate::owned_key(room),
+        to,
+    };
+    chain
+        .submit(signed(key), ownership::PROGRAM, &transfer)
+        .unwrap();
+}
+
+fn owner_of(chain: &MockChain, room: &str) -> Principal {
+    let asked = Query::Channel {
+        channel_id: room.into(),
+    };
+    let Reply::Channel(Some(info)) = chain.query(crate::PROGRAM, &asked).unwrap() else {
+        panic!("{room} is open");
+    };
+    let listed = Query::Channels {
+        page: PageRequest::first(20),
+    };
+    let Reply::Channels(rooms) = chain.query(crate::PROGRAM, &listed).unwrap() else {
+        panic!("the rooms are listed");
+    };
+    let in_the_list = rooms.items.iter().find(|each| each.channel.id == room);
+    assert_eq!(in_the_list, Some(&info));
+    info.channel.owner
+}
+
+#[test]
+fn a_room_handed_to_another_owner_is_theirs_and_no_longer_its_openers() {
+    let chain = beside_ownership();
+    upgraded(&chain);
+    let unauthorized = Err(code::UNAUTHORIZED.to_owned());
+    adas_room(&chain, "team");
+    post_in(&chain, ADA, "team", "m1").unwrap();
+    assert_eq!(post_in(&chain, BO, "team", "m2"), unauthorized);
+
+    hand(&chain, ADA, "team", ownership::Party::Account(2));
+    assert_eq!(owner_of(&chain, "team"), Principal::Account(2));
+    post_in(&chain, BO, "team", "m3").unwrap();
+    assert_eq!(post_in(&chain, ADA, "team", "m4"), unauthorized);
+
+    let renamed = Op::RenameChannel {
+        channel_id: "team".into(),
+        name: "Bo's team".into(),
+    };
+    assert_eq!(run(&chain, ADA, &renamed), unauthorized);
+    run(&chain, BO, &renamed).unwrap();
+    assert_eq!(owner_of(&chain, "team"), Principal::Account(2));
+
+    hand(&chain, BO, "team", ownership::Party::Vote);
+    assert_eq!(owner_of(&chain, "team"), Principal::Root);
+    assert_eq!(post_in(&chain, BO, "team", "m5"), unauthorized);
+}
+
+#[test]
+fn an_upgrade_finds_each_room_handed_over_before_it_and_leaves_a_direct_room_its_two() {
+    let chain = beside_ownership();
+    adas_room(&chain, "team");
+    adas_room(&chain, "kept");
+    let open = Op::CreateDmChannel {
+        counterpart: 2,
+        name: "Ada and Bo".into(),
+    };
+    run(&chain, ADA, &open).unwrap();
+    let direct = crate::dm_channel_id(1, 2);
+    for room in ["team", &direct] {
+        hand(&chain, ADA, room, ownership::Party::Account(3));
+    }
+    upgraded(&chain);
+    assert_eq!(owner_of(&chain, "team"), Principal::Account(3));
+    assert_eq!(owner_of(&chain, "kept"), Principal::Account(1));
+    assert_eq!(owner_of(&chain, &direct), Principal::Account(1));
 }
 
 #[test]

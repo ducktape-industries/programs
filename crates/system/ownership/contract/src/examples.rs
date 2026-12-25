@@ -128,8 +128,8 @@ pub(crate) fn migrate() -> Op {
 
 pub(crate) fn create_group() -> Op {
     Op::CreateGroup {
-        name: "owners".into(),
-        manager: Party::Vote,
+        name: "Launch".into(),
+        manager: Party::Account(15),
         members: vec![15, 17, 18],
     }
 }
@@ -263,6 +263,12 @@ pub(crate) fn linked() -> Query {
 pub(crate) fn switched_into() -> Query {
     Query::SwitchedInto {
         policy: POLICY,
+        page: PageRequest::default(),
+    }
+}
+
+pub(crate) fn groups() -> Query {
+    Query::Groups {
         page: PageRequest::default(),
     }
 }

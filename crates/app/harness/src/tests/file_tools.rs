@@ -267,7 +267,9 @@ fn a_call_whose_input_fits_no_field_of_the_file_is_refused_before_it_runs() {
         .collect();
     assert_eq!(
         refused,
-        ["forge_merge input: there is no field why; field number is no integer"]
+        [
+            "forge_merge input: there is no field why; the fields are expected_from, expected_into, number, repo; field number is no integer"
+        ]
     );
     assert!(assigned(chain, RELAY).is_empty());
 }

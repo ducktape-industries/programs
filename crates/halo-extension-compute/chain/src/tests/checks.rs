@@ -363,6 +363,23 @@ fn a_check_its_program_holds_no_more_ends_and_frees_its_place() {
 }
 
 #[test]
+fn a_check_where_no_computer_offers_waits_and_that_is_said_at_once() {
+    let chain = with_checker();
+    offered(&chain, OWNER_KEY, NODE, None).unwrap();
+    checker(&chain, Said::Hand { check: 7 });
+    let [Said::Untaken { check: 7, why }] = &told(&chain).0[..] else {
+        panic!("it says once that nobody offers: {:?}", told(&chain));
+    };
+    assert!(
+        why.starts_with("no computer of this network offers"),
+        "{why}"
+    );
+
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
+    assert_eq!(told(&chain).0.last(), Some(&claim(7, 1)));
+}
+
+#[test]
 fn a_check_no_offer_can_run_is_refused_unclaimed_with_the_reason() {
     let chain = with_checker();
     checker(&chain, Said::Hand { check: 101 });

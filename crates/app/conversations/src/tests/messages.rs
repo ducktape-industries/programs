@@ -307,7 +307,7 @@ fn a_refused_delete_names_the_author_to_ask_or_says_nobody_signs_for_it() {
     chat.post(&ADA, "m1", "a person's", None);
     chat.post(&FORGE, "forge:m2", "a program's", None);
     let asks = [
-        (1, "Ask account 1 to send this op"),
+        (1, "Ask user1 (account 1) to send this op"),
         (
             2,
             "Nobody signs for account 900 here: it is the program forge's own",

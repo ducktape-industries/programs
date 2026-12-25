@@ -1,6 +1,6 @@
 //! A mention picked into a draft turns into a pill the view draws, with the face of whom it names; one
 //! read back with its draft stands still, a draft may name several people wherever it is written, and
-//! an app that draws no token keeps the name as text.
+//! an app that draws no token keeps the name as text. `@everyone` is offered as it is typed.
 use super::kept_drafts::another_pane;
 use super::seals::{elsewhere, lands};
 use super::threads::room_of;
@@ -118,6 +118,28 @@ fn a_picked_mention_turns_into_a_pill_and_stands_once_its_draft_is_read_back() {
         };
         assert!(says(pill, "ada") && !moves(pill));
     }
+}
+
+#[test]
+fn everyone_is_offered_once_typed_and_below_the_people() {
+    let (mut cx, view, _) = opened();
+    let offered = |typed: &str| -> Vec<String> {
+        let choices = view.read(|chat| chat.naming_choices('@', typed));
+        let found = crate::composer::matching_choices(&choices, '@', typed);
+        found.iter().map(|choice| choice.token.clone()).collect()
+    };
+    let everyone = "@everyone".to_owned();
+    let bare = offered("");
+    assert!(bare.contains(&"@all".to_owned()) && !bare.contains(&everyone));
+    let named = offered("e");
+    assert!(named.contains(&EDDY.to_owned()));
+    assert_eq!(named.last(), Some(&everyone));
+    let editor = format!("{}/editor", draft());
+    cx.simulate_input(&editor, "@ev");
+    cx.run_until_parked();
+    cx.simulate_click(&format!("{}/mention/{everyone}", draft()));
+    cx.run_until_parked();
+    assert_eq!(cx.field_text(&editor).as_deref(), Some("@everyone "));
 }
 
 #[test]

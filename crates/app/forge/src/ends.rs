@@ -4,6 +4,7 @@ use ::program::{Ctx, Error, ExecCtx, QueryCtx, Ticket};
 use awaits_contract::{Ending, Ends as _, WorkEnd, WorkWent};
 use borsh::BorshSerialize;
 
+use crate::ci::Told;
 use crate::{Op, OpReply};
 
 /// Work of forge's that goes on after an op's answer.
@@ -50,7 +51,7 @@ pub(crate) async fn told(
         EndsWith::Checks => {
             let somebody_waits = ctx.called_as().is_some();
             match crate::ci::told(ctx, somebody_waits).await? {
-                Some(ticket) if somebody_waits => ctx.ending_with(ticket, &Work::Checks(ticket))?,
+                Some(told) if somebody_waits => heard_of_its_checks(ctx, told)?,
                 _ => ctx.ending(Ending::Now)?,
             }
             Ok(None)
@@ -77,6 +78,17 @@ pub(crate) async fn told(
         EndsWith::Answer => {
             crate::ci::told(ctx, false).await?;
             Ok(None)
+        }
+    }
+}
+
+fn heard_of_its_checks(ctx: &Ctx, told: Told) -> Result<(), Error> {
+    let checks = Work::Checks(told.ticket);
+    match told.refused {
+        None => ctx.ending_with(told.ticket, &checks),
+        Some(refused) => {
+            ctx.ending(Ending::later(&checks, None::<String>))?;
+            ctx.end(&checks, WorkEnd::failed(refused.message))
         }
     }
 }

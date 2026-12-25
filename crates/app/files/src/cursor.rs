@@ -1,5 +1,5 @@
-//! A page over a walk of names or paths: the cursor is the last name or path the
-//! previous page reached, bound to the listing and the snapshot it walked.
+//! A page over a walk of names or paths: the cursor is the last name or path the previous page
+//! reached, bound to the listing and to no snapshot, so a commit between two pages ends no walk.
 use ::program::{Error, QueryCtx, invalid};
 use borsh::BorshSerialize;
 use store::{Cursor, PageRequest, PageResponse};

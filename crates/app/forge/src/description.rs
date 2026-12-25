@@ -35,6 +35,11 @@ pub fn describe(op: &Op) -> Description {
             repo,
             vec![change(number), field("comment", Value::text(body))],
         ),
+        Op::Tool(crate::tool::ToolOp::Comment(args)) => (
+            "Comment on a change",
+            &args.repo,
+            commented(args, change(&args.number)),
+        ),
         Op::Tool(crate::tool::ToolOp::Commit(args)) => (
             "Commit",
             &args.repo,
@@ -495,4 +500,13 @@ fn principal(principal: &Principal) -> Value {
         Principal::Account(number) => Value::Account(*number),
         Principal::Root => Value::text("system"),
     }
+}
+
+fn commented(args: &crate::tool::CommentArgs, change: describe::Field) -> Vec<describe::Field> {
+    let mut fields = vec![change];
+    if let (Some(path), Some(line)) = (&args.path, &args.line) {
+        fields.push(field("at", Value::Text(format!("{path}: {}", line.trim()))));
+    }
+    fields.push(field("comment", Value::text(&args.body)));
+    fields
 }

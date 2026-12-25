@@ -91,6 +91,12 @@ pub struct Filing {
     pub spot: Spot,
 }
 
+/// What a [`Op::FileKept`] left for everyone to read, by address.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Shown {
+    pub read_by_everyone: Vec<String>,
+}
+
 /// One level an address sits within, read from the top down: a folder with its name, or an entry
 /// by its address.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -137,79 +143,96 @@ pub struct Hooks {
     pub kept: u8,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
-)]
-#[tool_about(
-    "The folder tree people browse to find the network's rooms, pages and other resources. Use it whenever you make something others should find again, and to find where related work lives. Workspace: the one hierarchy every account of this network shares. Folders (a name, a one-line description) hold folders and entries; an entry is a resource by its duck:// path on this network without the network (@ducktape-industries/chat/<room>, @ducktape-industries/pages/<id>), and any entry may hold entries under it, as a sub-page sits under its page. Each sits in its place among its siblings, folders and entries in one order. A resource no entry names is Ungrouped. A kept folder (a Personal Workspace) and what sits within it are read and changed by its owner alone. File a new resource where it belongs with file or file_by_path: read the folders' names and descriptions with level first, and make a folder only when none fits."
-)]
-pub enum Op {
-    #[tool_op(ends = at_once, description = "Make a folder under the top (parent null) or a folder, at spot among what sits there, folders and entries alike; next to a sibling that has moved away or is gone it is refused as stale. A blank name is refused. Within a kept folder, its owner alone makes one. Returns its number. Any account of this network; one of a linked network is refused.", returns = u64, example = crate::examples::create_folder)]
-    CreateFolder {
-        name: String,
-        description: String,
-        parent: Option<FolderId>,
-        spot: Spot,
-    },
-    #[tool_op(ends = at_once, description = "Rename a folder; a blank name is refused, the same name writes nothing. Within a kept folder, its owner alone renames it. Any account of this network; one of a linked network is refused.", example = crate::examples::rename_folder)]
-    RenameFolder { folder: FolderId, name: String },
-    #[tool_op(ends = at_once, description = "Set a folder's one-line description, what belongs in it; the same text writes nothing. Within a kept folder, its owner alone sets it. Any account of this network; one of a linked network is refused.", example = crate::examples::describe_folder)]
-    DescribeFolder {
-        folder: FolderId,
-        description: String,
-    },
-    #[tool_op(ends = at_once, description = "Move a folder under the top (parent null) or another folder, at spot among what sits there, folders and entries alike; next to a sibling that has moved away or is gone it is refused as stale, and a folder is never moved into itself or a folder it holds. A kept folder stays at the top, no folder goes into or out of one, and within one its owner alone moves. Any account of this network; one of a linked network is refused.", example = crate::examples::move_folder)]
-    MoveFolder {
-        folder: FolderId,
-        parent: Option<FolderId>,
-        spot: Spot,
-    },
-    #[tool_op(ends = at_once, description = "Delete a folder that holds no folder; one that does is refused, and one already deleted writes nothing. The entries it held are taken out, so they are Ungrouped, and filing one again places it anew. Within a kept folder, its owner alone deletes, and only a folder holding nothing, so nothing in it is shown to others. Any account of this network; one of a linked network is refused.", example = crate::examples::delete_folder)]
-    DeleteFolder { folder: FolderId },
-    #[tool_op(ends = at_once, description = "File resources, in order: each address goes under its parent (the top, a folder, or an entry) at its spot among what sits there, folders and entries alike; one already filed moves. A spot next to a sibling that has moved away or is gone refuses the whole as stale. An address not in its one spelling, a folder that does not exist, an entry put under itself or an entry it holds, a resource registered for its members alone, or, of a program that registers every resource, an address or entry parent no registration covers refuses the whole. Into, within or out of a kept folder its owner alone files; an entry going in or out holds no entries, one going in is what that owner made, holds itself and nobody else has changed, as its program says (its keep hooks), so nothing an agent made for them, and its program is told. Any account of this network; one of a linked network is refused.", example = crate::examples::file)]
-    File { filings: Vec<Filing> },
-    #[tool_op(ends = at_once, description = "Take resources out of the hierarchy: each is Ungrouped again, and the entries filed under it stay under it. One not filed writes nothing. Out of a kept folder its owner alone takes one, holding no entries, and its program is told. Any account of this network; one of a linked network is refused.", example = crate::examples::unfile)]
-    Unfile { addresses: Vec<String> },
-    #[tool_op(ends = at_once, description = "File a resource last in the folder a path of folder names leads to from the top, making each folder the path names that does not exist yet, last among its siblings; with no names it goes last at the top. Where two folders share a name, the one made first is taken. Another account's kept folders are passed over. Any account of this network; one of a linked network is refused.", example = crate::examples::file_by_path)]
-    FileByPath {
-        address: String,
-        folders: Vec<String>,
-    },
-    #[tool_op(ends = at_once, description = "Retired, and refused: it once moved each level's rows, kept with the folders apart from the entries, into the one order of folders and entries, which an upgrade now does itself (carry_on); its place is kept so its number is never reused.", example = crate::examples::migrate_order)]
-    MigrateOrder,
-    #[tool_op(ends = at_once, description = "Register resources of the sending program's own as it makes them: each address names that program, and members are the accounts a resource is for alone (none: it is everyone's). One for everyone and filed nowhere is Ungrouped; one for its members alone is never placed in the shared hierarchy, is taken out if it was, and is listed by personal for each member. Registering again replaces the members. under, when given, files a resource for everyone that is filed nowhere last under that parent where File would take it; where File would refuse (a deleted folder, a parent for its members alone, of a program that registers every resource a parent no registration covers, an account of a linked network), it stays Ungrouped and the registration still stands. An under entry not in its one spelling refuses the whole. Only the program each address names.", example = crate::examples::register)]
-    Register { resources: Vec<Registration> },
-    #[tool_op(ends = at_once, description = "End resources of the sending program's own as it removes them: each address and every address under it (its path followed by /) is no longer registered, each filed one among them is taken out, and the entries filed right under them are Ungrouped, keeping what sits under those; one within a kept folder stays kept for its owner alone though it is gone, and what it held takes its place there, so ending shows nothing to others. Only the program each address names.", example = crate::examples::end)]
-    End { addresses: Vec<String> },
-    #[tool_op(ends = at_once, description = "Say the sending program registers every resource of its own, the ones made before included: from then on an address of it, or an entry parent of it, is filed only while a registration for everyone covers it (its own, or one of an address above it), and sweep ends its entries no registration covers. Only a program, for itself.", example = crate::examples::registers_all)]
-    RegistersAll,
-    #[tool_op(ends = at_once, description = "Clean up a program that registers every resource of its own: a walk over its filed entries in address order, page.limit a call (the store's page when null), ending each that no registration covers (removed before its program ended what it removes) and taking out each left in a deleted folder. Answers the cursor to pass as page.after for the next call, null once every entry is walked. Anyone: it writes only what the program's registrations already say. A program that has not said it registers every resource is refused.", returns = Option<Vec<u8>>, example = crate::examples::sweep)]
-    Sweep { program: String, page: PageRequest },
-    #[tool_op(ends = at_once, description = "Carry resources of the sending program's own as it moves them: for each (from, to), whatever is at to and under its path is ended first, as end ends it; then from and every address under its path (from followed by /) take the new path, keeping where each is filed, its place, what is filed under it and its registration. Both addresses name the sending program, and only it sends this.", example = crate::examples::moved)]
-    Moved { moves: Vec<(String, String)> },
-    #[tool_op(ends = at_once, description = "Make a kept folder, shown to people as a Personal Workspace, at the top at spot among what sits there: only the account that makes it reads and changes it and everything within it, and every other account's reads of the workspace leave it out. It hides, and is not secret: every node holds the chain, with what is in this folder. A blank name is refused. Returns its number. Any account of this network; one of a linked network is refused.", returns = u64, example = crate::examples::create_kept)]
-    CreateKept {
-        name: String,
-        description: String,
-        spot: Spot,
-    },
-    #[tool_op(ends = at_once, description = "From a program, as itself: name the query the workspace asks before one of its resources goes into a kept folder, [alone.query] ++ borsh((rest of its address, account)) answered [alone.reply] ++ borsh(bool), whether that account alone holds it; and the op it is sent when one goes in or comes out, [kept] ++ borsh(rest of its address). A program that names none keeps its resources out of kept folders.", example = crate::examples::keep)]
-    Keep { hooks: Hooks },
-    #[tool_op(ends = at_once, description = "Register a resource of the sending program's own as the account by makes it under a parent, and file it there last, in the one act: for everyone, or, within by's own kept folder, for by alone from its first moment, as its program's keep hooks say. The program names who made it; where File would refuse by that filing, the whole is refused, and the making with it, so what is made under a kept parent is never read by anyone else. An account of a linked network changes nothing here: what it makes under a parent everyone reads is registered and left Ungrouped. Only the program address names.", example = crate::examples::register_made)]
-    RegisterMade {
-        address: String,
-        by: AccountNumber,
-        parent: Parent,
-    },
-    #[tool_op(
+pub use op::Op;
+
+#[allow(deprecated)]
+mod op {
+    use super::*;
+
+    #[derive(
+        Clone,
+        Debug,
+        PartialEq,
+        Eq,
+        BorshSerialize,
+        BorshDeserialize,
+        BorshSchema,
+        ::program::Described,
+    )]
+    #[tool_about(
+        "The folder tree people browse to find the network's rooms, pages and other resources. Use it whenever you make something others should find again, and to find where related work lives. Workspace: the one hierarchy every account of this network shares. Folders (a name, a one-line description) hold folders and entries; an entry is a resource by its duck:// path on this network without the network (@ducktape-industries/chat/<room>, @ducktape-industries/pages/<id>), and any entry may hold entries under it, as a sub-page sits under its page. Each sits in its place among its siblings, folders and entries in one order. A resource no entry names is Ungrouped. A kept folder (a Personal Workspace) and what sits within it are read and changed by its owner alone. The query {\"trails\": {\"addresses\": [\"<address>\"]}} says which folders a resource sits in, {\"level\": {\"parent\": \"top\"}} what is at the top and {\"level\": {\"parent\": {\"folder\": <n>}}} what a folder holds, its own folders among it. File a new resource where it belongs: read the folders' names and descriptions first, make a folder only when none fits, and send {\"file_by_path\": {\"address\": \"<address>\", \"folders\": [\"<a folder at the top>\", \"<one within it>\"]}}."
+    )]
+    pub enum Op {
+        #[tool_op(ends = at_once, description = "Make a folder under the top (parent null) or a folder, at spot among what sits there, folders and entries alike; next to a sibling that has moved away or is gone it is refused as stale. A blank name is refused. Within a kept folder, its owner alone makes one. Returns its number. Any account of this network; one of a linked network is refused.", returns = u64, example = crate::examples::create_folder)]
+        CreateFolder {
+            name: String,
+            description: String,
+            parent: Option<FolderId>,
+            spot: Spot,
+        },
+        #[tool_op(ends = at_once, description = "Rename a folder; a blank name is refused, the same name writes nothing. Within a kept folder, its owner alone renames it. Any account of this network; one of a linked network is refused.", example = crate::examples::rename_folder)]
+        RenameFolder { folder: FolderId, name: String },
+        #[tool_op(ends = at_once, description = "Set a folder's one-line description, what belongs in it; the same text writes nothing. Within a kept folder, its owner alone sets it. Any account of this network; one of a linked network is refused.", example = crate::examples::describe_folder)]
+        DescribeFolder {
+            folder: FolderId,
+            description: String,
+        },
+        #[tool_op(ends = at_once, description = "Move a folder under the top (parent null) or another folder, at spot among what sits there, folders and entries alike; one that sits there already goes to that spot, which is how what a folder holds is put in another order; next to a sibling that has moved away or is gone it is refused as stale, and a folder is never moved into itself or a folder it holds. A kept folder stays at the top, no folder goes into or out of one, and within one its owner alone moves. Any account of this network; one of a linked network is refused.", example = crate::examples::move_folder)]
+        MoveFolder {
+            folder: FolderId,
+            parent: Option<FolderId>,
+            spot: Spot,
+        },
+        #[tool_op(ends = at_once, description = "Delete a folder that holds no folder; one that does is refused, and one already deleted writes nothing. The entries it held are taken out, so they are Ungrouped, and filing one again places it anew. Within a kept folder, its owner alone deletes, and only a folder holding nothing, so nothing in it is shown to others. Any account of this network; one of a linked network is refused.", example = crate::examples::delete_folder)]
+        DeleteFolder { folder: FolderId },
+        #[tool_op(ends = at_once, description = "File resources, in order: each address goes under its parent (the top, a folder, or an entry) at its spot among what sits there, folders and entries alike; one already filed moves. A spot next to a sibling that has moved away or is gone refuses the whole as stale. An address not in its one spelling, a folder that does not exist, an entry put under itself or an entry it holds, a resource registered for its members alone, or, of a program that registers every resource, an address or entry parent no registration covers refuses the whole. Into, within or out of a kept folder its owner alone files; an entry going in or out holds no entries, one going in is what that owner made, holds itself and nobody else has changed, as its program says (its keep hooks), so nothing an agent made for them, and its program is told. Any account of this network; one of a linked network is refused.", example = crate::examples::file)]
+        File { filings: Vec<Filing> },
+        #[tool_op(ends = at_once, description = "Take resources out of the hierarchy: each is Ungrouped again, and the entries filed under it stay under it. One not filed writes nothing. Out of a kept folder its owner alone takes one, holding no entries, and its program is told. Any account of this network; one of a linked network is refused.", example = crate::examples::unfile)]
+        Unfile { addresses: Vec<String> },
+        #[tool_op(ends = at_once, description = "File a resource last in the folder a path of folder names leads to from the top, making each folder the path names that does not exist yet, last among its siblings; with no names it goes last at the top. Where two folders share a name, the one made first is taken. Another account's kept folders are passed over. Any account of this network; one of a linked network is refused.", example = crate::examples::file_by_path)]
+        FileByPath {
+            address: String,
+            folders: Vec<String>,
+        },
+        #[deprecated(
+            note = "it orders nothing and is refused: move_folder or file with its spot puts a folder or an entry elsewhere among its siblings"
+        )]
+        #[tool_op(ends = at_once, description = "Retired, and refused: it orders nothing. To put a folder or an entry elsewhere among its siblings, send move_folder or file with its spot. Its place is kept so its number is never reused.")]
+        MigrateOrder,
+        #[tool_op(ends = at_once, description = "Register resources of the sending program's own as it makes them: each address names that program, and members are the accounts a resource is for alone (none: it is everyone's). One for everyone and filed nowhere is Ungrouped; one for its members alone is never placed in the shared hierarchy, is taken out if it was, and is listed by personal for each member. Registering again replaces the members. under, when given, files a resource for everyone that is filed nowhere last under that parent where File would take it; where File would refuse (a deleted folder, a parent for its members alone, of a program that registers every resource a parent no registration covers, an account of a linked network), it stays Ungrouped and the registration still stands. An under entry not in its one spelling refuses the whole. Only the program each address names.", example = crate::examples::register)]
+        Register { resources: Vec<Registration> },
+        #[tool_op(ends = at_once, description = "End resources of the sending program's own as it removes them: each address and every address under it (its path followed by /) is no longer registered, each filed one among them is taken out, and the entries filed right under them are Ungrouped, keeping what sits under those; one within a kept folder stays kept for its owner alone though it is gone, and what it held takes its place there, so ending shows nothing to others. Only the program each address names.", example = crate::examples::end)]
+        End { addresses: Vec<String> },
+        #[tool_op(ends = at_once, description = "Say the sending program registers every resource of its own, the ones made before included: from then on an address of it, or an entry parent of it, is filed only while a registration for everyone covers it (its own, or one of an address above it), and sweep ends its entries no registration covers. Only a program, for itself.", example = crate::examples::registers_all)]
+        RegistersAll,
+        #[tool_op(ends = at_once, description = "Clean up a program that registers every resource of its own: a walk over its filed entries in address order, page.limit a call (the store's page when null), ending each that no registration covers (removed before its program ended what it removes) and taking out each left in a deleted folder. Answers the cursor to pass as page.after for the next call, null once every entry is walked. Anyone: it writes only what the program's registrations already say. A program that has not said it registers every resource is refused.", returns = Option<Vec<u8>>, example = crate::examples::sweep)]
+        Sweep { program: String, page: PageRequest },
+        #[tool_op(ends = at_once, description = "Carry resources of the sending program's own as it moves them: for each (from, to), whatever is at to and under its path is ended first, as end ends it; then from and every address under its path (from followed by /) take the new path, keeping where each is filed, its place, what is filed under it and its registration. Both addresses name the sending program, and only it sends this.", example = crate::examples::moved)]
+        Moved { moves: Vec<(String, String)> },
+        #[tool_op(ends = at_once, description = "Make a kept folder, shown to people as a Personal Workspace, at the top at spot among what sits there: only the account that makes it reads and changes it and everything within it, and every other account's reads of the workspace leave it out. It hides, and is not secret: every node holds the chain, with what is in this folder. It is its maker's: one an agent makes for a person is the agent's, and that person cannot open it, so a person's own is an op to ask that person to sign. A blank name is refused. Returns its number. Any account of this network; one of a linked network is refused.", returns = u64, example = crate::examples::create_kept)]
+        CreateKept {
+            name: String,
+            description: String,
+            spot: Spot,
+        },
+        #[tool_op(ends = at_once, description = "From a program, as itself: name the query the workspace asks before one of its resources goes into a kept folder, [alone.query] ++ borsh((rest of its address, account)) answered [alone.reply] ++ borsh(bool), whether that account alone holds it; and the op it is sent when one goes in or comes out, [kept] ++ borsh(rest of its address). A program that names none keeps its resources out of kept folders.", example = crate::examples::keep)]
+        Keep { hooks: Hooks },
+        #[tool_op(ends = at_once, description = "Register a resource of the sending program's own as the account by makes it under a parent, and file it there last, in the one act: for everyone, or, within by's own kept folder, for by alone from its first moment, as its program's keep hooks say. The program names who made it; where File would refuse by that filing, the whole is refused, and the making with it, so what is made under a kept parent is never read by anyone else. An account of a linked network changes nothing here: what it makes under a parent everyone reads is registered and left Ungrouped. Only the program address names.", example = crate::examples::register_made)]
+        RegisterMade {
+            address: String,
+            by: AccountNumber,
+            parent: Parent,
+        },
+        #[tool_op(
         ends = at_once,
         description = "The next page of what the workspace's rows from earlier builds need. An upgrade starts it and hierarchy books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
     )]
-    CarryOn,
-    #[tool_op(ends = at_once, description = "File resources as file does, but never out of a kept folder (a Personal Workspace): where one sits within the sender's and what it goes under does not, or no longer does because another device of the account moved it, the whole is refused as stale and nothing is shown to others. For moving something private that is meant to stay so; file shows it to everyone. Any account of this network; one of a linked network is refused.", example = crate::examples::file_kept)]
-    FileKept { filings: Vec<Filing> },
-    #[tool_op(ends = at_once, description = "Take resources out of what each is filed under, as unfile does, but never out of a kept folder (a Personal Workspace): one within the sender's goes last to the top of that folder, with what is filed under it, and nothing is shown to others. One already at its top, or not filed, writes nothing. Any account of this network; one of a linked network is refused.", example = crate::examples::unfile_kept)]
-    UnfileKept { addresses: Vec<String> },
+        CarryOn,
+        #[tool_op(ends = at_once, description = "Move what is private already without showing it to others. It makes nothing private: a resource everyone reads is still read by everyone after it, unless what it goes under is, or is within, the sender's own kept folder (a Personal Workspace). It files as file does, but never out of a kept folder: where one sits within the sender's and what it goes under does not, or no longer does because another device of the account moved it, the whole is refused as stale and nothing is shown to others. For moving something private that is meant to stay so; file shows it to everyone. Returns the addresses everyone still reads, none where all of it is the sender's alone. Any account of this network; one of a linked network is refused.", returns = Shown, example = crate::examples::file_kept)]
+        FileKept { filings: Vec<Filing> },
+        #[tool_op(ends = at_once, description = "Take resources out of what each is filed under, as unfile does, but never out of a kept folder (a Personal Workspace): one within the sender's goes last to the top of that folder, with what is filed under it, and nothing is shown to others. One already at its top, or not filed, writes nothing. Any account of this network; one of a linked network is refused.", example = crate::examples::unfile_kept)]
+        UnfileKept { addresses: Vec<String> },
+    }
 }
 
 #[derive(

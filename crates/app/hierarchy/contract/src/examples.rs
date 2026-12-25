@@ -131,10 +131,6 @@ pub(crate) fn trails() -> Query {
     }
 }
 
-pub(crate) fn migrate_order() -> Op {
-    Op::MigrateOrder
-}
-
 pub(crate) fn register_made() -> Op {
     Op::RegisterMade {
         address: "@ducktape-industries/pages/9".into(),

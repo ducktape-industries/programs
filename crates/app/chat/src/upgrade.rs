@@ -6,7 +6,7 @@ use moves::Move;
 use crate::finding::{BY_NAME, NOTED};
 use crate::state::{OPENED, OPENED_NOTED};
 use crate::workspace::register_existing_page;
-use crate::{Op, PageRequest, shown};
+use crate::{Op, PageRequest, shown, whose};
 
 fn page(after: Option<Vec<u8>>, limit: u64) -> PageRequest {
     PageRequest {
@@ -39,6 +39,10 @@ pub(crate) const MOVES: &[Move] = &[
     })
     .whole_at(shown::NOTED.table())
     .refilling(&[shown::SHOWN.table()]),
+    Move::new("rooms handed to another owner", |ctx, after| {
+        whose::page(ctx, after, 50)
+    })
+    .refilling(&[whose::HANDED_TO.table()]),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {

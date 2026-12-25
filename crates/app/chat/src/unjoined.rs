@@ -73,8 +73,9 @@ fn walk(
         return Ok(());
     }
     let page = CHANNELS.batch(ctx, unjoin.after.as_deref(), limit)?;
-    for (id, room) in &page.rows {
-        each(ctx, id, room, unjoin.since..=unjoin.until)?;
+    for (id, row) in page.rows {
+        let room = crate::whose::as_owned(ctx, row)?;
+        each(ctx, &id, &room, unjoin.since..=unjoin.until)?;
     }
     ctx.set_return_data(abi::encode(&page.next.is_some()));
     let next = Unjoin {

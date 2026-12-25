@@ -31,20 +31,24 @@ impl Keyboard {
 }
 
 fn room_mention_choices() -> impl Iterator<Item = MentionChoice> {
-    conversations_contract::RoomMention::EVERY
-        .into_iter()
-        .map(|mention| MentionChoice {
-            token: format!("@{}", mention.word()),
-            label: mention.word().to_owned(),
+    let words = |mention: conversations_contract::RoomMention| {
+        let words = mention.words().iter().enumerate();
+        words.map(move |(at, word)| MentionChoice {
+            token: format!("@{word}"),
+            label: (*word).to_owned(),
             hint: Some(whom_it_calls(mention).to_owned()),
             picture: None,
             offered: true,
             sigil: '@',
-            typed: false,
+            typed: at > 0,
             group: None,
             network: None,
             logo: None,
         })
+    };
+    conversations_contract::RoomMention::EVERY
+        .into_iter()
+        .flat_map(words)
 }
 
 fn whom_it_calls(mention: conversations_contract::RoomMention) -> &'static str {
@@ -79,7 +83,9 @@ impl Conversation {
     fn people_choices(&self) -> Vec<MentionChoice> {
         let afar = self.room.as_ref().map_or(&[][..], |room| &room.afar);
         let people = mention_view::roster::mention_choices(self.names(), afar, self.my_account());
-        room_mention_choices().chain(people).collect()
+        let (once_typed, listed): (Vec<_>, Vec<_>) =
+            room_mention_choices().partition(|choice| choice.typed);
+        listed.into_iter().chain(people).chain(once_typed).collect()
     }
 
     pub(crate) fn composer(

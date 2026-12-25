@@ -104,6 +104,8 @@ pub enum HarnessNotice {
         defined: Vec<ToolOffer>,
         withdrawn: Vec<String>,
     },
+    /// A person's message gave the agent its turn, and that turn answered it and did nothing but post.
+    OnlyPosted,
 }
 
 /// A tool as a model is offered it, its schema as JSON text.
@@ -197,6 +199,7 @@ impl HarnessNotice {
             HarnessNotice::WorkEnded { .. } => "work-ended",
             HarnessNotice::WrittenDown { .. } => "written-down",
             HarnessNotice::ToolsChanged { .. } => "tools-changed",
+            HarnessNotice::OnlyPosted => "only-posted",
         }
     }
 

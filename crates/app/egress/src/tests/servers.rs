@@ -248,7 +248,7 @@ fn a_registered_service_outlives_the_web_and_stops_on_a_node_whose_owner_takes_h
         servers: Servers::Nobody,
     };
     let refused = submit(&chain, OWNER, &off).unwrap_err();
-    let ask = "Ask each validator to send this op as a vote of the role egress";
+    let ask = "Ask the person who manages each validator's computer, never the computer's own account, to send this op as a vote of the role egress";
     assert!(refused.message.ends_with(ask), "{refused}");
     by_the_vote(&chain, &off);
     assert!(serving(&chain, HTTP).is_empty());

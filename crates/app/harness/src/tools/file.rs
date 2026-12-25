@@ -260,7 +260,11 @@ impl FileTool {
         let unknown = fields
             .keys()
             .filter(|field| !self.input.contains_key(*field))
-            .map(|field| format!("there is no field {field}"));
+            .map(|field| {
+                let fields: Vec<&str> = self.input.keys().map(String::as_str).collect();
+                let fields = fields.join(", ");
+                format!("there is no field {field}; the fields are {fields}")
+            });
         let wrong = self
             .input
             .iter()
@@ -1450,7 +1454,7 @@ fn answered(output: &[u8]) -> Result<http::Response, Error> {
     })
 }
 
-fn workspace_answered(output: &[u8]) -> Result<(Vec<u8>, http::Response), Error> {
+pub(super) fn workspace_answered(output: &[u8]) -> Result<(Vec<u8>, http::Response), Error> {
     let workspace::Answered { node, output } = abi::decode(output).map_err(|fault| {
         let why = format!(
             "the answer is no node and its HTTP response: {}",
@@ -1468,7 +1472,7 @@ fn media(response: &http::Response) -> String {
         .to_ascii_lowercase()
 }
 
-fn screenshot_answered(response: &http::Response) -> bool {
+pub(super) fn screenshot_answered(response: &http::Response) -> bool {
     (200..300).contains(&response.status) && media(response) == workspace::SCREENSHOT
 }
 

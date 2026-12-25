@@ -78,8 +78,14 @@ fn the_agents_own_posts_and_other_channels_reach_nothing_and_listen_seeds_the_ro
         "post",
         json!({ "at": room_at("general"), "text": "hello everyone" }),
     );
-    model_says(chain, json!([hello]), "tool_use");
+    let topic = tool_use(
+        "toolu_t",
+        "thread_topic",
+        json!({ "topic": "saying hello" }),
+    );
+    model_says(chain, json!([topic, hello]), "tool_use");
     block(chain, 6);
+    let_call_run(chain, "toolu_t");
     let_call_run(chain, "toolu_p");
     assert!(!result_of(chain, thread, "toolu_p").1);
     block(chain, 8);
@@ -285,7 +291,7 @@ fn a_post_from_another_network_wakes_a_listening_agent_only_when_it_tags_it_and_
     assert_eq!(called(chain).len(), 1, "the post woke the agent");
     let heard = last_said(chain);
     let who = format!(
-        "heard owed=2 from=there/chief/{chief} why=mention at=\"general\" post=ducktape-industries/chat:room:general seq=3 time="
+        "heard owed=2 from=\"there/chief (account {chief})\" why=mention at=\"general\" post=ducktape-industries/chat:room:general seq=3 time="
     );
     assert!(heard.contains(&who), "{heard}");
     let words = format!("\n<@{}> anyone here?", world.agent);

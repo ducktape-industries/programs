@@ -110,9 +110,12 @@ fn an_agents_manager_claims_who_starts_its_conversations_and_its_policy_decides(
     );
     chain.submit(signed(ADA), PROGRAM, &claim).unwrap();
     chain.submit(signed(ADA), PROGRAM, &claim).unwrap();
+    let Reply::ClaimKey(key) = chain.query(PROGRAM, &Query::ClaimKey { agent }).unwrap() else {
+        panic!("the claim's key");
+    };
     let query = ownership::Query::Record {
         program: PROGRAM.into(),
-        key: CONVERSATIONS.key(&agent),
+        key,
     };
     let ownership::Reply::Record(Some(owned)) = chain.query(ownership::PROGRAM, &query).unwrap()
     else {

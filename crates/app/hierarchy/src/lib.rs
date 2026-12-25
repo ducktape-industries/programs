@@ -77,6 +77,7 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("folders", Value::text(folders.join("/"))),
             ],
         ),
+        #[allow(deprecated)]
         Op::MigrateOrder => (
             "Move the workspace's order into one list per level".to_owned(),
             vec![],

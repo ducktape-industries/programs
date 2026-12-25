@@ -2,12 +2,14 @@
 //! conversations and harness, the hooks' answers, and who may name a quickchat and when.
 use ::program::{Env, Error, MockHost, Origin, Program, ProgramId};
 use identity_contract::mock::{HostIdentity as _, Roster};
+use identity_contract::{Category, Kind, Profile, Standing};
 
 use crate::*;
 
 const ORTHORY: u64 = 15;
 const TECH: u64 = 21;
 const EDDY: u64 = 18;
+const SCOUT: u64 = 40;
 
 fn env() -> Env {
     Env {
@@ -29,6 +31,44 @@ fn ask(host: &MockHost, query: Query) -> Reply {
         ..env()
     };
     Quickchat::query(&host.query(the_chain), query).unwrap()
+}
+
+fn two_people_and_two_agents() -> MockHost {
+    let host = MockHost::default();
+    let account = |number: u64, kind: Kind| Profile {
+        number,
+        name: format!("account {number}"),
+        kind,
+    };
+    let agent = || Kind::Program {
+        manager: ORTHORY,
+        category: Category::Agent,
+        script: None,
+        standing: Standing::Active,
+    };
+    host.identity(vec![
+        account(ORTHORY, Kind::User),
+        account(EDDY, Kind::User),
+        account(TECH, agent()),
+        account(SCOUT, agent()),
+    ]);
+    host
+}
+
+fn said(text: &str) -> conversations::Block {
+    conversations::Block::paragraph(text)
+}
+
+fn posted(host: &MockHost) -> Vec<conversations::Block> {
+    let relayed = |op| match op {
+        conversations::Op::Relay {
+            write: conversations::Carried::Post { blocks, .. },
+            ..
+        } => Some(blocks),
+        _ => None,
+    };
+    let mut posts = sent_to_conversations(host).into_iter().filter_map(relayed);
+    posts.next().unwrap()
 }
 
 fn open(host: &MockHost, opener: u64, agent: u64) -> QuickchatId {
@@ -234,7 +274,7 @@ fn opening_numbers_from_one_follows_the_opener_and_binds_the_agent_so_its_refusa
 
 #[test]
 fn asking_opens_a_quickchat_and_posts_its_first_message_as_the_opener() {
-    let host = MockHost::default();
+    let host = two_people_and_two_agents();
     let blocks = vec![conversations::Block::Paragraph(vec![conversations::Span {
         marks: vec![],
         text: "Why is the release build slow?".into(),
@@ -302,13 +342,7 @@ fn asking_opens_a_quickchat_and_posts_its_first_message_as_the_opener() {
 
 #[test]
 fn an_asked_quickchat_takes_its_first_line_as_its_title_until_a_peer_names_it() {
-    let host = MockHost::default();
-    let said = |text: &str| {
-        conversations::Block::Paragraph(vec![conversations::Span {
-            marks: vec![],
-            text: text.into(),
-        }])
-    };
+    let host = two_people_and_two_agents();
     let ask_with = |message_id: &str, blocks: Vec<conversations::Block>| {
         let op = Op::Ask {
             agent: TECH,
@@ -341,6 +375,49 @@ fn an_asked_quickchat_takes_its_first_line_as_its_title_until_a_peer_names_it() 
     assert!(retitle(&host, TECH, renamed, "Release build").is_err());
     let wordless = ask_with("ask-18-3", vec![conversations::Block::Divider]);
     assert_eq!(row(&host, wordless).title, None);
+}
+
+#[test]
+fn an_agent_that_asks_another_tags_it_once_and_the_title_keeps_its_own_words() {
+    let host = two_people_and_two_agents();
+    let ask_as = |opener: u64, message_id: &str, blocks: Vec<conversations::Block>| {
+        let op = Op::Ask {
+            agent: SCOUT,
+            message_id: message_id.into(),
+            blocks,
+        };
+        send(&host, opener, op).unwrap();
+        let quickchat = abi::decode::<QuickchatId>(&host.borrow().output).unwrap();
+        (quickchat, posted(&host))
+    };
+    let tag = conversations::Span {
+        text: "<@40>".into(),
+        marks: vec![conversations::Mark::Mention(Principal::Account(SCOUT))],
+    };
+    let question = "How many rooms are open?";
+    let (asked, first) = ask_as(TECH, "ask-21-1", vec![said(question)]);
+    let tagged = conversations::Block::Paragraph(vec![
+        tag.clone(),
+        conversations::Span::plain(" "),
+        conversations::Span::plain(question),
+    ]);
+    assert_eq!(first, [tagged]);
+    assert_eq!(label(&host, asked).title, question);
+
+    let own_tag = vec![conversations::Block::Paragraph(vec![
+        conversations::Span::plain("Look, "),
+        tag.clone(),
+    ])];
+    let (_, first) = ask_as(TECH, "ask-21-2", own_tag.clone());
+    assert_eq!(first, own_tag);
+
+    let wordless = vec![conversations::Block::Divider];
+    let (_, first) = ask_as(TECH, "ask-21-3", wordless.clone());
+    assert_eq!(first[0], conversations::Block::Paragraph(vec![tag]));
+    assert_eq!(first[1..], wordless);
+
+    let (_, first) = ask_as(EDDY, "ask-18-1", vec![said(question)]);
+    assert_eq!(first, [said(question)]);
 }
 
 #[test]

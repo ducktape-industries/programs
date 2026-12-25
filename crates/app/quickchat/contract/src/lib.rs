@@ -64,14 +64,14 @@ impl QuickchatRow {
     "The quickest way for a person to talk with one agent, with no room to set up. Quickchats: a light conversation between one person and one agent, opened at once with no room to name. Each quickchat's row holds who opened it, its agent and its title, which one asked with a first message takes from that message's first line; its messages are its conversation at quickchat/<n>, which those two alone read and write, with no threads. An agent answering in a quickchat names it with retitle after its first answer, and renames it only when the topic has clearly changed; once the person renames it, only the person does."
 )]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Open a quickchat with an agent: the sender opens it and follows its conversation, it takes the next number, and harness binds a conversation of the agent's there, or, for an agent that keeps one conversation, that one hears it. harness's refusal (an account that is no agent) refuses the open. Returns its number. Any account.", returns = u64, example = crate::examples::open)]
+    #[tool_op(ends = at_once, description = "Open a quickchat with an agent: the sender opens it and follows its conversation, it takes the next number, and harness binds a conversation of the agent's there, or, for an agent that keeps one conversation, that one hears it. harness's refusal (an account that is no agent) refuses the open. Nothing is asked yet: a person's first message there wakes the agent, and an agent's wakes it only by tagging it (`<@N>` in harness's post), so an agent that has something to ask sends ask instead. Returns its number. Any account.", returns = u64, example = crate::examples::open)]
     Open { agent: AccountNumber },
     #[tool_op(ends = at_once, description = "Name a quickchat. Its opener and its agent alone; a blank title is refused, and so is the agent's once the opener has named it. Writes nothing when unchanged.", example = crate::examples::retitle)]
     Retitle {
         quickchat: QuickchatId,
         title: String,
     },
-    #[tool_op(ends = at_once, description = "Open a quickchat with an agent and post its first message, in one op: it opens as open does, titled with the first line of that message's text, then conversations posts blocks as the sender under message_id, and a refusal of either (an account that is no agent, a message id already taken) refuses the whole. Returns its number. Any account.", returns = u64, example = crate::examples::ask)]
+    #[tool_op(ends = at_once, description = "Open a quickchat with an agent and post its first message, in one op: it opens as open does, titled with the first line of that message's text, then conversations posts blocks as the sender under message_id, and a refusal of either (an account that is no agent, a message id already taken) refuses the whole. The agent has the turn at once and answers there: an agent's own message wakes another only by tagging it, so where the sender is no person ask puts the agent's tag in front of the message, unless blocks tag the agent already. What comes back at once is the number alone: the answer is a later message there, which gives an agent that asked the turn, so whoever asked for someone else tells them once it has come. Returns its number. Any account.", returns = u64, example = crate::examples::ask)]
     Ask {
         agent: AccountNumber,
         message_id: String,
@@ -120,7 +120,7 @@ pub enum Query {
     #[tool_query(description = "For conversations, its opener and its agent: a quickchat's title, New quickchat until it has one, and its link path, [n]; null to anyone else.", example = crate::examples::label)]
     Label { kind: String, id: String },
     #[ask(Reply::Hearing(Option<conversations_contract::Hearing>))]
-    #[tool_query(description = "For conversations: who hears a quickchat by default, its agent at level all, so every message its opener writes there gives the agent the turn without a tag; none where there is no such quickchat, and to an asker that is neither of its peers nor conversations.", example = crate::examples::hearing)]
+    #[tool_query(description = "For conversations: who hears a quickchat by default, its agent at level all, so every message a person who opened it writes there gives the agent the turn without a tag; none where there is no such quickchat, and to an asker that is neither of its peers nor conversations.", example = crate::examples::hearing)]
     Hearing { kind: String, id: String },
 }
 

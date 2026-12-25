@@ -8,6 +8,7 @@ pub mod markdown;
 mod notes;
 mod people;
 mod program;
+mod reword;
 mod rules;
 mod search;
 mod seen;
@@ -30,6 +31,8 @@ mod tests_markdown;
 mod tests_presence;
 #[cfg(test)]
 mod tests_removed;
+#[cfg(test)]
+mod tests_reword;
 #[cfg(test)]
 mod tests_search;
 #[cfg(test)]
@@ -90,6 +93,14 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Edit {} blocks", edits.len()),
             vec![page_field(page)],
         ),
+        Op::Reword { page, changes, .. } => {
+            let replaced = |change: &Rewording| field(&change.find, Value::text(&change.with));
+            let words = changes.iter().map(replaced);
+            (
+                "Change words".to_owned(),
+                std::iter::once(page_field(page)).chain(words).collect(),
+            )
+        }
         Op::Freeze { page, note, .. } => (format!("Freeze: {note}"), vec![page_field(page)]),
         Op::Seen { page, seq } => (format!("Read through edit {seq}"), vec![page_field(page)]),
         Op::RemovePage { page } => ("Remove a page".to_owned(), vec![page_field(page)]),

@@ -8,7 +8,7 @@ use borsh::BorshSerialize;
 use conversations_contract::{
     Access, Event, Hand, Held, Hooks, Posting, Readers, Tags, Told, Writing, Written,
 };
-use identity_contract::Moderation as _;
+use identity_contract::{AsksAccount as _, Moderation as _};
 
 use crate::state::{CHANNELS, MEMBERS};
 use identity_contract as role;
@@ -393,7 +393,7 @@ pub(crate) fn hearing(
     };
     let mut agents = Vec::new();
     for peer in peers_here {
-        if is_an_agent(ctx, peer)? {
+        if ctx.is_an_agent(peer)? {
             agents.push(peer);
         }
     }
@@ -411,16 +411,4 @@ fn peers_here(id: &str) -> Option<Vec<role::AccountNumber>> {
         return Some(vec![one, other]);
     }
     crate::foreign_dm_peers(id).map(|(account, _, _)| vec![account])
-}
-
-fn is_an_agent(ctx: &QueryCtx, account: role::AccountNumber) -> Result<bool, Error> {
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = role::Query::Profile { number: account };
-    match ctx.query::<role::Query, role::Reply>(&identity, &asked)? {
-        role::Reply::Profile(profile) => Ok(matches!(
-            profile.map(|profile| profile.kind),
-            Some(role::Kind::Program { .. })
-        )),
-        other => Err(unexpected_reply(&identity, "Profile", &other)),
-    }
 }

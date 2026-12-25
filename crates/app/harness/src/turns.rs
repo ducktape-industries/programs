@@ -12,10 +12,10 @@ use std::task::Poll;
 
 use crate::agents::{Agent, manual, opening_files, running, thread};
 use crate::calls::{Placed, place, refusal, run_call, take_back_showing};
-use crate::conversations::{binding, retire};
+use crate::conversations::binding;
 use crate::copies::{self, Unread};
 use crate::listening::seed;
-use crate::pictures::{self, Looks, Picture, Unshown};
+use crate::pictures::{self, Picture, Unshown};
 use crate::providers::{self, Reach};
 use crate::resume::{self, Failure};
 use crate::routes::{self, Picked};
@@ -26,10 +26,10 @@ use crate::state::{
 };
 use crate::tallies;
 use crate::voices::{self, Unwritten};
-use crate::wire::{self, Answered, Header, Lanes, Summarized, Summary};
+use crate::wire::{self, Answered, Beside, Header, Lanes, Summarized, Summary};
 use crate::{
-    Asking, Body, Configured, Context, Forming, Frame, PART, Partial, Role, Said, Sealed, Stop,
-    ThreadRow, Window, Wire, streamed_as,
+    Asking, Body, Configured, Context, Forming, Frame, HarnessNotice, PART, Partial, Role, Said,
+    Sealed, Stop, ThreadRow, Window, Wire, streamed_as,
 };
 
 struct Asked {
@@ -105,6 +105,19 @@ fn asked_in(body: &Body) -> Option<crate::AskedIn> {
 
 pub(crate) fn say(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Result<(), Error> {
     say_with(ctx, thread, body, Vec::new())?;
+    Ok(())
+}
+
+/// Harness's own word is what the conversation hears next, and its model is asked with it.
+pub(crate) fn wake_with(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    notice: HarnessNotice,
+) -> Result<(), Error> {
+    say(ctx, thread, Body::Harness { notice })?;
+    THREADS.put(ctx, &thread.id, thread);
+    let resume = crate::Op::Resume { thread: thread.id };
+    ctx.emit(&ctx.env().program, &resume, ::program::Reply::None);
     Ok(())
 }
 
@@ -641,6 +654,13 @@ fn tail(ctx: &ExecCtx, thread: &ThreadRow) -> Result<Vec<Frame>, Error> {
         .collect())
 }
 
+fn beside(ctx: &ExecCtx, thread: u64, frames: &[Frame], asked: &Asked) -> Result<Beside, Error> {
+    Ok(Beside {
+        looks: pictures::looks(ctx, thread, asked.wire, frames)?,
+        questions: crate::calls::questions(ctx, thread, frames)?,
+    })
+}
+
 fn newest_turn_awaits_server_result(frames: &[Frame]) -> bool {
     frames
         .iter()
@@ -696,9 +716,9 @@ fn seal(ctx: &ExecCtx, thread: &mut ThreadRow, turn: &Turn) -> Result<Option<Vec
             .map(|frame| frame.seq)
             .max()
             .unwrap_or_default();
-        let looks = pictures::looks(ctx, thread.id, wire, &frames)?;
+        let beside = beside(ctx, thread.id, &frames, asked)?;
         let lanes = lanes(ctx, thread.id, wire, &frames)?;
-        let message = wire::message(wire, role, &frames, &looks, &lanes, opens(thread), false);
+        let message = wire::message(wire, role, &frames, &beside, &lanes, opens(thread), false);
         let at = (thread.id, thread.sealed);
         let line = sealed_line(thread.sealed);
         if SEALED.has(ctx, &at) {
@@ -706,7 +726,7 @@ fn seal(ctx: &ExecCtx, thread: &mut ThreadRow, turn: &Turn) -> Result<Option<Vec
             ctx.blob_release_lines(held_on(thread.id, &line));
         }
         let mut marks = reads.clone();
-        marks.extend(pictures::marks(&looks));
+        marks.extend(pictures::marks(&beside.looks));
         let parts = spliced(ctx, thread.id, &line, message, &marks)?;
         let sealed = Sealed {
             end,
@@ -894,13 +914,13 @@ fn turn_parts(ctx: &ExecCtx, thread: &mut ThreadRow, turn: &Turn) -> Result<Vec<
     let mut last = String::new();
     let mut marks = Vec::new();
     for (index, (role, frames)) in held.iter().enumerate() {
-        let looks = pictures::looks(ctx, thread.id, wire, frames)?;
-        marks.extend(pictures::marks(&looks));
+        let beside = beside(ctx, thread.id, frames, &turn.asked)?;
+        marks.extend(pictures::marks(&beside.looks));
         let lanes = lanes(ctx, thread.id, wire, frames)?;
         let first = index == 0 && opens(thread);
         let closing = index + 1 == held.len();
         last.push_str(&wire::message(
-            wire, *role, frames, &looks, &lanes, first, closing,
+            wire, *role, frames, &beside, &lanes, first, closing,
         ));
     }
     ctx.blob_release_lines(held_on(thread.id, b"last/"));
@@ -1069,35 +1089,12 @@ pub(crate) async fn converse(ctx: &Ctx, id: u64) {
     if let Err(error) = driven {
         stall(ctx, id, &error);
     }
-    if let Err(error) = rest(ctx, id).await {
+    if let Err(error) = crate::resting::rest(ctx, id).await {
         stall(ctx, id, &error);
     }
     if let Ok(row) = thread(ctx, id) {
         resume::book_report(ctx, row.manager).await;
     }
-}
-
-pub(crate) async fn rest(ctx: &Ctx, id: u64) -> Result<(), Error> {
-    retire(ctx, id)?;
-    crate::idle_compaction::arm(ctx, id).await?;
-    let Some(row) = THREADS.get(ctx, &id)? else {
-        return Ok(());
-    };
-    crate::public_activity::settled(ctx, &row)?;
-    crate::owed::rested(ctx, id).await?;
-    let given_work_rests = crate::given::carries_untold(ctx, id)?;
-    let worth_hearing = given_work_rests || crate::at_work::may_have_room(ctx, &row)?;
-    if worth_hearing {
-        let rested = crate::Op::Rested { thread: id };
-        ctx.emit(&ctx.env().program, &rested, ::program::Reply::None);
-    }
-    Ok(())
-}
-
-pub(crate) async fn rested(ctx: &Ctx, id: u64) -> Result<(), Error> {
-    ctx.sent_by(&ctx.env().program)?;
-    crate::given::rested(ctx, id)?;
-    crate::unheard::hear(ctx, crate::unheard::Unheard::Rest { thread: id }).await
 }
 
 pub(crate) type Calls = Vec<(u64, String)>;
@@ -1605,8 +1602,8 @@ fn largest_unseen(
     let mut sized = Vec::new();
     for frame in unseen {
         let one = std::slice::from_ref(&frame);
-        let (looks, lanes) = (Looks::new(), Lanes::new());
-        let message = wire::message(wire, Role::User, one, &looks, &lanes, true, false);
+        let none = Beside::default();
+        let message = wire::message(wire, Role::User, one, &none, &Lanes::new(), true, false);
         let read = match &frame.body {
             Body::Read { len, .. } => *len,
             _ => 0,

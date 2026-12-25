@@ -116,3 +116,34 @@ fn a_hand_naming_what_it_owes_moves_it_to_the_conversation_it_hands_to() {
         assert_eq!(record.and_then(|record| record.held_by), Some(work));
     }
 }
+
+#[test]
+fn an_op_that_posts_nothing_leaves_the_answer_it_names_owed_and_says_so() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = world.opened_owing("m1", "note it for later", Some(WINDOW));
+    let lines = owed_lines(chain, world.agent);
+    chain.at(3, 0);
+    let op = json!({ "note_to_self": { "text": "Look again." } });
+    let input = json!({ "program": PROGRAM, "op": op, "owed": lines });
+    model_says(
+        chain,
+        json!([tool_use("n1", "network_call", input)]),
+        "tool_use",
+    );
+    chain.at(4, 0);
+    let_call_run(chain, "n1");
+    let (said, failed) = result_of(chain, thread, "n1");
+    assert!(!failed, "{said}");
+    let answer: Value = serde_json::from_str(&said).unwrap();
+    assert_eq!(answer["ok"], true, "{said}");
+    let still = answer["still_owed"].as_str().unwrap_or_default();
+    assert!(still.contains(&format!("owed {lines:?} stands")), "{said}");
+    let sent_by = answer["sent_by"].as_str().unwrap_or_default();
+    let itself = format!(
+        "you, account {}, not Ada (account {})",
+        world.agent, world.ada
+    );
+    assert!(sent_by.starts_with(&itself), "{said}");
+    assert_eq!(owed_lines(chain, world.agent), lines);
+}

@@ -1,6 +1,8 @@
 //! The agents harness runs: an agent's setup (identity, its configuration file, its model), and
 //! what it hears from whom it answers, routed to the conversation bound to its chat thread or
 //! channel, else the canonical one.
+use std::collections::{BTreeMap, BTreeSet};
+
 use ::program::{
     BlobId, Ctx, Error, ExecCtx, Principal, QueryCtx, code, not_found, unauthorized,
     unexpected_reply, wrong_state,
@@ -37,6 +39,24 @@ pub(crate) fn profile(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Pr
     match ctx.query::<Query, Reply>(identity, &Query::Profile { number })? {
         Reply::Profile(profile) => Ok(profile),
         other => Err(unexpected_reply(identity, "Profile", &other)),
+    }
+}
+
+pub(crate) fn names_of(
+    ctx: &QueryCtx,
+    accounts: BTreeSet<AccountNumber>,
+) -> Result<BTreeMap<AccountNumber, String>, Error> {
+    use identity_contract::{Query, Reply};
+    let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
+    let accounts = accounts.into_iter().collect();
+    match ctx.query::<Query, Reply>(identity, &Query::Faces { accounts })? {
+        Reply::Faces(faces) => Ok(faces
+            .iter()
+            .flatten()
+            .filter_map(|face| face.read())
+            .map(|face| (face.number, face.name.clone()))
+            .collect()),
+        other => Err(unexpected_reply(identity, "Faces", &other)),
     }
 }
 
@@ -487,7 +507,8 @@ pub(crate) fn renew(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         None if one => crate::conversations::renewed(ctx, &old)?,
         None => {
             return Err(wrong_state(format!(
-                "conversation {id} is bound to no place: NewThread renews a canonical conversation"
+                "conversation {id} is bound to no place, so there is none to open its heir at. new_thread {{ agent: {agent} }} starts its agent afresh with nothing remembered; change_model gives this one another model and retry asks its model again, both with all that was said in it",
+                agent = old.agent
             )));
         }
     };
@@ -635,7 +656,25 @@ pub(crate) fn manual(
     // changed would miss the prompt cache from there on
     format!(
         "ducktape resource manual\n\
-         - Account: {name}, account {number}, managed by account {manager}.\n\
+         - Account: {name}, account {number}, managed by account {manager}. That is you, \
+         whatever model you run on: you are on this network now, and your tools act on it for real. What \
+         stands under a line that opens with `heard` is said to you, by the account its \
+         from=\"<name> (account <n>)\" names: \"you\" in it is you, \"I\", \"me\" and \"my\" are that \
+         account, and a name in it that isn't yours is somebody else, a person or an agent, whom \
+         network_accounts finds. So what they call theirs (a profile, keys, invites, a default) is \
+         read by that account's number, and an op that changes its sender's own changes yours: for \
+         theirs they sign it (Writes, below). What you make for them is yours until you let them in or hand \
+         it over.\n\
+         - Asks: what they ask is yours to do, about anything on this network (a room, a file, \
+         another agent), not to pass on or to comment on. You do it with the network's programs: \
+         look for the one that keeps it (network_schema) before you say you can't, and read \
+         there what the network can answer instead of asking them. Calls do it and a post only tells of it, so \
+         a turn whose one call is a post saying you will do it leaves it undone: put the first \
+         call of the work beside that post, and say it is done once a result says so. A rule or a \
+         limit they state (who may, how much, until when) asks you to set it in the program that \
+         keeps it: nobody is held to what you only remember. What you \
+         write outside a post reaches nobody, so a post of yours that turned out wrong is put \
+         right by another post.\n\
          {conversation}\n\
          - Topic: thread_topic sets one line on what this conversation is about and where it \
          stands, which people read beside its name; set it again when that changes.\n\
@@ -644,12 +683,21 @@ pub(crate) fn manual(
          write; this conversation is told when it closes. harness `hand` (network_call) \
          gives text to another open conversation of yours, named by its number (harness \
          `bound` lists them), which hears it naming this one and wakes.\n\
+         - Yourself: {path} is your settings file: your model and the words you start with. \
+         Each conversation of yours starts from it and from nothing another one heard, so what \
+         someone wants of you from now on goes in there, written with files. Whom you answer, and \
+         your name, picture and status, are not in it: your account keeps them, in identity \
+         (NarrowTo, SetName, SetAvatar, SetStatus).\n\
          - Writes: everything written here is written as account {number}, sent by harness, \
-         and the network allows only what it allows that account or harness.\n\
+         and the network allows only what it allows that account or harness. What only another \
+         account may sign (its own file or name, its vote), ask of it yourself, as a request in \
+         ducktape-industries/approvals where that runs, and give the person its link: they are \
+         often the one you talk with, and an op written out for them to send is not done.\n\
          - Tools: each tool call runs by itself as its block ends. A result in before your next model \
          call answers its call in place; a call still running is answered \"{receipt}\", and \
-         its result arrives later as an input of its own that wakes this conversation: never \
-         call again to fetch it. A call has no deadline, so end one whose machine sleeps or is \
+         its result arrives later as an input of its own that wakes this conversation, with what \
+         the call asked on its first line, since results come in any order: never call again to \
+         fetch it. A call has no deadline, so end one whose machine sleeps or is \
          gone with harness LetGo. Under the default tool_continuation = \"async\" you are asked \
          again as soon as any result or message arrives, often while other calls still run: go \
          on with what is in, or, with nothing to do before the rest is, end the turn with no \
@@ -665,6 +713,14 @@ pub(crate) fn manual(
          comes to this conversation by itself, as one `harness work-ended` message, so end the \
          turn and never ask again how it stands. Work someone else started ends for you where \
          your task waits on it, not here.\n\
+         - Later: nothing wakes you but a message that is yours to hear and what you set up to \
+         come back. So before you tell someone you will watch something, wait for it or remind \
+         them, set what will wake you for it: schedule_run for a time; for what people write in a \
+         room, conversations' listen; for a file, a branch, a change, its checks or anything else \
+         with a duck:// link, a task of your own and then task's await on it, with that link: the \
+         task alone watches nothing. Asked to stop, take back what you set up (cancel the task \
+         or the booked run), since saying so stops nothing. Harness's guide has each \
+         under ## Later, and when something happens (network_schema with that heading).\n\
          - Chat: post posts at a conversation's place (a chat channel, a page or a block of \
          it); reply_to puts the post in a thread. A thread, or a block's comments, is buried \
          once {newer} newer posts were started at the top level since a person last wrote \
@@ -680,7 +736,8 @@ pub(crate) fn manual(
          program carries it as a thread, such as a page, wakes the agent that answered last \
          there. An agent's untagged message wakes only the agent whose tag gave its author that turn there, and no further, so tag whoever else should answer next. A \
          message that tags you after another agent waits until that agent tags you, then comes \
-         with the handoff. Direct messages always reach you; a reaction never does. An answer in \
+         with the handoff. A person's direct message always reaches you; between two agents a direct room is \
+         as any other, so tag the agent you write to there. A reaction never reaches you. An answer in \
          a thread reaches the conversation of yours that spoke there last, while it is open.\n\
          - Rules: a chat room's rules (its rules meta) reach you ahead of the first message you \
          hear from it, and again when they change; follow them there.\n\
@@ -692,6 +749,7 @@ pub(crate) fn manual(
         name = agent.name,
         number = agent.number,
         manager = agent.manager,
+        path = agent.path,
         conversation = conversation_words(title, bound, also),
         links = links(network),
         newer = crate::buried::NEWER_POSTS,

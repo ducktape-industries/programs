@@ -33,6 +33,8 @@ program = { path = "../../sdk/program" }
 # `#[derive(program::Ask)]`: each query asked alone, typed by its reply
 store = { path = "../../sdk/store" }
 activity-contract = { path = "../activity/contract" }
+# the approvals role's interface: a refusal ends with the request that asks for the signature
+approvals-contract = { path = "../approvals/contract" }
 # the notifications role's interface: the changes its program hands harness about an agent
 notifications-contract = { path = "../attribution/contract" }
 chat-contract = { path = "../chat/contract" }
@@ -70,6 +72,7 @@ ownership = { path = "../../system/ownership" }
 access = { path = "../../system/access" }
 programs = { path = "../../system/programs" }
 activity = { path = "../activity" }
+approvals = { path = "../approvals" }
 # seated at the transcripts role in the tests of a voice an agent hears
 transcripts = { path = "../../halo-extension-transcripts/chain" }
 identity = { path = "../../system/identity" }

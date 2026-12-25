@@ -106,7 +106,7 @@ pub(crate) fn wake(
         .collect();
     let and = match (ended.is_empty(), left.is_empty()) {
         (true, _) => String::new(),
-        (false, true) => ", which ended its wait".to_owned(),
+        (false, true) => format!(", which ended its wait{}", answers_to(task, agent)),
         (false, false) => format!(
             ", which ended its wait there; it still waits on {}",
             left.join(", ")
@@ -128,6 +128,15 @@ pub(crate) fn wake(
         TOLD_OF.put(ctx, &sent.seq, &ended);
     }
     Ok(())
+}
+
+fn answers_to(task: &TaskRow, agent: AccountNumber) -> String {
+    let asked = task.requester.filter(|requester| *requester != agent);
+    asked.map_or_else(String::new, |requester| {
+        format!(
+            ". Account {requester} asked for this task: once its work is over, post to them, where they asked, what came of it, and set it Done only after that post, since Done closes the conversation bound to the task and nothing it calls after that runs"
+        )
+    })
 }
 
 fn mark(ctx: &ExecCtx, id: TaskId, links: &[String], state: WaitState) -> Result<(), Error> {

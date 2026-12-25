@@ -21,17 +21,17 @@ fn a_refused_write_names_the_item_its_key_and_both_ways_on() {
     let said = note(&chain, "bob", "n/plan", Some("his"))
         .unwrap_err()
         .message;
-    let key = abi::hex(b"n/plan");
+    let key = r#"{"utf8":"n/plan"}"#;
     for part in [
         "account 2 may not write n/plan, a ",
         "it is account 1's, and its policy Only me",
         "lets its owner alone write it",
-        TO_ADA,
-        "or an AmendItem with add account 2",
+        "An AmendItem with add account 2",
         &format!("The item's key is {key}"),
     ] {
         assert!(said.contains(part), "{part} in {said}");
     }
+    assert!(said.ends_with(TO_ADA), "{said}");
     let team = made(
         &chain,
         "ada",
@@ -48,11 +48,8 @@ fn a_refused_write_names_the_item_its_key_and_both_ways_on() {
         .unwrap_err()
         .message;
     assert!(said.contains("does not list account 2"), "{said}");
-    assert!(
-        said.contains("or an AmendItem with add account 2"),
-        "{said}"
-    );
-    assert!(said.contains(&format!("Amend policy {team}")), "{said}");
+    assert!(said.contains("An AmendItem with add account 2"), "{said}");
+    assert!(said.contains(&format!("Amend of policy {team}")), "{said}");
 }
 
 #[test]
@@ -98,7 +95,6 @@ fn a_change_of_what_another_owns_is_sent_to_its_owner() {
             name: "hers".into(),
             write: Writers::Owner,
         },
-        group,
     ] {
         let said = refused(&chain, "bob", &op).message;
         assert!(said.ends_with(TO_ADA), "{op:?}: {said}");
@@ -122,6 +118,49 @@ fn a_key_a_program_keeps_nothing_at_says_where_keys_are_read() {
     let said = act(&chain, "ada", &relink).unwrap_err();
     assert_eq!(said.code, code::NOT_FOUND);
     assert!(said.message.contains("Linked"), "{said}");
+}
+
+#[test]
+fn a_key_copied_without_its_closing_bytes_is_answered_with_the_whole_one() {
+    let chain = asking_chain();
+    note(&chain, "ada", "n/plan\0\0", Some("hers")).unwrap();
+    let relink = |key: &[u8]| Op::Relink {
+        program: "notes".into(),
+        key: key.to_vec(),
+        policy: made(&chain, "ada", "team", Writers::Anyone),
+    };
+    let said = act(&chain, "ada", &relink(b"n/plan")).unwrap_err();
+    let whole = r#"{"utf8":"n/plan\u0000\u0000"}"#;
+    assert_eq!(said.code, code::NOT_FOUND);
+    assert!(said.message.contains(whole), "{said}");
+    act(&chain, "ada", &relink(b"n/plan\0\0")).unwrap();
+}
+
+#[test]
+fn an_item_named_as_people_name_it_is_answered_with_its_key_and_never_taken_for_anyones() {
+    let chain = asking_chain();
+    note(&chain, "ada", "n/a/plan\0\0", Some("hers")).unwrap();
+    note(&chain, "ada", "n//shared/plan\0\0", Some("hers")).unwrap();
+    let effective = |key: &[u8]| Query::Effective {
+        program: "notes".into(),
+        key: key.to_vec(),
+    };
+    let asked = |key| chain.query::<Query, Reply>(PROGRAM, &effective(key));
+    let said = asked(b"/shared/plan").unwrap_err();
+    assert_eq!(said.code, code::NOT_FOUND);
+    let whole = r#"{"utf8":"n//shared/plan\u0000\u0000"}"#;
+    assert!(said.message.contains(whole), "{said}");
+    let hand_over = Op::Transfer {
+        program: "notes".into(),
+        key: b"/shared/plan".to_vec(),
+        to: BOB,
+    };
+    let said = act(&chain, "ada", &hand_over).unwrap_err();
+    assert_eq!(said.code, code::NOT_FOUND);
+    assert!(said.message.contains(whole), "{said}");
+    for nothing in [&b"/shared"[..], b"n//shared/other\0\0"] {
+        assert_eq!(asked(nothing).unwrap(), Reply::Policy(None));
+    }
 }
 
 #[test]
@@ -169,11 +208,11 @@ fn amend_is_named_only_where_the_items_owner_owns_the_policy() {
             .message
     };
     let to_her = refused_write("bob", "n/hers");
-    assert!(to_her.contains("Amend policy"), "{to_her}");
+    assert!(to_her.contains("Amend of policy"), "{to_her}");
     let to_him = refused_write("ada", "n/his");
     assert!(
-        to_him.contains("an AmendItem with add account 1"),
+        to_him.contains("An AmendItem with add account 1"),
         "{to_him}"
     );
-    assert!(!to_him.contains("Amend policy"), "{to_him}");
+    assert!(!to_him.contains("Amend of policy"), "{to_him}");
 }

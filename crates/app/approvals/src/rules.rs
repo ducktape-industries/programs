@@ -13,6 +13,7 @@ use notifications_contract::{
     Actor, Change, Object, Reason, Relation, Report, Strength, Words, WordsAsk, for_the_seat,
 };
 
+use crate::reads::{each_casts_a_vote, ops_read, somebody_signs};
 use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, FROM, MOVED, NAMES, NEXT, VOTES, WAITING};
 use crate::{
     APPROVE, AccountNumber, Answer, Answered, AnsweredRequest, Approval, DECLINE, LinkAction,
@@ -52,6 +53,9 @@ pub(crate) fn ask_from(
             "from names the message, task or page a request came from, and {from} names only a program"
         )));
     }
+    ops_read(ctx, &target)?;
+    each_casts_a_vote(ctx, &target, &signers)?;
+    somebody_signs(ctx, &signers)?;
     let n = open(ctx, target, why, signers)?;
     FROM.put(ctx, &n, &from);
     Ok(())
@@ -964,11 +968,20 @@ pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Er
     }))
 }
 
+// an agent that read "ran" as a go sent the signer's op once more, as itself
+const NOTHING_LEFT_TO_SEND: &str = ": they sent the op themselves and recorded that it applied, so it is done and there is nothing left for you to send";
+
 fn outcome_of(approval: &Approval) -> Option<String> {
+    let is_vote = matches!(approval.target, Target::Vote { .. });
     let each = || {
         let answers = approval.answers.iter();
-        let each =
-            answers.map(|given| format!("{} by {}", outcome_word(&given.answered), given.by));
+        let each = answers.map(|given| {
+            let said = format!("{} by {}", outcome_word(&given.answered), given.by);
+            match given.answered {
+                Answered::Ran if !is_vote => format!("{said}{NOTHING_LEFT_TO_SEND}"),
+                _ => said,
+            }
+        });
         each.collect::<Vec<_>>().join(", ")
     };
     match &approval.state {

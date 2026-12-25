@@ -118,6 +118,10 @@ pub fn load_ref(
         .transpose()
 }
 
+pub fn holds_ref(ctx: &QueryCtx, name: &str, reference: &[u8]) -> bool {
+    REFS.has(ctx, &ref_key(name, reference))
+}
+
 pub fn set_ref(ctx: &ExecCtx, name: &str, reference: &[u8], target: &Oid) -> Result<(), Error> {
     let key = ref_key(name, reference);
     let old = REFS.get(ctx, &key)?;

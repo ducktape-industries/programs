@@ -376,6 +376,21 @@ pub(crate) async fn close(ctx: &Ctx, session: String) -> Result<(), Error> {
     closed(ctx, session, row, why).await
 }
 
+fn could_answer(ctx: &Ctx, to: AccountNumber) -> Result<(), Error> {
+    may_open(ctx, to)?;
+    let first = PageRequest {
+        after: None,
+        limit: Some(1),
+    };
+    let nobody_serves = serving(ctx, &first)?.items.is_empty();
+    match nobody_serves {
+        false => Ok(()),
+        true => Err(wrong_state(
+            "no node here opens speech sessions, so nobody could answer a ring: Serving names the nodes that do, and speech's owners name one with Serve once speech is placed on it",
+        )),
+    }
+}
+
 pub(crate) async fn ring(
     ctx: Ctx,
     id: String,
@@ -385,6 +400,7 @@ pub(crate) async fn ring(
 ) -> Result<(), Error> {
     let by = ctx.sender_account()?;
     agent(&ctx, by)?;
+    could_answer(&ctx, to)?;
     if RINGS.has(&ctx, &id) {
         return Err(wrong_state(format!(
             "ring {id} exists already: ring under an id of its own"
@@ -493,7 +509,7 @@ fn owners_own(ctx: &Ctx, what: &str) -> Result<(), Error> {
     Err(match managers(ctx)? {
         Some(Managers::Group(group)) => unauthorized(format!(
             "speech's {what} is set by a member of the network's owners, group {group}. {}",
-            ctx.env().ask_to_sign("one of them", "this op")
+            ownership_contract::signer::asked_of_a_member(ctx, group, "this op")?
         )),
         Some(Managers::Account(owner)) => unauthorized(format!(
             "speech's {what} is its owner's, account {owner}, to set. {}",

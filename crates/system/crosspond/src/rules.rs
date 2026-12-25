@@ -301,9 +301,9 @@ fn kept_from(ctx: &QueryCtx, holder: &Holder) -> String {
         Holder::Accounts(accounts) => accounts.as_slice(),
     };
     format!(
-        "only {}, whom the validators' vote named for it (Hold), or the vote does this. {}. {by_vote}",
+        "only {}, whom the validators' vote named for it (Hold), or the vote does this. {}",
         programs_contract::one_of(accounts),
-        programs_contract::asked_of_accounts(ctx, accounts)
+        programs_contract::asked_of_accounts_or_the_vote(ctx, accounts, &by_vote)
     )
 }
 

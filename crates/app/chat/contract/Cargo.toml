@@ -7,6 +7,8 @@ license.workspace = true
 [dependencies]
 crosspond-contract = { path = "../../../system/crosspond/contract" }
 identity-contract = { path = "../../../system/identity/contract" }
+# what ownership tells of a room handed to another owner
+ownership-contract = { path = "../../../system/ownership/contract" }
 abi = { workspace = true }
 conversations-contract = { path = "../../conversations/contract" }
 subscriptions-contract = { path = "../../subscriptions/contract" }

@@ -15,10 +15,10 @@ use store::{Item, Map};
 
 use crate::asked::is_asked;
 use crate::rules::{
-    MEMBERS, VOTES, account_of, block_time, manager_of, member_cap, motion_of, preparation_memory,
-    validators,
+    MEMBERS, VOTES, block_time, member_cap, motion_of, preparation_memory, validators,
 };
 use crate::schedule::Schedule;
+use crate::voters::{account_of, manager_of};
 use crate::{Motion, OBJECT, Op, QueryPolicy, Setting};
 
 pub(crate) const TOLD: Map<Vec<u8>, Told> = Map::new("told/");

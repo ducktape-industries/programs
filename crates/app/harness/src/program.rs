@@ -98,6 +98,16 @@ impl Program for Harness {
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
+        if let Query::Usage { from, .. }
+        | Query::UsageHours { from, .. }
+        | Query::UsageThreadHours { from, .. }
+        | Query::UsageStats { from, .. }
+        | Query::UsageCalls { from, .. }
+        | Query::UsageByAgent { from, .. }
+        | Query::UsageNames { from, .. } = &query
+        {
+            crate::usage::begun(ctx, *from)?;
+        }
         match query {
             Query::UsageEgress {
                 conversation,
@@ -437,6 +447,7 @@ impl Program for Harness {
                 conversations,
                 &page,
             )?)),
+            Query::ClaimKey { agent } => Ok(Reply::ClaimKey(crate::owned_key(agent))),
             Query::MayStart { agent, account } => Ok(Reply::MayStart(crate::gate::may_start(
                 ctx, account, agent,
             )?)),
@@ -602,7 +613,7 @@ impl Awaiting for Harness {
                 crate::resumed_lines::withdraw(&ctx, limit).await
             }
             Op::RespellPlaceKeys { limit } => crate::respelled::respell(&ctx, limit).await,
-            Op::Rested { thread } => crate::turns::rested(&ctx, thread).await,
+            Op::Rested { thread } => crate::resting::rested(&ctx, thread).await,
             Op::Covers {
                 resource,
                 place,
@@ -708,7 +719,7 @@ impl Awaiting for Harness {
             } => crate::prompts::revise(&ctx, path, source, reason, model_of).await,
             Op::Adopt { .. } | Op::AdoptContext { .. } | Op::Restore { .. } => Err(Error::new(
                 ::program::code::UNSUPPORTED,
-                "harness refuses Adopt, AdoptContext and Restore: a prompt is a plain file, read where it is and written with files as its write list allows",
+                "harness refuses Adopt, AdoptContext and Restore: an agent is any account whose identity script names harness and a settings file, which is a plain file written with files; the guide's ## Make an agent has each step",
             )),
             Op::Release { .. } | Op::RetirePromptRevisions { .. } => Err(Error::new(
                 ::program::code::UNSUPPORTED,

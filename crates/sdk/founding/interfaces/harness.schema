@@ -4075,6 +4075,11 @@
               22,
               "ToolsChanged",
               "HarnessNotice__ToolsChanged"
+            ],
+            [
+              23,
+              "OnlyPosted",
+              "HarnessNotice__OnlyPosted"
             ]
           ]
         }
@@ -4246,6 +4251,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "HarnessNotice__OnlyPosted",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -12733,6 +12746,11 @@
               129,
               "LinkGlances",
               "Query__LinkGlances"
+            ],
+            [
+              130,
+              "ClaimKey",
+              "Query__ClaimKey"
             ]
           ]
         }
@@ -13194,6 +13212,21 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__ClaimKey",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
               ]
             ]
           }
@@ -15563,6 +15596,11 @@
               110,
               "LinkGlances",
               "Reply__LinkGlances"
+            ],
+            [
+              111,
+              "ClaimKey",
+              "Reply__ClaimKey"
             ]
           ]
         }
@@ -15815,6 +15853,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<InChannel>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ClaimKey",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
             ]
           }
         }
@@ -17422,6 +17472,25 @@
       }
     ],
     [
+      "Search",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "query",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "SectionRow",
       {
         "struct": {
@@ -18965,6 +19034,10 @@
               [
                 "network-list",
                 "Listed"
+              ],
+              [
+                "network-searches",
+                "Vec<Search>"
               ],
               [
                 "network-context/",
@@ -22715,6 +22788,19 @@
       {
         "sequence": {
           "elements": "Said",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Search>",
+      {
+        "sequence": {
+          "elements": "Search",
           "length_range": {
             "end": 4294967295,
             "start": 0

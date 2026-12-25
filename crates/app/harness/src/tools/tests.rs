@@ -10,6 +10,61 @@ use super::{CATALOG, Entry, find};
 use crate::wire::{self, Answered};
 use crate::{Partial, Said, Wire};
 
+#[test]
+fn a_computers_answer_to_network_call_reads_as_a_steps_and_no_other_ops_does() {
+    let call = workspace::ToolCall {
+        tool: workspace::Tool::Bash {
+            command: "uname".into(),
+            background: false,
+        },
+        every: None,
+    };
+    let asked = abi::encode(&workspace::Op::RouteTo {
+        node: None,
+        want: workspace::Want::default(),
+        call,
+        delivery: workspace::Delivery::Whole,
+        wait: None,
+        carry: None,
+    });
+    let answered = |media: &str, body: &[u8]| {
+        abi::encode(&workspace::Answered {
+            node: vec![7; 32],
+            output: abi::encode(&Response {
+                status: 200,
+                headers: vec![("content-type".into(), media.into())],
+                body: body.to_vec(),
+            }),
+        })
+    };
+    let said = |payload: &[u8], output: &[u8]| {
+        super::interface::machine_said(workspace::PROGRAM, payload, output)
+    };
+    let ran = answered(
+        "application/json",
+        br#"{"exit_code": 0, "stdout": "Linux"}"#,
+    );
+    assert_eq!(
+        said(&asked, &ran),
+        Some(json!({
+            "ok": true,
+            "node": abi::hex(&[7; 32]),
+            "status": 200,
+            "body": { "exit_code": 0, "stdout": "Linux" },
+        }))
+    );
+    let shot = said(&asked, &answered(workspace::SCREENSHOT, &[0xff, 0])).unwrap();
+    assert!(
+        shot["unread"].as_str().unwrap().contains("tool file"),
+        "{shot}"
+    );
+    assert!(shot.get("body").is_none(), "{shot}");
+    let moved = abi::encode(&workspace::Op::CarryOn);
+    assert_eq!(said(&moved, &ran), None);
+    let elsewhere = super::interface::machine_said("ducktape-industries/files", &asked, &ran);
+    assert_eq!(elsewhere, None);
+}
+
 fn unfit(schema: &Value, value: &Value, at: &str, faults: &mut Vec<String>) {
     if let Some(kind) = schema["type"].as_str() {
         let fits = match kind {

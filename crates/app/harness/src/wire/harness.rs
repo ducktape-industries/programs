@@ -9,9 +9,9 @@ use model_wire::{Block, Class, Event, Failure, Message, Shown, Tool, UserBlock};
 
 use serde_json::{Map, Value, json};
 
-use super::{Answered, Header, Summarized, Summary};
+use super::{Answered, Beside, Header, Summarized, Summary};
 
-use crate::pictures::{Look, Looks};
+use crate::pictures::Look;
 
 use crate::{Body, Flow, Forming, Frame, HarnessNotice, Partial, Role, Said, ToolOffer, tools};
 
@@ -111,7 +111,8 @@ fn user_block(shown: Shown) -> UserBlock {
     }
 }
 
-fn user_blocks(frame: &Frame, looks: &[Look]) -> Vec<UserBlock> {
+fn user_blocks(frame: &Frame, beside: &Beside) -> Vec<UserBlock> {
+    let looks = beside.looks(frame);
     let shows = || looks.iter().flat_map(shown);
     match &frame.body {
         Body::Heard { items } => {
@@ -169,7 +170,7 @@ fn user_blocks(frame: &Frame, looks: &[Look]) -> Vec<UserBlock> {
             text,
             failed,
         } => {
-            let text = Body::arrived(call, tool, text, *failed);
+            let text = Body::arrived(call, tool, beside.asked(call), text, *failed);
             let mut blocks = vec![UserBlock::Text { text }];
             blocks.extend(shows().map(user_block));
             blocks
@@ -181,7 +182,13 @@ fn user_blocks(frame: &Frame, looks: &[Look]) -> Vec<UserBlock> {
             at,
             ..
         } => vec![UserBlock::Text {
-            text: Body::arrived(call, tool, &crate::reading::shown(*at, blob), false),
+            text: Body::arrived(
+                call,
+                tool,
+                beside.asked(call),
+                &crate::reading::shown(*at, blob),
+                false,
+            ),
         }],
         Body::Turn { .. } | Body::Notice { .. } | Body::Compaction { .. } => Vec::new(),
     }
@@ -252,16 +259,15 @@ fn untyped(tool: &str, input: String) -> String {
 pub(crate) fn message(
     role: Role,
     frames: &[Frame],
-    looks: &Looks,
+    beside: &Beside,
     lanes: &Lanes,
     first: bool,
 ) -> String {
-    let none: Vec<Look> = Vec::new();
     let messages: Vec<Message> = match role {
         Role::User => vec![Message::User {
             blocks: frames
                 .iter()
-                .flat_map(|frame| user_blocks(frame, looks.get(&frame.seq).unwrap_or(&none)))
+                .flat_map(|frame| user_blocks(frame, beside))
                 .collect(),
         }],
         Role::Assistant => frames

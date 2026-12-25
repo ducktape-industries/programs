@@ -605,6 +605,26 @@ fn a_ring_ends_its_agents_call_with_what_the_person_did() {
 }
 
 #[test]
+fn a_ring_nobody_could_answer_never_rings() {
+    let world = world();
+    let openers = |accounts| Op::SetOpeners { accounts };
+    world.send(EDDY, &openers(vec![world.chief])).unwrap();
+    let may_not_open = world.ring(CHIEF, "back", world.stranger).unwrap_err();
+    assert_eq!(may_not_open.code, code::UNAUTHORIZED);
+    world.ring(CHIEF, "owner", world.eddy).unwrap();
+    let serves_no_more = Op::Serve {
+        node: NODE.to_vec(),
+        endpoint: None,
+    };
+    world.send(EDDY, &serves_no_more).unwrap();
+    let nobody_serves = world.ring(CHIEF, "back", world.eddy).unwrap_err();
+    assert_eq!(nobody_serves.code, code::WRONG_STATE);
+    assert!(nobody_serves.message.contains("Serving"));
+    assert!(world.ring_row("back").is_none());
+    assert_eq!(world.ringing(world.eddy), vec!["owner".to_owned()]);
+}
+
+#[test]
 fn only_an_agent_rings() {
     let world = world();
     let refused = world.ring(STRANGER, "back", world.eddy).unwrap_err();
@@ -895,10 +915,10 @@ fn speech_no_account_was_named_for_is_managed_by_the_networks_owners() {
     (world.chain)
         .submit(vote, ownership::PROGRAM, &owners)
         .unwrap();
-    assert_eq!(
-        world.send(EDDY, &budget).unwrap_err().code,
-        code::UNAUTHORIZED
-    );
+    let no_owner = world.send(EDDY, &budget).unwrap_err();
+    assert_eq!(no_owner.code, code::UNAUTHORIZED);
+    let its_member = format!("account {}", world.chief);
+    assert!(no_owner.message.contains(&its_member), "{no_owner}");
     world.send(CHIEF, &budget).unwrap();
     let Reply::Spent(spent) = world.chain.query(PROGRAM, &Query::Spent).unwrap() else {
         panic!("Spent answers Spent");

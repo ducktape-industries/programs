@@ -3,6 +3,7 @@ use common::line::*;
 use common::sandbox::{CHECKS, CHECKS_ACCOUNT};
 use common::story::*;
 use common::*;
+use forge::tool::{ChangesArgs, ToolQuery};
 use forge::{CheckState, MergeLeft, MergeWay, OpReply, Principal, Watched};
 use gitcore::{Hash, Oid};
 
@@ -626,4 +627,28 @@ fn a_program_that_takes_the_role_and_refuses_what_waits_frees_the_line_for_the_o
     assert_eq!(told_staged(&rig).last(), Some(&(2, next.commit.clone())));
     reported_by(&mut rig, CHECKS, &next.commit, CheckState::Passed);
     assert_eq!(main_head(&rig), Some(next.commit));
+}
+
+#[test]
+fn the_changes_tool_says_which_wait_their_turn_to_merge() {
+    let (mut rig, story) = with_checks();
+    open(&mut rig, "clean");
+    require_of(&mut rig, FORGE_ACCOUNT);
+    asked(&mut rig, 1, &story.feature);
+
+    let every = Query::Tool(ToolQuery::Changes(ChangesArgs {
+        repo: REPO.into(),
+        state: Some("open".into()),
+        cursor: None,
+    }));
+    let Reply::Tool { json, .. } = abi::decode(&rig.query(&every).unwrap()).unwrap() else {
+        panic!("a tool answers its text")
+    };
+    let said: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let changes = said["changes"].as_array().unwrap().iter();
+    let mut waits: Vec<_> = changes
+        .map(|change| (change["number"].as_u64(), change["in_merge_line"].as_bool()))
+        .collect();
+    waits.sort_unstable();
+    assert_eq!(waits, [(Some(1), Some(true)), (Some(2), Some(false))]);
 }

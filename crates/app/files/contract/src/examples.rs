@@ -180,6 +180,13 @@ pub fn guard_key() -> Query {
     }
 }
 
+pub fn guarded_beneath() -> Query {
+    Query::GuardedBeneath {
+        path: "/home/ada/notes".into(),
+        page: every(),
+    }
+}
+
 pub fn owner() -> Query {
     Query::Owner {
         path: "/home/ada/notes".into(),

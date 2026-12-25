@@ -436,7 +436,7 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             context,
             reporter,
             required,
-        } => crate::checks::set_required(ctx, &repo, context, reporter, required).map(|()| None),
+        } => crate::checks::set_required(ctx, &repo, context, reporter, required).map(said),
         Op::SetMergeDepth { repo, depth } => {
             crate::line::set_depth(ctx, &repo, depth).map(|()| None)
         }

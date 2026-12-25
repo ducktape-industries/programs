@@ -5,14 +5,14 @@ use identity_contract::AccountNumber;
 use super::{ContextPiece as Piece, ContextTold as Told};
 use crate::{HarnessNotice, MissingEntry};
 
-pub(super) fn whole(now: &Told, agent: AccountNumber) -> HarnessNotice {
+pub(super) fn whole(now: &Told, agent: AccountNumber) -> Option<HarnessNotice> {
     let key = agent.to_string();
     let has_own = |section: &str| {
         now.pieces
             .iter()
             .any(|piece| piece.section == section && piece.key == key)
     };
-    let missing = now
+    let missing: Vec<MissingEntry> = now
         .entry_folders
         .iter()
         .filter(|(section, _)| !has_own(section))
@@ -21,11 +21,12 @@ pub(super) fn whole(now: &Told, agent: AccountNumber) -> HarnessNotice {
             file: format!("{folder}/{agent}.md"),
         })
         .collect();
-    HarnessNotice::Context {
+    let says_nothing = now.pieces.is_empty() && missing.is_empty();
+    (!says_nothing).then(|| HarnessNotice::Context {
         root: now.root.clone(),
         pieces: now.pieces.clone(),
         missing,
-    }
+    })
 }
 
 pub(super) fn changes(told: &Told, now: &Told) -> Option<HarnessNotice> {

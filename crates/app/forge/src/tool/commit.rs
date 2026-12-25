@@ -8,16 +8,17 @@ use crate::objects::ObjectStore;
 use crate::{Bounds, EntryKind, Query, Reply, Repo};
 use ::program::{
     BlobId, Ctx, Error, ExecCtx, HashKind, all, capacity, code, invalid, not_found, stale,
-    wrong_state,
+    unauthorized, wrong_state,
 };
 use files_contract::{EntryInfo, Node};
+use forge_ci_contract::WORKFLOWS;
 use gitcore::merge::{Clash, Conflict};
 use gitcore::wire::pktline::{self, Pkt};
 use gitcore::{Hash, Kind, Link, Mode, Object, Oid, Signature, Tree, TreeEntry, pack};
 use identity_contract::AccountNumber;
 use serde_json::{Value, json};
 
-use super::{ask, commit_of, every, revision};
+use super::{ask, commit_of, every, named, revision};
 use ::program::unexpected_reply;
 use files_contract::client::{beneath, read_all, resolved, snapshot, stat};
 use text_reads::edits::{applied, steps};
@@ -161,7 +162,7 @@ fn split(path: &str) -> Result<(Vec<&str>, &str), Error> {
     let bad = |part: &&str| matches!(*part, "" | "." | ".." | ".git") || part.contains('\0');
     if parts.iter().any(bad) {
         return Err(invalid(format!(
-            "{path:?} is not a file path inside a repository; to take everything another branch or repository holds, start a new branch from its commit id with from"
+            "{path:?} is not a file path inside a repository. To put a branch back as it was at a commit, give path \"\" with copy {{\"path\": \"\", \"rev\": <that commit's id>}}; to take everything another branch or repository holds, start a new branch from its commit id with from"
         )));
     }
     let (name, dirs) = parts.split_last().expect("a split yields a part");
@@ -279,10 +280,55 @@ pub(crate) fn request(old: Oid, new: Oid, branch: &[u8]) -> Vec<u8> {
     request
 }
 
-pub(crate) fn branch_ref(branch: Option<&str>, default: &[u8]) -> Result<Vec<u8>, Error> {
+fn set_ref(repo: &str, name: &str, commit: &str) -> String {
+    format!(
+        r#"{{"receive": {{"repo": "{repo}", "pack": null, "shallow": [], "refs": [{{"name": {{"utf8": "{name}"}}, "old": null, "new": "{commit}"}}]}}}}"#
+    )
+}
+
+fn changes_something(
+    ctx: &ExecCtx,
+    repo: &str,
+    new_branch: Option<&[u8]>,
+    parent: &Oid,
+    tree: &Oid,
+) -> Result<(), Error> {
+    if tree_of(&ObjectStore::new(ctx), parent)? != *tree {
+        return Ok(());
+    }
+    let named = new_branch.map(String::from_utf8_lossy);
+    let tag = match named.as_deref() {
+        Some(branch) => branch.replacen("refs/heads/", "refs/tags/", 1),
+        None => "refs/tags/<its name, like v1.0>".to_owned(),
+    };
+    let tag = set_ref(repo, &tag, &parent.to_hex());
+    Err(invalid(format!(
+        "the files stand so at {parent} already, so this commit changes nothing. To mark that commit, as a version, send this program's op {tag}: a tag stays there, and a branch, which refs/heads/ in its place makes, moves with what is committed to it"
+    )))
+}
+
+fn is_no_branch(repo: &str, name: &str) -> String {
+    let mark = set_ref(repo, name, "<the commit's full id>");
+    match name.starts_with("refs/tags/") {
+        true => format!(
+            "{name} is a tag, and a commit goes on a branch. To mark a commit with it, send this program's op {mark}"
+        ),
+        false => format!("{name} is not a branch: a commit goes on a branch, under refs/heads/"),
+    }
+}
+
+pub(crate) fn branch_ref(
+    repo: &str,
+    branch: Option<&str>,
+    default: &[u8],
+) -> Result<Vec<u8>, Error> {
     let Some(branch) = branch else {
         return Ok(default.to_vec());
     };
+    let named_whole = branch.starts_with("refs/");
+    if named_whole && !branch.starts_with("refs/heads/") {
+        return Err(invalid(is_no_branch(repo, branch)));
+    }
     let name = branch.strip_prefix("refs/heads/").unwrap_or(branch);
     let reference = format!("refs/heads/{name}").into_bytes();
     if !gitcore::server::valid_ref_name(&reference) {
@@ -509,17 +555,24 @@ fn held_blob(ctx: &ExecCtx, hash: Hash, hex: &str) -> Result<Oid, Error> {
     }
 }
 
-fn copied_entry(
-    ctx: &ExecCtx,
-    target: &Reading,
+fn is_the_root(path: &str) -> bool {
+    matches!(path.trim_end_matches('/'), "" | ".")
+}
+
+fn copied_from<'a>(
+    ctx: &'a ExecCtx,
+    target: &Reading<'a>,
     parent: Option<Oid>,
-    copy: &CopyArg,
-) -> Result<(Mode, Oid), Error> {
-    let path = copy.path.trim_end_matches('/');
-    let (reading, at) = match copy.repo.as_deref().filter(|repo| *repo != target.repo) {
+    copy: &'a CopyArg,
+) -> Result<(Reading<'a>, Oid), Error> {
+    let path = &copy.path;
+    match copy.repo.as_deref().filter(|repo| *repo != target.repo) {
         None => {
             let at = match &copy.rev {
-                Some(rev) => oid(target.hash, &commit_of(ctx, target.repo, revision(rev))?)?,
+                Some(rev) => {
+                    let rev = named(ctx, target.repo, rev)?;
+                    oid(target.hash, &commit_of(ctx, target.repo, rev)?)?
+                }
                 None => parent.ok_or_else(|| {
                     not_found(format!(
                         "{} has no commit to copy {path} from: name a rev or another repo",
@@ -533,7 +586,7 @@ fn copied_entry(
                 hash: target.hash,
                 made: target.made,
             };
-            (reading, at)
+            Ok((reading, at))
         }
         Some(repo) => {
             let Some((held, _)) = found(ctx, repo)? else {
@@ -549,12 +602,12 @@ fn copied_entry(
                 )));
             }
             let rev = match &copy.rev {
-                Some(rev) => revision(rev),
+                Some(rev) => named(ctx, repo, rev)?,
                 None => crate::Revision::Ref(held.settings.head),
             };
             let at = oid(hash, &commit_of(ctx, repo, rev)?)?;
             let made = target.made;
-            (
+            Ok((
                 Reading {
                     ctx,
                     repo,
@@ -562,9 +615,19 @@ fn copied_entry(
                     made,
                 },
                 at,
-            )
+            ))
         }
-    };
+    }
+}
+
+fn copied_entry(
+    ctx: &ExecCtx,
+    target: &Reading,
+    parent: Option<Oid>,
+    copy: &CopyArg,
+) -> Result<(Mode, Oid), Error> {
+    let path = copy.path.trim_end_matches('/');
+    let (reading, at) = copied_from(ctx, target, parent, copy)?;
     reading.entry(at, path)?.ok_or_else(|| {
         not_found(format!(
             "there is nothing at {path} in {} at {}",
@@ -572,6 +635,27 @@ fn copied_entry(
             at.to_hex()
         ))
     })
+}
+
+fn copied_whole(
+    ctx: &ExecCtx,
+    target: &Reading,
+    parent: Option<Oid>,
+    copy: &CopyArg,
+) -> Result<Entries, Error> {
+    let (reading, at) = copied_from(ctx, target, parent, copy)?;
+    if is_the_root(&copy.path) {
+        return reading.entries(at);
+    }
+    match reading.entry(at, copy.path.trim_end_matches('/'))? {
+        Some((Mode::Directory, tree)) => reading.entries(tree),
+        _ => Err(invalid(format!(
+            "what lands at the root is a directory, and {} is none in {} at {}",
+            copy.path,
+            reading.repo,
+            at.to_hex()
+        ))),
+    }
 }
 
 struct Merged {
@@ -604,6 +688,26 @@ fn tree_of(store: &ObjectStore, id: &Oid) -> Result<Oid, Error> {
         None => Err(not_found(format!("forge holds no object {id}"))),
     }
 }
+
+fn takes_a_commit_of(ctx: &ExecCtx, name: &str, repo: &Repo) -> Result<(), Error> {
+    let sender = ctx.sender_account()?;
+    let says_so_itself = crate::state::archived(ctx, name);
+    if says_so_itself || crate::admits::admits(ctx, name, sender, crate::Right::Push)? {
+        return Ok(());
+    }
+    let owner = match repo.owner.account() {
+        Some(owner) => format!("account {owner}"),
+        None => "its owner".to_owned(),
+    };
+    let this_commit = r#"this very commit, as this program's op {"tool": {"commit": <the arguments you sent>}}, or to let you push from now on (the query Access says how)"#;
+    let asked = ctx.env().ask_to_sign(&owner, this_commit);
+    Err(unauthorized(format!(
+        "account {sender} may not push to {name}, which is {owner}'s. {asked}. To suggest it as a change instead, commit to a repository of your own, with from the full id of the commit it goes on, and open a change into {name} from the commit that answers"
+    )))
+}
+
+const MADE_WITH_IT: &str =
+    "the repository, which is yours: you alone push to it, and everyone on this network reads it";
 
 fn begun(ctx: &ExecCtx, name: &str, from: Option<&str>) -> Result<(Repo, Bounds), Error> {
     let sha256 = Hash::Sha256.zero().to_hex().len();
@@ -638,7 +742,7 @@ fn merging(
             "{branch} has no commit for {rev} to merge into: start the branch with from"
         )));
     };
-    let hex = match commit_of(ctx, repo, revision(rev)) {
+    let hex = match named(ctx, repo, rev).and_then(|rev| commit_of(ctx, repo, rev)) {
         Ok(hex) => hex,
         Err(missing) if missing.code == code::NOT_FOUND => {
             return Err(not_found(format!("there is no {rev} in {repo} to merge")));
@@ -838,8 +942,13 @@ impl Commit {
                 "the sources hold no files and nothing is removed, so the commit changes nothing",
             ));
         }
-        let (repo, bounds) = match found(ctx, &args.repo)? {
-            Some(held) => held,
+        let there = found(ctx, &args.repo)?;
+        let is_new = there.is_none();
+        let (repo, bounds) = match there {
+            Some(held) => {
+                takes_a_commit_of(ctx, &args.repo, &held.0)?;
+                held
+            }
             None => begun(ctx, &args.repo, args.from.as_deref())?,
         };
         let default = repo.settings.head;
@@ -851,7 +960,7 @@ impl Commit {
             hash,
             made: &none,
         };
-        let branch = branch_ref(args.branch.as_deref(), &default)?;
+        let branch = branch_ref(&args.repo, args.branch.as_deref(), &default)?;
         let [head, default_head] = reading.heads([&branch, &default])?;
         if let Some(base) = &args.base
             && Some(oid(hash, base)?) != head
@@ -871,7 +980,7 @@ impl Commit {
                 )));
             }
             (Some(from), None) => {
-                let at = commit_of(ctx, &args.repo, revision(from))?;
+                let at = commit_of(ctx, &args.repo, named(ctx, &args.repo, from)?)?;
                 Some(oid(hash, &at)?)
             }
         };
@@ -902,7 +1011,20 @@ impl Commit {
                 body: Body::Bytes(text.into_bytes()),
             });
         }
+        let mut whole = None;
         for Copied { path, named } in copied {
+            if let Named::Copy(copy) = &named
+                && is_the_root(&path)
+            {
+                let is_not_alone = whole.is_some() || merged.is_some();
+                if is_not_alone {
+                    return Err(invalid(
+                        "a copy onto the root puts the whole branch as it is there: give one, and no merge with it",
+                    ));
+                }
+                whole = Some(copied_whole(ctx, &reading, parent, copy)?);
+                continue;
+            }
             let (mode, id) = match named {
                 Named::Copy(copy) => copied_entry(ctx, &reading, parent, &copy)?,
                 Named::Blob { id, executable } => {
@@ -920,6 +1042,10 @@ impl Commit {
             unmarked(ctx, merged, &puts)?;
         }
         sized(&bounds, &puts)?;
+        let brings_a_workflow = puts.iter().any(|put| {
+            let inside = put.path.trim_start_matches('/').strip_prefix(WORKFLOWS);
+            inside.is_some_and(|name| name.starts_with('/'))
+        });
 
         let mut objects = Objects::new();
         let mut edits = Edits::default();
@@ -947,14 +1073,20 @@ impl Commit {
             let (dirs, name) = split(path)?;
             edits.at(&dirs).removed.insert(name.into());
         }
-        let root = match base_tree {
-            Some(tree) => reading.entries(tree)?,
-            None => Entries::new(),
+        let root = match (whole, base_tree) {
+            (Some(copied), _) => copied,
+            (None, Some(tree)) => reading.entries(tree)?,
+            (None, None) => Entries::new(),
         };
         let tree = match rebuilt(&reading, "", root, edits, &mut objects)? {
             Some(tree) => tree,
             None => kept(&mut objects, hash, Kind::Tree, Vec::new())?,
         };
+        let makes_nothing_else = merged.is_none() && !is_new;
+        if let Some(parent) = parent.filter(|_| makes_nothing_else) {
+            let new_branch = head.is_none().then_some(branch.as_slice());
+            changes_something(ctx, &args.repo, new_branch, &parent, &tree)?;
+        }
         let author = signature(ctx, ctx.sender_account()?)?;
         let mut message = args.message.into_bytes();
         if !message.ends_with(b"\n") {
@@ -979,6 +1111,7 @@ impl Commit {
         let pack = pack::write(objects.into_values(), hash).map_err(|e| invalid(e.to_string()))?;
         let pack = ctx.blob_put(HashKind::Sha256, crate::PACK_KIND, pack)?;
         let old = head.unwrap_or_else(|| hash.zero());
+        let repo_name = args.repo.clone();
         let push = crate::Op::Push {
             repo: args.repo,
             request: request(old, commit, &branch),
@@ -988,7 +1121,14 @@ impl Commit {
         ctx.blob_release(pack);
         let (commit, parent) = (commit.to_hex(), parent.map(|parent| parent.to_hex()));
         let second = second.map(|second| second.to_hex());
-        reported(&output, &commit, parent.as_deref(), second.as_deref())
+        let mut said = reported(&output, &commit, parent.as_deref(), second.as_deref())?;
+        if is_new {
+            said["created"] = json!(MADE_WITH_IT);
+        }
+        if brings_a_workflow && let Some(why) = crate::checks::unstarted(ctx, &repo_name)? {
+            said["checks"] = json!(why);
+        }
+        Ok(said)
     }
 }
 

@@ -989,6 +989,12 @@ fn a_refusal_names_the_op_that_gets_there() {
     };
     told(CY, join(), "knock, and someone in it lets you in");
     told(CY, invite(), "join it first");
+    let public = || Op::StartPublic {
+        call: CALL.into(),
+        title: None,
+    };
+    told(ADA, public(), "End it and send that one op alone");
+    told(CY, public(), "with an id never used");
     told(CY, Op::End { call: CALL.into() }, "account 1");
     let admit = || Op::Admit {
         call: CALL.into(),

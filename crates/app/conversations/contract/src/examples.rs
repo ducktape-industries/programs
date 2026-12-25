@@ -108,8 +108,8 @@ pub(crate) fn delete() -> Op {
 
 pub(crate) fn report() -> Op {
     Op::Report {
-        resource: folder(),
-        seq: Some(1),
+        resource: room(),
+        seq: Some(42),
         note: Some("It threatens someone.".into()),
     }
 }

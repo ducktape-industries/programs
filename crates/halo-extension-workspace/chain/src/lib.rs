@@ -16,7 +16,7 @@ use ::program::{
 };
 use abi::role::halo::{Capability, MAX_PAGE, Placement};
 pub use contract::*;
-use identity_contract::AccountNumber;
+use identity_contract::{AccountNumber, AsksAccount as _};
 pub use reach::{REACHES, RUNS_AS, placed_reach, reach_of};
 use std::collections::BTreeMap;
 use store::Map;
@@ -291,6 +291,19 @@ struct Routing {
     reads: Option<Vec<u8>>,
 }
 
+/// The want of a call that names `node`, which names that node's own label where its slot has one.
+fn named_too(ctx: &QueryCtx, node: &[u8], mut want: Want) -> Result<Want, Error> {
+    let Some(slot) = halo_queue::placed_on(ctx, node)? else {
+        return Ok(want);
+    };
+    let label = halo_queue::node_label(node);
+    let its_own = halo_queue::terms_of(ctx, slot.id)?.labels.contains(&label);
+    if its_own && !want.labels.contains(&label) {
+        want.labels.push(label);
+    }
+    Ok(want)
+}
+
 fn running_on(ctx: &QueryCtx, command: u64, agent: AccountNumber) -> Result<Vec<u8>, Error> {
     let none = || {
         not_found(format!(
@@ -323,10 +336,14 @@ async fn routed(ctx: &Ctx, routing: Routing, expire: impl Fn(u64) -> Op) -> Resu
         Tool::Stop { id } => Some(running_on(ctx, id, agent)?),
         _ => node,
     };
+    let want = match &node {
+        Some(node) => named_too(ctx, node, want)?,
+        None => want,
+    };
     let calling = Calling { agent, call };
     let mut nodes = takers(ctx, node.as_deref(), &want, &calling)?;
     let only = match nodes.len() {
-        0 => return Err(wrong_state(nowhere(node.as_deref(), &want, &calling))),
+        0 => return Err(unopened(ctx, node.as_deref(), &want, &calling)?),
         1 => nodes.pop(),
         _ => None,
     };
@@ -351,6 +368,82 @@ async fn routed(ctx: &Ctx, routing: Routing, expire: impl Fn(u64) -> Op) -> Resu
         READS.put(ctx, &id, reads);
     }
     Ok(())
+}
+
+/// `nowhere`, and for a computer somebody claimed, just what opens it to the agent and who signs that.
+fn unopened(
+    ctx: &QueryCtx,
+    named: Option<&[u8]>,
+    want: &Want,
+    calling: &Calling,
+) -> Result<Error, Error> {
+    let nowhere = nowhere(named, want, calling);
+    let Some(node) = named else {
+        return Ok(wrong_state(nowhere));
+    };
+    let Some(owner) = halo_queue::claimed_owner(ctx, node)? else {
+        return Ok(wrong_state(nowhere));
+    };
+    let opens = match halo_queue::placed_on(ctx, node)? {
+        Some(slot) => {
+            let terms = halo_queue::terms_of(ctx, slot.id)?;
+            let labels = terms.labels.join(", ");
+            let to_anyone = halo_queue::Terms {
+                callers: None,
+                ..terms.clone()
+            };
+            if !to_anyone.takes(&want.labels, None) {
+                return Ok(wrong_state(format!(
+                    "{nowhere}. That slot carries the labels [{labels}]: want only those, and one of them where it is reserved"
+                )));
+            }
+            lacking(&slot, &terms, calling)
+        }
+        None => {
+            let grant = calling.call.tool.grant().as_str();
+            let key = abi::hex(node);
+            format!(
+                r#"halo's PlaceOn of {PROGRAM} there, {{"place_on":{{"node":"{key}","program":"{PROGRAM}"}}}}, with ChangeAllowed adding {grant} before it where Hosting does not list that as allowed, {}, and then ChangeTerms adding account {} to the callers of the slot it makes"#,
+                also_allowed(node, grant),
+                calling.agent
+            )
+        }
+    };
+    let asked = ctx.ask_account_to_sign(owner, &opens)?;
+    Ok(wrong_state(format!("{nowhere}. {asked}")))
+}
+
+fn lacking(slot: &Placement, terms: &halo_queue::Terms, calling: &Calling) -> String {
+    let grant = calling.call.tool.grant();
+    let allows = format!(
+        "halo's ChangeAllowed adding {}, {}",
+        grant.as_str(),
+        also_allowed(&slot.node, grant.as_str())
+    );
+    let calls = format!(
+        "halo's ChangeTerms of slot {} adding account {} to its callers, {}",
+        slot.id,
+        calling.agent,
+        callers_changed(slot.id, &[calling.agent], &[])
+    );
+    let called = (terms.callers.as_ref()).is_none_or(|callers| callers.contains(&calling.agent));
+    match (slot.grants.contains(&grant), called) {
+        (true, _) => calls,
+        (false, true) => allows,
+        (false, false) => format!("{allows} and {calls}"),
+    }
+}
+
+// halo's ops as whoever asks for them writes them, since a refusal's reader copies its shape
+fn also_allowed(node: &[u8], grant: &str) -> String {
+    let key = abi::hex(node);
+    format!(r#"{{"change_allowed":{{"node":"{key}","add":["{grant}"],"remove":[]}}}}"#)
+}
+
+fn callers_changed(slot: u64, add: &[AccountNumber], remove: &[AccountNumber]) -> String {
+    format!(
+        r#"{{"change_terms":{{"id":{slot},"add_callers":{add:?},"remove_callers":{remove:?},"add_labels":[],"remove_labels":[]}}}}"#
+    )
 }
 
 fn nowhere(named: Option<&[u8]>, want: &Want, calling: &Calling) -> String {
@@ -420,7 +513,7 @@ fn forget(ctx: &ExecCtx, id: u64) {
 
 fn from_its_runner(ctx: &QueryCtx, agent: AccountNumber) -> Result<(), Error> {
     let requester = ctx.env().sending_program().map_err(|_| {
-        unauthorized("a workspace call is made for an agent by the program its script calls: an agent calls through a tool file whose step names workspace, as harness's guide shows under \"### Calling a workspace\"")
+        unauthorized("a workspace call is made for an agent by the program its script calls: an agent sends RouteTo with delivery whole, node null where any will do, or keeps a tool file whose step names workspace, as harness's guide shows under \"### Calling a workspace\"")
     })?;
     let runs_it = match runner_of(ctx, agent)? {
         Some(runner) => ctx.same_program(&requester, &runner)?,

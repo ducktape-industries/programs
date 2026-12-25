@@ -125,6 +125,66 @@ fn chat_messages_without_a_limit_reads_the_newest_twenty_and_its_cursor_reads_th
 }
 
 #[test]
+fn a_reaction_names_who_gave_it_and_a_thread_shows_its_newest_reply() {
+    let world = world();
+    let chain = &world.chain;
+    let create = chat::Op::CreateChannel {
+        channel_id: "desk".into(),
+        name: "desk".into(),
+        post_policy: chat::PostPolicy::Open,
+    };
+    chain.submit(signed(ADA), chat::PROGRAM, &create).unwrap();
+    world.post(ADA, "desk", "d1", "the badges are in the drawer");
+    world.post(ADA, "desk", "d2", "nothing said here");
+    let asks = format!("which drawer? {}", "x".repeat(300));
+    for (id, text) in [("r1", "thanks"), ("r2", asks.as_str())] {
+        let reply = ::conversations::Op::Post {
+            at: ::conversations::Address::in_thread(chat::room("desk"), Some(1)),
+            message_id: id.into(),
+            blocks: ::conversations::parse_message(text),
+            in_timeline: false,
+        };
+        chain
+            .submit(signed(ADA), ::conversations::PROGRAM, &reply)
+            .unwrap();
+    }
+    let react = ::conversations::Op::React {
+        resource: chat::room("desk"),
+        seq: 1,
+        emoji: "👍".into(),
+        on: true,
+    };
+    chain
+        .submit(signed(ADA), ::conversations::PROGRAM, &react)
+        .unwrap();
+    let thread = world.opened("m1", "who liked it?", Some(WINDOW));
+    chain.at(3, 0);
+    let read = tool_use("toolu_desk", "chat_messages", json!({ "channel": "desk" }));
+    model_says(chain, json!([read]), "tool_use");
+    chain.at(4, 0);
+    let_call_run(chain, "toolu_desk");
+    let answer = super::schedule::answered(chain, thread, "toolu_desk");
+    let [quiet, asked] = answer["messages"].as_array().unwrap().as_slice() else {
+        panic!("{answer}")
+    };
+    assert!(quiet.get("newest_reply").is_none(), "{quiet}");
+    let [reaction] = asked["reactions"].as_array().unwrap().as_slice() else {
+        panic!("{asked}")
+    };
+    assert_eq!(
+        (&reaction["count"], &reaction["by"]),
+        (&json!(1), &json!([asked["author"]]))
+    );
+    let newest = &asked["newest_reply"];
+    let text = newest["text"].as_str().unwrap();
+    assert_eq!(newest["author"], asked["author"]);
+    assert!(
+        text.starts_with("which drawer?") && text.ends_with('…'),
+        "{text}"
+    );
+}
+
+#[test]
 fn chat_thread_reads_a_linked_word_as_markdown() {
     let world = world();
     let chain = &world.chain;

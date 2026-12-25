@@ -164,10 +164,13 @@ fn every_person_and_every_place_continue_the_agents_canonical_conversation() {
             .unwrap(),
     );
     let ada = format!(
-        "heard owed=2 from=Ada/{} why=direct at=\"scout\" post=ducktape-industries/chat:room:{room} ",
+        "heard owed=2 from=\"Ada (account {})\" why=direct at=\"scout\" post=ducktape-industries/chat:room:{room} ",
         world.ada
     );
-    let bo = format!(" from=Bo/{} why=mention at=\"general\"", world.bo);
+    let bo = format!(
+        " from=\"Bo (account {})\" why=mention at=\"general\"",
+        world.bo
+    );
     assert!(said.iter().any(|text| text.starts_with(&ada)), "{said:?}");
     let waiting: Vec<String> = held(chain, thread).iter().map(Body::text).collect();
     assert!(
@@ -511,12 +514,17 @@ fn a_fork_of_a_conversation_whose_turn_ended_on_its_post_has_nothing_to_ask_agai
     let first = world.opened("m1", "tell them", Some(WINDOW));
     chain.at(3, 0);
     let told = json!({ "at": room_at("general"), "text": "Told." });
+    let topic = json!({ "topic": "telling them" });
     model_says(
         chain,
-        json!([tool_use("toolu_1", "post", told)]),
+        json!([
+            tool_use("toolu_t", "thread_topic", topic),
+            tool_use("toolu_1", "post", told)
+        ]),
         "tool_use",
     );
     chain.at(4, 0);
+    let_call_run(chain, "toolu_t");
     let_call_run(chain, "toolu_1");
     chain.at(5, 0);
     assert!(called(chain).is_empty(), "the turn ended on its post");
@@ -1771,6 +1779,69 @@ fn a_bind_of_the_canonical_conversation_leaves_it_canonical() {
     assert!(bound(chain, world.agent).is_empty());
     assert_eq!(current(chain, world.agent), Some(canonical));
     assert!(renew_of(&world, canonical).is_err(), "still canonical");
+}
+
+#[test]
+fn work_handed_to_the_canonical_conversation_stays_there_and_opens_no_other() {
+    let world = world();
+    let chain = &world.chain;
+    let agent = world.agent;
+    let canonical = answered(&world, "m1", "hello");
+    room(&world, "j-a");
+    let resource = crate::rooms::address_of("j-a").unwrap().resource;
+    let from_its_program = |op: &Op| {
+        let its_own = Origin::Program(resource.program.as_str().into());
+        chain.submit(its_own, PROGRAM, op)
+    };
+    let hand = |place| Op::BindFor {
+        account: world.ada,
+        thread: canonical,
+        place,
+    };
+    let give = Op::Give {
+        resource: resource.clone(),
+        agent,
+        by: world.ada,
+    };
+    from_its_program(&hand(in_room("j-a"))).unwrap();
+    from_its_program(&give).unwrap();
+    assert!(
+        bound(chain, agent).is_empty(),
+        "the work is done where it was handed, so no second conversation opens"
+    );
+    assert_eq!(current(chain, agent), Some(canonical));
+
+    let tell = Op::Tell {
+        resource: resource.clone(),
+        agent,
+        by: world.ada,
+        text: "the offers are in".into(),
+    };
+    from_its_program(&tell).unwrap();
+    assert!(bound(chain, agent).is_empty());
+    assert!(
+        posts(chain, canonical)
+            .iter()
+            .any(|text| text.contains("the offers are in")),
+        "what its program tells the agent there reaches the conversation that carries the work"
+    );
+
+    let close = Op::CloseBound {
+        resource: resource.clone(),
+    };
+    from_its_program(&close).unwrap();
+    assert!(!thread_row(chain, canonical).closed);
+    from_its_program(&give).unwrap();
+    let [own] = bound(chain, agent)[..] else {
+        panic!("once the work is over, the place is given anew")
+    };
+    let taken = from_its_program(&hand(in_room("j-a"))).unwrap_err();
+    assert_eq!(taken.code, code::ALREADY_EXISTS, "{}", taken.message);
+    assert!(
+        taken.message.contains(&format!("conversation {own}")),
+        "it names the conversation to close first: {}",
+        taken.message
+    );
 }
 
 #[test]

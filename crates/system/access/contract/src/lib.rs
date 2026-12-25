@@ -63,7 +63,7 @@ pub const PROGRAM: &str = "access";
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Write lists by key, and who may read each program, in force only while this program fills the access role: programs Roles names what fills it, and on a network where nothing does a list set here changes nothing, since ownership's policies alone say who may write. Use it, where it fills the role, to see who may write somewhere and why a write was refused, and to set a write list on what you own. Who may write each key another program names: each key's write list. A key's writers are the nearest list at or above it, else its program's default for its owner, else anyone."
+    "Write lists by key, and who may read each program, in force only while this program fills the access role: programs Roles names what fills it, and where nothing does, setting a list or asking who writes a key is refused here, since ownership's policies alone say who may write. Use it, where it fills the role, to see who may write somewhere and why a write was refused, and to set a write list on what you own. Who may write each key another program names: each key's write list. A key's writers are the nearest list at or above it, else its program's default for its owner, else anyone."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -136,7 +136,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Readable(Readable))]
-    #[tool_query(description = "What a reader may read: every name carrying a read list whose policy does not admit the account the reader's key acts as, and, while any name carries a list, that account (an empty key, as an unsigned read, holds none). A reader that holds no account reads no listed name.", example = examples::readable)]
+    #[tool_query(description = "What a reader may read: every name carrying a read list whose policy does not admit the account the reader's key acts as, and, while any name carries a list, that account (an empty key, as an unsigned read, holds none). A reader that holds no account reads no listed name; whether one is answered at all is the network's query policy, which valset answers (QueryPolicy) and its validators' vote sets.", example = examples::readable)]
     Readable { reader: Reader },
     #[ask(Reply::Readers(PageResponse<ReadList>))]
     #[tool_query(description = "Every name that carries a read list, with its policy, a page at a time.", example = examples::readers)]

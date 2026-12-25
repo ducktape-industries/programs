@@ -3,6 +3,9 @@
 mod common;
 use common::*;
 
+const NONE_ON_THE_CHANGE: &str =
+    "no checks run on project change 1: no .toml file in .forge/workflows there starts on it";
+
 fn ended(world: &World) -> WorkEnd {
     let sent = world.sent().pop().expect("an op was sent");
     sent.ended.expect("its work is over")
@@ -104,7 +107,7 @@ fn whoever_opens_a_change_that_starts_nothing_hears_that_none_run() {
 
     let end = ended(&world);
     assert_eq!(end.went, WorkWent::Done);
-    assert_eq!(end.said, "no checks run on project change 1");
+    assert_eq!(end.said, NONE_ON_THE_CHANGE);
 }
 
 #[test]
@@ -178,7 +181,9 @@ fn a_dispatch_hears_its_checks_or_that_none_run() {
         .asks(forge::PROGRAM, &world.dispatch("weekly", b""))
         .unwrap();
     let at = &tip.to_hex()[..12];
-    let none = format!("no checks run on project at {at} for dispatch weekly");
+    let none = format!(
+        "no checks run on project at {at} for dispatch weekly: no .toml file in .forge/workflows there starts on it"
+    );
     assert_eq!(ended(&world).said, none);
 
     world
@@ -191,6 +196,23 @@ fn a_dispatch_hears_its_checks_or_that_none_run() {
     );
     world.pass(world.check(&tip.to_hex(), "build").id);
     assert_eq!(ended(&world).went, WorkWent::Done);
+}
+
+#[test]
+fn a_dispatch_where_ci_is_off_hears_how_it_is_turned_on() {
+    let mut world = World::new();
+    let nightly = BUILD.replace("push = [\"main\"]", "dispatch = [\"nightly\"]");
+    let tip = world.main_with(&nightly);
+    world.withdraw().unwrap();
+
+    world
+        .asks(forge::PROGRAM, &world.dispatch("nightly", b""))
+        .unwrap();
+
+    let end = ended(&world);
+    assert_eq!(end.went, WorkWent::Failed);
+    assert!(end.said.contains("turns it on with Enroll"), "{}", end.said);
+    assert!(world.checks(&tip.to_hex()).is_empty());
 }
 
 #[test]
@@ -355,7 +377,7 @@ fn a_trigger_and_a_start_that_run_nothing_say_so() {
         change: 1,
     };
     world.asks(forge_ci::PROGRAM, &start).unwrap();
-    assert_eq!(ended(&world).said, "no checks run on project change 1");
+    assert_eq!(ended(&world).said, NONE_ON_THE_CHANGE);
 }
 
 #[test]
@@ -412,4 +434,42 @@ fn a_merge_asked_for_twice_is_told_to_both() {
     for sent in sent {
         assert_eq!(sent.ended.map(|end| end.went), Some(WorkWent::Done));
     }
+}
+
+#[test]
+fn whoever_asks_for_a_check_nobody_is_there_to_take_hears_that_it_waits() {
+    let mut world = World::new();
+    let to_an_account = "runs-on = [\"mac\"]\nrunners = [4]";
+    let nobody_yet = ON_CHANGE.replace(to_an_account, "runs-on = [\"busy\"]");
+    let (_, topic) = branched(&mut world, &nobody_yet);
+    world.asks(forge::PROGRAM, &open_op("topic")).unwrap();
+    goes_on(&world);
+    let check = world.check(&topic.to_hex(), "build");
+    assert_eq!(check.state, State::Queued);
+
+    let why = "no computer of this network offers to run checks";
+    world.machine(&ToldMachine::Say(Op::Untaken {
+        check: check.id,
+        why: why.into(),
+    }));
+
+    let end = ended(&world);
+    assert_eq!(end.went, WorkWent::Failed);
+    let waits = format!("1 of 1 checks on project change 1 wait and have not run: {why}. ");
+    assert!(end.said.starts_with(&waits), "{}", end.said);
+    let waiting = world.check_by_id(check.id);
+    assert_eq!(
+        (waiting.state, waiting.summary.as_str()),
+        (State::Queued, why)
+    );
+
+    world.machine(&ToldMachine::Say(Op::Claim {
+        check: check.id,
+        at: None,
+    }));
+    let running = world.check_by_id(check.id);
+    assert_eq!(
+        (running.state, running.summary.as_str()),
+        (State::Running, "")
+    );
 }

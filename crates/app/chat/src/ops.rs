@@ -1,16 +1,16 @@
 //! One function per room [`Op`](crate::Op), each named by [`Chat::execute`](crate::Chat)'s match.
 //! Each checks first (`rules`), then writes, so a refused op leaves the store as it found it; a
 //! change to who reads or posts in a room is told to conversations.
-use identity_contract::{Moderation as _, RequireAccount as _};
+use identity_contract::{CallsAccount as _, Moderation as _, RequireAccount as _, name_and_number};
 use std::collections::BTreeMap;
 
-use ::program::{Error, ExecCtx, already_exists, invalid, unauthorized};
+use ::program::{Error, ExecCtx, QueryCtx, abi, already_exists, invalid, unauthorized};
 
 use crate::opened::keep;
 use crate::rules;
 use crate::state::{CHANNEL_META, CHANNELS, MEMBERS, PEERS, SEAT_COUNTS, channel};
 use crate::{
-    AccountNumber, ChannelRow, MemberRow, Peer, PostPolicy, Principal, dm_channel_id,
+    AccountNumber, ChannelRow, MemberRow, OpenedRoom, Peer, PostPolicy, Principal, dm_channel_id,
     foreign_dm_channel_id,
 };
 
@@ -58,10 +58,32 @@ pub(crate) fn create_channel_inviting(
     invited: Vec<Principal>,
 ) -> Result<(), Error> {
     create_channel(ctx, sender, id.clone(), name, post_policy, meta)?;
+    let mut seated = vec![sender.clone()];
     for principal in invited {
+        if !seated.contains(&principal) {
+            seated.push(principal.clone());
+        }
         seat(ctx, &id, principal)?;
     }
+    answer_opened(ctx, id, &seated)
+}
+
+fn answer_opened(ctx: &ExecCtx, channel_id: String, seated: &[Principal]) -> Result<(), Error> {
+    let opened = OpenedRoom {
+        channel_id,
+        seated: (seated.iter())
+            .map(|principal| named(ctx, principal))
+            .collect::<Result<_, _>>()?,
+    };
+    ctx.set_return_data(abi::encode(&opened));
     Ok(())
+}
+
+fn named(ctx: &QueryCtx, principal: &Principal) -> Result<String, Error> {
+    match principal {
+        Principal::Account(number) => Ok(name_and_number(&ctx.called(*number)?, *number)),
+        Principal::Root => Ok("the network itself".to_owned()),
+    }
 }
 
 fn room(
@@ -94,8 +116,9 @@ pub(crate) fn open_dm(
         ));
     }
     let id = dm_channel_id(me, counterpart);
+    let both = [me, counterpart].map(Principal::Account);
     if CHANNELS.has(ctx, &id) {
-        return Ok(());
+        return answer_opened(ctx, id, &both);
     }
     ctx.require_account(counterpart)?;
     reaches(ctx, me, counterpart)?;
@@ -105,7 +128,8 @@ pub(crate) fn open_dm(
     for peer in [me, counterpart] {
         seat(ctx, &id, Principal::Account(peer))?;
     }
-    crate::workspace::made(ctx, &id)
+    crate::workspace::made(ctx, &id)?;
+    answer_opened(ctx, id, &both)
 }
 
 fn reaches(ctx: &ExecCtx, from: AccountNumber, to: AccountNumber) -> Result<(), Error> {
@@ -124,15 +148,18 @@ pub(crate) fn open_foreign_dm(
     name: String,
 ) -> Result<(), Error> {
     let me = ctx.sender_account()?;
-    if let Some((link, theirs)) = crate::linked::foreign_of(ctx, counterpart)?
-        && CHANNELS.has(ctx, &foreign_dm_channel_id(me, theirs, link))
-    {
-        return Ok(());
+    let both = [me, counterpart].map(Principal::Account);
+    if let Some((link, theirs)) = crate::linked::foreign_of(ctx, counterpart)? {
+        let id = foreign_dm_channel_id(me, theirs, link);
+        if CHANNELS.has(ctx, &id) {
+            return answer_opened(ctx, id, &both);
+        }
     }
     rules::name(&name)?;
     let direct = crate::linked::direct_peer(ctx, me, counterpart)?;
     let channel = room(ctx, sender, &direct.id, name, PostPolicy::MembersOnly);
-    open_direct(ctx, channel, me, counterpart, direct.peer)
+    open_direct(ctx, channel, me, counterpart, direct.peer)?;
+    answer_opened(ctx, direct.id, &both)
 }
 
 pub(crate) fn open_pond(

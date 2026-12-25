@@ -77,7 +77,7 @@ fn talk(world: &World, choice: Choice) {
     );
     chain.at(4, 0);
     let_call_run(chain, "toolu_a");
-    chain.at(5, 0);
+    nothing_left(chain, 5);
     assert!(called(chain).is_empty());
     choose(world, "general", choice);
     world.post(ADA, "general", "p1", PLAIN);
@@ -148,7 +148,7 @@ fn a_persons_reply_in_the_agents_own_thread_wakes_it_as_a_post() {
     model_says(chain, json!([tool_use("toolu_a", "post", own)]), "tool_use");
     chain.at(4, 0);
     let_call_run(chain, "toolu_a");
-    chain.at(5, 0);
+    nothing_left(chain, 5);
     choose(&world, "general", Choice::Default);
     let asked = ::conversations::Query::MessageById {
         message_id: format!("harness-{thread}-toolu_a"),
@@ -212,7 +212,10 @@ fn a_new_agent_answers_a_stranger_and_a_list_narrows_it() {
     let [from_bo] = &heard[..] else {
         panic!("{heard:?}")
     };
-    let bo = format!("heard owed=1 from=Bo/{} why=mention ", world.bo);
+    let bo = format!(
+        "heard owed=1 from=\"Bo (account {})\" why=mention ",
+        world.bo
+    );
     assert!(from_bo.starts_with(&bo), "{from_bo}");
     assert_eq!(
         called(chain).len(),
@@ -269,7 +272,7 @@ fn a_notice_reaches_the_agent_its_text_tags_at_once_and_never_one_that_only_list
     let [notice] = &heard[..] else {
         panic!("{heard:?}")
     };
-    let from = format!("heard from=Bo/{} why=notice ", world.bo);
+    let from = format!("heard from=\"Bo (account {})\" why=notice ", world.bo);
     assert!(notice.starts_with(&from), "{notice}");
     assert!(notice.contains("pod mine failed — exit code 1"), "{notice}");
     assert_eq!(called(chain).len(), 1, "a notice asks the model at once");

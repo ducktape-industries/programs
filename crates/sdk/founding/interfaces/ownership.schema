@@ -1155,6 +1155,25 @@
       }
     ],
     [
+      "PageRows<Group>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Group>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRows<u64>",
       {
         "struct": {
@@ -1367,6 +1386,11 @@
               15,
               "SwitchedInto",
               "Query__SwitchedInto"
+            ],
+            [
+              16,
+              "Groups",
+              "Query__Groups"
             ]
           ]
         }
@@ -1438,6 +1462,21 @@
               [
                 "id",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Groups",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -1833,6 +1872,11 @@
               14,
               "SwitchedInto",
               "Reply__SwitchedInto"
+            ],
+            [
+              15,
+              "Groups",
+              "Reply__Groups"
             ]
           ]
         }
@@ -1869,6 +1913,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Group>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Groups",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Group>"
             ]
           }
         }
@@ -2484,6 +2540,19 @@
       {
         "sequence": {
           "elements": "Adopted",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Group>",
+      {
+        "sequence": {
+          "elements": "Group",
           "length_range": {
             "end": 4294967295,
             "start": 0

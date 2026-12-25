@@ -761,6 +761,9 @@ fn accounts_are_asked_in_the_order_added_and_the_owners_group_alone_moves_them()
         code::UNAUTHORIZED,
         "adding an account is no seat in the owners group"
     );
+    let owner = account_of(&chain, OWNER_KEY);
+    let its_member = format!("(account {owner}) to send this op");
+    assert!(its_adder.message.ends_with(&its_member), "{its_adder}");
     move_as(&chain, OWNER_KEY, "a", 0).unwrap();
     assert_eq!(
         order(&chain),

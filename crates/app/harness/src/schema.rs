@@ -124,10 +124,8 @@ pub(crate) fn ends_in(
 
 pub(crate) fn code_of(ctx: &QueryCtx, program: &str) -> Result<BlobId, Error> {
     let unknown = || {
-        Error::new(
-            code::UNKNOWN_PROGRAM,
-            format!("no program named {program} runs on this network"),
-        )
+        let runs = running(ctx).unwrap_or_default();
+        Error::new(code::UNKNOWN_PROGRAM, role::no_program(program, &runs))
     };
     if !is_id(program) {
         return Err(unknown());

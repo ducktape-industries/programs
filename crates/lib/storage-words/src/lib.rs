@@ -73,7 +73,7 @@ pub struct Place {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = later, description = "The owner of a node sets the place this program keeps bodies in there: every field Form names, a secret one sealed to the node's key. A field left out keeps what it was set to before. The placement tries the place and says its label or why it does not work; settings changed later must lead to the same place, and no settings at all try it again. Ends when the placement has tried them, or when newer settings or a drop take their place first.", example = crate::examples::set)]
+    #[tool_op(ends = later, description = "The owner of a node sets the place this program keeps bodies in there: every field Form names, a secret one sealed to the node's key, which the app's Nodes screen does as the owner types it there: never ask for one in a message, which all can read. A field left out keeps what it was set to before. The placement tries the place and says its label or why it does not work; settings changed later must lead to the same place, and no settings at all try it again. Ends when the placement has tried them, or when newer settings or a drop take their place first.", example = crate::examples::set)]
     Set {
         node: Vec<u8>,
         settings: Vec<(String, Setting)>,

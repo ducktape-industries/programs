@@ -218,6 +218,32 @@ fn release_lets_go_of_the_senders_own_hold_alone() {
 }
 
 #[test]
+fn a_release_or_a_break_says_whether_there_was_a_hold_to_end() {
+    let mut chat = Talk::rooted();
+    let ended = |chat: &mut Talk, who: &Principal, op: Op| {
+        chat.ok(who, op);
+        abi::decode::<bool>(&chat.store.borrow().output).unwrap()
+    };
+    chat.ok(&CY, take("general", Some(1)));
+    let foot = ended(&mut chat, &BO, clear("general", None));
+    assert!(!foot, "a hold in a thread is not the foot's");
+    assert!(ended(&mut chat, &BO, clear("general", Some(1))));
+    assert!(!ended(&mut chat, &BO, clear("general", Some(1))));
+    chat.ok(&CY, take("general", None));
+    assert!(!ended(&mut chat, &BO, release("general", None)));
+    assert!(ended(&mut chat, &CY, release("general", None)));
+
+    chat.ok(&CY, take("general", None));
+    chat.store.take_output();
+    chat.post(&CY, "c-ends-it", "the answer", None);
+    assert_eq!(chat.busy("general", None, &BO), None);
+    assert!(
+        chat.store.take_output().is_empty(),
+        "a post ends its author's hold and answers nothing of it"
+    );
+}
+
+#[test]
 fn an_unseat_ends_the_holds_of_whom_it_takes_posting_from_and_tells_watchers() {
     let mut chat = Talk::rooted();
     chat.announcing = true;

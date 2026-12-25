@@ -33,7 +33,9 @@ up to but not including `to`, on every blob of `kind` they name, whether or not 
 holds it, and returns how many it dropped: a putter lets go of what its older bundles still
 keep a range at a time, and every node drops a blob nothing else holds once its last claim
 goes. `Put` is any account's, `Receipt` a current validator's node key's, `Taken` and
-`Release` any account's for its own bundles, and `Index` anyone's.
+`Release` any account's for its own bundles, and `Index` anyone's. A range walks past the bundles
+other accounts put; a `Release` that names one bundle alone, `n` to `n + 1`, is refused when another
+account put it, saying which.
 
 `Release` reads only the sender's own bundles: each bundle is indexed by its putter as it is
 put, and Release walks that index, so however many bundles other accounts put, they cost it

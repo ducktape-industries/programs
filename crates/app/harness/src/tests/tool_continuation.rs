@@ -550,13 +550,10 @@ fn a_refused_nil_tool_arrives_as_an_input() {
     configure(chain, ToolContinuation::Sync);
     let thread = world.opened("m1", "tidy up", Some(WINDOW));
     chain.at(3, 0);
+    let asked = json!({"at":room_at("nowhere"),"text":"tidied"});
     model_says(
         chain,
-        json!([tool_use(
-            "p",
-            "post",
-            json!({"at":room_at("nowhere"),"text":"tidied"})
-        )]),
+        json!([tool_use("p", "post", asked.clone())]),
         "tool_use",
     );
     chain.at(6, 0);
@@ -566,7 +563,8 @@ fn a_refused_nil_tool_arrives_as_an_input() {
     assert!(failed);
     let (text, failed) = result_of(chain, thread, "p");
     assert!(failed, "{text}");
-    assert!(texts(chain).contains(&Body::arrived("p", "post", &text, true)));
+    let told = Body::arrived("p", "post", &asked.to_string(), &text, true);
+    assert!(texts(chain).contains(&told), "{told}");
     let [nil]: [Value; 1] = tool_results(chain, "p").try_into().unwrap();
     assert_eq!(nil["content"], json!(crate::tools::POSTED));
 }
@@ -707,4 +705,41 @@ fn an_async_call_asks_the_model_nothing_until_its_result_arrives() {
     chain.at(7, 0);
     assert_eq!(in_place(chain, "a")["is_error"], json!(false));
     assert_eq!(thread_row(chain, thread).open_calls, 0);
+}
+
+#[test]
+fn late_answers_of_one_turn_each_say_what_they_were_asked() {
+    let world = world();
+    let chain = &world.chain;
+    world.opened("m1", "look", Some(WINDOW));
+    chain.at(3, 0);
+    let long = format!("/{}", "é".repeat(400));
+    let calls = json!([
+        tool_use("l1", "files_list", json!({ "path": "/home" })),
+        tool_use("l2", "files_list", json!({ "path": long })),
+    ]);
+    model_says(chain, calls, "tool_use");
+    world.mention("m2", "and also");
+    chain.at(4, 0);
+    let_call_run(chain, "l2");
+    let_call_run(chain, "l1");
+    let going_on = json!([{ "type": "text", "text": "Continuing." }]);
+    model_says(chain, going_on, "end_turn");
+    let texts = texts(chain);
+    let heading = |call: &str| {
+        let starts = format!("Result of tool call {call} (files_list)");
+        let told = texts.iter().find(|text| text.starts_with(&starts));
+        let told = told.unwrap_or_else(|| panic!("no result of {call}: {texts:?}"));
+        told.lines().next().unwrap().to_owned()
+    };
+    let short = heading("l1");
+    assert!(
+        short.ends_with(r#", which asked {"path":"/home"}:"#),
+        "{short}"
+    );
+    let cut = heading("l2");
+    assert!(
+        cut.contains(r#", which asked {"path":"/éé"#) && cut.ends_with("é…:"),
+        "a long question is cut between two letters: {cut}"
+    );
 }

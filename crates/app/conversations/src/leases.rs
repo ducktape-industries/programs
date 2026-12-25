@@ -53,15 +53,16 @@ pub(crate) fn release(
     sender: &Principal,
     root_key: &str,
     thread: Option<u64>,
-) -> Result<(), Error> {
+) -> Result<bool, Error> {
     let thread = rooted(ctx, root_key, thread)?;
     let key = place(root_key, thread);
     let held = LEASES.get(ctx, &key)?;
-    if held.is_none_or(|lease| lease.holder != *sender) {
-        return Ok(());
+    let held_here = held.is_some_and(|lease| lease.holder == *sender);
+    if held_here {
+        LEASES.remove(ctx, &key);
+        cleared(ctx, root_key, thread)?;
     }
-    LEASES.remove(ctx, &key);
-    cleared(ctx, root_key, thread)
+    Ok(held_here)
 }
 
 pub(crate) fn break_place(
@@ -74,6 +75,7 @@ pub(crate) fn break_place(
     let thread = rooted(ctx, root_key, thread)?;
     let key = place(root_key, thread);
     let held = LEASES.has(ctx, &key);
+    ctx.set_return_data(abi::encode(&held));
     if held {
         LEASES.remove(ctx, &key);
     }

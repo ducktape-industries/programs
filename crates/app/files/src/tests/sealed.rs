@@ -655,6 +655,11 @@ fn a_sealed_folder_its_paths_and_its_commits_show_only_to_its_readers() {
             panic!("a guard");
         };
         assert_eq!(guard.is_some(), sees, "guarded, {who}");
+        let (path, page) = ("/shared".to_owned(), PageRequest::every());
+        let Reply::Paths(beneath) = folder.ask_as(key, Query::GuardedBeneath { path, page }) else {
+            panic!("guards beneath a path");
+        };
+        assert_eq!(!beneath.items.is_empty(), sees, "beneath, {who}");
     }
 }
 

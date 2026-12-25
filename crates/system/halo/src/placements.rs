@@ -295,46 +295,61 @@ fn names(grants: &[Capability]) -> String {
 }
 
 fn admit(ctx: &ExecCtx, node: &Node, program: &str) -> Result<Admitted, Error> {
+    match acts_as(ctx, node, program)? {
+        Some(acting) => Ok(acting),
+        None => Err(not_admitted(ctx, node, program)?),
+    }
+}
+
+fn acts_as(ctx: &ExecCtx, node: &Node, program: &str) -> Result<Option<Admitted>, Error> {
     let by = ctx.sender_account()?;
-    let attached = chain_places(ctx, &node.key)?;
-    let by_the_chain = match attached {
+    let by_the_chain = match chain_places(ctx, &node.key)? {
         true => chain_admits(ctx, program, by)?,
         false => false,
     };
     if by_the_chain {
-        return Ok(Admitted::Chain(by));
+        return Ok(Some(Admitted::Chain(by)));
     }
-    if node.owner == Some(by) {
-        return Ok(Admitted::Owner(by));
-    }
-    Err(match attached {
+    Ok((node.owner == Some(by)).then_some(Admitted::Owner(by)))
+}
+
+fn not_admitted(ctx: &ExecCtx, node: &Node, program: &str) -> Result<Error, Error> {
+    Ok(match chain_places(ctx, &node.key)? {
         true => unauthorized(format!(
-            "only node {}'s owner, {program}'s placers or the validators' vote place, unplace and rule terms of {program} there. {}",
+            "only node {}'s owner, {program}'s placers or the validators' vote place, unplace and rule terms of {program} there; a slot its owner places takes the owner's calls alone, and one the vote places everyone's. {}",
             abi::hex(&node.key),
             ask_its_owner_or_the_vote(ctx, node)?
         )),
         false => unauthorized(format!(
             "node {} does not let the chain place on it: only its owner places, unplaces and rules terms there until the owner turns that on with Attach. {}",
             abi::hex(&node.key),
-            ask_its_owner(ctx, node)?
+            ask_its_owner(ctx, node, "this op")?
         )),
     })
 }
 
-fn ask_its_owner(ctx: &ExecCtx, node: &Node) -> Result<String, Error> {
+fn ask_its_owner(ctx: &ExecCtx, node: &Node, what: &str) -> Result<String, Error> {
     match node.owner {
-        Some(owner) => ctx.ask_account_to_sign(owner, "this op"),
+        Some(owner) => ctx.ask_account_to_sign(owner, what),
         None => {
             let claimer = "its owner, once one claimed it,";
-            Ok(ctx.env().ask_to_sign(claimer, "this op"))
+            Ok(ctx.env().ask_to_sign(claimer, what))
         }
     }
 }
 
+// a refusal ends with the request its reader sends on, so with the owner's where one signs
 fn ask_its_owner_or_the_vote(ctx: &ExecCtx, node: &Node) -> Result<String, Error> {
-    let owner = ask_its_owner(ctx, node)?;
+    let asked = ask_its_owner(ctx, node, "this op")?;
+    let signs = match node.owner {
+        Some(owner) => ctx.why_nobody_signs(owner)?.is_none(),
+        None => false,
+    };
+    if signs {
+        return Ok(format!("The validators' vote does it too. {asked}"));
+    }
     let vote = ctx.env().ask_to_vote(abi::role::HALO);
-    Ok(format!("{owner}. The validators' vote does it too. {vote}"))
+    Ok(format!("{asked}. The validators' vote does it too. {vote}"))
 }
 
 pub(crate) fn voted(ctx: &ExecCtx, why: &str) -> Error {
@@ -367,12 +382,16 @@ fn owned_by_sender(ctx: &ExecCtx, key: &[u8]) -> Result<Node, Error> {
     let listed = listed_node(ctx, key)?;
     match listed.owner == Some(by) {
         true => Ok(listed),
-        false => Err(unauthorized(format!(
-            "only node {}'s owner says which grants it takes and whether the chain places on it. {}",
-            abi::hex(key),
-            ask_its_owner(ctx, &listed)?
-        ))),
+        false => Err(its_owners(ctx, &listed, "", "this op")?),
     }
+}
+
+fn its_owners(ctx: &ExecCtx, node: &Node, said: &str, what: &str) -> Result<Error, Error> {
+    Ok(unauthorized(format!(
+        "only node {}'s owner says which grants it takes and whether the chain places on it. {said}{}",
+        abi::hex(&node.key),
+        ask_its_owner(ctx, node, what)?
+    )))
 }
 
 pub(crate) fn retired_placers() -> Result<(), Error> {
@@ -696,10 +715,13 @@ pub(crate) fn allow(
     node: Vec<u8>,
     mut grants: Vec<Capability>,
 ) -> Result<(), Error> {
-    let listed = owned_by_sender(ctx, &node)?;
     grants.sort();
     grants.dedup();
+    let listed = listed_node(ctx, &node)?;
     let before = takes(ctx, &listed.key)?;
+    if listed.owner != Some(ctx.sender_account()?) {
+        return Err(whole_list(ctx, &listed, &before, &grants)?);
+    }
     OWNER_GRANTS.put(ctx, &listed.key, &grants);
     let now = takes(ctx, &listed.key)?;
     let mut slots = Vec::new();
@@ -718,6 +740,36 @@ pub(crate) fn allow(
     let removed = Removed { slots, more: false };
     ctx.set_return_data(abi::encode(&removed));
     Ok(())
+}
+
+/// A refusal the sender carries to the owner to sign says what else its list would do there, and
+/// where the list adds something, asks for the op that adds it and does nothing else.
+fn whole_list(
+    ctx: &ExecCtx,
+    node: &Node,
+    before: &[Capability],
+    grants: &[Capability],
+) -> Result<Error, Error> {
+    let names = |grants: Vec<Capability>| -> Vec<&'static str> {
+        grants.iter().map(|grant| grant.as_str()).collect()
+    };
+    let taken_back = names(missing(before, grants));
+    if taken_back.is_empty() {
+        return its_owners(ctx, node, "", "this op");
+    }
+    let said = format!(
+        "Allow replaces the whole list, so this one would take back {} there: ChangeAllowed adds or takes back what it names and leaves the rest. ",
+        taken_back.join(", ")
+    );
+    let added = names(missing(grants, before));
+    let what = match added.is_empty() {
+        true => "this op".to_owned(),
+        false => format!(
+            r#"{{"change_allowed":{{"node":"{}","add":{added:?},"remove":[]}}}} in its place"#,
+            abi::hex(&node.key)
+        ),
+    };
+    its_owners(ctx, node, &said, &what)
 }
 
 pub(crate) fn attach(ctx: &ExecCtx, node: Vec<u8>, attached: bool) -> Result<(), Error> {
@@ -864,51 +916,56 @@ fn one_folder_name(folder: &str) -> Result<(), Error> {
 pub(crate) fn set_terms(ctx: &ExecCtx, id: PlacementId, terms: Option<Terms>) -> Result<(), Error> {
     let (node, program) = seated(ctx, id)?.ok_or_else(|| unplaced(id))?;
     let listed = listed_node(ctx, &node)?;
-    let acting = admit(ctx, &listed, &program)?;
-    let Some(mut terms) = terms else {
-        if let Admitted::Owner(_) = acting {
-            return Err(owners_terms_refused(&ruled(ctx, id)?));
-        }
-        return rule(ctx, &node, id, &program, None);
-    };
+    let terms = terms.map(in_order);
+    let acting = acts_as(ctx, &listed, &program)?;
+    let by_the_chain = matches!(acting, Some(Admitted::Chain(_)));
+    let ruled = ruled(ctx, id)?;
+    if !by_the_chain && !only_callers_change(&ruled, terms.as_ref()) {
+        return Err(the_chains_to_rule(ctx, &node, &ruled)?);
+    }
+    if acting.is_none() {
+        return Err(not_admitted(ctx, &listed, &program)?);
+    }
+    let unnamed = (terms.as_ref()).is_some_and(|terms| terms.reserved && terms.labels.is_empty());
+    if unnamed {
+        return Err(invalid(
+            "a reserved slot names at least one label a want may name it by",
+        ));
+    }
+    rule(ctx, &node, id, &program, terms)
+}
+
+fn in_order(mut terms: Terms) -> Terms {
     terms.labels.sort();
     terms.labels.dedup();
     if let Some(callers) = terms.callers.as_mut() {
         callers.sort();
         callers.dedup();
     }
-    let unnamed = terms.reserved && terms.labels.is_empty();
-    if unnamed {
-        return Err(invalid(
-            "a reserved slot names at least one label a want may name it by",
-        ));
-    }
-    if let Admitted::Owner(_) = acting {
-        only_callers_change(ctx, id, &terms)?;
-    }
-    rule(ctx, &node, id, &program, Some(terms))
+    terms
 }
 
-fn only_callers_change(ctx: &QueryCtx, id: PlacementId, asked: &Terms) -> Result<(), Error> {
-    let ruled = ruled(ctx, id)?;
-    let same_labels = asked.labels == ruled.labels;
-    let same_reserved = asked.reserved == ruled.reserved;
-    let names_callers = (asked.callers.as_ref()).is_some_and(|callers| !callers.is_empty());
-    match same_labels & same_reserved & names_callers {
-        true => Ok(()),
-        false => Err(owners_terms_refused(&ruled)),
-    }
+fn only_callers_change(ruled: &Terms, asked: Option<&Terms>) -> bool {
+    asked.is_some_and(|asked| {
+        let names_callers = (asked.callers.as_ref()).is_some_and(|callers| !callers.is_empty());
+        asked.labels == ruled.labels && asked.reserved == ruled.reserved && names_callers
+    })
 }
 
 fn ruled(ctx: &QueryCtx, id: PlacementId) -> Result<Terms, Error> {
     Ok(TERMS.get(ctx, &id)?.unwrap_or_default())
 }
 
-fn owners_terms_refused(ruled: &Terms) -> Error {
-    unauthorized(format!(
+// what the owner may not change is asked of the vote, since a request to the owner would only fail
+fn the_chains_to_rule(ctx: &ExecCtx, node: &[u8], ruled: &Terms) -> Result<Error, Error> {
+    let why = format!(
         "a node's owner changes only a slot's callers, to one or more accounts, as ChangeTerms does and leaves the rest: its labels {:?}, reserved {} and calls from anyone are the chain's to rule, on a node that lets the chain place",
         ruled.labels, ruled.reserved
-    ))
+    );
+    Ok(match chain_places(ctx, node)? {
+        true => voted(ctx, &why),
+        false => unauthorized(why),
+    })
 }
 
 pub(crate) fn terms(ctx: &QueryCtx, id: PlacementId) -> Result<Option<Terms>, Error> {

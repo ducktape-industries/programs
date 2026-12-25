@@ -25,7 +25,13 @@ fn is_staged(event: &Watched) -> bool {
     matches!(event, Watched::Staged { .. })
 }
 
-pub(crate) async fn told(ctx: &Ctx, heard_by_its_caller: bool) -> Result<Option<Ticket>, Error> {
+/// The call that told the program in the role `ci`, and its refusal where it took none of it.
+pub(crate) struct Told {
+    pub ticket: Ticket,
+    pub refused: Option<Error>,
+}
+
+pub(crate) async fn told(ctx: &Ctx, heard_by_its_caller: bool) -> Result<Option<Told>, Error> {
     let mut told = None;
     loop {
         let untold = UNTOLD_CI.get(ctx)?.unwrap_or_default();
@@ -35,8 +41,8 @@ pub(crate) async fn told(ctx: &Ctx, heard_by_its_caller: bool) -> Result<Option<
         UNTOLD_CI.remove(ctx);
         let (staged, happened): (Vec<_>, Vec<_>) = untold.into_iter().partition(is_staged);
         if !happened.is_empty() {
-            let ticket = call(ctx, happened, heard_by_its_caller).await?;
-            told = told.or(Some(ticket));
+            let this = call(ctx, happened, heard_by_its_caller).await?;
+            told = told.or(Some(this));
         }
         for event in staged {
             call(ctx, vec![event], false).await?;
@@ -44,7 +50,7 @@ pub(crate) async fn told(ctx: &Ctx, heard_by_its_caller: bool) -> Result<Option<
     }
 }
 
-async fn call(ctx: &Ctx, events: Vec<Watched>, held: bool) -> Result<Ticket, Error> {
+async fn call(ctx: &Ctx, events: Vec<Watched>, held: bool) -> Result<Told, Error> {
     let ci = ctx.env().role(forge_ci_contract::ROLE)?.clone();
     let happened = Op::Happened {
         events: events.clone(),
@@ -56,12 +62,13 @@ async fn call(ctx: &Ctx, events: Vec<Watched>, held: bool) -> Result<Ticket, Err
         let checks = BringTo::Work(abi::encode(&Work::Checks(ticket)));
         ctx.hold(AwaitedCall { program, ticket }, checks)?;
     }
-    if let Err(refused) = call.await {
+    let refused = call.await.err();
+    if let Some(refused) = &refused {
         for event in &events {
             refused_commit(ctx, event, &refused.message)?;
         }
     }
-    Ok(ticket)
+    Ok(Told { ticket, refused })
 }
 
 fn refused_commit(ctx: &ExecCtx, event: &Watched, refusal: &str) -> Result<(), Error> {

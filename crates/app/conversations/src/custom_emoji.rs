@@ -84,7 +84,7 @@ pub(crate) fn reaction(ctx: &QueryCtx, emoji: &str) -> Result<String, Error> {
         return Ok(format!(":{name}:"));
     }
     Err(invalid(format!(
-        "{emoji:?} is no emoji: a reaction is one fully-qualified Unicode emoji, like 👍, or a custom emoji the network holds (Emojis lists them), written :name:"
+        "{emoji:?} is no emoji: a reaction is one fully-qualified Unicode emoji, like 👍, or a custom emoji the network holds (Emojis lists them), written :name:. One you have just added stands once AddEmoji has answered: react again then"
     )))
 }
 

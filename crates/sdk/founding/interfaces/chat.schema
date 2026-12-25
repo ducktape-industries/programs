@@ -1288,6 +1288,36 @@
       }
     ],
     [
+      "KeyEvent",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Transferred",
+              "KeyEvent__Transferred"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "KeyEvent__Transferred",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "KeyPackageRow",
       {
         "struct": {
@@ -2551,6 +2581,11 @@
               88,
               "SetChannelMetaOver",
               "Op__SetChannelMetaOver"
+            ],
+            [
+              89,
+              "Transferred",
+              "Op__Transferred"
             ]
           ]
         }
@@ -3150,6 +3185,21 @@
       }
     ],
     [
+      "Op__Transferred",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "event",
+                "KeyEvent"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__UnjoinRevoked",
       {
         "struct": {
@@ -3249,6 +3299,25 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "OpenedRoom",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "seated",
+                "Vec<String>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -5695,8 +5764,20 @@
           "fields": {
             "named_fields": [
               [
+                "CreateDmChannel",
+                "OpenedRoom"
+              ],
+              [
                 "AdoptOwners",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "CreateForeignDm",
+                "OpenedRoom"
+              ],
+              [
+                "CreateChannelInviting",
+                "OpenedRoom"
               ],
               [
                 "JoinEveryone",
@@ -6466,6 +6547,10 @@
                 "()"
               ],
               [
+                "handed-to/",
+                "Principal"
+              ],
+              [
                 "mls-group/",
                 "Group"
               ],
@@ -6990,6 +7075,10 @@
               ],
               [
                 "rooms by whose list shows them",
+                "()"
+              ],
+              [
+                "rooms handed to another owner",
                 "()"
               ]
             ]

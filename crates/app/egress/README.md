@@ -8,6 +8,21 @@ Three services are egress's own and never registered: `http`, `relay` and
 each is asked only as its own `Request` variant (`Http`, `Relay`,
 `Crosspond`).
 
+## Give an outside system a name
+
+An agent or a person who wants a system outside the network called by a name, so that nobody has to
+know its address, sends three ops as the account that is to own the name:
+
+1. `Register { service }` reserves the name. By itself it answers nothing.
+2. `Endpoint { service, endpoint }` gives it its address: `base` the url its requests go under,
+   `needs` `["http"]`, `code` the code id programs `Program` answers for egress itself. A request
+   to the service with the target `/orders` reaches `<base>/orders`.
+3. `Servers { service, servers: "anyone" }` lets any node that runs egress answer it. `Register`
+   starts it at nobody.
+
+Then a `Request` to that service, from any agent, is the proof that it works. `Unregister` takes it
+away again.
+
 ## Who answers a service
 
 **Which nodes run egress, and with which grants, is halo's fact alone.** Egress keeps no list of

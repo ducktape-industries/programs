@@ -56,6 +56,21 @@ fn a_call_that_rang_two_ends_once_both_answered() {
     );
 }
 
+fn came(account: u64) -> String {
+    format!(
+        "account {account} joined, and the call goes on until everyone in it, you too, sends Leave"
+    )
+}
+
+#[test]
+fn a_ring_everyone_answered_says_who_joined_and_that_the_call_goes_on() {
+    let mut line = ringing(&[BO, CY]);
+    line.ok(BO, Op::Join { call: CALL.into() });
+    line.ok(CY, Op::Join { call: CALL.into() });
+    let both = [BO, CY].map(came).join("; ");
+    assert_eq!(line.ends(), [WorkEnd::done(both)]);
+}
+
 #[test]
 fn a_ring_nobody_answers_ends_as_it_runs_out() {
     let mut line = ringing(&[BO]);
@@ -133,8 +148,7 @@ fn a_ring_ends_as_it_is_answered_though_an_old_knock_stands_and_someone_rings_ag
         line.ok(ADA, invite());
         assert_eq!(line.ends(), [], "it rings still");
         line.ok(DEE, Op::Join { call: CALL.into() });
-        let joined = format!("account {DEE} joined");
-        assert_eq!(line.ends(), [WorkEnd::done(joined)]);
+        assert_eq!(line.ends(), [WorkEnd::done(came(DEE))]);
     }
 }
 

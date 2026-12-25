@@ -85,24 +85,28 @@ fn in_all(last: &WorkEnd, left: Left) -> WorkEnd {
     if left.pieces == 1 {
         return last.clone();
     }
+    let words = |over: &[&(WorkWent, String)]| {
+        let said: Vec<&str> = over.iter().map(|(_, said)| said.as_str()).collect();
+        said.join("; ")
+    };
     let not_done: Vec<&(WorkWent, String)> = left
         .over
         .iter()
         .filter(|(went, _)| *went != WorkWent::Done)
         .collect();
     let Some((first, _)) = not_done.first() else {
-        return WorkEnd::done(format!("all {} are done", left.pieces));
+        let every: Vec<&(WorkWent, String)> = left.over.iter().collect();
+        return WorkEnd::done(words(&every));
     };
     let alike = not_done.iter().all(|(went, _)| went == first);
     let went = match alike {
         true => *first,
         false => WorkWent::Failed,
     };
-    let said: Vec<&str> = not_done.iter().map(|(_, said)| said.as_str()).collect();
     let done = left.over.len() - not_done.len();
     WorkEnd {
         went,
-        said: format!("{done} of {} are done; {}", left.pieces, said.join("; ")),
+        said: format!("{done} of {} are done; {}", left.pieces, words(&not_done)),
         link: None,
         data: None,
     }

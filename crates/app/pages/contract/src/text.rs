@@ -43,6 +43,12 @@ pub struct Marked {
     pub style: Style,
 }
 
+impl Marked {
+    pub fn covers(&self, other: &Marked) -> bool {
+        (self.style == other.style) & (self.start <= other.start) & (other.end <= self.end)
+    }
+}
+
 /// Why edits do not fit the text they are applied to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Misfit {

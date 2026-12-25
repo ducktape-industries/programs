@@ -1791,7 +1791,7 @@ fn a_run_is_a_programs_call_and_a_keys_own_frame_is_refused() {
         .submit(Origin::Signed(person.to_vec()), PROGRAM, &op)
         .unwrap_err();
     assert_eq!(refused.code, code::WRONG_STATE);
-    assert!(refused.message.contains("tool file"), "{refused}");
+    assert!(refused.message.contains("a tool of its own"), "{refused}");
 }
 
 fn carried_on_from_the_first_move(chain: &MockChain) {

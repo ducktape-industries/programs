@@ -1,7 +1,7 @@
 //! What a refusal says to an account that may not change another: which account may, and whether it
 //! can be asked for its signature.
 use ::program::{Error, Party, QueryCtx, not_found, unauthorized};
-use identity_contract::nobody_signs_for;
+use identity_contract::{name_and_number, nobody_signs_for};
 
 use crate::AccountNumber;
 use crate::rules::ACCOUNTS;
@@ -12,21 +12,29 @@ pub(crate) fn no_account(number: AccountNumber) -> Error {
     ))
 }
 
+pub(crate) fn called(ctx: &QueryCtx, number: AccountNumber) -> Result<String, Error> {
+    let held = ACCOUNTS.get(ctx, &number)?;
+    let name = held.map(|held| held.card.name).unwrap_or_default();
+    Ok(name_and_number(&name, number))
+}
+
 pub(crate) fn not_its_steward(ctx: &QueryCtx, number: AccountNumber, steward: &Party) -> Error {
+    let named = match called(ctx, number) {
+        Ok(named) => named,
+        Err(unread) => return unread,
+    };
     match steward {
         Party::Program(_) => voted(
             ctx,
-            format!("account {number} is changed by the validators' vote or by itself"),
+            format!("{named} is changed by the validators' vote or by itself"),
         ),
-        Party::Account(manager) if *manager == number => sent_by(
-            ctx,
-            number,
-            format!("account {number} is changed by itself alone"),
-        ),
+        Party::Account(manager) if *manager == number => {
+            sent_by(ctx, number, format!("{named} is changed by itself alone"))
+        }
         Party::Account(manager) => sent_by(
             ctx,
             *manager,
-            format!("account {number} is changed by its manager, account {manager}, or by itself"),
+            format!("{named} is changed by its manager, account {manager}, or by itself"),
         ),
     }
 }
@@ -41,11 +49,13 @@ pub(crate) fn sent_by(ctx: &QueryCtx, signer: AccountNumber, why: String) -> Err
         Ok(held) => held,
         Err(unread) => return unread,
     };
-    let asked = held
-        .and_then(|held| nobody_signs_for(signer, &held.kind()))
-        .unwrap_or_else(|| {
-            let signer = format!("account {signer}");
-            ctx.env().ask_to_sign(&signer, "this op")
-        });
+    let nobody = held
+        .as_ref()
+        .and_then(|held| nobody_signs_for(signer, &held.kind()));
+    let asked = nobody.unwrap_or_else(|| {
+        let name = held.map(|held| held.card.name).unwrap_or_default();
+        let signer = name_and_number(&name, signer);
+        ctx.env().ask_to_sign(&signer, "this op")
+    });
     unauthorized(format!("{why}. {asked}"))
 }

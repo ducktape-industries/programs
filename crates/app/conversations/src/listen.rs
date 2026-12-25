@@ -112,11 +112,14 @@ pub(crate) fn choose_for_many(
 
 pub(crate) fn chooser(ctx: &ExecCtx, account: AccountNumber) -> Result<(), Error> {
     let sender = ctx.sender_account()?;
-    if sender == account || manager(ctx, account)? == Some(sender) {
+    let manager = manager(ctx, account)?;
+    if sender == account || manager == Some(sender) {
         return Ok(());
     }
+    let chooses = format!("account {}", manager.unwrap_or(account));
     Err(unauthorized(format!(
-        "what account {account} hears is its own choice or its manager's"
+        "what account {account} hears is its own choice or its manager's. {}",
+        ctx.env().ask_to_sign(&chooses, "this op")
     )))
 }
 

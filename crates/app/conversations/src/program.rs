@@ -211,7 +211,9 @@ impl Program for Conversations {
                 crate::leases::take(ctx, &sender, &key(&resource)?, thread)
             }
             Op::Release { resource, thread } => {
-                crate::leases::release(ctx, &sender, &key(&resource)?, thread)
+                let held = crate::leases::release(ctx, &sender, &key(&resource)?, thread)?;
+                ctx.set_return_data(abi::encode(&held));
+                Ok(())
             }
             Op::Break { resource, thread } => {
                 crate::leases::break_place(ctx, &sender, &key(&resource)?, thread)

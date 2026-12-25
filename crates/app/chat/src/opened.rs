@@ -13,6 +13,7 @@ pub(crate) fn keep(ctx: &ExecCtx, channel: &ChannelRow) -> Result<(), Error> {
     let was = CHANNELS.get(ctx, &channel.id)?;
     crate::finding::rewrite(ctx, was.as_ref(), channel);
     CHANNELS.put(ctx, &channel.id, channel);
+    crate::whose::HANDED_TO.remove(ctx, &channel.id);
     crate::shown::note(ctx, channel);
     note(ctx, channel);
     Ok(())

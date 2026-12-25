@@ -218,7 +218,7 @@ fn dropped(ctx: &ExecCtx, node: Vec<u8>) -> Result<(), Error> {
         return Err(wrong_state(format!(
             "the network keeps files in it as {}, and only the validators' vote takes it out. {}",
             storage.name,
-            ctx.env().ask_to_sign("each validator", &unlist)
+            ctx.env().ask_the_voters(&unlist)
         )));
     }
     untried(ctx, &node, Some(&kept), "the place was dropped")?;

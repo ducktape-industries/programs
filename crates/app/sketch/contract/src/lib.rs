@@ -14,7 +14,7 @@ pub const PROGRAM: &str = "ducktape-industries/sketch";
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Described,
 )]
 #[tool_about(
-    "A shared whiteboard for drawings, diagrams and annotations, for when an idea is easier drawn than written. Sketch: a board of objects, strokes and anchored connections. Use objects to inspect a selection and its ends under the guards from the question, then edit with those guards, not a new baseline. Report the resulting board/change/number link. Never replace the drawing. Reverse a requested action by its specific change number."
+    "A shared whiteboard for drawings, diagrams and annotations, for when an idea is easier drawn than written. A drawing someone names is found by its title in boards, and changes says who drew what on it. Sketch: a board of objects, strokes and anchored connections. Use objects to inspect a selection and its ends under the guards from the question, then edit with those guards, not a new baseline. Report the resulting board/change/number link. Never replace the drawing. Reverse a requested action by its specific change number."
 )]
 pub enum Op {
     #[tool_op(ends = at_once, description="Create a board, open to everyone on this network. Use a new request name per account and operation. Any account.",returns=Receipt,example=crate::examples::create)]

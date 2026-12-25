@@ -166,19 +166,32 @@ pub(crate) fn connected(
     page: PageRequest,
 ) -> Result<PageRows<Open<Connection>>, Error> {
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity_contract::Query::Managed { by, page };
-    let accounts = match ctx.query(identity.clone(), &asked)? {
-        identity_contract::Reply::Accounts(accounts) => accounts,
-        other => return Err(unexpected_reply(&identity, "Managed", &other)),
-    };
+    let mut left = page.limit();
+    let mut after = page.after;
     let mut items = Vec::new();
-    for account in accounts.items {
-        items.extend(connection(ctx, by, account)?.map(Open::from));
+    loop {
+        let asked = identity_contract::Query::Managed {
+            by,
+            page: PageRequest::resume(after, left),
+        };
+        let managed = match ctx.query(identity.clone(), &asked)? {
+            identity_contract::Reply::Accounts(accounts) => accounts,
+            other => return Err(unexpected_reply(&identity, "Managed", &other)),
+        };
+        for account in managed.items {
+            if let Some(connection) = connection(ctx, by, account)? {
+                items.push(Open::from(connection));
+                left -= 1;
+            }
+        }
+        if left == 0 || managed.next.is_none() {
+            return Ok(PageRows {
+                items,
+                next: managed.next,
+            });
+        }
+        after = managed.next;
     }
-    Ok(PageRows {
-        items,
-        next: accounts.next,
-    })
 }
 
 fn connection(
@@ -697,7 +710,9 @@ pub(crate) async fn disconnect(ctx: Ctx, number: AccountNumber) -> Result<(), Er
     let (manager, runs) = managed(&ctx, number)?;
     if manager != sender {
         return Err(unauthorized(format!(
-            "only agent account {number}'s manager disconnects it"
+            "only agent account {number}'s manager disconnects it. {}",
+            ctx.env()
+                .ask_to_sign(&format!("account {manager}"), "this op")
         )));
     }
     let next = GENERATION.get(&ctx, &number)?.unwrap_or(0) + 1;

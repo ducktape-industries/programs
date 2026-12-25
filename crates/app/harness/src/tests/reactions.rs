@@ -77,6 +77,7 @@ fn a_reaction_on_the_agents_message_reaches_no_conversation() {
     );
     chain.at(4, 0);
     let_call_run(chain, "toolu_a");
+    nothing_left(chain, 5);
     chain.at(6, 0);
     let seq = own_post(&world);
     react(&world, ADA, seq, true);
@@ -128,6 +129,7 @@ fn a_reaction_heard_while_a_turn_runs_is_not_held_and_asks_nothing_after() {
     );
     chain.at(4, 0);
     let_call_run(chain, "toolu_a");
+    nothing_left(chain, 5);
     world.mention("m2", "and?");
     assert_eq!(called(chain).len(), 1, "a turn runs");
     react(&world, ADA, own_post(&world), true);
@@ -135,7 +137,7 @@ fn a_reaction_heard_while_a_turn_runs_is_not_held_and_asks_nothing_after() {
         light(chain, thread).is_empty(),
         "nothing is held behind the turn"
     );
-    chain.at(5, 0);
+    chain.at(6, 0);
     model_says(chain, says("Asked."), "end_turn");
     assert!(
         called(chain).is_empty(),
@@ -143,7 +145,7 @@ fn a_reaction_heard_while_a_turn_runs_is_not_held_and_asks_nothing_after() {
     );
     assert!(!thread_row(chain, thread).due());
     assert!(light(chain, thread).is_empty());
-    chain.at(6, 0);
+    chain.at(7, 0);
     world.mention("m3", "well?");
     let (request, _) = open_request(chain);
     let sent = provider_body(chain, &request)["messages"].to_string();

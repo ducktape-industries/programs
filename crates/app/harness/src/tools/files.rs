@@ -10,18 +10,23 @@ pub(crate) use edit::Edit;
 use std::collections::BTreeMap;
 
 use ::program::{
-    BlobId, Error, ExecCtx, HashKind, Principal, QueryCtx, invalid, stale, wrong_state,
+    BlobId, Error, ExecCtx, HashKind, Principal, QueryCtx, invalid, not_found, stale, unauthorized,
+    wrong_state,
 };
-use files_contract::{Change, Content, EntryInfo, Node, Ownership, Party, Query, Reply};
-use identity_contract::AccountNumber;
+use approvals_contract::{ProgramOp, Target};
+use files_contract::{
+    Change, Content, EntryInfo, Node, Ownership, Party, Query, Reply, SnapshotRow,
+};
+use identity_contract::{AccountNumber, AsksAccount as _};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use store::PageRequest;
 
 use super::{
-    LISTED, ReadTool, Run, Seat, Tool, blob, cursor_schema, lines, next, object, page, principal,
-    principal_words, unexpected,
+    LISTED, Names, ReadTool, Run, Seat, Tool, blob, cursor_schema, lines, listed_page, next,
+    object, page, principal, principal_words, unexpected,
 };
+use crate::network_list::say_elsewhere;
 pub(crate) use files_contract::client::{named_snapshot, snapshot};
 
 pub(crate) fn resolved(
@@ -313,7 +318,8 @@ impl ReadTool for Read {
 
 #[derive(Deserialize)]
 pub(crate) struct FindArgs {
-    prefix: String,
+    prefix: Option<String>,
+    extension: Option<String>,
     snapshot: Option<String>,
     cursor: Option<String>,
     limit: Option<u64>,
@@ -325,29 +331,58 @@ impl ReadTool for Find {
     const NAME: &'static str = "files_find";
     const DOING: &'static str = "browsing files";
     const ICON: &'static str = "folder-open";
-    const DESCRIPTION: &'static str = "Find every file and directory of the network's filesystem whose path starts with a prefix, in path order. A page holds limit entries (20 if omitted), and `next` reads on.";
+    const DESCRIPTION: &'static str = "Find every file and directory of the network's filesystem whose path starts with a prefix, in path order; or, with extension, every file of one kind, like all the network's csv files, newest created first. A page holds limit entries (20 if omitted), and `next` reads on: only a page whose `next` is null ends the list.";
     type Args = FindArgs;
 
     fn schema() -> Value {
         object(
             json!({
-                "prefix": { "type": "string", "description": "a path prefix, like /shared/notes/" },
+                "prefix": { "type": "string", "description": "a path prefix, like /shared/notes/; give it, extension or both" },
+                "extension": { "type": "string", "description": "only files whose name ends in a dot and this, like csv, newest created first, as they stand now. Those outside prefix are left out of a page after it is read, so with both a page may hold few and still have `next`" },
                 "snapshot": snapshot_schema(),
                 "cursor": cursor_schema(),
                 "limit": limit_schema("entries"),
             }),
-            &["prefix"],
+            &[],
         )
     }
 
     fn read(ctx: &QueryCtx, seat: &Seat, args: FindArgs) -> Result<Value, Error> {
-        let query = Query::Find {
-            prefix: args.prefix,
-            at: snapshot(&args.snapshot)?,
-            page: limited(&args.cursor, args.limit)?,
+        let page = limited(&args.cursor, args.limit)?;
+        let query = match (&args.extension, &args.prefix) {
+            (Some(_), _) if args.snapshot.is_some() => {
+                return Err(invalid(
+                    "extension finds files as they stand now: leave snapshot out",
+                ));
+            }
+            (Some(extension), _) => Query::FindByExtension {
+                extension: extension.trim_start_matches('.').to_owned(),
+                page,
+            },
+            (None, Some(prefix)) => Query::Find {
+                prefix: prefix.clone(),
+                at: snapshot(&args.snapshot)?,
+                page,
+            },
+            (None, None) => {
+                return Err(invalid(
+                    "give prefix, a path's start like /shared/, or extension, like csv",
+                ));
+            }
         };
         match ask(ctx, seat.agent, query)? {
-            Reply::Listing { snapshot, entries } => Ok(listing(snapshot, &entries)),
+            Reply::Listing {
+                snapshot,
+                mut entries,
+            } => {
+                let prefix = args.prefix.as_deref().unwrap_or_default();
+                entries.items.retain(|entry| entry.path.starts_with(prefix));
+                let mut found = listing(snapshot, &entries);
+                if args.extension.is_some() {
+                    found["order"] = json!("newest created first");
+                }
+                Ok(found)
+            }
             other => Err(unexpected(files_contract::PROGRAM, "Find", &other)),
         }
     }
@@ -371,7 +406,7 @@ impl ReadTool for Grep {
     const NAME: &'static str = "files_grep";
     const DOING: &'static str = "searching files";
     const ICON: &'static str = "search";
-    const DESCRIPTION: &'static str = "Search the text of the network's files for literal strings, in path order. mode picks the answer: files (the default) each path holding a hit, once; count each such path with its number of hits; lines each matching line with its path and line number, one longer than 500 bytes cut to the 500 from its first match, line_bytes then naming its length. A page holds at most limit answers (20 if omitted). Give pattern, or patterns to find several in one read (each line then names the ones it holds), and ignore_case to match ASCII letters in either case. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans. It reads the files under prefix, at most 1 MiB of them a page, so a page may hold few answers or none and still have next: go on with cursor while next is there. A file a page ends inside is counted on each page that reads part of it. A narrow prefix reads less.";
+    const DESCRIPTION: &'static str = "Search the text of the network's files for literal strings, in path order. It reads files and nothing else: what people wrote in documents, messages or tasks is with the programs that keep those, each with a search of its own, so nothing found here is not yet nothing written. mode picks the answer: files (the default) each path holding a hit, once; count each such path with its number of hits; lines each matching line with its path and line number, one longer than 500 bytes cut to the 500 from its first match, line_bytes then naming its length. A page holds at most limit answers (20 if omitted). Give pattern, or patterns to find several in one read (each line then names the ones it holds), and ignore_case to match ASCII letters in either case. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans. It reads the files under prefix, at most 1 MiB of them a page, so a page may hold few answers or none and still have next: go on with cursor while next is there. A file a page ends inside is counted on each page that reads part of it. A narrow prefix reads less.";
     type Args = GrepArgs;
 
     fn schema() -> Value {
@@ -395,6 +430,7 @@ impl ReadTool for Grep {
         let prefix = args.prefix.unwrap_or_else(|| "/".into());
         let at = snapshot(&args.snapshot)?;
         let page = limited(&args.cursor, args.limit)?;
+        let begins = args.cursor.is_none();
         let (patterns, fold) = (sought.patterns.clone(), sought.fold);
         let mode = args.mode.unwrap_or_default();
         let other = || invalid("files answered a grep with something else");
@@ -410,7 +446,7 @@ impl ReadTool for Grep {
                 let Reply::Found { snapshot, hits } = ask(ctx, seat.agent, query)? else {
                     return Err(other());
                 };
-                let lines = hits
+                let lines: Vec<Value> = hits
                     .items
                     .iter()
                     .map(|hit| sought.shown(&hit.path, Some(hit.line), &hit.text, &hit.patterns))
@@ -437,20 +473,68 @@ impl ReadTool for Grep {
                 (snapshot, "files", paths, files.next)
             }
         };
-        let mut answer = json!({
-            "snapshot": snapshot.as_ref().map(blob),
-            "next": next(&more),
-        });
-        answer[key] = Value::Array(answers);
+        let begins_with_nothing = begins & answers.is_empty();
+        let mut answer = listed_page(key, answers, &more);
+        answer["snapshot"] = json!(snapshot.as_ref().map(blob));
+        if begins_with_nothing {
+            say_elsewhere(ctx, files_contract::PROGRAM, &mut answer);
+        }
         Ok(answer)
     }
 }
 
 #[derive(Deserialize)]
 pub(crate) struct HistoryArgs {
+    path: Option<String>,
     cursor: Option<String>,
     limit: Option<u64>,
 }
+
+fn last_change(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    path: &str,
+) -> Result<Option<SnapshotRow>, Error> {
+    match ask(ctx, agent, Query::LastChange { path: path.into() })? {
+        Reply::LastChange(last) => Ok(last),
+        other => Err(unexpected(files_contract::PROGRAM, "LastChange", &other)),
+    }
+}
+
+fn recorded_change(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    path: &str,
+) -> Result<Option<SnapshotRow>, Error> {
+    let Some(last) = last_change(ctx, agent, path)? else {
+        return Ok(None);
+    };
+    let Some(before) = last.parent else {
+        let made_by_it = stat(ctx, agent, path, None)?.is_some();
+        return Ok(made_by_it.then_some(last));
+    };
+    let asked = Query::ChangedSince {
+        path: path.into(),
+        snapshot: before,
+    };
+    match ask(ctx, agent, asked)? {
+        Reply::ChangedSince(changed) => Ok(changed),
+        other => Err(unexpected(files_contract::PROGRAM, "ChangedSince", &other)),
+    }
+}
+
+fn commit_row(ctx: &QueryCtx, row: &SnapshotRow) -> Value {
+    json!({
+        "snapshot": blob(&row.id),
+        "seq": row.seq,
+        "author": principal(ctx, &row.author),
+        "height": row.height,
+        "time": crate::clock::utc(row.time),
+        "message": row.message,
+    })
+}
+
+const REFUSED: &str = "a change that was refused left nothing here: network_activity of whoever says they made one lists the ops they sent and whether each applied";
 
 pub(crate) struct History;
 
@@ -458,17 +542,26 @@ impl Tool for History {
     const NAME: &'static str = "files_history";
     const DOING: &'static str = "browsing files";
     const ICON: &'static str = "folder-open";
-    const DESCRIPTION: &'static str = "The filesystem's snapshots, newest first: who committed each, when, and its message. A page holds limit snapshots (20 if omitted), and `next` reads on.";
+    const DESCRIPTION: &'static str = "Who changed files, and when. With path: as `last_change`, the commit that last changed or removed what is there, something below it or a folder above it; null where files recorded none; a refused change is not among them. Without it: every commit to the network's filesystem, newest first, whatever file it touched, as `snapshots`, limit of them a page (20 if omitted), and `next` reads on. Each names who committed it, when, and its message.";
     type Args = HistoryArgs;
 
     fn schema() -> Value {
         object(
-            json!({ "cursor": cursor_schema(), "limit": limit_schema("snapshots") }),
+            json!({
+                "path": { "type": "string", "description": "a file or folder, to ask who changed it last; every commit if omitted" },
+                "cursor": cursor_schema(),
+                "limit": limit_schema("snapshots"),
+            }),
             &[],
         )
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: HistoryArgs) -> Result<Run, Error> {
+        if let Some(path) = args.path {
+            let last = recorded_change(ctx, seat.agent, &path)?;
+            let last = last.map(|row| commit_row(ctx, &row));
+            return Ok(Run::Done(json!({ "last_change": last, "note": REFUSED })));
+        }
         let Reply::History(rows) = ask(
             ctx,
             seat.agent,
@@ -479,23 +572,34 @@ impl Tool for History {
         else {
             return Err(invalid("files answered history with something else"));
         };
-        let snapshots: Vec<Value> = rows
-            .items
-            .iter()
-            .map(|row| {
-                json!({
-                    "snapshot": blob(&row.id),
-                    "seq": row.seq,
-                    "author": principal(ctx, &row.author),
-                    "height": row.height,
-                    "message": row.message,
-                })
-            })
-            .collect();
+        let snapshots: Vec<Value> = rows.items.iter().map(|row| commit_row(ctx, row)).collect();
         Ok(Run::Done(
             json!({ "snapshots": snapshots, "next": next(&rows.next) }),
         ))
     }
+}
+
+/// A write of one text file, its answer saying what the file as written would come to.
+pub(super) fn commit_text(
+    ctx: &QueryCtx,
+    base: Option<BlobId>,
+    message: Option<String>,
+    (put, text): (Change, &str),
+) -> Run {
+    let writes = vec![committing(base, message, put)];
+    let settings = crate::config::Settings::parse(text.as_bytes()).ok();
+    let note = settings.and_then(|settings| {
+        crate::models::unlisted(ctx, settings.provider.as_deref()?, &settings.model)
+    });
+    let Some(note) = note else {
+        return Run::Write(writes);
+    };
+    let read: super::Reading = Box::new(move |output: &[u8]| {
+        let mut answer = committed(output)?;
+        answer["note"] = json!(note);
+        Ok(answer)
+    });
+    Run::Read { writes, read }
 }
 
 fn commit(base: Option<BlobId>, message: Option<String>, change: Change) -> Run {
@@ -543,10 +647,37 @@ fn writers(list: &WriteList) -> ownership_contract::Writers {
     }
 }
 
-fn guarded_at(ctx: &ExecCtx, agent: AccountNumber, path: &str) -> Result<bool, Error> {
+fn nearest_guard(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    path: &str,
+) -> Result<Option<String>, Error> {
     match ask(ctx, agent, Query::Guarded { path: path.into() })? {
-        Reply::Guarded(nearest) => Ok(nearest.as_deref() == Some(path)),
+        Reply::Guarded(nearest) => Ok(nearest),
         other => Err(unexpected(files_contract::PROGRAM, "Guarded", &other)),
+    }
+}
+
+fn guarded_at(ctx: &QueryCtx, agent: AccountNumber, path: &str) -> Result<bool, Error> {
+    Ok(nearest_guard(ctx, agent, path)?.as_deref() == Some(path))
+}
+
+fn guarded_above(ctx: &QueryCtx, agent: AccountNumber, path: &str) -> Result<bool, Error> {
+    match path.rsplit_once('/') {
+        None | Some(("", _)) => Ok(false),
+        Some((above, _)) => Ok(nearest_guard(ctx, agent, above)?.is_some()),
+    }
+}
+
+fn governing(ctx: &QueryCtx, path: &str) -> Result<Option<ownership_contract::Policy>, Error> {
+    let role = ctx.env().role(abi::role::OWNERSHIP)?.clone();
+    let governs = ownership_contract::Query::Effective {
+        program: files_contract::PROGRAM.into(),
+        key: files_contract::guard_key(path),
+    };
+    match ctx.query(role.clone(), &governs)? {
+        ownership_contract::Reply::Policy(policy) => Ok(policy),
+        other => Err(unexpected(&role, "Effective", &other)),
     }
 }
 
@@ -610,21 +741,132 @@ fn answered(writes: Vec<super::Write>, answer: Value) -> Run {
     }
 }
 
+fn files_op(op: files_contract::Op) -> super::Write {
+    super::Write {
+        target: files_contract::PROGRAM.into(),
+        payload: abi::encode(&op),
+        rollback: false,
+    }
+}
+
+// Whose word alone sets who writes `path`, where it is another account's than the agent's.
+fn another_owner(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    path: &str,
+    governs: Option<&ownership_contract::Policy>,
+) -> Result<Option<AccountNumber>, Error> {
+    let owner = match governs {
+        Some(policy) => match policy.owner {
+            ownership_contract::Party::Account(number) => Some(number),
+            _ => None,
+        },
+        None => match ask(ctx, agent, Query::Owner { path: path.into() })? {
+            Reply::Owner(Some(Party::Account(number))) => Some(number),
+            Reply::Owner(_) => None,
+            other => return Err(unexpected(files_contract::PROGRAM, "Owner", &other)),
+        },
+    };
+    Ok(owner.filter(|owner| *owner != agent))
+}
+
+// What `owner` signs so that `list` holds at `path`: a path everyone may write, with no guard
+// above it, needs none of its own. `None` where it takes the number of a policy still to be made,
+// which ops written beforehand cannot name.
+fn for_its_owner(
+    ctx: &ExecCtx,
+    (agent, owner): (AccountNumber, AccountNumber),
+    path: &str,
+    list: Option<WriteList>,
+    governs: Option<ownership_contract::Policy>,
+) -> Result<Option<Vec<super::Write>>, Error> {
+    let wanted = list.as_ref().map(writers);
+    let mut writes: Vec<super::Write> = list_set(ctx, path.into(), list)?.into_iter().collect();
+    let Some(wanted) = wanted else {
+        writes.push(files_op(files_contract::Op::Unguard { path: path.into() }));
+        return Ok(Some(writes));
+    };
+    let everyone = wanted == ownership_contract::Writers::Anyone;
+    if everyone & governs.is_some() & !guarded_above(ctx, agent, path)? {
+        writes.push(files_op(files_contract::Op::Unguard { path: path.into() }));
+        return Ok(Some(writes));
+    }
+    if governs.is_none() {
+        writes.push(files_op(files_contract::Op::Guard { path: path.into() }));
+    }
+    let owner = ownership_contract::Party::Account(owner);
+    if let Some(policy) = policy_with(ctx, &owner, &wanted)? {
+        writes.push(relinked(ctx, path, policy)?);
+        return Ok(Some(writes));
+    }
+    let beside_the_owner = |write: ownership_contract::Writers| match write {
+        ownership_contract::Writers::Listed(parties) => Some(parties),
+        ownership_contract::Writers::Owner => Some(Vec::new()),
+        ownership_contract::Writers::Anyone => None,
+    };
+    let stood = governs.map_or(ownership_contract::Writers::Owner, |policy| policy.write);
+    let (Some(stood), Some(wanted)) = (beside_the_owner(stood), beside_the_owner(wanted)) else {
+        return Ok(None);
+    };
+    let without = |some: &[ownership_contract::Party], those: &[ownership_contract::Party]| {
+        let kept = some.iter().filter(|party| !those.contains(party));
+        kept.cloned().collect::<Vec<_>>()
+    };
+    let amend = ownership_contract::Op::AmendItem {
+        program: files_contract::PROGRAM.into(),
+        key: files_contract::guard_key(path),
+        name: path.into(),
+        add: without(&wanted, &stood),
+        remove: without(&stood, &wanted),
+        like: None,
+    };
+    writes.push(owned(ctx, &amend)?);
+    Ok(Some(writes))
+}
+
+fn its_owner_signs(
+    ctx: &QueryCtx,
+    thread: u64,
+    path: &str,
+    owner: AccountNumber,
+    writes: Option<Vec<super::Write>>,
+) -> Result<Error, Error> {
+    let ask = ctx.ask_account_to_sign(owner, "what sets it")?;
+    let words = format!(
+        "{path} is account {owner}'s, and its owner alone sets who may write it. Its list stands as it was. {ask}"
+    );
+    let somebody_signs = ctx.why_nobody_signs(owner)?.is_none();
+    let ready = writes.filter(|_| somebody_signs).and_then(|writes| {
+        let ops = writes.into_iter().map(|write| ProgramOp {
+            program: write.target,
+            payload: write.payload,
+        });
+        super::sign::request(ctx, thread, Target::Ops(ops.collect()), vec![owner])
+    });
+    Ok(unauthorized(match ready {
+        Some(ready) => format!("{words}. {ready}"),
+        None => words,
+    }))
+}
+
 fn set_list(
     ctx: &ExecCtx,
-    agent: AccountNumber,
+    (thread, agent): (u64, AccountNumber),
     path: String,
     list: Option<WriteList>,
     answer: Value,
 ) -> Result<Run, Error> {
-    let write = list.as_ref().map(writers);
     let guarded = guarded_at(ctx, agent, &path)?;
-    let mut writes: Vec<super::Write> = list_set(ctx, path.clone(), list)?.into_iter().collect();
-    let files_op = |op: files_contract::Op| super::Write {
-        target: files_contract::PROGRAM.into(),
-        payload: abi::encode(&op),
-        rollback: false,
+    let governs = match guarded {
+        true => governing(ctx, &path)?,
+        false => None,
     };
+    if let Some(owner) = another_owner(ctx, agent, &path, governs.as_ref())? {
+        let writes = for_its_owner(ctx, (agent, owner), &path, list, governs)?;
+        return Err(its_owner_signs(ctx, thread, &path, owner, writes)?);
+    }
+    let write = list.as_ref().map(writers);
+    let mut writes: Vec<super::Write> = list_set(ctx, path.clone(), list)?.into_iter().collect();
     let Some(write) = write else {
         if guarded {
             writes.push(files_op(files_contract::Op::Unguard { path }));
@@ -660,7 +902,7 @@ fn set_list(
 // Lets `add` write `path` and stops letting `remove`, on the list as it stands in this block.
 fn change_list(
     ctx: &ExecCtx,
-    agent: AccountNumber,
+    (thread, agent): (u64, AccountNumber),
     path: String,
     add: Parties,
     remove: Parties,
@@ -670,16 +912,10 @@ fn change_list(
             "{path} has no write list of its own to change: give `write` to set one"
         )));
     }
-    let role = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let governs = ownership_contract::Query::Effective {
-        program: files_contract::PROGRAM.into(),
-        key: files_contract::guard_key(&path),
-    };
-    let governs = match ctx.query(role.clone(), &governs)? {
-        ownership_contract::Reply::Policy(policy) => policy,
-        other => return Err(unexpected(&role, "Effective", &other)),
-    };
+    let governs = governing(ctx, &path)?;
+    let answer = beside_lists_beneath(ctx, agent, &path, "changed")?;
     let (come, gone) = (add.owned(), remove.owned());
+    let another = another_owner(ctx, agent, &path, governs.as_ref())?;
     let like = match governs {
         Some(policy) => {
             let write = policy.write.amended_for_item(&come, &gone);
@@ -704,13 +940,72 @@ fn change_list(
     let amend = ownership_contract::Op::AmendItem {
         program: files_contract::PROGRAM.into(),
         key: files_contract::guard_key(&path),
-        name: path,
+        name: path.clone(),
         add: come,
         remove: gone,
         like,
     };
     writes.push(owned(ctx, &amend)?);
-    Ok(answered(writes, json!({ "write": "changed" })))
+    match another {
+        Some(owner) => Err(its_owner_signs(ctx, thread, &path, owner, Some(writes))?),
+        None => Ok(answered(writes, answer)),
+    }
+}
+
+// The folder `path` lies in, where the agent may close it and nobody has: a list on what it holds
+// leaves it open to everyone.
+fn folder_left_open(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    path: &str,
+) -> Result<Option<String>, Error> {
+    let Some((folder, _)) = path.rsplit_once('/').filter(|(above, _)| !above.is_empty()) else {
+        return Ok(None);
+    };
+    if nearest_guard(ctx, agent, folder)?.is_some() {
+        return Ok(None);
+    }
+    let asked = Query::Owner {
+        path: folder.into(),
+    };
+    match ask(ctx, agent, asked)? {
+        Reply::Owner(Some(Party::Account(number))) if number == agent => Ok(Some(folder.into())),
+        Reply::Owner(_) => Ok(None),
+        other => Err(unexpected(files_contract::PROGRAM, "Owner", &other)),
+    }
+}
+
+const READ_BY: &str = "everyone on this network, whoever may write it";
+
+fn beside_lists_beneath(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    path: &str,
+    done: &str,
+) -> Result<Value, Error> {
+    let asked = Query::GuardedBeneath {
+        path: path.into(),
+        page: PageRequest::resume(None, LISTED),
+    };
+    let beneath = match ask(ctx, agent, asked)? {
+        Reply::Paths(beneath) => beneath,
+        other => {
+            return Err(unexpected(
+                files_contract::PROGRAM,
+                "GuardedBeneath",
+                &other,
+            ));
+        }
+    };
+    let mut answer = json!({ "write": done, "read_by": READ_BY });
+    if !beneath.items.is_empty() {
+        answer["unchanged"] = json!({
+            "paths": beneath.items,
+            "more": beneath.next.is_some(),
+            "why": "each keeps a write list of its own, so who may write it is as before: change that one too, or take it away for this one to decide there",
+        });
+    }
+    Ok(answer)
 }
 
 fn committed(output: &[u8]) -> Result<Value, Error> {
@@ -721,7 +1016,7 @@ fn committed(output: &[u8]) -> Result<Value, Error> {
 }
 
 fn base_schema() -> Value {
-    json!({ "type": "string", "description": "the snapshot your edit is based on, from a read; the edit is refused if a path it touches changed since. Omitted, it applies over the newest" })
+    json!({ "type": "string", "description": "the snapshot your edit is based on, from a read; the edit is refused if a path it touches changed since. Omitted, it applies over the newest, unless another account made it or changed it last" })
 }
 
 fn message_schema() -> Value {
@@ -731,19 +1026,50 @@ fn message_schema() -> Value {
 #[derive(Deserialize)]
 pub(crate) struct WriteArgs {
     path: String,
-    content: String,
+    content: Option<String>,
+    link_to: Option<String>,
     executable: Option<bool>,
     write: Option<WriteList>,
     base: Option<String>,
     message: Option<String>,
 }
 
+/// `who` as it is given. `private` is no list files has: whoever looks for one finds it here, and is
+/// answered where such a thing is kept.
 #[derive(Deserialize)]
-#[serde(tag = "who", rename_all = "snake_case")]
+#[serde(tag = "who")]
+enum Who {
+    #[serde(rename = "owner_writes_everyone_reads", alias = "creator")]
+    Creator,
+    #[serde(rename = "listed_write_everyone_reads", alias = "listed")]
+    Listed(Parties),
+    #[serde(rename = "everyone_writes", alias = "anyone")]
+    Anyone,
+    #[serde(rename = "private")]
+    Private,
+}
+
+#[derive(Deserialize)]
+#[serde(try_from = "Who")]
 pub(crate) enum WriteList {
     Creator,
     Listed(Parties),
     Anyone,
+}
+
+const EVERYONE_READS: &str = "nothing was written: every file here is read by everyone on this network, and so is what you would put in a page, a task or a message instead, so nothing you write here is kept from anybody. Say so to whoever asked, and do not write the words down anywhere. What only some may read, a person puts in a folder they seal themselves, on their own device: in Files, Seal folder on an empty one";
+
+impl TryFrom<Who> for WriteList {
+    type Error = &'static str;
+
+    fn try_from(who: Who) -> Result<WriteList, &'static str> {
+        match who {
+            Who::Creator => Ok(WriteList::Creator),
+            Who::Listed(parties) => Ok(WriteList::Listed(parties)),
+            Who::Anyone => Ok(WriteList::Anyone),
+            Who::Private => Err(EVERYONE_READS),
+        }
+    }
 }
 
 impl TryFrom<WriteList> for Ownership {
@@ -761,16 +1087,16 @@ impl TryFrom<WriteList> for Ownership {
 fn write_list_schema() -> Value {
     json!({
         "type": "object",
-        "description": "who may write the path and everything beneath it that sets no list of its own",
+        "description": "who may write the path and everything beneath it that sets no list of its own; it keeps nobody from reading: everyone on the network can read every file",
         "properties": {
             "who": {
                 "type": "string",
-                "enum": ["creator", "listed", "anyone"],
-                "description": "creator: its owner alone; listed: its owner and the accounts, programs and groups listed; anyone: everyone"
+                "enum": ["owner_writes_everyone_reads", "listed_write_everyone_reads", "everyone_writes", "private"],
+                "description": "who writes: its owner alone; its owner and the accounts, programs and groups listed; everyone. For a private note, or anything not everyone may read, give private: it writes nothing and answers where such a thing is kept, since no choice keeps anybody from reading. You own a path you make, so a person you make it for writes it only once their number is among accounts"
             },
-            "accounts": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "description": "with listed: account numbers that may write it" },
-            "programs": { "type": "array", "items": { "type": "string" }, "description": "with listed: programs, by id, whose writes may change it, whatever account they act as" },
-            "groups": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "description": "with listed: ownership's groups, by number, whose members may write it as each is then; ownership create_group makes one" },
+            "accounts": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "description": "with listed_write_everyone_reads: the numbers of the accounts that may write it beside its owner, who needs no place here" },
+            "programs": { "type": "array", "items": { "type": "string" }, "description": "with listed_write_everyone_reads: programs, by id, whose writes may change it, whatever account they act as" },
+            "groups": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "description": "with listed_write_everyone_reads: ownership's groups, by number, whose members may write it as each is then; ownership create_group makes one" },
         },
         "required": ["who"],
     })
@@ -778,13 +1104,53 @@ fn write_list_schema() -> Value {
 
 pub(crate) struct Write;
 
-fn left_by_the_agent(ctx: &QueryCtx, agent: AccountNumber, path: &str) -> Result<(), Error> {
+// What another account made or changed last goes only with a base, which says that whoever takes
+// it away read it.
+fn the_agents_to_take_away(ctx: &QueryCtx, agent: AccountNumber, path: &str) -> Result<(), Error> {
+    if stat(ctx, agent, path, None)?.is_none() {
+        return Ok(());
+    }
     let asked = Query::LastChange { path: path.into() };
     let last = match ask(ctx, agent, asked)? {
         Reply::LastChange(last) => last,
         other => return Err(unexpected(files_contract::PROGRAM, "LastChange", &other)),
     };
+    let asked = Query::Owner { path: path.into() };
+    let made = match ask(ctx, agent, asked)? {
+        Reply::Owner(made) => made,
+        other => return Err(unexpected(files_contract::PROGRAM, "Owner", &other)),
+    };
     let Some(last) = last else {
+        return Ok(());
+    };
+    let own = Principal::Account(agent);
+    let is_own = |maker: &Party| *maker == Party::Account(agent);
+    if last.author == own && made.as_ref().is_none_or(is_own) {
+        return Ok(());
+    }
+    let maker = match made {
+        Some(Party::Account(number)) => {
+            let maker = Principal::Account(number);
+            format!("{} made it and ", principal_named(ctx, &maker))
+        }
+        Some(Party::Program(program)) => format!("program {program} made it and "),
+        None => String::new(),
+    };
+    Err(stale(format!(
+        "{path} is not yours alone: {maker}{} changed it last, or something in it, at block {} ({:?}), and this call names no base. Nobody has to sign for this. Look at what it holds, and if whoever asked you means this very path, send it again with base {}",
+        principal_named(ctx, &last.author),
+        last.height,
+        last.message,
+        abi::hex(last.id.digest()),
+    )))
+}
+
+fn principal_named(ctx: &QueryCtx, principal: &Principal) -> String {
+    Names::of(ctx, [principal]).words(ctx, principal)
+}
+
+fn left_by_the_agent(ctx: &QueryCtx, agent: AccountNumber, path: &str) -> Result<(), Error> {
+    let Some(last) = last_change(ctx, agent, path)? else {
         return Ok(());
     };
     if last.author == Principal::Account(agent) {
@@ -856,8 +1222,7 @@ impl Tool for SetList {
     const NAME: &'static str = "files_set_list";
     const DOING: &'static str = "setting who may write";
     const ICON: &'static str = "lock";
-    const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
-    const DESCRIPTION: &'static str = "Set who may write a path of the network's filesystem and everything beneath it that keeps no guard of its own: `write` says the whole list, in place of the one that stands; `add` and `remove` let parties in and take them off, and leave everyone else on the list as they are, so use them to change a list someone else may be changing too; none of the three clears it. Only the path's owner sets it: the account that made it, or for a folder of /home the account whose home it is (files Homes). It guards the path in files and links the guard to a policy of yours in the ownership program with those writers (one is made if you have none), and, while a program fills the network's access role, sets the same write list there, since that program gates files too.";
+    const DESCRIPTION: &'static str = "Set who may write, never who may read, a path of the network's filesystem and everything beneath it that keeps no write list of its own; the answer names what does, whose writers stay as they were. A folder here lets nobody into anything else: a repository, a page or a room is no path of files, and who may write one is set with its own program. `write` says the whole list, in place of the one that stands; `add` and `remove` let parties in and take them off, and leave everyone else on the list as they are, so use them to change a list someone else may be changing too; none of the three takes the list away, and the list of the folder above decides again. Only the path's owner sets it: the account that made it, or for a folder of /home the account whose home it is (files Homes). It guards the path in files and links the guard to a policy of yours in the ownership program with those writers (one is made if you have none), and, while a program fills the network's access role, sets the same write list there, since that program gates files too.";
     const WRITES: bool = true;
     type Args = SetListArgs;
 
@@ -882,15 +1247,16 @@ impl Tool for SetList {
         } = args;
         match (write, add, remove) {
             (write, None, None) => {
-                let answer = match write {
-                    Some(_) => json!({ "write": "set" }),
-                    None => json!({ "write": "cleared" }),
+                let done = match write {
+                    Some(_) => "set",
+                    None => "cleared",
                 };
-                set_list(ctx, seat.agent, path, write, answer)
+                let answer = beside_lists_beneath(ctx, seat.agent, &path, done)?;
+                set_list(ctx, (seat.thread, seat.agent), path, write, answer)
             }
             (None, add, remove) => {
                 let (add, remove) = (add.unwrap_or_default(), remove.unwrap_or_default());
-                change_list(ctx, seat.agent, path, add, remove)
+                change_list(ctx, (seat.thread, seat.agent), path, add, remove)
             }
             (Some(_), ..) => Err(invalid(
                 "`write` says the whole list, `add` and `remove` change the one that stands: one or the other",
@@ -918,11 +1284,75 @@ pub(crate) fn chunked(
     })
 }
 
+// an agent whose settings file stops reading takes no turn, so it could neither mend it nor say so
+pub(super) fn keeps_its_writer_running(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    path: &str,
+    text: &str,
+) -> Result<(), Error> {
+    let its_own =
+        crate::agents::harnessed_agent(ctx, agent)?.is_some_and(|settings| settings.path == path);
+    if !its_own {
+        return Ok(());
+    }
+    match crate::config::PromptConfig::parse(text.as_bytes()) {
+        Ok(_) => Ok(()),
+        Err(malformed) => Err(invalid(format!(
+            "{path} is your own settings file, and written so it would stop you: {malformed}. Nothing was written. Its keys are in harness's guide under ## The settings file; how you are to speak and act is plain words below the closing +++, not a key"
+        ))),
+    }
+}
+
+fn put(
+    ctx: &ExecCtx,
+    seat: &Seat,
+    stands: Option<EntryInfo>,
+    path: String,
+    executable: Option<bool>,
+    text: &str,
+) -> Result<Change, Error> {
+    let (stood_exec, meta) = match stands {
+        Some(EntryInfo {
+            node: Node::File { exec, .. },
+            meta,
+            ..
+        }) => (exec, meta),
+        _ => (false, BTreeMap::new()),
+    };
+    let held_for_the_call = super::held_for(seat.thread, seat.call);
+    Ok(Change::Put {
+        path,
+        exec: executable.unwrap_or(stood_exec),
+        meta,
+        content: chunked(ctx, &held_for_the_call, text.as_bytes())?,
+    })
+}
+
+fn link(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    path: String,
+    target: String,
+) -> Result<Change, Error> {
+    if !target.starts_with('/') {
+        return Err(invalid(format!(
+            "link_to is an absolute path, and {target} is not"
+        )));
+    }
+    match stat(ctx, agent, &target, None)? {
+        Some(_) => Ok(Change::Symlink { path, target }),
+        None => Err(not_found(format!(
+            "nothing is at {target}, so {path} would open nothing"
+        ))),
+    }
+}
+
 impl Tool for Write {
     const NAME: &'static str = "files_write";
     const DOING: &'static str = "writing a file";
     const ICON: &'static str = "pencil";
-    const DESCRIPTION: &'static str = "Write a text file to the network's filesystem, creating its directories, in one commit. A file already there keeps its meta, and its mode unless executable is given; files_edit changes part of a file without re-sending the rest. The whole file is replaced, so one another account changed last is written over only with base: without it the write is refused, naming who changed it, when, and the snapshot to read and give as base. Anyone writes a path that no write list covers; where the path or a folder above it carries a write list, the nearest list decides: its owner alone, its owner and the accounts, programs and groups it lists, or anyone. A program on a list allows that program's own writes; an agent's write harness carries is the agent's alone. A refusal names the list and whom it allows. /home, /shared and each /home/<name> folder itself are the network's; write inside them. Give write to set who may write the path in the same call, as files_set_list does: the file is written first, then its guard and list are set, so a refusal there fails the call with the file already written.";
+    const DESCRIPTION: &'static str = "Write a text file to the network's filesystem, creating its directories, in one commit. A file already there keeps its meta, and its mode unless executable is given; files_edit changes part of a file without re-sending the rest, and link_to instead of content makes the path open as another one. The whole file is replaced, so one another account changed last is written over only with base: without it the write is refused, naming who changed it, when, and the snapshot to read and give as base. Everyone on the network can read what you write, and no list changes that. Anyone writes a path that no write list covers; where the path or a folder above it carries a write list, the nearest list decides: its owner alone, its owner and the accounts, programs and groups it lists, or anyone. A program on a list allows that program's own writes; an agent's write harness carries is the agent's alone. A refusal names the list and whom it allows. /home, /shared and each /home/<name> folder itself are the network's; write inside them. Give write to set who may write the path in the same call, as files_set_list does (a repository, a page or a room is no path here: its own program says who writes it): the file is written first, then its guard and list are set, so a refusal there fails the call with the file already written.";
     const WRITES: bool = true;
     type Args = WriteArgs;
 
@@ -930,50 +1360,64 @@ impl Tool for Write {
         object(
             json!({
                 "path": { "type": "string", "description": "an absolute file path" },
-                "content": { "type": "string", "description": "the whole file" },
+                "content": { "type": "string", "description": "the whole file; give this or link_to" },
+                "link_to": { "type": "string", "description": "instead of content: the absolute path of the file this path opens as, a link in the filesystem (a link written as content is only words in a file). It stays on that one until you write it again" },
                 "executable": { "type": "boolean", "description": "whether the file is executable; omitted, a file already there keeps its mode and a new one is not" },
                 "write": write_list_schema(),
                 "base": { "type": "string", "description": "the snapshot your text is based on, from a read; the write is refused if the file changed since. Omitted, it applies over the newest, unless another account changed the file last" },
                 "message": message_schema(),
             }),
-            &["path", "content"],
+            &["path"],
         )
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: WriteArgs) -> Result<Run, Error> {
         let names_no_base = args.base.is_none();
         let base = resolved(ctx, seat.agent, snapshot(&args.base)?)?;
-        let (exec, meta) = match stat(ctx, seat.agent, &args.path, None)? {
+        let stands = stat(ctx, seat.agent, &args.path, None)?;
+        let over_a_file = matches!(
+            stands,
             Some(EntryInfo {
-                node: Node::File { exec, .. },
-                meta,
+                node: Node::File { .. } | Node::Symlink { .. },
                 ..
-            }) => {
-                if names_no_base {
-                    left_by_the_agent(ctx, seat.agent, &args.path)?;
-                }
-                (args.executable.unwrap_or(exec), meta)
-            }
-            _ => (args.executable.unwrap_or(false), BTreeMap::new()),
-        };
-        let held_for_the_call = super::held_for(seat.thread, seat.call);
-        let content = chunked(ctx, &held_for_the_call, args.content.as_bytes())?;
+            })
+        );
+        if over_a_file & names_no_base {
+            left_by_the_agent(ctx, seat.agent, &args.path)?;
+        }
         let path = args.path.clone();
-        let put = Change::Put {
-            path: args.path,
-            exec,
-            meta,
-            content,
+        let (change, text) = match (args.content, args.link_to) {
+            (Some(content), None) => {
+                keeps_its_writer_running(ctx, seat.agent, &path, &content)?;
+                let change = put(ctx, seat, stands, args.path, args.executable, &content)?;
+                (change, content)
+            }
+            (None, Some(target)) => {
+                let change = link(ctx, seat.agent, args.path, target)?;
+                (change, String::new())
+            }
+            _ => {
+                return Err(invalid(format!(
+                    "{path}: give content, the whole file, or link_to, the path it opens as: one of the two"
+                )));
+            }
         };
-        let commit = committing(base, args.message, put);
         let Some(list) = args.write else {
-            return Ok(Run::Write(vec![commit]));
+            let put = (change, text.as_str());
+            return Ok(commit_text(ctx, base, args.message, put));
         };
-        let agent = seat.agent;
+        let commit = committing(base, args.message, change);
+        let by = (seat.thread, seat.agent);
         let then = move |ctx: &ExecCtx, output: &[u8]| {
             let mut answer = committed(output)?;
             answer["write"] = json!("set");
-            set_list(ctx, agent, path, Some(list), answer)
+            answer["read_by"] = json!(READ_BY);
+            if let Some(folder) = folder_left_open(ctx, by.1, &path)? {
+                answer["still_open"] = json!(format!(
+                    "{folder}, the folder it is in: the list stands on {path} alone, so everyone may still add files there and change the others. files_set_list on {folder} covers them all"
+                ));
+            }
+            set_list(ctx, by, path, Some(list), answer)
         };
         Ok(Run::Then {
             writes: vec![commit],
@@ -981,7 +1425,7 @@ impl Tool for Write {
         })
     }
 
-    fn render(output: &[u8]) -> Result<Value, Error> {
+    fn render(_: &QueryCtx, output: &[u8]) -> Result<Value, Error> {
         committed(output)
     }
 }
@@ -1000,7 +1444,7 @@ impl Tool for Remove {
     const DOING: &'static str = "removing a file";
     const ICON: &'static str = "trash";
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
-    const DESCRIPTION: &'static str = "Remove a file or a whole directory from the network's filesystem, in one commit. Anyone removes a path that no write list covers; a write list on the path or a folder above it decides otherwise, the nearest list first.";
+    const DESCRIPTION: &'static str = "Remove a file or a whole directory from the network's filesystem, in one commit. Anyone removes a path that no write list covers; a write list on the path or a folder above it decides otherwise, the nearest list first. What another account made or changed last is removed only with base, so look at it first: a file that holds a name someone said is not the thing they meant by it.";
     const WRITES: bool = true;
     type Args = RemoveArgs;
 
@@ -1016,12 +1460,15 @@ impl Tool for Remove {
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: RemoveArgs) -> Result<Run, Error> {
+        if args.base.is_none() {
+            the_agents_to_take_away(ctx, seat.agent, &args.path)?;
+        }
         let base = resolved(ctx, seat.agent, snapshot(&args.base)?)?;
         let change = Change::Remove { path: args.path };
         Ok(commit(base, args.message, change))
     }
 
-    fn render(output: &[u8]) -> Result<Value, Error> {
+    fn render(_: &QueryCtx, output: &[u8]) -> Result<Value, Error> {
         committed(output)
     }
 }
@@ -1041,7 +1488,7 @@ impl Tool for Move {
     const DOING: &'static str = "moving a file";
     const ICON: &'static str = "folder-input";
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
-    const DESCRIPTION: &'static str = "Move or rename a file or directory of the network's filesystem, in one commit. The destination must not exist. Anyone writes a path that no write list covers; a write list on either path or a folder above it decides otherwise, the nearest list first. A moved path keeps its creator and its list.";
+    const DESCRIPTION: &'static str = "Move or rename a file or directory of the network's filesystem, in one commit. The destination must not exist. Anyone writes a path that no write list covers; a write list on either path or a folder above it decides otherwise, the nearest list first. A moved path keeps its creator and its list. What another account made or changed last is moved only with base.";
     const WRITES: bool = true;
     type Args = MoveArgs;
 
@@ -1058,6 +1505,9 @@ impl Tool for Move {
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: MoveArgs) -> Result<Run, Error> {
+        if args.base.is_none() {
+            the_agents_to_take_away(ctx, seat.agent, &args.from)?;
+        }
         let base = resolved(ctx, seat.agent, snapshot(&args.base)?)?;
         let change = Change::Move {
             from: args.from,
@@ -1066,7 +1516,7 @@ impl Tool for Move {
         Ok(commit(base, args.message, change))
     }
 
-    fn render(output: &[u8]) -> Result<Value, Error> {
+    fn render(_: &QueryCtx, output: &[u8]) -> Result<Value, Error> {
         committed(output)
     }
 }

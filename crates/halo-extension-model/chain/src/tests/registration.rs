@@ -159,9 +159,23 @@ fn a_display_name_neither_replaces_a_login_nor_crosses_a_registration() {
     let again = one_account(&chain);
     assert_ne!(again.registration, initial.registration);
     assert_eq!(again.label, labelled.label);
-    let stale = chain.submit(owner.clone(), PROGRAM, &rename).unwrap_err();
-    assert_eq!(stale.code, code::WRONG_STATE);
-    assert!(stale.message.contains("Status answers"), "{stale}");
+    let now = format!("which is {} now", again.registration.unwrap());
+    let stranger = Origin::Signed(OTHER_KEY.to_vec());
+    for sender in [owner.clone(), stranger] {
+        let stale = chain.submit(sender, PROGRAM, &rename).unwrap_err();
+        assert_eq!(stale.code, code::WRONG_STATE, "before whose it is");
+        assert!(stale.message.contains(&now), "{stale}");
+    }
+    let as_it_stands = Op::Label {
+        account: Registered {
+            name: "stable".into(),
+            provider: "anthropic".into(),
+            number: None,
+        },
+        label: "Desk".into(),
+    };
+    chain.submit(owner, PROGRAM, &as_it_stands).unwrap();
+    assert_eq!(one_account(&chain).label.as_deref(), Some("Desk"));
     remove_as(&chain, OWNER_KEY, "anthropic", "stable").unwrap();
     add_as(&chain, OWNER_KEY, NODE, "stable", BASE).unwrap();
     let another = one_account(&chain);

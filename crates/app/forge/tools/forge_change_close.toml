@@ -1,5 +1,5 @@
 answer = "nil"
-description = "Close an open change of a forge repository without merging it, as your account; closing is final. Its author closes it, or anyone the repository's write list allows."
+description = "Close an open change of a forge repository without merging it, as your account; closing is final. One that only is not ready yet leaves the line it waits in to merge, and stays open, by forge's op merge_leave instead. Its author closes it, or anyone the repository's write list allows."
 name = "forge_change_close"
 doing = "closing a change"
 icon = "git-pull-request-closed"

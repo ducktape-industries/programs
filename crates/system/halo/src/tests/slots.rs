@@ -22,7 +22,7 @@ pub(super) const OUTSIDER: u8 = 31;
 pub(super) const OPERATOR: u64 = 43;
 pub(super) const OPERATOR_KEY: u8 = 33;
 const PROGRAMS: [&str; 3] = ["compute", "egress", "model"];
-const BY_THE_VOTE: &str = "The validators' vote does it too. Ask each validator to send this op as a vote of the role halo";
+const BY_THE_VOTE: &str = "The validators' vote does it too. Ask the person who manages each validator's computer, never the computer's own account, to send this op as a vote of the role halo";
 
 pub(super) fn placed() -> MockChain {
     placed_over(chain())
@@ -475,6 +475,17 @@ fn a_node_takes_only_what_its_owner_allows_within_its_computer_and_its_owner_nar
     enacted(&chain, &granting("terminal", Some(terminal))).unwrap();
     owned_by(&chain, 20, OPERATOR);
     describe(&chain, 20, Capability::ALL.to_vec()).unwrap();
+    let theirs = allow(&chain, OUTSIDER, 20, vec![Capability::Shell]).unwrap_err();
+    assert_eq!(theirs.code, code::UNAUTHORIZED);
+    let only_adds = r#"to send {"change_allowed":{"#;
+    for told in [
+        "would take back ",
+        "ChangeAllowed",
+        only_adds,
+        r#""add":["shell"]"#,
+    ] {
+        assert!(theirs.message.contains(told), "{theirs}");
+    }
     let no_shell = place(&chain, OPERATOR_KEY, 20, "terminal").unwrap_err();
     assert_eq!(no_shell.code, code::INVALID_INPUT);
     let with_shell = vec![
@@ -567,8 +578,12 @@ fn on_an_attached_node_the_placers_rule_a_slots_terms_and_a_second_place_keeps_i
         reserved: true,
         callers: Some(vec![66, 15, 66]),
     };
-    let stranger = rule(&chain, OUTSIDER, 0, Some(ruled.clone())).unwrap_err();
-    assert_eq!(stranger.code, code::UNAUTHORIZED);
+    for by in [OUTSIDER, OPERATOR_KEY] {
+        let refused = rule(&chain, by, 0, Some(ruled.clone())).unwrap_err();
+        assert_eq!(refused.code, code::UNAUTHORIZED);
+        let by_vote = "to send this op as a vote of the role halo";
+        assert!(refused.message.ends_with(by_vote), "{}", refused.message);
+    }
     rule(&chain, DEPLOYER, 0, Some(ruled)).unwrap();
     let kept = Terms {
         labels: vec!["host=a".into(), "trusted".into()],
@@ -714,7 +729,8 @@ fn its_owner_or_the_vote_unlist_a_node_with_its_slots_and_no_one_else_does() {
     for by in [DEPLOYER, OUTSIDER] {
         let refused = chain.submit(as_key(by), PROGRAM, &unlist(20)).unwrap_err();
         assert_eq!(refused.code, code::UNAUTHORIZED);
-        let ask = format!("Ask account {OPERATOR} to send this op. {BY_THE_VOTE}");
+        let ask =
+            format!("The validators' vote does it too. Ask account {OPERATOR} to send this op");
         assert!(refused.message.ends_with(&ask), "{refused}");
     }
     assert_eq!(placements_on(&chain, 20, None, 10).0.len(), 2);

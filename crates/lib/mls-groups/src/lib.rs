@@ -464,7 +464,7 @@ pub fn person<R: Registry>(ctx: &QueryCtx, account: AccountNumber) -> Result<(),
     match R::is_person(ctx, account)? {
         true => Ok(()),
         false => Err(unauthorized(format!(
-            "account {account} is no person: an MLS group's readers are people, never an agent or a program"
+            "account {account} is no person: an MLS group's readers are people, never an agent or a program. The people who are to read it seal it themselves, on their own devices in the app, where no agent is among them"
         ))),
     }
 }

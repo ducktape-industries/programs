@@ -44,7 +44,8 @@ policy, "Only me" where they set none), and with none by anyone. A guard asked f
 dropped again, is as it was: a second device may ask for what the first did. `GuardKey { path }`
 names the guard that decides a path and its key in ownership, `guarded/<path>` and two zero
 bytes: `Effective` with that key answers who writes there, and `Relink` with it puts the path under
-another policy of its owner's. A file beneath a
+another policy of its owner's. A guard on a folder does not reach the paths beneath it that keep one
+of their own, which `GuardedBeneath { path, page }` names. A file beneath a
 chat message (`/chat/<channel>/<message>/…`) is guarded for its creator as it is written, as the
 message reads it where it stands. Where a program fills the access role, the nearest list there
 must admit the writer too: the path's owner sets one with
@@ -149,6 +150,12 @@ patterns of a grep are sought in one pass over a line, so a page costs what it r
 how many were asked. It ends once it has read 1 MiB, or sooner once the files and folders it
 opened and the lines it sought in have spent what a page may (`store::Budget`, at the prices of
 `budget.rs`), so it is answered within the fuel a network is founded with, however small the files.
+Two pages of `List`, `Find` or a grep are of one walk when they ask the same of the same path or
+prefix, whichever snapshot each reads: the cursor is the last path the page before it reached, the
+newest snapshot is read where the ask names none, and each answer names the one it read. So a
+commit between two pages ends no walk: what it adds past that path is met, what it adds before it
+is not, and a file a grep stopped inside that holds other contents by then is read again from its
+start.
 A find or grep
 prefix whose folders run through a link is read where they lead, its last part kept as
 written (so a trailing `/` follows a link it names), and a walk lists a link it meets

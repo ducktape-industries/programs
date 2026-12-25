@@ -31,7 +31,8 @@ pub(crate) fn join_everyone(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
         }
         let joins = !room.archived;
         if joins {
-            crate::ops::seat(ctx, id, room.owner.clone())?;
+            let owner = crate::whose::as_owned(ctx, room.clone())?.owner;
+            crate::ops::seat(ctx, id, owner)?;
         }
         let open = joins && !room.members_only();
         let joins_everyone = open && !crate::ops::lists_for_involved(ctx, id)?;

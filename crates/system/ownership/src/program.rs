@@ -161,6 +161,7 @@ impl Program for Ownership {
             Query::SwitchedInto { policy, page } => {
                 Reply::SwitchedInto(rules::switched_into(ctx, policy, &page)?)
             }
+            Query::Groups { page } => Reply::Groups(rules::groups(ctx, &page)?),
             Query::Linked { policy, page } => Reply::Linked(rules::linked(ctx, policy, &page)?),
             Query::Defaults { owner, page } => {
                 Reply::Defaults(rules::defaults(ctx, &party_now(ctx, owner)?, &page)?)

@@ -79,6 +79,7 @@ impl Program for Hierarchy {
             Op::Unfile { addresses } => unfile(ctx, &addresses),
             Op::UnfileKept { addresses } => unfile_kept(ctx, &addresses),
             Op::FileByPath { address, folders } => file_by_path(ctx, &address, &folders),
+            #[allow(deprecated)]
             Op::MigrateOrder => migrate_order(),
             Op::Register { resources } => register(ctx, &resources),
             Op::RegisterMade {

@@ -10198,6 +10198,14 @@
           "fields": {
             "named_fields": [
               [
+                "Release",
+                "bool"
+              ],
+              [
+                "Break",
+                "bool"
+              ],
+              [
                 "Move",
                 "bool"
               ],

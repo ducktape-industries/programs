@@ -27,6 +27,21 @@ fn every_program_describes_each_op_and_query_with_examples_of_its_own() {
     }
 }
 
+// An example shows bytes that are text as {"utf8": text}, and a decoded value every byte as hex.
+fn as_read(shown: &Value) -> Value {
+    match shown {
+        Value::Array(items) => items.iter().map(as_read).collect(),
+        Value::Object(fields) => match (fields.len(), fields.get("utf8")) {
+            (1, Some(Value::String(text))) => Value::String(abi::hex(text.as_bytes())),
+            _ => fields
+                .iter()
+                .map(|(name, value)| (name.clone(), as_read(value)))
+                .collect(),
+        },
+        other => other.clone(),
+    }
+}
+
 #[test]
 fn every_example_network_schema_shows_encodes_and_reads_back_as_itself() {
     let mut broken = Vec::new();
@@ -57,7 +72,7 @@ fn every_example_network_schema_shows_encodes_and_reads_back_as_itself() {
                             .map_err(|fault| fault.to_string())
                     });
                 match round {
-                    Ok(again) if again == *example => {}
+                    Ok(again) if again == as_read(example) => {}
                     Ok(again) => broken.push(format!(
                         "{program} {root} {name}: {example} reads back as {again}"
                     )),

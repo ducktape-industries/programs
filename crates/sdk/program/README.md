@@ -16,7 +16,11 @@ judges: the sender's account and, for a message, the sending program),
 program that fills each role, as the programs role answers), the `Env` origin checks
 (`signer`, `sending_program`, `sent_by`) and `authority` (a message from the program
 bound to the validators role), `Env::ask_to_sign` (the sentence that ends a refusal for want of
-someone else's signature: whom to ask, and the program that fills the approvals role), `export!`, `Awaiting` and `export_awaiting!` (an `async
+someone else's signature: whom to ask, and the program that fills the approvals role;
+`Env::ask_to_sign_instead` where that one has to send other ops than the refused one, `WHOEVER_ASKED`
+where the refusing program does not know them; whoever sent the refused op reads it back with
+`Env::asked_in`, which takes the ask a refusal ends with and no other, since a name quoted before it
+may read like one: write nothing after it, and of several asks the one to send last), `export!`, `Awaiting` and `export_awaiting!` (an `async
 fn execute(ctx: Ctx, op)` whose `ctx.call(target, &op).await` waits, parked between
 blocks when it must, for the target's answer, and which sets its own answer after its last
 wait, since what it set before one is lost; `Call::ticket` starts that same call and

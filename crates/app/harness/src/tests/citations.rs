@@ -41,7 +41,7 @@ fn agent_posts_and_edits_go_up_whatever_their_citation_form_or_code_length() {
         (
             "book",
             "schedule_run",
-            json!({"in": 1, "program": ::conversations::PROGRAM, "op": raw("j-635:12", "book")}),
+            json!({"blocks": 1, "program": ::conversations::PROGRAM, "op": raw("j-635:12", "book")}),
         ),
     ];
     schedule::turn(&world, 3, &calls);

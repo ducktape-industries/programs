@@ -333,14 +333,58 @@ fn an_expired_foreign_forged_or_resident_issued_invite_is_refused() {
     );
 }
 
+const ASK_THE_PEOPLE: &str = "Ask the person who manages each validator's computer";
+const ASK_THEM_ALL: &str = "ask them all at once by sending valset {\"ask\":{\"motion\":";
+
+fn with_approvals(env: Env) -> Env {
+    Env {
+        roles: MockHost::roles_with(abi::role::APPROVALS, approvals::PROGRAM),
+        ..env
+    }
+}
+
 #[test]
 fn who_may_not_vote_is_told_whom_to_ask() {
     let store = founded();
-    let refused = store.refused(|| {
-        let ballot = Op::Vote(Motion::Door { open: true });
-        Valset::execute(&store.exec(env(Origin::Signed(key(9)))), ballot)
-    });
-    assert!(refused.message.contains("Ask each of them"), "{refused:?}");
+    let refused = |env, op| {
+        let refused = store.refused(|| Valset::execute(&store.exec(env), op));
+        refused.message
+    };
+    let door = || Motion::Door { open: true };
+    let stranger = || env(Origin::Signed(key(9)));
+    let said = refused(stranger(), Op::Vote(door()));
+    assert!(said.contains(ASK_THE_PEOPLE), "{said}");
+    let said = refused(with_approvals(stranger()), Op::Vote(door()));
+    assert!(said.contains(ASK_THEM_ALL), "{said}");
+    let said = refused(with_approvals(stranger()), Op::Unvote(door()));
+    assert!(!said.contains(ASK_THEM_ALL), "{said}");
+}
+
+#[test]
+fn an_agent_whose_vote_no_key_signed_is_told_how_people_are_asked_for_it() {
+    let carried = || Env {
+        sender: Some(Principal::Account(21)),
+        ..env(Origin::Signed(Vec::new()))
+    };
+    let refused = |store: &MockHost, env, op| {
+        let refused = store.refused(|| Valset::execute(&store.exec(env), op));
+        refused.message
+    };
+    let vote = || {
+        Op::Vote(Motion::Role {
+            role: "crosspond".into(),
+            op: vec![1],
+        })
+    };
+    let said = refused(&delegated(), carried(), vote());
+    let ask = format!("Ask account {ADA} to send this op");
+    assert!(said.contains(&ask), "{said}");
+    let said = refused(&delegated(), with_approvals(carried()), vote());
+    assert!(said.contains(ASK_THEM_ALL), "{said}");
+    let store = founded();
+    let said = refused(&store, carried(), Op::Unvote(Motion::Door { open: true }));
+    assert!(said.contains(ASK_THE_PEOPLE), "{said}");
+    assert!(!refused(&store, carried(), Op::Leave).contains("Ask"));
 }
 
 #[test]
@@ -1029,6 +1073,18 @@ fn a_stranger_is_refused_and_a_node_key_on_a_user_votes_only_as_itself() {
     assert_eq!(device(&store, 2, ADA, open).unwrap(), counted(1));
     assert_eq!(voices(&store, 2), [key(2)]);
     assert!(voices(&store, 20).is_empty());
+}
+
+#[test]
+fn the_voters_are_who_manages_a_validators_active_agent_and_who_holds_its_key() {
+    let store = found(&[1, 2, 3, 4], 8).unwrap();
+    let agents = vec![agent(11, Standing::Active), agent(12, Standing::Suspended)];
+    store.identity(roster(&[(1, 11), (2, 12), (3, BOB)], agents));
+    store.sibling::<Valset>("third-party-valset", &store);
+    let mut bound = env(Origin::Root);
+    bound.roles = MockHost::roles_with(abi::role::VALIDATORS, "third-party-valset");
+    let voters = crate::voters::voters(&store.query(bound)).unwrap();
+    assert_eq!(voters, [ADA, BOB]);
 }
 
 #[test]

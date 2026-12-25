@@ -16,7 +16,7 @@ person back. Shapes: `../contract`; checks: `src/rules.rs`; the placed code:
 |---|---|
 | `Open { session, room, with, node, offer, to, answers }` | speech's owners, or an account `SetOpeners` names; anyone while they name none; with `answers`, only the account that ring rings, while it rings. `with` must be an agent (identity names it a program account of the agent category): a session never talks with a person. `offer` is an age file (a plain offer is refused), `node` one `Serving` names, `to` a 32-byte X25519 key |
 | `Close { session }` | the account that opened the session, or the account it talks with (`with`) |
-| `Ring { ring, to, room, reason }` | an agent, as `Open` names one: a person's ring could not be answered |
+| `Ring { ring, to, room, reason }` | an agent, as `Open` names one: a person's ring could not be answered; refused while no node serves, or where `to` may not `Open` |
 | `Decline { ring }` | the account the ring rings; declined or run out already, it changes nothing, and answered already, from another device, it is refused |
 | `SetSetup { setup }` | speech's owners, over whatever stands there: `WriteSetup` is the one to use |
 | `WriteSetup { setup, over }` | speech's owners; refused `stale` where the setup is no longer the one it was written over |
@@ -92,7 +92,8 @@ The service bills a Live session by its audio seconds. The app reports a session
 
 A ring rings 45 seconds (`RING_MS`, Huddle's ring, the same on a network of
 any block speed), until the person answers it by
-opening a session that names it or declines it. `Ring` books the program's own
+opening a session that names it or declines it. One nobody could answer never rings: `Ring` is refused
+while `Serving` names no node, and for a person who may not `Open`. `Ring` books the program's own
 `Expire` for that moment, which marks a ring still unanswered as run out, so
 every end of a ring is a write a follower sees. The call that rang ends there too, with how it was
 answered: a session, declined, or no answer. `Ringing { account, page }`

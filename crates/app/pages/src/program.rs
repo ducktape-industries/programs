@@ -15,7 +15,7 @@ use crate::history::{
 };
 use crate::people::{prepare, presence, show_place};
 use crate::rules::{
-    Removal, blocks, create_page, edit, page, pages, pages_of, remove_page, since, titles,
+    Removal, blocks, create_page, edit, page, pages, pages_of, remove_page, reword, since, titles,
     write_markdown,
 };
 use crate::search::{index_words, search};
@@ -192,6 +192,10 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
             text,
         } => {
             write_markdown(ctx, page, (parent, after), tag, &text)?;
+            crate::kept::wrote(ctx, page)
+        }
+        Op::Reword { page, tag, changes } => {
+            reword(ctx, page, tag, changes)?;
             crate::kept::wrote(ctx, page)
         }
         Op::IndexWords { list } => index_words(ctx, list),

@@ -18,7 +18,7 @@ description = "a repository name, as forge_repos lists them"
 type = "string"
 
 [input.rev]
-description = "a branch (main), a ref (refs/heads/main) or a commit id; the repository's default branch if omitted"
+description = "a branch (main), a tag (v1), a ref (refs/heads/main) or a commit id; the repository's default branch if omitted"
 optional = true
 type = "string"
 

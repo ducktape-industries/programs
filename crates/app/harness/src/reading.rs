@@ -87,7 +87,7 @@ pub(crate) fn text(ctx: &QueryCtx, body: &Body) -> String {
         return body.text();
     };
     match held(ctx, blob) {
-        Some(text) => Body::arrived(call, tool, &format!("read at h{at}: {text}"), false),
+        Some(text) => Body::arrived(call, tool, "", &format!("read at h{at}: {text}"), false),
         None => body.text(),
     }
 }
@@ -197,7 +197,7 @@ pub(crate) fn replied(
             "the reply to call {call}, blob {blob}, is not held"
         ))
     })?;
-    let value = tools::interface::replied(ctx, &queried.program, &held.body)?;
+    let value = tools::interface::replied(ctx, &queried, &held.body)?;
     Ok(escaped(&value.to_string()).into_bytes())
 }
 

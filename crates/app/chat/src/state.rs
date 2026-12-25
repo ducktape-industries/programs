@@ -100,10 +100,14 @@ const OWN: &[Table] = &[
     crate::held::WORDS.table(),
     crate::held::SEALED_READERS.table(),
     crate::held::SAVED.table(),
+    crate::whose::HANDED_TO.table(),
 ];
 
+pub(crate) fn room(ctx: &QueryCtx, id: &String) -> Result<Option<ChannelRow>, Error> {
+    let row = CHANNELS.get(ctx, id)?;
+    row.map(|row| crate::whose::as_owned(ctx, row)).transpose()
+}
+
 pub(crate) fn channel(ctx: &QueryCtx, id: &str) -> Result<ChannelRow, Error> {
-    CHANNELS
-        .get(ctx, &id.to_owned())?
-        .ok_or_else(|| not_found(format!("no channel {id}")))
+    room(ctx, &id.to_owned())?.ok_or_else(|| not_found(format!("no channel {id}")))
 }

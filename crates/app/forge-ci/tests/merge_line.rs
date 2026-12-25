@@ -56,13 +56,14 @@ fn a_required_job_or_file_the_squash_has_not_takes_the_change_out() {
 
 #[test]
 fn a_line_that_waits_for_ci_where_ci_is_off_lets_the_change_go_with_its_words() {
-    let mut world = World::off();
+    let mut world = World::new();
     let base = world.commit(&[], &[]);
     world.push(None, base, "main");
     let topic = world.commit(&[base], &[("ci.toml", ON_MERGE_ONLY)]);
     world.push(None, topic, "topic");
     world.require("ci.toml#build");
     world.open("topic");
+    world.withdraw().unwrap();
 
     world.ask_merge(topic);
 
@@ -277,4 +278,45 @@ fn a_change_that_leaves_from_behind_ends_its_own_run_alone() {
     assert_eq!(build.state, State::Queued);
     world.pass(build.id);
     assert_eq!(world.head("main"), Some(first));
+}
+
+#[test]
+fn a_status_of_cis_is_required_only_where_ci_is_on() {
+    let world = World::off();
+    let required = forge::Op::RequireStatus {
+        repo: REPO.into(),
+        context: "ci.toml#build".into(),
+        reporter: Principal::Account(CI_ACCOUNT),
+        required: true,
+    };
+    let refused = world.forge(&required).unwrap_err();
+    let turns_it_on = r#"{"enroll": {"repo": "project", "change": null}}"#;
+    assert!(refused.message.contains(turns_it_on), "{refused}");
+
+    world.enroll().unwrap();
+    assert_eq!(still_runs(&world.forge(&required).unwrap()), None);
+}
+
+fn still_runs(answer: &[u8]) -> Option<String> {
+    match abi::decode(answer).unwrap() {
+        forge::OpReply::Required { still_runs, .. } => still_runs,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn whoever_stops_requiring_a_status_of_cis_hears_that_its_checks_go_on_and_what_stops_them() {
+    let world = World::new();
+    let lifted = forge::Op::RequireStatus {
+        repo: REPO.into(),
+        context: "ci.toml#build".into(),
+        reporter: Principal::Account(CI_ACCOUNT),
+        required: false,
+    };
+    world.require("ci.toml#build");
+    for _ in 0..2 {
+        let stops_them = r#"{"withdraw": {"repo": "project"}}"#;
+        let said = still_runs(&world.forge(&lifted).unwrap()).unwrap();
+        assert!(said.contains(stops_them), "{said}");
+    }
 }

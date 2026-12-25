@@ -802,7 +802,20 @@ fn a_manager_chooses_for_several_accounts_at_once() {
     );
     assert!(listened(&chain, 4).is_empty(), "one choice");
     let unauthorized = Err(code::UNAUTHORIZED.to_owned());
-    assert_eq!(choose(BO, vec![4], false, None), unauthorized);
+    let hush = Op::ChooseForMany {
+        accounts: vec![4],
+        resource: room("general"),
+        listening: false,
+        notices: None,
+    };
+    let refusal = chain.submit(signed(BO), crate::PROGRAM, &hush);
+    let refusal = refusal.map(drop).unwrap_err();
+    assert_eq!(refusal.code, code::UNAUTHORIZED);
+    assert!(
+        refusal.message.contains("Ask account 1 "),
+        "it names who may: {}",
+        refusal.message
+    );
     assert_eq!(
         choose(ADA, vec![4, 2], false, Some(Notices::Off)),
         unauthorized
@@ -1252,6 +1265,11 @@ fn a_call_to_the_room_relates_each_person_in_it_and_no_agent() {
         held(&chain, chat_source("m2")),
         [(3, here), (4, listening())]
     );
+    for (id, words) in [("all", "@all look"), ("everyone", "@everyone look")] {
+        post(&chain, ADA, "general", id, words);
+        let called = [(3, channel.clone()), (4, listening())];
+        assert_eq!(held(&chain, chat_source(id)), called, "{words}");
+    }
     set_notices(&chain, CY, "general", Some(Notices::Off));
     post(&chain, ADA, "general", "m3", "@all look");
     assert_eq!(held(&chain, chat_source("m3")), [(4, listening())]);

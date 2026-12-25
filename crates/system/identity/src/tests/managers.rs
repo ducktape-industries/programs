@@ -248,7 +248,7 @@ fn an_agent_that_manages_itself_runs_its_day_and_only_the_vote_changes_its_stand
         assert_eq!(
             refusal.message,
             format!(
-                "account {agent} manages itself or its manager is revoked: only the validators' vote changes its standing. Ask each validator to send this op as a vote of the role identity"
+                "account {agent} manages itself or its manager is revoked: only the validators' vote changes its standing. Ask the person who manages each validator's computer, never the computer's own account, to send this op as a vote of the role identity"
             ),
             "{why}"
         );

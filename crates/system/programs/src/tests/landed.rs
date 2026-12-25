@@ -1,6 +1,7 @@
 // Every change ends in Landed or in Unlanded: the kernel tells what it refused, a cancel and the
 // vote's overruling end a change too, whoever scheduled it with told hears which. A program's
 // changes land in turn, each over what it was made over, and the schedule holds no other.
+use ::program::requires::{self, Stated};
 use ::program::{AccountNumber, Env, Error, MessageId, MockHost, Origin, Outcome, Program, code};
 use abi::Refusal;
 use abi::kernel::programs::Ask;
@@ -8,12 +9,12 @@ use store::PageRequest;
 use store::ends::{LinkEnds, WaitEnd};
 
 use super::{
-    authority, cancel, entry, env, fold_to, founded, over_what_runs, programs, publish, roles,
-    schedule, scheduled_heights, set_with,
+    authority, cancel, entry, env, fold_to, founded, founded_with_blobs, module, over_what_runs,
+    programs, publish, readable, roles, schedule, scheduled_heights, set_with,
 };
 use crate::{
     Asked, Change, ChangeEnded, ENDED_KIND, Holder, Landed, NOTICE, Op, Pending, Programs, Query,
-    Reply, SCHEDULED_KIND, Scheduled, Unlanded, Why,
+    Reply, SCHEDULED_KIND, Scheduled, Unlanded, View, Why,
 };
 
 const APP: &str = "acme/app";
@@ -205,6 +206,50 @@ fn a_change_ends_its_schedulers_call_as_it_lands_is_refused_or_is_cancelled() {
 }
 
 #[test]
+fn a_code_put_up_as_what_it_was_not_written_as_is_told_its_own_id() {
+    let (store, blobs) = founded_with_blobs();
+    let own = "acme/poll";
+    let written = |programs: Vec<String>| {
+        let stated = Stated {
+            id: Some(own.into()),
+            programs,
+            ..Stated::default()
+        };
+        let code = module(requires::SECTION, &requires::write(&stated));
+        readable(&store, &blobs, &code)
+    };
+    let said = |height, program: &str, code| {
+        schedule(&store, height, Change::Set(entry(program, code))).unwrap();
+        store.take_emissions();
+        tell(&store, height, all_landed());
+        let told = told_awaits(&store).into_iter();
+        let mut said = told.filter_map(|op| match op {
+            awaits_contract::Op::End { outcome, .. } => Some(outcome.said),
+            _ => None,
+        });
+        said.next().unwrap()
+    };
+    let (first, next) = (written(Vec::new()), written(vec!["boot".into()]));
+    let refused = schedule(&store, 10, Change::Set(entry("poll", first))).unwrap_err();
+    assert!(refused.message.contains("put it up as acme/poll"));
+    let alone = Change::SetView(View {
+        name: own.into(),
+        view: first,
+    });
+    let refused = schedule(&store, 10, alone).unwrap_err();
+    assert!(
+        refused
+            .message
+            .contains("schedule it as a Set of acme/poll")
+    );
+    assert!(said(10, APP, first).contains("the code was written as acme/poll"));
+    let upgraded = said(20, APP, next);
+    assert_eq!(upgraded, "acme/app runs the new code since block 20");
+    let under_its_own = said(30, own, first);
+    assert_eq!(under_its_own, "acme/poll runs the new code since block 30");
+}
+
+#[test]
 fn a_removal_that_landed_tells_awaits_what_stopped() {
     let (store, code) = founded();
     schedule(&store, 10, Change::Set(entry(APP, code))).unwrap();
@@ -240,6 +285,20 @@ fn a_cancelled_change_is_never_listed() {
     Programs::execute(&store.exec(super::authority(2)), cancel).unwrap();
     fold_to(&store, 10);
     assert!(landed(&store, 10).is_empty());
+}
+
+#[test]
+fn a_vote_that_cancels_what_does_not_wait_is_refused_with_how_a_program_goes_off() {
+    let (store, code) = founded();
+    schedule(&store, 10, Change::Set(entry(APP, code))).unwrap();
+    fold_to(&store, 10);
+    let landed = store.refused(|| cancel(&store, 10, APP));
+    assert_eq!(landed.code, code::WRONG_STATE);
+    let never = store.refused(|| cancel(&store, 40, APP));
+    assert_eq!(never.code, code::NOT_FOUND);
+    for refused in [landed, never] {
+        assert!(refused.message.contains("with a Remove"), "{refused:?}");
+    }
 }
 
 #[test]

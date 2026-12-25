@@ -39,8 +39,6 @@ seal = { path = "../../lib/seal" }
 mls-view = { path = "../../sdk/mls-view", features = ["view"] }
 # the account's device group and the archive its devices keep, so a new device opens earlier posts
 conversations-sealed = { path = "../../sdk/conversations-sealed" }
-# armored data: an age file to people's device keys, and its ASCII armor
-delivery = { workspace = true }
 ownership-contract = { path = "../../system/ownership/contract" }
 policy-view = { path = "../../sdk/policy-view" }
 # code blocks, tables and headings drawn as forge-view draws them, with no parser

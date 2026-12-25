@@ -2143,6 +2143,28 @@ fn a_tell_harness_refuses_leaves_the_wait_unwoken_with_a_step_saying_why() {
     assert!(woke(&host).0.is_empty(), "an unwoken wait is told once");
 }
 
+fn told_in_words(host: &MockHost) -> String {
+    let told = host.take_emitted().into_iter().find_map(|emitted| {
+        match abi::decode(&emitted.message.payload) {
+            Ok(harness::Op::Tell { text, .. }) => Some(text),
+            _ => None,
+        }
+    });
+    told.expect("the owner is told")
+}
+
+#[test]
+fn the_end_of_the_last_wait_names_who_asked_before_the_task_is_set_done() {
+    let host = host_numbered_from(1104);
+    let id = open_linking(&host, CHANGE);
+    await_on(&host, id, CHANGE, None).unwrap();
+    host.take_emitted();
+    announce(&host, merged(REVIEWER)).unwrap();
+    let told = told_in_words(&host);
+    let asked = format!("which ended its wait. Account {ORTHORY} asked for this task: once its");
+    assert!(told.contains(&asked), "{told}");
+}
+
 #[test]
 fn each_of_a_tasks_waits_ends_by_itself_and_the_last_one_makes_it_active() {
     let host = host_numbered_from(1104);
@@ -2158,13 +2180,7 @@ fn each_of_a_tasks_waits_ends_by_itself_and_the_last_one_makes_it_active() {
     assert_eq!(ids(ask(&host, awaiting())), [id]);
     host.take_emitted();
     announce(&host, merged(REVIEWER)).unwrap();
-    let told = host.take_emitted().into_iter().find_map(|emitted| {
-        match abi::decode(&emitted.message.payload) {
-            Ok(harness::Op::Tell { text, .. }) => Some(text),
-            _ => None,
-        }
-    });
-    let told = told.expect("the owner is told");
+    let told = told_in_words(&host);
     let left = format!("which ended its wait there; it still waits on {MESSAGE}");
     assert!(told.ends_with(&left), "{told}");
     answer_tell(&host, Outcome::Applied { output: vec![] });

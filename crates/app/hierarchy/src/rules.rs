@@ -18,7 +18,7 @@ use crate::state::{
 };
 use crate::{
     Arrival, Arrivals, Child, Entry, Filing, Folder, FolderId, PageRequest, PageResponse, Parent,
-    Placed, Spot, Stamp, Step,
+    Placed, Shown, Spot, Stamp, Step,
 };
 
 fn writer(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
@@ -529,13 +529,19 @@ pub(crate) fn file(ctx: &ExecCtx, filings: &[Filing]) -> Result<(), Error> {
 
 pub(crate) fn file_kept(ctx: &ExecCtx, filings: &[Filing]) -> Result<(), Error> {
     let by = writer(ctx)?;
-    filings.iter().try_for_each(|filing| {
+    let mut read_by_everyone = Vec::new();
+    for filing in filings {
         if let Some(refused) = refusal(ctx, by, filing)? {
             return Err(refused);
         }
         keep::stays_kept(ctx, filing)?;
-        put_in_place(ctx, by, filing)
-    })
+        put_in_place(ctx, by, filing)?;
+        if kept(ctx, &Child::Entry(filing.address.clone()))?.is_none() {
+            read_by_everyone.push(shown(ctx, filing.address.clone())?);
+        }
+    }
+    ctx.set_return_data(abi::encode(&Shown { read_by_everyone }));
+    Ok(())
 }
 
 pub(crate) fn unfile(ctx: &ExecCtx, addresses: &[String]) -> Result<(), Error> {
@@ -683,7 +689,7 @@ pub(crate) fn file_by_path(ctx: &ExecCtx, filed: &str, folders: &[String]) -> Re
 
 pub(crate) fn migrate_order() -> Result<(), Error> {
     Err(wrong_state(
-        "an upgrade puts each level's folders and entries in one order itself: nobody moves them",
+        "migrate_order is retired and orders nothing: to put a folder first or elsewhere among its siblings, send move_folder with its spot, and for an entry send file with its spot",
     ))
 }
 

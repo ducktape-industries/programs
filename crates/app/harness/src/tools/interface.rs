@@ -8,16 +8,99 @@ use borsh_json::{spelled, unread};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::inner_op::{Inner, Packed, held, packed, to_copy, unpacked};
 use super::{ReadTool, Reading, Run, Seat, Tool, Write};
 
 use crate::calls::refusal;
 use crate::codec::{Fault, spoken};
 use crate::schema::{
-    Interface, code_of, ends_in, guide_in, running, schema_in, schema_of, told_in,
+    Interface, Keeps, code_of, ends_in, guide_in, running, schema_in, schema_of, told_in,
 };
 
 fn refused(fault: Fault) -> Error {
     invalid(fault.to_string())
+}
+
+fn unfit(
+    ctx: &dyn Keeps,
+    program: &str,
+    interface: &Interface,
+    side: Side,
+    given: &Value,
+    fault: Fault,
+) -> Error {
+    if let Some(why) = written_out(side, given) {
+        return invalid(why);
+    }
+    let Some(mut unfolded) = unfolded(ctx, program, interface, side, given) else {
+        return refused(fault);
+    };
+    let example = unfolded["example"].take();
+    let example = match side {
+        Side::Op => unpacked(ctx, example),
+        Side::Query => example,
+    };
+    // who guessed the fields has read nothing of it, so what it does is told with them
+    let does = unfolded["description"]
+        .as_str()
+        .map(|does| format!(" What it does: {does}"));
+    let example = Some(example).filter(|example| !example.is_null());
+    let example = example.map(|example| format!(" An example to edit: {}", to_copy(&example)));
+    let (does, example) = (does.unwrap_or_default(), example.unwrap_or_default());
+    invalid(format!("{fault}.{does}{example}"))
+}
+
+// An op or a query as its caller meant it, one that came as its text too. An object that is whole
+// in it with only brackets left over, which close nothing, is that object: small models miscount
+// them, and told so send the same again.
+fn meant(given: &Value) -> Value {
+    whole(given).unwrap_or_else(|| spoken(given))
+}
+
+fn whole(given: &Value) -> Option<Value> {
+    let text = given.as_str()?.trim_start();
+    if !text.starts_with('{') {
+        return None;
+    }
+    let mut held = serde_json::Deserializer::from_str(text).into_iter::<Value>();
+    let object = held.next()?.ok()?;
+    let closes = |left: char| matches!(left, '}' | ']') || left.is_whitespace();
+    let left = text.get(held.byte_offset()..)?;
+    left.chars().all(closes).then_some(object)
+}
+
+// Why an object that came as its text could not be read as one.
+fn written_out(side: Side, given: &Value) -> Option<String> {
+    let text = given
+        .as_str()
+        .filter(|text| text.trim_start().starts_with('{'))?;
+    let why = serde_json::from_str::<Value>(text).err()?;
+    let side = match side {
+        Side::Op => "op",
+        Side::Query => "query",
+    };
+    Some(format!(
+        "{side} came as a string, and the JSON in it does not read: {why}. Give {side} as an object, not as a string that holds one"
+    ))
+}
+
+fn unfolded(
+    ctx: &dyn Keeps,
+    program: &str,
+    interface: &Interface,
+    side: Side,
+    given: &Value,
+) -> Option<Value> {
+    // what belongs inside the one named may stand beside it, as a page's `next` did
+    let named: Vec<&String> = match given {
+        Value::String(name) => vec![name],
+        Value::Object(given) => given.keys().collect(),
+        _ => return None,
+    };
+    let code = code_of(ctx.query_ctx(), program).ok()?;
+    let told = told_in(ctx, program, code).ok()?;
+    let unfold = |named: &String| discover::unfold(program, interface, &told, side, named).ok();
+    named.into_iter().find_map(unfold)
 }
 
 fn declined(refusal: Refusal) -> Error {
@@ -27,9 +110,39 @@ fn declined(refusal: Refusal) -> Error {
     }
 }
 
-pub(crate) fn encoded(ctx: &ExecCtx, program: &str, op: &Value) -> Result<Vec<u8>, Error> {
+/// An op as the bytes its program decodes, with the ops of other programs it held as JSON.
+pub(crate) struct Written {
+    pub bytes: Vec<u8>,
+    pub inner: Vec<Inner>,
+}
+
+pub(crate) fn written(ctx: &dyn Keeps, program: &str, op: &Value) -> Result<Written, Error> {
     let interface = schema_of(ctx, program)?;
-    interface.encode_op(&spoken(op)).map_err(refused)
+    let op = meant(op);
+    let unread = match interface.encode_op(&op) {
+        Ok(bytes) => {
+            let inner = Vec::new();
+            return Ok(Written { bytes, inner });
+        }
+        Err(unread) => unread,
+    };
+    let Packed { op, inner } = packed(ctx, &op, &unread)?;
+    interface
+        .encode_op(&op)
+        .map(|bytes| Written { bytes, inner })
+        .map_err(|fault| unfit(ctx, program, &interface, Side::Op, &op, fault))
+}
+
+pub(crate) fn encoded(ctx: &dyn Keeps, program: &str, op: &Value) -> Result<Vec<u8>, Error> {
+    written(ctx, program, op).map(|written| written.bytes)
+}
+
+pub(super) fn op_name(op: &Value) -> Option<String> {
+    match meant(op) {
+        Value::Object(op) => op.keys().next().cloned(),
+        Value::String(op) => Some(op),
+        _ => None,
+    }
 }
 
 #[derive(Deserialize)]
@@ -107,6 +220,7 @@ impl Tool for Schema {
                     if let Some((_, when)) = when {
                         unfolded["ends"] = json!(when.word());
                     }
+                    unfolded["example"] = unpacked(ctx, unfolded["example"].take());
                     unfolded
                 })
             }
@@ -165,7 +279,20 @@ pub(crate) fn read_as(
 ) -> Result<Value, Error> {
     let interface = schema_of(ctx, &program)?;
     let answer = asked_in(ctx, agent, &interface, &program, query)?;
-    Ok(discover::replied(&interface, &answer))
+    Ok(read_back(ctx, &interface, query, &answer))
+}
+
+fn read_back(ctx: &QueryCtx, interface: &Interface, query: &Value, reply: &[u8]) -> Value {
+    let mut answer = discover::replied(interface, reply);
+    let holds = held(ctx, &answer["reply"]);
+    if !holds.is_empty() {
+        answer["holds"] = json!(holds);
+    }
+    if let Some(moments) = crate::clock::moments(ctx, &answer["reply"]) {
+        answer["times"] = json!(moments);
+    }
+    super::page::say_the_rest(interface, &meant(query), &mut answer);
+    answer
 }
 
 fn asked_in(
@@ -175,7 +302,10 @@ fn asked_in(
     program: &str,
     query: &Value,
 ) -> Result<Vec<u8>, Error> {
-    let asked = interface.encode_query(&spoken(query)).map_err(refused)?;
+    let query = meant(query);
+    let asked = interface
+        .encode_query(&query)
+        .map_err(|fault| unfit(ctx, program, interface, Side::Query, &query, fault))?;
     crate::reading::raw_for(ctx, agent, program.to_owned(), asked)
 }
 
@@ -210,14 +340,16 @@ pub(crate) fn asked_of(
     let interface = crate::readers::read(ctx, agent, &args.program, |ctx| {
         schema_of(ctx, &args.program)
     })?;
-    let query = spoken(&args.query);
-    let asked = interface.encode_query(&query).map_err(refused)?;
+    let query = meant(&args.query);
+    let asked = interface
+        .encode_query(&query)
+        .map_err(|fault| unfit(ctx, &args.program, &interface, Side::Query, &query, fault))?;
     crate::reading::asked_as(ctx, agent, &args.program, asked)
 }
 
-pub(crate) fn replied(ctx: &QueryCtx, program: &str, reply: &[u8]) -> Result<Value, Error> {
-    let interface = schema_of(ctx, program)?;
-    Ok(discover::replied(&interface, reply))
+pub(crate) fn replied(ctx: &QueryCtx, asked: &QueryArgs, reply: &[u8]) -> Result<Value, Error> {
+    let interface = schema_of(ctx, &asked.program)?;
+    Ok(read_back(ctx, &interface, &asked.query, reply))
 }
 
 pub(super) fn doing_in(tool: &str, input: &Value) -> Option<String> {
@@ -232,8 +364,8 @@ pub(super) fn doing_in(tool: &str, input: &Value) -> Option<String> {
 
 #[derive(Deserialize)]
 pub(crate) struct CallArgs {
-    program: String,
-    op: Value,
+    pub program: String,
+    pub op: Value,
     #[serde(default)]
     rollback: bool,
 }
@@ -254,21 +386,30 @@ impl Tool for Call {
             "type": "boolean",
             "description": "an explicit rollback: a programs Set, direct or as the validators' vote, may run code built from an ancestor of the source live under its name; false if omitted, and then a Set must descend from it"
         });
+        input["properties"]["op"]["description"] = json!(
+            "the op, in the program's op shape. An op it carries for another program (what someone is asked to sign, a vote's op) is written there as that op itself, beside the program it goes to or the role that program fills; its hex is taken too"
+        );
         input["properties"]["owed"] = crate::owed::schema();
         input
     }
 
     fn run(ctx: &ExecCtx, _: &Seat, args: CallArgs) -> Result<Run, Error> {
-        let interface = schema_of(ctx, &args.program)?;
-        let op = spoken(&args.op);
-        let payload = interface.encode_op(&op).map_err(refused)?;
-        let read = reading(&args.program, interface, &payload);
+        let Written { bytes, inner } = written(ctx, &args.program, &args.op)?;
+        let answered = reading(&args.program, schema_of(ctx, &args.program)?, &bytes);
+        let read: Reading = Box::new(move |output| {
+            let mut answer = answered(output)?;
+            if let (false, Some(answer)) = (inner.is_empty(), answer.as_object_mut()) {
+                answer.insert("holds".to_owned(), json!(inner));
+            }
+            Ok(answer)
+        });
         let writes = vec![Write {
-            target: args.program,
-            payload,
+            target: args.program.clone(),
+            payload: bytes.clone(),
             rollback: args.rollback,
         }];
-        Ok(Run::Read { writes, read })
+        let sent = Run::Read { writes, read };
+        crate::foreseen::checked(ctx, &args.program, &bytes, sent)
     }
 }
 
@@ -285,7 +426,7 @@ impl ReadTool for Encode {
     const NAME: &'static str = "network_encode";
     const DOING: &'static str = "preparing a change";
     const ICON: &'static str = "wrench";
-    const DESCRIPTION: &'static str = "An op of a program as the bytes its live code decodes, without sending it: written from JSON by the schema that code carries, as network_call writes the op it sends. For an op that carries another program's op as bytes, such as an approvals ask's target payload or a validators' vote's role op. Answers the bytes as hex and their length. With payload in place of op, the way back: such bytes, as hex, read as the op they are, which says what an approvals request or a vote asks before you or a person answers it.";
+    const DESCRIPTION: &'static str = "An op of a program as the bytes its live code decodes, without sending it: written from JSON by the schema that code carries, as network_call writes the op it sends. An op that carries another program's op needs none of this, since network_call takes that op in it as JSON (what someone is asked to sign, a vote's op); it is for the bytes themselves. Answers the bytes as hex and their length, beside the program and the op they are. With payload in place of op, the way back: such bytes, as hex, read as the op they are, which says what an approvals request or a vote asks before you or a person answers it.";
     type Args = EncodeArgs;
 
     fn schema() -> Value {
@@ -294,7 +435,7 @@ impl ReadTool for Encode {
             "properties": {
                 "program": {
                     "type": "string",
-                    "description": "a program id, such as files or ducktape-industries/approvals"
+                    "description": "a program id, such as valset or ducktape-industries/approvals"
                 },
                 "op": {
                     "description": "the op, in the program's op shape, as network_call takes it; give this or payload"
@@ -309,17 +450,27 @@ impl ReadTool for Encode {
     }
 
     fn read(ctx: &QueryCtx, _: &Seat, args: EncodeArgs) -> Result<Value, Error> {
-        let interface = schema_of(ctx, &args.program)?;
         match (args.op, args.payload) {
             (Some(op), None) => {
-                let bytes = interface.encode_op(&spoken(&op)).map_err(refused)?;
-                Ok(json!({ "hex": abi::hex(&bytes), "len": bytes.len() }))
+                let Written { bytes, inner } = written(ctx, &args.program, &op)?;
+                let mut answer = json!({
+                    "program": args.program,
+                    "op": op_name(&op),
+                    "hex": abi::hex(&bytes),
+                    "len": bytes.len(),
+                });
+                if !inner.is_empty() {
+                    answer["holds"] = json!(inner);
+                }
+                answer["note"] = json!(asks_nobody(ctx));
+                Ok(answer)
             }
             (None, Some(payload)) => {
                 let bytes = design::unhex(&payload)
                     .ok_or_else(|| invalid("payload is an op's bytes as hex digits"))?;
+                let interface = schema_of(ctx, &args.program)?;
                 let op = interface.decode_op(&bytes).map_err(refused)?;
-                Ok(json!({ "op": op }))
+                Ok(json!({ "op": unpacked(ctx, op) }))
             }
             _ => Err(invalid(
                 "network_encode takes op, to write as bytes, or payload, to read as an op: give one",
@@ -328,9 +479,49 @@ impl ReadTool for Encode {
     }
 }
 
+// agents took the bytes for the end of the work, and gave them to a person to vote with
+fn asks_nobody(ctx: &QueryCtx) -> String {
+    let asked = match ctx.env().role(abi::role::APPROVALS) {
+        Ok(approvals) => {
+            format!("where someone else must sign it, ask them through {approvals} (ask_from)")
+        }
+        Err(_) => "where someone else must sign it, tell them what it does".to_owned(),
+    };
+    format!(
+        "nothing is sent and nobody is asked yet, and the bytes are no use to a person: send the op itself with network_call, or {asked}"
+    )
+}
+
 pub(crate) fn reading(program: &str, interface: Interface, payload: &[u8]) -> Reading {
     let (program, payload) = (program.to_owned(), payload.to_vec());
-    Box::new(move |output| Ok(interface.returned(&program, &payload, output)))
+    Box::new(move |output| {
+        let said = machine_said(&program, &payload, output);
+        Ok(said.unwrap_or_else(|| interface.returned(&program, &payload, output)))
+    })
+}
+
+// A tool call on a computer answers its node beside the HTTP response of the machine there, as
+// bytes. It reads as a tool file's step reads it, so one call of a computer needs no file.
+pub(crate) fn machine_said(program: &str, payload: &[u8], output: &[u8]) -> Option<Value> {
+    use ::workspace::{Op, PROGRAM};
+    if program != PROGRAM {
+        return None;
+    }
+    let op = abi::decode::<Op>(payload).ok()?;
+    if !matches!(op, Op::RouteTo { .. } | Op::RouteAsking { .. }) {
+        return None;
+    }
+    let (node, response) = super::file::workspace_answered(output).ok()?;
+    let mut said = json!({ "ok": true, "node": abi::hex(&node), "status": response.status });
+    if super::file::screenshot_answered(&response) {
+        said["unread"] = json!(
+            "a screenshot, which only a tool file's step shows: harness's guide says how, under ### Calling a workspace"
+        );
+        return Some(said);
+    }
+    said["body"] = serde_json::from_slice(&response.body)
+        .unwrap_or_else(|_| json!(String::from_utf8_lossy(&response.body)));
+    Some(said)
 }
 
 pub(crate) fn answered(ctx: &QueryCtx, program: &str, payload: &[u8], output: &[u8]) -> Value {

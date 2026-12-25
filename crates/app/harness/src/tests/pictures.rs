@@ -564,7 +564,13 @@ fn image_view_shows_an_image_file_in_its_result_and_refuses_another_kind() {
     let shown = result("v1");
     assert_eq!(
         shown[0]["text"],
-        Body::arrived("v1", "image_view", &text, false)
+        Body::arrived(
+            "v1",
+            "image_view",
+            &json!({ "path": SHOT }).to_string(),
+            &text,
+            false
+        )
     );
     let [image] = images(&shown)[..] else {
         panic!("one image in the result: {shown:?}");
@@ -575,7 +581,13 @@ fn image_view_shows_an_image_file_in_its_result_and_refuses_another_kind() {
     };
     assert_eq!(
         told["text"],
-        Body::arrived("v2", "image_view", &refused, true)
+        Body::arrived(
+            "v2",
+            "image_view",
+            &json!({ "path": NOTES }).to_string(),
+            &refused,
+            true
+        )
     );
 }
 

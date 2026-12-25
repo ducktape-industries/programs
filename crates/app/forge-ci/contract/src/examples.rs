@@ -69,6 +69,13 @@ pub fn report() -> Op {
     }
 }
 
+pub fn untaken() -> Op {
+    Op::Untaken {
+        check: 1,
+        why: "no computer of this network offers to run checks".into(),
+    }
+}
+
 pub fn heard() -> Op {
     Op::Heard(push())
 }

@@ -423,9 +423,23 @@ async fn join(
             halos_proof,
         },
     };
-    match there.ask(ctx, &Ask::Join(Box::new(join))).await? {
-        Told::Landed(landed) => landed.map_err(program::kernel::error_from),
-        _ => Err(program::wrong_state("the relay answered Join with another")),
+    let unanswered = unanswered(&join);
+    there.send(ctx, &Ask::Join(Box::new(join))).await?;
+    match there.next(ctx).await? {
+        Some(Told::Landed(landed)) => landed.map_err(program::kernel::error_from),
+        Some(_) => Err(program::wrong_state("the relay answered Join with another")),
+        None => Err(program::wrong_state(unanswered)),
+    }
+}
+
+/// A relay answers every join it can read, so one that ends the stream without a word most likely
+/// runs a build from before that way of joining.
+pub fn unanswered(join: &Op) -> &'static str {
+    match join {
+        Op::JoinFounded { .. } => {
+            "the other network's relay closed the stream as it read how this network joins. Where every try ends so, that network's crosspond is older than this one's, and the two link by themselves once it has updated"
+        }
+        _ => "the other network's relay closed the stream",
     }
 }
 

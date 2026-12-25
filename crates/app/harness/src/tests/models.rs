@@ -81,3 +81,64 @@ fn a_list_asked_again_writes_only_the_models_that_changed() {
     let expected = released.map(|(id, name)| (id.to_owned(), name.to_owned()));
     assert_eq!(listed(chain), expected);
 }
+
+#[test]
+fn an_agent_hears_that_its_provider_lists_no_model_it_names() {
+    let world = super::schedule::schemed();
+    let chain = &world.chain;
+    let thread = world.opened("stronger", "think with the strongest", Some(WINDOW));
+    let ask = json!({ "list_models": { "provider": PROVIDER } });
+    let ask = json!({ "program": PROGRAM, "op": ask });
+    super::schedule::turn(&world, 3, &[("list", "network_call", ask)]);
+    let (request, _) = open_request(chain);
+    chain.at(5, 0);
+    let offered = json!([{ "id": "claude-a", "name": "Claude A" }]);
+    answer_raw(chain, &request, Answer::Output(response(200, offered)));
+    let settings = |model: &str| {
+        json!({
+            "compact_at": null,
+            "max_tokens": 4096,
+            "model": model,
+            "provider": PROVIDER,
+            "service": null,
+            "thinking": null,
+        })
+    };
+    let change = json!({ "change_model": {
+        "thread": thread,
+        "expected": settings("claude-a"),
+        "destination": settings("claude-z"),
+        "compact": false,
+    } });
+    let write = |path: &str, model: &str| {
+        let front = format!("provider = \"{PROVIDER}\"\nmodel = \"{model}\"\nmax_tokens = 4096");
+        json!({ "path": path, "content": format!("+++\n{front}\n+++\nYou are Kiki.\n") })
+    };
+    let calls = [
+        (
+            "change",
+            "network_call",
+            json!({ "program": PROGRAM, "op": change }),
+        ),
+        (
+            "unlisted",
+            "files_write",
+            write("/shared/kiki.md", "claude-z"),
+        ),
+        (
+            "listed",
+            "files_write",
+            write("/shared/mimi.md", "claude-a"),
+        ),
+    ];
+    super::schedule::turn(&world, 6, &calls);
+    let said = format!("{PROVIDER} lists no model claude-z");
+    let refusal = super::schedule::refused(chain, thread, "change");
+    assert!(refusal.contains(&said), "{refusal}");
+    assert!(refusal.contains("It lists claude-a"), "{refusal}");
+    let written = super::schedule::answered(chain, thread, "unlisted");
+    let note = written["note"].as_str().unwrap();
+    assert!(note.starts_with(&said), "{note}");
+    let written = super::schedule::answered(chain, thread, "listed");
+    assert_eq!(written["note"], Value::Null, "{written}");
+}

@@ -339,6 +339,26 @@ fn a_user_manages_an_agent_and_its_keys() {
 }
 
 #[test]
+fn an_op_without_a_key_that_takes_a_users_key_away_says_whom_to_ask() {
+    let store = memory();
+    create(&store, ALICE, "Alice");
+    let agent = create_agent(&store, ALICE, "Scout");
+    let by_its_script = env(
+        Origin::Signed(Vec::new()),
+        Some(Principal::Account(agent)),
+        100,
+    );
+    let remove = Op::RemoveKey {
+        account: 1,
+        key: ALICE.to_vec(),
+    };
+    let said = refused(&store, &by_its_script, remove);
+    assert_eq!(said.code, code::UNAUTHORIZED);
+    let whom = "only a key of account 1 removes one of its keys. Ask Alice (account 1)";
+    assert!(said.message.starts_with(whom), "{}", said.message);
+}
+
+#[test]
 fn an_agent_adds_and_removes_its_own_keys_as_a_user_does() {
     let store = memory();
     create(&store, ALICE, "Alice");

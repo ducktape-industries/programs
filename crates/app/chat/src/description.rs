@@ -266,6 +266,13 @@ pub fn describe(op: &Op) -> Description {
                 fields: vec![field("what happened", Value::text(&activity.text))],
             };
         }
+        Op::Transferred { event } => {
+            let ownership_contract::KeyEvent::Transferred { key } = event;
+            return Description {
+                title: "Hear that a room was handed to another owner".into(),
+                fields: vec![field("key", Value::bytes(key))],
+            };
+        }
         Op::Fetched { request, .. } => {
             return Description {
                 title: "Hear what became of a chunk fetched for a write from afar".into(),

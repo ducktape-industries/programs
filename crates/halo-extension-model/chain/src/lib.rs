@@ -800,7 +800,7 @@ fn may_order(ctx: &ExecCtx, key: &Key) -> Result<(), Error> {
             "{} account {} is moved by a member of owners group {group} alone. {}",
             key.0,
             key.1,
-            ctx.env().ask_to_sign("one of them", "this op")
+            ownership_contract::signer::asked_of_a_member(ctx, group, "this op")?
         )));
     }
     Ok(())

@@ -1,6 +1,6 @@
 //! A working value of each pages op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use crate::{BlockEdit, Kind, Marked, Op, PageRequest, Place, Query, Splice, Style};
+use crate::{BlockEdit, Kind, Marked, Op, PageRequest, Place, Query, Rewording, Style};
 
 pub(crate) fn create_page() -> Op {
     Op::CreatePage {
@@ -28,14 +28,9 @@ pub(crate) fn edit() -> Op {
                 text: "Hello".into(),
                 marks: Vec::new(),
             },
-            BlockEdit::EditText {
-                block: 11,
-                rev: 0,
-                edits: vec![Splice {
-                    at: 5,
-                    delete: 0,
-                    insert: ", world".into(),
-                }],
+            BlockEdit::SetChecked {
+                block: 6,
+                checked: true,
             },
         ],
     }
@@ -300,6 +295,22 @@ pub(crate) fn write_markdown() -> Op {
         after: None,
         tag: 1,
         text: "## Sources\n\n- [NSA advisory](https://www.nsa.gov/)\n- [x] read it".into(),
+    }
+}
+
+pub(crate) fn reword() -> Op {
+    let change = |block, find: &str, with: &str| Rewording {
+        block,
+        find: find.into(),
+        with: with.into(),
+    };
+    Op::Reword {
+        page: 7,
+        tag: 1,
+        changes: vec![
+            change(2, "at 9:30", "at **10:00**"),
+            change(4, "Someone brings", "<@12> brings"),
+        ],
     }
 }
 

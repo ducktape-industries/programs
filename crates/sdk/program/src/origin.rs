@@ -66,11 +66,7 @@ impl Env {
         if by_validators {
             return Ok(());
         }
-        let role = (self.roles.iter()).find(|(_, filled)| **filled == self.program);
-        let asked = match role {
-            Some((role, _)) => self.ask_to_vote(role),
-            None => format!("No vote reaches {}, which fills no role", self.program),
-        };
+        let asked = self.ask_the_vote();
         Err(unauthorized(format!(
             "only the validators' vote ({validators}) may do this, not {}. {asked}",
             self.told()
@@ -162,14 +158,14 @@ mod tests {
     }
 
     #[test]
-    fn an_op_of_the_vote_says_how_the_vote_is_asked_and_where_none_can_reach() {
+    fn an_op_of_the_vote_says_how_the_vote_is_asked_whether_its_program_fills_a_role_or_none() {
         let refused = |program: &str| MockHost::env(program).authority().unwrap_err().message;
         let filling = refused("blobs");
-        let ask = "Ask each validator to send this op as a vote of the role blobs";
+        let ask = "Ask the person who manages each validator's computer, never the computer's own account, to send this op as a vote of the role blobs";
         assert!(filling.ends_with(ask), "{filling}");
         let alone = refused("m");
-        let unreached = "No vote reaches m, which fills no role";
-        assert!(alone.ends_with(unreached), "{alone}");
+        let scheduled = "ScheduleAt { time: 0, target: m, payload: this op's bytes } as a vote of the role scheduler";
+        assert!(alone.contains(scheduled), "{alone}");
     }
 
     #[test]

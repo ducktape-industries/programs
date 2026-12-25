@@ -976,6 +976,7 @@ fn a_stuck_sync_restarts_cancelling_its_fetch_and_letting_its_pack_go_and_late_w
     requested(&host, FIRST, 77);
     let refused = run(&host, signed(STRANGER), sync_op()).unwrap_err();
     assert!(refused.message.contains("which holds the name"));
+    assert!(refused.message.contains("ends by itself"));
     run(&host, signed(HOLDER), sync_op()).unwrap();
     let restarted = sent(&host).crosspond;
     assert!(matches!(

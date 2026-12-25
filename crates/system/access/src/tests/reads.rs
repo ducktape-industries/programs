@@ -1,15 +1,15 @@
-//! Read lists beside a stand-in ownership whose one policy admits ADA alone: who sets a list, what
-//! a reader reads, and how a rename carries a list along.
+//! Read lists beside a stand-in ownership whose one policy admits ADA alone and whose one item is
+//! `post`: who sets a list, what a reader reads, and how a rename carries a list along.
 
 use crate::{PolicyId, ReadList, Readable, Reader};
-use ownership_contract::{Query as OwnershipQuery, Reply as OwnershipReply};
+use ownership_contract::{Query as OwnershipQuery, Record, Reply as OwnershipReply};
 
 use super::*;
 
 const ADA_ALONE: PolicyId = 7;
 const VOTE: &str = "valset";
 
-struct Owners;
+pub(super) struct Owners;
 
 impl Program for Owners {
     const NAME: &'static str = "ownership";
@@ -38,6 +38,14 @@ impl Program for Owners {
             OwnershipQuery::Admits { policy, account } => {
                 let admitted = (policy, account) == (ADA_ALONE, ADA);
                 Ok(OwnershipReply::Admits(admitted))
+            }
+            OwnershipQuery::Record { key, .. } => {
+                let record = Record {
+                    owner: Party::Account(ADA).into(),
+                    policy: ADA_ALONE,
+                    kind: None,
+                };
+                Ok(OwnershipReply::Record((key == b"post").then_some(record)))
             }
             other => Err(Error::new(
                 ::program::code::UNSUPPORTED,

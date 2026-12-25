@@ -1,10 +1,12 @@
 //! Exact-commit statuses reported by their senders, and each repository's required ones, which
 //! its merge lines read on the commit they land.
-use ::program::{Error, ExecCtx, ProgramId, QueryCtx, capacity, invalid};
+use ::program::{
+    Error, ExecCtx, ProgramId, QueryCtx, capacity, invalid, unexpected_reply, wrong_state,
+};
 use store::Listing;
 
 use crate::state::{STATUS_REQUIRED, STATUSES, load_bounds, load_repo, parse_oid, repo_hash};
-use crate::{CheckState, CommitStatus, PageResponse, Principal, Watched};
+use crate::{CheckState, CommitStatus, OpReply, PageResponse, Principal, Watched};
 
 pub(crate) struct Report {
     pub commit: String,
@@ -196,21 +198,113 @@ pub(crate) fn required_statuses(
     Ok(page)
 }
 
+fn runs_in(ctx: &QueryCtx, ci: &ProgramId, repo: &str) -> Result<bool, Error> {
+    use forge_ci_contract::{Query, Reply};
+    let asked = Query::Enrolled {
+        repo: repo.to_owned(),
+    };
+    match ctx.query::<Query, Reply>(ci.clone(), &asked)? {
+        Reply::Enrolled(enrolled) => Ok(enrolled.is_some()),
+        other => Err(unexpected_reply(ci, "Enrolled", &other)),
+    }
+}
+
+fn turns_it_on(repo: &str) -> String {
+    format!(r#"{{"enroll": {{"repo": "{repo}", "change": null}}}}"#)
+}
+
+/// What whoever commits a workflow file is told where nothing starts it.
+pub(crate) fn unstarted(ctx: &QueryCtx, repo: &str) -> Result<Option<String>, Error> {
+    let Ok(ci) = ctx.env().role(forge_ci_contract::ROLE).cloned() else {
+        return Ok(None);
+    };
+    if runs_in(ctx, &ci, repo)? {
+        return Ok(None);
+    }
+    Ok(Some(format!(
+        "none ran, and none will: {ci} runs no workflow file of {repo} until its op {} turns it on, which also says whether each file reads",
+        turns_it_on(repo)
+    )))
+}
+
+fn ci_that_reports_as(ctx: &QueryCtx, reporter: &Principal) -> Result<Option<ProgramId>, Error> {
+    let Ok(ci) = ctx.env().role(forge_ci_contract::ROLE).cloned() else {
+        return Ok(None);
+    };
+    let is_its_word = account_of(ctx, &ci)?.as_ref() == Some(reporter);
+    let says_forge = itself(ctx)?.as_ref() == Some(reporter);
+    Ok((is_its_word || says_forge).then_some(ci))
+}
+
+fn would_be_reported(
+    ctx: &ExecCtx,
+    repo: &str,
+    context: &str,
+    reporter: &Principal,
+) -> Result<(), Error> {
+    let Some(ci) = ci_that_reports_as(ctx, reporter)? else {
+        return Ok(());
+    };
+    if runs_in(ctx, &ci, repo)? {
+        return Ok(());
+    }
+    Err(wrong_state(format!(
+        "{ci} runs nothing in {repo} yet, so nothing would report {context} and nothing could merge: turn it on there first, with its op {}, and require this then",
+        turns_it_on(repo)
+    )))
+}
+
+pub(crate) fn is_required(
+    ctx: &QueryCtx,
+    repo: &str,
+    context: &str,
+    reporter: &Principal,
+    required: bool,
+) -> Result<OpReply, Error> {
+    let ci = match required {
+        true => None,
+        false => ci_that_reports_as(ctx, reporter)?,
+    };
+    let still_runs = match ci {
+        Some(ci) if runs_in(ctx, &ci, repo)? => Some(format!(
+            r#"{ci} runs the checks of {repo} as before, though no merge waits for this one now: its op {{"withdraw": {{"repo": "{repo}"}}}} stops them all"#
+        )),
+        _ => None,
+    };
+    Ok(OpReply::Required {
+        height: ctx.env().height,
+        context: context.to_owned(),
+        required,
+        still_runs,
+    })
+}
+
 pub(crate) fn set_required(
     ctx: &ExecCtx,
     repo: &str,
     context: String,
     reporter: Principal,
     required: bool,
-) -> Result<(), Error> {
+) -> Result<OpReply, Error> {
     load_repo(ctx, repo)?;
     if context.trim().is_empty() {
         return Err(invalid("a required status names its context"));
+    }
+    let nobody_ever_reports_it = required && reporter == Principal::Root;
+    if nobody_ever_reports_it {
+        return Err(invalid(format!(
+            "an account reports a status, root never does, so nothing could merge: give reporter as {{\"account\": <number>}}, {}'s own account (identity's OfProgram) for what the program in the role ci reports",
+            ctx.env().program
+        )));
+    }
+    if required {
+        would_be_reported(ctx, repo, &context, &reporter)?;
     }
     let key = (repo.to_owned(), context);
     match required {
         true => STATUS_REQUIRED.put(ctx, &key, &reporter),
         false => STATUS_REQUIRED.remove(ctx, &key),
     }
-    crate::line::restage_repo(ctx, repo)
+    crate::line::restage_repo(ctx, repo)?;
+    is_required(ctx, repo, &key.1, &reporter, required)
 }

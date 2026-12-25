@@ -27,6 +27,7 @@ mod state;
 mod tests;
 mod unjoined;
 mod upgrade;
+mod whose;
 mod workspace;
 
 pub use chat_contract::*;

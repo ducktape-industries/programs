@@ -1084,6 +1084,11 @@
               13,
               "NotActed",
               "Op__NotActed"
+            ],
+            [
+              14,
+              "Untaken",
+              "Op__Untaken"
             ]
           ]
         }
@@ -1318,6 +1323,25 @@
               ],
               [
                 "commit",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Untaken",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "check",
+                "u64"
+              ],
+              [
+                "why",
                 "String"
               ]
             ]
@@ -2799,6 +2823,10 @@
               [
                 "handing/",
                 "u64"
+              ],
+              [
+                "untaken/",
+                "()"
               ],
               [
                 "holding/",

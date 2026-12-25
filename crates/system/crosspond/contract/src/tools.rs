@@ -108,7 +108,7 @@ impl Described for Ops {
         returns::<LinkId>("Link"),
         returns::<u64>("Request"),
     ];
-    const ABOUT: &'static str = "How this network works with other ducktape networks: link to one, run an op on a program there, or let accounts there act here. Links this network to other ducktape networks, so an account here can run an op on a program there and an account there can run one here: one row per link, each named by a handle of this network's own (its LinkId) and knowing the other end's handle once confirmed, the packets this network owes each link, the receipts of the packets it took, and a light client of each linked network that checks every packet delivered from it before it runs.";
+    const ABOUT: &'static str = "How this network works with other ducktape networks: link to one, run an op on a program there, or let accounts there act here. The room where the people of both networks talk is a pond, which chat's open_pond opens over a link. Who decides which networks this one is linked with is Holder's to say and Hold's to change, not a write list: the validators' vote, until Hold names someone who then decides without one. Links this network to other ducktape networks, so an account here can run an op on a program there and an account there can run one here: one row per link, each named by a handle of this network's own (its LinkId) and knowing the other end's handle once confirmed, the packets this network owes each link, the receipts of the packets it took, and a light client of each linked network that checks every packet delivered from it before it runs.";
 
     fn tools() -> Vec<Tool> {
         vec![
@@ -191,7 +191,7 @@ impl Described for Ops {
             ),
             op(
                 "Hold",
-                "Name who, beside the validators' vote, sends Open, Repin, Close, Port, Relays, Halos and Door: Vote (the vote alone), one Account, or any of several Accounts. The validators' vote alone, which can always name another holder; a list of no accounts is refused invalid_input.",
+                "Name who decides, without a vote each time, which networks this one is linked with: who, beside the validators' vote, sends Open, Repin, Close, Port, Relays, Halos and Door: Vote (the vote alone), one Account, or any of several Accounts. The validators' vote alone, which can always name another holder; a list of no accounts is refused invalid_input.",
                 Op::Hold {
                     holder: Holder::Account(17),
                 },
@@ -841,7 +841,7 @@ impl Described for Queries {
             answered_as(
                 "Linked",
                 "Takes",
-                "The open links this network takes packets for role from, whether a Port names the link for it or the link joined while the door did: whom a program filling the role can tell something. It looks at the links after `after`, at most `limit` (64 if omitted or larger), so a page can hold fewer or none while next names the link to go on after. Answered as Linked.",
+                "The open links this network takes packets for role from, whether a Port names the link for it or the link joined while the door did: whom a program filling the role can tell something. The links after `after`, at most `limit` (64 if omitted or larger): a page can hold fewer while next names the link to go on after, and none only at the end. Answered as Linked.",
                 Query::Takes {
                     role: "crosspond/profile".into(),
                     after: None,

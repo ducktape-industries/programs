@@ -231,8 +231,9 @@ async fn one(ctx: &Ctx, program: &str) -> Result<Code, String> {
     let programs_contract::Reply::CarriedBy(carried) = programs(ctx, &asked).await? else {
         return Err("programs answered CarriedBy with another reply".to_owned());
     };
-    let carried =
-        carried.ok_or_else(|| format!("no program named {program} runs on this network"))?;
+    let Some(carried) = carried else {
+        return Err(unknown(ctx, program).await?);
+    };
     let [schema, tools, guide]: [Section; 3] = carried
         .try_into()
         .map_err(|_| "programs answered other sections than were asked".to_owned())?;
@@ -241,6 +242,15 @@ async fn one(ctx: &Ctx, program: &str) -> Result<Code, String> {
         told: described(tools),
         guide: held(guide)?,
     })
+}
+
+async fn unknown(ctx: &Ctx, program: &str) -> Result<String, String> {
+    match programs(ctx, &programs_contract::Query::Roster).await? {
+        programs_contract::Reply::Roster { programs, .. } => {
+            Ok(programs_contract::no_program(program, &programs))
+        }
+        _ => Err("programs answered Roster with another reply".to_owned()),
+    }
 }
 
 async fn roster(ctx: &Ctx) -> Result<Value, String> {

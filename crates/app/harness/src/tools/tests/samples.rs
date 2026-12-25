@@ -48,6 +48,7 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
             vec![
                 json!({ "prefix": "/shared/jobs/J-066", "snapshot": null }),
                 json!({ "prefix": "/", "limit": 5, "cursor": "00ff" }),
+                json!({ "extension": "csv", "prefix": null }),
             ],
         ),
         (
@@ -66,6 +67,7 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
                 json!({ "cursor": null }),
                 json!({ "limit": 5, "cursor": "00ff" }),
                 json!({ "limit": null }),
+                json!({ "path": "/shared/it's a \"plan\".md" }),
             ],
         ),
         (
@@ -75,10 +77,11 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
                 json!({
                     "path": "/home/tech/list",
                     "content": "",
-                    "write": { "who": "listed", "accounts": [17, 21], "programs": ["harness"] },
+                    "write": { "who": "listed_write_everyone_reads", "accounts": [17, 21], "programs": ["harness"] },
                     "base": SNAPSHOT,
                     "executable": null,
                 }),
+                json!({ "path": "/home/tech/notes/x.rs", "link_to": "/home/tech/x.rs" }),
             ],
         ),
         (
@@ -98,8 +101,8 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
         (
             "files_set_list",
             vec![
-                json!({ "path": "/shared/jobs", "write": { "who": "anyone" } }),
-                json!({ "path": "/shared/jobs", "write": { "who": "listed", "accounts": [], "programs": [], "groups": [4] } }),
+                json!({ "path": "/shared/jobs", "write": { "who": "everyone_writes" } }),
+                json!({ "path": "/shared/jobs", "write": { "who": "listed_write_everyone_reads", "accounts": [], "programs": [], "groups": [4] } }),
                 json!({ "path": "/shared/jobs", "write": null }),
                 json!({ "path": "/shared/jobs", "add": { "accounts": [17], "programs": ["ducktape-industries/compute"] }, "remove": { "accounts": [56] } }),
                 json!({ "path": "/shared/jobs", "write": null, "add": null, "remove": { "accounts": [], "programs": [] } }),
@@ -280,7 +283,7 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
             "schedule_run",
             vec![
                 json!({ "height": 106505, "program": "forge", "op": { "change_close": { "repo": "tech-wake", "n": 999999 } } }),
-                json!({ "in": 60, "program": "forge", "op": { "change_close": { "repo": "tech-wake", "n": 999999 } } }),
+                json!({ "blocks": 60, "program": "forge", "op": { "change_close": { "repo": "tech-wake", "n": 999999 } } }),
                 json!({ "height": 1, "program": "files", "op": { "commit": {
                 "base": null, "message": PROSE, "changes": [{ "remove": { "path": "/x" } }],
             } } }),

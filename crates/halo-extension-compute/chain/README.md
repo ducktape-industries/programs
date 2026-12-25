@@ -74,7 +74,8 @@ was read under.
    `read` the host folders a run may read beyond its own folders (on Linux the system's
    `/usr`, `/bin`, `/sbin`, `/lib` and `/etc`, where a run's commands and libraries are), `toolchains` each a name and a folder the host holds, `connect` the TCP ports
    a run may reach, on any host, beside its own node, where it fetches its forge inputs (`[]` or `null`
-   its node alone). `offer {node, offer: null}` withdraws it.
+   its node alone). `offer {node, offer: null}` withdraws it. The owner's `at_once {node, runs: 2}` lets it
+   take two runs at a time; it takes 8 where nobody said.
 7. **Try it.** A run is a program's call (below), so try it through forge-ci: turn it on for a forge
    repository (forge-ci's `enroll {repo, change: null}`) and push to it a commit holding, as `try.toml`
    among its workflow files:
@@ -202,7 +203,9 @@ Every run is asked of its halo as one `Steps` ask; a halo whose `process.takes` 
 - `check`: a program's call, by the contract a CI program keeps with whoever runs its checks
   (`forge_ci_contract::runner`). An offered check is one run of the calling program's own account.
   compute claims the check once, with the run's `duck://` address, as a node is first handed the run,
-  so a check whose run waits for a place is not claimed; it tells the program nothing of the run's
+  so a check whose run waits for a place is not claimed; where no computer of the network offers at
+  all it says so once as it queues the run (`Untaken`), so whoever asked for the check is not left to
+  wait for an end that may never come; it tells the program nothing of the run's
   beats, and reports how the run ended, whatever ended it. A check withdrawn, claimed or not, cancels
   its run, and no report follows.
 - `offer`: the node's owner.

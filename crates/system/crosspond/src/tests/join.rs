@@ -237,6 +237,29 @@ fn a_role_the_door_names_is_open_to_a_joined_link_as_to_a_ported_one() {
 }
 
 #[test]
+fn a_page_of_the_links_a_role_takes_is_empty_only_at_the_end() {
+    let chain = chain();
+    let [closed, unported, ported] = [(); 3]
+        .map(|()| -> LinkId { abi::decode(&vote(&chain, &opening(&[1], None)).unwrap()).unwrap() });
+    open_port(&chain, PORT, vec![ported]);
+    vote(&chain, &Op::Close { link: closed }).unwrap();
+    let takes = |after| {
+        let asked = Query::Takes {
+            role: PORT.into(),
+            after,
+            limit: Some(1),
+        };
+        ask(&chain, &asked, |reply| match reply {
+            Reply::Linked { links, .. } => Some(links),
+            _ => None,
+        })
+    };
+    assert_eq!(takes(None), [ported]);
+    assert_eq!(takes(Some(unported)), [ported]);
+    assert!(takes(Some(ported)).is_empty());
+}
+
+#[test]
 fn every_link_is_listed_with_the_roles_it_takes_by_a_port_or_by_the_door() {
     let chain = chain();
     door(&chain, Some(&[PORT, BOARD]));

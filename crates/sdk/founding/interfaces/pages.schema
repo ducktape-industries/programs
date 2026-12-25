@@ -3392,6 +3392,11 @@
               24,
               "CarryOn",
               "Op__CarryOn"
+            ],
+            [
+              25,
+              "Reword",
+              "Op__Reword"
             ]
           ]
         }
@@ -3615,6 +3620,29 @@
               [
                 "list",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Reword",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "tag",
+                "u64"
+              ],
+              [
+                "changes",
+                "Vec<Rewording>"
               ]
             ]
           }
@@ -6224,6 +6252,33 @@
               [
                 "RetellKept",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "Reword",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Rewording",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "find",
+                "String"
+              ],
+              [
+                "with",
+                "String"
               ]
             ]
           }
@@ -7380,6 +7435,19 @@
       {
         "sequence": {
           "elements": "Reaction",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Rewording>",
+      {
+        "sequence": {
+          "elements": "Rewording",
           "length_range": {
             "end": 4294967295,
             "start": 0

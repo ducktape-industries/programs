@@ -50,7 +50,8 @@ request, the one that fills the approvals role (`program`'s `Env::ask_to_sign`).
 account, a resource's and another network's it says instead that nobody signs for it here
 (`identity_contract::nobody_signs_for`). Any other program that sends someone to an account says
 both through `ctx.ask_account_to_sign(number, what)` (`identity_contract::AsksAccount`), which asks
-identity first. A number no account has is sent to `Named`, which finds one by its name.
+identity first. The account it sends to is named with its number, "Dana (account 1)", so an agent
+refused in a talk with Dana sees that she is the one to ask. A number no account has is sent to `Named`, which finds one by its name.
 `src/refusals.rs` words them.
 
 ## Operators

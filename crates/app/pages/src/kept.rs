@@ -93,6 +93,7 @@ pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
         | Op::Seen { page, .. }
         | Op::RemovePage { page }
         | Op::WriteMarkdown { page, .. }
+        | Op::Reword { page, .. }
         | Op::PrepareLive { page } => vec![*page],
         Op::CreatePage { parent, .. } => parent.iter().copied().collect(),
         Op::IndexHistory { .. }

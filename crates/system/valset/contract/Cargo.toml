@@ -9,6 +9,8 @@ store = { path = "../../../sdk/store" }
 program = { path = "../../../sdk/program" }
 abi = { workspace = true }
 borsh = { workspace = true }
+# whose vote a validator's node key casts
+identity-contract = { path = "../../identity/contract" }
 # how a notice of a waiting vote is asked its words
 notifications-contract = { path = "../../../app/attribution/contract" }
 

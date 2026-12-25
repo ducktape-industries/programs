@@ -17,6 +17,21 @@ the block before the one it was asked in, so a signer who approves as others' vo
 for it again). The ops'
 bytes are kept as asked and never change: a different op is a new request. A request for an op
 of `approvals` itself, one of several ops that names none, or one naming no signer, is refused.
+
+`AskFrom` is judged as it is asked, because whoever asks can still mend it and a signer cannot: an
+Approve on bytes nobody can read is refused to the person who pressed it. Each op must read as an op
+of the program it goes to, by the schema that program's code carries now; a vote's op goes to the
+program that fills `role`, and a role nothing fills is refused with the ones that are filled, since what
+the validators decide of their own (a member, the door, the web app, a limit) is no role's op but the
+validators program's own `Vote`, which its `Ask` asks of everyone who casts one. For the same reason
+the role of the validators themselves is refused: a `Vote` around the vote would pass and its op be
+refused. A signer must be an account somebody signs for, not a program's own, a resource's or another
+network's, nor a validator's computer, whose manager the refusal names. Every signer of a vote must
+cast one of the validators' votes (`valset_contract::voters`): the refusal names the accounts that do.
+Whether the program will take the op when it is sent is that program's to say, then. A program whose
+code carries no schema has its bytes kept as they came. `Ask` is not judged so: a program words its
+own choice.
+
 `Target::sent` is the one place that says which program a signer sends to and the op's bytes.
 
 A signer decides on what the request says, having seen none of the work behind it, so a request says
@@ -85,7 +100,9 @@ land: the request then stays open though the op ran.
 ## Who may call each op
 
 - `AskFrom`: any account; the asker is the sender. Refused `invalid_input` for a `from` that links
-  nothing in a program.
+  nothing in a program, for bytes that are no op of the program they go to, for a role nothing fills,
+  for the validators' own role or a program that does not run, for a signer nobody signs for, and for a
+  vote's signer who casts none.
 - `Ask`: a choice alone, any other target refused `invalid_input` with the op that takes it. A
   `Target::Choice` comes only from `program` itself, as a message it emits; refused `unauthorized`
   from anyone else, and `wrong_state` while that program's choice `key` is open.
@@ -130,7 +147,8 @@ where a founding seats it; none, and no one is told) as the object `approval/<n>
 strength of an account's addressed act, since a request names its signers: the
 asker as its author, each signer still to answer as mentioned, and, once the request closes on
 its answers, the asker with a `Result` whose detail names every answer in order, each as its
-word and its signer (`ran by 15`; for a vote, `ran by 15, declined by 18`), and once a vote passed
+word and its signer (`ran by 15`, with that they sent the op themselves, so its asker sends nothing;
+for a vote, `ran by 15, declined by 18`), and once a vote passed
 says so and whether its op applied or why it was refused. An outcome told before another one, a
 vote's signers all answered and then its op refused, is withdrawn as the later one is told, because
 a relation that stands is told once. Each change names as its actor the account whose op made it (the

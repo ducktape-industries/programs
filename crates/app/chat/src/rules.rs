@@ -64,7 +64,7 @@ pub(crate) fn name(name: &str) -> Result<(), Error> {
 pub(crate) fn not_dm(channel: &ChannelRow) -> Result<(), Error> {
     if is_direct(&channel.id) {
         return Err(unauthorized(format!(
-            "{} is a dm; neither peer reshapes it: open a regular channel to change its shape",
+            "{} is the direct room of its two people, and neither renames, closes or reshapes it. If another room was meant, RoomsNamed finds it by its name; what a direct room lacks, a channel of its own has (CreateChannelInviting)",
             channel.id
         )));
     }

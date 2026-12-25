@@ -6,9 +6,9 @@ use abi::role::halo::http::Response;
 pub(crate) use harness_contract::{messages_head, messages_model};
 use serde_json::{Map, Value, json};
 
-use super::{Answered, Header, Reply, Summarized, Summary};
+use super::{Answered, Beside, Header, Reply, Summarized, Summary};
 
-use crate::pictures::{Look, Looks};
+use crate::pictures::Look;
 
 use crate::{
     Body, Flow, Forming, Frame, Partial, Role, Said, ServerTool, Stop, Thinking, ToolOffer, Usage,
@@ -115,7 +115,8 @@ pub(crate) fn image_side(width: u32, height: u32) -> Result<(), String> {
     }
 }
 
-fn blocks(frame: &Frame, looks: &[Look]) -> Vec<Value> {
+fn blocks(frame: &Frame, beside: &Beside) -> Vec<Value> {
+    let looks = beside.looks(frame);
     match &frame.body {
         Body::Heard { items } => {
             let text = super::heard::heard_at(items, frame.time);
@@ -176,7 +177,7 @@ fn blocks(frame: &Frame, looks: &[Look]) -> Vec<Value> {
             text,
             failed,
         } => {
-            let text = Body::arrived(call, tool, text, *failed);
+            let text = Body::arrived(call, tool, beside.asked(call), text, *failed);
             let mut blocks = vec![json!({ "type": "text", "text": text })];
             blocks.extend(looks.iter().flat_map(seen));
             blocks
@@ -189,7 +190,7 @@ fn blocks(frame: &Frame, looks: &[Look]) -> Vec<Value> {
             ..
         } => vec![json!({
             "type": "text",
-            "text": Body::arrived(call, tool, &crate::reading::shown(*at, blob), false),
+            "text": Body::arrived(call, tool, beside.asked(call), &crate::reading::shown(*at, blob), false),
         })],
         Body::Notice { .. } | Body::Compaction { .. } => Vec::new(),
     }
@@ -266,19 +267,15 @@ pub(crate) fn answers(block: &str) -> Option<String> {
 pub(crate) fn message(
     role: Role,
     frames: &[Frame],
-    looks: &Looks,
+    beside: &Beside,
     first: bool,
     last: bool,
 ) -> String {
-    let none: Vec<Look> = Vec::new();
-    let (mut content, beside): (Vec<Value>, Vec<Value>) = frames
+    let (mut content, after): (Vec<Value>, Vec<Value>) = frames
         .iter()
-        .flat_map(|frame| {
-            let shown = looks.get(&frame.seq).unwrap_or(&none);
-            blocks(frame, shown)
-        })
+        .flat_map(|frame| blocks(frame, beside))
         .partition(|block| block["type"] == "tool_result");
-    content.extend(beside);
+    content.extend(after);
     if content.is_empty() {
         content.push(json!({ "type": "text", "text": "(nothing)" }));
     }

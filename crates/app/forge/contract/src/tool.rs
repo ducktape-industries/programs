@@ -25,6 +25,7 @@ pub enum ToolOp {
         number: u64,
     },
     Commit(CommitArgs),
+    Comment(CommentArgs),
 }
 
 impl ToolOp {
@@ -34,8 +35,22 @@ impl ToolOp {
             | ToolOp::ChangeComment { repo, .. }
             | ToolOp::ChangeClose { repo, .. } => repo,
             ToolOp::Commit(args) => &args.repo,
+            ToolOp::Comment(args) => &args.repo,
         }
     }
+}
+
+/// A comment on a change: on it as a whole, or at one line of `path` as the change leaves it,
+/// where `line` is that line's own words, found once in the file.
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
+)]
+pub struct CommentArgs {
+    pub repo: String,
+    pub number: u64,
+    pub body: String,
+    pub path: Option<String>,
+    pub line: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

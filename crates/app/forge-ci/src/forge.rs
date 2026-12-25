@@ -215,14 +215,30 @@ pub(crate) fn holds(ctx: &QueryCtx, repo: &str, commit: &str, reference: &[u8]) 
     matches!(compared(ctx, repo, commit, into), Ok(Some((0, _))))
 }
 
-pub(crate) fn protected(ctx: &QueryCtx, repo: &str) -> Result<Vec<Vec<u8>>, Error> {
+fn default_branch(ctx: &QueryCtx, repo: &str) -> Result<Vec<u8>, Error> {
     let asked = Query::Repo {
         repo: repo.to_owned(),
     };
-    let head = match ask(ctx, &asked)? {
-        Reply::Repo { repo, .. } => repo.repo.settings.head,
-        reply => return other(ctx, "Repo", &reply),
+    match ask(ctx, &asked)? {
+        Reply::Repo { repo, .. } => Ok(repo.repo.settings.head),
+        reply => other(ctx, "Repo", &reply),
+    }
+}
+
+/// The newest commit of a repository's default branch, or none while it has no commit.
+pub(crate) fn newest(ctx: &QueryCtx, repo: &str) -> Result<Option<String>, Error> {
+    let asked = Query::RefsNamed {
+        repo: repo.to_owned(),
+        names: vec![default_branch(ctx, repo)?],
     };
+    match ask(ctx, &asked)? {
+        Reply::RefsNamed(found) => Ok(found.into_iter().next().map(|held| held.target)),
+        reply => other(ctx, "RefsNamed", &reply),
+    }
+}
+
+pub(crate) fn protected(ctx: &QueryCtx, repo: &str) -> Result<Vec<Vec<u8>>, Error> {
+    let head = default_branch(ctx, repo)?;
     let mut branches = vec![head.clone()];
     let named = every(|page| {
         let asked = Query::Protected {

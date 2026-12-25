@@ -14,7 +14,7 @@ pub(super) const NODE_A: [u8; 32] = [7; 32];
 const NODE_B: [u8; 32] = [8; 32];
 pub(super) struct World {
     pub(super) chain: MockChain,
-    placed: [halo::PlacementId; 2],
+    pub(super) placed: [halo::PlacementId; 2],
 }
 
 fn by_the_vote(chain: &MockChain, op: &halo::Op) {
@@ -132,7 +132,7 @@ pub(super) fn agent(chain: &MockChain, name: &str) -> AccountNumber {
     agent
 }
 
-fn terms(
+pub(super) fn terms(
     chain: &MockChain,
     id: halo::PlacementId,
     labels: &[&str],
@@ -353,7 +353,9 @@ fn a_routed_call_not_made_through_harness_is_refused() {
         )
         .unwrap_err();
     assert_eq!(direct.code, code::UNAUTHORIZED);
-    assert!(direct.message.contains("tool file"), "{direct}");
+    for way in ["RouteTo with delivery whole", "tool file"] {
+        assert!(direct.message.contains(way), "{direct}");
+    }
     let unqueued = claimed(&chain, &NODE_A, 1).unwrap_err();
     assert_eq!(unqueued.code, code::NOT_FOUND);
 }
@@ -705,6 +707,13 @@ fn a_call_that_names_its_node_is_that_nodes_at_once_and_refused_when_it_takes_no
     terms(&chain, placed[1], &[], Some(vec![scout + 1]));
     through_harness(&chain, scout, to_node(Some(NODE_B), read(), 3));
     assert_eq!(codes(&chain), [code::WRONG_STATE], "node A takes it, B not");
+    let answers: Answers = chain.query(HARNESS, &()).unwrap();
+    let refused = answers.last().unwrap().clone().unwrap_err();
+    let slot = placed[1];
+    let opens = format!("halo's ChangeTerms of slot {slot} adding account {scout} to its callers");
+    assert!(refused.message.contains(&opens), "{refused}");
+    let as_sent = format!(r#"{{"change_terms":{{"id":{slot},"add_callers":[{scout}],"#);
+    assert!(refused.message.contains(&as_sent), "{refused}");
 }
 
 #[test]
@@ -770,6 +779,26 @@ fn a_queued_call_is_refused_once_the_last_slot_stops_taking_it_with_its_nodes_as
 fn wanted(chain: &MockChain, id: u64) -> Option<Want> {
     let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
     ROUTED.get(&ctx, &id).unwrap()
+}
+
+#[test]
+fn a_call_that_names_its_node_names_the_label_of_its_own_an_owners_slot_asks_for() {
+    let World { chain, placed } = world();
+    let scout = agent(&chain, "scout");
+    let own = halo::node_label(&NODE_B);
+    let owners = halo::Terms {
+        labels: vec![own.clone()],
+        reserved: true,
+        callers: Some(vec![scout]),
+    };
+    let ruled = halo::Op::Terms {
+        id: placed[1],
+        terms: Some(owners),
+    };
+    by_the_vote(&chain, &ruled);
+    through_harness(&chain, scout, to_node(Some(NODE_B), read(), 1));
+    assert_eq!(pending(&chain, &NODE_B).len(), 1);
+    assert_eq!(wanted(&chain, 1), Some(Want { labels: vec![own] }));
 }
 
 #[test]

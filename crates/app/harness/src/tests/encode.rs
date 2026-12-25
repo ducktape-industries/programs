@@ -1,8 +1,14 @@
 //! `network_encode`: an agent's JSON op comes back as the bytes its program decodes, the bytes
 //! network_call would send for it, those bytes come back as the op, and a program's op that does
-//! not read is refused.
+//! not read is refused. An op it carries for another program is written as that op, and a refusal
+//! for want of a signature ends with the request that asks for it, whole where the tool sends
+//! several ops.
+use ::program::schema::interface;
+use programs::Programs;
+
 use super::blob_put::{json_of, pods, ran};
 use super::*;
+use crate::schema::tests::{described_code, listed, packed};
 
 #[test]
 fn an_op_is_answered_as_the_bytes_its_program_decodes() {
@@ -15,10 +21,12 @@ fn an_op_is_answered_as_the_bytes_its_program_decodes() {
     let bytes = abi::encode(&egress::Op::Register {
         service: "quiet".into(),
     });
-    let answered = json_of(chain, thread, "e1");
+    let mut answered = json_of(chain, thread, "e1");
+    let note = answered.as_object_mut().unwrap().remove("note").unwrap();
+    assert!(note.to_string().contains("nobody is asked yet"), "{note}");
     assert_eq!(
         answered,
-        json!({ "hex": abi::hex(&bytes), "len": bytes.len() })
+        json!({ "program": egress::PROGRAM, "op": "register", "hex": abi::hex(&bytes), "len": bytes.len() })
     );
 }
 
@@ -57,4 +65,341 @@ fn an_op_its_program_has_no_shape_for_is_refused() {
     ran(chain, 3, &[("e1", "network_encode", input)]);
     let (_, failed) = result_of(chain, thread, "e1");
     assert!(failed);
+}
+
+#[test]
+fn a_refused_op_ends_with_one_that_reads_and_a_broken_string_with_why_it_does_not() {
+    let mut world = world();
+    world.chain.seat::<Programs>(programs::PROGRAM);
+    let described = described_code(
+        &interface::<Egress>(),
+        &<Egress as ::program::Program>::tools(),
+    );
+    listed(&world.chain, &[(egress::PROGRAM, described)]);
+    let chain = &world.chain;
+    let thread = world.opened("m1", "encode by guess", Some(WINDOW));
+    let guessed = json!({ "program": egress::PROGRAM, "op": { "register": { "name": "quiet" } } });
+    let written =
+        json!({ "program": egress::PROGRAM, "op": "{\"register\": {\"service\": \"quiet\"}" });
+    let one_too_many =
+        json!({ "program": egress::PROGRAM, "op": "{\"register\": {\"service\": \"quiet\"}}}" });
+    let beside = json!({ "register": { "service": "quiet" }, "cursor": "00" });
+    let beside = json!({ "program": egress::PROGRAM, "op": beside });
+    let calls = [
+        ("guessed", "network_encode", guessed),
+        ("written", "network_encode", written),
+        ("beside", "network_encode", beside),
+        ("one_too_many", "network_encode", one_too_many),
+    ];
+    ran(chain, 3, &calls);
+    assert_eq!(json_of(chain, thread, "one_too_many")["op"], "register");
+    let (beside, failed) = result_of(chain, thread, "beside");
+    let shown = beside.contains("An example to edit: {\"register\"");
+    assert!(failed && shown, "{beside}");
+    let (guessed, _) = result_of(chain, thread, "guessed");
+    assert!(guessed.contains(" What it does: "), "{guessed}");
+    let example = guessed
+        .split_once("An example to edit: ")
+        .map(|(_, example)| serde_json::from_str::<Value>(example).unwrap())
+        .expect("the refusal ends with an example");
+    assert!(example["register"]["service"].is_string(), "{guessed}");
+    let (written, _) = result_of(chain, thread, "written");
+    assert!(written.contains("Give op as an object"), "{written}");
+}
+
+// A network whose approvals program takes requests, with each program an op here names listed.
+fn signing() -> World {
+    let roles = ::program::MockHost::roles_with(abi::role::APPROVALS, approvals::PROGRAM);
+    let mut world = world_founded(PROGRAM, roles);
+    world.chain.seat::<approvals::Approvals>(approvals::PROGRAM);
+    world.chain.seat::<Programs>(programs::PROGRAM);
+    let codes = [
+        (egress::PROGRAM, packed::<Egress>()),
+        (approvals::PROGRAM, packed::<approvals::Approvals>()),
+        (files::PROGRAM, packed::<files::Files>()),
+        (PROGRAM, packed::<Harness>()),
+        ("valset", packed::<Valset>()),
+        ("access", packed::<access::Access>()),
+        (ownership::PROGRAM, packed::<ownership::Ownership>()),
+    ];
+    listed(&world.chain, &codes);
+    world
+}
+
+fn hex_of(chain: &MockChain, thread: u64, call: &str) -> String {
+    let answered = json_of(chain, thread, call);
+    answered["hex"].as_str().unwrap().to_owned()
+}
+
+fn off() -> egress::Op {
+    egress::Op::Servers {
+        service: egress::HTTP.into(),
+        servers: egress::Servers::Nobody,
+    }
+}
+
+#[test]
+fn an_op_inside_an_op_is_written_as_the_op_it_is_beside_its_program_or_role() {
+    let world = signing();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "ask for the web off", Some(WINDOW));
+    let off_as_json = json!({ "servers": { "service": "http", "servers": "nobody" } });
+    let ask = |target: Value| {
+        let ask =
+            json!({ "target": target, "why": "Turns the web off.", "signers": [1], "from": "" });
+        json!({ "program": approvals::PROGRAM, "op": { "ask_from": ask } })
+    };
+    let of_a_program = json!({ "op": { "program": egress::PROGRAM, "payload": off_as_json } });
+    let of_a_role = json!({ "vote": { "role": abi::role::EGRESS, "op": off_as_json } });
+    let one = json!({ "program": egress::PROGRAM, "payload": off_as_json });
+    let several = json!({ "ops": [one, { "program": egress::PROGRAM, "payload": abi::hex(&abi::encode(&off())) }] });
+    let calls = [
+        ("program", "network_encode", ask(of_a_program)),
+        ("role", "network_encode", ask(of_a_role)),
+        ("several", "network_encode", ask(several)),
+    ];
+    ran(chain, 3, &calls);
+    let payload = abi::encode(&off());
+    let sent = |target| {
+        abi::hex(&abi::encode(&approvals::Op::AskFrom {
+            target,
+            why: "Turns the web off.".into(),
+            signers: vec![1],
+            from: String::new(),
+        }))
+    };
+    let op = approvals::ProgramOp {
+        program: egress::PROGRAM.into(),
+        payload: payload.clone(),
+    };
+    let of_a_program = approvals::Target::Op {
+        program: op.program.clone(),
+        payload: payload.clone(),
+    };
+    let of_a_role = approvals::Target::Vote {
+        role: abi::role::EGRESS.into(),
+        op: payload,
+    };
+    let several = approvals::Target::Ops(vec![op.clone(), op]);
+    assert_eq!(hex_of(chain, thread, "program"), sent(of_a_program));
+    assert_eq!(hex_of(chain, thread, "role"), sent(of_a_role));
+    assert_eq!(hex_of(chain, thread, "several"), sent(several));
+    let holds = |call: &str, at: &str| {
+        let answered = json_of(chain, thread, call);
+        let held = json!([{ "at": at, "program": egress::PROGRAM, "op": "servers" }]);
+        assert_eq!(answered["holds"], held, "{call}");
+    };
+    holds("program", "op.ask_from.target.op.payload");
+    holds("role", "op.ask_from.target.vote.op");
+    holds("several", "op.ask_from.target.ops[0].payload");
+}
+
+#[test]
+fn an_op_a_reply_holds_as_bytes_is_read_beside_it() {
+    let world = signing();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "turn the web off later", Some(WINDOW));
+    let off_as_json = json!({ "servers": { "service": "http", "servers": "nobody" } });
+    let book = json!({ "book": {
+        "height": 4_000,
+        "target": egress::PROGRAM,
+        "payload": off_as_json,
+        "thread": null,
+    } });
+    let book = json!({ "program": PROGRAM, "op": book });
+    ran(chain, 3, &[("book", "network_call", book)]);
+    let entry = json_of(chain, thread, "book")["returned"].clone();
+    let asked = json!({ "program": PROGRAM, "query": { "booking": { "entry": entry } } });
+    ran(chain, 5, &[("read", "network_query", asked)]);
+    let read = json_of(chain, thread, "read");
+    let payload = &read["reply"]["booking"]["payload"];
+    assert_eq!(*payload, abi::hex(&abi::encode(&off())), "{read}");
+    let held = json!([{
+        "at": "reply.booking.payload",
+        "program": egress::PROGRAM,
+        "op": off_as_json,
+    }]);
+    assert_eq!(read["holds"], held);
+}
+
+#[test]
+fn an_op_inside_an_op_is_refused_where_two_programs_stand_beside_it_or_it_does_not_fit() {
+    let world = signing();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "ask for the web off", Some(WINDOW));
+    let off_as_json = json!({ "servers": { "service": "http", "servers": "nobody" } });
+    let ask = |target: Value| {
+        let ask = json!({ "target": target, "why": "", "signers": [1], "from": "" });
+        json!({ "program": approvals::PROGRAM, "op": { "ask_from": ask } })
+    };
+    let two = json!({ "choice": {
+        "program": egress::PROGRAM,
+        "key": "valset",
+        "approve": off_as_json,
+        "decline": off_as_json,
+    } });
+    let guessed = json!({ "op": {
+        "program": egress::PROGRAM,
+        "payload": { "servers": { "name": "http" } },
+    } });
+    let key = json!({ "program": files::PROGRAM, "key": { "hex": "2f" }, "policy": 1 });
+    let key = json!({ "program": ownership::PROGRAM, "op": { "relink": key } });
+    let calls = [
+        ("two", "network_encode", ask(two)),
+        ("guessed", "network_encode", ask(guessed)),
+        ("key", "network_encode", key),
+    ];
+    ran(chain, 3, &calls);
+    let (two, failed) = result_of(chain, thread, "two");
+    assert!(failed && two.contains("does not say whose"), "{two}");
+    let (guessed, failed) = result_of(chain, thread, "guessed");
+    let whose = format!(
+        "op.ask_from.target.op.payload is an op of {}",
+        egress::PROGRAM
+    );
+    assert!(failed && guessed.contains(&whose), "{guessed}");
+    let (key, failed) = result_of(chain, thread, "key");
+    assert!(failed && key.contains("bytes as hex"), "{key}");
+    assert!(!key.contains("is an op of"), "{key}");
+}
+
+#[test]
+fn an_example_shows_the_op_it_carries_and_reads_back() {
+    let world = signing();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "how do I vote?", Some(WINDOW));
+    let bytes = abi::encode(&approvals::Op::AskFrom {
+        target: approvals::Target::Vote {
+            role: abi::role::EGRESS.into(),
+            op: abi::encode(&off()),
+        },
+        why: "Turns the web off.".into(),
+        signers: vec![1],
+        from: String::new(),
+    });
+    let back = json!({ "program": approvals::PROGRAM, "payload": abi::hex(&bytes) });
+    ran(chain, 3, &[("back", "network_encode", back)]);
+    let read = json_of(chain, thread, "back");
+    let voted = &read["op"]["ask_from"]["target"]["vote"]["op"];
+    assert_eq!(
+        *voted,
+        json!({ "servers": { "service": "http", "servers": "nobody" } })
+    );
+    let again = json!({ "program": approvals::PROGRAM, "op": read["op"] });
+    ran(chain, 5, &[("again", "network_encode", again)]);
+    assert_eq!(hex_of(chain, thread, "again"), abi::hex(&bytes));
+}
+
+#[test]
+fn a_refusal_that_says_who_signs_ends_with_the_request_that_asks_them() {
+    let world = signing();
+    let chain = &world.chain;
+    let thread = world.opened(
+        "m1",
+        "guard scout's file, and turn the web off",
+        Some(WINDOW),
+    );
+    let guard = json!({ "guard": { "path": CONFIG } });
+    let off_as_json = json!({ "servers": { "service": "http", "servers": "nobody" } });
+    let calls = [
+        (
+            "guard",
+            "network_call",
+            json!({ "program": files::PROGRAM, "op": guard }),
+        ),
+        (
+            "off",
+            "network_call",
+            json!({ "program": egress::PROGRAM, "op": off_as_json }),
+        ),
+    ];
+    ran(chain, 3, &calls);
+    let request = |call: &str| -> Value {
+        let (refused, failed) = result_of(chain, thread, call);
+        assert!(failed, "{call}: {refused}");
+        let (_, ready) = refused
+            .split_once("is written: ")
+            .unwrap_or_else(|| panic!("{call} ends with no request: {refused}"));
+        serde_json::from_str(ready).unwrap()
+    };
+    let guarded = request("guard");
+    assert_eq!(guarded["program"], approvals::PROGRAM);
+    let ask = &guarded["op"]["ask_from"];
+    let target = json!({ "op": { "program": files::PROGRAM, "payload": guard } });
+    assert_eq!(ask["target"], target);
+    assert_eq!(ask["signers"], json!([world.ada]));
+    let voted = &request("off")["op"]["ask_from"];
+    let target = json!({ "vote": { "role": abi::role::EGRESS, "op": off_as_json } });
+    assert_eq!(voted["target"], target);
+    assert!(voted["signers"][0].is_string(), "{voted}");
+    ran(chain, 5, &[("asks", "network_encode", guarded)]);
+    json_of(chain, thread, "asks");
+}
+
+#[test]
+fn a_write_list_on_another_accounts_path_is_refused_with_the_request_its_owner_signs() {
+    let mut world = signing();
+    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    let chain = &world.chain;
+    let thread = world.opened("m1", "let scout write its file too", Some(WINDOW));
+    let signed_by_ada = |call: &str, height: u64, list: Value| {
+        let set = json!({ "path": CONFIG, "write": list });
+        ran(chain, height, &[(call, "files_set_list", set)]);
+        let (refused, failed) = result_of(chain, thread, call);
+        assert!(
+            failed && refused.starts_with(code::UNAUTHORIZED),
+            "{refused}"
+        );
+        let (_, ready) = refused
+            .split_once("is written: ")
+            .unwrap_or_else(|| panic!("no request: {refused}"));
+        let request: Value = serde_json::from_str(ready).unwrap();
+        let asked = &request["op"]["ask_from"];
+        assert_eq!(asked["signers"], json!([world.ada]));
+        let ops = asked["target"]["ops"].as_array().unwrap();
+        assert!(ops.iter().all(|op| op["payload"].is_object()), "{refused}");
+        let whose = |op: &Value| format!("{{\"program\":{},\"payload\":", op["program"]);
+        assert!(
+            ops.iter().all(|op| ready.contains(&whose(op))),
+            "an op says whose it is before what it does: {ready}"
+        );
+        let path_as_hex = abi::hex(CONFIG.as_bytes());
+        assert!(
+            !ready.contains(&path_as_hex),
+            "a key made of a path is text: {refused}"
+        );
+        let asks = format!("{call}_asks");
+        ran(
+            chain,
+            height + 2,
+            &[(asks.as_str(), "network_encode", request.clone())],
+        );
+        let hex = hex_of(chain, thread, &asks);
+        let asked: approvals::Op = abi::decode(&abi::unhex(&hex).unwrap()).unwrap();
+        let approvals::Op::AskFrom { target, .. } = asked else {
+            panic!("{asked:?}");
+        };
+        let approvals::Target::Ops(ops) = target else {
+            panic!("{target:?}");
+        };
+        for op in ops {
+            let sent = chain.submit_raw(signed(ADA), op.program.clone(), &op.payload);
+            sent.unwrap_or_else(|refused| panic!("{}: {refused:?}", op.program));
+        }
+    };
+    let scout_too = json!({ "who": "listed_write_everyone_reads", "accounts": [world.agent] });
+    signed_by_ada("listed", 3, scout_too);
+    let guard = guard_of(chain, CONFIG);
+    assert_eq!(guard.owner, ownership::Party::Account(world.ada));
+    let agent = ownership::Party::Account(world.agent);
+    assert_eq!(guard.write, ownership::Writers::Listed(vec![agent]));
+
+    signed_by_ada("open", 7, json!({ "who": "everyone_writes" }));
+    let asked = files::Query::Guarded {
+        path: CONFIG.into(),
+    };
+    let files::Reply::Guarded(guard) = chain.query(files::PROGRAM, &asked).unwrap() else {
+        panic!("files says which guard decides a path");
+    };
+    assert_eq!(guard, None);
 }

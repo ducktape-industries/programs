@@ -14,11 +14,11 @@ use ownership_contract::Guard;
 use ownership_contract::signer::asked_to_sign;
 use store::{Indexed, Item, Map, PageRequest, PageResponse, PageRows, Renamed, Set};
 
-use crate::refusals::{refuse_write, shown};
+use crate::refusals::{as_sent, refuse_write, shown};
 use crate::{
-    Adopted, DEFAULTS, GROUP_STAMPS, GROUPS, Group, GroupId, KeyEvent, LINKED, Linked, MEMBERS,
-    ONLY_ME, ONLY_ME_POLICIES, OPEN, OPEN_POLICY, OWNED, POLICIES, POLICY_STAMPS, Party, Policy,
-    PolicyId, RECORDS, Reach, Record, Rule, Scope, ScopeDefault, Writers,
+    Adopted, DEFAULTS, GROUP_STAMPS, GROUPS, Group, GroupId, KEY_END, KeyEvent, LINKED, Linked,
+    MEMBERS, ONLY_ME, ONLY_ME_POLICIES, OPEN, OPEN_POLICY, OWNED, POLICIES, POLICY_STAMPS, Party,
+    Policy, PolicyId, RECORDS, Reach, Record, Rule, Scope, ScopeDefault, Writers,
 };
 
 pub(crate) const NEXT: Item<PolicyId> = Item::new("next");
@@ -564,6 +564,47 @@ fn kept_at(ctx: &ExecCtx, at: &At) -> Result<Option<Record>, Error> {
     Ok(Some(record))
 }
 
+// A program keeps an item under the table it is in, the name people know it by and, after a text,
+// two closing bytes. Whoever sends that name alone (a path, or what a refusal showed) is answered
+// with the whole key, looked for once in each table the program keeps items in.
+fn whole_key(ctx: &QueryCtx, program: &ProgramId, name: &[u8]) -> Result<Option<Vec<u8>>, Error> {
+    let kept =
+        |key: &[u8]| Ok::<_, Error>(placed(ctx, &(program.clone(), key.to_vec()))?.is_some());
+    let ended = [name, KEY_END].concat();
+    if kept(&ended)? {
+        return Ok(Some(ended));
+    }
+    let mut past = Vec::new();
+    loop {
+        let from = RECORDS.key(&(program.clone(), past));
+        let next = RECORDS.batch(ctx, Some(&from), 1)?.rows.into_iter().next();
+        let Some(((_, key), _)) = next.filter(|((of, _), _)| of == program) else {
+            return Ok(None);
+        };
+        let Some(end) = key.iter().position(|byte| *byte == b'/') else {
+            return Ok(None);
+        };
+        let whole = [&key[..=end], ended.as_slice()].concat();
+        if kept(&whole)? {
+            return Ok(Some(whole));
+        }
+        past = [&key[..end], [b'/' + 1].as_slice()].concat();
+    }
+}
+
+fn no_item(ctx: &QueryCtx, program: &ProgramId, key: &[u8]) -> Result<Error, Error> {
+    let found = match whole_key(ctx, program, key)? {
+        Some(whole) => format!("the item's whole key is {}", as_sent(&whole)),
+        None => format!(
+            "{program}'s own queries answer an item's key, and Linked lists the keys of a policy's items"
+        ),
+    };
+    Ok(not_found(format!(
+        "{program} keeps no item at key {}: {found}",
+        shown(key)
+    )))
+}
+
 fn owned_record(
     ctx: &ExecCtx,
     program: &ProgramId,
@@ -571,13 +612,9 @@ fn owned_record(
     me: &Party,
 ) -> Result<Record, Error> {
     let at = (program.clone(), key.to_vec());
-    let record = kept_at(ctx, &at)?
-        .ok_or_else(|| {
-            not_found(format!(
-                "{program} keeps no item at key {}: {program}'s own queries answer an item's key, and Linked lists the keys of a policy's items",
-                abi::hex(key)
-            ))
-        })?;
+    let Some(record) = kept_at(ctx, &at)? else {
+        return Err(no_item(ctx, program, key)?);
+    };
     if !acts_as(ctx, &record.owner, me)? {
         return Err(unauthorized(format!(
             "{} of {program} is {}'s to link or hand over. {}",
@@ -837,9 +874,11 @@ pub(crate) fn effective_of(
     program: ProgramId,
     key: Vec<u8>,
 ) -> Result<Option<Policy>, Error> {
-    record(ctx, program, key)?
-        .map(|record| effective(ctx, record.policy))
-        .transpose()
+    match record(ctx, program.clone(), key.clone())? {
+        Some(record) => effective(ctx, record.policy).map(Some),
+        None if whole_key(ctx, &program, &key)?.is_some() => Err(no_item(ctx, &program, &key)?),
+        None => Ok(None),
+    }
 }
 
 pub(crate) fn policies(
@@ -1004,19 +1043,19 @@ pub(crate) fn create_for(
     name: String,
     write: Writers,
 ) -> Result<(), Error> {
-    acted_as(ctx, &owner, &me(ctx)?, "it makes its own policies")?;
+    acted_as(ctx, &owner, &me(ctx)?)?;
     let id = made(ctx, &owner, name, write)?;
     ctx.set_return_data(abi::encode(&id));
     Ok(())
 }
 
-fn acted_as(ctx: &ExecCtx, party: &Party, me: &Party, instead: &str) -> Result<(), Error> {
+fn acted_as(ctx: &ExecCtx, party: &Party, me: &Party) -> Result<(), Error> {
     if !exists(ctx, party)? {
         return Err(not_found(format!("there is no {party}")));
     }
     if !acts_as(ctx, party, me)? {
         return Err(unauthorized(format!(
-            "{me} does not act as {party}: {instead}. {}",
+            "{me} does not act as {party}: it makes its own policies. {}",
             asked_to_sign(ctx, party, "this op")?
         )));
     }
@@ -1029,13 +1068,8 @@ pub(crate) fn create_group(
     manager: Party,
     members: Vec<AccountNumber>,
 ) -> Result<(), Error> {
-    manages_groups(&manager)?;
-    acted_as(
-        ctx,
-        &manager,
-        &me(ctx)?,
-        "make the group with yourself as its manager, then hand it over with AmendGroup",
-    )?;
+    me(ctx)?;
+    managed_by(ctx, &manager)?;
     let id = NEXT_GROUP.update(ctx, |next| *next += 1)?;
     GROUPS.put(ctx, &id, &Group { id, name, manager });
     stamp_group(ctx, id)?;
@@ -1046,13 +1080,16 @@ pub(crate) fn create_group(
     Ok(())
 }
 
-fn manages_groups(manager: &Party) -> Result<(), Error> {
-    match manager {
-        Party::Account(_) | Party::Group(_) | Party::Vote => Ok(()),
-        Party::Program(_) => Err(invalid(format!(
+fn managed_by(ctx: &QueryCtx, manager: &Party) -> Result<(), Error> {
+    if let Party::Program(_) = manager {
+        return Err(invalid(format!(
             "a group's manager is an account, a group or the validators' vote, not {manager}"
-        ))),
+        )));
     }
+    if !exists(ctx, manager)? {
+        return Err(not_found(format!("there is no {manager}")));
+    }
+    Ok(())
 }
 
 fn group(ctx: &QueryCtx, id: GroupId) -> Result<Group, Error> {
@@ -1089,10 +1126,7 @@ pub(crate) fn amend_group(
     if amended == group {
         return Ok(());
     }
-    manages_groups(&amended.manager)?;
-    if !exists(ctx, &amended.manager)? {
-        return Err(not_found(format!("there is no {}", amended.manager)));
-    }
+    managed_by(ctx, &amended.manager)?;
     GROUPS.put(ctx, &id, &amended);
     stamp_group(ctx, id)
 }
@@ -1148,6 +1182,10 @@ pub(crate) fn name_owners(ctx: &ExecCtx, id: GroupId) -> Result<(), Error> {
 
 pub(crate) fn group_of(ctx: &QueryCtx, id: GroupId) -> Result<Option<Group>, Error> {
     GROUPS.get(ctx, &id)
+}
+
+pub(crate) fn groups(ctx: &QueryCtx, page: &PageRequest) -> Result<PageRows<Group>, Error> {
+    Ok(GROUPS.range(ctx, page)?.map(|(_, group)| group).into())
 }
 
 pub(crate) fn members(

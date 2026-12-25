@@ -50,7 +50,14 @@ pub fn bounds() -> Bounds {
 }
 
 pub fn founded() -> MemorySandbox {
-    let sandbox = MemorySandbox::default();
+    founded_on(MemorySandbox::default())
+}
+
+pub fn founded_under_ownership() -> MemorySandbox {
+    founded_on(MemorySandbox::as_founded_networks_are(MockHost::roles()))
+}
+
+pub fn founded_on(sandbox: MemorySandbox) -> MemorySandbox {
     sandbox.chain.init(forge::PROGRAM, &bounds()).unwrap();
     sandbox
 }

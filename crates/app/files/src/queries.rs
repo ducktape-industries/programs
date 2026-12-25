@@ -1,6 +1,6 @@
-//! Every read: the head or a minted snapshot resolved first, then its trees walked; an object a
-//! newer put let go answers pruned. A list, find or grep answers a page whose cursor stays on the
-//! snapshot it walked. A diff folds the changes each commit recorded.
+//! Every read: a snapshot resolved first, then its trees walked; an object a newer put let go
+//! answers pruned. A list, find or grep ends its page at the last path it reached, and the next
+//! goes on there, in whichever snapshot it reads. A diff folds the changes each commit recorded.
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ops::{Bound, RangeInclusive};
@@ -161,7 +161,7 @@ pub(crate) fn list(
     let segments = segments(path)?;
     let row = resolve(ctx, at)?;
     let snapshot = row.as_ref().map(|row| row.id);
-    let walk = Walk::open(ctx, page, &("list", &segments, snapshot))?;
+    let walk = Walk::open(ctx, page, &("list", &segments))?;
     let listed = listed(ctx, &segments, row.as_ref(), walk, BY_NAME)?;
     Ok((snapshot, listed))
 }
@@ -309,6 +309,8 @@ fn directory(
     }
 }
 
+pub(crate) const NO_PATH_OF_FILES: &str = "Only files and folders have a path here: what people call by this name may be a repository, a page or a room, which the program that keeps it finds";
+
 pub(crate) fn read(
     ctx: &QueryCtx,
     path: &str,
@@ -334,7 +336,11 @@ pub(crate) fn read(
                 join(&link)
             )));
         }
-        Followed::Missing => return Err(not_found(format!("nothing is at {path}"))),
+        Followed::Missing => {
+            return Err(not_found(format!(
+                "nothing is at {path}. {NO_PATH_OF_FILES}"
+            )));
+        }
     };
     let eof = offset.saturating_add(bytes.len() as u64) >= size;
     Ok(Contents {
@@ -405,7 +411,7 @@ pub(crate) fn find(
 ) -> Result<(Option<BlobId>, PageResponse<EntryInfo>), Error> {
     let row = resolve(ctx, at)?;
     let snapshot = row.as_ref().map(|row| row.id);
-    let walk = Walk::open(ctx, page, &("find", prefix, snapshot))?;
+    let walk = Walk::open(ctx, page, &("find", prefix))?;
     let Some(row) = row else {
         return Ok((snapshot, walk.page(Vec::new(), None)));
     };
@@ -471,12 +477,18 @@ struct Place {
 
 const START: Place = Place { offset: 0, line: 1 };
 
+struct Inside<'a> {
+    file: &'a str,
+    place: Place,
+}
+
 struct Grepping<'a> {
     sight: &'a Sight<'a>,
     spans: crate::grep::Spans<Place>,
     prefix: &'a str,
     after: Option<&'a str>,
-    inside: Option<Place>,
+    inside: Option<Inside<'a>>,
+    file: String,
     limit: usize,
     at: At,
     shape: Shape,
@@ -524,18 +536,23 @@ impl Grepping<'_> {
         self.counted = 0;
     }
 
-    fn start_of(&self, path: &str) -> Option<Place> {
+    fn start_of(&self, path: &str, file: &BlobId) -> Option<Place> {
         if !path.starts_with(self.prefix) {
             return None;
         }
         if after(path, self.after) {
             return Some(START);
         }
-        self.inside.filter(|_| self.after == Some(path))
+        let inside = self.inside.as_ref().filter(|_| self.after == Some(path))?;
+        match inside.file == abi::hex(file.digest()) {
+            true => Some(inside.place),
+            false => Some(START),
+        }
     }
 
     fn stop(&mut self, path: &str, place: Place) {
-        self.next = Some(format!("{path}\0{}\0{}", place.offset, place.line));
+        let Place { offset, line } = place;
+        self.next = Some(format!("{path}\0{offset}\0{line}\0{}", self.file));
         self.done = true;
     }
 
@@ -545,22 +562,25 @@ impl Grepping<'_> {
     }
 }
 
-fn resumed(cursor: Option<&str>) -> Result<(Option<&str>, Option<Place>), Error> {
+fn resumed(cursor: Option<&str>) -> Result<(Option<&str>, Option<Inside<'_>>), Error> {
     let Some(cursor) = cursor else {
         return Ok((None, None));
     };
     let unread = || invalid("a grep cursor does not decode");
     let mut parts = cursor.split('\0');
     let path = parts.next().unwrap_or(cursor);
-    let place = match (parts.next(), parts.next(), parts.next()) {
-        (None, None, None) => None,
-        (Some(offset), Some(line), None) => Some(Place {
-            offset: offset.parse().map_err(|_| unread())?,
-            line: line.parse().map_err(|_| unread())?,
+    let inside = match (parts.next(), parts.next(), parts.next(), parts.next()) {
+        (None, None, None, None) => None,
+        (Some(offset), Some(line), Some(file), None) => Some(Inside {
+            file,
+            place: Place {
+                offset: offset.parse().map_err(|_| unread())?,
+                line: line.parse().map_err(|_| unread())?,
+            },
         }),
         _ => return Err(unread()),
     };
-    Ok((Some(path), place))
+    Ok((Some(path), inside))
 }
 
 pub(crate) fn grep(
@@ -574,7 +594,7 @@ pub(crate) fn grep(
     sought(&patterns)?;
     let row = resolve(ctx, at)?;
     let snapshot = row.as_ref().map(|row| row.id);
-    let walk = Walk::open(ctx, page, &("grep", pattern, prefix, snapshot))?;
+    let walk = Walk::open(ctx, page, &("grep", pattern, prefix))?;
     let found = search(
         ctx,
         &patterns,
@@ -603,7 +623,7 @@ pub(crate) fn grep_any(
     sought(patterns)?;
     let row = resolve(ctx, at)?;
     let snapshot = row.as_ref().map(|row| row.id);
-    let walk = Walk::open(ctx, page, &("grep-any", patterns, fold, prefix, snapshot))?;
+    let walk = Walk::open(ctx, page, &("grep-any", patterns, fold, prefix))?;
     let found = search(ctx, patterns, fold, prefix, row, Shape::Lines, &walk)?;
     Ok((snapshot, walk.page(found.hits, found.next)))
 }
@@ -620,7 +640,7 @@ pub(crate) fn grep_files(
     sought(patterns)?;
     let row = resolve(ctx, at)?;
     let snapshot = row.as_ref().map(|row| row.id);
-    let scope = ("grep-files", patterns, fold, prefix, snapshot, count);
+    let scope = ("grep-files", patterns, fold, prefix, count);
     let walk = Walk::open(ctx, page, &scope)?;
     let shape = match count {
         true => Shape::Count,
@@ -672,6 +692,7 @@ fn search(
         prefix: &prefix,
         after,
         inside,
+        file: String::new(),
         limit: walk.limit,
         at,
         shape,
@@ -702,7 +723,7 @@ fn grep_in(ctx: &QueryCtx, dir: &BlobId, base: &str, grepping: &mut Grepping) ->
         let path = format!("{base}/{name}");
         match node {
             Node::File { file: id, size, .. } => {
-                if let Some(from) = grepping.start_of(&path) {
+                if let Some(from) = grepping.start_of(&path, &id) {
                     grep_file(ctx, path, &id, size, from, grepping)?;
                 }
             }
@@ -739,6 +760,7 @@ fn grep_file(
     from: Place,
     grepping: &mut Grepping,
 ) -> Result<(), Error> {
+    grepping.file = abi::hex(id.digest());
     if grepping.spent() {
         grepping.stop(&path, from);
         return Ok(());

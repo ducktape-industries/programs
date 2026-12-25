@@ -71,7 +71,7 @@ fn a_bound_conversation_posts_and_listens_in_its_own_place_alone() {
     let words = refused(chain, ops, "n1");
     assert!(words.contains("bound to chat channel ops"), "{words}");
     let post = json!({ "post_text": { "at": { "resource": { "program": chat::PROGRAM, "kind": "room", "id": "general" }, "anchor": [] }, "message_id": "b1", "text": "later" } });
-    let booked = json!({ "program": ::conversations::PROGRAM, "op": post, "in": 2 });
+    let booked = json!({ "program": ::conversations::PROGRAM, "op": post, "blocks": 2 });
     turn(&world, 8, &[("b1", "schedule_run", booked)]);
     let words = refused(chain, ops, "b1");
     assert!(words.contains("not in chat channel general"), "{words}");

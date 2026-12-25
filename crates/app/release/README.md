@@ -11,7 +11,8 @@ protocol role `crosspond/release` by implementing the `release-protocol` crate's
 
 `Publish { channel, what, note, source, tag }` makes a release the channel's newest of its
 subject: `program:<name>`, `view:<name>`, `core` or `web`. A program or view release names code this
-network holds as a `program` blob at the length given; `params` says whether the publisher's own
+network holds as a `program` blob, and is written with the length it is held at, whatever length the
+op gave; `params` says whether the publisher's own
 Set of it changed the program's params. A core release names each platform's node and halo
 binaries, and a web release the archive of the web app a network's nodes serve, a blob of kind
 `web`: one of another kind is refused here, since no network's vote would take it. release holds each blob it publishes until a newer release of the same subject replaces
@@ -211,7 +212,7 @@ stateDiagram-v2
 - `Go` of an arrival release already holds (`SetRefused`, `NotLanded`, `ReadyToSet`) judges and Sets
   the held bytes again; one it does not hold is fetched first. Where release may not Set the name
   itself, as on a channel by hand where the name's holder does not list it, the fetched release waits
-  as `ReadyToSet`, and takes no `Go`. Code that programs refused because it needs a protocol version
+  as `ReadyToSet`, and a `Go` is refused, whoever says it, naming whose Set it is and which one. Code that programs refused because it needs a protocol version
   the validators had not voted (`ducktape.since`) is Set by a `Go` after that vote.
 - release retries nothing. What the ring account must act on is told to it through the
   notifications role. Whether a release is installed is release's fact and whether somebody was told

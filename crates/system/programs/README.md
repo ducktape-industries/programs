@@ -21,7 +21,10 @@ ownership role's `InGroup` lists acts as the holder), a key (the account it is
 first on, identity's `FirstAccountOf`, acts as the holder for good, so replacing the key
 keeps the name, and `Owner` and `Namespace` answer that account) or the vote. A `Rename` lands on an id no program or view is listed under and no change
 waits for, which its sender may change (the vote, or an account that holds the id or may
-claim it free), and the renamed id's holder moves onto it. Beside the holder, the vote may let an
+claim it free), and the renamed id's holder moves onto it. A code that states the id it was
+written as is a program's: a `SetView` of it is refused, and so is a change whose code does not hold
+or cannot run here, before anyone is told whose signature it lacks, so what a person is asked to
+sign does not fail for that. Beside the holder, the vote may let an
 account update what runs (`LetUpdate { account, may }`, read with `Query::MayUpdate`,
 which says too whether it asks): it puts new
 code under any id that runs or is listed, now or later, by a `Set` or a `SetView` that changes the
@@ -45,9 +48,9 @@ name's holder set something ask `by_the_vote_or_the_names_holder`, and one that 
 of another name act for it (release publishing a program's code) asks `by_the_vote_or_the_holder_of`,
 and one that puts new code under another name as its own account (release's automatic Set) first asks
 `may_set`, since a Set from an account that neither holds the name nor may update it is refused. The
-first two end a refusal with who holds the name and whom to ask to sign, and, where the vote or a key
-with no account yet holds the name of a program that fills no role, with the `Own` that hands it on
-first, since no vote reaches such a program. Of a name the program asking sees nobody hold (a free one,
+first two end a refusal with who holds the name and whom to ask to sign, the validators among them: by
+a vote of the role the asking program fills, or, where it fills none, by a vote of the role `scheduler`
+for a `ScheduleAt` of that very op, which the scheduler sends as the vote. Of a name the program asking sees nobody hold (a free one,
 or one a read list keeps from it) they say so and send to the names that run. These checks and the types are `programs-contract`, which whatever
 speaks to this program links; the wasm is built from the crate's `program/` and `describe/` crates.
 
@@ -719,7 +722,8 @@ answer. Word the
 sentence for the person or agent who reads it in a refusal and knows nothing
 else of your program: what was asked, why not and what to do next, no
 internals. Where only someone else may send the op, end it with whom to ask
-and through which program of this network. For an account that is
+and through which program of this network, and write nothing after that: only
+the ask a refusal ends with is made into a request. For an account that is
 `ctx.ask_account_to_sign(7, "this op")?` (`identity_contract::AsksAccount`),
 which says instead that nobody signs for an account of a program's own, a
 resource's or another network's; for an owner kept as an ownership `Party`,
@@ -775,7 +779,8 @@ view shows beside a name.
 The **programs role** says which id a program runs under. A program may be
 renamed, so an id an op names may be a former one: `ctx.runs_as(&id)` asks
 the role for that one program (`Program(id)`) and answers the id it runs
-under now, or `id` itself where nothing runs by it. `ctx.party_runs_as`,
+under now, or `id` itself where nothing runs by it; `ctx.row_of(&id)` answers its
+whole row, code and params, or none. `ctx.party_runs_as`,
 `ctx.ownership_runs_as`, `ctx.same_program` and `ctx.sent_by_program` are
 the same question over a party, a list, two ids and the sender. A program
 that keeps ids holds a `store::Renamed` and calls its `follow` from

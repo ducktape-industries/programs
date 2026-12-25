@@ -405,10 +405,18 @@ fn a_program_under_an_owner_names_its_rooms_by_its_slug() {
 #[test]
 fn a_dm_seats_both_accounts_opens_once_and_keeps_others_out() {
     let mut chat = Chat::default();
+    let opened = |chat: &Chat, seated: [&str; 2]| {
+        let opened: crate::OpenedRoom = abi::decode(&chat.store.borrow().output).unwrap();
+        assert_eq!(opened.channel_id, dm_channel_id(1, 2));
+        assert_eq!(opened.seated, seated);
+    };
     chat.ok(&ADA, open_dm(2));
     let dm = dm_channel_id(1, 2);
+    opened(&chat, ["user1 (account 1)", "user2 (account 2)"]);
     let first = chat.store.borrow().state.clone();
+    chat.store.borrow_mut().output.clear();
     chat.ok(&BO, open_dm(1));
+    opened(&chat, ["user2 (account 2)", "user1 (account 1)"]);
     assert_eq!(
         chat.store.borrow().state,
         first,

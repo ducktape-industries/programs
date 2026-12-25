@@ -3,7 +3,7 @@
 use ::program::{Error, MockChain, Origin, code};
 
 use super::route::{
-    NODE_A, agent, bash, claimed, codes, streamed, through_harness, to_stop, world,
+    NODE_A, agent, bash, claimed, codes, streamed, terms, through_harness, to_stop, world,
 };
 use super::{AccountNumber, OTHER_KEY, OWNER_KEY};
 use crate::*;
@@ -69,6 +69,27 @@ fn only_the_nodes_owner_sets_an_agents_reach_on_it() {
     assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
     assert!(refused.message.ends_with(" to send this op"), "{refused}");
     assert_eq!(reach_of(&world.chain), nothing_opened());
+}
+
+#[test]
+fn closing_what_an_agent_reaches_says_that_it_runs_commands_there_still() {
+    let world = world();
+    let slot = world.placed[0];
+    terms(&world.chain, slot, &[], Some(vec![AGENT]));
+    let close = Op::ChangeReach {
+        node: NODE_A.to_vec(),
+        agent: AGENT,
+        open: Vec::new(),
+        close: vec!["/data".into()],
+        connect: Vec::new(),
+        disconnect: Vec::new(),
+    };
+    let other = Origin::Signed(OTHER_KEY.to_vec());
+    let refused = world.chain.submit(other, PROGRAM, &close).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    let takes_it_off = format!("halo's ChangeTerms of slot {slot} removing it");
+    assert!(refused.message.contains(&takes_it_off), "{refused}");
+    assert!(refused.message.ends_with(" to send this op"), "{refused}");
 }
 
 fn open_to(paths: &[(&str, bool)]) -> Reach {

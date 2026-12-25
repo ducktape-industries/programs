@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use ::program::{Error, MockHost, Program, ProgramId, Sibling};
 use identity_contract::mock::{HostIdentity as _, Roster};
+use identity_contract::{Category, Kind, Profile, Standing};
 use programs_contract::mock::Renamer;
 
 use crate::*;
@@ -37,6 +38,20 @@ fn orthorys_page_alone(request: &[u8]) -> Result<Vec<u8>, Error> {
     let mut answer = vec![ALONE.reply];
     answer.extend(abi::encode(&is_orthorys));
     Ok(answer)
+}
+
+fn an_agent(number: u64) -> Profile {
+    let kind = Kind::Program {
+        manager: ORTHORY,
+        category: Category::Agent,
+        standing: Standing::Active,
+        script: None,
+    };
+    Profile {
+        number,
+        name: "tech".into(),
+        kind,
+    }
 }
 
 pub(crate) fn host() -> MockHost {
@@ -249,7 +264,7 @@ fn only_what_its_program_says_is_the_owners_alone_goes_in() {
     for words in [
         format!("{SHARED} is not account {ORTHORY}'s alone"),
         "only what that account made".to_owned(),
-        format!("Make a new one as account {ORTHORY}"),
+        format!("To keep it for account {ORTHORY}, make a new one as that account"),
     ] {
         assert!(refused.contains(&words), "{refused}");
     }
@@ -259,6 +274,44 @@ fn only_what_its_program_says_is_the_owners_alone_goes_in() {
 
     file(&host, ORTHORY, MINE, Parent::Folder(folder)).unwrap();
     assert_eq!(told(&host), ["7"]);
+}
+
+#[test]
+fn a_page_kept_out_of_an_agents_folder_is_refused_with_what_its_maker_signs_instead() {
+    let host = host();
+    host.identity(Roster {
+        keys: BTreeMap::from([(key(ORTHORY), ORTHORY), (key(TECH), TECH)]),
+        profiles: BTreeMap::from([(TECH, an_agent(TECH))]),
+    });
+    pages_keeps(&host);
+    let agents = kept_folder(&host, TECH);
+    let refused = file(&host, TECH, MINE, Parent::Folder(agents)).unwrap_err();
+    let mut env = MockHost::env(PROGRAM);
+    env.roles = MockHost::roles_with(abi::role::APPROVALS, "o/approvals");
+    let refused = refused
+        .to_string()
+        .replace("to send instead", "through o/approvals to sign instead");
+    let asked = env.asked_in(&refused).unwrap();
+    assert!(asked.is_the_asker, "{refused}");
+    let ::program::Unsigned::Instead { program, ops } = asked.what else {
+        panic!("{refused}");
+    };
+    assert_eq!(program, PROGRAM);
+    for op in ops {
+        send(&host, ORTHORY, abi::decode(&op).unwrap()).unwrap();
+    }
+    let child = Child::Entry(MINE.into());
+    let Reply::Kept(kept) = ask(
+        &host,
+        TECH,
+        Query::Kept {
+            children: vec![child.clone()],
+        },
+    )
+    .unwrap() else {
+        panic!("kept answers Kept");
+    };
+    assert_eq!(kept, [(child, Some(ORTHORY))]);
 }
 
 #[test]
@@ -478,4 +531,23 @@ fn file_by_path_passes_over_another_accounts_kept_folder() {
     };
     assert_ne!(filed_in, folder);
     assert_eq!(top(&host, TECH), [Child::Folder(filed_in)]);
+}
+
+#[test]
+fn file_kept_answers_which_addresses_everyone_still_reads() {
+    let host = host();
+    pages_keeps(&host);
+    let folder = kept_folder(&host, ORTHORY);
+    let left_public = |address: &str, parent: Parent| {
+        let filings = vec![Filing {
+            address: address.into(),
+            parent,
+            spot: Spot::Last,
+        }];
+        send(&host, ORTHORY, Op::FileKept { filings }).unwrap();
+        let shown: Shown = abi::decode(&host.borrow().output).unwrap();
+        shown.read_by_everyone
+    };
+    assert_eq!(left_public(SHARED, Parent::Top), [SHARED]);
+    assert!(left_public(MINE, Parent::Folder(folder)).is_empty());
 }

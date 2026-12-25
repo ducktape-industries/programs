@@ -459,6 +459,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::tools::file::FOLDERS.table(),
     crate::tools::file::BROUGHT.table(),
     crate::network_list::LIST.table(),
+    crate::network_list::SEARCHES.table(),
     crate::network_context::NETWORK_CONTEXT.table(),
     crate::network_context::CONTEXT_KEPT.table(),
     crate::network_context::CONTEXT_TOLD.table(),
