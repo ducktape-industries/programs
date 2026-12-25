@@ -191,12 +191,12 @@ impl Desk {
         self.cx.run_until_parked();
     }
 
-    fn hears(&mut self) {
+    pub(super) fn hears(&mut self) {
         self.cx.host().landed();
         self.cx.run_until_parked();
     }
 
-    fn types(&mut self, block: BlockId, words: &str) {
+    pub(super) fn types(&mut self, block: BlockId, words: &str) {
         self.cx.simulate_input(&field_id(block), words);
         self.cx.run_until_parked();
     }
@@ -261,7 +261,7 @@ impl Desk {
         })
     }
 
-    fn order(&mut self) -> Vec<BlockId> {
+    pub(super) fn order(&mut self) -> Vec<BlockId> {
         self.reads(|doc| doc.order())
     }
 

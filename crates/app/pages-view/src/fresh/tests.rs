@@ -437,6 +437,25 @@ fn what_just_happened_plays_no_second_time_as_the_window_gains_or_loses_the_lane
 }
 
 #[test]
+fn an_item_numbered_again_as_its_list_counts_on_is_not_lit() {
+    let item = |id, pos, number| {
+        let kind = pages::Kind::Numbered { indent: 0, number };
+        block(id, pos, kind, false)
+    };
+    let title = block(TITLE, 1, pages::Kind::Title, false);
+    let mut open = open_with(vec![title, item(11, 2, 1), item(12, 3, 2)], Vec::new());
+    open.edited(ADA, types(11));
+    let kind = pages::Kind::Numbered {
+        indent: 0,
+        number: 3,
+    };
+    let (block, rev) = (12, 2);
+    open.edited(ADA, Change::Kind { block, rev, kind });
+    assert!(open.shows("pages-lit-1"), "the item written in is");
+    assert!(!open.shows("pages-lit-2"));
+}
+
+#[test]
 fn a_page_without_a_to_do_shows_no_ring() {
     let mut open = open();
     open.edited(ADA, Change::Removed { block: DONE });

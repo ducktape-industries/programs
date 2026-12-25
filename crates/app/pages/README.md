@@ -84,7 +84,13 @@ The view (`crates/app/pages-view`) is written, read and arranged without a point
 - **The caret goes where the words do** (`Row::caret`): after Enter it stands before the words that
   went below, after Backspace or Delete behind what stands above. Enter takes chosen words out as a
   letter does. At the start of a block it opens an empty line above and leaves the block as it is, so
-  a heading stays one and a ticked to-do stays ticked; a numbered item goes on as the next number.
+  a heading stays one and a ticked to-do stays ticked.
+- **A numbered list goes on counting** (`doc/numbers.rs`): what is written, moved or taken out in a
+  list that counts up one by one is numbered as it stands, and saved so, since every reader of the
+  page reads the number an item holds. A list goes on past a block that parts it, an item that comes
+  into it is counted in it, and so is another list that comes to stand under it, unless that one
+  begins at a number of its own. A list its writer numbered otherwise, like one that names each item
+  by its number, keeps every number.
 - **A table grows by the keys** (`doc/tables.rs`): Enter goes to the cell below and past the last row
   makes a new one; Backspace at the start of a cell takes an empty row away, and from the first row of
   a table nobody wrote in the table itself, which is a paragraph again. A table whose cells hold words
@@ -520,7 +526,8 @@ left there, and one a return to a visit opens again leaves the page where the re
 
 What others do to an open page shows once where it happens and rests (`crates/app/pages-view/src/fresh.rs`,
 `ui/fresh.rs`). Another account's edit, heard on the page's feed, lights its line under the editor's
-name and clears; a to-do it ticks is struck and slides instead (below, "What a tick does"). A comment
+name and clears; a to-do it ticks is struck and slides instead (below, "What a tick does"), and an
+item numbered again as its list counts on is no line written in. A comment
 newer than those the page opened on (conversations' `Quotes`) rises by its block's comment mark: the
 face and name of who said it and how it opens, which is its paragraphs up to the first list, code or
 table, cut between words, without the reader's own name where it begins by calling them. It stands

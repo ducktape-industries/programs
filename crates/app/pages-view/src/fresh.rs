@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use conversations_contract::{Block, Mark, MsgRow, PageRequest, Principal, document};
-use pages_contract::{BlockId, Change, Event, PageId, TITLE};
+use pages_contract::{BlockId, Change, Event, Kind, PageId, TITLE};
 use view::accounts::Names;
 use view::prelude::*;
 
@@ -54,7 +54,9 @@ pub(crate) struct Fresh {
 }
 
 fn rewrites(change: &Change) -> Option<BlockId> {
+    let counts_on = |kind: &Kind| matches!(kind, Kind::Numbered { .. });
     match change {
+        Change::Kind { kind, .. } if counts_on(kind) => None,
         Change::Inserted(block) => Some(block.id),
         Change::Text { block, .. } | Change::Marked { block, .. } | Change::Kind { block, .. } => {
             Some(*block)

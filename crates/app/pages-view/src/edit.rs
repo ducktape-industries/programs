@@ -43,6 +43,7 @@ impl Pages {
         }
         if let Some((caret, commands)) = self.doc.as_mut().and_then(|doc| doc.shortcut(id, change))
         {
+            self.edited(cx);
             self.land(caret, commands, window);
             self.open_page.menu = None;
             return cx.notify();

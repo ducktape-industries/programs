@@ -1,5 +1,5 @@
-//! Where the caret stands and what the blocks are once Enter, Backspace or Delete changed them: each
-//! key is pressed on a screen, and read back off it and off the page the program holds.
+//! Where the caret stands, what the blocks are and how a list is numbered once a key changed them:
+//! each is pressed on a screen, and read back off it and off the page the program holds.
 use pages::{BlockId, Kind};
 use view::wire::Node;
 
@@ -100,4 +100,234 @@ fn a_chosen_block_deleted_leaves_the_caret_behind_the_words_above() {
     ada.takes_out(6);
     assert_eq!(held(&net), [paragraph("call the van")]);
     assert_eq!(ada.writes_between(), between("call the van", ""));
+}
+
+fn item(number: u32, text: &str) -> (Kind, &str) {
+    (Kind::Numbered { indent: 0, number }, text)
+}
+
+fn is_numbered(net: &Net, stands: &[(Option<u32>, &str)]) {
+    let number = |kind: &Kind| match kind {
+        Kind::Numbered { number, .. } => Some(*number),
+        _ => None,
+    };
+    let held = held(net);
+    let held: Vec<_> = (held.iter())
+        .map(|(kind, text)| (number(kind), text.as_str()))
+        .collect();
+    assert_eq!(held, stands);
+}
+
+#[test]
+fn a_list_goes_on_counting_past_what_the_keys_do_in_it() {
+    let shopping = [item(1, "tea"), item(2, "milk"), item(3, "rice")];
+    let opened = [
+        (Some(1), "tea"),
+        (Some(2), ""),
+        (Some(3), "milk"),
+        (Some(4), "rice"),
+    ];
+
+    let (net, mut ada) = on(&shopping);
+    ada.chooses(5, 3..3);
+    ada.presses(5, "enter");
+    is_numbered(&net, &opened);
+
+    let (net, mut ada) = on(&shopping);
+    ada.chooses(6, 0..0);
+    ada.presses(6, "enter");
+    is_numbered(&net, &opened);
+    assert_eq!(ada.writes_between(), between("", "milk"));
+
+    let (net, mut ada) = on(&shopping);
+    ada.takes_out(5);
+    is_numbered(&net, &[(Some(1), "milk"), (Some(2), "rice")]);
+
+    let (net, mut ada) = on(&shopping);
+    ada.presses(7, "escape");
+    ada.cx.simulate_focus("pages-paper");
+    ada.cx.simulate_key_down("pages-paper", "ctrl-shift-up");
+    ada.cx.run_until_parked();
+    ada.hears();
+    is_numbered(
+        &net,
+        &[(Some(1), "tea"), (Some(2), "rice"), (Some(3), "milk")],
+    );
+}
+
+#[test]
+fn a_list_parted_by_a_line_of_words_goes_on_where_it_was_edit_after_edit() {
+    let (net, mut ada) = on(&[item(1, "tea"), item(2, "milk"), item(3, "rice")]);
+    ada.chooses(6, 4..4);
+    ada.presses(6, "enter");
+    ada.hears();
+    let words = ada.order()[3];
+    ada.presses(words, "enter");
+    ada.hears();
+    let parted = [
+        (Some(1), "tea"),
+        (Some(2), "milk"),
+        (None, ""),
+        (Some(3), "rice"),
+    ];
+    is_numbered(&net, &parted);
+
+    ada.takes_out(6);
+    ada.hears();
+    is_numbered(&net, &[(Some(1), "tea"), (None, ""), (Some(2), "rice")]);
+
+    ada.chooses(5, 3..3);
+    ada.presses(5, "enter");
+    ada.hears();
+    is_numbered(
+        &net,
+        &[
+            (Some(1), "tea"),
+            (Some(2), ""),
+            (None, ""),
+            (Some(3), "rice"),
+        ],
+    );
+
+    ada.takes_out(words);
+    ada.hears();
+    is_numbered(&net, &[(Some(1), "tea"), (Some(2), ""), (Some(3), "rice")]);
+}
+
+fn deeper(number: u32, text: &str) -> (Kind, &str) {
+    (Kind::Numbered { indent: 1, number }, text)
+}
+
+#[test]
+fn an_item_that_comes_out_of_a_deeper_list_is_counted_in_the_one_it_comes_to() {
+    let (net, mut ada) = on(&[
+        item(1, "tea"),
+        item(2, "milk"),
+        deeper(1, "oat"),
+        item(3, "rice"),
+    ]);
+    ada.chooses(7, 0..0);
+    ada.presses(7, "backspace");
+    is_numbered(
+        &net,
+        &[
+            (Some(1), "tea"),
+            (Some(2), "milk"),
+            (Some(3), "oat"),
+            (Some(4), "rice"),
+        ],
+    );
+
+    let (net, mut ada) = on(&[item(1, "tea"), item(2, "milk"), deeper(1, "")]);
+    ada.presses(7, "enter");
+    is_numbered(&net, &[(Some(1), "tea"), (Some(2), "milk"), (Some(3), "")]);
+
+    let (net, mut ada) = on(&[
+        item(1, "milk"),
+        deeper(1, "oat"),
+        deeper(2, "soy"),
+        deeper(3, "rice"),
+        item(2, "tea"),
+    ]);
+    ada.chooses(7, 0..0);
+    ada.presses(7, "backspace");
+    is_numbered(
+        &net,
+        &[
+            (Some(1), "milk"),
+            (Some(1), "oat"),
+            (Some(2), "soy"),
+            (Some(1), "rice"),
+            (Some(3), "tea"),
+        ],
+    );
+}
+
+#[test]
+fn a_list_that_comes_to_stand_under_another_is_counted_on_unless_it_begins_at_a_number_of_its_own()
+{
+    let words = (Kind::Paragraph, "and then");
+    let (net, mut ada) = on(&[
+        item(1, "tea"),
+        item(2, "milk"),
+        words.clone(),
+        item(1, "van"),
+        item(2, "keys"),
+    ]);
+    ada.takes_out(7);
+    is_numbered(
+        &net,
+        &[
+            (Some(1), "tea"),
+            (Some(2), "milk"),
+            (Some(3), "van"),
+            (Some(4), "keys"),
+        ],
+    );
+
+    let (net, mut ada) = on(&[item(1, "tea"), words, item(7, "van"), item(8, "keys")]);
+    ada.takes_out(6);
+    is_numbered(
+        &net,
+        &[(Some(1), "tea"), (Some(7), "van"), (Some(8), "keys")],
+    );
+}
+
+#[test]
+fn an_item_moved_to_the_top_of_a_list_is_its_first() {
+    let (net, mut ada) = on(&[
+        item(1, "tea"),
+        item(2, "milk"),
+        (Kind::Paragraph, "and then"),
+        item(1, "van"),
+        item(2, "keys"),
+    ]);
+    ada.presses(6, "escape");
+    ada.cx.simulate_focus("pages-paper");
+    ada.cx.simulate_key_down("pages-paper", "ctrl-shift-down");
+    ada.cx.run_until_parked();
+    ada.hears();
+    is_numbered(
+        &net,
+        &[
+            (Some(1), "tea"),
+            (None, "and then"),
+            (Some(1), "milk"),
+            (Some(2), "van"),
+            (Some(3), "keys"),
+        ],
+    );
+}
+
+#[test]
+fn a_list_begun_under_another_and_what_stands_deeper_in_it_count_on() {
+    let green = (Kind::Bullet { indent: 1 }, "green");
+    let (net, mut ada) = on(&[item(1, "tea"), green, (Kind::Paragraph, "")]);
+    ada.types(7, "1.");
+    ada.types(7, "1. ");
+    ada.hears();
+    is_numbered(&net, &[(Some(1), "tea"), (None, "green"), (Some(2), "")]);
+}
+
+#[test]
+fn a_list_that_names_each_item_by_its_number_keeps_every_number() {
+    let (net, mut ada) = on(&[item(13, "van"), item(12, "keys"), item(11, "boxes")]);
+    ada.chooses(5, 3..3);
+    ada.presses(5, "enter");
+    ada.hears();
+    is_numbered(
+        &net,
+        &[
+            (Some(13), "van"),
+            (Some(14), ""),
+            (Some(12), "keys"),
+            (Some(11), "boxes"),
+        ],
+    );
+    ada.takes_out(5);
+    ada.hears();
+    is_numbered(
+        &net,
+        &[(Some(14), ""), (Some(12), "keys"), (Some(11), "boxes")],
+    );
 }

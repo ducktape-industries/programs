@@ -1,6 +1,7 @@
 //! The page being edited: its blocks as rows, each over a host field, and the edits made between
 //! blocks (split, join, turn into, paste). It answers the asks the view sends the host; it never
 //! sends one itself.
+mod numbers;
 mod tables;
 
 use std::cell::OnceCell;
@@ -81,6 +82,7 @@ pub(crate) struct Doc {
     reading: Rc<()>,
     laid: OnceCell<Rc<Laid>>,
     todos: OnceCell<Todos>,
+    lists_before_the_change: Option<Vec<numbers::Strand>>,
     stood_before: BTreeMap<BlockId, BlockId>,
 }
 
@@ -413,6 +415,7 @@ impl Doc {
             reading: Rc::default(),
             laid: OnceCell::new(),
             todos: OnceCell::new(),
+            lists_before_the_change: None,
             stood_before: BTreeMap::new(),
         }
     }
@@ -927,6 +930,8 @@ impl Doc {
     }
 
     fn reshaped(&mut self) {
+        self.lists_before_the_change
+            .get_or_insert_with(|| numbers::strands(&self.rows));
         self.sync.reshaped();
         self.moved.shape = true;
         self.laid = OnceCell::new();
@@ -935,6 +940,7 @@ impl Doc {
 
     pub(crate) fn take_moved(&mut self) -> Option<Moved> {
         let moved = std::mem::take(&mut self.moved);
+        self.lists_before_the_change = None;
         (moved.shape | !moved.rows.is_empty()).then_some(moved)
     }
 
@@ -1105,10 +1111,13 @@ impl Doc {
             _ => Kind::Paragraph,
         };
         let tail = inline.slice(end..inline.text.len());
-        let counts = matches!(kind, Kind::Title | Kind::Numbered { .. });
-        let opens_a_line_above = (start == 0) & !tail.text.is_empty() & !counts;
+        let opens_a_line_above = (start == 0) & !tail.text.is_empty() & (kind != Kind::Title);
         if opens_a_line_above {
-            let above = self.fresh(Block::new(next, Inline::default()));
+            let above = match kind {
+                Kind::Numbered { .. } => kind,
+                _ => next,
+            };
+            let above = self.fresh(Block::new(above, Inline::default()));
             self.insert_beside(id, false, above)?;
             let row = self.row_mut(id)?;
             row.typing = None;
@@ -1678,6 +1687,7 @@ mod tests {
             reading: Rc::default(),
             laid: std::cell::OnceCell::new(),
             todos: std::cell::OnceCell::new(),
+            lists_before_the_change: None,
             stood_before: BTreeMap::new(),
         }
     }
