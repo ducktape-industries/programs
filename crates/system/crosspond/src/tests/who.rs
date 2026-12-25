@@ -74,7 +74,7 @@ fn a_refused_steward_op_names_whom_to_ask_and_how() {
         holder: Holder::Account(ALICE),
     };
     vote(&chain, &to_alice).unwrap();
-    let of_alice = submit(&chain, USER, &close).unwrap_err().message;
+    let of_alice = submit(&chain, STRANGER, &close).unwrap_err().message;
     assert!(
         of_alice.contains(&format!("only account {ALICE}")),
         "{of_alice}"

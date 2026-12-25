@@ -153,6 +153,12 @@ fn amend_is_named_only_where_the_items_owner_owns_the_policy() {
         write: Writers::Listed(vec![Party::Program("bot".into())]),
         by: ADA,
     };
+    for key in ["n/hers", "n/his"] {
+        let write = Adopting::Write(key.into());
+        chain
+            .submit(Origin::Program("adopter".into()), "adopter", &write)
+            .unwrap();
+    }
     let items = vec![item("n/hers", ADA, room.clone()), item("n/his", BOB, room)];
     send(&chain, &Adopting::Adopt(items)).unwrap();
     let refused_write = |who, key: &str| {

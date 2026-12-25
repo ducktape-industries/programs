@@ -791,6 +791,7 @@ fn a_group_holds_a_name_for_each_account_ownership_lists_in_it() {
 #[test]
 fn a_refusal_names_whom_to_ask_and_how() {
     let (store, blobs) = founded_with_blobs();
+    fold_to(&store, TIP + 1);
     let code = readable(&store, &blobs, b"wasm");
     let of_the_vote = refusal(&store, by(DAN), at(EARLIEST, set("boot", code))).message;
     assert!(

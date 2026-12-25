@@ -277,7 +277,7 @@ fn a_merge_of_a_change_whose_ends_moved_says_where_it_goes_now() {
     let refused = rig.refused(&squash(&story, None));
 
     assert_eq!(refused.code, code::INVALID_INPUT);
-    let now = "change 1 goes from refs/heads/clean into refs/heads/main now";
+    let now = "change 1 merges refs/heads/clean into refs/heads/main";
     assert!(refused.message.contains(now), "{refused:?}");
 }
 
