@@ -107,6 +107,7 @@ const MOVES: &[fn(&mut Pages)] = &[
         view.open_page.talk.commenters = [(PLAIN, commented)].into();
     },
     |view| view.show_comments(PLAIN),
+    |view| view.show_comments(TABLE),
     |view| view.open_page.talk.open = None,
     |view| view.open_page.focus = Focus::on(Some(PLAIN)),
     |view| view.open_page.focus = Focus::on(Some(LAST)),

@@ -117,6 +117,13 @@ impl Laid {
         let place = self.place(block)?;
         self.lines.get(place.line).copied()
     }
+
+    pub(crate) fn numbers_of(&self, block: BlockId) -> Option<Range<usize>> {
+        let first = self.place(block)?.line;
+        let is_its = |line: &&Line| matches!(line, Line::Table(table, _) if *table == block);
+        let lines = self.lines.iter().skip(first).take_while(is_its).count();
+        Some(first..first + lines.max(1))
+    }
 }
 
 pub(crate) fn own_line(row: &Row, block: BlockId) -> Option<usize> {

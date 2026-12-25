@@ -313,6 +313,10 @@ impl Row {
         self.lines.get(at).map_or(self.id, |line| line.id)
     }
 
+    pub(crate) fn foot(&self) -> BlockId {
+        self.lines.last().map_or(self.id, |line| line.id)
+    }
+
     /// The field's selection in the words of the block, which may be ahead of the field.
     pub(crate) fn selection(&self) -> std::ops::Range<usize> {
         hand::selection(&self.field, self.asked.as_ref())

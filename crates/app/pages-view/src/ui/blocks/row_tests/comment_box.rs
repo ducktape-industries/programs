@@ -1,4 +1,5 @@
 use super::*;
+use crate::edit::Target;
 use crate::words;
 use conversations::frame;
 use view::wire::ListCommand;
@@ -205,4 +206,54 @@ fn a_box_the_page_turned_to_is_brought_up_from_where_the_list_says_it_stands() {
     assert_eq!(stands_at(&pages), (1, 0.));
     told(&mut cx, 2);
     assert_eq!(stands_at(&pages), (1, 200.));
+}
+
+fn a_table_commented_on() -> (TestAppContext, Entity<Pages>) {
+    paged(390., true, |view| {
+        view.doc = Some(Doc::of(page(), Sync::of(1, 0, table()), 100));
+        *view.open_page.talk.parts = Loadable::Ready(vec![heard(6, 1)]);
+    })
+}
+
+#[test]
+fn the_comments_of_a_table_open_under_its_last_line_and_leave_its_rows_together() {
+    let (mut cx, _) = a_table_commented_on();
+    cx.simulate_range("pages-rows", 0..5);
+    cx.simulate_press("pages-row-6-comments");
+    let has_the_box = |line: &str| drawn_deferred(cx.node(line), false, "pages-bubble-6").is_some();
+    assert!(!has_the_box("pages-row-6-whole"));
+    assert!(has_the_box("pages-row-6-line-10"));
+}
+
+#[test]
+fn the_comments_of_a_table_turn_the_page_to_its_last_line_where_that_is_out_of_sight() {
+    for (seen, turns) in [(0..5, false), (0..3, true)] {
+        let (mut cx, pages) = a_table_commented_on();
+        cx.simulate_range("pages-rows", seen);
+        cx.update(&pages, |view, _, cx| view.open_comments(6, cx));
+        let asked = asked_of_the_list(&mut cx);
+        let last = ListCommand::ScrollToRevealItem(3);
+        assert_eq!(asked.contains(&last), turns, "{asked:?}");
+    }
+}
+
+#[test]
+fn a_tables_comments_opened_by_a_link_or_a_new_ones_bubble_turn_to_its_last_line_too() {
+    let ways: [fn(&mut Pages, &mut Context<Pages>); 2] = [
+        |view, cx| view.arrive(Target::Comments(1, 6), cx),
+        |view, _| view.show_comments(6),
+    ];
+    for opens in ways {
+        let (mut cx, pages) = a_table_commented_on();
+        cx.simulate_range("pages-rows", 0..3);
+        cx.update(&pages, |view, _, cx| {
+            opens(view, cx);
+            cx.notify();
+        });
+        let asked = asked_of_the_list(&mut cx);
+        let mut turns =
+            (asked.iter()).filter(|ask| matches!(ask, ListCommand::ScrollToRevealItem(_)));
+        let last = ListCommand::ScrollToRevealItem(3);
+        assert_eq!(turns.next_back(), Some(&last), "{asked:?}");
+    }
 }

@@ -535,41 +535,13 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         let chip = super::linking::chip(view, id, leads, cx, k);
         line = line.child(super::popup_by(Stands::Over, clear, chip));
     }
-    let open = !row.is_folded();
-    let card = (view.open_page.talk.open == Some(id))
-        .then(|| super::discussion::bubble(view, id, cx, k))
-        .flatten();
-    let working = working_marks(id, marks, cx, k);
-    let under = (!working.is_empty()).then(|| {
-        let key = ElementId::Name(format!("pages-row-{id}-working").into());
-        working_view::under(key, working).pl(rem(INDENT_PX * indent as f64))
-    });
     let lane = (k.lane).then(|| lane(view, id, marks, cx, k)).flatten();
-    let line = band(view, format!("pages-row-{id}-band"), line, lane, k);
-    let has_box = card.is_some();
-    let below = (has_box | under.is_some()).then(|| {
-        under_the_words(view, k)
-            .flex()
-            .flex_col()
-            .pt(space::XS)
-            .gap(space::XS)
-            .children(under)
-            .children(card)
-    });
-    let sight = sight_name(view, &format!("pages-row-{id}"));
-    let sight = sight.filter(|_| has_box & !marks.still);
-    let sight = sight.map(|name| told_sight(name, Sight::box_told, cx));
-    let line = match below {
-        Some(below) => div()
-            .relative()
-            .flex()
-            .flex_col()
-            .child(line)
-            .child(below)
-            .children(sight)
-            .into_any_element(),
-        None => line.into_any_element(),
+    let line = band(view, format!("pages-row-{id}-band"), line, lane, k).into_any_element();
+    let line = match row.line_id(0) == row.foot() {
+        true => over_its_box(view, row, (line, depth), marks, cx, k),
+        false => line,
     };
+    let open = !row.is_folded();
     let has_lines_after_it = row.block.kind.is_table() & (depth == 0);
     let holds = !row.children.is_empty() & !has_lines_after_it;
     let is_inside = (depth > 0) & !marks.still;
@@ -747,6 +719,48 @@ fn faces(view: &Pages, id: u64, byline: &Byline, k: &Kit) -> Vec<Stateful<Div>> 
             .children(commenters),
     );
     faces
+}
+
+fn over_its_box(
+    view: &Pages,
+    row: &Row,
+    (line, depth): (AnyElement, usize),
+    marks: &Marks,
+    cx: Cx,
+    k: &Kit,
+) -> AnyElement {
+    let id = row.id;
+    let card = (view.open_page.talk.open == Some(id))
+        .then(|| super::discussion::bubble(view, id, cx, k))
+        .flatten();
+    let working = working_marks(id, marks, cx, k);
+    let indent = row.block.kind.indent() as usize + depth;
+    let under = (!working.is_empty()).then(|| {
+        let key = ElementId::Name(format!("pages-row-{id}-working").into());
+        working_view::under(key, working).pl(rem(INDENT_PX * indent as f64))
+    });
+    let has_box = card.is_some();
+    if !has_box & under.is_none() {
+        return line;
+    }
+    let below = under_the_words(view, k)
+        .flex()
+        .flex_col()
+        .pt(space::XS)
+        .gap(space::XS)
+        .children(under)
+        .children(card);
+    let sight = sight_name(view, &format!("pages-row-{id}"));
+    let sight = sight.filter(|_| has_box & !marks.still);
+    let sight = sight.map(|name| told_sight(name, Sight::box_told, cx));
+    div()
+        .relative()
+        .flex()
+        .flex_col()
+        .child(line)
+        .child(below)
+        .children(sight)
+        .into_any_element()
 }
 
 fn working_marks(id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Vec<Stateful<Div>> {
@@ -1584,7 +1598,11 @@ fn table_line_row(
         .children(reveal)
         .children(here)
         .children(edited.map(|edited| fresh::name_tag(view, edited, people, k)));
-    band(view, format!("pages-row-{id}-{line_id}-band"), at, None, k).into_any_element()
+    let at = band(view, format!("pages-row-{id}-{line_id}-band"), at, None, k).into_any_element();
+    match line_id == row.foot() {
+        true => over_its_box(view, row, (at, depth), marks, cx, k),
+        false => at,
+    }
 }
 
 fn is_being_read(view: &Pages, url: &str) -> bool {
@@ -3822,6 +3840,28 @@ mod row_tests {
         assert!(cx.find("pages-row-5-lane").is_some());
     }
 
+    fn turns_now(cx: &mut TestAppContext, pages: &Entity<Pages>, kind: harness::ToolKind) {
+        cx.host()
+            .handle::<view::methods::Query<harness::Harness>>(move |query| match query {
+                harness::Query::TurnsNow { conversations } => {
+                    let turn = |conversation| {
+                        abi::open::Open::of(&harness::TurnNow {
+                            conversation,
+                            tools: 1,
+                            latest: "pages".into(),
+                            kind: Some(kind),
+                            icon: Default::default(),
+                        })
+                    };
+                    let turns = conversations.into_iter().map(turn).collect();
+                    Ok(harness::Reply::TurnsNow(turns))
+                }
+                query => panic!("unexpected harness query: {query:?}"),
+            });
+        cx.update(pages, |view, _, cx| view.follow_turns(cx));
+        cx.run_until_parked();
+    }
+
     #[test]
     fn a_light_passes_over_a_block_only_while_an_agent_there_reads() {
         for (kind, read) in [
@@ -3836,28 +3876,35 @@ mod row_tests {
                     Loadable::Ready(vec![harness::Mark { state, ..works }]).into();
             });
             assert!(cx.find("pages-row-5-read").is_none(), "no turn is read yet");
-            cx.host()
-                .handle::<view::methods::Query<harness::Harness>>(move |query| match query {
-                    harness::Query::TurnsNow { conversations } => {
-                        let turn = |conversation| {
-                            abi::open::Open::of(&harness::TurnNow {
-                                conversation,
-                                tools: 1,
-                                latest: "pages".into(),
-                                kind: Some(kind),
-                                icon: Default::default(),
-                            })
-                        };
-                        let turns = conversations.into_iter().map(turn).collect();
-                        Ok(harness::Reply::TurnsNow(turns))
-                    }
-                    query => panic!("unexpected harness query: {query:?}"),
-                });
-            cx.update(&pages, |view, _, cx| view.follow_turns(cx));
-            cx.run_until_parked();
+            turns_now(&mut cx, &pages, kind);
             assert_eq!(cx.find("pages-row-5-read").is_some(), read);
             assert!(cx.find("pages-row-6-read").is_none(), "no one is there");
         }
+    }
+
+    #[test]
+    fn the_light_over_a_table_goes_with_the_agent_that_read_it() {
+        let (mut cx, pages) = paged(2000., false, |view| {
+            view.doc = Some(Doc::of(page(), Sync::of(1, 0, table()), 100));
+            let state = harness::ActivityState::Tools;
+            let works = at_work(6, 17);
+            view.accounts = agent_named();
+            view.open_page.working = Loadable::Ready(vec![harness::Mark { state, ..works }]).into();
+        });
+        turns_now(&mut cx, &pages, harness::ToolKind::Looks);
+        let stands_in =
+            |cx: &TestAppContext, line: &str, key: &str| drawn_deferred(cx.node(line), false, key);
+        let (head, foot) = ("pages-row-6-whole", "pages-row-6-line-10");
+        assert!(stands_in(&cx, head, "pages-row-6-read").is_some());
+        assert!(stands_in(&cx, foot, "pages-row-6-working").is_some());
+        assert!(stands_in(&cx, head, "pages-row-6-working").is_none());
+        cx.update(&pages, |view, _, cx| {
+            view.open_page.working = Loadable::Ready(Vec::new()).into();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.find("pages-row-6-read").is_none());
+        assert!(cx.find("pages-row-6-working").is_none());
     }
 
     #[test]

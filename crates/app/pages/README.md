@@ -109,6 +109,8 @@ The view (`crates/app/pages-view`) is written, read and arranged without a point
   is, and its rows scroll. It keeps the height of two rows even in a pane with less room than that.
 - **A table's room** is the page's width without what a toggle around it and the comments beside it
   take, in every line alike (`table_room`), so its last column is whole.
+- **What stands under a table**, its comments' box and who works on it, stands under its last line
+  (`Row::foot`), so its rows stay together, and opening the box turns the page to that line.
 - **A table wider than the page** slides to the column the keys come to or that is written in
   (`columns.rs`), and with large letters most tables are. A cell under a hand stays where it is.
 

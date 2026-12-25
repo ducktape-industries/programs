@@ -108,6 +108,7 @@ pub(super) struct Reads {
     led_to: Option<BlockId>,
     struck: BTreeSet<BlockId>,
     acted_on: [Option<BlockId>; 6],
+    discussed: Option<BlockId>,
     caret: Option<BlockId>,
     under_a_finger: Option<BlockId>,
     folding: Option<BlockId>,
@@ -168,6 +169,7 @@ impl Reads {
                 open.copied,
                 open.linking.as_ref().map(|linking| linking.row),
             ],
+            discussed: open.talk.open,
             caret: open.focus.caret().map(|words| words.block),
             under_a_finger: open.in_hand.filter(|_| k.ladder.touch),
             folding: open.folding,
@@ -220,6 +222,7 @@ impl Reads {
             lines.at(apart(&stood.bylines, &marks.bylines));
         }
         lines.at(apart(&stood.working, &marks.working));
+        lines.feet(apart(&stood.working, &marks.working));
         lines.beside(apart(&stood.here, &marks.here));
         if !Rc::ptr_eq(&was.changed, &self.changed) {
             lines.at(apart(&was.changed, &self.changed));
@@ -264,6 +267,7 @@ impl Reads {
 
     fn names_acts(&self, was: &Reads, lines: &mut Lines) {
         lines.at((was.acted_on.into_iter()).chain(self.acted_on).flatten());
+        lines.feet(was.discussed.into_iter().chain(self.discussed));
         let in_one_place = [
             (was.led_to, self.led_to),
             (was.caret, self.caret),
@@ -372,15 +376,19 @@ impl Lines<'_> {
 
     /// Every line of each block, which a table has several of.
     fn whole(&mut self, blocks: impl IntoIterator<Item = BlockId>) {
-        for block in blocks {
-            let Some(place) = self.laid.place(block) else {
-                continue;
-            };
-            let is_its = |line: &&Line| matches!(line, Line::Table(table, _) if *table == block);
-            let lines = self.laid.lines.iter().skip(place.line);
-            let lines = lines.take_while(is_its).count().max(1);
-            self.numbers.extend(place.line..place.line + lines);
-        }
+        let laid = self.laid;
+        let own = blocks
+            .into_iter()
+            .filter_map(|block| laid.numbers_of(block));
+        self.numbers.extend(own.flatten());
+    }
+
+    fn feet(&mut self, blocks: impl IntoIterator<Item = BlockId>) {
+        let laid = self.laid;
+        let own = blocks
+            .into_iter()
+            .filter_map(|block| laid.numbers_of(block));
+        self.numbers.extend(own.map(|lines| lines.end - 1));
     }
 
     fn stand(&mut self, lines: impl IntoIterator<Item = Line>) {

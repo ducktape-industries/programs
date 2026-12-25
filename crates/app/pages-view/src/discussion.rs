@@ -12,6 +12,7 @@ use view::faces::Faces;
 use view::prelude::*;
 
 use crate::Pages;
+use crate::doc::Row;
 use crate::focus::Focus;
 
 /// Who commented on one block, newest head of its conversation asked, oldest commenter first.
@@ -358,16 +359,25 @@ impl Pages {
         self.open_page.talk.stopped = false;
         self.open_page.talk.open = Some(block);
         self.open_page.talk.opened_to_write = false;
-        self.open_page.sight.opens_turned_to();
+        self.turns_to_the_box(block);
         self.forget_comment(block);
     }
 
     fn brings_the_box_to_sight(&mut self, block: BlockId) {
-        if self.in_view(block) {
-            return self.open_page.sight.opens();
+        match self.in_view(self.foot_of(block)) {
+            true => self.open_page.sight.opens(),
+            false => self.turns_to_the_box(block),
         }
-        self.turn_to(block);
+    }
+
+    fn turns_to_the_box(&mut self, block: BlockId) {
+        self.turn_to(self.foot_of(block));
         self.open_page.sight.opens_turned_to();
+    }
+
+    fn foot_of(&self, block: BlockId) -> BlockId {
+        let row = self.doc.as_ref().and_then(|doc| doc.row(block));
+        row.map_or(block, Row::foot)
     }
 
     pub(crate) fn close_comments(&mut self, cx: &mut Context<Self>) {
