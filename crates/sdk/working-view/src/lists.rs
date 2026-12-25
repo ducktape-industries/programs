@@ -1,7 +1,7 @@
 //! The parts a list of what agents do is drawn with, whichever view keeps the list: its sizes under a
 //! finger, in a pane beside another and across a window, the head of a section, and the card that
 //! holds the tool in an agent's hand.
-use view::design::{Ladder, Type, Whole, rem, space};
+use view::design::{Ladder, Type, Whole, rem, space, text, weight};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful};
 
@@ -31,16 +31,21 @@ pub struct Sizes {
     pub wide: bool,
     pub side: f64,
     pub above: Rems,
+    pub above_one: Rems,
     pub face: Rems,
+    pub tool: (f64, f64),
     pub heading: Type,
     pub section: Type,
     pub title: Type,
+    pub title_weight: FontWeight,
     pub title_lines: usize,
     pub now: Type,
     pub small: Type,
     pub picked_title: Type,
     pub picked_now: Type,
-    pub answer: (Rems, Rems),
+    pub answer: Rems,
+    pub under_asked: Rems,
+    pub card_tall: Rems,
     card: f64,
 }
 
@@ -51,17 +56,22 @@ impl Sizes {
             narrow: ladder.narrow,
             wide,
             side: 20.,
-            above: rem(10.),
-            face: rem(32.),
-            heading: Type::lined(18., 24.),
-            section: Type::lined(15., 20.),
-            title: Type::lined(14., 20.),
+            above: space::XS,
+            above_one: space::XXS,
+            face: ladder.avatar_detail.side,
+            tool: (24., 24.),
+            heading: ladder.title,
+            section: Type::size(text::SECTION),
+            title: ladder.body,
+            title_weight: weight::REGULAR,
             title_lines: 3,
-            now: Type::lined(12., 17.),
-            small: Type::lined(12., 16.),
-            picked_title: Type::lined(16., 22.),
-            picked_now: Type::lined(13., 20.),
-            answer: (rem(84.), rem(30.)),
+            now: ladder.secondary,
+            small: ladder.caption,
+            picked_title: Type::size(text::SECTION),
+            picked_now: ladder.secondary,
+            answer: rem(84.),
+            under_asked: space::LG,
+            card_tall: ladder.control,
             card: 24.,
         };
         match (ladder.touch, wide) {
@@ -69,23 +79,26 @@ impl Sizes {
                 touch: true,
                 side: 16.,
                 above: rem(12.),
+                above_one: rem(12.),
                 face: rem(36.),
+                tool: (28., 32.),
                 heading: Type::lined(20., 26.),
                 section: Type::lined(17., 22.),
                 title: Type::lined(16., 22.),
+                title_weight: weight::MEDIUM,
                 now: Type::lined(14., 20.),
                 small: Type::lined(13., 18.),
                 picked_title: Type::lined(17., 24.),
                 picked_now: Type::lined(15., 22.),
-                answer: (rem(104.), rem(44.)),
+                answer: rem(104.),
+                under_asked: rem(18.),
+                card_tall: rem(32.),
                 card: 26.,
                 ..window
             },
             (false, true) => Self {
                 side: 24.,
-                title: Type::lined(15., 21.),
                 title_lines: 2,
-                now: Type::lined(13., 19.),
                 ..window
             },
             (false, false) => window,
@@ -103,7 +116,7 @@ impl Sizes {
         let across = across.0 - rem(2. * self.side).0;
         let beside = match self.narrow {
             true => across,
-            false => across - self.answer.0.0 - rem(16.).0,
+            false => across - self.answer.0 - rem(16.).0,
         };
         let whole = self.card();
         let every = (whole.wide.0 + whole.apart.0) * cards as f32 - whole.apart.0;
@@ -210,6 +223,19 @@ mod tests {
         assert!((many.0 - rem(238.).0).abs() < 1e-4, "{many:?}");
         let two = phone.cards_room(rem(390.), 2);
         assert!((two.0 - rem(56.).0).abs() < 1e-4, "{two:?}");
+    }
+
+    #[test]
+    fn under_a_pointer_a_list_is_as_large_as_any_other_however_wide_it_stands() {
+        let [beside, across] = [false, true].map(|wide| Sizes::of(&design::POINTER, wide));
+        for sizes in [beside, across] {
+            assert_eq!(sizes.title, design::POINTER.body);
+            assert_eq!(sizes.now, design::POINTER.secondary);
+            assert_eq!(sizes.small, design::POINTER.caption);
+            assert_eq!(rem(sizes.tool.0), sizes.face, "words stand in one column");
+        }
+        let phone = Sizes::of(&design::TOUCH, false);
+        assert!(phone.title.size.0 > across.title.size.0);
     }
 
     #[test]

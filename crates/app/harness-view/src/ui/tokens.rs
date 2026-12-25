@@ -249,9 +249,10 @@ impl Line {
                 true => (theme.muted, FontWeight::MEDIUM),
                 false => (theme.foreground, FontWeight::SEMIBOLD),
             };
-            let size = match self.is_little {
-                true => rem(FACE_OF_A_LITTLE),
-                false => sizes.face,
+            let size = match (self.is_little, sizes.touch) {
+                (true, true) => rem(FACE_OF_A_LITTLE),
+                (true, false) => ladder.avatar.side,
+                (false, _) => sizes.face,
             };
             let face = self.wearer.map(|wearer| design::face(wearer, size, theme));
             let face = div()

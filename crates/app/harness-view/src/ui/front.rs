@@ -14,7 +14,6 @@ use crate::front::{
 use crate::ui::tokens::clock_of;
 use crate::work::Shelf;
 
-const CARD: (f64, f64) = (28., 32.);
 const DOES_ACROSS: Rems = rem(240.);
 pub(super) const BESIDE_THE_WORDS: f64 = 16.;
 
@@ -68,7 +67,7 @@ fn title(said: &str, lines: usize, look: &Look) -> Div {
     let said = div()
         .min_w_0()
         .text_type(look.sizes.title)
-        .font_weight(FontWeight::MEDIUM)
+        .font_weight(look.sizes.title_weight)
         .child(said.to_owned());
     look.sizes.lines(said, lines)
 }
@@ -290,7 +289,7 @@ impl Front {
         let deps = (piece.clone(), before.clone(), look.sizes);
         cx.memo(id.clone(), deps, move |_, _, cx| {
             let Look { sizes, theme, .. } = &look;
-            let card = tool_card(&piece.icon, CARD, rem(14.), false, theme);
+            let card = tool_card(&piece.icon, sizes.tool, rem(14.), false, theme);
             let does = worded(sizes.now, theme.agent, piece.does.clone());
             let does = match sizes.narrow {
                 true => div().child(does),
@@ -307,6 +306,7 @@ impl Front {
             match sizes.wide {
                 true => row
                     .items_center()
+                    .py(sizes.above_one)
                     .child(design::beside(title(&piece.title, 1, &look)))
                     .child(does.w(DOES_ACROSS).flex_none()),
                 false => row.child(words().child(title(&piece.title, 2, &look)).child(does)),

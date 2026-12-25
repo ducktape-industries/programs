@@ -8,7 +8,6 @@ use view::{Bounds, Div, FontWeight, Pixels, Rems, Stateful, sensor};
 
 use crate::lists::{Look, Sizes};
 
-const CARD_TALL: f64 = 32.;
 const CARD_RISES: f64 = 6.;
 const AN_ICON_FITS: Rems = rem(16.);
 
@@ -309,7 +308,7 @@ fn words<V: 'static>(
         .flex()
         .flex_col()
         .gap(space::XS)
-        .pb(rem(18.))
+        .pb(look.sizes.under_asked)
         .cursor_pointer();
     design::pressed_row(told, &look.ladder)
         .role(Role::Button)
@@ -342,7 +341,7 @@ fn hand<V: 'static>(shown: Asks<'_>, hears: Asked<V>, look: &Look, cx: &mut Cont
     let answer = answer.kind(Kind::Primary);
     let answer = div()
         .flex_none()
-        .w(sizes.answer.0)
+        .w(sizes.answer)
         .flex()
         .flex_col()
         .child(answer);
@@ -386,7 +385,7 @@ fn hand<V: 'static>(shown: Asks<'_>, hears: Asked<V>, look: &Look, cx: &mut Cont
         .flex()
         .flex_col()
         .px(rem(sizes.side))
-        .pb(rem(18.))
+        .pb(sizes.under_asked)
         .child(words)
         .child(under_the_words)
 }
@@ -436,7 +435,7 @@ fn cards<V: 'static>(
             .relative()
             .top(rem(-rises))
             .w_full()
-            .h(rem(CARD_TALL))
+            .h(sizes.card_tall)
             .flex()
             .items_center()
             .justify_center()
@@ -474,7 +473,7 @@ fn line<V: 'static>(
     let card = div()
         .flex_none()
         .w(sizes.card().wide)
-        .h(rem(CARD_TALL))
+        .h(sizes.card_tall)
         .flex()
         .items_center()
         .justify_center()
@@ -482,7 +481,7 @@ fn line<V: 'static>(
         .child(design::icon(ask.icon, rem(14.)).text_color(theme.warning));
     let title = div()
         .text_type(sizes.title)
-        .font_weight(FontWeight::MEDIUM)
+        .font_weight(sizes.title_weight)
         .child(ask.title.clone());
     let title = sizes.lines(title, sizes.title_lines);
     let waits = design::wraps(div(), ladder)

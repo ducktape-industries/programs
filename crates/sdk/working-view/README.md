@@ -33,7 +33,8 @@ What an agent is doing in a conversation, and beside which message: what every c
   worked on was read again. Such a view declares `Program`, `Blob` and `Store`: a message is read by its program's
   own interface, which the SDK keeps on the device (`crates/sdk/view/README.md`).
 - `lists` (`src/lists.rs`): what a list of what agents do is drawn with, whichever view keeps it: its
-  `Sizes` under a finger, in a pane beside another and across a window (`is_wide`), the head of a
+  `Sizes` under a finger, in a pane beside another and across a window (`is_wide`), which under a pointer are
+  the ladder's as any other list's are, so a wide window holds more rows and no larger ones; the head of a
   section (`section_head`), and the square that holds the tool in an agent's hand, alone (`tool_card`)
   or over the corner of its face (`at_the_face`).
 - `asks` (`src/asks.rs`): what waits on the reader, at the head of such a list. One is told whole over a hand
