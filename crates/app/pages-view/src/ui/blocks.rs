@@ -1134,19 +1134,24 @@ fn body(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
                 Kind::Code { lang } if kind.is_a_picture() => {
                     return fence(view, row, lang, boxed.into_any_element(), cx, k);
                 }
-                Kind::Code { lang } => boxed
-                    .relative()
-                    .bg(theme.surface)
-                    .p(space::MD)
-                    .child(copy_code(view, row.id, cx, k))
-                    .when(!lang.is_empty(), |code| {
+                Kind::Code { lang } => {
+                    let code = boxed.p(space::MD).when(!lang.is_empty(), |code| {
                         code.child(
                             div()
                                 .text_size(design::text::CAPTION)
                                 .text_color(theme.muted)
                                 .child(lang.clone()),
                         )
-                    }),
+                    });
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .items_start()
+                        .bg(theme.surface)
+                        .child(code)
+                        .child(copy_code(view, row.id, cx, k))
+                }
                 _ => boxed,
             }
             .into_any_element()
@@ -1154,24 +1159,18 @@ fn body(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
     }
 }
 
-fn copy_code(view: &Pages, id: u64, cx: Cx, k: &Kit) -> Div {
+fn copy_code(view: &Pages, id: u64, cx: Cx, k: &Kit) -> impl IntoElement + use<> {
     let control = crate::edit::code_copy(id);
     let answer = view.open_page.answers.of(&control, cx);
     let copy = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.copy_code(id, cx));
-    let button = design::icon_button(
+    design::icon_button(
         ElementId::Name(control.into()),
         design::done_icon("copy", words::COPIED, answer, k.ladder.icon_row, &k.theme),
         words::COPY_CODE,
         &k.ladder,
         &k.theme,
         copy,
-    );
-    div()
-        .absolute()
-        .top_0()
-        .right_0()
-        .bg(k.theme.surface)
-        .child(button)
+    )
 }
 
 fn todo_drop(kind: &Kind, ladder: &design::Ladder) -> Option<view::Rems> {

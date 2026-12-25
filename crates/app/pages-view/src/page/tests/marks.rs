@@ -2,7 +2,9 @@
 //! asked for by the key or the press a person has, and read back off the page the program holds.
 use pages::{BlockEdit, BlockId, Kind, Style};
 use view::methods::{ClipboardWrite, LinkPlace};
+use view::testing::TestAppContext;
 use view::wire::Node;
+use view::{StyleRefinement, Styled};
 
 use super::two_writers::{ADA, Desk, Net, put};
 use super::*;
@@ -132,6 +134,28 @@ fn a_code_block_is_copied_by_one_press_that_answers() {
         ["make van\nmake ten"]
     );
     assert_eq!(ada.cx.answers(), [(1, words::COPIED)]);
+}
+
+fn floats(cx: &TestAppContext, node: &Node, key: &str) -> Option<bool> {
+    let floating = StyleRefinement::default().absolute().position;
+    let placed = node.style().map(|style| cx.styles()[style].position);
+    let own = placed == Some(floating);
+    if node.key() == Some(key) {
+        return Some(own);
+    }
+    let mut children = node.children().iter();
+    children
+        .find_map(|child| floats(cx, child, key))
+        .map(|within| own | within)
+}
+
+#[test]
+fn copy_stands_beside_the_code_and_takes_no_press_meant_for_its_words() {
+    let lang = "sh".to_owned();
+    let ada = holding(Kind::Code { lang }, "make van");
+    let row = ada.cx.node("pages-row-5");
+    let copy = "pages-code-5-copy";
+    assert_eq!(floats(&ada.cx, row, copy), Some(false));
 }
 
 #[test]
