@@ -716,3 +716,15 @@ fn nothing_open_says_so() {
     assert!(cx.has_text(words::NO_CONVERSATION));
     assert!(cx.find("chat-room").is_none());
 }
+
+#[test]
+fn a_view_not_told_yet_what_it_was_opened_with_says_nothing_of_it() {
+    let talk = Talk::new();
+    let mut cx = TestAppContext::new();
+    configure(&mut cx, &talk);
+    cx.host().never::<view::methods::HostMethods>();
+    let _view = cx.open::<Conversation>();
+    cx.host().stream::<HostSession>().send(session());
+    cx.run_until_parked();
+    assert!(!cx.has_text(words::NO_CONVERSATION), "{:?}", cx.texts());
+}

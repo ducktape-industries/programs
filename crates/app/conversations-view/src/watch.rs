@@ -27,6 +27,7 @@ impl Conversation {
         self.follow_frame(cx);
         cx.follow::<HostRoute>((), |chat, route, cx| match route {
             Ok(route) => {
+                chat.learns_its_place(cx);
                 if let Some(picked) = crate::reports::routed(&route) {
                     chat.open_reports(picked, cx);
                 } else if let Some((place, seq)) = links::route_target(&route) {
@@ -39,15 +40,17 @@ impl Conversation {
         .detach();
         let hosted = cx.host().hosted();
         cx.spawn(async move |this, cx| {
-            let Some(hosted) = hosted.await else {
-                return;
-            };
-            let opens_panes = hosted.opens_beside();
-            let names_items =
-                hosted.has(<view::methods::WatchItemAsks as view::methods::Method>::KIND);
-            let is_felt = hosted.has(<view::methods::HostFelt as view::methods::Method>::KIND);
+            let hosted = hosted.await;
             let _ = this.update(cx, |chat, cx| {
-                chat.opens_panes = opens_panes;
+                // Asked after the route, whose first item is the link that mounted the view.
+                chat.learns_its_place(cx);
+                let Some(hosted) = hosted else {
+                    return;
+                };
+                let names_items =
+                    hosted.has(<view::methods::WatchItemAsks as view::methods::Method>::KIND);
+                let is_felt = hosted.has(<view::methods::HostFelt as view::methods::Method>::KIND);
+                chat.opens_panes = hosted.opens_beside();
                 if names_items {
                     chat.follow_item_asks(cx);
                 }
@@ -88,6 +91,12 @@ impl Conversation {
 }
 
 impl Conversation {
+    fn learns_its_place(&mut self, cx: &mut Context<Self>) {
+        if !std::mem::replace(&mut self.knows_its_place, true) {
+            cx.notify();
+        }
+    }
+
     fn follow_item_asks(&mut self, cx: &mut Context<Self>) {
         cx.follow::<view::methods::WatchItemAsks>((), |_, ask, cx| match ask {
             Ok(ask) => {

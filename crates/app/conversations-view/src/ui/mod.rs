@@ -214,6 +214,27 @@ fn with_menu(
     }
 }
 
+fn no_room(
+    chat: &Conversation,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let said = match chat.knows_its_place {
+        true => empty_state(
+            "chat-no-conversation",
+            "messages-square",
+            words::NO_CONVERSATION,
+            words::OPEN_A_CONVERSATION,
+            ladder,
+            theme,
+        )
+        .into_any_element(),
+        false => div().into_any_element(),
+    };
+    chat.with_close(said, cx, ladder)
+}
+
 fn connected(
     chat: &Conversation,
     cx: &mut Context<Conversation>,
@@ -222,18 +243,7 @@ fn connected(
 ) -> impl IntoElement {
     let pane = match &chat.room {
         Some(open) => room::render(chat, open, cx, theme, ladder).into_any_element(),
-        None => chat.with_close(
-            empty_state(
-                "chat-no-conversation",
-                "messages-square",
-                words::NO_CONVERSATION,
-                words::OPEN_A_CONVERSATION,
-                ladder,
-                theme,
-            ),
-            cx,
-            ladder,
-        ),
+        None => no_room(chat, cx, theme, ladder),
     };
     div()
         .id("chat-panes")

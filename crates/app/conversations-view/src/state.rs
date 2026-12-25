@@ -172,6 +172,9 @@ pub struct Conversation {
     pub(crate) today: Option<u64>,
     #[serde(skip)]
     pub(crate) opens_panes: bool,
+    /// Whether the host has said which conversation it opened this view with, if any.
+    #[serde(skip)]
+    pub(crate) knows_its_place: bool,
     /// The message the arrows are on in the room, and in the thread.
     #[serde(skip)]
     pub(crate) timeline_cursor: Cursor,
