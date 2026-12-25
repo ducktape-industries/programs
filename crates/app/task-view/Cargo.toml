@@ -13,11 +13,15 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 view = { path = "../../sdk/view" }
+# the stage a linked code change stands at, in the store's own shape
+store = { path = "../../sdk/store" }
 error = { path = "../../sdk/error" }
 scene-view = { path = "../../sdk/scene-view" }
 task-contract = { path = "../task/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 conversations-contract = { path = "../conversations/contract" }
+# names the program whose message a task was asked for in
+chat-contract = { path = "../chat/contract" }
 forge-contract = { path = "../forge/contract" }
 harness-contract = { path = "../harness/contract" }
 working-view = { path = "../../sdk/working-view" }
@@ -27,6 +31,7 @@ ducklink = { workspace = true }
 serde.workspace = true
 
 [dev-dependencies]
+abi.workspace = true
 task = { path = "../task" }
 identity = { path = "../../system/identity" }
 conversations = { path = "../conversations" }

@@ -7,8 +7,8 @@ use view::list as gpui_list;
 use view::prelude::*;
 
 use crate::heard;
-use crate::listing::{Listing, Stands, row_of};
-use crate::message::{ChatMessage, new_day};
+use crate::listing::{Listing, Stands, day_opened, row_of};
+use crate::message::ChatMessage;
 use crate::shortcuts::{COPIES, TAKES_MORE, takes_to};
 use crate::state::{Cursor, Spot};
 use crate::tagged::Filter;
@@ -66,7 +66,9 @@ fn drawn(
         None => nothing_yet(chat, pane, cx, theme, ladder),
     };
     if let Some(nothing) = nothing {
-        let end = match super::strip::stands(chat) {
+        let is_told_elsewhere =
+            super::strip::stands(chat) || crate::working::is_told_above(chat, pane);
+        let end = match is_told_elsewhere {
             true => None,
             false => {
                 let frame = |row: Stateful<Div>| row.px(design::space::LG);
@@ -135,7 +137,8 @@ fn nothing_yet(
         Pane::Thread(_) => thread.as_ref().map(|thread| &thread.replies),
     };
     let is_loading = rows.is_some_and(|rows| matches!(rows, Loadable::Loading(_)));
-    if is_loading || chat.opens_first(pane) {
+    let is_on_its_way = is_loading || chat.has_yet_to_show_a_row(pane) || chat.opens_first(pane);
+    if is_on_its_way {
         return Some(super::placeholders::messages(chat, pane, theme).into_any_element());
     }
     if let Some(refusal) = rows.and_then(Loadable::failed) {
@@ -360,6 +363,7 @@ fn rows(
         messages,
         places,
         groups,
+        among_agents,
         original_indices,
         shape,
         intro,
@@ -397,7 +401,12 @@ fn rows(
                 return super::dust::its_place(place).into_any_element();
             }
             Some(Stands::Hosted(supplied)) => {
-                return super::hosted::line(chat, supplied, cx, &theme, &ladder);
+                let drawn = super::hosted::line(chat, supplied, cx, &theme, &ladder);
+                let edge = full::edge_or(chat, pane, design::space::MD);
+                let day = day_opened(&places, &messages, row, chat.today).map(|day| {
+                    day_marker(&crate::hosted::key(supplied), day, edge, &theme).into_any_element()
+                });
+                return marked(drawn, day.into_iter().collect());
             }
             None => messages.len() + row - places.len(),
         };
@@ -443,7 +452,7 @@ fn rows(
             };
         };
         let group = groups.get(&message.id).cloned();
-        let day = new_day(&messages, at, chat.today);
+        let day = day_opened(&places, &messages, row, chat.today);
         let unread = unread == Some(message.seq);
         let edge = full::edge_or(chat, pane, design::space::MD);
         let said_first = heard::over(&message, day.as_deref(), unread);
@@ -456,8 +465,8 @@ fn rows(
         let stands = (original_indices[at], at + 1 == messages.len());
         if let Some(burst) = group.as_ref().filter(|burst| !burst.expanded) {
             let id = message.id.clone();
-            let folded = words::program_burst(&burst.program, burst.count, burst.failures, false);
-            let row = super::bursts::row(pane, burst.clone(), None, cx, &theme, &ladder);
+            let folded = super::bursts::said(chat, burst, false);
+            let row = super::bursts::row(chat, pane, burst.clone(), None, cx, &theme, &ladder);
             let row = div()
                 .id(format!("chat-message-{id}-row"))
                 .role(Role::Row)
@@ -512,11 +521,15 @@ fn rows(
             Some(thread) => super::below::wrap(&id, row, thread),
             None => row,
         };
-        let drawn = marked(row, over);
-        let drawn = match group {
-            Some(burst) => super::bursts::row(pane, burst, Some(drawn), cx, &theme, &ladder),
-            None => drawn,
+        let row = match among_agents.contains(&id) {
+            true => super::bursts::beside_the_line(chat, row, &theme, &ladder),
+            false => row,
         };
+        let row = match group {
+            Some(burst) => super::bursts::row(chat, pane, burst, Some(row), cx, &theme, &ladder),
+            None => row,
+        };
+        let drawn = marked(row, over);
         let look = (&theme, &ladder);
         let drawn = super::dust::in_its_place(crate::message::place_key(&id), drawn);
         let drawn = drawn.into_any_element();

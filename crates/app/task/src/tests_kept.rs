@@ -300,6 +300,11 @@ fn a_task_told_kept_stays_its_owners_once_the_hierarchy_role_is_empty() {
     let host = host();
     send(&host, ORTHORY, open(ORTHORY, ORTHORY)).unwrap();
     send(&host, ORTHORY, set_now(1)).unwrap();
+    let done = Op::SetStatus {
+        task: 1,
+        status: Status::Done,
+    };
+    send(&host, ORTHORY, done).unwrap();
     told(&host, 1).unwrap();
     let page = || PageRequest {
         after: None,
@@ -332,6 +337,15 @@ fn a_task_told_kept_stays_its_owners_once_the_hierarchy_role_is_empty() {
                 path: vec!["1".into()],
                 page: page(),
             }),
+            Query::FinishedBetween {
+                from: 0,
+                until: u64::MAX,
+                page: page(),
+            },
+            Query::Search {
+                text: "asked".into(),
+                page: page(),
+            },
             Query::Label {
                 kind: kind.clone(),
                 id: id.clone(),
@@ -349,6 +363,7 @@ fn a_task_told_kept_stays_its_owners_once_the_hierarchy_role_is_empty() {
         Ok(Reply::AccountsOf(people)) => !people.items.is_empty(),
         Ok(Reply::Candidates(found)) => !found.items.is_empty(),
         Ok(Reply::LinkSaid(said)) => !said.items.is_empty(),
+        Ok(Reply::FinishedAt(finished)) => !finished.items.is_empty(),
         Ok(Reply::Label(label)) => label.is_some(),
         Ok(Reply::Discussable(access)) => access.is_some(),
         Ok(Reply::Hearing(hearing)) => hearing.is_some(),

@@ -1,30 +1,39 @@
-//! Tasks: a section per status, its rows items over bars on one time axis, and the task opened or
-//! being made: its head with what a person changes of it, its brief, NOW and every link under its
-//! kind, each read in place, over its conversation, where its steps stand as rows.
+//! Tasks: what waits on the reader, what is under way and who is at it now, what waits, what is not
+//! started and what was finished in the last day; and the task opened or being made. An opened one
+//! says whose turn it is over one flow of all that was told of it, answered in the same place.
 mod age;
+mod day;
 mod detail;
 mod event;
-mod faces;
+mod facts;
+mod find;
+mod finished;
 mod flight;
+mod flow;
 mod handover;
+mod hands;
 mod laid;
+mod links;
 mod list;
 mod making;
+mod measures;
 mod notifier;
 mod opened;
 mod panes;
 mod read;
-mod rename;
-mod river;
+mod record;
 mod rows;
 mod sections;
 mod sessions;
 mod stages;
 mod steer;
-mod steps;
+mod story;
+mod task_row;
 #[cfg(test)]
 mod tests;
 mod told;
+mod turns;
+mod typed;
 mod ui;
 mod waits;
 mod whom;
@@ -35,19 +44,22 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use view::accounts::{Accounts, Found};
 use view::design::{Moves, Said as Tells};
+use view::faces::Faces;
 use view::methods::{
     AnswerItem, ChainHeads, Head as Tip, HostRoute, HostSession, ItemIs, LinkPlace, LinkVisit,
     Session, Visit, WatchCreateAsks, WatchItemAsks, refusal,
 };
 use view::prelude::*;
 use view::{Cards, VisitNumber, Visits, Whose};
+use working_view::{AtWork, SaysWork, follow_work};
 
+use crate::hands::Hands;
 use crate::list::{Around, Began, List, Picked};
 use crate::making::Making;
 pub use crate::notifier::TaskTitles;
 use crate::opened::OpenTask;
-use crate::panes::{Panes, Placement};
-use crate::rename::Renaming;
+use crate::panes::Panes;
+use crate::typed::{Field, Typing};
 use crate::whom::Picking;
 use crate::words::tab_title;
 view::export_notifier!(TaskTitles);
@@ -63,15 +75,14 @@ pub struct Tasks {
     pub(crate) opened: Option<u32>,
     list: Option<Entity<List>>,
     pub(crate) list_w: f32,
-    pub(crate) links_open: bool,
-    pub(crate) preamble_open: bool,
-    pub(crate) sessions_folded: bool,
-    pub(crate) sessions_pinned: bool,
-    pub(crate) sessions_w: f32,
+    pub(crate) details: bool,
+    pub(crate) details_w: f32,
+    #[serde(skip)]
+    pub(crate) rows_rev: u64,
     #[serde(skip)]
     pub(crate) open: OpenTask,
     #[serde(skip)]
-    pub(crate) renames: BTreeMap<u32, Renaming>,
+    pub(crate) typed: BTreeMap<(u32, Field), Typing>,
     #[serde(skip)]
     pub(crate) making: Option<Making>,
     #[serde(skip)]
@@ -84,12 +95,11 @@ pub struct Tasks {
     #[serde(skip)]
     pub(crate) owners: Moves<u32, Option<u64>>,
     #[serde(skip)]
-    pub(crate) owner_faces: Moves<u32, Option<u64>>,
+    pub(crate) told: design::Told,
     #[serde(skip)]
-    pub(crate) nows: Moves<u32, String>,
-    /// Counted across tasks: the conversation asks for its rows again as this moves.
+    pub(crate) at_work: AtWork,
     #[serde(skip)]
-    pub(crate) rows_rev: u64,
+    pub(crate) hands: Hands,
     #[serde(skip)]
     pub(crate) now: Option<u64>,
     #[serde(skip)]
@@ -107,11 +117,9 @@ pub struct Tasks {
     pub(crate) cards: Cards,
     #[serde(skip)]
     pub(crate) card_refused: Option<stages::Refused>,
-    #[serde(skip)]
-    pub(crate) told: design::Told,
 }
 
-/// One task as the list shows it: its item and what its bar spans.
+/// One task as the list shows it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Row {
     pub id: u32,
@@ -119,10 +127,7 @@ pub struct Row {
     pub status: Word,
     pub owner: Option<u64>,
     pub now: String,
-    pub opened: u64,
-    pub finished: Option<u64>,
     pub updated: u64,
-    pub people: Vec<u64>,
     pub wait: Option<Wait>,
 }
 
@@ -136,7 +141,7 @@ pub struct Wait {
     pub unwoken: bool,
 }
 
-/// A status as the view names and tints it.
+/// A status as the view names it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Word {
     Active,
@@ -159,13 +164,12 @@ pub struct Head {
     pub steps: u32,
     pub opened: Said,
     pub updated: u64,
+    pub finished: Option<u64>,
     /// Everything it waits on, the first first.
     pub waits: Vec<Wait>,
     pub stages: Vec<StageRow>,
     /// The stage under way, counted from 0: past the last once all are behind it.
     pub stage: u32,
-    /// How much of the way is behind it, from 0 to 1.
-    pub share: f32,
 }
 
 /// One stage of a task's way, as whoever does it named it.
@@ -176,18 +180,30 @@ pub struct StageRow {
     pub color: Option<u32>,
 }
 
-/// One stamp of the task's own (its opening, its brief): what it says, who wrote it and when.
+/// One stamp of the task's own (its opening, its brief): what it says, who wrote it, when and at
+/// which block.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Said {
     pub what: String,
     pub by: u64,
     pub time: u64,
+    pub height: u64,
+}
+
+impl SaysWork for Tasks {
+    fn work(&self) -> &AtWork {
+        &self.at_work
+    }
+
+    fn work_mut(&mut self) -> &mut AtWork {
+        &mut self.at_work
+    }
 }
 
 impl View for Tasks {
     const NAME: &'static str = "Tasks";
     const DESCRIPTION: &'static str =
-        "Every task on one time axis, and each task's NOW over its conversation and its steps.";
+        "What waits on you, what is being done now and by whom, and each task as one conversation.";
     const ICON: &'static str = "icons/list-checks.svg";
     const TINT: Tint = Tint::Green;
     const TAKES: &'static [&'static str] = &["ducktape-industries/task/task"];
@@ -281,7 +297,7 @@ impl Tasks {
         let was_told_one = self.chain.replace(session.chain_id).is_some();
         self.account = session.account;
         if somebody_else {
-            self.renames.clear();
+            self.typed.clear();
             self.refusals.clear();
             self.making = None;
             self.picking = None;
@@ -299,12 +315,12 @@ impl Tasks {
     fn ticked(&mut self, tip: &Tip, cx: &mut Context<Self>) {
         self.now = Some(tip.time);
         let a_wait_moved = self.open.sessions.a_wait_moved(tip.height, tip.time);
-        let sessions_shown = self.placement(cx) != Placement::Folded;
-        if a_wait_moved && sessions_shown {
+        let is_shown = a_wait_moved && self.details;
+        if is_shown {
             cx.notify();
         }
-        for waited in &self.open.waited {
-            waited.update(cx, |age, cx| age.reach(tip.time, cx));
+        if let Some(age) = &self.open.ages.ended {
+            age.update(cx, |age, cx| age.reach(tip.time, cx));
         }
         self.list().update(cx, |list, cx| list.ticked(tip.time, cx));
     }
@@ -314,7 +330,7 @@ impl Tasks {
         let seq = landing.and_then(|(_, seq)| seq);
         self.go(landing.map(|(task, _)| task), seq, cx);
         if let Some(seq) = seq {
-            self.open.landing = Some(seq);
+            self.land_on(seq, cx);
         }
     }
 
@@ -353,7 +369,8 @@ impl Tasks {
 
     pub(crate) fn gives_the_list_the_keys(&self, window: &mut Window, cx: &App) {
         let is_walked = self.list().get().laid.is_walked();
-        if is_walked & self.draws_the_list(cx) {
+        let takes_them = is_walked && self.draws_the_list(cx);
+        if takes_them {
             window.focus(ui::LIST);
         }
     }
@@ -365,27 +382,15 @@ impl Tasks {
         let Some(task) = self.shown().and_then(|_| self.open.head()) else {
             return ("tasks-told".to_owned(), None);
         };
-        let faces = self.accounts.faces();
-        let is_named = task.owner.is_none_or(|owner| faces.name(owner).is_some());
-        let place = format!("tasks-told-{}-{is_named}", task.id);
-        let refused = self.refused_rename(task.id).or(self.refusals.get(&task.id));
-        let (word, _) = waits::stands(task.status, task.waits.first());
-        let stands = format!("{word}. Owner: {}", self.who(task.owner));
+        let owner = task.owner.map(|owner| self.faces().name(owner).is_some());
+        let place = format!("tasks-told-{}-{}", task.id, owner.unwrap_or(true));
+        let refused = self.refused_typing(task.id).or(self.refusals.get(&task.id));
+        let word = read::status_word(task.status);
         let said = match refused {
             Some(refused) => Tells::alert(refused.clone()),
-            None => Tells::polite(stands),
+            None => Tells::polite(format!("{word}. Owner: {}", self.who(task.owner))),
         };
         (place, Some(said))
-    }
-
-    pub(crate) fn toggle_links(&mut self, cx: &mut Context<Self>) {
-        self.links_open = !self.links_open;
-        cx.notify();
-    }
-
-    pub(crate) fn toggle_preamble(&mut self, cx: &mut Context<Self>) {
-        self.preamble_open = !self.preamble_open;
-        cx.notify();
     }
 
     fn link_of(&self, task: u32) -> Option<String> {
@@ -426,9 +431,12 @@ impl Tasks {
         self.point_at_the_title(window);
         self.look_for_whom(cx);
         self.say_where(cx);
+        self.see_who_works(cx);
         self.tell_the_list(cx);
+        self.count_steps(cx);
+        self.lay_the_record();
         self.show_linked(cx);
-        self.age_the_waits(cx);
+        self.age_the_opened(cx);
         sessions::follow(self, cx);
     }
 
@@ -449,12 +457,21 @@ impl Tasks {
         cx.set_showing(showing);
     }
 
+    fn see_who_works(&mut self, cx: &mut Context<Self>) {
+        let Some(chain) = self.chain.clone() else {
+            return;
+        };
+        follow_work(self, &chain, cx);
+        self.hands = Hands::of(&self.at_work, &chain);
+    }
+
     fn tell_the_list(&mut self, cx: &mut Context<Self>) {
         let around = Around {
             chain: self.chain.clone(),
             account: self.account,
             panes: Panes::of(self),
             opened: self.shown(),
+            hands: self.hands.clone(),
         };
         let faces = self.accounts.faces();
         self.list()
@@ -462,7 +479,20 @@ impl Tasks {
     }
 
     pub(crate) fn who(&self, account: Option<u64>) -> String {
-        faces::who(self.accounts.faces(), account)
+        words::who(self.accounts.faces(), account)
+    }
+
+    pub(crate) fn faces(&self) -> &Faces {
+        self.accounts.faces()
+    }
+
+    pub(crate) fn account(&self) -> Option<u64> {
+        self.account
+    }
+
+    pub(crate) fn is_mine(&self, wait: &Wait) -> bool {
+        let is_theirs = wait.awaited.is_some() && wait.awaited == self.account;
+        is_theirs && !wait.unwoken
     }
 
     pub(crate) fn face(&self, account: u64) -> view::faces::Wearer {

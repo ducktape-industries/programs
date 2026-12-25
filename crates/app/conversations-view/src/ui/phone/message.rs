@@ -321,7 +321,7 @@ fn content(
 ) -> Div {
     let written_by = crate::post_debug::draw(chat, message, theme, ladder);
     let byline = message.show_author.then(|| {
-        let badge = badge(message, theme, ladder);
+        let badge = badge(chat, message, theme, ladder);
         let beside = beside_the_name(chat, message, pane, cx, theme, ladder);
         let byline = byline(message, badge, pane, beside, cx, (theme, ladder));
         let key = (message.id.as_str(), "head");
@@ -487,11 +487,16 @@ pub(super) fn profile(
     design::focus_shown(design::pressed(element, ladder), theme, |style| style)
 }
 
-fn badge(message: &ChatMessage, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
-    let label = message.badge.as_ref().filter(|_| message.agent)?;
+fn badge(
+    chat: &Conversation,
+    message: &ChatMessage,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let label = crate::ui::message::badge_said(chat, message).filter(|_| message.agent)?;
     let badge = design::badge(
         format!("chat-message-{}-badge", message.id),
-        label.clone(),
+        label.to_owned(),
         ladder,
         theme.agent,
         theme.agent_soft,

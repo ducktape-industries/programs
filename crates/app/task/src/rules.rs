@@ -1,7 +1,7 @@
 //! What each op writes and each query answers: every change to a task is a step of its own, every
 //! write wakes the task's owner unless the owner made it, and finishing a task closes its
 //! conversation.
-use ::program::{Error, ExecCtx, QueryCtx, corrupt, invalid, not_found, wrong_state};
+use ::program::{Error, ExecCtx, QueryCtx, Range, corrupt, invalid, not_found, wrong_state};
 use abi::open::Open;
 use store::standings::{On, Stage, Standing};
 
@@ -12,8 +12,8 @@ use crate::heard::{announce_progress, announce_status, hear_link, hear_links, he
 use crate::said::{Message, message};
 use crate::stages::ended;
 use crate::state::{
-    BRIEFS, BY_STATUS, COUNTS, FILING, FINISHED, INVOLVED, LINK_KINDS, LINKED_AT, LINKS, NEWEST,
-    NEWEST_BY_STATUS, NEXT, PARTICIPANTS, STEPS, TASKS, WAITS,
+    BRIEFS, BY_STATUS, COUNTS, FILING, FINISHED, FINISHED_BY_TIME, INVOLVED, LINK_KINDS, LINKED_AT,
+    LINKS, NEWEST, NEWEST_BY_STATUS, NEXT, PARTICIPANTS, STEPS, TASKS, WAITS,
 };
 use crate::waits::{unmark, unmark_on, waits_on, waits_so_already};
 use crate::{
@@ -44,24 +44,30 @@ pub(crate) fn stored(ctx: &QueryCtx, task: TaskId) -> Result<TaskRow, Error> {
         .ok_or_else(|| not_found(format!("there is no task {task}")))
 }
 
-fn newest_first(task: TaskId) -> TaskId {
+pub(crate) fn newest_first(task: TaskId) -> TaskId {
     TaskId::MAX - task
 }
 
+fn last_first(time: u64) -> u64 {
+    u64::MAX - time
+}
+
 fn finished_key(account: AccountNumber, at: Stamp, id: TaskId) -> (AccountNumber, u64, TaskId) {
-    (account, u64::MAX - at.time, id)
+    (account, last_first(at.time), id)
 }
 
 fn list_finished(ctx: &ExecCtx, task: &TaskRow, at: Stamp) {
     for account in task.owner.into_iter().chain(task.requester) {
         FINISHED.insert(ctx, &finished_key(account, at, task.id));
     }
+    FINISHED_BY_TIME.put(ctx, &(last_first(at.time), task.id), &task.status);
 }
 
 fn unlist_finished(ctx: &ExecCtx, task: &TaskRow, at: Stamp) {
     for account in task.owner.into_iter().chain(task.requester) {
         FINISHED.remove(ctx, &finished_key(account, at, task.id));
     }
+    FINISHED_BY_TIME.remove(ctx, &(last_first(at.time), task.id));
 }
 
 fn file(ctx: &ExecCtx, status: Status, id: TaskId) -> Result<(), Error> {
@@ -89,7 +95,10 @@ fn unfile(ctx: &ExecCtx, status: Status, id: TaskId) -> Result<(), Error> {
             "counts fewer tasks than its status files",
         )
     })?;
-    COUNTS.put(ctx, &status.tag(), &left);
+    match left {
+        0 => COUNTS.remove(ctx, &status.tag()),
+        left => COUNTS.put(ctx, &status.tag(), &left),
+    }
     Ok(())
 }
 
@@ -122,6 +131,7 @@ fn keep(ctx: &ExecCtx, task: &TaskRow, at: Stamp) -> Result<(), Error> {
 pub(crate) fn put(ctx: &ExecCtx, task: &TaskRow) -> Result<(), Error> {
     let before = TASKS.get(ctx, &task.id)?;
     crate::panels::shelve(ctx, before.as_ref(), task)?;
+    crate::search::keep(ctx, before.as_ref(), task);
     TASKS.put(ctx, &task.id, task);
     Ok(())
 }
@@ -327,9 +337,9 @@ pub(crate) fn set_status_at(
         (_, false) => None,
     };
     match (finished_before, task.finished) {
-        (None, Some(at)) => list_finished(ctx, &task, at),
+        (_, Some(at)) => list_finished(ctx, &task, at),
         (Some(at), None) => unlist_finished(ctx, &task, at),
-        _ => {}
+        (None, None) => {}
     }
     let unwaited = match status {
         Status::Waiting => Vec::new(),
@@ -571,7 +581,7 @@ pub(crate) fn note(ctx: &ExecCtx, id: TaskId, text: String) -> Result<(), Error>
     Ok(())
 }
 
-fn listed(ctx: &QueryCtx, id: TaskId) -> Result<TaskRow, Error> {
+pub(crate) fn listed(ctx: &QueryCtx, id: TaskId) -> Result<TaskRow, Error> {
     TASKS
         .get(ctx, &id)?
         .ok_or_else(|| corrupt(TASKS.prefix(), &TASKS.key(&id), "is indexed but has no row"))
@@ -818,6 +828,46 @@ pub(crate) fn finished(
         rows.next = None;
     }
     rows.try_map(|(_, _, id)| listed(ctx, id))
+}
+
+pub(crate) fn finished_between(
+    ctx: &QueryCtx,
+    from: u64,
+    until: u64,
+    page: &PageRequest,
+) -> Result<PageResponse<(TaskId, Status, u64)>, Error> {
+    let listing = page.listing(
+        ctx,
+        PageRequest::scope_of(&("finished between", from, until)),
+    )?;
+    if until <= from {
+        return Ok(listing.page(Vec::new(), None));
+    }
+    let past = |time: u64| abi::prefix_end(&FINISHED_BY_TIME.key(&last_first(time)));
+    let mut range = Range::new(past(until).unwrap_or_default(), past(from));
+    if let Some(after) = listing.after() {
+        range = range.after(after);
+    }
+    let rows = FINISHED_BY_TIME.scan(ctx, range.limit(listing.limit().saturating_add(1)))?;
+    let rows = rows.into_iter().map(|(key, status)| {
+        let (last_first_time, id) = key;
+        let time = last_first(last_first_time);
+        (FINISHED_BY_TIME.key(&key), (id, status, time))
+    });
+    Ok(listing.reply(rows))
+}
+
+pub(crate) fn list_a_page_finished(
+    ctx: &ExecCtx,
+    page: &PageRequest,
+) -> Result<Option<Vec<u8>>, Error> {
+    let walked = TASKS.range(ctx, page)?;
+    for (_, task) in walked.items {
+        if let Some(at) = task.finished {
+            list_finished(ctx, &task, at);
+        }
+    }
+    Ok(walked.next)
 }
 
 pub(crate) fn candidates(

@@ -1,19 +1,24 @@
-//! What the view reads: a page of one status's tasks, each with who takes part, or of those waiting
-//! on an account, a waiting one with its wait; how many tasks each status holds; and of an opened
-//! task its links and their kinds, participants, sessions, steps newest first, row, stages and brief.
+//! What the view reads: the tasks of one status, those waiting on an account, those done in a day and
+//! those some words find, a waiting one with its wait; how many each status holds; and of an opened
+//! task its row, stages, brief, links, participants, sessions, steps, who spoke and who asked.
+use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::rc::Rc;
 
 use conversations_contract::frame::RowsAsk;
+use conversations_contract::{Address, MsgRow};
 use harness_contract::BoundConversation;
 use view::prelude::*;
 use view::renamed::Names;
 
 use crate::words::on_this_chain;
 use crate::{Head, PAGE, Row, Said, StageRow, Wait, Word};
-use ::task_contract::{PageRequest, Status, Step, TaskRow};
+use ::task_contract::{PageRequest, PageResponse, Status, Step, TaskRow};
 
 type Page<T> = (Vec<T>, Option<Vec<u8>>);
+
+const IN_A_SECTION: u64 = 100;
+const SPEAKERS: u64 = 100;
 
 impl From<Status> for Word {
     fn from(status: Status) -> Word {
@@ -39,6 +44,13 @@ impl From<Word> for Status {
     }
 }
 
+fn many(after: Option<Vec<u8>>) -> PageRequest {
+    PageRequest {
+        after,
+        limit: Some(IN_A_SECTION),
+    }
+}
+
 fn after(after: Option<Vec<u8>>) -> PageRequest {
     PageRequest {
         after,
@@ -57,17 +69,14 @@ impl From<::task_contract::Wait> for Wait {
     }
 }
 
-fn row(task: TaskRow, wait: Option<Wait>, people: Vec<u64>) -> Row {
+fn row(task: TaskRow, wait: Option<Wait>) -> Row {
     Row {
         id: task.id,
         title: task.title,
         status: task.status.into(),
         owner: task.owner,
         now: task.now,
-        opened: task.created.time,
-        finished: task.finished.map(|stamp| stamp.time),
         updated: task.updated.time,
-        people,
         wait,
     }
 }
@@ -88,60 +97,57 @@ async fn every_wait(host: &Host, tasks: &[TaskRow]) -> Result<Vec<(u32, Wait)>, 
     Ok(read.map(|(task, wait)| (task, wait.into())).collect())
 }
 
-async fn waits(
-    host: &Host,
-    tasks: &[TaskRow],
-    reader: Option<u64>,
-) -> Result<HashMap<u32, Wait>, Error> {
+fn the_wait_each_shows(waits: Vec<(u32, Wait)>, reader: Option<u64>) -> HashMap<u32, Wait> {
+    let rank = |wait: &Wait| {
+        let is_theirs = reader.is_some() && wait.awaited == reader;
+        (!wait.unwoken, is_theirs)
+    };
     let mut shown: HashMap<u32, Wait> = HashMap::new();
-    for (task, wait) in every_wait(host, tasks).await? {
-        let theirs = reader.is_some() && wait.awaited == reader;
-        if theirs || !shown.contains_key(&task) {
+    for (task, wait) in waits {
+        let leads = (shown.get(&task)).is_none_or(|held| rank(&wait) > rank(held));
+        if leads {
             shown.insert(task, wait);
         }
     }
-    Ok(shown)
+    shown
 }
 
-async fn people(host: &Host, tasks: &[TaskRow]) -> Result<HashMap<u32, Vec<u64>>, Error> {
-    let listed: Vec<u32> = tasks.iter().map(|task| task.id).collect();
-    if listed.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let every = host.query_all(|page| ::task_contract::ask::ParticipantsOf {
-        tasks: listed.clone(),
-        each: crate::faces::READ,
-        page,
-    });
-    Ok(every.await?.into_iter().collect())
-}
-
-fn rows(
+async fn with_waits(
+    host: &Host,
     tasks: Vec<TaskRow>,
-    mut waits: HashMap<u32, Wait>,
-    mut people: HashMap<u32, Vec<u64>>,
-) -> Vec<Rc<Row>> {
+    reader: Option<u64>,
+) -> Result<Vec<Row>, Error> {
+    let mut shown = the_wait_each_shows(every_wait(host, &tasks).await?, reader);
     let whole = |task: TaskRow| {
-        let wait = waits.remove(&task.id);
-        let people = people.remove(&task.id).unwrap_or_default();
-        Rc::new(row(task, wait, people))
+        let wait = shown.remove(&task.id);
+        row(task, wait)
     };
-    tasks.into_iter().map(whole).collect()
+    Ok(tasks.into_iter().map(whole).collect())
 }
 
-pub(crate) async fn yours_page(
-    host: Host,
-    account: u64,
-    cursor: Option<Vec<u8>>,
-) -> Result<Page<Rc<Row>>, Error> {
-    let found = host
-        .query(::task_contract::ask::AwaitedBy {
-            account,
-            page: after(cursor),
-        })
-        .await?;
-    let waits = waits(&host, &found.items, Some(account)).await?;
-    Ok((rows(found.items, waits, HashMap::new()), found.next))
+pub(crate) async fn read_yours(host: Host, account: u64) -> Result<Vec<Row>, Error> {
+    let every = host.query_all(|page| ::task_contract::ask::AwaitedBy { account, page });
+    let mut yours = with_waits(&host, every.await?, Some(account)).await?;
+    yours.sort_by_key(|row| Reverse(row.id));
+    Ok(yours)
+}
+
+async fn past_empty_pages<T>(
+    mut cursor: Option<Vec<u8>>,
+    read: impl AsyncFn(Option<Vec<u8>>) -> Result<PageResponse<T>, Error>,
+) -> Result<PageResponse<T>, Error> {
+    loop {
+        let page = read(cursor).await?;
+        let is_told = !page.items.is_empty() || page.next.is_none();
+        if is_told {
+            return Ok(page);
+        }
+        cursor = page.next;
+    }
+}
+
+fn shared(rows: Vec<Row>) -> Vec<Rc<Row>> {
+    rows.into_iter().map(Rc::new).collect()
 }
 
 pub(crate) async fn status_page(
@@ -149,17 +155,151 @@ pub(crate) async fn status_page(
     word: Word,
     cursor: Option<Vec<u8>>,
 ) -> Result<Page<Rc<Row>>, Error> {
+    let read = async |cursor| {
+        let page = many(cursor);
+        let status = word.into();
+        host.query(::task_contract::ask::NewestInStatus { status, page })
+            .await
+    };
+    let found = past_empty_pages(cursor, read).await?;
+    Ok((
+        shared(with_waits(&host, found.items, None).await?),
+        found.next,
+    ))
+}
+
+pub(crate) async fn found_page(
+    host: Host,
+    text: String,
+    reader: Option<u64>,
+    cursor: Option<Vec<u8>>,
+) -> Result<Page<Rc<Row>>, Error> {
+    let read = async |cursor| {
+        let page = after(cursor);
+        let text = text.clone();
+        host.query(::task_contract::ask::Search { text, page })
+            .await
+    };
+    let found = past_empty_pages(cursor, read).await?;
+    Ok((
+        shared(with_waits(&host, found.items, reader).await?),
+        found.next,
+    ))
+}
+
+pub(crate) async fn read_finished(host: Host, from: u64) -> Result<Vec<(u32, u64)>, Error> {
+    let every = host.query_all(|page| ::task_contract::ask::FinishedBetween {
+        from,
+        until: u64::MAX,
+        page,
+    });
+    let finished = every.await?.into_iter();
+    let done = finished.filter(|(_, status, _)| *status == Status::Done);
+    Ok(done.map(|(task, _, time)| (task, time)).collect())
+}
+
+pub(crate) async fn read_numbered(
+    host: Host,
+    tasks: Vec<u32>,
+) -> Result<HashMap<u32, Rc<Row>>, Error> {
+    if tasks.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let every = host.query_all(|page| ::task_contract::ask::Numbered {
+        tasks: tasks.clone(),
+        page,
+    });
+    let rows = every.await?.into_iter().map(|task| row(task, None));
+    Ok(rows.map(|row| (row.id, Rc::new(row))).collect())
+}
+
+async fn asking_message(
+    host: &Host,
+    names: &mut Names,
+    task: &TaskRow,
+) -> Result<Option<(String, MsgRow)>, Error> {
+    let stamps = host.query_all(|page| ::task_contract::ask::LinkStamps {
+        task: task.id,
+        page,
+    });
+    let opening = (stamps.await?.into_iter())
+        .filter(|(_, stamp)| stamp.is_some_and(|stamp| stamp.height == task.created.height));
+    for (link, _) in opening {
+        let Some((program, _)) = message_linked(&link) else {
+            continue;
+        };
+        if names.same(host, &program, chat_contract::PROGRAM).await? {
+            let message = message_at(host, &link).await?;
+            return Ok(message.map(|message| (link, message)));
+        }
+    }
+    Ok(None)
+}
+
+async fn message_at(host: &Host, link: &str) -> Result<Option<MsgRow>, Error> {
     let found = host
-        .query(::task_contract::ask::NewestInStatus {
-            status: word.into(),
-            page: after(cursor),
+        .query(conversations_contract::ask::LinkedAt {
+            link: link.to_owned(),
         })
         .await?;
-    let (waits, people) = futures::join!(
-        waits(&host, &found.items, None),
-        people(&host, &found.items)
-    );
-    Ok((rows(found.items, waits?, people?), found.next))
+    let Some((at, Some(seq))) = found else {
+        return Ok(None);
+    };
+    message(host, at.resource, seq).await
+}
+
+async fn message(
+    host: &Host,
+    resource: conversations_contract::Resource,
+    seq: u64,
+) -> Result<Option<MsgRow>, Error> {
+    let (message, _) = host
+        .query(conversations_contract::ask::Thread {
+            resource,
+            root_seq: seq,
+            viewer: Vec::new(),
+            page: conversations_contract::PageRequest::first(1),
+        })
+        .await?;
+    Ok(message)
+}
+
+pub(crate) async fn read_asked(
+    host: &Host,
+    names: &mut Names,
+    task: &TaskRow,
+) -> Option<(String, MsgRow)> {
+    let read = asking_message(host, names, task).await.ok().flatten();
+    read.filter(|(_, message)| !message.deleted && !message.text.trim().is_empty())
+}
+
+fn message_linked(link: &str) -> Option<(String, u64)> {
+    let link = ducklink::Link::parse(link).ok()?;
+    let [_, seq] = link.tail.as_slice() else {
+        return None;
+    };
+    Some((link.program, seq.parse().ok()?))
+}
+
+pub(crate) async fn is_left_out_of_the_flow(
+    host: Host,
+    task: u32,
+    seq: u64,
+) -> Result<bool, Error> {
+    let message = message(&host, ::task_contract::resource(task), seq).await?;
+    Ok(message.is_some_and(|message| message.is_a_notice_alone()))
+}
+
+pub(crate) async fn read_speakers(host: Host, task: u32) -> Result<Vec<u64>, Error> {
+    let spoken = host
+        .query(conversations_contract::ask::Speakers {
+            at: Address::in_thread(::task_contract::resource(task), None),
+            page: conversations_contract::PageRequest::first(SPEAKERS),
+        })
+        .await?;
+    let speakers = spoken.read().map(|spoken| spoken.speakers.items);
+    let speakers = speakers.unwrap_or_default().into_iter();
+    Ok(speakers.filter_map(|speaker| speaker.account).collect())
 }
 
 pub(crate) async fn read_counts(host: Host) -> Result<Vec<(Word, u64)>, Error> {
@@ -255,6 +395,20 @@ pub(crate) async fn people_page(
     Ok((found.items, found.next))
 }
 
+pub(crate) async fn steps_page(
+    host: &Host,
+    names: &mut Names,
+    task: u32,
+    after: Option<Vec<u8>>,
+) -> Result<Page<Step>, Error> {
+    let ask = RowsAsk {
+        since: None,
+        after,
+        limit: PAGE,
+    };
+    steps_down(host, names, task, ask).await
+}
+
 pub(crate) async fn steps_down(
     host: &Host,
     names: &mut Names,
@@ -284,8 +438,12 @@ pub(crate) async fn steps_down(
     }
 }
 
+pub(crate) async fn read_task(host: &Host, task: u32) -> Result<Option<TaskRow>, Error> {
+    host.query(::task_contract::ask::Task { task }).await
+}
+
 pub(crate) async fn read_head(host: Host, task: u32) -> Result<Option<Head>, Error> {
-    let Some(row) = host.query(::task_contract::ask::Task { task }).await? else {
+    let Some(row) = read_task(&host, task).await? else {
         return Ok(None);
     };
     let waits = every_wait(&host, std::slice::from_ref(&row)).await?;
@@ -303,11 +461,12 @@ pub(crate) async fn read_head(host: Host, task: u32) -> Result<Option<Head>, Err
             what: String::new(),
             by: row.created.by,
             time: row.created.time,
+            height: row.created.height,
         },
         updated: row.updated.time,
+        finished: row.finished.map(|stamp| stamp.time),
         waits: waits.into_iter().map(|(_, wait)| wait).collect(),
         stage: way.at,
-        share: way.share(),
         stages: way.all.into_iter().map(StageRow::from).collect(),
     }))
 }
@@ -329,15 +488,45 @@ pub(crate) async fn read_brief(host: Host, task: u32) -> Result<Option<Said>, Er
         what: brief.text,
         by: brief.at.by,
         time: brief.at.time,
+        height: brief.at.height,
     }))
 }
 
 pub(crate) fn status_word(word: Word) -> &'static str {
     match word {
-        Word::Active => "Active",
+        Word::Active => "Under way",
         Word::Waiting => "Waiting",
-        Word::Todo => "Todo",
+        Word::Todo => "Not started",
         Word::Done => "Done",
         Word::Cancelled => "Cancelled",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn wait(awaited: Option<u64>, since: u64, unwoken: bool) -> Wait {
+        Wait {
+            link: String::new(),
+            awaited,
+            since,
+            unwoken,
+        }
+    }
+
+    #[test]
+    fn a_row_shows_the_wait_its_reader_ends_else_the_first_that_still_stands() {
+        let shown = |waits: Vec<Wait>, reader| {
+            let waits = waits.into_iter().map(|wait| (1, wait)).collect();
+            the_wait_each_shows(waits, reader)[&1].since
+        };
+        let two = || vec![wait(None, 1, false), wait(Some(18), 2, false)];
+        assert_eq!(shown(two(), Some(18)), 2);
+        assert_eq!(shown(two(), Some(15)), 1);
+        assert_eq!(shown(two(), None), 1);
+        let first_is_over = vec![wait(Some(18), 1, true), wait(None, 2, false)];
+        assert_eq!(shown(first_is_over, Some(18)), 2);
+        assert_eq!(shown(vec![wait(None, 1, true)], None), 1);
     }
 }

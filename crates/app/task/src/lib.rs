@@ -13,6 +13,7 @@ mod panels;
 mod program;
 mod rules;
 mod said;
+mod search;
 mod stages;
 mod state;
 #[cfg(test)]

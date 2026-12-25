@@ -16,6 +16,22 @@ pub fn heard(lines: impl IntoIterator<Item = String>) -> String {
     said.join(". ")
 }
 
+pub fn listed(names: &[String]) -> String {
+    const NAMED_WHOLE: usize = 4;
+    const NAMED_BEFORE_OTHERS: usize = 2;
+    match names {
+        [] => String::new(),
+        [name] => name.clone(),
+        [names @ .., last] if names.len() < NAMED_WHOLE => {
+            format!("{} and {last}", names.join(", "))
+        }
+        names => {
+            let (named, others) = names.split_at(NAMED_BEFORE_OTHERS);
+            format!("{} and {} others", named.join(", "), others.len())
+        }
+    }
+}
+
 /// The words with their first letter raised, as a badge or a line that opens says them.
 pub fn capital(words: &str) -> String {
     let mut letters = words.chars();

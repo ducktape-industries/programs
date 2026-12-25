@@ -7,9 +7,14 @@ use crate::attributed::report_a_page;
 use crate::discussed::{register_answers, withdraw_a_page};
 use crate::filed::register_a_page;
 use crate::heard::{OLD_LINKS, hear_a_page, leave_a_page_no_link_names, subscribe};
-use crate::rules::file_a_page;
-use crate::state::{COUNTS, FINISHED, LINKING, LISTENED, MESSAGES_LINKED, NEWEST_BY_STATUS, NOWS};
+use crate::rules::{file_a_page, list_a_page_finished};
+use crate::state::{
+    COUNTS, FINISHED, FINISHED_BY_TIME, LINKING, LISTENED, MESSAGES_LINKED, NEWEST_BY_STATUS, NOWS,
+    WORDS,
+};
 use crate::{Op, PageRequest};
+
+const TASKS_A_PAGE: u64 = 100;
 
 fn page(after: Option<Vec<u8>>) -> PageRequest {
     PageRequest { after, limit: None }
@@ -49,7 +54,12 @@ pub(crate) const MOVES: &[Move] = &[
         crate::said::keep_a_page(ctx, &page(after))
     })
     .into(&[LINKING.table(), MESSAGES_LINKED.table()]),
+    Move::new("finished tasks listed for everyone", |ctx, after| {
+        list_a_page_finished(ctx, &PageRequest::resume(after, TASKS_A_PAGE))
+    })
+    .refilling(&[FINISHED_BY_TIME.table()]),
     Move::new("each task's NOW lines listed", crate::nows::keep_a_page).refilling(&[NOWS.table()]),
+    Move::new("tasks found by their words", crate::search::keep_a_page).refilling(&[WORDS.table()]),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {

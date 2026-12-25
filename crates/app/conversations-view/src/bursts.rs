@@ -1,75 +1,121 @@
-//! Consecutive program messages as reversible, view-local groups.
-use std::collections::BTreeMap;
+//! Runs of messages that fold to one line, reversible and view-local: a program's own, one after another, and what
+//! agents say to one another where the words are told alone. A run ends where something else stands between two
+//! messages, and the message after it says its author again.
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::rc::Rc;
 
+use chat_contract::Principal;
 use conversations_contract::Block;
 use view::prelude::*;
 
-use crate::message::{ChatMessage, new_day, unread_seq};
+use crate::among_agents::{are_among_agents, who_talks};
+use crate::hosted::stands_between;
+use crate::message::{ChatMessage, unread_seq};
 use crate::{Closing, Conversation, Pane};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Of {
+    Program { name: String, failures: usize },
+    Agents(Vec<Principal>),
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Burst {
     pub(crate) id: String,
-    pub(crate) program: String,
+    pub(crate) of: Of,
     pub(crate) count: usize,
     pub(crate) newest: u64,
     pub(crate) expanded: bool,
-    pub(crate) failures: usize,
 }
 
 pub(crate) struct Projected {
     source: Rc<[ChatMessage]>,
     groups: BTreeMap<String, Burst>,
+    say_their_author: BTreeSet<usize>,
     messages: Rc<[ChatMessage]>,
 }
 
 pub(crate) struct Projection {
     pub(crate) messages: Rc<[ChatMessage]>,
     pub(crate) groups: BTreeMap<String, Burst>,
+    pub(crate) among_agents: Rc<BTreeSet<String>>,
     pub(crate) original_indices: Vec<usize>,
     pub(crate) closing: Rc<[Closing]>,
 }
 
-fn ranges(chat: &Conversation, pane: Pane, messages: &[ChatMessage]) -> Vec<Range<usize>> {
-    let names = chat.names();
-    let program = |message: &ChatMessage| {
-        let available = !message.deleted && !message.pending;
-        available.then(|| names.program(&message.from)).flatten()
-    };
-    let boundary = (pane == Pane::Timeline).then_some(chat.reads.boundary);
-    let unread = unread_seq(messages, boundary);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Folds {
+    ProgramsOwn,
+    AmongAgents,
+}
+
+impl Folds {
+    fn fewest(self) -> usize {
+        match self {
+            Folds::ProgramsOwn => 2,
+            Folds::AmongAgents => 1,
+        }
+    }
+
+    fn holds(self, first: &ChatMessage, next: &ChatMessage) -> bool {
+        match self {
+            Folds::ProgramsOwn => next.from == first.from && next.thread == first.thread,
+            Folds::AmongAgents => true,
+        }
+    }
+}
+
+fn runs(chat: &Conversation, pane: Pane, messages: &[ChatMessage]) -> Vec<(Folds, Range<usize>)> {
     let filtered = pane == Pane::Timeline && chat.filtered().is_some();
     if filtered {
         return Vec::new();
     }
-    let mut groups = Vec::new();
+    let names = chat.names();
+    let tells_words_alone = chat.said_alone && pane == Pane::Timeline;
+    let among_agents = match tells_words_alone {
+        true => are_among_agents(messages, names, chat.may_hold_a_persons_words_above()),
+        false => Vec::new(),
+    };
+    let folds = |at: usize| {
+        let message = messages.get(at)?;
+        let holds_a_thread = tells_words_alone && message.reply_count > 0;
+        let available = !message.deleted && !message.pending && !holds_a_thread;
+        let is_a_programs = available && names.program(&message.from).is_some();
+        let is_among_agents = available && among_agents.get(at) == Some(&true);
+        match (is_a_programs, is_among_agents) {
+            (true, _) => Some(Folds::ProgramsOwn),
+            (false, true) => Some(Folds::AmongAgents),
+            (false, false) => None,
+        }
+    };
+    let boundary = (pane == Pane::Timeline).then_some(chat.reads.boundary);
+    let unread = unread_seq(messages, boundary);
+    let hosted = chat.hosted_among(pane, messages);
+    let mut runs = Vec::new();
     let mut at = 0;
     while at < messages.len() {
-        let Some(author) = program(&messages[at]) else {
+        let Some(kind) = folds(at) else {
             at += 1;
             continue;
         };
-        let mut end = at + 1;
-        while let Some(next) = messages.get(end) {
-            let joins = program(next) == Some(author)
-                && next.from == messages[at].from
-                && next.thread == messages[at].thread
+        let joins = |end: &usize| {
+            let (above, next) = (&messages[end - 1], &messages[*end]);
+            folds(*end) == Some(kind)
+                && kind.holds(&messages[at], next)
                 && unread != Some(next.seq)
                 && !next.starts_again
-                && new_day(messages, end, chat.today).is_none();
-            if !joins {
-                break;
-            }
-            end += 1;
-        }
-        if end > at + 1 {
-            groups.push(at..end);
+                && !next.opens_day
+                && !stands_between(hosted, above.time, next.time)
+        };
+        let joined = (at + 1..messages.len()).take_while(joins).count();
+        let end = at + 1 + joined;
+        if end - at >= kind.fewest() {
+            runs.push((kind, at..end));
         }
         at = end;
     }
-    groups
+    runs
 }
 
 fn failures(messages: &[ChatMessage]) -> usize {
@@ -83,35 +129,61 @@ fn failures(messages: &[ChatMessage]) -> usize {
 }
 
 impl Conversation {
+    fn first_under_a_hosted_row(&self, pane: Pane, messages: &[ChatMessage]) -> BTreeSet<usize> {
+        let hosted = self.hosted_among(pane, messages);
+        let is_under_one = |at: &usize| {
+            let (above, message) = (&messages[at - 1], &messages[*at]);
+            stands_between(hosted, above.time, message.time)
+        };
+        match hosted.is_empty() {
+            true => BTreeSet::new(),
+            false => (1..messages.len()).filter(is_under_one).collect(),
+        }
+    }
+
     pub(crate) fn burst_projection(&self, pane: Pane) -> Projection {
         let messages = self.messages(pane);
-        let ranges = ranges(self, pane, &messages);
+        let runs = runs(self, pane, &messages);
+        let mut say_their_author = self.first_under_a_hosted_row(pane, &messages);
         let drawn = self.drawn(pane);
         let drawn = drawn.borrow();
         let mut groups = BTreeMap::new();
+        let mut among_agents = BTreeSet::new();
         let mut original_indices = Vec::new();
         let mut at = 0;
-        for range in ranges {
+        for (kind, range) in runs {
             original_indices.extend(at..range.start);
+            let held = &messages[range.clone()];
             let first = &messages[range.start];
-            let targeted = messages[range.clone()].iter().any(|message| {
+            let targeted = held.iter().any(|message| {
                 self.message_focused(pane, message.seq) || self.find_current() == Some(message.seq)
             });
-            let failures = failures(&messages[range.clone()]);
+            let failures = failures(held);
             let expanded = drawn
                 .burst_disclosures
                 .get(&first.id)
                 .copied()
                 .unwrap_or(targeted || failures > 0);
+            let of = match kind {
+                Folds::ProgramsOwn => Of::Program {
+                    name: first.author.clone(),
+                    failures,
+                },
+                Folds::AmongAgents => Of::Agents(who_talks(held)),
+            };
+            if kind == Folds::AmongAgents {
+                say_their_author.extend([range.start, range.end]);
+                let shown = held.iter().filter(|_| expanded);
+                among_agents.extend(shown.map(|message| message.id.clone()));
+            }
             groups.insert(
                 first.id.clone(),
                 Burst {
                     id: first.id.clone(),
-                    program: first.author.clone(),
+                    of,
                     count: range.len(),
                     newest: messages[range.end - 1].seq,
                     expanded,
-                    failures,
                 },
             );
             original_indices.push(range.start);
@@ -129,13 +201,15 @@ impl Conversation {
         });
         let closing: Rc<[Closing]> = closing.collect();
         drop(drawn);
-        let messages = match groups.is_empty() {
+        let is_as_it_was = groups.is_empty() && say_their_author.is_empty();
+        let messages = match is_as_it_was {
             true => messages,
-            false => self.projected(pane, messages, &groups, &original_indices),
+            false => self.projected(pane, messages, &groups, say_their_author, &original_indices),
         };
         Projection {
             messages,
             groups,
+            among_agents: Rc::new(among_agents),
             original_indices,
             closing,
         }
@@ -146,29 +220,39 @@ impl Conversation {
         pane: Pane,
         source: Rc<[ChatMessage]>,
         groups: &BTreeMap<String, Burst>,
+        say_their_author: BTreeSet<usize>,
         original_indices: &[usize],
     ) -> Rc<[ChatMessage]> {
         let drawn = self.drawn(pane);
         let mut drawn = drawn.borrow_mut();
-        let kept = drawn
-            .projected
-            .as_ref()
-            .filter(|kept| Rc::ptr_eq(&kept.source, &source) && kept.groups == *groups)
-            .map(|kept| kept.messages.clone());
-        if let Some(messages) = kept {
-            return messages;
+        let is_same = |kept: &&Projected| {
+            Rc::ptr_eq(&kept.source, &source)
+                && kept.groups == *groups
+                && kept.say_their_author == say_their_author
+        };
+        if let Some(kept) = drawn.projected.as_ref().filter(is_same) {
+            return kept.messages.clone();
         }
-        let messages: Rc<[ChatMessage]> = original_indices
-            .iter()
-            .map(|&at| source[at].clone())
-            .collect::<Vec<_>>()
-            .into();
+        let messages = original_indices.iter().map(|at| {
+            let mut message = source[*at].clone();
+            message.show_author |= say_their_author.contains(at);
+            message
+        });
+        let messages: Rc<[ChatMessage]> = messages.collect();
         drawn.projected = Some(Projected {
             source,
             groups: groups.clone(),
+            say_their_author,
             messages: messages.clone(),
         });
         messages
+    }
+
+    pub(crate) fn is_among_agents(&self, pane: Pane, id: &str) -> bool {
+        let drawn = self.drawn(pane);
+        let drawn = drawn.borrow();
+        let listing = drawn.listing.as_ref();
+        listing.is_some_and(|listing| listing.among_agents.contains(id))
     }
 
     pub(crate) fn toggle_burst(&mut self, pane: Pane, id: &str, cx: &mut Context<Self>) {
@@ -188,7 +272,8 @@ impl Conversation {
 
     pub(crate) fn reveal_burst(&self, pane: Pane, seq: u64) {
         let messages = self.fold(pane);
-        let group = ranges(self, pane, &messages).into_iter().find(|range| {
+        let runs = runs(self, pane, &messages).into_iter();
+        let group = runs.map(|(_, range)| range).find(|range| {
             messages[range.clone()]
                 .iter()
                 .any(|message| message.seq == seq)

@@ -275,6 +275,26 @@ impl Conversation {
         folded.map_or_else(|| Rc::from([]), |folded| folded.messages.clone())
     }
 
+    fn leaves_out(&self, pane: Pane, row: &MsgRow) -> bool {
+        self.said_alone && pane == Pane::Timeline && row.is_a_notice_alone()
+    }
+
+    pub(crate) fn looks_for_words(&self) -> bool {
+        let Some(room) = self.room.as_ref().filter(|_| self.said_alone) else {
+            return false;
+        };
+        let has_read = room.messages.ready().is_some_and(|rows| !rows.is_empty());
+        let may_read_on = room.has_older && room.older_failed.is_none();
+        has_read && may_read_on && self.messages(Pane::Timeline).is_empty()
+    }
+
+    pub(crate) fn settle_words(&mut self, cx: &mut Context<Self>) {
+        self.fold(Pane::Timeline);
+        if self.looks_for_words() {
+            self.load_older(cx);
+        }
+    }
+
     pub(crate) fn fold(&self, pane: Pane) -> Rc<[ChatMessage]> {
         let names = self.names();
         let boundary = (pane == Pane::Timeline).then_some(self.reads.boundary);
@@ -294,6 +314,7 @@ impl Conversation {
         let same = |folded: &&Folded| {
             folded.stamps == stamps
                 && folded.held_above == held_above
+                && folded.said_alone == self.said_alone
                 && folded.boundary == boundary
                 && folded.restarts == *restarts
                 && folded.lay == lay
@@ -314,9 +335,17 @@ impl Conversation {
         }
         let forming = self.forming(pane);
         let shown = self.shown(pane);
+        let mut timeline = crate::read::Timeline::default();
         let listed_then_forming = (shown.rows()).chain(forming.iter().map(|one| &one.row));
         let (sealed, mut rows): (Vec<bool>, Vec<MsgRow>) =
             view::keyed(listed_then_forming, |row| row.message_id.clone())
+                .filter(|(_, row)| {
+                    let is_left_out = self.leaves_out(pane, row);
+                    if is_left_out {
+                        timeline.leave_out(row);
+                    }
+                    !is_left_out
+                })
                 .map(|(_, row)| (locks.seals(row), self.opened_row(row)))
                 .unzip();
         // a row as it was folded last, under the same names and rooms, keeps its message: a
@@ -329,7 +358,6 @@ impl Conversation {
             .flat_map(|folded| folded.rows.iter().zip(folded.messages.iter()))
             .map(|(row, message)| (row.message_id.as_str(), (row, message)))
             .collect();
-        let mut timeline = crate::read::Timeline::default();
         let context = usize::from(held_above && rows.len() > 1);
         let closing = self.closing(pane, &rows[context..], drawn.folded.as_ref(), names);
         let mut messages: Vec<ChatMessage> = rows
@@ -396,6 +424,7 @@ impl Conversation {
             timeline: Rc::new(timeline),
             stamps,
             held_above,
+            said_alone: self.said_alone,
             rows,
             names: names.clone(),
             rooms: rooms.clone(),

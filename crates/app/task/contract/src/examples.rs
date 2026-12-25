@@ -460,3 +460,18 @@ pub(crate) fn link_glances() -> Query {
         page: first_page(),
     })
 }
+
+pub(crate) fn finished_between() -> Query {
+    Query::FinishedBetween {
+        from: 1_796_774_400_000,
+        until: 1_796_860_800_000,
+        page: first_page(),
+    }
+}
+
+pub(crate) fn search() -> Query {
+    Query::Search {
+        text: "op cards".into(),
+        page: first_page(),
+    }
+}

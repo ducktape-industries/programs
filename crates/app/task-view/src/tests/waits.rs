@@ -1,6 +1,6 @@
-//! What a waiting task waits on, as a person meets it at a desktop's width and a phone's: the tasks
-//! waiting on their own answer lead the list and open where to answer, each waiting row and the line
-//! under a waiting task's title say what holds it, and the block that ends a wait takes it away.
+//! What a waiting task waits on, as a person meets it at a desktop's width and a phone's: what waits on
+//! their own answer leads the list, one told whole or all laid out, and opens where to answer; each
+//! other waiting row and the opened task say what holds it, and the block that ends a wait takes it away.
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -8,14 +8,12 @@ use ::task::WaitState;
 
 use super::*;
 
-const HOUR: u64 = 3_600_000;
 pub(super) const EDDY: u64 = 18;
 pub(super) const ASKS_EDDY: u32 = 1720;
+const ALSO_EDDY: u32 = 1638;
+const KEVIN: u64 = 99;
 const ROOM: &str = "duck://example-0a1b2c3d/@ducktape-industries/chat/channel-1";
-const ROOM_NAMED: &str = "ducktape-industries/chat · channel-1";
-const ANSWER: &str = "Answer in ducktape-industries/chat · channel-1";
 const OTHER_TASK: &str = "duck://example-0a1b2c3d/@ducktape-industries/task/1624";
-const CHANGE_NAMED: &str = "ducktape-industries/forge · programs/change/1490";
 
 fn waiting(answered: bool) -> Vec<TaskRow> {
     let first = match answered {
@@ -25,15 +23,13 @@ fn waiting(answered: bool) -> Vec<TaskRow> {
     let rows = [
         (ASKS_EDDY, "Payment words", first),
         (1702, "File preview", Status::Waiting),
-        (1638, "Role names", Status::Waiting),
+        (ALSO_EDDY, "Role names", Status::Waiting),
         (1601, "Old roles", Status::Waiting),
         (1590, "Old notices", Status::Waiting),
     ];
     rows.map(|(id, title, status)| row(id, title, status, "", 90 * DAY))
         .to_vec()
 }
-
-const KEVIN: u64 = 99;
 
 fn waits() -> Vec<(u32, ::task::Wait)> {
     let wait = |link: &str, awaited, state, hours: u64| ::task::Wait {
@@ -46,13 +42,17 @@ fn waits() -> Vec<(u32, ::task::Wait)> {
         (ASKS_EDDY, wait(ROOM, Some(EDDY), WaitState::Waiting, 2)),
         (ASKS_EDDY, wait(CHANGE, None, WaitState::Waiting, 1)),
         (1702, wait(CHANGE, None, WaitState::Waiting, 6)),
-        (1638, wait(OTHER_TASK, None, WaitState::Waiting, 5)),
-        (1638, wait(ROOM, Some(KEVIN), WaitState::Waiting, 4)),
-        (1601, wait(OTHER_TASK, None, WaitState::Unwoken, 3)),
+        (ALSO_EDDY, wait(OTHER_TASK, None, WaitState::Waiting, 5)),
+        (ALSO_EDDY, wait(ROOM, Some(KEVIN), WaitState::Waiting, 4)),
+        (1601, wait(OTHER_TASK, Some(EDDY), WaitState::Unwoken, 3)),
     ]
 }
 
 pub(super) fn hosting(answered: Arc<AtomicBool>) -> TestAppContext {
+    asking(&[ASKS_EDDY], answered)
+}
+
+fn asking(asks: &'static [u32], answered: Arc<AtomicBool>) -> TestAppContext {
     let cx = hosted(false);
     cx.host().handle::<Asked<::task::Task>>(move |query| {
         let answered = answered.load(Ordering::SeqCst);
@@ -67,9 +67,14 @@ pub(super) fn hosting(answered: Arc<AtomicBool>) -> TestAppContext {
                 ..
             } => picked(&|row| row.status == status),
             Query::Numbered { tasks, .. } => picked(&|row| tasks.contains(&row.id)),
+            Query::Counts => {
+                let of = |word| rows.iter().filter(|row| row.status == word).count() as u64;
+                let counts = [Status::Active, Status::Waiting].map(|word| (word, of(word)));
+                Ok(Reply::Counts(counts.to_vec()))
+            }
             Query::AwaitedBy { account, .. } => picked(&|row| {
-                let asks_eddy = row.id == ASKS_EDDY && account == EDDY;
-                let asks_kevin = row.id == 1638 && account == KEVIN;
+                let asks_eddy = asks.contains(&row.id) && account == EDDY;
+                let asks_kevin = row.id == ALSO_EDDY && account == KEVIN;
                 asks_kevin || (asks_eddy && !answered)
             }),
             Query::Waits { tasks, .. } => {
@@ -102,127 +107,197 @@ pub(super) fn seat(cx: &mut TestAppContext, account: Option<u64>, touch: bool) {
 }
 
 pub(super) fn seen_by(account: Option<u64>, touch: bool) -> TestAppContext {
-    let mut cx = hosting(Arc::default());
+    sees(hosting(Arc::default()), account, touch)
+}
+
+fn sees(mut cx: TestAppContext, account: Option<u64>, touch: bool) -> TestAppContext {
     cx.open::<Tasks>();
     seat(&mut cx, account, touch);
     cx
 }
 
 pub(super) fn open_task(cx: &mut TestAppContext, task: u32) {
-    cx.host().stream::<HostRoute>().send(task.to_string());
-    cx.run_until_parked();
+    route(cx, &task.to_string());
 }
 
 #[test]
-fn the_tasks_waiting_on_the_readers_answer_lead_the_list_and_open_where_to_answer() {
+fn what_waits_on_the_reader_leads_the_list_and_answer_opens_where_to_answer() {
     for touch in [false, true] {
         let mut cx = seen_by(Some(EDDY), touch);
-        has(&cx, &["Waiting on you", ANSWER]);
-        let texts = cx.texts();
-        let reads_at = |text: &str| texts.iter().position(|shown| shown == text);
-        assert!(reads_at("Waiting on you") < reads_at("All"), "{texts:?}");
-        assert!(cx.find("yours-1702").is_none(), "it waits on a change");
-        cx.simulate_click("yours-1720");
-        cx.run_until_parked();
+        reads_in_order(
+            &cx,
+            &[
+                "1 thing waits on you",
+                "Payment words",
+                "Answer",
+                "In a conversation,",
+                "2 hours ago",
+                "Nothing is under way",
+                "4 waiting",
+            ],
+        );
+        assert!(cx.find("task-1720").is_none(), "it is told once");
+        press(&mut cx, "asks-answer");
         assert_eq!(cx.host().visited(LinkPlace::Beside), [ROOM]);
         assert!(!shows_task(&cx), "the place opens, not the task");
+        press(&mut cx, "asks-told");
+        assert!(shows_task(&cx));
     }
 }
 
 #[test]
-fn a_task_waiting_on_two_things_shows_the_first_and_opens_to_a_reader_the_one_they_end() {
-    let mut cx = seen_by(Some(KEVIN), false);
-    has(&cx, &["Waiting on you", "· T-1624"]);
-    cx.simulate_click("yours-1638");
-    cx.run_until_parked();
-    assert_eq!(cx.host().visited(LinkPlace::Beside), [ROOM]);
+fn a_card_tells_its_own_and_pressed_again_answers_it() {
+    let cx = asking(&[ASKS_EDDY, ALSO_EDDY], Arc::default());
+    let mut cx = sees(cx, Some(EDDY), true);
+    has(&cx, &["2 things wait on you", "In a conversation,"]);
+    press(&mut cx, "asks-card-1638");
+    has(&cx, &["On another task,", "5 hours ago"]);
+    assert!(cx.host().visited(LinkPlace::Beside).is_empty());
+    press(&mut cx, "asks-card-1638");
+    assert_eq!(cx.host().visited(LinkPlace::Beside), [OTHER_TASK]);
 }
 
-#[test]
-fn a_reader_no_task_waits_on_sees_no_section() {
-    for account in [None, Some(15)] {
-        let cx = seen_by(account, false);
-        lacks(&cx, &["Waiting on you", ANSWER]);
-        has(&cx, &["T-1720 · Payment words"]);
+fn most_lines_told(cx: &TestAppContext) -> usize {
+    let mut nodes = vec![cx.node("asks-told")];
+    let mut most = 0;
+    while let Some(node) = nodes.pop() {
+        nodes.extend(node.children());
+        let style = node.style().map(|id| &cx.styles()[id]);
+        let lines = style.and_then(|style| style.text.line_clamp);
+        most = most.max(lines.unwrap_or_default());
     }
+    most
 }
 
 #[test]
-fn pressing_the_sections_head_folds_it_and_the_fold_is_kept() {
-    let mut cx = seen_by(Some(EDDY), false);
-    cx.simulate_click("section-yours");
+fn the_words_told_keep_their_room_while_a_hand_is_on_the_cards() {
+    let cx = asking(&[ASKS_EDDY, ALSO_EDDY], Arc::default());
+    let mut cx = sees(cx, Some(EDDY), false);
+    let whole = most_lines_told(&cx);
+    assert!(whole > 1);
+    cx.simulate_bounds("asks-title", (20., 60.), (400., 22.));
+    cx.simulate_bounds("asks-said", (20., 86.), (400., 20.));
+    cx.simulate_bounds("asks-cards-places", (20., 120.), (52., 32.));
+    let position = view::Point {
+        x: px(60.),
+        y: px(130.),
+    };
+    let over = view::MouseMoveEvent {
+        position,
+        ..Default::default()
+    };
+    cx.simulate_mouse_move("asks-cards", over);
     cx.run_until_parked();
-    has(&cx, &["Waiting on you"]);
-    lacks(&cx, &[ANSWER]);
+    has(&cx, &["On another task,"]);
+    assert_eq!(most_lines_told(&cx), 1);
+    cx.simulate_mouse_exit("asks-cards", view::MouseExitEvent::default());
+    cx.run_until_parked();
+    assert_eq!(most_lines_told(&cx), whole);
+    press(&mut cx, "asks-place");
+    assert_eq!(cx.host().visited(LinkPlace::Beside), [OTHER_TASK]);
+}
+
+#[test]
+fn all_that_waits_on_the_reader_is_laid_out_a_line_each_and_stays_so() {
+    let host = || asking(&[ASKS_EDDY, ALSO_EDDY], Arc::default());
+    let mut cx = sees(host(), Some(EDDY), false);
+    press(&mut cx, "asks-lay");
+    assert!(cx.find("asks-cards").is_none());
+    has(&cx, &["Payment words", "Role names"]);
     let snapshot = cx.snapshot().unwrap();
-    let mut restored = hosting(Arc::default());
+    let mut restored = host();
     restored.restore::<Tasks>(&snapshot).unwrap();
     seat(&mut restored, Some(EDDY), false);
-    has(&restored, &["Waiting on you"]);
-    lacks(&restored, &[ANSWER]);
-    restored.simulate_click("section-yours");
-    restored.run_until_parked();
-    has(&restored, &[ANSWER]);
+    for line in ["asks-1720", "asks-1638"] {
+        assert!(restored.find(line).is_some(), "{line}");
+    }
+    press(&mut restored, "asks-1638");
+    assert_eq!(restored.host().visited(LinkPlace::Beside), [OTHER_TASK]);
+    press(&mut restored, "asks-lay");
+    assert!(restored.find("asks-cards").is_some());
+}
+
+#[test]
+fn a_reader_nothing_waits_on_reads_whose_answer_a_task_waits_for() {
+    for account in [None, Some(15)] {
+        let cx = seen_by(account, false);
+        assert!(cx.find("asks").is_none());
+        has(&cx, &["5 waiting", "Payment words", "eddy’s answer"]);
+    }
 }
 
 #[test]
 fn each_waiting_row_says_what_it_waits_on_and_one_that_names_nothing_is_stopped() {
     for touch in [false, true] {
         let cx = seen_by(None, touch);
-        let change = format!("· {CHANGE_NAMED}");
         has(
             &cx,
             &[
-                "· eddy’s answer",
-                "· T-1624",
-                &change,
-                "Stopped",
-                "Not woken",
+                "eddy’s answer",
+                "After: a code change",
+                "After: another task",
+                "What it waited for is over, and tech could not be told.",
+                "Nothing says what it waits for.",
             ],
         );
-        let ink = |id: &str| format!("{:?}", cx.style(id).background);
-        assert_eq!(ink("bar-1720"), ink("bar-1702"));
-        for otherwise in ["bar-1590", "bar-1601"] {
-            assert_ne!(ink("bar-1720"), ink(otherwise), "{otherwise}");
-        }
     }
 }
 
 #[test]
-fn a_waiting_task_says_under_its_title_what_holds_it_and_a_press_opens_it() {
-    let untold = "tech could not be told that this ended:";
+fn a_waiting_task_says_beside_who_does_it_what_holds_it_and_a_press_opens_it() {
+    let untold = "What it waited for is over, and tech could not be told.";
     let cases = [
-        (
-            ASKS_EDDY,
-            vec!["Waiting on", "eddy’s answer in", ROOM_NAMED, "2h"],
-            ROOM,
-        ),
-        (1702, vec!["Waiting on", CHANGE_NAMED, "6h"], CHANGE),
-        (1601, vec!["Not woken", untold, "T-1624", "3h"], OTHER_TASK),
+        (ASKS_EDDY, "Waits for eddy and programs #1490", ROOM),
+        (1702, "Waits for programs #1490", CHANGE),
+        (1601, untold, OTHER_TASK),
     ];
     for touch in [false, true] {
-        for (task, lines, link) in &cases {
+        for (task, said, link) in &cases {
             let mut cx = seen_by(None, touch);
             open_task(&mut cx, *task);
-            has(&cx, lines);
-            cx.simulate_click("task-wait-0");
-            cx.run_until_parked();
+            let beside = |two: &[String]| two == ["tech", said];
+            assert!(cx.texts().windows(2).any(beside), "{:?}", cx.texts());
+            press(&mut cx, "turn-21");
             assert_eq!(cx.host().visited(LinkPlace::Beside), [*link]);
         }
     }
 }
 
 #[test]
-fn an_opened_task_lists_all_it_waits_on_and_each_line_opens_its_own() {
-    for touch in [false, true] {
-        for (line, link) in [("task-wait-0", OTHER_TASK), ("task-wait-1", ROOM)] {
-            let mut cx = seen_by(None, touch);
-            open_task(&mut cx, 1638);
-            has(&cx, &["T-1624", "5h", ROOM_NAMED, "4h"]);
-            cx.simulate_click(line);
-            cx.run_until_parked();
-            assert_eq!(cx.host().visited(LinkPlace::Beside), [link]);
-        }
+fn a_task_opened_by_the_one_it_waits_on_offers_the_answer_first() {
+    let mut cx = seen_by(Some(EDDY), true);
+    open_task(&mut cx, ASKS_EDDY);
+    has(&cx, &["Waits for your answer"]);
+    press(&mut cx, "task-answer");
+    assert_eq!(cx.host().visited(LinkPlace::Beside), [ROOM]);
+    open_task(&mut cx, 1702);
+    assert!(cx.find("task-answer").is_none(), "it waits on a change");
+    open_task(&mut cx, 1601);
+    assert!(
+        cx.find("task-answer").is_none(),
+        "the reader answered already"
+    );
+}
+
+#[test]
+fn a_task_waiting_on_two_things_shows_each_reader_the_one_they_end_and_its_details_list_both() {
+    let mut cx = seen_by(Some(KEVIN), true);
+    has(&cx, &["1 thing waits on you", "Role names", "4 hours ago"]);
+    open_task(&mut cx, ALSO_EDDY);
+    reads_in_order(&cx, &["Waits for your answer", "Answer"]);
+    lacks(&cx, &["Waits for another task"]);
+    details(&mut cx);
+    reads_in_order(
+        &cx,
+        &[
+            "Waits for another task",
+            "Waits for your answer in a conversation",
+        ],
+    );
+    for (line, link) in [("task-wait-0", OTHER_TASK), ("task-wait-1", ROOM)] {
+        press(&mut cx, line);
+        let opened = cx.host().visited(LinkPlace::Beside);
+        assert_eq!(opened.last().map(String::as_str), Some(link));
     }
 }
 
@@ -231,35 +306,32 @@ fn a_waiting_task_that_names_nothing_says_so_and_opens_nothing() {
     for touch in [false, true] {
         let mut cx = seen_by(None, touch);
         open_task(&mut cx, 1590);
-        has(&cx, &["Stopped", "Nothing says what this task waits on."]);
-        assert!(!cx.interactivity("task-wait-0").focusable);
+        has(&cx, &["Nothing says what it waits for."]);
+        assert!(!cx.interactivity("turn-21").focusable);
     }
 }
 
 #[test]
-fn the_block_that_ends_a_wait_takes_its_task_out_of_the_section() {
+fn the_block_that_ends_a_wait_takes_its_task_from_what_waits_on_the_reader() {
     let answered = Arc::new(AtomicBool::new(false));
-    let mut cx = hosting(answered.clone());
-    cx.open::<Tasks>();
-    seat(&mut cx, Some(EDDY), false);
+    let mut cx = sees(hosting(answered.clone()), Some(EDDY), false);
     open_task(&mut cx, ASKS_EDDY);
-    has(&cx, &["Waiting on you", "eddy’s answer in"]);
+    has(&cx, &["1 thing waits on you"]);
+    assert!(cx.find("task-answer").is_some());
     answered.store(true, Ordering::SeqCst);
-    cx.host().stand::<::task::Task>().moved();
-    cx.run_until_parked();
-    lacks(&cx, &["Waiting on you", ANSWER, "eddy’s answer in"]);
-    assert!(cx.find("task-wait-0").is_none());
-    has(&cx, &["T-1720 · Payment words"]);
+    parts::a_block_moved_it(&mut cx);
+    assert!(cx.find("asks").is_none());
+    assert!(cx.find("task-answer").is_none());
+    has(&cx, &["1 under way", "Payment words"]);
 }
 
 #[test]
-fn on_a_phone_the_line_under_the_title_ages_while_no_list_is_drawn() {
-    let mut cx = seen_by(None, true);
-    open_task(&mut cx, ASKS_EDDY);
-    has(&cx, &["2h"]);
+fn how_long_the_reader_was_waited_on_grows_older_alone() {
+    let mut cx = seen_by(Some(EDDY), true);
+    has(&cx, &["2 hours ago"]);
     let renders = cx.renders();
     head_at(&mut cx, NOW + 1000);
     assert_eq!(cx.renders(), renders, "a second moves no age");
     head_at(&mut cx, NOW + HOUR);
-    has(&cx, &["3h"]);
+    has(&cx, &["3 hours ago"]);
 }

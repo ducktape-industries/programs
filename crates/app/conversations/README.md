@@ -868,7 +868,9 @@ place in the embedder's order of the oldest entry it read, meets the newest plac
 `Given { hidden }` says the embedder keeps the frame in its tree out of sight, and the view stands no
 question until it is shown again; `Given { full_width }` gives words the whole width of its pane;
 `Given { story }` says the conversation is one agent's own work told to one reader, so the view draws
-that work as a story. The two views ship on separate Sets, so
+that work as a story; `Given { said_alone }` leaves out the notices nobody replied to and folds what agents say
+to one another to a line, so what was said to people stands alone; a row's `Piece::Said` is words of the row's
+first actor, drawn as a message. The two views ship on separate Sets, so
 a field or variant is only ever appended, never moved or removed, and each side reads a body with
 `frame::decode`, which takes the prefix it knows and leaves what a newer side added.
 

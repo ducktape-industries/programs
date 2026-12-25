@@ -65,6 +65,7 @@ pub struct Given {
     pub full_width: bool,
     pub story: bool,
     pub visit: u64,
+    pub said_alone: bool,
 }
 
 impl BorshDeserialize for Given {
@@ -91,6 +92,7 @@ impl BorshDeserialize for Given {
         let full_width = bool::deserialize(&mut rest).unwrap_or_default();
         let story = bool::deserialize(&mut rest).unwrap_or_default();
         let visit = u64::deserialize(&mut rest).unwrap_or_default();
+        let said_alone = bool::deserialize(&mut rest).unwrap_or_default();
         Ok(Given {
             entry,
             rows,
@@ -111,6 +113,7 @@ impl BorshDeserialize for Given {
             full_width,
             story,
             visit,
+            said_alone,
         })
     }
 }
@@ -412,11 +415,23 @@ impl BorshDeserialize for Row {
 pub enum Piece {
     Text(String),
     Strong(String),
-    State { text: String, tone: Tone },
-    Count { n: u64, label: String, tone: Tone },
+    State {
+        text: String,
+        tone: Tone,
+    },
+    Count {
+        n: u64,
+        label: String,
+        tone: Tone,
+    },
     Grid(Vec<(String, Tone)>),
-    Link { text: String, href: String },
+    Link {
+        text: String,
+        href: String,
+    },
     Account(u64),
+    /// The row says these words as its first actor's own, drawn as a message is; the newest such row stands out.
+    Said(String),
 }
 
 #[derive(BorshSerialize, BorshDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -468,12 +483,19 @@ mod tests {
             full_width: true,
             story: true,
             visit: 6,
+            said_alone: true,
         };
         let mut previous = encode(&now);
+        previous.pop();
+        let before_said_alone = Given {
+            said_alone: false,
+            ..now.clone()
+        };
+        assert_eq!(decode::<Given>(&previous), Some(before_said_alone.clone()));
         previous.truncate(previous.len() - 8);
         let before_visit = Given {
             visit: 0,
-            ..now.clone()
+            ..before_said_alone
         };
         assert_eq!(decode::<Given>(&previous), Some(before_visit.clone()));
         previous.pop();
@@ -539,6 +561,7 @@ mod tests {
             full_width: true,
             story: true,
             visit: 6,
+            said_alone: true,
         });
         assert_eq!(decode::<Option<u64>>(&now), Some(Some(2)));
     }

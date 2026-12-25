@@ -181,7 +181,7 @@ pub use told::{Said, Told};
 pub use under_hand::{Hand, HandOver, UnderHand, rises, under_hand};
 pub use wakes::wakes;
 pub use wipes::{STRIKE, wipes_in, wipes_off};
-pub use words::{away, capital, ended, failure, heard, sentence, unread};
+pub use words::{away, capital, ended, failure, heard, listed, sentence, unread};
 
 use crate::element::Capitals;
 use crate::prelude::*;

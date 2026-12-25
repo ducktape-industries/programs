@@ -53,6 +53,7 @@ mod post_debug;
 mod pressed;
 mod reports;
 mod role_vote;
+mod said_alone;
 mod sealed;
 mod seals;
 mod send;
@@ -183,6 +184,22 @@ impl Talk {
             .filter(|reply| reply.thread == Some(root))
             .cloned()
             .collect()
+    }
+
+    fn speakers(&self) -> conversations::Speakers {
+        let rows = self.rows.borrow();
+        let mut speakers: Vec<conversations::Speaker> = Vec::new();
+        for row in rows.iter().rev() {
+            let account = row.author.account();
+            if speakers.iter().all(|speaker| speaker.account != account) {
+                let seq = row.seq;
+                speakers.push(conversations::Speaker { account, seq });
+            }
+        }
+        conversations::Speakers {
+            opened: rows.first().map(|row| row.seq),
+            speakers: page(speakers),
+        }
     }
 
     fn roots(&self) -> Vec<MsgRow> {
@@ -435,6 +452,7 @@ impl Talk {
                 Reply::Linking(self.linking(between, page.limit()))
             }
             Query::Switches { .. } => Reply::Switches(self.switches.borrow().clone()),
+            Query::Speakers { .. } => Reply::Speakers(Open::of(&self.speakers())),
             Query::Emojis { .. } => Reply::Emojis(page(Vec::new())),
             Query::Renamed { .. } => Reply::Renamed(page(Vec::new())),
             Query::Refused { .. } => Reply::Refused(self.refused.borrow().clone()),

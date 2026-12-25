@@ -25,6 +25,7 @@ pub(crate) struct Reads {
 pub(crate) struct Timeline {
     last: Option<u64>,
     replies: BTreeMap<u64, u64>,
+    left_out: BTreeMap<u64, bool>,
 }
 
 impl Timeline {
@@ -34,9 +35,20 @@ impl Timeline {
             return;
         }
         self.last = self.last.max(Some(row.seq));
+        self.left_out.insert(row.seq, false);
         if let Some(last) = row.last_reply_seq.filter(|_| row.reply_count != 0) {
             self.replies.insert(row.seq, last);
         }
+    }
+
+    pub(crate) fn leave_out(&mut self, row: &conversations_contract::MsgRow) {
+        self.left_out.insert(row.seq, true);
+    }
+
+    fn read_with(&self, seq: u64) -> u64 {
+        let below = self.left_out.range(seq + 1..);
+        let below = below.take_while(|(_, is_left_out)| **is_left_out);
+        below.last().map_or(seq, |(seq, _)| *seq)
     }
 }
 
@@ -109,6 +121,7 @@ impl Conversation {
         self.posts = given.posts;
         self.opens_latest = given.latest;
         self.tells = given.story;
+        self.said_alone = given.said_alone;
         self.hosted.given(given.rows);
         self.framing = Some(framing);
         self.sighted(given.hidden, cx);
@@ -128,13 +141,24 @@ impl Conversation {
         message: &ChatMessage,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
-        let part = message.thread;
-        let seq = message.seq;
+        let served = message.seq != 0 && !message.pending && !message.deleted;
+        let to = (message.thread, message.seq);
+        served
+            .then(|| self.reads_on_sight(pane, &message.id, to, cx))
+            .flatten()
+    }
+
+    pub(crate) fn reads_on_sight(
+        &self,
+        pane: Pane,
+        id: &str,
+        (part, seq): (Option<u64>, u64),
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
         let window = &self.reads.window;
-        let served = seq != 0 && !message.pending && !message.deleted;
         let belongs = pane.root().is_none() || pane.root() == part;
         let advances = window.sent.get(&part).is_none_or(|&sent| sent < seq);
-        let watch = self.reads.visible && served && belongs && advances;
+        let watch = self.reads.visible && belongs && advances;
         if !watch {
             return None;
         }
@@ -151,7 +175,7 @@ impl Conversation {
             }
         });
         Some(
-            sensor(format!("chat-shown-{}", message.id), div().size_full())
+            sensor(format!("chat-shown-{id}"), div().size_full())
                 .absolute()
                 .inset_0()
                 .on_bounds(show),
@@ -159,7 +183,7 @@ impl Conversation {
     }
 
     fn follow_parts(&mut self, cx: &mut Context<Self>) {
-        let wants_timeline = self.reads.scoped || self.reads.whole;
+        let wants_timeline = self.reads.scoped || self.reads.whole || self.said_alone;
         let offered = self.alone().is_none() && wants_timeline;
         if !offered {
             return;
@@ -236,12 +260,11 @@ impl Conversation {
             self.reads.window.sent.remove(&None);
         }
         self.reads.window.whole_at_foot = whole_at_foot;
+        let holds_the_start =
+            room.filter.is_none() && room.messages.ready().is_some() && !room.has_older;
         self.follow_parts(cx);
         let window = &mut self.reads.window;
         let mut rows = std::mem::take(&mut window.appeared);
-        if rows.is_empty() {
-            return;
-        }
         let last_shown = window
             .timeline
             .last
@@ -252,6 +275,11 @@ impl Conversation {
                 let to = rows.entry(Some(root)).or_default();
                 *to = (*to).max(last);
             }
+        }
+        let seen = rows.get(&None).or(window.sent.get(&None)).copied();
+        let seen = seen.or(holds_the_start.then_some(0));
+        if let Some(to) = seen.map(|seen| window.timeline.read_with(seen)) {
+            rows.insert(None, to);
         }
         rows.retain(|part, seq| {
             let sent = window.sent.entry(*part).or_default();

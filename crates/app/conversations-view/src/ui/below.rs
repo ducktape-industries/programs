@@ -6,6 +6,7 @@ use view::design::{Ladder, space};
 use view::prelude::*;
 use view::{Div, Stateful};
 
+use super::columns::Columns;
 use crate::{Conversation, words};
 
 const LINE: Pixels = px(2.);
@@ -55,12 +56,11 @@ pub(crate) fn thread(
         .aria_label(words::THREAD)
         .child(replies)
         .children(body);
-    let (inset, face, gap) = match (phone, chat.full_width) {
-        (_, true) if chat.layout.narrow() => (space::XS, space::HAIR, space::SM),
-        (_, true) => (space::BLOCK, space::HAIR, space::BLOCK),
-        (true, false) => (space::BLOCK, ladder.avatar.side, space::MD),
-        (false, false) => (super::message::EDGE, super::message::FACE, space::MD),
-    };
+    let Columns {
+        edge: inset,
+        face,
+        gap,
+    } = Columns::of(chat, ladder);
     let under_the_face = div()
         .id(format!("chat-thread-below-{root}-line"))
         .absolute()

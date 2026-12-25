@@ -1,5 +1,6 @@
 //! The list of a network with thousands of tasks: which rows a draw builds, where its reader stands
 //! as tasks come and go and a page is read on, and what the arrows walk.
+use super::list::comes_in;
 use super::unseen::{holds_the_keys, is_met, keys};
 use super::*;
 
@@ -23,12 +24,22 @@ impl Held {
         }
     }
 
-    fn page(&self, status: Status, after: Option<Vec<u8>>) -> Reply {
-        let tasks = match status {
-            Status::Active => &self.active[..],
-            Status::Waiting => &self.waiting[..],
+    fn tasks(&self, status: Status) -> &[u32] {
+        match status {
+            Status::Active => &self.active,
+            Status::Waiting => &self.waiting,
             Status::Todo | Status::Done | Status::Cancelled => &[],
-        };
+        }
+    }
+
+    fn counts(&self) -> Reply {
+        let held = [Status::Active, Status::Waiting];
+        let counts = held.map(|status| (status, self.tasks(status).len() as u64));
+        Reply::Counts(counts.to_vec())
+    }
+
+    fn page(&self, status: Status, after: Option<Vec<u8>>) -> Reply {
+        let tasks = self.tasks(status);
         let is_last = |after: &Vec<u8>| tasks.iter().position(|id| id.to_be_bytes() == after[..]);
         let from = after.as_ref().and_then(is_last).map_or(0, |at| at + 1);
         let shown = &tasks[from..tasks.len().min(from + PAGED)];
@@ -49,11 +60,13 @@ fn answers(cx: &TestAppContext, held: Held) {
     cx.host()
         .handle::<Asked<::task::Task>>(move |query| match query {
             Query::NewestInStatus { status, page } => Ok(held.page(status, page.after)),
+            Query::Counts => Ok(held.counts()),
             Query::Task { task } => {
                 let task = row(task, &format!("task {task}"), Status::Active, "", 90 * DAY);
                 Ok(Reply::Task(Some(task)))
             }
             Query::Waits { .. } => Ok(Reply::Waits(page(Vec::new()))),
+            Query::FinishedBetween { .. } => Ok(Reply::FinishedAt(page(Vec::new()))),
             query => answer(query, false),
         });
 }
@@ -71,8 +84,7 @@ fn listing(held: Held, touch: bool) -> TestAppContext {
 
 fn becomes(cx: &mut TestAppContext, held: Held) {
     answers(cx, held);
-    cx.host().stand::<::task::Task>().moved();
-    cx.run_until_parked();
+    parts::a_block_moved_it(cx);
 }
 
 fn drawn(cx: &TestAppContext, section: &str) -> Vec<u32> {

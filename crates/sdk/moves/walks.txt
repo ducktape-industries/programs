@@ -124,5 +124,7 @@ task: in the workspace
 task: open tasks reported
 task: notices of posts withdrawn
 task: messages linked under names task keeps
+task: finished tasks listed for everyone
 task: each task's NOW lines listed
+task: tasks found by their words
 workspace: reaches by who set them

@@ -1,0 +1,258 @@
+//! The details of the opened task, a list drawn only where it is on screen: who asked for it and who does
+//! it, how it stands and what it waits for, what a person changes of it, its brief and its links; and
+//! under them the record kept of it, folded until it is asked for.
+use view::design::{rem, space};
+use view::prelude::*;
+use view::{Div, FontWeight, Stateful};
+
+use crate::measures::OpenedLook;
+use crate::read::status_word;
+use crate::waits::{NOTHING_SAID, untold};
+use crate::words::when;
+use crate::{Head, Tasks, Wait, Word, handover, links, record, sessions, steer, whom};
+
+const NAMES_ACROSS: f64 = 118.;
+const FACE: f64 = 22.;
+
+/// A line that opens in place: what it is called, its icon and whether it stands open.
+pub(crate) struct Fold {
+    pub(crate) id: &'static str,
+    pub(crate) icon: &'static str,
+    pub(crate) said: String,
+    pub(crate) is_open: bool,
+}
+
+pub(crate) fn fold_line(
+    line: Fold,
+    look: &OpenedLook,
+    toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let Fold {
+        id,
+        icon,
+        said,
+        is_open,
+    } = line;
+    let ladder = &look.ladder;
+    let line = lined(look)
+        .id(id)
+        .cursor_pointer()
+        .child(design::icon(icon, ladder.icon_row).text_color(look.theme.muted))
+        .child(div().flex_1().min_w_0().truncate().child(said.clone()))
+        .child(design::fold_mark(is_open, ladder.icon_row));
+    design::pressed_row(line, ladder)
+        .role(Role::Button)
+        .aria_label(said)
+        .aria_expanded(is_open)
+        .focusable()
+        .on_click(toggle)
+}
+
+pub(crate) fn lined(look: &OpenedLook) -> Div {
+    let OpenedLook { sizes, theme, .. } = look;
+    div()
+        .min_h(sizes.row)
+        .py(space::XS)
+        .flex()
+        .items_center()
+        .gap(rem(12.))
+        .border_b_1()
+        .border_color(theme.border)
+        .text_type(sizes.said)
+}
+
+pub(crate) fn fact(named: &'static str, look: &OpenedLook) -> Div {
+    lined(look).child(
+        div()
+            .flex_none()
+            .w(rem(NAMES_ACROSS))
+            .text_color(look.theme.muted)
+            .child(named),
+    )
+}
+
+pub(crate) fn who(view: &Tasks, account: u64, look: &OpenedLook) -> Div {
+    div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap(space::SM)
+        .child(design::face(view.face(account), rem(FACE), &look.theme))
+        .child(div().min_w_0().truncate().child(view.who(Some(account))))
+}
+
+pub(crate) fn heading(id: &'static str, said: &'static str, look: &OpenedLook) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Heading)
+        .aria_level(2)
+        .pt(rem(26.))
+        .pb(space::XS)
+        .text_type(look.sizes.section)
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(said)
+}
+
+fn waits_for(view: &Tasks, task: &Head, wait: &Wait) -> (String, bool) {
+    let place = view.place_of(&wait.link);
+    match wait.awaited {
+        _ if view.is_mine(wait) => (format!("Waits for your answer {}", place.said()), false),
+        _ if wait.unwoken => (untold(&view.who(task.owner)), true),
+        Some(account) => {
+            let who = view.who(Some(account));
+            (format!("Waits for {who}’s answer {}", place.said()), false)
+        }
+        None => (format!("Waits for {}", place.called), false),
+    }
+}
+
+fn wait_line(
+    view: &Tasks,
+    task: &Head,
+    (at, wait): (usize, &Wait),
+    look: &OpenedLook,
+    cx: &mut Context<Tasks>,
+) -> Stateful<Div> {
+    let OpenedLook {
+        sizes,
+        ladder,
+        theme,
+    } = look;
+    let (said, is_stopped) = waits_for(view, task, wait);
+    let since = format!("Since {}", when(view.now.unwrap_or(wait.since), wait.since));
+    let heard = design::heard([said.clone(), since.clone()]);
+    let ink = match is_stopped {
+        true => theme.danger,
+        false => theme.foreground,
+    };
+    let words = div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .child(div().text_color(ink).child(said))
+        .child(
+            div()
+                .text_type(sizes.small)
+                .text_color(theme.muted)
+                .child(since),
+        );
+    let link = wait.link.clone();
+    let open =
+        cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| cx.host().open_link_beside(&link));
+    let line = lined(look)
+        .id(format!("task-wait-{at}"))
+        .cursor_pointer()
+        .child(design::icon("clock", ladder.icon_row).text_color(theme.muted))
+        .child(words)
+        .child(design::chevron(ladder, theme));
+    design::pressed_row(line, ladder)
+        .role(Role::Link)
+        .aria_label(heard)
+        .focusable()
+        .on_click(open)
+}
+
+fn waits(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) -> Div {
+    let says_nothing = task.status == Word::Waiting && task.waits.is_empty();
+    let nothing = says_nothing.then(|| {
+        lined(look)
+            .id("task-wait-none")
+            .text_color(look.theme.danger)
+            .child(NOTHING_SAID)
+    });
+    let lines: Vec<_> = (task.waits.iter().enumerate())
+        .map(|wait| wait_line(view, task, wait, look, cx))
+        .collect();
+    div().flex().flex_col().children(lines).children(nothing)
+}
+
+fn facts(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) -> Div {
+    let OpenedLook { ladder, theme, .. } = look;
+    let asked = match task.requester {
+        Some(requester) => fact("Asked by", look).child(who(view, requester, look)),
+        None => fact("Opened by", look).child(who(view, task.opened.by, look)),
+    };
+    let opened = when(view.now.unwrap_or(task.opened.time), task.opened.time);
+    let handed = view.owners.row(task.id, task.owner, cx);
+    let people = view.open.people.as_ref();
+    let others = people.map_or(0, |people| people.rows().len());
+    let people = (others > 1).then(|| {
+        let faces = handover::faces(view, task, &handed, ladder, theme, cx);
+        fact("People", look).child(faces)
+    });
+    div()
+        .flex()
+        .flex_col()
+        .child(asked)
+        .child(whom::row(view, task, look, cx))
+        .children(people)
+        .child(fact("Status", look).child(status_word(task.status)))
+        .child(waits(view, task, look, cx))
+        .child(fact("Opened", look).child(opened))
+        .child(fact("Number", look).child(task.id.to_string()))
+}
+
+fn brief(view: &Tasks, look: &OpenedLook) -> Option<Div> {
+    let OpenedLook { sizes, theme, .. } = look;
+    let brief = view.open.told_brief()?;
+    let by = format!("{}, {}", view.who(Some(brief.by)), design::date(brief.time));
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .gap(space::XS)
+            .child(heading("task-brief-head", "Brief", look))
+            .child(
+                div()
+                    .id("task-brief-said")
+                    .text_type(sizes.said)
+                    .child(brief.what.clone()),
+            )
+            .child(
+                div()
+                    .text_type(sizes.small)
+                    .text_color(theme.muted)
+                    .child(by),
+            ),
+    )
+}
+
+fn above_the_record(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .child(facts(view, task, look, cx))
+        .children(steer::acts(view, task, look, cx))
+        .children(brief(view, look))
+        .children(links::section(view, look, cx))
+        .child(heading("task-record-head", "Agent record", look))
+        .children(sessions::section(view, look, cx))
+        .child(record::fold(view, look, cx))
+}
+
+fn line(view: &Tasks, at: usize, look: &OpenedLook, cx: &mut Context<Tasks>) -> AnyElement {
+    let drawn = match (at.checked_sub(1), view.open.head().cloned()) {
+        (Some(at), _) => record::line(view, at, look, cx),
+        (None, Some(task)) => Some(above_the_record(view, &task, look, cx).into_any_element()),
+        (None, None) => None,
+    };
+    div()
+        .id(("task-details-line", at))
+        .flex()
+        .flex_col()
+        .px(look.sizes.side)
+        .children(drawn)
+        .into_any_element()
+}
+
+pub(crate) fn section(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> AnyElement {
+    let look = *look;
+    let paint = cx.processor(move |view: &mut Tasks, at: usize, _, cx| line(view, at, &look, cx));
+    let paint = move |at: usize, window: &mut Window, app: &mut App| paint(at, window, app);
+    view::list("task-details-lines", view.open.record.drawn.clone(), paint)
+        .flex_1()
+        .min_h(px(0.))
+        .into_any_element()
+}

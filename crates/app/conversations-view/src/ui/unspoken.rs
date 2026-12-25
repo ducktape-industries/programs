@@ -17,6 +17,7 @@ impl Conversation {
             && !room.has_older
             && messages.is_empty()
             && self.hosted_among(pane, &messages).is_empty()
+            && !self.has_yet_to_show_a_row(pane)
             && self.intro.is_none()
             && self.answering(pane).is_empty()
             && !crate::working::ends(self, pane)

@@ -28,6 +28,8 @@ program = { path = "../../sdk/program" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
 store = { path = "../../sdk/store" }
+# how a task's title and NOW and a search's terms are cut into words, as pages' search cuts them
+words = { path = "../../lib/words" }
 
 [dev-dependencies]
 # the programs a room's messages and their links go through, seated beside task on one chain

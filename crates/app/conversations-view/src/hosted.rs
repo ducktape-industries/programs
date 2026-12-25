@@ -59,6 +59,26 @@ pub(crate) fn key(row: &Row) -> String {
     format!("hosted-{}", row.key)
 }
 
+pub(crate) fn said(row: &Row) -> Option<&str> {
+    row.pieces.iter().find_map(|piece| match piece {
+        Piece::Said(words) => Some(words.as_str()),
+        _ => None,
+    })
+}
+
+pub(crate) fn stands_between(
+    rows_newest_first: &[Rc<Row>],
+    above: Option<u64>,
+    below: Option<u64>,
+) -> bool {
+    let newer_than = |time: Option<u64>| {
+        time.map_or(0, |time| {
+            rows_newest_first.partition_point(|row| row.time > time)
+        })
+    };
+    newer_than(above) > newer_than(below)
+}
+
 impl Hosted {
     pub(crate) fn given(&mut self, rev: Option<u64>) {
         if self.rev == rev {
@@ -89,10 +109,20 @@ impl Hosted {
         self.rising = None;
         self.top = None;
         self.asking = false;
+        self.refused = false;
     }
 
     pub(crate) fn holds(&self, room: &str, list_key: &str) -> bool {
         self.room.as_deref() == Some(room) && self.rows.iter().any(|row| key(row) == list_key)
+    }
+
+    pub(crate) fn is_newest_said(&self, row: &Row) -> bool {
+        let newest = self.rows.iter().find(|row| said(row).is_some());
+        newest.is_some_and(|newest| newest.key == row.key)
+    }
+
+    fn are_on_their_way(&self) -> bool {
+        self.rev.is_some() && self.read == Read::Unread && !self.refused
     }
 
     fn has_every_row_under_a_place_of(&self, time: Option<u64>) -> bool {
@@ -223,6 +253,12 @@ impl Conversation {
         if let Some(room) = &self.room {
             self.hosted.enter(&room.id);
         }
+    }
+
+    pub(crate) fn has_yet_to_show_a_row(&self, pane: Pane) -> bool {
+        let has_none =
+            pane == Pane::Timeline && self.hosted.rows.is_empty() && self.messages(pane).is_empty();
+        has_none && (self.hosted.are_on_their_way() || self.looks_for_words())
     }
 
     fn rows_wanted(&self, screenful: usize) -> Wants {

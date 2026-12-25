@@ -1,0 +1,409 @@
+//! The list: what is under way and who is at it, what waits and what is not started, what was finished
+//! in the last day, the older ones folded at its end, its search, and a row opening its task.
+use view::methods::BlobGet;
+
+use super::*;
+
+fn turns_active(cx: &mut TestAppContext) {
+    cx.host()
+        .handle::<Asked<::task::Task>>(|query| match query {
+            Query::NewestInStatus { status, .. } => {
+                let mut rows = listed();
+                rows[0].status = Status::Active;
+                Ok(in_status(rows, status))
+            }
+            query => answer(query, false),
+        });
+    cx.host().stand::<::task::Task>().moved();
+    cx.run_until_parked();
+}
+
+pub(super) fn comes_in(cx: &TestAppContext, row: &str) -> bool {
+    let motion = cx.interactivity(row).motion.as_ref();
+    let motion = motion.unwrap_or_else(|| panic!("{row} moves where it stands"));
+    assert!(motion.moves.is_some(), "{row} slides to a new place");
+    assert!(motion.repeat.is_none(), "{row} comes to rest");
+    motion.enter.is_some()
+}
+
+fn holds_picture(node: &Node) -> bool {
+    matches!(node, Node::Image { fallback: true, .. }) || node.children().iter().any(holds_picture)
+}
+
+#[test]
+fn the_list_says_how_many_stand_at_each_status_and_folds_the_older_ones_at_its_end() {
+    let cx = opened_with(false, false);
+    has(
+        &cx,
+        &[
+            "1 under way",
+            "1 not started",
+            "1 finished",
+            "in the last 24 hours",
+            "All finished",
+            "1,180",
+            "Cancelled",
+            "41",
+            "reading the schema",
+            "1h",
+        ],
+    );
+    assert_eq!(
+        listed_rows(&cx),
+        ["Op cards", "halo light proof", "Design boards"]
+    );
+    assert_eq!(status_reads(&cx, Status::Done), 0);
+    assert_eq!(status_reads(&cx, Status::Cancelled), 0);
+}
+
+#[test]
+fn a_line_at_the_lists_end_opens_onto_every_older_task_and_stays_open() {
+    let mut cx = opened_with(false, false);
+    press(&mut cx, "section-Done");
+    assert_eq!(status_reads(&cx, Status::Done), 1);
+    assert!(cx.find("older-1105").is_some());
+    let snapshot = cx.snapshot().unwrap();
+    let mut restored = hosted(false);
+    restored.restore::<Tasks>(&snapshot).unwrap();
+    in_session(&mut restored, false);
+    assert!(restored.find("older-1105").is_some());
+    press(&mut restored, "section-Done");
+    assert!(restored.find("older-1105").is_none());
+}
+
+#[test]
+fn a_task_someone_is_at_says_so_where_there_is_room_and_is_counted() {
+    for (width, counted) in [(1600., "1 being worked on now"), (390., "1 now")] {
+        let mut cx = opened_with(false, false);
+        cx.simulate_resize(width, 900.);
+        cx.run_until_parked();
+        has(&cx, &[counted]);
+        let says = cx.has_text("committing code");
+        assert_eq!(says, width > 1000., "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn a_hand_on_an_hour_tells_what_was_finished_in_it_and_asks_nothing() {
+    let mut cx = opened_with(false, true);
+    let asked = reads_of(&cx, |_| true);
+    let over = |cx: &mut TestAppContext, hour: usize| {
+        cx.simulate_click(&format!("finished-hour-{hour}"));
+        cx.run_until_parked();
+    };
+    over(&mut cx, 20);
+    has(&cx, &["Design boards"]);
+    over(&mut cx, 5);
+    lacks(&cx, &["Design boards"]);
+    over(&mut cx, 5);
+    has(&cx, &["Design boards"]);
+    assert_eq!(reads_of(&cx, |_| true), asked);
+}
+
+#[test]
+fn a_task_is_found_by_its_number_and_the_list_comes_back_as_the_search_closes() {
+    let mut cx = opened_with(false, false);
+    press(&mut cx, "tasks-find");
+    has(&cx, &["Op cards"]);
+    cx.simulate_input("tasks-find-field", "1105");
+    cx.run_until_parked();
+    assert_eq!(listed_rows(&cx), ["Design boards"]);
+    cx.simulate_input("tasks-find-field", "no such words");
+    cx.run_until_parked();
+    has(&cx, &["No task holds these words."]);
+    press(&mut cx, "tasks-find");
+    assert_eq!(listed_rows(&cx).len(), 3);
+}
+
+#[test]
+fn a_page_that_holds_no_task_is_not_the_end_of_a_search_nor_of_a_section() {
+    let mut cx = opened_with(false, false);
+    cx.host()
+        .handle::<Asked<::task::Task>>(|query| match &query {
+            Query::Search { page, .. } | Query::NewestInStatus { page, .. }
+                if page.after.is_none() =>
+            {
+                Ok(Reply::Tasks(PageResponse {
+                    height: 1,
+                    items: Vec::new(),
+                    next: Some(vec![1]),
+                }))
+            }
+            _ => answer(query, false),
+        });
+    parts::a_block_moved_it(&mut cx);
+    assert_eq!(listed_rows(&cx).len(), 3);
+    press(&mut cx, "tasks-find");
+    cx.simulate_input("tasks-find-field", "1105");
+    cx.run_until_parked();
+    assert_eq!(listed_rows(&cx), ["Design boards"]);
+}
+
+#[test]
+fn what_was_found_stands_while_the_next_words_are_looked_for() {
+    let mut cx = opened_with(false, false);
+    press(&mut cx, "tasks-find");
+    cx.simulate_input("tasks-find-field", "1105");
+    cx.run_until_parked();
+    cx.host()
+        .handle_or_hold::<Asked<::task::Task>>(|query| match query {
+            Query::Search { .. } => None,
+            query => Some(answer(query, false)),
+        });
+    cx.simulate_input("tasks-find-field", "no such words");
+    cx.run_until_parked();
+    assert_eq!(listed_rows(&cx), ["Design boards"]);
+    cx.host()
+        .handle::<Asked<::task::Task>>(|query| answer(query, false));
+    cx.host().answer_held::<Asked<::task::Task>>();
+    cx.run_until_parked();
+    has(&cx, &["No task holds these words."]);
+}
+
+#[test]
+fn a_row_wears_the_picture_of_who_does_it_and_it_is_read_once() {
+    let mut cx = hosted(false);
+    pictured(&cx, Some(harness::BlobId::Sha256([21; 32])));
+    cx.host()
+        .handle::<BlobGet>(|_| Ok(Some(b"\x89PNG\r\n\x1a\nface".to_vec())));
+    cx.open::<Tasks>();
+    in_session(&mut cx, false);
+    for row in ["task-1111", "task-1112"] {
+        assert!(holds_picture(cx.node(row)), "{row}: {:?}", cx.texts());
+    }
+    assert_eq!(cx.host().requests::<BlobGet>().len(), 1);
+}
+
+#[test]
+fn a_task_created_while_the_list_is_open_is_listed_once() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let mut cx = TestAppContext::new();
+    named(&cx);
+    sessions_of_1111(&cx);
+    talked_in(&cx);
+    let created = Arc::new(AtomicBool::new(false));
+    let seen = created.clone();
+    cx.host()
+        .handle::<Asked<::task::Task>>(move |query| match query {
+            Query::NewestInStatus {
+                status: Status::Todo,
+                ..
+            } if seen.load(Ordering::SeqCst) => {
+                let mut rows = vec![row(1113, "new task", Status::Todo, "", 99 * DAY)];
+                rows.extend(listed());
+                Ok(in_status(rows, Status::Todo))
+            }
+            query => answer(query, false),
+        });
+    answer_the_host(&cx);
+    cx.open::<Tasks>();
+    cx.run_until_parked();
+    created.store(true, Ordering::SeqCst);
+    cx.host().stand::<::task::Task>().moved();
+    cx.run_until_parked();
+    assert_eq!(
+        listed_rows(&cx),
+        ["Op cards", "new task", "halo light proof"]
+    );
+}
+
+#[test]
+fn a_task_whose_status_moves_comes_into_its_new_section_and_the_rest_slide() {
+    for touch in [false, true] {
+        let mut cx = opened_with(false, touch);
+        for line in ["task-1111", "task-1112", "section-Todo"] {
+            assert!(!comes_in(&cx, line), "{line} is read with the list");
+        }
+        turns_active(&mut cx);
+        assert!(comes_in(&cx, "task-1112"));
+        for line in ["task-1111", "section-Todo"] {
+            assert!(!comes_in(&cx, line), "{line} stands or slides");
+        }
+    }
+}
+
+#[test]
+fn a_task_whose_status_moves_changes_section_and_nothing_is_asked_again() {
+    let mut cx = opened_with(false, false);
+    let asked = |cx: &TestAppContext| reads_of(cx, |_| true);
+    let before = asked(&cx);
+    turns_active(&mut cx);
+    assert_eq!(asked(&cx), before);
+    assert_eq!(
+        listed_rows(&cx),
+        ["halo light proof", "Op cards", "Design boards"]
+    );
+}
+
+#[test]
+fn pressing_a_row_opens_its_task_beside_the_list() {
+    let mut cx = opened_with(false, false);
+    cx.simulate_resize(1600., 900.);
+    cx.run_until_parked();
+    cx.simulate_click("task-1111");
+    cx.run_until_parked();
+    assert!(shows_task(&cx), "the task opens beside the list");
+    has(&cx, &["halo light proof"]);
+    let showing = cx.host().requests::<HostShowing>();
+    assert_eq!(showing.last().map(String::as_str), Some("1111"));
+    assert!(
+        cx.host().visited(LinkPlace::Window).is_empty(),
+        "a plain press turns this frame and opens no window"
+    );
+}
+
+#[test]
+fn a_secondary_press_on_a_row_opens_its_task_in_a_new_window_and_leaves_this_frame_as_it_was() {
+    let secondaries = [
+        (true, view::Modifiers::command()),
+        (false, view::Modifiers::control()),
+    ];
+    for (command_keys, secondary) in secondaries {
+        let mut cx = opened_with(false, false);
+        cx.host().handle::<LinkVisit>(|_| Ok(()));
+        cx.simulate_command_keys(command_keys);
+        cx.simulate_resize(1600., 900.);
+        cx.run_until_parked();
+        cx.simulate_click_with("task-1111", secondary);
+        cx.run_until_parked();
+        let link = ducklink::mint("example-0a1b2c3d", ::task::PROGRAM, &["1111"]);
+        assert_eq!(cx.host().visited(LinkPlace::Window), Vec::from_iter(link));
+        assert!(!shows_task(&cx), "this frame opens no task");
+        let showing = cx.host().requests::<HostShowing>();
+        assert!(
+            !showing.iter().any(|shown| shown == "1111"),
+            "this frame stays on what it showed"
+        );
+    }
+}
+
+#[test]
+fn every_row_keeps_its_content_height_after_more_load() {
+    let mut cx = TestAppContext::new();
+    named(&cx);
+    sessions_of_1111(&cx);
+    talked_in(&cx);
+    cx.host()
+        .handle::<Asked<::task::Task>>(|query| match query {
+            Query::NewestInStatus {
+                status: Status::Active,
+                page,
+            } if page.after.is_none() => Ok(Reply::Tasks(PageResponse {
+                height: 140,
+                items: vec![
+                    row(1111, "Op cards", Status::Active, "", 90 * DAY),
+                    row(1110, "Board cleanup", Status::Active, "", 80 * DAY),
+                ],
+                next: Some(vec![1]),
+            })),
+            Query::NewestInStatus {
+                status: Status::Active,
+                ..
+            } => Ok(Reply::Tasks(page(vec![row(
+                1104,
+                "Sessions",
+                Status::Active,
+                "",
+                60 * DAY,
+            )]))),
+            query => answer(query, false),
+        });
+    answer_the_host(&cx);
+    cx.open::<Tasks>();
+    cx.run_until_parked();
+    cx.simulate_click("more-Active");
+    cx.run_until_parked();
+    has(&cx, &["Sessions"]);
+    assert_eq!(
+        listed_rows(&cx),
+        ["Op cards", "Board cleanup", "Sessions", "halo light proof"]
+    );
+    for row in ["task-1111", "task-1110", "task-1104"] {
+        let style = cx.style(row);
+        assert_eq!(
+            style.flex_shrink,
+            Some(0.),
+            "{row} shrinks below its content"
+        );
+        assert!(style.size.height.is_none(), "{row} has a fixed height");
+    }
+}
+
+#[test]
+fn a_phone_width_shows_the_list_then_the_task_with_back() {
+    let mut cx = opened_with(false, false);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    has(&cx, &["halo light proof", "reading the schema"]);
+    cx.simulate_click("task-1111");
+    cx.run_until_parked();
+    assert!(shows_task(&cx), "the task takes the phone's page");
+    lacks(&cx, &["halo light proof"]);
+    assert!(embeds_the_talk(&cx));
+    assert!(cx.find("tasks-list-resize").is_none());
+    cx.simulate_back();
+    cx.run_until_parked();
+    has(&cx, &["halo light proof"]);
+    assert!(!shows_task(&cx), "back on the list");
+}
+
+#[test]
+fn a_refusal_is_shown_and_retried() {
+    let mut cx = TestAppContext::new();
+    named(&cx);
+    sessions_of_1111(&cx);
+    talked_in(&cx);
+    answer_the_host(&cx);
+    cx.host()
+        .refuse::<Asked<::task::Task>>("unavailable", "The node is away.");
+    cx.open::<Tasks>();
+    cx.run_until_parked();
+    has(&cx, &["The node is away."]);
+    cx.host()
+        .handle::<Asked<::task::Task>>(|query| answer(query, false));
+    cx.simulate_click("tasks-retry");
+    cx.run_until_parked();
+    has(&cx, &["Op cards"]);
+}
+
+#[test]
+fn every_section_still_reading_says_so_in_a_line_of_its_own() {
+    let mut cx = TestAppContext::new();
+    named(&cx);
+    sessions_of_1111(&cx);
+    talked_in(&cx);
+    answer_the_host(&cx);
+    cx.host().never::<Asked<::task::Task>>();
+    cx.open::<Tasks>();
+    cx.run_until_parked();
+    for word in ["Active", "Waiting", "Todo"] {
+        let line = format!("tasks-reading-{word}");
+        assert!(cx.find(&line).is_some(), "{line}");
+    }
+}
+
+#[test]
+fn no_task_says_how_one_appears() {
+    let cx = opened_with(true, false);
+    has(&cx, &["No tasks"]);
+}
+
+#[test]
+fn a_head_that_moves_nothing_the_list_shows_draws_nothing() {
+    let mut cx = opened_with(false, false);
+    let renders = cx.renders();
+    for second in 1..=30 {
+        head_at(&mut cx, NOW + second * 1000);
+    }
+    assert_eq!(
+        cx.renders(),
+        renders,
+        "thirty heads a second apart moved no age"
+    );
+    head_at(&mut cx, NOW + DAY);
+    assert!(
+        cx.renders() > renders,
+        "a day on, every age reads otherwise"
+    );
+}

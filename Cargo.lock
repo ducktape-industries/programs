@@ -10506,6 +10506,7 @@ dependencies = [
  "store",
  "subscriptions-contract",
  "task-contract",
+ "words",
 ]
 
 [[package]]
@@ -10543,6 +10544,8 @@ dependencies = [
 name = "task-view"
 version = "0.1.0"
 dependencies = [
+ "abi",
+ "chat-contract",
  "conversations",
  "conversations-contract",
  "ducklink",
@@ -10557,6 +10560,7 @@ dependencies = [
  "programs-contract",
  "scene-view",
  "serde",
+ "store",
  "task",
  "task-contract",
  "view",

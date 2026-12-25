@@ -1,5 +1,6 @@
-//! What people read of a task's way: its NOW lines, kept as each is written and found again after an
-//! upgrade over steps kept before.
+//! What people read of tasks: a task's NOW lines, everyone's finished tasks by when they finished,
+//! and a task found by its number and words, each kept as it is written and found again after an
+//! upgrade over rows kept before.
 use super::*;
 use store::said::LinkSaid;
 
@@ -8,27 +9,64 @@ fn says(host: &MockHost, task: TaskId, now: &str) {
     send(host, TECH, Op::SetNow { task, now }).unwrap();
 }
 
-fn said_of(host: &MockHost, tail: &str) -> Vec<String> {
+fn ends(host: &MockHost, task: TaskId, status: Status, time: u64) {
+    send_at(host, TECH, time, Op::SetStatus { task, status }).unwrap();
+}
+
+fn one_at_a_time(after: Option<Vec<u8>>) -> PageRequest {
+    PageRequest::resume(after, 1)
+}
+
+fn read_through<T>(
+    mut read: impl FnMut(PageRequest) -> PageResponse<T>,
+    whole: impl Fn(T) -> String,
+) -> Vec<String> {
     let mut found = Vec::new();
     let mut after = None;
     loop {
-        let ask_for = LinkSaid {
-            path: vec![tail.to_owned()],
-            page: PageRequest::resume(after, 1),
-        };
-        let page = match ask(host, Query::LinkSaid(ask_for)) {
-            Reply::LinkSaid(said) => said,
-            other => panic!("{other:?}"),
-        };
-        found.extend(page.items.into_iter().map(|line| {
-            let line = line.read().unwrap();
-            format!("{} {} {}", line.seq, line.by, line.text)
-        }));
+        let page = read(one_at_a_time(after));
+        found.extend(page.items.into_iter().map(&whole));
         after = page.next;
         if after.is_none() {
             return found;
         }
     }
+}
+
+fn said_of(host: &MockHost, tail: &str) -> Vec<String> {
+    let read = |page| {
+        let path = vec![tail.to_owned()];
+        match ask(host, Query::LinkSaid(LinkSaid { path, page })) {
+            Reply::LinkSaid(said) => said,
+            other => panic!("{other:?}"),
+        }
+    };
+    read_through(read, |line| {
+        let line = line.read().unwrap();
+        format!("{} {} {}", line.seq, line.by, line.text)
+    })
+}
+
+fn finished_between(host: &MockHost, from: u64, until: u64) -> Vec<String> {
+    let read = |page| match ask(host, Query::FinishedBetween { from, until, page }) {
+        Reply::FinishedAt(finished) => finished,
+        other => panic!("{other:?}"),
+    };
+    read_through(read, |(task, status, time)| {
+        format!("{task} {} {}", status.word(), time - env().time)
+    })
+}
+
+fn found(host: &MockHost, text: &str) -> Vec<TaskId> {
+    let read = |page| {
+        let text = text.to_owned();
+        match ask(host, Query::Search { text, page }) {
+            Reply::Tasks(tasks) => tasks,
+            other => panic!("{other:?}"),
+        }
+    };
+    let ids = read_through(read, |task| task.id.to_string());
+    ids.iter().map(|id| id.parse().unwrap()).collect()
 }
 
 fn walk_again(host: &MockHost) {
@@ -66,4 +104,94 @@ fn what_was_said_of_a_task_is_read_newest_first_without_the_steps_between() {
     assert!(said_of(&host, "1104").is_empty());
     walk_again(&host);
     assert_eq!(said_of(&host, "1104"), story);
+}
+
+#[test]
+fn what_finished_in_a_stretch_is_told_with_how_and_when_the_last_first() {
+    let host = host_numbered_from(1104);
+    for title in ["before", "first", "dropped", "open", "at its end"] {
+        open(&host, title).unwrap();
+    }
+    let hour = env().time;
+    ends(&host, 1104, Status::Done, hour - 1);
+    ends(&host, 1105, Status::Done, hour);
+    ends(&host, 1106, Status::Cancelled, hour + 5);
+    ends(&host, 1108, Status::Done, hour + 9);
+    assert_eq!(
+        finished_between(&host, hour, hour + 9),
+        ["1106 cancelled 5", "1105 done 0"]
+    );
+    assert!(finished_between(&host, hour + 9, hour).is_empty());
+
+    ends(&host, 1106, Status::Done, hour + 7);
+    ends(&host, 1105, Status::Active, hour + 8);
+    let stands = ["1108 done 9", "1106 done 5"];
+    assert_eq!(
+        finished_between(&host, hour, u64::MAX),
+        stands,
+        "one done after it was cancelled finished once, and one opened again has not"
+    );
+
+    let ctx = host.exec(env());
+    for (kept, _) in state::FINISHED_BY_TIME.all(&ctx).unwrap() {
+        state::FINISHED_BY_TIME.remove(&ctx, &kept);
+    }
+    assert!(finished_between(&host, hour, u64::MAX).is_empty());
+    walk_again(&host);
+    assert_eq!(finished_between(&host, hour, u64::MAX), stands);
+}
+
+#[test]
+fn a_task_is_found_by_its_number_and_by_every_word_of_its_title_and_now() {
+    let host = host_numbered_from(1104);
+    for title in ["Phone runs hot", "Phone call drops", "전화 화면이 멈춤"] {
+        open(&host, title).unwrap();
+    }
+    ends(&host, 1104, Status::Done, env().time);
+    says(&host, 1105, "the call is kept while the phone sleeps");
+    for number in ["1105", "#1105", "task 1105", "T-1105", "t-1105"] {
+        assert_eq!(found(&host, number), [1105], "{number}");
+    }
+    assert_eq!(found(&host, "task"), [1106, 1105, 1104]);
+    assert_eq!(found(&host, "task sle"), [1105]);
+    assert_eq!(found(&host, "phone"), [1105, 1104], "finished ones too");
+    assert_eq!(found(&host, "phone ho"), [1104], "the last word is begun");
+    assert_eq!(found(&host, "sle"), [1105]);
+    assert_eq!(found(&host, "화면"), [1106]);
+    assert!(found(&host, "phone screen").is_empty());
+    assert_eq!(found(&host, "p"), [1105, 1104], "each once, whatever words");
+
+    says(&host, 1105, "done");
+    assert!(found(&host, "sle").is_empty(), "a word its NOW let go");
+    let title = "A call that drops".to_owned();
+    send(&host, TECH, Op::Retitle { task: 1105, title }).unwrap();
+    assert_eq!(found(&host, "phone"), [1104]);
+
+    let nothing = Query::Search {
+        text: " ".into(),
+        page: page(),
+    };
+    assert!(Task::query(&host.query(env()), nothing).is_err());
+
+    let ctx = host.exec(env());
+    for kept in state::WORDS.all(&ctx).unwrap() {
+        state::WORDS.remove(&ctx, &kept);
+    }
+    assert!(found(&host, "call").is_empty());
+    walk_again(&host);
+    assert_eq!(found(&host, "call"), [1105]);
+}
+
+#[test]
+fn a_search_over_more_words_than_one_read_lists_tells_each_task_once() {
+    let host = host_numbered_from(1);
+    let titles: Vec<String> = (0..30).map(|n| format!("w{n:02} w{:02}", n + 1)).collect();
+    for title in &titles {
+        open(&host, title).unwrap();
+    }
+    let mut all = found(&host, "w");
+    assert_eq!(all.len(), titles.len());
+    all.sort_unstable();
+    all.dedup();
+    assert_eq!(all.len(), titles.len());
 }

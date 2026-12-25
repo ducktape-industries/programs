@@ -1,9 +1,16 @@
-//! One of the embedder's rows, as both designs draw it in a row of the message list.
+//! One of the embedder's rows, as both designs draw it in a row of the message list: words its actor says
+//! (`Piece::Said`) as a message, the newest in full ink and those before it muted, and any other row as one small
+//! line in the words' column, its actors' faces before it. When it was is heard, and stands only on a message.
+use chat_contract::Principal;
 use conversations_contract::frame::{Piece, Row, Tone};
-use view::design::Ladder;
+use conversations_contract::message::mention_at;
+use view::design::{Ladder, space};
 use view::prelude::*;
 use view::{Div, FontWeight};
 
+use super::bursts::small_faces;
+use super::columns::Columns;
+use crate::hosted::{key, said};
 use crate::{Conversation, words};
 
 fn ink(tone: Tone, theme: &Theme) -> Hsla {
@@ -17,8 +24,26 @@ fn ink(tone: Tone, theme: &Theme) -> Hsla {
 }
 
 fn name(chat: &Conversation, account: u64) -> String {
-    let principal = chat_contract::Principal::Account(account);
-    chat.names().member(&principal)
+    chat.names().member(&Principal::Account(account))
+}
+
+fn with_names(chat: &Conversation, words: &str) -> String {
+    let letters: Vec<char> = words.chars().collect();
+    let mut said = String::with_capacity(words.len());
+    let mut at = 0;
+    while let Some(letter) = letters.get(at) {
+        match mention_at(&letters, at) {
+            Some((who, letters_long)) => {
+                said.push_str(&chat.names().mention(&who));
+                at += letters_long;
+            }
+            None => {
+                said.push(*letter);
+                at += 1;
+            }
+        }
+    }
+    said
 }
 
 pub(crate) fn piece(
@@ -33,6 +58,11 @@ pub(crate) fn piece(
             .id(id.to_owned())
             .min_w_0()
             .child(text.clone())
+            .into_any_element(),
+        Piece::Said(words) => div()
+            .id(id.to_owned())
+            .min_w_0()
+            .child(with_names(chat, words))
             .into_any_element(),
         Piece::Strong(text) => div()
             .id(id.to_owned())
@@ -82,6 +112,7 @@ pub(crate) fn piece(
 fn heard(chat: &Conversation, piece: &Piece) -> String {
     match piece {
         Piece::Text(text) | Piece::Strong(text) | Piece::State { text, .. } => text.clone(),
+        Piece::Said(words) => with_names(chat, words),
         Piece::Count { n, label, .. } => format!("{n} {label}"),
         Piece::Grid(marks) => {
             let named = marks.iter().map(|(named, _)| named.as_str());
@@ -111,7 +142,98 @@ pub(crate) fn line(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let id = crate::hosted::key(row);
+    match said(row) {
+        Some(words) => message(chat, row, &with_names(chat, words), theme, ladder),
+        None => small_line(chat, row, cx, theme, ladder),
+    }
+}
+
+fn opens(row: &Row, heard: &str, theme: &Theme) -> Option<AnyElement> {
+    let link = row.link.clone()?;
+    let when = design::date(row.time);
+    let opens = div()
+        .id(format!("{}-open", key(row)))
+        .absolute()
+        .inset_0()
+        .cursor_pointer()
+        .role(Role::Link)
+        .aria_label(words::with_state(heard, Some(&when)))
+        .focusable()
+        .on_click(move |_: &ClickEvent, _: &mut Window, app: &mut App| app.host().open_link(&link));
+    Some(design::focus_shown(opens, theme, |row| row).into_any_element())
+}
+
+fn message(
+    chat: &Conversation,
+    row: &Row,
+    text: &str,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let columns = Columns::of(chat, ladder);
+    let author = row.actors.first().copied();
+    let named = author.map(|author| name(chat, author)).unwrap_or_default();
+    let ink = match chat.hosted.is_newest_said(row) {
+        true => theme.foreground,
+        false => theme.muted,
+    };
+    let when = div()
+        .text_type(ladder.caption)
+        .text_color(theme.muted)
+        .child(design::clock(row.time));
+    let head = div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(space::SM)
+        .child(div().font_weight(FontWeight::MEDIUM).child(named.clone()))
+        .child(design::on_baseline(
+            when,
+            ladder.caption.size,
+            ladder.body.size,
+        ));
+    let face = author.filter(|_| !chat.full_width).map(|author| {
+        let face = match ladder.touch {
+            true => ladder.avatar,
+            false => super::message::corners(),
+        };
+        design::face(chat.faces().by(&Principal::Account(author)), face, theme)
+    });
+    let told = div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .child(head)
+        .child(div().min_w_0().text_color(ink).child(text.to_owned()));
+    let heard = format!("{named}. {text}");
+    div()
+        .id(key(row))
+        .relative()
+        .w_full()
+        .px(columns.edge)
+        .pt(space::SM)
+        .pb(space::HAIR)
+        .flex()
+        .items_start()
+        .gap(columns.gap)
+        .text_type(ladder.body)
+        .text_color(theme.foreground)
+        .children(opens(row, &heard, theme))
+        .child(div().w(columns.face).flex_none().children(face))
+        .child(told)
+        .into_any_element()
+}
+
+fn small_line(
+    chat: &Conversation,
+    row: &Row,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let id = key(row);
+    let columns = Columns::of(chat, ladder);
     let unfolded = chat.hosted.unfolded.contains(&row.key);
     let actors: Vec<String> = row.actors.iter().map(|actor| name(chat, *actor)).collect();
     let said = (row.pieces.iter()).map(|piece| heard(chat, piece));
@@ -121,7 +243,7 @@ pub(crate) fn line(
         .flex()
         .flex_wrap()
         .items_center()
-        .gap(design::space::XS)
+        .gap(space::XS)
         .text_type(ladder.caption)
         .text_color(theme.muted);
     if !row.details.is_empty() {
@@ -135,54 +257,41 @@ pub(crate) fn line(
                 .aria_label(words::with_state(words::DETAILS, Some(&said)))
                 .aria_expanded(unfolded)
                 .focusable()
-                .p(design::space::XS)
-                .m(-design::space::XS)
+                .p(space::XS)
+                .m(-space::XS)
                 .on_click(toggle)
                 .consumes_click()
                 .child(design::fold_mark(unfolded, ladder.icon_row)),
         );
     }
     if !actors.is_empty() {
-        head = head.child(div().text_color(theme.foreground).child(actors.join(", ")));
+        let who: Vec<Principal> = row.actors.iter().copied().map(Principal::Account).collect();
+        head = head
+            .child(small_faces(chat, &who, theme))
+            .child(div().text_color(theme.foreground).child(actors.join(", ")));
     }
-    head = head
-        .children(pieces(chat, &id, &row.pieces, theme, ladder))
-        .child(div().child(format!("· {}", design::date(row.time))));
-    let opens = row.link.clone().map(|link| {
-        let when = design::date(row.time);
-        let opens = div()
-            .id(format!("{id}-open"))
-            .absolute()
-            .inset_0()
-            .cursor_pointer()
-            .role(Role::Link)
-            .aria_label(words::with_state(&said, Some(&when)))
-            .focusable()
-            .on_click(move |_: &ClickEvent, _: &mut Window, app: &mut App| {
-                app.host().open_link(&link)
-            });
-        design::focus_shown(opens, theme, |row| row)
-    });
+    head = head.children(pieces(chat, &id, &row.pieces, theme, ladder));
     let mut drawn = div()
         .id(id.clone())
         .relative()
         .w_full()
-        .px(design::space::LG)
-        .py(design::space::XS)
+        .pl(columns.words())
+        .pr(columns.edge)
+        .py(space::XS)
         .flex()
         .flex_col()
-        .children(opens)
+        .children(opens(row, &said, theme))
         .child(head);
     if !row.details.is_empty() {
         let details = row.details.iter().enumerate();
         let details = details.filter(|_| unfolded).map(|(index, detail)| {
             let detail_id = format!("{id}-detail-{index}");
             div()
-                .pl(design::space::MD)
+                .pl(space::MD)
                 .flex()
                 .flex_wrap()
                 .items_center()
-                .gap(design::space::XS)
+                .gap(space::XS)
                 .text_type(ladder.caption)
                 .text_color(theme.muted)
                 .children(pieces(chat, &detail_id, detail, theme, ladder))
@@ -190,10 +299,10 @@ pub(crate) fn line(
         let details: Vec<Div> = details.collect();
         let details = unfolded.then(|| {
             div()
-                .pt(design::space::XS)
+                .pt(space::XS)
                 .flex()
                 .flex_col()
-                .gap(design::space::XS)
+                .gap(space::XS)
                 .children(details)
         });
         drawn = drawn.child(design::unfolded("held", details));

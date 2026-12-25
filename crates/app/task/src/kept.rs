@@ -53,6 +53,8 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         | Query::AwaitedBy { .. }
         | Query::ParticipantsOf { .. }
         | Query::Linking { .. }
+        | Query::FinishedBetween { .. }
+        | Query::Search { .. }
         | Query::Counts => return Ok(()),
         Query::LinkPreviews(_)
         | Query::LinkStandings(_)
@@ -78,6 +80,9 @@ pub(crate) fn reply_shown(ctx: &QueryCtx, reply: Reply) -> Result<Reply, Error> 
         }
         Reply::AccountsOf(people) => {
             Reply::AccountsOf(KEEPERS.only_shown(ctx, people, |(task, _)| (*task).into())?)
+        }
+        Reply::FinishedAt(finished) => {
+            Reply::FinishedAt(KEEPERS.only_shown(ctx, finished, |(task, ..)| (*task).into())?)
         }
         other => other,
     })

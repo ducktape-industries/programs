@@ -500,6 +500,16 @@ pub enum Query {
     #[ask(Reply::LinkGlances(::store::glance::Glances))]
     #[tool_query(description = "What stands now, for whoever reads it, at what a reader's links name, a page at a time: with an empty path, the tasks that wait on the reader, as the few words that fit beside this program's name, whether a person's hand is wanted (due), something goes on (works) or neither (rests), and the accounts the words count; null for every other path and when there is nothing to say. An omitted limit returns one reference.", example = crate::examples::link_glances)]
     LinkGlances(::store::glance::LinkGlances),
+    #[ask(Reply::FinishedAt(PageResponse<(TaskId, Status, u64)>))]
+    #[tool_query(description = "Every task that finished at or after from and before until, in milliseconds: its number, whether it is done or cancelled, and when it finished, the last first, a page at a time. What a reader counts by the hour; Numbered reads the ones it shows.", example = crate::examples::finished_between)]
+    FinishedBetween {
+        from: u64,
+        until: u64,
+        page: PageRequest,
+    },
+    #[ask(Reply::Tasks(PageResponse<TaskRow>))]
+    #[tool_query(description = "The tasks whose number, title and NOW hold every word of a text, finished ones too, a page at a time: the last word may be only begun, and a number finds its task (2089, #2089, task 2089 or T-2089). Newest first among the tasks one word finds; a page may hold few or none and still have next.", example = crate::examples::search)]
+    Search { text: String, page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -533,6 +543,7 @@ pub enum Reply {
     Linking(PageRows<Open<conversations_contract::Linking>>),
     LinkSaid(::store::said::Said),
     LinkGlances(::store::glance::Glances),
+    FinishedAt(PageResponse<(TaskId, Status, u64)>),
 }
 
 #[test]
@@ -615,7 +626,9 @@ fn query_and_reply_variants_only_append() {
             "ParticipantsOf",
             "Linking",
             "LinkSaid",
-            "LinkGlances"
+            "LinkGlances",
+            "FinishedBetween",
+            "Search"
         ]
     );
     assert_eq!(
@@ -648,7 +661,8 @@ fn query_and_reply_variants_only_append() {
             "AccountsOf",
             "Linking",
             "LinkSaid",
-            "LinkGlances"
+            "LinkGlances",
+            "FinishedAt"
         ]
     );
 }

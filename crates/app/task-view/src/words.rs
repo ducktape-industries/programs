@@ -1,6 +1,45 @@
-//! How a task is named on screen, the route that opens one and the task a link names.
+//! How a task, an account and a time are said on screen, the route that opens a task and the task a
+//! link names.
+use view::accounts::Principal;
+use view::design;
+use view::faces::Faces;
 
 use crate::Word;
+
+const A_DAY: u64 = 86_400_000;
+
+pub(crate) fn who(faces: &Faces, account: Option<u64>) -> String {
+    let named = |number| faces.names().member(&Principal::Account(number));
+    account.map_or_else(|| "no one".to_owned(), named)
+}
+
+pub(crate) fn ago(now: u64, then: u64) -> String {
+    match now.saturating_sub(then) {
+        0..60_000 => "now".to_owned(),
+        _ => design::ago(now, then),
+    }
+}
+
+pub(crate) fn long_ago(now: u64, then: u64) -> String {
+    let minutes = now.saturating_sub(then) / 60_000;
+    let said = match minutes {
+        0 => return "just now".to_owned(),
+        1..60 => design::plural(minutes, "minute", "minutes"),
+        60..1_440 => design::plural(minutes / 60, "hour", "hours"),
+        _ => design::plural(minutes / 1_440, "day", "days"),
+    };
+    format!("{said} ago")
+}
+
+pub(crate) fn when(now: u64, time: u64) -> String {
+    let day = |time| design::local(time) / A_DAY;
+    let clock = design::clock(time);
+    match day(now).saturating_sub(day(time)) {
+        0 => clock,
+        1 => format!("Yesterday {clock}"),
+        _ => format!("{} {clock}", design::day(time)),
+    }
+}
 
 pub fn task_title(id: u32, title: &str) -> String {
     format!("T-{id} · {title}")
@@ -28,6 +67,13 @@ pub fn landing_of(route: &str) -> Option<(u32, Option<u64>)> {
 
 pub fn route_of(route: &str) -> Option<u32> {
     landing_of(route).map(|(task, _)| task)
+}
+
+pub(crate) fn change_named(link: &str) -> Option<String> {
+    let link = ducklink::Link::parse(link).ok()?;
+    let is_forges = link.program.rsplit('/').next() == Some("forge");
+    let (repo, number) = forge_contract::change_link(&link.tail)?;
+    is_forges.then(|| format!("{repo} #{number}"))
 }
 
 /// One visit to a task, as its place in the window's history names it.
@@ -70,6 +116,13 @@ pub fn task_linked(link: &str, chain: &str) -> Option<u32> {
     number.parse().ok().filter(|_| names_a_task)
 }
 
+pub(crate) fn is_within_the_task(link: &str, chain: &str, task: u32) -> bool {
+    let link = on_this_chain(link, chain);
+    let link = link.filter(|link| link.program == ::task_contract::PROGRAM);
+    let number = link.and_then(|link| link.tail.first()?.parse::<u32>().ok());
+    number == Some(task)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -86,6 +139,20 @@ mod tests {
         for route in ["", "tasks", "room:1169/620", "channel-1"] {
             assert_eq!(item_of(route), "", "{route}");
         }
+    }
+
+    #[test]
+    fn a_time_is_said_by_its_age_and_by_the_clock() {
+        const NOON: u64 = 1_798_200_000_000 / A_DAY * A_DAY + A_DAY / 2;
+        assert_eq!(ago(NOON, NOON - 59_000), "now");
+        assert_eq!(ago(NOON, NOON - 120_000), "2m");
+        assert_eq!(long_ago(NOON, NOON - 30_000), "just now");
+        assert_eq!(long_ago(NOON, NOON - 60_000), "1 minute ago");
+        assert_eq!(long_ago(NOON, NOON - 17 * 3_600_000), "17 hours ago");
+        assert_eq!(long_ago(NOON, NOON - 3 * A_DAY), "3 days ago");
+        assert_eq!(when(NOON, NOON - 60_000), "11:59 AM");
+        assert_eq!(when(NOON, NOON - A_DAY), "Yesterday 12:00 PM");
+        assert!(when(NOON, NOON - 2 * A_DAY).ends_with(" 12:00 PM"));
     }
 
     #[test]
@@ -112,6 +179,23 @@ mod tests {
         }
         let task = format!("{at}/task/1624");
         assert_eq!(task_linked(&task, "dachshund-00000000"), None);
+        let within =
+            |tail: &str| is_within_the_task(&format!("{at}/{tail}"), "duckpond-725bcad1", 1624);
+        assert!(within("task/1624") && within("task/1624/9"));
+        assert!(!within("task/1625") && !within("pages/1624"));
+    }
+
+    #[test]
+    fn a_change_is_called_by_its_repository_and_number_and_nothing_else_is() {
+        let at = "duck://duckpond-725bcad1/@ducktape-industries";
+        let named = |tail: &str| change_named(&format!("{at}/{tail}"));
+        assert_eq!(
+            named("forge/programs/change/2783").as_deref(),
+            Some("programs #2783")
+        );
+        for other in ["forge/programs", "task/2783", "chat/qa/9"] {
+            assert_eq!(named(other), None, "{other}");
+        }
     }
 
     #[test]

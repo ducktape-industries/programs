@@ -3,14 +3,14 @@
 //! the list state those keys splice, where a landed room opens, and the
 //! intro, closing line and unread marker around the rows. A pane is laid once the conversation, or
 //! its thread, moved (`Conversation::lay`), and the drawing reads how it lies.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use conversations_contract::{MsgRow, frame::Row};
 use view::motion::Motion;
 use view::prelude::*;
 
-use crate::message::{ChatMessage, unread_seq};
+use crate::message::{ChatMessage, day_label, day_of, new_day, unread_seq};
 use crate::state::ShortOfRows;
 use crate::threads_open::ListFit;
 use crate::{Aim, Arriving, Closing, Conversation, Drawn, Pane, Shape};
@@ -69,11 +69,10 @@ impl Conversation {
         };
         let rows = self.hosted.rows.as_slice();
         let is_whole = room.filter.is_none();
-        let mut times = messages.iter().filter_map(|message| message.time);
-        let older_may_be_unread = is_whole && room.has_older;
-        let newer_may_be_unread = is_whole && room.landed;
-        let oldest = (times.clone().next()).filter(|_| older_may_be_unread);
-        let newest = times.next_back().filter(|_| newer_may_be_unread);
+        let read = room.messages.ready().filter(|_| is_whole);
+        let time_of = |row: Option<&MsgRow>| row.map(|row| row.time);
+        let oldest = read.and_then(|read| time_of(read.first()).filter(|_| room.has_older));
+        let newest = read.and_then(|read| time_of(read.last()).filter(|_| room.landed));
         let newer_than = |time: u64| rows.partition_point(|row| row.time > time);
         let from = newest.map_or(0, newer_than);
         let to = oldest.map_or(rows.len(), newer_than);
@@ -135,7 +134,9 @@ impl Conversation {
             (Pane::Thread(root), Some(alone)) => root == alone,
             (Pane::Thread(root), None) => self.boxed_below_its_message(root),
         };
-        if !is_drawn || self.opens_first(pane) {
+        let has_nothing_to_say =
+            !is_drawn || self.has_yet_to_show_a_row(pane) || self.opens_first(pane);
+        if has_nothing_to_say {
             return false;
         }
         if !cx.touch() {
@@ -156,6 +157,7 @@ pub(crate) struct Listing {
     pub messages: Rc<[ChatMessage]>,
     pub places: Rc<[Stands]>,
     pub groups: BTreeMap<String, crate::bursts::Burst>,
+    pub among_agents: Rc<BTreeSet<String>>,
     // where each message stands among the pane's own, before a folded run took its rows
     pub original_indices: Vec<usize>,
     pub shape: Shape,
@@ -185,6 +187,7 @@ fn listing(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> L
     let crate::bursts::Projection {
         messages,
         groups,
+        among_agents,
         original_indices,
         closing,
     } = chat.burst_projection(pane);
@@ -236,6 +239,7 @@ fn listing(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> L
         messages: messages.clone(),
         places,
         groups,
+        among_agents,
         original_indices,
         shape,
         intro,
@@ -300,6 +304,26 @@ fn places(
     }
     places.extend(rows.cloned().map(Stands::Hosted));
     places.into()
+}
+
+pub(crate) fn day_opened(
+    places: &[Stands],
+    messages: &[ChatMessage],
+    row: usize,
+    today: Option<u64>,
+) -> Option<String> {
+    let day = |stands: &Stands| stands.time(messages).map(day_of);
+    let here = places.get(row)?;
+    let above = row.checked_sub(1).and_then(|above| places.get(above));
+    let is_open = above.is_some_and(|above| day(above) == day(here));
+    match here {
+        Stands::Message(at) => {
+            let is_said_over_a_supplied_row = is_open && matches!(above, Some(Stands::Hosted(_)));
+            new_day(messages, *at, today).filter(|_| !is_said_over_a_supplied_row)
+        }
+        Stands::Hosted(supplied) => (!is_open).then(|| day_label(supplied.time, today)),
+        Stands::Closing(_) => None,
+    }
 }
 
 pub(crate) fn row_of(message: usize, places: &[Stands]) -> Option<usize> {

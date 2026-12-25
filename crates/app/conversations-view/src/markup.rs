@@ -125,11 +125,11 @@ pub(crate) fn embeds_links(author: Option<&Principal>, host_draws_embeds: bool) 
     host_draws_embeds && !foreign
 }
 
-pub(crate) fn embedded_in(
+fn pieces_of<'a>(
     chat: &Conversation,
-    blocks: &[Block],
+    blocks: &'a [Block],
     author: Option<&Principal>,
-) -> Vec<String> {
+) -> Vec<(usize, Piece<'a>)> {
     let names = chat.names();
     let files = chat.files();
     let sites = |file: &Attachment| files.holds_a_site(file);
@@ -146,12 +146,30 @@ pub(crate) fn embedded_in(
         shows,
         files.host_plays_videos,
     )
-    .into_iter()
-    .filter_map(|(_, piece)| match piece {
-        Piece::Embed(link, _) | Piece::Remark(link) => Some(link),
-        _ => None,
-    })
-    .collect()
+}
+
+pub(crate) fn embedded_in(
+    chat: &Conversation,
+    blocks: &[Block],
+    author: Option<&Principal>,
+) -> Vec<String> {
+    pieces_of(chat, blocks, author)
+        .into_iter()
+        .filter_map(|(_, piece)| match piece {
+            Piece::Embed(link, _) | Piece::Remark(link) => Some(link),
+            _ => None,
+        })
+        .collect()
+}
+
+pub(crate) fn holds_more_than_words(
+    chat: &Conversation,
+    blocks: &[Block],
+    author: &Principal,
+) -> bool {
+    let pieces = pieces_of(chat, blocks, Some(author));
+    let has_words = pieces.iter().any(|(_, piece)| piece.folds(chat));
+    has_words && pieces.iter().any(|(_, piece)| !piece.folds(chat))
 }
 
 #[allow(clippy::too_many_arguments)]

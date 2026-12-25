@@ -344,7 +344,7 @@ fn a_frame_lands_on_the_message_its_link_names_and_a_link_conversations_refuses_
     }
 }
 
-fn rows_answered(cx: &mut TestAppContext, rows: Rows) -> Rc<RefCell<Vec<RowsAsk>>> {
+pub(super) fn rows_answered(cx: &mut TestAppContext, rows: Rows) -> Rc<RefCell<Vec<RowsAsk>>> {
     let asked = Rc::new(RefCell::new(Vec::new()));
     let heard = asked.clone();
     cx.host().handle::<FrameAsk>(move |asking| {
@@ -647,6 +647,32 @@ fn a_deleted_message_takes_no_row_of_its_embedder_with_it() {
         assert!(cx.find("hosted-between").is_some());
         assert!(cx.find("hosted-after").is_some());
     }
+}
+
+#[test]
+fn rows_left_unanswered_in_one_place_are_asked_for_in_the_next() {
+    let (mut cx, _view, _) = opened();
+    let asked = Rc::new(RefCell::new(0));
+    let heard = asked.clone();
+    cx.host().handle::<FrameAsk>(move |_| {
+        *heard.borrow_mut() += 1;
+        Ok(Vec::new())
+    });
+    let given = borsh::to_vec(&Given {
+        rows: Some(1),
+        ..Given::default()
+    })
+    .expect("a given encodes");
+    cx.host().stream::<FramingGiven>().send(Framing {
+        given,
+        ..Framing::default()
+    });
+    cx.run_until_parked();
+    assert_eq!(*asked.borrow(), 1, "the place waits until its rows move");
+    let next = conversations::link::path(&Address::of(a_page()), None).join("/");
+    cx.host().stream::<HostRoute>().send(next);
+    cx.run_until_parked();
+    assert_eq!(*asked.borrow(), 2);
 }
 
 #[test]

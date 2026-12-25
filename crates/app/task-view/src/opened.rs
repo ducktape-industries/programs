@@ -6,14 +6,15 @@ use std::rc::Rc;
 
 use error::code::UNAUTHORIZED;
 use view::Paged;
-use view::labels::Labels;
+use view::labels::{Labels, Standings};
 use view::prelude::*;
 
 use crate::age::{self, Age};
-use crate::read::{links_page, people_page, read_brief, read_head};
+use crate::flow::{Flow, Landing};
+use crate::read::{links_page, people_page, read_brief, read_head, read_speakers};
+use crate::record::Record;
 use crate::sessions::{self, Sessions};
-use crate::steps::Steps;
-use crate::{Head, PAGE, Said, Tasks};
+use crate::{Head, PAGE, Said, Tasks, Word, words};
 
 #[derive(Default)]
 pub(crate) struct OpenTask {
@@ -23,12 +24,19 @@ pub(crate) struct OpenTask {
     pub(crate) people: Option<Paged<u64, Tasks>>,
     pub(crate) unfolded: BTreeSet<String>,
     pub(crate) labels: Labels,
+    pub(crate) standings: Standings,
+    pub(crate) speakers: Reread<Vec<u64>>,
+    pub(crate) flow: Flow,
     pub(crate) sessions: Sessions,
-    pub(crate) steps: Steps,
-    /// The message the route names, until the conversation says it is there.
-    pub(crate) landing: Option<u64>,
-    /// How long the task has waited on each thing it waits on, one a line under its title.
-    pub(crate) waited: Vec<Entity<Age>>,
+    pub(crate) record: Record,
+    pub(crate) landing: Option<Landing>,
+    pub(crate) ages: Ages,
+}
+
+/// How long ago it ended.
+#[derive(Default)]
+pub(crate) struct Ages {
+    pub(crate) ended: Option<Entity<Age>>,
 }
 
 impl OpenTask {
@@ -59,30 +67,31 @@ impl OpenTask {
 impl Tasks {
     pub(crate) fn open(&mut self, task: Option<u32>, cx: &mut Context<Self>) {
         if self.opened != task {
+            self.leave_details_in_place(cx);
             self.opened = task;
             self.picking = None;
-            self.let_untried_renames_go();
+            self.let_untried_words_go();
             self.show(cx);
         }
         cx.notify();
     }
 
     pub(crate) fn read_anew(&mut self, cx: &mut Context<Self>) {
-        let landing = self.open.landing;
+        let landing = self.open.landing.take();
         self.show(cx);
         self.open.landing = landing;
-        cx.notify();
+        self.ask_rows_again(cx);
     }
 
     pub(crate) fn show(&mut self, cx: &mut Context<Self>) {
         self.leave_asks(cx);
         self.open = OpenTask::default();
-        self.rows_rev += 1;
         let Some(task) = self.opened else {
             return;
         };
         self.read_head(cx);
         self.read_brief(cx);
+        self.read_speakers(cx);
         self.open.links = Some(Paged::new(
             move |reading, after| links_page(reading.host(), task, after),
             |view: &mut Tasks| view.open.links.as_mut(),
@@ -100,7 +109,7 @@ impl Tasks {
         let Some(task) = self.opened else {
             return;
         };
-        cx.reread_then(
+        cx.reread(
             self,
             |view| &mut view.open.head,
             move |_, reading| {
@@ -108,7 +117,18 @@ impl Tasks {
                 async move { Ok(read.await?.map(Rc::new)) }
             },
             Self::read_head,
-            Self::count_steps,
+        );
+    }
+
+    fn read_speakers(&mut self, cx: &mut Context<Self>) {
+        let Some(task) = self.opened else {
+            return;
+        };
+        cx.reread(
+            self,
+            |view| &mut view.open.speakers,
+            move |_, reading| read_speakers(reading.host(), task),
+            Self::read_speakers,
         );
     }
 
@@ -129,23 +149,32 @@ impl Tasks {
             return;
         };
         let linked = self.open.links.iter().flat_map(|links| links.rows());
+        let linked: Vec<String> = linked.map(|(link, _)| link.clone()).collect();
         let waited = self.open.head().into_iter().flat_map(|task| &task.waits);
-        let shown: Vec<String> = (linked.map(|(link, _)| link))
-            .chain(waited.map(|wait| &wait.link))
-            .cloned()
+        let waited = waited.map(|wait| wait.link.clone());
+        let happened = self.open.record.links();
+        let shown: Vec<String> = (linked.iter().cloned())
+            .chain(waited)
+            .chain(happened)
             .collect();
         (self.open.labels).show(&chain, shown, PAGE, cx, |view: &mut Tasks| {
             &mut view.open.labels
         });
+        (self.open.standings).show(&chain, linked, PAGE, cx, |view: &mut Tasks| {
+            &mut view.open.standings
+        });
     }
 
-    pub(crate) fn age_the_waits(&mut self, cx: &mut Context<Self>) {
-        let mut held = std::mem::take(&mut self.open.waited).into_iter();
-        let since = self.open.head().map(|task| task.waits_since());
-        let now = self.now;
-        self.open.waited = (since.unwrap_or_default().into_iter())
-            .map(|since| age::told(held.next(), since, now.unwrap_or(since), cx))
-            .collect();
+    pub(crate) fn age_the_opened(&mut self, cx: &mut Context<Self>) {
+        let Some(task) = self.open.head().cloned() else {
+            self.open.ages = Ages::default();
+            return;
+        };
+        let is_over = matches!(task.status, Word::Done | Word::Cancelled);
+        let ended = task.finished.filter(|_| is_over);
+        let now = self.now.unwrap_or(task.updated);
+        let held = self.open.ages.ended.take();
+        self.open.ages.ended = ended.map(|since| age::told(held, since, now, words::long_ago, cx));
     }
 
     pub(crate) fn toggle_card(&mut self, link: &str, cx: &mut Context<Self>) {

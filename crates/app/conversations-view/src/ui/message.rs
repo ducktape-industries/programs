@@ -210,6 +210,7 @@ fn answering_under(chat: &Conversation, pane: Pane, seq: u64) -> Vec<String> {
 #[derive(PartialEq)]
 pub(crate) struct Shared {
     full_width: bool,
+    said_alone: bool,
     narrow: bool,
     me: Option<Principal>,
     debug: crate::post_debug::PostDebug,
@@ -226,6 +227,7 @@ impl Shared {
     pub(crate) fn of(chat: &Conversation) -> std::rc::Rc<Self> {
         std::rc::Rc::new(Self {
             full_width: chat.full_width,
+            said_alone: chat.said_alone,
             narrow: chat.layout.narrow(),
             me: chat.me(),
             debug: chat.post_debug,
@@ -1299,6 +1301,11 @@ fn replies(
     Some(separator.into_any_element())
 }
 
+pub(super) fn badge_said<'a>(chat: &Conversation, message: &'a ChatMessage) -> Option<&'a str> {
+    let is_left_out = chat.full_width || chat.said_alone;
+    message.badge.as_deref().filter(|_| !is_left_out)
+}
+
 fn header(
     chat: &Conversation,
     (message, face): (&ChatMessage, Option<AnyElement>),
@@ -1335,14 +1342,14 @@ fn header(
     if let Some(origin) = crate::origins::draw(message, theme, ladder) {
         header = header.child(origin);
     }
-    if let Some(label) = message.badge.as_ref().filter(|_| !chat.full_width) {
+    if let Some(label) = badge_said(chat, message) {
         let (foreground, background) = match message.agent {
             true => (theme.agent, theme.agent_soft),
             false => (theme.muted, theme.surface_raised),
         };
         header = header.child(badge(
             format!("chat-message-{}-badge", message.id),
-            label.clone(),
+            label.to_owned(),
             ladder,
             foreground,
             background,

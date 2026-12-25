@@ -7,7 +7,8 @@ use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, TextField};
 
-use crate::Tasks;
+use crate::measures::OpenedLook;
+use crate::{Head, Tasks, facts};
 
 const WHO: &str = "Who does it";
 const NO_ONE: &str = "No one yet";
@@ -113,7 +114,7 @@ impl Tasks {
         );
     }
 
-    fn is_agent(&self, account: u64) -> bool {
+    pub(crate) fn is_agent(&self, account: u64) -> bool {
         let names = self.accounts.names();
         matches!(
             names.kind(&Principal::Account(account)),
@@ -173,39 +174,78 @@ impl Tasks {
     }
 }
 
+fn anchor(view: &Tasks, of: Of, cx: &mut Context<Tasks>) -> Option<impl IntoElement + use<>> {
+    let open = view.picking.as_ref().filter(|open| open.of == of);
+    let placed = cx.listener(|view: &mut Tasks, bounds: &Bounds<Pixels>, window, cx| {
+        view.place_whom(*bounds, window, cx);
+    });
+    open.is_some_and(|open| open.over.is_none()).then(|| {
+        let anchor = SharedString::from(format!("{}-anchor", of.control()));
+        sensor(anchor, div().size_full())
+            .absolute()
+            .inset_0()
+            .on_bounds(placed)
+    })
+}
+
 pub(crate) fn control(
     view: &Tasks,
-    of: Of,
     owner: Option<u64>,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Tasks>,
 ) -> Div {
-    let id = of.control();
-    let open = view.picking.as_ref().filter(|open| open.of == of);
-    let toggled = cx.listener(move |view: &mut Tasks, _: &(), window, cx| {
-        view.toggle_whom(of, window, cx);
+    let is_open = view.picking.as_ref().is_some_and(|open| open.of == Of::New);
+    let toggled = cx.listener(|view: &mut Tasks, _: &(), window, cx| {
+        view.toggle_whom(Of::New, window, cx);
     });
     let toggled = move |window: &mut Window, app: &mut App| toggled(&(), window, app);
     let called = view.called(owner);
-    let control = design::picker(id, WHO, called, ladder, theme, toggled).open(open.is_some());
-    let placed = cx.listener(|view: &mut Tasks, bounds: &Bounds<Pixels>, window, cx| {
-        view.place_whom(*bounds, window, cx);
-    });
-    let anchor = open.is_some_and(|open| open.over.is_none()).then(|| {
-        let anchor = SharedString::from(format!("{id}-anchor"));
-        sensor(anchor, div().size_full())
-            .absolute()
-            .inset_0()
-            .on_bounds(placed)
-    });
-    let held = div().relative().child(control).children(anchor);
+    let control = design::picker(Of::New.control(), WHO, called, ladder, theme, toggled);
+    let held = div()
+        .relative()
+        .child(control.open(is_open))
+        .children(anchor(view, Of::New, cx));
     div()
         .flex()
         .flex_col()
         .gap(design::space::XS)
         .child(crate::ui::caption(WHO, ladder, theme))
         .child(held)
+}
+
+pub(crate) fn row(
+    view: &Tasks,
+    task: &Head,
+    look: &OpenedLook,
+    cx: &mut Context<Tasks>,
+) -> AnyElement {
+    let OpenedLook { ladder, theme, .. } = look;
+    let line = facts::fact("Done by", look);
+    let line = match task.owner {
+        Some(owner) => line.child(facts::who(view, owner, look)),
+        None => line.child(div().flex_1().child(NO_ONE)),
+    };
+    if view.account().is_none() {
+        return line.into_any_element();
+    }
+    let is_open = (view.picking.as_ref()).is_some_and(|open| open.of == Of::Opened);
+    let toggled = cx.listener(|view: &mut Tasks, _: &ClickEvent, window, cx| {
+        view.toggle_whom(Of::Opened, window, cx);
+    });
+    let line = line
+        .id(Of::Opened.control())
+        .relative()
+        .cursor_pointer()
+        .child(design::chevron(ladder, theme))
+        .children(anchor(view, Of::Opened, cx));
+    design::pressed(line, ladder)
+        .role(Role::ComboBox)
+        .aria_label(WHO)
+        .aria_expanded(is_open)
+        .focusable()
+        .on_click(toggled)
+        .into_any_element()
 }
 
 pub(crate) fn list(

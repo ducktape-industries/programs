@@ -47,18 +47,17 @@ fn fact(what: &What) -> Option<Fact> {
     }
 }
 
-pub fn lines(words: Option<&str>) -> (Option<String>, Vec<String>) {
-    let mut lines = (words.unwrap_or_default().lines())
-        .map(|line| line.trim_start_matches('#').trim())
-        .filter(|line| !line.is_empty())
-        .map(str::to_owned);
-    let gist = lines.next();
-    (gist, lines.collect())
+pub(crate) fn gist(words: &str) -> Option<String> {
+    let mut lines = words
+        .lines()
+        .map(|line| line.trim_start_matches('#').trim());
+    lines.find(|line| !line.is_empty()).map(str::to_owned)
 }
 
 #[derive(Clone, Default)]
 pub struct Told {
     words: Rc<HashMap<Fact, String>>,
+    times_kept: u32,
 }
 
 impl Told {
@@ -78,10 +77,15 @@ impl Told {
 
     pub fn keep(&mut self, found: Vec<(Fact, String)>) {
         Rc::make_mut(&mut self.words).extend(found);
+        self.times_kept += 1;
+    }
+
+    pub(crate) fn times_kept(&self) -> u32 {
+        self.times_kept
     }
 }
 
-fn change_of(link: &str, chain: &str) -> Option<(String, String, u64)> {
+pub(crate) fn change_of(link: &str, chain: &str) -> Option<(String, String, u64)> {
     let link = on_this_chain(link, chain)?;
     let (repo, n) = forge_contract::change_link(&link.tail)?;
     Some((link.program, repo, n))

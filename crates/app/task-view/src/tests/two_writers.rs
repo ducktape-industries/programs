@@ -7,7 +7,7 @@ use ::task::Op;
 use view::methods::{Submit, Submitted};
 
 use super::making::{open_the_people, seated, takes_as};
-use super::parts::{a_block_moved_it, press, route};
+use super::parts::a_block_moved_it;
 use super::*;
 
 const THEIRS: &str = "Op cards, on every screen";
@@ -32,6 +32,7 @@ fn opened() -> (TestAppContext, Rc<RefCell<TaskRow>>) {
     });
     takes_as(&cx, 1111);
     route(&mut cx, "1111");
+    details(&mut cx);
     (cx, task)
 }
 
@@ -57,7 +58,7 @@ fn renames_sent(cx: &TestAppContext) -> Vec<String> {
 #[test]
 fn a_title_that_changes_while_a_rename_is_typed_leaves_the_field_alone() {
     let (mut cx, task) = opened();
-    press(&mut cx, "task-rename-start");
+    press(&mut cx, "task-rename-open");
     cx.simulate_input("task-rename", "Cards for every op");
     someone_renames_it(&mut cx, &task);
     let typed = cx.field_text("task-rename");
@@ -69,7 +70,7 @@ fn a_title_that_changes_while_a_rename_is_typed_leaves_the_field_alone() {
 #[test]
 fn a_rename_with_nothing_typed_sends_nothing_and_the_others_title_stands() {
     let (mut cx, task) = opened();
-    press(&mut cx, "task-rename-start");
+    press(&mut cx, "task-rename-open");
     someone_renames_it(&mut cx, &task);
     press(&mut cx, "task-rename-save");
     assert!(
@@ -77,18 +78,18 @@ fn a_rename_with_nothing_typed_sends_nothing_and_the_others_title_stands() {
         "it would put the old one back"
     );
     assert!(cx.find("task-rename").is_none(), "the field closes");
-    has(&cx, &[&format!("T-1111 · {THEIRS}")]);
+    has(&cx, &[THEIRS]);
 }
 
 #[test]
 fn while_a_rename_is_out_the_title_shown_is_the_one_that_stands_and_refused_it_goes_again() {
     let (mut cx, task) = opened();
     cx.host().never::<Submit<::task::Task>>();
-    press(&mut cx, "task-rename-start");
+    press(&mut cx, "task-rename-open");
     cx.simulate_input("task-rename", "Cards for every op");
     press(&mut cx, "task-rename-save");
     someone_renames_it(&mut cx, &task);
-    has(&cx, &[&format!("T-1111 · {THEIRS}")]);
+    has(&cx, &[THEIRS]);
     cx.host().handle::<Submit<::task::Task>>(|_| {
         Ok(Submitted::Refused {
             frame: [0; 32],
@@ -108,7 +109,6 @@ fn while_a_rename_is_out_the_title_shown_is_the_one_that_stands_and_refused_it_g
 
 fn given_to_the_third(meanwhile: fn(&mut TestAppContext, &RefCell<TaskRow>)) -> Vec<Op> {
     let (mut cx, task) = opened();
-    press(&mut cx, "task-status-press");
     open_the_people(&mut cx, "task-give");
     for _ in 0..2 {
         cx.simulate_field_key("task-give-search", "down");
@@ -133,7 +133,6 @@ fn whom_a_reader_stands_on_stays_theirs_as_the_task_changes_hands() {
 #[test]
 fn whom_the_people_opened_on_picked_again_takes_the_task_back_from_no_one() {
     let (mut cx, task) = opened();
-    press(&mut cx, "task-status-press");
     open_the_people(&mut cx, "task-give");
     someone_takes_it(&mut cx, &task);
     cx.simulate_submit("task-give-search");

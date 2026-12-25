@@ -136,6 +136,8 @@ pub struct Conversation {
     pub(crate) opens_latest: bool,
     #[serde(skip)]
     pub(crate) tells: bool,
+    #[serde(skip)]
+    pub(crate) said_alone: bool,
     pub(crate) menu: Option<Menu>,
     // the reaction whose choosers `Mode::Reactors` names
     #[serde(default)]
@@ -423,6 +425,7 @@ pub struct Folded {
     pub(crate) stamps: RowStamps,
     // older rows than the oldest held remain: that row only says how the first drawn one opens
     pub(crate) held_above: bool,
+    pub(crate) said_alone: bool,
     pub(crate) rows: Vec<MsgRow>,
     pub(crate) names: Names,
     pub(crate) rooms: Rc<crate::links::Rooms>,
@@ -499,6 +502,8 @@ pub struct Room {
     pub(crate) head_followed: Option<view::Standing>,
     #[serde(skip)]
     pub(crate) switches: Reread<Vec<(conversations_contract::Switch, bool)>>,
+    #[serde(skip)]
+    pub(crate) speakers: Reread<Option<Vec<u64>>>,
     #[serde(skip)]
     pub(crate) seal_followed: Option<view::Task<()>>,
     #[serde(skip)]

@@ -1,0 +1,264 @@
+//! The record kept of the opened task: every step of it, read a page at a time once a person opens it,
+//! with what forge says of its changes. Its lines are items of the details' list, laid again only as
+//! what they are made of moves.
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use ::task_contract::Step;
+use view::design::{rem, space};
+use view::prelude::*;
+use view::renamed::Names;
+use view::{Div, FontWeight, Paged, Stateful};
+
+use crate::Tasks;
+use crate::facts::{Fold, fold_line};
+use crate::measures::OpenedLook;
+use crate::read::steps_page;
+use crate::rows::{self, Entry, Tone};
+use crate::told::{Told, read_all};
+use crate::ui::reading_line;
+use crate::words::when;
+
+const RECORD: &str = "record";
+const HOUR: u64 = 3_600_000;
+
+/// One item of the details' list: everything over the record, a line of it, and what stands at its end.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum Key {
+    Above,
+    Line(String),
+    End,
+}
+
+/// What the lines were laid from: whether the record is open, how many steps are read, the newest and
+/// the oldest, and how often forge's words were kept.
+type LaidFrom = (bool, usize, Option<u32>, Option<u32>, u32);
+
+pub(crate) struct Record {
+    steps: Option<Paged<Step, Tasks>>,
+    told: Rc<RefCell<Told>>,
+    laid_from: Option<LaidFrom>,
+    lines: Vec<Rc<Entry>>,
+    keys: Vec<Key>,
+    pub(crate) drawn: ListState,
+}
+
+impl Default for Record {
+    fn default() -> Self {
+        let drawn = ListState::new(1, ListAlignment::Top, px(0.));
+        drawn.set_scroll_handler(|_, _, _| {});
+        Self {
+            steps: None,
+            told: Rc::default(),
+            laid_from: None,
+            lines: Vec::new(),
+            keys: vec![Key::Above],
+            drawn,
+        }
+    }
+}
+
+impl Record {
+    pub(crate) fn links(&self) -> impl Iterator<Item = String> {
+        self.lines.iter().filter_map(|line| line.link.clone())
+    }
+
+    fn lay(&mut self, is_open: bool) {
+        let steps = self.steps.as_ref().map_or(&[][..], |steps| steps.rows());
+        let told = self.told.borrow();
+        let seq = |step: Option<&Step>| step.map(|step| step.seq);
+        let from = (
+            is_open,
+            steps.len(),
+            seq(steps.first()),
+            seq(steps.last()),
+            told.times_kept(),
+        );
+        if self.laid_from.replace(from) == Some(from) {
+            return;
+        }
+        let lines = match is_open {
+            true => rows::entries(steps, &told),
+            false => Vec::new(),
+        };
+        let every = lines.iter().map(|line| Key::Line(line.key.clone()));
+        let every = std::iter::once(Key::Above).chain(every);
+        let keys: Vec<Key> = every.chain(is_open.then_some(Key::End)).collect();
+        self.drawn.follow(&self.keys, &keys);
+        self.lines = lines.into_iter().map(Rc::new).collect();
+        self.keys = keys;
+    }
+}
+
+type Page = (Vec<Step>, Option<Vec<u8>>);
+
+async fn read(
+    host: Host,
+    chain: String,
+    task: u32,
+    after: Option<Vec<u8>>,
+    told: Rc<RefCell<Told>>,
+) -> Result<Page, Error> {
+    let mut names = Names::default();
+    let (steps, next) = steps_page(&host, &mut names, task, after).await?;
+    let wanted = told.borrow().wanted(&steps);
+    let found = read_all(&host, &mut names, &chain, wanted).await;
+    told.borrow_mut().keep(found);
+    Ok((steps, next))
+}
+
+impl Tasks {
+    fn toggle_record(&mut self, cx: &mut Context<Self>) {
+        self.toggle_card(RECORD, cx);
+        let (Some(task), Some(chain)) = (self.opened, self.chain.clone()) else {
+            return;
+        };
+        let told = self.open.record.told.clone();
+        let is_read = self.open.record.steps.is_some();
+        if !is_read {
+            let ask = move |reading: &Reading, after| {
+                read(reading.host(), chain.clone(), task, after, told.clone())
+            };
+            self.open.record.steps = Some(Paged::new(
+                ask,
+                |view: &mut Tasks| view.open.record.steps.as_mut(),
+                cx,
+            ));
+        }
+    }
+
+    fn more_record(&mut self, cx: &mut Context<Self>) {
+        if let Some(steps) = &mut self.open.record.steps {
+            steps.more(cx);
+        }
+    }
+
+    pub(crate) fn lay_the_record(&mut self) {
+        let is_open = self.open.unfolded.contains(RECORD);
+        self.open.record.lay(is_open);
+    }
+}
+
+pub(crate) fn fold(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Stateful<Div> {
+    let toggle = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.toggle_record(cx));
+    let line = Fold {
+        id: "task-record",
+        icon: "list",
+        said: "Everything that happened".to_owned(),
+        is_open: view.open.unfolded.contains(RECORD),
+    };
+    fold_line(line, look, toggle)
+}
+
+/// One line as it is drawn: the step, who did it and what it links, each by name.
+#[derive(Clone, PartialEq)]
+struct Drawn {
+    entry: Rc<Entry>,
+    did: String,
+    links: Option<String>,
+    now: u64,
+}
+
+pub(crate) fn line(
+    view: &Tasks,
+    at: usize,
+    look: &OpenedLook,
+    cx: &mut Context<Tasks>,
+) -> Option<AnyElement> {
+    let Some(entry) = view.open.record.lines.get(at) else {
+        return end(view, look, cx).map(Div::into_any_element);
+    };
+    let shown = Drawn {
+        did: entry.said_by(|account| view.who(Some(account))),
+        links: (entry.link.as_deref()).map(|link| view.open.labels.shown(link)),
+        now: view.now.unwrap_or(entry.time) / HOUR * HOUR,
+        entry: entry.clone(),
+    };
+    let look = *look;
+    let line = cx.memo(
+        entry.key.clone(),
+        (shown.clone(), look.sizes),
+        move |_, _, cx| step(&shown, &look, cx),
+    );
+    Some(line.into_any_element())
+}
+
+fn end(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Option<Div> {
+    let OpenedLook { ladder, theme, .. } = look;
+    let steps = view.open.record.steps.as_ref();
+    let refused = steps.and_then(|steps| steps.failed());
+    if let Some(refusal) = refused {
+        return Some(div().child(design::quiet(design::sentence(refusal), theme)));
+    }
+    if steps.is_none_or(|steps| steps.is_loading()) {
+        return Some(div().child(reading_line("task-record-reading", theme)));
+    }
+    let goes_on = steps.is_some_and(|steps| steps.goes_on());
+    goes_on.then(|| {
+        let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_record(cx));
+        let more = design::button("more-record", "Show more", ladder, theme, more).small();
+        div().flex().pb(space::MD).child(more)
+    })
+}
+
+fn step(shown: &Drawn, look: &OpenedLook, cx: &mut Context<Tasks>) -> Stateful<Div> {
+    let OpenedLook {
+        sizes,
+        ladder,
+        theme,
+    } = look;
+    let Drawn {
+        entry,
+        did,
+        links,
+        now,
+    } = shown;
+    let ink = match entry.tone {
+        Tone::Plain => theme.foreground,
+        Tone::Good => theme.success,
+        Tone::Bad => theme.danger,
+    };
+    let did = div()
+        .text_type(sizes.said)
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(ink)
+        .child(did.clone());
+    let time = div()
+        .text_type(sizes.small)
+        .text_color(theme.muted)
+        .child(when(*now, entry.time));
+    let said = entry.said.clone().map(|said| {
+        div()
+            .text_type(sizes.said)
+            .text_color(theme.muted)
+            .line_clamp(4)
+            .child(said)
+    });
+    let links = links.clone().map(|links| {
+        div()
+            .truncate()
+            .text_type(sizes.small)
+            .text_color(theme.muted)
+            .child(links)
+    });
+    let line = div()
+        .id(entry.key.clone())
+        .flex()
+        .flex_col()
+        .gap(rem(1.))
+        .pt(space::SM)
+        .pb(sizes.apart)
+        .child(time)
+        .child(did)
+        .children(said)
+        .children(links);
+    let Some(link) = entry.link.clone() else {
+        return line;
+    };
+    let open =
+        cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| cx.host().open_link_beside(&link));
+    design::pressed_row(line.cursor_pointer(), ladder)
+        .role(Role::Link)
+        .focusable()
+        .on_click(open)
+}

@@ -1,16 +1,17 @@
-//! A long message shut to ten lines of its text until Show more, where its embedder folds long ones (`Given::fold`):
-//! pictures, files, quotes and Details draw whole and count no line, and a run of text left with no line is measured
-//! under the one over it, with no box or gap of its own. And the Details and snippets a reader opened in place.
+//! A long message shut to its first lines until Show more: ten where its embedder folds long ones (`Given::fold`), whose
+//! cards, pictures, files, quotes and Details draw whole and count no line, a run of text left with none measured under the
+//! one over it; two in an unfolded run of agents' talk (`bursts`), whose words stand alone. And what a reader opened in place.
 use std::collections::{BTreeMap, BTreeSet};
 
 use view::prelude::*;
 use view::{Div, Rems};
 
-use crate::markup::{Drawn, Part};
+use crate::markup::{self, Drawn, Part};
 use crate::message::ChatMessage;
 use crate::{Conversation, Pane};
 
 const SHUT_TO_TEN_LINES: Rems = design::rem(64. / 3. * 10.);
+const SHUT_TO_TWO_LINES: Rems = design::rem(64. / 3. * 2.);
 
 #[derive(Default)]
 pub(crate) struct Folds {
@@ -27,6 +28,7 @@ pub(crate) struct Fold {
     budget: u32,
     open: bool,
     found: bool,
+    holds_more: bool,
 }
 
 impl Folds {
@@ -49,8 +51,13 @@ impl Fold {
         self.shut().then(|| self.budget.saturating_sub(above))
     }
 
+    fn shows_words_alone(&self) -> bool {
+        self.shut() && self.holds_more
+    }
+
     fn said(&self) -> Option<&'static str> {
-        let toggles = self.on && self.taller() && !self.found;
+        let is_cut = self.taller() || self.holds_more;
+        let toggles = self.on && is_cut && !self.found;
         toggles.then_some(match self.open {
             true => "Show less",
             false => "Show more",
@@ -68,12 +75,19 @@ fn key(pane: Pane, id: &str) -> String {
 impl Conversation {
     pub(crate) fn fold_of(&self, pane: Pane, message: &ChatMessage) -> Fold {
         let key = key(pane, &message.id);
+        let is_among_agents = self.is_among_agents(pane, &message.id);
+        let shut_to = match is_among_agents {
+            true => SHUT_TO_TWO_LINES,
+            false => SHUT_TO_TEN_LINES,
+        };
         Fold {
-            on: self.folds.on,
+            on: self.folds.on || is_among_agents,
             heights: self.folds.heights.get(&key).cloned().unwrap_or_default(),
-            budget: self.layout.pixels(SHUT_TO_TEN_LINES).round() as u32,
+            budget: self.layout.pixels(shut_to).round() as u32,
             open: self.folds.open.contains(&key),
             found: self.find_current() == Some(message.seq),
+            holds_more: is_among_agents
+                && markup::holds_more_than_words(self, &message.blocks, &message.from),
         }
     }
 
@@ -132,8 +146,9 @@ pub(crate) fn body(
     cx: &mut Context<Conversation>,
 ) -> Vec<(Part, AnyElement)> {
     let fold = chat.fold_of(pane, message);
+    let shown = (pieces.into_iter()).filter(|drawn| drawn.folds || !fold.shows_words_alone());
     let mut parts: Vec<((bool, Part), Vec<AnyElement>)> = Vec::new();
-    for Drawn { folds, part, piece } in pieces {
+    for Drawn { folds, part, piece } in shown {
         let part = match chat.full_width {
             true => part,
             false => Part::Words,

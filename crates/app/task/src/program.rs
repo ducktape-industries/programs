@@ -14,9 +14,9 @@ use crate::discussed::{
 };
 use crate::heard::{announced, hear, subscribe};
 use crate::rules::{
-    Opening, assign, await_on, candidates, counts, file_by_status, finished, first_number, hand,
-    involved, kinded_links, kinded_links_of, link, link_kinds, link_stamps, links,
-    newest_in_status, newest_steps, note, number_from, numbered, open, participants,
+    Opening, assign, await_on, candidates, counts, file_by_status, finished, finished_between,
+    first_number, hand, involved, kinded_links, kinded_links_of, link, link_kinds, link_stamps,
+    links, newest_in_status, newest_steps, note, number_from, numbered, open, participants,
     participants_of, retitle, river, set_link_kind, set_now, set_status, steps, task, tasks,
     unlink,
 };
@@ -159,6 +159,10 @@ impl Program for Task {
                 Reply::Linking(crate::said::linking(ctx, &at, &between, &page)?)
             }
             Query::LinkSaid(ask) => Reply::LinkSaid(crate::kept::link_said(ctx, &ask)?),
+            Query::FinishedBetween { from, until, page } => {
+                Reply::FinishedAt(finished_between(ctx, from, until, &page)?)
+            }
+            Query::Search { text, page } => Reply::Tasks(crate::search::search(ctx, &text, &page)?),
         };
         crate::kept::reply_shown(ctx, reply)
     }

@@ -1,0 +1,616 @@
+//! The task opened: its flow with the rows the task answers in it, its details beside the flow or in its
+//! place with the record folded, and the route that lands on a message of it.
+use conversations::frame::{LANDED, Landed, Piece, THREAD_OPEN, ThreadOpened};
+
+use super::*;
+
+const PHONE: (f32, f32) = (390., 844.);
+const WINDOW: (f32, f32) = (1600., 900.);
+
+fn shown(route: &str, (width, height): (f32, f32)) -> TestAppContext {
+    let mut cx = routed((width, height) == PHONE, route);
+    cx.simulate_resize(width, height);
+    cx.run_until_parked();
+    cx
+}
+
+fn in_a_window(route: &str) -> TestAppContext {
+    shown(route, WINDOW)
+}
+
+fn on_a_phone(route: &str) -> TestAppContext {
+    shown(route, PHONE)
+}
+
+fn keys(rows: &Rows) -> Vec<&str> {
+    rows.items.iter().map(|row| row.key.as_str()).collect()
+}
+
+#[test]
+fn an_opened_task_is_one_flow_under_whose_turn_it_is_and_no_number_or_record() {
+    for size in [PHONE, WINDOW] {
+        let cx = shown("1111", size);
+        reads_in_order(&cx, &["Op cards", "tech", "committing code"]);
+        lacks(&cx, &["1111", "Number", "Asked by", "Agent record"]);
+        let given = talk_given(&cx);
+        assert!(given.latest && given.said_alone && !given.compose);
+        assert!(given.rows.is_some(), "the task answers rows in it");
+    }
+}
+
+#[test]
+fn the_flow_holds_each_now_and_review_and_begins_with_the_words_it_was_asked_in() {
+    let mut cx = in_a_window("1111");
+    let newest = rows_asked(&mut cx, 1, None);
+    assert_eq!(keys(&newest), ["review-3"]);
+    let approved = Piece::Text("approved programs #1490".into());
+    assert_eq!(newest.items[0].pieces, [approved]);
+    assert_eq!(newest.items[0].link.as_deref(), Some(CHANGE));
+    assert_eq!(newest.reached, Some(3));
+    let oldest = rows_asked(&mut cx, 2, newest.next);
+    assert_eq!(keys(&oldest), ["now-1", "asked"]);
+    let [now, asked] = oldest.items.as_slice() else {
+        panic!("{oldest:?}");
+    };
+    assert_eq!(now.pieces, [Piece::Said("reading the schema".into())]);
+    assert_eq!(asked.pieces, [Piece::Said(ASKED_FOR.into())]);
+    assert_eq!((now.actors[0], asked.actors[0]), (21, 15));
+    assert_eq!(oldest.time, Some(asked.time), "whole down to the asking");
+    assert_eq!(oldest.next, None);
+}
+
+#[test]
+fn a_task_asked_for_nowhere_that_can_be_read_begins_with_who_opened_it() {
+    let mut cx = in_a_window("1188");
+    let rows = rows_asked(&mut cx, 1, None);
+    assert_eq!(keys(&rows), ["asked"]);
+    let opened = &rows.items[0];
+    assert_eq!(opened.actors, [17]);
+    assert_eq!(opened.pieces, [Piece::Text("opened this task".into())]);
+}
+
+#[test]
+fn the_flow_asks_for_its_rows_again_as_the_task_takes_a_step_and_not_for_another_block() {
+    let mut cx = in_a_window("1111");
+    let rows = |cx: &TestAppContext| talk_given(cx).rows.expect("the task answers rows");
+    let first = rows(&cx);
+    parts::a_block_moved_it(&mut cx);
+    assert_eq!(rows(&cx), first);
+    cx.host()
+        .handle::<Asked<::task::Task>>(|query| match query {
+            Query::Task { task: 1111 } => {
+                let mut task = row(1111, "Op cards", Status::Active, "", 90 * DAY);
+                task.steps += 1;
+                Ok(Reply::Task(Some(task)))
+            }
+            query => answer(query, false),
+        });
+    parts::a_block_moved_it(&mut cx);
+    assert_eq!(rows(&cx), first + 1);
+}
+
+#[test]
+fn the_flow_asks_for_its_rows_again_for_another_reader_of_the_same_task() {
+    let mut cx = in_a_window("1111");
+    seat_as(&mut cx, 7);
+    let before = talk_given(&cx).rows.expect("the task answers rows");
+    seat_as(&mut cx, 99);
+    assert_eq!(talk_given(&cx).rows, Some(before + 1));
+}
+
+#[test]
+fn rows_a_node_could_not_read_are_answered_as_unread_and_asked_again_once_it_can() {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    let mut cx = in_a_window("1111");
+    let away = Rc::new(Cell::new(true));
+    let is_away = away.clone();
+    cx.host()
+        .handle::<Asked<::task::Task>>(move |query| match query {
+            Query::NewestSteps { .. } if is_away.get() => {
+                Err(Error::new("unavailable", "The node is away."))
+            }
+            query => answer(query, false),
+        });
+    let asked = RowsAsk {
+        since: None,
+        after: None,
+        limit: 20,
+    };
+    ask_for_rows(&mut cx, 1, &asked);
+    assert!(answered(&cx, 1).is_empty());
+    let before = talk_given(&cx).rows;
+    away.set(false);
+    parts::a_block_moved_it(&mut cx);
+    assert_eq!(talk_given(&cx).rows, before.map(|rows| rows + 1));
+}
+
+#[test]
+fn the_details_stand_beside_the_flow_where_there_is_room_and_else_in_its_place() {
+    let mut cx = in_a_window("1111");
+    details(&mut cx);
+    has(&cx, &["Agent record"]);
+    assert!(embeds_the_talk(&cx));
+    press(&mut cx, "task-details-shut");
+    lacks(&cx, &["Agent record"]);
+    let mut cx = on_a_phone("1111");
+    let leaves: [fn(&mut TestAppContext); 2] = [
+        |cx| press(cx, "task-details-back"),
+        |cx| {
+            cx.simulate_back();
+            cx.run_until_parked();
+        },
+    ];
+    for leave in leaves {
+        details(&mut cx);
+        has(&cx, &["Agent record"]);
+        assert!(!embeds_the_talk(&cx));
+        leave(&mut cx);
+        lacks(&cx, &["Agent record"]);
+        assert!(embeds_the_talk(&cx) && shows_task(&cx));
+    }
+}
+
+#[test]
+fn another_task_opens_at_its_flow_with_the_details_kept_where_they_stand_beside_it() {
+    for (size, stand_beside) in [(PHONE, false), (WINDOW, true)] {
+        let mut cx = shown("1111", size);
+        details(&mut cx);
+        route(&mut cx, "1188");
+        assert!(embeds_the_talk(&cx));
+        assert_eq!(cx.has_text("Agent record"), stand_beside);
+    }
+}
+
+#[test]
+fn the_details_say_who_how_and_which_number_and_hold_the_record_a_page_at_a_time() {
+    let mut cx = in_a_window("1111");
+    details(&mut cx);
+    reads_in_order(
+        &cx,
+        &[
+            "Asked by",
+            "Done by",
+            "Status",
+            "Under way",
+            "Opened",
+            "Number",
+            "1111",
+        ],
+    );
+    has(&cx, &["Brief", "Ops read as cards"]);
+    let steps =
+        |cx: &TestAppContext| reads_of(cx, |query| matches!(query, Query::NewestSteps { .. }));
+    assert_eq!(steps(&cx), 0, "the record is read once it is asked for");
+    press(&mut cx, "task-record");
+    has(
+        &cx,
+        &[
+            "tech noted",
+            "Cards read their schema",
+            "1 of 2 checks failed",
+            "tests.toml#crates",
+            "reviewer approved the code change",
+        ],
+    );
+    lacks(&cx, &["chief opened the task"]);
+    press(&mut cx, "more-record");
+    has(&cx, &["chief opened the task", "tech said where it stands"]);
+}
+
+#[test]
+fn a_long_record_builds_the_lines_on_screen_alone() {
+    const STEPS: u32 = 400;
+    let mut cx = in_a_window("1111");
+    cx.host()
+        .handle::<Asked<::task::Task>>(|query| match query {
+            Query::NewestSteps { task: 1111, .. } => {
+                let notes = (0..STEPS).rev().map(|seq| {
+                    let note = What::Note(format!("note {seq}"));
+                    step(seq, note, 21, 90 * DAY + u64::from(seq) * HOUR)
+                });
+                Ok(Reply::Steps(page(notes.collect())))
+            }
+            query => answer(query, false),
+        });
+    details(&mut cx);
+    press(&mut cx, "task-record");
+    let drawn = |cx: &TestAppContext| cx.node("task-details-lines").children().len();
+    has(&cx, &["note 399"]);
+    assert!(drawn(&cx) < STEPS as usize / 4, "{}", drawn(&cx));
+    cx.simulate_range("task-details-lines", 380..401);
+    has(&cx, &["note 0"]);
+    lacks(&cx, &["note 399"]);
+}
+
+#[test]
+fn a_link_unfolds_what_it_links_in_place_and_opens_it_in_a_pane() {
+    let mut cx = in_a_window("1111");
+    details(&mut cx);
+    assert!(cx.find("link-1").is_none(), "a link starts folded");
+    press(&mut cx, "link-1-unfold");
+    let Node::Embed {
+        link, body: false, ..
+    } = cx.node("link-1")
+    else {
+        panic!("the unfolded card holds no frame");
+    };
+    assert_eq!(link, PAGE_LINK, "the frame shows the linked page");
+    press(&mut cx, "link-1-unfold");
+    assert!(cx.find("link-1").is_none(), "pressed again, it folds");
+    press(&mut cx, "link-1-open");
+    assert_eq!(cx.host().visited(LinkPlace::Beside), [PAGE_LINK]);
+}
+
+#[test]
+fn code_changes_stand_in_one_line_that_opens_onto_each() {
+    let mut cx = in_a_window("1111");
+    details(&mut cx);
+    has(&cx, &["2 code changes, none merged yet"]);
+    assert!(cx.find("link-2-unfold").is_none());
+    press(&mut cx, "task-links-changes");
+    for card in ["link-2-unfold", "link-3-unfold"] {
+        assert!(cx.find(card).is_some(), "{card}");
+    }
+    press(&mut cx, "task-links-changes");
+    assert!(cx.find("link-2-unfold").is_none());
+}
+
+#[test]
+fn the_record_of_the_agents_stays_folded_until_it_is_opened_and_a_session_opens_its_own() {
+    let mut cx = in_a_window("1111");
+    details(&mut cx);
+    has(&cx, &["Agent record", "3 sessions, 1 working now"]);
+    assert!(cx.find("session-41").is_none());
+    press(&mut cx, "task-sessions");
+    let two_hours_on = design::clock(NOW + 7_200_000);
+    let until = format!("Waiting until about {two_hours_on}");
+    has(
+        &cx,
+        &[
+            "Committing code · tool 3",
+            "Waiting on ducktape-industries/forge · programs/change/1902",
+            &until,
+        ],
+    );
+    press(&mut cx, "session-41");
+    let opened = working_view::work_link(CHAIN, 21, 41).expect("a session's link");
+    assert_eq!(cx.host().visited(LinkPlace::Beside), [opened]);
+}
+
+fn handed_to_the_reviewer(cx: &mut TestAppContext) {
+    cx.host()
+        .handle::<Asked<::task::Task>>(|query| match query {
+            Query::Task { task: 1111 } => {
+                let mut handed = row(1111, "Op cards", Status::Active, "reviewing it", 90 * DAY);
+                handed.owner = Some(56);
+                Ok(Reply::Task(Some(handed)))
+            }
+            query => answer(query, false),
+        });
+    cx.host().stand::<::task::Task>().moved();
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_task_handed_over_before_the_reader_flies_from_one_face_to_the_other_once() {
+    for touch in [false, true] {
+        let mut cx = routed(touch, "1111");
+        cx.simulate_resize(1600., 900.);
+        cx.run_until_parked();
+        details(&mut cx);
+        assert!(cx.find("flies").is_none(), "it is hers from the start");
+        handed_to_the_reviewer(&mut cx);
+        has(&cx, &["reviewer", "People"]);
+        let flight = cx.interactivity("flies").motion.clone();
+        let flight = flight.expect("the task flies across");
+        assert!(flight.enter.is_some() && flight.repeat.is_none());
+        for face in ["person-21", "person-56", "person-15"] {
+            let _ = cx.style(face);
+        }
+        press(&mut cx, "task-details-shut");
+        details(&mut cx);
+        assert!(cx.find("flies").is_none(), "shown again, it stands still");
+    }
+}
+
+#[test]
+fn a_thread_the_conversation_asks_to_open_opens_below() {
+    let mut cx = in_a_window("1111");
+    cx.simulate_frame_ask("task-talk-frame", Some(3), THREAD_OPEN, Vec::new());
+    cx.run_until_parked();
+    let answers = cx.host().requests::<FrameAnswer>();
+    let [answer] = answers.as_slice() else {
+        panic!("{} answers", answers.len());
+    };
+    let opened = conversations::frame::decode::<ThreadOpened>(&answer.body);
+    assert_eq!(opened, Some(ThreadOpened::Below));
+}
+
+fn held(cx: &TestAppContext, line: &str) -> (f32, f32, f32) {
+    let hold = cx.hold(line).expect("the pane the line holds");
+    (hold.size, hold.min, hold.max)
+}
+
+#[test]
+fn the_list_beside_a_task_takes_the_width_it_is_dragged_to_within_its_bounds() {
+    let side = view::design::width::SIDE as f32;
+    let detail = view::design::width::DETAIL as f32;
+    let mut cx = hosted(false);
+    let tasks = cx.open::<Tasks>();
+    in_session(&mut cx, false);
+    cx.host().stream::<HostRoute>().send("1111".into());
+    cx.simulate_resize(1600., 900.);
+    cx.run_until_parked();
+    assert_eq!(held(&cx, "tasks-list-resize"), (560., side, 1600. - detail));
+    cx.simulate_drag("tasks-list-resize", 40., 0.);
+    tasks.read(|tasks| assert_eq!(tasks.list_w, 600.));
+    assert_eq!(held(&cx, "tasks-list-resize"), (600., side, 1600. - detail));
+    cx.simulate_drag("tasks-list-resize", 5000., 0.);
+    tasks.read(|tasks| assert_eq!(tasks.list_w, 1600. - detail));
+    cx.simulate_drag("tasks-list-resize", -5000., 0.);
+    tasks.read(|tasks| {
+        assert_eq!(
+            tasks.list_w, side,
+            "a drag past the edge stops at the least width"
+        );
+    });
+}
+
+#[test]
+fn the_details_take_the_width_they_are_dragged_to_within_their_bounds() {
+    let side = view::design::width::SIDE as f32;
+    let detail = view::design::width::DETAIL as f32;
+    let mut cx = in_a_window("1111");
+    details(&mut cx);
+    let most = 1600. - 560. - detail;
+    assert_eq!(held(&cx, "task-details-resize"), (side, side, most));
+    cx.simulate_drag("task-details-resize", -40., 0.);
+    assert_eq!(held(&cx, "task-details-resize"), (side + 40., side, most));
+    cx.simulate_drag("task-details-resize", 5000., 0.);
+    assert_eq!(
+        held(&cx, "task-details-resize"),
+        (side, side, most),
+        "a drag past the edge stops at the least width"
+    );
+}
+
+#[test]
+fn the_panes_keep_their_places_over_a_run_of_widths_with_nothing_drawn_again() {
+    let detail = view::design::width::DETAIL as f32;
+    let mut cx = in_a_window("1111");
+    details(&mut cx);
+    let renders = cx.renders();
+    for width in 1400..1600 {
+        cx.simulate_resize(width as f32, 900.);
+    }
+    assert_eq!(cx.renders(), renders);
+    let (list, _, most) = held(&cx, "tasks-list-resize");
+    assert_eq!((list, most), (1599. * 0.35, 1599. - detail));
+    assert!(embeds_the_talk(&cx) && cx.find("task-details-resize").is_some());
+    cx.simulate_resize(1000., 900.);
+    assert!(cx.renders() > renders, "both no longer fit beside the list");
+    assert!(!embeds_the_talk(&cx) && cx.has_text("Agent record"));
+}
+
+#[test]
+fn a_snapshot_from_before_the_conversation_moved_restores_the_task_it_had_open() {
+    #[derive(Default, Serialize, Deserialize)]
+    struct Titled {
+        title: String,
+    }
+    #[derive(Default, Serialize, Deserialize)]
+    struct Before {
+        opened: Option<u32>,
+        task: Reread<Option<Titled>>,
+        talk: bool,
+    }
+    impl View for Before {
+        const NAME: &'static str = "Tasks";
+        fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
+            Before {
+                opened: Some(1111),
+                talk: true,
+                ..Before::default()
+            }
+        }
+    }
+    impl Render for Before {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+        }
+    }
+    let mut before = TestAppContext::new();
+    before.open::<Before>();
+    before.run_until_parked();
+    let snapshot = before.snapshot().unwrap();
+    let mut cx = hosted(false);
+    let tasks = cx.restore::<Tasks>(&snapshot).unwrap();
+    in_session(&mut cx, false);
+    tasks.read(|tasks| assert_eq!(tasks.opened, Some(1111)));
+    assert!(shows_task(&cx), "the task it had open is drawn");
+}
+
+#[test]
+fn a_task_a_route_opened_is_named_to_the_host_and_left_by_the_window_s_back() {
+    let mut cx = routed(false, "1111");
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    let named = view::methods::Navigation::Visit(b"1111 1".to_vec());
+    assert_eq!(last_step(&cx), Some(named));
+    assert_eq!(cx.back_handler(), None, "Back from it is the host's");
+    cx.simulate_click("task-page-back");
+    cx.run_until_parked();
+    assert_eq!(last_step(&cx), Some(view::methods::Navigation::Back));
+    assert!(shows_task(&cx), "the host takes Back");
+    let returns = cx.host().stream::<view::methods::HostReturn>();
+    returns.send(Vec::new());
+    cx.run_until_parked();
+    has(&cx, &["halo light proof"]);
+    assert!(!shows_task(&cx), "the host's return leaves the task");
+    let root = view::methods::Navigation::Replace(Vec::new());
+    assert_eq!(last_step(&cx), Some(root));
+}
+
+#[test]
+fn a_task_picked_from_the_list_pops_to_the_list_and_replaces_its_visit() {
+    let mut cx = opened_with(false, false);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    cx.simulate_click("task-1111");
+    cx.run_until_parked();
+    let named = view::methods::Navigation::Visit(b"1111 1".to_vec());
+    assert_eq!(last_step(&cx), Some(named));
+    cx.simulate_back();
+    cx.run_until_parked();
+    let root = view::methods::Navigation::Replace(Vec::new());
+    assert_eq!(last_step(&cx), Some(root));
+}
+
+#[test]
+fn a_route_with_no_task_says_so() {
+    let cx = routed(false, "999");
+    has(&cx, &["No task 999."]);
+    assert!(!embeds_the_talk(&cx));
+}
+
+#[test]
+fn the_conversation_stays_drawn_from_one_task_to_the_next_and_back() {
+    for size in [PHONE, WINDOW] {
+        let mut cx = shown("1188", size);
+        let first = talk_link(&cx);
+        cx.host()
+            .handle_or_hold::<Asked<::task::Task>>(|query| match query {
+                Query::Task { .. } => None,
+                query => Some(answer(query, false)),
+            });
+        let routes = cx.host().stream::<HostRoute>();
+        routes.send("1111".into());
+        cx.run_until_parked();
+        assert!(!shows_task(&cx), "its head is still read");
+        let next = talk_link(&cx);
+        assert_ne!(next, first);
+        cx.host()
+            .handle::<Asked<::task::Task>>(|query| answer(query, false));
+        cx.host().answer_held::<Asked<::task::Task>>();
+        cx.run_until_parked();
+        assert!(shows_task(&cx));
+        assert_eq!(talk_link(&cx), next);
+    }
+}
+
+#[test]
+fn a_route_to_a_message_names_it_to_the_conversation_until_the_frame_takes_it() {
+    let mut cx = routed(false, "1188");
+    cx.simulate_resize(1600., 900.);
+    cx.run_until_parked();
+    let plain = talk_link(&cx);
+    cx.host().stream::<HostRoute>().send("task:1188/620".into());
+    cx.run_until_parked();
+    let landing = talk_link(&cx);
+    assert!(landing.ends_with("/620"), "{landing} names the message");
+    cx.host().stream::<HostRoute>().send("1188".into());
+    cx.run_until_parked();
+    assert_eq!(talk_link(&cx), landing, "the task's own route keeps it");
+    let at = conversations::Address::in_thread(::task::resource(LONG_TASK), None);
+    let landed = conversations::frame::encode(&Landed { at, seq: 620 });
+    cx.simulate_frame_ask("task-talk-frame", None, LANDED, landed);
+    cx.run_until_parked();
+    assert_eq!(
+        talk_link(&cx),
+        plain,
+        "taken, the link names the conversation alone"
+    );
+    cx.host().stream::<HostRoute>().send("task:1188/620".into());
+    cx.run_until_parked();
+    cx.host().stream::<HostRoute>().send("1111".into());
+    cx.run_until_parked();
+    assert!(
+        !talk_link(&cx).ends_with("/620"),
+        "another task opens where it stands"
+    );
+}
+
+#[test]
+fn a_route_to_a_message_lands_the_flow_on_it_and_one_to_a_notice_opens_it_at_its_newest() {
+    let mut cx = on_a_phone("task:1111/620");
+    assert!(talk_link(&cx).ends_with("/620"));
+    route(&mut cx, "1188");
+    route(&mut cx, "task:1111/621");
+    assert!(
+        !talk_link(&cx).ends_with("/621"),
+        "the flow shows no notice to land on"
+    );
+    route(&mut cx, "task:1111/622");
+    assert!(talk_link(&cx).ends_with("/622"), "one with words under it");
+    details(&mut cx);
+    assert!(!embeds_the_talk(&cx));
+    route(&mut cx, "task:1111/620");
+    assert!(
+        talk_link(&cx).ends_with("/620"),
+        "the details leave the flow its place"
+    );
+}
+
+fn steps(cx: &TestAppContext) -> Vec<view::methods::Navigation> {
+    cx.host().requests::<view::methods::HostNavigate>()
+}
+
+#[test]
+fn a_link_from_a_task_is_one_visit_be_it_to_another_task_or_to_a_message_of_its_own() {
+    use view::methods::Navigation::Visit;
+    let mut cx = routed(false, "1188");
+    cx.simulate_resize(1600., 900.);
+    let follow = |cx: &mut TestAppContext, route: &str| {
+        cx.host().stream::<HostRoute>().send(route.into());
+        cx.run_until_parked();
+    };
+    follow(&mut cx, "task:1188/620");
+    follow(&mut cx, "task:1188/620");
+    follow(&mut cx, "1188");
+    let two = [b"1188 1", b"1188 2"].map(|place| Visit(place.to_vec()));
+    let mut named = steps(&cx);
+    named.dedup();
+    assert_eq!(named, two, "only the link into the task moved the reader");
+    assert_eq!(talk_given(&cx).visit, 2);
+    follow(&mut cx, "1111");
+    assert_eq!(steps(&cx).last(), Some(&Visit(b"1111 3".to_vec())));
+}
+
+#[test]
+fn a_task_returned_to_tells_its_conversation_which_visit_it_is_and_lands_nowhere_again() {
+    let mut cx = routed(false, "1188");
+    cx.simulate_resize(1600., 900.);
+    cx.run_until_parked();
+    let plain = talk_link(&cx);
+    cx.host().stream::<HostRoute>().send("task:1188/620".into());
+    cx.run_until_parked();
+    let returns = cx.host().stream::<view::methods::HostReturn>();
+    returns.send(b"1188 1".to_vec());
+    cx.run_until_parked();
+    assert_eq!(talk_given(&cx).visit, 1);
+    assert_eq!(talk_link(&cx), plain);
+    returns.send(b"1188".to_vec());
+    cx.run_until_parked();
+    assert!(
+        cx.find("task-talk-frame").is_some(),
+        "a place named before visits were numbered"
+    );
+}
+
+#[test]
+fn the_host_asking_a_routes_item_hears_its_task() {
+    let mut cx = routed(false, "");
+    let asks = cx.host().stream::<view::methods::WatchItemAsks>();
+    for (ask, route) in [(1, "1169"), (2, "task:1169/620"), (3, "")] {
+        let route = route.to_owned();
+        asks.send(view::methods::ItemAsk { ask, route });
+    }
+    cx.run_until_parked();
+    let items: Vec<(u64, String)> = (cx.host().requests::<view::methods::AnswerItem>())
+        .into_iter()
+        .map(|answer| (answer.ask, answer.item))
+        .collect();
+    let expected = [(1, "1169"), (2, "1169"), (3, "")].map(|(ask, item)| (ask, item.to_owned()));
+    assert_eq!(items, expected);
+}

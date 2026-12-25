@@ -9,17 +9,8 @@ use view::methods::{BlobSection, Submit, Submitted};
 use super::*;
 
 const SECOND: u64 = 1_000;
+const MINUTE: u64 = 60 * SECOND;
 const AWAY: &str = "The node is away.";
-
-pub(super) fn route(cx: &mut TestAppContext, to: &str) {
-    cx.host().stream::<HostRoute>().send(to.into());
-    cx.run_until_parked();
-}
-
-pub(super) fn press(cx: &mut TestAppContext, id: &str) {
-    cx.simulate_click(id);
-    cx.run_until_parked();
-}
 
 pub(super) fn a_block_moved_it(cx: &mut TestAppContext) {
     cx.host().stand::<::task::Task>().moved();
@@ -31,14 +22,13 @@ fn sends_nothing(cx: &TestAppContext) -> bool {
     frame.root.is_none() && frame.patches.is_empty()
 }
 
-/// Task 1111 was written to ten seconds before the newest head, so its age moves every second.
 fn just_written(cx: &TestAppContext) {
     cx.host()
         .handle::<Asked<::task::Task>>(|query| match query {
             Query::NewestInStatus { status, .. } => {
                 let mut rows = listed();
                 for row in rows.iter_mut().filter(|row| row.id == 1111) {
-                    row.updated = at(21, NOW - 10 * SECOND);
+                    row.updated = at(21, NOW - 2 * MINUTE);
                 }
                 Ok(in_status(rows, status))
             }
@@ -59,7 +49,7 @@ fn a_task_open_and_at_rest_sends_nothing_for_blocks_that_move_no_shown_word() {
     let mut cx = routed(false, "1111");
     cx.simulate_resize(1600., 900.);
     cx.run_until_parked();
-    has(&cx, &["1h", "committing code · tool 3"]);
+    has(&cx, &["1h", "committing code"]);
     let renders = cx.renders();
     for second in 1..=10 {
         head_at(&mut cx, NOW + second * SECOND);
@@ -73,12 +63,12 @@ fn a_pane_the_host_does_not_draw_sends_nothing_and_shows_the_present_as_it_comes
     let mut cx = written_just_before(false);
     cx.simulate_resize(1600., 900.);
     route(&mut cx, "1111");
-    has(&cx, &["10s"]);
+    has(&cx, &["2m"]);
     cx.simulate_drawn(false);
     let renders = cx.renders();
-    for second in 1..=10 {
-        head_at(&mut cx, NOW + second * SECOND);
-        assert!(sends_nothing(&cx), "{second}: {:?}", cx.last_frame());
+    for minute in 1..=10 {
+        head_at(&mut cx, NOW + minute * MINUTE);
+        assert!(sends_nothing(&cx), "{minute}: {:?}", cx.last_frame());
     }
     assert_eq!(cx.renders(), renders);
     cx.simulate_drawn(true);
@@ -87,19 +77,15 @@ fn a_pane_the_host_does_not_draw_sends_nothing_and_shows_the_present_as_it_comes
         renders + 1,
         "drawn once, in the tick it returns in"
     );
-    has(&cx, &["20s"]);
+    has(&cx, &["12m"]);
 }
 
 #[test]
-fn a_changed_age_draws_its_own_row_and_moves_no_bar() {
+fn a_changed_age_draws_its_own_row_alone() {
     let mut cx = written_just_before(false);
-    let bars =
-        |cx: &TestAppContext| ["bar-1111", "bar-1112"].map(|bar| format!("{:?}", cx.style(bar)));
-    let before = bars(&cx);
-    head_at(&mut cx, NOW + SECOND);
-    has(&cx, &["11s"]);
+    head_at(&mut cx, NOW + MINUTE);
+    has(&cx, &["3m"]);
     assert_eq!(parts_drawn(&mut cx), ["task-1111"]);
-    assert_eq!(bars(&cx), before, "a second is far less than a pixel");
 }
 
 #[test]
@@ -108,67 +94,10 @@ fn a_list_behind_its_task_on_a_phone_draws_nothing_and_comes_back_at_the_present
     cx.simulate_resize(390., 844.);
     route(&mut cx, "1188");
     let renders = cx.renders();
-    head_at(&mut cx, NOW + 5 * SECOND);
+    head_at(&mut cx, NOW + 5 * MINUTE);
     assert_eq!(cx.renders(), renders, "no age of the list is on screen");
     route(&mut cx, "");
-    has(&cx, &["15s"]);
-}
-
-fn asks_for_rows(cx: &mut TestAppContext, ask: u64) {
-    let body = conversations::frame::encode(&RowsAsk {
-        since: None,
-        after: None,
-        limit: 20,
-    });
-    cx.simulate_frame_ask("task-talk-frame", Some(ask), ROWS, body);
-    cx.run_until_parked();
-}
-
-fn reads_as_rows(cx: &TestAppContext, ask: u64) -> bool {
-    conversations::frame::decode::<Rows>(&answered(cx, ask)).is_some()
-}
-
-#[test]
-fn steps_that_could_not_be_read_are_told_as_unread_and_asked_for_again_once_they_can() {
-    let mut cx = routed(false, "1111");
-    let away = Rc::new(Cell::new(true));
-    let is_away = away.clone();
-    cx.host()
-        .handle::<Asked<::task::Task>>(move |query| match query {
-            Query::NewestSteps { .. } if is_away.get() => Err(Error::new("unavailable", AWAY)),
-            query => answer(query, false),
-        });
-    let given = given_rows(&cx);
-    asks_for_rows(&mut cx, 1);
-    assert!(
-        !reads_as_rows(&cx, 1),
-        "no steps read is not the same as no older step"
-    );
-    assert_eq!(given_rows(&cx), given);
-    away.set(false);
-    a_block_moved_it(&mut cx);
-    assert_ne!(given_rows(&cx), given, "the conversation asks again");
-    assert!(!rows_asked(&mut cx, 2, None).items.is_empty());
-}
-
-#[test]
-fn steps_still_being_read_as_another_task_opens_never_land_in_its_conversation() {
-    let mut cx = routed(false, "1111");
-    cx.host().never::<Asked<::task::Task>>();
-    asks_for_rows(&mut cx, 1);
-    assert!(cx.host().requests::<FrameAnswer>().is_empty());
-    route(&mut cx, "1188");
-    assert!(
-        !reads_as_rows(&cx, 1),
-        "the ask is let go, not left waiting"
-    );
-    cx.host()
-        .handle::<Asked<::task::Task>>(|query| answer(query, false));
-    cx.host().answer_held::<Asked<::task::Task>>();
-    cx.run_until_parked();
-    let answers = cx.host().requests::<FrameAnswer>();
-    assert_eq!(answers.len(), 1, "the late page has nowhere to land");
-    assert_eq!(rows_asked(&mut cx, 2, None), Rows::default());
+    has(&cx, &["7m"]);
 }
 
 #[test]
@@ -199,7 +128,7 @@ fn a_task_kept_from_the_reader_leaves_the_screen_and_its_window_and_a_node_away_
     refused.set(Some("unauthorized"));
     a_block_moved_it(&mut cx);
     assert!(!shows_task(&cx));
-    lacks(&cx, &["T-1111 · Op cards"]);
+    lacks(&cx, &["Op cards"]);
     assert_eq!(title(&cx).as_deref(), Some("T-1111"));
     refused.set(None);
     a_block_moved_it(&mut cx);
@@ -207,31 +136,16 @@ fn a_task_kept_from_the_reader_leaves_the_screen_and_its_window_and_a_node_away_
     assert_eq!(title(&cx), named);
 }
 
-fn seated(cx: &mut TestAppContext, account: u64) {
-    cx.host().stream::<HostSession>().send(Session {
-        chain_id: "example#0a1b2c3d".into(),
-        account: Some(account),
-        ..Session::default()
-    });
-    cx.run_until_parked();
-}
-
 #[test]
 fn a_reader_first_named_keeps_what_was_read_and_typed_before_they_were() {
     let mut cx = routed(false, "1111");
     cx.simulate_resize(1600., 900.);
-    press(&mut cx, "task-rename-start");
-    cx.simulate_input("task-rename", "Typed early");
-    let heads = |cx: &TestAppContext| {
-        let asked = cx.host().requests::<Asked<::task::Task>>();
-        let heads = asked
-            .iter()
-            .filter(|query| matches!(query, Query::Task { .. }));
-        heads.count()
-    };
+    press(&mut cx, "tasks-find");
+    cx.simulate_input("tasks-find-field", "cards");
+    let heads = |cx: &TestAppContext| reads_of(cx, |query| matches!(query, Query::Task { .. }));
     let read = heads(&cx);
-    seated(&mut cx, 15);
-    assert_eq!(cx.field_text("task-rename").as_deref(), Some("Typed early"));
+    seat_as(&mut cx, 15);
+    assert_eq!(cx.field_text("tasks-find-field").as_deref(), Some("cards"));
     assert_eq!(heads(&cx), read, "nobody else is here");
 }
 
@@ -245,6 +159,7 @@ fn another_reader_is_shown_nothing_read_for_the_one_before() {
         match query {
             Query::Task { task: 1111 } => Ok(Reply::Task(Some(row()))),
             Query::NewestInStatus { status, .. } => Ok(in_status(vec![row()], status)),
+            Query::FinishedBetween { .. } => Ok(Reply::FinishedAt(page(Vec::new()))),
             query => answer(query, false),
         }
     });
@@ -252,11 +167,12 @@ fn another_reader_is_shown_nothing_read_for_the_one_before() {
     in_session(&mut cx, false);
     cx.simulate_resize(1600., 900.);
     route(&mut cx, "1111");
-    seated(&mut cx, 15);
-    press(&mut cx, "task-rename-start");
+    seat_as(&mut cx, 15);
+    details(&mut cx);
+    press(&mut cx, "task-rename-open");
     cx.simulate_input("task-rename", "Typed by orthory");
     titled.set("Op cards, as eddy reads it");
-    seated(&mut cx, 18);
+    seat_as(&mut cx, 18);
     assert_eq!(
         cx.field_text("task-rename"),
         None,
@@ -266,7 +182,7 @@ fn another_reader_is_shown_nothing_read_for_the_one_before() {
     let titles = listed_rows(&cx);
     assert!(titles.len() >= 2, "{titles:?}");
     for title in titles {
-        assert_eq!(title, "T-1111 · Op cards, as eddy reads it");
+        assert_eq!(title, "Op cards, as eddy reads it");
     }
 }
 
@@ -296,14 +212,17 @@ fn a_rename_refused_after_another_task_opened_waits_under_its_own_title() {
     let says_why =
         |cx: &TestAppContext| (cx.texts().iter()).any(|text| text.to_lowercase().contains(WHY));
     let mut cx = routed(false, "1111");
+    cx.simulate_resize(1600., 900.);
+    seat_as(&mut cx, 15);
+    details(&mut cx);
     cx.host().never::<Submit<::task::Task>>();
-    press(&mut cx, "task-rename-start");
+    press(&mut cx, "task-rename-open");
     cx.simulate_input("task-rename", "Sent and refused");
     press(&mut cx, "task-rename-save");
-    press(&mut cx, "task-rename-start");
+    press(&mut cx, "task-rename-open");
     assert!(cx.find("task-rename").is_none(), "one at a time");
     route(&mut cx, "1188");
-    press(&mut cx, "task-rename-start");
+    press(&mut cx, "task-rename-open");
     cx.simulate_input("task-rename", "Still being typed");
     cx.host().handle::<Submit<::task::Task>>(|_| {
         Ok(Submitted::Refused {
@@ -363,6 +282,10 @@ fn a_linked_conversation_is_found_by_any_name_of_harness_on_this_network_alone_a
             harness::Query::BoundHere { .. } => {
                 Ok(harness::Reply::BoundHere(page_of(Vec::new(), None)))
             }
+            harness::Query::AtWork { .. } => Ok(harness::Reply::AtWork(harness::PageRows {
+                items: Vec::new(),
+                next: None,
+            })),
             harness::Query::StandingOf {
                 conversations,
                 page,
@@ -381,9 +304,14 @@ fn a_linked_conversation_is_found_by_any_name_of_harness_on_this_network_alone_a
     in_session(&mut cx, false);
     cx.simulate_resize(1600., 900.);
     route(&mut cx, "1111");
-    has(&cx, &["tech · conversation 51"]);
+    details(&mut cx);
+    has(&cx, &["1+ sessions"]);
+    press(&mut cx, "task-sessions");
     press(&mut cx, "more-sessions");
-    has(&cx, &["tech · conversation 51", "tech · conversation 52"]);
+    has(&cx, &["2 sessions"]);
+    for session in ["session-51", "session-52"] {
+        assert!(cx.find(session).is_some(), "{session}");
+    }
     assert!(cx.find("more-sessions").is_none());
     assert!((asked.borrow().iter()).all(|asked| *asked == [51, 52]));
 }

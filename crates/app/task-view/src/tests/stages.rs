@@ -73,6 +73,7 @@ fn an_app_from_before_the_cards_is_asked_for_none_and_not_said_to_be_old() {
         .refuse::<WatchHostCards>(refusal::UNKNOWN_REQUEST, "no such request");
     open_task(&mut cx);
     assert!(cx.find("task-stages").is_some());
+    details(&mut cx);
     assert!(cx.find("task-card").is_none());
     assert!(cx.host().requests::<WatchHostCards>().is_empty());
     assert!(cx.find("older-host").is_none(), "{:?}", cx.texts());
@@ -87,6 +88,7 @@ fn a_press_puts_the_task_on_the_lock_screen_and_the_next_takes_it_off() {
     open_task(&mut cx);
     up.send(Vec::new());
     cx.run_until_parked();
+    details(&mut cx);
     has(&cx, &["Show on the lock screen"]);
     cx.simulate_click("task-card");
     cx.run_until_parked();
@@ -116,6 +118,7 @@ fn a_card_the_device_refuses_says_why_and_a_finished_task_offers_none() {
     open_task(&mut cx);
     up.send(Vec::new());
     cx.run_until_parked();
+    details(&mut cx);
     cx.simulate_click("task-card");
     cx.run_until_parked();
     has(&cx, &[why]);
@@ -124,5 +127,6 @@ fn a_card_the_device_refuses_says_why_and_a_finished_task_offers_none() {
     open_task(&mut cx);
     up.send(Vec::new());
     cx.run_until_parked();
+    details(&mut cx);
     assert!(cx.find("task-card").is_none());
 }

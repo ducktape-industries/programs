@@ -21,19 +21,7 @@ fn faces() -> Vec<identity::Face> {
             kind: identity::Kind::User,
         })
     };
-    let builder = identity::Face::from(identity::Profile {
-        number: BUILDER,
-        name: "builder".into(),
-        kind: identity::Kind::Program {
-            manager: READER,
-            category: identity::Category::Agent,
-            standing: identity::Standing::Active,
-            script: Some(identity::Script {
-                calls: harness::PROGRAM.into(),
-                config: "/home/builder/agent.toml".into(),
-            }),
-        },
-    });
+    let builder = agent(BUILDER, "builder");
     PEOPLE.map(user).into_iter().chain([builder]).collect()
 }
 
@@ -53,11 +41,6 @@ pub(super) fn seated(empty: bool) -> TestAppContext {
     cx.simulate_resize(1600., 900.);
     cx.run_until_parked();
     cx
-}
-
-pub(super) fn press(cx: &mut TestAppContext, id: &str) {
-    cx.simulate_click(id);
-    cx.run_until_parked();
 }
 
 fn type_in(cx: &mut TestAppContext, id: &str, text: &str) {
@@ -212,11 +195,11 @@ fn on_a_phone_the_new_task_takes_the_page_and_back_lets_it_go() {
     cx.run_until_parked();
     press(&mut cx, "tasks-new");
     assert!(drafts(&cx));
-    lacks(&cx, &["T-1112 · halo light proof"]);
+    lacks(&cx, &["halo light proof"]);
     cx.simulate_back();
     cx.run_until_parked();
     assert!(!drafts(&cx));
-    has(&cx, &["T-1112 · halo light proof"]);
+    has(&cx, &["halo light proof"]);
 }
 
 pub(super) fn opened_in(status: Status) -> TestAppContext {
@@ -231,7 +214,7 @@ pub(super) fn opened_in(status: Status) -> TestAppContext {
         });
     cx.host().stream::<HostRoute>().send("1111".into());
     cx.run_until_parked();
-    press(&mut cx, "task-status-press");
+    details(&mut cx);
     cx
 }
 
@@ -284,15 +267,22 @@ fn a_refused_change_says_why_under_that_task_until_its_next_one() {
         "{:?}",
         cx.texts()
     );
-    cx.host().stream::<HostRoute>().send("1188".into());
-    cx.run_until_parked();
+    route(&mut cx, "1188");
     assert!(cx.find("task-refused").is_none(), "it is the other task's");
-    cx.host().stream::<HostRoute>().send("1111".into());
-    cx.run_until_parked();
+    route(&mut cx, "1111");
     assert!(cx.find("task-refused").is_some());
     takes_as(&cx, 0);
     press(&mut cx, "task-done");
     assert!(cx.find("task-refused").is_none());
+}
+
+#[test]
+fn a_finished_task_that_may_not_open_again_says_why_under_the_button_pressed() {
+    let mut cx = opened_in(Status::Done);
+    press(&mut cx, "task-details-shut");
+    refuses(&cx, "only its workspace changes it");
+    press(&mut cx, "task-open-again");
+    assert!(cx.find("task-refused").is_some(), "{:?}", cx.texts());
 }
 
 #[test]
@@ -314,12 +304,58 @@ fn an_opened_task_is_given_to_another_or_to_no_one_and_enter_at_once_changes_not
 }
 
 #[test]
+fn a_brief_is_written_over_the_one_it_was_opened_on_or_cleared_and_a_link_is_added() {
+    let mut cx = opened_in(Status::Active);
+    takes_as(&cx, 0);
+    press(&mut cx, "task-brief-open");
+    let opened_on = cx.field_text("task-brief");
+    assert_eq!(opened_on.as_deref(), Some("Ops read as cards"));
+    type_in(&mut cx, "task-brief", "Ops read as cards, everywhere");
+    press(&mut cx, "task-brief-save");
+    press(&mut cx, "task-brief-open");
+    type_in(&mut cx, "task-brief", "");
+    press(&mut cx, "task-brief-save");
+    press(&mut cx, "task-link-open");
+    type_in(&mut cx, "task-link", PAGE_LINK);
+    press(&mut cx, "task-link-save");
+    let expected = [
+        Op::WriteBrief {
+            task: 1111,
+            brief: "Ops read as cards, everywhere".into(),
+            over: Some(at(15, 90 * DAY).height),
+        },
+        Op::WriteBrief {
+            task: 1111,
+            brief: String::new(),
+            over: Some(at(15, 90 * DAY).height),
+        },
+        Op::Link {
+            task: 1111,
+            link: PAGE_LINK.into(),
+        },
+    ];
+    assert_eq!(cx.host().requests::<Sends>(), expected);
+    for field in ["task-brief", "task-link"] {
+        assert!(cx.find(field).is_none(), "{field} closes once it landed");
+    }
+}
+
+#[test]
 fn a_reader_with_no_account_is_offered_nothing_to_change() {
     let mut cx = routed(false, "1111");
     cx.simulate_resize(1600., 900.);
     cx.run_until_parked();
-    unfold(&mut cx);
-    for id in ["tasks-new", "task-give", "task-done", "task-cancel"] {
+    details(&mut cx);
+    let changes = [
+        "tasks-new",
+        "task-give",
+        "task-done",
+        "task-cancel",
+        "task-rename-open",
+        "task-brief-open",
+        "task-link-open",
+    ];
+    for id in changes {
         assert!(cx.find(id).is_none(), "{id}");
     }
     assert!(cx.find("participants").is_some());

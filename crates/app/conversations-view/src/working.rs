@@ -231,14 +231,20 @@ fn standing_at(chat: &Conversation, pane: Pane, at: Spot) -> impl Iterator<Item 
         .filter(move |work| !chat.told_by_its_answer(pane, work))
 }
 
+pub(crate) fn is_told_above(chat: &Conversation, pane: Pane) -> bool {
+    chat.said_alone && pane == Pane::Timeline
+}
+
 /// Whether the agent stands at the pane's end as a face of its own, told as a story.
 pub(crate) fn stands_at_the_end(chat: &Conversation, pane: Pane, agent: u64) -> bool {
     let mut at_the_end = standing_at(chat, pane, Spot::End);
-    at_the_end.any(|work| work.agent == agent && chat.now(pane, work).is_some())
+    let has_a_face = at_the_end.any(|work| work.agent == agent && chat.now(pane, work).is_some());
+    has_a_face && !is_told_above(chat, pane)
 }
 
 pub(crate) fn ends(chat: &Conversation, pane: Pane) -> bool {
-    more(chat) || standing_at(chat, pane, Spot::End).next().is_some()
+    let stand = more(chat) || standing_at(chat, pane, Spot::End).next().is_some();
+    stand && !is_told_above(chat, pane)
 }
 
 pub(crate) fn under_way(chat: &Conversation, pane: Pane, cx: &App) -> Vec<Shown> {

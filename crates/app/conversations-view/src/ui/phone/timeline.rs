@@ -6,8 +6,8 @@ use view::prelude::*;
 
 use super::parts::{self, HAIRLINE, quiet, waiting};
 use super::{lifted, message};
-use crate::listing::{Listing, Stands};
-use crate::message::{ChatMessage, new_day};
+use crate::listing::{Listing, Stands, day_opened};
+use crate::message::ChatMessage;
 use crate::ui::{dust, full};
 use crate::words;
 use crate::{Conversation, Pane};
@@ -67,7 +67,9 @@ fn drawn(
         Pane::Thread(_) => thread.as_ref().map(|thread| &thread.replies),
     };
     let is_loading = read.is_some_and(|read| matches!(read, Loadable::Loading(_)));
-    if is_loading || chat.opens_first(pane) {
+    let has_nothing_to_show =
+        is_loading || chat.has_yet_to_show_a_row(pane) || chat.opens_first(pane);
+    if has_nothing_to_show {
         return frame
             .child(crate::ui::placeholders::phone_messages(
                 pane,
@@ -191,6 +193,7 @@ fn rows(
         messages,
         places,
         groups,
+        among_agents,
         original_indices,
         shape,
         intro,
@@ -220,7 +223,12 @@ fn rows(
                     return dust::its_place(place).into_any_element();
                 }
                 Some(Stands::Hosted(supplied)) => {
-                    return crate::ui::hosted::line(chat, supplied, cx, &theme, &ladder);
+                    let drawn = crate::ui::hosted::line(chat, supplied, cx, &theme, &ladder);
+                    let day = day_opened(&places, &messages, row, chat.today).map(|day| {
+                        let id = format!("chat-day-{}", crate::hosted::key(supplied));
+                        separator(id, day, false, &theme, &ladder)
+                    });
+                    return under_marks(day.into_iter().collect(), drawn, None);
                 }
                 None => messages.len() + row - places.len(),
             };
@@ -269,7 +277,10 @@ fn rows(
                 };
             };
             let marks = match pane {
-                Pane::Timeline => marks(chat, &messages, at, unread, &theme, &ladder),
+                Pane::Timeline => {
+                    let day = day_opened(&places, &messages, row, chat.today);
+                    marks(message, day, unread, &theme, &ladder)
+                }
                 Pane::Thread(_) => Vec::new(),
             };
             let over = match marks.is_empty() {
@@ -285,29 +296,23 @@ fn rows(
                 let thread = (pane == Pane::Timeline)
                     .then(|| crate::ui::below::thread(chat, message.seq, true, cx, &theme, &ladder))
                     .flatten();
-                match thread {
+                let row = match thread {
                     Some(thread) => crate::ui::below::wrap(&message.id, row, thread),
                     None => row,
+                };
+                match among_agents.contains(&message.id) {
+                    true => crate::ui::bursts::beside_the_line(chat, row, &theme, &ladder),
+                    false => row,
                 }
             };
             let row = match groups.get(&message.id).cloned() {
                 Some(burst) => {
                     let original = burst.expanded.then(original);
-                    crate::ui::bursts::row(pane, burst, original, cx, &theme, &ladder)
+                    crate::ui::bursts::row(chat, pane, burst, original, cx, &theme, &ladder)
                 }
                 None => original(),
             };
-            let row = match over.is_empty() && count.is_none() {
-                true => row,
-                false => div()
-                    .w_full()
-                    .flex()
-                    .flex_col()
-                    .children(over)
-                    .child(row)
-                    .children(count)
-                    .into_any_element(),
-            };
+            let row = under_marks(over, row, count);
             let place = crate::message::place_key(&message.id);
             let row = dust::in_its_place(place, row).into_any_element();
             let stands = (original_indices[at], at + 1 == messages.len());
@@ -326,16 +331,29 @@ fn rows(
     crate::threads_open::capped(list, cap)
 }
 
+fn under_marks(marks: Vec<AnyElement>, row: AnyElement, count: Option<AnyElement>) -> AnyElement {
+    let stands_alone = marks.is_empty() && count.is_none();
+    if stands_alone {
+        return row;
+    }
+    div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .children(marks)
+        .child(row)
+        .children(count)
+        .into_any_element()
+}
+
 fn marks(
-    chat: &Conversation,
-    messages: &[ChatMessage],
-    at: usize,
+    message: &ChatMessage,
+    day: Option<String>,
     unread: Option<u64>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
-    let message = &messages[at];
-    let day = new_day(messages, at, chat.today).map(|label| {
+    let day = day.map(|label| {
         separator(
             format!("chat-day-{}", message.id),
             label,

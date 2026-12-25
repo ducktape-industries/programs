@@ -118,6 +118,18 @@
       }
     ],
     [
+      "(u32, Status, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "u32",
+            "Status",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
       "(u32, Vec<u64>)",
       {
         "tuple": {
@@ -2694,6 +2706,29 @@
       }
     ],
     [
+      "PageResponse<(u32, Status, u64)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(u32, Status, u64)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<(u32, Vec<u64>)>",
       {
         "struct": {
@@ -3480,6 +3515,16 @@
               35,
               "LinkGlances",
               "Query__LinkGlances"
+            ],
+            [
+              36,
+              "FinishedBetween",
+              "Query__FinishedBetween"
+            ],
+            [
+              37,
+              "Search",
+              "Query__Search"
             ]
           ]
         }
@@ -3596,6 +3641,29 @@
               ],
               [
                 "since",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__FinishedBetween",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "until",
                 "u64"
               ],
               [
@@ -4011,6 +4079,25 @@
       }
     ],
     [
+      "Query__Search",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Stages",
       {
         "struct": {
@@ -4277,6 +4364,11 @@
               27,
               "LinkGlances",
               "Reply__LinkGlances"
+            ],
+            [
+              28,
+              "FinishedAt",
+              "Reply__FinishedAt"
             ]
           ]
         }
@@ -4361,6 +4453,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Access>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__FinishedAt",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(u32, Status, u64)>"
             ]
           }
         }
@@ -5180,7 +5284,15 @@
                 "()"
               ],
               [
+                "fa/",
+                "Status"
+              ],
+              [
                 "sn/",
+                "()"
+              ],
+              [
+                "wd/",
                 "()"
               ],
               [
@@ -5437,6 +5549,19 @@
       {
         "sequence": {
           "elements": "(Vec<String>, Option<String>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(u32, Status, u64)>",
+      {
+        "sequence": {
+          "elements": "(u32, Status, u64)",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -5856,7 +5981,15 @@
                 "()"
               ],
               [
+                "finished tasks listed for everyone",
+                "()"
+              ],
+              [
                 "each task's NOW lines listed",
+                "()"
+              ],
+              [
+                "tasks found by their words",
                 "()"
               ]
             ]

@@ -1,227 +1,188 @@
-//! What a waiting task waits on, said alike on its row, in its facts and in the lines under those,
-//! one for each: an account's answer somewhere, another thing, or nothing, which reads as stopped.
-//! The tasks waiting on the reader's own answer lead the list, each opening the place to answer in.
-use std::rc::Rc;
+//! What a task waits on, in words a person reads: someone's answer, another task, a place, or nothing,
+//! which reads as stopped. Those waiting on the reader's own answer lead the list.
+use std::collections::HashMap;
 
-use view::design::{Ladder, Tone};
 use view::labels::Labels;
 use view::prelude::*;
-use view::{Div, Paged, Stateful};
+use working_view::asks::{Ask, Asked, AskedHand, Pressed, icon_of};
 
-use crate::list::{List, Listing};
-use crate::read::{status_word, yours_page};
-use crate::ui::{Drawn, Look, moment, tone};
-use crate::words::{task_linked, task_title};
-use crate::{Head, Row, Tasks, Wait, Word};
+use crate::age::{self, Age};
+use crate::list::{List, Says};
+use crate::read::read_yours;
+use crate::words::{change_named, long_ago};
+use crate::{Row, Tasks, Wait, Word};
 
-pub(crate) fn place(link: &str, chain: Option<&str>, labels: &Labels) -> String {
-    match chain.and_then(|chain| task_linked(link, chain)) {
-        Some(task) => format!("T-{task}"),
-        None => labels.shown(link),
+pub(crate) const NOTHING_SAID: &str = "Nothing says what it waits for.";
+
+/// The icon of the kind of place an answer is given in, and what the place is called.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Place {
+    pub(crate) icon: &'static str,
+    pub(crate) called: String,
+    is_a_room: bool,
+}
+
+impl Place {
+    pub(crate) fn of(link: &str, labels: &Labels) -> Self {
+        let program = ducklink::Link::parse(link).ok().map(|link| link.program);
+        let kind = program.as_deref().and_then(|id| id.rsplit('/').next());
+        let icon = icon_of(program.as_deref().unwrap_or_default());
+        let (unnamed, is_a_room) = match kind {
+            Some("chat" | "conversations") => ("a conversation", true),
+            Some("pages") => ("a page", false),
+            Some("forge") => ("a code change", false),
+            Some("task") => ("another task", false),
+            _ => ("something it links", false),
+        };
+        let Some(label) = labels.label(link) else {
+            return Self {
+                icon,
+                called: unnamed.to_owned(),
+                is_a_room,
+            };
+        };
+        let called = match kind {
+            Some("task") => label,
+            _ => label.split(" · ").next().unwrap_or_default(),
+        };
+        Self {
+            icon,
+            called: called.to_owned(),
+            is_a_room: called.starts_with('#'),
+        }
+    }
+
+    pub(crate) fn said(&self) -> String {
+        match self.is_a_room {
+            true => format!("in {}", self.called),
+            false => format!("on {}", self.called),
+        }
     }
 }
+
+impl Tasks {
+    pub(crate) fn place_of(&self, link: &str) -> Place {
+        let place = Place::of(link, &self.open.labels);
+        match change_named(link) {
+            Some(called) => Place { called, ..place },
+            None => place,
+        }
+    }
+}
+
+pub(crate) fn waits_for(wait: &Wait, who: impl Fn(u64) -> String, place: &Place) -> String {
+    match wait.awaited {
+        Some(account) => format!("{}’s answer", who(account)),
+        None => format!("After: {}", place.called),
+    }
+}
+
+pub(crate) fn untold(owner: &str) -> String {
+    format!("What it waited for is over, and {owner} could not be told.")
+}
+
+pub(crate) fn says(view: &List, row: &Row) -> Says {
+    match (row.status, &row.wait) {
+        (Word::Waiting, None) => Says::Stopped(NOTHING_SAID.to_owned()),
+        (Word::Waiting, Some(wait)) if wait.unwoken => Says::Stopped(untold(&view.who(row.owner))),
+        (Word::Waiting, Some(wait)) => {
+            let place = Place::of(&wait.link, &view.labels);
+            Says::Waits(waits_for(wait, |account| view.who(Some(account)), &place))
+        }
+        _ => Says::Now(row.now.clone()),
+    }
+}
+
+/// The tasks waiting on the reader's own answer, as the head of the list asks for it.
+#[derive(Default)]
+pub(crate) struct Yours {
+    read: Reread<Vec<Row>>,
+    pub(crate) asks: Vec<Ask>,
+    pub(crate) hand: AskedHand,
+    pub(crate) ages: Vec<(u32, Entity<Age>)>,
+}
+
+impl Yours {
+    pub(crate) fn rows(&self) -> &[Row] {
+        self.read.ready().map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn failed(&self) -> Option<&Error> {
+        self.read.failed()
+    }
+
+    pub(crate) fn has(&self, task: u32) -> bool {
+        self.rows().iter().any(|row| row.id == task)
+    }
+}
+
+pub(crate) const ASKED: Asked<List> = Asked {
+    hand: |list| &mut list.yours.hand,
+    pressed: List::pressed_yours,
+};
 
 impl List {
     pub(crate) fn list_yours(&mut self, cx: &mut Context<Self>) {
-        self.yours = self.around.account.map(|account| {
-            Listing::new(Paged::new(
-                move |reading, after| yours_page(reading.host(), account, after),
-                |list: &mut List| list.yours.as_mut().map(|listing| &mut listing.pages),
-                cx,
-            ))
+        self.yours = Yours::default();
+        self.read_yours(cx);
+    }
+
+    fn read_yours(&mut self, cx: &mut Context<Self>) {
+        let Some(account) = self.around.account else {
+            return;
+        };
+        cx.reread(
+            self,
+            |list| &mut list.yours.read,
+            move |_, reading| read_yours(reading.host(), account),
+            Self::read_yours,
+        );
+    }
+
+    fn ask_of(&self, row: &Row) -> Ask {
+        let link = row.wait.as_ref().map(|wait| wait.link.as_str());
+        let link = link.unwrap_or_default();
+        let place = Place::of(link, &self.labels);
+        Ask {
+            id: row.id.to_string(),
+            title: row.title.clone(),
+            said: row.now.clone(),
+            icon: place.icon,
+            place: place.said(),
+        }
+    }
+
+    pub(crate) fn settle_yours(&mut self, now: u64, cx: &mut Context<Self>) {
+        let asks = self.yours.rows().iter().map(|row| self.ask_of(row));
+        self.yours.asks = asks.collect();
+        let held = std::mem::take(&mut self.yours.ages).into_iter();
+        let mut held: HashMap<u32, Entity<Age>> = held.collect();
+        let ages = self.yours.rows().iter().map(|row| {
+            let since = row.wait.as_ref().map_or(now, |wait| wait.since);
+            let age = age::told(held.remove(&row.id), since, now, long_ago, cx);
+            (row.id, age)
         });
+        self.yours.ages = ages.collect();
     }
 
-    pub(crate) fn waited_links(&self) -> Vec<String> {
-        let yours = self.yours.iter().flat_map(|listing| listing.pages.rows());
-        let yours = yours.map(Rc::as_ref);
-        let waits = (self.rows().chain(yours)).filter_map(|row| row.wait.as_ref());
-        waits.map(|wait| wait.link.clone()).collect()
+    fn pressed_yours(&mut self, pressed: Pressed, cx: &mut Context<Self>) {
+        let row = |at: usize| self.yours.rows().get(at);
+        match pressed {
+            Pressed::Lay => {
+                self.yours_laid = !self.yours_laid;
+                cx.notify();
+            }
+            Pressed::Told => cx.notify(),
+            Pressed::Open(at, in_a_new_window) => {
+                if let Some(task) = row(at).map(|row| row.id) {
+                    self.pick(task, in_a_new_window, cx);
+                }
+            }
+            Pressed::Answer(at) => {
+                if let Some(wait) = row(at).and_then(|row| row.wait.as_ref()) {
+                    cx.host().open_link_beside(&wait.link);
+                }
+            }
+        }
     }
-}
-
-impl Head {
-    pub(crate) fn waits_since(&self) -> Vec<u64> {
-        if self.status != Word::Waiting {
-            return Vec::new();
-        }
-        match self.waits.is_empty() {
-            true => vec![self.updated],
-            false => self.waits.iter().map(|wait| wait.since).collect(),
-        }
-    }
-}
-
-pub(crate) fn stands(status: Word, wait: Option<&Wait>) -> (&'static str, Tone) {
-    match (status, wait) {
-        (Word::Waiting, None) => ("Stopped", Tone::Quiet),
-        (Word::Waiting, Some(wait)) if wait.unwoken => ("Not woken", Tone::Danger),
-        _ => (status_word(status), tone(status)),
-    }
-}
-
-pub(crate) fn on(view: &List, row: &Row) -> Option<String> {
-    row.wait.as_ref().map(|wait| match wait.awaited {
-        Some(account) if !wait.unwoken => {
-            format!("· {}’s answer", view.who(Some(account)))
-        }
-        _ => format!("· {}", view.place(&wait.link)),
-    })
-}
-
-pub(crate) fn state(row: &Row, on: Option<String>, ladder: &Ladder, theme: &Theme) -> Div {
-    let (word, tone) = stands(row.status, row.wait.as_ref());
-    let on = on.map(|on| design::one_line(div().min_w(px(0.)), ladder).child(on));
-    let id = format!("status-{}", row.id);
-    design::wraps(div().flex().gap(design::space::XS), ladder)
-        .items_center()
-        .min_w(px(0.))
-        .text_color(theme.foreground)
-        .child(design::status(id, word, tone, theme))
-        .children(on)
-}
-
-pub(crate) fn yours_row(drawn: &Drawn, look: &Look) -> Stateful<Div> {
-    let (ladder, theme) = (&look.ladder, &look.theme);
-    let shown = &drawn.shown;
-    let row = &shown.row;
-    let answer = format!("Answer in {}", shown.place.as_deref().unwrap_or_default());
-    let since = row.wait.as_ref();
-    let since = since.map(|wait| format!("Waiting since {}", moment(wait.since)));
-    let heard = design::heard([
-        task_title(row.id, &row.title),
-        answer.clone(),
-        since.unwrap_or_default(),
-    ]);
-    let title = design::row_title(task_title(row.id, &row.title), ladder, theme);
-    let first = design::wraps(div().flex().gap(design::space::SM), ladder)
-        .items_center()
-        .min_w(px(0.))
-        .child(design::beside(title))
-        .child(drawn.age.clone());
-    let place = design::caption_lines(div().flex_1().min_w(px(0.)), ladder)
-        .text_type(ladder.secondary)
-        .text_color(theme.foreground)
-        .child(answer);
-    let second = div()
-        .flex()
-        .items_center()
-        .gap(design::space::SM)
-        .min_w(px(0.))
-        .child(place)
-        .child(design::chevron(ladder, theme));
-    let element = design::row(format!("yours-{}", row.id), ladder, theme)
-        .min_h(ladder.row_tall)
-        .flex_none()
-        .py(design::space::MD)
-        .flex_col()
-        .items_stretch()
-        .gap(design::space::SM)
-        .when(drawn.is_lit, |element| element.bg(theme.hover))
-        .child(first)
-        .child(second);
-    drawn
-        .option(design::pressed(element, ladder), look)
-        .aria_label(heard)
-}
-
-pub(crate) fn lines(
-    view: &Tasks,
-    task: &Head,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Tasks>,
-) -> Stateful<Div> {
-    let lines: Vec<AnyElement> = (0..view.open.waited.len())
-        .map(|at| line(view, task, at, ladder, theme, cx))
-        .collect();
-    div()
-        .id("task-waits")
-        .flex()
-        .flex_col()
-        .flex_none()
-        .border_b_1()
-        .border_color(theme.border)
-        .bg(theme.surface)
-        .children(lines)
-}
-
-fn line(
-    view: &Tasks,
-    task: &Head,
-    at: usize,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Tasks>,
-) -> AnyElement {
-    let wait = task.waits.get(at);
-    let (word, tone) = stands(task.status, wait);
-    let (word, told) = match wait {
-        None => {
-            let nothing = "Nothing says what this task waits on.";
-            (word, Some(nothing.to_owned()))
-        }
-        Some(wait) if wait.unwoken => {
-            let owner = view.who(task.owner);
-            let untold = format!("{owner} could not be told that this ended:");
-            (word, Some(untold))
-        }
-        Some(wait) => {
-            let awaited = wait.awaited.map(|account| view.who(Some(account)));
-            let answer = awaited.map(|name| format!("{name}’s answer in"));
-            ("Waiting on", answer)
-        }
-    };
-    let link = wait.map(|wait| wait.link.clone());
-    let place = (link.as_deref()).map(|link| place(link, view.chain.as_deref(), &view.open.labels));
-    let after = told.iter().chain(&place).map(String::as_str);
-    let after = after.collect::<Vec<_>>().join(" ");
-    let unwoken = wait.is_some_and(|wait| wait.unwoken);
-    let holds = match unwoken {
-        true => format!("{word}. {after}"),
-        false => format!("{word} {after}"),
-    };
-    let since = task.waits_since().get(at).copied();
-    let since = since.map(|since| format!("Since {}", moment(since)));
-    let heard = design::heard([holds, since.unwrap_or_default()]);
-    let told = told.map(|told| div().min_w(px(0.)).text_color(theme.muted).child(told));
-    let shown = place.map(|place| design::one_line(div().min_w(px(0.)), ladder).child(place));
-    let words = design::beside(div())
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .gap(design::space::SM)
-        .child(design::status(
-            format!("task-wait-state-{at}"),
-            word,
-            tone,
-            theme,
-        ))
-        .children(told)
-        .children(shown);
-    let line = div()
-        .id(format!("task-wait-{at}"))
-        .flex_none()
-        .min_h(ladder.hit)
-        .flex()
-        .items_center()
-        .gap(design::space::SM)
-        .map(|line| design::wraps(line, ladder))
-        .px(design::space::BLOCK)
-        .py(design::space::SM)
-        .text_type(ladder.secondary)
-        .child(words)
-        .children(view.open.waited.get(at).cloned());
-    let Some(link) = link else {
-        return line.into_any_element();
-    };
-    let open =
-        cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| cx.host().open_link_beside(&link));
-    let pressed = design::pressed_row(line.cursor_pointer(), ladder)
-        .role(Role::Button)
-        .aria_label(heard)
-        .aria_description("Opens it")
-        .focusable()
-        .on_click(open);
-    pressed.into_any_element()
 }

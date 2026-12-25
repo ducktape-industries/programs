@@ -185,6 +185,22 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   frame of one thread, as the list comes to rest. Shown an earlier number again, it stands there
   again and drops what it kept of the later ones, whatever links took the same room or thread
   elsewhere since. The route and the number come apart, in either order.
+- `Given { said_alone: true, .. }`: the embedder tells a person what was said there (a task's talk), and says itself who
+  works on it, so no agent at work stands at the end and no badge says who manages the author.
+  The notices programs post in the room are left out of its rows, save one someone replied to, which stands
+  over what was written under it (`MsgRow::is_a_notice_alone`), older pages are read until there are
+  words or no older page, and who read the words has read the notices right below them (`read.rs`); a
+  room of notices alone is read as it is shown. The conversation itself keeps them, whoever hears it.
+  What agents say to one another folds to one line a run (`among_agents.rs`, `bursts.rs`): their faces, whoever
+  wrote in it or was named, and how many messages, and who saw the line has read them. An agent's message
+  that names a person stands whole, and so does one that names nobody while a person may be waiting on its
+  author: one a person named, or one that took up a person's words that named nobody, whomever it asked for help
+  since. Words of a person that name nobody are not for an agent whose turn another agent gave it since. Where
+  older messages are not read yet, `Speakers` tells whether a person wrote among them; if one did, or that is
+  not known, no message that names nobody folds. A message with replies stands whole over its thread, as a
+  notice does. A run ends at a row the embedder supplies, at the unread mark and at a new day. Unfolded in
+  place, its messages stand beside a line, each shut to two lines of its words; the rest of them and its cards,
+  files, quotes and Details stand behind its Show more (`folds.rs`).
 - `THREAD_OPEN` (`ThreadOpen { at, root, seq, landing }`): asked when a press or a link opens a thread and an
   embedder hears the frame. `root` is the message the thread stands under, and `seq` the reply it
   lands on: the one pressed or linked, none where the thread was opened by its root. `landing` says
@@ -213,10 +229,15 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   as far down as the screen reaches and a screenful above, a page at a time, and in one ask (`since`)
   down to an older row it opens on. While its message list has no place for a row (a tag none of the
   posts has) it asks for none. On a new revision it reads again from the top until a page reaches the newest place it had
-  read, and replaces each row in place. Each row is a row of the message list of its own. Only
+  read, and replaces each row in place. An ask left without an answer is not repeated in that room before a new
+  revision, and says nothing of the next room the frame shows. Each row is a row of the message list of its own: one that says
+  words (`Piece::Said`) is drawn as its first actor's message, the newest of them in full ink and those before it
+  muted, and any other is one small line in the words' column. A message right under a row says its author, and a day
+  is said once, over whichever row opens it. Until the first page of rows is answered, a room with nothing else to show
+  holds its placeholders. Only
   accepted messages divide the rows by block time. Rows after the last accepted message (all rows
   if none are accepted) stay above any pending posts. While older messages are not read, no row
-  older than the first one read is listed or asked for; while a window around a landing may have
+  older than the oldest one read is listed or asked for, whether that message is drawn or left out; while a window around a landing may have
   newer messages below it, no row newer than its last one is listed.
 - `Given { fold, tag, notes, inline, intro, posts, whole, rooms, seal, accessories }`: the embedder's settings and the
   place's facts it owns: fold long messages; the tag whose posts alone are listed; the revision of
@@ -965,6 +986,9 @@ scroll in a box that opens at their end once they are read, so a hairline stands
 over the reply field, and a reply the scroll cuts is never taken for the root's own words. The line
 is drawn in two parts: the one in the root's row goes with a row a finger pulls aside, the other
 stands beside the replies. A folded burst folds the thread open under its first message with it.
+
+The columns a message's face and words stand in are `ui/columns.rs`; a thread below, a supplied row and a
+folded run keep to them.
 
 ## One read for every device
 

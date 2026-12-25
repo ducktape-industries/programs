@@ -1125,6 +1125,10 @@ impl MsgRow {
         }
     }
 
+    pub fn is_a_notice_alone(&self) -> bool {
+        self.notice().is_some() && self.reply_count == 0
+    }
+
     pub fn stands(&self) -> bool {
         !self.deleted || self.reply_count > 0
     }

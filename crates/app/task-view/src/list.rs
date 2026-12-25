@@ -1,32 +1,34 @@
-//! The list of tasks: a section per status under one time axis, the tasks waiting on the reader
-//! first, and every read that fills them. A task opened beside it, a pointer over a row and a block
-//! each move their own part of it; the row pressed is told to the view around it.
+//! The list of tasks: what waits on the reader, what is under way, waiting and not started, what was
+//! finished in the last day, and every read that fills them. A task opened beside it, a hand over it
+//! and a block each move their own part of it; the row pressed is told to the view around it.
 use std::collections::HashMap;
 use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::design::{Arrivals, Press};
-use view::faces::Faces;
+use view::faces::{Faces, Wearer};
 use view::labels::Labels;
 use view::prelude::*;
 
-use crate::faces::People;
+use crate::find::Finding;
+use crate::finished::Finished;
+use crate::hands::{self, AtIt, Hands};
 use crate::laid::Laid;
 use crate::panes::Panes;
-use crate::river::{Axis, Period, axis};
-use crate::sections::{Folded, Section};
-use crate::ui::when;
-use crate::{PAGE, Row, Word, waits};
+use crate::sections::Section;
+use crate::waits::{self, Yours};
+use crate::{PAGE, Row, Word, words};
 
 /// What the view around the list tells it: whose network and account it reads as, how the panes
-/// stand and the task opened beside it.
+/// stand, the task opened beside it and who is at which task.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Around {
     pub(crate) chain: Option<String>,
     pub(crate) account: Option<u64>,
     pub(crate) panes: Panes,
     pub(crate) opened: Option<u32>,
+    pub(crate) hands: Hands,
 }
 
 /// A row pressed: its task opens beside the list, or in a window of its own.
@@ -46,11 +48,19 @@ impl EventEmitter<Began> for List {}
 #[derive(Clone, PartialEq)]
 pub(crate) struct Shown {
     pub(crate) row: Rc<Row>,
-    /// What a waiting task waits on, or where its answer goes.
-    pub(crate) place: Option<String>,
-    pub(crate) people: People,
-    pub(crate) spread: bool,
+    pub(crate) says: Says,
+    pub(crate) who: Option<String>,
+    pub(crate) wears: Option<Wearer>,
+    pub(crate) hands: Vec<AtIt>,
     pub(crate) picked: bool,
+}
+
+/// The words under a row's title.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Says {
+    Now(String),
+    Waits(String),
+    Stopped(String),
 }
 
 /// A listing read a page at a time and the rows it drew last.
@@ -68,12 +78,8 @@ impl Listing {
     }
 
     pub(crate) fn says_how_it_stands(&self) -> bool {
-        let is_read = self.pages.failed().is_none() & !self.pages.is_loading();
-        !is_read | self.pages.rows().is_empty()
-    }
-
-    pub(crate) fn has_any(&self) -> bool {
-        !self.pages.rows().is_empty() | self.pages.failed().is_some()
+        let is_read = self.pages.failed().is_none() && !self.pages.is_loading();
+        !is_read || self.pages.rows().is_empty()
     }
 
     pub(crate) fn turns(&self, cx: &App) -> HashMap<u32, usize> {
@@ -85,9 +91,8 @@ impl Listing {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct List {
-    pub(crate) period: Period,
-    pub(crate) folded: Folded,
-    pub(crate) yours_folded: bool,
+    pub(crate) yours_laid: bool,
+    pub(crate) unfolded: Vec<Word>,
     #[serde(skip)]
     pub(crate) around: Around,
     #[serde(skip)]
@@ -99,16 +104,15 @@ pub(crate) struct List {
     #[serde(skip)]
     pub(crate) sections: Vec<(Word, Listing)>,
     #[serde(skip)]
-    pub(crate) yours: Option<Listing>,
+    pub(crate) yours: Yours,
     #[serde(skip)]
-    pub(crate) spread: Option<u32>,
+    pub(crate) finished: Finished,
+    #[serde(skip)]
+    pub(crate) finding: Option<Finding>,
     #[serde(skip)]
     pub(crate) laid: Laid,
     #[serde(skip)]
     pub(crate) now: Option<u64>,
-    /// The time the axis is drawn up to: a block moves it only once a bar or a tick would move.
-    #[serde(skip)]
-    axis_to: Option<u64>,
     #[serde(skip)]
     pictures: Option<Subscription>,
 }
@@ -140,6 +144,7 @@ impl List {
     /// The tasks waiting on their answer are asked for as the view around says who they are.
     pub(crate) fn read_for_another(&mut self, cx: &mut Context<Self>) {
         self.around.account = None;
+        self.finding = None;
         self.read_anew(cx);
     }
 
@@ -150,31 +155,34 @@ impl List {
         self.sections.clear();
         self.list_sections(cx);
         self.list_yours(cx);
+        self.finished = Finished::default();
+        self.reach_the_day(cx);
         cx.notify();
     }
 
     fn settle(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.show_labels(cx);
+        self.settle_yours(self.now.unwrap_or_else(|| self.newest()), cx);
+        self.settle_the_day(cx);
         self.lay(cx);
     }
 
     pub(crate) fn shown(&self, section: Section, row: &Rc<Row>) -> Shown {
-        let row = row.clone();
-        match section {
-            Section::Yours => Shown {
-                place: row.wait.as_ref().map(|wait| self.place(&wait.link)),
-                people: People::default(),
-                spread: false,
-                picked: false,
-                row,
+        let hands = self.around.hands.at(row.id).to_vec();
+        let what_came_of_it = section == Section::Finished;
+        Shown {
+            says: match what_came_of_it {
+                true => Says::Now(row.now.clone()),
+                false => waits::says(self, row),
             },
-            Section::Of(_) => Shown {
-                place: waits::on(self, &row),
-                people: People::of(&self.faces, &row),
-                spread: self.spread == Some(row.id),
-                picked: self.around.opened == Some(row.id),
-                row,
-            },
+            who: row.owner.map(|owner| self.who(Some(owner))),
+            wears: row.owner.map(|owner| {
+                let look = hands::look(row.status, &hands);
+                hands::worn(&self.faces, owner, look)
+            }),
+            picked: self.around.opened == Some(row.id),
+            row: row.clone(),
+            hands,
         }
     }
 
@@ -187,29 +195,28 @@ impl List {
             .show(&chain, waited, PAGE, cx, |list: &mut List| &mut list.labels);
     }
 
-    pub(crate) fn place(&self, link: &str) -> String {
-        waits::place(link, self.around.chain.as_deref(), &self.labels)
+    fn waited_links(&self) -> Vec<String> {
+        let found = self
+            .finding
+            .iter()
+            .filter_map(|finding| finding.found.as_ref());
+        let found = found.flat_map(|found| found.pages.rows()).map(Rc::as_ref);
+        let listed = self.rows().chain(self.yours.rows()).chain(found);
+        let waits = listed.filter_map(|row| row.wait.as_ref());
+        waits.map(|wait| wait.link.clone()).collect()
     }
 
     pub(crate) fn who(&self, account: Option<u64>) -> String {
-        crate::faces::who(&self.faces, account)
+        words::who(&self.faces, account)
     }
 
-    pub(crate) fn rows(&self) -> impl Iterator<Item = &Row> {
+    fn rows(&self) -> impl Iterator<Item = &Row> {
         let rows = (self.sections.iter()).flat_map(|(_, listing)| listing.pages.rows());
         rows.map(Rc::as_ref)
     }
 
     pub(crate) fn newest(&self) -> u64 {
         self.rows().map(|row| row.updated).max().unwrap_or(0)
-    }
-
-    pub(crate) fn axis(&self) -> Axis {
-        self.axis_up_to(self.axis_to.unwrap_or_else(|| self.newest()))
-    }
-
-    fn axis_up_to(&self, now: u64) -> Axis {
-        axis(self.rows().map(|row| row.opened), now, self.period)
     }
 
     pub(crate) fn total(&self) -> Option<u64> {
@@ -223,34 +230,16 @@ impl List {
 
     pub(crate) fn ticked(&mut self, time: u64, cx: &mut Context<Self>) {
         let panes = self.around.panes;
-        let across = cx.measure(move |size| panes.list_across(size.width));
-        let across = across.filter(|_| self.is_listing());
-        let drawn = self.now.replace(time);
-        let Some(across) = across else {
-            for age in self.laid.ages() {
-                age.update(cx, |age, _| age.pass_unseen(time));
-            }
-            self.axis_to = Some(time);
-            return;
-        };
-        for age in self.laid.ages() {
-            age.update(cx, |age, cx| age.reach(time, cx));
+        let is_drawn = cx.measure(move |size| panes.list_across(size.width).is_some());
+        self.now = Some(time);
+        let yours = self.yours.ages.iter().map(|(_, age)| age);
+        for age in self.laid.ages().chain(yours) {
+            age.update(cx, |age, cx| match is_drawn {
+                true => age.reach(time, cx),
+                false => age.pass_unseen(time),
+            });
         }
-        let axis_moves = drawn.is_none() || self.axis_moves(across, time);
-        if axis_moves {
-            self.axis_to = Some(time);
-            cx.notify();
-        }
-    }
-
-    fn axis_moves(&self, across: f32, later: u64) -> bool {
-        let (was, will) = (self.axis(), self.axis_up_to(later));
-        let labels = |axis: &Axis| -> Vec<String> {
-            let ticks = axis.ticks(across, design::width::LABEL as f32);
-            ticks.into_iter().map(|time| when(time, axis)).collect()
-        };
-        let a_bar_slides = self.rows().next().is_some() && was.slides(later, across);
-        a_bar_slides || labels(&was) != labels(&will)
+        self.reach_the_day(cx);
     }
 
     pub(crate) fn walk_to(&mut self, place: usize, cx: &mut Context<Self>) {
@@ -262,39 +251,16 @@ impl List {
         let is_by_keys = matches!(press.click, ClickEvent::Keyboard(_));
         self.laid.stand_on(press.index, is_by_keys);
         cx.notify();
-        let Some((section, row)) = self.laid.task(press.index) else {
-            return;
-        };
-        match (section, &row.wait) {
-            (Section::Yours, Some(wait)) => cx.host().open_link_beside(&wait.link),
-            (Section::Yours, None) => {}
-            (Section::Of(_), _) => {
-                let in_a_new_window = window.secondary_held(press.click.modifiers());
-                self.pick(row.id, in_a_new_window, cx);
-            }
+        if let Some(task) = self.laid.task(press.index).map(|row| row.id) {
+            let in_a_new_window = window.secondary_held(press.click.modifiers());
+            self.pick(task, in_a_new_window, cx);
         }
     }
 
-    fn pick(&self, task: u32, in_a_new_window: bool, cx: &mut Context<Self>) {
+    pub(crate) fn pick(&mut self, task: u32, in_a_new_window: bool, cx: &mut Context<Self>) {
         cx.emit(Picked {
             task,
             in_a_new_window,
         });
-    }
-
-    pub(crate) fn pick_period(&mut self, period: Period, cx: &mut Context<Self>) {
-        self.period = period;
-        cx.notify();
-    }
-
-    pub(crate) fn spread_people(&mut self, task: u32, spread: bool, cx: &mut Context<Self>) {
-        let was = self.spread;
-        self.spread = match spread {
-            true => Some(task),
-            false => self.spread.filter(|open| *open != task),
-        };
-        if self.spread != was {
-            cx.notify();
-        }
     }
 }

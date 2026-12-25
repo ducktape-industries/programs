@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use view::prelude::Role;
 
-use super::making::{opened_in, press, refuses};
+use super::making::{opened_in, refuses};
 use super::waits::{ASKS_EDDY, EDDY, hosting, open_task, seat, seen_by};
 use super::*;
 
@@ -43,7 +43,7 @@ fn the_list_is_one_stop_of_the_keys_and_the_arrows_open_its_tasks() {
     keys(&mut cx, "tasks-list", &["down"]);
     assert!(is_met(&cx, "task-1702") && !is_met(&cx, "task-1720"));
     keys(&mut cx, "tasks-list", &["enter"]);
-    has(&cx, &["Waiting on"]);
+    has(&cx, &["Waits for programs #1490"]);
     assert_eq!(cx.interactivity("task-1702").aria.selected, Some(true));
     assert_eq!(holds_the_keys(&cx), Some("tasks-list"));
     cx.simulate_tab(true);
@@ -53,21 +53,14 @@ fn the_list_is_one_stop_of_the_keys_and_the_arrows_open_its_tasks() {
 }
 
 #[test]
-fn a_row_says_all_that_it_shows_and_the_names_its_faces_stand_for() {
+fn a_row_says_all_that_it_shows_with_its_status_and_who_is_at_it() {
     let cx = opened_with(false, false);
     let row = heard(&cx, "task-1111");
-    let says = "T-1111, Op cards. Active. With tech, orthory, chief, eddy and others. reading the schema. Opened ";
+    let says = "Op cards. Under way. tech, at work: committing code. reading the schema. Updated ";
     assert!(row.starts_with(says), "{row}");
-    assert!(row.contains(". Updated "), "{row}");
-    let cx = seen_by(Some(EDDY), false);
+    let cx = seen_by(None, false);
     let row = heard(&cx, "task-1720");
-    assert!(
-        row.starts_with("T-1720, Payment words. Waiting, eddy’s answer. "),
-        "{row}"
-    );
-    let row = heard(&cx, "yours-1720");
-    let says =
-        "T-1720, Payment words. Answer in ducktape-industries/chat, channel-1. Waiting since ";
+    let says = "Payment words. Waiting. tech. eddy’s answer. Updated ";
     assert!(row.starts_with(says), "{row}");
 }
 
@@ -78,7 +71,7 @@ fn a_sections_head_is_a_heading_that_says_its_count_and_whether_it_is_open() {
         cx.interactivity("section-Done-head").role,
         Some(Role::Heading)
     );
-    assert_eq!(heard(&cx, "section-Done"), "Done, 1180");
+    assert_eq!(heard(&cx, "section-Done"), "All finished, 1,180");
     let is_open = |cx: &TestAppContext| cx.interactivity("section-Done").aria.expanded;
     assert_eq!(is_open(&cx), Some(false));
     press(&mut cx, "section-Done");
@@ -97,26 +90,31 @@ fn back_from_a_task_on_a_phone_returns_the_keys_to_its_row() {
 }
 
 #[test]
-fn an_opened_task_says_its_title_and_what_it_waits_on() {
+fn an_opened_task_says_its_title_and_whom_it_waits_for() {
     let mut cx = seen_by(None, false);
     open_task(&mut cx, ASKS_EDDY);
-    assert_eq!(heard(&cx, "task-page-open"), "T-1720, Payment words");
-    let waits = heard(&cx, "task-wait-0");
-    let says = "Waiting on eddy’s answer in ducktape-industries/chat, channel-1. Since ";
-    assert!(waits.starts_with(says), "{waits}");
+    assert_eq!(heard(&cx, "task-page-open"), "Payment words");
+    assert_eq!(
+        heard(&cx, "turn-21"),
+        "tech. Waits for eddy and programs #1490"
+    );
+    assert_eq!(cx.interactivity("turn-21").role, Some(Role::Link));
 }
 
 #[test]
-fn each_thing_a_task_waits_on_is_a_stop_that_says_its_own() {
+fn each_thing_a_task_waits_on_is_a_stop_that_says_its_own_and_since_when() {
     let mut cx = seen_by(None, false);
     open_task(&mut cx, 1638);
-    let room = "ducktape-industries/chat, channel-1";
-    for (line, place) in [("task-wait-0", "T-1624"), ("task-wait-1", room)] {
+    details(&mut cx);
+    let says = [
+        ("task-wait-0", "Waits for another task. Since "),
+        ("task-wait-1", "’s answer in a conversation. Since "),
+    ];
+    for (line, says) in says {
         let waits = heard(&cx, line);
-        assert!(waits.starts_with("Waiting on "), "{waits}");
-        assert!(waits.contains(place), "{waits}");
-        assert!(waits.contains(". Since "), "{waits}");
-        assert_eq!(cx.interactivity(line).role, Some(Role::Button));
+        assert!(waits.starts_with("Waits for "), "{waits}");
+        assert!(waits.contains(says), "{waits}");
+        assert_eq!(cx.interactivity(line).role, Some(Role::Link));
     }
 }
 
@@ -131,9 +129,8 @@ fn the_opened_tasks_status_is_told_as_it_moves_and_not_as_it_opens() {
     assert!(cx.find(PLACE).is_some());
     assert_eq!(told(&cx, PLACE), None);
     answered.store(true, Ordering::SeqCst);
-    cx.host().stand::<::task::Task>().moved();
-    cx.run_until_parked();
-    let moved = Some((Role::Status, "Active. Owner: tech".to_owned()));
+    parts::a_block_moved_it(&mut cx);
+    let moved = Some((Role::Status, "Under way. Owner: tech".to_owned()));
     assert_eq!(told(&cx, PLACE), moved);
 }
 

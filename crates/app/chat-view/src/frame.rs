@@ -137,6 +137,7 @@ impl Chat {
             full_width: self.draws_full_width(cx),
             story: false,
             visit: self.visit.shown(),
+            said_alone: false,
         }
     }
 

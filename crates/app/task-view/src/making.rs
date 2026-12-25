@@ -9,7 +9,7 @@ use view::prelude::*;
 use view::wire::TextChange;
 use view::{Div, TextField};
 
-use crate::whom::{self, Of};
+use crate::whom;
 use crate::{TASK, Tasks};
 
 const TITLE: &str = "task-new-title";
@@ -246,7 +246,7 @@ pub(crate) fn page(
         .gap(design::space::BLOCK)
         .p(design::space::BLOCK)
         .child(title)
-        .child(whom::control(view, Of::New, owner, ladder, theme, cx))
+        .child(whom::control(view, owner, ladder, theme, cx))
         .children(starts(view, owner, ladder, theme))
         .children(stops(view, ladder, theme))
         .child(buttons(view, making, ladder, theme, cx));

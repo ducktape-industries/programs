@@ -599,6 +599,11 @@ pub(crate) fn program_burst(
     format!("{program} · {count} messages{failed}")
 }
 
+pub(crate) fn agents_burst(names: &[String], count: usize) -> String {
+    let messages = design::plural(count as u64, "message", "messages");
+    format!("{}, {messages}", design::listed(names))
+}
+
 pub(crate) const PREVIOUS_FILE: &str = "Previous";
 pub(crate) const NEXT_FILE: &str = "Next";
 pub(crate) const ZOOM_IN: &str = "Zoom in (+)";

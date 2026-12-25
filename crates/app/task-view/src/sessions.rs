@@ -2,14 +2,17 @@
 //! or linked to it by its harness link (StandingOf), a page at a time, how it stands, and what a
 //! working one's turn is doing (TurnsNow).
 use harness_contract::{ActivityState, Asking, BoundConversation, TurnNow, moved_at};
-use view::design::Ladder;
+use view::design::{rem, space};
 use view::prelude::*;
-use view::{Div, Paged};
+use view::{Div, FontWeight, Paged, Stateful};
 use working_view::{Doing, Hold, Names, SaysWaits, Turns, Waits};
 
 use crate::Tasks;
+use crate::facts::{self, Fold, fold_line};
+use crate::measures::OpenedLook;
 use crate::read::{here_page, linked_page};
-use crate::ui::{caption, count};
+
+const FACE: f64 = 28.;
 
 #[derive(Default)]
 pub(crate) struct Sessions {
@@ -26,14 +29,6 @@ impl SaysWaits for Tasks {
 }
 
 impl Sessions {
-    pub(crate) fn is_empty(&self) -> bool {
-        self.rows().is_empty()
-    }
-
-    pub(crate) fn counted(&self) -> String {
-        count(self.rows().len(), self.goes_on())
-    }
-
     pub(crate) fn a_wait_moved(&mut self, height: u64, time: u64) -> bool {
         self.waits.ticked(height, time)
     }
@@ -108,18 +103,10 @@ impl Standing {
         }
     }
 
-    fn word(&self) -> &'static str {
-        match self {
-            Standing::Working(_) => "working",
-            Standing::Waiting(_) => "waiting",
-            Standing::Resting => "resting",
-        }
-    }
-
     fn words(&self) -> String {
         match self {
-            Standing::Working(words) | Standing::Waiting(words) => words.clone(),
-            Standing::Resting => "resting".into(),
+            Standing::Working(words) | Standing::Waiting(words) => design::capital(words),
+            Standing::Resting => "Resting".into(),
         }
     }
 }
@@ -175,78 +162,140 @@ pub(crate) fn follow(view: &mut Tasks, cx: &mut Context<Tasks>) {
     working_view::follow_waits(view, &chain, holds, cx);
 }
 
-pub(crate) fn section(
-    view: &Tasks,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Tasks>,
-) -> Div {
+const SESSIONS: &str = "sessions";
+
+fn counted(sessions: &Sessions) -> String {
+    let every = sessions.rows().len();
+    let working = sessions.working().count();
+    let said = match sessions.goes_on() {
+        true => format!("{every}+ sessions"),
+        false => design::plural(every as u64, "session", "sessions"),
+    };
+    match (every, working) {
+        (_, 0) => said,
+        (1, _) => format!("{said}, working now"),
+        (_, working) => format!("{said}, {working} working now"),
+    }
+}
+
+pub(crate) fn section(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Option<Div> {
     let sessions = &view.open.sessions;
-    let mut list = div().flex().flex_col().gap(design::space::SM);
-    for row in sessions.rows() {
-        let turn = sessions.turns.of(row.conversation);
-        let mut account = |account| view.who(Some(account));
-        let standing = Standing::of(row, turn, &mut account, &sessions.waits);
-        let name = view.who(Some(row.agent));
-        let wearer = view.face(row.agent);
-        let model = (row.kept.as_ref())
-            .map_or_else(|| "no model yet".to_owned(), |kept| kept.model.clone());
-        let last = moved_at(row.last_time);
-        let last = last.map(|last| format!(" · last active {}", design::date(last)));
-        let meta = format!("{} · {model}{}", standing.word(), last.unwrap_or_default());
-        let tint = match standing {
-            Standing::Working(_) => theme.agent,
-            Standing::Waiting(_) | Standing::Resting => theme.muted,
-        };
-        let link = (view.chain.as_deref())
-            .and_then(|chain| working_view::work_link(chain, row.agent, row.conversation));
-        let open = cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| {
-            if let Some(link) = &link {
-                cx.host().open_link_beside(link);
-            }
-        });
-        let named = format!("{name} · conversation {}", row.conversation);
-        let heard = design::heard([named.clone(), standing.words(), meta.clone()]);
-        let said = div()
+    if sessions.rows().is_empty() {
+        return None;
+    }
+    let is_open = view.open.unfolded.contains(SESSIONS);
+    let toggle =
+        cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.toggle_card(SESSIONS, cx));
+    let line = Fold {
+        id: "task-sessions",
+        icon: "square-terminal",
+        said: counted(sessions),
+        is_open,
+    };
+    let held = is_open.then(|| lines(view, look, cx));
+    Some(
+        div()
             .flex()
             .flex_col()
-            .flex_1()
-            .min_w(px(0.))
-            .child(div().child(named))
-            .child(div().text_color(tint).child(standing.words()))
-            .child(caption(meta, ladder, theme));
-        let raised = theme.surface_raised;
-        let block = div()
-            .id(format!("session-{}", row.conversation))
-            .flex()
-            .items_start()
-            .gap(design::space::SM)
-            .p(design::space::XS)
-            .cursor_pointer()
-            .hover(move |style| style.bg(raised))
-            .child(design::face(wearer, ladder.icon_row, theme))
-            .child(said);
-        list = list.child(
-            design::pressed_row(block, ladder)
-                .role(Role::Button)
-                .aria_label(heard)
-                .focusable()
-                .on_click(open),
-        );
-    }
+            .child(fold_line(line, look, toggle))
+            .child(design::unfolded("task-sessions-held", held)),
+    )
+}
+
+fn lines(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Div {
+    let OpenedLook { ladder, theme, .. } = look;
+    let sessions = &view.open.sessions;
+    let lines: Vec<_> = (sessions.rows().into_iter())
+        .map(|row| line(view, row, look, cx))
+        .collect();
     let more = sessions.goes_on().then(|| {
         let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| read_more(view, cx));
-        design::button("more-sessions", "More", ladder, theme, more).small()
+        let more = design::button("more-sessions", "Show more", ladder, theme, more).small();
+        div().flex().py(space::SM).child(more)
     });
-    div()
+    div().flex().flex_col().children(lines).children(more)
+}
+
+fn line(
+    view: &Tasks,
+    row: &BoundConversation,
+    look: &OpenedLook,
+    cx: &mut Context<Tasks>,
+) -> Stateful<Div> {
+    let OpenedLook {
+        sizes,
+        ladder,
+        theme,
+    } = look;
+    let sessions = &view.open.sessions;
+    let turn = sessions.turns.of(row.conversation);
+    let mut account = |account| view.who(Some(account));
+    let standing = Standing::of(row, turn, &mut account, &sessions.waits);
+    let name = view.who(Some(row.agent));
+    let model = row.kept.as_ref().map(|kept| kept.model.clone());
+    let facts = [
+        Some(format!("Session {}", row.conversation)),
+        model,
+        moved_at(row.last_time).map(|last| format!("last active {}", design::date(last))),
+    ];
+    let facts: Vec<String> = facts.into_iter().flatten().collect();
+    let heard = design::heard([name.clone(), standing.words(), facts.join(", ")]);
+    let tint = match standing {
+        Standing::Working(_) => theme.agent,
+        Standing::Waiting(_) | Standing::Resting => theme.muted,
+    };
+    let link = (view.chain.as_deref())
+        .and_then(|chain| working_view::work_link(chain, row.agent, row.conversation));
+    let open = cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| {
+        if let Some(link) = &link {
+            cx.host().open_link_beside(link);
+        }
+    });
+    let said = div()
         .flex()
         .flex_col()
-        .gap(design::space::SM)
-        .px(design::space::BLOCK)
-        .py(design::space::MD)
-        .border_b_1()
-        .border_color(theme.border)
-        .child(crate::detail::titled("Sessions", 2, ladder, theme))
-        .child(list)
-        .children(more)
+        .flex_1()
+        .min_w_0()
+        .child(
+            div()
+                .text_type(sizes.said)
+                .font_weight(FontWeight::MEDIUM)
+                .child(name),
+        )
+        .child(
+            div()
+                .text_type(sizes.line)
+                .text_color(tint)
+                .child(standing.words()),
+        )
+        .child(
+            div()
+                .text_type(sizes.small)
+                .text_color(theme.muted)
+                .child(facts.join(", ")),
+        );
+    let line = facts::lined(look)
+        .id(format!("session-{}", row.conversation))
+        .items_start()
+        .py(space::SM)
+        .cursor_pointer()
+        .child(design::face(view.face(row.agent), rem(FACE), theme))
+        .child(said)
+        .child(design::chevron(ladder, theme));
+    design::pressed_row(line, ladder)
+        .role(Role::Link)
+        .aria_label(heard)
+        .focusable()
+        .on_click(open)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_session_says_what_it_does_and_one_at_rest_says_so() {
+        assert_eq!(Standing::Working("thinking".into()).words(), "Thinking");
+        assert_eq!(Standing::Resting.words(), "Resting");
+    }
 }
