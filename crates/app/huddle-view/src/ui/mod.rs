@@ -607,7 +607,10 @@ fn settings(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<
         .child(record(view, cx, &theme))
         .child(monitor(view, cx, &theme))
         .child(div().flex_1())
-        .child(join_button(cx, &theme))
+        .child(match view.before_joining() {
+            Some(first) => entry::said(first, &design::POINTER, &theme).into_any_element(),
+            None => join_button(cx, &theme).into_any_element(),
+        })
 }
 
 fn field(label: &'static str, control: impl IntoElement, theme: &Theme) -> Div {

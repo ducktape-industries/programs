@@ -100,7 +100,7 @@ fn start(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
             theme,
         ))
         .child(verbs)
-        .children((!signed_in).then(|| said("Sign in to start or join a huddle.", ladder, theme)))
+        .children((view.before_joining()).map(|first| said(first, ladder, theme)))
         .children(note)
 }
 
@@ -302,7 +302,7 @@ fn invitation(
         )
 }
 
-fn said(words: &'static str, ladder: &Ladder, theme: &Theme) -> Div {
+pub(super) fn said(words: impl IntoElement, ladder: &Ladder, theme: &Theme) -> Div {
     div()
         .text_type(ladder.secondary)
         .text_color(theme.muted)

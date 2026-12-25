@@ -49,6 +49,8 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   direct rooms. Archived rooms leave both lists. Browse channels (`ui/browse.rs`,
   `joining.rs`) lists every channel open to every poster that is not archived, found by name, with
   how many joined it (`MemberCounts`) and Join or Joined; its name opens it to read before joining.
+  Where nobody reads (`Chat::nobody`: no account here, or a key not open) one line over the list
+  says what is to be done before Join is on, as New channel and New message say it.
   An open room the reader reads without having joined shows Join in its header and a strip under
   its conversation (`ui/join.rs`). `listed.rs` holds a room as chat answers it for the reader, its
   seat with it: the list is chat's `Rooms`, and beside it `RoomsOf` answers the rooms the screen
@@ -78,7 +80,8 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   new-channel form files a name typed with `/` once as the room is made (`FileByPath`), and the
   per-device `folders` and `reads/<signer>/order` keys this list once kept are removed as chat loads.
 - The room (`ui/room.rs`, `ui/phone/room.rs`): chat's header (name, Huddle, details; Huddle only
-  where huddle takes a call or one is live already, `Chat::offers_huddle`), the frame
+  for a reader with an account, where huddle takes a call or one is live already,
+  `Chat::offers_huddle`), the frame
   conversations-view draws the conversation in, and a strip under it for what chat owns there: the
   room's rules line (`rules.rs`), the joining strip (`ui/join.rs`), the archived
   line with Unarchive for whoever may change the room (`Chat::may_change_room`), and the tag
@@ -133,7 +136,8 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   those found, under the pane's field and in the phone's sheet (`Chat::seatable`). What was sent says it
   is on its way on the control it came from until the network answers (`Chat::pressed`, `Press`). People
   found and search results that go on past a page end in `design::show_more`, which says it reads and
-  why the page did not come. Search (`search.rs`), the inbox (`inbox/`: an entity one reader's saved messages live in, read while it is
+  why the page did not come. A search hit says its words with each account it mentions by name
+  (`Chat::hit_words`) and the room, page or task it is from (`titles.rs`). Search (`search.rs`), the inbox (`inbox/`: an entity one reader's saved messages live in, read while it is
   open, another's once the reader changes, which reads names, faces, rooms and the chain's time from
   chat as it is drawn),
   huddles (`huddles.rs`) and widgets (`widget/`, `ui/widget.rs`) are chat's panes; a text widget reads its

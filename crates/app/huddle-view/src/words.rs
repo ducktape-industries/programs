@@ -93,6 +93,9 @@ pub(crate) const HEAR_MYSELF: &str = "Hear myself live";
 /// The mirror's control.
 pub(crate) const MIRROR: &str = "Mirror my picture";
 
+/// What a reader without an account cannot do.
+pub(crate) const TO_JOIN: &str = "start or join a huddle";
+
 /// Into the room.
 pub(crate) const JOIN: &str = "Join huddle";
 

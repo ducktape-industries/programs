@@ -14,6 +14,7 @@ use crate::words;
 use view::FontWeight;
 use view::design::Ladder;
 use view::methods::{HostShow, Place};
+use view::nobody::Nobody;
 
 pub(super) const HAIRLINE: Pixels = px(1.);
 const NOTICE_ICON: Rems = design::rem(18.);
@@ -232,8 +233,7 @@ fn copied(chat: &Conversation, cx: &App, theme: &Theme, ladder: &Ladder) -> Opti
 }
 
 pub(super) fn gate_strip(
-    gate: Gate,
-    failure: &str,
+    gate: &Gate,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -241,11 +241,11 @@ pub(super) fn gate_strip(
     let (kind, icon) = match gate {
         Gate::Closed => (NoticeKind::Warning, None),
         Gate::Sealed => (NoticeKind::Quiet, Some("lock")),
-        Gate::NoAccount => (NoticeKind::Quiet, None),
-        Gate::Locked | Gate::Failed => (NoticeKind::Quiet, Some("lock")),
+        Gate::Nobody(Nobody::NoAccount) => (NoticeKind::Quiet, None),
+        Gate::Nobody(_) => (NoticeKind::Quiet, Some("lock")),
         Gate::Opening => return div().into_any_element(),
     };
-    let account = words::opens_account(gate).map(|said| {
+    let account = gate.way().map(|said| {
         let open = cx.listener(|_, _: &ClickEvent, _window, cx| {
             cx.host().notify::<HostShow>(Place::Account);
         });
@@ -255,7 +255,7 @@ pub(super) fn gate_strip(
         "chat-room-write-refusal",
         kind,
         icon,
-        words::gate(gate, failure),
+        words::gate(gate),
         account,
         theme,
         ladder,

@@ -123,6 +123,7 @@ pub mod find;
 pub mod host;
 pub mod labels;
 pub mod live;
+pub mod nobody;
 pub use wire::locale;
 pub mod picture;
 pub mod pictures;

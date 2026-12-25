@@ -48,7 +48,7 @@ pub(crate) fn line(
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     chat.room_rules()?;
-    if chat.write_gate().is_some() {
+    if !chat.may_post() {
         return None;
     }
     let open = cx.listener(|chat, _: &ClickEvent, _window, cx| {

@@ -219,7 +219,8 @@ fn hit(
     });
     let room = chat.room_name(&crate::place::of(row));
     let day = design::day(row.time);
-    let heard = format!("{author} in {room}, {day}: {}", row.text);
+    let said = chat.hit_words(row);
+    let heard = format!("{author} in {room}, {day}: {said}");
     let place = format!(" in {room} · {day}");
     let title = div()
         .flex()
@@ -242,7 +243,7 @@ fn hit(
         .truncate()
         .text_type(ladder.secondary)
         .text_color(theme.muted)
-        .child(marked(&row.text, &chat.search.query, theme));
+        .child(marked(&said, &chat.search.query, theme));
     let face = design::face(chat.faces().by(&row.author), ladder.avatar, theme);
     design::row(key, ladder, theme)
         .min_h(ladder.row_tall)

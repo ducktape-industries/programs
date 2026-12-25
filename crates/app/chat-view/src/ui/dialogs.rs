@@ -59,11 +59,11 @@ pub fn channel_create(
         .gap(design::space::LG)
         .p(design::space::BLOCK)
         .child(name_field(create, can_submit, cx, theme, ladder))
-        .children((!chat.holds_account()).then(|| {
+        .children(chat.nobody().map(|nobody| {
             div()
                 .text_size(design::text::SECONDARY)
                 .text_color(theme.muted)
-                .child(words::CREATE_NEEDS_ACCOUNT)
+                .child(nobody.before(words::TO_CREATE))
         }))
         .child(invites(chat, create, invited, cx, theme, ladder))
         .child(
@@ -350,11 +350,8 @@ fn choices_list(
             .child(text)
             .into_any_element()
     };
-    if !chat.holds_account() {
-        return note(
-            "chat-dm-pick-no-account",
-            words::DM_NEEDS_ACCOUNT.to_owned(),
-        );
+    if let Some(nobody) = chat.nobody() {
+        return note("chat-dm-pick-nobody", nobody.before(words::TO_MESSAGE));
     }
     if chat.people.refused().is_some() {
         let refused = more_people(chat, Sides::Kept, cx, theme, ladder);

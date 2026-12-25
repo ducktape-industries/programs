@@ -1,6 +1,7 @@
 //! Reply in thread is offered only where the place's program takes thread replies, as its
-//! switches say: a program that turned threads off (quickchat) offers none. Where it is offered,
-//! a message's strip carries Open thread whether or not the message has replies.
+//! switches say: a program that turned threads off (quickchat) offers none. Where it takes them, a
+//! message's strip carries Open thread for whoever may write, and for anyone else where there are
+//! replies to read.
 use super::*;
 use conversations::Switch;
 
@@ -163,6 +164,11 @@ fn restoring_a_room_keeps_thread_reading_separate_from_writing() {
     let (mut cx, _, talk, address) = room_with_two_originals();
     let snapshot = cx.snapshot().unwrap();
     talk.switches.borrow_mut().clear();
+    talk.replies.borrow_mut().push(MsgRow {
+        thread: Some(1),
+        root_key: address.root_key(),
+        ..row(4, 8, "under the first")
+    });
     for sealed in [false, true] {
         if sealed {
             *talk.access.borrow_mut() = Some(Access::OPEN);
@@ -176,6 +182,7 @@ fn restoring_a_room_keeps_thread_reading_separate_from_writing() {
         let restored = cx.restore::<Conversation>(&snapshot).unwrap();
         cx.run_until_parked();
         laid_out(&mut cx);
+        assert!(cx.find("chat-message-m2-thread").is_none(), "nothing in it");
         cx.simulate_click("chat-message-m1-thread");
         cx.run_until_parked();
         restored.read(|chat| {

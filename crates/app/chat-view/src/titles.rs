@@ -16,9 +16,13 @@ pub(crate) struct Titles {
 
 impl Chat {
     pub(crate) fn place_title(&self, place: &str) -> String {
+        let titled = self.titled(place).unwrap_or(words::UNNAMED_PLACE);
+        titled.to_owned()
+    }
+
+    pub(crate) fn titled(&self, place: &str) -> Option<&str> {
         let key = crate::place::resource(place).key();
-        let named = self.titles.named.get(&key).map(String::as_str);
-        named.unwrap_or(words::UNNAMED_PLACE).to_owned()
+        self.titles.named.get(&key).map(String::as_str)
     }
 
     pub(crate) fn read_place_title(&mut self, place: &str, cx: &mut Context<Self>) {

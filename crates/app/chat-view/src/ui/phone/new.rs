@@ -20,12 +20,12 @@ pub(super) fn screen(
         return div().into_any_element();
     };
     let account = chat.session.connected && chat.holds_account();
-    let why = (!chat.holds_account()).then(|| {
+    let why = chat.nobody().map(|nobody| {
         div()
-            .id("chat-new-no-account")
+            .id("chat-new-nobody")
             .text_type(ladder.caption)
             .text_color(theme.muted)
-            .child(words::CREATE_NEEDS_ACCOUNT)
+            .child(nobody.before(words::TO_CREATE))
     });
     design::page(
         "chat-new-page",

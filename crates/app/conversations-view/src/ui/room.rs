@@ -231,8 +231,7 @@ fn compose(
         thread: None,
     };
     if let Some(gate) = chat.write_gate() {
-        let failure = chat.key_failure().to_owned();
-        let notice = write_gate(gate, &failure, Pane::Timeline, cx, theme, ladder);
+        let notice = write_gate(&gate, Pane::Timeline, cx, theme, ladder);
         let notice = over_what_is_written(chat, &target, notice, cx, theme, ladder);
         return chat.with_close(notice, cx, ladder);
     }
@@ -279,17 +278,16 @@ fn place_header(
 }
 
 pub fn write_gate(
-    gate: Gate,
-    failure: &str,
+    gate: &Gate,
     pane: Pane,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    if gate == Gate::Opening {
+    if *gate == Gate::Opening {
         return div().into_any_element();
     }
-    let why = words::gate(gate, failure);
+    let why = words::gate(gate);
     let (refusal_id, unlock_id) = match pane {
         Pane::Timeline => ("chat-room-write-refusal", "chat-room-unlock"),
         Pane::Thread(_) => ("chat-thread-write-refusal", "chat-thread-unlock"),
@@ -301,14 +299,14 @@ pub fn write_gate(
         .p(design::space::MD)
         .bg(match gate {
             Gate::Closed | Gate::Sealed => theme.surface,
-            Gate::NoAccount | Gate::Locked | Gate::Opening | Gate::Failed => theme.warning_soft,
+            Gate::Nobody(_) | Gate::Opening => theme.warning_soft,
         })
         .text_color(theme.muted)
         .flex()
         .items_center()
         .gap(design::space::SM)
         .child(div().flex_1().min_w_0().child(why));
-    if let Some(said) = words::opens_account(gate) {
+    if let Some(said) = gate.way() {
         let open = cx.listener(|_, _: &ClickEvent, _window, cx| {
             cx.host().notify::<HostShow>(Place::Account);
         });

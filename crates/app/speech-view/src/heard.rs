@@ -12,6 +12,8 @@ pub(crate) const READING_AGENTS: &str = "Reading the agents you can call";
 pub(crate) const NO_AGENTS: &str =
     "No agents to call yet: write to an agent first, then call them here.";
 
+pub(crate) const TO_CALL: &str = "the agents you can call";
+
 /// What the view has told so far, and the result of the reader's last act.
 #[derive(Default)]
 pub(crate) struct Telling {
@@ -64,6 +66,9 @@ fn problem(call: &Call) -> Option<Said> {
 }
 
 fn agents(view: &Voice) -> Option<Said> {
+    if let Some(nobody) = view.nobody() {
+        return Some(Said::polite(nobody.title()));
+    }
     let rooms = view.rooms()?;
     if let Some(unread) = view.unread_words() {
         return Some(Said::alert(unread));

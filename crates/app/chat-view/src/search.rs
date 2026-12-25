@@ -1,6 +1,9 @@
 //! Search: the rooms whose names hold it, from the rooms the view holds; and messages, a screenful
 //! a page, by `#tag` or by every word, Show more reading the page after.
+use std::collections::BTreeSet;
+
 use crate::ChannelInfo;
+use conversations_contract::MsgRow;
 use view::prelude::*;
 
 use crate::queries::search_hits;
@@ -39,7 +42,10 @@ impl Chat {
                 })
             },
             |chat| &mut chat.search.hits,
-            |_, cx| cx.notify(),
+            |chat, cx| {
+                chat.read_hit_titles(cx);
+                cx.notify();
+            },
         );
     }
 
@@ -90,7 +96,27 @@ impl Chat {
                 hits.has_more = next_after.is_some();
                 hits.next_after = next_after;
             }
+            chat.read_hit_titles(cx);
         }));
+    }
+
+    fn read_hit_titles(&mut self, cx: &mut Context<Self>) {
+        let hits = self.search.hits.ready().into_iter();
+        let places: BTreeSet<String> = hits
+            .flat_map(|hits| hits.rows.iter().map(crate::place::of))
+            .collect();
+        for place in places {
+            self.read_place_title(&place, cx);
+        }
+    }
+
+    /// What a hit says, with each account it mentions by name.
+    pub(crate) fn hit_words(&self, row: &MsgRow) -> String {
+        let said = conversations_contract::document::one_line(&row.blocks, self.names());
+        match said.is_empty() {
+            true => row.text.clone(),
+            false => said,
+        }
     }
 
     // The rooms whose names hold what was searched (a leading `#` aside), in the program's order:

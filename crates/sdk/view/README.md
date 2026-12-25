@@ -762,6 +762,12 @@ name no account are no one's face: `design::initialed` draws the same letter.
 Whose something is, where a face is too small to tell, `design::name_tag` says
 in words on the colour that account's own pattern is drawn in.
 
+Whether anybody reads at all is `nobody::Nobody::of(chain_id, account, key)`, from `HostSession` and
+`WatchKey`: none while a reader is here or the app has not said, else no account on this network, a
+locked key, or a key that could not be opened. A list of what is the reader's then draws
+`nobody.screen(id, glyph, "your quickchats", ..)`, with the way to Account where the key is opened
+there; a control that is off for it says `nobody.before("join a channel")`.
+
 Who an account is comes from one place, `accounts::Accounts`, which asks identity for the accounts a
 view draws and no others. A view keeps one (`#[serde(skip)]`), makes it first in `attach` with
 `Accounts::follow(cx, |view| &mut view.accounts)`, and draws from it: `names()` is what each is called

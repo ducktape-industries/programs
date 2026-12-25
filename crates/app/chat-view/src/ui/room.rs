@@ -545,7 +545,10 @@ fn hit(chat: &Chat, row: &MsgRow, cx: &mut Context<Chat>, theme: &Theme) -> AnyE
             .my_account()
             .and_then(|me| crate::names::direct_peer_of(names, me, &at))
             .map(|peer| names.member(&peer)),
-        false => chat.info(&at).map(|info| format!("#{}", info.channel.name)),
+        false if crate::place::is_room(&at) => {
+            chat.info(&at).map(|info| format!("#{}", info.channel.name))
+        }
+        false => chat.titled(&at).map(str::to_owned),
     };
     let author = Some(names.member(&row.author));
     let place = [room, author]
@@ -575,7 +578,7 @@ fn hit(chat: &Chat, row: &MsgRow, cx: &mut Context<Chat>, theme: &Theme) -> AnyE
         .child(
             div()
                 .text_size(design::text::SECONDARY)
-                .child(row.text.clone()),
+                .child(chat.hit_words(row)),
         )
         .child(
             div()
@@ -618,12 +621,7 @@ fn archived(
         .flex()
         .items_center()
         .gap(design::space::SM)
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .child(words::gate(crate::session::Gate::Archived, "")),
-        )
+        .child(div().flex_1().min_w_0().child(words::IS_ARCHIVED))
         .children(reopen);
     Some(line.into_any_element())
 }

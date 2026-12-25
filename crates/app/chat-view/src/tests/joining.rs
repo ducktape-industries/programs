@@ -2,6 +2,7 @@
 //! in details, Browse channels with each room's count, and the ask before a send that mentions
 //! someone the room has not seated.
 use super::*;
+use view::methods::{KeyState, WatchKey};
 
 fn submitted(cx: &TestAppContext) -> Vec<Op> {
     cx.host().requests::<Submit<::chat::Chat>>()
@@ -127,6 +128,7 @@ fn browse_lists_open_rooms_with_their_counts_and_joined_leaves() {
         "a direct room is no channel"
     );
     assert!(cx.has_text("4 members"), "{:?}", cx.texts());
+    assert!(cx.find("chat-browse-nobody").is_none());
     cx.simulate_click("chat-browse-general-join");
     cx.run_until_parked();
     let leave = Op::Join {
@@ -138,4 +140,28 @@ fn browse_lists_open_rooms_with_their_counts_and_joined_leaves() {
         "Joined leaves: {:?}",
         submitted(&cx)
     );
+}
+
+#[test]
+fn browse_says_what_is_first_where_nobody_can_join() {
+    let (mut cx, view) = opened();
+    cx.host().stream::<WatchKey>().send(KeyState::Absent);
+    cx.host().stream::<HostSession>().send(Session {
+        account: None,
+        ..session()
+    });
+    cx.run_until_parked();
+    cx.update(&view, |chat, _, cx| {
+        cx.notify();
+        chat.begin_browse(cx)
+    });
+    cx.run_until_parked();
+    let first = |state: &str| format!("{state} to join a channel");
+    assert!(cx.has_text(&first("Create an account")), "{:?}", cx.texts());
+    let join = cx.interactivity("chat-browse-general-join");
+    assert_eq!(join.aria.disabled, Some(true));
+    cx.host().stream::<WatchKey>().send(KeyState::Locked);
+    cx.run_until_parked();
+    let unlock = first("Unlock this device's key");
+    assert!(cx.has_text(&unlock), "{:?}", cx.texts());
 }

@@ -273,7 +273,17 @@ fn hits_at_one_seq_in_different_places_are_each_a_row_that_opens_its_place() {
         conversations::MsgRow {
             root_key: first.clone(),
             message_id: "p7-2".into(),
-            ..row(2, 7, "hello")
+            blocks: vec![conversations::Block::Paragraph(vec![
+                conversations::Span {
+                    text: "<@10>".into(),
+                    marks: vec![conversations::Mark::Mention(Principal::Account(10))],
+                },
+                conversations::Span {
+                    text: " hello".into(),
+                    marks: Vec::new(),
+                },
+            ])],
+            ..row(2, 7, "<@10> hello")
         },
         conversations::MsgRow {
             root_key: second.clone(),
@@ -303,6 +313,16 @@ fn hits_at_one_seq_in_different_places_are_each_a_row_that_opens_its_place() {
     ] {
         assert!(cx.find(key).is_some(), "{key}");
     }
+    let texts = cx.texts();
+    let says = |words: &str| texts.iter().any(|text| text.contains(words));
+    assert!(
+        says("Page 7") & says("Page 8"),
+        "where each is from: {texts:?}"
+    );
+    assert!(
+        says(" hello") & !says("<@"),
+        "who it calls, by name: {texts:?}"
+    );
     cx.simulate_click(&in_second);
     cx.run_until_parked();
     let opened = view.read(|chat| chat.room.as_ref().map(|room| room.id.clone()));

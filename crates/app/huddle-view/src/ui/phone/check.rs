@@ -464,8 +464,10 @@ fn join(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme)
         .border_t_1()
         .border_color(theme.border)
         .children(note)
-        .child(
-            design::button("huddle-join", words::JOIN, ladder, theme, join)
-                .kind(ButtonKind::Primary),
-        )
+        .child(match view.before_joining() {
+            Some(first) => crate::ui::entry::said(first, ladder, theme).into_any_element(),
+            None => design::button("huddle-join", words::JOIN, ladder, theme, join)
+                .kind(ButtonKind::Primary)
+                .into_any_element(),
+        })
 }

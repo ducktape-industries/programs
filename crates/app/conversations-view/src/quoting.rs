@@ -115,8 +115,12 @@ impl Conversation {
         }
     }
 
-    pub(crate) fn may_quote(&self, pane: Pane, seq: u64) -> bool {
+    pub(crate) fn is_quotable(&self, pane: Pane, seq: u64) -> bool {
         (self.shown(pane).row(seq)).is_some_and(|row| !row.deleted && row.seq != 0)
+    }
+
+    pub(crate) fn may_quote(&self, pane: Pane, seq: u64) -> bool {
+        self.may_write() & self.is_quotable(pane, seq)
     }
 
     pub(crate) fn quote_message(

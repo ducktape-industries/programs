@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::accounts::Accounts;
 use view::design::Further;
-use view::methods::{FramingGiven, Hosted, Method, VoiceLendRoom};
+use view::methods::{FramingGiven, Hosted, KeyState, Method, VoiceLendRoom};
+use view::nobody::Nobody;
 use view::prelude::*;
 use view::wire::NodeKind;
 
@@ -181,6 +182,8 @@ pub struct Huddle {
     /// Who reads, on which network.
     #[serde(skip)]
     pub(crate) session: Session,
+    #[serde(skip)]
+    pub(crate) key: Option<KeyState>,
     /// The call the room is in.
     #[serde(skip)]
     pub(crate) call: Option<Call>,
@@ -728,6 +731,13 @@ impl Huddle {
             room: call.id.clone(),
             name: huddle_contract::sound_track(me),
         })
+    }
+
+    /// Why nobody here can start or join a huddle, and what to do first.
+    pub(crate) fn before_joining(&self) -> Option<String> {
+        let session = &self.session;
+        let nobody = Nobody::of(&session.chain_id, session.account, self.key.as_ref())?;
+        Some(nobody.before(words::TO_JOIN))
     }
 
     /// Into the room where the view is: the room's clock starts, the live

@@ -4,27 +4,12 @@ use chat_contract::Principal;
 use view::accounts::Accounts;
 use view::faces::Wearer;
 use view::methods::KeyState;
+use view::nobody::Nobody;
 use view::prelude::*;
 
 use crate::Chat;
 use crate::choices::{Choice, choices};
 use crate::queries::managed;
-
-/// Why the reader may not write in the open room.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Gate {
-    /// every write is an account's: a key that holds none only reads
-    NoAccount,
-    /// no key is seated on this device: it reads until the host unlocks one
-    Locked,
-    // the host is opening the key: nothing is drawn until it opens or fails
-    Opening,
-    // the key could not be opened; why is `Chat::key`'s
-    Failed,
-    Archived,
-    /// members-only, and they are not on the roster
-    NotMember,
-}
 
 impl Chat {
     pub(crate) fn key_changed(&mut self, key: KeyState, cx: &mut Context<Self>) {
@@ -246,22 +231,17 @@ impl Chat {
         self.me().is_some()
     }
 
-    /// Why the reader may not write in the open room; none when they may.
-    pub(crate) fn write_gate(&self) -> Option<Gate> {
-        if !self.holds_account() {
-            return Some(match &self.key {
-                Some(KeyState::Open(_) | KeyState::Absent) => Gate::NoAccount,
-                Some(KeyState::Closed | KeyState::Password | KeyState::Locked) => Gate::Locked,
-                Some(KeyState::Failed(_)) => Gate::Failed,
-                Some(KeyState::Opening) | None => Gate::Opening,
-            });
-        }
-        let info = self.room_info()?;
-        if info.channel.archived {
-            return Some(Gate::Archived);
-        }
-        let me = self.me()?;
-        (!info.channel.admits(&me, info.seated)).then_some(Gate::NotMember)
+    pub(crate) fn nobody(&self) -> Option<Nobody> {
+        Nobody::of(&self.session.chain_id, self.my_account(), self.key.as_ref())
+    }
+
+    /// Whether the reader may post in the open room; one still being read is taken to let them.
+    pub(crate) fn may_post(&self) -> bool {
+        let takes = |me: &Principal| {
+            self.room_info()
+                .is_none_or(|info| !info.channel.archived & info.channel.admits(me, info.seated))
+        };
+        self.me().as_ref().is_some_and(takes)
     }
 
     pub(crate) fn unanswered(&self, principal: &Principal) -> Option<&'static str> {

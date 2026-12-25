@@ -9,7 +9,6 @@ use view::Running;
 use view::methods::{LinkPlace, LinkVisit, Visit};
 use view::prelude::*;
 
-use crate::session::Gate;
 use crate::{Chat, words};
 
 #[derive(Default)]
@@ -31,10 +30,10 @@ impl Huddles {
 
 impl Chat {
     /// Whether a place with the huddle `live` in it offers one: huddle starts a call only where the
-    /// reader may post, and one live there already is still offered.
+    /// reader may post, one live there already is still offered, and nobody joins without an account.
     pub(crate) fn offers_huddle(&self, live: Option<&Placed>) -> bool {
-        let is_shut = matches!(self.write_gate(), Some(Gate::Archived | Gate::NotMember));
-        self.huddles.runs() & (live.is_some() | !is_shut)
+        let is_open = live.is_some() | self.may_post();
+        self.huddles.runs() & self.holds_account() & is_open
     }
 }
 

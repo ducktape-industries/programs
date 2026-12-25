@@ -4,6 +4,8 @@
 
 use view::design;
 
+use view::nobody::Nobody;
+
 use crate::session::Gate;
 pub(crate) const UNFINISHED: &str = "Unfinished work linked in this thread";
 pub(crate) const UNFOLD_UNFINISHED: &str = "Show all unfinished work";
@@ -247,32 +249,22 @@ pub(crate) const NO_CONVERSATION: &str = "No conversation";
 
 pub(crate) const OPEN_A_CONVERSATION: &str = "Open a conversation's link to read it here.";
 
-/// What the way to Account is called where a gate is opened there. A reader with no account has none:
-/// the host brings Account up only for one who has.
-pub(crate) fn opens_account(gate: Gate) -> Option<&'static str> {
-    match gate {
-        Gate::Locked => Some(UNLOCK),
-        Gate::Failed => Some(OPEN_ACCOUNT),
-        Gate::Closed | Gate::Sealed | Gate::NoAccount | Gate::Opening => None,
-    }
-}
-
-pub(crate) fn gate(gate: Gate, failure: &str) -> String {
+pub(crate) fn gate(gate: &Gate) -> String {
     let said = match gate {
         Gate::Closed => "This conversation takes no new messages. It keeps its history.",
         Gate::Sealed => SEALED_UNHEARD,
-        Gate::NoAccount => {
+        Gate::Nobody(Nobody::NoAccount) => {
             "To send messages, create or join an account in Account. You can read this channel without an account."
         }
-        Gate::Locked => {
+        Gate::Nobody(Nobody::Locked) => {
             "This device's key is locked. Unlock it to send messages. You can read this channel meanwhile."
         }
-        Gate::Opening => "",
-        Gate::Failed => {
+        Gate::Nobody(Nobody::KeyFailed(why)) => {
             return format!(
-                "This device's key could not be opened: {failure}. You can read this channel meanwhile."
+                "This device's key could not be opened: {why}. You can read this channel meanwhile."
             );
         }
+        Gate::Opening => "",
     };
     said.to_owned()
 }
@@ -381,9 +373,6 @@ pub(crate) fn add_named(name: &str) -> String {
 pub(crate) fn react_with(emoji: &str) -> String {
     format!("React with {emoji}")
 }
-
-pub(crate) const UNLOCK: &str = "Unlock";
-pub(crate) const OPEN_ACCOUNT: &str = "Open Account";
 
 pub(crate) const ATTACH: &str = "Attach files";
 pub(crate) const FROM_THIS_DEVICE: &str = "From this device";

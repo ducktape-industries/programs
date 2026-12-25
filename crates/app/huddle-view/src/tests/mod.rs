@@ -6,8 +6,8 @@
 //! finger, in `phone.rs`.
 use view::methods::{
     AudioDevice, AudioDevices, AudioKind, CameraDevice, CameraDevices, ChainStatus, ClockTicks,
-    Facing, Float, HostFloat, HostPlacement, HostShow, HostTitle, HostUnfloat, MicrophoneChime,
-    MicrophoneDevices, NodeStatus, Place, Placement,
+    Facing, Float, HostFloat, HostPlacement, HostSession, HostShow, HostTitle, HostUnfloat,
+    KeyState, MicrophoneChime, MicrophoneDevices, NodeStatus, Place, Placement, Session, WatchKey,
 };
 use view::testing::{StreamSender, TestAppContext};
 use view::wire::list::UniformListScrollStrategy;
@@ -100,6 +100,25 @@ fn opened() -> (TestAppContext, Entity<Huddle>, StreamSender<ClockTicks>) {
     });
     cx.run_until_parked();
     (cx, view, ticks)
+}
+
+#[test]
+fn a_check_nobody_can_join_from_says_what_is_first_in_place_of_join() {
+    for touch in [false, true] {
+        let (mut cx, ..) = opened();
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        assert!(cx.find("huddle-join").is_some());
+        cx.host().stream::<WatchKey>().send(KeyState::Absent);
+        cx.host().stream::<HostSession>().send(Session {
+            chain_id: "example#0a1b2c3d".into(),
+            ..Session::default()
+        });
+        cx.run_until_parked();
+        assert!(cx.find("huddle-join").is_none());
+        let first = "Create an account to start or join a huddle";
+        assert!(cx.has_text(first), "{:?}", cx.texts());
+    }
 }
 
 #[test]

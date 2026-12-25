@@ -111,6 +111,20 @@ fn each_control_a_pointer_has_on_the_reply_opens_that_thread() {
 }
 
 #[test]
+fn a_reader_who_cannot_write_opens_the_thread_of_the_reply_too() {
+    let strip = format!("chat-message-m{}-thread", shared_after(3));
+    let (mut cx, view) = a_page_showing_the_shared_reply(3, false, |_| {});
+    cx.host().stream::<HostSession>().send(Session {
+        account: None,
+        ..session()
+    });
+    cx.run_until_parked();
+    assert!(view.read(|chat| !chat.may_write()));
+    press(&mut cx, &strip);
+    the_whole_thread_is_open_on(&view, 3);
+}
+
+#[test]
 fn a_second_press_lands_on_the_reply_again_and_only_the_roots_own_count_hides_the_thread() {
     let (mut cx, view) = a_page_showing_the_shared_reply(3, false, |_| {});
     let shared = replied_in_a_thread(shared_after(3), false);

@@ -53,16 +53,26 @@ impl Conversation {
     pub(crate) fn offered(&self, pane: Pane, seq: u64) -> Offered {
         let standing = (self.shown(pane).row(seq)).is_some_and(|row| !row.deleted);
         let writes = standing && self.may_write();
-        let threads = self
-            .room
-            .as_ref()
-            .is_some_and(|room| crate::place::threads(&room.id));
         Offered {
             react: writes,
             edit: writes && self.editable(pane, seq) && self.may_edit(pane, seq),
             delete: standing && self.may_delete(pane, seq),
-            thread: standing && pane == Pane::Timeline && threads && self.takes_thread_replies(),
+            thread: self.offers_thread(pane, seq),
         }
+    }
+
+    /// Whether a message's thread is to be written in, or has replies to read. A reply posted to
+    /// the channel too is one of its thread's.
+    pub(crate) fn offers_thread(&self, pane: Pane, seq: u64) -> bool {
+        let shown = self.shown(pane);
+        let row = shown.row(seq).filter(|row| !row.deleted);
+        let has_use = row.is_some_and(|row| {
+            let has_replies = row.thread.is_some() | (row.reply_count > 0);
+            self.may_write() | has_replies
+        });
+        let has_threads = (self.room.as_ref()).is_some_and(|room| crate::place::threads(&room.id));
+        let takes_replies = has_threads & self.takes_thread_replies();
+        (pane == Pane::Timeline) & has_use & takes_replies
     }
 
     pub(crate) fn who_can_edit(&mut self, pane: Pane, seq: u64, cx: &mut Context<Self>) {

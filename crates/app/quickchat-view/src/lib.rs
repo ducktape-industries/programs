@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use view::accounts::{Accounts, Principal};
 use view::methods::{HostRoute, KeyState, WatchKey};
+use view::nobody::Nobody;
 use view::prelude::*;
 use view::{Ended, Paged};
 
@@ -56,14 +57,6 @@ pub(crate) enum Naming {
     Typed,
     Sent(Rc<()>),
     Refused(String),
-}
-
-/// Why no account is here, as the host says it of this device's key.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Nobody {
-    NoAccount,
-    Locked,
-    KeyFailed(String),
 }
 
 impl Rename {
@@ -212,15 +205,7 @@ impl Quickchats {
     }
 
     pub(crate) fn nobody(&self) -> Option<Nobody> {
-        if self.chain.is_none() | self.account.is_some() {
-            return None;
-        }
-        match self.key.as_ref()? {
-            KeyState::Opening => None,
-            KeyState::Open(_) | KeyState::Absent => Some(Nobody::NoAccount),
-            KeyState::Closed | KeyState::Password | KeyState::Locked => Some(Nobody::Locked),
-            KeyState::Failed(why) => Some(Nobody::KeyFailed(why.clone())),
-        }
+        Nobody::of(self.chain.as_deref()?, self.account, self.key.as_ref())
     }
 
     fn read_list(&mut self, cx: &mut Context<Self>) {

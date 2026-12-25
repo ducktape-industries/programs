@@ -842,7 +842,8 @@ Back still put it away.
 On a phone a finger pulls a message to the left to answer it (`src/swipe.rs`). The row goes with the
 finger as far as a control is wide, where it catches (`Haptic::Catch`) and its mark takes the accent;
 let go there, its thread opens with the keyboard in the reply, and let go short of it the host slides
-the row back. It is Reply in thread and is offered where that is. The host gives the row the drag
+the row back. It is Reply in thread and is offered where that is
+(`Conversation::offers_thread`): to a reader who may write, or over replies there are to read. The host gives the row the drag
 only when it goes left and no scroller inside, a code block or a line of pictures, has room that way
 (`pans`), so a scroll up or down never reaches the view; an app older than that is offered no pull.
 
@@ -935,15 +936,16 @@ conversations holds a sealed group for (`Group`) or seals to its peers (`Sealing
 conversation is sealed, and this view writes no sealed message."; a closed one "This conversation
 takes no new messages. It keeps its history.", with what stands written in the box under it and Copy
 beside it, since nothing more is sent from there. Where this device's key is what stands in the way,
-the line opens Account (`words::opens_account`); a reader with no account is told in words alone,
+the line opens Account (`Gate::way`); a reader with no account is told in words alone,
 since the host brings Account up only for one who has an account. A room chat could seal but has not, a plain DM or
 members-only room, takes posts as any other. A hold on the place is broken by whoever may write it.
 
 Reply in thread is offered only where the place's program takes thread replies: the view reads
 conversations' `Switches` for that program, and one that turned `Threads` off (quickchat) offers
 none. Until the switches are read no reply is offered; a refused read keeps the default, threads on.
-Where threads are offered, every message's action strip carries Open thread, whether or not the
-message has replies yet. The list keeps a drawn strip only while the program's answer about
+Where threads are offered, a message's action strip carries Open thread for whoever may write, and
+for anyone else where there are replies to read: under it, or beside it where the message is itself
+a reply posted to the channel too (`Conversation::offers_thread`). The list keeps a drawn strip only while the program's answer about
 threads still applies. After a view handover the room keeps its address, not its gates: the
 view reads access, switches and sealing again without waiting for another route or change.
 

@@ -74,7 +74,7 @@ pub(crate) fn list(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let note = |id: &'static str, text: &'static str| {
+    let note = |id: &'static str, text: String| {
         div()
             .id(id)
             .p(design::space::XXS)
@@ -96,13 +96,15 @@ pub(crate) fn list(
     });
     let matched = crate::heard::matched(chat, FIELD, said, cx);
     if rows.is_empty() {
-        let none = note("chat-browse-none", words::NO_CHANNEL_MATCHES);
+        let none = note("chat-browse-none", words::NO_CHANNEL_MATCHES.to_owned());
         return div()
             .relative()
             .child(matched)
             .child(none)
             .into_any_element();
     }
+    let why =
+        (chat.nobody()).map(|nobody| note("chat-browse-nobody", nobody.before(words::TO_JOIN)));
     let rows: Vec<AnyElement> = (rows.iter())
         .map(|row| browsed_row(chat, row, cx, theme, ladder))
         .collect();
@@ -116,6 +118,7 @@ pub(crate) fn list(
         .flex()
         .flex_col()
         .gap(design::space::XXS)
+        .children(why)
         .children(rows)
         .into_any_element()
 }

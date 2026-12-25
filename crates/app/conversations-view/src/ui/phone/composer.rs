@@ -51,8 +51,7 @@ pub(super) fn band(
     let edits = editing.is_some();
     let target = editing.unwrap_or(post);
     if let Some(gate) = chat.write_gate() {
-        let failure = chat.key_failure().to_owned();
-        let notice = parts::gate_strip(gate, &failure, cx, theme, ladder);
+        let notice = parts::gate_strip(&gate, cx, theme, ladder);
         let notice =
             crate::ui::room::over_what_is_written(chat, &target, notice, cx, theme, ladder);
         let notice = match chat.on_thread_shade(pane) {

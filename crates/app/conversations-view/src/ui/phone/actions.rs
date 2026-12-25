@@ -418,7 +418,7 @@ pub(super) fn more(
             Box::new(copy),
         );
     }
-    if chat.may_quote(pane, seq) {
+    if chat.is_quotable(pane, seq) {
         let copy = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
             chat.copy_quote(seq, cx);
         });

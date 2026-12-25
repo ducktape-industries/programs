@@ -5,13 +5,8 @@ pub const ONE: &str = "Quickchat";
 pub const NEW: &str = "New quickchat";
 pub const NONE_YET: &str = "No quickchats yet";
 pub const NONE_YET_HINT: &str = "Write to an agent to start one.";
-pub const NO_ACCOUNT: &str = "No account on this network";
-pub const NO_ACCOUNT_HINT: &str = "Your quickchats are listed here once you have one.";
-pub const NO_ACCOUNT_ASKS: &str = "You need an account on this network to ask an agent.";
-pub const LOCKED: &str = "This device's key is locked";
-pub const LOCKED_HINT: &str = "Unlock it to see your quickchats.";
-pub const LOCKED_ASKS: &str = "Unlock this device's key to ask an agent.";
-pub const KEY_FAILED: &str = "This device's key could not be opened";
+pub const YOURS: &str = "your quickchats";
+pub const TO_ASK: &str = "ask an agent";
 pub const GONE: &str = "No such quickchat";
 pub const GONE_HINT: &str = "This network holds no quickchat by that number.";
 pub const READING: &str = "Reading";
@@ -75,29 +70,6 @@ pub fn not_asked(text: &str, why: &str) -> String {
 
 pub fn not_renamed(name: &str, why: &str) -> String {
     format!("Renaming to “{name}”: {why}")
-}
-
-/// What the way to Account is called where the key is opened there. A reader with no account has
-/// none: the host brings Account up only for one who has.
-pub(crate) fn opens_account(nobody: &crate::Nobody) -> Option<&'static str> {
-    match nobody {
-        crate::Nobody::NoAccount => None,
-        crate::Nobody::Locked => Some("Unlock"),
-        crate::Nobody::KeyFailed(_) => Some("Open Account"),
-    }
-}
-
-/// With nobody here: the list's title and its hint, and why nothing can be asked.
-pub(crate) fn nobody(nobody: &crate::Nobody) -> [String; 3] {
-    let said = match nobody {
-        crate::Nobody::NoAccount => [NO_ACCOUNT, NO_ACCOUNT_HINT, NO_ACCOUNT_ASKS],
-        crate::Nobody::Locked => [LOCKED, LOCKED_HINT, LOCKED_ASKS],
-        crate::Nobody::KeyFailed(why) => {
-            let asks = format!("{KEY_FAILED}: {why}");
-            return [KEY_FAILED.to_owned(), why.clone(), asks];
-        }
-    };
-    said.map(str::to_owned)
 }
 
 pub fn account(number: u64) -> String {

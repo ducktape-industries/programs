@@ -149,21 +149,14 @@ fn details_head(
         design::section_head("chat-details-members-head", words::MEMBERS, ladder, theme)
             .children(seated.map(|seated| seated.to_string()))
     });
+    let notices = chat.holds_account().then(|| {
+        let head = words::NOTIFICATIONS;
+        let head = design::section_head("chat-details-notices-head", head, ladder, theme);
+        let choices = crate::ui::notices::choices(chat, &info.channel.id, dm, cx, theme, ladder);
+        [head.into_any_element(), choices.into_any_element()]
+    });
     about
-        .child(design::section_head(
-            "chat-details-notices-head",
-            words::NOTIFICATIONS,
-            ladder,
-            theme,
-        ))
-        .child(crate::ui::notices::choices(
-            chat,
-            &info.channel.id,
-            dm,
-            cx,
-            theme,
-            ladder,
-        ))
+        .children(notices.into_iter().flatten())
         .children(agents_head)
         .children(agents)
         .children(crate::ui::widget::section(chat, cx, theme, ladder))

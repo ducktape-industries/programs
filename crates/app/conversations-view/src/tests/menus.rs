@@ -105,3 +105,28 @@ fn a_menu_in_a_small_window_scrolls_to_the_item_the_keys_reach() {
     });
     assert!(over.is_some_and(|over| over > 0.), "{asked:?}");
 }
+
+#[test]
+fn a_reader_who_cannot_write_is_offered_no_quote_to_write_and_no_empty_thread() {
+    let offered = |account: Option<u64>, seq: u64| {
+        let talk = Talk::new();
+        talk.replies.borrow_mut().push(MsgRow {
+            thread: Some(2),
+            ..row(4, 8, "under the second")
+        });
+        let (mut cx, _view, _) = open_on(talk, |_| {});
+        cx.host().stream::<HostSession>().send(Session {
+            account,
+            ..session()
+        });
+        cx.run_until_parked();
+        let asks = view::wire::Action::ShowContextMenu;
+        cx.simulate_a11y_action(&format!("chat-message-m{seq}"), asks, None);
+        cx.run_until_parked();
+        assert!(holds(cx.root(), MORE));
+        ["quote", "copy-quote", "reply"].map(|item| cx.find(&format!("chat-menu-{item}")).is_some())
+    };
+    assert_eq!(offered(Some(7), 3), [true, true, true]);
+    assert_eq!(offered(None, 3), [false, true, false]);
+    assert_eq!(offered(None, 2), [false, true, true], "replies to read");
+}

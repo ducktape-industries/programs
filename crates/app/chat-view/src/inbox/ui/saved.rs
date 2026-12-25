@@ -44,6 +44,10 @@ pub(crate) fn list(
             retry,
         ));
     }
+    if let Some(nobody) = desk.chat().read(crate::Chat::nobody) {
+        let what = words::WHAT_YOU_SAVED;
+        return scroll.child(nobody.screen("desk-nobody", "bookmark", what, ladder, theme));
+    }
     let refused = (desk.saved_refused.clone()).map(|said| {
         design::quiet(words::not_saved(&said), theme)
             .px(design::space::BLOCK)

@@ -247,17 +247,19 @@ fn details_head(
         .flex()
         .flex_col()
         .child(design::section(theme).child(details_header(title, cx, theme, ladder)));
-    let notices = design::section(theme)
-        .child(section(words::NOTIFICATIONS, theme))
-        .child(notices::choices(
-            chat,
-            &info.channel.id,
-            dm,
-            cx,
-            theme,
-            ladder,
-        ))
-        .children(agents_section(chat, dm, cx, theme, ladder));
+    let notices = chat.holds_account().then(|| {
+        design::section(theme)
+            .child(section(words::NOTIFICATIONS, theme))
+            .child(notices::choices(
+                chat,
+                &info.channel.id,
+                dm,
+                cx,
+                theme,
+                ladder,
+            ))
+            .children(agents_section(chat, dm, cx, theme, ladder))
+    });
     let over_members = div()
         .flex()
         .flex_col()
@@ -273,12 +275,12 @@ fn details_head(
         (!dm & chat.may_add_members()).then(|| member_adder(chat, details, cx, theme, ladder));
     let head = match dm {
         true => head
-            .child(notices)
+            .children(notices)
             .child(over_members.child(section(words::PEOPLE, theme))),
         false => head
             .children(crate::policies::room_row(chat, ladder, theme))
             .children(crate::ui::channel_meta::sections(chat, cx, theme, ladder))
-            .child(notices)
+            .children(notices)
             .children(seal_section(chat, cx, theme, ladder))
             .children(named)
             .child(

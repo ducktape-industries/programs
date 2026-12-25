@@ -122,6 +122,9 @@ impl crate::Chat {
             Some((peer, _)) => {
                 format!("This is the very beginning of your conversation with {peer}.")
             }
+            None if self.is_unheld(&room.id) => {
+                crate::words::unheld(chat_contract::is_direct(&room.id)).to_owned()
+            }
             None => {
                 let name = self
                     .info(&room.id)

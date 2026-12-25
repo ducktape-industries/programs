@@ -505,3 +505,19 @@ fn a_room_mark_and_its_number_follow_notices_even_with_a_later_reply() {
         assert_eq!(chat.unread_count(&channel("general", "General", 3)), None);
     });
 }
+
+#[test]
+fn details_offer_no_notices_to_a_reader_without_an_account() {
+    for touch in [false, true] {
+        let (mut cx, view, _held) = channel_meta::details(touch, 7);
+        let drawn = |cx: &TestAppContext| cx.find("chat-details-notices").is_some();
+        assert!(drawn(&cx));
+        cx.host().stream::<HostSession>().send(Session {
+            account: None,
+            ..session()
+        });
+        cx.run_until_parked();
+        assert!(view.read(|chat| chat.details.is_some()));
+        assert!(!drawn(&cx) & !cx.has_text(words::NOTIFICATIONS));
+    }
+}

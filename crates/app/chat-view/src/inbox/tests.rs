@@ -6,7 +6,7 @@ use std::rc::Rc;
 use chat::{Principal, Query};
 use conversations::{MsgRow, Op};
 use view::Theme;
-use view::methods::{ClipboardWrite, HostSession, Session, Submit};
+use view::methods::{ClipboardWrite, HostSession, KeyState, Session, Submit, WatchKey};
 use view::testing::TestAppContext;
 
 use super::*;
@@ -316,4 +316,17 @@ fn a_saved_message_is_read_with_its_words_and_its_menu_opens_from_the_keys() {
     assert!(cx.find("desk-saved-menu/copy-link").is_some());
     let focused = cx.focused().and_then(|node| node.key());
     assert_eq!(focused, Some(saved::SAVED_MENU));
+}
+
+#[test]
+fn an_inbox_nobody_reads_says_why() {
+    let (mut cx, _view) = desk_with(two_saved());
+    cx.host().stream::<WatchKey>().send(KeyState::Absent);
+    cx.host().stream::<HostSession>().send(Session {
+        account: None,
+        ..session()
+    });
+    cx.run_until_parked();
+    assert!(cx.find("desk-nobody").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("desk-saved-loading").is_none(), "it reads nothing");
 }

@@ -6,12 +6,12 @@ use std::ops::Range;
 use quickchat_ask::Asking;
 use quickchat_contract::QuickchatRow;
 use view::design::{Nav, Page};
-use view::methods::{HostShow, Place};
+use view::nobody::Nobody;
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful, relative};
 
 use crate::offered::Listed;
-use crate::{Naming, Nobody, Quickchats, Rename, Shown, words};
+use crate::{Naming, Quickchats, Rename, Shown, words};
 
 pub(crate) const AGENT: &str = "quickchat-agent";
 pub(crate) const DRAFT: &str = "quickchat-draft";
@@ -125,6 +125,7 @@ impl Quickchats {
             cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.open(None, cx));
         let new = design::button("quickchat-new", words::NEW, ladder, theme, open_none)
             .small()
+            .enabled(self.nobody().is_none())
             .selected(self.opened.is_none());
         let head = div()
             .flex_none()
@@ -149,18 +150,9 @@ impl Quickchats {
 
     fn rows(&self, ladder: &design::Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
         let rows = match self.listing() {
-            Listing::Nobody(nobody) => {
-                let [title, hint, _] = words::nobody(&nobody);
-                let account = words::opens_account(&nobody).map(|said| {
-                    let open = cx.listener(|_, _: &ClickEvent, _, cx| {
-                        cx.host().notify::<HostShow>(Place::Account);
-                    });
-                    design::button("quickchat-account", said, ladder, theme, open)
-                });
-                design::empty_state("nobody", "message-circle", title, hint, ladder, theme)
-                    .children(account)
-                    .into_any_element()
-            }
+            Listing::Nobody(nobody) => nobody
+                .screen("quickchat", "message-circle", words::YOURS, ladder, theme)
+                .into_any_element(),
             Listing::Reading => div()
                 .p(design::space::BLOCK)
                 .child(design::waiting("quickchat-reading", words::READING, theme))
@@ -335,10 +327,7 @@ impl Quickchats {
             Asking::Refused(why) => Some((why.clone(), true)),
             Asking::Idle | Asking::Sending { .. } => None,
         };
-        let nobody = self.nobody().map(|nobody| {
-            let [_, _, asks] = words::nobody(&nobody);
-            (asks, false)
-        });
+        let nobody = (self.nobody()).map(|nobody| (nobody.before(words::TO_ASK), false));
         let agents = match self.offered.failed() {
             Some(refused) => Some((design::sentence(refused), true)),
             None if self.offered.is_nobody() => Some((words::NO_AGENTS.to_owned(), false)),

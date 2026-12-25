@@ -58,8 +58,9 @@ fn choices_list(
     ladder: &Ladder,
 ) -> AnyElement {
     let note = |id: &'static str, text: &'static str| quiet(id, text, theme, ladder);
-    if !chat.holds_account() {
-        return note("chat-dm-pick-no-account", words::DM_NEEDS_ACCOUNT).into_any_element();
+    if let Some(nobody) = chat.nobody() {
+        let first = nobody.before(words::TO_MESSAGE);
+        return quiet("chat-dm-pick-nobody", first, theme, ladder).into_any_element();
     }
     if chat.people.refused().is_some() {
         let refused = crate::ui::dialogs::more_people(chat, Sides::Reached, cx, theme, ladder);

@@ -1256,6 +1256,27 @@ fn a_refused_list_of_agents_says_so_and_reads_again() {
 }
 
 #[test]
+fn with_no_reader_here_the_screen_says_why_there_is_nobody_to_call() {
+    for room in [None, Some(ROOM.to_owned())] {
+        let (mut cx, voice) = rigged_view();
+        cx.update(&voice, |view, _, _| view.room = room);
+        cx.host().stream::<WatchKey>().send(KeyState::Absent);
+        cx.host().stream::<HostSession>().send(Session {
+            account: None,
+            ..session()
+        });
+        cx.run_until_parked();
+        assert!(cx.find("voice-nobody").is_some(), "{:?}", cx.texts());
+        assert!(!cx.has_text("Ready"), "{:?}", cx.texts());
+        assert!(cx.find("talk").is_none());
+        assert!(cx.find("voice-nobody-account").is_none(), "no way there");
+        cx.host().stream::<WatchKey>().send(KeyState::Locked);
+        cx.run_until_parked();
+        assert!(cx.find("voice-nobody-account").is_some());
+    }
+}
+
+#[test]
 fn a_refused_read_of_whom_a_room_is_with_says_so_and_reads_again() {
     let mut cx = rigged();
     cx.host()

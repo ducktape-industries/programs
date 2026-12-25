@@ -7,7 +7,7 @@ use view::prelude::*;
 use view::{Div, FontWeight, Input, Stateful, relative};
 
 use crate::call::{Call, Outputs, Stage};
-use crate::heard::{NO_AGENTS, READING_AGENTS};
+use crate::heard::{NO_AGENTS, READING_AGENTS, TO_CALL};
 use crate::talk::{Moment, Row, Step};
 use crate::{Budget, Language, Voice, cents, clock, dollars};
 use huddle_contract::words::Line;
@@ -164,6 +164,10 @@ impl Voice {
         let unread = self
             .unread_row(ladder, theme, cx)
             .map(|row| div().p(design::space::BLOCK).child(row));
+        if let Some(nobody) = self.nobody() {
+            let screen = nobody.screen("voice-nobody", "audio-lines", TO_CALL, ladder, theme);
+            return list.flex_1().child(screen);
+        }
         let Some(rooms) = self.rooms() else {
             return list;
         };
@@ -982,6 +986,7 @@ impl Render for Voice {
         }
         let with = match call {
             Some(call) => Some((call.with.huddle.is_some(), self.name(call.with.agent))),
+            None if self.nobody().is_some() => None,
             None => (self.picked()).then(|| (self.huddle.is_some(), self.agent_name())),
         };
         let title = match &with {
@@ -1044,7 +1049,9 @@ impl Render for Voice {
         }
         let screen: AnyElement = match touch {
             true => design::page("voice-page", title, Nav::Child, ladder, &theme)
-                .caption(stage_words(call).0)
+                .when(self.nobody().is_none(), |page| {
+                    page.caption(stage_words(call).0)
+                })
                 .when(owns_budget, |page| {
                     page.trailing(
                         design::button("voice-budget", "Budget", ladder, &theme, budget)
@@ -1056,7 +1063,9 @@ impl Render for Voice {
                 .into_any_element(),
             false => {
                 let header = design::page_header("voice-header", title, ladder, &theme)
-                    .state(stage_status(call, &theme))
+                    .when(self.nobody().is_none(), |header| {
+                        header.state(stage_status(call, &theme))
+                    })
                     .when(owns_budget, |header| {
                         header.action(
                             design::button("voice-budget", "Budget", ladder, &theme, budget)

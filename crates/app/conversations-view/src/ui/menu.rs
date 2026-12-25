@@ -209,7 +209,7 @@ fn more_items(chat: &Conversation, menu: &Menu) -> Vec<Action> {
     let open = chat.thread(seq).is_some();
     [
         (Action::Quote, chat.may_quote(pane, seq)),
-        (Action::CopyQuote, chat.may_quote(pane, seq)),
+        (Action::CopyQuote, chat.is_quotable(pane, seq)),
         (Action::Reply, offers.thread && !open),
         (Action::React, offers.react),
         (Action::Save, chat.may_save(pane, seq)),

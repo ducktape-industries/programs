@@ -390,10 +390,12 @@ fn a_direct_rooms_details_before_its_first_message_name_its_person_on_a_phone() 
 }
 
 #[test]
-fn the_details_of_a_link_to_nothing_say_so() {
+fn a_link_to_nothing_says_so_in_the_room_and_in_its_details() {
     let (mut cx, view) = hand(held(), Vec::new());
     cx.update(&view, |chat, _, cx| chat.open_at("nowhere".into(), 0, cx));
     cx.run_until_parked();
+    let intro = view.read(|chat| chat.intro());
+    assert_eq!(intro.as_deref(), Some(NOTHING_THERE));
     cx.simulate_click("chat-room-details");
     cx.run_until_parked();
     assert!(cx.has_text(NOTHING_THERE), "{:?}", cx.texts());

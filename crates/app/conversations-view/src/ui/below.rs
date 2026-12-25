@@ -202,8 +202,7 @@ fn body(
     };
     let field = match chat.write_gate() {
         Some(gate) => {
-            let failure = chat.key_failure().to_owned();
-            let notice = super::room::write_gate(gate, &failure, pane, cx, theme, ladder);
+            let notice = super::room::write_gate(&gate, pane, cx, theme, ladder);
             super::room::over_what_is_written(chat, &target, notice, cx, theme, ladder)
         }
         None => div()

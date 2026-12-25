@@ -1007,9 +1007,15 @@ fn with_no_account_here_the_list_and_the_composer_say_why() {
     cx.host().stream::<HostRoute>().send(String::new());
     cx.run_until_parked();
     assert!(cx.has_text(words::READING), "{:?}", cx.texts());
-    let locked = [words::LOCKED, words::LOCKED_ASKS];
-    let none = [words::NO_ACCOUNT, words::NO_ACCOUNT_ASKS];
-    let failed = [words::KEY_FAILED, "no keychain"];
+    let locked = [
+        "This device's key is locked",
+        "Unlock this device's key to ask an agent",
+    ];
+    let none = [
+        "No account on this network",
+        "Create an account to ask an agent",
+    ];
+    let failed = ["This device's key could not be opened", "no keychain"];
     let cases = [
         (KeyState::Locked, locked),
         (KeyState::Password, locked),
@@ -1030,6 +1036,8 @@ fn with_no_account_here_the_list_and_the_composer_say_why() {
             assert!(cx.has_text(said), "{state:?}: {:?}", cx.texts());
         }
         assert!(!cx.has_text(words::READING), "{state:?}: {:?}", cx.texts());
+        let new = cx.interactivity("quickchat-new");
+        assert_eq!(new.aria.disabled, Some(true), "{state:?}: it opens nothing");
     }
     key.send(KeyState::Locked);
     cx.run_until_parked();

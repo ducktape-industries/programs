@@ -3,25 +3,32 @@
 use chat_contract::Principal;
 use view::accounts::{Accounts, Found};
 use view::methods::KeyState;
+use view::nobody::Nobody;
 use view::prelude::*;
 
 use crate::queries;
 use crate::{Conversation, Pane};
 
 /// Why the reader may not write in the open room.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Gate {
-    /// every write is an account's: a key that holds none only reads
-    NoAccount,
-    /// no key is seated on this device: it reads until the host unlocks one
-    Locked,
-    // the host is opening the key: nothing is drawn until it opens or fails
+    /// every write is an account's, and none is here
+    Nobody(Nobody),
+    /// the app has not said who reads: nothing is drawn until it does
     Opening,
-    // the key could not be opened; why is `Conversation::key`'s
-    Failed,
     /// its program takes no more posts
     Closed,
     Sealed,
+}
+
+impl Gate {
+    /// What the way to Account is called where this gate is opened there.
+    pub(crate) fn way(&self) -> Option<&'static str> {
+        match self {
+            Gate::Nobody(nobody) => nobody.way(),
+            Gate::Opening | Gate::Closed | Gate::Sealed => None,
+        }
+    }
 }
 
 impl Conversation {
@@ -29,13 +36,6 @@ impl Conversation {
         if self.key.as_ref() != Some(&key) {
             self.key = Some(key);
             cx.notify();
-        }
-    }
-
-    pub(crate) fn key_failure(&self) -> &str {
-        match &self.key {
-            Some(KeyState::Failed(why)) => why,
-            _ => "",
         }
     }
 
@@ -211,12 +211,9 @@ impl Conversation {
     /// Why the reader may not write in the open room; none when they may.
     pub(crate) fn write_gate(&self) -> Option<Gate> {
         if !self.holds_account() {
-            return Some(match &self.key {
-                Some(KeyState::Open(_) | KeyState::Absent) => Gate::NoAccount,
-                Some(KeyState::Closed | KeyState::Password | KeyState::Locked) => Gate::Locked,
-                Some(KeyState::Failed(_)) => Gate::Failed,
-                Some(KeyState::Opening) | None => Gate::Opening,
-            });
+            let session = &self.session;
+            let nobody = Nobody::of(&session.chain_id, session.account, self.key.as_ref());
+            return Some(nobody.map_or(Gate::Opening, Gate::Nobody));
         }
         let room = self.room.as_ref()?;
         let sealed_unheard = self.sealed(&room.id) && !self.reads.hears;

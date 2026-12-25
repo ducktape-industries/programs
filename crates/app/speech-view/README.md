@@ -23,7 +23,8 @@ what is drawn: `src/ui.rs`; what is told aloud: `src/heard.rs`.
   (harness `AskableOf`), a page of its rooms at a time with Show more, so it reads
   its own rooms and never the network's agents. A room with a person offers no Talk, and speech `Open` refuses a `with` that
   isn't an agent. A refused read says so, with Try again, rather than an empty
-  list.
+  list, and where nobody reads (no account here, or this device's key not open) the
+  screen says that instead (`view::nobody`).
 - **Talk** (a press) first asks `op.allow` for chat: the person's one yes, for
   as long as the view is open, to the call's posts, which come from the call's
   events and never from a press. A no ends the call before it opens. Then it

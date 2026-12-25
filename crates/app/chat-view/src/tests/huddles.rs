@@ -59,6 +59,22 @@ fn a_live_huddle_shows_in_the_header_and_the_list_and_opens_at_the_room() {
 }
 
 #[test]
+fn a_reader_without_an_account_is_offered_no_huddle_to_start_or_join() {
+    let (mut cx, view) = opened();
+    let room = view.read(|chat| chat.room_id());
+    live_in(&cx, room);
+    (cx.host().stream::<view::methods::Changes<huddle::Huddle>>()).send(None);
+    cx.run_until_parked();
+    assert!(cx.find("chat-room-huddle").is_some());
+    cx.host().stream::<HostSession>().send(Session {
+        account: None,
+        ..session()
+    });
+    cx.run_until_parked();
+    assert!(cx.find("chat-room-huddle").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
 fn huddles_show_and_are_asked_for_only_while_huddle_runs() {
     let (mut cx, view) = opened();
     let room = view.read(|chat| chat.room.as_ref().map(|room| room.id.clone()).unwrap());

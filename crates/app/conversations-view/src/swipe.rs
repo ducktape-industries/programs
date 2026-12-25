@@ -60,8 +60,7 @@ impl Conversation {
 
     fn takes_a_pull(&self, message: &ChatMessage, pane: Pane) -> bool {
         let stands = !message.deleted && !message.pending && message.thread.is_none();
-        let has_threads = crate::place::threads(&self.room_id()) && self.takes_thread_replies();
-        self.swipe.is_heard && pane == Pane::Timeline && stands && has_threads
+        self.swipe.is_heard && stands && self.offers_thread(pane, message.seq)
     }
 
     fn pull_on(&self, message: &ChatMessage, pane: Pane) -> Pull {

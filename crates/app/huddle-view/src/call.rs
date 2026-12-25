@@ -316,6 +316,14 @@ impl Huddle {
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
+        cx.follow::<WatchKey>((), |view, key, cx| match key {
+            Ok(key) => {
+                view.key = Some(key);
+                cx.notify();
+            }
+            Err(refusal) => cx.log_refused("this device's key", &refusal),
+        })
+        .detach();
         cx.follow::<HostRoute>((), |_, route, cx| match route {
             Ok(route) => {
                 // after this update, where the window says what the pointer

@@ -11,7 +11,10 @@ use identity_contract::Sort;
 use serde::{Deserialize, Serialize};
 use speech_contract::Contract as SpeechProgram;
 use view::accounts::{Accounts, Names, Read};
-use view::methods::{FrameLayout, HostRoute, HostSession, Session as HostSessionInfo};
+use view::methods::{
+    FrameLayout, HostRoute, HostSession, KeyState, Session as HostSessionInfo, WatchKey,
+};
+use view::nobody::Nobody;
 use view::prelude::*;
 use view::{Ended, Paged};
 
@@ -91,6 +94,8 @@ pub(crate) struct Budget {
 pub struct Voice {
     pub account: Option<u64>,
     pub chain: String,
+    #[serde(skip)]
+    key: Option<KeyState>,
     pub room: Option<String>,
     pub huddle: Option<Lent>,
     pub with: Option<u64>,
@@ -146,6 +151,14 @@ impl View for Voice {
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => view.signed_in(session, cx),
             Err(refusal) => cx.log_refused("the session", &refusal),
+        })
+        .detach();
+        cx.follow::<WatchKey>((), |view, key, cx| match key {
+            Ok(key) => {
+                view.key = Some(key);
+                cx.notify();
+            }
+            Err(refusal) => cx.log_refused("this device's key", &refusal),
         })
         .detach();
         cx.follow::<HostRoute>((), |view, route, cx| match route {
@@ -380,6 +393,10 @@ impl Voice {
             };
             self.rooms = Some(Paged::new(read, |view| view.rooms.as_mut(), cx));
         }
+    }
+
+    pub(crate) fn nobody(&self) -> Option<Nobody> {
+        Nobody::of(&self.chain, self.account, self.key.as_ref())
     }
 
     pub(crate) fn rooms(&self) -> Option<&Paged<Callable, Voice>> {

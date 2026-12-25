@@ -4,7 +4,6 @@
 use chat_contract::ChannelRow;
 
 use crate::choices::Choice;
-use crate::session::Gate;
 pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const DISMISS: &str = "Dismiss";
 pub(crate) const UNNAMED_PLACE: &str = "Comments";
@@ -150,8 +149,9 @@ pub(crate) fn profile_of(name: &str) -> String {
 pub(crate) const NO_ONE_MATCHES: &str = "Nobody matches that name or number";
 pub(crate) const ALL_SIT_HERE: &str = "Everyone who matches is a member already";
 pub(crate) const LOADING_PEOPLE: &str = "Reading the people";
-pub(crate) const DM_NEEDS_ACCOUNT: &str = "Create an account to message someone";
-pub(crate) const CREATE_NEEDS_ACCOUNT: &str = "Create an account to create a channel";
+pub(crate) const TO_JOIN: &str = "join a channel";
+pub(crate) const TO_MESSAGE: &str = "message someone";
+pub(crate) const TO_CREATE: &str = "create a channel";
 
 pub(crate) const OPEN: &str = "Open";
 pub(crate) const MEMBERS_ONLY: &str = "Members only";
@@ -224,29 +224,8 @@ pub(crate) fn unreadable_names(why: &str) -> String {
     format!("Couldn’t read who’s who, so people show without their names: {why}")
 }
 
-pub(crate) fn gate(gate: Gate, failure: &str) -> String {
-    let said = match gate {
-        Gate::Archived => {
-            "This channel is archived. It keeps its history and takes no new messages."
-        }
-        Gate::NotMember => {
-            "This channel is members-only and your key is not on its roster. Ask a member to add your key from Channel details."
-        }
-        Gate::NoAccount => {
-            "To send messages, create or join an account in Account. You can read this channel without an account."
-        }
-        Gate::Locked => {
-            "This device's key is locked. Unlock it to send messages. You can read this channel meanwhile."
-        }
-        Gate::Opening => "",
-        Gate::Failed => {
-            return format!(
-                "This device's key could not be opened: {failure}. You can read this channel meanwhile."
-            );
-        }
-    };
-    said.to_owned()
-}
+pub(crate) const IS_ARCHIVED: &str =
+    "This channel is archived. It keeps its history and takes no new messages.";
 
 pub(crate) const NEW_MESSAGE: &str = "New message";
 pub(crate) const OPENING_DM: &str = "Opening the conversation";
