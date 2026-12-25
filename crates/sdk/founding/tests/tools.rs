@@ -236,6 +236,12 @@ const NAMES_ANOTHER_THING: [&str; 8] = [
     "kind", "name", "place", "port", "provider", "role", "roles", "wire",
 ];
 
+fn is_an_owner(part: &str, run: &BTreeSet<String>) -> bool {
+    let marked = part.starts_with('@') && !part.contains('/');
+    let mut owners = run.iter().filter_map(|id| id.split_once('/'));
+    marked || owners.any(|(owner, _)| owner == part)
+}
+
 fn misnamed(
     example: &Value,
     field: &str,
@@ -266,9 +272,7 @@ fn misnamed(
                 if !owner {
                     misnamed(item, field, own, run, found);
                 }
-                owner = item
-                    .as_str()
-                    .is_some_and(|text| text.starts_with('@') && !text.contains('/'));
+                owner = item.as_str().is_some_and(|text| is_an_owner(text, run));
             }
         }
         Value::Object(fields) => fields
