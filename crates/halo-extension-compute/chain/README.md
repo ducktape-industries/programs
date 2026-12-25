@@ -73,7 +73,8 @@ was read under.
 6. **Offer it.** The owner sends `<compute>` `offer {node, offer: {read, toolchains, connect}}`:
    `read` the host folders a run may read beyond its own folders (on Linux the system's
    `/usr`, `/bin`, `/sbin`, `/lib` and `/etc`, where a run's commands and libraries are), `toolchains` each a name and a folder the host holds, `connect` the TCP ports
-   a run may reach (`null` any, `[]` none). `offer {node, offer: null}` withdraws it.
+   a run may reach, on any host, beside its own node, where it fetches its forge inputs (`[]` or `null`
+   its node alone). `offer {node, offer: null}` withdraws it.
 7. **Try it.** A run is a program's call (below), so try it through forge-ci: turn it on for a forge
    repository (forge-ci's `enroll {repo, change: null}`) and push to it a commit holding, as `try.toml`
    among its workflow files:

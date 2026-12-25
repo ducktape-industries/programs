@@ -251,13 +251,8 @@ fn offer_head(
 ) -> Div {
     let (word, tone) = reach(offer);
     let state = design::status("offer-reach", word, tone, theme);
-    let connect = match &offer.connect {
-        None => "any port".to_owned(),
-        Some(ports) if ports.is_empty() => "no network".to_owned(),
-        Some(ports) => (ports.iter().map(u16::to_string))
-            .collect::<Vec<_>>()
-            .join(", "),
-    };
+    let ports = offer.connect.iter().flatten().map(u16::to_string);
+    let connect = listed(&ports.collect::<Vec<_>>(), "its node only");
     design::section(theme)
         .gap(design::space::XXS)
         .child(design::status_line(

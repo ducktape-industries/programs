@@ -186,7 +186,7 @@ fn a_desktop_shows_the_offers_beside_the_chosen_nodes_runs_and_the_queue() {
             "Open",
             "rust-1.96.1",
             "/nix/store",
-            "no network",
+            "its node only",
             "Running",
             "#41",
             "tech · account 21",
