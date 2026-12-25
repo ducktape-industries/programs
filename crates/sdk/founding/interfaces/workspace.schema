@@ -651,6 +651,11 @@
               22,
               "RouteAsking",
               "Op__RouteAsking"
+            ],
+            [
+              23,
+              "ChangeReach",
+              "Op__ChangeReach"
             ]
           ]
         }
@@ -707,6 +712,41 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__ChangeReach",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "open",
+                "Vec<Opened>"
+              ],
+              [
+                "close",
+                "Vec<String>"
+              ],
+              [
+                "connect",
+                "Vec<u16>"
+              ],
+              [
+                "disconnect",
+                "Vec<u16>"
+              ]
+            ]
+          }
         }
       }
     ],

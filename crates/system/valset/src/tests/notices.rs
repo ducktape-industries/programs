@@ -156,6 +156,22 @@ fn a_waiting_vote_is_told_to_who_manages_the_validators_still_to_vote_until_it_p
 }
 
 #[test]
+fn a_vote_that_names_a_block_is_told_and_its_notices_taken_back_as_any_other() {
+    let store = network();
+    let joins = || Op::VoteSince {
+        motion: opens(),
+        since: 2,
+    };
+    let first = sends(&store, 20, Some(ADA), joins());
+    assert_eq!(told(&first[0]), [BOB]);
+    assert!(sends(&store, 2, None, joins()).is_empty());
+    let passed = sends(&store, 3, None, joins());
+    assert_eq!((passed.len(), told(&passed[0])), (1, vec![]));
+    let late = sends(&store, 20, Some(ADA), joins());
+    assert!(late.is_empty(), "it passed: nobody is asked again");
+}
+
+#[test]
 fn a_vote_taken_back_takes_its_notices_back_and_the_same_one_is_told_again() {
     let store = network();
     let first = sends(&store, 20, Some(ADA), Op::Vote(opens()));

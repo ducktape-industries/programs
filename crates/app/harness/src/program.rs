@@ -620,6 +620,7 @@ impl Awaiting for Harness {
                 sealed,
             } => crate::gateways::ask(&ctx, thread, gateway, sealed).await,
             Op::SetExtensions { extensions } => crate::extensions::set(&ctx, extensions),
+            Op::ChangeExtensions { add, remove } => crate::extensions::change(&ctx, add, remove),
             Op::SetOwners { .. } => Err(Error::new(
                 ::program::code::UNSUPPORTED,
                 "harness refuses SetOwners: the validators' vote names the group that owns the network with ownership's NameOwners",

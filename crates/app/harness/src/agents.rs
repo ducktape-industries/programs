@@ -360,6 +360,9 @@ pub(crate) async fn close_bound(
 
 pub(crate) async fn close(ctx: &Ctx, id: u64) -> Result<(), Error> {
     let row = thread(ctx, id)?;
+    if row.closed {
+        return Ok(());
+    }
     if !crate::gate::sent_by_agent(ctx, row.agent) {
         crate::gate::stewarded(ctx, row.agent, Some(row.manager), Act::Run)?;
     }
@@ -371,7 +374,7 @@ pub(crate) async fn close(ctx: &Ctx, id: u64) -> Result<(), Error> {
 pub(crate) async fn shut(ctx: &Ctx, id: u64) -> Result<(), Error> {
     let mut thread = thread(ctx, id)?;
     if thread.closed {
-        return Err(wrong_state(format!("conversation {id} is closed already")));
+        return Ok(());
     }
     let told = crate::conversations::work_closed(ctx, &thread)?;
     crate::conversations::vacate(ctx, &thread)?;
@@ -401,9 +404,13 @@ pub(crate) async fn shut(ctx: &Ctx, id: u64) -> Result<(), Error> {
 pub(crate) fn renew(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     let mut old = thread(ctx, id)?;
     if old.closed {
-        return Err(wrong_state(format!(
-            "conversation {id} is closed already: OpenThread opens its place afresh"
-        )));
+        let Some(heir) = crate::conversations::heir(ctx, id)? else {
+            return Err(wrong_state(format!(
+                "conversation {id} is closed already: OpenThread opens its place afresh"
+            )));
+        };
+        ctx.set_return_data(abi::encode(&heir.id));
+        return Ok(());
     }
     if !crate::gate::sent_by_agent(ctx, old.agent) {
         crate::gate::stewarded(ctx, old.agent, Some(old.manager), Act::Run)?;
@@ -652,7 +659,7 @@ pub(crate) fn sender_words(ctx: &ExecCtx) -> String {
     }
 }
 
-fn name_of(ctx: &QueryCtx, actor: &Principal) -> String {
+pub(crate) fn name_of(ctx: &QueryCtx, actor: &Principal) -> String {
     match actor {
         Principal::Account(number) if conversations_contract::is_foreign(*number) => {
             account_words(ctx, *number)

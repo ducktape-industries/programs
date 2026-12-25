@@ -696,6 +696,31 @@
               23,
               "Follow",
               "Op__Follow"
+            ],
+            [
+              24,
+              "ChangeAllowed",
+              "Op__ChangeAllowed"
+            ],
+            [
+              25,
+              "ChangeTerms",
+              "Op__ChangeTerms"
+            ],
+            [
+              26,
+              "ChangeGrants",
+              "Op__ChangeGrants"
+            ],
+            [
+              27,
+              "ChangeOptional",
+              "Op__ChangeOptional"
+            ],
+            [
+              28,
+              "ChangeCoordinators",
+              "Op__ChangeCoordinators"
             ]
           ]
         }
@@ -744,6 +769,129 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__ChangeAllowed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "add",
+                "Vec<Capability>"
+              ],
+              [
+                "remove",
+                "Vec<Capability>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ChangeCoordinators",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "add",
+                "Vec<Coordinator>"
+              ],
+              [
+                "remove",
+                "Vec<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ChangeGrants",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "add",
+                "Grants"
+              ],
+              [
+                "remove",
+                "Grants"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ChangeOptional",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "add",
+                "Vec<Capability>"
+              ],
+              [
+                "remove",
+                "Vec<Capability>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ChangeTerms",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "add_labels",
+                "Vec<String>"
+              ],
+              [
+                "remove_labels",
+                "Vec<String>"
+              ],
+              [
+                "reserved",
+                "Option<bool>"
+              ],
+              [
+                "add_callers",
+                "Vec<u64>"
+              ],
+              [
+                "remove_callers",
+                "Vec<u64>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1329,6 +1477,26 @@
               1,
               "Some",
               "Writes"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<bool>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "bool"
             ]
           ]
         }
@@ -2377,6 +2545,10 @@
               [
                 "Unlist",
                 "Removed"
+              ],
+              [
+                "ChangeAllowed",
+                "Removed"
               ]
             ]
           }
@@ -2845,6 +3017,19 @@
       {
         "sequence": {
           "elements": "Unrunnable",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<u8>>",
+      {
+        "sequence": {
+          "elements": "Vec<u8>",
           "length_range": {
             "end": 4294967295,
             "start": 0

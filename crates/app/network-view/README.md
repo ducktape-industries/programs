@@ -48,6 +48,10 @@ gives its op (`program.describe` over the code it runs), never in words this vie
 of a kind the page cannot read says so and offers no press. Valset has no vote against: leaving one alone
 keeps the network as it is, and the page says that in place of a button.
 
+A vote for a motion that waits names the block the page read the list at (vote-view `Waits`), so where
+others passed it meanwhile the press finds it done, and nothing opens anew. One the page opens itself
+names none.
+
 The buttons are Propose where other validators have to agree, Agree on a vote someone opened, Take back
 for one's own (`Unvote`), and Change where the reader is the only validator. The words before the press say when the
 reader's vote is enough, so nothing asks twice. "Propose something else" stands beside an open vote for a

@@ -69,6 +69,35 @@ fn passage_does_not_mean_the_change_took_effect() {
 }
 
 #[test]
+fn a_vote_that_names_the_block_it_was_read_at_is_answered_by_what_others_passed_since() {
+    let motion = || Motion::Role {
+        role: "programs".into(),
+        op: vec![1],
+    };
+    let passed_beside = decision(6, Became::Applied);
+    let stands = |vote: Op| decided(&passed_beside, Cast::of(vote).unwrap().answered_from(7));
+    let read = |read_at| Waits {
+        read_at,
+        motions: vec![abi::encode(&motion())],
+    };
+    let read_before = read(5).vote(motion());
+    let named = Op::VoteSince {
+        motion: motion(),
+        since: 5,
+    };
+    assert_eq!(read_before, named);
+    assert_eq!(stands(read_before.clone()), RoleVote::Applied);
+    assert_eq!(stands(Op::Vote(motion())), RoleVote::Unknown);
+    let read_after = read(6).vote(motion());
+    assert_eq!(stands(read_after), RoleVote::Unknown);
+    let opens = Waits::default().vote(motion());
+    assert_eq!(opens, Op::Vote(motion()));
+    let bytes = abi::encode(&read_before);
+    assert!(is_role_vote(valset_contract::PROGRAM, &bytes));
+    assert!(!is_role_vote("chat", &bytes));
+}
+
+#[test]
 fn an_unanswered_older_or_missing_decision_is_not_application() {
     for answer in [
         decision(7, Became::Sent),

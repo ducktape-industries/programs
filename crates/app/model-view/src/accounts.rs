@@ -404,17 +404,22 @@ pub(crate) fn in_order(mut accounts: Vec<Told>, order: &[String]) -> Vec<Told> {
     accounts
 }
 
-pub(crate) fn moves(accounts: &[Told], orders: bool) -> Vec<[Option<u64>; 2]> {
-    let mut moves = Vec::with_capacity(accounts.len());
-    for same in accounts.chunk_by(|one, next| one.account.provider == next.account.provider) {
-        let last = same.len() - 1;
-        for place in 0..same.len() {
-            let up = (orders && place > 0).then(|| place as u64 - 1);
-            let down = (orders && place < last).then(|| place as u64 + 1);
-            moves.push([up, down]);
-        }
-    }
-    moves
+/// The names asked right before and right after `account`, of its provider's accounts in the order
+/// they are asked.
+pub(crate) fn beside<'a>(
+    accounts: &'a [Told],
+    account: &model_contract::Registered,
+) -> [Option<&'a str>; 2] {
+    let same: Vec<&str> = accounts
+        .iter()
+        .filter(|held| held.account.provider == account.provider)
+        .map(|held| held.account.name.as_str())
+        .collect();
+    let Some(place) = same.iter().position(|name| *name == account.name) else {
+        return [None, None];
+    };
+    let before = place.checked_sub(1).map(|before| same[before]);
+    [before, same.get(place + 1).copied()]
 }
 
 pub(crate) async fn model_nodes(host: Host) -> Result<ModelNodes, Error> {

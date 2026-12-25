@@ -37,20 +37,23 @@ An app that asks for a grant halo learned after this page was built is listed wi
 can name, and is neither allowed nor run from here: nobody can agree to what is not said to them.
 
 A node that does not take a grant the app needs gets no button here: the section names what it does
-not take. `Press::Run` on such a node sends the owner's `Allow` first, with what they allow now and
-what the app needs beside it, for every app on that node. So a view that offers it there says so
+not take. `Press::Run` on such a node sends the owner's `ChangeAllowed` first, which switches
+on what the app needs and nothing else, for every app on that node. So a view that offers it there says so
 beside the button, as connect-view does, and offers none where the computer itself does not accept
 the grant, which no op changes.
 
 `lacks` answers the row of a program whose code asks for more on a node than this network allows it
 there, and nothing where none is missing: `Row::asks` says what is missing in plain words, and
-`Row::lacks` holds the votes that add it, halo `Grants` and `Optional`, each only where halo's row
-lacks something the code states, with what is missing added to what the row held. So a network
+`Row::lacks` holds the votes that add it, halo `ChangeGrants` and `ChangeOptional`, each only where
+halo's row lacks something the code states, and naming what is missing alone: what another vote adds
+to the row meanwhile stays. So a network
 founded without the row gets it whole, one whose row is from before the code needed a grant gets that
 grant, and one voted while the other still waited is sent on the next try. A halo older than
 `Optional` keeps no such grants, so none is missing there. apps-view sends the votes before the
 change that adds an app and in the frame of an update, and asks the same of the code that runs
-already, since no Set completes a row. `Row::votes` is what a view may send of them: all, or none
+already, since no Set completes a row. `vote` sends one and `allow` several, beside the motions the
+page read (`Waits`, vote-view): one that waits there is joined, any other opened. `Row::votes` is what
+a view may send of them: all, or none
 where one grant among them is unknown to the build, for which `Row::unnamed` gives the words. A view
 that shows what a running program's grants let a person do reads `row` (what halo keeps, and what
 the code states and halo lacks) and

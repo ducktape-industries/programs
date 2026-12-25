@@ -2,7 +2,7 @@
 //! runs on, and running it on a node of the reader's or stopping it (README).
 use halo_contract::{Capability, Contract as Halo, Grants, PlacementId, asks_to};
 use program::requires::{self, StatedHalo};
-use schedule_view::Reader;
+use schedule_view::{Reader, Waits};
 use valset_contract::Motion;
 use view::methods::{BlobSection, SectionAsk, Submit};
 use view::prelude::*;
@@ -35,7 +35,6 @@ pub struct Mine {
     pub only_you: bool,
     pub by_vote: bool,
     pub refuses: Vec<Capability>,
-    pub owner_allows: Vec<Capability>,
     pub computer_lacks: Vec<Capability>,
 }
 
@@ -72,8 +71,14 @@ impl Row {
         };
         for op in &self.lacks {
             match op {
-                halo_contract::Op::Grants { grants, .. } => whole.kept = grants.clone(),
-                halo_contract::Op::Optional { grants, .. } => whole.optional = grants.clone(),
+                halo_contract::Op::ChangeGrants { add, .. } => {
+                    let kept = whole.kept.get_or_insert_default();
+                    kept.grants.extend(add.grants.iter().copied());
+                    kept.targets.extend(add.targets.iter().cloned());
+                }
+                halo_contract::Op::ChangeOptional { add, .. } => {
+                    whole.optional.extend(add.iter().copied());
+                }
                 _ => {}
             }
         }
@@ -157,7 +162,6 @@ async fn mine(
             computer_lacks: (asks.iter().filter(lacks).copied())
                 .filter(|grant| hosting.allowed.contains(grant))
                 .collect(),
-            owner_allows: hosting.allowed.clone(),
             key: node.key,
         });
     }
@@ -168,8 +172,8 @@ async fn passes_alone(host: &Host, voices: u64) -> Result<bool, Error> {
     if voices == 0 {
         return Ok(false);
     }
-    let (needed, _) = schedule_view::motions(host).await?;
-    Ok(voices >= needed)
+    let open = schedule_view::motions(host).await?;
+    Ok(voices >= open.needed)
 }
 
 async fn stated(host: &Host, code: &str) -> Result<Option<StatedHalo>, Error> {
@@ -229,34 +233,41 @@ fn lacking(
     optional: Option<Vec<Capability>>,
 ) -> Vec<halo_contract::Op> {
     let unlisted = row.is_none();
-    let mut row = row.unwrap_or_default();
-    let more_grants = joined(&mut row.grants, stated.grants);
-    let more_targets = joined(&mut row.targets, stated.targets);
-    let offered = (stated.optional.into_iter())
-        .filter(|grant| !row.grants.contains(grant))
-        .collect();
-    let optional = optional.and_then(|mut optional| {
-        joined(&mut optional, offered).then(|| halo_contract::Op::Optional {
-            program: program.to_owned(),
-            grants: optional,
-        })
+    let row = row.unwrap_or_default();
+    let held_or_offered = optional.map(|optional| {
+        let kept = row.grants.iter().chain(&stated.grants);
+        kept.copied().chain(optional).collect::<Vec<_>>()
     });
-    let changed = [unlisted, more_grants, more_targets].contains(&true);
-    let grants = changed.then(|| halo_contract::Op::Grants {
+    let optional = held_or_offered
+        .map(|known| unheld(&known, stated.optional))
+        .filter(|add| !add.is_empty())
+        .map(|add| halo_contract::Op::ChangeOptional {
+            program: program.to_owned(),
+            add,
+            remove: Vec::new(),
+        });
+    let add = Grants {
+        grants: unheld(&row.grants, stated.grants),
+        targets: unheld(&row.targets, stated.targets),
+    };
+    let lacks_some = unlisted || add != Grants::default();
+    let grants = lacks_some.then(|| halo_contract::Op::ChangeGrants {
         program: program.to_owned(),
-        grants: Some(row),
+        add,
+        remove: Grants::default(),
     });
     grants.into_iter().chain(optional).collect()
 }
 
-fn joined<T: PartialEq>(held: &mut Vec<T>, stated: Vec<T>) -> bool {
-    let before = held.len();
+fn unheld<T: PartialEq>(held: &[T], stated: Vec<T>) -> Vec<T> {
+    let mut lacking = Vec::new();
     for each in stated {
-        if !held.contains(&each) {
-            held.push(each);
+        let known = held.contains(&each) || lacking.contains(&each);
+        if !known {
+            lacking.push(each);
         }
     }
-    held.len() > before
+    lacking
 }
 
 // What a vote for one of a row's ops lets the program do.
@@ -266,22 +277,20 @@ pub fn allows(op: &halo_contract::Op) -> Option<String> {
         each.collect::<Vec<_>>().join(", ")
     };
     match op {
-        halo_contract::Op::Optional { program, grants } => Some(format!(
+        halo_contract::Op::ChangeOptional { program, add, .. } => Some(format!(
             "Let {program}, on a node whose owner also allows it, {}",
-            does(grants)
+            does(add)
         )),
-        halo_contract::Op::Grants {
-            program,
-            grants: Some(row),
-        } => {
-            let targets = match row.targets.is_empty() {
+        halo_contract::Op::ChangeGrants { program, add, .. } => {
+            let there = match add.grants.is_empty() {
                 true => String::new(),
-                false => format!("; it writes to {} beside itself", row.targets.join(", ")),
+                false => format!(" and there {}", does(&add.grants)),
             };
-            let does = does(&row.grants);
-            Some(format!(
-                "Let {program} run on nodes and there {does}{targets}"
-            ))
+            let targets = match add.targets.is_empty() {
+                true => String::new(),
+                false => format!("; it writes to {} beside itself", add.targets.join(", ")),
+            };
+            Some(format!("Let {program} run on nodes{there}{targets}"))
         }
         _ => None,
     }
@@ -294,14 +303,15 @@ pub fn motion(op: &halo_contract::Op) -> Motion {
     }
 }
 
-pub async fn vote(host: &Host, op: &halo_contract::Op) -> Result<RoleVote, String> {
-    schedule_view::cast(host, motion(op)).await
+/// The reader's vote for `op`, joined where it waits among the motions the reader was shown.
+pub async fn vote(host: &Host, op: &halo_contract::Op, waits: &Waits) -> Result<RoleVote, String> {
+    schedule_view::cast(host, waits.vote(motion(op))).await
 }
 
-pub async fn allow(host: &Host, rows: &[halo_contract::Op]) -> Option<String> {
+pub async fn allow(host: &Host, rows: &[halo_contract::Op], waits: &Waits) -> Option<String> {
     let mut waiting = None;
     for row in rows {
-        match vote(host, row).await {
+        match vote(host, row, waits).await {
             Ok(RoleVote::Applied) => {}
             Ok(counted) => waiting = Some(counted.message()),
             Err(problem) => return Some(problem),
@@ -327,7 +337,7 @@ pub async fn send(host: Host, program: String, press: Press) -> Result<Option<St
                 folder: None,
             };
             match node.by_vote {
-                true => stopped(vote(&host, &place).await),
+                true => stopped(vote(&host, &place, &Waits::default()).await),
                 false => design::failure(&host.ask::<Submit<Halo>>(place).await),
             }
         }
@@ -338,10 +348,10 @@ async fn reopened(host: &Host, node: &Mine) -> Option<String> {
     if node.refuses.is_empty() {
         return None;
     }
-    let grants = node.owner_allows.iter().chain(&node.refuses);
-    let allow = halo_contract::Op::Allow {
+    let allow = halo_contract::Op::ChangeAllowed {
         node: node.key.clone(),
-        grants: grants.copied().collect(),
+        add: node.refuses.clone(),
+        remove: Vec::new(),
     };
     design::failure(&host.ask::<Submit<Halo>>(allow).await)
 }

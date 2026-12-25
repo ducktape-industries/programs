@@ -157,6 +157,14 @@ pub(crate) fn order() -> Op {
     }
 }
 
+pub(crate) fn ahead() -> Op {
+    Op::Ahead {
+        provider: "anthropic".into(),
+        name: "team".into(),
+        of: "personal".into(),
+    }
+}
+
 pub(crate) fn set_owners() -> Op {
     Op::SetOwners { group: 1 }
 }

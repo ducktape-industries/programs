@@ -204,6 +204,22 @@ impl Awaiting for Workspace {
                 stopping(&ctx, held)
             }
             Op::Reach { node, agent, reach } => reach::set(&ctx, node, agent, reach).await,
+            Op::ChangeReach {
+                node,
+                agent,
+                open,
+                close,
+                connect,
+                disconnect,
+            } => {
+                let changed = reach::Changed {
+                    open,
+                    close,
+                    connect,
+                    disconnect,
+                };
+                reach::change(&ctx, node, agent, changed).await
+            }
             Op::Migrate { limit } => {
                 let left = reach::migrate(&ctx, limit)?;
                 ctx.set_return_data(abi::encode(&left));
@@ -614,6 +630,40 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::End { id, .. } => call(format!("End call {id}'s stream"), *id),
         Op::Expire { id } => call(format!("Expire call {id}"), *id),
+        Op::ChangeReach {
+            node,
+            agent,
+            open,
+            close,
+            connect,
+            disconnect,
+        } => {
+            let paths =
+                |paths: Vec<&str>| Value::List(paths.into_iter().map(Value::text).collect());
+            let ports = |ports: &[u16]| {
+                Value::List(
+                    ports
+                        .iter()
+                        .map(|port| Value::count((*port).into()))
+                        .collect(),
+                )
+            };
+            (
+                format!(
+                    "Change how far account {agent} reaches on node {}",
+                    abi::hex(node)
+                ),
+                vec![
+                    field(
+                        "open",
+                        paths(open.iter().map(|open| open.path.as_str()).collect()),
+                    ),
+                    field("close", paths(close.iter().map(String::as_str).collect())),
+                    field("connect", ports(connect)),
+                    field("disconnect", ports(disconnect)),
+                ],
+            )
+        }
         Op::Reach { node, agent, reach } => {
             let said = match reach {
                 None => "confined, nothing opened".to_owned(),

@@ -116,10 +116,11 @@ fn front_of(text: &str) -> String {
 
 fn written_with(chain: &MockChain, height: u64, call: &str, path: &str, content: &str) {
     chain.at(height, 0);
+    let base = abi::hex(super::network::head(chain).digest());
     let calls = json!([tool_use(
         call,
         "files_write",
-        json!({ "path": path, "content": content })
+        json!({ "path": path, "content": content, "base": base })
     )]);
     model_says(chain, calls, "tool_use");
     chain.at(height + 1, 0);
@@ -166,6 +167,15 @@ fn repassed(chain: &MockChain, height: u64, new_body: &str) {
 }
 
 fn revised_by_the_agent(world: &World, path: &str, new_body: &str) -> (u64, String) {
+    revised_beside(world, path, new_body, || ())
+}
+
+fn revised_beside(
+    world: &World,
+    path: &str,
+    new_body: &str,
+    meanwhile: impl FnOnce(),
+) -> (u64, String) {
     let chain = &world.chain;
     world.post(
         ADA,
@@ -176,6 +186,7 @@ fn revised_by_the_agent(world: &World, path: &str, new_body: &str) -> (u64, Stri
     let seq = seq_of(chain, "s1");
     let thread = world.opened("m1", "move the notes", Some(WINDOW));
     super::schedule::turn(world, 3, &[("rev", "network_call", revise_call(path, seq))]);
+    meanwhile();
     repassed(chain, 5, new_body);
     (thread, "rev".to_owned())
 }
@@ -243,6 +254,24 @@ fn revise_commits_the_repassed_text_as_the_agent_that_sends_it() {
         read_file(chain, CONFIG),
         Some(format!("{front}Keep notes in /shared/notes.\n"))
     );
+}
+
+#[test]
+fn a_revise_of_a_file_a_person_wrote_meanwhile_is_refused_and_leaves_his_words() {
+    let mut world = networked();
+    with_programs_listed(&mut world);
+    the_agent_writes(&world, CONFIG);
+    let beside = md(&Config {
+        system: "Written while the agent thought.".into(),
+        ..scout()
+    });
+    let writes = || {
+        commit(&world.chain, ADA, CONFIG, &beside);
+    };
+    let new_body = "Keep notes in /shared/notes.";
+    let (thread, call) = revised_beside(&world, CONFIG, new_body, writes);
+    super::schedule::refused(&world.chain, thread, &call);
+    assert_eq!(read_file(&world.chain, CONFIG), Some(beside));
 }
 
 #[test]

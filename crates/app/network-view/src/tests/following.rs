@@ -28,6 +28,13 @@ fn lets_release_update() -> Op {
     voted(abi::role::PROGRAMS, abi::encode(&op))
 }
 
+fn joins(vote: Op) -> Op {
+    match vote {
+        Op::Vote(motion) => joined(motion),
+        other => panic!("{other:?}"),
+    }
+}
+
 fn settings(auto: bool, ring: u64) -> release::Op {
     release::Op::Settings {
         link: SEALPOND,
@@ -150,8 +157,8 @@ fn votes_others_cast_to_turn_it_on_are_joined_whoever_they_tell() {
         ],
     );
     press(&mut cx, SWITCH);
-    let joined = [release_vote(&settings(true, 15)), lets_release_update()];
-    assert_eq!(sent(&cx), joined);
+    let votes = [release_vote(&settings(true, 15)), lets_release_update()];
+    assert_eq!(sent(&cx), votes.map(joins));
 }
 
 #[test]
@@ -294,7 +301,7 @@ fn another_validator_only_lets_it_once_whoever_holds_releases_name_turned_it_on(
     );
     reads(&cx, &["Waiting for more votes (1 of 4)"]);
     press(&mut cx, SWITCH);
-    assert_eq!(sent(&cx), [lets_release_update()]);
+    assert_eq!(sent(&cx), [joins(lets_release_update())]);
 }
 
 #[test]

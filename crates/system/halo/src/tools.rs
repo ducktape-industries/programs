@@ -10,7 +10,9 @@ pub const ENDS: &str = "\
     Unplace at_once\nClaim at_once\nPlaceOn at_once\nPlacers at_once\nTerms at_once\n\
     Migrate at_once\nOptional at_once\nGrants at_once\nAllow at_once\nAttach at_once\n\
     PlacersOf at_once\nUnlist at_once\nCoordinators at_once\nHears at_once\n\
-    Lacks at_once\nCarryOn at_once\nFollow at_once\n";
+    Lacks at_once\nCarryOn at_once\nFollow at_once\nChangeAllowed at_once\n\
+    ChangeTerms at_once\nChangeGrants at_once\nChangeOptional at_once\n\
+    ChangeCoordinators at_once\n";
 
 pub(crate) struct Ops;
 
@@ -93,7 +95,7 @@ impl Described for Ops {
             ),
             op(
                 "Unplace",
-                "Take a slot away with its terms: the node's owner, the node's own key, or, on a node its owner attached, the program's placers or the validators' vote.",
+                "Take a slot away with its terms: the node's owner, the node's own key, or, on a node its owner attached, the program's placers or the validators' vote. One taken away already changes nothing.",
                 Op::Unplace { id: 0 },
             ),
             op(
@@ -103,7 +105,7 @@ impl Described for Ops {
             ),
             op(
                 "PlaceOn",
-                "Run a program's live code on a listed node within the program's grants row: its owner, or, on a node its owner attached, the program's placers or the validators' vote. A slot its owner places takes calls only from the owner, and only from a want naming the node's own label node=<key hex>. Optionally one folder name under the node's own root that its process and workdir act in (the program's name if none). Refused when the program has no grants row, or when the node takes none of a grant the row names (its owner's grants within what its computer can do), saying why where the computer told (Lacks). A second PlaceOn of the same program on that node keeps its id and terms. Where the sender both owns the node and is admitted by the chain there, it places for the chain.",
+                "Run a program's live code on a listed node within the program's grants row: its owner, or, on a node its owner attached, the program's placers or the validators' vote. A slot its owner places takes calls only from the owner, and only from a want naming the node's own label node=<key hex>. Optionally one folder name under the node's own root that its process and workdir act in (the program's name if none). Refused when the program has no grants row, or when the node takes none of a grant the row names (its owner's grants within what its computer can do), saying why where the computer told (Lacks). A second PlaceOn of the same program on that node keeps its id and terms, and one naming the folder it runs in already changes nothing. Where the sender both owns the node and is admitted by the chain there, it places for the chain.",
                 Op::PlaceOn {
                     node: node_key(),
                     program: "ducktape-industries/compute".into(),
@@ -117,7 +119,7 @@ impl Described for Ops {
             ),
             op(
                 "Terms",
-                "Rule one slot's terms, or clear them: the labels a want names it by, whether it takes only wants naming one of them (reserved), and the accounts that may call it (anyone when none). On a node its owner attached, the program's placers or the validators' vote rule them whole; the node's owner changes only who may call, to one or more accounts.",
+                "Rule one slot's terms, or clear them: the labels a want names it by, whether it takes only wants naming one of them (reserved), and the accounts that may call it (anyone when none). On a node its owner attached, the program's placers or the validators' vote rule them whole; the node's owner changes only who may call, to one or more accounts. ChangeTerms changes one label or caller and leaves the rest.",
                 Op::Terms {
                     id: 0,
                     terms: Some(Terms {
@@ -134,7 +136,7 @@ impl Described for Ops {
             ),
             op(
                 "Optional",
-                "Name the grants a program's halo code is handed beyond the ones its grants row names, on each node that takes them, or none to clear them: the validators' vote only. A node that takes none of them still runs the code with its own grants.",
+                "Name the grants a program's halo code is handed beyond the ones its grants row names, on each node that takes them, or none to clear them: the validators' vote only. A node that takes none of them still runs the code with its own grants. ChangeOptional adds and takes back one and leaves the rest.",
                 Op::Optional {
                     program: "ducktape-industries/workspace".into(),
                     grants: vec![Capability::Screen, Capability::Input],
@@ -142,7 +144,7 @@ impl Described for Ops {
             ),
             op(
                 "Grants",
-                "Set a program's grants row, or none to clear it: the grants its node code is handed and the other programs, by name, its node signature may reach besides its own. The validators' vote only. A node runs a slot only while its program has a row, and every node the program runs on must take every grant named. Clearing is refused while the program still runs in a slot.",
+                "Set a program's grants row, or none to clear it: the grants its node code is handed and the other programs, by name, its node signature may reach besides its own. The validators' vote only. A node runs a slot only while its program has a row, and every node the program runs on must take every grant named. Clearing is refused while the program still runs in a slot. ChangeGrants adds and takes off one and leaves the rest.",
                 Op::Grants {
                     program: "ducktape-industries/compute".into(),
                     grants: Some(Grants {
@@ -153,7 +155,7 @@ impl Described for Ops {
             ),
             op(
                 "Allow",
-                "Name the grants a node takes, shell included: its owner only. A node takes the grants its owner allows that its computer can do; a slot whose code needs a grant its owner no longer allows is taken away, and the answer names each one.",
+                "Name the grants a node takes, shell included: its owner only. A node takes the grants its owner allows that its computer can do; a slot whose code needs a grant its owner no longer allows is taken away, and the answer names each one. ChangeAllowed adds and takes back one and leaves the rest.",
                 Op::Allow {
                     node: node_key(),
                     grants: vec![Capability::Process, Capability::Workdir, Capability::Submit],
@@ -182,7 +184,7 @@ impl Described for Ops {
             ),
             op(
                 "Coordinators",
-                "Name the coordinators the network's nodes meet at, the whole list: each a 32-byte node key and the host:port it takes halo links on over UDP, at most 100, no key twice; an empty list names none. Each node keeps a link to every one listed and is introduced through them to the nodes it has no direct link to. The sequence goes up by one. The validators' vote only.",
+                "Name the coordinators the network's nodes meet at, the whole list: each a 32-byte node key and the host:port it takes halo links on over UDP, at most 100, no key twice; an empty list names none. Each node keeps a link to every one listed and is introduced through them to the nodes it has no direct link to. The sequence goes up by one. The validators' vote only. ChangeCoordinators lists and takes off one and leaves the rest.",
                 Op::Coordinators {
                     list: vec![Coordinator {
                         key: node_key(),
@@ -215,6 +217,59 @@ impl Described for Ops {
                 "Move the next page of a renamed program's slots to the id it runs under, given that id. halo books it itself until every slot has moved, so nobody needs to send it; anyone may, and once they have it does nothing.",
                 Op::Follow {
                     program: "ducktape-industries/compute".into(),
+                },
+            ),
+            op(
+                "ChangeAllowed",
+                "Add grants to those a node takes and take some back, and leave the rest as they are: its owner only. One allowed already, or not allowed, changes nothing. As with Allow, a slot whose code needs a grant its owner no longer allows is taken away, and the answer names each one.",
+                Op::ChangeAllowed {
+                    node: node_key(),
+                    add: vec![Capability::Shell],
+                    remove: vec![Capability::Input],
+                },
+            ),
+            op(
+                "ChangeTerms",
+                "Change one slot's terms label by label and caller by caller and leave the rest as they are; reserved null keeps it. Who may change what is as for Terms. Refused when it takes a caller off a slot anyone may call, which lists none.",
+                Op::ChangeTerms {
+                    id: 0,
+                    add_labels: vec!["host=a".into()],
+                    remove_labels: Vec::new(),
+                    reserved: None,
+                    add_callers: vec![21],
+                    remove_callers: Vec::new(),
+                },
+            ),
+            op(
+                "ChangeGrants",
+                "Add grants and targets to a program's grants row and take some off it, and leave the rest as they are; a program with no row gets one, unless the change only takes off. The validators' vote only, refused as Grants is where a node the program runs on takes none of a grant added.",
+                Op::ChangeGrants {
+                    program: "ducktape-industries/compute".into(),
+                    add: Grants {
+                        grants: vec![Capability::Submit],
+                        targets: vec!["blobs".into()],
+                    },
+                    remove: Grants::default(),
+                },
+            ),
+            op(
+                "ChangeOptional",
+                "Add grants to a program's optional ones (Optional) and take some back, and leave the rest as they are: the validators' vote only.",
+                Op::ChangeOptional {
+                    program: "ducktape-industries/workspace".into(),
+                    add: vec![Capability::Screen],
+                    remove: Vec::new(),
+                },
+            ),
+            op(
+                "ChangeCoordinators",
+                "List coordinators the network's nodes meet at and take others off by key, and leave the rest as they are; one listed already is listed at the address named now. The sequence goes up by one where the list changes. The validators' vote only.",
+                Op::ChangeCoordinators {
+                    add: vec![Coordinator {
+                        key: node_key(),
+                        at: "coordinator.example.org:9100".into(),
+                    }],
+                    remove: Vec::new(),
                 },
             ),
         ]

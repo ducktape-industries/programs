@@ -26,6 +26,27 @@ pub(crate) fn name(ctx: &ExecCtx, list: Vec<Coordinator>) -> Result<(), Error> {
     Ok(())
 }
 
+/// A key listed already is listed at the address named now; the sequence stays where nothing changes.
+pub(crate) fn change(
+    ctx: &ExecCtx,
+    add: Vec<Coordinator>,
+    remove: Vec<Vec<u8>>,
+) -> Result<(), Error> {
+    let held = coordinators(ctx)?.list;
+    let mut list = held.clone();
+    list.retain(|coordinator| !remove.contains(&coordinator.key));
+    for added in add {
+        match list.iter_mut().find(|listed| listed.key == added.key) {
+            Some(listed) => *listed = added,
+            None => list.push(added),
+        }
+    }
+    match list == held {
+        true => Ok(()),
+        false => name(ctx, list),
+    }
+}
+
 pub(crate) fn coordinators(ctx: &QueryCtx) -> Result<Coordinators, Error> {
     Ok(COORDINATORS.get(ctx)?.unwrap_or_default())
 }

@@ -92,7 +92,7 @@ pub mod op {
     #[borsh(use_discriminant = true)]
     #[repr(u8)]
     pub enum Op {
-        #[tool_op(ends = at_once, description = "Close a conversation, canonical or bound to a place (OpenThread); it stays readable. The agent itself always may; otherwise its manager, for a program agent a member of the owners group (Owners), or, where a program fills the access role, whom the conversation's write list there names; and once its manager claims the agent's conversations (ClaimConversations), only whom that row's policy admits. Closing one already closed is refused as wrong_state, whoever asks.", example = examples::close)]
+        #[tool_op(ends = at_once, description = "Close a conversation, canonical or bound to a place (OpenThread); it stays readable. The agent itself always may; otherwise its manager, for a program agent a member of the owners group (Owners), or, where a program fills the access role, whom the conversation's write list there names; and once its manager claims the agent's conversations (ClaimConversations), only whom that row's policy admits. Closing one already closed changes nothing, whoever asks.", example = examples::close)]
         Close { thread: u64 },
         #[tool_op(
             ends = at_once,
@@ -104,11 +104,11 @@ pub mod op {
             description = "From the program bound to the egress role only: one event of a model's streamed reply for a conversation waiting on it."
         )]
         Streamed { thread: u64, event: Event } = 4,
-        #[tool_op(ends = at_once, description = "Start a fresh conversation for an agent, which becomes its current one. The agent itself always may; otherwise its manager, for a program agent a member of the owners group (Owners), or, where a program fills the access role, whom the agent's conversation list there names; and once its manager claims the agent's conversations (ClaimConversations), only whom that row's policy admits. Refused while it has a current one if its configuration says single_conversation: Renew starts that one afresh. Returns the conversation's id.", returns = u64, example = examples::new_thread)]
+        #[tool_op(ends = at_once, description = "Start a fresh conversation for an agent, which becomes its current one. The agent itself always may; otherwise its manager, for a program agent a member of the owners group (Owners), or, where a program fills the access role, whom the agent's conversation list there names; and once its manager claims the agent's conversations (ClaimConversations), only whom that row's policy admits. Where its current one is fresh, nothing said in it yet, and runs the model its configuration names now, that one stands and its id is answered. Refused while it has any other current one if its configuration says single_conversation: Renew starts that one afresh. Returns the conversation's id.", returns = u64, example = examples::new_thread)]
         NewThread { agent: AccountNumber },
         #[tool_op(ends = at_once, description = "Start a conversation that begins from the agent's current one (its frames, summary included), which becomes current. Who may is as for NewThread, but that once its manager claims the agent's conversations (ClaimConversations) that row's policy decides the agent's own fork too. Refused for an agent whose configuration says single_conversation. Returns the conversation's id.", returns = u64, example = examples::fork_thread)]
         ForkThread { agent: AccountNumber },
-        #[tool_op(ends = at_once, description = "Open a conversation for an agent bound to a place (a chat channel or a thread): what's heard there goes to it. Any account; refused while the agent has one open there. An agent whose configuration says single_conversation already hears every place in its one conversation, so it binds nothing and answers that one, opening it if the agent has none. Returns the conversation's id.", returns = u64, example = examples::open_thread)]
+        #[tool_op(ends = at_once, description = "Open a conversation for an agent bound to a place (a chat channel or a thread): what's heard there goes to it. Any account; where the agent has one open there already, that one stands and its id is answered. An agent whose configuration says single_conversation already hears every place in its one conversation, so it binds nothing and answers that one, opening it if the agent has none. Returns the conversation's id.", returns = u64, example = examples::open_thread)]
         OpenThread { agent: AccountNumber, place: Place },
         #[tool_op(ends = at_once, description = "As an agent harness runs: run an op of target as yourself at a later height, waking thread with what it did. Returns the booking's entry.", example = examples::book)]
         Book {
@@ -117,7 +117,7 @@ pub mod op {
             payload: Vec<u8>,
             thread: Option<u64>,
         },
-        #[tool_op(ends = at_once, description = "Cancel a booked run before it runs. The agent that booked it.", example = examples::unbook)]
+        #[tool_op(ends = at_once, description = "Cancel a booked run before it runs. The agent that booked it. Refused once the run started, also while it still waits for the answer of what it sent.", example = examples::unbook)]
         Unbook { entry: u64 },
         #[tool_op(
             ends = at_once,
@@ -155,7 +155,7 @@ pub mod op {
         HoldSealed = 33,
         #[tool_op(ends = at_once, description = "Refused: a retry the scheduler refused, as at the kernel's nesting cap, is booked by the next op harness runs.", example = examples::sweep)]
         Sweep = 38,
-        #[tool_op(ends = at_once, description = "Close a conversation bound to a place, or the current conversation of an agent whose configuration says single_conversation, and open its heir there in one op (a current conversation's heir becomes current): the heir takes over the work under way for it and its unanswered messages and starts with a post naming the one it renews, so the place is never left without one. Who may is as for Close; a conversation that is neither, or closed already, is refused and stays as it is. Returns the heir's id.", returns = u64, example = examples::renew)]
+        #[tool_op(ends = at_once, description = "Close a conversation bound to a place, or the current conversation of an agent whose configuration says single_conversation, and open its heir there in one op (a current conversation's heir becomes current): the heir takes over the work under way for it and its unanswered messages and starts with a post naming the one it renews, so the place is never left without one. Who may is as for Close; a conversation that is neither is refused and stays as it is, and one closed already answers the heir that took its place, or is refused where it has none. Returns the heir's id.", returns = u64, example = examples::renew)]
         Renew { thread: u64 },
         #[tool_op(ends = at_once, description = "Retire legacy promise records and only their indexed scheduled callbacks, at most limit ids after the cursor. No work is marked fulfilled or dropped. Anyone may. Returns the last retired id when more remain, otherwise null.", returns = Option<u64>, example = examples::retire_promises)]
         RetirePromises { after: Option<u64>, limit: u64 },
@@ -163,7 +163,7 @@ pub mod op {
         Retry { thread: u64 },
         #[tool_op(
             ends = at_once,
-            description = "Request an in-place model change. Who may is as for Close: the agent itself always; otherwise its manager, for a program agent a member of the network's owners group, or, where a program fills the access role, whom the conversation's write list there names; and once its manager claims the agent's conversations (ClaimConversations), only whom that row's policy admits. Anyone else asks one of those, or puts this op to one of them through approvals. The expected kept settings prevent stale replacement, and a destination provider harness has no route for is refused; the destination is applied only after its answered turn, and a change that fails leaves the conversation asking on its kept settings. Existing tools, history and waits remain in this conversation."
+            description = "Request an in-place model change. Who may is as for Close: the agent itself always; otherwise its manager, for a program agent a member of the network's owners group, or, where a program fills the access role, whom the conversation's write list there names; and once its manager claims the agent's conversations (ClaimConversations), only whom that row's policy admits. Anyone else asks one of those, or puts this op to one of them through approvals. The expected kept settings prevent stale replacement: refused naming the model the conversation keeps now, or who asked for the change under way. Asking for the settings it keeps already, or for the change under way, changes nothing. A destination provider harness has no route for is refused; the destination is applied only after its answered turn, and a change that fails leaves the conversation asking on its kept settings. Existing tools, history and waits remain in this conversation."
         )]
         ChangeModel {
             thread: u64,
@@ -192,7 +192,7 @@ pub mod op {
             call: String,
             made: u64,
         },
-        #[tool_op(ends = at_once, description = "Bind an open conversation bound to a place to one more place (a chat channel or a thread) beside those it has: what's heard there goes to it and it answers there, its manual names every place, Close lets every place go and Renew moves every place to the heir. Who may is as for Close. Refused while the agent has another conversation open there. A conversation that hears the place already, an agent's canonical conversation bound to no place or the one conversation of an agent whose configuration says single_conversation, is left as it is. It takes over the waits of the closed conversation last bound there.", example = examples::bind)]
+        #[tool_op(ends = at_once, description = "Bind an open conversation bound to a place to one more place (a chat channel or a thread) beside those it has: what's heard there goes to it and it answers there, its manual names every place, Close lets every place go and Renew moves every place to the heir. Who may is as for Close. Refused while the agent has another conversation open there. A conversation that hears the place already, one bound there, an agent's canonical conversation bound to no place or the one conversation of an agent whose configuration says single_conversation, is left as it is. It takes over the waits of the closed conversation last bound there.", example = examples::bind)]
         Bind { thread: u64, place: Place } = 48,
         #[tool_op(
             ends = at_once,
@@ -253,7 +253,7 @@ pub mod op {
         },
         #[tool_op(
             ends = at_once,
-            description = "Name the programs harness tells as a conversation's frames settle: as it compacts, as it closes, and as a closed one still records a frame. Each extension is sent Settled { thread } after its deliver prefix (the tag of its own op that takes it), through the scheduler the block after, so nothing it does runs in a harness frame; what settled is the conversation's own row to read (base, or every frame once closed). The list replaces the one before; an empty list tells no one. The validators' vote, or an account holding the name harness runs under in programs (programs Owner)."
+            description = "Name the programs harness tells as a conversation's frames settle: as it compacts, as it closes, and as a closed one still records a frame. Each extension is sent Settled { thread } after its deliver prefix (the tag of its own op that takes it), through the scheduler the block after, so nothing it does runs in a harness frame; what settled is the conversation's own row to read (base, or every frame once closed). The list replaces the one before, whoever named it: ChangeExtensions adds and removes one and leaves the rest. An empty list tells no one. The validators' vote, or an account holding the name harness runs under in programs (programs Owner)."
         )]
         SetExtensions { extensions: Vec<Extension> } = 61,
         #[tool_op(
@@ -460,6 +460,11 @@ pub mod op {
             waiter: Waiter,
             agent: AccountNumber,
             brought: awaits_contract::CallBrought,
+        },
+        #[tool_op(ends = at_once, description = "Change which programs harness tells as a conversation's frames settle (SetExtensions says when and how), one by one: each of add joins the list, or takes the place of the deliver prefix kept for its program, and each program of remove leaves it, there or not. Every other program stays as it is. The validators' vote, or an account holding the name harness runs under in programs (programs Owner).", example = examples::change_extensions)]
+        ChangeExtensions {
+            add: Vec<Extension>,
+            remove: Vec<String>,
         },
     }
 }
@@ -2318,6 +2323,7 @@ fn op_variants_only_append() {
             "PickUp",
             "LetGoClosed",
             "Brought",
+            "ChangeExtensions",
         ]
     );
 }

@@ -440,14 +440,12 @@ impl Explorer {
                     }
                 }
                 Path::Vote => {
-                    let motion = Motion::Role {
+                    let vote = valset_contract::Op::Vote(Motion::Role {
                         role: abi::role::PROGRAMS.into(),
                         op: abi::encode(&op),
-                    };
-                    let answer = host
-                        .ask::<Submit<Valset>>(valset_contract::Op::Vote(motion.clone()))
-                        .await;
-                    vote_view::submitted(&host, motion, answer)
+                    });
+                    let answer = host.ask::<Submit<Valset>>(vote.clone()).await;
+                    vote_view::submitted(&host, vote, answer)
                         .await
                         .map(|vote| format!("{}: {title}.", vote.message()))
                 }

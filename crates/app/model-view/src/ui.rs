@@ -816,7 +816,7 @@ fn sheet(
     };
     let body = match &form.asks {
         Asks::Add(draft) => adding(view, &form, draft, cx, theme, ladder),
-        Asks::Rename(account, name) => renaming(view, &form, (account, name), cx, theme, ladder),
+        Asks::Rename(account, name, _) => renaming(view, &form, (account, name), cx, theme, ladder),
         Asks::Remove(account) => removing(view, &form, account, cx, theme, ladder),
     };
     let dismiss = cx.listener(|view: &mut Models, _: &(), _, cx| view.dismiss(cx));

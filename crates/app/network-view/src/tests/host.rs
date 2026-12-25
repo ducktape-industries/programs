@@ -256,6 +256,11 @@ impl Net {
         self.validators + self.residents
     }
 
+    fn has_open(&self, motion: &Motion) -> bool {
+        let mut open = self.waiting.iter().filter_map(Open::read);
+        open.any(|waiting| waiting.motion.read().as_ref() == Some(motion))
+    }
+
     fn votes(&mut self, motion: Motion) -> Voted {
         let voices = self.voices();
         let mut voters = Vec::new();
@@ -730,6 +735,14 @@ fn takes_submits(cx: &TestAppContext, held: &Held) {
     cx.host().handle::<Submit<Valset>>(move |op| {
         let voted = match op {
             valset::Op::Vote(motion) => abi::encode(&net.borrow_mut().votes(motion)),
+            valset::Op::VoteSince { motion, since } => {
+                assert_eq!(since, HEIGHT, "the block the page read the list at");
+                let mut net = net.borrow_mut();
+                abi::encode(&match net.has_open(&motion) {
+                    true => net.votes(motion),
+                    false => Voted::Enacted,
+                })
+            }
             valset::Op::Unvote(motion) => {
                 net.borrow_mut().takes_back(&motion);
                 Vec::new()
@@ -799,7 +812,10 @@ pub fn on_chain(net: Net) -> (TestAppContext, Held) {
     release_answers(&cx, held.clone());
     logo_answers(&cx);
     takes_submits(&cx, &held);
-    cx.host().handle::<ProgramDescribe>(|(program, _)| {
+    cx.host().handle::<ProgramDescribe>(|(program, op)| {
+        if program == valset::PROGRAM {
+            return Ok(Some(valset::describe(&abi::decode(&op).unwrap())));
+        }
         Ok((program == programs::PROGRAM).then(|| Description {
             title: "Files stays as it is".into(),
             fields: Vec::new(),
@@ -851,6 +867,14 @@ pub fn reads(cx: &TestAppContext, lines: &[&str]) {
 pub fn has_none(cx: &TestAppContext, ids: &[&str]) {
     for id in ids {
         assert!(cx.find(id).is_none(), "{id}: {:?}", cx.texts());
+    }
+}
+
+/// A vote for a motion the page lists as waiting.
+pub fn joined(motion: Motion) -> valset::Op {
+    valset::Op::VoteSince {
+        motion,
+        since: HEIGHT,
     }
 }
 

@@ -350,9 +350,11 @@ impl NetworkSettings {
 
     fn vote(&mut self, motions: Vec<Motion>, cx: &mut Context<Self>) {
         let host = cx.host();
+        let shown = self.network.ready().map(|network| network.waits.clone());
+        let waits = shown.unwrap_or_default();
         let work = async move {
             for motion in motions {
-                if let Some(why) = cast(&host, motion).await {
+                if let Some(why) = cast(&host, waits.vote(motion)).await {
                     return vec![why];
                 }
             }
@@ -502,13 +504,14 @@ async fn refused(host: &Host, sent: Result<Submitted, Error>) -> Option<String> 
     design::ended(&ended)
 }
 
-async fn cast(host: &Host, motion: Motion) -> Option<String> {
+async fn cast(host: &Host, vote: Op) -> Option<String> {
     use vote_view::RoleVote;
-    let sent = host.ask::<Submit<Valset>>(Op::Vote(motion.clone())).await;
-    if !matches!(motion, Motion::Role { .. }) {
+    let is_for_a_role = vote_view::is_role_vote(valset_contract::PROGRAM, &abi::encode(&vote));
+    let sent = host.ask::<Submit<Valset>>(vote.clone()).await;
+    if !is_for_a_role {
         return refused(host, sent).await;
     }
-    match vote_view::submitted(host, motion, sent).await {
+    match vote_view::submitted(host, vote, sent).await {
         Ok(RoleVote::Applied | RoleVote::Counted { .. }) => None,
         Ok(refused) => Some(refused.message()),
         Err(why) => Some(why),

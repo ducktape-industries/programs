@@ -333,6 +333,15 @@ pub enum Op {
         carry: Option<Vec<u8>>,
         reads: Option<Vec<u8>>,
     } = 22,
+    #[tool_op(ends = at_once, description = "A node's owner alone: change how far an agent's shell reaches on that node (Reach says how) path by path and port by port, and leave the rest as it is: open opens each path, or gives one open already the writable named, close closes each, connect and disconnect the TCP ports of a full reach. One that stands so already changes nothing, and neither does opening what the reach covers whole. Refused when the agent would still reach a path it closes, as it reaches /data/private through /data, naming the one open; and when it takes a path from an unconfined reach or a port from one that is not full, as neither lists them: Reach sets the whole. A call the agent has open ends only when it began with what is taken back.", example = crate::examples::change_reach)]
+    ChangeReach {
+        node: Vec<u8>,
+        agent: AccountNumber,
+        open: Vec<Opened>,
+        close: Vec<String>,
+        connect: Vec<u16>,
+        disconnect: Vec<u16>,
+    } = 23,
 }
 
 #[derive(

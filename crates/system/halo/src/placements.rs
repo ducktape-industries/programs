@@ -237,7 +237,7 @@ fn accepts(ctx: &QueryCtx, node: &[u8]) -> Result<Vec<Capability>, Error> {
     Ok(told.unwrap_or_else(|| Capability::BY_DEFAULT.to_vec()))
 }
 
-fn owner_grants(ctx: &QueryCtx, node: &[u8]) -> Result<Vec<Capability>, Error> {
+pub(crate) fn owner_grants(ctx: &QueryCtx, node: &[u8]) -> Result<Vec<Capability>, Error> {
     match OWNER_GRANTS.get(ctx, &node.to_vec())? {
         Some(grants) => Ok(grants),
         None => accepts(ctx, node),
@@ -772,6 +772,12 @@ pub(crate) fn place_on(
     }
     followed(ctx, &node, &program)?;
     let held = PLACED_AS.get(ctx, &(node.clone(), program.clone()))?;
+    if let Some(id) = held {
+        let stands = SLOTS.get(ctx, &(node.clone(), id))?;
+        if stands.is_some_and(|slot| slot.folder == folder) {
+            return Ok(());
+        }
+    }
     let fresh = held.is_none();
     let id = match held {
         Some(id) => id,
@@ -1016,7 +1022,13 @@ fn remove(ctx: &ExecCtx, node: &[u8], id: PlacementId, program: &str) -> Result<
 }
 
 pub(crate) fn unplace(ctx: &ExecCtx, id: PlacementId) -> Result<(), Error> {
-    let (node, program) = seated(ctx, id)?.ok_or_else(|| unplaced(id))?;
+    let Some((node, program)) = seated(ctx, id)? else {
+        let gone_already = id < NEXT_PLACEMENT.get(ctx)?.unwrap_or(0);
+        return match gone_already {
+            true => Ok(()),
+            false => Err(unplaced(id)),
+        };
+    };
     let by_its_node = ctx.env().signer().is_ok_and(|key| key == node);
     if !by_its_node {
         let listed = listed_node(ctx, &node)?;

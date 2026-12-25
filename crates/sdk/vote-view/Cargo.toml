@@ -7,5 +7,6 @@ publish = false
 
 [dependencies]
 abi.workspace = true
+serde.workspace = true
 valset-contract = { path = "../../system/valset/contract" }
 view = { path = "../view" }

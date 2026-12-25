@@ -11294,6 +11294,7 @@ name = "vote-view"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "serde",
  "valset-contract",
  "view",
 ]

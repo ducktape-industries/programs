@@ -9,6 +9,7 @@ use abi::hex;
 use valset_contract::{Contract as Valset, Motion, Op, Voted};
 use view::Ended;
 use view::prelude::*;
+use vote_view::Waits;
 
 use crate::Nodes;
 use crate::queries::{self, Motions, Node};
@@ -20,6 +21,8 @@ pub(crate) struct Voting {
     pub(crate) hearing: Option<Task<()>>,
     pub(crate) motions: Reread<Motions>,
     pub(crate) confirming: Vec<Asked>,
+    // the motions that waited as the press was made
+    pub(crate) waits: Waits,
     casting: Option<Task<()>>,
     pub(crate) outcome: Option<Result<String, String>>,
     pub(crate) pressed_on: Option<Vec<u8>>,
@@ -92,6 +95,12 @@ impl Voting {
         self.casting.is_none() && self.motions.ready().is_some()
     }
 
+    /// The motions the reader is shown waiting, which a press now votes beside.
+    pub(crate) fn shown(&self) -> Waits {
+        let motions = self.motions.ready();
+        motions.map_or_else(Waits::default, |motions| motions.waits.clone())
+    }
+
     pub(crate) fn enacts(&self, motion: &Motion) -> bool {
         let Some(motions) = self.motions.ready() else {
             return true;
@@ -158,6 +167,7 @@ impl Nodes {
         if !self.voting.pressable() {
             return;
         }
+        self.voting.waits = self.voting.shown();
         let enacts = |asked: &Asked| self.voting.enacts(&asked.motion);
         match asked.iter().any(enacts) {
             true => self.voting.confirming = asked,
@@ -180,11 +190,12 @@ impl Nodes {
     pub(crate) fn vote(&mut self, asked: Vec<Asked>, cx: &mut Context<Self>) {
         self.voting.outcome = None;
         self.voting.pressed_on = self.open();
+        let waits = self.voting.waits.clone();
         let host = cx.host();
         let outcome = async move {
             let mut last = Ok(String::new());
             for Asked { motion, .. } in asked {
-                last = cast(&host, motion).await;
+                last = cast(&host, waits.vote(motion)).await;
                 if last.is_err() {
                     break;
                 }
@@ -210,14 +221,15 @@ impl Nodes {
     }
 }
 
-pub(crate) async fn cast(host: &Host, motion: Motion) -> Result<String, String> {
-    let answer = host.ask::<Submit<Valset>>(Op::Vote(motion.clone())).await;
-    match motion {
-        Motion::Role { .. } => {
-            let vote = vote_view::submitted(host, motion, answer).await?;
+pub(crate) async fn cast(host: &Host, vote: Op) -> Result<String, String> {
+    let is_for_a_role = vote_view::is_role_vote(valset_contract::PROGRAM, &abi::encode(&vote));
+    let answer = host.ask::<Submit<Valset>>(vote.clone()).await;
+    match is_for_a_role {
+        true => {
+            let vote = vote_view::submitted(host, vote, answer).await?;
             Ok(vote.message())
         }
-        _ => said(host.ended(valset_contract::PROGRAM, answer).await),
+        false => said(host.ended(valset_contract::PROGRAM, answer).await),
     }
 }
 

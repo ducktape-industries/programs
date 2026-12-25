@@ -183,6 +183,38 @@ pub enum Op {
     Follow {
         program: String,
     } = 23,
+    /// The node's owner adds grants to those the node takes and takes some back, the rest as they are.
+    ChangeAllowed {
+        node: Vec<u8>,
+        add: Vec<Capability>,
+        remove: Vec<Capability>,
+    } = 24,
+    /// Changes one slot's terms label by label and caller by caller, the rest as they are.
+    ChangeTerms {
+        id: PlacementId,
+        add_labels: Vec<String>,
+        remove_labels: Vec<String>,
+        reserved: Option<bool>,
+        add_callers: Vec<AccountNumber>,
+        remove_callers: Vec<AccountNumber>,
+    } = 25,
+    /// The vote adds grants and targets to a program's row and takes some off it, the rest as they are.
+    ChangeGrants {
+        program: String,
+        add: Grants,
+        remove: Grants,
+    } = 26,
+    /// The vote adds to a program's optional grants and takes some back, the rest as they are.
+    ChangeOptional {
+        program: String,
+        add: Vec<Capability>,
+        remove: Vec<Capability>,
+    } = 27,
+    /// The vote lists coordinators, or moves one listed to the address named, and takes keys off.
+    ChangeCoordinators {
+        add: Vec<Coordinator>,
+        remove: Vec<Vec<u8>>,
+    } = 28,
 }
 
 /// One slot's terms: the labels a want names it by, whether it takes only wants naming one of
@@ -433,6 +465,7 @@ impl program::Interface for Contract {
         ::program::schema::returns::<Removed>("Leave"),
         ::program::schema::returns::<Removed>("Allow"),
         ::program::schema::returns::<Removed>("Unlist"),
+        ::program::schema::returns::<Removed>("ChangeAllowed"),
     ];
 }
 
@@ -481,7 +514,12 @@ fn op_variants_only_append() {
             "Hears",
             "Lacks",
             "CarryOn",
-            "Follow"
+            "Follow",
+            "ChangeAllowed",
+            "ChangeTerms",
+            "ChangeGrants",
+            "ChangeOptional",
+            "ChangeCoordinators"
         ]
     );
 }

@@ -101,7 +101,7 @@ fn an_open_vote_to_turn_it_off_is_agreed_with_and_taken_back() {
     );
     reads(&cx, &["1 of 4 votes", "Kevin. 3 more needed"]);
     press(&mut cx, GO);
-    assert_eq!(sent(&cx), [Op::Vote(motion.clone())]);
+    assert_eq!(sent(&cx), [joined(motion.clone())]);
     press(&mut cx, "network-take-back-web");
     assert_eq!(sent(&cx)[1..], [Op::Unvote(motion)]);
     reads(&cx, &["Kevin. 3 more needed"]);

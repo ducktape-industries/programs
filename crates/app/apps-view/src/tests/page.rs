@@ -20,7 +20,8 @@ use view::methods::catalog::{CatalogPage, Offered, PackPage, Packed};
 use view::methods::{
     BlobBody, BlobSection, ChainCatalog, ChainDoor, ChainHeads, ChainPacked, ChainStatus, Changes,
     Head, HostMethods, HostSession, Hosted, Method, NamedQuery, NamedSubmit, NodeStatus, OpPut,
-    PUTS_OFFERED, PutBlobs, Putting, Sectioned, Session, Submit, Submitted, refusal,
+    PUTS_OFFERED, ProgramDescribe, PutBlobs, Putting, Sectioned, Session, Submit, Submitted,
+    refusal,
 };
 use view::prelude::Query as Asked;
 use view::prelude::*;
@@ -399,18 +400,16 @@ impl Chain {
 
     fn allows(&mut self, op: halo::Op, node_refuses: bool) {
         let asked = abi::encode(&op);
-        let halo::Op::Grants {
-            program,
-            grants: Some(grants),
-        } = op
-        else {
+        let halo::Op::ChangeGrants { program, add, .. } = op else {
             panic!("unexpected op: {op:?}");
         };
         let taken = match node_refuses {
             true => Err(Error::new("invalid_input", "node 3f9a takes no lane")),
             false => {
                 let held = self.rows.iter_mut().find(|(id, _)| *id == program);
-                held.expect("a row the test gave").1 = grants;
+                let held = &mut held.expect("a row the test gave").1;
+                held.grants.extend(add.grants);
+                held.targets.extend(add.targets);
                 Ok(())
             }
         };
@@ -742,6 +741,10 @@ fn valset_answers(
     motions: Vec<valset::Waiting>,
     chain: Held,
 ) {
+    cx.host().handle::<ProgramDescribe>(|(program, op)| {
+        assert_eq!(program, valset::PROGRAM);
+        Ok(Some(valset::describe(&abi::decode(&op).unwrap())))
+    });
     cx.host().handle::<Asked<Valset>>(move |query| {
         (chain.borrow()).knows(valset::PROGRAM, &abi::encode(&query))?;
         let every = |ballots: &[valset::Waiting]| PageResponse {
@@ -966,18 +969,18 @@ fn takes_submits(cx: &TestAppContext, chain: &Held, rule: Rule, node_refuses: bo
     let voted = chain.clone();
     cx.host().handle::<Submit<Valset>>(move |op| {
         let mut voted = voted.borrow_mut();
-        match op {
-            valset::Op::Vote(Motion::Role { role, op }) if role == abi::role::HALO => {
+        let motion = match op {
+            valset::Op::Vote(motion) | valset::Op::VoteSince { motion, .. } => motion,
+            op => panic!("unexpected op: {op:?}"),
+        };
+        match motion {
+            Motion::Role { role, op } if role == abi::role::HALO => {
                 voted.allows(abi::decode(&op).unwrap(), node_refuses);
             }
-            valset::Op::Vote(Motion::Role { role, op }) if role == release::ROLE => {
-                voted.votes_release(op);
-            }
-            valset::Op::Vote(Motion::Role { op, .. }) => {
-                voted.votes(abi::decode(&op).unwrap(), rule);
-            }
-            valset::Op::Vote(Motion::Web { archive }) => voted.votes_web(archive),
-            op => panic!("unexpected op: {op:?}"),
+            Motion::Role { role, op } if role == release::ROLE => voted.votes_release(op),
+            Motion::Role { op, .. } => voted.votes(abi::decode(&op).unwrap(), rule),
+            Motion::Web { archive } => voted.votes_web(archive),
+            motion => panic!("unexpected motion: {motion:?}"),
         }
         Ok(view::testing::applied(Vec::new()))
     });
@@ -1024,12 +1027,24 @@ fn voted(op: &Op) -> valset::Op {
     })
 }
 
+/// The vote for a motion the page read as waiting.
+fn joined(vote: valset::Op) -> valset::Op {
+    let valset::Op::Vote(motion) = vote else {
+        panic!("{vote:?}");
+    };
+    valset::Op::VoteSince {
+        motion,
+        since: HEIGHT,
+    }
+}
+
 fn allowed(program: &str, grants: &[Capability]) -> valset::Op {
     valset::Op::Vote(Motion::Role {
         role: abi::role::HALO.into(),
-        op: abi::encode(&halo::Op::Grants {
+        op: abi::encode(&halo::Op::ChangeGrants {
             program: program.into(),
-            grants: Some(row(grants)),
+            add: row(grants),
+            remove: Grants::default(),
         }),
     })
 }
@@ -1371,6 +1386,42 @@ fn a_network_that_voted_for_no_web_app_writes_its_first_record_by_that_press() {
             .is_empty()
     );
     reads(&cx, &["Live code", &code(WEB)]);
+}
+
+fn another_voted_the_web_app() -> Network {
+    let valset::Op::Vote(motion) = voted_web() else {
+        panic!("a vote");
+    };
+    Network {
+        lists: Lists::TheWebApp,
+        serves: Serves::NoneVoted,
+        needed: 3,
+        motions: vec![valset::Waiting {
+            motion: Open::of(&motion),
+            voters: vec![vec![2; 32]],
+        }],
+        ..Network::default()
+    }
+}
+
+#[test]
+fn a_validator_joins_the_vote_another_opened_for_the_same_web_app() {
+    let mut cx = network(another_voted_the_web_app());
+    press(&mut cx, "app-web");
+    press(&mut cx, "apps-update");
+    let votes = cx.host().requests::<Submit<Valset>>();
+    assert_eq!(votes, vec![joined(voted_web())]);
+}
+
+#[test]
+fn a_valset_older_than_a_vote_that_names_a_block_is_sent_none_or_it_could_never_be_updated() {
+    let mut cx = network(Network {
+        otherwise: |cx| cx.host().handle::<ProgramDescribe>(|_| Ok(None)),
+        ..another_voted_the_web_app()
+    });
+    press(&mut cx, "app-web");
+    press(&mut cx, "apps-update");
+    assert_eq!(cx.host().requests::<Submit<Valset>>(), vec![voted_web()]);
 }
 
 #[test]
@@ -1844,6 +1895,7 @@ fn a_phone_opens_an_app_on_its_own_page_and_updates_it_there_by_one_press() {
 
 const BEFORE: &[Capability] = &[Capability::Http, Capability::Submit];
 const AFTER: &[Capability] = &[Capability::Http, Capability::Submit, Capability::Lane];
+const GAINS: &[Capability] = &[Capability::Lane];
 
 fn new_accounts_takes_connections() -> Network {
     Network {
@@ -1873,7 +1925,7 @@ fn an_update_that_does_more_on_a_node_says_so_and_votes_to_allow_it_in_the_same_
         vec![
             voted(&over("identity", IDENTITY, 5, at)),
             voted(&over(CROSSPOND, NEW_CROSSPOND, 6, at)),
-            allowed("identity", AFTER),
+            allowed("identity", GAINS),
         ]
     );
     assert_eq!(
@@ -1924,7 +1976,7 @@ fn who_updates_while_others_vote_or_an_app_lands_is_shown_what_it_allows() {
         );
         press(&mut cx, "apps-update-checked");
         let votes = cx.host().requests::<Submit<Valset>>();
-        assert_eq!(votes.last(), Some(&allowed("identity", AFTER)));
+        assert_eq!(votes.last(), Some(&allowed("identity", GAINS)));
     }
 }
 
@@ -1997,7 +2049,7 @@ fn an_app_updated_alone_without_bulks_is_allowed_by_a_vote_of_its_own() {
     press(&mut cx, "apps-update-checked");
     assert_eq!(
         cx.host().requests::<Submit<Valset>>(),
-        vec![allowed(CROSSPOND, AFTER)]
+        vec![allowed(CROSSPOND, GAINS)]
     );
     let at = HEIGHT + 2 * NOTICE;
     assert_eq!(
@@ -2068,7 +2120,7 @@ fn a_running_app_the_network_has_not_allowed_on_a_node_yet_is_allowed_by_one_pre
         press(&mut cx, "apps-allow");
         assert_eq!(
             cx.host().requests::<Submit<Valset>>(),
-            vec![allowed("files", AFTER)]
+            vec![allowed("files", GAINS)]
         );
         assert_eq!(chain.borrow().row("files"), Some(row(AFTER)));
         assert!(cx.find("apps-allow").is_none(), "{:?}", cx.texts());
@@ -2127,7 +2179,7 @@ fn a_vote_a_node_refuses_leaves_the_app_waiting_and_says_why() {
 
 #[test]
 fn a_vote_to_allow_shows_how_it_stands_to_who_voted_who_has_not_and_who_cannot() {
-    let valset::Op::Vote(motion) = allowed("files", AFTER) else {
+    let valset::Op::Vote(motion) = allowed("files", GAINS) else {
         panic!("a vote");
     };
     let gathering = |voter: u8, voice| Network {
@@ -2179,7 +2231,7 @@ fn the_votes_to_allow_go_beside_the_web_apps_in_one_frame() {
         vec![
             voted(&over("identity", IDENTITY, 5, at)),
             voted(&over(CROSSPOND, NEW_CROSSPOND, 6, at)),
-            allowed("identity", AFTER),
+            allowed("identity", GAINS),
             voted_web(),
         ]
     );

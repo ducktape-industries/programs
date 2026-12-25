@@ -15,6 +15,8 @@ use view::testing::TestAppContext;
 
 use super::*;
 
+mod two_writers;
+
 const EDDY: u64 = 18;
 const NODE_OWNER: u64 = 15;
 const OWNERS: u64 = 3;
@@ -308,7 +310,7 @@ fn a_rename_from_the_row_is_sent_as_models_label_for_that_registration() {
 }
 
 #[test]
-fn an_owner_s_move_up_is_sent_as_models_order() {
+fn an_owner_s_move_up_is_sent_as_the_account_it_passes() {
     let accounts = ["claude-18-1", "claude-18-2"].map(|name| held(name, None, State::Ready));
     let (mut cx, sent) = seated(accounts.to_vec());
     cx.simulate_touch(true);
@@ -317,12 +319,12 @@ fn an_owner_s_move_up_is_sent_as_models_order() {
     cx.run_until_parked();
     tap(&mut cx, "account-more-anthropic-claude-18-2");
     tap(&mut cx, "account-sheet-up");
-    let order = model::Op::Order {
+    let ahead = model::Op::Ahead {
         provider: "anthropic".into(),
         name: "claude-18-2".into(),
-        at: 0,
+        of: "claude-18-1".into(),
     };
-    assert_eq!(*sent.borrow(), vec![order]);
+    assert_eq!(*sent.borrow(), vec![ahead]);
 }
 
 fn renamed(cx: &mut TestAppContext, to: &str) {

@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use valset_contract::{Membership, Motion, PageRequest, Role, ask};
 use view::prelude::*;
+use vote_view::Waits;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Node {
@@ -71,6 +72,8 @@ pub(crate) async fn nodes(host: Host) -> Result<Vec<Node>, Error> {
 pub(crate) struct Motions {
     pub(crate) needed: u64,
     pub(crate) waiting: Vec<Waiting>,
+    /// what a vote is cast beside
+    pub(crate) waits: Waits,
 }
 
 impl Motions {
@@ -94,12 +97,14 @@ pub(crate) async fn voices(host: Host, key: Vec<u8>) -> Result<Vec<Vec<u8>>, Err
 pub(crate) async fn motions(host: Host) -> Result<Motions, Error> {
     let mut waiting = Vec::new();
     let mut after = None;
+    let mut read_at = u64::MAX;
     let needed = loop {
         let list = PageRequest {
             after,
             ..PageRequest::every()
         };
         let (needed, page) = host.query(ask::Waiting { page: list }).await?;
+        read_at = read_at.min(page.height);
         let rows = page.items.iter().filter_map(|row| row.read());
         waiting.extend(rows.map(|row| Waiting {
             motion: row.motion.read(),
@@ -110,5 +115,11 @@ pub(crate) async fn motions(host: Host) -> Result<Motions, Error> {
             break needed;
         }
     };
-    Ok(Motions { needed, waiting })
+    let motions = waiting.iter().filter_map(|row| row.motion.clone());
+    let waits = Waits::read(&host, read_at, motions.collect()).await;
+    Ok(Motions {
+        needed,
+        waits,
+        waiting,
+    })
 }

@@ -93,6 +93,16 @@ pub(crate) fn let_go_closed() -> Op {
     Op::LetGoClosed
 }
 
+pub(crate) fn change_extensions() -> Op {
+    Op::ChangeExtensions {
+        add: vec![crate::Extension {
+            program: "ducktape-industries/memory".into(),
+            deliver: vec![7],
+        }],
+        remove: vec!["ducktape-industries/digest".into()],
+    }
+}
+
 pub(crate) fn renew() -> Op {
     Op::Renew { thread: 144 }
 }

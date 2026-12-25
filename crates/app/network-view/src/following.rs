@@ -3,8 +3,8 @@
 use futures::future::try_join_all;
 use release_contract::{Follow, LinkId, Op, STABLE};
 use releaser::Releaser;
-use schedule_view::{Reader, Step, Way, known};
-use valset_contract::Motion;
+use schedule_view::{Reader, Step, Waits, Way, known};
+use valset_contract::{Motion, Waiting};
 use view::block_clock::BlockClock;
 use view::methods::NamedSubmit;
 use view::prelude::*;
@@ -22,6 +22,7 @@ pub struct Following {
     voices: Vec<Vec<u8>>,
     bulks: bool,
     ballots: Vec<Ballot>,
+    waits: Waits,
 }
 
 /// release's own account, whether it asks to put new code under what runs, and whether it may.
@@ -288,8 +289,7 @@ async fn installer(host: &Host, program: String) -> Result<Option<Installer>, Er
     }))
 }
 
-async fn ballots(host: &Host) -> Result<(u64, Vec<Ballot>), Error> {
-    let (needed, open) = schedule_view::motions(host).await?;
+fn ballots(open: Vec<Waiting>) -> Vec<Ballot> {
     let ballots = open.into_iter().filter_map(|waiting| {
         let motion = waiting.motion.read()?;
         let Motion::Role { role, .. } = &motion else {
@@ -301,7 +301,7 @@ async fn ballots(host: &Host) -> Result<(u64, Vec<Ballot>), Error> {
             voters: waiting.voters,
         })
     });
-    Ok((needed, ballots.collect()))
+    ballots.collect()
 }
 
 pub async fn read(host: Host, reader: Reader) -> Result<Option<Following>, Error> {
@@ -341,7 +341,7 @@ pub async fn read(host: Host, reader: Reader) -> Result<Option<Following>, Error
         true => installer(host, releaser.program.clone()).await?,
         false => None,
     };
-    let (needed, ballots) = ballots(host).await?;
+    let open = schedule_view::motions(host).await?;
     let voices = schedule_view::voices(host, &reader).await?;
     let height = BlockClock::read(host).await?.height;
     let bulks = schedule_view::protocol(host).await?.bulks(height);
@@ -353,12 +353,13 @@ pub async fn read(host: Host, reader: Reader) -> Result<Option<Following>, Error
             (false, true) => None,
         },
         installer,
-        needed,
+        needed: open.needed,
         releaser,
         account: reader.account,
         voices,
         bulks,
-        ballots,
+        waits: open.waits,
+        ballots: ballots(open.waiting),
     }))
 }
 
@@ -371,7 +372,7 @@ pub async fn send(host: Host, following: Following, network: Network, act: Act) 
                 let told = following.releaser.call(&op);
                 Step::Own(schedule_view::step(&told.target, told.body))
             }
-            Part::Vote(motion) => Step::Vote(motion),
+            Part::Vote(motion) => Step::Vote(following.waits.vote(motion)),
         });
         let sent = schedule_view::send_whole(&host, steps.collect(), Vec::new()).await;
         let undone = sent.err().into_iter();
@@ -387,7 +388,10 @@ pub async fn send(host: Host, following: Following, network: Network, act: Act) 
                 let told = following.releaser.call(&op);
                 design::failure(&host.ask::<NamedSubmit>(told).await)
             }
-            Part::Vote(motion) => schedule_view::cast(&host, motion).await.err(),
+            Part::Vote(motion) => {
+                let vote = following.waits.vote(motion);
+                schedule_view::cast(&host, vote).await.err()
+            }
         };
         if let Some(why) = refused {
             return vec![why];

@@ -17,6 +17,8 @@ A program hears that a node takes less of its work, so no call waits on a node t
 
 A lane opens, changes or closes by the validators' vote, or by the program its name is namespaced under (`<program>/<name>`), or under a name that program had before a rename. A program's rename moves halo's rows for it to its new id: its grants row, optional grants and placers in the rename's block, and its slots a page a block from there (`follow`, which halo books itself), since each node reads its own slot's row. Each slot keeps the folder it ran in (its old name, where it named none), so its node relaunches it over the same local state. Until the last page the new id answers for every slot, moved or not, and the grants row stays readable at the old id for the nodes whose slot has not moved. halo refuses the rename while it already keeps rows for the new id. A program that answers on a lane opens it itself as it starts (`halo_contract::open_lane`), so no founding or person lists it. A network that ran the program before its code needed the lane never runs that start again, so the placed code that serves the lane asks as it loads whether halo lists it, and sends the program's own op that opens it where halo does not (`halo_contract::placed_opens`). No vote pauses or closes a pinned lane, and an id is never handed out twice: a lane opened once 0 to 254 are given has 255, which every such lane shares, and a stream to it names it. A node that never told what its computer can do can do every grant but `screen` and `input`, which only a computer that names them hands out. A node asks the carrier for its slots (`Held`), each with its own row and its program's grants row in the bytes they were written in, so it proves a row a later halo grew; an idle slot is among them, and a slot whose program has no row is left out, alone. `Slots` answers the same rows read, for a node built before `Held`. Every listing is paged, the grants rows (`grants_of`: the programs a node can host) among them.
 
+Each list above is set whole by the op that names it, or changed by the op named `change_` after it: that one names only what it adds and takes off, laid on the list as it stands (`src/changed.rs`), so two who each change one at once both have theirs, and adding what is there or taking off what is not changes nothing. A slot placed again in the folder it runs in, or taken away again, changes nothing either.
+
 ## Who may call each op
 
 - `open`, `set`, `close`: the validators' vote, or the program the lane's name is namespaced under, or under a name it had before a rename.
@@ -24,10 +26,10 @@ A lane opens, changes or closes by the validators' vote, or by the program its n
 - `follow`: anyone, though halo books it itself while a rename has slots left to move.
 - `unlist`: the node's owner or the validators' vote. It takes away what `leave` does, by the same path.
 - `claim`: the account the node's own `register` asks, or the node's owner again, which only gives the node's key its account.
-- `allow`, `attach`: the node's owner. Turning `attach` off puts every slot on the node back on the owner's terms, so no label, reservation or caller the chain ruled there stays.
-- `place_on`, `terms`: the node's owner; on an attached node also the program's placers or the vote. The owner changes only a slot's callers, to one or more accounts.
+- `allow`, `change_allowed`, `attach`: the node's owner. Turning `attach` off puts every slot on the node back on the owner's terms, so no label, reservation or caller the chain ruled there stays.
+- `place_on`, `terms`, `change_terms`: the node's owner; on an attached node also the program's placers or the vote. The owner changes only a slot's callers, to one or more accounts.
 - `unplace`: the node's owner or the node's own key; on an attached node also the program's placers or the vote.
-- `grants`, `optional`, `coordinators`: the validators' vote.
+- `grants`, `change_grants`, `optional`, `change_optional`, `coordinators`, `change_coordinators`: the validators' vote.
 - `placers_of`: the validators' vote, or the program it names.
 - `hears`: a program, for itself.
 - `placers`: retired, refused for everyone.

@@ -621,14 +621,15 @@ impl Apps {
     fn allow(&mut self, cx: &mut Context<Self>) {
         let app = self.app();
         let row = app.and_then(|app| self.lacks(&app).cloned());
-        let Some(row) = row else {
+        let waits = self.nodes.ready().map(|nodes| nodes.waits.clone());
+        let Some((row, waits)) = row.zip(waits) else {
             return;
         };
         let host = cx.host();
         let work = async move {
             let mut refused = Vec::new();
             for op in &row.votes() {
-                refused.extend(hosting_view::vote(&host, op).await.err());
+                refused.extend(hosting_view::vote(&host, op, &waits).await.err());
             }
             Ok(refused)
         };
@@ -742,7 +743,8 @@ async fn send(host: &Host, pack: &Pack, sending: Sending) -> Vec<String> {
         });
         let allowing = allows.iter().map(|(_, op)| hosting_view::motion(op));
         let beside = votes.chain(whole).collect();
-        let sent = schedule_view::send_as_one(host, &steps, allowing.collect(), beside).await;
+        let sent =
+            schedule_view::send_as_one(host, &steps, allowing.collect(), beside, &pack.waits).await;
         let Err(undone) = sent else {
             return Vec::new();
         };
@@ -753,7 +755,7 @@ async fn send(host: &Host, pack: &Pack, sending: Sending) -> Vec<String> {
     }
     let mut problem = Vec::new();
     for (app, op) in &allows {
-        let refused = hosting_view::vote(host, op).await.err();
+        let refused = hosting_view::vote(host, op, &pack.waits).await.err();
         problem.extend(refused.map(|why| pack.why(app, &why)));
     }
     for vote in votes {
@@ -761,7 +763,7 @@ async fn send(host: &Host, pack: &Pack, sending: Sending) -> Vec<String> {
         problem.extend(design::failure(&sent));
     }
     for (op, way) in steps {
-        problem.extend(schedule_view::send(host, op, way).await.err());
+        problem.extend(schedule_view::send(host, op, way, &pack.waits).await.err());
     }
     problem
 }

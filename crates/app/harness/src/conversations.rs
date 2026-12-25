@@ -328,7 +328,13 @@ pub(crate) fn new_thread(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Err
         crate::gate::stewarded(ctx, number, None, Act::Run)?;
     }
     let previous = current(ctx, number)?;
-    if previous.is_some() {
+    if let Some(open) = &previous {
+        let is_blank = open.frames == 0;
+        let is_as_fresh = is_blank && crate::kept::as_configured(ctx, &agent, open.id)?;
+        if is_as_fresh {
+            ctx.set_return_data(abi::encode(&open.id));
+            return Ok(());
+        }
         single(ctx, &agent, "second conversation")?;
     }
     let row = open(ctx, &agent, String::new(), &Opening::Fresh)?;
@@ -379,11 +385,18 @@ fn bound_anew(ctx: &ExecCtx, agent: &Agent, place: Place) -> Result<ThreadRow, E
 
 pub(crate) fn open_thread(ctx: &ExecCtx, number: AccountNumber, place: Place) -> Result<(), Error> {
     let agent = agent_named(ctx, number)?;
-    let row = if crate::agents::keeps_one(ctx, &agent.path) {
-        located(ctx, &agent, &place)?;
-        conversation(ctx, &agent, "")?
-    } else {
-        bound_anew(ctx, &agent, place)?
+    let one = crate::agents::keeps_one(ctx, &agent.path);
+    let open_here = BOUND.get(ctx, &(number, place.key()))?;
+    let row = match open_here {
+        _ if one => {
+            located(ctx, &agent, &place)?;
+            conversation(ctx, &agent, "")?
+        }
+        Some(bound) => {
+            ctx.set_return_data(abi::encode(&bound.thread));
+            return Ok(());
+        }
+        None => bound_anew(ctx, &agent, place)?,
     };
     THREADS.put(ctx, &row.id, &row);
     ctx.set_return_data(abi::encode(&row.id));
@@ -710,6 +723,9 @@ fn attach(ctx: &ExecCtx, id: u64, row: &ThreadRow, place: Place) -> Result<(), E
     located(ctx, &agent, &place)?;
     let key = (row.agent, place.key());
     if let Some(bound) = BOUND.get(ctx, &key)? {
+        if bound.thread == id {
+            return Ok(());
+        }
         return Err(already_exists(format!(
             "agent {} already has conversation {} open in {}; close it first",
             row.agent,

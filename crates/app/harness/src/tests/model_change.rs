@@ -27,7 +27,7 @@ fn change(world: &World, thread: u64, compact: bool) {
     asked(world, ADA, thread, compact).unwrap();
 }
 
-fn status(chain: &MockChain, thread: u64) -> ModelChange {
+pub(super) fn status(chain: &MockChain, thread: u64) -> ModelChange {
     let Reply::ModelChange(Some(change)) = chain
         .query(PROGRAM, &Query::ModelChange { thread })
         .unwrap()

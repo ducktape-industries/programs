@@ -278,6 +278,7 @@ impl Nodes {
         if !self.voting.pressable() {
             return;
         }
+        self.voting.waits = self.voting.shown();
         self.vote(asked, cx);
         self.storage_page_shown(Page::List, cx);
     }

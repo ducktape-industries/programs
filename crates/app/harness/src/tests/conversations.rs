@@ -30,7 +30,7 @@ fn thread_at(chain: &MockChain, agent: AccountNumber, place: &str) -> Option<u64
     row.map(|row| row.id)
 }
 
-fn renewed(chain: &MockChain, key: &[u8], op: &Op) -> Result<u64, Error> {
+pub(super) fn renewed(chain: &MockChain, key: &[u8], op: &Op) -> Result<u64, Error> {
     chain
         .submit(signed(key), PROGRAM, op)
         .map(|output| abi::decode(&output).unwrap())
@@ -54,7 +54,7 @@ fn asked_for(chain: &MockChain, thread: u64) -> Called {
         .expect("the thread's model call is open")
 }
 
-fn room(world: &World, id: &str) {
+pub(super) fn room(world: &World, id: &str) {
     let op = chat::Op::CreateChannel {
         channel_id: id.into(),
         name: id.into(),
@@ -63,13 +63,13 @@ fn room(world: &World, id: &str) {
     world.chain.submit(signed(ADA), chat::PROGRAM, &op).unwrap();
 }
 
-fn in_room(channel: &str) -> Place {
+pub(super) fn in_room(channel: &str) -> Place {
     Place::Channel {
         channel: channel.into(),
     }
 }
 
-fn bind(world: &World, key: &[u8], place: Place) -> Result<u64, Error> {
+pub(super) fn bind(world: &World, key: &[u8], place: Place) -> Result<u64, Error> {
     let open = Op::OpenThread {
         agent: world.agent,
         place,
@@ -1001,13 +1001,8 @@ fn anyone_opens_a_conversation_once_at_a_place_that_exists() {
         "opening one leaves the canonical conversation alone"
     );
 
-    let twice = bind(&world, ADA, in_room("j-a")).unwrap_err();
-    assert_eq!(twice.code, code::ALREADY_EXISTS);
-    assert!(
-        twice.message.contains(&format!("conversation {a}")),
-        "{}",
-        twice.message
-    );
+    let twice = bind(&world, ADA, in_room("j-a")).unwrap();
+    assert_eq!(twice, a, "the conversation open there stands for both");
     let nowhere = bind(&world, ADA, in_room("nowhere")).unwrap_err();
     assert_eq!(nowhere.code, code::NOT_FOUND);
     let rootless = Place::Thread {
@@ -1357,7 +1352,7 @@ fn a_bound_access_program_still_narrows_who_closes_a_bound_conversation() {
 }
 
 #[test]
-fn closing_a_conversation_closed_already_is_refused_as_closed_for_anyone() {
+fn closing_a_conversation_closed_already_changes_nothing_for_anyone() {
     let world = world();
     let chain = &world.chain;
     let canonical = answered(&world, "m1", "hello");
@@ -1370,15 +1365,11 @@ fn closing_a_conversation_closed_already_is_refused_as_closed_for_anyone() {
         .submit(signed(ADA), PROGRAM, &Op::Close { thread: canonical })
         .unwrap();
     for (who, thread) in [(BO, a), (ADA, a), (BO, canonical), (ADA, canonical)] {
-        let refused = chain
+        let before = thread_row(chain, thread);
+        chain
             .submit(signed(who), PROGRAM, &Op::Close { thread })
-            .unwrap_err();
-        assert_eq!(
-            refused.code,
-            code::WRONG_STATE,
-            "{thread}: {}",
-            refused.message
-        );
+            .unwrap();
+        assert_eq!(thread_row(chain, thread), before);
     }
 }
 
@@ -1439,7 +1430,7 @@ fn a_post_into_a_room_bound_to_another_conversation_is_refused_and_reaches_no_on
     assert!(posts(chain, b).is_empty());
 }
 
-fn renew_of(world: &World, thread: u64) -> Result<u64, Error> {
+pub(super) fn renew_of(world: &World, thread: u64) -> Result<u64, Error> {
     renewed(&world.chain, ADA, &Op::Renew { thread })
 }
 
@@ -1618,14 +1609,10 @@ fn a_conversation_bound_to_two_places_hears_both_and_its_renew_and_close_take_bo
     let stranger = chain.submit(signed(BO), PROGRAM, &also).unwrap_err();
     assert_eq!(stranger.code, code::UNAUTHORIZED, "{}", stranger.message);
     chain.submit(signed(ADA), PROGRAM, &also).unwrap();
-    let again = chain.submit(signed(ADA), PROGRAM, &also).unwrap_err();
-    assert!(
-        again.message.contains("already has conversation"),
-        "{}",
-        again.message
-    );
-    assert!(
-        bind(&world, ADA, in_room("j-b")).is_err(),
+    chain.submit(signed(ADA), PROGRAM, &also).unwrap();
+    assert_eq!(
+        bind(&world, ADA, in_room("j-b")).unwrap(),
+        a,
         "no second conversation opens where one is bound"
     );
 
@@ -2098,11 +2085,11 @@ fn a_thread_bound_as_its_rooms_resource_hears_a_mention_there_and_is_listed() {
             root: 1,
         },
     };
-    let again = chain.submit(signed(ADA), PROGRAM, &same).unwrap_err();
-    assert!(
-        again.message.contains("already has conversation"),
-        "one place, however it is written: {}",
-        again.message
+    chain.submit(signed(ADA), PROGRAM, &same).unwrap();
+    assert_eq!(
+        bound(chain, world.agent),
+        [a, a],
+        "one place, however it is written"
     );
 
     reply_in(&world, "j-b", "b2", 1, "in the thread");

@@ -2,8 +2,8 @@
 
 use crate::notices::{REPORTS, TOLD};
 use crate::rules::{
-    BLOCK_TIME, CAP, DECIDED, DOOR, HALOLESS, MEMBERS, PREPARATION, QUERIES, RUNS, SENT, SPEAKS,
-    SPENDING, SPENT, VOTES,
+    BLOCK_TIME, CAP, DECIDED, DOOR, DROPPED, HALOLESS, MEMBERS, PREPARATION, QUERIES, RUNS, SENT,
+    SPEAKS, SPENDING, SPENT, VOTES,
 };
 use crate::schedule::{DECISIONS, UPDATED};
 use ::program::schema::Table;
@@ -29,6 +29,7 @@ pub(crate) const TABLES: &[Table] = &[
     crate::web::WEB.table(),
     SENT.table(),
     DECIDED.table(),
+    DROPPED.table(),
     SPENDING.table(),
     BLOCK_TIME.table(),
     PREPARATION.table(),

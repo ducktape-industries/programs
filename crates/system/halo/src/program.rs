@@ -4,6 +4,7 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx, decoded};
 use abi::carrier;
 
+use crate::changed::{self, Changed};
 use crate::coordinators::{coordinators, found, name};
 use crate::placements::{
     allow, answered, attach, claim, describe, follow, grants, grants_of, hears, held_slots,
@@ -97,6 +98,30 @@ impl Program for Halo {
             Op::Hears { lost } => hears(ctx, lost),
             Op::Lacks { grants } => lacks(ctx, grants),
             Op::Follow { program } => follow(ctx, program),
+            Op::ChangeAllowed { node, add, remove } => changed::allowed(ctx, node, add, remove),
+            Op::ChangeTerms {
+                id,
+                add_labels,
+                remove_labels,
+                reserved,
+                add_callers,
+                remove_callers,
+            } => {
+                let labels = Changed::new(add_labels, remove_labels);
+                let callers = Changed::new(add_callers, remove_callers);
+                changed::terms(ctx, id, labels, reserved, callers)
+            }
+            Op::ChangeGrants {
+                program,
+                add,
+                remove,
+            } => changed::grants(ctx, program, add, remove),
+            Op::ChangeOptional {
+                program,
+                add,
+                remove,
+            } => changed::optional(ctx, program, add, remove),
+            Op::ChangeCoordinators { add, remove } => crate::coordinators::change(ctx, add, remove),
         }
     }
 

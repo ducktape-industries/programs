@@ -19,6 +19,7 @@ mod founding;
 mod notices;
 mod protocol;
 mod settings;
+mod two_writers;
 mod web;
 
 const NETWORK: &[u8] = b"net";
@@ -633,18 +634,18 @@ fn a_vote_is_taken_back_and_a_motion_no_one_votes_for_is_gone() {
     let counted = |votes| Voted::Counted { votes, needed: 3 };
     vote(&store, 1, door()).unwrap();
     assert_eq!(vote(&store, 2, door()).unwrap(), counted(2));
-    assert_eq!(refused(&store, 3, Op::Unvote(door())), code::NOT_FOUND);
     assert_eq!(refused(&store, 7, Op::Unvote(door())), code::UNAUTHORIZED);
     let unvote = |voter| {
         run(&store, voter, Op::Unvote(door())).unwrap();
         abi::decode::<Voted>(&store.take_output()).unwrap()
     };
+    assert_eq!(unvote(3), counted(2), "none of its votes stands");
     assert_eq!(unvote(2), counted(1));
     assert_eq!(vote(&store, 3, door()).unwrap(), counted(2));
     assert_eq!(unvote(1), counted(1));
     assert_eq!(unvote(3), counted(0));
+    assert_eq!(unvote(3), counted(0), "taken back twice is taken back once");
     assert!(motions(&store, 3).1.is_empty());
-    assert_eq!(refused(&store, 3, Op::Unvote(door())), code::NOT_FOUND);
 }
 
 #[test]

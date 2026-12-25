@@ -12,7 +12,9 @@ may take.
 `Op::AskFrom { target, why, signers, from }` keeps a request and returns its number. `target` is
 `Target::Op { program, payload }`, one op of a program, `Target::Ops([{ program, payload }, ..])`,
 several ops of any programs that a signer approves once, or `Target::Vote { role, op }`, an op of
-the program bound to `role` through the validators' vote (valset `Vote(Motion::Role)`). The ops'
+the program bound to `role` through the validators' vote (valset `VoteSince`, a `Motion::Role` and
+the block before the one it was asked in, so a signer who approves as others' votes carry it casts none
+for it again). The ops'
 bytes are kept as asked and never change: a different op is a new request. A request for an op
 of `approvals` itself, one of several ops that names none, or one naming no signer, is refused.
 `Target::sent` is the one place that says which program a signer sends to and the op's bytes.

@@ -1,15 +1,15 @@
 use super::*;
 
-const PINNED: &str = "+++\nmodel = \"claude-sonnet-5-5\"\nmax_tokens = 4096\nservice = \"ccs\"\nprovider = \"anthropic\"\n+++\n\nYou are Scout.\n\n  Kept as it is.\n";
+pub(super) const PINNED: &str = "+++\nmodel = \"claude-sonnet-5-5\"\nmax_tokens = 4096\nservice = \"ccs\"\nprovider = \"anthropic\"\n+++\n\nYou are Scout.\n\n  Kept as it is.\n";
 
-fn pinned() -> Net {
+pub(super) fn pinned() -> Net {
     Net {
         files: vec![(path_of(EDDY, "Scout"), PINNED.into())],
         ..Net::default()
     }
 }
 
-fn commit_of(path: &str, text: &str) -> files::Op {
+pub(super) fn commit_of(path: &str, text: &str) -> files::Op {
     files::Op::Commit {
         base: Some(SNAPSHOT),
         message: "Configure agent Scout (account 12)".into(),
@@ -25,7 +25,7 @@ fn commit_of(path: &str, text: &str) -> files::Op {
     }
 }
 
-fn open_setup(cx: &mut TestAppContext) {
+pub(super) fn open_setup(cx: &mut TestAppContext) {
     cx.simulate_click("agent-12");
     cx.run_until_parked();
     cx.simulate_click("agent-tab-conversations");
@@ -70,6 +70,7 @@ fn a_refused_save_shows_the_sentence_and_keeps_the_editor() {
     cx.host()
         .refuse::<Submit<files::Files>>("stale", "the file changed since the base snapshot");
     open_setup(&mut cx);
+    cx.simulate_input("setup-max-tokens", "8192");
     cx.simulate_click("setup-save");
     cx.run_until_parked();
     assert!(
@@ -204,7 +205,7 @@ fn a_setup_picks_another_model_from_its_providers_list() {
 }
 
 #[test]
-fn a_save_whose_snapshot_was_pruned_reads_the_file_the_head_names() {
+fn a_save_reads_the_file_the_head_names_though_the_snapshot_harness_read_was_pruned() {
     const HEAD: BlobId = BlobId::Sha256([0x0d; 32]);
     const CHUNK: BlobId = BlobId::Sha256([0x0e; 32]);
     let (mut cx, _) = seated(pinned(), EDDY);
@@ -252,6 +253,7 @@ fn a_save_whose_snapshot_was_pruned_reads_the_file_the_head_names() {
         })
     });
     open_setup(&mut cx);
+    cx.simulate_input("setup-max-tokens", "8192");
     cx.simulate_click("setup-save");
     cx.run_until_parked();
     assert_eq!(commits(&cx).len(), 1, "{:?}", cx.texts());
@@ -264,12 +266,14 @@ fn a_save_whose_snapshot_was_pruned_reads_the_file_the_head_names() {
             _ => None,
         })
         .collect();
-    assert!(stats.ends_with(&[Some(SNAPSHOT), None]), "{stats:?}");
+    assert_eq!(stats.last(), Some(&None), "{stats:?}");
     assert_eq!(
         commits(&cx),
         [commit_of(
             &path_of(EDDY, "Scout"),
-            &PINNED.replace("service = \"ccs\"\n", "")
+            &PINNED
+                .replace("service = \"ccs\"\n", "")
+                .replace("4096", "8192")
         )],
         "the head's text whole but the service it no longer names"
     );

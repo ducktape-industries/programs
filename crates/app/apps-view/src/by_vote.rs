@@ -1,7 +1,7 @@
 //! What goes up by the validators' vote itself, beside the apps programs lands: the web app every node
 //! serves. It is one of the updates, with the vote already open for it (README).
 use serde::{Deserialize, Serialize};
-use valset_contract::{Motion, Op, Waiting};
+use valset_contract::{Motion, Waiting};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ByVote {
@@ -23,11 +23,8 @@ impl ByVote {
         is_for_it
     }
 
-    pub fn vote(&self) -> Option<Op> {
-        self.motion().map(Op::Vote)
-    }
-
-    fn motion(&self) -> Option<Motion> {
+    /// What a press votes for, joined or opened.
+    pub fn motion(&self) -> Option<Motion> {
         let archive = schedule_view::code_of(self.goes.as_ref()?)?;
         Some(Motion::Web { archive })
     }

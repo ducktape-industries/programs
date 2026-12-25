@@ -10,12 +10,33 @@ pub(crate) fn extensions(ctx: &QueryCtx) -> Result<Vec<Extension>, Error> {
     Ok(EXTENSIONS.get(ctx)?.unwrap_or_default())
 }
 
-pub(crate) fn set(ctx: &ExecCtx, extensions: Vec<Extension>) -> Result<(), Error> {
+fn may_name(ctx: &ExecCtx) -> Result<(), Error> {
     crate::network_context::by_the_vote_or_the_names_holder(
         ctx,
         "names the programs told as a conversation's frames settle",
-    )?;
+    )
+}
+
+pub(crate) fn set(ctx: &ExecCtx, extensions: Vec<Extension>) -> Result<(), Error> {
+    may_name(ctx)?;
     EXTENSIONS.put(ctx, &extensions);
+    Ok(())
+}
+
+pub(crate) fn change(ctx: &ExecCtx, add: Vec<Extension>, remove: Vec<String>) -> Result<(), Error> {
+    may_name(ctx)?;
+    let mut told = extensions(ctx)?;
+    told.retain(|extension| !remove.contains(&extension.program));
+    for added in add {
+        let there = told
+            .iter_mut()
+            .find(|extension| extension.program == added.program);
+        match there {
+            Some(there) => *there = added,
+            None => told.push(added),
+        }
+    }
+    EXTENSIONS.put(ctx, &told);
     Ok(())
 }
 

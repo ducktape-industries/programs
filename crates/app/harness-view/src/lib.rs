@@ -93,6 +93,9 @@ pub struct Agents {
     arming: Option<Arm>,
     #[serde(default)]
     rename: TextField,
+    /// The name the rename opened with.
+    #[serde(default)]
+    named: String,
     #[serde(skip)]
     menu: Option<AgentMenu>,
     open: BTreeSet<String>,
@@ -925,7 +928,8 @@ impl Agents {
     }
 
     pub(crate) fn begin_rename(&mut self, agent: u64, cx: &mut Context<Self>) {
-        self.rename = TextField::new(self.agent_name(agent));
+        self.named = self.agent_name(agent);
+        self.rename = TextField::new(self.named.clone());
         self.arming = Some(Arm::Rename(agent));
         cx.notify();
     }
@@ -988,6 +992,11 @@ impl Agents {
         let unnamed = matches!(arm, Arm::Rename(_)) && name.is_empty();
         if unnamed {
             self.notice = Some("Name the agent.".to_owned());
+            return cx.notify();
+        }
+        let same_name = matches!(arm, Arm::Rename(_)) && name == self.named;
+        if same_name {
+            self.arming = None;
             return cx.notify();
         }
         let doing = match arm {

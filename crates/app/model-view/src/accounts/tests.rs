@@ -446,16 +446,18 @@ fn an_owner_moves_each_account_only_among_its_providers() {
         account("chatgpt-31-1", "openai"),
     ]
     .map(held);
+    let beside_each = held
+        .iter()
+        .map(|account| beside(&held, &crate::registered(account)));
     assert_eq!(
-        moves(&held, true),
+        beside_each.collect::<Vec<_>>(),
         [
-            [None, Some(1)],
-            [Some(0), Some(2)],
-            [Some(1), None],
+            [None, Some("claude-18-1")],
+            [Some("claude-31-1"), Some("claude-31-2")],
+            [Some("claude-18-1"), None],
             [None, None]
         ]
     );
-    assert_eq!(moves(&held, false), [[None, None]; 4]);
 }
 
 #[test]

@@ -12,7 +12,7 @@ use store::{PageRequest, PageResponse};
 
 use crate::calls::{refusal, relayable};
 use crate::conversations::{current, heir};
-use crate::state::{AHEAD, AHEAD_KEPT, BOOKED, BOOKINGS, THREADS};
+use crate::state::{AHEAD, AHEAD_KEPT, BOOKED, BOOKINGS, THREADS, UNDER_WAY};
 use crate::tools::interface::answered;
 use crate::turns::{append, continue_turn, converse};
 use crate::{Body, Booking, HarnessNotice, OwnRun, Ran, ThreadRow};
@@ -128,6 +128,12 @@ pub(crate) async fn unbook(ctx: &Ctx, entry: u64) -> Result<(), Error> {
         )));
     }
     unran(&booking)?;
+    if UNDER_WAY.has(ctx, &entry) {
+        return Err(wrong_state(format!(
+            "run {entry} started at block {} and waits for its answer: what it sent went out, so it can no longer be cancelled",
+            booking.height
+        )));
+    }
     let cancel = scheduler::Op::Cancel { entry };
     ctx.call_raw(bound_scheduler(ctx)?, abi::encode(&cancel))
         .await?;
@@ -156,6 +162,7 @@ pub(crate) async fn run_booked(ctx: &Ctx) -> Result<(), Error> {
     });
     let sent = match may_be_sent {
         Ok(()) => {
+            UNDER_WAY.insert(ctx, &entry);
             let (target, payload) = (booking.target.clone(), booking.payload.clone());
             let waiter = crate::Waiter::Run { entry };
             crate::calls::sent_for(ctx, booking.agent, &waiter, target, payload).await
@@ -208,6 +215,7 @@ pub(crate) async fn refused(ctx: &Ctx, entry: u64, why: String) -> Result<(), Er
 
 async fn ended(ctx: &Ctx, mut booking: Booking, ran: Ran) -> Result<(), Error> {
     let notice = report(&booking, &ran);
+    UNDER_WAY.remove(ctx, &booking.entry);
     keep_ahead(ctx, &booking, false)?;
     booking.ran = Some(ran);
     BOOKINGS.put(ctx, &booking.entry, &booking);

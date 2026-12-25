@@ -46,8 +46,11 @@ pub enum Target {
 }
 
 impl Target {
+    /// The program a signer sends to, and the op's bytes, for a request asked in block `asked_at`,
+    /// whose asker knew the network as the block before left it.
     pub fn sent<E>(
         &self,
+        asked_at: u64,
         validators: impl FnOnce() -> Result<ProgramId, E>,
     ) -> Result<(ProgramId, Vec<u8>), E> {
         match self {
@@ -57,10 +60,13 @@ impl Target {
             } => Ok((program.clone(), approve.clone())),
             Target::Ops(ops) => Ok(as_one(ops.iter().cloned())),
             Target::Vote { role, op } => {
-                let vote = valset_contract::Op::Vote(valset_contract::Motion::Role {
-                    role: role.clone(),
-                    op: op.clone(),
-                });
+                let vote = valset_contract::Op::VoteSince {
+                    motion: valset_contract::Motion::Role {
+                        role: role.clone(),
+                        op: op.clone(),
+                    },
+                    since: asked_at.saturating_sub(1),
+                };
                 Ok((validators()?, ::abi::encode(&vote)))
             }
         }

@@ -213,7 +213,9 @@ Votes are counted for each change alone, so one frame can pass some of a set and
 rest, which `Whole` refuses. The page therefore votes for a set only where every change of it holds
 the same votes: it joins the block where validators already voted for exactly these changes, all of
 them alike, the one with the most votes first. Where one of them has votes the others lack, as after
-a validator updated it alone, the set starts at a block none of its changes has votes for. The old
+a validator updated it alone, the set starts at a block none of its changes has votes for. Each vote
+that joins one names the block the page read it at (vote-view `Waits`), so a change others passed while
+the press was on its way counts as taken and is not voted anew. The old
 page's removal is not asked about there: it goes at the block the apps go at, and where the reader's
 vote for either is already in, only the other is sent.
 
@@ -264,10 +266,10 @@ which land at their block. So it is the reader's where the reader has a voice. I
 into a vote and holds none back: whether apps can go together is asked of the apps alone, and its vote
 goes beside them where the reader has a voice and the network runs bulks, or by a press of its own after
 them. A vote stands until it passes, so it waits for no block where every vote starts level: the page
-joins the vote for the same thing that is furthest along, and opens one where there is none. An app, a
-node or a valset too old for it lists no row for it, and the rest updates as it did. The page asks the
-app what it answers (`host.methods`) before it asks, so nobody is told to update an app that has no
-newer one to get.
+joins the vote for the same thing that is furthest along, as it read it (vote-view `Waits`), and opens one
+where there is none. An app, a node or a valset too old for it lists no row for it, and the rest updates
+as it did. The page asks the app what it answers (`host.methods`) before it asks, so nobody is told to
+update an app that has no newer one to get.
 
 The network's own core is not here. It is one thing for the whole network, restarts its computers and
 belongs to no app, so Network settings (crates/app/network-view) updates it by a press of its own, and
@@ -279,7 +281,8 @@ The pack also holds the web app. The node lists what its pack holds with each bl
 (`chain.packed`), and the page takes the one of kind `web` (valset `web::KIND`), puts it under that
 kind and passes over every kind it does not know. It is an update waiting where the archive the
 network serves (valset `Web`) is another, or where the network has voted for none. Its vote is
-`Vote(Web)`. An open page works with programs older than itself, as an app does.
+`Vote(Web)`. An open page works with programs older than itself, as an app does: a valset that cannot
+read a vote that names a block is sent votes without one, or no second validator could update it.
 
 ## From the networks it follows
 
@@ -329,7 +332,7 @@ row for and that runs on no node reads "Needs a node" on the shelf.
 halo keeps what the network allows an app there, its grants row, which only the validators' vote
 changes. Changing the code leaves the row as it was, so code that needs more would land with that part
 of it not working. The page asks `hosting_view::lacks` of three codes and sends the votes that add
-what is missing, halo's `Grants` and `Optional`:
+what is missing, halo's `ChangeGrants` and `ChangeOptional`, each naming that alone:
 
 - **the code an app is added with.** A founding seeds halo's rows for every app its catalog offers; on
   a network founded before that the row is missing. The votes go first, read from the code just put,

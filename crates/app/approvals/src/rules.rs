@@ -423,7 +423,7 @@ pub(crate) fn preview(ctx: &QueryCtx, path: &[String]) -> Result<Option<Preview>
     let body = match &approval.target {
         Target::Ops(ops) => PreviewBody::Words(several(ops)),
         one => {
-            let (program, payload) = sent_op(ctx, one)?;
+            let (program, payload) = sent_op(ctx, one, approval.height)?;
             PreviewBody::Op { program, payload }
         }
     };
@@ -538,7 +538,7 @@ pub(crate) fn actions(
                         vec![LinkOp { program, op }]
                     }
                     one => {
-                        let (program, op) = sent_op(ctx, one)?;
+                        let (program, op) = sent_op(ctx, one, approval.height)?;
                         vec![LinkOp { program, op }, here(Op::Ran { n })]
                     }
                 };
@@ -662,9 +662,10 @@ fn open_choice(ctx: &ExecCtx, key: String) -> Result<Option<Approval>, Error> {
     found(ctx, n).map(Some)
 }
 
-fn sent_op(ctx: &QueryCtx, target: &Target) -> Result<(ProgramId, Vec<u8>), Error> {
-    target
-        .sent(|| -> Result<ProgramId, Error> { Ok(ctx.env().role(abi::role::VALIDATORS)?.clone()) })
+fn sent_op(ctx: &QueryCtx, target: &Target, asked_at: u64) -> Result<(ProgramId, Vec<u8>), Error> {
+    target.sent(asked_at, || -> Result<ProgramId, Error> {
+        Ok(ctx.env().role(abi::role::VALIDATORS)?.clone())
+    })
 }
 
 fn several(ops: &[ProgramOp]) -> String {

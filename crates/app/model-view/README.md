@@ -59,7 +59,9 @@ row.
   back by closing its form. How it ended is said on the form that sent it, or on the page once that
   form is closed, and never on another form.
 - The row's menu holds **Move up** and **Move down** for a member of model's owners group
-  (`Order`) and **Remove…** (`Remove`), which asks before it sends. model moves an account that
+  (`Ahead`, naming the account it passes, so it says the same whatever moved since the row was
+  drawn) and **Remove…** (`Remove`), which asks before it sends and closes as done where another
+  device removed it already. A **Rename** left as it was sends nothing. model moves an account that
   cannot answer to the end by itself once another takes its calls, so a limited one moved up goes
   back down at the next call.
 

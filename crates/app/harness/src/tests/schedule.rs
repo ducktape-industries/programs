@@ -105,7 +105,7 @@ fn book(height: u64, channel: &str, id: &str) -> Value {
     json!({ "height": height, "program": ::conversations::PROGRAM, "op": post })
 }
 
-fn entry_of(chain: &MockChain, thread: u64, call: &str) -> u64 {
+pub(super) fn entry_of(chain: &MockChain, thread: u64, call: &str) -> u64 {
     answered(chain, thread, call)["entry"].as_u64().unwrap()
 }
 
@@ -121,7 +121,7 @@ fn author(chain: &MockChain, id: &str) -> Option<Principal> {
     found.map(|row| row.author)
 }
 
-fn booking(chain: &MockChain, entry: u64) -> Option<Booking> {
+pub(super) fn booking(chain: &MockChain, entry: u64) -> Option<Booking> {
     let Reply::Booking(found) = chain.query(&harness(), &Query::Booking { entry }).unwrap() else {
         panic!("harness answers a booking")
     };
@@ -197,7 +197,7 @@ fn booked_run_posts_as_the_agent(world: World) {
     assert_eq!(called(chain).len(), 1, "the report asks the model");
 }
 
-fn at(height: u64, mut run: Value) -> Value {
+pub(super) fn at(height: u64, mut run: Value) -> Value {
     run["height"] = json!(height);
     run
 }
@@ -755,6 +755,8 @@ fn a_booked_run_reports_past_a_closed_heir_to_the_conversation_open_now() {
     let entry = entry_of(chain, first, "b1");
     said(chain, 5, "Booked.");
     let second = super::places::renewed(&world);
+    world.mention("m2", "still on it?");
+    said(chain, 7, "Yes.");
     let third = super::places::renewed(&world);
     assert!(
         thread_row(chain, second).closed,

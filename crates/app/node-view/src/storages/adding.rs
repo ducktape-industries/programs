@@ -11,7 +11,7 @@ use storage_words::{Form, Op, Place, Query as Asks, Reply, Setting, State};
 use valset_contract::Contract as Valset;
 use view::methods::{Call, HostRandom, NamedChanges, NamedQuery, NamedSubmit, Query, Submit};
 use view::prelude::*;
-use vote_view::RoleVote;
+use vote_view::{RoleVote, Waits};
 
 use super::{Page, copies, unexpected, voted};
 use crate::{Nodes, voting, words};
@@ -73,6 +73,7 @@ struct Making {
     runs: Option<(Mine, String)>,
     settings: Vec<Typed>,
     lists: Option<Lists>,
+    waits: Waits,
 }
 
 struct Typed {
@@ -184,18 +185,19 @@ async fn slot(host: &Host, program: &str, node: &[u8]) -> Result<Option<u64>, Er
     Ok(host.query(asked).await?.map(|slot| slot.id))
 }
 
-async fn placed(host: &Host, program: &str, node: &Mine, code: &str) -> Result<(), String> {
+async fn placed(host: &Host, making: &Making, node: &Mine, code: &str) -> Result<(), String> {
+    let program = &making.program;
     let placed = slot(host, program, &node.key).await.map_err(said)?;
     if placed.is_some() {
         return Ok(());
     }
     let lacks = hosting_view::lacks(host, program, code).await;
     if let Some(row) = lacks.map_err(said)? {
-        let waits = hosting_view::allow(host, &row.lacks).await;
+        let waits = hosting_view::allow(host, &row.lacks, &making.waits).await;
         waits.map_or(Ok(()), Err)?;
     }
     let run = Press::Run(node.clone());
-    let ran = hosting_view::send(host.clone(), program.to_owned(), run).await;
+    let ran = hosting_view::send(host.clone(), program.clone(), run).await;
     ran.map_err(said)?.map_or(Ok(()), Err)
 }
 
@@ -246,7 +248,7 @@ async fn found(host: &Host, making: &Making, before: Option<u64>) -> Result<Labe
 
 async fn made(host: &Host, making: &Making) -> Result<Label, String> {
     if let Some((node, code)) = &making.runs {
-        placed(host, &making.program, node, code).await?;
+        placed(host, making, node, code).await?;
     }
     let before = place(host, &making.program, &making.node).await;
     let before = before.map_err(said)?.map(|before| before.set_at);
@@ -263,12 +265,10 @@ async fn made(host: &Host, making: &Making) -> Result<Label, String> {
     found(host, making, before).await
 }
 
-async fn listed(host: &Host, storage: Storage, rule: Option<u32>) -> Listing {
-    let motion = voted(BlobsOp::List { storage });
-    let answer = host
-        .ask::<Submit<Valset>>(valset_contract::Op::Vote(motion.clone()))
-        .await;
-    let vote = match vote_view::taken(host, motion, answer).await {
+async fn listed(host: &Host, storage: Storage, rule: Option<u32>, waits: &Waits) -> Listing {
+    let vote = waits.vote(voted(BlobsOp::List { storage }));
+    let answer = host.ask::<Submit<Valset>>(vote.clone()).await;
+    let vote = match vote_view::taken(host, vote, answer).await {
         Ok(vote) => vote,
         Err(why) => return Listing::Refused(why),
     };
@@ -278,7 +278,7 @@ async fn listed(host: &Host, storage: Storage, rule: Option<u32>) -> Listing {
         (RoleVote::Unknown, _) => Listing::Cast(Err(told)),
         (RoleVote::Counted { .. } | RoleVote::Applied, None) => Listing::Cast(Ok(told)),
         (RoleVote::Counted { .. } | RoleVote::Applied, Some(rule)) => {
-            let ruled = voting::cast(host, copies(rule).motion).await;
+            let ruled = voting::cast(host, waits.vote(copies(rule).motion)).await;
             Listing::Cast(ruled.map_err(|why| words::only_listed(&why)))
         }
     }
@@ -492,6 +492,7 @@ impl Nodes {
                 .map(|(node, code)| (node.clone(), code.to_owned())),
             settings,
             lists,
+            waits: self.voting.shown(),
         })
     }
 
@@ -560,6 +561,7 @@ impl Nodes {
             program,
             node,
             lists,
+            waits,
             ..
         } = making;
         let Some(lists) = lists else {
@@ -573,7 +575,7 @@ impl Nodes {
             lane: lists.lane,
         };
         let host = cx.host();
-        let listing = async move { Ok(listed(&host, storage, lists.copies).await) };
+        let listing = async move { Ok(listed(&host, storage, lists.copies, &waits).await) };
         let listing = cx.land(listing, move |view, answer, cx| {
             match answer.unwrap_or_else(|error| Listing::Refused(said(error))) {
                 Listing::Refused(problem) => view.storages.draft.fails(problem),

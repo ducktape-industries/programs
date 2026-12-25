@@ -6142,6 +6142,11 @@
               106,
               "Brought",
               "Op__Brought"
+            ],
+            [
+              107,
+              "ChangeExtensions",
+              "Op__ChangeExtensions"
             ]
           ]
         }
@@ -6409,6 +6414,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__ChangeExtensions",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "add",
+                "Vec<Extension>"
+              ],
+              [
+                "remove",
+                "Vec<String>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -17858,6 +17882,10 @@
               ],
               [
                 "booked-ahead-kept/",
+                "()"
+              ],
+              [
+                "booked-under-way/",
                 "()"
               ],
               [

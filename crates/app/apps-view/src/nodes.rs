@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use futures::future::try_join_all;
 use hosting_view::Row;
-use schedule_view::Reader;
+use schedule_view::{Reader, Waits};
 use valset_contract::Waiting;
 use view::prelude::*;
 
@@ -15,6 +15,7 @@ pub struct Nodes {
     pub voices: Vec<Vec<u8>>,
     pub needed: u64,
     pub motions: Vec<Waiting>,
+    pub waits: Waits,
 }
 
 pub async fn read(host: Host, reader: Reader) -> Result<Nodes, Error> {
@@ -31,13 +32,14 @@ pub async fn read(host: Host, reader: Reader) -> Result<Nodes, Error> {
             ..Nodes::default()
         });
     }
-    let (needed, motions) = schedule_view::motions(&host).await?;
+    let open = schedule_view::motions(&host).await?;
     Ok(Nodes {
         on_no_node,
         lacks,
         voices: schedule_view::voices(&host, &reader).await?,
-        needed,
-        motions,
+        needed: open.needed,
+        waits: open.waits,
+        motions: open.waiting,
     })
 }
 

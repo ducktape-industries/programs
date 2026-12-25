@@ -15,13 +15,19 @@ pub(crate) fn read(ctx: &QueryCtx, id: u64) -> Result<Option<ModelChange>, Error
     CHANGES.get(ctx, &id)
 }
 
+fn under_way(state: &ModelChangeState) -> bool {
+    matches!(
+        state,
+        ModelChangeState::Pending | ModelChangeState::Prepared
+    )
+}
+
+fn named(kept: &ModelKept) -> String {
+    format!("{} on {}", kept.model, kept.provider)
+}
+
 pub(crate) fn active(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
-    Ok(read(ctx, id)?.is_some_and(|change| {
-        matches!(
-            change.state,
-            ModelChangeState::Pending | ModelChangeState::Prepared
-        )
-    }))
+    Ok(read(ctx, id)?.is_some_and(|change| under_way(&change.state)))
 }
 
 pub(crate) fn request(
@@ -43,9 +49,35 @@ pub(crate) fn request(
             "resolve the unfinished provider-hosted continuation before changing model",
         ));
     }
+    let under_way = read(ctx, id)?.filter(|change| under_way(&change.state));
+    if let Some(change) = under_way {
+        let asks_the_same = change.destination == destination && change.compact == compact;
+        return match asks_the_same {
+            true => Ok(()),
+            false => Err(wrong_state(format!(
+                "{} asked for {} at block {}, and that change is under way: ask again once it is applied or has failed",
+                crate::agents::name_of(ctx, &change.requested_by),
+                named(&change.destination),
+                change.requested_at,
+            ))),
+        };
+    }
     let current = MODEL_KEPT.get(ctx, &id)?;
+    if current.as_ref() == Some(&destination) {
+        return Ok(());
+    }
     if current.as_ref() != Some(&expected) {
-        return Err(wrong_state("the conversation's kept model changed"));
+        return Err(wrong_state(match &current {
+            Some(kept) => format!(
+                "the conversation's model changed since: it runs {} now, not {}",
+                named(kept),
+                named(&expected),
+            ),
+            None => format!(
+                "the conversation keeps no model now, not {}",
+                named(&expected)
+            ),
+        }));
     }
     let malformed = destination.model.trim().is_empty()
         || destination.provider.trim().is_empty()
@@ -65,12 +97,6 @@ pub(crate) fn request(
                 .map(model_wire::adapt::Provider::word)
                 .join(", ")
         )));
-    }
-    if expected == destination {
-        return Err(wrong_state("the conversation already keeps those settings"));
-    }
-    if active(ctx, id)? {
-        return Err(wrong_state("a model change is already pending"));
     }
     let change = ModelChange {
         expected,
@@ -110,12 +136,7 @@ pub(crate) fn configured(
     Error,
 > {
     let (source, pin, continuation) = crate::kept::configured_for(ctx, row, &agent.path)?;
-    let Some(mut change) = read(ctx, row.id)?.filter(|change| {
-        matches!(
-            change.state,
-            ModelChangeState::Pending | ModelChangeState::Prepared
-        )
-    }) else {
+    let Some(mut change) = read(ctx, row.id)?.filter(|change| under_way(&change.state)) else {
         return Ok((source, pin, continuation, false));
     };
     if row.paused() {

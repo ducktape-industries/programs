@@ -298,25 +298,35 @@ async fn spoken(host: &Host, thread: u64) -> Result<Option<Spoken>, Error> {
 }
 
 async fn config_file(host: &Host, path: &str, at: Option<BlobId>) -> Result<Option<BlobId>, Error> {
+    Ok(stood(host, path, at).await?.1)
+}
+
+/// The snapshot read, the newest where `at` names none, and the file `path` held there.
+async fn stood(
+    host: &Host,
+    path: &str,
+    at: Option<BlobId>,
+) -> Result<(Option<BlobId>, Option<BlobId>), Error> {
     let stat = files_contract::ask::Stat {
         path: path.to_owned(),
         at,
     };
-    let (_, entry) = match host.query(stat).await {
+    let (snapshot, entry) = match host.query(stat).await {
         Ok(stat) => stat,
         Err(refusal) => {
             let gone_at_the_snapshot =
                 at.is_some() && refusal.code == files_contract::code::NOT_FOUND;
             if gone_at_the_snapshot {
-                return Ok(None);
+                return Ok((at, None));
             }
             return Err(refusal);
         }
     };
-    Ok(entry.and_then(|entry| match entry.node {
+    let file = entry.and_then(|entry| match entry.node {
         files_contract::Node::File { file, .. } => Some(file),
         files_contract::Node::Dir { .. } | files_contract::Node::Symlink { .. } => None,
-    }))
+    });
+    Ok((snapshot, file))
 }
 
 pub(crate) async fn held_accounts(host: &Host) -> Result<Vec<model_contract::Held>, Error> {
@@ -815,6 +825,24 @@ pub(crate) async fn file(host: &Host, path: &str, at: Option<BlobId>) -> Result<
         return Err(format!("No file is at {path}."));
     };
     file_reads::bytes(host, &object).await.map_err(said)
+}
+
+/// The bytes `path` holds now, and the snapshot they were read at, which a commit over them names.
+pub(crate) async fn file_now(
+    host: &Host,
+    path: &str,
+) -> Result<(Vec<u8>, Option<[u8; 32]>), String> {
+    let said = |refusal: Error| design::sentence(&refusal);
+    let (snapshot, object) = stood(host, path, None).await.map_err(said)?;
+    let Some(object) = object else {
+        return Err(format!("No file is at {path}."));
+    };
+    let bytes = file_reads::bytes(host, &object).await.map_err(said)?;
+    let read_at = match snapshot {
+        Some(BlobId::Sha256(digest)) => Some(digest),
+        Some(BlobId::Sha1(_)) | None => None,
+    };
+    Ok((bytes, read_at))
 }
 
 pub(crate) async fn called_at(

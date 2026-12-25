@@ -541,6 +541,27 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Tell {} programs of each recorded frame", extensions.len()),
             vec![field("extensions", Value::count(extensions.len() as u64))],
         ),
+        Op::ChangeExtensions { add, remove } => (
+            format!(
+                "Tell {} more programs of each settled frame, and {} no longer",
+                add.len(),
+                remove.len()
+            ),
+            vec![
+                field(
+                    "added",
+                    Value::List(
+                        add.iter()
+                            .map(|added| Value::text(&added.program))
+                            .collect(),
+                    ),
+                ),
+                field(
+                    "removed",
+                    Value::List(remove.iter().map(Value::text).collect()),
+                ),
+            ],
+        ),
         Op::SetContext { root } => (
             format!("Read the network's context from {root}"),
             vec![field("root", Value::text(root))],

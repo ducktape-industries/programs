@@ -1,6 +1,7 @@
 use ::program::schema::interface;
 use programs::Programs;
 
+use super::conversations::renewed;
 use super::network::served;
 use super::*;
 use crate::schema::tests::{code_with, listed, module};
@@ -235,4 +236,24 @@ fn a_window_no_service_reported_is_asked_again_once_new_harness_code_first_runs(
     };
     let window = card.configured.reached().map(|reached| reached.window);
     assert_eq!(window, Some(Window::Tokens(WINDOW)));
+}
+
+#[test]
+fn a_blank_conversation_stands_until_the_front_names_another_model() {
+    let world = world();
+    let chain = &world.chain;
+    let new = Op::NewThread { agent: world.agent };
+    let blank = renewed(chain, ADA, &new).unwrap();
+    assert_eq!(renewed(chain, ADA, &new).unwrap(), blank);
+    switched(chain, NEXT, PROVIDER);
+    let fresh = renewed(chain, ADA, &new).unwrap();
+    assert_ne!(fresh, blank);
+    assert_eq!(renewed(chain, ADA, &new).unwrap(), fresh);
+    assert!(thread_row(chain, blank).closed);
+    let now = models(chain, world.agent).into_iter();
+    let kept: Vec<_> = now
+        .filter(|(thread, ..)| *thread == fresh)
+        .map(|(_, model, _)| model)
+        .collect();
+    assert_eq!(kept, [Some(NEXT.to_owned())]);
 }

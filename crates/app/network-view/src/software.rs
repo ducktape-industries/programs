@@ -1,8 +1,8 @@
 //! The network's own software as its pane shows it: how the network stands beside the newest, where
 //! that comes from, the votes open for it, and what a press sends (README).
 use programs_contract::NOTICE;
-use schedule_view::Reader;
-use valset_contract::Op;
+use schedule_view::{Reader, Waits};
+use valset_contract::{Motion, Op};
 use view::block_clock::BlockClock;
 use view::design::Tone;
 use view::prelude::*;
@@ -18,6 +18,7 @@ pub struct Software {
     pub arrival: Option<Arrival>,
     pub voices: Vec<Vec<u8>>,
     pub needed: u64,
+    waits: Waits,
     height: u64,
 }
 
@@ -40,8 +41,12 @@ impl Software {
         self.core.update.as_ref().or(self.press())
     }
 
+    pub fn motion(&self, vote: &ByVote) -> Option<Motion> {
+        vote.motion(self.height + NOTICE * (self.needed + 1))
+    }
+
     pub fn op(&self, vote: &ByVote) -> Option<Op> {
-        vote.vote(self.height + NOTICE * (self.needed + 1))
+        self.motion(vote).map(|motion| self.waits.vote(motion))
     }
 
     pub fn brings(&self) -> Vec<String> {
@@ -110,9 +115,9 @@ pub async fn read(host: Host, reader: Reader) -> Result<Software, Error> {
     let voices = schedule_view::voices(&host, &reader).await?;
     let (newest, arrival) = releases::newest(&host, reader.account).await?;
     let mut core = core::read(&host, height, &protocol, &voices, &newest).await?;
-    let (needed, waiting) = schedule_view::motions(&host).await?;
+    let open = schedule_view::motions(&host).await?;
     for vote in core.votes_mut() {
-        for waiting in &waiting {
+        for waiting in &open.waiting {
             vote.takes(waiting);
         }
         vote.read_who_to_ask(&host, &voices).await?;
@@ -122,7 +127,8 @@ pub async fn read(host: Host, reader: Reader) -> Result<Software, Error> {
         core,
         arrival,
         voices,
-        needed,
+        needed: open.needed,
+        waits: open.waits,
         height,
     })
 }

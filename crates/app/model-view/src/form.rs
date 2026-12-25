@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use view::methods::{LinkCatch, Submit};
 use view::prelude::*;
-use view::{Entity, WeakEntity};
+use view::{Ended, Entity, WeakEntity};
 
 use crate::accounts::{Adding, Login, Press, Served, Stepped, Then, said, stepped};
 use crate::{Models, Picked, Picking, ui};
@@ -21,8 +21,9 @@ pub(crate) struct Form {
 #[derive(Serialize, Deserialize)]
 pub(crate) enum Asks {
     Add(Box<Adding>),
+    /// The account, the name typed for it and the one it had as the form opened.
     #[serde(skip)]
-    Rename(model_contract::Registered, TextField),
+    Rename(model_contract::Registered, TextField, String),
     #[serde(skip)]
     Remove(model_contract::Registered),
 }
@@ -36,6 +37,10 @@ impl Default for Asks {
 pub(crate) enum Sending {
     Step { _asked: Task<()> },
     Write,
+}
+
+fn refused_as_gone(ended: &Ended) -> bool {
+    matches!(ended, Ended::Refused(refusal) if refusal.code == program::code::NOT_FOUND)
 }
 
 pub(crate) fn is_passing(form: &Option<Entity<Form>>) -> bool {
@@ -78,7 +83,7 @@ impl Form {
         match &self.asks {
             _ if self.sending.is_some() => None,
             Asks::Add(_) => None,
-            Asks::Rename(account, name) => Some(model_contract::Op::Label {
+            Asks::Rename(account, name, _) => Some(model_contract::Op::Label {
                 account: account.clone(),
                 label: name.text().trim().to_owned(),
             }),
@@ -172,9 +177,21 @@ impl Models {
         let Some(form) = self.form.clone() else {
             return;
         };
+        if self.stands_already(&form.get().asks) {
+            return self.close_form(cx);
+        }
         let op = form.get().write();
         if let Some(op) = op {
             self.write(op, Some(&form), cx);
+        }
+    }
+
+    /// Whether nothing is left to send: a name left as it opened, or an account gone already.
+    fn stands_already(&self, asks: &Asks) -> bool {
+        match asks {
+            Asks::Add(_) => false,
+            Asks::Rename(_, name, opened) => name.text().trim() == opened,
+            Asks::Remove(account) => self.told(account).is_none(),
         }
     }
 
@@ -193,12 +210,18 @@ impl Models {
             });
         }
         let form = asked_by.map(Entity::downgrade);
+        let removes = matches!(op, model_contract::Op::Remove { .. });
         let host = cx.host();
         cx.spawn(async move |this, cx| {
             let answer = host.ask::<Submit<model_contract::Contract>>(op).await;
             let ended = host.ended(model_contract::PROGRAM, answer).await;
+            let gone_already = removes && refused_as_gone(&ended);
+            let problem = match gone_already {
+                true => None,
+                false => design::ended(&ended),
+            };
             let _ = this.update(cx, |view, cx| {
-                view.written(form, design::ended(&ended), cx);
+                view.written(form, problem, cx);
             });
         })
         .detach();

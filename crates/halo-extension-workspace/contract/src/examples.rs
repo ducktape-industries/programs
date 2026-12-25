@@ -121,6 +121,20 @@ pub(crate) fn reach() -> Op {
     }
 }
 
+pub(crate) fn change_reach() -> Op {
+    Op::ChangeReach {
+        node: vec![0x1d; 32],
+        agent: 21,
+        open: vec![Opened {
+            path: "/data/reports".into(),
+            writable: false,
+        }],
+        close: vec!["/data/drafts".into()],
+        connect: Vec::new(),
+        disconnect: Vec::new(),
+    }
+}
+
 pub(crate) fn reached() -> Query {
     Query::Reach {
         node: NODE.to_vec(),

@@ -15,13 +15,13 @@ use crate::{
     PlacementId, ProgramPlacers, Query, Removed, Reply, Running, Runs, Terms, Unrunnable,
 };
 
-const DEPLOYER: u8 = 30;
-const OUTSIDER: u8 = 31;
-const OPERATOR: u64 = 43;
-const OPERATOR_KEY: u8 = 33;
+pub(super) const DEPLOYER: u8 = 30;
+pub(super) const OUTSIDER: u8 = 31;
+pub(super) const OPERATOR: u64 = 43;
+pub(super) const OPERATOR_KEY: u8 = 33;
 const PROGRAMS: [&str; 3] = ["compute", "egress", "model"];
 
-fn placed() -> MockChain {
+pub(super) fn placed() -> MockChain {
     placed_over(chain())
 }
 
@@ -65,7 +65,7 @@ fn placers_over(mut chain: MockChain) -> MockChain {
     chain
 }
 
-fn hosted(chain: &MockChain, node: u8) {
+pub(super) fn hosted(chain: &MockChain, node: u8) {
     owned_by(chain, node, OPERATOR);
     attach(chain, OPERATOR_KEY, node, true).unwrap();
 }
@@ -98,7 +98,7 @@ fn allow(chain: &MockChain, by: u8, node: u8, grants: Vec<Capability>) -> Result
     took(chain, by, &op)
 }
 
-fn place(chain: &MockChain, by: u8, node: u8, program: &str) -> Result<(), Error> {
+pub(super) fn place(chain: &MockChain, by: u8, node: u8, program: &str) -> Result<(), Error> {
     let op = Op::PlaceOn {
         node: key(node),
         program: program.into(),
@@ -107,7 +107,7 @@ fn place(chain: &MockChain, by: u8, node: u8, program: &str) -> Result<(), Error
     chain.submit(as_key(by), PROGRAM, &op).map(drop)
 }
 
-fn as_node(chain: &MockChain, node: u8, act: halo::Act) -> Result<(), Error> {
+pub(super) fn as_node(chain: &MockChain, node: u8, act: halo::Act) -> Result<(), Error> {
     let store = chain.host(PROGRAM);
     let env = Env {
         origin: as_key(node),
@@ -132,14 +132,14 @@ fn describe(chain: &MockChain, node: u8, accepts: Vec<Capability>) -> Result<(),
     as_node(chain, node, halo::Act::Describe { accepts })
 }
 
-fn placement(chain: &MockChain, id: PlacementId) -> Option<Placement> {
+pub(super) fn placement(chain: &MockChain, id: PlacementId) -> Option<Placement> {
     match chain.query(PROGRAM, &Query::Placement { id }).unwrap() {
         Reply::Placement(placement) => placement,
         other => panic!("{other:?}"),
     }
 }
 
-fn terms(chain: &MockChain, id: PlacementId) -> Option<Terms> {
+pub(super) fn terms(chain: &MockChain, id: PlacementId) -> Option<Terms> {
     match chain.query(PROGRAM, &Query::Terms { id }).unwrap() {
         Reply::Terms(terms) => terms,
         other => panic!("{other:?}"),
@@ -177,7 +177,12 @@ fn placers(chain: &MockChain, after: Option<String>, limit: u32) -> Vec<ProgramP
     }
 }
 
-fn rule(chain: &MockChain, by: u8, id: PlacementId, terms: Option<Terms>) -> Result<(), Error> {
+pub(super) fn rule(
+    chain: &MockChain,
+    by: u8,
+    id: PlacementId,
+    terms: Option<Terms>,
+) -> Result<(), Error> {
     chain
         .submit(as_key(by), PROGRAM, &Op::Terms { id, terms })
         .map(drop)
@@ -189,7 +194,7 @@ fn but_shell() -> Vec<Capability> {
         .collect()
 }
 
-fn owners_terms(node: u8, owner: u64) -> Terms {
+pub(super) fn owners_terms(node: u8, owner: u64) -> Terms {
     Terms {
         labels: vec![format!("node={}", abi::hex(&key(node)))],
         reserved: true,
@@ -1025,7 +1030,7 @@ fn grants_of(chain: &MockChain, program: &str) -> Option<Grants> {
     }
 }
 
-fn granting(program: &str, grants: Option<Grants>) -> Op {
+pub(super) fn granting(program: &str, grants: Option<Grants>) -> Op {
     Op::Grants {
         program: program.into(),
         grants,

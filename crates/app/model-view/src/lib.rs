@@ -38,7 +38,8 @@ pub(crate) struct RowMenu {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Act {
     Rename,
-    Move(u64),
+    Up,
+    Down,
     Remove,
 }
 
@@ -161,28 +162,25 @@ impl Models {
         held.find(|held| registered(held) == *account)
     }
 
-    fn moves_of(&self, account: &model_contract::Registered) -> [Option<u64>; 2] {
-        let Some(held) = self.served.held.ready() else {
-            return [None, None];
-        };
-        let moves = accounts::moves(&held.accounts, held.orders);
-        let rows = held.accounts.iter();
-        let at = rows.map(registered).position(|row| row == *account);
-        at.and_then(|at| moves.get(at).copied()).unwrap_or_default()
+    /// The accounts this one may be moved past, up and down.
+    fn passes(&self, account: &model_contract::Registered) -> [Option<&str>; 2] {
+        let held = self.served.held.ready().filter(|held| held.orders);
+        held.map(|held| accounts::beside(&held.accounts, account))
+            .unwrap_or_default()
     }
 
     pub(crate) fn acts(&self, told: &Told, touch: bool) -> Vec<Item> {
-        let [up, down] = self.moves_of(&registered(told));
+        let [up, down] = self.passes(&registered(told));
         let mut acts = Vec::new();
         let renames = touch && self.me == Some(told.account.owner);
         if renames {
             acts.push(("rename", "Rename…", Act::Rename, false));
         }
-        if let Some(at) = up {
-            acts.push(("up", "Move up", Act::Move(at), false));
+        if up.is_some() {
+            acts.push(("up", "Move up", Act::Up, false));
         }
-        if let Some(at) = down {
-            acts.push(("down", "Move down", Act::Move(at), false));
+        if down.is_some() {
+            acts.push(("down", "Move down", Act::Down, false));
         }
         if self.me.is_some() {
             acts.push(("remove", "Remove…", Act::Remove, true));
@@ -240,13 +238,28 @@ impl Models {
         self.close_menu(window, cx);
         let account = menu.account;
         match act {
-            Act::Move(at) => {
-                let (provider, name) = (account.provider, account.name);
-                self.write(model_contract::Op::Order { provider, name, at }, None, cx);
+            Act::Up => {
+                let [up, _] = self.passes(&account);
+                let passed = up.map(str::to_owned);
+                if let Some(of) = passed {
+                    self.ahead(account.provider, account.name, of, cx);
+                }
+            }
+            Act::Down => {
+                let [_, down] = self.passes(&account);
+                let passed = down.map(str::to_owned);
+                if let Some(name) = passed {
+                    self.ahead(account.provider, name, account.name, cx);
+                }
             }
             Act::Rename => self.start_rename(account, cx),
             Act::Remove => self.open_form(Asks::Remove(account), cx),
         }
+    }
+
+    fn ahead(&mut self, provider: String, name: String, of: String, cx: &mut Context<Self>) {
+        let ahead = model_contract::Op::Ahead { provider, name, of };
+        self.write(ahead, None, cx);
     }
 
     pub(crate) fn start_rename(
@@ -257,8 +270,9 @@ impl Models {
         let Some(told) = self.told(&account) else {
             return;
         };
-        let name = TextField::new(told.label.clone().unwrap_or_default());
-        self.open_form(Asks::Rename(account, name), cx);
+        let opened = told.label.clone().unwrap_or_default();
+        let name = TextField::new(opened.clone());
+        self.open_form(Asks::Rename(account, name, opened), cx);
     }
 
     pub(crate) fn pick(&mut self, press: Press, window: &mut Window, cx: &mut Context<Self>) {

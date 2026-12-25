@@ -9,7 +9,7 @@ use view::methods::catalog::{CatalogAsk, Offered};
 use view::methods::{BulkStep, ChainCatalog, OpBulk, Session, Submit};
 use view::prelude::*;
 use vote_view::RoleVote;
-pub use vote_view::Undone;
+pub use vote_view::{Undone, Waits};
 
 #[cfg(test)]
 mod tests;
@@ -131,8 +131,17 @@ pub async fn voices(host: &Host, reader: &Reader) -> Result<Vec<Vec<u8>>, Error>
     host.query(asked).await
 }
 
-pub async fn motions(host: &Host) -> Result<(u64, Vec<Waiting>), Error> {
-    let (mut motions, mut after) = (Vec::new(), None);
+/// The motions open for votes, how many votes pass one, and what a vote is cast beside.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Motions {
+    pub needed: u64,
+    pub waiting: Vec<Waiting>,
+    pub waits: Waits,
+}
+
+pub async fn motions(host: &Host) -> Result<Motions, Error> {
+    let (mut waiting, mut after) = (Vec::new(), None);
+    let mut read_at = u64::MAX;
     loop {
         let page = PageRequest {
             after,
@@ -142,23 +151,31 @@ pub async fn motions(host: &Host) -> Result<(u64, Vec<Waiting>), Error> {
         let Some((needed, page)) = known(host.query(asked).await)? else {
             return ballots(host).await;
         };
-        motions.extend(page.items.iter().filter_map(|row| row.read()));
+        read_at = read_at.min(page.height);
+        waiting.extend(page.items.iter().filter_map(|row| row.read()));
         match page.next {
             Some(next) => after = Some(next),
-            None => return Ok((needed, motions)),
+            None => {
+                let motions = waiting.iter().filter_map(|row| row.motion.read()).collect();
+                return Ok(Motions {
+                    needed,
+                    waits: Waits::read(host, read_at, motions).await,
+                    waiting,
+                });
+            }
         }
     }
 }
 
-async fn ballots(host: &Host) -> Result<(u64, Vec<Waiting>), Error> {
-    let (mut motions, mut after) = (Vec::new(), None);
+async fn ballots(host: &Host) -> Result<Motions, Error> {
+    let (mut waiting, mut after) = (Vec::new(), None);
     loop {
         let page = PageRequest {
             after,
             ..PageRequest::every()
         };
         let (needed, page) = host.query(valset_contract::ask::Ballots { page }).await?;
-        motions.extend(page.items.into_iter().filter_map(|pending| {
+        waiting.extend(page.items.into_iter().filter_map(|pending| {
             Some(Waiting {
                 motion: Open::of(&abi::decode(&abi::encode(&pending.motion)).ok()?),
                 voters: pending.voters,
@@ -166,7 +183,13 @@ async fn ballots(host: &Host) -> Result<(u64, Vec<Waiting>), Error> {
         }));
         match page.next {
             Some(next) => after = Some(next),
-            None => return Ok((needed, motions)),
+            None => {
+                return Ok(Motions {
+                    needed,
+                    waiting,
+                    waits: Waits::default(),
+                });
+            }
         }
     }
 }
@@ -308,26 +331,30 @@ pub fn vote(op: &programs_contract::Op) -> Motion {
     }
 }
 
-pub async fn send(host: &Host, op: programs_contract::Op, way: Way) -> Result<RoleVote, String> {
+pub async fn send(
+    host: &Host,
+    op: programs_contract::Op,
+    way: Way,
+    waits: &Waits,
+) -> Result<RoleVote, String> {
     match way {
         Way::Held => match design::failure(&host.ask::<Submit<Programs>>(op).await) {
             Some(problem) => Err(problem),
             None => Ok(RoleVote::Applied),
         },
-        Way::Vote => cast(host, vote(&op)).await,
+        Way::Vote => cast(host, waits.vote(vote(&op))).await,
     }
 }
 
-pub async fn cast(host: &Host, motion: Motion) -> Result<RoleVote, String> {
-    let voted = valset_contract::Op::Vote(motion.clone());
-    let sent = host.ask::<Submit<Valset>>(voted).await;
-    vote_view::submitted(host, motion, sent).await
+pub async fn cast(host: &Host, vote: valset_contract::Op) -> Result<RoleVote, String> {
+    let sent = host.ask::<Submit<Valset>>(vote.clone()).await;
+    vote_view::submitted(host, vote, sent).await
 }
 
 /// A step of a bulk that has to be taken: the reader's own op, or their vote.
 pub enum Step {
     Own(BulkStep),
-    Vote(Motion),
+    Vote(valset_contract::Op),
 }
 
 pub fn step(target: &str, body: Vec<u8>) -> BulkStep {
@@ -343,12 +370,14 @@ pub async fn send_as_one(
     changes: &[(programs_contract::Op, Way)],
     votes: Vec<Motion>,
     beside: Vec<BulkStep>,
+    waits: &Waits,
 ) -> Result<(), Undone> {
     let changes = changes.iter().map(|(op, way)| match way {
         Way::Held => Step::Own(step(programs_contract::PROGRAM, abi::encode(op))),
-        Way::Vote => Step::Vote(vote(op)),
+        Way::Vote => Step::Vote(waits.vote(vote(op))),
     });
-    let steps = changes.chain(votes.into_iter().map(Step::Vote)).collect();
+    let votes = votes.into_iter().map(|motion| waits.vote(motion));
+    let steps = changes.chain(votes.map(Step::Vote)).collect();
     send_whole(host, steps, beside).await
 }
 
@@ -357,17 +386,14 @@ pub async fn send_whole(
     steps: Vec<Step>,
     beside: Vec<BulkStep>,
 ) -> Result<(), Undone> {
-    let motions = steps.iter().map(|each| match each {
+    let votes = steps.iter().map(|each| match each {
         Step::Own(_) => None,
-        Step::Vote(motion) => Some(motion.clone()),
+        Step::Vote(vote) => Some(vote.clone()),
     });
-    let motions = motions.collect();
+    let votes = votes.collect();
     let steps = steps.into_iter().map(|each| match each {
         Step::Own(own) => own,
-        Step::Vote(motion) => {
-            let voted = valset_contract::Op::Vote(motion);
-            step(valset_contract::PROGRAM, abi::encode(&voted))
-        }
+        Step::Vote(vote) => step(valset_contract::PROGRAM, abi::encode(&vote)),
     });
     let steps: Vec<BulkStep> = steps.chain(beside).collect();
     let Some(first) = steps.first().map(|step| step.target.clone()) else {
@@ -375,5 +401,5 @@ pub async fn send_whole(
     };
     let sent = steps.len();
     let answer = host.ask::<OpBulk>(steps).await;
-    vote_view::bulked(host, &first, motions, sent, answer).await
+    vote_view::bulked(host, &first, votes, sent, answer).await
 }

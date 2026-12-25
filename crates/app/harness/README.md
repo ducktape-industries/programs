@@ -1,6 +1,6 @@
 # harness
 
-Agent Sets and Publishes sent to the programs role, directly or as the validators' Vote{Role{programs, op}}, are checked before forwarding the write.
+Agent Sets and Publishes sent to the programs role, directly or as the validators' Vote{Role{programs, op}} or VoteSince of the same motion, are checked before forwarding the write.
 A replacement's stamped repository must match live Sources, and Forge must establish that the live commit is an ancestor of the candidate commit (equality is allowed).
 network_call's `rollback` marks an explicit rollback: then a candidate built from an ancestor of the live commit passes too, while divergent or unprovable candidates are still refused; booked runs carry no rollback.
 A candidate with no stamp, live provenance that can't be read, or lineage Forge can't resolve refuses the replacement. A first Set has no live lineage to preserve, reusing the live code is unchanged, and unstamped live code (`Unstamped` in Sources) takes a stamped candidate, whose commit every later Set then descends from.
@@ -226,7 +226,9 @@ onto the current front, as the fork is a new conversation; `Query::ThreadCard { 
 page }` what each of an agent's conversations keeps with its model's window.
 `Op::ChangeModel { thread, expected, destination, compact }` requests a model change on
 that same conversation. Who may is as for `Close`; anyone else is refused and nothing is said in
-the conversation. `expected` must match its kept settings;
+the conversation. `expected` must match its kept settings, and a refusal names the model it keeps
+now; asking for the settings it keeps already changes nothing. While one change is under way, asking
+for the same one again changes nothing, and another is refused naming who asked for the first;
 `destination` names the provider/model and output/thinking/compaction settings, with
 no service pin; a provider model serves none of (anthropic, openai or google) is refused. An active model request finishes under its original identity first.
 An unfinished provider-hosted continuation must be resolved before requesting a switch.
@@ -510,7 +512,8 @@ author, so a tag the agent never takes is never silent. A notice chat refuses (a
 room the agent holds no seat in, an id already posted) leaves the drop as it was, and the
 conversation is told the author could not be told, with chat's refusal.
 With no current thread, the first input opens one. A conversation opened bound to a
-chat channel or thread (`OpenThread`) hears what reaches the agent there instead.
+chat channel or thread (`OpenThread`) hears what reaches the agent there instead; opening
+a place where the agent has one open answers that one.
 A place is a chat channel, a thread there, or any other resource's conversation
 (`Place::Resource { resource, root }`, one thread of it when root is given), or the
 conversation at a part of one, such as a page's block (`Place::Part { at, root }`, `at` the
@@ -613,13 +616,14 @@ place's: any of its conversations submits it, whichever is bound to the change's
 that keeps a single conversation (below), and opens its heir at the same place in one op (a current conversation's heir becomes current) (the agent, its manager, or whom its claimed conversations row's policy lists, as
 for `Close`, since the heir starts a model turn): the heir takes over its work under way and
 unanswered messages and starts its turn with a post naming the one it renews. A
-conversation that is neither, or closed already, is refused and stays as it is, so a
-renew never leaves its place without a conversation.
+conversation that is neither is refused and stays as it is, so a renew never leaves its
+place without a conversation. One closed already answers the heir that took its place, so two who
+renew one conversation are answered the same heir; with no heir it is refused.
 An agent whose front matter says `single_conversation = true` (default false) keeps one
 conversation, its canonical one: every input it hears goes there, whatever the place (a
 room another conversation is bound to, a Forge review request, a chat thread), and harness
 refuses `ForkThread` and `OpenWork` for it, and `NewThread` while it has a current
-conversation; `Renew` of that conversation starts it afresh. `OpenThread` for it binds
+conversation with anything in it; `Renew` of that conversation starts it afresh. `OpenThread` for it binds
 nothing and answers that one conversation, opening it if the agent has none, so what reaches
 the agent from a place that opens a conversation for it (a quickchat) goes there, and `Bind`
 leaves it as it is. Binding nothing, it makes the agent answer nothing there: a place whose
@@ -632,7 +636,7 @@ channel or thread beside those it has (the agent, its manager, or whom its claim
 policy lists, as for `Close`): what reaches the agent there goes to it, its manual names
 every place it is bound to, and it answers each input where
 it came from. It is refused while the agent has another conversation open there. A
-conversation that hears the place already is left as it is: one bound to no place (the
+conversation that hears the place already is left as it is: one bound there, one bound to no place (the
 canonical one hears every place no other conversation is bound to), or the one
 conversation of a single_conversation agent. It takes over the work under way of the closed
 conversation last bound there, as an `OpenThread` there would. `BindFor { account, thread, place }`
@@ -712,7 +716,9 @@ and starts its model turn directly, without visiting the canonical conversation.
 The conversation that opens a change with `forge_change_open` is bound to it too:
 the tool file asks forge's `Conversation` for the change's conversation, then sends `Bind`
 with `$conversation`. Other input in a room where
-no conversation of the agent is bound goes to the current thread. The agent, its manager or a member of the network's owners group starts a fresh one with `NewThread { agent }`,
+no conversation of the agent is bound goes to the current thread. The agent, its manager or a member of the network's owners group starts a fresh one with `NewThread { agent }`
+(a current one with nothing in it yet that runs the model the agent's file names now stands, and is
+answered),
 or one that begins from the current thread's context with `ForkThread { agent }`, which copies the
 current thread's frames (its summary included) and leaves out a last turn whose tool
 calls are not all back; either becomes current. The agent, its manager or a member of the owners
@@ -869,7 +875,9 @@ whole starts when the reply is recorded); no egress request and no member node i
 involved, so egress carries only real external I/O (model calls and HTTP services). The
 run performs the call only while the call is still the one booked (in flight or voided,
 with the same `made` height), so a run a recovery's rerun left behind does nothing; a
-booking the scheduler refuses runs the call in the block that started it. A booked run
+booking the scheduler refuses runs the call in the block that started it. An agent cancels a
+run it booked (`Unbook`) until it starts: one still waiting for the answer of what it sent is
+refused, since what it sent went out. A booked run
 refused whole (it trapped, or ran out of fuel) keeps nothing, so every run a conversation
 waits on is booked through `own_runs.rs`, and the scheduler tells harness (`Unran`) when it
 is refused: the call fails with the reason, a stream breaks off, a turn gives up, a report
@@ -1196,7 +1204,10 @@ kept row's type `!` before code that drops it ships.
 Native `files_write` writes in place, without a booked run or any node's preparation. In the
 block that runs the call, harness cuts the content the call carries into `files_contract::CHUNK_SIZE`
 chunks and puts each as a `chunk` blob (as `files_edit` does), then commits as the original
-agent with the base, mode and meta it read, followed by the optional write list. Every node
+agent with the base, mode and meta it read, followed by the optional write list. The write
+replaces all the file says, so over a file another account changed last (files `LastChange`) one
+that names no `base` is refused `stale`, naming who changed it, at what block, and the snapshot to
+read and give as `base`; a new path and a file the agent itself left are written as they are. Every node
 applying the block makes the same chunks from the same bytes, so they need no delivery or
 custody wait; a refused commit leaves the file as it was. A list refusal leaves the successful
 file write in place. The chunk rule is the existing one, so this changes no consensus rule.
@@ -1601,9 +1612,11 @@ asks, and `Record` the `Turn` frames it is given. `Close` lets its sealed answer
 
 ### Extensions: programs told as a conversation's frames settle
 
-`SetExtensions { extensions }` names the programs harness tells as a conversation's frames
-settle, replacing the list before: the validators' vote, or an account holding the name
-harness runs under (programs `Owner`), as for `SetContext`. Each extension is a program and its
+`ChangeExtensions { add, remove }` changes which programs harness tells as a conversation's frames
+settle, one by one: an added one joins the list or takes the place of its program's own row, a
+removed one leaves it, and the rest stay, so two who each add theirs both have it.
+`SetExtensions { extensions }` replaces the whole list. Either is for the validators' vote, or an
+account holding the name harness runs under (programs `Owner`), as for `SetContext`. Each extension is a program and its
 `deliver` prefix, the tag of its own op that takes a `Settled { thread }`. A conversation settles
 as it records a `Compaction` frame (the frames before its `base` are settled), as it closes, and
 as a closed one still records a frame (every frame is settled). Then harness schedules `deliver`

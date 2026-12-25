@@ -21,8 +21,10 @@ and takes back any change. Whose a name is to change, and sending changes that w
 rather than changing its code. `known` turns the refusal of a program older than a question into none.
 
 `motions` reads every vote that waits for more voices, a page at a time (valset `Waiting`), with how
-many one needs. A valset from before `Waiting` is asked `Ballots`, which tells every kind of vote that
-valset knows, so the Apps page opens on a network that has yet to update it.
+many one needs and the `Waits` a vote is cast beside: a page keeps them with the list it shows, and
+each vote it sends joins the motion that waited there or opens it (vote-view). A valset from before
+`Waiting` is asked `Ballots`, which tells every kind of vote that valset knows, so the Apps page opens
+on a network that has yet to update it.
 
 `offered` reads the connected node's whole catalog (`chain.catalog`), a page at a time, and `adds`
 is the change that adds an app as the catalog offers it: an app that takes a role is `Publish`ed with
@@ -33,8 +35,8 @@ an app that no program fills (`roles` reads who fills each), since programs give
 whom it was published for, over whoever filled it. `lacks` says whether an app that needs another has
 to bring it: a need for an app that fills roles is met by whichever programs fill them.
 
-`send` sends one programs op by the reader's account, or as valset `Vote(Role { programs, op })`,
-and answers how the vote stands or why the op did not land (vote-view). Which block a change lands
+`send` sends one programs op by the reader's account, or as the reader's vote for
+`Role { programs, op }`, and answers how the vote stands or why the op did not land (vote-view). Which block a change lands
 at is the caller's.
 
 Several ops go out by `send_as_one`, one `op.bulk` the person confirms once and the network takes

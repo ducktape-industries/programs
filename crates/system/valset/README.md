@@ -13,8 +13,18 @@ validator's votes and counts every open motion again among those left: a motion 
 gone, and one that now has enough is enacted in the same op. That count walks the open motions,
 which only a validator can add.
 
-A passed `Role` motion's op is sent to the program that fills the role, and what it answers is kept
-(`Decision { motion }`, one row per motion, the last time it passed) and told to the program that
+Two who vote for one motion at once may each hold the vote that passes it. The later names the last
+block whose state they knew (`VoteSince { motion, since }`): where the motion passed in a later block,
+nothing is voted and the answer is `Enacted`, and where it passed by then the vote opens it anew, since
+its sender knew. A list of open motions sends the height its page was read at (`Waiting`), and an
+approval request the block before the one it was asked in. A `Vote` names no block: it opens the motion
+anew whenever it passed, which is what a proposer means by it. `Unvote` of a motion that passed is
+refused, naming the block; where the motion is open without a vote of the signer's, or was opened again
+since it passed and every vote was taken back (`dropped/`), it changes nothing.
+
+Every motion that passes leaves its decision (`Decision { motion }`, one row per motion, the last time
+it passed): one valset carries out itself as applied. A `Role` motion's op is sent to the program that
+fills the role, and what it answers is kept in that row and told to the program that
 fills the `approvals` role as `approvals_contract::Op::Decided`. A refused op does not undo the vote,
 and nobody who is told of one can: approvals, and whoever hears what valset announces, are told in the
 next block in a run and with fuel of its own (`scheduler_contract::run_apart`). A reader asks
@@ -61,6 +71,10 @@ the last vote answers `Enacted` at once and takes no part in what the op does. `
 for the vote hears it: `Decided` where the op's answer is its end, `Voted { came: GoesOn(call) }`
 where its work goes on, so that request ends with the work, and `Voted { came: Dropped }` where the
 motion can no longer pass.
+
+A `VoteSince` that finds its motion passed took no vote, and its call hears the same end: at once where
+the op's work is over, and with that work where it goes on. `Decision` keeps the block of the vote that
+passed the motion, however many blocks later the op it sent is answered.
 
 ## Protocol decisions
 

@@ -136,8 +136,12 @@ fn scheduled(
     let op = if programs_role == target {
         payload.to_vec()
     } else if to_validators {
-        match abi::decode::<Validators>(payload) {
-            Ok(Validators::Vote(Motion::Role { role, op })) if role == abi::role::PROGRAMS => op,
+        let motion = match abi::decode::<Validators>(payload) {
+            Ok(Validators::Vote(motion) | Validators::VoteSince { motion, .. }) => motion,
+            _ => return Ok(None),
+        };
+        match motion {
+            Motion::Role { role, op } if role == abi::role::PROGRAMS => op,
             _ => return Ok(None),
         }
     } else {

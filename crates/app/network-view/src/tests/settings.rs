@@ -139,7 +139,7 @@ fn another_validator_agrees_and_the_last_vote_it_needs_changes_it() {
             "{texts:?}"
         );
         press(&mut cx, &agree(&motion));
-        assert_eq!(sent(&cx), [Op::Vote(motion.clone())]);
+        assert_eq!(sent(&cx), [joined(motion.clone())]);
         let passes = voters.len() == 3;
         assert_eq!(cx.has_text(CHANGES_AT), passes, "{:?}", cx.texts());
         assert_eq!(cx.has_text("2 of 4 votes"), !passes, "{:?}", cx.texts());

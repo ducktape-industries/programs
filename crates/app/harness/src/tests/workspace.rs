@@ -458,8 +458,9 @@ fn a_rewrite_keeps_the_files_meta_and_its_mode_unless_the_call_gives_one() {
     let world = world();
     let chain = &world.chain;
     let meta = [("source.program", "chat")];
-    put(chain, "/shared/run.sh", "echo one\n", true, &meta);
+    let first = put(chain, "/shared/run.sh", "echo one\n", true, &meta);
     let thread = world.opened("m1", "rewrite", Some(WINDOW));
+    let base = abi::hex(first.digest());
     turn(
         chain,
         3,
@@ -467,7 +468,7 @@ fn a_rewrite_keeps_the_files_meta_and_its_mode_unless_the_call_gives_one() {
             (
                 "c1",
                 "files_write",
-                json!({ "path": "/shared/run.sh", "content": "echo two\n" }),
+                json!({ "path": "/shared/run.sh", "content": "echo two\n", "base": base }),
             ),
             (
                 "c2",

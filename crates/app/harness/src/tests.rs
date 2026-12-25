@@ -99,6 +99,7 @@ mod taken;
 mod thinking;
 mod tool_continuation;
 mod transcript;
+mod two_writers;
 mod under_way;
 mod usage_index;
 mod waits_cleared;
@@ -1828,7 +1829,7 @@ fn a_write_is_the_agents_and_reaches_only_where_the_agent_may_write() {
         tool_use(
             "toolu_m",
             "files_write",
-            json!({ "path": CONFIG, "content": "x" })
+            json!({ "path": CONFIG, "content": "x", "base": abi::hex(network::head(chain).digest()) })
         ),
         tool_use(
             "toolu_r",

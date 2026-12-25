@@ -43,6 +43,12 @@ pub enum Op {
     Lapse,
     /// Valset's own: tells the managers of the validators still to vote what waits for them.
     Tell,
+    /// A vote for a motion as its sender knew the network once block `since` had run: one that
+    /// passed in a later block takes no more votes and answers enacted.
+    VoteSince {
+        motion: Motion,
+        since: u64,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -134,7 +140,8 @@ pub enum Voted {
     Enacted,
 }
 
-/// What the program bound to a role did with the op of a `Role` motion that passed.
+/// What became of a motion that passed. valset itself carries out any but a `Role` motion, which
+/// then stands as applied; a `Role` motion's op is answered by the program bound to the role.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Outcome {
     /// Sent, and not answered yet.
@@ -147,7 +154,7 @@ pub enum Outcome {
     },
 }
 
-/// The last time a `Role` motion passed: at which block, and what became of its op.
+/// The last time a motion passed: at which block, and what became of it.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Decision {
     pub height: u64,
@@ -279,7 +286,7 @@ pub enum Query {
     #[tool_query(description = "The protocol version in force at a block and the block it began at, by the upgrades enacted so far; null before the first version, or while none is recorded.", example = crate::tools::protocol_at)]
     ProtocolAt { height: u64 },
     #[ask(Reply::Decision(Option<Decision>))]
-    #[tool_query(description = "What became of a Role motion that passed: the block of the last vote that passed it, and whether the role's program applied its op, refused it (code and why) or has not answered yet. A vote that answered enacted says only that the op was sent, so read this for its outcome. Null for a motion that never passed, and for any motion but Role, whose effect is this program's own state.", example = crate::tools::decision)]
+    #[tool_query(description = "What became of a motion that passed: the block of the last vote that passed it, and, for a Role motion, whether the role's program applied its op, refused it (code and why) or has not answered yet; any other, whose effect is this program's own state, stands as applied. A vote that answered enacted says only that the op was sent, so read this for its outcome. Null for a motion that never passed, and for one other than Role that passed before valset kept those.", example = crate::tools::decision)]
     Decision { motion: Motion },
     #[ask(Reply::Waiting { needed: u64, page: PageResponse<Open<Waiting>> })]
     #[tool_query(description = "A page of the motions waiting for votes, whatever their kind, each with the seated validators that voted for it, and how many votes pass one now. Each motion stands in its own bytes, so a reader passes over a kind it does not know and reads the rest. Pages advance over examined votes, so one can be empty with a cursor.", example = crate::tools::waiting)]
@@ -447,7 +454,8 @@ fn op_variants_only_append() {
             "Unvote",
             "Carry",
             "Lapse",
-            "Tell"
+            "Tell",
+            "VoteSince"
         ]
     );
 }

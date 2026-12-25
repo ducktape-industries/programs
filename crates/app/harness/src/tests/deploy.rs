@@ -506,6 +506,11 @@ fn an_explicit_rollback_passes_an_ancestor_but_never_a_divergent_candidate() {
     }
 }
 
+fn since(vote: &Value) -> Value {
+    let motion = vote["op"]["vote"].clone();
+    json!({ "program": "valset", "op": { "vote_since": { "motion": motion, "since": 1 } } })
+}
+
 fn vote(candidate: BlobId, expected: BlobId) -> Value {
     let op = programs::Op::ScheduleOver {
         scheduled: programs::Scheduled {
@@ -534,14 +539,22 @@ fn a_validators_vote_on_a_programs_set_is_checked_like_a_direct_set() {
             _ => (branched(&world, thread), true),
         };
         let candidate = stamped(&world.chain, "notes", &commit);
+        let voted = vote(candidate, expected);
+        let voted_since = since(&voted);
         let input = match rollback {
-            true => rolled_back(vote(candidate, expected)),
-            false => vote(candidate, expected),
+            true => rolled_back(voted),
+            false => voted,
         };
         turn(&world.chain, 13, &[("vote", "network_call", input)]);
         match choice {
             "older" => {
                 let refused = refusal(&world.chain, thread, "vote");
+                assert!(
+                    refused.contains("does not descend from live Sources"),
+                    "{refused}"
+                );
+                turn(&world.chain, 15, &[("since", "network_call", voted_since)]);
+                let refused = refusal(&world.chain, thread, "since");
                 assert!(
                     refused.contains("does not descend from live Sources"),
                     "{refused}"

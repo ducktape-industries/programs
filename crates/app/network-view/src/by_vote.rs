@@ -84,14 +84,13 @@ impl ByVote {
         self.ballots.iter().max_by_key(|ballot| ballot.voters.len())
     }
 
-    /// The vote that joins the one furthest along, or opens it: `counted` is the first block by which
-    /// every vote it takes can be cast.
-    pub fn vote(&self, counted: u64) -> Option<valset_contract::Op> {
-        let motion = match self.leading() {
-            Some(ballot) => abi::decode(&ballot.motion).ok()?,
-            None => self.goes.opens(counted)?,
-        };
-        Some(valset_contract::Op::Vote(motion))
+    /// What to vote for: the motion furthest along, or one to open, where `counted` is the first block
+    /// by which every vote it takes can be cast.
+    pub fn motion(&self, counted: u64) -> Option<Motion> {
+        match self.leading() {
+            Some(ballot) => abi::decode(&ballot.motion).ok(),
+            None => self.goes.opens(counted),
+        }
     }
 
     pub async fn read_who_to_ask(&mut self, host: &Host, ours: &[Vec<u8>]) -> Result<(), Error> {

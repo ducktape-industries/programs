@@ -4,7 +4,7 @@ use abi::AccountNumber;
 use abi::open::Open;
 use connect_contract::{Connection, Contract as Connect, PROGRAM};
 use hosting_view::{Door, Mine, Press, Row};
-use schedule_view::Reader;
+use schedule_view::{Reader, Waits};
 use serde::{Deserialize, Serialize};
 use view::methods::{HaloAt, HostSession, Session};
 use view::prelude::*;
@@ -226,8 +226,8 @@ impl Outside {
         self.send(Act::Allow, sent, cx);
     }
 
-    fn vote(&mut self, lacks: Vec<halo_contract::Op>, cx: &mut Context<Self>) {
-        self.send(Act::Allow, voted(cx.host(), lacks), cx);
+    fn vote(&mut self, lacks: Vec<halo_contract::Op>, waits: Waits, cx: &mut Context<Self>) {
+        self.send(Act::Allow, voted(cx.host(), lacks, waits), cx);
     }
 
     fn disconnect(&mut self, account: AccountNumber, cx: &mut Context<Self>) {
@@ -298,16 +298,20 @@ async fn waits(host: &Host, reader: &Reader, row: Row) -> Result<Why, Error> {
     if [voices.is_empty(), votes.is_empty()].contains(&true) {
         return Ok(Why::Unvoted);
     }
-    let (_, motions) = schedule_view::motions(host).await?;
-    Ok(match row.standing(&voices, &motions).mine_are_in {
+    let open = schedule_view::motions(host).await?;
+    Ok(match row.standing(&voices, &open.waiting).mine_are_in {
         true => Why::Voted,
-        false => Why::Votes(votes),
+        false => Why::Votes(votes, open.waits),
     })
 }
 
-async fn voted(host: Host, lacks: Vec<halo_contract::Op>) -> Result<Option<String>, Error> {
+async fn voted(
+    host: Host,
+    lacks: Vec<halo_contract::Op>,
+    waits: Waits,
+) -> Result<Option<String>, Error> {
     for row in &lacks {
-        if let Err(problem) = hosting_view::vote(&host, row).await {
+        if let Err(problem) = hosting_view::vote(&host, row, &waits).await {
             return Ok(Some(problem));
         }
     }

@@ -5,6 +5,7 @@ use std::net::Ipv4Addr;
 use ducklink::ChainId;
 use halo_contract::{Capability, Op};
 use hosting_view::{Door, Hosted, Mine, Row};
+use schedule_view::Waits;
 use view::methods::HaloDoor;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,8 +73,8 @@ pub(crate) enum Why {
     /// The validators' vote has not allowed connect what its code needs on a computer here, and the
     /// reader has none.
     Unvoted,
-    /// The same, with what the reader's vote would allow.
-    Votes(Vec<Op>),
+    /// The same, with what the reader's vote would allow and the motions it was read beside.
+    Votes(Vec<Op>, Waits),
     /// The same, with the reader's vote in.
     Voted,
     NoComputer,
@@ -163,7 +164,8 @@ fn way(door: &HaloDoor, while_open: bool, mine: &[Mine]) -> Option<Way> {
 }
 
 pub(crate) fn is_barred_by_the_vote(row: &Row) -> bool {
-    row.lacks.iter().any(|op| matches!(op, Op::Grants { .. }))
+    let is_needed = |op: &Op| matches!(op, Op::ChangeGrants { .. });
+    row.lacks.iter().any(is_needed)
 }
 
 pub(crate) fn here(part: &Part, node: Option<&Door>, computer: Option<&Door>) -> Here {
@@ -320,7 +322,6 @@ mod tests {
             only_you: false,
             by_vote: false,
             refuses: Vec::new(),
-            owner_allows: Vec::new(),
             computer_lacks: Vec::new(),
         }
     }
@@ -588,13 +589,15 @@ mod tests {
 
     #[test]
     fn only_what_the_code_needs_bars_connect_until_the_vote_allows_it() {
-        let grants = Op::Grants {
+        let grants = Op::ChangeGrants {
             program: connect_contract::PROGRAM.into(),
-            grants: Some(halo_contract::Grants::default()),
+            add: halo_contract::Grants::default(),
+            remove: halo_contract::Grants::default(),
         };
-        let optional = Op::Optional {
+        let optional = Op::ChangeOptional {
             program: connect_contract::PROGRAM.into(),
-            grants: vec![Capability::Screen],
+            add: vec![Capability::Screen],
+            remove: Vec::new(),
         };
         let row = |lacks: &[&Op]| Row {
             kept: None,
@@ -603,7 +606,11 @@ mod tests {
         };
         assert!(is_barred_by_the_vote(&row(&[&optional, &grants])));
         assert!(!is_barred_by_the_vote(&row(&[&optional])));
-        for why in [Why::Unvoted, Why::Votes(vec![grants]), Why::Voted] {
+        for why in [
+            Why::Unvoted,
+            Why::Votes(vec![grants], Waits::default()),
+            Why::Voted,
+        ] {
             let says = here(&Part::Unallowed(why.clone()), None, None);
             assert_eq!(says, Here::Nowhere(why));
         }

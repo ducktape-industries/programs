@@ -83,6 +83,7 @@ pub fn describe(op: &Op) -> describe::Description {
         }
         Op::Lapse => ("End what can no longer pass".into(), vec![]),
         Op::Tell => ("Tell who still has to vote".into(), vec![]),
+        Op::VoteSince { motion, .. } => voted("Vote", motion),
     };
     describe::Description { title, fields }
 }

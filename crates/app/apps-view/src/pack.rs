@@ -7,7 +7,7 @@ use hosting_view::Row;
 use program::schema::{CALLS_SECTION, SECTION, judge};
 use program::{requires, since};
 use programs_contract::{Change, NOTICE, Op, Scheduled};
-use schedule_view::{Reader, Undone, VOTE_FLOOR, Way, Whose};
+use schedule_view::{Reader, Undone, VOTE_FLOOR, Waits, Way, Whose};
 use serde::{Deserialize, Serialize};
 use valset_contract::Motion;
 use view::block_clock::BlockClock;
@@ -60,6 +60,7 @@ pub struct Pack {
     pub landing: Vec<Landing>,
     pub gathering: Vec<Gathering>,
     pub cancelling: Vec<Cancelling>,
+    pub waits: Waits,
     pub needed: u64,
     pub voices: Vec<Vec<u8>>,
     pub bulks: bool,
@@ -723,8 +724,8 @@ impl Pack {
         apps.iter()
             .filter(|app| !self.voted(app))
             .filter_map(|app| {
-                let vote = self.by_vote(&app.id)?.vote()?;
-                Some((app.id.clone(), vote))
+                let motion = self.by_vote(&app.id)?.motion()?;
+                Some((app.id.clone(), self.waits.vote(motion)))
             })
             .collect()
     }
@@ -1315,6 +1316,7 @@ pub async fn read(
         .collect();
     let Votes {
         needed,
+        waits,
         gathering,
         cancelling,
     } = votes(host, web.as_mut()).await?;
@@ -1328,6 +1330,7 @@ pub async fn read(
         landing,
         gathering,
         cancelling,
+        waits,
         needed,
         voices,
         bulks: protocol.bulks(height),
@@ -1341,17 +1344,19 @@ pub async fn read(
 #[derive(Default)]
 struct Votes {
     needed: u64,
+    waits: Waits,
     gathering: Vec<Gathering>,
     cancelling: Vec<Cancelling>,
 }
 
 async fn votes(host: &Host, mut web: Option<&mut ByVote>) -> Result<Votes, Error> {
-    let (needed, motions) = schedule_view::motions(host).await?;
+    let motions = schedule_view::motions(host).await?;
     let mut votes = Votes {
-        needed,
+        needed: motions.needed,
+        waits: motions.waits,
         ..Votes::default()
     };
-    for pending in motions {
+    for pending in motions.waiting {
         let taken = web.as_mut().is_some_and(|web| web.takes(&pending));
         if !taken {
             votes.add(pending);

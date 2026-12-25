@@ -8,8 +8,8 @@ use halo_contract::Contract as Halo;
 use std::cell::RefCell;
 use std::rc::Rc;
 use view::methods::{
-    BlobSection, ChainDoor, HaloDoor, HostMethods, Hosted as Answers, LinkPlace, LinkVisit,
-    Query as Asked, Sectioned, refusal,
+    BlobSection, ChainDoor, Description, HaloDoor, HostMethods, Hosted as Answers, LinkPlace,
+    LinkVisit, ProgramDescribe, Query as Asked, Sectioned, refusal,
 };
 use view::testing::{Standings, TestAppContext, applied};
 
@@ -169,6 +169,8 @@ fn valset_answers(cx: &TestAppContext, scene: &Scene, row: Rc<RefCell<Vec<Grant>
             other => panic!("unexpected query: {other:?}"),
         })
     });
+    cx.host()
+        .handle::<ProgramDescribe>(|_| Ok(Some(Description::default())));
     cx.host().handle::<Submit<Valset>>(move |op| {
         let Op::Vote(motion) = op else {
             panic!("a page of connections only votes: {op:?}");
@@ -563,9 +565,10 @@ fn what_its_owner_switched_off_is_said_before_allow_turns_it_back_on() {
     assert_eq!(
         cx.host().requests::<Submit<Halo>>(),
         [
-            halo_contract::Op::Allow {
+            halo_contract::Op::ChangeAllowed {
                 node: HERE.to_vec(),
-                grants: vec![Grant::Lane, Grant::Secrets, Grant::Submit, Grant::Http],
+                add: vec![Grant::Http],
+                remove: Vec::new(),
             },
             halo_contract::Op::PlaceOn {
                 node: HERE.to_vec(),
@@ -664,12 +667,13 @@ fn what_the_vote_has_yet_to_allow_is_asked_of_who_votes_and_the_products_follow(
     assert!(cx.has_text(anyone), "{:?}", cx.texts());
     cx.simulate_click("connect-allow");
     cx.run_until_parked();
-    let row = halo_contract::Op::Grants {
+    let row = halo_contract::Op::ChangeGrants {
         program: PROGRAM.into(),
-        grants: Some(halo_contract::Grants {
+        add: halo_contract::Grants {
             grants: NEEDS.to_vec(),
             targets: Vec::new(),
-        }),
+        },
+        remove: halo_contract::Grants::default(),
     };
     let voted = valset_contract::Op::Vote(hosting_view::motion(&row));
     assert_eq!(

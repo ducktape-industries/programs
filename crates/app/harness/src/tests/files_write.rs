@@ -142,6 +142,53 @@ fn a_refused_commit_leaves_the_file_as_it_was() {
     assert_eq!(content_of(chain, "/shared/stale"), b"new");
 }
 
+fn refused_write(chain: &MockChain, thread: u64, height: u64, call: &str, input: Value) -> String {
+    chain.at(height, 0);
+    model_says(
+        chain,
+        json!([tool_use(call, "files_write", input)]),
+        "tool_use",
+    );
+    let (text, failed) = result_of(chain, thread, call);
+    assert!(failed, "{text}");
+    text
+}
+
+#[test]
+fn a_whole_write_over_what_another_account_left_takes_the_base_it_was_read_at() {
+    let world = world();
+    let chain = &world.chain;
+    let path = "/shared/plan.md";
+    commit(chain, ADA, path, "Ada's plan");
+    let thread = world.opened("plan", "add your part", Some(WINDOW));
+    chain.at(3, 0);
+    let words = "Ada's plan, with one more line";
+    let edited = commit(chain, ADA, path, words);
+
+    let blind = json!({ "path": path, "content": "the agent's plan" });
+    let refused = refused_write(chain, thread, 4, "blind", blind);
+    assert!(refused.starts_with(code::STALE), "{refused}");
+    assert!(refused.contains("block 3"), "{refused}");
+    let base = abi::hex(edited.digest());
+    assert!(refused.contains(&base), "{refused}");
+    assert_eq!(content_of(chain, path), words.as_bytes());
+
+    chain.at(5, 0);
+    let both = format!("{words}\nand the agent's part");
+    let read = json!({ "path": path, "content": both, "base": base });
+    model_says(
+        chain,
+        json!([tool_use("read", "files_write", read)]),
+        "tool_use",
+    );
+    let (text, failed) = result_of(chain, thread, "read");
+    assert!(!failed, "{text}");
+    assert_eq!(content_of(chain, path), both.as_bytes());
+
+    written_by_the_model(chain, thread, 6, "own", path, "the agent's own, again");
+    assert_eq!(content_of(chain, path), b"the agent's own, again");
+}
+
 #[test]
 fn files_write_sets_the_mode_it_is_given() {
     let world = world();

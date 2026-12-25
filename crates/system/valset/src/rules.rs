@@ -37,6 +37,7 @@ pub(crate) const SPENT: Set<Vec<u8>> = Set::new("spent/");
 pub(crate) const VOTES: Map<Vec<u8>, Vec<Vec<u8>>> = Map::new("votes/");
 pub(crate) const SENT: Map<u64, Motion> = Map::new("sent/");
 pub(crate) const DECIDED: Map<Vec<u8>, Decision> = Map::new("decided/");
+pub(crate) const DROPPED: Set<Vec<u8>> = Set::new("dropped/");
 pub(crate) const HALOLESS: Set<Vec<u8>> = Set::new("haloless/");
 pub(crate) const SPEAKS: Map<Vec<u8>, Vec<String>> = Map::new("speaks/");
 pub(crate) const RUNS: Map<Vec<u8>, Open<Runs>> = Map::new("runs/");
@@ -107,7 +108,10 @@ pub(crate) fn found_on(ctx: &ExecCtx, settings: &BTreeMap<String, Vec<u8>>) -> R
 
 pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
     let signer = ctx.env().signer()?;
-    let moves_votes = matches!(op, Op::Leave | Op::Vote(_) | Op::Unvote(_));
+    let moves_votes = matches!(
+        op,
+        Op::Leave | Op::Vote(_) | Op::VoteSince { .. } | Op::Unvote(_)
+    );
     match op {
         Op::Enroll {
             address,
@@ -116,6 +120,7 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         } => enroll(ctx, signer, address, halo, invite),
         Op::Leave => leave(ctx, signer),
         Op::Vote(motion) => vote(ctx, signer, motion),
+        Op::VoteSince { motion, since } => vote_since(ctx, signer, motion, since),
         Op::Unvote(motion) => unvote(ctx, signer, motion),
         Op::SetHalo { halo } => set_halo(ctx, signer, halo),
         Op::ClearHalo => clear_halo(ctx, signer),
@@ -363,22 +368,51 @@ fn vote(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion) -> Result<(), Error> {
     Ok(())
 }
 
+fn vote_since(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion, since: u64) -> Result<(), Error> {
+    let passed = decision(ctx, &motion)?;
+    let Some(passed) = passed.filter(|passed| passed.height > since) else {
+        return vote(ctx, signer, motion);
+    };
+    own_voices(ctx, &validators(ctx)?, &signer)?;
+    let work = named(ctx, &motion);
+    let is_on_its_way = passed.outcome == Outcome::Sent;
+    let goes_on = is_on_its_way || matches!(ctx.awaited(&work), Ok(true));
+    let ending = match goes_on {
+        true => Ending::later(&work, None),
+        false => Ending::Now,
+    };
+    Unhindered(ctx).ending(ending)?;
+    ctx.set_return_data(abi::encode(&Voted::Enacted));
+    Ok(())
+}
+
 fn unvote(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion) -> Result<(), Error> {
     let validators = validators(ctx)?;
     let voices = own_voices(ctx, &validators, &signer)?;
     let record = abi::encode(&motion);
     let cast = VOTES.get(ctx, &record)?.unwrap_or_default();
+    if cast.is_empty() {
+        still_open(ctx, &motion)?;
+    }
     let mut left = cast.clone();
     left.retain(|voter| !voices.contains(voter));
-    if left.len() == cast.len() {
-        return Err(not_found(
-            "you have no vote on this motion: it passed, was taken back or was never cast",
-        ));
-    }
     left.retain(|voter| validators.contains(voter));
     keep_votes(ctx, &motion, &left)?;
     counted(ctx, &left, quorum(validators.len()));
     Ok(())
+}
+
+fn still_open(ctx: &QueryCtx, motion: &Motion) -> Result<(), Error> {
+    let was_opened_anew_and_dropped = DROPPED.has(ctx, &named(ctx, motion));
+    if was_opened_anew_and_dropped {
+        return Ok(());
+    }
+    match decision(ctx, motion)? {
+        Some(Decision { height, .. }) => Err(wrong_state(format!(
+            "the motion passed at block {height}: no vote for it is left to take back"
+        ))),
+        None => Ok(()),
+    }
 }
 
 fn own_voices(ctx: &ExecCtx, validators: &[Vec<u8>], signer: &[u8]) -> Result<Vec<Vec<u8>>, Error> {
@@ -417,12 +451,17 @@ fn dropped(ctx: &ExecCtx, motion: &Motion, end: WorkEnd) -> Result<(), Error> {
         return Ok(());
     }
     VOTES.remove(ctx, &record);
+    let work = named(ctx, motion);
+    let had_passed_before = DECIDED.has(ctx, &work);
+    if had_passed_before {
+        DROPPED.insert(ctx, &work);
+    }
     tell_approvals(ctx, motion, |role, op| {
         let why = end.said.clone();
         let came = VoteCame::Dropped { why, after: None };
         approvals_contract::Op::Voted { role, op, came }
     });
-    Unhindered(ctx).end(&named(ctx, motion), end)
+    Unhindered(ctx).end(&work, end)
 }
 
 pub(crate) fn lapse(ctx: &ExecCtx) -> Result<(), Error> {
@@ -504,7 +543,7 @@ pub(crate) async fn carry(ctx: &Ctx, role: String, op: Vec<u8>) -> Result<(), Er
     if let Err(refusal) = call.await {
         return refused(ctx, motion, &refusal);
     }
-    decide(ctx, &motion, Outcome::Applied);
+    became(ctx, &motion, Outcome::Applied)?;
     let goes_on = matches!(ctx.ends_later(ticket), Ok(Some(_)));
     if !goes_on {
         Unhindered(ctx).end(
@@ -533,7 +572,7 @@ fn refused(ctx: &ExecCtx, motion: Motion, refusal: &Error) -> Result<(), Error> 
     let said = format!("the motion passed, and its op was refused: {why}");
     Unhindered(ctx).end(&named(ctx, &motion), WorkEnd::failed(said))?;
     let refused = Some(why.clone());
-    decide(ctx, &motion, Outcome::Refused { code, why });
+    became(ctx, &motion, Outcome::Refused { code, why })?;
     tell_approvals(ctx, &motion, |role, op| approvals_contract::Op::Decided {
         role,
         op,
@@ -559,7 +598,16 @@ pub(crate) fn answered(
 
 fn decide(ctx: &ExecCtx, motion: &Motion, outcome: Outcome) {
     let height = ctx.env().height;
+    let work = named(ctx, motion);
+    DECIDED.put(ctx, &work, &Decision { height, outcome });
+    DROPPED.remove(ctx, &work);
+}
+
+fn became(ctx: &ExecCtx, motion: &Motion, outcome: Outcome) -> Result<(), Error> {
+    let passed = decision(ctx, motion)?;
+    let height = passed.map_or(ctx.env().height, |passed| passed.height);
     DECIDED.put(ctx, &named(ctx, motion), &Decision { height, outcome });
+    Ok(())
 }
 
 fn named(ctx: &QueryCtx, motion: &Motion) -> Vec<u8> {
@@ -737,7 +785,9 @@ fn enact(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
     if let Motion::Role { role, op } = motion {
         return sent(ctx, role, op);
     }
+    let passed = motion.clone();
     put_in_force(ctx, motion)?;
+    decide(ctx, &passed, Outcome::Applied);
     Unhindered(ctx).end(&work, WorkEnd::done("the motion passed and was enacted"))
 }
 

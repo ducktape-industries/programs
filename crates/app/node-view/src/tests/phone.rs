@@ -1,9 +1,9 @@
 //! Nodes under a finger: the list as the root page and the one picked as its own page with Back,
 //! a vote that enacts asked first, a vote's outcome on the page it was pressed on, and the width
 //! sweep at 360, 390 and 430.
-use super::voting::{one_vote_for_the_resident, sheet, submitted};
+use super::voting::{joined, one_vote_for_the_resident, sheet, submitted};
 use super::*;
-use valset::{Motion, Op, Voted};
+use valset::{Motion, Voted};
 use view::methods::Submit;
 use view::testing;
 
@@ -85,7 +85,7 @@ fn a_vote_that_enacts_asks_first_and_back_sends_nothing() {
     let promote = Motion::Promote {
         key: RESIDENT.to_vec(),
     };
-    assert_eq!(submitted(&cx), [Op::Vote(promote)]);
+    assert_eq!(submitted(&cx), [joined(promote)]);
 }
 
 #[test]

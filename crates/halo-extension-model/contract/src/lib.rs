@@ -267,6 +267,12 @@ pub enum Op {
         description = "The next page of what model's rows from earlier builds need. An upgrade starts it and model books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
     )]
     CarryOn,
+    #[tool_op(ends = at_once, description = "Have model ask one account of a provider before another, both by name: a member of the owners group (Owners) alone, refused while none is named. Where name stands behind of, it moves to right before it and every other keeps its place; where it is asked before of already, nothing changes. So it says the same whatever moved since the order was read, where Order's place is one in the list its sender saw. Refused as not_found naming the one that is gone. Order says how model itself moves an account.", example = crate::examples::ahead)]
+    Ahead {
+        provider: String,
+        name: String,
+        of: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

@@ -102,12 +102,12 @@ pub async fn add(host: Host, pack: Pack, adds: Vec<(String, Whose)>) -> Result<V
         let Some(row) = hosting_view::lacks(&host, &app.id, &app.code).await? else {
             continue;
         };
-        if let Some(why) = hosting_view::allow(&host, &row.votes()).await {
+        if let Some(why) = hosting_view::allow(&host, &row.votes(), &pack.waits).await {
             return Ok(vec![why]);
         }
     }
     for (change, way) in steps {
-        let sent = schedule_view::send(&host, op(change, way), way).await;
+        let sent = schedule_view::send(&host, op(change, way), way, &pack.waits).await;
         if let Some(why) = stopped(sent) {
             return Ok(vec![why]);
         }

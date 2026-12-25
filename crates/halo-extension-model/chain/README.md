@@ -12,7 +12,7 @@ answer it. Shapes: `../contract`; the placed code: `../halo`.
 |---|---|
 | `Add`, `AddMany`, `Register` | any account, on a node model is placed on. A name another account added at that provider is refused. On a name of the sender's own, `Add` replaces the account, `AddMany` keeps it as it is and `Register` is refused |
 | `Remove`, `Label` | the account that added it |
-| `Order` | a member of the network's owners group; refused while ownership names none |
+| `Order`, `Ahead` | a member of the network's owners group; refused while ownership names none |
 | `Opener { node, .. }` | another node model is placed on, or the owner of `node`; `node` itself only while no node model runs on holds an opener key and the validators' vote names none |
 | `Request`, `RequestFor` | a program, as a call it awaits |
 | `Withdraw`, `Rejoin` | the program that asked the call |

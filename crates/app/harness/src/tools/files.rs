@@ -9,7 +9,7 @@ pub(crate) use edit::Edit;
 
 use std::collections::BTreeMap;
 
-use ::program::{BlobId, Error, ExecCtx, HashKind, QueryCtx, invalid};
+use ::program::{BlobId, Error, ExecCtx, HashKind, Principal, QueryCtx, invalid, stale};
 use files_contract::{Change, Content, EntryInfo, Node, Ownership, Party, Query, Reply};
 use identity_contract::AccountNumber;
 use serde::Deserialize;
@@ -18,7 +18,7 @@ use store::PageRequest;
 
 use super::{
     LISTED, ReadTool, Run, Seat, Tool, blob, cursor_schema, lines, next, object, page, principal,
-    unexpected,
+    principal_words, unexpected,
 };
 pub(crate) use files_contract::client::{named_snapshot, snapshot};
 
@@ -800,6 +800,26 @@ fn write_list_schema() -> Value {
 
 pub(crate) struct Write;
 
+fn left_by_the_agent(ctx: &QueryCtx, agent: AccountNumber, path: &str) -> Result<(), Error> {
+    let asked = Query::LastChange { path: path.into() };
+    let last = match ask(ctx, agent, asked)? {
+        Reply::LastChange(last) => last,
+        other => return Err(unexpected(files_contract::PROGRAM, "LastChange", &other)),
+    };
+    let Some(last) = last else {
+        return Ok(());
+    };
+    if last.author == Principal::Account(agent) {
+        return Ok(());
+    }
+    Err(stale(format!(
+        "{path} stands as {} left it at block {}, and this write names no base: read it at snapshot {}, then write with that as base",
+        principal_words(ctx, &last.author),
+        last.height,
+        abi::hex(last.id.digest()),
+    )))
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Parties {
@@ -906,7 +926,7 @@ impl Tool for Write {
     const NAME: &'static str = "files_write";
     const DOING: &'static str = "writing a file";
     const ICON: &'static str = "pencil";
-    const DESCRIPTION: &'static str = "Write a text file to the network's filesystem, creating its directories, in one commit. A file already there keeps its meta, and its mode unless executable is given; files_edit changes part of a file without re-sending the rest. Anyone writes a path that no write list covers; where the path or a folder above it carries a write list, the nearest list decides: its owner alone, its owner and the accounts and programs it lists, or anyone. A program on a list allows that program's own writes; an agent's write harness carries is the agent's alone. A refusal names the list and whom it allows. /home, /shared and each /home/<name> folder itself are the network's; write inside them. Give write to set who may write the path in the same call, as files_set_list does: the file is written first, then its guard and list are set, so a refusal there fails the call with the file already written.";
+    const DESCRIPTION: &'static str = "Write a text file to the network's filesystem, creating its directories, in one commit. A file already there keeps its meta, and its mode unless executable is given; files_edit changes part of a file without re-sending the rest. The whole file is replaced, so one another account changed last is written over only with base: without it the write is refused, naming who changed it, when, and the snapshot to read and give as base. Anyone writes a path that no write list covers; where the path or a folder above it carries a write list, the nearest list decides: its owner alone, its owner and the accounts and programs it lists, or anyone. A program on a list allows that program's own writes; an agent's write harness carries is the agent's alone. A refusal names the list and whom it allows. /home, /shared and each /home/<name> folder itself are the network's; write inside them. Give write to set who may write the path in the same call, as files_set_list does: the file is written first, then its guard and list are set, so a refusal there fails the call with the file already written.";
     const WRITES: bool = true;
     type Args = WriteArgs;
 
@@ -917,7 +937,7 @@ impl Tool for Write {
                 "content": { "type": "string", "description": "the whole file" },
                 "executable": { "type": "boolean", "description": "whether the file is executable; omitted, a file already there keeps its mode and a new one is not" },
                 "write": write_list_schema(),
-                "base": base_schema(),
+                "base": { "type": "string", "description": "the snapshot your text is based on, from a read; the write is refused if the file changed since. Omitted, it applies over the newest, unless another account changed the file last" },
                 "message": message_schema(),
             }),
             &["path", "content"],
@@ -925,13 +945,19 @@ impl Tool for Write {
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: WriteArgs) -> Result<Run, Error> {
+        let names_no_base = args.base.is_none();
         let base = resolved(ctx, seat.agent, snapshot(&args.base)?)?;
         let (exec, meta) = match stat(ctx, seat.agent, &args.path, None)? {
             Some(EntryInfo {
                 node: Node::File { exec, .. },
                 meta,
                 ..
-            }) => (args.executable.unwrap_or(exec), meta),
+            }) => {
+                if names_no_base {
+                    left_by_the_agent(ctx, seat.agent, &args.path)?;
+                }
+                (args.executable.unwrap_or(exec), meta)
+            }
             _ => (args.executable.unwrap_or(false), BTreeMap::new()),
         };
         let held_for_the_call = super::held_for(seat.thread, seat.call);

@@ -1,12 +1,14 @@
 //! How far each agent reaches on a node, set by the node's owner and counted while that account owns
 //! it; an open call keeps the reach it was claimed with, and ends once its agent's reach is less.
+use std::path::Path;
+
 use ::program::kernel::error_from;
-use ::program::{Ctx, Error, ExecCtx, QueryCtx, unauthorized};
+use ::program::{Ctx, Error, ExecCtx, QueryCtx, unauthorized, wrong_state};
 use abi::role::halo::MAX_PAGE;
 use identity_contract::AccountNumber;
 use store::Map;
 
-use crate::{Calling, PageRequest, PageResponse, Reach, Reached, held, stopping};
+use crate::{Calling, Opened, PageRequest, PageResponse, Reach, Reached, held, stopping};
 
 pub const REACHES: Map<(Vec<u8>, AccountNumber, AccountNumber), Reach> = Map::new("reach/");
 pub const RUNS_AS: Map<u64, Reach> = Map::new("runs_as/");
@@ -52,20 +54,117 @@ pub(crate) fn on(
     Ok(set.map(|((_, _, agent), reach)| Reached { agent, reach }))
 }
 
+/// The paths and ports one change gives an agent and takes back, beside all else it has.
+pub(crate) struct Changed {
+    pub open: Vec<Opened>,
+    pub close: Vec<String>,
+    pub connect: Vec<u16>,
+    pub disconnect: Vec<u16>,
+}
+
+impl Changed {
+    fn on(self, agent: AccountNumber, reach: Reach) -> Result<Reach, Error> {
+        match reach {
+            Reach::Unconfined => {
+                let takes_back = !self.close.is_empty() || !self.disconnect.is_empty();
+                match takes_back {
+                    true => Err(whole_alone(agent, "reaches all the halo's user reaches")),
+                    false => Ok(reach),
+                }
+            }
+            Reach::Confined { opened } => match self.disconnect.is_empty() {
+                true => Ok(Reach::Confined {
+                    opened: self.paths(agent, opened)?,
+                }),
+                false => Err(whole_alone(agent, "reaches the computer's network whole")),
+            },
+            Reach::Full {
+                opened,
+                mut connect,
+            } => {
+                connect.retain(|port| !self.disconnect.contains(port));
+                for port in &self.connect {
+                    if !connect.contains(port) {
+                        connect.push(*port);
+                    }
+                }
+                Ok(Reach::Full {
+                    opened: self.paths(agent, opened)?,
+                    connect,
+                })
+            }
+        }
+    }
+
+    fn paths(self, agent: AccountNumber, mut opened: Vec<Opened>) -> Result<Vec<Opened>, Error> {
+        let is_closed = |path: &Opened| self.close.iter().any(|closed| is_one(closed, &path.path));
+        opened.retain(|path| !is_closed(path));
+        for open in self.open {
+            match opened
+                .iter_mut()
+                .find(|path| is_one(&path.path, &open.path))
+            {
+                Some(there) => there.writable = open.writable,
+                None => opened.push(open),
+            }
+        }
+        for closed in &self.close {
+            let reaches_it = |path: &&Opened| Path::new(closed).starts_with(&path.path);
+            if let Some(still_open) = opened.iter().find(reaches_it) {
+                return Err(wrong_state(format!(
+                    "account {agent} still reaches {closed} there, through {}: close that one, or open what the agent keeps of it alone",
+                    still_open.path
+                )));
+            }
+        }
+        Ok(opened)
+    }
+}
+
+fn is_one(path: &str, other: &str) -> bool {
+    Path::new(path) == Path::new(other)
+}
+
+fn whole_alone(agent: AccountNumber, reaches: &str) -> Error {
+    wrong_state(format!(
+        "account {agent} {reaches} there, and nothing of that is taken back alone: Reach names what it keeps"
+    ))
+}
+
+pub(crate) async fn change(
+    ctx: &Ctx,
+    node: Vec<u8>,
+    agent: AccountNumber,
+    changed: Changed,
+) -> Result<(), Error> {
+    owned_by_the_sender(ctx, &node)?;
+    let stood = reach_of(ctx, node.clone(), agent)?;
+    let now = changed.on(agent, stood.clone())?;
+    match now == stood {
+        true => Ok(()),
+        false => set(ctx, node, agent, Some(now)).await,
+    }
+}
+
+fn owned_by_the_sender(ctx: &Ctx, node: &[u8]) -> Result<AccountNumber, Error> {
+    let owner = halo_queue::owner_of(ctx, node)?;
+    let sender = ctx.sender_account()?;
+    if sender != owner {
+        return Err(unauthorized(format!(
+            "node {} is account {owner}'s, and only its owner sets how far an agent reaches on it, not account {sender}",
+            abi::hex(node)
+        )));
+    }
+    Ok(owner)
+}
+
 pub(crate) async fn set(
     ctx: &Ctx,
     node: Vec<u8>,
     agent: AccountNumber,
     reach: Option<Reach>,
 ) -> Result<(), Error> {
-    let owner = halo_queue::owner_of(ctx, &node)?;
-    let sender = ctx.sender_account()?;
-    if sender != owner {
-        return Err(unauthorized(format!(
-            "node {} is account {owner}'s, and only its owner sets how far an agent reaches on it, not account {sender}",
-            abi::hex(&node)
-        )));
-    }
+    let owner = owned_by_the_sender(ctx, &node)?;
     BEFORE.remove(ctx, &(node.clone(), agent));
     let key = (node.clone(), owner, agent);
     let now = match reach {

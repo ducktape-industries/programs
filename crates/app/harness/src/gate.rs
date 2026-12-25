@@ -263,6 +263,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::SetContext { .. }
         | Op::SetGateway { .. }
         | Op::SetExtensions { .. }
+        | Op::ChangeExtensions { .. }
         | Op::SetOwners { .. }
         | Op::IndexUsage { .. }
         | Op::FillUsageHours { .. }

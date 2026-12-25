@@ -217,7 +217,7 @@ impl Words {
     pub(crate) fn nowhere(&self, why: &Why) -> String {
         let says = match why {
             Why::Unvoted => self.ask_first,
-            Why::Votes(_) => self.yours_first,
+            Why::Votes(..) => self.yours_first,
             Why::Voted => self.counted,
             Why::NoComputer => self.no_computer,
             Why::Elsewhere => self.elsewhere,

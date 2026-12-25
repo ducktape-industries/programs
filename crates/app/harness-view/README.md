@@ -233,6 +233,12 @@ holds it while it is open and says its refusal; once that form is out of sight t
 what was asked for. Only a reader who stayed where they pressed is taken on: to the agent they made,
 or to the list once they took one back.
 
+A save of a setup writes what was changed in the form and nothing else. It reads the file as it
+stands then, lays each changed field on it, and each tool or room put to a list or taken off it, and
+commits over the snapshot it read, so what another writer put in the file while the form was open
+stays (`setup::Change`). A model and the provider that answers it are one choice. A save or a rename
+with nothing changed sends nothing.
+
 ## Model accounts
 
 The accounts agents are served with are the `model` program's, and they are shown and changed

@@ -1,5 +1,6 @@
 //! The `halo` program: the lanes halo carries, the nodes that list themselves, what each one's owner
 //! lets it run and take, and the slots placed on them, each running its program's live code.
+mod changed;
 mod coordinators;
 mod kept;
 mod placements;
@@ -23,6 +24,15 @@ fn policy_text(policy: &Option<u64>) -> describe::Value {
 fn does(grants: &[Capability]) -> describe::Value {
     let each = grants.iter().map(|grant| asks_to(*grant).to_lowercase());
     describe::Value::text(each.collect::<Vec<_>>().join("; "))
+}
+
+fn named(label: &'static str, items: Vec<String>) -> Option<describe::Field> {
+    let said = (!items.is_empty()).then(|| items.join(", "));
+    said.map(|said| describe::field(label, describe::Value::text(said)))
+}
+
+fn does_if_any(label: &'static str, grants: &[Capability]) -> Option<describe::Field> {
+    (!grants.is_empty()).then(|| describe::field(label, does(grants)))
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -154,6 +164,84 @@ pub fn describe(op: &Op) -> describe::Description {
             "Move a renamed program's slots to its id now".to_owned(),
             vec![field("program", Value::Program(program.clone()))],
         ),
+        Op::ChangeAllowed { node, add, remove } => (
+            "Change the grants a node takes".to_owned(),
+            [field("node", Value::text(abi::hex(node)))]
+                .into_iter()
+                .chain(does_if_any("allows", add))
+                .chain(does_if_any("takes back", remove))
+                .collect(),
+        ),
+        Op::ChangeTerms {
+            id,
+            add_labels,
+            remove_labels,
+            reserved,
+            add_callers,
+            remove_callers,
+        } => {
+            let accounts = |callers: &[u64]| callers.iter().map(u64::to_string).collect();
+            let reserves = reserved.map(|reserved| if reserved { "yes" } else { "no" });
+            let fields = [
+                named("adds labels", add_labels.clone()),
+                named("removes labels", remove_labels.clone()),
+                reserves.map(|reserves| field("reserved", Value::text(reserves))),
+                named("lets call", accounts(add_callers)),
+                named("lets call no more", accounts(remove_callers)),
+            ];
+            (
+                format!("Change terms · placement {id}"),
+                fields.into_iter().flatten().collect(),
+            )
+        }
+        Op::ChangeGrants {
+            program,
+            add,
+            remove,
+        } => {
+            let fields = [
+                does_if_any("lets it", &add.grants),
+                does_if_any("no longer", &remove.grants),
+                named("writes to", add.targets.clone()),
+                named("writes no more to", remove.targets.clone()),
+            ];
+            (
+                format!("Change what {program} may do on nodes"),
+                fields.into_iter().flatten().collect(),
+            )
+        }
+        Op::ChangeOptional {
+            program,
+            add,
+            remove,
+        } => {
+            let only_where = field("only where", Value::text("the node's owner also allows it"));
+            let fields = [
+                does_if_any("lets it", add),
+                does_if_any("no longer", remove),
+                Some(only_where),
+            ];
+            (
+                format!("Change what more {program} may do on nodes"),
+                fields.into_iter().flatten().collect(),
+            )
+        }
+        Op::ChangeCoordinators { add, remove } => {
+            let at = |coordinator: &Coordinator| {
+                format!("{} at {}", abi::hex(&coordinator.key), coordinator.at)
+            };
+            let fields = [
+                named("lists", add.iter().map(at).collect()),
+                named(
+                    "takes off",
+                    remove.iter().map(|key| abi::hex(key)).collect(),
+                ),
+            ];
+            (
+                "Change the network's coordinators".to_owned(),
+                fields.into_iter().flatten().collect(),
+            )
+        }
     };
     describe::Description { title, fields }
 }

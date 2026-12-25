@@ -13,6 +13,8 @@ ask.
 The vote's own output says whether votes are still being counted. When it passed, valset is asked
 what became of the op (`Decision`, by the motion): applied, refused and why, or not answered yet.
 One refused is told to the hand here (`Host::failed`), since the vote's own op ran.
+A decision answers a vote from the vote's own block on; a vote that names the last block its sender
+knew (`VoteSince`) is answered by one others passed after it too, which valset then took no vote for.
 The order of the receipts under the vote says nothing, and is not read. Missing evidence, or a
 valset that has no such query, is "not confirmed", never success. The reader never sends a vote.
 `submitted` answers one sentence for every vote that did not go through; `taken` tells one the
@@ -27,3 +29,12 @@ A refused bulk's receipt nests every step that ran, so what was refused is read 
 from the frame's one sentence, which only the step it stopped at wrote. `Undone` carries that
 sentence and each change not taken with its own reason: the change the bulk stopped at, or, where
 the step that ends the bulk refused it, each change refused and each vote only counted.
+
+`Waits` is the list of motions that waited as the person was shown it, and `Waits::vote` makes the vote
+for one motion beside it. A motion that waited there is joined with the block the list was read at, so
+where others passed it while the press was on its way the answer is how it ended, and nothing opens
+anew. Any other motion is one the view proposes, a plain `Vote`. A view keeps the `Waits` of the list
+it shows and does not read it again at the press: once the motion passed, a new list would hold no such
+motion and the press would open it again. A valset from before `VoteSince` cannot read one, and the
+vote that updates that valset is itself one people join, so `Waits::read` asks the running valset to
+word such a vote (`program.describe`); where it cannot, every vote goes without a block.

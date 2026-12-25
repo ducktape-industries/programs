@@ -19,6 +19,7 @@ mod availability;
 mod lapses;
 mod registration;
 mod taking_over;
+mod two_writers;
 
 const NODE: [u8; 32] = [7; 32];
 const OTHER: [u8; 32] = [8; 32];
@@ -1786,6 +1787,7 @@ fn op_variants_only_append() {
             "Lapsed",
             "Holds",
             "CarryOn",
+            "Ahead",
         ]
     );
 }

@@ -303,11 +303,16 @@ fn a_vote_takes_every_signers_answer_and_each_casts_their_own() {
         role: "egress".into(),
         op: vec![7],
     };
+    chain.at(5, 0);
     let n = ask(&chain, vote, vec![ORTHORY, EDDY]);
-    let cast = abi::encode(&valset_contract::Op::Vote(valset_contract::Motion::Role {
-        role: "egress".into(),
-        op: vec![7],
-    }));
+    chain.at(9, 0);
+    let cast = abi::encode(&valset_contract::Op::VoteSince {
+        motion: valset_contract::Motion::Role {
+            role: "egress".into(),
+            op: vec![7],
+        },
+        since: 4,
+    });
     let [approve, _] = actions(&chain, n, EDDY).try_into().unwrap();
     assert_eq!(
         (approve.sends[0].program.as_str(), &approve.sends[0].op),

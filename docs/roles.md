@@ -623,6 +623,9 @@ key (`env.signer()`); every other origin is refused.
   requests that asked for that vote.
   Removing a member clears the open motions that name it,
   and the last validator is neither demoted nor removed.
+- `VoteSince { motion, since }`: `Vote` for a motion as its sender knew the network once block
+  `since` had run. A motion that passed in a later block takes no more votes and answers
+  `Voted::Enacted`, so a vote on its way as others pass the motion opens nothing anew.
 - `Unvote(motion)`: the signer takes back the votes it cast for a motion that has not passed; a
   motion with no vote left is gone. A validator that is demoted, removed or leaves takes its votes
   with it in the same op, and a motion the validators left already passed is enacted there. A vote

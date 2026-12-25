@@ -1745,6 +1745,11 @@
               10,
               "Tell",
               "Op__Tell"
+            ],
+            [
+              11,
+              "VoteSince",
+              "Op__VoteSince"
             ]
           ]
         }
@@ -1873,6 +1878,25 @@
           "fields": {
             "unnamed_fields": [
               "Motion"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__VoteSince",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "motion",
+                "Motion"
+              ],
+              [
+                "since",
+                "u64"
+              ]
             ]
           }
         }
@@ -3651,6 +3675,10 @@
               [
                 "Unvote",
                 "Voted"
+              ],
+              [
+                "VoteSince",
+                "Voted"
               ]
             ]
           }
@@ -4037,6 +4065,10 @@
               [
                 "decided/",
                 "Decision"
+              ],
+              [
+                "dropped/",
+                "()"
               ],
               [
                 "limits",

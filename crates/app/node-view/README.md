@@ -128,12 +128,13 @@ path to it, and the payload out and in across its lanes, with a note that
 a node reports its disk and history only to a client connected to it.
 
 A reader whose key votes for a validator (valset `Voices`) has Promote, or Demote and Remove, on each
-member's page, this node's too. A press joins the vote already open for the same thing (valset `Waiting`),
-one that would enact asks first, and its outcome shows on the page it was pressed on. No press is
-offered before the votes are read, and where valset refuses that read the page says why. A vote whose
-answer never came is in doubt until the last block that could carry it has passed, and is then told
-as that block leaves it (`Host::ended`). A role vote, as a storage's are, shows the operation's own
-result, a refusal included even when the vote passed.
+member's page, this node's too. A press joins the vote already open for the same thing (valset `Waiting`)
+and names the block it was read at (vote-view `Waits`), so where others passed it meanwhile the page says
+so and nothing opens anew. One that would enact asks first, and its outcome shows on the page it was
+pressed on. No press is offered before the votes are read, and where valset refuses that read the page
+says why. A vote whose answer never came is in doubt until the last block that could carry it has passed,
+and is then told as that block leaves it (`Host::ended`). A role vote, as a storage's are, shows the
+operation's own result, a refusal included even when the vote passed.
 
 `chain.traffic` cannot be asked for one peer, so `peers.rs` reads its peers to the last page at every
 head, for the paths the list shows, and its lanes to the last page as the view opens and while any

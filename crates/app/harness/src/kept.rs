@@ -39,6 +39,11 @@ pub(crate) fn opened(ctx: &ExecCtx, agent: &Agent, id: u64) -> Result<(), Error>
     Ok(())
 }
 
+/// Whether the conversation runs what the agent's file gives one opened now.
+pub(crate) fn as_configured(ctx: &QueryCtx, agent: &Agent, id: u64) -> Result<bool, Error> {
+    Ok(MODEL_KEPT.get(ctx, &id)? == front(ctx, &agent.path)?)
+}
+
 pub(crate) fn configured_for(
     ctx: &ExecCtx,
     thread: &ThreadRow,

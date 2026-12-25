@@ -5,7 +5,7 @@ use halo::{Capability, Grants, Op};
 use program::requires::StatedHalo;
 
 use crate::ui::never_run;
-use crate::{Hosted, Row, lacking, motion};
+use crate::{Hosted, Row, allows, lacking, motion};
 
 const MODEL: &str = "ducktape-industries/model";
 
@@ -24,17 +24,19 @@ fn row(grants: Vec<Capability>, targets: &[&str]) -> Grants {
     }
 }
 
-fn voted(grants: Grants) -> Op {
-    Op::Grants {
+fn voted(add: Grants) -> Op {
+    Op::ChangeGrants {
         program: MODEL.into(),
-        grants: Some(grants),
+        add,
+        remove: Grants::default(),
     }
 }
 
-fn offered(grants: Vec<Capability>) -> Op {
-    Op::Optional {
+fn offered(add: Vec<Capability>) -> Op {
+    Op::ChangeOptional {
         program: MODEL.into(),
-        grants,
+        add,
+        remove: Vec::new(),
     }
 }
 
@@ -57,15 +59,13 @@ fn a_program_halo_keeps_no_row_for_is_given_all_its_code_states() {
 }
 
 #[test]
-fn a_row_from_before_a_grant_was_needed_gains_it_and_keeps_what_it_held() {
+fn a_row_from_before_a_grant_was_needed_is_voted_that_grant_alone() {
     let before = row(vec![Http, Secrets, Submit], &["blobs", "identity"]);
-    let whole = row(vec![Http, Secrets, Submit, Lane], &["blobs", "identity"]);
     assert_eq!(
         lacking(MODEL, stated(Vec::new()), Some(before), Some(Vec::new())),
-        [voted(whole)]
+        [voted(row(vec![Lane], &[]))]
     );
     let untargeted = row(vec![Http, Lane, Submit], &[]);
-    let whole = row(vec![Http, Lane, Submit], &["identity"]);
     assert_eq!(
         lacking(
             MODEL,
@@ -73,7 +73,22 @@ fn a_row_from_before_a_grant_was_needed_gains_it_and_keeps_what_it_held() {
             Some(untargeted),
             Some(Vec::new())
         ),
-        [voted(whole)]
+        [voted(row(Vec::new(), &["identity"]))]
+    );
+}
+
+#[test]
+fn a_vote_says_what_it_adds_and_no_more() {
+    let words = |op: Op| allows(&op).unwrap();
+    assert_eq!(
+        words(voted(row(vec![Http], &["identity"]))),
+        format!(
+            "Let {MODEL} run on nodes and there call out to the web; it writes to identity beside itself"
+        )
+    );
+    assert_eq!(
+        words(voted(Grants::default())),
+        format!("Let {MODEL} run on nodes")
     );
 }
 

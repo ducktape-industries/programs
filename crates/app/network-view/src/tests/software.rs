@@ -76,7 +76,7 @@ fn a_validator_joins_the_vote_another_opened_for_the_same_files_and_can_take_it_
         &["1 of 4 votes", "1 vote in, 3 more needed", &when, "Agree"],
     );
     press(&mut cx, GO);
-    assert_eq!(sent(&cx), [core_vote()]);
+    assert_eq!(sent(&cx), [joined(motion.clone())]);
     reads(&cx, &["2 votes in, 2 more needed"]);
     press(&mut cx, "network-software-take-back");
     assert_eq!(sent(&cx)[1..], [Op::Unvote(motion)]);
@@ -115,7 +115,7 @@ fn a_vote_that_names_another_source_says_so_before_it_is_joined() {
         assert!(why.is_none_or(|why| says(&cx, why)), "{:?}", cx.texts());
         assert_eq!(says(&cx, check), names_a_check, "{:?}", cx.texts());
         press(&mut cx, GO);
-        assert_eq!(sent(&cx), [Op::Vote(motion)]);
+        assert_eq!(sent(&cx), [joined(motion)]);
     }
 }
 

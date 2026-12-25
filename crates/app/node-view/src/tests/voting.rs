@@ -5,7 +5,7 @@ use crate::voting::said;
 use abi::open::Open;
 use valset::{Motion, Op, Voted, Waiting};
 use view::Ended;
-use view::methods::{HostSession, NamedChanges, Session, Submit, Submitted};
+use view::methods::{HostSession, NamedChanges, ProgramDescribe, Session, Submit, Submitted};
 
 pub(super) fn sheet(signer: &[u8], needed: u64, waiting: Vec<Open<Waiting>>) -> TestAppContext {
     let mut cx = TestAppContext::new();
@@ -40,6 +40,9 @@ pub(super) fn sheet_over(
             },
             other => panic!("unexpected query: {other:?}"),
         })
+    });
+    cx.host().handle::<ProgramDescribe>(|(_, op)| {
+        Ok(Some(valset::describe(&abi::decode(&op).unwrap())))
     });
     cx.host().handle::<Submit<Valset>>(move |_| {
         Ok(view::testing::applied(abi::encode(&Voted::Counted {
@@ -96,6 +99,19 @@ pub(super) fn one_vote_for_the_resident() -> Vec<Open<Waiting>> {
 
 pub(super) fn submitted(cx: &TestAppContext) -> Vec<Op> {
     cx.host().requests::<Submit<Valset>>()
+}
+
+/// The vote that opens a motion no one was seen to vote for.
+pub(super) fn voted(motion: Motion) -> Op {
+    Op::Vote(motion)
+}
+
+/// The vote for a motion that waits, naming the block the list of them was read at.
+pub(super) fn joined(motion: Motion) -> Op {
+    Op::VoteSince {
+        motion,
+        since: page::<()>(Vec::new()).height,
+    }
 }
 
 pub(super) fn operators() -> [identity::Profile; 2] {
@@ -191,7 +207,7 @@ fn a_reader_who_votes_gets_what_each_member_may_become() {
     click(&mut cx, "nodes-row-3");
     assert!(cx.find("nodes-promote").is_some() && cx.find("nodes-demote").is_none());
     click(&mut cx, "nodes-promote");
-    assert_eq!(submitted(&cx), [Op::Vote(promotes())]);
+    assert_eq!(submitted(&cx), [voted(promotes())]);
     assert!(cx.has_text("Vote counted: 1 of 2"));
 }
 
@@ -221,7 +237,7 @@ fn a_press_that_enacts_says_what_happens_and_asks_once() {
         .handle::<Submit<Valset>>(|_| Ok(view::testing::applied(abi::encode(&Voted::Enacted))));
     click(&mut cx, "nodes-promote");
     click(&mut cx, "nodes-confirm-yes");
-    assert_eq!(submitted(&cx), [Op::Vote(promotes())]);
+    assert_eq!(submitted(&cx), [joined(promotes())]);
     assert!(cx.has_text("Enacted") && cx.find("nodes-confirm").is_none());
 }
 
@@ -306,6 +322,17 @@ fn a_vote_says_what_it_came_to() {
         said(Ended::Refused(refusal)),
         Err("That didn’t go through: only a validator votes".into())
     );
+}
+
+#[test]
+fn a_vote_for_a_motion_others_passed_meanwhile_says_it_passed_and_names_the_block_it_was_read_at() {
+    let mut cx = sheet(&THIS, 3, one_vote_for_the_resident());
+    cx.host()
+        .handle::<Submit<Valset>>(|_| Ok(view::testing::applied(abi::encode(&Voted::Enacted))));
+    click(&mut cx, "nodes-row-3");
+    click(&mut cx, "nodes-promote");
+    assert_eq!(submitted(&cx), [joined(promotes())]);
+    assert!(cx.has_text("Enacted"), "{:?}", cx.texts());
 }
 
 #[test]

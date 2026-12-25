@@ -11,6 +11,7 @@ use crate::*;
 
 mod reach;
 mod route;
+mod two_writers;
 
 const HARNESS: &str = "harness";
 const OWNER_KEY: &[u8] = b"owner-key";

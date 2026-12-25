@@ -1,7 +1,7 @@
 //! The network's own core in its pane: how many of the network's computers run the newest version,
 //! whose turn it is, and the vote it takes on the way (README).
+use valset_contract::Motion;
 use valset_contract::protocol::Upgrade;
-use valset_contract::{Motion, Op};
 use view::Div;
 use view::design::Kind;
 use view::prelude::*;
@@ -165,8 +165,7 @@ pub fn cast(
 }
 
 fn by_each(on: On, software: &Software, vote: &ByVote) -> Option<Div> {
-    let Op::Vote(Motion::Upgrade(change) | Motion::UpgradeVouched(change)) = software.op(vote)?
-    else {
+    let (Motion::Upgrade(change) | Motion::UpgradeVouched(change)) = software.motion(vote)? else {
         return None;
     };
     Some(command(on, &change).child(votes(on, software, vote)))

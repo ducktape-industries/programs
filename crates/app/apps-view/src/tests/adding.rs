@@ -467,16 +467,18 @@ fn voted_to_add_rank(on: Hosting) -> Vec<valset::Op> {
 
 fn rows_voted(program: &str) -> [valset::Op; 2] {
     let rows = [
-        halo::Op::Grants {
+        halo::Op::ChangeGrants {
             program: program.to_owned(),
-            grants: Some(halo::Grants {
+            add: halo::Grants {
                 grants: CALLS_OUT.to_vec(),
                 targets: vec!["blobs".into()],
-            }),
+            },
+            remove: halo::Grants::default(),
         },
-        halo::Op::Optional {
+        halo::Op::ChangeOptional {
             program: program.to_owned(),
-            grants: vec![Capability::Screen],
+            add: vec![Capability::Screen],
+            remove: Vec::new(),
         },
     ];
     rows.map(|row| valset::Op::Vote(hosting_view::motion(&row)))

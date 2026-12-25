@@ -459,6 +459,7 @@ impl Awaiting for Model {
             }
             Op::Opener { node, key, sealed } => opener(&ctx, node, key, sealed),
             Op::Order { provider, name, at } => reorder(&ctx, (provider, name), at),
+            Op::Ahead { provider, name, of } => ahead(&ctx, (provider, name), &of),
             Op::SetOwners { .. } => Err(Error::new(
                 ::program::code::UNSUPPORTED,
                 "model refuses SetOwners: the validators' vote names the group that owns the network with ownership's NameOwners",
@@ -773,8 +774,8 @@ fn remove(ctx: &ExecCtx, key: Key) -> Result<(), Error> {
     Ok(())
 }
 
-fn reorder(ctx: &ExecCtx, key: Key, at: u64) -> Result<(), Error> {
-    if ACCOUNTS.get(ctx, &key)?.is_none() {
+fn may_order(ctx: &ExecCtx, key: &Key) -> Result<(), Error> {
+    if ACCOUNTS.get(ctx, key)?.is_none() {
         return Err(not_found(format!("no {} account {}", key.0, key.1)));
     }
     let Some(group) = ownership_contract::network_owners_or(ctx, &OWNERS)? else {
@@ -789,6 +790,29 @@ fn reorder(ctx: &ExecCtx, key: Key, at: u64) -> Result<(), Error> {
             key.0, key.1
         )));
     }
+    Ok(())
+}
+
+fn ahead(ctx: &ExecCtx, key: Key, of: &str) -> Result<(), Error> {
+    may_order(ctx, &key)?;
+    let (provider, name) = key;
+    let mut order = names(&ordered(ctx, &provider)?);
+    let place = |of: &str| {
+        let found = order.iter().position(|held| held == of);
+        found.ok_or_else(|| not_found(format!("no {provider} account {of}")))
+    };
+    let (from, before) = (place(&name)?, place(of)?);
+    if from <= before {
+        return Ok(());
+    }
+    let moved = order.remove(from);
+    order.insert(before, moved);
+    put_order(ctx, &provider, &order);
+    Ok(())
+}
+
+fn reorder(ctx: &ExecCtx, key: Key, at: u64) -> Result<(), Error> {
+    may_order(ctx, &key)?;
     let mut order = names(&ordered(ctx, &key.0)?);
     order.retain(|name| *name != key.1);
     let at = usize::try_from(at).map_or(order.len(), |at| at.min(order.len()));
@@ -1900,6 +1924,10 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::Order { provider, name, at } => (
             format!("Move {provider} account {name} to place {at}"),
+            Vec::new(),
+        ),
+        Op::Ahead { provider, name, of } => (
+            format!("Ask {provider} account {name} before {of}"),
             Vec::new(),
         ),
         Op::SetOwners { group } => (format!("Name group {group} the owners"), Vec::new()),

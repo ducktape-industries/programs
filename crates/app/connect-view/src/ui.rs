@@ -101,11 +101,11 @@ impl Page<'_> {
 
     fn nowhere(&self, why: Why, cx: &mut Context<Outside>) -> Div {
         let said = self.block().child(self.quiet(self.words.nowhere(&why)));
-        let Why::Votes(lacks) = why else {
+        let Why::Votes(lacks, waits) = why else {
             return said;
         };
         let vote = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
-            view.vote(lacks.clone(), cx);
+            view.vote(lacks.clone(), waits.clone(), cx);
         });
         said.child(self.allow(vote))
             .children(self.wrong(Act::Allow, self.words.not_allowed))

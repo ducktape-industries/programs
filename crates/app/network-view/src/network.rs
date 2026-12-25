@@ -1,7 +1,7 @@
 //! What the page reads of the whole network at once: its validators and whom they answer to, what
 //! each setting stands at, and every vote that waits (README).
 use futures::future::try_join_all;
-use schedule_view::{Protocol, Reader, known};
+use schedule_view::{Protocol, Reader, Waits, known};
 use valset_contract::{Limits, NextBlockTime, NextLimits, NextPreparationMemory, QueryPolicy, ask};
 use view::block_clock::BlockClock;
 use view::methods::ChainStatus;
@@ -20,6 +20,7 @@ pub struct Network {
     pub computers: u64,
     pub needed: u64,
     pub votes: Vec<Vote>,
+    pub waits: Waits,
     pub values: Values,
 }
 
@@ -119,7 +120,7 @@ pub async fn read(host: Host, reader: Reader) -> Result<Network, Error> {
     let clock = BlockClock::of(&tip);
     let keys = host.query(ask::Validators).await?;
     let validators = keys.into_iter().map(|key| validator(&host, key));
-    let (needed, waiting) = schedule_view::motions(&host).await?;
+    let open = schedule_view::motions(&host).await?;
     Ok(Network {
         clock,
         epoch_length: tip.epoch_length,
@@ -127,8 +128,9 @@ pub async fn read(host: Host, reader: Reader) -> Result<Network, Error> {
         voices: schedule_view::voices(&host, &reader).await?,
         validators: try_join_all(validators).await?,
         computers: host.query(ask::Members).await?.len() as u64,
-        needed,
-        votes: votes::read(&host, waiting).await?,
+        needed: open.needed,
+        votes: votes::read(&host, open.waiting).await?,
+        waits: open.waits,
         values: values(&host, tip.block_time_ms).await?,
     })
 }

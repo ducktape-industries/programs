@@ -55,7 +55,7 @@ The files are the agent's to remove, as everything in its folder is.
    takes only calls that want one of them), and name the accounts it takes, anyone's when they name
    none. The node's owner sets them; on a node its owner attached, workspace's placers or the
    validators' vote do, and the owner says only whose calls it takes.
-4. The owner says how far each agent reaches with `Reach`. Until then an agent is confined, with
+4. The owner says how far each agent reaches with `Reach` and `ChangeReach`. Until then an agent is confined, with
    nothing opened.
 
 ## How far an agent reaches
@@ -67,6 +67,13 @@ The files are the agent's to remove, as everything in its folder is.
 | `Confined { opened }` | writes its own folder in the placement's alone, and reads the computer's system folders and each path in `opened`, read-only or writable, on the computer's network. The default, with nothing opened |
 | `Full { opened, connect }` | the same folder and paths, run as a compute run is: no other process of the computer in sight, and only its node and the TCP ports in `connect` reachable. A node whose halo cannot confine so refuses the call |
 | `Unconfined` | whatever the user the halo runs as reaches |
+
+`ChangeReach` opens and closes paths and ports one by one and leaves the rest of what the agent has,
+so two who each open one both have it, and no call that uses the other ends; `Reach` sets the whole.
+A path opened again takes the new `writable`; opening what a reach covers already changes nothing,
+and a path or port is not taken back alone from a reach that lists none of its kind. A path the agent
+would still reach through another that stays open is refused, naming that one. Paths compare by their
+parts as written: `/data/` is `/data`, and a link on the computer is not followed.
 
 `Reach { reach: None }` takes an agent back to the default. A reach counts while the account that set
 it owns the node, so a node's next owner starts with nothing given, and `Reaches` lists what its owner
@@ -91,7 +98,7 @@ node stops it.
 | `Hear` | anyone. workspace names `Lost` to halo as the op it hears a node taking less by |
 | `Lost { node, limit }` | halo's scheduled run, or anyone once the node holds the placement no more. Ends the calls that node had |
 | `Unroutable { after, limit }` | anyone, and as `Lost` goes on to. Refuses the queued calls no slot takes any more |
-| `Reach { node, agent, reach }` | the account that owns the node |
+| `Reach { node, agent, reach }`, `ChangeReach { node, agent, open, close, connect, disconnect }` | the account that owns the node |
 | `Migrate { limit }` | anyone: gives the reaches kept before workspace kept who set them to the nodes' present owners; an upgrade walks them by itself (`src/upgrade.rs`) |
 | `CarryOn` | anyone: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it |
 
