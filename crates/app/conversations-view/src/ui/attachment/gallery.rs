@@ -1,12 +1,9 @@
-//! Shared message thumbnails and the gallery overlay: pictures fitted and zoomed on a ground of
-//! their own colours, following a finger from one to the next, and videos played.
+//! The gallery overlay: pictures fitted and zoomed on a ground of their own colours, following a
+//! finger from one to the next, and videos played.
 use super::ground;
-use crate::attach::gallery::{
-    Action, Direction, Draw, Gallery, PicturePlace, Step, opens_in_place,
-};
-use crate::attach::{Place, Tile};
+use crate::attach::Place;
+use crate::attach::gallery::{Action, Direction, Draw, Gallery, Step, opens_in_place};
 use crate::composer::attachments::is_on_its_way;
-use crate::copy_picture::Holder;
 use crate::{Conversation, words};
 use conversations_contract::message::Attachment;
 use view::design::Ladder;
@@ -17,7 +14,6 @@ use view::wire::gpui::StyleRefinement;
 use view::wire::interactivity::TouchPhase;
 use view::{Div, FontWeight};
 
-const THUMBNAIL_HEIGHT: Pixels = px(180.);
 const TURNS: Timing = Timing {
     duration_ms: 460,
     delay_ms: 0,
@@ -31,147 +27,7 @@ const DOT: f32 = 6.;
 const DOTS_APART: f32 = 14.;
 const DOTS_BELOW: f32 = 22.;
 
-pub(crate) fn thumbnail() -> (f32, f32) {
-    (f32::from(super::FILE_W) / 2., f32::from(THUMBNAIL_HEIGHT))
-}
-
-pub(crate) fn view(
-    chat: &Conversation,
-    id: String,
-    files: &[&Attachment],
-    holder: Option<Holder>,
-    cx: &mut Context<Conversation>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    let theme = *theme;
-    let all: Vec<_> = files.iter().map(|file| (*file).clone()).collect();
-    let touch = ladder.touch;
-    let rows = files
-        .chunks(2)
-        .enumerate()
-        .map(|(row, files)| {
-            let cells = files
-                .iter()
-                .enumerate()
-                .map(|(column, file)| {
-                    let selected = row * 2 + column;
-                    let opens = chat.opens(&all, selected, touch);
-                    let key = format!("{id}/{selected}");
-                    let named = |status: String| {
-                        div()
-                            .flex()
-                            .flex_col()
-                            .child(file.name.clone())
-                            .child(status)
-                            .into_any_element()
-                    };
-                    let shown = chat.files().tile(file);
-                    let content = match shown {
-                        Tile::Picture(picture) => super::standing(
-                            chat,
-                            format!("{key}/picture"),
-                            PicturePlace {
-                                files: &id,
-                                at: selected,
-                            },
-                            &picture,
-                            thumbnail(),
-                            file.name.clone(),
-                            theme,
-                        )
-                        .into_any_element(),
-                        Tile::Video(poster) => {
-                            let file_key = (file.path.clone(), file.snapshot);
-                            let heard = cx.listener(
-                                move |chat: &mut Conversation, state: &MediaState, _, cx| {
-                                    chat.files_held().update(cx, |files, cx| {
-                                        files.video_state(&file_key, Place::Card, state, cx)
-                                    })
-                                },
-                            );
-                            let still = view::video(
-                                ElementId::Name(format!("{key}/poster").into()),
-                                poster,
-                            )
-                            .paused(true)
-                            .on_state(heard)
-                            .size_full();
-                            div()
-                                .relative()
-                                .size_full()
-                                .child(still)
-                                .child(played(ladder, &theme))
-                                .into_any_element()
-                        }
-                        Tile::Opening => div()
-                            .flex()
-                            .flex_col()
-                            .child(file.name.clone())
-                            .child(design::spinner_after(
-                                div().id("opening").child(words::OPENING),
-                                words::OPENING,
-                                &theme,
-                            ))
-                            .into_any_element(),
-                        Tile::Missing => named(words::FILE_MISSING.to_owned()),
-                        Tile::Failed => named(words::FILE_FAILED.to_owned()),
-                        Tile::NoPicture => named(words::size(file.size)),
-                    };
-                    let (from, files) = (id.clone(), all.clone());
-                    let open = cx.listener(move |chat, _: &ClickEvent, _, cx| {
-                        chat.see(from.clone(), files.clone(), selected, touch, cx)
-                    });
-                    let picture_key = (file.path.clone(), file.snapshot);
-                    let tile = div()
-                        .id(key)
-                        .flex_1()
-                        .min_w(px(0.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .h(THUMBNAIL_HEIGHT)
-                        .bg(theme.surface)
-                        .overflow_hidden()
-                        .role(Role::Button)
-                        .aria_label(words::open(&file.name))
-                        .focusable()
-                        .focus_visible(|style| style.border_2().border_color(theme.accent))
-                        .when(!opens, |tile| tile.aria_busy(true))
-                        .when(opens, |tile| tile.consumes_click().on_click(open))
-                        .child(content);
-                    match holder {
-                        Some(holder) => crate::copy_picture::opens_its_menu(
-                            tile,
-                            picture_key,
-                            holder,
-                            touch,
-                            cx,
-                        )
-                        .into_any_element(),
-                        None => tile.into_any_element(),
-                    }
-                })
-                .collect::<Vec<_>>();
-            div()
-                .flex()
-                .gap(design::space::XXS)
-                .children(cells)
-                .into_any_element()
-        })
-        .collect::<Vec<_>>();
-    div()
-        .id(id)
-        .w_full()
-        .max_w(super::FILE_W)
-        .flex()
-        .flex_col()
-        .gap(design::space::XXS)
-        .children(rows)
-        .into_any_element()
-}
-
-fn played(ladder: &Ladder, theme: &Theme) -> impl IntoElement + use<> {
+pub(super) fn played(ladder: &Ladder, theme: &Theme) -> impl IntoElement + use<> {
     div()
         .absolute()
         .inset_0()

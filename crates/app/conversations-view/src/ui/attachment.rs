@@ -1,8 +1,9 @@
 //! A file a message carries, as both designs draw it: the picture itself, or a video's first picture
 //! where the host plays it (a press opens either whole, `Conversation::see`), a voice's card, else a
 //! row with its name, Save (`file.save`) and its size once read. What a voice says stands under it.
-pub(crate) mod gallery;
+mod gallery;
 mod ground;
+pub(crate) mod line;
 
 use conversations_contract::message::Attachment;
 use view::design::Ladder;
@@ -21,17 +22,11 @@ const INSET: Pixels = px(24.);
 const WHOLE: &str = "chat-picture";
 pub(crate) const WHOLE_OVERLAY: &str = "chat-picture-overlay";
 
-fn fitted(image: Img, size: (u32, u32), room: (f32, f32)) -> Img {
-    let (width, height) = view::picture::fit(size, room);
-    image
-        .w(px(width))
-        .h(px(height))
+fn drawn(picture: &Picture, (wide, high): (f32, f32), name: String, theme: Theme) -> Img {
+    blob_img(picture.blobs.clone())
+        .w(px(wide))
+        .h(px(high))
         .flex_none()
-        .object_fit(ObjectFit::Contain)
-}
-
-pub(crate) fn drawn(picture: &Picture, room: (f32, f32), name: String, theme: Theme) -> Img {
-    fitted(blob_img(picture.blobs.clone()), picture.size, room)
         .with_loading(move || div().size_full().bg(theme.surface).into_any_element())
         .with_fallback(move || design::quiet(name.clone(), &theme).into_any_element())
 }
@@ -47,23 +42,19 @@ fn bounded(image: Img, (width, height): (u32, u32)) -> Img {
         .object_fit(ObjectFit::Contain)
 }
 
-pub(crate) fn standing(
+fn standing(
     chat: &Conversation,
     id: String,
     place: PicturePlace<'_>,
-    picture: &Picture,
-    room: (f32, f32),
-    name: String,
-    theme: Theme,
+    drawn: Img,
+    (wide, high): (f32, f32),
+    theme: &Theme,
 ) -> Stateful<Div> {
     let seen = chat.picture_up().map(|up| up.place());
     let stands = div().id(id).flex().flex_none().max_w_full();
-    let drawn = drawn(picture, room, name, theme).max_w_full();
+    let drawn = drawn.max_w_full();
     match place.holds(seen) {
-        InPlace::Gone => {
-            let (width, height) = view::picture::fit(picture.size, room);
-            stands.w(px(width)).h(px(height)).bg(theme.surface)
-        }
+        InPlace::Gone => stands.w(px(wide)).h(px(high)).bg(theme.surface),
         InPlace::Beside => stands.child(drawn),
         InPlace::Named(name) => stands.motion(opens_in_place(name)).child(drawn),
     }
@@ -122,7 +113,7 @@ fn itself(
         let open = {
             let (from, file) = (id.clone(), file.clone());
             cx.listener(move |chat, _: &ClickEvent, _, cx| {
-                chat.see(from.clone(), vec![file.clone()], 0, touch, cx)
+                chat.see(from.clone(), vec![file.clone()], 0, None, touch, cx)
             })
         };
         let note = opening.then(|| {
@@ -144,14 +135,15 @@ fn itself(
                 .justify_center()
                 .child(said)
         });
+        let size = view::picture::fit(picture.size, (FILE_W.into(), PICTURE_H.into()));
+        let drawn = drawn(picture, size, name, theme).object_fit(ObjectFit::Contain);
         let picture = standing(
             chat,
             format!("{id}/picture"),
             PicturePlace { files: &id, at: 0 },
-            picture,
-            (FILE_W.into(), PICTURE_H.into()),
-            name,
-            theme,
+            drawn,
+            size,
+            &theme,
         );
         let button = div()
             .id(id)
@@ -345,7 +337,9 @@ fn video_screen(
                 (true, _) => chat
                     .files_held()
                     .update(cx, |files, cx| files.pause_or_resume_video(cx)),
-                (false, Place::Card) => chat.see(from.clone(), vec![file.clone()], 0, touch, cx),
+                (false, Place::Card) => {
+                    chat.see(from.clone(), vec![file.clone()], 0, None, touch, cx)
+                }
                 (false, Place::Gallery) => chat
                     .files_held()
                     .update(cx, |files, cx| files.watch_video(&file, at, cx)),

@@ -4,9 +4,10 @@
 use view::motion::{Enter, Exit, Motion, Pose, Timing};
 use view::prelude::*;
 use view::wire::gpui::{linear_color_stop, linear_gradient};
-use view::{Div, Point, Rems, Stateful, StyleRefinement, TouchPhase};
+use view::{Div, Point, Rems, Sensor, Stateful, StyleRefinement, TouchPhase};
 
 use super::{actions, message};
+use crate::copy_picture::Holder;
 use crate::message::ChatMessage;
 use crate::state::{Mode, Pane, Spot};
 use crate::{Conversation, words};
@@ -38,6 +39,8 @@ pub(crate) struct Lift {
     frame: Option<Bounds<Pixels>>,
     layer: Option<Point<Pixels>>,
     origin: Option<Pixels>,
+    line: Option<Pixels>,
+    pictures: Option<Pixels>,
     dragged: Option<Point<Pixels>>,
 }
 
@@ -64,6 +67,12 @@ impl Lift {
             frame: self.frame?,
             layer: self.layer?,
         })
+    }
+
+    fn pictures_moved_by(&self) -> Pixels {
+        let edges = self.line.zip(self.pictures);
+        let moved_by = edges.map(|(line, pictures)| pictures - line);
+        moved_by.unwrap_or_default()
     }
 }
 
@@ -130,10 +139,14 @@ fn stand(pressed: Pressed, room: (f32, f32), around: Around, least: Least) -> St
 }
 
 impl Conversation {
-    fn lifts(&self) -> Option<(Pane, u64)> {
+    pub(crate) fn lifts(&self) -> Option<(Pane, u64)> {
         let menu = self.menu.as_ref()?;
         let opened = matches!(menu.mode, Mode::Lifted | Mode::More);
         opened.then_some((menu.pane, menu.seq))
+    }
+
+    pub(crate) fn lifted_by(&self, key: (Pane, u64)) -> Option<u32> {
+        (self.lifts() == Some(key)).then_some(self.lift.opening)
     }
 
     pub(super) fn is_lifted(&self, key: (Pane, u64)) -> bool {
@@ -216,6 +229,10 @@ fn drawn(
         .absolute()
         .inset_0()
         .on_bounds(heard);
+    let message = &ChatMessage {
+        pictures_moved_by: Some(chat.lift.pictures_moved_by()),
+        ..message.clone()
+    };
     div()
         .absolute()
         .top_0()
@@ -245,6 +262,32 @@ pub(super) fn row_heard(
         .inset_0()
         .on_bounds(heard);
     Some(hears(chat).absolute().inset_0().child(from))
+}
+
+pub(crate) fn line_heard(
+    chat: &Conversation,
+    holder: Option<Holder>,
+    cx: &mut Context<Conversation>,
+) -> Option<(Stateful<Div>, Stateful<Div>)> {
+    let (pane, seq, _) = holder?;
+    if chat.lifts() != Some((pane, seq)) {
+        return None;
+    }
+    let line = cx.listener(|chat, bounds: &Bounds<Pixels>, _, cx| {
+        chat.lift.line = Some(bounds.left());
+        cx.notify();
+    });
+    let pictures = cx.listener(|chat, bounds: &Bounds<Pixels>, _, cx| {
+        chat.lift.pictures = Some(bounds.left());
+        cx.notify();
+    });
+    let over = |heard: Sensor| hears(chat).absolute().inset_0().child(heard);
+    let line = sensor("lifted-line", div().size_full()).on_bounds(line);
+    let pictures = sensor("lifted-pictures", div().size_full()).on_bounds(pictures);
+    Some((
+        over(line.absolute().inset_0()),
+        over(pictures.absolute().inset_0()),
+    ))
 }
 
 pub(super) fn frame_heard(

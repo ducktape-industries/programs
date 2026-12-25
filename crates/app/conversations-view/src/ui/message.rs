@@ -78,6 +78,7 @@ pub(crate) struct Seen {
     strip: crate::threads_open::StripShows,
     status: crate::statuses::Status,
     arrives: bool,
+    lifted: Option<u32>,
 }
 
 #[derive(PartialEq)]
@@ -194,6 +195,7 @@ impl Seen {
             strip: chat.strip_shows(pane, seq),
             status: chat.status(pane, message, cx),
             arrives: chat.arrives(pane, &message.id),
+            lifted: chat.lifted_by((pane, seq)),
         }
     }
 }
@@ -957,6 +959,7 @@ pub(crate) struct Whose<'a> {
     pub(crate) rising: Option<usize>,
     pub(crate) written: Option<u64>,
     pub(crate) is_own: bool,
+    pub(crate) pictures_moved_by: Option<Pixels>,
 }
 
 impl<'a> Whose<'a> {
@@ -977,6 +980,7 @@ impl<'a> Whose<'a> {
             rising: message.rising(),
             written: message.edited_at.or(message.time),
             is_own: full::is_own(chat, message),
+            pictures_moved_by: message.pictures_moved_by,
         }
     }
 
@@ -1000,17 +1004,21 @@ impl<'a> Whose<'a> {
             rising: None,
             written: row.edited_at.or(Some(row.time)),
             is_own: self.is_own,
+            pictures_moved_by: None,
         }
     }
 
     pub(crate) fn fence_at(&self, id: &str) -> (String, String) {
         let within = id.strip_prefix(self.drawn_as).unwrap_or(id);
         let block = format!("{}{within}", message_key(self.message_id));
-        let place = match self.in_thread {
+        (block, self.place(id))
+    }
+
+    pub(crate) fn place(&self, id: &str) -> String {
+        match self.in_thread {
             true => format!("{id}-in-thread"),
             false => id.to_owned(),
-        };
-        (block, place)
+        }
     }
 }
 
@@ -1084,15 +1092,9 @@ fn piece_view(
 ) -> AnyElement {
     match piece {
         Piece::Conversation(block) => block_view(chat, id, block, found, whose, cx, theme),
-        Piece::Gallery(files) => crate::ui::attachment::gallery::view(
-            chat,
-            id,
-            &files,
-            whose.holder,
-            cx,
-            theme,
-            &design::POINTER,
-        ),
+        Piece::Gallery(files) => {
+            crate::ui::attachment::line::view(chat, id, &files, whose, cx, theme, &design::POINTER)
+        }
         Piece::Embed(link, _) => {
             crate::ui::embedded::view(chat, id, link, whose.arrives, cx, theme, &design::POINTER)
         }

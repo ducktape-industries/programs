@@ -18,7 +18,7 @@ pub(super) fn png(width: u32, height: u32) -> Vec<u8> {
     bytes
 }
 
-fn kept_in(chunk: [u8; 32]) -> files::Spans {
+pub(super) fn kept_in(chunk: [u8; 32]) -> files::Spans {
     files::Spans {
         size: 3,
         meta: Default::default(),
@@ -30,11 +30,11 @@ fn kept_in(chunk: [u8; 32]) -> files::Spans {
     }
 }
 
-fn blob_id(id: &[u8; 32]) -> String {
+pub(super) fn blob_id(id: &[u8; 32]) -> String {
     format!("sha256:{}", abi::hex(&id[..]))
 }
 
-fn files_reply(query: files::Query) -> files::Reply {
+pub(super) fn files_reply(query: files::Query) -> files::Reply {
     match query {
         files::Query::Stat { path, .. } => stat(path, OBJECT),
         files::Query::Spans { .. } => files::Reply::Spans(Some(kept_in(CHUNK))),
@@ -43,7 +43,7 @@ fn files_reply(query: files::Query) -> files::Reply {
     }
 }
 
-fn stat(path: String, object: [u8; 32]) -> files::Reply {
+pub(super) fn stat(path: String, object: [u8; 32]) -> files::Reply {
     let node = files::Node::File {
         file: BlobId::Sha256(object),
         size: 3,
@@ -59,7 +59,7 @@ fn stat(path: String, object: [u8; 32]) -> files::Reply {
     }
 }
 
-fn files_host(cx: &mut TestAppContext) {
+pub(super) fn files_host(cx: &mut TestAppContext) {
     cx.host()
         .handle::<Ask<files::Files>>(|query| Ok(files_reply(query)));
     cx.host().handle::<BlobGet>(|_| Ok(Some(png(96, 96))));
@@ -75,6 +75,10 @@ fn tape() -> conversations::message::Attachment {
         size: 3,
         content_type: "image/png".into(),
     }
+}
+
+pub(super) fn picture_at(path: String) -> conversations::message::Attachment {
+    conversations::message::Attachment { path, ..tape() }
 }
 
 fn with_a_picture() -> Vec<MsgRow> {
@@ -231,7 +235,7 @@ fn a_picture_that_lands_draws_the_messages_and_not_the_composer() {
 fn a_picture_zoomed_in_the_gallery_draws_no_message_behind_it() {
     let (mut cx, view, _) = opened_with_a_picture();
     cx.update(&view, |chat, _, cx| {
-        chat.open_gallery("post".into(), vec![tape()], 0, cx);
+        chat.open_gallery("post".into(), vec![tape()], 0, None, cx);
     });
     cx.run_until_parked();
     cx.simulate_bounds("chat-gallery/room", (500., 50.), (64., 64.));
@@ -588,7 +592,7 @@ fn picture_keys_and_pinch_share_the_open_modal_and_never_step_while_zoomed() {
         let reads = cx.host().requests::<BlobGet>().len();
         let open = |cx: &mut TestAppContext| {
             cx.update(&view, |chat, _, cx| {
-                chat.open_gallery("post".into(), vec![tape(); count], 0, cx);
+                chat.open_gallery("post".into(), vec![tape(); count], 0, None, cx);
             });
             cx.run_until_parked();
             cx.simulate_bounds("chat-gallery/room", (500., 50.), (64., 64.));
@@ -860,7 +864,7 @@ fn a_phone_that_reads_no_colours_hands_its_pictures_to_the_device_viewer() {
     cx.host().never::<FilePreview>();
     on_a_phone(&mut cx);
     cx.update(&view, |chat, _, cx| {
-        chat.see("post".into(), two_pictures(), 1, true, cx)
+        chat.see("post".into(), two_pictures(), 1, None, true, cx)
     });
     cx.run_until_parked();
     let sent = cx.host().requests::<FilePreview>();

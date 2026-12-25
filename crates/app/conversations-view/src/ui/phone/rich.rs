@@ -118,7 +118,7 @@ fn piece_view(
     match piece {
         Piece::Conversation(block) => block_view(chat, id, block, whose, cx, theme, ladder),
         Piece::Gallery(files) => {
-            crate::ui::attachment::gallery::view(chat, id, &files, whose.holder, cx, theme, ladder)
+            crate::ui::attachment::line::view(chat, id, &files, whose, cx, theme, ladder)
         }
         Piece::Embed(link, _) => {
             crate::ui::embedded::view(chat, id, link, whose.arrives, cx, theme, ladder)

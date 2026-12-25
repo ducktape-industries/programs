@@ -366,6 +366,19 @@ window and drafts: one waiting for the network does not hold up any other.
 
 ## Viewing attached pictures and videos
 
+Several pictures of one message stand in one line (`ui::attachment::line`), in a room, a thread, a
+quote and every other place that draws a message. All are one height and each is as wide as its own
+shape is there, within the bounds in `attach::line`; one past them is cut at its sides or its top and
+bottom, never drawn on a ground of its own. A video has one width, since a view is not told a video's
+shape, and so has a file whose picture is not read yet: a picture that comes in moves the ones after
+it and never the message. The line is an ordinary sideways scroller, so the app moves it under a
+finger, a trackpad, Shift and a wheel, or its bar, and keeps where it stood as the message is drawn
+again. At its start a swipe to the right is Back as anywhere, and up and down over it is the room's.
+On a desktop it is one Tab stop, and the left and right arrows go from a picture to the one beside it
+and bring that one in. A picture turned to in the open modal is brought into the line it was opened
+from, so closing goes back to it (`Conversation::slide_line`). One picture alone keeps its own box and
+stands in no line.
+
 A single picture and a gallery share the same modal (`ui::attachment::gallery`). On desktop, pinch over a detail, or use + and - to zoom about the centre. Fit or 0 restores the whole picture. While enlarged, drag, scroll or use the arrow keys to pan. At fit, left/right and a completed horizontal swipe change pictures. The previous and next controls work at either scale. A new selection starts fitted. The viewer measures the space between its controls, clips the original image there and never changes the bytes Save uses.
 
 A phone sees a picture in the same modal, laid out for a finger: the name, `1 of 3`, Save and Close
@@ -693,10 +706,12 @@ conversation of the message, from its start, by the finger, and a longer one fad
 lines. The whole card takes at most three quarters with More unfolded, which then scrolls, so the room
 stays in reach around it on any phone at any text size; only a keyboard over a small one leaves less.
 What the list says of the agent that wrote it (whom it answers to, and debug mode's line) is not
-repeated there. A message shown whole takes its row's place and goes back to it; a longer one keeps its
+repeated there. A line of pictures stands in it as far along as the finger left it, and does not move.
+A message shown whole takes its row's place and goes back to it; a longer one keeps its
 row, dimmed, since the row holds words the card does not. The card opens though the list has moved the
 row out of sight meanwhile, as a new message may: it is measured over the room, never in the list, and
-then stands by the finger alone. One the room lets go of altogether is put back.
+then stands by the finger alone, its line of pictures at its start. One the room lets go of altogether
+is put back.
 
 A press on the room or on the message puts it back, and so do Back and a drag as long as a control is
 wide, any way, begun anywhere but on the rows under More. The shade over the room hears the drag, so a
@@ -708,8 +723,8 @@ On a phone a finger pulls a message to the left to answer it (`src/swipe.rs`). T
 finger as far as a control is wide, where it catches (`Haptic::Catch`) and its mark takes the accent;
 let go there, its thread opens with the keyboard in the reply, and let go short of it the host slides
 the row back. It is Reply in thread and is offered where that is. The host gives the row the drag
-only when it goes left and no scroller inside, a code block, has room that way (`pans`), so a
-scroll up or down never reaches the view; an app older than that is offered no pull.
+only when it goes left and no scroller inside, a code block or a line of pictures, has room that way
+(`pans`), so a scroll up or down never reaches the view; an app older than that is offered no pull.
 
 ## Gates
 

@@ -71,6 +71,7 @@ pub struct ChatMessage {
     /// The reader's own newest sealed message, with nothing after it.
     pub just_sealed: bool,
     pub(crate) led: Option<std::rc::Rc<crate::story::Led>>,
+    pub(crate) pictures_moved_by: Option<Pixels>,
 }
 
 /// An answer's message its room does not list yet: still written, the words of its last line that
@@ -255,6 +256,7 @@ pub fn chat_message(
         sealed: false,
         just_sealed: false,
         led: None,
+        pictures_moved_by: None,
     }
 }
 

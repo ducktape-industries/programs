@@ -3,6 +3,7 @@
 //! is read: by the file object conversations holds for it, else by its path and snapshot.
 pub(crate) mod files;
 pub(crate) mod gallery;
+pub(crate) mod line;
 pub(crate) mod picking;
 
 use std::collections::BTreeMap;

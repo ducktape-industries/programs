@@ -37,6 +37,7 @@ pub(crate) struct Gallery {
     motion: Motion,
     grounds: Vec<Ground>,
     soaking: Option<Soaking>,
+    line: Option<ScrollHandle>,
 }
 
 /// The files a gallery's colours are read of, one at a time.
@@ -273,6 +274,7 @@ impl Gallery {
             motion: Motion::Idle,
             grounds,
             soaking: None,
+            line: None,
         }
     }
 
@@ -589,11 +591,12 @@ impl Conversation {
         from: String,
         files: Vec<Attachment>,
         selected: usize,
+        line: Option<ScrollHandle>,
         touch: bool,
         cx: &mut Context<Self>,
     ) {
         match self.shows_whole(&files, selected, touch) {
-            true => self.open_gallery(from, files, selected, cx),
+            true => self.open_gallery(from, files, selected, line, cx),
             false => self.preview_gallery(files, selected, cx),
         }
     }
@@ -733,13 +736,18 @@ impl Conversation {
         from: String,
         files: Vec<Attachment>,
         selected: usize,
+        line: Option<ScrollHandle>,
         cx: &mut Context<Self>,
     ) {
         let Some(file) = files.get(selected).cloned() else {
             return;
         };
         let held = self.files_held().clone();
-        let gallery = cx.new(|cx| Gallery::open(from, files, selected).soaked_from(&held, cx));
+        let gallery = Gallery {
+            line,
+            ..Gallery::open(from, files, selected)
+        };
+        let gallery = cx.new(|cx| gallery.soaked_from(&held, cx));
         self.enlarge(Some(Enlarged::Gallery(gallery)));
         held.update(cx, |files, cx| {
             if files.plays_video(&file) {
@@ -773,6 +781,11 @@ impl Conversation {
             stepped
         });
         if stepped {
+            let seen = gallery.get();
+            if let Some(line) = &seen.line {
+                self.slide_line(line, &seen.files, seen.selected);
+            }
+            drop(seen);
             self.leave_gallery_video();
         }
         if self.settle_picture_up() {
