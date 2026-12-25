@@ -1,6 +1,6 @@
 //! The lines the sidebar draws for Workspace, Resources and the groups of Desk, and the row an item
 //! wears in all three: raised while it is in front, its icon, title and unread dot. It holds
-//! nothing: the sidebar hands it each line with what its item wears, and hears what it raises.
+//! nothing: the sidebar hands it each line as it shows (`Shown`), and hears what it raises.
 use std::rc::Rc;
 
 use view::design::{self, Ladder};
@@ -162,12 +162,32 @@ pub(crate) struct Wears {
     pub(crate) unread: bool,
 }
 
+/// How a row stands in its list: how deep, whether the pointer or a key is on it, whether it is the
+/// one the list's focus speaks of, and whether a gap parts it from the row above.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Stands {
+    pub(crate) depth: usize,
+    pub(crate) active: bool,
+    pub(crate) leads: bool,
+    pub(crate) gap: bool,
+}
+
+/// All a line draws, so it is lowered again only once one of these moved. `of` is what a filed
+/// line's program is called, which only a screen reader says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Shown {
+    pub(crate) line: Line,
+    pub(crate) of: Option<String>,
+    pub(crate) wears: Wears,
+    pub(crate) stands: Stands,
+}
+
 /// What a line raises: hovered, folded, its program's own view opened, or its menu asked for.
 pub(crate) enum Raised {
-    Hovered(usize),
-    Folded(usize),
-    Opened(usize),
-    Menu(usize, Point<Pixels>),
+    Hovered,
+    Folded,
+    Opened,
+    Menu(Point<Pixels>),
 }
 
 /// An item a line names: its program, its item and the title the line shows.
@@ -202,26 +222,21 @@ pub(crate) fn picked(line: &Line) -> Option<Picked> {
 
 pub(crate) type Raise = Rc<dyn Fn(&Raised, &mut Window, &mut App)>;
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn line(
-    at: usize,
-    depth: usize,
-    line: &Line,
-    active: bool,
-    gap: bool,
-    wears: Wears,
-    ladder: &Ladder,
-    theme: &Theme,
-    raise: &Raise,
-    spot: Option<usize>,
-    items: &design::Items,
-) -> Stateful<Div> {
+pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise) -> Stateful<Div> {
+    let Shown {
+        line,
+        wears,
+        stands,
+        ..
+    } = shown;
+    let (wears, stands) = (*wears, *stands);
+    let (depth, active) = (stands.depth, stands.active);
     let id = line.id();
     let row = match line {
         Line::Head(head, label) => {
             let head = design::section_head(*head, *label, ladder, theme);
             let head = div().id(SharedString::from(id)).child(head);
-            return design::sidebar_gap(head, gap);
+            return design::sidebar_gap(head, stands.gap);
         }
         Line::Naming | Line::More { .. } => return div().id(SharedString::from(id)),
         Line::Group {
@@ -236,7 +251,7 @@ pub(crate) fn line(
                 name,
                 *unfolded,
                 mark,
-                Some(gear(&id, name, at, ladder, theme, raise)),
+                Some(gear(&id, name, ladder, theme, raise)),
                 depth,
                 active,
                 ladder,
@@ -302,7 +317,7 @@ pub(crate) fn line(
             let row = titled(row, icon, None, label, true, ladder, theme);
             match lists {
                 true => {
-                    let door = door(&id, label, at, ladder, theme, raise);
+                    let door = door(&id, label, ladder, theme, raise);
                     let fold = design::sidebar_fold(format!("{id}-fold"), *unfolded, ladder, theme);
                     row.aria_expanded(*unfolded)
                         .child(ends().child(door).child(fold))
@@ -336,7 +351,7 @@ pub(crate) fn line(
                         theme,
                     ))
                     .on_click(move |_: &ClickEvent, window: &mut Window, app: &mut App| {
-                        folds(&Raised::Folded(at), window, app)
+                        folds(&Raised::Folded, window, app)
                     });
                 item_row(id.clone(), wears, active, depth, ladder, theme)
                     .aria_expanded(*unfolded)
@@ -399,26 +414,22 @@ pub(crate) fn line(
     };
     let (hovered, menu) = (raise.clone(), raise.clone());
     let hovers = !ladder.touch;
-    let row = design::sidebar_gap(row, gap);
-    let row = row
+    let row = design::sidebar_gap(row, stands.gap)
         .aria_label(name)
         .aria_level(depth + 1)
         .aria_selected(wears.front)
         .on_hover(move |over: &bool, window: &mut Window, app: &mut App| {
             if *over & hovers {
-                hovered(&Raised::Hovered(at), window, app)
+                hovered(&Raised::Hovered, window, app)
             }
         })
         .on_mouse_down(
             MouseButton::Right,
             move |event: &MouseDownEvent, window: &mut Window, app: &mut App| {
-                menu(&Raised::Menu(at, event.position), window, app)
+                menu(&Raised::Menu(event.position), window, app)
             },
         );
-    match spot {
-        Some(spot) => items.item(spot, row.cursor_pointer(), view::Role::TreeItem),
-        None => design::item(row, view::Role::TreeItem, active),
-    }
+    design::item(row, view::Role::TreeItem, stands.leads)
 }
 
 pub(crate) fn said(title: &str, unread: bool) -> String {
@@ -497,14 +508,7 @@ fn folder(
         .child(ends().children(gear).child(fold))
 }
 
-fn gear(
-    id: &str,
-    name: &str,
-    at: usize,
-    ladder: &Ladder,
-    theme: &Theme,
-    raise: &Raise,
-) -> Stateful<Div> {
+fn gear(id: &str, name: &str, ladder: &Ladder, theme: &Theme, raise: &Raise) -> Stateful<Div> {
     let ink = match ladder.touch {
         true => theme.muted,
         false => theme.faint,
@@ -519,24 +523,17 @@ fn gear(
     )
     .on_click(
         move |press: &ClickEvent, window: &mut Window, app: &mut App| {
-            opens(&Raised::Menu(at, press.position()), window, app)
+            opens(&Raised::Menu(press.position()), window, app)
         },
     )
 }
 
-fn door(
-    id: &str,
-    label: &str,
-    at: usize,
-    ladder: &Ladder,
-    theme: &Theme,
-    raise: &Raise,
-) -> Stateful<Div> {
+fn door(id: &str, label: &str, ladder: &Ladder, theme: &Theme, raise: &Raise) -> Stateful<Div> {
     let glyph = design::icon("arrow-up-right", ladder.icon_row).text_color(theme.faint);
     let opens = raise.clone();
     end_mark(format!("{id}-door"), glyph, format!("Open {label}"), ladder).on_click(
         move |_: &ClickEvent, window: &mut Window, app: &mut App| {
-            opens(&Raised::Opened(at), window, app)
+            opens(&Raised::Opened, window, app)
         },
     )
 }

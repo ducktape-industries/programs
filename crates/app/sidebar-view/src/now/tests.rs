@@ -4,7 +4,9 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use newest_view::testing::{self, ADA, BEN, COMPUTE, Kept, READER, a_busy_network, did, posted};
+use newest_view::testing::{
+    self, ADA, BEN, CLO, COMPUTE, Kept, READER, a_busy_network, did, posted,
+};
 use subscriptions::{Newest, Subscriptions};
 use view::methods::{HostSession, LinkPlace, Session, SlotRail, SlotRow, WatchSlotRail};
 use view::prelude::Query as Asked;
@@ -127,7 +129,34 @@ fn now_stands_above_desks_rows_on_a_phone_and_in_no_other_place() {
 }
 
 #[test]
-fn now_reads_one_page_and_fewer_than_three_lines_are_an_answer() {
+fn now_asks_as_many_rows_as_it_shows_however_many_accounts_did_something() {
+    for accounts in [10, 200] {
+        let path = "@ducktape-industries/files/home/dov/kept";
+        let mut kept: Vec<Newest> = (1..=accounts)
+            .map(|n| did(n, 100 + n, path, "changed"))
+            .collect();
+        for (n, by) in (accounts + 1..).zip([ADA, BEN, CLO]) {
+            kept.push(posted(n, by, 121));
+        }
+        let cx = opened(&Rc::new(RefCell::new(kept)), Some(READER));
+        assert_eq!(asked(&cx), [4], "of {accounts} accounts");
+        for n in accounts + 1..=accounts + 3 {
+            assert!(says(&cx, n).is_some(), "line {n} of {accounts}");
+        }
+    }
+}
+
+fn asked(cx: &TestAppContext) -> Vec<u64> {
+    (cx.host().requests::<Asked<Subscriptions>>().into_iter())
+        .map(|query| match query {
+            subscriptions::Query::Newest { page } => page.limit(),
+            other => panic!("{other:?}"),
+        })
+        .collect()
+}
+
+#[test]
+fn now_reads_on_to_the_end_of_a_page_and_fewer_than_three_lines_are_an_answer() {
     let unread = |n: u64| {
         did(
             n,
@@ -147,12 +176,11 @@ fn now_reads_one_page_and_fewer_than_three_lines_are_an_answer() {
     cx.host().stand::<Subscriptions>().moved();
     cx.run_until_parked();
     assert!(cx.find("sidebar-now").is_none());
-    for query in cx.host().requests::<Asked<Subscriptions>>() {
-        let subscriptions::Query::Newest { page } = query else {
-            panic!("{query:?}");
-        };
-        assert_eq!((page.after, page.limit), (None, None));
-    }
+    assert!(
+        asked(&cx).chunks(5).all(|read| read == [4; 5]),
+        "a read goes no further than the twenty of a page: {:?}",
+        asked(&cx)
+    );
 }
 
 #[test]

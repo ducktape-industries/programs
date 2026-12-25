@@ -308,6 +308,7 @@ pub(crate) fn spot_of(line: &Line) -> Option<Spot> {
 pub(crate) fn target_of(line: &Line) -> Option<Target> {
     match line {
         Line::Folder { folder, .. } => Some(Target::Folder(Some(*folder))),
+        Line::Group { name, .. } => Some(Target::Group(name.clone())),
         Line::Program {
             program,
             lists: true,

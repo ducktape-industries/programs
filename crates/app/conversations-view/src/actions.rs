@@ -7,7 +7,6 @@ use view::prelude::*;
 use crate::composer::Target;
 use crate::copy_picture::Holder;
 use crate::message::{ChatMessage, chat_message, mark_message_groups, unread_seq, zone};
-use crate::stamped::Stamped;
 use crate::state::{RowStamps, Spot};
 use crate::{
     Closing, Control, Conversation, CopyRange, Folded, InThread, Menu, Mode, Pane, links, queries,
@@ -15,6 +14,7 @@ use crate::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
+use view::stamped::Stamped;
 use view::{Paged, Reading};
 
 impl Conversation {

@@ -224,6 +224,8 @@ impl Sidebar {
     }
 
     pub(crate) fn judge_items(&mut self, cx: &mut Context<Self>) {
+        let folded = self.desk.rows.folded();
+        self.write(folded, cx);
         let asked = self.desk.rows.addresses_to_judge();
         self.desk.rows.keep_told(&asked);
         let asked: BTreeMap<String, Vec<String>> = (asked.into_iter())
@@ -245,15 +247,14 @@ impl Sidebar {
             });
             self.desk.judging.insert(program, (addresses, judging));
         }
-        let folded = self.desk.rows.folded();
-        self.write(folded, cx);
     }
 
     fn items_heard(&mut self, program: &str, told: Result<ItemsOf, Error>, cx: &mut Context<Self>) {
         match told {
             Ok(told) => {
-                self.desk.rows.items_told(program, &told.rows);
-                cx.notify();
+                if self.desk.rows.items_told(program, &told.rows) {
+                    cx.notify();
+                }
             }
             Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
             Err(refused) => cx.log_refused("a program's items", &refused),

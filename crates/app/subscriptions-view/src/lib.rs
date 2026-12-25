@@ -50,6 +50,8 @@ pub struct Now {
     #[serde(skip)]
     stood: Option<u64>,
     #[serde(skip)]
+    walk: walk::Walk,
+    #[serde(skip)]
     ends: Soon<()>,
     #[serde(skip)]
     lays: Soon<u64>,
@@ -176,7 +178,7 @@ impl Now {
 
 async fn lines(host: Host, chain: String, mut after: Option<Vec<u8>>) -> Result<Page<Line>, Error> {
     loop {
-        let (kept, next) = newest_view::page(&host, after).await?;
+        let (kept, next) = newest_view::page(&host, after, None).await?;
         let at_once = kept.len().max(1);
         let worded = newest_view::worded(&host, &chain, kept, at_once, LINES);
         let did: Vec<Did> = worded.collect().await;

@@ -7,8 +7,8 @@ use view::{Div, Stateful};
 
 use crate::Now;
 
-/// The accounts at rest in the order they are drawn, and the one Tab lands on.
-#[derive(Clone)]
+/// The accounts at rest in the order they were last drawn, and the one Tab lands on.
+#[derive(Default)]
 pub(crate) struct Walk {
     held: Rc<[u64]>,
     met: Option<u64>,
@@ -38,26 +38,29 @@ impl Walk {
         self.held.get(to).copied()
     }
 
-    pub(crate) fn walks(
-        &self,
-        account: u64,
-        row: Stateful<Div>,
-        cx: &mut Context<Now>,
-    ) -> Stateful<Div> {
-        let walk = self.clone();
-        let goes = cx.listener(move |view: &mut Now, event: &KeyDownEvent, window, cx| {
-            let key = &event.keystroke;
-            let to = walk.from(account, key.key.as_str());
-            if let Some(to) = to.filter(|_| !key.modifiers.modified()) {
-                view.stood = Some(to);
-                window.focus(row_id(to));
-                cx.notify();
-            }
-        });
-        row.focusable()
-            .tab_stop(self.met == Some(account))
-            .on_key_down(goes)
+    pub(crate) fn is_met(&self, account: u64) -> bool {
+        self.met == Some(account)
     }
+}
+
+/// A row the keys leave for another. A row is kept from an earlier drawing, so where they go is read
+/// as they are pressed.
+pub(crate) fn walks(
+    account: u64,
+    is_met: bool,
+    row: Stateful<Div>,
+    cx: &mut Context<Now>,
+) -> Stateful<Div> {
+    let goes = cx.listener(move |view: &mut Now, event: &KeyDownEvent, window, cx| {
+        let key = &event.keystroke;
+        let to = view.walk.from(account, key.key.as_str());
+        if let Some(to) = to.filter(|_| !key.modifiers.modified()) {
+            view.stood = Some(to);
+            window.focus(row_id(to));
+            cx.notify();
+        }
+    });
+    row.focusable().tab_stop(is_met).on_key_down(goes)
 }
 
 #[cfg(test)]

@@ -58,8 +58,12 @@ pub fn beat(newest: u64, came: bool, theme: &Theme) -> Stateful<Div> {
         })
 }
 
-pub async fn page(host: &Host, after: Option<Vec<u8>>) -> Result<Page<Newest>, Error> {
-    let page = PageRequest { after, limit: None };
+pub async fn page(
+    host: &Host,
+    after: Option<Vec<u8>>,
+    limit: Option<u64>,
+) -> Result<Page<Newest>, Error> {
+    let page = PageRequest { after, limit };
     let heard = host
         .query(subscriptions_contract::ask::Newest { page })
         .await?;

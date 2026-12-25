@@ -1,5 +1,5 @@
-//! A value whose stamp moves each time it is reached mutably, so whoever kept
-//! something derived from it knows it is unchanged by comparing stamps.
+//! A value whose stamp moves each time it is reached mutably, so whoever kept something derived from
+//! it knows it is unchanged by comparing stamps.
 use std::ops::{Deref, DerefMut};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -7,21 +7,21 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 static NEXT_STAMP: AtomicU64 = AtomicU64::new(1);
 
-pub(crate) fn fresh_stamp() -> u64 {
+pub fn fresh_stamp() -> u64 {
     NEXT_STAMP.fetch_add(1, Ordering::Relaxed)
 }
 
-pub(crate) struct Stamped<T> {
+pub struct Stamped<T> {
     stamp: u64,
     value: T,
 }
 
 impl<T> Stamped<T> {
-    pub(crate) fn stamp(&self) -> u64 {
+    pub fn stamp(&self) -> u64 {
         self.stamp
     }
 
-    pub(crate) fn into_inner(self) -> T {
+    pub fn into_inner(self) -> T {
         self.value
     }
 }

@@ -467,7 +467,7 @@ fn a_title_lands_only_on_the_row_of_the_item_it_names() {
 #[test]
 fn an_item_unread_in_the_centre_raises_no_row_and_the_row_a_notice_raised_wears_its_dot() {
     let mut rows = Rows::default();
-    rows.heard_unread(&unread(&[("chat", "general", 12)]));
+    rows.heard_unread(unread(&[("chat", "general", 12)]));
     assert!(
         rows.open.is_empty(),
         "the centre's unread list raises nothing"
@@ -484,7 +484,7 @@ fn the_dot_is_the_centres_unread_wherever_it_was_read_and_a_row_already_there_st
     applied(&mut rows, writes);
     let elsewhere = windows(1, 1, &[(1, "pages", "7")]);
     let mention = unread(&[("chat", "dm", 12)]);
-    rows.heard_unread(&mention);
+    rows.heard_unread(mention.clone());
     let listed = rows.noticed(&elsewhere, Some(12), &[notified("chat", "dm")]);
     assert!(
         listed.open.is_empty(),
@@ -494,7 +494,7 @@ fn the_dot_is_the_centres_unread_wherever_it_was_read_and_a_row_already_there_st
     assert!(rows.unread.contains(&open_key("chat", "dm")));
     let (_, item) = rows.shown()[0];
     assert_eq!((item.title.as_str(), item.place), ("Kevin", 0));
-    rows.heard_unread(&unread(&[]));
+    rows.heard_unread(unread(&[]));
     assert!(rows.unread.is_empty(), "read anywhere, the dot goes");
 }
 
@@ -517,7 +517,7 @@ fn with_no_window_focused_the_lowest_window_files_and_the_open_item_lights() {
         rows.noticed(&unfocused(1), Some(10), &told).noticed,
         Some(10)
     );
-    rows.heard_unread(&mention);
+    rows.heard_unread(mention.clone());
     assert!(
         rows.unread.contains(&open_key("chat", "dm")),
         "the room on screen out of focus lights"
@@ -2594,6 +2594,56 @@ fn a_room_with_unread_posts_wears_the_dot_in_workspace_as_in_the_open_list() {
     );
 }
 
+fn lowered_until_parked(cx: &mut TestAppContext) -> BTreeSet<String> {
+    let mut lowered = BTreeSet::new();
+    loop {
+        let tick = cx.tick(Vec::new());
+        if tick.rendered {
+            lowered.extend(cx.memos_lowered());
+        }
+        if !tick.busy & (tick.requests == 0) {
+            return lowered;
+        }
+    }
+}
+
+#[test]
+fn a_room_with_unread_posts_lowers_its_own_rows_and_no_other_however_many_stand() {
+    use view::methods::WatchSlotUnread;
+    for many in [3, 12] {
+        let mut cx = TestAppContext::new();
+        let tree = Rc::new(Tree::default());
+        let rooms: Vec<String> = (0..many).map(|n| format!("r{n}")).collect();
+        for room in &rooms {
+            tree.put(Parent::Top, filed(&format!("chat/{room}"), Parent::Top));
+        }
+        shared(&cx, &tree);
+        let _node = cx.host().stand::<Hierarchy>();
+        let centre = cx.host().stream::<WatchSlotUnread>();
+        let openings = openings(&cx);
+        cx.open::<Sidebar>();
+        cx.run_until_parked();
+        for room in &rooms {
+            openings.send(opened(0, "chat", room, &format!("#{room}")));
+        }
+        cx.run_until_parked();
+        cx.memo_checks(false);
+        let its_own = |room: &str| {
+            let desk = format!("bounds-row-{}", open_key("chat", room));
+            [desk, format!("bounds-filed-chat/{room}")]
+        };
+
+        centre.send(unread(&[("chat", "r1", 3)]));
+        let lowered = lowered_until_parked(&mut cx);
+        assert_eq!(lowered, BTreeSet::from(its_own("r1")), "of {many} rooms");
+
+        centre.send(unread(&[("chat", "r2", 4)]));
+        let lowered = lowered_until_parked(&mut cx);
+        let both: BTreeSet<String> = its_own("r1").into_iter().chain(its_own("r2")).collect();
+        assert_eq!(lowered, both, "of {many} rooms");
+    }
+}
+
 #[test]
 fn pressing_a_lit_room_reads_it_through_its_newest_message_threads_included() {
     use conversations::Conversations;
@@ -3821,7 +3871,7 @@ fn a_notice_about_an_address_raises_its_items_row_and_one_of_no_item_raises_none
     let mut rows = Rows::default();
     rows.heard_itemed(vec!["pages".into(), "task".into()]);
     let front = windows(1, 1, &[(1, "chat", "x")]);
-    rows.heard_unread(&unread(&[("pages", "7/2", 12)]));
+    rows.heard_unread(unread(&[("pages", "7/2", 12)]));
     told(&mut rows, "pages", &[("7/2", "7"), ("7", "7")]);
     told(&mut rows, "task", &[("channel-1", "")]);
     let raised = rows.noticed(
@@ -3860,7 +3910,7 @@ fn desk_asks_the_addresses_of_its_rows_and_notices_and_the_items_they_were_told_
         applied(&mut rows, writes);
     }
     rows.heard_itemed(vec!["pages".into()]);
-    rows.heard_unread(&unread(&[("pages", "9/1", 3)]));
+    rows.heard_unread(unread(&[("pages", "9/1", 3)]));
     let asked = |rows: &Rows| -> Vec<String> {
         let asked = rows.addresses_to_judge();
         assert_eq!(asked.len(), 1, "only the programs slot.itemed names");
@@ -4493,7 +4543,7 @@ fn every_id_desk_is_told_reads_through_the_renames_before_it_keys_a_row() {
         [&open_key(now, "general")]
     );
     assert!(rows.is_starred("chat", "general"));
-    rows.heard_unread(&unread(&[("chat", "general", 5)]));
+    rows.heard_unread(unread(&[("chat", "general", 5)]));
     assert!(rows.is_unread(now, "general"));
 }
 

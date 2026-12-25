@@ -36,12 +36,12 @@ impl Sidebar {
         match self.trails_ask() {
             Some(ask) => cx.stand(
                 self,
-                |view| &mut view.trails,
+                |view| &mut *view.trails,
                 ask,
                 |answers| answers.into_iter().collect(),
                 |_, _| {},
             ),
-            None => self.trails = Reread::default(),
+            None => *self.trails = Reread::default(),
         }
     }
 

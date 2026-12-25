@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::*;
-use crate::design::composite;
+use crate::design::{composite, item};
 use crate::testing::TestAppContext;
 
 const TALL: f32 = 30.;
@@ -13,6 +13,7 @@ const TALL: f32 = 30.;
 struct Shelf {
     rows: Vec<u64>,
     fixed: Option<u64>,
+    unread: Option<u64>,
     picked: usize,
     #[serde(skip)]
     carrying: Carrying<u64>,
@@ -88,9 +89,10 @@ impl Render for Shelf {
         let mut drawn = CarriedRows::new(self, rows.clone(), theme.background, &theme);
         let onto = self.carrying.carried_onto();
         let onto = onto.and_then(|onto| self.rows.iter().position(|row| row == onto));
+        let active = onto.unwrap_or(self.picked);
         let keyed = rows.clone();
         let list = composite("shelf", Role::ListBox, "Shelf")
-            .active(onto.unwrap_or(self.picked), rows.len())
+            .active(active, rows.len())
             .on_move(cx.processor(|shelf, index: usize, _, cx| {
                 shelf.picked = index;
                 cx.notify();
@@ -99,14 +101,16 @@ impl Render for Shelf {
                 let picked = keyed.get(shelf.picked);
                 carried_by_keys(shelf, &keyed, picked, &event, window, cx)
             }));
-        let items = list.items();
         for (index, row) in rows.iter().enumerate() {
-            drawn.row(row, cx, |_| {
-                let row = div()
+            let shows = (*row, self.unread == Some(*row), index == active);
+            drawn.row(row, &format!("row-{row}"), shows, cx, |_, shows, _| {
+                let (row, unread, is_active) = shows;
+                let drawn = div()
                     .id(ElementId::Name(format!("row-{row}").into()))
                     .mt(px(4.))
-                    .child(format!("Row {row}"));
-                items.item(index, row, Role::ListBoxOption)
+                    .child(format!("Row {row}"))
+                    .children(unread.then_some("unread"));
+                item(drawn, Role::ListBoxOption, *is_active)
             });
         }
         let list = drawn.on(list.build().flex().flex_col(), window.touch(), cx);
@@ -196,6 +200,40 @@ fn would_land(shelf: &Entity<Shelf>) -> Option<(u64, Lands)> {
 fn slides_over(cx: &TestAppContext, row: &str) -> Option<u32> {
     let motion = cx.interactivity(row).motion.as_ref()?;
     motion.moves.as_ref().map(|moves| moves.timing.duration_ms)
+}
+
+fn lowered_by(
+    cx: &mut TestAppContext,
+    shelf: &Entity<Shelf>,
+    change: impl FnOnce(&mut Shelf),
+) -> Vec<String> {
+    cx.update(shelf, |shelf, _, cx| {
+        change(shelf);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.memos_lowered()
+}
+
+#[test]
+fn a_change_lowers_the_rows_that_show_it_and_no_other_however_many_there_are() {
+    for many in [4, 60] {
+        let (mut cx, shelf) = shelf();
+        cx.memo_checks(false);
+        let came = lowered_by(&mut cx, &shelf, |shelf| shelf.rows = (1..=many).collect());
+        assert_eq!(came.len() as u64, many - 3, "the rows that came");
+        let none: [&str; 0] = [];
+        assert_eq!(lowered_by(&mut cx, &shelf, |_| ()), none, "of {many}");
+        let two = lowered_by(&mut cx, &shelf, |shelf| shelf.unread = Some(2));
+        assert_eq!(two, ["bounds-row-2"], "of {many}");
+        let both = lowered_by(&mut cx, &shelf, |shelf| shelf.unread = Some(3));
+        assert_eq!(both, ["bounds-row-2", "bounds-row-3"], "of {many}");
+        let swapped = lowered_by(&mut cx, &shelf, |shelf| shelf.rows.swap(1, 3));
+        assert_eq!(
+            swapped, none,
+            "a row that only changes its place is the row it was"
+        );
+    }
 }
 
 #[test]
@@ -523,4 +561,17 @@ fn a_readers_action_moves_a_row_one_place() {
     assert_eq!(heard, "No other place for Row 1 that way");
     let fixed = &cx.interactivity("row-2").aria.custom_actions;
     assert!(fixed.is_empty(), "row 2 is not carried");
+}
+
+#[test]
+fn a_reader_moves_a_kept_row_among_the_rows_that_stand_around_it_now() {
+    let (mut cx, shelf) = shelf();
+    cx.memo_checks(false);
+    let kept = lowered_by(&mut cx, &shelf, |shelf| shelf.rows = vec![1, 3, 2]);
+    assert!(kept.is_empty(), "{kept:?}");
+    let asked = Some(ActionData::CustomAction(MOVE_DOWN));
+    cx.simulate_a11y_action("row-1", Action::CustomAction, asked);
+    cx.run_until_parked();
+    assert_eq!(cx.texts(), ["Row 3", "Row 1", "Row 2"]);
+    assert_eq!(said(&cx, 1), "Row 1: Below Row 3");
 }

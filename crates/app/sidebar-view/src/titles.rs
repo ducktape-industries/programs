@@ -53,13 +53,18 @@ impl Sidebar {
     ) {
         match endings {
             Ok(endings) => {
-                self.ended.retain(|(ended, _)| ended != program);
-                for item in &endings.items {
-                    self.ended.insert((program.to_owned(), item.clone()));
+                let told: BTreeSet<&String> = endings.items.iter().collect();
+                let held = (self.ended.iter()).filter(|(of, _)| of == program);
+                let moved = !held.map(|(_, item)| item).eq(told);
+                if moved {
+                    self.ended.retain(|(ended, _)| ended != program);
+                    let ended = endings.items.iter().cloned();
+                    self.ended
+                        .extend(ended.map(|item| (program.to_owned(), item)));
+                    cx.notify();
                 }
                 let writes = self.desk.rows.ended(program, &endings.items);
                 self.write(writes, cx);
-                cx.notify();
             }
             Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
             Err(refused) => cx.log_refused("a program's endings", &refused),
@@ -76,14 +81,26 @@ impl Sidebar {
             Ok(titles) => {
                 let asked = (self.item_asks.get(program))
                     .map_or(&[] as &[String], |(items, _)| items.as_slice());
-                (self.entry_titles).retain(|(of, item), _| of != program || asked.contains(item));
-                for row in &titles.rows {
-                    let named = (program.to_owned(), row.item.clone());
-                    self.entry_titles.insert(named, row.title.clone());
+                let is_asked = |item: &String| asked.binary_search(item).is_ok();
+                let mut titled: BTreeMap<&String, &String> = (self.entry_titles.iter())
+                    .filter(|((of, item), _)| (of == program) & is_asked(item))
+                    .map(|((_, item), title)| (item, title))
+                    .collect();
+                titled.extend(titles.rows.iter().map(|row| (&row.item, &row.title)));
+                let held = (self.entry_titles.iter()).filter(|((of, _), _)| of == program);
+                let moved = !held
+                    .map(|((_, item), title)| (item, title))
+                    .eq(titled.clone());
+                if moved {
+                    let titled: Vec<_> = (titled.into_iter())
+                        .map(|(item, title)| ((program.to_owned(), item.clone()), title.clone()))
+                        .collect();
+                    self.entry_titles.retain(|(of, _), _| of != program);
+                    self.entry_titles.extend(titled);
+                    cx.notify();
                 }
                 let writes = self.desk.rows.titled(program, &titles.rows);
                 self.write(writes, cx);
-                cx.notify();
             }
             Err(refused) => cx.log_refused("a program's titles", &refused),
         }

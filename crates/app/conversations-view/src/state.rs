@@ -8,8 +8,8 @@ use std::rc::Rc;
 use view::prelude::*;
 
 use crate::message::ChatMessage;
-use crate::stamped::Stamped;
 use view::accounts::{Accounts, Found, Names};
+use view::stamped::Stamped;
 
 #[derive(Serialize, Deserialize, Default)]
 pub struct Conversation {

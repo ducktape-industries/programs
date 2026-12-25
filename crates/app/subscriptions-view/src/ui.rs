@@ -6,15 +6,17 @@ mod measures;
 mod stage;
 
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 use view::accounts::Principal;
 use view::design::{Ladder, Moved, Nav, space};
+use view::faces::Worn;
 use view::motion::{Motion, Moves};
 use view::prelude::*;
-use view::{Bounds, Div, FontWeight, Paged, Pixels, Rems, Stateful, sensor};
+use view::{Bounds, Div, FontWeight, Memo, Paged, Pixels, Rems, Stateful, sensor};
 
 use crate::hands::Hands;
-use crate::walk::{Walk, row_id};
+use crate::walk::{Walk, row_id, walks};
 use crate::{Line, Now};
 use measures::Measures;
 
@@ -26,6 +28,20 @@ struct Look {
     cards_room: Rems,
 }
 
+/// All a row at rest draws, so it is lowered again only once one of these moved.
+#[derive(PartialEq)]
+struct AtRest {
+    line: Line,
+    came: Came,
+    is_told: bool,
+    is_met: bool,
+    is_narrow: bool,
+    ladder: Ladder,
+    ago: String,
+    spoken: String,
+    worn: Worn,
+}
+
 impl Look {
     fn lines(&self, words: Div, most: usize) -> Div {
         match self.ladder.narrow {
@@ -35,7 +51,7 @@ impl Look {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 struct Came {
     slides: Option<Moves>,
     is_new: bool,
@@ -166,13 +182,12 @@ impl Now {
         let rule = (is_split & !rest.is_empty()).then(|| rule(slides.clone(), look));
         let everyone_asleep =
             (!asleep.is_empty()).then(|| self.everyone_asleep(&asleep, &turned, look, cx));
-        let walk = Walk::of(rest.iter().map(|line| line.did.who), self.stood);
+        self.walk = Walk::of(rest.iter().map(|line| line.did.who), self.stood);
         let at_rest: Vec<_> = (rest.iter())
             .map(|line| {
                 let is_newer = before.is_some_and(|before| line.did.n > before);
                 let came = came(line.did.who, is_newer);
-                let row = self.at_rest_row(line, came, is_told, look, cx);
-                walk.walks(line.did.who, row, cx)
+                self.at_rest(line, came, is_told, look, cx)
             })
             .collect();
         let lines = div()
@@ -213,14 +228,48 @@ impl Now {
             .motion(came.motion())
     }
 
-    fn at_rest_row(
+    fn at_rest(
         &self,
         line: &Line,
         came: Came,
         is_told: bool,
         look: &Look,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    ) -> Memo {
+        let who = line.did.who;
+        let stirs = is_told.then_some(design::Stirs::Asleep { nods_off: None });
+        let shown = Rc::new(AtRest {
+            line: line.clone(),
+            came,
+            is_told,
+            is_met: self.walk.is_met(who),
+            is_narrow: look.measures.is_narrow,
+            ladder: look.ladder,
+            ago: self.ago(line),
+            spoken: self.spoken(line),
+            worn: self.accounts.faces().stirring(who, stirs),
+        });
+        let look = *look;
+        let id = ElementId::Name(row_id(who).into());
+        cx.memo(id, shown.clone(), move |view, _, cx| {
+            let row = view.at_rest_row(&shown, &look, cx);
+            walks(who, shown.is_met, row, cx)
+        })
+    }
+
+    fn ago(&self, line: &Line) -> String {
+        let ago = (line.did.at.zip(self.now)).map(|(at, now)| design::ago(now, at));
+        ago.unwrap_or_default()
+    }
+
+    fn at_rest_row(&self, shown: &AtRest, look: &Look, cx: &mut Context<Self>) -> Stateful<Div> {
+        let AtRest {
+            line,
+            came,
+            is_told,
+            spoken,
+            ..
+        } = shown;
         let Look {
             theme,
             ladder,
@@ -229,7 +278,7 @@ impl Now {
         } = look;
         let did = &line.did;
         let hovered = theme.surface;
-        let face = self.face_at_rest(did.who, came.turned_before_the_reader, is_told, look);
+        let face = self.face_at_rest(did.who, came.turned_before_the_reader, *is_told, look);
         let face = div()
             .flex_none()
             .w(design::rem(measures.face))
@@ -244,13 +293,13 @@ impl Now {
             .child(self.who_and_where(line, measures.rest_name, look))
             .child(words);
         let row = self
-            .row(did.who, &came, look)
+            .row(did.who, came, look)
             .py(design::rem(measures.rest_above))
             .cursor_pointer()
             .motion(design::ripples(theme.accent, came.motion()))
             .hover(move |style| style.bg(hovered))
             .role(Role::Button)
-            .aria_label(self.spoken(line))
+            .aria_label(spoken.clone())
             .on_click(opens(&did.link, cx))
             .child(face)
             .child(told);
@@ -271,7 +320,6 @@ impl Now {
             theme, measures, ..
         } = look;
         let who = Principal::Account(line.did.who);
-        let ago = (line.did.at.zip(self.now)).map(|(at, now)| design::ago(now, at));
         let small = |tone: Hsla| div().text_type(measures.small).text_color(tone);
         let place = match look.ladder.narrow {
             true => small(theme.faint).max_w_full(),
@@ -289,11 +337,7 @@ impl Now {
                     .child(self.accounts.names().member(&who)),
             )
             .child(place.child(line.place.clone()))
-            .child(
-                small(theme.muted)
-                    .flex_none()
-                    .child(ago.unwrap_or_default()),
-            )
+            .child(small(theme.muted).flex_none().child(self.ago(line)))
     }
 }
 

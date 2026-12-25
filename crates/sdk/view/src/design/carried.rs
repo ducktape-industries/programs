@@ -1,6 +1,7 @@
 //! A row carried to another place in its list, by the pointer or by keys: its place stays faint, one
 //! line shows where it would land and no other row moves until it is let go. The pointer has it on a
 //! ground of its own and lands nowhere off the list; the keys go from place to place, each said.
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::rc::Rc;
@@ -136,6 +137,7 @@ struct CarriedByKeys<Row> {
 /// Where a view's rows are drawn, the row being carried and the one last let go.
 pub struct Carrying<Row> {
     drawn: HashMap<Row, Drawn>,
+    lists: RefCell<HashMap<Row, Rc<[Row]>>>,
     heard: u64,
     held: Option<Carry<Row>>,
     by_keys: Option<CarriedByKeys<Row>>,
@@ -149,6 +151,7 @@ impl<Row> Default for Carrying<Row> {
     fn default() -> Self {
         Self {
             drawn: HashMap::new(),
+            lists: RefCell::default(),
             heard: 0,
             held: None,
             by_keys: None,
@@ -168,6 +171,25 @@ struct Aloft<Row> {
 impl<Row: Clone + Eq + Hash> Carrying<Row> {
     pub fn drawn(&self, row: &Row) -> Option<Bounds<Pixels>> {
         self.drawn.get(row).map(|drawn| drawn.at)
+    }
+
+    /// A list's rows as they are drawn now. A row is kept from an earlier drawing, so what it does
+    /// with the rows around it reads them here as it is asked, and `CarriedRows` says them itself.
+    pub fn stands_in(&self, rows: &Rc<[Row]>) {
+        let mut lists = self.lists.borrow_mut();
+        let stood = rows.iter().find_map(|row| lists.get(row)).cloned();
+        if stood.as_ref() == Some(rows) {
+            return;
+        }
+        if let Some(stood) = stood {
+            lists.retain(|_, list| !Rc::ptr_eq(list, &stood));
+        }
+        lists.extend(rows.iter().map(|row| (row.clone(), rows.clone())));
+    }
+
+    fn list_of(&self, row: &Row) -> Rc<[Row]> {
+        let lists = self.lists.borrow();
+        lists.get(row).cloned().unwrap_or_default()
     }
 
     pub fn carried(&self) -> Option<&Row> {
@@ -301,6 +323,7 @@ pub struct CarriedRows<'a, V: Carries> {
 
 impl<'a, V: Carries> CarriedRows<'a, V> {
     pub fn new(view: &'a V, rows: Rc<[V::Row]>, ground: Hsla, theme: &'a Theme) -> Self {
+        view.carrying().stands_in(&rows);
         let aloft = view.carrying().aloft(&rows);
         let by_keys = (view.carrying().by_keys.as_ref()).map(|carried| carried.onto.clone());
         let onto = by_keys.or_else(|| landing(view, &rows));
@@ -322,33 +345,51 @@ impl<'a, V: Carries> CarriedRows<'a, V> {
         self.children.push(child.into_any_element());
     }
 
-    pub fn row(
+    pub fn row<S: PartialEq + 'static>(
         &mut self,
         row: &V::Row,
+        id: &str,
+        shows: S,
         cx: &mut Context<'_, V>,
-        draw: impl Fn(&mut Context<'_, V>) -> Stateful<Div>,
+        draw: impl Fn(&V, &S, &mut Context<'_, V>) -> Stateful<Div> + 'static,
     ) {
-        let drawn = draw(cx);
-        let aloft = self.aloft.take_if(|aloft| aloft.row == *row);
-        let stands = match aloft {
-            Some(aloft) => {
-                self.over_them = Some(self.lifted(drawn, aloft.at));
-                left_behind(draw(cx))
-            }
-            None => {
-                let stands = self.settled(row, drawn);
-                match self.movable.contains(row) {
-                    true => moves_by_action(self.rows.clone(), row.clone(), stands, cx),
-                    false => stands,
-                }
-            }
+        let shows = Rc::new(shows);
+        if let Some(aloft) = self.aloft.take_if(|aloft| aloft.row == *row) {
+            let lifted = draw(self.view, &shows, cx);
+            self.over_them = Some(self.lifted(place_id(id), lifted, aloft.at));
+            let left = format!("{id}-left");
+            let place = place_id(&left);
+            let stays = left_behind(left, draw(self.view, &shows, cx)).relative();
+            self.children
+                .push(heard(row.clone(), place, stays, cx).into_any_element());
+            return;
+        }
+        let carrying = self.view.carrying();
+        let by_keys = carrying.by_keys.as_ref();
+        let stands = Stands {
+            is_movable: self.movable.contains(row),
+            is_carried_by_keys: by_keys.is_some_and(|by_keys| by_keys.row == *row),
+            slides: carrying.slide(row),
+            was_let_go: carrying.settled.as_ref() == Some(row),
+            lands: (self.onto.as_ref())
+                .filter(|(over, _)| over == row)
+                .map(|(_, lands)| *lands),
         };
-        let line = (self.onto.as_ref())
-            .filter(|(over, _)| over == row)
-            .map(|(_, lands)| line(*lands, self.theme));
-        let stands = stands.relative().children(line);
-        self.children
-            .push(heard(row.clone(), stands, cx).into_any_element());
+        let (key, place) = (row.clone(), place_id(id));
+        let (ground, theme) = (self.ground, *self.theme);
+        let kept = cx.memo(
+            place.clone(),
+            (shows.clone(), stands.clone()),
+            move |view, _, cx| {
+                let drawn = stands.dressing(draw(view, &shows, cx), ground, &theme);
+                let drawn = match stands.is_movable {
+                    true => moves_by_action(key.clone(), drawn, cx),
+                    false => drawn,
+                };
+                heard(key, place, drawn, cx)
+            },
+        );
+        self.children.push(kept.into_any_element());
     }
 
     pub fn still(self, list: Stateful<Div>) -> Stateful<Div> {
@@ -398,9 +439,8 @@ impl<'a, V: Carries> CarriedRows<'a, V> {
         }
     }
 
-    fn lifted(&self, mut row: Stateful<Div>, at: Bounds<Pixels>) -> AnyElement {
+    fn lifted(&self, place: ElementId, mut row: Stateful<Div>, at: Bounds<Pixels>) -> AnyElement {
         row.style().margin = Default::default();
-        let place = place_id(&mut row);
         let row = row
             .motion(stands())
             .relative()
@@ -413,23 +453,33 @@ impl<'a, V: Carries> CarriedRows<'a, V> {
             .child(sensor(place, row))
             .into_any_element()
     }
+}
 
-    fn settled(&self, key: &V::Row, mut row: Stateful<Div>) -> Stateful<Div> {
-        let carrying = self.view.carrying();
-        if let Some(slide) = carrying.slide(key) {
+#[derive(Clone, PartialEq)]
+struct Stands {
+    is_movable: bool,
+    is_carried_by_keys: bool,
+    slides: Option<Timing>,
+    was_let_go: bool,
+    lands: Option<Lands>,
+}
+
+impl Stands {
+    fn dressing(&self, mut row: Stateful<Div>, ground: Hsla, theme: &Theme) -> Stateful<Div> {
+        if let Some(slides) = &self.slides {
             let motion = &mut row.interactivity().interactions().motion;
             let moves = &mut motion.get_or_insert_default().moves;
             let moves = moves.get_or_insert_default();
-            moves.timing = slide;
+            moves.timing = slides.clone();
             moves.slides = true;
         }
-        let is_carried_by_keys =
-            (carrying.by_keys.as_ref()).is_some_and(|by_keys| by_keys.row == *key);
-        let row = row.when(is_carried_by_keys, |row| row.opacity(LEFT_BEHIND));
-        match carrying.settled.as_ref() == Some(key) {
-            true => row.behind(plate(false, self.ground, self.theme)),
+        let row = row.when(self.is_carried_by_keys, |row| row.opacity(LEFT_BEHIND));
+        let row = match self.was_let_go {
+            true => row.behind(plate(false, ground, theme)),
             false => row,
-        }
+        };
+        row.relative()
+            .children(self.lands.map(|lands| line(lands, theme)))
     }
 }
 
@@ -740,12 +790,12 @@ const MOVE_UP: i32 = 1;
 const MOVE_DOWN: i32 = 2;
 
 pub fn moves_by_action<V: Carries>(
-    rows: Rc<[V::Row]>,
     row: V::Row,
     drawn: Stateful<Div>,
     cx: &mut Context<'_, V>,
 ) -> Stateful<Div> {
     let steps = cx.listener(move |view: &mut V, way: &Way, window, cx| {
+        let rows = view.carrying().list_of(&row);
         match next_place(view, &rows, &row, None, *way) {
             Ok(Some(onto)) => lets_go_onto(view, row.clone(), onto, window, cx),
             Ok(None) | Err(NoFurther) => {
@@ -796,12 +846,17 @@ fn everywhere<V: Carries>(
     deferred(whole)
 }
 
-fn heard<V: Carries>(key: V::Row, mut row: Stateful<Div>, cx: &mut Context<'_, V>) -> Sensor {
+fn heard<V: Carries>(
+    key: V::Row,
+    place: ElementId,
+    mut row: Stateful<Div>,
+    cx: &mut Context<'_, V>,
+) -> Sensor {
     let heard = cx.listener(move |view: &mut V, at: &Bounds<Pixels>, _, _| {
         view.carrying_mut().hear(key.clone(), *at)
     });
     let between = std::mem::take(&mut row.style().margin);
-    let mut place = sensor(place_id(&mut row), row).flex_none().on_bounds(heard);
+    let mut place = sensor(place, row).flex_none().on_bounds(heard);
     place.style().margin = between;
     place
 }
@@ -811,12 +866,11 @@ fn named(row: &mut Stateful<Div>) -> String {
     id.map(ToString::to_string).unwrap_or_default()
 }
 
-fn place_id(row: &mut Stateful<Div>) -> ElementId {
-    ElementId::Name(format!("bounds-{}", named(row)).into())
+fn place_id(id: &str) -> ElementId {
+    ElementId::Name(format!("bounds-{id}").into())
 }
 
-fn left_behind(mut row: Stateful<Div>) -> Stateful<Div> {
-    let id = format!("{}-left", named(&mut row));
+fn left_behind(id: String, mut row: Stateful<Div>) -> Stateful<Div> {
     row.interactivity().interactions = None;
     let whole = Pose {
         style: Some(StyleRefinement {

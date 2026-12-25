@@ -9,10 +9,10 @@ use crate::composer::Target;
 use crate::queries::{self, Page, Side};
 use crate::questions::Tail;
 use crate::sight::{Opens, Sight};
-use crate::stamped::Stamped;
 use crate::state::ThreadScroll;
 use crate::words;
 use crate::{Anchor, Conversation, Drawn, InThread, KeptThread, LeftRoom, Pane, Room, Thread};
+use view::stamped::Stamped;
 
 // The rows of the shortest height one pane shows: the body the host lays the view out in, which
 // no pane outgrows. Every read of rows is one; a list short of its pane reads the page before

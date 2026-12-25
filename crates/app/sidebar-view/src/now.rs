@@ -3,6 +3,7 @@
 //! them. Each is worded by the program whose thing it is, so what the reader may not read is none.
 use futures::StreamExt as _;
 use newest_view::{Did, Place, beat};
+use subscriptions_contract::PageRequest;
 use view::accounts::Principal;
 use view::design::{self, Ladder};
 use view::motion::{Enter, Exit, Motion, Pose, Timing};
@@ -359,10 +360,26 @@ fn rolls(came: bool, each: Rems) -> Motion {
 }
 
 async fn newest(host: Host, chain: String, reader: Option<u64>) -> Result<Vec<Did>, Error> {
-    let (kept, _) = newest_view::page(&host, None).await?;
-    let others = (kept.into_iter()).filter(|newest| Some(newest.by) != reader);
-    let lines = newest_view::worded(&host, &chain, others, SHOWN, 1);
-    let mut shown: Vec<Did> = lines.take(SHOWN).collect().await;
+    let the_lines_and_the_reader = SHOWN as u64 + 1;
+    let first = PageRequest {
+        after: None,
+        limit: None,
+    };
+    let (mut shown, mut after, mut left) = (Vec::new(), None, first.limit());
+    loop {
+        let limit = left.min(the_lines_and_the_reader);
+        let (kept, next) = newest_view::page(&host, after, Some(limit)).await?;
+        left -= limit;
+        let others = (kept.into_iter()).filter(|newest| Some(newest.by) != reader);
+        let lines = newest_view::worded(&host, &chain, others, SHOWN, 1);
+        let lines: Vec<Did> = lines.take(SHOWN - shown.len()).collect().await;
+        shown.extend(lines);
+        let is_over = (shown.len() == SHOWN) | next.is_none() | (left == 0);
+        if is_over {
+            break;
+        }
+        after = next;
+    }
     shown.reverse();
     Ok(shown)
 }

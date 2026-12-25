@@ -44,7 +44,7 @@ impl Conversation {
             Filter {
                 tag,
                 pages,
-                stamp: crate::stamped::fresh_stamp(),
+                stamp: view::stamped::fresh_stamp(),
             }
         });
         cx.notify();
@@ -71,7 +71,7 @@ impl Conversation {
 
     fn filter_moved(&mut self, _: &mut Context<Self>) {
         if let Some(filter) = self.room.as_mut().and_then(|room| room.filter.as_mut()) {
-            filter.stamp = crate::stamped::fresh_stamp();
+            filter.stamp = view::stamped::fresh_stamp();
         }
     }
 }

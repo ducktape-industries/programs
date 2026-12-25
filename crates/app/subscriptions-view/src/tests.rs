@@ -771,6 +771,21 @@ fn the_list_is_one_tab_stop_its_arrows_walk_and_a_line_is_heard_whole() {
 }
 
 #[test]
+fn the_arrows_go_to_the_row_that_stands_by_one_now_though_it_was_drawn_before() {
+    let net = at_rest_under(a_busy_network());
+    let mut cx = opened(&net);
+    assert_eq!(at_rest(&cx), [READER, ADA, BEN, CLO]);
+    hear(&mut cx, &net, did(6, BEN, MERGED, "merged"));
+    assert_eq!(at_rest(&cx), [BEN, READER, ADA, CLO]);
+    let from = format!("now-{ADA}");
+    cx.simulate_focus(&from);
+    cx.simulate_key_down(&from, "down");
+    cx.run_until_parked();
+    let on = cx.focused().and_then(view::wire::Node::key);
+    assert_eq!(on, Some(format!("now-{CLO}").as_str()));
+}
+
+#[test]
 fn who_acts_moves_to_the_top_and_only_an_account_not_seen_before_comes_in() {
     let net = at_rest_under(a_busy_network());
     let mut cx = opened(&net);

@@ -10,8 +10,9 @@ use view::{Div, FontWeight, Rems, Stateful, relative};
 
 use crate::menu::Target;
 use crate::model::{DeskLine, OpenItem};
-use crate::render::{Drawn, desk_gaps, desk_menus, desk_spots, raise_on_desk, shows_its_menu};
-use crate::resources::{self, Line, Wears, end_mark};
+use crate::render::{Drawn, desk_gaps, desk_menus, desk_spots, head_shown};
+use crate::resources::{self, Line, Stands, end_mark};
+use crate::rows::DeskRow;
 use crate::words::Tongue;
 use crate::{DESK, Longer, MENU, Mode, Sidebar};
 
@@ -113,8 +114,12 @@ impl Phone {
         self.place.mode().filter(|_| self.held)
     }
 
+    pub(crate) fn app(&self) -> Option<&str> {
+        self.within.as_deref().filter(|_| self.held)
+    }
+
     pub(crate) fn entered(&self, program: &str) -> bool {
-        self.held & (self.within.as_deref() == Some(program))
+        self.app() == Some(program)
     }
 }
 
@@ -329,11 +334,10 @@ impl Sidebar {
         let (spots, gaps) = (desk_spots(&lines), desk_gaps(&lines));
         let menus = desk_menus(&lines);
         let at = self.active_at(&spots);
-        let raise = raise_on_desk(&spots, &menus, cx);
         let ids: Rc<[String]> = lines.iter().map(DeskLine::id).collect();
         let carried = self.carried_of(&ids);
-        let asked_for = menus.clone();
-        let (list, items) = self.list(DESK, "Desk", ids.clone(), spots, menus, at, cx);
+        self.carrying.stands_in(&ids);
+        let list = self.list(DESK, "Desk", ids.clone(), spots, menus, at, cx);
         let mut children: Vec<AnyElement> = Vec::new();
         let mut follows_a_star = false;
         for (index, line) in lines.iter().enumerate() {
@@ -350,38 +354,50 @@ impl Sidebar {
                     continue;
                 }
             }
-            let drawn = match line {
-                DeskLine::Head(head) => resources::line(
-                    index,
-                    0,
-                    head,
-                    false,
-                    gaps[index],
-                    Wears::default(),
-                    ladder,
-                    theme,
-                    &raise,
-                    Some(index),
-                    &items,
-                )
-                .pl(stepped_in(0))
-                .pr(space::XXS)
-                .motion(design::slides()),
-                DeskLine::Row { key, row, depth } => {
-                    let turn = came.get(*key).copied();
-                    let row = self
-                        .phone_row(key, row, theme, ladder, cx)
-                        .aria_level(*depth + 1)
-                        .pl(stepped_in(*depth))
-                        .motion(design::appears_in_turn(turn, design::slides()));
-                    let row = design::sidebar_gap(row, gaps[index]);
-                    items.item(index, row, Role::TreeItem)
-                }
+            let stands = Stands {
+                depth: 0,
+                active: false,
+                leads: index == at.unwrap_or(0),
+                gap: gaps[index],
             };
-            let drawn = shows_its_menu(drawn, asked_for[index].clone(), cx);
-            let drawn = match carried.contains(&ids[index]) {
-                true => design::moves_by_action(ids.clone(), ids[index].clone(), drawn, cx),
-                false => drawn,
+            let (ladder, theme) = (*ladder, *theme);
+            let moves = carried.get(&ids[index]).cloned();
+            let drawn = match line {
+                DeskLine::Head(head) => {
+                    let head = Rc::new(head_shown(head, stands));
+                    let id = ElementId::Name(line.id().into());
+                    let shows = (head.clone(), moves.clone(), ladder);
+                    cx.memo(id, shows, move |view, _, cx| {
+                        let row = view.line_row(&head, &ladder, &theme, cx);
+                        let row = row
+                            .pl(stepped_in(0))
+                            .pr(space::XXS)
+                            .motion(design::slides());
+                        moves_by_action(&moves, row, cx)
+                    })
+                }
+                DeskLine::Row { key, row, depth } => {
+                    let folder = self.nearest_folder(&row.program, &row.item);
+                    let shown = Rc::new(DeskRow {
+                        key: (*key).clone(),
+                        item: (*row).clone(),
+                        drawn: self.drawn(&row.program),
+                        beside: Some(self.slot.label(&row.program)),
+                        described: self.described(row, folder.as_deref()),
+                        wears: self.wears(None, &row.program, &row.item),
+                        stands: Stands {
+                            depth: *depth,
+                            ..stands
+                        },
+                        came: came.get(*key).copied(),
+                    });
+                    let id = ElementId::Name(shown.id().into());
+                    let shows = (shown.clone(), moves.clone(), ladder);
+                    cx.memo(id, shows, move |view, _, cx| {
+                        let row = view.phone_row(&shown, &theme, &ladder, cx);
+                        moves_by_action(&moves, row, cx)
+                    })
+                }
             };
             children.push(drawn.into_any_element());
         }
@@ -520,21 +536,19 @@ impl Sidebar {
 
     fn phone_row(
         &self,
-        key: &str,
-        item: &OpenItem,
+        shown: &DeskRow,
         theme: &Theme,
         ladder: &Ladder,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let unread = self.desk.rows.is_unread(&item.program, &item.item);
-        let said = item.shown_title();
-        let title = design::row_title(said.clone(), ladder, theme)
+        let DeskRow { key, item, .. } = shown;
+        let unread = shown.wears.unread;
+        let title = design::row_title(item.shown_title(), ladder, theme)
             .when(unread, |title| title.font_weight(theme.strong));
-        let words = design::row_words(title).child(design::row_caption(
-            self.slot.label(&item.program),
-            ladder,
-            theme,
-        ));
+        let program = shown.beside.clone().unwrap_or_default();
+        let sides = [ROW_TILE, ladder.icon_row];
+        let tile = tile(&shown.drawn, &program, sides, theme, ladder);
+        let words = design::row_words(title).child(design::row_caption(program, ladder, theme));
         let end = match item.favourite {
             true => {
                 let (program, id, name) =
@@ -547,7 +561,7 @@ impl Sidebar {
                 ))
             }
             false => {
-                let key = key.to_owned();
+                let key = key.clone();
                 let cross = design::icon("x", ladder.icon_row).text_color(theme.muted);
                 end_mark(format!("remove-{key}"), cross, "Remove", ladder).on_click(cx.listener(
                     move |view, _: &ClickEvent, _, cx| {
@@ -560,18 +574,18 @@ impl Sidebar {
             let id = SharedString::from(format!("unread-{key}"));
             design::sidebar_mark(id, None, theme).flex_none()
         });
-        let row = design::row(SharedString::from(format!("row-{key}")), ladder, theme);
-        design::pressed(row, ladder)
+        let row = design::row(SharedString::from(shown.id()), ladder, theme);
+        let row = design::pressed(row, ladder)
             .min_h(ladder.row_tall)
             .pr(space::XXS)
             .border_b_0()
-            .aria_label(resources::said(&said, unread))
-            .aria_description(self.described(item))
             .aria_selected(false)
-            .child(self.tile(&item.program, ROW_TILE, ladder.icon_row, theme, ladder))
+            .child(tile)
             .child(words)
             .children(dot)
             .child(end)
+            .pl(stepped_in(shown.stands.depth));
+        self.lists_on_desk(row, shown, cx)
     }
 
     fn phone_workspace(
@@ -760,8 +774,8 @@ impl Sidebar {
                 .right(-space::XXS)
                 .child(design::sidebar_mark(id, None, theme))
         });
-        let tile = self
-            .tile(&row.program, TILE, TILE_ICON, theme, ladder)
+        let drawn = self.drawn(&row.program);
+        let tile = tile(&drawn, &row.label, [TILE, TILE_ICON], theme, ladder)
             .relative()
             .children(dot);
         let name = match new {
@@ -795,29 +809,6 @@ impl Sidebar {
                     .child(row.label.clone()),
             );
         design::pressed(app, ladder)
-    }
-
-    fn tile(&self, program: &str, side: Rems, glyph: Rems, theme: &Theme, ladder: &Ladder) -> Div {
-        let Drawn { icon, tint } = self.drawn(program);
-        let [ground, ink] = theme.tile(tint);
-        let tile = div()
-            .size(side)
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(ground)
-            .text_color(ink);
-        match icon {
-            Some(icon) => tile.child(view::svg().path(icon).size(glyph).text_color(ink)),
-            None => {
-                let label = self.slot.label(program);
-                let initial: String = (label.chars().take(1))
-                    .flat_map(char::to_uppercase)
-                    .collect();
-                tile.text_type(ladder.body).child(initial)
-            }
-        }
     }
 
     fn phone_new(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
@@ -927,6 +918,17 @@ fn stepped_in(depth: usize) -> Rems {
     space::SM + design::sidebar_indent(depth)
 }
 
+fn moves_by_action(
+    row: &Option<String>,
+    drawn: Stateful<Div>,
+    cx: &mut Context<Sidebar>,
+) -> Stateful<Div> {
+    match row {
+        Some(row) => design::moves_by_action(row.clone(), drawn, cx),
+        None => drawn,
+    }
+}
+
 fn tiles_across(width: f32) -> u8 {
     let fit = (width / TILE_KEEPS).floor() as u8;
     fit.clamp(1, TILES_ACROSS)
@@ -939,4 +941,34 @@ fn rule(theme: &Theme) -> Div {
         .mx(space::BLOCK)
         .my(space::XS)
         .bg(theme.border)
+}
+
+fn tile(
+    drawn: &Drawn,
+    program: &str,
+    [side, glyph]: [Rems; 2],
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Div {
+    let [ground, ink] = theme.tile(drawn.tint);
+    let tile = div()
+        .size(side)
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(ground)
+        .text_color(ink);
+    match &drawn.icon {
+        Some(icon) => {
+            let glyph = view::svg().path(icon.clone()).size(glyph);
+            tile.child(glyph.text_color(ink))
+        }
+        None => {
+            let initial: String = (program.chars().take(1))
+                .flat_map(char::to_uppercase)
+                .collect();
+            tile.text_type(ladder.body).child(initial)
+        }
+    }
 }

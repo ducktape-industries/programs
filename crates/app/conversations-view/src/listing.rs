@@ -432,7 +432,7 @@ fn aim(drawn: &mut Drawn, state: &ListState, keys: &[String], in_page: bool) {
 }
 
 pub(crate) fn first_row(chat: &Conversation, pane: Pane) -> String {
-    let first = |rows: Option<&crate::stamped::Stamped<Vec<conversations_contract::MsgRow>>>| {
+    let first = |rows: Option<&view::stamped::Stamped<Vec<conversations_contract::MsgRow>>>| {
         rows.and_then(|rows| rows.first()).map(|row| row.seq)
     };
     let oldest = match pane {

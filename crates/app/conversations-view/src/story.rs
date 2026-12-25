@@ -15,8 +15,8 @@ use working_view::story::{self, Step, Stories};
 
 use crate::actions::Write;
 use crate::room::{room_of, screenful};
-use crate::stamped::fresh_stamp;
 use crate::{Conversation, Pane};
+use view::stamped::fresh_stamp;
 
 impl Write for harness_contract::Op {
     type To = harness_contract::Contract;

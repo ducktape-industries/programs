@@ -4,7 +4,8 @@ What each account did last, in words: the one reading and wording of the subscri
 every view that shows it. The sidebar's Now shows three of them above Desk, and Now's own screen
 (`crates/app/subscriptions-view`) shows them all, so the same act never reads two ways.
 
-- `page`: one page of `Newest` after a cursor, as subscriptions keeps it, newest first, each with its time. An
+- `page`: one page of `Newest` after a cursor, of as many rows as the view says or a whole page, as subscriptions
+  keeps it, newest first, each with its time. A view that shows a few asks for a few: each activity moves the page. An
   activity subscriptions kept before it recorded one is timed from its height by the chain's own pace
   (`BlockClock::came`), so no line stands without its time.
 - `worded`: those activities as `Did`s, in their order, as many asked about at once as the view says, a message's

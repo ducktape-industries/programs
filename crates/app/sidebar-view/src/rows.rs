@@ -1,0 +1,245 @@
+//! The rows of Desk, Workspace and Resources as each is lowered: all a row draws is in what it is
+//! handed, so a list lowers again the rows whose own moved and no other, and what a row does acts on
+//! its own spot, wherever the list has moved it by then.
+use std::rc::Rc;
+
+use view::design::{self, Ladder};
+use view::prelude::*;
+use view::wire::Action;
+use view::{Div, Stateful};
+
+use crate::menu::Target;
+use crate::model::OpenItem;
+use crate::picks::{spot_of, target_of};
+use crate::render::Drawn;
+use crate::resources::{self, Raise, Raised, Shown, Stands, Wears};
+use crate::workspace::Holder;
+use crate::{Sidebar, Spot};
+
+/// All an item's row on Desk draws. What stands `beside` its title is the nearest folder it is filed
+/// in, and under a finger what its program is called; `described` is what a screen reader adds.
+#[derive(Clone, PartialEq)]
+pub(crate) struct DeskRow {
+    pub(crate) key: String,
+    pub(crate) item: OpenItem,
+    pub(crate) drawn: Drawn,
+    pub(crate) beside: Option<String>,
+    pub(crate) described: String,
+    pub(crate) wears: Wears,
+    pub(crate) stands: Stands,
+    pub(crate) came: Option<usize>,
+}
+
+impl DeskRow {
+    pub(crate) fn id(&self) -> String {
+        format!("row-{}", self.key)
+    }
+
+    pub(crate) fn enters(&self) -> view::motion::Motion {
+        design::appears_in_turn(self.came, design::slides())
+    }
+}
+
+impl Sidebar {
+    pub(crate) fn wears(&self, front: Option<&str>, program: &str, item: &str) -> Wears {
+        let key = self.desk.rows.key(program, item);
+        Wears {
+            front: front == Some(key.as_str()),
+            unread: self.desk.rows.is_unread(program, item),
+        }
+    }
+
+    pub(crate) fn described(&self, item: &OpenItem, within: Option<&str>) -> String {
+        let of = self.rail_label(&item.program);
+        let within = within.map(|folder| format!("in {folder}"));
+        let starred = item.favourite.then(|| "starred".to_owned());
+        let said: Vec<String> = (std::iter::once(of).chain(within).chain(starred)).collect();
+        said.join(", ")
+    }
+
+    pub(crate) fn line_row(
+        &self,
+        shown: &Shown,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let (spot, target) = (spot_of(&shown.line), target_of(&shown.line));
+        let row = resources::line(shown, ladder, theme, &raise(&spot, &target, cx))
+            .when_some(shown.of.clone(), |row, of| row.aria_description(of));
+        let Some(spot) = spot else {
+            return row;
+        };
+        let row = match &target {
+            Some(target) => shows_its_menu(row, shown.line.id(), target.clone(), cx),
+            None => row,
+        };
+        row.cursor_pointer().on_click(presses(spot, target, cx))
+    }
+
+    pub(crate) fn desk_row(
+        &self,
+        shown: &DeskRow,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let DeskRow {
+            key,
+            item,
+            wears,
+            stands,
+            ..
+        } = shown;
+        let starred = (item.program.clone(), item.item.clone(), item.title.clone());
+        let remove_key = key.clone();
+        let star_name = match item.favourite {
+            true => "Unstar",
+            false => "Star",
+        };
+        let hovered = key.clone();
+        let hover = cx.listener(move |view, over: &bool, _, cx| {
+            if *over {
+                view.preview(&hovered, cx);
+                view.pick(Spot::Row(hovered.clone()), cx);
+            }
+        });
+        let target = Target::Row(item.picked());
+        let menu = cx.listener(move |view, event: &MouseDownEvent, window, cx| {
+            view.open_menu(target.clone(), Some(event.position), window, cx)
+        });
+        let row = resources::item_row(
+            shown.id(),
+            *wears,
+            stands.active,
+            stands.depth,
+            ladder,
+            theme,
+        )
+        .aria_selected(wears.front)
+        .on_hover(hover)
+        .on_mouse_down(MouseButton::Right, menu);
+        let opens = design::beside(div())
+            .id(SharedString::from(format!("open-{key}")))
+            .flex()
+            .items_center()
+            .gap(design::space::SM)
+            .cursor_pointer();
+        let opens = resources::face(
+            opens,
+            key,
+            &shown.drawn.icon,
+            shown.beside.as_deref(),
+            &item.shown_title(),
+            *wears,
+            ladder,
+            theme,
+        );
+        let star = design::star(item.favourite, ladder.icon_row, theme.sidebar_foreground);
+        let stars = resources::end_mark(format!("star-{key}"), star, star_name, ladder).on_click(
+            cx.listener(move |view, _, _, cx| {
+                let (program, item, title) = &starred;
+                view.star(program, item, title, cx);
+            }),
+        );
+        let cross = design::icon("x", ladder.icon_row);
+        let removes = resources::end_mark(format!("remove-{key}"), cross, "Remove", ladder)
+            .on_click(cx.listener(move |view, _, _, cx| {
+                view.remove(&remove_key, cx);
+            }));
+        let row = row
+            .child(opens)
+            .child(resources::ends().child(stars).child(removes));
+        self.lists_on_desk(row, shown, cx)
+    }
+
+    /// A row of Desk as an item of its list, whichever way the row itself is drawn.
+    pub(crate) fn lists_on_desk(
+        &self,
+        row: Stateful<Div>,
+        shown: &DeskRow,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let row = design::sidebar_gap(row, shown.stands.gap)
+            .motion(shown.enters())
+            .aria_label(resources::said(
+                &shown.item.shown_title(),
+                shown.wears.unread,
+            ))
+            .aria_description(shown.described.clone())
+            .aria_level(shown.stands.depth + 1);
+        let target = Target::Row(shown.item.picked());
+        let row = shows_its_menu(row, shown.key.clone(), target.clone(), cx);
+        let presses = presses(Spot::Row(shown.key.clone()), Some(target), cx);
+        design::item(row, view::Role::TreeItem, shown.stands.leads).on_click(presses)
+    }
+
+    /// A press on a row, by a click, a finger or a key of the list it stands in.
+    pub(crate) fn pressed(
+        &mut self,
+        spot: &Spot,
+        target: Option<&Target>,
+        click: &ClickEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let ClickEvent::Touch(touch) = click {
+            match (touch.long_press, target) {
+                (true, Some(target)) => self.open_menu(target.clone(), None, window, cx),
+                (true, None) => {}
+                (false, _) => self.press(spot, cx),
+            }
+            self.picked = None;
+            return;
+        }
+        let is_a_second_click = click.click_count() == 2;
+        match target {
+            Some(Target::Item(item)) if is_a_second_click => self.put_on_desk(item, cx),
+            _ => self.press(spot, cx),
+        }
+    }
+}
+
+fn presses(
+    spot: Spot,
+    target: Option<Target>,
+    cx: &mut Context<Sidebar>,
+) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static + use<> {
+    cx.listener(move |view, click: &ClickEvent, window, cx| {
+        view.pressed(&spot, target.as_ref(), click, window, cx)
+    })
+}
+
+fn shows_its_menu(
+    row: Stateful<Div>,
+    line: String,
+    target: Target,
+    cx: &mut Context<Sidebar>,
+) -> Stateful<Div> {
+    let shows = cx.listener(move |view, _: &(), window, cx| {
+        view.open_line_menu(&line, target.clone(), window, cx)
+    });
+    row.on_a11y_action(Action::ShowContextMenu, move |_, window, app| {
+        shows(&(), window, app)
+    })
+}
+
+fn raise(spot: &Option<Spot>, target: &Option<Target>, cx: &mut Context<Sidebar>) -> Raise {
+    let (spot, target) = (spot.clone(), target.clone());
+    Rc::new(cx.listener(
+        move |view, raised: &Raised, window, cx| match (raised, &spot) {
+            (Raised::Hovered, Some(spot)) => view.pick(spot.clone(), cx),
+            (Raised::Folded, Some(Spot::Filed(address))) => {
+                view.toggle_held(Holder::Entry(address.clone()), cx)
+            }
+            (Raised::Opened, Some(Spot::Program(program))) => view.open_program(program, cx),
+            (Raised::Menu(point), _) => {
+                if let Some(target) = &target {
+                    let at = (!view.phone.held).then_some(*point);
+                    view.open_menu(target.clone(), at, window, cx);
+                }
+            }
+            (Raised::Hovered | Raised::Folded | Raised::Opened, _) => {}
+        },
+    ))
+}

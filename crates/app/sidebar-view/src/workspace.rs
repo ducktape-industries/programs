@@ -11,6 +11,7 @@ use view::Task;
 use view::design::Lands;
 use view::methods::{Submit, Submitted};
 use view::prelude::*;
+use view::stamped::Stamped;
 
 use crate::carried::Holding;
 use crate::menu::Writing;
@@ -108,14 +109,14 @@ enum LevelAsk {
 type DrawnUnder = BTreeMap<Holder, Holder>;
 
 /// A level the sidebar reads: its rows, how many it asks for, which of its entries hold entries
-/// under them, and, at the top, whom hierarchy keeps each of its folders for (a Personal
+/// under them, and, at the top, which of its folders hierarchy keeps for one account (a Personal
 /// Workspace).
 #[derive(Default)]
 pub(crate) struct Held {
     pub(crate) rows: Reread<Rows>,
     pub(crate) limit: u32,
-    pub(crate) holds: Reread<Vec<(String, bool)>>,
-    pub(crate) kept: Reread<Vec<(Child, Option<u64>)>>,
+    pub(crate) holds: Reread<BTreeSet<String>>,
+    pub(crate) kept: Reread<BTreeSet<u64>>,
 }
 
 impl Held {
@@ -141,7 +142,7 @@ impl Held {
     }
 
     fn holds(&self, address: &str) -> bool {
-        (self.holds.ready().into_iter().flatten()).any(|(held, holds)| (held == address) & *holds)
+        (self.holds.ready()).is_some_and(|holding| holding.contains(address))
     }
 
     fn lists(&self) -> bool {
@@ -181,16 +182,21 @@ pub(crate) enum SentFrom {
 /// it is pressed away or the next act begins.
 #[derive(Default)]
 pub(crate) struct Workspace {
-    pub(crate) levels: BTreeMap<Holder, Held>,
+    pub(crate) levels: Stamped<BTreeMap<Holder, Held>>,
     pub(crate) refused: Vec<String>,
     pub(crate) out: BTreeMap<u64, Task<()>>,
     begun: u64,
-    moved: Vec<Moved>,
+    moved: Stamped<Vec<Moved>>,
 }
 
 impl Workspace {
     fn level(&mut self, holder: &Holder) -> &mut Held {
         self.levels.entry(holder.clone()).or_default()
+    }
+
+    /// The stamps of the levels read and of what was moved over them.
+    pub(crate) fn stamps(&self) -> [u64; 2] {
+        [self.levels.stamp(), self.moved.stamp()]
     }
 
     pub(crate) fn begins(&mut self) -> u64 {
@@ -200,7 +206,7 @@ impl Workspace {
 
     pub(crate) fn begun_again(self) -> Workspace {
         Workspace {
-            levels: BTreeMap::new(),
+            levels: Stamped::default(),
             ..self
         }
     }
@@ -248,6 +254,20 @@ pub(crate) fn lands_on_a_folder(share_down: f32) -> Lands {
 
 impl Sidebar {
     pub(crate) fn follow_workspace(&mut self, cx: &mut Context<Self>) {
+        let mut wanted = self.wanted_levels();
+        (self.workspace.levels).retain(|holder, _| wanted.contains(holder));
+        if self.moves_read() {
+            wanted = self.wanted_levels();
+            (self.workspace.levels).retain(|holder, _| wanted.contains(holder));
+        }
+        for holder in wanted {
+            self.stand_level(holder.clone(), cx);
+            self.stand_holds(holder.clone(), cx);
+            self.stand_kept(holder, cx);
+        }
+    }
+
+    fn wanted_levels(&self) -> BTreeSet<Holder> {
         let mut wanted = BTreeSet::new();
         match self.mode {
             Mode::Workspace => {
@@ -268,13 +288,7 @@ impl Sidebar {
                 }
             }
         }
-        (self.workspace.levels).retain(|holder, _| wanted.contains(holder));
-        self.moves_read();
-        for holder in wanted {
-            self.stand_level(holder.clone(), cx);
-            self.stand_holds(holder.clone(), cx);
-            self.stand_kept(holder, cx);
-        }
+        wanted
     }
 
     fn programs_unfolded(&self) -> Vec<String> {
@@ -451,12 +465,17 @@ impl Sidebar {
             .collect()
     }
 
-    fn moves_read(&mut self) {
-        let levels = &self.workspace.levels;
-        self.workspace.moved.retain(|moved| {
+    fn moves_read(&mut self) -> bool {
+        let Workspace { levels, moved, .. } = &mut self.workspace;
+        let waits = |moved: &Moved| {
             let unread = moved.unread.as_ref();
             unread.is_none_or(|unread| unread.iter().any(|holder| levels.contains_key(holder)))
-        });
+        };
+        let one_is_read = !moved.iter().all(waits);
+        if one_is_read {
+            moved.retain(waits);
+        }
+        one_is_read
     }
 
     fn level_ask(&self, holder: &Holder, limit: u32) -> Option<LevelAsk> {
@@ -547,7 +566,11 @@ impl Sidebar {
             self,
             move |view| &mut view.workspace.level(&holder).holds,
             ask,
-            |holds| holds,
+            |holds| {
+                (holds.into_iter())
+                    .filter_map(|(address, holds)| holds.then_some(address))
+                    .collect()
+            },
             |_, _| {},
         );
     }
@@ -575,7 +598,14 @@ impl Sidebar {
             self,
             move |view| &mut view.workspace.level(&holder).kept,
             ask,
-            |kept| kept,
+            |kept| {
+                (kept.into_iter())
+                    .filter_map(|(child, owner)| match child {
+                        Child::Folder(folder) => owner.map(|_| folder),
+                        Child::Entry(_) => None,
+                    })
+                    .collect()
+            },
             |_, _| {},
         );
     }
@@ -583,8 +613,7 @@ impl Sidebar {
     fn kept_folder(&self, folder: u64) -> bool {
         let top = self.workspace.levels.get(&Holder::Top);
         let kept = top.and_then(|level| level.kept.ready());
-        (kept.into_iter().flatten())
-            .any(|(child, owner)| (*child == Child::Folder(folder)) & owner.is_some())
+        kept.is_some_and(|kept| kept.contains(&folder))
     }
 
     fn kept_at(&self, holder: &Holder, drawn_under: &DrawnUnder) -> bool {

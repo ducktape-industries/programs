@@ -106,10 +106,15 @@ impl Sidebar {
         }
     }
 
-    pub(crate) fn follow_ended_lists_again(&mut self) {
+    pub(crate) fn follow_ended_lists_again(&mut self, cx: &mut Context<Self>) {
+        let has_ended = self.followed.values().any(Fold::ended);
+        if !has_ended {
+            return;
+        }
         for fold in self.followed.values_mut().filter(|fold| fold.ended()) {
             fold.asked = None;
         }
+        cx.notify();
     }
 
     fn listed_rows(

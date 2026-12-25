@@ -9,9 +9,9 @@ use view::methods::{FrameAsk, FrameAsking};
 use view::prelude::*;
 
 use crate::compose::Sent;
-use crate::stamped::Stamped;
 use crate::words;
 use crate::{Conversation, Folded, Pane};
+use view::stamped::Stamped;
 
 /// Each place's sealed rows as its embedder answered them, and `given`, the embedder's `Given::seal`.
 #[derive(Default)]

@@ -60,10 +60,23 @@ pub(crate) fn list(
     for (index, line) in lines.iter().enumerate() {
         let is_picked = view.tree_pick.is_some() & (index == at);
         match line {
-            Line::Page(found) => carried.row(&found.page, cx, |cx| {
-                let row = tree_row(view, found, is_picked, cx, k);
-                items.item(index, row, Role::TreeItem)
-            }),
+            Line::Page(found) => {
+                let shown = Shown {
+                    found: found.clone(),
+                    here: view
+                        .doc
+                        .as_ref()
+                        .is_some_and(|doc| doc.page.id == found.page),
+                    open: view.unfolded.contains(&found.page),
+                    is_picked,
+                    is_active: index == at,
+                };
+                let (id, k) = (format!("pages-tree-{}", found.page), *k);
+                let shown = (shown, k.ladder);
+                carried.row(&found.page, &id, shown, cx, move |_, (shown, _), cx| {
+                    tree_row(shown, cx, &k)
+                });
+            }
             Line::More {
                 under,
                 depth,
@@ -233,10 +246,28 @@ fn rest_row(
     (refused, more)
 }
 
-fn tree_row(view: &Pages, found: &Found, is_picked: bool, cx: Cx, k: &Kit) -> Stateful<Div> {
+/// All a page's row draws: the page found, whether it is the one open here, whether it unfolds, and
+/// whether the keys are on it or would come to it first.
+#[derive(PartialEq)]
+struct Shown {
+    found: Found,
+    here: bool,
+    open: bool,
+    is_picked: bool,
+    is_active: bool,
+}
+
+fn tree_row(shown: &Shown, cx: Cx, k: &Kit) -> Stateful<Div> {
     let theme = k.theme;
+    let Shown {
+        found,
+        here,
+        open,
+        is_picked,
+        is_active,
+    } = shown;
+    let (here, open) = (*here, *open);
     let page = found.page;
-    let here = view.doc.as_ref().is_some_and(|doc| doc.page.id == page);
     let label = match found.title.is_empty() {
         true => words::UNTITLED.to_owned(),
         false => found.title.clone(),
@@ -249,7 +280,6 @@ fn tree_row(view: &Pages, found: &Found, is_picked: bool, cx: Cx, k: &Kit) -> St
         .items_center()
         .justify_center();
     let folds = found.has_children;
-    let open = view.unfolded.contains(&page);
     let fold = match folds {
         true => {
             let toggle =
@@ -266,7 +296,13 @@ fn tree_row(view: &Pages, found: &Found, is_picked: bool, cx: Cx, k: &Kit) -> St
         }
         false => slot.into_any_element(),
     };
-    div()
+    let opens = cx.listener(move |view: &mut Pages, press: &ClickEvent, _, cx| {
+        let lifts = matches!(press, ClickEvent::Touch(touch) if touch.long_press);
+        if !lifts {
+            view.press_in_tree(Pick::Page(page), cx);
+        }
+    });
+    let row = div()
         .id(ElementId::Name(format!("pages-tree-{page}").into()))
         .min_h(k.ladder.row)
         .flex()
@@ -274,7 +310,7 @@ fn tree_row(view: &Pages, found: &Found, is_picked: bool, cx: Cx, k: &Kit) -> St
         .gap(space::SM)
         .pl(indented(found.depth))
         .pr(space::BLOCK)
-        .when(is_picked, |row| row.bg(theme.surface))
+        .when(*is_picked, |row| row.bg(theme.surface))
         .when(here, |row| row.bg(theme.accent_soft))
         .when(folds, |row| row.aria_expanded(open))
         .child(fold)
@@ -290,5 +326,6 @@ fn tree_row(view: &Pages, found: &Found, is_picked: bool, cx: Cx, k: &Kit) -> St
         .aria_level(found.depth + 1)
         .aria_selected(here)
         .cursor_pointer()
-        .hover(move |style| style.bg(theme.surface))
+        .hover(move |style| style.bg(theme.surface));
+    design::item(row, Role::TreeItem, *is_active).on_click(opens)
 }

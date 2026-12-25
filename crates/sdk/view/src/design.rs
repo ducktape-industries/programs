@@ -2955,7 +2955,9 @@ impl Items {
 /// An item of a [`composite`]: its role, and the claim when it is the
 /// active one. An item a click picks or presses is made by
 /// [`Composite::items`], whose click is the composite's own; this one
-/// takes none. It keeps the role's state
+/// takes none, save a row kept as a memo, whose own click acts on what the
+/// row stands for, since an index into the list goes stale in it. It keeps
+/// the role's state
 /// (`aria_selected`, `aria_toggled`) and is never focusable: the composite
 /// holds the focus, so a control built focusable (a [`button`], a
 /// [`link`]) leaves the Tab order here. A grid row is never an item:

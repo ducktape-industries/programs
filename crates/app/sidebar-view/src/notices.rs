@@ -1,6 +1,7 @@
 //! The notices Desk raises rows from, read by the one window that files them for this reader: a
 //! page at a time after the last one Desk read, each raised where it still stands and is worded,
 //! and how far this device has shown them told back. It is all let go once this window files none.
+use futures::future::join_all;
 use notifications_contract::{Change, Filed, Notice, PageRequest, PageResponse};
 use view::Task;
 use view::host::unanswered;
@@ -194,9 +195,12 @@ async fn still_standing(host: &Host, account: u64, changes: Vec<Change>) -> Opti
 }
 
 async fn worded(host: &Host, changes: &[Change]) -> Option<Vec<Filed>> {
+    let asked = changes
+        .iter()
+        .map(|change| notifier::words_of(host, change));
     let mut worded = Vec::new();
-    for change in changes {
-        match notifier::words_of(host, change).await {
+    for (change, words) in changes.iter().zip(join_all(asked).await) {
+        match words {
             Ok(Some(words)) => worded.extend(words.filed),
             Ok(None) => {}
             Err(failed) if unanswered(&failed) => {

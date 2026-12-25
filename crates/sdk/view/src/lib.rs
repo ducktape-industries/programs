@@ -127,6 +127,7 @@ pub mod preview;
 pub mod ranges;
 pub mod schema;
 pub mod scroll;
+pub mod stamped;
 pub mod store;
 pub mod testing;
 mod window;

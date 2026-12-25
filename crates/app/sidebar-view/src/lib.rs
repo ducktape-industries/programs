@@ -20,6 +20,8 @@ mod picks;
 mod read;
 mod render;
 mod resources;
+mod rows;
+mod settled;
 mod shape;
 mod sharing;
 mod slot;
@@ -46,6 +48,7 @@ use view::methods::{
     SetSlotTrails, SlotFindable, SlotTrails, StoreChanges,
 };
 use view::prelude::*;
+use view::stamped::Stamped;
 use view::store::Store;
 use view::{Task, design};
 
@@ -54,6 +57,7 @@ use lists::{Fold, Level};
 use menu::Over;
 use model::{FOLLOWS_SHARED, KeptRow, NOTICED, OPEN, OpenItem, RETIRED};
 use notices::Notices;
+use settled::{Settled, Step};
 use shape::{Read, Shape};
 use slot::Slot;
 use workspace::{Holder, Workspace};
@@ -63,9 +67,9 @@ pub struct Sidebar {
     #[serde(default)]
     mode: Mode,
     #[serde(default)]
-    opened: BTreeSet<Holder>,
+    opened: Stamped<BTreeSet<Holder>>,
     #[serde(default)]
-    unfolded: BTreeSet<Node>,
+    unfolded: Stamped<BTreeSet<Node>>,
     #[serde(default)]
     desk_folded: bool,
     #[serde(default)]
@@ -73,7 +77,7 @@ pub struct Sidebar {
     #[serde(default)]
     icons: Reread<BTreeMap<String, (String, Tint)>>,
     #[serde(default)]
-    entry_titles: BTreeMap<(String, String), String>,
+    entry_titles: Stamped<BTreeMap<(String, String), String>>,
     #[serde(default)]
     ended: BTreeSet<(String, String)>,
     #[serde(skip)]
@@ -103,9 +107,9 @@ pub struct Sidebar {
     #[serde(skip)]
     workspace: Workspace,
     #[serde(skip)]
-    followed: BTreeMap<Level, Fold>,
+    followed: Stamped<BTreeMap<Level, Fold>>,
     #[serde(skip)]
-    trails: Reread<trails::Answers>,
+    trails: Stamped<Reread<trails::Answers>>,
     #[serde(skip)]
     item_asks: BTreeMap<String, (Vec<String>, [Task<()>; 2])>,
     #[serde(skip)]
@@ -132,6 +136,8 @@ pub struct Sidebar {
     acts: view::acts::Acts,
     #[serde(skip)]
     handed: Handed,
+    #[serde(skip)]
+    settled: Settled,
 }
 
 /// Whom the sidebar reads for, as the session told it last: no signer until one was told.
@@ -314,20 +320,22 @@ impl Sidebar {
     fn settle(&mut self, cx: &mut Context<Self>) {
         self.tell_place(cx);
         self.take_openings(cx);
-        self.judge_items(cx);
+        self.once_moved(Step::Judging, Self::judge_items, cx);
         self.settle_naming(cx);
         self.settle_ask();
         self.settle_tidys_line(cx);
-        self.follow_lists(cx);
-        self.follow_workspace(cx);
-        self.follow_trails(cx);
-        self.follow_read_places(cx);
-        self.ask_titles(cx);
+        self.once_moved(Step::Lists, Self::follow_lists, cx);
+        self.once_moved(Step::Workspace, Self::follow_workspace, cx);
+        self.once_moved(Step::Trails, Self::follow_trails, cx);
+        self.once_moved(Step::ReadPlaces, Self::follow_read_places, cx);
+        self.once_moved(Step::Titles, Self::ask_titles, cx);
         self.follow_notices(cx);
         self.read_tidy(cx);
         self.read_tidiers_shown(cx);
         self.walk_pressed(cx);
-        self.hand_over(cx);
+        self.once_moved(Step::Findable, Self::offer_findable, cx);
+        self.once_moved(Step::Panes, Self::offer_trails, cx);
+        self.once_moved(Step::Acts, Self::offer_acts, cx);
     }
 
     fn seated(&mut self, session: Session, cx: &mut Context<Self>) {
@@ -357,6 +365,7 @@ impl Sidebar {
         }
         self.follow_now(cx);
         self.acts.moved();
+        self.settled = Settled::default();
         cx.notify();
     }
 
@@ -438,8 +447,11 @@ impl Sidebar {
         let store = cx.store();
         let point = async move { Ok::<_, Error>(store.get::<u64>(NOTICED).await.ok().flatten()) };
         self.desk.reading_point = Some(cx.land(point, |view, point, cx| {
-            view.desk.rows.noticed = point.ok().flatten();
-            cx.notify();
+            let point = point.ok().flatten();
+            if view.desk.rows.noticed != point {
+                view.desk.rows.noticed = point;
+                cx.notify();
+            }
         }));
     }
 
@@ -470,18 +482,20 @@ impl Sidebar {
         }
     }
 
-    fn hand_over(&mut self, cx: &mut Context<Self>) {
+    fn offer_findable(&mut self, cx: &mut Context<Self>) {
         let findable = self.findable();
         if self.handed.findable.as_ref() != Some(&findable) {
             cx.host().notify::<SetSlotFindable>(findable.clone());
             self.handed.findable = Some(findable);
         }
+    }
+
+    fn offer_trails(&mut self, cx: &mut Context<Self>) {
         let trails = self.trails_of_panes();
         if self.handed.trails.as_ref() != Some(&trails) {
             cx.host().notify::<SetSlotTrails>(trails.clone());
             self.handed.trails = Some(trails);
         }
-        self.offer_acts(cx);
     }
 
     fn findable(&self) -> SlotFindable {
@@ -545,15 +559,15 @@ impl Sidebar {
 
     fn shaped(&mut self, shape: Shape) {
         self.mode = self.phone.mode().unwrap_or(shape.mode);
-        (self.opened, self.unfolded) = (shape.opened, shape.unfolded);
+        (self.opened, self.unfolded) = (shape.opened.into(), shape.unfolded.into());
         (self.desk_folded, self.desk_height) = (shape.desk_folded, shape.desk_height);
     }
 
     fn shape(&self) -> Shape {
         Shape {
             mode: self.mode,
-            opened: self.opened.clone(),
-            unfolded: self.unfolded.clone(),
+            opened: (*self.opened).clone(),
+            unfolded: (*self.unfolded).clone(),
             desk_folded: self.desk_folded,
             desk_height: self.desk_height,
         }

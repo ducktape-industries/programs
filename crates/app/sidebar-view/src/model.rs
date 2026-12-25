@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use view::design::Lands;
 use view::methods::{ItemOf, ListRow, SlotShowing, SlotUnread, SlotUnreadItem, SlotWindows};
+use view::stamped::Stamped;
 
 use notifications_contract::Filed;
 
@@ -118,7 +119,7 @@ pub(crate) fn open_key(program: &str, item: &str) -> String {
 }
 
 pub(crate) fn hex(text: &str) -> String {
-    text.bytes().map(|byte| format!("{byte:02x}")).collect()
+    abi::hex(text.as_bytes())
 }
 
 /// The rows, the names of the groups folded and the last of the person's notices Desk has read, as
@@ -129,16 +130,16 @@ pub(crate) fn hex(text: &str) -> String {
 /// `Renames` say, and whether those were heard since Desk last asked for them.
 #[derive(Default)]
 pub(crate) struct Rows {
-    pub(crate) open: BTreeMap<String, OpenItem>,
+    pub(crate) open: Stamped<BTreeMap<String, OpenItem>>,
     pub(crate) folded_groups: BTreeSet<String>,
-    pub(crate) unread: BTreeSet<String>,
+    pub(crate) unread: Stamped<BTreeSet<String>>,
     pub(crate) noticed: Option<u64>,
     pub(crate) caught_up: bool,
     pub(crate) follows_shared: bool,
     pub(crate) listed_unread: Vec<SlotUnreadItem>,
     pub(crate) involved: Vec<Lit>,
     pub(crate) itemed: BTreeSet<String>,
-    pub(crate) told: BTreeMap<(String, String), String>,
+    pub(crate) told: BTreeMap<String, BTreeMap<String, String>>,
     pub(crate) names: BTreeMap<String, String>,
     pub(crate) heard_renames: bool,
 }
@@ -198,6 +199,10 @@ pub(crate) fn told_the_person(notice: &Notice, catching_up: bool) -> bool {
     tells(notice.strength, catching_up) & matches!(notice.change.kind, Kind::Added)
 }
 
+fn dotted(row: &SlotUnreadItem) -> (&str, &str, bool) {
+    (&row.program, &row.item, row.unread > 0)
+}
+
 impl Rows {
     fn next_place(&self) -> u64 {
         self.open
@@ -207,15 +212,12 @@ impl Rows {
             .unwrap_or(0)
     }
 
-    pub(crate) fn current(&self, program: &str) -> String {
-        self.names
-            .get(program)
-            .map_or(program, String::as_str)
-            .to_owned()
+    pub(crate) fn current<'a>(&'a self, program: &'a str) -> &'a str {
+        self.names.get(program).map_or(program, String::as_str)
     }
 
     pub(crate) fn key(&self, program: &str, item: &str) -> String {
-        open_key(&self.current(program), item)
+        open_key(self.current(program), item)
     }
 
     pub(crate) fn begun_again(self) -> Rows {
@@ -253,7 +255,7 @@ impl Rows {
     }
 
     pub(crate) fn raised(&self, program: &str, item: &str, title: &str) -> Writes {
-        let program = self.current(program);
+        let program = self.current(program).to_owned();
         let key = open_key(&program, item);
         if self.open.contains_key(&key) {
             return Writes::default();
@@ -278,7 +280,7 @@ impl Rows {
         if opened.item.is_empty() {
             return writes;
         }
-        let program = self.current(&opened.program);
+        let program = self.current(&opened.program).to_owned();
         let key = open_key(&program, &opened.item);
         let taken_over = self.taken_over_by(opened).filter(|_| adds);
         match (self.open.get(&key), opened.retitled | !adds) {
@@ -361,31 +363,49 @@ impl Rows {
         writes
     }
 
-    pub(crate) fn heard_unread(&mut self, unread: &SlotUnread) {
-        self.listed_unread = (unread.items.iter())
+    pub(crate) fn heard_unread(&mut self, unread: SlotUnread) -> bool {
+        let heard: Vec<SlotUnreadItem> = (unread.items.into_iter())
             .filter(|row| !row.item.is_empty())
-            .cloned()
             .collect();
-        self.mark_unread();
-    }
-
-    pub(crate) fn heard_itemed(&mut self, programs: Vec<String>) {
-        self.itemed = programs.into_iter().collect();
-        self.mark_unread();
-    }
-
-    pub(crate) fn items_told(&mut self, program: &str, told: &[ItemOf]) {
-        let program = self.current(program);
-        for row in told {
-            let address = (program.clone(), row.address.clone());
-            self.told.insert(address, row.item.clone());
+        let dots_the_same = (self.listed_unread.iter().map(dotted)).eq(heard.iter().map(dotted));
+        self.listed_unread = heard;
+        if !dots_the_same {
+            self.mark_unread();
         }
-        self.mark_unread();
+        !dots_the_same
     }
 
-    pub(crate) fn heard_involved(&mut self, lit: Vec<Lit>) {
-        self.involved = lit;
-        self.mark_unread();
+    pub(crate) fn heard_itemed(&mut self, programs: Vec<String>) -> bool {
+        let itemed: BTreeSet<String> = programs.into_iter().collect();
+        let moved = self.itemed != itemed;
+        if moved {
+            self.itemed = itemed;
+            self.mark_unread();
+        }
+        moved
+    }
+
+    pub(crate) fn items_told(&mut self, program: &str, told: &[ItemOf]) -> bool {
+        let program = self.current(program).to_owned();
+        let held = self.told.entry(program).or_default();
+        let mut moved = false;
+        for row in told {
+            let before = held.insert(row.address.clone(), row.item.clone());
+            moved |= before.as_ref() != Some(&row.item);
+        }
+        if moved {
+            self.mark_unread();
+        }
+        moved
+    }
+
+    pub(crate) fn heard_involved(&mut self, lit: Vec<Lit>) -> bool {
+        let moved = self.involved != lit;
+        if moved {
+            self.involved = lit;
+            self.mark_unread();
+        }
+        moved
     }
 
     fn mark_unread(&mut self) {
@@ -396,13 +416,13 @@ impl Rows {
         let unread = (noticed.chain(involved))
             .filter_map(|(program, item)| self.dotted_key(program, item))
             .collect();
-        self.unread = unread;
+        *self.unread = unread;
     }
 
     fn dotted_key(&self, program: &str, item: &str) -> Option<String> {
         let program = self.current(program);
-        match self.belongs(&program, item)? {
-            Belongs::To(item) => Some(open_key(&program, &item)),
+        match self.belongs(program, item)? {
+            Belongs::To(item) => Some(open_key(program, &item)),
             Belongs::Nowhere => None,
         }
     }
@@ -423,7 +443,7 @@ impl Rows {
         if !self.itemed.contains(program) {
             return Some(Belongs::To(address.to_owned()));
         }
-        let told = |address: &str| self.told.get(&(program.to_owned(), address.to_owned()));
+        let told = |address: &str| self.told.get(program)?.get(address);
         let item = told(address)?;
         if item.is_empty() {
             return Some(Belongs::Nowhere);
@@ -439,11 +459,11 @@ impl Rows {
         let mut asked: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for (program, address) in stored.chain(listed).chain(involved) {
             let program = self.current(program);
-            if !self.itemed.contains(&program) {
+            if !self.itemed.contains(program) {
                 continue;
             }
-            let told = self.told.get(&(program.clone(), address.clone()));
-            let of_program = asked.entry(program).or_default();
+            let told = (self.told.get(program)).and_then(|told| told.get(address));
+            let of_program = asked.entry(program.to_owned()).or_default();
             of_program.insert(address.clone());
             if let Some(item) = told.filter(|item| !item.is_empty()) {
                 of_program.insert(item.clone());
@@ -453,8 +473,12 @@ impl Rows {
     }
 
     pub(crate) fn keep_told(&mut self, asked: &BTreeMap<String, BTreeSet<String>>) {
-        self.told.retain(|(program, address), _| {
-            (asked.get(program)).is_some_and(|addresses| addresses.contains(address))
+        self.told.retain(|program, told| {
+            let Some(asked) = asked.get(program) else {
+                return false;
+            };
+            told.retain(|address, _| asked.contains(address));
+            true
         });
     }
 
@@ -462,7 +486,7 @@ impl Rows {
         let mut writes = Writes::default();
         let mut taken: BTreeMap<String, OpenItem> = BTreeMap::new();
         for (key, row) in &self.open {
-            let program = self.current(&row.program);
+            let program = self.current(&row.program).to_owned();
             let item = match self.belongs(&program, &row.item) {
                 None => continue,
                 Some(Belongs::Nowhere) => {
@@ -505,8 +529,8 @@ impl Rows {
         let key = self.key(program, item);
         let held_here = |row: &&SlotUnreadItem| {
             let program = self.current(&row.program);
-            match self.belongs(&program, &row.item) {
-                Some(Belongs::To(item)) => open_key(&program, &item) == key,
+            match self.belongs(program, &row.item) {
+                Some(Belongs::To(item)) => open_key(program, &item) == key,
                 _ => false,
             }
         };
@@ -540,7 +564,7 @@ impl Rows {
         }
         let mut place = self.next_place();
         for told in told {
-            let program = self.current(&told.program);
+            let program = self.current(&told.program).to_owned();
             let item = match self.belongs(&program, &told.item) {
                 Some(Belongs::Nowhere) => continue,
                 Some(Belongs::To(item)) => item,
@@ -568,7 +592,7 @@ impl Rows {
     }
 
     pub(crate) fn starred(&self, program: &str, item: &str, title: &str) -> Writes {
-        let program = self.current(program);
+        let program = self.current(program).to_owned();
         let key = open_key(&program, item);
         let starred = match self.open.get(&key) {
             Some(row) => OpenItem {

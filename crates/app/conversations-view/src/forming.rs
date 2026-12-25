@@ -10,8 +10,8 @@ use view::prelude::*;
 
 use crate::message::Unlisted;
 use crate::room::room_of;
-use crate::stamped::Stamped;
 use crate::{Conversation, Pane, Room};
+use view::stamped::Stamped;
 
 const FENCE: &str = "```";
 const MARKS: [(&str, &str); 3] = [("`", "`"), ("**", "**"), ("<@", ">")];

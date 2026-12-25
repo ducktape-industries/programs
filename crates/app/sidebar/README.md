@@ -144,8 +144,9 @@ question, read and worded by `newest-view`, which the screen of Now alone (`crat
 words its lines with too. A line is shown only where the program that announced it names the thing to this reader
 (`link_previews`, a posted message's own row through conversations), so what the reader may not see leaves no
 trace. The reader's own acts are left out, and so is what a program did by itself, by its own account
-(`Control::System`): compute keeping a run's log is no line. The view reads one page of them, newest first, and
-stops at the third line it may show; fewer than three are the whole answer. A new line comes in from below, the
+(`Control::System`): compute keeping a run's log is no line. The view reads them newest first, four rows at a time
+(the three lines and the reader's own), and stops at the third line it may show or once it has read as many as one
+page holds; fewer than three are the whole answer. A new line comes in from below, the
 dot beside the head beats once, and all rests until the next. A network whose subscriptions has no `Newest`
 shows no Now. On a phone it stands in Desk, between the title and the tabs, as one row a finger high: the dot,
 the newest line, and a chevron. A newer line rolls the one before it up and out within that row. A press unfolds
@@ -422,9 +423,9 @@ there is, which takes the row last, and Take out of its group, which leaves the 
 (`crates/app/sidebar-view/src/groups.rs`), so it follows the account, and it ends a tidy's Undo as any move does.
 
 Every row a pointer can carry, here and in Workspace, is
-carried by the view SDK's `design::CarriedRows`, which draws it and clicks under the hand
-(`Haptic::Tick`) at each new place it would land. Keys carry the same rows to the same places
-(Keys and a screen reader, below). Desk's head folds it (kept in the store) and, while an
+carried by the view SDK's `design::CarriedRows`, which keeps it as it was drawn until what it shows
+moves and clicks under the hand (`Haptic::Tick`) at each new place it would land. Keys carry the same
+rows to the same places (Keys and a screen reader, below). Desk's head folds it (kept in the store) and, while an
 unstarred row is there, offers Clear and, while quickchat runs, Tidy; Tidy also stands while the last tidy
 can be taken back. Until its height is set it takes at most half the column's
 height and scrolls inside it past that. The line under it sets that height: pressed and dragged it
@@ -555,8 +556,9 @@ window, else, while no window of this network is focused, the copy in its lowest
 
 In `crates/app/sidebar-view/src`, what the host, the network or the person does only changes what
 the sidebar holds. `lib.rs`'s `settle` then runs before the draw and asks for what follows from it:
-the lists and levels shown, their titles, the trails, the notices, and what the host is handed. Each
-of its passes asks nothing when nothing it reads moved, and the draw only reads.
+the lists and levels shown, their titles, the trails, the notices, and what the host is handed. A
+step that walks rows runs only once something it reads has moved: `settled.rs` names what each reads.
+The draw only reads, and lowers again only the rows of which something shown moved.
 
 - `slot.rs`: what the app's slot told last. It stays when another account is seated.
 - `desk.rs`: Desk's rows, the openings that wait for them, and the row previewed. `model.rs` is the
@@ -571,6 +573,8 @@ of its passes asks nothing when nothing it reads moved, and the draw only reads.
   acts out and what was refused. `trails.rs` holds where each item sits.
 - `lists.rs`: each program's list followed in Resources. `resources.rs` draws their lines and holds
   nothing.
+- `rows.rs`: a row of Desk, Workspace or Resources as it is drawn, from what it is handed alone, and
+  what a press on it does: it holds its own spot, never its place in the list, which moves under it.
 - `titles.rs`: the titles and the endings asked of each program, and the icons.
 - `menu.rs`: what is over the lines, a menu, a name being written or what Tidy asks, which `asking.rs`
   holds and draws. `carried.rs` is what the pointer holds, `picks.rs` the row picked and what a press or a key does to it.
