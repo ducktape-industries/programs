@@ -404,7 +404,7 @@ pub enum Note {
 
 /// What is open over the page.
 pub enum Sheet {
-    /// the page's Save and writes as a list: a phone has no room for their
+    /// the page's Download and writes as a list: a phone has no room for their
     /// buttons (a desktop draws them on the page and never opens this)
     Actions,
     /// a menu at the pointer, on a row or a folder's empty room: a

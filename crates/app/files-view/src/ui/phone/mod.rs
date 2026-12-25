@@ -15,7 +15,7 @@ use view::faces::Wearer;
 use view::prelude::*;
 
 use crate::state::{ROOT, Route, Sheet};
-use crate::ui::COPIED_PATH;
+use crate::ui::{COPIED_PATH, EDIT_IN_PAGES};
 use crate::{Cx, Files, Kit, words};
 
 mod file;

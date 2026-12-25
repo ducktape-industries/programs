@@ -139,7 +139,7 @@ pub const COPY_LINK: &str = "Copy link";
 pub const LINK_COPIED: &str = "Link copied";
 pub const COPY_PATH: &str = "Copy path";
 pub const COPIED: &str = "Copied";
-pub const SAVE: &str = "Save";
+pub const DOWNLOAD: &str = "Download";
 
 pub const SIZE: &str = "Size";
 pub const KIND: &str = "Kind";
@@ -404,7 +404,7 @@ pub fn note(note: &Note) -> String {
     match note {
         Note::Committed(message) => format!("Done: {message}"),
         Note::GoneAlready(path) => format!("{} was deleted already", name_of(path)),
-        Note::Saved(name) => format!("Saved {name}"),
+        Note::Saved(name) => format!("Downloaded {name}"),
         Note::LinkCopied => LINK_COPIED.to_owned(),
         Note::Refused(why) => why.clone(),
     }

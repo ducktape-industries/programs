@@ -1,4 +1,4 @@
-//! Save: the open file's name and chunks handed to the host's `file.save`, which keeps it where
+//! Download: the open file's name and chunks handed to the host's `file.save`, which keeps it where
 //! the device keeps downloads. Offered while the file's read holds its chunks: a plain file, never
 //! a sealed one, whose chunks are ciphertext.
 use view::methods::{FileSave, SaveFile};

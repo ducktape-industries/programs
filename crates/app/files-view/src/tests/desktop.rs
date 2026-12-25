@@ -2143,6 +2143,11 @@ fn a_markdown_file_offers_edit_in_pages_only_while_pages_runs() {
         assert!(cx.find("files-edit-in-pages").is_none(), "{:?}", cx.texts());
         cx.host().runs(&[crate::actions::PAGES]);
         cx.run_until_parked();
+        let said = cx.texts();
+        let in_the_row = said
+            .windows(2)
+            .any(|two| two == ["Download", "Edit in Pages"]);
+        assert_eq!(in_the_row, !touch, "{said:?}");
         cx.simulate_click("files-edit-in-pages");
         cx.run_until_parked();
         assert_eq!(cx.host().visited(methods::LinkPlace::Here).len(), 1);
@@ -2453,6 +2458,10 @@ fn save_hands_the_host_the_files_name_and_chunks_and_says_it_saved() {
         Ok(true)
     });
     open_dot(&mut cx);
+    assert!(
+        cx.has_text("Download"),
+        "Save is what a form that writes the file says"
+    );
     cx.simulate_click("files/save");
     cx.run_until_parked();
     let saved = saved.borrow();
@@ -2482,7 +2491,7 @@ fn a_save_is_seen_to_go_until_the_host_answers() {
     cx.host().answer_held::<methods::FileSave>();
     cx.run_until_parked();
     assert!(!cx.interactivity("files/save").aria.busy);
-    assert_eq!(cx.answers(), [(1, "Saved dot.png")]);
+    assert_eq!(cx.answers(), [(1, "Downloaded dot.png")]);
 }
 
 #[test]

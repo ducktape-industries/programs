@@ -1,4 +1,4 @@
-//! A file's screen: its name, Save and its writes behind the title row's control, its path,
+//! A file's screen: its name, Download and its writes behind the title row's control, its path,
 //! what it is and how big, then its picture or video, a markdown file, a `.spec.json` screen or a `.schema` record drawn, its text, where a link points,
 //! or that it is neither; nearest Expo screen `mobile/app/(tabs)/forge/[repo]/code/[...path].tsx`.
 use files_contract::NodeRow;
@@ -145,14 +145,12 @@ fn text_block(view: &Files, text: &str, file: &Opened, cx: Cx, k: &Kit) -> AnyEl
             .text_color(k.theme.muted)
             .child(words::cut(file.size()))
     });
-    let edits = file.doc.is_some() & view.edits_in.runs();
-    let edit = edits.then(|| {
-        let path = file.path.clone();
+    let edit = view.edited_in_pages().map(|path| {
         let edit = cx
             .listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.edit_in_pages(&path, cx));
         div().pb(space::SM).child(
             design::button(
-                "files-edit-in-pages",
+                EDIT_IN_PAGES,
                 words::EDIT_IN_PAGES,
                 &k.ladder,
                 &k.theme,

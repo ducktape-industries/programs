@@ -418,13 +418,27 @@ fn refused(name: &str, refusal: &Error, cx: Cx, k: &Kit) -> AnyElement {
         .into_any_element()
 }
 
+const EDIT_IN_PAGES: &str = "files-edit-in-pages";
+
 fn page_actions(view: &Files, cx: Cx, k: &Kit) -> Option<Div> {
-    if view.page_offers_nothing() {
+    let in_pages = view.edited_in_pages().map(|path| {
+        let edit = cx
+            .listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.edit_in_pages(&path, cx));
+        design::button(
+            EDIT_IN_PAGES,
+            words::EDIT_IN_PAGES,
+            &k.ladder,
+            &k.theme,
+            edit,
+        )
+        .kind(design::Kind::Outline)
+    });
+    if view.page_offers_nothing() & in_pages.is_none() {
         return None;
     }
     let save = view.file_to_save().map(|_| {
         let save = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.save(cx));
-        design::button("files/save", words::SAVE, &k.ladder, &k.theme, save)
+        design::button("files/save", words::DOWNLOAD, &k.ladder, &k.theme, save)
             .kind(design::Kind::Outline)
             .busy(view.is_saving())
     });
@@ -443,6 +457,7 @@ fn page_actions(view: &Files, cx: Cx, k: &Kit) -> Option<Div> {
             .px(space::BLOCK)
             .py(space::SM)
             .children(save)
+            .children(in_pages)
             .children(buttons),
     )
 }

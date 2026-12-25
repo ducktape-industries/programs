@@ -24,7 +24,7 @@ pub(super) fn actions(view: &Files, cx: Cx, k: &Kit) -> Option<AnyElement> {
             view.close_sheet(cx);
             view.save(cx);
         });
-        design::sheet_row("files/save", words::SAVE, &k.ladder, &k.theme, save).icon("download")
+        design::sheet_row("files/save", words::DOWNLOAD, &k.ladder, &k.theme, save).icon("download")
     });
     let rows = view.offered().into_iter().map(|write| {
         let id = format!("files/begin/{}", write.slug());

@@ -1,4 +1,4 @@
-//! A file: the path as crumbs, its name over its kind and size, Save and the writes the reader may
+//! A file: the path as crumbs, its name over its kind and size, Download and the writes the reader may
 //! make to it, then what it holds: its picture or video, a markdown file, a `.spec.json` screen or a `.schema` record
 //! drawn, its text, where a link points, or how big it is. Split, the same without the crumbs, beside the folder it is in.
 use files_contract::NodeRow;
@@ -145,24 +145,7 @@ fn body(view: &Files, file: &Opened, node: &NodeRow, cx: Cx, k: &Kit) -> AnyElem
     }
     if let Some(doc) = &file.doc {
         let links = crate::actions::links(&file.path, &view.chain, cx);
-        let edit = view.edits_in.runs().then(|| {
-            let path = file.path.clone();
-            let edit = cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| {
-                view.edit_in_pages(&path, cx)
-            });
-            div().pb(design::space::MD).child(
-                design::button(
-                    "files-edit-in-pages",
-                    words::EDIT_IN_PAGES,
-                    &k.ladder,
-                    &k.theme,
-                    edit,
-                )
-                .small(),
-            )
-        });
         return body
-            .children(edit)
             .children(cut)
             .child(markdown::desktop::render_blocks(
                 "files-markdown",
@@ -217,7 +200,7 @@ pub(super) fn video_screen(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyE
             .flex_col()
             .gap(design::space::SM)
             .child(quiet(sentence))
-            .child(div().child(play.small()))
+            .child(div().flex().child(play.small()))
             .into_any_element();
     }
     let (piece, paused) = match view.video.paused(content) {
