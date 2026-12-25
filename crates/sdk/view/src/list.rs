@@ -771,7 +771,7 @@ impl Element for List {
             path,
             item_count,
             alignment: wire_alignment(alignment),
-            overdraw: f32::from(overdraw),
+            overdraw: laid_past(overdraw),
             sizing: wire_sizing(sizing_behavior),
             following_tail,
             revision,
@@ -800,6 +800,10 @@ const SHORTEST_ROW: f32 = 24.;
 fn margin_rows(overdraw: Pixels) -> usize {
     let covered = (f32::from(overdraw) / SHORTEST_ROW).ceil() as usize;
     MARGIN_ROWS.max(covered)
+}
+
+fn laid_past(overdraw: Pixels) -> f32 {
+    margin_rows(overdraw) as f32 * SHORTEST_ROW
 }
 
 fn initial_range(count: usize, alignment: ListAlignment) -> Range<usize> {
@@ -1016,6 +1020,28 @@ mod tests {
             assert_eq!(view.state.logical_scroll_top().item_ix, 1_990);
             assert!(!view.state.is_following_tail());
         });
+    }
+
+    #[test]
+    fn the_rows_sent_past_the_screen_are_laid_out_there_whatever_overdraw_a_view_names() {
+        let told = |overdraw: f32| {
+            let (mut cx, view) = opened();
+            cx.update(&view, |view, _, cx| {
+                view.state = ListState::new(2_000, ListAlignment::Bottom, px(overdraw));
+                cx.notify();
+            });
+            cx.run_until_parked();
+            let wire::Node::List { overdraw, .. } = cx.root() else {
+                panic!("the view draws a list");
+            };
+            *overdraw
+        };
+        assert_eq!(
+            told(0.),
+            MARGIN_ROWS as f32 * SHORTEST_ROW,
+            "with nothing laid out above it, a row at the very top is as far up as a person gets"
+        );
+        assert_eq!(told(600.), 600.);
     }
 
     #[test]

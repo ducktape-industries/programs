@@ -254,7 +254,11 @@ Ours, defined in this crate:
   commands with `draw`), since gpui's paint
   closures cannot cross.
   A `list` lowers the window of rows the host asks for, and scrolls as far
-  as the rows the host has measured reach. The host asks only for rows it
+  as the rows the host has measured reach. So the host is always told to lay
+  out the rows the list sends past the screen on either side, and a view's
+  `overdraw` only widens that: a host told to lay out none measures nothing
+  above a row that stands exactly at the top, and a list opened at its end or
+  in its middle could not be scrolled up. The host asks only for rows it
   lacks: one on screen, or one it measures past it, named by the numbers the
   rows had when it last drew. So an ask near the window joins it and lets no
   row go; one farther from it than a window at rest is long is a jump, and
