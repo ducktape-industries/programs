@@ -13,6 +13,7 @@ use view::motion::{Motion, Moves};
 use view::prelude::*;
 use view::{Bounds, Div, FontWeight, Paged, Pixels, Rems, Stateful, sensor};
 
+use crate::hands::Hands;
 use crate::{Line, Now};
 use measures::Measures;
 
@@ -28,6 +29,7 @@ struct Look {
 struct Came {
     slides: Option<Moves>,
     is_new: bool,
+    settles: bool,
     turned_before_the_reader: Option<u64>,
 }
 
@@ -51,6 +53,10 @@ impl Render for Now {
         let rem = window.rem_size();
         let is_narrow = cx.measure(move |size| measures::is_narrow(size.width, rem));
         let measures = Measures::of(ladder.touch, is_narrow);
+        let was_narrow = std::mem::replace(&mut self.is_narrow, measures.is_narrow);
+        if was_narrow != measures.is_narrow {
+            self.hands.values_mut().for_each(Hands::let_go);
+        }
         let sleepers = cx.measure(move |size| measures.sleepers(size.width, rem));
         let busy = self.at_work.busy().into_iter().flatten();
         let most = busy.map(|busy| busy.works.len()).max().unwrap_or(0);
@@ -84,6 +90,7 @@ impl Now {
             None => design::slides().moves,
         };
         let laying = self.lays.drawn();
+        let settling = self.settles.drawn();
         let Some(lines) = &self.lines else {
             return reading("now-reading", theme).into_any_element();
         };
@@ -135,6 +142,7 @@ impl Now {
         let came = |account: u64, may_be_new: bool| Came {
             slides: slides.clone(),
             is_new: may_be_new & unseen.contains_key(&account),
+            settles: settling == Some(account),
             turned_before_the_reader: turned.get(&account).map(|moved: &Moved<bool>| moved.times),
         };
 

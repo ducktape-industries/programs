@@ -16,10 +16,17 @@ acted lately. The reader's own line is here, though the Desk leaves it out: it i
   last, so nobody changes place because another came.
 - **The hand** (`src/hands.rs`). The oldest thing is picked until the reader picks another or it ends; nothing else
   changes the pick. A pointer over the cards, a finger along them or the arrows pick, and a press on the picked card, on
-  the title or on a line opens the thing. The title keeps the room of the longest that agent has, so nothing moves under
-  a hand. A press on `3 things at once` lays the cards out in lines, and those at one thing share its line: how many,
-  its title once, and a card for each under it, as many rows of them as they need. A thing worked on alone has its card
-  at the head of its line and what that card does beside it.
+  what it does, on the title or on a line opens the thing. A press on `3 things at once` lays the cards out in lines,
+  and those at one thing share its line: how many, its title once, and a card for each under it, as many rows of them as
+  they need. A thing worked on alone has its card at the head of its line and what that card does beside it.
+- **The title over the cards.** On a phone the cards stand right under the title, which is as tall as its own words, and
+  nothing moves under a hand: from the moment a finger or a pointer comes to the cards until it goes, the title keeps
+  the room it had (`Hands::title_keeps`). A longer one met on the way ends in an ellipsis within that room and shows
+  whole as the hand goes, when the cards slide to where it leaves them. They slide by themselves in that render alone
+  (`settles`), since a row that slides carries them already and would take them twice as far. A press moves them too, by
+  a line at most, so the title takes the air over the cards and what the picked card does takes a press as well: a
+  second press where the first was still opens the thing. In a window the cards stand beside the title, which keeps the
+  room of the longest that agent has.
 - **However many** (`design::Spread`). Every card of an agent stands in the room its row has, a phone's width beside the
   face or half a window, so the cards are always as many as the count says. They stand whole while they fit, then
   closer, and more than that are held as a hand of cards is: the picked one whole under the hand, the few beside it

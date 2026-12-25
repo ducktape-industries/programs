@@ -20,6 +20,7 @@ use crate::Now;
 const ICON: view::Rems = rem(14.);
 const AN_ICON_FITS: view::Rems = rem(16.);
 const ROLLS_IN: view::Rems = rem(16.);
+const TITLE_LINES: usize = 2;
 
 fn title(work: &Work) -> String {
     match &work.on {
@@ -73,6 +74,18 @@ fn places_of_each_thing(works: &[(&Work, Doing)]) -> Vec<Vec<usize>> {
     lines
 }
 
+fn go_with_their_row_or_settle(name: String, settles: bool) -> Motion {
+    Motion {
+        moves: Some(Moves {
+            timing: design::CHANGE,
+            name: Some(name),
+            slides: settles,
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
 struct Hands<'a> {
     agent: u64,
     works: Vec<(&'a Work, Doing)>,
@@ -118,7 +131,9 @@ impl Now {
                 match (measures.is_narrow, is_alone) {
                     (true, true) => words.child(self.one_hand(&hands, look, cx).mt(space::SM)),
                     (true, false) => {
-                        words.child(self.many_hands(&hands, look, cx).mt(rem(8. + CARD_RISES)))
+                        let cards = format!("now-cards-{agent}");
+                        let motion = go_with_their_row_or_settle(cards.clone(), came.settles);
+                        words.child(self.many_hands(&hands, look, cx).id(cards).motion(motion))
                     }
                     (false, true) => words.min_h(rem(measures.face)).justify_center(),
                     (false, false) => words,
@@ -219,25 +234,48 @@ impl Now {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let agent = hands.agent;
+        let measures = &look.measures;
+        let is_over_the_cards = measures.is_narrow & (hands.works.len() > 1);
+        let held = self.hands.get(&agent).filter(|_| is_over_the_cards);
+        let keeps = held.and_then(|held| held.title_keeps());
+        let lines = keeps.map_or(TITLE_LINES, |room| room.lines);
         let words = |said: String| {
             div()
-                .text_type(look.measures.title)
+                .text_type(measures.title)
                 .font_weight(FontWeight::MEDIUM)
-                .line_clamp(2)
+                .line_clamp(lines)
                 .child(said)
         };
-        let titles = hands.works.iter().map(|(work, _)| title(work));
-        let room = titles.clone().map(words).collect();
         let (work, _) = &hands.works[hands.place];
         let now = title(work);
+        let room = match (is_over_the_cards, keeps) {
+            (true, Some(room)) => vec![div().h(room.tall)],
+            (true, None) => vec![words(now.clone())],
+            (false, _) => (hands.works.iter())
+                .map(|(work, _)| words(title(work)))
+                .collect(),
+        };
         let was = self.titles.row(agent, now.clone(), cx);
         let was = was.map(|moved| (words(moved.from), moved.times));
         let picked = div()
             .id(format!("now-title-{agent}"))
             .min_w_0()
             .role(Role::Group)
-            .aria_label(now.clone())
-            .child(rolled(room, was, words(now)));
+            .aria_label(now.clone());
+        let rolled = rolled(room, was, words(now));
+        let picked = match is_over_the_cards {
+            true => {
+                let line = measures.title.line_h();
+                let stands = cx.listener(move |view, room: &Bounds<Pixels>, _, cx| {
+                    let line = line.to_pixels(cx.rem_size());
+                    view.title_stands(agent, room.size.height, line);
+                });
+                let id = format!("now-title-{agent}-room");
+                let rolled = sensor(id, rolled).on_bounds(stands).w_full();
+                picked.pb(rem(8. + CARD_RISES)).child(rolled)
+            }
+            false => picked.child(rolled),
+        };
         match &work.link {
             Some(link) => {
                 let picked = picked.cursor_pointer().role(Role::Button).focusable();
@@ -320,9 +358,10 @@ impl Now {
         };
         let middle = before_the_cards + spread.middle(hands.place);
         let middle = f64::from(middle.0 / wide.0);
-        let (_, doing) = &hands.works[hands.place];
+        let (work, doing) = &hands.works[hands.place];
         let eased = || design::eases(design::CHANGE);
         let said = div()
+            .id(format!("now-under-{agent}"))
             .w_full()
             .h(rem(UNDER_THE_CARDS))
             .flex()
@@ -330,6 +369,14 @@ impl Now {
             .child(along(middle).id("before").motion(eased()))
             .child(self.does(agent, doing, look).flex_none().max_w_full())
             .child(along(1. - middle).id("after").motion(eased()));
+        let said = match &work.link {
+            Some(link) => {
+                let said = said.cursor_pointer().role(Role::Button).focusable();
+                let said = said.aria_label(card_name(work, doing));
+                design::pressed(said.on_click(opens(link, cx)), ladder)
+            }
+            None => said,
+        };
         let hands = div().flex().flex_col().w(wide);
         let hands = match measures.is_narrow {
             true => hands.items_start(),

@@ -111,6 +111,16 @@ fn ada_at_three_things() -> Net {
     net
 }
 
+const OF_TWO_LINES: &str = "A calmer sidebar that says which rooms wait for an answer";
+
+fn ada_at_titles_of_one_line_and_two() -> Net {
+    let net = Net::of(a_busy_network());
+    net.begins(on_the_film(10, ADA));
+    net.begins(work(11, ADA, OF_TWO_LINES));
+    net.begins(work(12, ADA, "Faster lists"));
+    net
+}
+
 const FIRST_OF_MANY: u64 = 100;
 
 fn ada_at_many_things(count: u64) -> Net {
@@ -144,6 +154,38 @@ fn shown(mut cx: TestAppContext) -> TestAppContext {
     });
     cx.run_until_parked();
     cx
+}
+
+fn on_a_phone(net: &Net) -> TestAppContext {
+    let mut cx = opened(net);
+    cx.simulate_touch(true);
+    cx.simulate_resize(402., 874.);
+    cx.run_until_parked();
+    cx
+}
+
+fn laid(cx: &mut TestAppContext, lines_of_the_title: u8) {
+    let tall = 24. * f32::from(lines_of_the_title);
+    cx.simulate_bounds(&format!("now-title-{ADA}-room"), (76., 40.), (310., tall));
+    let strip = format!("now-strip-{ADA}-places");
+    cx.simulate_bounds(&strip, (76., 54. + tall), (90., 32.));
+    cx.run_until_parked();
+}
+
+fn across_and_down(x: f32, y: f32) -> view::Point<Pixels> {
+    view::Point { x: px(x), y: px(y) }
+}
+
+fn a_finger(cx: &mut TestAppContext, touch_phase: view::TouchPhase, by: f32) {
+    let finger = ScrollEvent {
+        position: across_and_down(80., 100.),
+        delta: view::ScrollDelta::Pixels(across_and_down(by, 0.)),
+        touch_phase,
+        source: view::ScrollSource::Touch,
+        ..Default::default()
+    };
+    cx.simulate_scroll_wheel(&format!("now-strip-{ADA}"), finger);
+    cx.run_until_parked();
 }
 
 fn at(cx: &mut TestAppContext, seconds: u64) {
@@ -214,6 +256,35 @@ fn label(cx: &TestAppContext, key: &str) -> String {
 
 fn title_of_the_picked(cx: &TestAppContext, agent: u64) -> String {
     label(cx, &format!("now-title-{agent}"))
+}
+
+fn title_over_the_cards(cx: &TestAppContext) -> Vec<String> {
+    texts_in(cx, &format!("now-title-{ADA}"))
+}
+
+fn lines_and_height_the_title_is_kept_at(cx: &TestAppContext) -> (usize, f32) {
+    let mut nodes = vec![cx.node(&format!("now-title-{ADA}"))];
+    let (mut lines, mut tall) = (0, 0.);
+    while let Some(node) = nodes.pop() {
+        nodes.extend(node.children());
+        let Some(style) = node.style().map(|id| &cx.styles()[id]) else {
+            continue;
+        };
+        lines = lines.max(style.text.line_clamp.unwrap_or(0));
+        if let Some(view::Length::Definite(height)) = style.size.height {
+            tall = f32::max(tall, height.to_pixels(px(0.).into(), cx.rem_size()).into());
+        }
+    }
+    (lines, tall)
+}
+
+const AS_TALL_AS_ITS_WORDS: (usize, f32) = (2, 0.);
+const ONE_LINE: (usize, f32) = (1, 24.);
+
+fn cards_slide_by_themselves(cx: &TestAppContext) -> bool {
+    let motion = cx.interactivity(&format!("now-cards-{ADA}")).motion.clone();
+    let moves = motion.and_then(|motion| motion.moves);
+    moves.expect("the cards go by their name").slides
 }
 
 fn slides_by(cx: &TestAppContext, key: &str) -> Option<Timing> {
@@ -328,8 +399,138 @@ fn a_hand_picks_a_thing_and_a_press_on_the_picked_one_or_its_title_opens_it() {
     cx.simulate_click("now-hand-10");
     cx.simulate_click("now-hand-10");
     cx.simulate_click(&format!("now-title-{ADA}"));
+    cx.simulate_click(&format!("now-under-{ADA}"));
     cx.run_until_parked();
-    assert_eq!(cx.host().visited(LinkPlace::Here), [THE_FILM, THE_FILM]);
+    let opened = cx.host().visited(LinkPlace::Here);
+    assert_eq!(opened, [THE_FILM, THE_FILM, THE_FILM]);
+}
+
+#[test]
+fn the_cards_stand_right_under_a_title_of_one_line_and_stay_there_under_a_finger() {
+    let mut cx = on_a_phone(&ada_at_titles_of_one_line_and_two());
+    let film = "Ship the film";
+    assert_eq!(title_over_the_cards(&cx), [film, film]);
+    let kept = lines_and_height_the_title_is_kept_at;
+    assert_eq!(kept(&cx), AS_TALL_AS_ITS_WORDS);
+
+    laid(&mut cx, 1);
+    a_finger(&mut cx, view::TouchPhase::Started, 40.);
+    assert_eq!(title_over_the_cards(&cx), [OF_TWO_LINES, film]);
+    assert_eq!(kept(&cx), ONE_LINE);
+    a_finger(&mut cx, view::TouchPhase::Moved, 30.);
+    assert_eq!(title_over_the_cards(&cx), ["Faster lists", OF_TWO_LINES]);
+    assert_eq!(kept(&cx), ONE_LINE);
+    a_finger(&mut cx, view::TouchPhase::Moved, -30.);
+    a_finger(&mut cx, view::TouchPhase::Ended, 0.);
+    assert_eq!(
+        title_over_the_cards(&cx),
+        [OF_TWO_LINES, OF_TWO_LINES, "Faster lists"]
+    );
+    assert_eq!(kept(&cx), AS_TALL_AS_ITS_WORDS);
+    assert!(cards_slide_by_themselves(&cx));
+
+    laid(&mut cx, 2);
+    a_finger(&mut cx, view::TouchPhase::Started, 70.);
+    assert_eq!(title_of_the_picked(&cx, ADA), "Faster lists");
+    assert_eq!(kept(&cx), (2, 48.), "a shorter one leaves them there too");
+}
+
+#[test]
+fn the_title_stands_by_its_own_words_again_however_the_hand_leaves_the_cards() {
+    let net = ada_at_titles_of_one_line_and_two();
+    let held = || {
+        let mut cx = on_a_phone(&net);
+        laid(&mut cx, 1);
+        a_finger(&mut cx, view::TouchPhase::Started, 40.);
+        assert_eq!(lines_and_height_the_title_is_kept_at(&cx), ONE_LINE);
+        cx
+    };
+    let is_free = |cx: &TestAppContext, how: &str| {
+        let kept = lines_and_height_the_title_is_kept_at(cx);
+        assert_eq!(kept, AS_TALL_AS_ITS_WORDS, "{how}");
+    };
+    let mut cx = held();
+    a_finger(&mut cx, view::TouchPhase::Cancelled, 0.);
+    is_free(&cx, "the finger was called off");
+
+    let mut cx = held();
+    for _ in 0..2 {
+        cx.simulate_click(&format!("now-count-{ADA}"));
+        cx.run_until_parked();
+    }
+    is_free(&cx, "the cards were laid out and gathered");
+
+    let mut cx = held();
+    for ended in [10, 12] {
+        net.ends(ended);
+    }
+    work_moves(&mut cx);
+    net.begins(work(13, ADA, "Joined last"));
+    work_moves(&mut cx);
+    assert_eq!(title_of_the_picked(&cx, ADA), OF_TWO_LINES);
+    is_free(&cx, "the cards went from under it");
+}
+
+#[test]
+fn a_pointer_over_the_cards_of_a_narrow_pane_keeps_the_title_until_it_leaves_or_the_pane_widens() {
+    let mut cx = opened(&ada_at_titles_of_one_line_and_two());
+    let strip = format!("now-strip-{ADA}");
+    let comes = |cx: &mut TestAppContext| {
+        cx.simulate_resize(500., 800.);
+        cx.run_until_parked();
+        laid(cx, 1);
+        let over = MouseMoveEvent {
+            position: across_and_down(120., 80.),
+            ..Default::default()
+        };
+        cx.simulate_mouse_move(&strip, over);
+        cx.run_until_parked();
+        assert_eq!(title_of_the_picked(cx, ADA), OF_TWO_LINES);
+        assert_eq!(lines_and_height_the_title_is_kept_at(cx), ONE_LINE);
+    };
+    comes(&mut cx);
+    cx.simulate_mouse_exit(&strip, MouseExitEvent::default());
+    cx.run_until_parked();
+    let kept = lines_and_height_the_title_is_kept_at;
+    assert_eq!(kept(&cx), AS_TALL_AS_ITS_WORDS);
+
+    cx.simulate_click("now-hand-10");
+    comes(&mut cx);
+    cx.simulate_resize(862., 800.);
+    cx.run_until_parked();
+    assert_eq!(
+        title_over_the_cards(&cx)[..3],
+        ["Ship the film", OF_TWO_LINES, "Faster lists"],
+        "beside the cards it has the room of the longest"
+    );
+    cx.simulate_resize(500., 800.);
+    cx.run_until_parked();
+    assert_eq!(kept(&cx), AS_TALL_AS_ITS_WORDS);
+}
+
+#[test]
+fn the_cards_slide_by_themselves_where_a_press_moved_them_and_with_their_row_otherwise() {
+    let net = ada_at_titles_of_one_line_and_two();
+    let mut cx = on_a_phone(&net);
+    assert!(!cards_slide_by_themselves(&cx));
+    cx.simulate_click("now-hand-11");
+    assert!(cards_slide_by_themselves(&cx));
+    net.begins(work(8, HAL, "Keeps the lights on"));
+    net.begins(work(9, HAL, "Counts the stars"));
+    work_moves(&mut cx);
+    assert_eq!(rows(&cx)[0], [HAL, ADA]);
+    assert!(
+        !cards_slide_by_themselves(&cx),
+        "her row slides under his and takes them along"
+    );
+    cx.simulate_click("now-hand-12");
+    assert!(cards_slide_by_themselves(&cx));
+    cx.simulate_click(&format!("now-count-{HAL}"));
+    assert!(cx.find("now-line-8").is_some());
+    assert!(
+        !cards_slide_by_themselves(&cx),
+        "and as his things are laid out over her"
+    );
 }
 
 #[test]

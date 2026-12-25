@@ -51,6 +51,10 @@ pub struct Now {
     #[serde(skip)]
     lays: Soon<u64>,
     #[serde(skip)]
+    settles: Soon<u64>,
+    #[serde(skip)]
+    is_narrow: bool,
+    #[serde(skip)]
     came: design::Arrivals<u64>,
     #[serde(skip)]
     newest: design::Moves<(), u64>,
@@ -117,8 +121,13 @@ impl SaysWork for Now {
         }
         self.hands.retain(|agent, _| busy.contains_key(agent));
         for (agent, count) in busy {
-            self.hands.entry(agent).or_default().is_laid &= count > 1;
+            let hands = self.hands.entry(agent).or_default();
+            if count == 1 {
+                hands.is_laid = false;
+                hands.let_go();
+            }
         }
+        self.settles = Soon::default();
     }
 }
 
