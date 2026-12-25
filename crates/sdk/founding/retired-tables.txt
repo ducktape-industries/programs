@@ -25,3 +25,4 @@ ownership named-default/ which defaults name each program, asked by nobody since
 ownership named-default-walk how far the walk that filled named-default/ had come: cleared by the walk "walk of defaults let go"
 scheduler named/ which rows name each program, asked by nobody since a rename moves no row: cleared by the walk "index of programs named let go"
 scheduler named-walk how far the walk that filled named/ had come: cleared by the walk "walk of that index let go"
+task ks/ how what a task links had ended, kept to refuse a wait there, which the link's own program now answers (LinkEnds): cleared by the walk "ends task kept of what it links let go"

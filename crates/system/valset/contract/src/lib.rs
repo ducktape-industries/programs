@@ -320,6 +320,9 @@ pub enum Query {
     Words {
         change: Box<notifications_contract::Reported>,
     },
+    #[ask(Reply::LinkEnds(::store::ends::Endings))]
+    #[tool_query(description = "What ends a wait at each of the link paths given, for whoever is about to wait there, a page at a time: web and core always Comes, as the validators' vote next puts up a web app or chooses what the nodes run. Null for a path where nothing ends a wait. An omitted limit answers one path.", example = crate::tools::link_ends)]
+    LinkEnds(::store::ends::LinkEnds),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -368,6 +371,7 @@ pub enum Reply {
         open: bool,
     },
     Words(Option<Box<notifications_contract::Words>>),
+    LinkEnds(::store::ends::Endings),
 }
 
 /// A motion waiting for votes, in its own bytes, and the validators still seated that cast one.

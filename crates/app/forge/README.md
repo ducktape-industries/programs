@@ -876,7 +876,11 @@ there: of a change that is its merge or its close, never a review or its leaving
 after which it is still to be merged, so work that needs the change is not told it may go on.
 `asks` says that the change's people should look, and `closed` that nothing one waits on
 happens there any more: true for every activity of a change that is merged or closed once it
-applied, and for every check announced (a task refuses to wait on what is closed):
+applied, and for every check announced. `LinkEnds { paths, page }` answers, from the same rows, what
+still ends a wait at each of those addresses, the link_ends contract (`store::ends`): `Comes` for a change
+that is open, for a check until it has ended, for a commit until every check told of there has, and
+always for a ref or a repository, whose next move settles; `Came`, with what it was, once that is
+over; and null at a path forge announces nothing at, such as `<repo>/<n>`:
 
 | kind | `Watched` | settles | asks |
 |---|---|---|---|

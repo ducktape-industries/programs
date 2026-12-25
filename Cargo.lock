@@ -3759,6 +3759,7 @@ dependencies = [
  "scheduler-contract",
  "serde",
  "store",
+ "subscriptions-contract",
  "toml 1.1.6+spec-1.1.0",
 ]
 

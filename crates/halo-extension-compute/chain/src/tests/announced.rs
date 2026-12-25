@@ -1,0 +1,177 @@
+//! Each run is announced once, at its own address, as it closes: kept, refused, cut, cancelled or
+//! ended by a node that said nothing. Until then LinkEnds says that its end is to come.
+use ::program::ExecCtx;
+use store::ends::{LinkEnds, WaitEnd as Wake};
+use subscriptions_contract::{Announced, Op as Subscribing};
+
+use super::*;
+
+const LISTENER: &str = "listener";
+const SAID: Item<Vec<Announced>> = Item::new("said");
+
+struct Listener;
+
+impl Program for Listener {
+    const NAME: &'static str = LISTENER;
+    type Op = Subscribing;
+    type Query = ();
+    type Reply = Vec<Announced>;
+
+    fn execute(ctx: &ExecCtx, op: Subscribing) -> Result<(), Error> {
+        if let Subscribing::Announce(announced) = op {
+            let mut said = SAID.get(ctx)?.unwrap_or_default();
+            said.push(announced);
+            SAID.put(ctx, &said);
+        }
+        Ok(())
+    }
+
+    fn query(ctx: &QueryCtx, (): ()) -> Result<Vec<Announced>, Error> {
+        Ok(SAID.get(ctx)?.unwrap_or_default())
+    }
+}
+
+fn a_run_handed() -> World {
+    let mut world = founded(MockHost::roles_with(subscriptions_contract::ROLE, LISTENER));
+    world.chain.seat::<Listener>(LISTENER);
+    offered(&world.chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
+    run(&world.chain, world.agent, &[]);
+    world.chain.at(2, 0);
+    world
+}
+
+fn announced(chain: &MockChain) -> Vec<Announced> {
+    chain.query(LISTENER, &()).unwrap()
+}
+
+fn wake(chain: &MockChain, path: &[&str]) -> Option<Wake> {
+    let asked = Query::LinkEnds(LinkEnds {
+        paths: vec![path.iter().map(|part| (*part).to_owned()).collect()],
+        page: PageRequest::default(),
+    });
+    let Reply::LinkEnds(mut page) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("what ends a wait at {path:?}");
+    };
+    page.items.remove(0).1.map(|end| end.read().unwrap())
+}
+
+fn completes(chain: &MockChain, events: u64) {
+    let end = Op::End {
+        id: 1,
+        events,
+        end: End::Complete(stream::end()),
+    };
+    from_the_node(chain, &end).unwrap();
+}
+
+fn keeps_a_failure(chain: &MockChain, events: u64) {
+    let kept = KeptFiles {
+        outcome: Outcome::Failed,
+        exit_code: Some(101),
+        line: "exit code 101".into(),
+        tail: "1 test failed".into(),
+        files: Vec::new(),
+        outputs: Vec::new(),
+    };
+    from_the_node(
+        chain,
+        &Op::KeptFiles {
+            id: 1,
+            events,
+            kept,
+        },
+    )
+    .unwrap();
+}
+
+fn refuses(chain: &MockChain) {
+    let why = json!({ "run": 1, "error": "no such toolchain" }).to_string();
+    let refused = Event {
+        id: 1,
+        seq: 0,
+        data: stream::event(stream::REFUSED, &why),
+    };
+    from_the_node(chain, &Op::Events(vec![refused])).unwrap();
+    assert_eq!(wake(chain, &["run", "1"]), Some(Wake::Comes));
+    completes(chain, 1);
+}
+
+fn is_cut(chain: &MockChain) {
+    let cut = Op::End {
+        id: 1,
+        events: 0,
+        end: End::Cut("the halo was killed".into()),
+    };
+    from_the_node(chain, &cut).unwrap();
+}
+
+fn closes_once(world: &World, says: &str, asks: bool) {
+    let [said] = <[_; 1]>::try_from(announced(&world.chain)).expect("one end");
+    let its_own = ducklink::path(PROGRAM, &["run", "1"]).unwrap();
+    assert_eq!(said.addresses, [its_own]);
+    let begins = format!("run 1 ended: {says}");
+    assert!(said.text.starts_with(&begins), "{}", said.text);
+    let flags = (said.settles, said.asks, said.closed);
+    assert_eq!(flags, (true, asks, true), "{says}");
+    assert_eq!(said.by, Some(world.agent));
+    assert!(state(&world.chain, 1).is_none());
+    let over = wake(&world.chain, &["run", "1"]);
+    assert!(matches!(over, Some(Wake::Came { .. })), "{over:?}");
+}
+
+#[test]
+fn a_run_is_announced_once_as_it_closes_however_it_ended() {
+    type Ends = fn(&World);
+    let ends: [(Ends, &str, bool); 5] = [
+        (
+            |world| keeps_a_failure(&world.chain, 0),
+            "exit code 101",
+            true,
+        ),
+        (|world| refuses(&world.chain), "no such toolchain", true),
+        (
+            |world| completes(&world.chain, 0),
+            "its node said nothing of how it ended",
+            true,
+        ),
+        (|world| is_cut(&world.chain), "", true),
+        (
+            |world| ask(&world.chain, world.agent, Op::Cancel { id: 1 }),
+            "run 1 was cancelled",
+            false,
+        ),
+    ];
+    for (end, says, asks) in ends {
+        let world = a_run_handed();
+        assert_eq!(wake(&world.chain, &["run", "1"]), Some(Wake::Comes));
+        assert!(announced(&world.chain).is_empty(), "it goes on");
+        end(&world);
+        closes_once(&world, says, asks);
+    }
+}
+
+#[test]
+fn a_run_whose_last_events_are_still_to_come_is_announced_as_they_do() {
+    let world = a_run_handed();
+    keeps_a_failure(&world.chain, 1);
+    assert_eq!(wake(&world.chain, &["run", "1"]), Some(Wake::Comes));
+    assert!(announced(&world.chain).is_empty());
+    from_the_node(&world.chain, &Op::Events(vec![beat(1, 0)])).unwrap();
+    closes_once(&world, "exit code 101", true);
+}
+
+#[test]
+fn nothing_ends_a_wait_at_a_path_compute_never_announces_at() {
+    let world = a_run_handed();
+    let never: [&[&str]; 6] = [
+        &[],
+        &["run"],
+        &["1"],
+        &["run", "01"],
+        &["run", "2"],
+        &["run", "1", "log"],
+    ];
+    for path in never {
+        assert_eq!(wake(&world.chain, path), None, "{path:?}");
+    }
+}

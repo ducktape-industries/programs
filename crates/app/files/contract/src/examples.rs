@@ -591,3 +591,13 @@ pub fn personal_before() -> Query {
         page: every(),
     }
 }
+
+pub(crate) fn link_ends() -> Query {
+    Query::LinkEnds(::store::ends::LinkEnds {
+        paths: vec![vec!["docs".into(), "README.md".into()]],
+        page: PageRequest {
+            after: None,
+            limit: Some(1),
+        },
+    })
+}

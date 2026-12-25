@@ -60,6 +60,7 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         | Query::LinkStandings(_)
         | Query::LinkProgress(_)
         | Query::LinkGlances(_)
+        | Query::LinkEnds(_)
         | Query::LinkSaid(_)
         | Query::Label { .. }
         | Query::Link { .. } => return Ok(()),

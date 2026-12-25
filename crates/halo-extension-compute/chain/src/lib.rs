@@ -25,7 +25,7 @@ use halo_queue::claimed_owner;
 use identity_contract::{self as identity, AccountNumber, AsksAccount as _};
 use serde_json::json;
 use std::collections::BTreeMap;
-use store::{Indexed, Map, Set};
+use store::{Indexed, Map, Set, ends};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct OwnersOffer {
@@ -42,12 +42,16 @@ pub const AHEAD: Set<(Vec<u8>, u64)> = Set::new("ahead/");
 pub const ROOMS: Set<(u64, Vec<u8>)> = Set::new("rooms/");
 pub const ROOM_OF: Map<Vec<u8>, u64> = Map::new("room_of/");
 pub const STOPS: Set<(Vec<u8>, u64, u64)> = Set::new("stops/");
+/// How a run ended, from its node's word of it until the run closes and compute announces it.
+pub const SAID_ENDED: Map<u64, (Outcome, String)> = Map::new("said_ended/");
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct OwnersAtOnce {
     pub owner: AccountNumber,
     pub runs: u32,
 }
+
+const RUN: &str = "run";
 
 pub struct Compute;
 
@@ -65,6 +69,7 @@ const OWN: &[Table] = &[
     CHECK_OF.table(),
     RUN_OF.table(),
     UNCLAIMED.table(),
+    SAID_ENDED.table(),
     migrate::STOPPING.table(),
     STOPS.table(),
     outputs::FOLDERS.table(),
@@ -135,6 +140,9 @@ impl Program for Compute {
                 Ok(Reply::Handed(halo_queue::pending_calls(ctx, &node, &page)?))
             }
             Query::AtOnce { node } => Ok(Reply::AtOnce(at_once(ctx, &node)?)),
+            Query::LinkEnds(ask) => Ok(Reply::LinkEnds(::store::ends::answer(ctx, ask, |path| {
+                run_ends(ctx, path)
+            })?)),
         }
     }
 
@@ -202,7 +210,7 @@ impl Awaiting for Compute {
             Op::Cancel { id } => cancel(&ctx, id).await,
             Op::Events(events) => {
                 for event in &events {
-                    checks::refused(&ctx, event)?;
+                    refused(&ctx, event)?;
                 }
                 halo_queue::events_saying(&ctx, events, expiring, last_word).await
             }
@@ -996,14 +1004,25 @@ async fn keep(
         outputs::hold(ctx, &run.keep, &kept.outputs)?;
     }
     checks::report(ctx, &row.requester, &run, &ended, &kept.outputs)?;
-    let (outcome, line) = (ended.outcome, ended.line.clone());
+    SAID_ENDED.put(ctx, &id, &(ended.outcome, ended.line.clone()));
     let data = Told::Ended(ended).event();
-    announce_end(ctx, id, Some(run.account), outcome, line);
     let at = events.max(halo_queue::stream_next(ctx, id)?);
     let said = Event { id, seq: at, data };
     halo_queue::events_saying(ctx, vec![said], expire, last_word).await?;
     let end = End::Complete(stream::end());
     halo_queue::end_saying(ctx, id, at + 1, end, last_word).await
+}
+
+fn refused(ctx: &ExecCtx, event: &Event) -> Result<(), Error> {
+    let Ok(Some(Told::Refused(refused))) = Told::read(&event.data) else {
+        return Ok(());
+    };
+    let Some((program, run)) = asked_by(ctx, event.id) else {
+        return Ok(());
+    };
+    let ended = unanswered(event.id, Outcome::Errored, &wrong_state(refused.error));
+    SAID_ENDED.put(ctx, &event.id, &(ended.outcome, ended.line.clone()));
+    checks::report(ctx, &program, &run, &ended, &[])
 }
 
 fn last_word(ctx: &ExecCtx, id: u64, answer: &Result<Vec<u8>, Error>) -> Option<Vec<u8>> {
@@ -1014,8 +1033,7 @@ fn last_word(ctx: &ExecCtx, id: u64, answer: &Result<Vec<u8>, Error>) -> Option<
     if let Some((program, run)) = &asked {
         checks::report(ctx, program, run, &ended, &[]).ok()?;
     }
-    answer.as_ref().err()?;
-    Some(told_ended(ctx, asked, ended))
+    closes(ctx, asked, ended, answer)
 }
 
 fn cancelled_word(ctx: &ExecCtx, id: u64, answer: &Result<Vec<u8>, Error>) -> Option<Vec<u8>> {
@@ -1024,13 +1042,24 @@ fn cancelled_word(ctx: &ExecCtx, id: u64, answer: &Result<Vec<u8>, Error>) -> Op
         checks::let_go(ctx, id, run.account).ok()?;
     }
     let ended = unanswered(id, Outcome::Cancelled, answer.as_ref().err()?);
-    Some(told_ended(ctx, asked, ended))
+    closes(ctx, asked, ended, answer)
 }
 
-fn told_ended(ctx: &ExecCtx, asked: Option<(ProgramId, Run)>, ended: Ended) -> Vec<u8> {
+fn closes(
+    ctx: &ExecCtx,
+    asked: Option<(ProgramId, Run)>,
+    ended: Ended,
+    answer: &Result<Vec<u8>, Error>,
+) -> Option<Vec<u8>> {
+    let id = ended.run;
     let account = asked.map(|(_, run)| run.account);
-    announce_end(ctx, ended.run, account, ended.outcome, ended.line.clone());
-    Told::Ended(ended).event()
+    let said = SAID_ENDED.get(ctx, &id).ok()?;
+    SAID_ENDED.remove(ctx, &id);
+    let (outcome, line) = said
+        .filter(|_| answer.is_ok())
+        .unwrap_or_else(|| (ended.outcome, ended.line.clone()));
+    announce_end(ctx, id, account, outcome, line);
+    answer.is_err().then(|| Told::Ended(ended).event())
 }
 
 fn asked_by(ctx: &ExecCtx, id: u64) -> Option<(ProgramId, Run)> {
@@ -1040,6 +1069,24 @@ fn asked_by(ctx: &ExecCtx, id: u64) -> Option<(ProgramId, Run)> {
         State::Handed { call, .. } => (call.requester, call.ask),
     };
     run_of(&ask).ok().map(|run| (program, run))
+}
+
+fn run_ends(ctx: &QueryCtx, path: &[String]) -> Result<Option<ends::WaitEnd>, Error> {
+    let [kind, id] = path else {
+        return Ok(None);
+    };
+    let number = id.parse::<u64>().ok();
+    let named = number.filter(|number| kind == RUN && number.to_string() == *id);
+    let Some(id) = named else {
+        return Ok(None);
+    };
+    if state(ctx, id)?.is_some() {
+        return Ok(Some(ends::WaitEnd::Comes));
+    }
+    let ended = halo_queue::was_given(ctx, id)?;
+    Ok(ended.then(|| ends::WaitEnd::Came {
+        text: format!("run {id} has ended"),
+    }))
 }
 
 fn announce_end(
@@ -1053,7 +1100,7 @@ fn announce_end(
         return;
     };
     let run = id.to_string();
-    let Some(address) = ducklink::path(&ctx.env().program, &["run", &run]) else {
+    let Some(address) = ducklink::path(&ctx.env().program, &[RUN, &run]) else {
         return;
     };
     let said = json!({ "run": id, "outcome": outcome });

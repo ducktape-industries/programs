@@ -1,6 +1,7 @@
 use super::*;
 use crate::web::{KIND, Web};
 use abi::BlobId;
+use store::ends::{LinkEnds, WaitEnd};
 
 fn archive(n: u8) -> BlobId {
     BlobId::Sha256([n; 32])
@@ -48,6 +49,28 @@ fn the_vote_puts_up_a_web_app_and_goes_back_to_the_one_before_it() {
         let mut both: Vec<BlobId> = before.into_iter().chain([put_up]).map(archive).collect();
         both.sort();
         assert_eq!(kept(&store), both, "it holds these two and no older one");
+    }
+}
+
+#[test]
+fn a_wait_ends_where_the_web_app_and_the_core_the_vote_takes_up_are_announced() {
+    let store = founded();
+    let end = |path: &[&str]| {
+        let asked = Query::LinkEnds(LinkEnds {
+            paths: vec![path.iter().map(|part| (*part).to_owned()).collect()],
+            page: PageRequest::default(),
+        });
+        let Reply::LinkEnds(mut page) = ask(&store, asked) else {
+            panic!("what ends a wait at {path:?}");
+        };
+        page.items.remove(0).1.map(|end| end.read().unwrap())
+    };
+    for adopted in ["web", "core"] {
+        assert_eq!(end(&[adopted]), Some(WaitEnd::Comes), "{adopted}");
+    }
+    let never: [&[&str]; 3] = [&[], &["door"], &["web", "app"]];
+    for path in never {
+        assert_eq!(end(path), None, "{path:?}");
     }
 }
 

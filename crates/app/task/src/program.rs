@@ -99,6 +99,9 @@ impl Program for Task {
                     crate::kept::link_label(ctx, path)
                 })?)
             }
+            Query::LinkEnds(ask) => Reply::LinkEnds(::store::ends::answer(ctx, ask, |path| {
+                crate::heard::end(ctx, path)
+            })?),
             Query::LinkStandings(ask) => {
                 Reply::LinkStandings(::store::standings::answer(ctx, ask, |path| {
                     crate::kept::link_standing(ctx, path)

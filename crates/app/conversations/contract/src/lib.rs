@@ -905,6 +905,9 @@ pub enum Query {
         from: u64,
         page: PageRequest,
     } = 106,
+    #[ask(Reply::LinkEnds(::store::ends::Endings))]
+    #[tool_query(description = "What ends a wait at each of the link paths given, for whoever is about to wait there, a page at a time: a place, or the message a thread hangs under, answers AnAct, since a post is announced and never as settling, so a wait there names the account whose post ends it; Came where it takes no posts now. Null for a path where nothing ends a wait. An omitted limit answers one path.", example = examples::link_ends)]
+    LinkEnds(::store::ends::LinkEnds) = 107,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -1008,6 +1011,7 @@ pub enum Reply {
     Linking(PageRows<Open<Linking>>) = 89,
     AttachedIn(PageRows<Open<AttachedIn>>) = 90,
     Voices(Vec<Open<Voice>>) = 91,
+    LinkEnds(::store::ends::Endings) = 92,
 }
 
 #[derive(

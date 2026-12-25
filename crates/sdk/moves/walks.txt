@@ -127,4 +127,5 @@ task: messages linked under names task keeps
 task: finished tasks listed for everyone
 task: each task's NOW lines listed
 task: tasks found by their words
+task: ends task kept of what it links let go
 workspace: reaches by who set them

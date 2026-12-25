@@ -27,7 +27,9 @@ lists at and below the old path to the new one (`access_contract::Op::Move`). Al
 make the folders above their path that are not there, as the account that commits. Each commit
 is announced at the subscriptions role once, at the own duck:// path of every path it names
 (kind `changed`, settling, by its author, event `borsh(SnapshotRow)`), outside a
-sealed personal folder; a subscriber's refusal never fails the commit. `Watch` with a
+sealed personal folder; a subscriber's refusal never fails the commit. `LinkEnds { paths, page }`
+says the same of a wait (the link_ends contract, `store::ends`): `Comes` at every path but one in such a
+folder. `Watch` with a
 non-empty `deliver` is refused, and an empty one only drops a watch kept from before; an upgrade
 drops every one left. A
 write is allowed by the ownership policy of the nearest guard at or above the path (a

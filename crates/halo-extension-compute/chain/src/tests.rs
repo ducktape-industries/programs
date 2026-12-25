@@ -12,6 +12,7 @@ use ::identity;
 
 use crate::*;
 
+mod announced;
 mod checks;
 mod outputs;
 
@@ -122,7 +123,11 @@ fn registered(chain: &MockChain, program: &str) {
 }
 
 fn world() -> World {
-    let mut chain = MockChain::founded(MockHost::roles());
+    founded(MockHost::roles())
+}
+
+fn founded(roles: ::program::Roles) -> World {
+    let mut chain = MockChain::founded(roles);
     chain.seat::<identity::Identity>(identity::PROGRAM);
     chain.seat::<access::Access>("access");
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);

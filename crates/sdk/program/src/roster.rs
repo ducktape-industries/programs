@@ -2,6 +2,7 @@
 //! one program's own row for it, so no rename but that program's is read.
 use borsh::{BorshDeserialize, BorshSerialize};
 
+use abi::BlobId;
 use abi::kernel::programs::Entry;
 
 use crate::{Error, Origin, Ownership, Party, ProgramId, QueryCtx, unauthorized};
@@ -25,11 +26,21 @@ pub enum Reply {
 }
 
 impl QueryCtx {
-    pub fn runs_as(&self, program: &str) -> Result<ProgramId, Error> {
+    fn entry_of(&self, program: &str) -> Result<Option<Entry>, Error> {
         let role = self.env().role(abi::role::PROGRAMS)?.clone();
         let asked = Read::Program(program.to_owned());
         let Reply::Program { entry, .. } = self.query(role, &asked)?;
+        Ok(entry)
+    }
+
+    pub fn runs_as(&self, program: &str) -> Result<ProgramId, Error> {
+        let entry = self.entry_of(program)?;
         Ok(entry.map_or_else(|| program.to_owned(), |entry| entry.program))
+    }
+
+    /// The code the program runs now, or none where nothing runs under the name.
+    pub fn code_of(&self, program: &str) -> Result<Option<BlobId>, Error> {
+        Ok(self.entry_of(program)?.map(|entry| entry.code))
     }
 
     pub fn party_runs_as(&self, party: Party) -> Result<Party, Error> {

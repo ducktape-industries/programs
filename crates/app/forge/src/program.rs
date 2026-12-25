@@ -122,6 +122,11 @@ impl Program for Forge {
                     crate::standings::standing(ctx, path)
                 })?)
             }
+            Query::LinkEnds(ask) => {
+                Reply::LinkEnds(::store::ends::answer(ctx, ask.clone(), |path| {
+                    crate::link_ends::end(ctx, path)
+                })?)
+            }
             Query::Link { tail } => Reply::Link(crate::conversation::link(tail)),
             Query::LinkPreview { path, lines } => {
                 Reply::LinkPreview(crate::previews::preview(ctx, &bounds, path, *lines)?)

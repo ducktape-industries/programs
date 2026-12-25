@@ -1,11 +1,17 @@
 //! task over a MockHost, beside fakes of conversations, forge, crosspond and the subscriptions role: numbering from params,
 //! a step per change, links kept as addresses and heard as their owners name them, and a finished
 //! task closed to posts with harness told to close what is bound there.
-use ::program::{Env, Error, MessageId, MockHost, Outcome, Program, ProgramId};
+use ::program::{
+    Blob, BlobId, Env, Error, HashKind, MessageId, MockHost, Outcome, Program, ProgramId, blob_id,
+    interface_code,
+};
+use std::sync::LazyLock;
+use store::ends::{LinkEnds, WaitEnd};
 use subscriptions_contract::{Announcement, Op as Subscribing};
 
 use crate::*;
 
+mod ends;
 mod story;
 mod two_writers;
 
@@ -143,9 +149,24 @@ pub(crate) fn conversations_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Err
             let row = notice_once_sent(&message_id);
             Ok(abi::encode(&conversations::Reply::Message(row)))
         }
+        Ok(conversations::Query::LinkEnds(ask)) => {
+            let by_an_act = ending(ask, Some(WaitEnd::AnAct));
+            Ok(abi::encode(&conversations::Reply::LinkEnds(by_an_act)))
+        }
         _ => Err(::program::invalid(
-            "this conversations answers LinkedAt, PlaceLabel and MessageById alone",
+            "this conversations answers LinkedAt, PlaceLabel, MessageById and LinkEnds alone",
         )),
+    }
+}
+
+fn ending(ask: LinkEnds, end: Option<WaitEnd>) -> store::ends::Endings {
+    let end = end.map(abi::open::Open::from);
+    PageResponse {
+        height: 77,
+        items: (ask.paths.into_iter())
+            .map(|path| (path, end.clone()))
+            .collect(),
+        next: None,
     }
 }
 
@@ -154,8 +175,14 @@ fn merged_commit() -> String {
 }
 
 fn forge_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
+    if let Ok(forge::Query::LinkEnds(ask)) = abi::decode(asked) {
+        let to_come = ending(ask, Some(WaitEnd::Comes));
+        return Ok(abi::encode(&forge::Reply::LinkEnds(to_come)));
+    }
     let Ok(forge::Query::Change { repo, n, .. }) = abi::decode(asked) else {
-        return Err(::program::invalid("this forge answers Change alone"));
+        return Err(::program::invalid(
+            "this forge answers Change and LinkEnds alone",
+        ));
     };
     let open = (repo.as_str(), n) == ("programs", 1500);
     let merged = (repo.as_str(), n) == ("programs", 1501);
@@ -211,6 +238,39 @@ pub(crate) fn crosspond_answers(_: Env, _: &[u8]) -> Result<Vec<u8>, Error> {
     Ok(abi::encode(&crosspond_contract::Reply::Home(genesis)))
 }
 
+static CODES: LazyLock<Vec<(&str, BlobId, Blob)>> = LazyLock::new(|| {
+    let codes = [
+        (forge::PROGRAM, interface_code::<forge::Forge>()),
+        (
+            conversations::PROGRAM,
+            interface_code::<conversations::Conversations>(),
+        ),
+        (ends::CHECKS, interface_code::<ends::Checks>()),
+        (ends::OLDER, interface_code::<ends::Older>()),
+    ];
+    let coded = codes.map(|(program, body)| {
+        let kind = "program".to_owned();
+        let code = blob_id(HashKind::Sha256, &kind, &body).unwrap();
+        (program, code, Blob { kind, body })
+    });
+    coded.into()
+});
+
+fn code_of(program: &str) -> BlobId {
+    let runs = |name: &str| CODES.iter().find(|(coded, ..)| *coded == name);
+    let (_, code, _) = runs(program).or_else(|| runs(ends::OLDER)).unwrap();
+    *code
+}
+
+pub(crate) fn runs_programs(host: &MockHost) {
+    let mut held = host.borrow_mut();
+    for (_, code, blob) in CODES.iter() {
+        held.blobs.insert(*code, blob.clone());
+    }
+    held.siblings
+        .insert("programs".into(), Box::new(programs_answers));
+}
+
 fn programs_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
     if let Ok(programs::Query::Owner(_)) = abi::decode(asked) {
         let reply = programs::Reply::Owner {
@@ -224,12 +284,13 @@ fn programs_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
             "this programs answers Owner and Program alone",
         ));
     };
+    let program = match asked == "forge" {
+        true => forge::PROGRAM.to_owned(),
+        false => asked,
+    };
     let entry = Some(programs::Entry {
-        program: match asked == "forge" {
-            true => forge::PROGRAM.to_owned(),
-            false => asked,
-        },
-        code: ::program::BlobId::Sha256([0; 32]),
+        code: code_of(&program),
+        program,
         params: Vec::new(),
     });
     Ok(abi::encode(&programs::Reply::Program { height: 77, entry }))
@@ -288,12 +349,12 @@ fn hosted() -> MockHost {
             crosspond_contract::PROGRAM.into(),
             Box::new(crosspond_answers),
         );
-        siblings.insert("programs".into(), Box::new(programs_answers));
         siblings.insert(
             identity_contract::PROGRAM.into(),
             Box::new(identity_answers),
         );
     }
+    runs_programs(&host);
     host
 }
 
@@ -2118,7 +2179,7 @@ fn each_of_a_tasks_waits_ends_by_itself_and_the_last_one_makes_it_active() {
     send(&host, TECH, unlink).unwrap();
     assert_eq!(waited_on(&host, id), [standing(OTHER_CHANGE)]);
     assert!(ids(ask(&host, awaiting())).is_empty());
-    await_on(&host, id, MESSAGE, None).unwrap();
+    await_on(&host, id, MESSAGE, Some(ORTHORY)).unwrap();
     assert_eq!(waited_on(&host, id), [standing(MESSAGE)]);
     let active = Op::SetStatus {
         task: id,
@@ -2134,7 +2195,7 @@ fn a_wait_nobody_could_be_told_of_stands_last_and_goes_as_another_is_made() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, CHANGE);
     await_on(&host, id, CHANGE, None).unwrap();
-    await_also(&host, id, MESSAGE, None);
+    await_also(&host, id, MESSAGE, Some(ORTHORY));
     announce(&host, merged(REVIEWER)).unwrap();
     let refused = ::program::invalid("no conversation of agent 21 takes task 1104");
     answer_tell(&host, Outcome::Rejected(refused));
@@ -2380,16 +2441,13 @@ fn the_waits_of_many_tasks_are_read_at_once_in_the_order_asked() {
 }
 
 #[test]
-fn a_reviewed_change_is_waited_on_and_a_merged_finished_or_foreign_one_is_not() {
+fn a_reviewed_change_is_waited_on_and_neither_a_foreign_one_nor_by_a_finished_task() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, CHANGE);
     assert!(await_on(&host, id, PAGE, None).is_err(), "another network");
     announce(&host, reviewed(REVIEWER)).unwrap();
     assert!(await_on(&host, id, CHANGE, None).is_ok());
     assert_eq!(wait_state(&host, id), Some(WaitState::Waiting));
-    announce(&host, merged(REVIEWER)).unwrap();
-    let over = await_on(&host, id, CHANGE, None).unwrap_err();
-    assert!(over.message.contains("merged"), "{}", over.message);
     let done = Op::SetStatus {
         task: id,
         status: Status::Done,
@@ -3478,6 +3536,7 @@ fn a_waiting_tasks_link_stands_as_its_recorded_wait_until_that_ends() {
         on: On::Account(ORTHORY),
     };
     assert_eq!(stands(), Some(on_a_person));
+    open(&host, "the task it waits on").unwrap();
     await_on(&host, id, OTHER_TASK, None).unwrap();
     let on_a_task = Stage::Waiting {
         on: On::Link(OTHER_TASK.into()),

@@ -167,3 +167,10 @@ pub fn start() -> Op {
         change: 1,
     }
 }
+
+pub fn link_ends() -> Query {
+    Query::LinkEnds(::store::ends::LinkEnds {
+        paths: vec![vec!["check".into(), "1".into()]],
+        page: page(),
+    })
+}

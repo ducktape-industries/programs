@@ -10,7 +10,7 @@ use crate::state::{
     CHECKS, CHECKS_AT_COMMIT, CHECKS_GOING, CHECKS_OF_RUN, CheckRow, Job, LAST_CHECK, RUNS_WAITING,
     RunRow, load_check, load_run, next, of_run,
 };
-use crate::{asks, forge, keeps, lines, offers, red};
+use crate::{announced, asks, forge, keeps, lines, offers, red};
 
 const WAITS_FOR_THE_RUN_BEFORE: &str = "waits for the run of this file before it to end";
 
@@ -106,6 +106,7 @@ fn close(
     check.log = ending.log.or(check.log);
     CHECKS.put(ctx, &check.id, &check);
     CHECKS_GOING.remove(ctx, &(run.repo.clone(), check.id));
+    announced::ended(ctx, run, &check);
     let stands = newest_that_stands(ctx, run, &check)?;
     let owner = stands.as_ref().unwrap_or(&check);
     let newer_one_says = owner.id > check.id;

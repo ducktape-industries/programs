@@ -803,6 +803,9 @@ pub enum Query {
     #[ask(Reply::Access { height: u64, push: Guarded, settings: Guarded })]
     #[tool_query(description = "Who owns repo and whom it lets in: the key of the ownership program that a push answers to and the one a change of its settings does, each with its owner and the policy it is linked to, null where nothing guards it and anyone may. A repository from before settings had a key of their own answers the push key twice: whoever is let in there may change its settings too, and it is handed over once. Its owner lets someone in there, or stops letting them, with ownership's AmendItem of that key, program being this one, and hands it over with Transfer: the repository goes whole only with every key it has. Whether one account may is Admits'.", example = crate::examples::access)]
     Access { repo: String },
+    #[ask(Reply::LinkEnds(::store::ends::Endings))]
+    #[tool_query(description = "What ends a wait at each of the link paths given, for whoever is about to wait there, a page at a time: <repo>/change/<n> Comes while the change is open and Came once it is merged or closed; <repo>/commit/<commit>/check/<context> Comes until that check has ended there, and <repo>/commit/<commit> until every check told of there has; <repo> and <repo>/ref/<ref> always Comes, at the next move of a ref. Null for a path where nothing ends a wait. An omitted limit answers one path.", example = crate::examples::link_ends)]
+    LinkEnds(::store::ends::LinkEnds),
 }
 
 impl Query {
@@ -843,6 +846,7 @@ impl Query {
             | Query::OwnedRepos { page, .. } => Some(page),
             Query::LinkPreviews(ask) => Some(&ask.page),
             Query::LinkStandings(ask) => Some(&ask.page),
+            Query::LinkEnds(ask) => Some(&ask.page),
             Query::RefsAfter { .. }
             | Query::Link { .. }
             | Query::Advertise { .. }
@@ -908,6 +912,7 @@ impl Query {
             | Query::OwnedRepos { page, .. } => Some(page),
             Query::LinkPreviews(ask) => Some(&mut ask.page),
             Query::LinkStandings(ask) => Some(&mut ask.page),
+            Query::LinkEnds(ask) => Some(&mut ask.page),
             Query::RefsAfter { .. }
             | Query::Link { .. }
             | Query::Advertise { .. }
@@ -1198,6 +1203,7 @@ pub enum Reply {
         push: Guarded,
         settings: Guarded,
     },
+    LinkEnds(::store::ends::Endings),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

@@ -276,6 +276,9 @@ fn a_direct_room_is_announced_until_it_is_sealed_and_a_rename_of_its_program_kee
     chat.announcing = true;
     let said = |chat: &Talk| announced(&chat.store, crate::POSTED_KIND).len();
     chat.ok(&ADA, post(ROOM, "open", "hello", None));
+    let here = crate::Address::of(super::room(ROOM));
+    let ends = |chat: &Talk| super::posts_watched::end(chat, &here, None);
+    assert_eq!(ends(&chat), Some(store::ends::WaitEnd::AnAct));
     assert_eq!(
         said(&chat),
         1,
@@ -288,6 +291,7 @@ fn a_direct_room_is_announced_until_it_is_sealed_and_a_rename_of_its_program_kee
     chat.from(&ADA, &key, post_mls(ROOM, "first", first))
         .unwrap();
     assert_eq!(said(&chat), 0, "a sealed room says nothing");
+    assert_eq!(ends(&chat), None, "so nothing there ends a wait");
 
     let renamed = "o/rooms";
     chat.store.sibling::<Rooms>(renamed, &chat.rooms);

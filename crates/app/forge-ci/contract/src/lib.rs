@@ -132,6 +132,9 @@ pub enum Query {
     #[ask(Reply::Unstarted(Option<crate::Unstarted>))]
     #[tool_query(description = "Why a change that holds workflow files has no checks: nobody has turned its repository on here (Off, which Enroll ends), or it is on and none of them ran at the change's head (Missed, which Start ends). Null where its checks ran, run or are about to, where it holds no workflow files, and, once its repository is on, where none of them starts on a change.", example = crate::examples::unstarted)]
     Unstarted { repo: String, change: u64 } = 8,
+    #[ask(Reply::LinkEnds(::store::ends::Endings))]
+    #[tool_query(description = "What ends a wait at each of the link paths given, for whoever is about to wait there, a page at a time: check/<n> Comes while the check goes, and Came with how it ended once it has. Null for a path where nothing ends a wait. An omitted limit answers one path.", example = crate::examples::link_ends)]
+    LinkEnds(::store::ends::LinkEnds) = 9,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -147,6 +150,7 @@ pub enum Reply {
     Offered(PageResponse<Open<CheckOffer>>) = 6,
     Offer(Option<Open<CheckOffer>>) = 7,
     Unstarted(Option<Unstarted>) = 8,
+    LinkEnds(::store::ends::Endings) = 9,
 }
 
 /// Who turned a repository's workflows on, and when.

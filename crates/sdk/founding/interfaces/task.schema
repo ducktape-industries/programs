@@ -96,6 +96,17 @@
       }
     ],
     [
+      "(Vec<String>, Option<Open<WaitEnd>>)",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<String>",
+            "Option<Open<WaitEnd>>"
+          ]
+        }
+      }
+    ],
+    [
       "(Vec<String>, Option<Standing>)",
       {
         "tuple": {
@@ -911,6 +922,25 @@
               [
                 "text",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinkEnds",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "paths",
+                "Vec<Vec<String>>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -2103,6 +2133,19 @@
       }
     ],
     [
+      "Open<WaitEnd>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Option<(u8, Option<Vec<u8>>)>",
       {
         "enum": {
@@ -2277,6 +2320,26 @@
               1,
               "Some",
               "Open<Stages>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<WaitEnd>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<WaitEnd>"
             ]
           ]
         }
@@ -2649,6 +2712,29 @@
               [
                 "items",
                 "Vec<(Vec<String>, Option<Open<Progress>>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<(Vec<String>, Option<Open<WaitEnd>>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(Vec<String>, Option<Open<WaitEnd>>)>"
               ],
               [
                 "next",
@@ -3525,6 +3611,11 @@
               37,
               "Search",
               "Query__Search"
+            ],
+            [
+              38,
+              "LinkEnds",
+              "Query__LinkEnds"
             ]
           ]
         }
@@ -3784,6 +3875,18 @@
                 "tail",
                 "Vec<String>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkEnds",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinkEnds"
             ]
           }
         }
@@ -4369,6 +4472,11 @@
               28,
               "FinishedAt",
               "Reply__FinishedAt"
+            ],
+            [
+              29,
+              "LinkEnds",
+              "Reply__LinkEnds"
             ]
           ]
         }
@@ -4513,6 +4621,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Linked>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinkEnds",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(Vec<String>, Option<Open<WaitEnd>>)>"
             ]
           }
         }
@@ -5244,10 +5364,6 @@
                 "()"
               ],
               [
-                "ks/",
-                "String"
-              ],
-              [
                 "w/",
                 "Wait"
               ],
@@ -5523,6 +5639,19 @@
       {
         "sequence": {
           "elements": "(Vec<String>, Option<Open<Progress>>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(Vec<String>, Option<Open<WaitEnd>>)>",
+      {
+        "sequence": {
+          "elements": "(Vec<String>, Option<Open<WaitEnd>>)",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -5894,6 +6023,62 @@
       }
     ],
     [
+      "WaitEnd",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Comes",
+              "WaitEnd__Comes"
+            ],
+            [
+              1,
+              "Came",
+              "WaitEnd__Came"
+            ],
+            [
+              2,
+              "AnAct",
+              "WaitEnd__AnAct"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "WaitEnd__AnAct",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WaitEnd__Came",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WaitEnd__Comes",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "WaitState",
       {
         "enum": {
@@ -5990,6 +6175,10 @@
               ],
               [
                 "tasks found by their words",
+                "()"
+              ],
+              [
+                "ends task kept of what it links let go",
                 "()"
               ]
             ]

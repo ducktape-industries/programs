@@ -1,11 +1,12 @@
 //! What programs announces at the subscriptions role: that a change was scheduled, and that one ended,
 //! landed or not, each once at the address of every name it moves (a rename's two) and in a run of its
-//! own in the next block, so nobody who hears of a change can undo it.
-use ::program::{AccountNumber, ExecCtx};
+//! own in the next block, so nobody who hears of a change can undo it; and what ends a wait there.
+use ::program::{AccountNumber, ExecCtx, is_id};
 use scheduler_contract::run_apart;
+use store::ends::WaitEnd;
 use subscriptions_contract::{Announced, Op, seated};
 
-use crate::{Change, ChangeEnded, ENDED_KIND, Pending, SCHEDULED_KIND, Why, address_of};
+use crate::{Change, ChangeEnded, ENDED_KIND, Pending, SCHEDULED_KIND, Why, address_of, name_in};
 
 pub(crate) fn scheduled(ctx: &ExecCtx, pending: &Pending) {
     let program = pending.change.program();
@@ -48,6 +49,11 @@ pub(crate) fn ended(
         event: abi::encode(ended),
     };
     announce(ctx, change, said);
+}
+
+pub(crate) fn end(path: &[String]) -> Option<WaitEnd> {
+    let name = name_in(path).filter(|name| is_id(name));
+    name.map(|_| WaitEnd::Comes)
 }
 
 fn announce(ctx: &ExecCtx, change: &Change, said: Announced) {

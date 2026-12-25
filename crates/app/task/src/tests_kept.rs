@@ -72,6 +72,7 @@ fn host_that_links() -> MockHost {
     ] {
         host.borrow_mut().siblings.insert(program.into(), answers);
     }
+    crate::tests::runs_programs(&host);
     host
 }
 
@@ -519,4 +520,25 @@ fn a_glance_counts_what_waits_on_whoever_reads_it_and_not_what_is_kept_from_them
         assert_eq!(glance(&host, TECH).as_deref(), says, "task {task}");
     }
     assert_eq!(glance(&host, ORTHORY), None, "nothing waits on its owner");
+}
+
+#[test]
+fn nothing_ends_a_wait_on_a_kept_task_whose_status_is_announced_to_no_one() {
+    let host = host();
+    for _ in 0..2 {
+        send(&host, ORTHORY, open(ORTHORY, ORTHORY)).unwrap();
+    }
+    let end = |id: &str| {
+        let asked = store::ends::LinkEnds {
+            paths: vec![vec![id.to_owned()]],
+            page: crate::PageRequest::default(),
+        };
+        let Ok(Reply::LinkEnds(page)) = ask(&host, ORTHORY, Query::LinkEnds(asked)) else {
+            panic!("what ends a wait on a task");
+        };
+        let (_, end) = page.items.into_iter().next().unwrap();
+        end.map(|end| end.read().unwrap())
+    };
+    assert_eq!(end("1"), None, "its owner alone is told of it");
+    assert_eq!(end("2"), Some(store::ends::WaitEnd::Comes));
 }

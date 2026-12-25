@@ -60,6 +60,10 @@ pub(crate) const MOVES: &[Move] = &[
     .refilling(&[FINISHED_BY_TIME.table()]),
     Move::new("each task's NOW lines listed", crate::nows::keep_a_page).refilling(&[NOWS.table()]),
     Move::new("tasks found by their words", crate::search::keep_a_page).refilling(&[WORDS.table()]),
+    Move::new("ends task kept of what it links let go", |ctx, after| {
+        Ok(moves::clear(ctx, &["ks/"], after, 200))
+    })
+    .out_of(&["ks/"]),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {

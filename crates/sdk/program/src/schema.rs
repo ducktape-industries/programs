@@ -191,6 +191,20 @@ pub fn walks(schema: &BorshSchemaContainer) -> Option<Vec<String>> {
     Some(named.iter().map(|(walk, _)| walk.clone()).collect())
 }
 
+/// The tags the query named `name` and the reply of that name open with, none where the interface
+/// lacks either.
+pub fn tags(schema: &BorshSchemaContainer, name: &str) -> Option<(u8, u8)> {
+    let of = roots(schema)?;
+    let tag = |side: &str| {
+        let Some(Definition::Enum { variants, .. }) = schema.get_definition(side) else {
+            return None;
+        };
+        let (tag, ..) = variants.iter().find(|(_, variant, _)| variant == name)?;
+        u8::try_from(*tag).ok()
+    };
+    Some((tag(of.query)?, tag(of.reply)?))
+}
+
 fn fields_of<'s>(
     schema: &'s BorshSchemaContainer,
     of: &str,

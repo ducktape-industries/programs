@@ -475,3 +475,10 @@ pub(crate) fn search() -> Query {
         page: first_page(),
     }
 }
+
+pub(crate) fn link_ends() -> Query {
+    Query::LinkEnds(::store::ends::LinkEnds {
+        paths: vec![vec!["1".into()]],
+        page: first_page(),
+    })
+}

@@ -389,6 +389,7 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::Swept { .. }
         | Reply::Quoted(_)
         | Reply::LinkPreviews(_)
+        | Reply::LinkEnds(_)
         | Reply::LinkPreview(_)
         | Reply::InTimeline(_)
         | Reply::Emojis(_)

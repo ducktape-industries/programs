@@ -559,7 +559,10 @@ conversations announces at the subscriptions role, at a place's own duck:// path
 sealed to a group (`is_sealed`, never the group its access names, which only says it may be), and
 its holds, are never announced. `cleared` says the last hold or draft in the place ended,
 with `borsh(PlaceEvent::Cleared)` as its event, after which a subscriber rereads Busy. Neither
-activity settles: a wait on a place ends when the one awaited posts there, not when a hold does. `posted`
+activity settles: a wait on a place ends when the one awaited posts there, not when a hold does.
+`LinkEnds { paths, page }` says so of each path (the link_ends contract, `store::ends`): `AnAct` for a place and
+for the message a thread hangs under, `Came` where the place takes no posts now, and null for a sealed place,
+a reply, or a message or resource that is not there. `posted`
 (`POSTED`) says a post landed, with `borsh(Posted { resource, seq, message_id, author, thread,
 mentions, notice })` as its event, `thread` being the seq of its thread's first message, and its
 author as `by`; a notice carries no `by`, since it is a program's account of an act elsewhere. The

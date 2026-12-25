@@ -26,6 +26,8 @@ use crate::{
     ProgramId, QueryCtx, Range, Roles, Ticket, code,
 };
 
+mod coded;
+pub use coded::interface_code;
 mod kept;
 pub(crate) use kept::Blobs;
 pub use kept::Kept;

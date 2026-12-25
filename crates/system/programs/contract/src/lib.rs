@@ -550,6 +550,9 @@ pub enum Query {
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
     #[tool_query(description = "Labels of programs links, sorted and deduplicated, a page at a time: a link [program, followed by each part of a program's or a view's name] reads as that name without its owner, rank of ducktape-industries/rank, after a rename as the name it runs under now, and still once it was removed; null for a name nobody holds, one a read list keeps from the reader, or a path that names none. An omitted limit returns one reference; resume the same paths with next.", example = crate::examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews) = 26,
+    #[ask(Reply::LinkEnds(::store::ends::Endings))]
+    #[tool_query(description = "What ends a wait at each of the link paths given, for whoever is about to wait there, a page at a time: program/<name> always Comes, as the next change scheduled to that name lands, is refused or is cancelled. Null for a path where nothing ends a wait. An omitted limit answers one path.", example = crate::examples::link_ends)]
+    LinkEnds(::store::ends::LinkEnds) = 27,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -597,6 +600,7 @@ pub enum Reply {
     CarriedBy(Option<Vec<Section>>),
     Written(Open<Written>),
     LinkPreviews(::store::labels::Labels),
+    LinkEnds(::store::ends::Endings),
 }
 
 // What a code says of itself in its `ducktape.requires` section.

@@ -183,6 +183,12 @@ A run tells its caller events (`Told` in the contract crate), each a word and on
 A reader passes over a word or a field it does not know, and takes an outcome it does not know as
 `errored`, so compute may add either in a Set of its own.
 
+As a run closes, however it ended (kept, refused by its node, cut, lost, cancelled or expired), compute
+announces it once at the subscriptions role, at the run's own address
+(`@ducktape-industries/compute/run/<n>`), settling and closed. `LinkEnds { paths, page }` answers for that
+address what ends a wait there (the link_ends contract, `store::ends`): `Comes` until the run has ended, `Came`
+from then on, and null for a run never made and for any other path.
+
 Every run is asked of its halo as one `Steps` ask; a halo whose `process.takes` does not name
 `Steps` refuses it, and the run ends refused with the halo's words.
 

@@ -7,6 +7,8 @@ use subscriptions_contract::Announced;
 use crate::state::HEADED;
 use crate::{ChangeState, CheckState, Verdict, Watched};
 
+pub(crate) const REF: &str = "ref";
+
 struct Said {
     tail: Vec<String>,
     kind: &'static str,
@@ -156,7 +158,7 @@ fn said(ctx: &QueryCtx, event: &Watched) -> Result<Option<Said>, Error> {
             ..
         } => {
             let reference = String::from_utf8_lossy(reference).into_owned();
-            let mut tail = below(repo, &["ref"]);
+            let mut tail = below(repo, &[REF]);
             tail.extend(split(&reference).map(str::to_owned));
             let moved = match new {
                 Some(new) => format!("moved to {new}"),

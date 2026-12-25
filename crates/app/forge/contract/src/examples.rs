@@ -831,3 +831,10 @@ pub(crate) fn let_checks_go() -> Op {
         limit: 200,
     }
 }
+
+pub(crate) fn link_ends() -> Query {
+    Query::LinkEnds(::store::ends::LinkEnds {
+        paths: vec![vec!["programs".into(), "change".into(), "7".into()]],
+        page: page(),
+    })
+}

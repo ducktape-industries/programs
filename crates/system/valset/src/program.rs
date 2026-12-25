@@ -189,6 +189,9 @@ impl Program for Valset {
             Query::Words { change } => {
                 Reply::Words(crate::notices::words(ctx, &change.0)?.map(Box::new))
             }
+            Query::LinkEnds(ask) => Reply::LinkEnds(::store::ends::answer(ctx, ask, |path| {
+                Ok(crate::announced::end(path))
+            })?),
         })
     }
 }

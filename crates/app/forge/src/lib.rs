@@ -44,6 +44,7 @@ mod halo;
 mod kept;
 mod let_checks_go;
 mod line;
+mod link_ends;
 mod links;
 mod listing;
 mod merging;

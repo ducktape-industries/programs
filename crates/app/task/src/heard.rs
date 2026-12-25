@@ -7,12 +7,13 @@ use ::program::{
     Error, ExecCtx, ProgramId, QueryCtx, Reply as Wanted, unauthorized, unexpected_reply,
 };
 use conversations_contract::Address;
+use store::ends::{Said, WaitEnd};
 use subscriptions_contract::{Announced, Announcement, lineage};
 
 use crate::discussed::{cover, notify, resource};
 use crate::rules::step;
 use crate::state::{
-    CHANGES_LINKED, CLOSED, COMMITS_LINKED, HEARD, LEAVING, LINKS, LISTENED, PLACES_LINKED, TASKS,
+    CHANGES_LINKED, COMMITS_LINKED, HEARD, LEAVING, LINKS, LISTENED, PLACES_LINKED, TASKS,
     THREADS_LINKED,
 };
 use crate::{Happened, Op, PageRequest, Stamp, Status, TaskId, TaskRow, What, task_talked_in};
@@ -35,7 +36,6 @@ struct Heard {
 #[derive(Default)]
 pub(crate) struct Reached {
     at: Option<String>,
-    exact: Vec<String>,
     direct: Vec<String>,
     related: Vec<String>,
     in_its_own_talk: bool,
@@ -151,8 +151,45 @@ fn heard_as(ctx: &QueryCtx, link: &str) -> Result<Heard, Error> {
     Ok(Heard { paths, place })
 }
 
-pub(crate) fn hears(ctx: &QueryCtx, link: &str) -> Result<bool, Error> {
-    Ok(!heard_as(ctx, link)?.paths.is_empty())
+/// Each path a link is heard at, with what its own program says ends a wait there.
+pub(crate) fn ends(ctx: &QueryCtx, link: &str) -> Result<Vec<(String, Said)>, Error> {
+    let mut ends = Vec::new();
+    for path in heard_as(ctx, link)?.paths {
+        let Some((program, tail)) = ducklink::parts(&path) else {
+            continue;
+        };
+        let said = match ctx.same_program(&program, &ctx.env().program)? {
+            true => end(ctx, &tail)?.map_or(Said::Never, Said::Ends),
+            false => store::ends::asked(ctx, &program, tail)?,
+        };
+        ends.push((path, said));
+    }
+    Ok(ends)
+}
+
+/// What ends a wait at one of task's own addresses, as `announce_status` announces it.
+pub(crate) fn end(ctx: &QueryCtx, path: &[String]) -> Result<Option<WaitEnd>, Error> {
+    let [number] = path else {
+        return Ok(None);
+    };
+    let id = number.parse::<TaskId>().ok();
+    let named = id.filter(|id| id.to_string() == *number);
+    let Some(task) = named.map(|id| TASKS.get(ctx, &id)).transpose()?.flatten() else {
+        return Ok(None);
+    };
+    if is_kept(ctx, task.id)? {
+        return Ok(None);
+    }
+    Ok(Some(match task.status.is_finished() {
+        true => WaitEnd::Came {
+            text: status_text(&task),
+        },
+        false => WaitEnd::Comes,
+    }))
+}
+
+fn status_text(task: &TaskRow) -> String {
+    format!("task {} is now {:?}", task.id, task.status)
 }
 
 fn listened(ctx: &QueryCtx, path: &str) -> Result<bool, Error> {
@@ -200,7 +237,6 @@ pub(crate) fn unhear_link(ctx: &ExecCtx, id: TaskId, link: &str) -> Result<(), E
     for path in heard_as(ctx, link)?.paths {
         leave(ctx, path, id, link)?;
     }
-    CLOSED.remove(ctx, &(id, link.to_owned()));
     Ok(())
 }
 
@@ -277,12 +313,8 @@ fn reach(
     direct: bool,
 ) -> Result<(), Error> {
     for above in lineage(address).unwrap_or_default() {
-        let exact = direct && above == address;
         for (_, id, link) in LISTENED.scan(ctx, LISTENED.prefix_of(&above))? {
             let entry = reached.entry(id).or_default();
-            if exact {
-                entry.exact.push(link.clone());
-            }
             let links = match direct {
                 true => {
                     entry.at.get_or_insert_with(|| address.to_owned());
@@ -352,17 +384,6 @@ fn heard_on(
     }
     let first = activity.addresses.first().cloned();
     let address = reached.at.clone().or(first).unwrap_or_default();
-    for link in &reached.exact {
-        let key = (id, link.clone());
-        match activity.closed {
-            true => {
-                CLOSED.put(ctx, &key, &activity.text);
-            }
-            false => {
-                CLOSED.remove(ctx, &key);
-            }
-        }
-    }
     let link = reached.direct.first().or(reached.related.first()).cloned();
     let happened = Happened::Announced {
         address: address.clone(),
@@ -432,7 +453,7 @@ pub(crate) fn announce_status(ctx: &ExecCtx, task: &TaskRow, at: Stamp) -> Resul
         addresses: vec![address],
         kind: STATUS.to_owned(),
         by: Some(at.by),
-        text: format!("task {} is now {:?}", task.id, task.status),
+        text: status_text(task),
         settles: task.status.is_finished(),
         asks: task.status == Status::Cancelled,
         closed: task.status.is_finished(),

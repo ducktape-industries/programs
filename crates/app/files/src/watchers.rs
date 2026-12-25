@@ -1,8 +1,11 @@
 //! What files announces at the subscriptions role: each commit once, at the duck:// paths of
-//! the paths it names, outside a sealed personal folder; a watch kept from before is only dropped.
-use ::program::{Error, ExecCtx, Principal, Reply, invalid};
+//! the paths it names, outside a sealed personal folder, which is what ends a wait there; a watch
+//! kept from before is only dropped.
+use ::program::{Error, ExecCtx, Principal, QueryCtx, Reply, invalid};
+use store::ends::WaitEnd;
 
 use crate::SnapshotRow;
+use crate::paths::change_path;
 use crate::state::WATCHERS;
 
 pub(crate) fn watch(ctx: &ExecCtx, deliver: Vec<u8>) -> Result<(), Error> {
@@ -54,6 +57,17 @@ pub(crate) fn announce(
     let announce = subscriptions_contract::Op::Announce(announced);
     ctx.emit(subscriptions, &announce, Reply::Wanted);
     Ok(())
+}
+
+pub(crate) fn end(ctx: &QueryCtx, path: &[String]) -> Result<Option<WaitEnd>, Error> {
+    let told = match path {
+        [] => true,
+        _ => match change_path(&format!("/{}", path.join("/"))) {
+            Ok(segments) => !crate::sealed::is_personal(ctx, &segments)?,
+            Err(_) => false,
+        },
+    };
+    Ok(told.then_some(WaitEnd::Comes))
 }
 
 pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {

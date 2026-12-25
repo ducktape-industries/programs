@@ -250,3 +250,10 @@ pub(crate) fn words() -> Query {
         })),
     }
 }
+
+pub(crate) fn link_ends() -> Query {
+    Query::LinkEnds(::store::ends::LinkEnds {
+        paths: vec![vec!["core".into()]],
+        page: PageRequest::default(),
+    })
+}

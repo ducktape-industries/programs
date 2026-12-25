@@ -166,7 +166,8 @@ impl Shown {
             | Reply::MayUpdate(_)
             | Reply::CarriedBy(_)
             | Reply::LinkPreviews(_)
-            | Reply::Written(_) => reply,
+            | Reply::Written(_)
+            | Reply::LinkEnds(_) => reply,
         }
     }
 }

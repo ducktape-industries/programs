@@ -181,6 +181,8 @@ archive the network serves already is refused before anyone votes. Enacting it k
 (`web/<archive>`), letting go of any older one. A vote for the one before goes back to it with no
 bytes to send. `Web` answers the record, and valset announces it at the subscriptions role
 (`valset/web`, the contract's `Adopted`) once the vote passed, so whoever waits for it need not ask.
+`LinkEnds { paths, page }` answers `Comes` for `web` and `core`, the two addresses it announces at, and null
+for any other path (the link_ends contract, `store::ends`).
 Nodes read it as the block that wrote it applies, take the archive from the network's blobs and
 serve it in place of the page they had.
 

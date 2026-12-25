@@ -264,6 +264,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::Attached { .. }
         | Query::Emojis { .. }
         | Query::LinkPreviews(_)
+        | Query::LinkEnds(_)
         | Query::LinkPreview { .. }
         | Query::As { .. }
         | Query::Reread { .. }
@@ -338,6 +339,7 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::Voices(_)
         | Reply::Emojis(_)
         | Reply::LinkPreviews(_)
+        | Reply::LinkEnds(_)
         | Reply::LinkPreview(_)
         | Reply::Access(_)
         | Reply::Wraps(_)

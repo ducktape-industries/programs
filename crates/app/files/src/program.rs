@@ -200,6 +200,9 @@ impl Program for Files {
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         match query {
+            Query::LinkEnds(ask) => Ok(Reply::LinkEnds(::store::ends::answer(ctx, ask, |path| {
+                crate::watchers::end(ctx, path)
+            })?)),
             Query::LinkPreviews(ask) => Ok(Reply::LinkPreviews(::store::labels::answer(
                 ctx,
                 ask,

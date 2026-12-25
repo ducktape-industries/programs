@@ -1271,3 +1271,18 @@ pub(crate) fn words() -> Query {
 pub(crate) fn drawn() -> Query {
     Query::Drawn { change: reported() }
 }
+
+pub(crate) fn link_ends() -> Query {
+    Query::LinkEnds(::store::ends::LinkEnds {
+        paths: vec![vec![
+            "@ducktape-industries".into(),
+            "chat".into(),
+            "room".into(),
+            "general".into(),
+        ]],
+        page: PageRequest {
+            after: None,
+            limit: Some(1),
+        },
+    })
+}

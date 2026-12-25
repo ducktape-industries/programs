@@ -210,3 +210,13 @@ pub(crate) fn unlanded() -> Query {
         },
     }
 }
+
+pub(crate) fn link_ends() -> Query {
+    Query::LinkEnds(::store::ends::LinkEnds {
+        paths: vec![vec!["program".into(), "notes".into()]],
+        page: PageRequest {
+            after: None,
+            limit: Some(1),
+        },
+    })
+}

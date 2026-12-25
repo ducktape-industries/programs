@@ -3,7 +3,7 @@
 //! reported however it ends; a check withdrawn cancels its run.
 use std::num::NonZeroU32;
 
-use ::program::{Ctx, Error, ExecCtx, ProgramId, Reply, invalid, not_found, wrong_state};
+use ::program::{Ctx, Error, ExecCtx, ProgramId, Reply, invalid, not_found};
 use forge_ci_contract::Op as Said;
 use forge_ci_contract::runner::{self, Asked, CheckOffer, From};
 use halo_queue::Delivery;
@@ -11,8 +11,8 @@ use identity_contract::AccountNumber;
 use store::{Map, Set};
 
 use crate::{
-    Body, Cache, Call, Ended, Event, File, Forge, Id, Input, Keep, Outcome, Output, Outputs,
-    PROGRAM, Run, Source, Target, Told, Want, asked_by, asker, unanswered,
+    Body, Cache, Call, Ended, File, Forge, Id, Input, Keep, Outcome, Output, Outputs, PROGRAM, Run,
+    Source, Target, Want, asker,
 };
 
 pub const CHECK_OF: Map<u64, u64> = Map::new("check_of/");
@@ -87,21 +87,6 @@ fn address(run: u64) -> String {
 fn run_at(address: &str) -> Option<u64> {
     let (_, run) = address.rsplit_once('/')?;
     run.parse().ok()
-}
-
-pub(crate) fn refused(ctx: &ExecCtx, event: &Event) -> Result<(), Error> {
-    if !CHECK_OF.has(ctx, &event.id) {
-        return Ok(());
-    }
-    let Ok(Some(Told::Refused(refused))) = Told::read(&event.data) else {
-        return Ok(());
-    };
-    let Some((program, run)) = asked_by(ctx, event.id) else {
-        return Ok(());
-    };
-    let why = wrong_state(refused.error);
-    let ended = unanswered(event.id, Outcome::Errored, &why);
-    report(ctx, &program, &run, &ended, &[])
 }
 
 pub(crate) fn report(

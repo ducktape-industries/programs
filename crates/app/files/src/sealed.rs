@@ -189,6 +189,11 @@ fn sealed_at_or_above(
     Ok(None)
 }
 
+pub(crate) fn is_personal(ctx: &QueryCtx, segments: &[String]) -> Result<bool, Error> {
+    let over = sealed_at_or_above(ctx, segments)?;
+    Ok(matches!(over, Some((_, Seal::Personal(_)))))
+}
+
 fn sealed_beneath(ctx: &QueryCtx, segments: &[String]) -> Result<bool, Error> {
     let path = join(segments);
     for mut beneath in [SEALED.key(&()), PERSONAL.key(&())] {

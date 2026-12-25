@@ -3,13 +3,14 @@
 //! conversation.
 use ::program::{Error, ExecCtx, QueryCtx, Range, corrupt, invalid, not_found, wrong_state};
 use abi::open::Open;
+use store::ends::{Said, WaitEnd};
 use store::standings::{On, Stage, Standing};
 
 use crate::attributed::report;
 use crate::discussed::{bind_for, close_bound, follow, retell, take_back, tell, wake};
 use crate::filed::{Made, made_in, register_opened};
 use crate::heard::{
-    announce_progress, announce_status, hear_link, hear_links, hears, is_its_own_talk, unhear_link,
+    announce_progress, announce_status, ends, hear_link, hear_links, is_its_own_talk, unhear_link,
 };
 use crate::said::{Message, message};
 use crate::stages::ended;
@@ -478,7 +479,6 @@ pub(crate) fn unlink(ctx: &ExecCtx, id: TaskId, link: String) -> Result<(), Erro
     LINKS.remove(ctx, &key);
     LINKED_AT.remove(ctx, &key);
     LINK_KINDS.remove(ctx, &key);
-    crate::state::CLOSED.remove(ctx, &key);
     crate::said::forget(ctx, id, &link)?;
     if !task.status.is_finished() {
         unhear_link(ctx, id, &link)?;
@@ -493,19 +493,45 @@ pub(crate) fn unlink(ctx: &ExecCtx, id: TaskId, link: String) -> Result<(), Erro
     Ok(())
 }
 
-fn may_be_waited_on(ctx: &QueryCtx, id: TaskId, linked: &str) -> Result<(), Error> {
-    if !hears(ctx, linked)? {
+fn will_end(ctx: &QueryCtx, link: &str, awaited: Option<AccountNumber>) -> Result<(), Error> {
+    let ends = ends(ctx, link)?;
+    if ends.is_empty() {
         return Err(invalid(format!(
-            "a task waits only on something of this network, and {linked} names nothing here. {}",
+            "a task waits only on something of this network, and {link} names nothing here. {}",
             links_here(ctx)
         )));
     }
-    match crate::state::CLOSED.get(ctx, &(id, linked.to_owned()))? {
-        Some(ended) => Err(wrong_state(format!(
-            "{linked} is over since task {id} linked it ({ended}): nothing is left to wait on there"
-        ))),
-        None => Ok(()),
+    let says = |wanted: Said| ends.iter().any(|(_, said)| *said == wanted);
+    let by_an_act = says(Said::Ends(WaitEnd::AnAct));
+    let ends_so = says(Said::Ends(WaitEnd::Comes)) || (by_an_act && awaited.is_some());
+    if ends_so {
+        return Ok(());
     }
+    let came = ends.iter().find_map(|(_, said)| match said {
+        Said::Ends(WaitEnd::Came { text }) => Some(text),
+        _ => None,
+    });
+    if let Some(came) = came {
+        return Err(wrong_state(format!(
+            "{link} is over: {came}. Nothing is left to wait on there"
+        )));
+    }
+    if by_an_act {
+        return Err(invalid(format!(
+            "only an account's act ends a wait on {link}: name in awaited the account whose act there this task waits for"
+        )));
+    }
+    let never = ends.iter().find(|(_, said)| *said == Said::Never);
+    let (path, _) = never.unwrap_or(&ends[0]);
+    let program = ducklink::program_of(path).unwrap_or_default();
+    Err(invalid(match never {
+        Some(_) => format!(
+            "nothing {program} announces ends a wait on {link}: its LinkEnds query says at which of its addresses one ends"
+        ),
+        None => format!(
+            "{program} answers no LinkEnds query, so it does not say that anything ends a wait on {link}"
+        ),
+    }))
 }
 
 pub(crate) fn await_on(
@@ -531,7 +557,7 @@ pub(crate) fn await_on(
             )));
         }
         true => {}
-        false => may_be_waited_on(ctx, id, &linked)?,
+        false => will_end(ctx, &linked, awaited)?,
     }
     if waits_so_already(ctx, id, (&linked, awaited), beside)? {
         return Ok(());

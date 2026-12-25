@@ -26,7 +26,13 @@ answer, and a `ProgressAsk` lets a reader that knows no program's queries carry 
 program with something to say of itself answers for the same paths: a `Glance` each, the few words that
 stand now beside its name for whoever reads them, what they are to that reader (`GlanceMark`: it rests,
 something works there, or a person's hand is wanted) and the accounts they count. The path with
-nothing in it is the program itself. None says there is nothing to say. A read takes `&QueryCtx` (an
+nothing in it is the program itself. None says there is nothing to say. `ends` is the link_ends contract
+a program that announces at its own addresses answers for the same paths: what ends a wait there
+(`WaitEnd`), a settling activity still to come (`Comes`), one that came (`Came`, saying what it was) or only an
+account's act (`AnAct`), and none where nothing ever does. It is answered from the rows the program
+announces from, in the change that moves what it announces, since whoever waits is woken by nothing
+else. `asked` asks any program by the query's name, at the tags its live code gives it, so nobody
+registers an answer and a program that says nothing reads as `Said::Unsaid`. A read takes `&QueryCtx` (an
 `&ExecCtx` serves it), a write `&ExecCtx`. A view links it and calls none of it
 
 ## Packed tables

@@ -6,7 +6,7 @@ use forge_ci_contract::{Check, Event, Need, PageRequest, PageResponse, Query, Re
 use crate::state::{
     CHECKS, CHECKS_AT_COMMIT, CheckRow, ENROLLED, RUNS, RUNS_OF_EVENT, RunRow, load_check, load_run,
 };
-use crate::{enrolment, offers};
+use crate::{announced, enrolment, offers};
 
 pub(crate) fn answer(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
     Ok(match query {
@@ -36,6 +36,9 @@ pub(crate) fn answer(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         Query::Unstarted { repo, change } => {
             Reply::Unstarted(enrolment::unstarted(ctx, &repo, change)?)
         }
+        Query::LinkEnds(ask) => Reply::LinkEnds(::store::ends::answer(ctx, ask, |path| {
+            announced::end(ctx, path)
+        })?),
     })
 }
 

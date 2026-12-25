@@ -54,3 +54,10 @@ pub(crate) fn at_once() -> Query {
         node: NODE.to_vec(),
     }
 }
+
+pub(crate) fn link_ends() -> Query {
+    Query::LinkEnds(::store::ends::LinkEnds {
+        paths: vec![vec!["run".into(), "7".into()]],
+        page: page(),
+    })
+}

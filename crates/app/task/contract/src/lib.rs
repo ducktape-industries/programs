@@ -291,7 +291,7 @@ pub enum Op {
     RegisterExisting { list: PageRequest },
     #[tool_op(ends = at_once, description = "From the program filling the hierarchy role alone: a task, by the rest of its address, went into or came out of a Personal Workspace, so task tells conversations again who reads it.", example = crate::examples::kept)]
     Kept { rest: String },
-    #[tool_op(ends = at_once, description = "Make a task wait on one of its links, linking it first: a duck:// address of this network, and awaited, when given, the account whose own act there (a reply in a linked thread or page, a review) ends the wait. The task becomes waiting, on this in place of all it waited on; await_also adds one beside those. The wait ends when the link's own program announces that what one waits for there came (a change merged or closed, a check or run ended, a task finished, a branch or file moved), whoever did it, or when awaited acts there. A review, or a change that leaves its merge line, is told to the owner of a task that links the change and ends no wait: name the reviewer as awaited to wait for the review itself. To ask a person something and have them answer inside the task, write the question in the task's own conversation, say it in NOW, which is what their list of tasks shows them, and wait on that message's link with them as awaited: their next post anywhere in that conversation ends the wait. Such a link stays out of the task's links, and without awaited it is refused. An agent owner is then told through harness Tell, and once harness takes it the task is active again, unless it still waits on something else; when harness tells no one the wait stays, marked unwoken, for a person to see. Moving the task out of waiting, or unlinking the link, drops the wait there. A finished task, an address of another network, and a link that already ended since it was linked are refused. Each change is a step. Anyone.", example = crate::examples::await_on)]
+    #[tool_op(ends = at_once, description = "Make a task wait on one of its links, linking it first: a duck:// address of this network, and awaited, when given, the account whose own act there (a reply in a linked thread or page, a review) ends the wait. The task becomes waiting, on this in place of all it waited on; await_also adds one beside those. The wait ends when the link's own program announces that what one waits for there came (a change merged or closed, a check or run ended, a task finished, a branch or file moved), whoever did it, or when awaited acts there. A review, or a change that leaves its merge line, is told to the owner of a task that links the change and ends no wait: name the reviewer as awaited to wait for the review itself. To ask a person something and have them answer inside the task, write the question in the task's own conversation, say it in NOW, which is what their list of tasks shows them, and wait on that message's link with them as awaited: their next post anywhere in that conversation ends the wait. Such a link stays out of the task's links, and without awaited it is refused. An agent owner is then told through harness Tell, and once harness takes it the task is active again, unless it still waits on something else; when harness tells no one the wait stays, marked unwoken, for a person to see. Moving the task out of waiting, or unlinking the link, drops the wait there. A finished task and an address of another network are refused, and so is a wait nothing would end, saying why: what one waits for there came already (the refusal says what came, so go on from it), only an account's act ends a wait there and awaited names nobody (a chat message, a page), or the link's program announces nothing at that address (its link_ends query says at which it does: forge at <repo>/change/<n> and <repo>/commit/<commit>/check/<context>, forge-ci at check/<n>, compute at run/<n>). Each change is a step. Anyone.", example = crate::examples::await_on)]
     Await {
         task: TaskId,
         link: String,
@@ -510,6 +510,9 @@ pub enum Query {
     #[ask(Reply::Tasks(PageResponse<TaskRow>))]
     #[tool_query(description = "The tasks whose number, title and NOW hold every word of a text, finished ones too, a page at a time: the last word may be only begun, and a number finds its task (2089, #2089, task 2089 or T-2089). Newest first among the tasks one word finds; a page may hold few or none and still have next.", example = crate::examples::search)]
     Search { text: String, page: PageRequest },
+    #[ask(Reply::LinkEnds(::store::ends::Endings))]
+    #[tool_query(description = "What ends a wait at each of the link paths given, for whoever is about to wait there, a page at a time: <n> Comes while the task is open and Came once it is done or cancelled. Null for a path where nothing ends a wait. An omitted limit answers one path. A task kept in a Personal Workspace is announced nowhere and answers null.", example = crate::examples::link_ends)]
+    LinkEnds(::store::ends::LinkEnds),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -544,6 +547,7 @@ pub enum Reply {
     LinkSaid(::store::said::Said),
     LinkGlances(::store::glance::Glances),
     FinishedAt(PageResponse<(TaskId, Status, u64)>),
+    LinkEnds(::store::ends::Endings),
 }
 
 #[test]
@@ -628,7 +632,8 @@ fn query_and_reply_variants_only_append() {
             "LinkSaid",
             "LinkGlances",
             "FinishedBetween",
-            "Search"
+            "Search",
+            "LinkEnds"
         ]
     );
     assert_eq!(
@@ -662,7 +667,8 @@ fn query_and_reply_variants_only_append() {
             "Linking",
             "LinkSaid",
             "LinkGlances",
-            "FinishedAt"
+            "FinishedAt",
+            "LinkEnds"
         ]
     );
 }

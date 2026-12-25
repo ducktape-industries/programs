@@ -657,6 +657,9 @@ pub enum Query {
     #[ask(Reply::GuardKey(Option<GuardKey>))]
     #[tool_query(description = "Who may write path starts here: the guarded path that decides it, itself or the nearest above, and that path's key in the ownership program. Ownership's Effective, asked with this program and that key, answers the policy: its owner, who always may write, and whom else it lets. Relink, with the same key, puts the path under another policy of its owner's. null where nothing guards path, so anyone writes it, and for a path in a sealed folder the reader may not read.", example = examples::guard_key)]
     GuardKey { path: String },
+    #[ask(Reply::LinkEnds(::store::ends::Endings))]
+    #[tool_query(description = "What ends a wait at each of the link paths given, for whoever is about to wait there, a page at a time: a path outside a sealed personal folder always Comes, at the next commit that names it or a path below it. Null for a path where nothing ends a wait. An omitted limit answers one path.", example = examples::link_ends)]
+    LinkEnds(::store::ends::LinkEnds),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -730,6 +733,7 @@ pub enum Reply {
     Changes(PageRows<DiffEntry>),
     LastChanges(Vec<Option<BlobId>>),
     GuardKey(Option<GuardKey>),
+    LinkEnds(::store::ends::Endings),
 }
 
 /// files as its callers speak to it.

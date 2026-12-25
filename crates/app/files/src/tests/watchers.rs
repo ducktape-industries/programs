@@ -1,6 +1,7 @@
 //! Announcements: each commit is announced at the subscriptions role once, at the duck:// path of
 //! every path it names, with the commit's row; a watch kept from before is only dropped, never told.
 use ::program::{MessageId, Outcome, invalid};
+use store::ends::{LinkEnds, WaitEnd};
 use subscriptions_contract::{Announced, Op as Subscribing};
 
 use super::*;
@@ -63,6 +64,34 @@ fn a_commit_is_announced_once_at_every_path_it_names_with_the_commit_row() {
     };
     let rejected = Outcome::Rejected(invalid("the role refused it"));
     Files::reply(&host.exec(ada()), &id, &rejected).unwrap();
+}
+
+#[test]
+fn a_commit_ends_a_wait_on_any_path_it_may_name_one_not_there_yet_too() {
+    let host = host();
+    let end = |path: &[&str]| {
+        let asked = Query::LinkEnds(LinkEnds {
+            paths: vec![path.iter().map(|part| (*part).to_owned()).collect()],
+            page: PageRequest::default(),
+        });
+        let Ok(Reply::LinkEnds(mut page)) = ask(&host, asked) else {
+            panic!("what ends a wait at {path:?}");
+        };
+        page.items.remove(0).1.map(|end| end.read().unwrap())
+    };
+    commit(&host, ada(), None, vec![put(&host, "/shared/a.txt", "a")]).unwrap();
+    let paths: [&[&str]; 4] = [
+        &[],
+        &["shared"],
+        &["shared", "a.txt"],
+        &["shared", "jobs", "not-there-yet"],
+    ];
+    for path in paths {
+        assert_eq!(end(path), Some(WaitEnd::Comes), "{path:?}");
+    }
+    for path in [&["shared", ".."][..], &["shared", ""]] {
+        assert_eq!(end(path), None, "{path:?}");
+    }
 }
 
 #[test]

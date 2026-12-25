@@ -23,6 +23,8 @@ identity-contract = { path = "../../system/identity/contract" }
 # its own params, read live, name its runner
 programs-contract = { path = "../../system/programs/contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
+# where a check's end is announced
+subscriptions-contract = { path = "../subscriptions/contract" }
 
 # how whoever asked for checks hears of their end
 awaits-contract = { path = "../../system/awaits/contract" }

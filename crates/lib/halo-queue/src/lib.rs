@@ -1112,6 +1112,12 @@ pub fn stream_next(ctx: &QueryCtx, id: u64) -> Result<u64, Error> {
     Ok(STREAMS.get(ctx, &id)?.unwrap_or_default().next)
 }
 
+/// Whether `id` was ever given to a request, ended ones too.
+pub fn was_given(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
+    let last = COUNT.get(ctx)?.unwrap_or(0);
+    Ok((1..=last).contains(&id))
+}
+
 pub fn delivered(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
     Ok(STREAMS.get(ctx, &id)?.is_some_and(|stream| stream.next > 0))
 }

@@ -21,6 +21,7 @@ Shapes: `contract/`. Code, in reading order:
 - `enrolment.rs`: which repositories forge-ci acts in; `forge.rs`: what it reads of forge
 - `workflow.rs`: a workflow file; `runs.rs` starts one, `lines.rs` says when an older one gives way,
   `checks.rs` is each job's life
+- `announced.rs`: a check's end at its own address, and what ends a wait there
 - `asks.rs`: the call that made something happen, and its end once every check it started ended
 - `offers.rs`: a check handed to its runner and back; `keeps.rs`: the outputs it holds
 - `red.rs`: who is told of a red push; `state.rs`: the rows; `queries.rs`: its answers
@@ -217,6 +218,14 @@ replaced hides none that still goes or has ended, and an older run never speaks 
 skipped. `Rerun` of a check whose newer attempt still goes starts no other, so two people who press
 it on one failure get one attempt; `Rerun` of that attempt takes it back and offers a new one.
 
+Every ending passes one place (`checks::close`), which announces it at the subscriptions role at the
+check's own address, `@ducktape-industries/forge-ci/check/<n>` (kind `ended`, settling and closed, by no
+account, its `State` as the event): passed, failed, errored, superseded, skipped, or ended because the
+repository was turned off. forge announces the commit's status of the same job at its own address and
+asks whoever a red one concerns to look, so this one asks nobody. `LinkEnds { paths, page }` answers for that address what
+ends a wait there, the link_ends contract (`store::ends`): `Comes` while the check goes, and `Came`, with how it ended, once it
+has. Every other path answers null.
+
 ## Runners
 
 An offer (`runner::CheckOffer`) is a check whole, so a runner needs to ask forge-ci nothing else.
@@ -305,4 +314,4 @@ tagging no one, so it hands no agent its turn.
 | `Act`, `ActFor`, `NotActed`, `Make`, `Hand` | forge-ci itself |
 
 Queries answer anyone: `Checks { repo, commit }`, `Check`, `Run`, `Runs { repo, event }`, `Offered`,
-`Offer`, `Enrolled`, `Repos`, `Unstarted`. Lists come a page at a time, oldest first.
+`Offer`, `Enrolled`, `Repos`, `Unstarted`, `LinkEnds`. Lists come a page at a time, oldest first.

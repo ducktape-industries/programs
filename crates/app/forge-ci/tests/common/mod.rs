@@ -20,10 +20,12 @@ use program::{ExecCtx, MockHost, Program, QueryCtx};
 pub use gitcore::Oid;
 
 mod asker;
+mod listener;
 mod machine;
 mod rooms;
 pub use asker::{ASKER, Ask, Asker, Sent};
 pub use awaits_contract::{WorkEnd, WorkWent};
+pub use listener::Listener;
 pub use machine::{MACHINE, MACHINE_ACCOUNT, Told as ToldMachine, runner};
 pub use rooms::{Red, Rooms};
 
@@ -236,11 +238,10 @@ impl World {
 
     pub fn before_ci(params: &Params) -> World {
         let with_forge = MockHost::roles_with(forge_contract::ROLE, forge::PROGRAM);
-        let mut chain = MockChain::founded(MockHost::roles_and(
-            with_forge,
-            forge_ci::ROLE,
-            forge_ci::PROGRAM,
-        ));
+        let with_ci = MockHost::roles_and(with_forge, forge_ci::ROLE, forge_ci::PROGRAM);
+        let listener = subscriptions_contract::PROGRAM;
+        let roles = MockHost::roles_and(with_ci, subscriptions_contract::ROLE, listener);
+        let mut chain = MockChain::founded(roles);
         chain.seat_awaiting::<forge::Forge>(forge::PROGRAM);
         chain.seat::<NoCiYet>(forge_ci::PROGRAM);
         chain.seat::<access::Access>("access");
@@ -249,6 +250,7 @@ impl World {
         chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
         chain.seat::<Roster>("programs");
         chain.seat::<Rooms>(conversations_contract::PROGRAM);
+        chain.seat::<Listener>(listener);
         chain.seat_awaiting::<machine::Machine>(MACHINE);
         chain.seat_awaiting::<Asker>(ASKER);
         for (key, account) in [OWNER, WRITER, STRANGER, MAC] {

@@ -203,6 +203,9 @@ impl Program for Programs {
                 })?)
             }
             Query::Written { code } => Reply::Written(Open::of(&written(ctx, code)?)),
+            Query::LinkEnds(ask) => Reply::LinkEnds(::store::ends::answer(ctx, ask, |path| {
+                Ok(crate::announced::end(path))
+            })?),
         };
         Ok(shown.only(reply))
     }

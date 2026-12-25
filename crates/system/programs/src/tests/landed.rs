@@ -5,6 +5,7 @@ use ::program::{AccountNumber, Env, Error, MessageId, MockHost, Origin, Outcome,
 use abi::Refusal;
 use abi::kernel::programs::Ask;
 use store::PageRequest;
+use store::ends::{LinkEnds, WaitEnd};
 
 use super::{
     authority, cancel, entry, env, fold_to, founded, over_what_runs, programs, publish, roles,
@@ -754,6 +755,34 @@ fn what_an_account_or_the_vote_did_to_a_change_is_announced_as_theirs() {
     let how = "was overruled by the validators' vote";
     let overruled = ending(&at, ended(Why::Overruled), how, None);
     assert_eq!(announced(&store), [overruled, waits(5, None)]);
+}
+
+#[test]
+fn a_wait_ends_at_the_address_of_a_name_and_at_no_other() {
+    let (store, _) = founded();
+    let end = |path: &[&str]| {
+        let asked = Query::LinkEnds(LinkEnds {
+            paths: vec![path.iter().map(|part| (*part).to_owned()).collect()],
+            page: PageRequest::default(),
+        });
+        let answer = Programs::query(&store.query(authority(9)), asked).unwrap();
+        let Reply::LinkEnds(mut page) = answer else {
+            panic!("what ends a wait at {path:?}");
+        };
+        page.items.remove(0).1.map(|end| end.read().unwrap())
+    };
+    let names: [&[&str]; 3] = [
+        &["program", "boot"],
+        &["program", "o", "boot"],
+        &["program", "acme", "not-up-yet"],
+    ];
+    for path in names {
+        assert_eq!(end(path), Some(WaitEnd::Comes), "{path:?}");
+    }
+    let never: [&[&str]; 4] = [&[], &["program"], &["boot"], &["program", "No Name"]];
+    for path in never {
+        assert_eq!(end(path), None, "{path:?}");
+    }
 }
 
 #[test]

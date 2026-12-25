@@ -7,6 +7,7 @@ use common::sandbox::WATCHER;
 use common::*;
 use forge::{Revision, Watched};
 use program::{Error, ExecCtx, ProgramId, QueryCtx};
+use store::ends::{LinkEnds, WaitEnd};
 use subscriptions_contract::Announced;
 
 struct Deaf;
@@ -386,4 +387,91 @@ fn a_check_a_reporter_ends_is_announced_and_a_pending_one_is_not() {
         (status.context.as_str(), status.state),
         ("ci/test", forge::CheckState::Failed)
     );
+}
+
+fn end(sandbox: &MemorySandbox, tail: &[&str]) -> Option<WaitEnd> {
+    let asked = LinkEnds {
+        paths: vec![tail.iter().map(|part| (*part).to_owned()).collect()],
+        page: PageRequest::default(),
+    };
+    let answer = ask(sandbox, &Query::LinkEnds(asked)).unwrap();
+    let Reply::LinkEnds(mut page) = abi::decode(&answer).unwrap() else {
+        panic!("what ends a wait at {tail:?}");
+    };
+    page.items.remove(0).1.map(|end| end.read().unwrap())
+}
+
+#[test]
+fn an_end_is_to_come_at_each_address_forge_announces_at_until_it_was_announced() {
+    let sandbox = watched();
+    let head = open_feature(&sandbox).to_hex();
+    let commit: &[&str] = &["project", "commit", &head];
+    let test: &[&str] = &["project", "commit", &head, "check", "ci", "test"];
+    let lint: &[&str] = &["project", "commit", &head, "check", "ci", "lint"];
+    let change: &[&str] = &["project", "change", "1"];
+    let to_come: [&[&str]; 7] = [
+        &["project"],
+        &["project", "ref"],
+        &["project", "ref", "refs", "heads", "main"],
+        &["project", "ref", "refs", "heads", "not-pushed-yet"],
+        commit,
+        test,
+        change,
+    ];
+    for tail in to_come {
+        assert_eq!(end(&sandbox, tail), Some(WaitEnd::Comes), "{tail:?}");
+    }
+
+    let status = |state| {
+        let status = Op::Status {
+            repo: "project".into(),
+            commit: head.clone(),
+            context: "ci/test".into(),
+            state,
+            url: None,
+        };
+        act(&sandbox, OWNER, &status).unwrap();
+    };
+    status(forge::CheckState::Pending);
+    for tail in [test, commit] {
+        assert_eq!(end(&sandbox, tail), Some(WaitEnd::Comes), "{tail:?}");
+    }
+    status(forge::CheckState::Failed);
+    let text = format!("on {head} in project: ci/test failed");
+    for tail in [test, commit] {
+        let came = WaitEnd::Came { text: text.clone() };
+        assert_eq!(end(&sandbox, tail), Some(came), "{tail:?}");
+    }
+    assert_eq!(end(&sandbox, lint), Some(WaitEnd::Comes), "one not begun");
+    status(forge::CheckState::Pending);
+    assert_eq!(end(&sandbox, test), Some(WaitEnd::Comes), "it runs again");
+
+    let close = Op::ChangeClose {
+        repo: "project".into(),
+        n: 1,
+    };
+    act(&sandbox, OWNER, &close).unwrap();
+    let text = "change 1 in project closed".to_owned();
+    assert_eq!(end(&sandbox, change), Some(WaitEnd::Came { text }));
+}
+
+#[test]
+fn nothing_ends_a_wait_at_a_path_forge_never_announces_at() {
+    let sandbox = watched();
+    let head = open_feature(&sandbox).to_hex();
+    let unknown = "ab".repeat(20);
+    let never: [&[&str]; 9] = [
+        &["nowhere"],
+        &["project", "branch", "main"],
+        &["project", "ref", "main"],
+        &["project", "change"],
+        &["project", "change", "2"],
+        &["project", "commit", &unknown],
+        &["project", "commit", &unknown, "check", "ci", "test"],
+        &["project", "commit", &head[..12]],
+        &["project", "blob", &head, "a"],
+    ];
+    for tail in never {
+        assert_eq!(end(&sandbox, tail), None, "{tail:?}");
+    }
 }

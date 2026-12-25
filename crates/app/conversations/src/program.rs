@@ -732,6 +732,12 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             })?),
             vec![],
         ),
+        Query::LinkEnds(ask) => (
+            Reply::LinkEnds(::store::ends::answer(ctx, ask, |path| {
+                crate::watchers::end(ctx, path)
+            })?),
+            vec![],
+        ),
         Query::LinkPreview { path, lines } => (
             Reply::LinkPreview(crate::previews::preview(ctx, reader, &path, lines)?),
             vec![],

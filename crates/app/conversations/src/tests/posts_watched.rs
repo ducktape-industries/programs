@@ -4,6 +4,7 @@
 use super::*;
 use crate::Posted;
 use crate::state::POST_WATCHERS;
+use store::ends::{LinkEnds, WaitEnd};
 
 const DELIVER: u8 = 9;
 
@@ -93,6 +94,42 @@ fn own_link(at: &Address, seq: Option<u64>) -> String {
     let path = crate::link::path(at, seq);
     let path: Vec<&str> = path.iter().map(String::as_str).collect();
     ducklink::mint("net-725bcad1", crate::PROGRAM, &path).unwrap()
+}
+
+pub(super) fn end(chat: &Talk, at: &Address, message: Option<u64>) -> Option<WaitEnd> {
+    let asked = LinkEnds {
+        paths: vec![crate::link::path(at, message)],
+        page: PageRequest::default(),
+    };
+    let Reply::LinkEnds(mut page) = asked_at_home(chat, Query::LinkEnds(asked)) else {
+        panic!("LinkEnds answers what ends a wait");
+    };
+    page.items.remove(0).1.map(|end| end.read().unwrap())
+}
+
+#[test]
+fn only_an_act_ends_a_wait_on_a_place_or_a_thread_and_nothing_one_on_a_reply_or_no_message() {
+    let mut chat = Talk::with_room(Posting::Anyone);
+    chat.post(&ADA, "first", "hello", None);
+    chat.post(&BO, "reply", "hello too", Some(1));
+    let here = Address::of(room(GENERAL));
+    let line = at_line("5", None);
+    for (at, message) in [(&here, None), (&here, Some(1)), (&line, None)] {
+        assert_eq!(end(&chat, at, message), Some(WaitEnd::AnAct), "{at:?}");
+    }
+    for message in [2, 9] {
+        assert_eq!(end(&chat, &here, Some(message)), None, "message {message}");
+    }
+    assert_eq!(end(&chat, &line, Some(1)), None, "it hangs elsewhere");
+    let unopened = Address::of(room("never-opened"));
+    assert_eq!(end(&chat, &unopened, None), None);
+}
+
+#[test]
+fn a_wait_on_a_place_that_takes_no_posts_is_over() {
+    let chat = Talk::with_room(Posting::Closed);
+    let over = end(&chat, &Address::of(room(GENERAL)), None);
+    assert!(matches!(over, Some(WaitEnd::Came { .. })), "{over:?}");
 }
 
 fn at_line(line: &str, thread: Option<u64>) -> Address {

@@ -228,6 +228,9 @@ pub enum Query {
     #[ask(Reply::AtOnce(u32))]
     #[tool_query(description = "How many runs a node's compute slot runs at once: what its owner said with AtOnce, else 8.", example = crate::asks::at_once)]
     AtOnce { node: Vec<u8> } = 10,
+    #[ask(Reply::LinkEnds(::store::ends::Endings))]
+    #[tool_query(description = "What ends a wait at each of the link paths given, for whoever is about to wait there, a page at a time: run/<n> Comes until the run has ended and Came from then on. Null for a path where nothing ends a wait. An omitted limit answers one path.", example = crate::asks::link_ends)]
+    LinkEnds(::store::ends::LinkEnds) = 11,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -242,6 +245,7 @@ pub enum Reply {
     Terms(Terms) = 6,
     Handed(PageResponse<Call>) = 8,
     AtOnce(u32) = 10,
+    LinkEnds(::store::ends::Endings) = 11,
 }
 
 pub struct Contract;
