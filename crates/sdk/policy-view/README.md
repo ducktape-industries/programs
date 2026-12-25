@@ -3,16 +3,27 @@
 What a view shows of the `ownership` program's policies, written once for every
 view that links it (settings-view's Policies pane; chat-view's, files-view's, forge-view's
 and harness-view's "Who can edit" rows; members-view's policy pages). It links
-`ownership`, `identity` and `store`, `view` and `ducklink`; its writes are the item sheets' `Relink` and `Transfer`, and `link`'s
+`ownership`, `identity`, `chat`, `conversations` and `store`, `view` and `ducklink`; its writes are the item sheets' `Relink` and `Transfer`, and `link`'s
 `Create`, `Relink`, `AmendItem` and access `Set` and `Amend`, which it returns as steps of the
 caller's one `op.bulk`.
 
 - `KINDS`: every kind of owned item (`chat.channel`, `chat.message`,
-  `forge.repo`, `forge.settings`, `forge.change`, `forge.review`, `harness.route`,
-  `harness.agent-conversation`, `egress.service`), the program that keeps it
-  and what a person calls it; `PROGRAMS`, the programs that keep them, each
-  once; `kind(name)`. A test holds `KINDS` to the kinds the programs' owned
-  tables claim (each `Map<_, Owned<T>>`'s `kind()`).
+  `forge.repo`, `forge.settings`, `forge.change`, `forge.review`,
+  `harness.agent-conversation`, `egress.service`, `files.path`), the program that
+  keeps it, what a person calls it, and the table and shape of its key there;
+  `PROGRAMS`, the programs that keep them, each once; `kind(name)`. A test holds
+  `KINDS` to the kinds the programs' owned tables claim (each
+  `Map<_, Owned<T>>`'s `kind()`), and another reads a key each program makes for
+  every one of them.
+- `called` (inside the crate): what an item under a policy is called. A path, a
+  repository, a change and a service say it in their key ("/shared/rota",
+  "core #12"); a room's name is asked of chat (`Names`), a message's author and
+  first line of conversations (`MessageById`), an agent's name of identity, each
+  once for a page of items. A room chat has no name for is "A room that is gone"
+  and a message conversations has no row for "A message that is gone". One it
+  refuses as `unauthorized` is kept from this reader alone, so its row reads "A
+  message you can't read" and the others stand; any other refusal is the list's.
+  An item of a program no kind names shows its key's text, or its bytes.
 - `writers(write, owner, reader, names)`: who may write the items on a policy,
   beside its owner, in words: "Anyone", "Only you", "You, Ada and board (group)" to
   the owner, "Only Maya" to anyone else. `party(party, names)` and `scope(scope)`
@@ -76,9 +87,13 @@ caller's one `op.bulk`.
   edit (each account or group a link to its Members page,
   `duck://<chain>/identity/<n>` or `.../identity/group/<id>`), whether it is in
   use, retired or replaced (a link to `.../identity/policy/<id>`), and the items
-  under it by their key's text, each from a switched policy marked with it; a
-  switched policy's page says its items follow the one it was switched to. A policy a program names in its own settings
-  (an egress route) links no item, and the empty list says so.
+  under it, each by what `called` says it is and its kind's words (its program's
+  id where no kind names it), one from a switched policy marked with it; a
+  switched policy's page says its items follow the one it was switched to. A policy
+  a program names in its own settings (an egress route) links no item, and the empty
+  list says so. A row's title keeps its width and its value wraps beside it, and what
+  follows a name in a sentence (`,`, ` and`) stands inside the name's link, whose box
+  is wider than a short name.
 - `link`: who writes an item, set to what a person picked ("Only me", a list,
   anyone). `link::link(host, item, owner, write, first)` returns the steps that
   relink it to one of its owner's live policies whose writers are exactly `write`

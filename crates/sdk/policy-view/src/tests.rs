@@ -1,5 +1,7 @@
 use std::collections::BTreeSet;
 
+use crate::called::{Called, KEPT_MESSAGE, Message, NO_MESSAGE, NO_ROOM};
+use crate::page::{Under, hint};
 use crate::{Holdings, KINDS, PROGRAMS, scope, writers};
 use ownership::{Party, Policy, Scope, ScopeDefault, Writers};
 use view::accounts::Names;
@@ -179,7 +181,7 @@ fn the_narrower_of_two_lists_lets_write_only_whom_both_let() {
 
 #[test]
 fn a_policy_page_names_its_editors_owner_first_and_links_each_to_members() {
-    use crate::page::{editors, label, party_link, policy_link};
+    use crate::page::{editors, party_link, policy_link};
     use ownership::{Party, Policy, Writers};
     let chain = "testnet#0a1b2c3d";
     let policy = Policy {
@@ -220,8 +222,96 @@ fn a_policy_page_names_its_editors_owner_first_and_links_each_to_members() {
         policy_link(chain, 150).as_deref(),
         Some("duck://testnet-0a1b2c3d/identity/policy/150")
     );
-    assert_eq!(label(b"channel/alerts\0\0"), "channel/alerts");
-    assert_eq!(label(&[0, 0, 0, 1]), "00000001");
+}
+
+const ROOM: &str = "channel-18dfc9ee24ae12b0-1792373185647148";
+const MESSAGE: &str = "chat:joined:channel-18dfc9ee24ae12b0-1792373185647148:2423";
+
+fn answered() -> Called {
+    use conversations::{Block, Mark, MsgRow, Principal, Span};
+    let asks = vec![
+        Span {
+            text: "<@9>".into(),
+            marks: vec![Mark::Mention(Principal::Account(9))],
+        },
+        Span {
+            text: " is the rota up?".into(),
+            marks: Vec::new(),
+        },
+    ];
+    let row = MsgRow {
+        blocks: vec![Block::Paragraph(asks)],
+        ..MsgRow::by(Principal::Account(7))
+    };
+    Called {
+        names: people(),
+        rooms: [(ROOM.to_owned(), "qa".to_owned())].into(),
+        messages: [(MESSAGE.to_owned(), Message::Read(Box::new(row)))].into(),
+    }
+}
+
+fn under((program, key): (&str, Vec<u8>), called: &Called) -> Under {
+    let linked = ownership::Linked {
+        program: program.into(),
+        key,
+    };
+    Under {
+        through: 3,
+        said: called.label(&linked),
+        linked,
+    }
+}
+
+#[test]
+fn an_item_under_a_policy_is_called_what_it_is_and_not_by_its_key() {
+    let room = chat::owned_key(ROOM);
+    let message = conversations::owned_key(MESSAGE);
+    let change = forge::owned_change_key("core", 12);
+    let review = forge::tables::REVIEWS.key(&("core".to_owned(), 12_u64, 3_u64));
+    let service = egress::state::SERVICES.key(&"mail".to_owned());
+    let folder = files::guard_key("/shared/rota");
+    let kept = [
+        ((chat::PROGRAM, room), "qa"),
+        (
+            (conversations::PROGRAM, message),
+            "Maya: @Ada is the rota up?",
+        ),
+        ((forge::PROGRAM, forge::owned_repo_key("core")), "core"),
+        ((forge::PROGRAM, forge::owned_settings_key("core")), "core"),
+        ((forge::PROGRAM, change), "core #12"),
+        ((forge::PROGRAM, review), "core #12, review 3"),
+        ((harness::PROGRAM, harness::owned_key(7)), "Maya"),
+        ((egress::PROGRAM, service), "mail"),
+        ((files::PROGRAM, folder), "/shared/rota"),
+    ];
+    let mut kinds = BTreeSet::new();
+    for (item, said) in kept {
+        let under = under(item, &answered());
+        assert_eq!(under.said, said);
+        kinds.insert(hint(&under, 3));
+        assert_eq!(hint(&under, 4), format!("{} · from #3", hint(&under, 3)));
+    }
+    let labels: BTreeSet<_> = KINDS.iter().map(|kind| kind.label.to_owned()).collect();
+    assert_eq!(kinds, labels, "each kind says what one of its items is");
+}
+
+#[test]
+fn an_item_its_program_does_not_name_says_so_and_one_no_kind_names_shows_its_key() {
+    let nothing = Called::default();
+    let said = |program, key| under((program, key), &nothing).said;
+    assert_eq!(said(chat::PROGRAM, chat::owned_key(ROOM)), NO_ROOM);
+    let message = conversations::owned_key(MESSAGE);
+    assert_eq!(said(conversations::PROGRAM, message.clone()), NO_MESSAGE);
+    let kept = Called {
+        messages: [(MESSAGE.to_owned(), Message::Kept)].into(),
+        ..Called::default()
+    };
+    let item = (conversations::PROGRAM, message);
+    assert_eq!(under(item, &kept).said, KEPT_MESSAGE);
+    assert_eq!(said("board", b"card/7\0\0".to_vec()), "card/7");
+    assert_eq!(said("board", vec![0, 0, 0, 1]), "00000001");
+    let elsewhere = under(("board", b"card/7\0\0".to_vec()), &nothing);
+    assert_eq!(hint(&elsewhere, 3), "board");
 }
 
 #[test]

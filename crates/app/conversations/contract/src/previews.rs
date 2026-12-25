@@ -51,14 +51,18 @@ pub fn naming_mentions(ctx: &QueryCtx, blocks: &[Block]) -> Result<Vec<Block>, E
     let names = (mentioned.into_iter())
         .map(|number| Ok((number, name_of(ctx, number)?)))
         .collect::<Result<BTreeMap<_, _>, Error>>()?;
+    Ok(with_names(blocks, &names))
+}
+
+pub fn with_names(blocks: &[Block], names: &BTreeMap<AccountNumber, String>) -> Vec<Block> {
     let mut named = |spans: Vec<Span>| -> Vec<Span> {
         (spans.into_iter())
-            .map(|span| naming(span, &names))
+            .map(|span| naming(span, names))
             .collect()
     };
-    Ok((blocks.iter())
+    (blocks.iter())
         .map(|block| block.clone().respanned(&mut named))
-        .collect())
+        .collect()
 }
 
 fn naming(span: Span, names: &BTreeMap<AccountNumber, String>) -> Span {

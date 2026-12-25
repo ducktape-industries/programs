@@ -1,6 +1,7 @@
 //! What a view shows of the ownership program's policies, once for every view that links it: the
 //! kinds a default names, policies and parties in words, one owner's side read whole, "Who can
 //! edit" on one item with its sheets (`item.rs`), and one policy's page (`page.rs`).
+mod called;
 pub mod item;
 mod kinds;
 pub mod link;

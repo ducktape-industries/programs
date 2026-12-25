@@ -7733,7 +7733,9 @@ version = "0.1.0"
 dependencies = [
  "access-contract",
  "chat",
+ "chat-contract",
  "conversations",
+ "conversations-contract",
  "ducklink",
  "egress",
  "files",

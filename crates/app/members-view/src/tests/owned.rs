@@ -1,7 +1,34 @@
 use super::*;
 use ownership::{Linked, Ownership, Party, Policy, Writers};
 
+const READ: &str = "m-read";
+const ROTA: &str = "channel-18dfc9ee24ae12b0-1792373185647148";
+
 pub(super) fn owned(cx: &mut TestAppContext) {
+    cx.host().handle::<Query<chat::Chat>>(|query| match query {
+        chat::Query::Names { ids } => Ok(chat::Reply::Names(
+            (ids.into_iter())
+                .filter(|id| id == ROTA)
+                .map(|id| (id, "rota".to_owned()))
+                .collect(),
+        )),
+        query => panic!("{query:?}"),
+    });
+    cx.host()
+        .handle::<Query<conversations_contract::Contract>>(|query| match query {
+            conversations_contract::Query::MessageById { message_id } if message_id == READ => {
+                let said = conversations_contract::MsgRow {
+                    blocks: vec![conversations_contract::Block::paragraph("The rota is up")],
+                    ..conversations_contract::MsgRow::by(Principal::Account(7))
+                };
+                Ok(conversations_contract::Reply::Message(Some(said)))
+            }
+            conversations_contract::Query::MessageById { .. } => Err(Error::new(
+                "unauthorized",
+                "dm-7-8 is kept to its readers: you are not one",
+            )),
+            query => panic!("{query:?}"),
+        });
     cx.host().handle::<Query<Ownership>>(|query| match query {
         ownership::Query::Policies {
             owner: Party::Account(7),
@@ -38,16 +65,35 @@ pub(super) fn owned(cx: &mut TestAppContext) {
         }
         ownership::Query::Policy { id: 30 } => Ok(ownership::Reply::Policy(Some(deploy()))),
         ownership::Query::Policy { id: 31 } => Ok(ownership::Reply::Policy(Some(switched()))),
+        ownership::Query::Policy { id: 32 } => Ok(ownership::Reply::Policy(Some(shared()))),
+        ownership::Query::Linked { policy: 32, .. } => {
+            let message = |id| Linked {
+                program: conversations_contract::PROGRAM.into(),
+                key: conversations_contract::owned_key(id),
+            };
+            Ok(ownership::Reply::Linked(page(vec![
+                message(READ),
+                message("m-kept"),
+            ])))
+        }
         ownership::Query::Linked { policy: 31, .. } => {
-            Ok(ownership::Reply::Linked(page(vec![Linked {
-                program: "chat".into(),
-                key: b"channel/old\0\0".to_vec(),
-            }])))
+            let conversation = [b"conversations/".as_slice(), &9_u64.to_be_bytes()].concat();
+            let rows = vec![
+                Linked {
+                    program: chat::PROGRAM.into(),
+                    key: chat::owned_key("old-rota"),
+                },
+                Linked {
+                    program: "ducktape-industries/harness".into(),
+                    key: conversation,
+                },
+            ];
+            Ok(ownership::Reply::Linked(page(rows)))
         }
         ownership::Query::Linked { policy: 30, .. } => {
             Ok(ownership::Reply::Linked(page(vec![Linked {
-                program: "chat".into(),
-                key: b"channel/general\0\0".to_vec(),
+                program: chat::PROGRAM.into(),
+                key: chat::owned_key(ROTA),
             }])))
         }
         query => panic!("{query:?}"),
@@ -73,6 +119,44 @@ fn switched() -> Policy {
     Policy {
         switched_to: Some(30),
         ..policy(31, "old deploy", Party::Group(4), Writers::Owner, true)
+    }
+}
+
+fn shared() -> Policy {
+    let listed = Writers::Listed(vec![Party::Account(9), Party::Group(4)]);
+    policy(32, "rota", Party::Account(7), listed, false)
+}
+
+fn words(node: &Node) -> String {
+    let own = node.text().map(ToString::to_string).unwrap_or_default();
+    node.children()
+        .iter()
+        .map(words)
+        .fold(own, |all, more| all + &more)
+}
+
+#[test]
+fn what_follows_an_editors_name_stands_inside_its_link() {
+    let (mut cx, _) = ready();
+    cx.host()
+        .stream::<view::methods::HostRoute>()
+        .send("policy/32".into());
+    cx.run_until_parked();
+    let editor = |key: &str| words(cx.node(&format!("members-policy/editor/{key}")));
+    assert_eq!(editor("account-7"), "eddy,");
+    assert_eq!(editor("account-9"), "scout and");
+    assert_eq!(editor("group-4"), "deployers (group)");
+}
+
+#[test]
+fn a_message_kept_from_the_reader_says_so_and_the_others_stand() {
+    let (mut cx, _) = ready();
+    cx.host()
+        .stream::<view::methods::HostRoute>()
+        .send("policy/32".into());
+    cx.run_until_parked();
+    for text in ["eddy: The rota is up", "A message you can't read"] {
+        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
 }
 
@@ -110,7 +194,7 @@ fn a_policy_that_was_refused_is_read_again_by_a_press() {
     owned(&mut cx);
     cx.simulate_click("members-policy/policy-retry");
     cx.run_until_parked();
-    assert!(cx.has_text("channel/general"), "{:?}", cx.texts());
+    assert!(cx.has_text("rota"), "{:?}", cx.texts());
 }
 
 #[test]
@@ -128,15 +212,22 @@ fn a_switched_policy_sends_its_items_to_the_policy_it_was_switched_to() {
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
-    assert!(!cx.has_text("channel/old"), "{:?}", cx.texts());
+    assert!(!cx.has_text("A room that is gone"), "{:?}", cx.texts());
     cx.host()
         .stream::<view::methods::HostRoute>()
         .send("policy/30".into());
     cx.run_until_parked();
-    assert!(cx.has_text("channel/general"), "{:?}", cx.texts());
+    assert!(cx.has_text("rota"), "{:?}", cx.texts());
     cx.simulate_click("members-policy/more");
     cx.run_until_parked();
-    for text in ["channel/general", "channel/old", "chat · from #31"] {
+    for text in [
+        "rota",
+        "Chat channels",
+        "A room that is gone",
+        "Chat channels · from #31",
+        "scout",
+        "Agents' conversations · from #31",
+    ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
     assert!(
@@ -176,7 +267,7 @@ fn a_link_to_a_group_shows_its_manager_members_and_policies_and_one_opens_its_pa
         "Anyone",
         "In use",
         "Under this policy",
-        "channel/general",
+        "rota",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }

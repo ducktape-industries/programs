@@ -5,13 +5,14 @@ use std::rc::Rc;
 
 use futures::future::try_join_all;
 use ownership_contract::{Linked, PageRequest, Party, Policy, PolicyId, Writers};
-use store::KeyCodec;
 use view::accounts::Names;
 use view::design::Ladder;
 use view::host::{Error, Page};
 use view::prelude::*;
 use view::{Div, Paged, Stateful};
 
+use crate::called::called;
+use crate::kinds;
 use crate::reads::named;
 
 pub(crate) const OWNER: &str = "Owner";
@@ -46,11 +47,12 @@ pub struct Read {
     pub sources: Vec<PolicyId>,
 }
 
-// An item the policy governs, and the policy ownership links it to.
+/// An item the policy governs, what it is, and the policy ownership links it to.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Under {
     pub through: PolicyId,
     pub linked: Linked,
+    pub said: String,
 }
 
 // The page of one policy, reading what it shows for as long as it is kept.
@@ -184,11 +186,13 @@ async fn under(
                 },
             })
             .await?;
+        let called = called(&host, &page.items).await?;
         let rows: Vec<Under> = page
             .items
             .into_iter()
             .map(|linked| Under {
                 through: policy,
+                said: called.label(&linked),
                 linked,
             })
             .collect();
@@ -249,13 +253,7 @@ pub fn policy_link(chain: &str, id: PolicyId) -> Option<String> {
     )
 }
 
-pub fn label(key: &[u8]) -> String {
-    let mut rest = key;
-    let text = String::decode_key(&mut rest).filter(|_| rest.is_empty());
-    text.unwrap_or_else(|| hex(key))
-}
-
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
@@ -326,26 +324,26 @@ fn facts(
     let owner = mention(
         format!("{id}/owner/link"),
         &policy.owner,
-        read,
-        chain,
+        None,
+        (read, chain),
         ladder,
         theme,
     );
     let name = caption(format!("{} · #{}", policy.name, policy.id), ladder, theme);
     let editors = match editors(policy) {
         None => caption(ANYONE.to_owned(), ladder, theme).into_any_element(),
-        Some(parties) => joined(
-            parties
-                .iter()
-                .map(|party| {
-                    let link = format!("{id}/editor/{}", key_of(party));
-                    mention(link, party, read, chain, ladder, theme)
-                })
-                .collect(),
-            ladder,
-            theme,
-        )
-        .into_any_element(),
+        Some(parties) => {
+            let after = after_each(parties.len());
+            let parties = parties.iter().zip(after).map(|(party, after)| {
+                let link = format!("{id}/editor/{}", key_of(party));
+                mention(link, party, after, (read, chain), ladder, theme)
+            });
+            let named = div().flex().flex_wrap().items_center().justify_end();
+            named
+                .gap_x(design::space::XXS)
+                .children(parties)
+                .into_any_element()
+        }
     };
     div()
         .flex()
@@ -377,8 +375,17 @@ fn fact(
 ) -> Stateful<Div> {
     design::row(id, ladder, theme)
         .flex_none()
-        .child(design::row_words(design::row_title(title, ladder, theme)))
-        .child(value)
+        .child(design::row_title(title, ladder, theme).flex_none())
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .items_end()
+                .text_right()
+                .child(value),
+        )
 }
 
 fn caption(text: String, ladder: &Ladder, theme: &Theme) -> Div {
@@ -397,41 +404,34 @@ fn key_of(party: &Party) -> String {
     }
 }
 
+fn after_each(count: usize) -> impl Iterator<Item = Option<&'static str>> {
+    (0..count).rev().map(|left| match left {
+        0 => None,
+        1 => Some(" and"),
+        _ => Some(","),
+    })
+}
+
 fn mention(
     id: String,
     party: &Party,
-    read: &Read,
-    chain: &str,
+    after: Option<&'static str>,
+    (read, chain): (&Read, &str),
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
     let words = crate::party(party, &read.names);
+    let after = after.map(|after| caption(after.to_owned(), ladder, theme));
     match party_link(chain, party) {
-        Some(href) => design::link(id, words, href, ladder, theme).into_any_element(),
-        None => caption(words, ladder, theme).into_any_element(),
+        Some(href) => design::link(id, words.clone(), href, ladder, theme)
+            .aria_label(words)
+            .children(after)
+            .into_any_element(),
+        None => caption(words, ladder, theme)
+            .flex()
+            .children(after)
+            .into_any_element(),
     }
-}
-
-fn joined(parts: Vec<AnyElement>, ladder: &Ladder, theme: &Theme) -> Div {
-    let last = parts.len().saturating_sub(1);
-    let mut line = div()
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .justify_end()
-        .gap_x(design::space::XXS);
-    for (index, part) in parts.into_iter().enumerate() {
-        let between = match index {
-            0 => None,
-            at if at == last => Some(" and "),
-            _ => Some(", "),
-        };
-        if let Some(between) = between {
-            line = line.child(caption(between.to_owned(), ladder, theme));
-        }
-        line = line.child(part);
-    }
-    line
 }
 
 fn state(policy: &Policy, id: &str, chain: &str, ladder: &Ladder, theme: &Theme) -> AnyElement {
@@ -471,9 +471,12 @@ fn state(policy: &Policy, id: &str, chain: &str, ladder: &Ladder, theme: &Theme)
 }
 
 pub fn hint(under: &Under, shown: PolicyId) -> String {
+    let linked = &under.linked;
+    let kind = kinds::item(&linked.program, &linked.key);
+    let kept = kind.map_or(linked.program.as_str(), |(kind, _)| kind.label);
     match under.through == shown {
-        true => under.linked.program.clone(),
-        false => format!("{} · from #{}", under.linked.program, under.through),
+        true => kept.to_owned(),
+        false => format!("{kept} · from #{}", under.through),
     }
 }
 
@@ -525,7 +528,7 @@ fn items(
                 .min_h(ladder.row_tall)
                 .flex_none()
                 .child(design::row_words(
-                    div().truncate().child(label(&linked.key)),
+                    div().truncate().child(under.said.clone()),
                 ))
                 .child(caption(hint(under, policy), ladder, theme))
                 .into_any_element()
