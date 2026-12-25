@@ -44,15 +44,7 @@ struct Panes {
 impl Panes {
     fn of(view: &Agents, cx: &App) -> Self {
         Self {
-            beside_the_list: matches!(
-                view.active_screen(),
-                Screen::Stats
-                    | Screen::Work
-                    | Screen::Subject
-                    | Screen::Thread(_)
-                    | Screen::Usage(_)
-                    | Screen::Agent(_)
-            ),
+            beside_the_list: view.active_screen().is_beside_the_agents(),
             inset: space::BLOCK.to_pixels(cx.rem_size()),
         }
     }

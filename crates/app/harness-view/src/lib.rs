@@ -237,6 +237,18 @@ impl Screen {
             _ => None,
         }
     }
+
+    fn is_beside_the_agents(self) -> bool {
+        matches!(
+            self,
+            Screen::Stats
+                | Screen::Work
+                | Screen::Subject
+                | Screen::Thread(_)
+                | Screen::Usage(_)
+                | Screen::Agent(_)
+        )
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

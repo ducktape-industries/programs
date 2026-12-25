@@ -1,5 +1,6 @@
 //! What the agents cost the screens: the list one question for all of them and one of each, a page of
 //! one agent nothing of the others however many there are, and the way back shows the list at once.
+//! In a window the list stands whole beside whatever is opened.
 use super::work::{by_work, spent_in};
 use super::*;
 
@@ -44,6 +45,26 @@ fn whose_doing(asked: &[harness::Query]) -> Vec<u64> {
         _ => None,
     });
     doing.collect()
+}
+
+fn opened_by_a_link(net: Net, dress: fn(&mut Agents), route: &str) -> TestAppContext {
+    let (mut cx, _) = seated_before_any_head(net, EDDY, dress);
+    cx.host().stream::<HostRoute>().send(route.to_owned());
+    cx.run_until_parked();
+    cx.host().stream::<ChainHeads>().send(Head {
+        height: 9010,
+        time: NOW,
+        ..Head::default()
+    });
+    cx.run_until_parked();
+    cx
+}
+
+fn lists(cx: &TestAppContext, every: &[u64]) {
+    for agent in every {
+        let row = cx.find(&format!("agent-{agent}"));
+        assert!(row.is_some(), "{agent}: {:?}", cx.texts());
+    }
 }
 
 #[test]
@@ -93,16 +114,7 @@ fn a_page_of_one_agent_asks_and_hears_as_much_among_forty_as_among_three() {
 
 #[test]
 fn a_link_to_one_agents_page_reads_the_day_of_that_agent_alone() {
-    let (mut cx, _) = seated_before_any_head(helped_by(3), EDDY, by_work);
-    let route = SCOUT.to_string();
-    cx.host().stream::<HostRoute>().send(route);
-    cx.run_until_parked();
-    cx.host().stream::<ChainHeads>().send(Head {
-        height: 9010,
-        time: NOW,
-        ..Head::default()
-    });
-    cx.run_until_parked();
+    let cx = opened_by_a_link(helped_by(3), by_work, &SCOUT.to_string());
     let asked = harness_asked(&cx).into_iter();
     let days = asked.filter_map(|one| match one {
         harness::Query::UsageThreadHours { agent, .. } => Some(agent),
@@ -125,8 +137,34 @@ fn back_at_the_list_it_stands_as_it_was_while_each_agent_is_asked_again() {
     let asked = harness_asked(&cx).split_off(before);
     let the_others = [ATLAS, HELPERS, HELPERS + 1];
     assert_eq!(whose_doing(&asked), the_others);
-    for agent in [SCOUT].into_iter().chain(the_others) {
-        let row = cx.find(&format!("agent-{agent}"));
-        assert!(row.is_some(), "{agent}: {:?}", cx.texts());
+    lists(&cx, &[SCOUT]);
+    lists(&cx, &the_others);
+}
+
+#[test]
+fn in_a_window_every_agent_stands_beside_a_conversation_however_it_was_opened() {
+    let route = format!("{SCOUT}/~7");
+    let mut linked = opened_by_a_link(helped_by(2), |_| {}, &route);
+    let (mut pressed, _) = seated(helped_by(2), EDDY);
+    opens_the_conversation(&mut pressed);
+    for cx in [&mut linked, &mut pressed] {
+        cx.simulate_resize(1280., 800.);
+        cx.run_until_parked();
+        for tab in ["conversation-tab-progress", "conversation-tab-record"] {
+            presses(cx, &[tab]);
+            lists(cx, &[SCOUT, ATLAS, HELPERS, HELPERS + 1]);
+        }
+        opens_its_usage(cx);
+        lists(cx, &[SCOUT, ATLAS, HELPERS, HELPERS + 1]);
     }
+}
+
+#[test]
+fn in_a_window_a_conversation_opened_from_its_agent_asks_no_agent_again() {
+    let (mut cx, _) = seated(helped_by(2), EDDY);
+    presses(&mut cx, &["agent-12", "agent-tab-conversations"]);
+    let asked = asked_as_it_opens(&mut cx, "thread-7");
+    let setups = |one: &&harness::Query| matches!(one, harness::Query::Setups { .. });
+    assert_eq!(asked.iter().filter(setups).count(), 0, "{asked:?}");
+    assert!(whose_doing(&asked).is_empty(), "{asked:?}");
 }

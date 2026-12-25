@@ -255,11 +255,13 @@ the numbers in it and one question for each row drawn:
   lines of every row. Each agent is a read of its own (`src/roll.rs`), so the one that moved is the one
   read again. Whether a node serves it is model's to say (`Ready` of its provider), asked once a
   provider. The agents' names are read with the list, which is grouped and noted by them.
-- A screen of one agent asks nothing of the others: an open conversation, a page of an agent's setup
-  or usage and, where the list does not stand beside it, that agent's page rest on it alone
-  (`Agents::rests_on`), however many agents there are. A link opened cold reads its setup by `Card`.
-  While a conversation's agent is not read yet, nothing is asked of any. What was read of the others is
-  kept, so the list stands at once on the way back while each is asked again.
+- A screen rests on the agents it draws (`Agents::rests_on`). In a window the list stands beside an
+  agent's page, an open conversation and what it uses (`Screen::is_beside_the_agents`, which lays the
+  panes too), so those rest on every agent. On a phone they rest on their one agent, as a page of an
+  agent's setup or usage does everywhere, and ask nothing of the others however many there are. A link
+  opened cold there reads that agent's setup by `Card`, and while a conversation's agent is not read
+  yet, nothing is asked of any. What was read of the others is kept, so the list stands at once on the
+  way back while each is asked again.
 - Every other name is asked for by account as it is drawn (`view::accounts`), a room's by its id with
   what names it (`read::name_rooms`), and the Setup's room finder asks chat for the rooms a typed
   word begins (`RoomsNamed`), a page at a time: no screen reads every account or every room. Whichever

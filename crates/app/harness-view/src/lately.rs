@@ -127,15 +127,10 @@ impl Roll {
 
 impl Agents {
     fn lists_the_agents(&self) -> bool {
-        match self.active_screen() {
-            Screen::List => !self.desktop,
-            Screen::Stats
-            | Screen::Work
-            | Screen::Subject
-            | Screen::Thread(_)
-            | Screen::Usage(_)
-            | Screen::Agent(_) => self.desktop,
-            _ => false,
+        let screen = self.active_screen();
+        match self.desktop {
+            true => screen.is_beside_the_agents(),
+            false => screen == Screen::List,
         }
     }
 
@@ -152,14 +147,11 @@ impl Agents {
     }
 
     pub(crate) fn rests_on(&self) -> Whom {
-        let is_of_one = match self.active_screen() {
-            Screen::Agent(_) => !self.lists_the_agents(),
-            Screen::Thread(_) | Screen::Part(..) | Screen::Usage(_) => true,
-            _ => false,
-        };
-        match is_of_one {
-            true => self.agent_of_the_page(),
-            false => Whom::Every,
+        match self.active_screen() {
+            Screen::Agent(_) | Screen::Thread(_) | Screen::Part(..) | Screen::Usage(_) => {
+                self.draws_of_the_roll()
+            }
+            _ => Whom::Every,
         }
     }
 
