@@ -220,6 +220,8 @@ pub(crate) fn unheld(dm: bool) -> &'static str {
     }
 }
 
+pub(crate) const NO_SUCH_CHANNEL: &str = "This network has no channel at that address.";
+
 pub(crate) fn unreadable_names(why: &str) -> String {
     format!("Couldn’t read who’s who, so people show without their names: {why}")
 }

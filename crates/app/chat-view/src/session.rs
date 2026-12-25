@@ -241,7 +241,7 @@ impl Chat {
             self.room_info()
                 .is_none_or(|info| !info.channel.archived & info.channel.admits(me, info.seated))
         };
-        self.me().as_ref().is_some_and(takes)
+        !self.leads_nowhere() && self.me().as_ref().is_some_and(takes)
     }
 
     pub(crate) fn unanswered(&self, principal: &Principal) -> Option<&'static str> {

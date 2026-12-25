@@ -389,14 +389,39 @@ fn a_direct_rooms_details_before_its_first_message_name_its_person_on_a_phone() 
     assert!(cx.find("chat-details-notices-head").is_some());
 }
 
-#[test]
-fn a_link_to_nothing_says_so_in_the_room_and_in_its_details() {
-    let (mut cx, view) = hand(held(), Vec::new());
-    cx.update(&view, |chat, _, cx| chat.open_at("nowhere".into(), 0, cx));
+fn a_link_to_nothing_leads_to_browse(cx: &mut TestAppContext, view: &Entity<Chat>) {
+    cx.update(view, |chat, _, cx| chat.open_at("nowhere".into(), 0, cx));
     cx.run_until_parked();
-    let intro = view.read(|chat| chat.intro());
-    assert_eq!(intro.as_deref(), Some(NOTHING_THERE));
+    assert!(cx.has_text(NOTHING_THERE), "{:?}", cx.texts());
+    assert!(cx.find("chat-room-frame").is_none(), "nothing to write to");
+    assert!(cx.find("chat-room-details").is_none(), "nothing to tell of");
+    view.read(|chat| assert!(!chat.may_post()));
+    cx.simulate_click("chat-room-nothing-browse");
+    cx.run_until_parked();
+    assert!(cx.find("chat-browse-general").is_some(), "{:?}", cx.texts());
+    view.read(|chat| assert!(chat.room.is_none()));
+}
+
+#[test]
+fn a_link_to_nothing_leads_to_browse_on_a_desktop() {
+    let (mut cx, view) = desk(held(), Vec::new());
+    a_link_to_nothing_leads_to_browse(&mut cx, &view);
+}
+
+#[test]
+fn a_link_to_nothing_leads_to_browse_on_a_phone() {
+    let (mut cx, view) = hand(held(), Vec::new());
+    a_link_to_nothing_leads_to_browse(&mut cx, &view);
+}
+
+#[test]
+fn a_room_gone_while_its_details_stand_says_so_in_them() {
+    let (mut cx, view) = hand(held(), Vec::new());
+    cx.update(&view, |chat, _, cx| chat.open_at("general".into(), 0, cx));
+    cx.run_until_parked();
     cx.simulate_click("chat-room-details");
+    answer(&cx, vec![dm(8, 1, 0)], Vec::new());
+    cx.host().stand::<::chat::Chat>().moved();
     cx.run_until_parked();
     assert!(cx.has_text(NOTHING_THERE), "{:?}", cx.texts());
     assert!(!cx.has_text(READING));

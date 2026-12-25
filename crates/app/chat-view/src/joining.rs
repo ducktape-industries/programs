@@ -61,6 +61,12 @@ impl Chat {
         cx.notify();
     }
 
+    /// Browse in place of a room there was nothing in.
+    pub(crate) fn browse_instead(&mut self, cx: &mut Context<Self>) {
+        self.close_room();
+        self.begin_browse(cx);
+    }
+
     pub(crate) fn browsed(&self) -> Vec<Browsed<'_>> {
         let Some(browse) = &self.browse else {
             return Vec::new();

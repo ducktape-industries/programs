@@ -64,6 +64,12 @@ impl Chat {
         matches!(self.named.rooms.get(id), Some(None)) & self.info(id).is_none()
     }
 
+    /// Whether the open room is a link to nothing, and no direct room its first message would make.
+    pub(crate) fn leads_nowhere(&self) -> bool {
+        let id = self.room_id();
+        !chat_contract::is_direct(&id) && self.is_unheld(&id)
+    }
+
     pub(crate) fn settle_named(&mut self, cx: &mut Context<Self>) {
         let list = self.channels.ready().map(Vec::as_slice);
         let shown = self.inbox.as_ref().filter(|_| self.inbox_open);

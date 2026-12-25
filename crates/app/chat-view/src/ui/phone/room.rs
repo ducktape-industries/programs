@@ -23,7 +23,7 @@ pub(super) fn screen(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let frame = crate::ui::room::frame(chat, "chat-room-frame", &room.id, None, cx);
+    let frame = crate::ui::room::conversation(chat, room, cx, theme, ladder);
     if chat.inline {
         return div()
             .id("chat-room-post")
@@ -67,7 +67,10 @@ pub(super) fn screen(
         true => page.trailing(huddle(chat, cx, theme, ladder)),
         false => page,
     };
-    let page = page.trailing(info(chat, cx, theme, ladder));
+    let page = match chat.leads_nowhere() {
+        true => page,
+        false => page.trailing(info(chat, cx, theme, ladder)),
+    };
     let peer = chat.dm_peer_face();
     let page = match chat.dm_peer() {
         Some(_) => {

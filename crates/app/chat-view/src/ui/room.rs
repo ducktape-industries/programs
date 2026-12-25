@@ -30,10 +30,10 @@ pub fn render(
         .flex_col()
         .bg(theme.background)
         .text_color(theme.foreground);
+    let conversation = conversation(chat, room, cx, theme, ladder);
     if chat.inline {
-        return pane.child(frame(chat, "chat-room-frame", &room.id, None, cx));
+        return pane.child(conversation);
     }
-    let conversation = frame(chat, "chat-room-frame", &room.id, None, cx);
     let body = match chat.search.query.is_empty() {
         true => vec![conversation],
         false => vec![
@@ -83,6 +83,44 @@ pub(crate) fn frame(
         (Some(embed), false) => embed.flex_1().min_h(px(0.)).w_full().into_any_element(),
         (None, _) => div().id(key).flex_1().into_any_element(),
     }
+}
+
+/// The open room's conversation, or, where the network holds no such room, that and the way to
+/// those it does.
+pub(crate) fn conversation(
+    chat: &Chat,
+    room: &Room,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let drawn_there = chat.inline || !chat.leads_nowhere();
+    if drawn_there {
+        return frame(chat, "chat-room-frame", &room.id, None, cx);
+    }
+    let browse = cx.listener(|chat, _: &ClickEvent, window, cx| {
+        chat.browse_instead(cx);
+        window.focus(super::browse::FIELD);
+        cx.notify();
+    });
+    let browse = button(
+        "chat-room-nothing-browse",
+        words::BROWSE_CHANNELS,
+        ladder,
+        theme,
+        browse,
+    );
+    empty_state(
+        "chat-room-nothing",
+        "hash",
+        words::unheld(false),
+        words::NO_SUCH_CHANNEL,
+        ladder,
+        theme,
+    )
+    .flex_1()
+    .child(div().mt(design::space::SM).child(browse.small()))
+    .into_any_element()
 }
 
 /// What stands under the room's conversation: its rules line, and joining's strip.
@@ -351,17 +389,13 @@ fn header(
             let label = crate::huddles::label(chat.huddles.room.as_ref());
             button("chat-room-huddle", label, ladder, theme, open)
         }))
-        .child(button(
-            DETAILS,
-            if direct {
-                words::CONVERSATION_DETAILS
-            } else {
-                words::CHANNEL_DETAILS
-            },
-            ladder,
-            theme,
-            details,
-        ));
+        .children((!chat.leads_nowhere()).then(|| {
+            let label = match direct {
+                true => words::CONVERSATION_DETAILS,
+                false => words::CHANNEL_DETAILS,
+            };
+            button(DETAILS, label, ladder, theme, details)
+        }));
     design::section(theme)
         .id("chat-room-header")
         .child(design::section_bar(named, buttons))

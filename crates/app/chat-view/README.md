@@ -128,7 +128,9 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   the room a page at a time as they are scrolled, on a phone how many do (`MemberCounts`), and which
   of the people found to add sit there already (`InRoom`); a room chat answers it does not hold
   (`listed.rs`, `is_unheld`: a direct room before its first message, a link to nothing) is told apart
-  from one still being read, and its details say so and list a direct room's two people). A member's
+  from one still being read, and its details say so and list a direct room's two people). A link to
+  nothing (`leads_nowhere`) has no conversation to draw, nothing to write in and no details to open:
+  the room says there is nothing there and offers Browse channels in its place. A member's
   name opens their profile; on a phone the row does, or a sheet that also offers Remove. Rename,
   Archive and Remove stand only for whoever may change the room (`Chat::may_change_room`), and Add for
   whoever chat lets seat people, any account in an open channel (`Chat::may_add_members`), so none of them

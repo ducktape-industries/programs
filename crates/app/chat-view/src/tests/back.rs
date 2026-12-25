@@ -100,10 +100,11 @@ fn a_route_names_the_room_it_opens_as_a_visit_of_its_own() {
         route(&mut cx, "general/250");
         let general = Navigation::Visit(place("general", None, 1));
         assert_eq!(steps(&cx), std::slice::from_ref(&general));
-        route(&mut cx, "design/260");
-        assert_eq!(room_shown(&view).as_deref(), Some("design"));
-        let design = Navigation::Visit(place("design", None, 2));
-        assert_eq!(steps(&cx), [general, design]);
+        let direct = super::dms::dm_id(8);
+        route(&mut cx, &format!("{direct}/260"));
+        assert_eq!(room_shown(&view).as_ref(), Some(&direct));
+        let direct = Navigation::Visit(place(&direct, None, 2));
+        assert_eq!(steps(&cx), [general, direct]);
     }
 }
 
