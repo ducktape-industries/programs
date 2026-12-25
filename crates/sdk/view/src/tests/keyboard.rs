@@ -54,7 +54,10 @@ impl Render for Board {
 }
 
 fn heard(cx: &mut TestAppContext, board: &Entity<Board>) -> Vec<bool> {
-    cx.update(board, |board, _, _| std::mem::take(&mut board.heard))
+    cx.update(board, |board, _, cx| {
+        cx.notify();
+        std::mem::take(&mut board.heard)
+    })
 }
 
 #[test]

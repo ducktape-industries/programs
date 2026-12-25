@@ -632,8 +632,9 @@ impl Pages {
     }
 
     fn select_by_keys(&mut self, from: u64, to: u64, window: &mut Window, cx: &mut Context<Self>) {
-        self.select_span(from, to, window, cx);
-        self.open_page.selected = std::mem::take(&mut self.open_page.selected).by_keys();
+        let Some(doc) = &self.doc else { return };
+        let stretch = Selection::new(from, to, doc.stretch(from, to)).by_keys();
+        self.selects(stretch, window, cx);
         self.aim_at_selected();
         cx.notify();
     }
@@ -662,11 +663,7 @@ impl Pages {
         ) else {
             return;
         };
-        let next = match down {
-            true => doc.below(head),
-            false => doc.above(head),
-        };
-        if let Some(next) = next {
+        if let Some(next) = doc.beside(head, down) {
             self.select_by_keys(anchor, next, window, cx);
         }
     }
@@ -739,10 +736,14 @@ impl Pages {
     fn select_span(&mut self, from: u64, to: u64, window: &mut Window, cx: &mut Context<Self>) {
         let Some(doc) = &self.doc else { return };
         let span = Selection::new(from, to, doc.span(from, to));
-        if span == self.open_page.selected {
+        self.selects(span, window, cx);
+    }
+
+    fn selects(&mut self, chosen: Selection, window: &mut Window, cx: &mut Context<Self>) {
+        if chosen == self.open_page.selected {
             return;
         }
-        self.open_page.selected = span;
+        self.open_page.selected = chosen;
         self.open_page.menu = None;
         self.focus_off("pages-paper", window);
         cx.notify();

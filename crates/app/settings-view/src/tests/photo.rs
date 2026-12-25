@@ -137,6 +137,15 @@ fn a_picked_picture_is_cut_and_saved_as_the_avatar_with_the_bio_kept() {
     cx.simulate_a11y_action("settings/photo/zoom", more, None);
     let on = cx.interactivity("settings/photo/zoom").aria.numeric_value;
     assert!(on > back, "and a reader's own step zooms in again: {on:?}");
+    let frame = cx.interactivity("settings/photo/frame");
+    assert_eq!(frame.role, Some(view::Role::Group));
+    let by_keys = frame.aria.description.as_deref();
+    assert_eq!(by_keys, Some("The arrow keys move the picture."));
+    let before = cx.node("settings/photo/picture").clone();
+    cx.simulate_focus("settings/photo/frame");
+    cx.simulate_key_down("settings/photo/frame", "left");
+    let moved = cx.node("settings/photo/picture");
+    assert_ne!(*moved, before, "an arrow moves the picture");
     holds_the_square(&cx);
     let set = identity::Op::SetAvatar {
         account: 7,

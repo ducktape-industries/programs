@@ -45,8 +45,9 @@ pub enum FaultKind {
     /// A rich text's clickable range with no words in it (AX-117).
     RangeUnnamed,
     /// A handle a person drags that has no name, takes no focus, hears no
-    /// key, or does not say what it is: a splitter, an application, a
-    /// slider with its value or a button with its press (AX-118).
+    /// key, or does not say what it is: a splitter, a slider with its
+    /// value, a button with its press, or, where the keys move a thing both
+    /// ways, a group whose description says which keys (AX-118).
     BareHandle,
     /// An advertised action the node cannot answer: custom actions with
     /// no route, a step without a value, an expand without its state, an
@@ -326,7 +327,8 @@ fn rules(step: &Step<'_>, duplicate: bool, claimed: &mut bool) -> Rules {
                 .as_deref()
                 .filter(|i| i.focusable && i.on_key_down.is_some());
             let says_what_it_is = keyed.is_some_and(|i| match role {
-                Some(Role::Splitter | Role::Application) => true,
+                Some(Role::Splitter) => true,
+                Some(Role::Group) => i.aria.description.is_some(),
                 Some(Role::Slider) => i.aria.numeric_value.is_some(),
                 Some(Role::Button) => i.on_click.is_some(),
                 _ => false,

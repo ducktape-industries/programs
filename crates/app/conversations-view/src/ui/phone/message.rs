@@ -36,7 +36,7 @@ pub(super) fn row(
     chat: &Conversation,
     message: &ChatMessage,
     pane: Pane,
-    (set, heard): ((usize, Option<usize>), SharedString),
+    (which, heard): (crate::ui::full::Which, SharedString),
     shared: &std::rc::Rc<Shared>,
     cx: &mut Context<Conversation>,
     (theme, ladder): (&Theme, &Ladder),
@@ -97,8 +97,7 @@ pub(super) fn row(
             row.aria_description("Linked message")
         })
         .aria_label(heard)
-        .aria_position_in_set(set.0)
-        .when_some(set.1, |row, of| row.aria_size_of_set(of))
+        .map(|row| which.said_by(row))
         .focusable()
         .active(|row| row.bg(theme.surface_raised))
         .on_click(actions)

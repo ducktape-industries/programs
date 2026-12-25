@@ -62,6 +62,14 @@ fn a_silent_row_is_not_taken_for_a_button_by_its_line_standing_mid_height() {
 }
 
 #[test]
+fn a_games_panel_is_no_row_of_what_scrolls_and_a_card_enter_and_space_press_is() {
+    passed(|| bare().consumes_keys(["space", "up"]).into_any_element());
+    let card = || bare().consumes_keys(["enter", "space"]).into_any_element();
+    let silent = std::panic::catch_unwind(|| passed(card));
+    assert!(silent.is_err());
+}
+
+#[test]
 fn a_forms_button_as_wide_as_what_scrolls_is_no_row_of_it() {
     let theme = Theme::light();
     for kind in [Kind::Outline, Kind::Primary, Kind::Quiet, Kind::Danger] {

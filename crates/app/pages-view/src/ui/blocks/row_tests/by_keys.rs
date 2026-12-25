@@ -94,6 +94,17 @@ fn each_of_several_chosen_blocks_says_how_many_are_chosen() {
     assert!(led(&cx, 7));
     assert_eq!(called(&cx, 6), "To-do, Call the van. 2 blocks chosen");
     assert_eq!(called(&cx, 7), "Divider. 2 blocks chosen");
+    cx.simulate_key_down(PAPER, "shift-down");
+    cx.run_until_parked();
+    assert!(led(&cx, 8));
+    assert_eq!(called(&cx, 6), "To-do, Call the van. 3 blocks chosen");
+    let picture = "Image, The van by the door. 3 blocks chosen";
+    assert_eq!(called(&cx, 8), picture);
+    cx.simulate_key_down(PAPER, "shift-up");
+    cx.run_until_parked();
+    assert!(led(&cx, 7));
+    assert_eq!(called(&cx, 6), "To-do, Call the van. 2 blocks chosen");
+    assert_eq!(called(&cx, 8), "Image");
 }
 
 #[test]

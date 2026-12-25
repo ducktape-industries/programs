@@ -1260,6 +1260,15 @@ impl Doc {
         spanned.map(|row| row.id).collect()
     }
 
+    pub(crate) fn stretch(&self, from: u64, to: u64) -> Vec<u64> {
+        let order = self.order();
+        let at = |id: u64| order.iter().position(|each| *each == id);
+        match (at(from), at(to)) {
+            (Some(from), Some(to)) => order[from.min(to)..=from.max(to)].to_vec(),
+            _ => vec![to],
+        }
+    }
+
     pub(crate) fn shift(&mut self, ids: &[u64], down: bool) -> bool {
         let mut order: Vec<(Vec<usize>, u64)> = ids
             .iter()
@@ -1970,6 +1979,18 @@ mod tests {
         assert_eq!(page.span(ids[2], ids[0]), ids);
         assert_eq!(page.span(ids[0], ids[2]), ids);
         assert_eq!(page.copy(&page.span(ids[2], ids[0])), "one\n\ntwo\n\nthree");
+    }
+
+    #[test]
+    fn the_keys_choose_a_block_with_no_words_in_their_stretch_and_a_drag_leaves_it() {
+        let page = doc("one\n\n---\n\ntwo\n");
+        let ids: Vec<u64> = page.rows.iter().map(|row| row.id).collect();
+        assert_eq!(page.rows[1].block.kind, Kind::Divider);
+        assert_eq!(page.stretch(ids[0], ids[2]), ids);
+        assert_eq!(page.stretch(ids[0], ids[1]), ids[..2]);
+        assert_eq!(page.stretch(ids[2], ids[1]), ids[1..]);
+        assert_eq!(page.span(ids[0], ids[2]), [ids[0], ids[2]]);
+        assert_eq!(page.span(ids[0], ids[1]), [ids[1]]);
     }
 
     #[test]

@@ -77,21 +77,21 @@ fn a_message_is_read_as_one_line_with_who_what_when_and_what_became_of_it() {
 }
 
 #[test]
-fn a_message_says_of_how_many_it_is_only_where_the_room_is_read_from_its_start() {
+fn a_message_says_which_of_how_many_it_is_only_where_the_room_is_read_from_its_start() {
     for touch in [false, true] {
         let (mut cx, view, talk) = opened_at(&general());
         cx.simulate_touch(touch);
         cx.run_until_parked();
         let count = talk.rows.borrow().len();
-        for (has_older, of) in [(true, None), (false, Some(count))] {
+        for (has_older, which) in [(true, (None, None)), (false, (Some(3), Some(count)))] {
             cx.update(&view, |chat, _, cx| {
                 let room = chat.room.as_mut().expect("the room it reads");
                 room.has_older = has_older;
                 cx.notify();
             });
             cx.run_until_parked();
-            let row = &cx.interactivity("chat-message-m1-row").aria;
-            assert_eq!((row.position_in_set, row.size_of_set), (Some(1), of));
+            let row = &cx.interactivity("chat-message-m3-row").aria;
+            assert_eq!((row.position_in_set, row.size_of_set), which);
         }
     }
 }

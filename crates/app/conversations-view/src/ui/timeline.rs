@@ -453,7 +453,7 @@ fn rows(
             false => marks,
         };
         let active = (active_id.as_ref() == Some(&message.id)).then_some(cell);
-        let set = (at + 1, chat.counted(pane, messages.len()));
+        let which = chat.which_of(pane, at, messages.len());
         if let Some(burst) = group.as_ref().filter(|burst| !burst.expanded) {
             let id = message.id.clone();
             let folded = words::program_burst(&burst.program, burst.count, burst.failures, false);
@@ -461,8 +461,7 @@ fn rows(
             let row = div()
                 .id(format!("chat-message-{id}-row"))
                 .role(Role::Row)
-                .aria_position_in_set(set.0)
-                .when_some(set.1, |row, of| row.aria_size_of_set(of))
+                .map(|row| which.said_by(row))
                 .w_full()
                 .flex()
                 .flex_col()
@@ -503,7 +502,7 @@ fn rows(
         let body = (body.by_deps_of(chat.files_held()))
             .by_deps_of(chat.clock_held())
             .into_any_element();
-        let row = message::row(chat, &shown, pane, set, body, cx);
+        let row = message::row(chat, &shown, pane, which, body, cx);
         let seq = shown.seq;
         let unfolded_below = pane == Pane::Timeline;
         let thread = unfolded_below

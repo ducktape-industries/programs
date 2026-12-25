@@ -115,8 +115,6 @@ impl Looked<'_> {
         !held_narrow(own_place.or(above.and_then(|style| style.align_items)))
     }
 
-    /// A press that is one of a list's rows: not a tab, a link, a form's field, box or button, or
-    /// what a finger slides (`design::slide_to`).
     fn picks(&self, node: &Node) -> bool {
         let Some(press) = node.interactivity().filter(|i| i.on_click.is_some()) else {
             return false;
@@ -126,7 +124,9 @@ impl Looked<'_> {
             Some(Role::Tab | Role::Link | Role::CheckBox | Role::ComboBox)
         );
         let is_slid = press.pans.is_some();
-        !is_a_control && !is_slid && !self.is_a_button(node)
+        let is_played =
+            (press.consumes_keys.iter()).any(|key| !matches!(key.as_ref(), "enter" | "space"));
+        !is_a_control && !is_slid && !is_played && !self.is_a_button(node)
     }
 
     /// A button stands its words in its middle, where a row begins them at its edge.

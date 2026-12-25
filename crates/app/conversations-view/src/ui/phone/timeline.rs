@@ -274,11 +274,11 @@ fn rows(
             };
             let count =
                 (pane.root() == Some(message.seq)).then(|| replies(message, &theme, &ladder));
-            let set = (at + 1, chat.counted(pane, messages.len()));
+            let which = chat.which_of(pane, at, messages.len());
             let look = (&theme, &ladder);
             let mut original = || {
                 let heard = crate::heard::line(chat, pane, message, Vec::new());
-                let row = message::row(chat, message, pane, (set, heard), &shared, cx, look);
+                let row = message::row(chat, message, pane, (which, heard), &shared, cx, look);
                 let thread = (pane == Pane::Timeline)
                     .then(|| crate::ui::below::thread(chat, message.seq, true, cx, &theme, &ladder))
                     .flatten();

@@ -410,7 +410,7 @@ pub fn row(
     chat: &Conversation,
     message: &ChatMessage,
     pane: Pane,
-    set: (usize, Option<usize>),
+    which: full::Which,
     body: AnyElement,
     cx: &mut Context<Conversation>,
 ) -> AnyElement {
@@ -426,8 +426,7 @@ pub fn row(
         .role(view::Role::Row)
         .when(focused, |row| row.aria_description("Linked message"))
         .aria_label(message.spoken.clone())
-        .aria_position_in_set(set.0)
-        .when_some(set.1, |row, of| row.aria_size_of_set(of))
+        .map(|row| which.said_by(row))
         .children(chat.appearance(pane, message, cx))
         .child(body);
     if !message.pending && !message.deleted && seq > 0 {

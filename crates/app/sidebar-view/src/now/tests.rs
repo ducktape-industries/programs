@@ -245,7 +245,8 @@ fn under_a_finger_now_is_one_row_until_a_press_unfolds_it_and_one_on_its_head_fo
     assert_eq!(cx.style("now-head").min_size.height, Some(hit.into()));
     let head = cx.interactivity("now-head").aria.clone();
     assert_eq!(head.expanded, Some(false));
-    assert_eq!(head.label.as_deref(), Some("Now. account 21: said 121"));
+    let said = "Now. account 21: said 121, tf-alive";
+    assert_eq!(head.label.as_deref(), Some(said));
 
     press(&mut cx, "now-head");
     assert_eq!(stands_in_now(&cx), ["now-head", "now-1", "now-2", "now-3"]);

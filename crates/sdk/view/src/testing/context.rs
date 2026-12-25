@@ -821,17 +821,7 @@ impl TestAppContext {
         self.click_named(name, gpui::ClickEvent::default());
     }
     pub fn simulate_click_with(&mut self, name: &str, modifiers: gpui::Modifiers) {
-        let click = gpui::ClickEvent::Mouse(gpui::MouseClickEvent {
-            down: gpui::MouseDownEvent {
-                modifiers,
-                ..Default::default()
-            },
-            up: gpui::MouseUpEvent {
-                modifiers,
-                ..Default::default()
-            },
-        });
-        self.click_named(name, click);
+        self.click_named(name, clicked_by_hand(1, modifiers));
     }
     pub fn simulate_enter(&mut self, name: &str) {
         let press = gpui::KeyboardClickEvent {
@@ -841,17 +831,7 @@ impl TestAppContext {
         self.click_named(name, gpui::ClickEvent::Keyboard(press));
     }
     pub fn simulate_clicks(&mut self, name: &str, count: usize) {
-        let click = gpui::ClickEvent::Mouse(gpui::MouseClickEvent {
-            down: gpui::MouseDownEvent {
-                click_count: count,
-                ..Default::default()
-            },
-            up: gpui::MouseUpEvent {
-                click_count: count,
-                ..Default::default()
-            },
-        });
-        self.click_named(name, click);
+        self.click_named(name, clicked_by_hand(count, gpui::Modifiers::default()));
     }
     fn click_named(&mut self, name: &str, click: gpui::ClickEvent) {
         let Some(chain) = button(self.root(), name) else {
@@ -894,18 +874,16 @@ impl TestAppContext {
         let events = ups(self.root(), &self.chain(key), &event);
         self.run(events);
     }
-    /// A whole press of the button `name` as the host sends it: down, up and
-    /// click, each listener's part in a tick of its own and all at the
-    /// routes of the frame the press began on. A node the view takes away
-    /// before the press is over does not hear the rest of it.
     pub fn simulate_press(&mut self, name: &str) {
         let Some(chain) = button(self.root(), name) else {
             panic!("no button {name:?} in {:?}", self.texts());
         };
         let mut events = downs(self.root(), &chain, &gpui::MouseDownEvent::default());
         events.extend(ups(self.root(), &chain, &gpui::MouseUpEvent::default()));
-        events.extend(clicks(&chain, &gpui::ClickEvent::default()));
+        let click = clicked_by_hand(1, gpui::Modifiers::default());
+        events.extend(clicks(&chain, &click));
         let pressed = focus::pressed(&chain);
+        self.by_key = false;
         self.press(pressed);
         for event in events {
             self.run(vec![event]);
@@ -1632,6 +1610,21 @@ fn ups(root: &Node, chain: &[&Node], event: &gpui::MouseUpEvent) -> Vec<Event> {
     let outside = outside(root, chain, |i| i.on_mouse_up_out);
     events.extend(outside.map(|handler| Event::MouseUpOut { handler, event }));
     events
+}
+
+fn clicked_by_hand(click_count: usize, modifiers: gpui::Modifiers) -> gpui::ClickEvent {
+    gpui::ClickEvent::Mouse(gpui::MouseClickEvent {
+        down: gpui::MouseDownEvent {
+            modifiers,
+            click_count,
+            ..Default::default()
+        },
+        up: gpui::MouseUpEvent {
+            modifiers,
+            click_count,
+            ..Default::default()
+        },
+    })
 }
 
 fn clicks(chain: &[&Node], click: &gpui::ClickEvent) -> Vec<Event> {

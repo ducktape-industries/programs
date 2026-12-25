@@ -60,10 +60,10 @@ pub(crate) fn replies(
     let mut rows = Vec::with_capacity(count);
     let shared = crate::ui::message::Shared::of(chat);
     for (at, reply) in replies.iter().enumerate() {
-        let set = (at + 1, chat.counted(pane, count));
+        let which = chat.which_of(pane, at, count);
         let look = (theme, ladder);
         let heard = crate::heard::line(chat, pane, reply, Vec::new());
-        let row = super::message::row(chat, reply, pane, (set, heard), &shared, cx, look);
+        let row = super::message::row(chat, reply, pane, (which, heard), &shared, cx, look);
         rows.push(crate::listing::edged(
             chat, pane, at, &reply.id, row, cx, look,
         ));

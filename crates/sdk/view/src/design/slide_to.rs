@@ -330,7 +330,7 @@ mod tests {
         let knob = cx.interactivity("leave-grip");
         assert_eq!(knob.role, Some(Role::Button));
         assert_eq!(knob.aria.label.as_deref(), Some("Slide to leave"));
-        cx.simulate_enter("leave-grip");
+        cx.simulate_enter("Slide to leave");
         cx.run_until_parked();
         let left = cx.update(&leaving, |leaving, _, _| leaving.left);
         assert_eq!(left, 1);

@@ -81,5 +81,6 @@ fn a_column_the_keys_come_to_is_slid_into_sight_and_no_further() {
     assert_eq!(at(0., 1, 12.), 8., "its end reaches the page's edge");
     assert_eq!(at(8., 1, 12.), 8., "in sight already");
     assert_eq!(at(18., 0, 12.), 0., "back to its start");
+    assert!(at(0., 0, 12.).is_sign_positive(), "the start is one place");
     assert_eq!(at(0., 2, 6.), 20., "wider than the page, from its start");
 }

@@ -250,8 +250,8 @@ fn in_flow(
         let active = (active_id.as_ref() == Some(&reply.id)).then_some(cell);
         let of = (active, worn, heard);
         let body = super::message::card(chat, shown, pane, of, cx, theme, ladder);
-        let set = (at + 1, chat.counted(pane, count));
-        let row = super::message::row(chat, reply, pane, set, body, cx);
+        let which = chat.which_of(pane, at, count);
+        let row = super::message::row(chat, reply, pane, which, body, cx);
         let look = (theme, ladder);
         rows.push(crate::listing::edged(
             chat, pane, at, &reply.id, row, cx, look,

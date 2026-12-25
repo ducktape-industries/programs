@@ -205,7 +205,7 @@ fn frame(
             resize_handle("settings/photo/frame", window)
                 .on_drag(dragged)
                 .cursor(CursorStyle::OpenHand)
-                .role(Role::Application)
+                .role(Role::Group)
                 .aria_label(words::PHOTO_FRAME)
                 .aria_description(words::PHOTO_BY_KEYS)
                 .focusable()

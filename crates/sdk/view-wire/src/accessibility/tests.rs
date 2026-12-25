@@ -813,8 +813,10 @@ fn a_handle_that_sets_a_value_says_it_and_one_that_acts_is_a_button_with_a_press
         ..keyed(Role::Button)
     };
     passes(handle(slid));
-    passes(handle(keyed(Role::Application)));
     fails(BareHandle, handle(keyed(Role::Group)));
+    let mut plane = keyed(Role::Group);
+    plane.aria.description = Some("The arrow keys move the picture.".into());
+    passes(handle(plane));
 }
 
 #[test]

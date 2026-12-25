@@ -657,6 +657,36 @@ fn a_table_line_put_above_the_one_i_type_in_leaves_my_keys_in_my_cell() {
 }
 
 #[test]
+fn a_table_line_says_its_new_row_as_one_above_it_goes_and_one_below_it_comes() {
+    let line = |id: BlockId, after, word| {
+        vec![
+            put(id, Some(9), after, Kind::Row, ""),
+            put(id + 1, Some(id), None, Kind::Cell, word),
+        ]
+    };
+    let table = Kind::Table {
+        aligns: vec![String::new()],
+    };
+    let mut blocks = vec![put(9, None, None, table, "")];
+    blocks.extend(line(10, None, "What"));
+    blocks.extend(line(20, Some(10), "tea"));
+    blocks.extend(line(30, Some(20), "cake"));
+    blocks.extend(line(40, Some(30), "jam"));
+    let net = Net::holding(blocks);
+    let mut ada = Desk::of(&net, ADA);
+    let said = |ada: &Desk| {
+        let row = ada.cx.interactivity("pages-row-9-30");
+        row.aria.label.as_ref().map(ToString::to_string)
+    };
+    assert_eq!(said(&ada).as_deref(), Some("Table, row 3 of 4"));
+    let mut edits = vec![BlockEdit::Remove { block: 20 }];
+    edits.extend(line(50, Some(40), "bread"));
+    net.edits(BO, edits);
+    ada.hears();
+    assert_eq!(said(&ada).as_deref(), Some("Table, row 2 of 4"));
+}
+
+#[test]
 fn words_i_type_in_a_block_someone_makes_a_divider_stand_right_below_it() {
     let net = Net::of(&["one", "two"]);
     let mut desks = Desk::both(&net);

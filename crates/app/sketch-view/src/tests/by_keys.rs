@@ -182,13 +182,10 @@ fn several_objects_are_chosen_from_the_list_and_the_arrows_move_them_together() 
     };
     let by = design::spacing::BLOCK as i32;
     let moved = edit.actions.iter().filter_map(|action| match action {
-        Action::Set { values, .. } => values.iter().find_map(|value| match value {
-            Value::Area(area) => Some(area.origin.x),
-            _ => None,
-        }),
+        Action::Move { object, to } => Some((*object, to.x)),
         _ => None,
     });
-    assert_eq!(moved.collect::<Vec<_>>(), [by, 300 + by]);
+    assert_eq!(moved.collect::<Vec<_>>(), [(1, by), (2, 300 + by)]);
     key(&mut cx, "paper", "escape");
     says(&cx, "Nothing chosen");
     key(&mut cx, "paper", "enter");

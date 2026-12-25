@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::*;
 use crate::design::{composite, item};
 use crate::testing::TestAppContext;
+use crate::wire::ElementIdWire;
 
 const TALL: f32 = 30.;
 
@@ -460,9 +461,23 @@ fn key(cx: &mut TestAppContext, key: &str) {
     cx.run_until_parked();
 }
 
-fn said(cx: &TestAppContext, times: u64) -> String {
-    let aria = &cx.interactivity(&format!("told-{times}")).aria;
-    aria.label.as_deref().unwrap_or_default().to_owned()
+fn said(cx: &TestAppContext) -> Option<(u64, String)> {
+    let line = cx.node("carried-said").children().first()?;
+    let Some(ElementIdWire::NamedInteger(_, times)) = line.identity() else {
+        panic!("a line that is told says which time it is: {line:?}");
+    };
+    let words = line.interactivity()?.aria.label.as_ref()?;
+    Some((*times, words.to_string()))
+}
+
+fn says(times: u64, words: &str) -> Option<(u64, String)> {
+    Some((times, words.to_owned()))
+}
+
+fn shelf_with_the_keys() -> (TestAppContext, Entity<Shelf>) {
+    let (mut cx, shelf) = shelf();
+    cx.simulate_focus("shelf");
+    (cx, shelf)
 }
 
 fn carried_to_by_keys(shelf: &Entity<Shelf>) -> Option<(u64, Lands)> {
@@ -471,29 +486,28 @@ fn carried_to_by_keys(shelf: &Entity<Shelf>) -> Option<(u64, Lands)> {
 
 #[test]
 fn keys_carry_the_picked_row_from_place_to_place_and_let_it_go() {
-    let (mut cx, shelf) = shelf();
+    let (mut cx, shelf) = shelf_with_the_keys();
     key(&mut cx, "alt-down");
+    let moving = "Moving Row 1. Below Row 2. Enter puts it there, Escape leaves it";
     assert_eq!(
-        said(&cx, 1),
-        "Moving Row 1. Below Row 2. Enter puts it there, Escape leaves it",
+        said(&cx),
+        says(1, moving),
         "above row 2 is where row 1 stands"
     );
     assert_eq!(cx.style("row-1").opacity, Some(LEFT_BEHIND));
     assert_eq!(cx.texts(), ["Row 1", "Row 2", "Row 3"], "none moves yet");
     key(&mut cx, "down");
-    assert_eq!(said(&cx, 2), "Below Row 3", "above row 3 is below row 2");
+    let last = says(2, "Below Row 3");
+    assert_eq!(said(&cx), last, "above row 3 is below row 2");
     key(&mut cx, "down");
-    assert_eq!(
-        said(&cx, 3),
-        "Below Row 3",
-        "there is no place after the last"
-    );
+    let again = says(3, "Below Row 3");
+    assert_eq!(said(&cx), again, "there is no place after the last");
     key(&mut cx, "up");
-    assert_eq!(said(&cx, 4), "Above Row 3");
+    assert_eq!(said(&cx), says(4, "Above Row 3"));
     assert!(shelf.read(|shelf| shelf.let_go.is_empty()));
     key(&mut cx, "enter");
     assert_eq!(cx.texts(), ["Row 2", "Row 1", "Row 3"]);
-    assert_eq!(said(&cx, 5), "Row 1: Above Row 3");
+    assert_eq!(said(&cx), says(5, "Row 1: Above Row 3"));
     let landed = shelf.read(|shelf| shelf.let_go.clone());
     let landed: Vec<_> = (landed.iter())
         .map(|landed| (landed.row, landed.over, landed.lands))
@@ -505,11 +519,11 @@ fn keys_carry_the_picked_row_from_place_to_place_and_let_it_go() {
 #[test]
 fn a_row_the_keys_carry_back_or_leave_stays_and_the_next_key_is_the_lists() {
     for leaves in ["up", "escape", "end"] {
-        let (mut cx, shelf) = shelf();
+        let (mut cx, shelf) = shelf_with_the_keys();
         key(&mut cx, "alt-down");
         key(&mut cx, leaves);
         assert_eq!(carried_to_by_keys(&shelf), None, "{leaves}");
-        assert_eq!(said(&cx, 2), "Row 1 stays where it was", "{leaves}");
+        assert_eq!(said(&cx), says(2, "Row 1 stays where it was"), "{leaves}");
         assert_eq!(cx.texts(), ["Row 1", "Row 2", "Row 3"], "{leaves}");
         let picked = shelf.read(|shelf| shelf.picked);
         assert_eq!(picked, if leaves == "end" { 2 } else { 0 }, "{leaves}");
@@ -521,19 +535,19 @@ fn a_row_the_keys_carry_back_or_leave_stays_and_the_next_key_is_the_lists() {
 
 #[test]
 fn keys_carry_no_row_that_is_fixed_and_none_past_the_last_place() {
-    let (mut cx, shelf) = shelf();
+    let (mut cx, shelf) = shelf_with_the_keys();
     key(&mut cx, "down");
     key(&mut cx, "alt-down");
-    assert!(cx.find("told-1").is_none(), "row 2 is not carried");
+    assert_eq!(said(&cx), None, "row 2 is not carried");
     key(&mut cx, "down");
     key(&mut cx, "alt-down");
-    assert_eq!(said(&cx, 1), "No other place for Row 3 that way");
+    assert_eq!(said(&cx), says(1, "No other place for Row 3 that way"));
     assert_eq!(carried_to_by_keys(&shelf), None);
 }
 
 #[test]
 fn a_press_takes_the_list_from_the_keys() {
-    let (mut cx, shelf) = shelf();
+    let (mut cx, shelf) = shelf_with_the_keys();
     key(&mut cx, "alt-down");
     press(&mut cx, "row-3", 80.);
     assert_eq!(carried_to_by_keys(&shelf), None);
@@ -544,22 +558,20 @@ fn a_press_takes_the_list_from_the_keys() {
 #[test]
 fn a_readers_action_moves_a_row_one_place() {
     let (mut cx, _shelf) = shelf();
-    let mut times = 0;
     let mut asks = |row: &str, way: i32| {
         let asked = Some(ActionData::CustomAction(way));
         cx.simulate_a11y_action(row, Action::CustomAction, asked);
         cx.run_until_parked();
-        times += 1;
-        (cx.texts(), said(&cx, times))
+        (cx.texts(), said(&cx))
     };
     let (texts, heard) = asks("row-1", MOVE_DOWN);
     assert_eq!(texts, ["Row 2", "Row 1", "Row 3"]);
-    assert_eq!(heard, "Row 1: Below Row 2");
+    assert_eq!(heard, says(1, "Row 1: Below Row 2"));
     let (texts, _) = asks("row-1", MOVE_UP);
     assert_eq!(texts, ["Row 1", "Row 2", "Row 3"]);
     let (texts, heard) = asks("row-1", MOVE_UP);
     assert_eq!(texts, ["Row 1", "Row 2", "Row 3"]);
-    assert_eq!(heard, "No other place for Row 1 that way");
+    assert_eq!(heard, says(3, "No other place for Row 1 that way"));
     let fixed = &cx.interactivity("row-2").aria.custom_actions;
     assert!(fixed.is_empty(), "row 2 is not carried");
 }
@@ -574,5 +586,5 @@ fn a_reader_moves_a_kept_row_among_the_rows_that_stand_around_it_now() {
     cx.simulate_a11y_action("row-1", Action::CustomAction, asked);
     cx.run_until_parked();
     assert_eq!(cx.texts(), ["Row 3", "Row 1", "Row 2"]);
-    assert_eq!(said(&cx, 1), "Row 1: Below Row 3");
+    assert_eq!(said(&cx), says(1, "Row 1: Below Row 3"));
 }

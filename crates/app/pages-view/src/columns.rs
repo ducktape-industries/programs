@@ -53,7 +53,7 @@ impl Slide {
     }
 
     pub(crate) fn showing(self, column: usize, widths: &[f32], room: f32) -> Self {
-        let starts: f32 = widths.iter().take(column).sum();
+        let starts = (widths.iter().take(column)).fold(0_f32, |sum, width| sum + width);
         let ends = starts + widths.get(column).copied().unwrap_or_default();
         Slide {
             rems: self.rems.max(ends - room).min(starts).clamp(0., self.most),

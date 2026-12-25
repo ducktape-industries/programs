@@ -526,7 +526,10 @@ the present shape, so a view runs on an app from before the change with nothing 
   It says to a reader what it is, and the frame's audit holds it to that:
   `Role::Splitter` between two panes, `Role::Slider` with its value where it sets
   one, `Role::Button` with a press where sliding it to the end is an act
-  (`design::slide_to`), `Role::Application` where the arrows move a thing both ways.
+  (`design::slide_to`), and `Role::Group` with a description that says which keys
+  where the arrows move a thing both ways. The roles that are the window's
+  (`Application`, `Window`, `Pane` and their like) are the host's: a view that
+  claims one says no role at all.
 - A box that scrolls or hides its overflow cuts, on all four sides whichever way
   it scrolls, what hangs out of it, drawn or pressed. So it keeps as padding the
   room its children reach into: what a mark is put out over their edge by, and
@@ -1534,7 +1537,7 @@ or typed in, and what says it is off, are silent.
 |---|---|---|
 | A press: a row that opens, a tab, a menu's row, a link, a button, a thing turned on or off, a mark put on or taken off | `Touch`, each way | The kit, for every `on_click` and for a link in words. Silent are what is read (a message, a page's paper, a figure such as a chart), a field, where a press puts the caret, what says `aria_disabled`, and what a finger slides and does not press (`design::slide_to`). The one picked already answers as the rest do: often its press closes what it stands in. Going back and a sheet pulled closed are the app's to say |
 | A press held until it opens what it holds | `Catch`, since the finger covers what opens | The kit, for an `on_aux_click` that notified. One that opens nothing is silent |
-| A row one could pick from passes under the finger | `Tick`, one a row | The kit: `design::row`, `sidebar_row`, `sheet_row`, `table_row` and any option, menu or tree item. A row built of a bare `div` is finished with `design::pressed_row`, and a line that divides what is read, such as a day's, says `.detent()`. What is read is silent: a message, a transcript's entry, a page's paper, a figure such as a chart. So is a link, as a card (`design::link_card`) or in words, and a form's field, box or button |
+| A row one could pick from passes under the finger | `Tick`, one a row | The kit: `design::row`, `sidebar_row`, `sheet_row`, `table_row` and any option, menu or tree item. A row built of a bare `div` is finished with `design::pressed_row`, and a line that divides what is read, such as a day's, says `.detent()`. What is read is silent: a message, a transcript's entry, a page's paper, a figure such as a chart. So is a link, as a card (`design::link_card`) or in words, a form's field, box or button, and a game's panel, which has keys of its own beside Enter and Space |
 | What a press asked for did not go | `Failed`, once a press however many ops it sent | The kit, from the op's own answer. Nothing where the person declined it themselves, or it may still have gone. Where the op ran and its reply says what it was for did not go, the view says `cx.host().failed()`, as `vote-view` does for a change refused after its vote passed |
 | What a person wrote leaves for others | `Tap`, at the press and not at the answer | The view: a post, a comment, a review |
 | What they drag passes one step of many | `Tick` for each new place it would land; before one row and after the row above are one place, and where it already stands is none | `design::CarriedRows`, or the view that follows the drag |
@@ -2033,11 +2036,11 @@ node pressed through every node around it with a click, as gpui passes it,
 until one consumes it (`consumes_click`), hides what is behind it (`occlude`),
 or the press leaves a dialog's layer. `simulate_click` hands a view the click
 alone, and `simulate_enter` the click of a key: both are `ClickEvent::Keyboard`,
-and so is the click of `simulate_press`, so a view that asks whose press it was
-is given a hand's by `simulate_clicks(name, 1)`. `simulate_press(name)` is the
-whole press as the host sends it: the down, the up and the click, each
-listener's part in a tick of its own, all at the routes of the frame the press
-began on. The host tells the nodes around the pressed one before that one, and
+so a view that asks whose press it was is given a hand's by
+`simulate_clicks(name, 1)`. `simulate_press(name)` is a hand's whole press as the
+host sends it: the down, the up and a hand's click, each listener's part in a
+tick of its own, all at the routes of the frame the press began on. The host
+tells the nodes around the pressed one before that one, and
 a route a frame took away hears nothing more, so a view whose first listener
 takes away what is being pressed never hears it clicked: it decides what a
 press means once it comes up. A button drawn only while something is in hand is
