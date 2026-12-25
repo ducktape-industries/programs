@@ -5,8 +5,9 @@ use crate::read::{Rooms, name_rooms, page};
 use crate::tokens::{HOUR, Range, cache_hit};
 use crate::told::tell;
 use crate::usage::{Interval, Span, Tab, sum};
+use crate::work::Stands;
 use crate::{Agents, Screen};
-use harness_contract::{AgentUsageStat, FinalError, Place, UsageFacet, UsageStat};
+use harness_contract::{AgentUsageStat, FinalError, Place, UsageFacet, UsageStat, Wake};
 use std::collections::BTreeMap;
 use view::prelude::*;
 
@@ -18,9 +19,18 @@ pub(crate) struct Failing {
     pub agent: u64,
     pub channel: Option<String>,
     pub error: FinalError,
+    pub goes_on: bool,
 }
 
 impl Failing {
+    pub(crate) fn stands(&self) -> Stands {
+        let reason = self.error.text.clone();
+        match self.goes_on {
+            true => Stands::Again(reason),
+            false => Stands::Failing(reason),
+        }
+    }
+
     pub(crate) fn place(&self) -> Option<Place> {
         Place::at(self.channel.as_deref()?, None).ok()
     }
@@ -256,9 +266,12 @@ async fn placed(host: &Host, errors: Vec<FinalError>) -> Result<Vec<Failing>, Er
             .await?
         }
     };
+    let go_on = conversations.iter().map(|thread| goes_on(host, *thread));
+    let go_on = futures::future::try_join_all(go_on).await?;
     Ok(errors
         .into_iter()
-        .filter_map(|error| {
+        .zip(go_on)
+        .filter_map(|(error, goes_on)| {
             let place = places
                 .iter()
                 .find(|place| place.conversation == error.thread)?;
@@ -266,9 +279,26 @@ async fn placed(host: &Host, errors: Vec<FinalError>) -> Result<Vec<Failing>, Er
                 agent: place.agent,
                 channel: place.channel.clone(),
                 error,
+                goes_on,
             })
         })
         .collect())
+}
+
+async fn goes_on(host: &Host, thread: u64) -> Result<bool, Error> {
+    let wakes = host
+        .query_all(|after| harness_contract::ask::WokenBy {
+            thread,
+            page: page(after),
+        })
+        .await?;
+    let asks_again = |wake: &Wake| {
+        matches!(
+            wake,
+            Wake::Unseen | Wake::Turn | Wake::Flight | Wake::Retry { .. } | Wake::RetryAfter { .. }
+        )
+    };
+    Ok(wakes.iter().any(asks_again))
 }
 
 impl Agents {

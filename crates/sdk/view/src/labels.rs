@@ -83,6 +83,7 @@ pub enum Read<T> {
 
 struct Source<T> {
     paths: Vec<Path>,
+    heard: Vec<Path>,
     answers: BTreeMap<Path, T>,
     _kept: Task<()>,
 }
@@ -91,6 +92,7 @@ struct Source<T> {
 pub struct Links<Q: Question> {
     chain: String,
     limit: u64,
+    moved: u64,
     sources: BTreeMap<String, Source<Q::Answer>>,
 }
 
@@ -99,6 +101,7 @@ impl<Q: Question> Default for Links<Q> {
         Links {
             chain: String::new(),
             limit: 0,
+            moved: 0,
             sources: BTreeMap::new(),
         }
     }
@@ -135,13 +138,23 @@ impl Links<Named> {
 
 impl<Q: Question> Links<Q> {
     pub fn answer(&self, link: &str) -> Option<&Q::Answer> {
+        self.heard(link).flatten()
+    }
+
+    pub fn heard(&self, link: &str) -> Option<Option<&Q::Answer>> {
         let link = ducklink::Link::parse(link).ok()?;
         let on_this_chain = Some(link.chain) == self.chain.parse::<ducklink::ChainId>().ok();
         if !on_this_chain {
             return None;
         }
         let source = self.sources.get(&link.program)?;
-        source.answers.get(&link.tail)
+        let answer = source.answers.get(&link.tail);
+        let is_heard = answer.is_some() || source.heard.binary_search(&link.tail).is_ok();
+        is_heard.then_some(answer)
+    }
+
+    pub fn moved(&self) -> u64 {
+        self.moved
     }
 
     pub fn show<V: 'static>(
@@ -176,11 +189,15 @@ impl<Q: Question> Links<Q> {
             let source = match held {
                 Some(held) if held.paths == paths => held,
                 held => {
-                    let mut answers = held.map_or(BTreeMap::new(), |held| held.answers);
+                    let (mut answers, mut heard) = held
+                        .map(|held| (held.answers, held.heard))
+                        .unwrap_or_default();
                     answers.retain(|path, _| paths.binary_search(path).is_ok());
+                    heard.retain(|path| paths.binary_search(path).is_ok());
                     let kept = keep(program.clone(), paths.clone(), self.limit, cx, of);
                     Source {
                         paths,
+                        heard,
                         answers,
                         _kept: kept,
                     }
@@ -195,12 +212,20 @@ impl<Q: Question> Links<Q> {
             return false;
         };
         let answers = match read {
-            Read::Answered(answers) => answers,
-            Read::Unasked => unasked::<Q>(program, &source.paths),
-            Read::Refused | Read::Unstood => return false,
+            Read::Answered(answers) => Some(answers),
+            Read::Unasked => Some(unasked::<Q>(program, &source.paths)),
+            Read::Refused | Read::Unstood => None,
         };
-        let moved = source.answers != answers;
-        source.answers = answers;
+        let mut paths = source.paths.iter();
+        let is_first = paths.any(|path| source.heard.binary_search(path).is_err());
+        source.heard.clone_from(&source.paths);
+        let reads_otherwise = answers.is_some_and(|answers| {
+            let reads_otherwise = source.answers != answers;
+            source.answers = answers;
+            reads_otherwise
+        });
+        let moved = is_first || reads_otherwise;
+        self.moved += u64::from(moved);
         moved
     }
 }

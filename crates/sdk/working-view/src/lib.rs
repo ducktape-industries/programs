@@ -3,8 +3,11 @@
 #[cfg(test)]
 mod tests;
 
+pub mod asks;
 mod at_work;
 pub use at_work::{AtWork, Busy, On, SaysWork, Work, follow_work};
+pub mod day;
+pub mod lists;
 mod picture;
 mod stands;
 pub mod steps;
@@ -102,6 +105,16 @@ impl Doing {
             Doing::Tool { icon, .. } => icon.as_deref(),
             _ => None,
         }
+    }
+
+    pub fn drawn_as(&self) -> &str {
+        let by_kind = match (self, self.kind()) {
+            (Doing::Thinking, _) => "brain",
+            (_, Some(ToolKind::Looks)) => "search",
+            (_, Some(ToolKind::Writes)) => "pencil",
+            (_, Some(ToolKind::Runs | ToolKind::Other(_)) | None) => "square-terminal",
+        };
+        self.icon().unwrap_or(by_kind)
     }
 }
 

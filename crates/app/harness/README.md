@@ -141,6 +141,10 @@ wherever they are bound, for a reader that holds them by their `<agent>/~<conver
 `StandingAt { links, page }` answers them for many places at once, each row beside the duck:// link
 that names its place (a task, a page, a change, or a part of one, as conversations' `LinkedAt` reads it),
 for a reader that draws links; a link to a chat room or a message answers none.
+`LinksOf { conversations, page }` reads it the other way: the link of the thing each conversation named
+was opened at, or at a part of, by the path that thing's program gives it (conversations' `Label`, read
+for whoever asks), for a reader that holds conversations and asks their things' programs how those stand.
+It has no height, as `OpenedAt` has none: a turn does not change what a conversation was opened at.
 
 `files_read` text slices (lines, headings and Rust items, from `crates/lib/text-reads`, which forge's `forge_read` shares) answer
 under 4096 serialized JSON bytes. Small slices keep their exact text. A clipped

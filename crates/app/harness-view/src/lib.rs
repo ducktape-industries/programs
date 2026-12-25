@@ -6,6 +6,7 @@ mod create;
 mod day;
 mod detail;
 mod forming;
+mod front;
 mod lately;
 mod links;
 mod look;
@@ -70,6 +71,8 @@ pub struct Agents {
     work: Told<work::State>,
     #[serde(skip)]
     day: Told<day::State>,
+    #[serde(skip)]
+    front: Told<front::Front>,
     #[serde(skip)]
     waits: working_view::Waits,
     /// Whose move it is at the newest work each listed agent's calls started.
@@ -270,7 +273,9 @@ pub(crate) fn agent_state(card: &read::Card) -> State {
         .asking
         .iter()
         .any(|said| thread_state(&said.thread) == State::Working);
-    match (!card.failing.is_empty(), working) {
+    let (goes_on, stopped): (Vec<_>, Vec<_>) =
+        card.failing.iter().partition(|failing| failing.goes_on);
+    match (!stopped.is_empty(), working || !goes_on.is_empty()) {
         (true, _) => State::Stuck,
         (false, true) => State::Working,
         (false, false) => State::Idle,
@@ -444,9 +449,14 @@ impl Agents {
         cx.observe(&record, |view, _, cx| {
             view.settle_given(cx);
             view.settle_waits(cx);
+            view.settle_front(cx);
         })
         .detach();
         self.record = Some(record);
+        let front = cx.new(|_| front::Front::default());
+        cx.subscribe(&front, |view, _, wants, cx| view.front_wants(wants, cx))
+            .detach();
+        self.front = Some(front);
     }
 
     fn seated(&mut self, session: view::methods::Session, cx: &mut Context<Self>) {
@@ -500,6 +510,7 @@ impl Agents {
         self.settle_record(cx);
         self.settle_given(cx);
         self.settle_waits(cx);
+        self.settle_front(cx);
         self.arrange_stats(cx);
     }
 
@@ -1049,6 +1060,7 @@ impl Agents {
             harness_contract::Op::ClaimConversations { .. } => {
                 "Claiming who starts its conversations"
             }
+            harness_contract::Op::Retry { .. } => "Asking its model again",
             _ => "Starting a new conversation",
         };
         let sent = self.acts(doing.to_owned());

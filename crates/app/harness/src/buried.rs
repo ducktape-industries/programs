@@ -174,6 +174,11 @@ pub(crate) fn carried_on(
     Ok(carried)
 }
 
+pub(crate) fn link_on(network: &str, program: &str, tail: &[String]) -> Option<String> {
+    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+    ducklink::path(program, &tail).map(|path| format!("duck://{network}/{path}"))
+}
+
 fn link_to(
     ctx: &QueryCtx,
     agent: AccountNumber,
@@ -182,10 +187,7 @@ fn link_to(
     let Ok(network) = crate::agents::network(ctx) else {
         return Ok(None);
     };
-    let link = |program: &str, tail: &[String]| {
-        let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-        ducklink::path(program, &tail).map(|path| format!("duck://{network}/{path}"))
-    };
+    let link = |program: &str, tail: &[String]| link_on(&network, program, tail);
     let in_chat = chat_contract::room_of(&thread.root_key()).zip(thread.thread());
     if let Some((room, root)) = in_chat {
         let message = [room, root.to_string()];

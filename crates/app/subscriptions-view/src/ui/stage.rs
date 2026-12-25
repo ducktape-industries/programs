@@ -3,7 +3,6 @@
 //! has, or are laid out in lines, those at one thing on the same line.
 use std::collections::HashMap;
 
-use harness_contract::ToolKind;
 use view::accounts::Principal;
 use view::design::{Hand, rem, space};
 use view::motion::{Motion, Moves};
@@ -14,7 +13,7 @@ use working_view::{Busy, Doing, On, Work};
 use super::measures::{
     CARD_LAID, CARD_RISES, CARD_TALL, LAID_APART, UNDER_THE_CARDS, cards_and_their_words_across,
 };
-use super::{Came, Look, opens, rolled};
+use super::{Came, Look, opens};
 use crate::Now;
 
 const ICON: view::Rems = rem(14.);
@@ -36,16 +35,6 @@ fn card_name(work: &Work, doing: &Doing) -> String {
 
 fn things_name(work: &Work, count: usize) -> String {
     format!("{}: {count} at once", title(work))
-}
-
-fn tool(doing: &Doing) -> &str {
-    let by_kind = match (doing, doing.kind()) {
-        (Doing::Thinking, _) => "brain",
-        (_, Some(ToolKind::Looks)) => "search",
-        (_, Some(ToolKind::Writes)) => "pencil",
-        (_, Some(ToolKind::Runs | ToolKind::Other(_)) | None) => "square-terminal",
-    };
-    doing.icon().unwrap_or(by_kind)
 }
 
 fn along(share: f64) -> Div {
@@ -262,7 +251,7 @@ impl Now {
             .min_w_0()
             .role(Role::Group)
             .aria_label(now.clone());
-        let rolled = rolled(room, was, words(now));
+        let rolled = design::rolled_words(room, was, words(now));
         let picked = match is_over_the_cards {
             true => {
                 let line = measures.title.line_h();
@@ -507,7 +496,7 @@ impl Now {
             true => (theme.agent, theme.background),
             false => (theme.agent_soft, theme.agent),
         };
-        let name = tool(doing).to_owned();
+        let name = doing.drawn_as().to_owned();
         let was = self.tools.row(work.conversation, name.clone(), cx);
         let held = |name: &str, id: &'static str| {
             div().id(id).child(design::icon(name, ICON).text_color(ink))
@@ -554,25 +543,4 @@ fn small_words(doing: &Doing, look: &Look) -> Div {
         .font_weight(FontWeight::MEDIUM)
         .text_color(look.theme.agent)
         .child(doing.act())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_card_holds_the_icon_its_tool_says_or_one_for_the_kind_of_act() {
-        let runs = |kind, icon: Option<&str>| Doing::Tool {
-            words: String::new(),
-            nth: 1,
-            kind,
-            icon: icon.map(str::to_owned),
-        };
-        assert_eq!(tool(&Doing::Thinking), "brain");
-        assert_eq!(tool(&runs(Some(ToolKind::Looks), None)), "search");
-        assert_eq!(tool(&runs(Some(ToolKind::Writes), None)), "pencil");
-        assert_eq!(tool(&runs(None, None)), "square-terminal");
-        let its_own = runs(Some(ToolKind::Looks), Some("git-branch"));
-        assert_eq!(tool(&its_own), "git-branch");
-    }
 }

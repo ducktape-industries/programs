@@ -4,9 +4,9 @@ use super::*;
 
 type Dress = fn(&mut Agents);
 
-const LEDGER: u64 = 41;
+pub(super) const LEDGER: u64 = 41;
 pub(super) const INVOICES: u64 = 42;
-const RECEIPTS: u64 = 43;
+pub(super) const RECEIPTS: u64 = 43;
 pub(super) const REMINDERS: u64 = 44;
 pub(super) const ASKED_OF_PAYMENTS: &str = "Ada: “Why is payments slow?”";
 
@@ -16,6 +16,7 @@ fn task_of(conversation: u64) -> &'static str {
         INVOICES => "Send invoices on the first of the month",
         RECEIPTS => "Keep receipts for seven years",
         REMINDERS => "Remind whoever pays late",
+        300..320 => "One of many tasks",
         other => panic!("no task is worked on in conversation {other}"),
     }
 }
@@ -161,30 +162,28 @@ fn holds_each_shelf(cx: &TestAppContext) {
     in_order(
         cx,
         &[
-            "Waiting on a person",
-            "Only waits an agent recorded.",
+            "1 thing waits on you",
             "Move the ledger to the new store",
-            "Atlas · Waiting on Eddy",
-            "Working now",
-            ASKED_OF_PAYMENTS,
-            "Scout · #general",
-            "Finished in the last day",
+            "Atlas waits on you",
+            "Answer",
+            "1 being worked on now",
+            "Scout",
+            "Finding why payments is slow",
+            "1 finished",
+            "in the last 24 hours",
             "Send invoices on the first of the month",
             "Scout · Invoices go out on the first.",
-            "Waiting on something else",
-            "Show",
+            "1 waiting on something else",
         ],
     );
     assert!(!cx.has_text("Keep receipts for seven years"));
-    let its_topic = "Finding why payments is slow";
-    assert!(!cx.has_text(its_topic), "an agent wrote it for itself");
 }
 
 #[test]
-fn everyones_work_opens_first_what_needs_a_person_above_and_what_waits_folded() {
+fn everyones_work_opens_first_what_needs_the_reader_above_and_what_waits_folded() {
     let mut cx = dressed(working(), by_work);
     holds_each_shelf(&cx);
-    cx.simulate_click("work-waiting-more");
+    cx.simulate_click("work-waiting");
     cx.run_until_parked();
     in_order(
         &cx,
@@ -257,7 +256,7 @@ fn a_row_opens_what_was_asked_in_that_work_and_what_came_of_it() {
 #[test]
 fn an_agents_first_tab_goes_by_what_it_was_asked() {
     let mut cx = dressed(working(), by_asks);
-    assert!(!cx.has_text("Waiting on a person"), "{:?}", cx.texts());
+    assert!(!cx.has_text("1 thing waits on you"), "{:?}", cx.texts());
     cx.simulate_click("agent-12");
     cx.run_until_parked();
     in_order(
@@ -272,18 +271,24 @@ fn an_agents_first_tab_goes_by_what_it_was_asked() {
 }
 
 #[test]
-fn what_stopped_on_an_error_stands_apart_from_what_waits_on_a_person() {
+fn what_stopped_until_someone_moves_it_stands_first_and_says_why() {
     let mut net = working();
     net.failing = vec![failing::failing(RECEIPTS, 1)];
     let cx = dressed(net, by_work);
     in_order(
         &cx,
         &[
-            "Stopped on an error",
+            "1 stopped",
             "Keep receipts for seven years",
-            "Waiting on a person",
+            "Invalid_request_error: prompt is too long",
+            "Try again",
+            "1 thing waits on you",
             "Move the ledger to the new store",
         ],
+    );
+    assert!(
+        !cx.has_text("The whole error"),
+        "the words above are all of it"
     );
 }
 
@@ -296,17 +301,11 @@ fn work_that_moves_is_drawn_with_its_new_answer_and_its_new_name() {
         invoices_asked_again(&mut net);
         net.threads.push(at_a_task(REMINDERS, SCOUT));
         net.usage.push(spent_in(SCOUT, REMINDERS));
-        net.threads[0].frames = 4;
-        net.frames.push((7, post(4, "Is payments fixed?")));
     }
     assert!(!cx.has_text("Remind whoever pays late"));
     node.moved();
     cx.run_until_parked();
-    for text in [
-        "Remind whoever pays late",
-        "Scout · Reminders go out too.",
-        "Ada: “Is payments fixed?”",
-    ] {
+    for text in ["Remind whoever pays late", "Scout · Reminders go out too."] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
 }
@@ -370,7 +369,7 @@ fn a_block_of_conversations_that_is_refused_holds_back_no_other() {
     net.usage.push(spent_in(SCOUT, FAR));
     let (mut cx, shared) = seated_wearing(net, EDDY, by_work);
     let node = cx.host().stand::<harness::Harness>();
-    assert!(cx.find("work-waiting-more").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("work-waiting").is_some(), "{:?}", cx.texts());
     {
         let mut net = shared.borrow_mut();
         net.refuses = Some(|query| match query {
@@ -381,7 +380,7 @@ fn a_block_of_conversations_that_is_refused_holds_back_no_other() {
     }
     node.moved();
     cx.run_until_parked();
-    assert!(cx.find("work-waiting-more").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("work-waiting").is_none(), "{:?}", cx.texts());
 }
 
 #[test]
@@ -459,10 +458,10 @@ fn work_no_ask_is_read_of_is_drawn_by_where_it_is() {
     in_order(
         &cx,
         &[
-            "Stopped on an error",
+            "1 stopped",
             "Conversation 44",
-            "Working now",
-            "#general",
+            "1 being worked on now",
+            "Finding why payments is slow",
         ],
     );
 }
@@ -473,7 +472,7 @@ fn a_name_that_was_refused_is_read_again_and_its_work_stands_meanwhile() {
     net.refuses = Some(|query| matches!(query, harness::Query::Topic { thread: INVOICES }));
     let (mut cx, shared) = seated_wearing(net, EDDY, by_work);
     let node = cx.host().stand::<harness::Harness>();
-    in_order(&cx, &["Finished in the last day", "Task 42"]);
+    in_order(&cx, &["1 finished", "Task 42"]);
     shared.borrow_mut().refuses = None;
     node.moved();
     cx.run_until_parked();
@@ -488,8 +487,12 @@ fn a_wait_on_an_agent_harness_does_not_run_is_not_a_wait_on_a_person() {
         _ => None,
     };
     let cx = dressed(net, by_work);
-    assert!(!cx.has_text("Waiting on a person"), "{:?}", cx.texts());
-    assert!(cx.has_text("Waiting on something else"));
+    assert!(!cx.has_text("1 thing waits on you"), "{:?}", cx.texts());
+    assert!(
+        cx.has_text("2 waiting on something else"),
+        "{:?}",
+        cx.texts()
+    );
 }
 
 fn scout_came_to_the_ledger_last(net: &mut Net) {
@@ -507,7 +510,7 @@ fn a_row_names_the_agent_that_waits_and_not_the_newest_at_that_work() {
     net.under_way = vec![goes_on(1, LEDGER, ATLAS, 13)];
     net.owed = |_, _| None;
     let mut cx = dressed(net, by_work);
-    cx.simulate_click("work-waiting-more");
+    cx.simulate_click("work-waiting");
     cx.run_until_parked();
     in_order(
         &cx,
@@ -521,8 +524,10 @@ fn a_row_names_the_agent_that_stopped_and_not_the_newest_at_that_work() {
     scout_came_to_the_ledger_last(&mut net);
     net.failing = vec![failing::failing(LEDGER, 1)];
     let cx = dressed(net, by_work);
-    let stopped = "Atlas · Stopped: invalid_request_error: prompt is too long";
-    assert!(cx.has_text(stopped), "{:?}", cx.texts());
+    let row = cx.interactivity("work-ducktape-industries/task task 41");
+    let said = row.aria.description.as_deref();
+    let stopped = "Atlas: Invalid_request_error: prompt is too long";
+    assert_eq!(said, Some(stopped));
 }
 
 #[test]
@@ -552,8 +557,9 @@ fn work_held_by_several_accounts_waits_on_a_person_when_one_of_them_is() {
         };
         let none = (Default::default(), Default::default());
         let (stands, _) = crate::work::stood(&[], &none.0, &none.1, Some(&owner), "");
-        crate::work::shelf(&stands, &names)
+        crate::work::shelf(&stands, &names, Some(ADA))
     };
+    assert_eq!(shelved(&[SCOUT, ADA]), crate::work::Shelf::Yours);
     assert_eq!(shelved(&[SCOUT, EDDY]), crate::work::Shelf::Held);
     assert_eq!(shelved(&[SCOUT, ATLAS]), crate::work::Shelf::Waiting);
 }

@@ -297,35 +297,6 @@ fn opens(
     })
 }
 
-fn rolled(room: Vec<Div>, was: Option<(Div, u64)>, now: Div) -> Div {
-    let place = |words: Div, top: f32| {
-        words
-            .absolute()
-            .top(view::relative(top))
-            .left_0()
-            .w_full()
-            .h_full()
-    };
-    let (motion, times) = match &was {
-        Some((_, times)) => (design::rolls_from(1., 0), *times),
-        None => (design::stands(), 0),
-    };
-    let run = place(div(), 0.)
-        .id(("rolled", times))
-        .motion(motion)
-        .child(place(now, 0.))
-        .children(was.map(|(was, _)| place(was, -1.)));
-    let room = room.into_iter().map(|words| words.flex_none().w_full());
-    div()
-        .relative()
-        .w_full()
-        .min_w_0()
-        .flex()
-        .overflow_hidden()
-        .children(room.map(|words| words.invisible()))
-        .child(run)
-}
-
 fn rule(slides: Option<Moves>, look: &Look) -> Stateful<Div> {
     let motion = Motion {
         moves: slides,

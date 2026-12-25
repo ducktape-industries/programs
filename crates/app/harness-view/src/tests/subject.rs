@@ -158,7 +158,7 @@ fn opened(net: Net, phone: bool) -> (TestAppContext, Shared) {
 
 /// The piece of work open, which waits and so is on the shelf that starts folded.
 fn opened_waiting(net: Net, phone: bool) -> (TestAppContext, Shared) {
-    opened_past(&["work-waiting-more"], net, phone)
+    opened_past(&["work-waiting"], net, phone)
 }
 
 fn opened_past(presses: &[&str], net: Net, phone: bool) -> (TestAppContext, Shared) {

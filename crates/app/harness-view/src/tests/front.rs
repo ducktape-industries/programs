@@ -1,0 +1,231 @@
+//! Everyone's work under a hand: what stopped and what goes on by itself, what waits on whom, who is
+//! at what, and the day by the hour.
+use super::parts::drawn_until_parked;
+use super::work::{
+    INVOICES, LEDGER, RECEIPTS, REMINDERS, at_a_task, by_work, in_order, spent_in, working,
+};
+use super::*;
+use view::methods::LinkVisit;
+
+const HOUR: u64 = 3_600_000;
+const REFUSED: &str = "the model refused the request (400): {\"type\":\"error\"}";
+
+fn row_of(conversation: u64) -> String {
+    format!("work-ducktape-industries/task task {conversation}")
+}
+
+fn receipts_failed(text: &str) -> Net {
+    let mut net = working();
+    net.failing = vec![harness::FinalError {
+        text: text.into(),
+        ..failing::failing(RECEIPTS, 1)
+    }];
+    net
+}
+
+#[test]
+fn what_is_asked_again_by_itself_is_at_work_and_not_stopped() {
+    let mut net = receipts_failed(REFUSED);
+    net.wakes = vec![(RECEIPTS, harness::Wake::Retry { at: 9100 })];
+    let (cx, _) = seated_wearing(net, EDDY, by_work);
+    assert!(!cx.has_text("1 stopped"), "{:?}", cx.texts());
+    in_order(
+        &cx,
+        &[
+            "2 being worked on now",
+            "Keep receipts for seven years",
+            "asking again by itself",
+        ],
+    );
+}
+
+#[test]
+fn a_providers_own_answer_stands_behind_the_words_it_was_refused_in() {
+    let (mut cx, _) = seated_wearing(receipts_failed(REFUSED), EDDY, by_work);
+    assert!(cx.has_text("The model refused the request (400)"));
+    assert!(!cx.has_text(REFUSED), "{:?}", cx.texts());
+    cx.simulate_click("The whole error");
+    cx.run_until_parked();
+    assert!(cx.has_text(REFUSED), "{:?}", cx.texts());
+    cx.simulate_click("The whole error");
+    cx.run_until_parked();
+    assert!(!cx.has_text(REFUSED), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_press_asks_the_model_of_what_stopped_again() {
+    let (mut cx, _) = seated_wearing(receipts_failed(REFUSED), EDDY, by_work);
+    cx.simulate_click("Try again");
+    cx.run_until_parked();
+    let sent = cx.host().requests::<Submit<harness::Harness>>();
+    assert_eq!(sent, [harness::Op::Retry { thread: RECEIPTS }]);
+}
+
+fn three_days_ago(conversation: u64) -> ThreadRow {
+    let mut row = at_a_task(conversation, SCOUT);
+    row.last_time = LAST_TIME - 72 * HOUR;
+    row
+}
+
+#[test]
+fn everything_that_stopped_is_told_whatever_day_it_stopped() {
+    let mut net = receipts_failed(REFUSED);
+    net.threads.push(three_days_ago(REMINDERS));
+    net.failing.push(harness::FinalError {
+        text: "no answer to it is coming".into(),
+        ..failing::failing(REMINDERS, 1)
+    });
+    let (mut cx, _) = seated_wearing(net, EDDY, by_work);
+    assert!(cx.has_text("2 stopped"), "{:?}", cx.texts());
+    for conversation in [RECEIPTS, REMINDERS] {
+        assert!(cx.find(&row_of(conversation)).is_some(), "{conversation}");
+    }
+    assert!(cx.has_text("The model refused the request (400)"));
+    cx.simulate_click("Remind whoever pays late stopped");
+    cx.run_until_parked();
+    assert!(cx.find("work-back").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn what_waits_on_the_reader_stays_until_it_is_answered_whatever_day_it_last_moved() {
+    let mut net = working();
+    net.threads.push(three_days_ago(REMINDERS));
+    net.due = vec![REMINDERS];
+    net.owed = |_, number| matches!(number, "41" | "44").then_some(EDDY);
+    let (mut cx, shared) = seated_wearing(net, EDDY, by_work);
+    assert!(cx.has_text("2 things wait on you"), "{:?}", cx.texts());
+    assert!(cx.has_text("Remind whoever pays late"));
+    shared.borrow_mut().due.clear();
+    cx.host()
+        .stand::<notifications_contract::Contract>()
+        .moved();
+    cx.run_until_parked();
+    assert!(cx.has_text("1 thing waits on you"), "{:?}", cx.texts());
+    assert!(!cx.has_text("Remind whoever pays late"));
+    assert!(cx.has_text("1 finished"), "what left is not finished");
+}
+
+#[test]
+fn what_waits_is_counted_as_waiting_though_no_row_of_it_is_drawn() {
+    let mut net = working();
+    for conversation in 300..320 {
+        net.threads.push(at_a_task(conversation, SCOUT));
+        net.usage.push(spent_in(SCOUT, conversation));
+    }
+    net.owed = |program, number| {
+        let last: u64 = number.parse().ok()?;
+        match (program, last) {
+            (::task::PROGRAM, 300..=302) => Some(EDDY),
+            (::task::PROGRAM, 303..=306) => Some(ADA),
+            _ => None,
+        }
+    };
+    let (cx, _) = seated_wearing(net, EDDY, by_work);
+    in_order(
+        &cx,
+        &[
+            "3 things wait on you",
+            "4 waiting on others",
+            "from the last 24 hours",
+            "4 things, the oldest for ",
+        ],
+    );
+    assert!(cx.has_text("15 finished"), "{:?}", cx.texts());
+}
+
+#[test]
+fn what_waits_on_someone_else_is_one_line_that_opens_to_what_waits() {
+    let mut net = working();
+    net.owed = |program, number| ((program, number) == (::task::PROGRAM, "41")).then_some(ADA);
+    let (mut cx, _) = seated_wearing(net, EDDY, by_work);
+    assert!(!cx.has_text("1 thing waits on you"), "{:?}", cx.texts());
+    in_order(&cx, &["1 waiting on others", "Ada", "1 thing, for "]);
+    assert!(cx.find(&row_of(LEDGER)).is_none());
+    cx.simulate_click(&format!("work-on-{ADA}"));
+    cx.run_until_parked();
+    in_order(&cx, &["Ada", "Move the ledger to the new store"]);
+}
+
+#[test]
+fn an_answer_is_given_where_the_thing_that_waits_is() {
+    let (mut cx, _) = seated_wearing(working(), EDDY, by_work);
+    cx.host().handle::<LinkVisit>(|_| Ok(()));
+    cx.simulate_click("asks-answer");
+    cx.run_until_parked();
+    let link = ducklink::mint("garage#0a1b2c3d", ::task::PROGRAM, &["41"]);
+    assert_eq!(cx.host().visited(LinkPlace::Beside), Vec::from_iter(link));
+}
+
+#[test]
+fn an_agent_at_many_things_shows_the_first_of_them_until_asked_for_all() {
+    let mut net = working();
+    for id in 200..207 {
+        let mut row = thread(id, SCOUT, EDDY, "");
+        row.asking = Asking::Asked { upto: 1 };
+        net.threads.push(row);
+        net.topics.push((id, format!("Piece {id}")));
+    }
+    let (mut cx, _) = seated_wearing(net, EDDY, by_work);
+    in_order(
+        &cx,
+        &[
+            "8 being worked on now",
+            "8 things at once",
+            "Piece 203",
+            "3 more",
+        ],
+    );
+    assert!(!cx.has_text("Piece 204"), "{:?}", cx.texts());
+    cx.simulate_click(&format!("work-now-of-{SCOUT}"));
+    cx.run_until_parked();
+    in_order(&cx, &["Piece 204", "Piece 206", "Fewer"]);
+}
+
+#[test]
+fn a_press_on_an_hour_lists_what_finished_in_it_until_the_next_press() {
+    let mut net = working();
+    let mut early = at_a_task(REMINDERS, SCOUT);
+    early.last_time = LAST_TIME - 5 * HOUR;
+    net.threads.push(early);
+    net.usage.push(harness::UsageRecord {
+        time: LAST_TIME - 5 * HOUR,
+        ..spent_in(SCOUT, REMINDERS)
+    });
+    let (mut cx, _) = seated_wearing(net, EDDY, by_work);
+    let stand = |cx: &TestAppContext| {
+        [REMINDERS, INVOICES].map(|conversation| cx.find(&row_of(conversation)).is_some())
+    };
+    assert!(cx.has_text("2 finished"), "{:?}", cx.texts());
+    assert_eq!(stand(&cx), [true, true]);
+    let began = design::clock((LAST_TIME - 5 * HOUR) / HOUR * HOUR);
+    let hour = format!("1 at {}", began.replacen(":00", "", 1));
+    cx.simulate_click(&hour);
+    cx.run_until_parked();
+    assert!(cx.has_text(&hour), "{:?}", cx.texts());
+    assert_eq!(stand(&cx), [true, false], "{:?}", cx.texts());
+    assert!(cx.has_text("2 finished"), "the day is counted whole");
+    cx.simulate_click(&hour);
+    cx.run_until_parked();
+    assert_eq!(stand(&cx), [true, true]);
+}
+
+#[test]
+fn a_step_an_agent_takes_draws_its_line_again_and_no_other() {
+    let (mut cx, shared) = seated_wearing(working(), EDDY, by_work);
+    let node = cx.host().stand::<harness::Harness>();
+    cx.memo_checks(false);
+    drawn_until_parked(&mut cx);
+    shared.borrow_mut().turns = vec![harness::TurnNow {
+        conversation: 7,
+        tools: 2,
+        latest: "Reading the deploy log".into(),
+        kind: None,
+        icon: Default::default(),
+    }];
+    node.moved();
+    let drawn = drawn_until_parked(&mut cx);
+    assert!(cx.has_text("Reading the deploy log"), "{:?}", cx.texts());
+    assert!(drawn.contains("work-now-7"), "{drawn:?}");
+    let rows = drawn.iter().filter(|id| id.starts_with("work-duck"));
+    assert_eq!(rows.count(), 0, "{drawn:?}");
+}

@@ -2085,6 +2085,12 @@ pub enum Query {
         conversations: Vec<u64>,
         page: PageRequest,
     },
+    #[ask(Reply::LinksOf(PageRows<(u64, String)>))]
+    #[tool_query(description = "The duck:// link of what each conversation named works on, beside that conversation: the task, page, change or other thing it was opened at, or at a part of, by the path that thing's own program gives it (conversations' Label). StandingAt read the other way, a page at a time, for a reader that holds many conversations and asks programs how what they are about stands. The answer says no block, so it reads the same however much is said in them. Left out are a conversation that does not exist, one opened in a chat room or nowhere, and one at a thing its program does not name to you. Anyone may.", example = examples::links_of)]
+    LinksOf {
+        conversations: Vec<u64>,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2175,6 +2181,7 @@ pub enum Reply {
     UnderWay(PageResponse<UnderWay>),
     UnderWayOf(UnderWayOf),
     OpenedAt(PageRows<ThreadPlace>),
+    LinksOf(PageRows<(u64, String)>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2459,6 +2466,7 @@ fn query_variants_only_append() {
             "UnderWay",
             "UnderWayOf",
             "OpenedAt",
+            "LinksOf",
         ]
     );
 }

@@ -237,6 +237,9 @@ fn labelled_unlabelled_and_failed_reads() {
         assert_eq!(standing("7"), Some(held_by_a_person()));
         assert_eq!(standing("8"), Some(over()));
         assert_eq!(standings.answer(&link("plain", &["a", "b"])), None);
+        assert_eq!(standings.heard(&link("plain", &["a", "b"])), Some(None));
+        assert_eq!(standings.heard(&link("gone", &["1"])), Some(None));
+        assert_eq!(standings.heard(&link("titled", &["9"])), None, "not asked");
     });
 
     let mut cx = TestAppContext::new();
@@ -263,7 +266,15 @@ fn a_program_the_reader_may_hear_nothing_of_is_not_asked_without_end() {
     let view = cx.open::<Linked>();
     cx.run_until_parked();
     let titled = link("titled", &["7"]);
-    view.read(|linked| assert_eq!(linked.labels.label(&titled), None));
+    view.read(|linked| {
+        assert_eq!(linked.labels.label(&titled), None);
+        assert_eq!(
+            linked.standings.heard(&titled),
+            Some(None),
+            "it was refused"
+        );
+        assert_eq!(linked.standings.moved(), 3, "once for each program");
+    });
     let asked = cx.host().requests::<NamedQuery>();
     let of_titled = asked.iter().filter(|call| call.target == "titled").count();
     assert_eq!(of_titled, 4, "both questions, each once more");

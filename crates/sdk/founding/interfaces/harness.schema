@@ -10249,6 +10249,25 @@
       }
     ],
     [
+      "PageRows<(u64, String)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<(u64, String)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRows<Body>",
       {
         "struct": {
@@ -11720,6 +11739,11 @@
               118,
               "OpenedAt",
               "Query__OpenedAt"
+            ],
+            [
+              119,
+              "LinksOf",
+              "Query__LinksOf"
             ]
           ]
         }
@@ -12478,6 +12502,25 @@
           "fields": {
             "unnamed_fields": [
               "LinkPreviews"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinksOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversations",
+                "Vec<u64>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
             ]
           }
         }
@@ -14280,6 +14323,11 @@
               101,
               "OpenedAt",
               "Reply__OpenedAt"
+            ],
+            [
+              102,
+              "LinksOf",
+              "Reply__LinksOf"
             ]
           ]
         }
@@ -14736,6 +14784,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<(Vec<String>, Option<String>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinksOf",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<(u64, String)>"
             ]
           }
         }
@@ -20306,6 +20366,19 @@
       {
         "sequence": {
           "elements": "(u32, Open<Gist>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(u64, String)>",
+      {
+        "sequence": {
+          "elements": "(u64, String)",
           "length_range": {
             "end": 4294967295,
             "start": 0

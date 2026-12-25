@@ -38,6 +38,10 @@ impl<T: PartialEq> Slot<T> {
 }
 
 impl<T> Slot<T> {
+    pub(crate) fn is_heard(&self) -> bool {
+        self.read.is_some() || self.refused.is_some()
+    }
+
     pub(crate) fn stands(&self) -> bool {
         self.follows.is_some() && self.refused.is_none()
     }

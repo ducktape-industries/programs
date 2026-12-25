@@ -2410,7 +2410,7 @@ fn links_name_the_open_conversations_bound_to_what_they_link() {
         .submit(signed(ADA), BOARDS, &BoardsOp::Discuss)
         .unwrap();
     room(&world, "j-a");
-    bind(&world, ADA, in_room("j-a")).unwrap();
+    let in_a_room = bind(&world, ADA, in_room("j-a")).unwrap();
     let on_board = |id: &str| Place::Resource {
         resource: ::conversations::Resource::new(BOARDS, "board", id),
         root: None,
@@ -2483,4 +2483,23 @@ fn links_name_the_open_conversations_bound_to_what_they_link() {
     let mut each_at_its_own = vec![(boards[1].clone(), second), (cell_link, third)];
     each_at_its_own.sort();
     assert_eq!(listed, each_at_its_own, "a part's link is not the whole's");
+    let of_each = |after| Query::LinksOf {
+        conversations: vec![in_a_room, first, second, third, third + 1],
+        page: crate::PageRequest {
+            after,
+            limit: Some(3),
+        },
+    };
+    let read = |after| {
+        let Reply::LinksOf(page) = chain.query(PROGRAM, &of_each(after)).unwrap() else {
+            panic!("what each works on")
+        };
+        (page.items, page.next)
+    };
+    let (page, next) = read(None);
+    let works_on = [(first, boards[0].clone()), (second, boards[1].clone())];
+    assert_eq!(page, works_on, "a closed one too, and none for a room");
+    let (page, next) = read(Some(next.expect("the rest")));
+    assert_eq!(page, [(third, boards[1].clone())], "of a part, the whole");
+    assert_eq!(next, None);
 }

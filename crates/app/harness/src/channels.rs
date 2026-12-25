@@ -6,7 +6,7 @@ use ::program::{Ctx, Error, ExecCtx, QueryCtx, Range, corrupt};
 pub(crate) use harness_contract::{BoundConversation, InChannel, ThreadPlace};
 
 use scheduler_contract::Schedule as _;
-use store::{Item, KeyCodec as _, Map, PageRequest, PageResponse, Set};
+use store::{Item, KeyCodec as _, Map, PageRequest, PageResponse, PageRows, Set};
 
 use crate::state::{ALSO, FRAMES, INHERITED_THROUGH, MODEL_KEPT, TALLIES, THREADS};
 
@@ -77,6 +77,41 @@ pub(crate) fn standing_at(
         let row = open_row(ctx, conversation)?;
         Ok((link, standing(ctx, row)?))
     })
+}
+
+pub(crate) fn links_of(
+    ctx: &QueryCtx,
+    conversations: Vec<u64>,
+    page: &PageRequest,
+) -> Result<PageRows<(u64, String)>, Error> {
+    let listing = page.listing(ctx, PageRequest::scope_of(&conversations))?;
+    let selected = listing.slice(&conversations)?;
+    let network = crate::agents::network(ctx)?;
+    let mut items = Vec::new();
+    for conversation in selected.items {
+        let row = THREADS.get(ctx, &conversation)?;
+        let place = row.as_ref().and_then(opened_bound);
+        let link = place.and_then(|place| works_on(ctx, &network, &place));
+        items.extend(link.map(|link| (conversation, link)));
+    }
+    Ok(PageRows {
+        items,
+        next: selected.next,
+    })
+}
+
+fn works_on(ctx: &QueryCtx, network: &str, place: &Place) -> Option<String> {
+    use ::conversations_contract::{Query, Reply};
+    let resource = match place {
+        Place::Resource { .. } | Place::Part { .. } => place.resource(),
+        Place::Channel { .. } | Place::Thread { .. } => return None,
+    };
+    let program = resource.program.clone();
+    let asked = Query::Label { resource };
+    let Ok(Reply::Label(Some(label))) = crate::place_names::ask(ctx, &asked) else {
+        return None;
+    };
+    crate::buried::link_on(network, &program, &label.path)
 }
 
 fn worked_at(ctx: &QueryCtx, link: &str) -> Result<Option<String>, Error> {

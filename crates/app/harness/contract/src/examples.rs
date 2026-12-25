@@ -830,6 +830,13 @@ pub(crate) fn standing_at() -> Query {
     }
 }
 
+pub(crate) fn links_of() -> Query {
+    Query::LinksOf {
+        conversations: vec![2585],
+        page: page(),
+    }
+}
+
 pub(crate) fn may_start() -> Query {
     Query::MayStart {
         agent: 21,

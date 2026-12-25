@@ -565,7 +565,7 @@ impl Sidebar {
         let lines = self.lines(lines, ladder, theme, cx);
         let new = self.phone_new(ladder, theme, cx);
         let title = title("Workspace", None, Some(new), theme, ladder);
-        let column = column(title).child(lines.flex_none().pl(space::SM));
+        let column = column(title).child(lines.flex_none().px(space::SM));
         page("phone-workspace", 0, column, theme)
     }
 
@@ -591,7 +591,7 @@ impl Sidebar {
         let open = design::button("app-open", "Open", ladder, theme, opens).small();
         let open = Some(open.into_any_element());
         let title = title(row.label.clone(), Some(back), open, theme, ladder);
-        let column = column(title).child(lines.flex_none().pl(space::SM));
+        let column = column(title).child(lines.flex_none().px(space::SM));
         page("phone-list", 1, column, theme)
     }
 

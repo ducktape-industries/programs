@@ -392,6 +392,14 @@ impl Program for Harness {
             Query::StandingAt { links, page } => Ok(Reply::StandingAt(
                 crate::channels::standing_at(ctx, links, &page)?,
             )),
+            Query::LinksOf {
+                conversations,
+                page,
+            } => Ok(Reply::LinksOf(crate::channels::links_of(
+                ctx,
+                conversations,
+                &page,
+            )?)),
             Query::MayStart { agent, account } => Ok(Reply::MayStart(crate::gate::may_start(
                 ctx, account, agent,
             )?)),

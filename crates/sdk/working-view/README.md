@@ -32,12 +32,25 @@ the work itself (harness-view, and conversations-view in a frame given `story`) 
   is asked for or is named anew, or a turn whose words move, draws it again; `work_moved` tells the view when what is
   worked on was read again. Such a view declares `Program`, `Blob` and `Store`: a message is read by its program's
   own interface, which the SDK keeps on the device (`crates/sdk/view/README.md`).
+- `lists` (`src/lists.rs`): what a list of what agents do is drawn with, whichever view keeps it: its
+  `Sizes` under a finger, in a pane beside another and across a window (`is_wide`), the head of a
+  section (`section_head`), and the square that holds the tool in an agent's hand, alone (`tool_card`)
+  or over the corner of its face (`at_the_face`).
+- `asks` (`src/asks.rs`): what waits on the reader, at the head of such a list. One is told whole over a hand
+  of cards, or all are laid out a line each. The view says what each `Ask` is, keeps the `AskedHand`, which
+  names the one told by its id so a list that moves under it tells the same one, and does what is
+  `Pressed`. The one told is as tall as its own words and the cards stand right under it. While a hand is on
+  the cards its title and what stands about it keep the lines they had as the hand came, a longer one ending
+  in an ellipsis, so nothing moves under the hand; as it goes they take their own room and the cards slide to it.
+- `day` (`src/day.rs`): the last day as a column an hour, which a hand slides over, a finger or the arrows too.
+  It takes counts and the clock each hour began at, and the view shows what came of the hour told.
 - `Doing`: one word for each harness state: `thinking…` while the agent asks its model; the tool
   it called last in words with how many tools the turn has called (`searching code · tool 9`)
   while it runs tools, and that tool's kind, as harness's `TurnsNow` says them; `writing…`, `waiting…`, `retrying…`, `stopped`, and `received, waiting its turn` while a
   conversation busy elsewhere holds a message said here. The words are the
   tool's own, so this crate names no tool. `act` says them without how many tools the turn has
-  called, for a line that has no room for a count.
+  called, for a line that has no room for a count, and `drawn_as` is the
+  icon that stands for it, its tool's own or else one for the kind of act.
 - `mark_key`: one mark's identity, its conversation and its place's key, since harness's
   `Marks` holds one row for each conversation and place: a conversation working in one place
   while it holds a message said in another has two marks. A view names each mark's element by it
@@ -99,4 +112,5 @@ the work itself (harness-view, and conversations-view in a frame given `story`) 
 Tests (`src/tests.rs`) hold `spot`, `Doing`, `mark_key`, `work_link` and `Stood`, and
 `src/tests/waits.rs` each kind of wait in its words. `src/tests/widths.rs` lays a drawn line out at a phone's
 widths with taffy, the engine gpui lays out with, and holds that no word is drawn over another.
-`src/story.rs` holds how gists fold into stories, and `src/steps/tests.rs` what each piece draws.
+`src/story.rs` holds how gists fold into stories, `src/steps/tests.rs` what each piece draws, and `src/asks.rs`
+which ask a hand tells.

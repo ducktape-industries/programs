@@ -24,6 +24,8 @@ ownership-contract = { path = "../../system/ownership/contract" }
 policy-view = { path = "../../sdk/policy-view" }
 program = { path = "../../sdk/program" }
 chat-contract = { path = "../chat/contract" }
+# what waits on the reader, by whichever program keeps such a list
+notifications-contract = { path = "../attribution/contract" }
 conversations-contract = { path = "../conversations/contract", features = ["document"] }
 # an answer drawn as it was written, and the pictures its fenced blocks draw as
 markdown = { path = "../../sdk/markdown" }

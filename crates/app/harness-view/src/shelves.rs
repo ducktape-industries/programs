@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use harness_contract::Place;
 use view::design;
 
+use crate::tokens::HOUR;
 use crate::work::{About, Lead, Row, Shelf, Stands};
 
 /// One piece of work: the conversation it is drawn by, how it stands and when it last moved.
@@ -14,6 +15,7 @@ pub(crate) struct Work {
     pub lead: Lead,
     pub stands: Stands,
     pub moved: u64,
+    pub since: u64,
     pub shelf: Shelf,
 }
 
@@ -35,7 +37,11 @@ impl Work {
 
     pub(crate) fn ago(&self, now: u64) -> Option<String> {
         let is_said = self.stands != Stands::Working;
-        is_said.then(|| design::ago(now, self.moved))
+        let since = match self.stands {
+            Stands::Held(_) => self.since,
+            _ => self.moved,
+        };
+        is_said.then(|| design::ago(now, since))
     }
 
     fn turn(&self, about: &About) -> Turn {
@@ -52,7 +58,10 @@ impl Work {
     fn at(&self, about: &About) -> At {
         let newest = match self.shelf {
             Shelf::Working => self.lead.conversation,
-            Shelf::Failing | Shelf::Held | Shelf::Finished | Shelf::Waiting => self.moved,
+            Shelf::Yours => u64::MAX - self.since,
+            Shelf::Failing | Shelf::Again | Shelf::Held | Shelf::Finished | Shelf::Waiting => {
+                self.moved
+            }
         };
         (Reverse(newest), about.clone())
     }
@@ -71,12 +80,25 @@ pub(crate) struct Shelves {
     placed: BTreeMap<Shelf, BTreeMap<Turn, BTreeSet<At>>>,
     /// The pieces that wait for each account.
     awaiting: BTreeMap<u64, BTreeSet<About>>,
+    finished: BTreeMap<u64, BTreeSet<At>>,
 }
 
-/// The first rows of a shelf, and whether it holds more.
+fn hour_of(moved: u64) -> u64 {
+    moved - moved % HOUR
+}
+
+/// The hour whose finished work is told, by when it and the day it is of began.
+#[derive(Clone, Copy)]
+pub(crate) struct Told {
+    pub began: u64,
+    pub first: u64,
+}
+
+/// The first rows of a shelf, how many it holds, and whether more like them are left.
 pub(crate) struct Top<'a> {
     pub shelf: Shelf,
     pub works: Vec<(&'a About, &'a Work)>,
+    pub count: usize,
     pub more: bool,
 }
 
@@ -112,6 +134,10 @@ impl Shelves {
             let awaiting = self.awaiting.entry(account).or_default();
             awaiting.insert(about.clone());
         }
+        if work.shelf == Shelf::Finished {
+            let hour = self.finished.entry(hour_of(work.moved)).or_default();
+            hour.insert(work.at(&about));
+        }
         self.works.insert(about, work);
     }
 
@@ -125,13 +151,42 @@ impl Shelves {
         for account in work.awaits() {
             leave(&mut self.awaiting, &account, about);
         }
+        if work.shelf == Shelf::Finished {
+            leave(&mut self.finished, &hour_of(work.moved), &work.at(about));
+        }
     }
 
-    /// The first rows of each shelf that holds any, as many as `rows` says of it.
-    pub(crate) fn top(&self, rows: impl Fn(Shelf) -> usize) -> impl Iterator<Item = Top<'_>> {
+    pub(crate) fn finished_in(&self, began: u64, first: u64) -> usize {
+        self.of_the_hour(began, first).count()
+    }
+
+    fn of_the_hour(&self, began: u64, first: u64) -> impl Iterator<Item = &At> {
+        let from = match began <= first {
+            true => 0,
+            false => began,
+        };
+        let hours = self.finished.range(from..=began).rev();
+        hours.flat_map(|(_, finished)| finished)
+    }
+
+    pub(crate) fn top(
+        &self,
+        rows: impl Fn(Shelf) -> usize,
+        hour: Option<Told>,
+    ) -> impl Iterator<Item = Top<'_>> {
         self.placed.iter().map(move |(shelf, turns)| {
             let rows = rows(*shelf);
             let held: usize = turns.values().map(BTreeSet::len).sum();
+            if let Some(Told { began, first }) = hour.filter(|_| *shelf == Shelf::Finished) {
+                let finished = self.of_the_hour(began, first);
+                let mut works = finished.filter_map(|(_, about)| self.get(about));
+                return Top {
+                    shelf: *shelf,
+                    works: works.by_ref().take(rows).collect(),
+                    count: held,
+                    more: works.next().is_some(),
+                };
+            }
             let mut turns: Vec<_> = turns.values().map(BTreeSet::iter).collect();
             let mut works = Vec::new();
             while works.len() < rows.min(held) {
@@ -143,6 +198,7 @@ impl Shelves {
             Top {
                 shelf: *shelf,
                 works,
+                count: held,
                 more: held > rows,
             }
         })

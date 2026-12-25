@@ -5,7 +5,7 @@ and each screen. It exports no view. Three crates do, each one line over it with
 
 | crate | look | what opens first | an agent's first tab |
 | --- | --- | --- | --- |
-| `agents-work-view` | `Look::Work` | everyone's work: what stopped on an error, what waits on a person, what is being worked on, what finished in the last day, and, folded, what waits on something else | that agent's work, then what it was asked outside of any |
+| `agents-work-view` | `Look::Work` | everyone's work: what stopped, what waits on the reader, who is at what now, what waits on others, what finished in the last day, and, folded, what waits on something else | that agent's work, then what it was asked outside of any |
 | `agents-activity-view` | `Look::Activity` | the list of agents beside Stats | each ask it was given with the answer that came of it |
 | `agents-log-view` | `Look::Log` | the list of agents beside Stats | its conversations, each opening to its log |
 
@@ -35,19 +35,50 @@ same and offers no button.
 ## Work
 
 `src/work.rs` reads which conversations moved in the last day (`UsageThreadHours`), where each is
-bound (`OpenedAt`) and how each stands (`StandingOf`). Conversations
-bound to one resource are one piece of work, whoever holds them; one bound to a room, or to nothing,
-is its own, called by what gave it its work: the thing it was asked at, or the words of its newest ask
-that day and who said them (`record::Given`). The topic its agent set is that agent's note to itself and
-names nothing here. Work with no title is drawn all the same, by the place it is bound to, or by its
-conversation's number. A row speaks for one conversation, its lead: the one
-that stopped, is asking or waits, when that is what the row says, else the newest. The name, the face
-and the side of a direct room are the lead's. How a resource stands is its
-program's to say, through its link's standing. A piece of work waits on a person when its program's
-standing names an account identity says is a user, as a task does that names whom it waits for. A
-question an agent only asked in words is recorded nowhere, so the page says it lists recorded waits
-alone, and a shelf
-with nothing in it is not drawn.
+bound (`OpenedAt`), how each stands (`StandingOf`) and the link of what it works on (`LinksOf`).
+Conversations bound to one resource are one piece of work, whoever holds them; one bound to a room, or
+to nothing, is its own, called by what gave it its work: the thing it was asked at, or the words of
+its newest ask that day and who said them (`record::Given`). The topic its agent set is that agent's
+note to itself and names nothing here. Work with no title is drawn all the same, by the place it is
+bound to, or by its conversation's number. A row speaks for one conversation, its lead: the one that
+stopped, is asking or waits, when that is what the row says, else the newest. The name, the face and
+the side of a direct room are the lead's. How a resource stands is its program's to say, through its
+link's standing. A piece of work waits on a person when its program's standing names an account
+identity says is a user, as a task does that names whom it waits for. A question an agent only asked
+in words is recorded nowhere and so stands on no shelf. A shelf with nothing in it is not drawn.
+
+A shelf's number is of all it holds, so every piece is asked how it stands, drawn or not. A piece at
+rest is on no shelf before its program has answered or refused, and the page opens once all have: until
+then a thing that waits on someone looks the same as one that is finished.
+
+What stopped and what waits on the reader stay until someone moves them, whatever day their
+conversation last moved. The first is harness's list (`AllFinalErrors`). The second is asked of the
+programs that keep such a list: the notifications role's `Panels` for the reader, whose rows marked
+`Due` name things by their links, and harness's `StandingAt`, which names the open conversations at
+them. A program that keeps none, and a network that answers no panels, is seen by the day alone. What
+waits on others or on something else is on no list this page may read, so it is told from the last day,
+and the page says so.
+
+### Everyone's page
+
+`src/front.rs` is what the page tells and `src/ui/front.rs` draws it, in the order of who has to act.
+Red is said only of what stopped until someone moves it. Whether a conversation its model does not
+answer has stopped is harness's to say: where `WokenBy` names a wake that asks the model again, harness
+goes on by itself, so it is among what is being worked on and says it is asked again (`Stands::Again`);
+where it names none it stands first, in red, with why (`Stands::Failing`), and "Try again" sends harness
+`Retry`. Why is said up to the first line break or the first `{` or `<`, where a provider's own answer
+begins, and the whole of it is a press behind.
+
+What waits on the reader follows, as the shared cards of `working-view` (`asks`): "Answer" goes to the
+room the agent listens in, or else to the thing itself, whose own program shows what it waits for. Then
+who is at what, by the agent, from harness's `AtWork` (`working_view::AtWork`): several conversations at
+one piece are one line, and an agent's first five stand before the rest are asked for. What waits on
+someone else is one line for each person, however much it is, so it never buries what waits on the
+reader. What finished stands under a column an hour (`day`): a hand that slides over them tells how many
+each hour holds and moves no line, and the hour it settles at or presses is the one whose work is
+listed, until that is pressed again. The lines of an hour keep the room of a few, so what is under them
+stays where it is. While no hour is told, the agents take turns in the list, since one that finishes
+hundreds a day would else hide the others.
 
 What an agent waits for is the work its calls started that goes on (`UnderWay` of a conversation,
 `UnderWayOf` an agent, the `waiting` of `StandingOf`): the newest on its row with how many more there
@@ -180,19 +211,21 @@ the numbers in it and one question for each row drawn:
   `UsageSums` (`usage::ranked`): a name in neither cannot rank above those rows. Only the open tab is
   followed: Metrics its sums, Calls its calls. Behind every tab stands the number of calls,
   which the Calls tab is labelled with (`usage::count`).
-- The day's work asks, of each agent that moved in it, `UsageThreadHours` for the hours that are
-  over and for the hour being spent. The conversations those name are asked in blocks of neighbouring
-  numbers, `OpenedAt` and `StandingOf` for each block: hundreds move in a day, so one question
-  for each would be hundreds that stand, and one for them all would cross whole at every move. Each
-  of these questions stands in a slot of its own (`src/slot.rs`): one that moves reads itself alone, one that
-  is refused leaves what it last said, and the shelves are put together once a wake, after all it
-  moved has landed. Only the pieces that something moved for are stood again and put in their new
-  places (`work::State::moved_by`, `src/shelves.rs`): at every block a few of hundreds move, and the
-  view hears each. The list says which agents, so the day is read again when it or the hour names
-  others. A model call more in an hour known to hold some moves no piece and no shelf: the day on that
-  agent's own page is counted again, and nothing else (`work::Otherwise`). A name asks its place's label,
-  and `Topic` of the conversation a thing's row is drawn by, and a refused one is asked again while the
-  others stand.
+- The day's work asks, of each agent that moved in it, `UsageThreadHours` for the hours that are over
+  and for the hour being spent. The conversations those name are asked in blocks of neighbouring
+  numbers, `OpenedAt`, `StandingOf` and `LinksOf` for each block: hundreds move in a day, so one
+  question for each would be hundreds that stand, and one for them all would cross whole at every
+  move. Each of these questions stands in a slot of its own (`src/slot.rs`): one that moves reads
+  itself alone, one that is refused leaves what it last said, and the shelves are put together once a
+  wake, after all it moved has landed. Only the pieces that something moved for are stood again and
+  put in their new places (`work::State::moved_by`, `src/shelves.rs`): at every block a few of
+  hundreds move, and the view hears each. The list says which agents, so the day is read again when it
+  or the hour names others. A model call more in an hour known to hold some moves no piece and no
+  shelf: the day on that agent's own page is counted again, and nothing else (`work::Otherwise`). How
+  the things they work on stand is one question to each program for all of the day: a row of it is a
+  few words and moves as the thing changes hands, not at every step, and pages of it would each wait
+  for the one before. A name asks its place's label, and `Topic` of the conversation a thing's row is
+  drawn by, and a refused one is asked again while the others stand.
 - Each conversation shown by what it was asked stands its `Thread` and the `Gists` of the frames it
   gained while a screen draws it; the ones before them are read once, back to the ask (`src/record.rs`).
 - The newest calls are read once; what stands is the calls since the newest one shown and each call
@@ -207,6 +240,7 @@ when it says it moved. An answer that moves no word on the screen is held and dr
 | --- | --- | --- |
 | The agents, as the list and an agent's head say them | `Roll` | the list, and one row for the agent that moved; the head of an agent's page, for that agent alone |
 | The day's work, laid on its shelves as it lands | `work::State` | the shelves, and one row for the piece that moved |
+| Everyone's page: what `work::State` laid, told as words (`front::Read`), and who is at work, which it follows itself | `Front` | that page, each line of which is a memo of what it says: a step an agent takes draws its one line |
 | The day of the agent whose page is open, with the hour under a hand and the one it kept | `day::State` | that day and the page that holds it, whose head and shelves rest: its face and words, its columns and each line are memos of what they say |
 | What was asked and answered | `record::State` | the record under the shelves and a piece of work's page |
 | An agent's setup and conversations | `Detailed` | that agent's page, and one row for the conversation that moved |

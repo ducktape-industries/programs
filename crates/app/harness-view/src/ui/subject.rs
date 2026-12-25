@@ -241,6 +241,9 @@ fn state(view: &Agents, drawn: &Drawn, now: u64, is_whole: bool) -> String {
             return format!("Waiting {held}, since {over}");
         }
         (None, Some(Stands::Failing(_))) => return format!("Stopped {over}, on an error"),
+        (None, Some(Stands::Again(_))) => {
+            return format!("Unanswered by its model since {over}, and asking again by itself");
+        }
         (Some(_), _) => "Answered",
         (None, _) => "Finished",
     };
@@ -883,6 +886,7 @@ fn rests(view: &Agents, record: &record::State, agent: u64) -> Option<String> {
             Some(format!("Waiting {held}"))
         }
         Stands::Failing(_) => Some("Stopped on an error".to_owned()),
+        Stands::Again(_) => Some("Asking its model again by itself".to_owned()),
         Stands::Working | Stands::Stopped | Stands::Said(..) | Stands::Answered => None,
     }
 }

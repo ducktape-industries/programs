@@ -350,3 +350,19 @@ fn a_standing_waits_on_the_account_whose_move_or_answer_it_is() {
     assert!(stood.waits_on(18));
     assert!(!stood.waits_on(15));
 }
+
+#[test]
+fn a_card_holds_the_icon_its_tool_says_or_one_for_the_kind_of_act() {
+    let runs = |kind, icon: Option<&str>| Doing::Tool {
+        words: String::new(),
+        nth: 1,
+        kind,
+        icon: icon.map(str::to_owned),
+    };
+    assert_eq!(Doing::Thinking.drawn_as(), "brain");
+    assert_eq!(runs(Some(ToolKind::Looks), None).drawn_as(), "search");
+    assert_eq!(runs(Some(ToolKind::Writes), None).drawn_as(), "pencil");
+    assert_eq!(runs(None, None).drawn_as(), "square-terminal");
+    let its_own = runs(Some(ToolKind::Looks), Some("git-branch"));
+    assert_eq!(its_own.drawn_as(), "git-branch");
+}

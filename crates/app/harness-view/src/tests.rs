@@ -7,6 +7,7 @@ mod day;
 mod faces;
 mod failing;
 mod frame_capture;
+mod front;
 mod held;
 mod interval_usage;
 mod lately;
@@ -57,6 +58,37 @@ const SCOUT: u64 = 12;
 const PAGER: u64 = 19;
 const ATLAS: u64 = 24;
 const ROVER: u64 = 31;
+
+fn channel_of(row: &ThreadRow) -> Option<String> {
+    match row.place.strip_prefix("chat/") {
+        Some(room) => Some(room.to_owned()),
+        None if row.place.is_empty() => None,
+        None => Some(format!("/{}", row.place)),
+    }
+}
+
+/// The link of the task the conversation is at.
+fn task_link(row: &ThreadRow) -> Option<String> {
+    let task = row.place.strip_prefix("ducktape-industries/task task ")?;
+    ducklink::mint("garage#0a1b2c3d", ::task::PROGRAM, &[task])
+}
+
+fn stands(net: &Net, row: &ThreadRow) -> harness::BoundConversation {
+    let mut under_way = net.under_way.iter();
+    let waiting = under_way.find(|work| work.conversation == Some(row.id));
+    harness::BoundConversation {
+        conversation: row.id,
+        agent: row.agent,
+        asking: row.asking,
+        opened: row.opened,
+        last_time: row.last_time,
+        kept: None,
+        waiting: waiting.map(|work| harness::WaitFor::Work {
+            program: work.program.clone(),
+            about: work.about.clone(),
+        }),
+    }
+}
 
 fn rows<T>(items: Vec<T>) -> ::store::PageRows<T> {
     ::store::PageRows { items, next: None }
@@ -450,8 +482,12 @@ struct Net {
     // configuration files by path where one is not its setup's configuration as `write` puts it
     files: Vec<(String, String)>,
     failing: Vec<harness::FinalError>,
+    wakes: Vec<(u64, harness::Wake)>,
+    turns: Vec<harness::TurnNow>,
     kept: Vec<harness::ConversationModel>,
     refuses: Option<fn(&harness::Query) -> bool>,
+    /// the tasks that are to be done by whoever reads
+    due: Vec<u64>,
     /// task is on the roster, and answers what its links are asked (`subject::task_answers`)
     runs_task: bool,
     // who starts any agent's conversations beside its manager
@@ -605,8 +641,11 @@ impl Default for Net {
             owed: |_, _| None,
             files: Vec::new(),
             failing: Vec::new(),
+            wakes: Vec::new(),
+            turns: Vec::new(),
             kept: Vec::new(),
             refuses: None,
+            due: Vec::new(),
             runs_task: false,
             starters: Vec::new(),
             looks: Vec::new(),
@@ -727,6 +766,27 @@ fn seated_after(quit: &TestAppContext, net: Net, me: u64) -> TestAppContext {
         cx.open::<Agents>();
     };
     seated_in(cx, net, me, open).0
+}
+
+fn due_panel(due: Vec<u64>) -> (String, abi::open::Open<notifications_contract::Panel>) {
+    use notifications_contract::{Panel, PanelMark, PanelRoom, PanelRow};
+    let row = |task: u64| {
+        abi::open::Open::from(PanelRow {
+            who: None,
+            text: format!("Task {task}"),
+            mark: PanelMark::Due,
+            link: ducklink::path(::task::PROGRAM, &[&task.to_string()]),
+        })
+    };
+    let panel = Panel {
+        name: "own".into(),
+        title: "My tasks".into(),
+        room: PanelRoom::Square,
+        count: None,
+        rows: due.into_iter().map(row).collect(),
+        link: None,
+    };
+    (::task::PROGRAM.into(), panel.into())
 }
 
 fn standings(net: &Net, program: &str, paths: Vec<Vec<String>>) -> ::store::standings::Standings {
@@ -1111,7 +1171,26 @@ fn seated_in(
             )),
             harness::Query::LastTurn { .. } => harness::Reply::LastTurn(None),
             harness::Query::ModelChange { .. } => harness::Reply::ModelChange(None),
-            harness::Query::WokenBy { .. } => harness::Reply::WokenBy(rows(Vec::new())),
+            harness::Query::WokenBy { thread, .. } => {
+                let wakes = net.wakes.iter().filter(|(woken, _)| *woken == thread);
+                harness::Reply::WokenBy(rows(wakes.map(|(_, wake)| wake.clone()).collect()))
+            }
+            harness::Query::AtWork { .. } => {
+                let asks = net.threads.iter();
+                let asks = asks.filter(|row| !row.closed && row.asking != Asking::Idle);
+                let works = asks.map(|row| {
+                    let topic = net.topics.iter().find(|(id, _)| *id == row.id);
+                    abi::open::Open::of(&harness::WorkNow {
+                        conversation: row.id,
+                        agent: row.agent,
+                        place: channel_of(row)
+                            .and_then(|room| harness::Place::at(&room, None).ok()),
+                        topic: topic.map(|(_, topic)| topic.clone()),
+                        asked: None,
+                    })
+                });
+                harness::Reply::AtWork(rows(works.collect()))
+            }
             harness::Query::Route { .. } => harness::Reply::Route(None),
             harness::Query::Routes { .. } => harness::Reply::Routes(page(Vec::new())),
             harness::Query::Answerers { .. } => harness::Reply::Answerers(page(Vec::new())),
@@ -1142,11 +1221,7 @@ fn seated_in(
                     .map(|row| harness::ThreadPlace {
                         conversation: row.id,
                         agent: row.agent,
-                        channel: match row.place.strip_prefix("chat/") {
-                            Some(room) => Some(room.to_owned()),
-                            None if row.place.is_empty() => None,
-                            None => Some(format!("/{}", row.place)),
-                        },
+                        channel: channel_of(row),
                     });
                 harness::Reply::OpenedAt(rows(places.collect()))
             }
@@ -1155,25 +1230,28 @@ fn seated_in(
                     .threads
                     .iter()
                     .filter(|row| conversations.contains(&row.id) && !row.closed);
-                let standing = open.map(|row| harness::BoundConversation {
-                    conversation: row.id,
-                    agent: row.agent,
-                    asking: row.asking,
-                    opened: row.opened,
-                    last_time: row.last_time,
-                    kept: None,
-                    waiting: net
-                        .under_way
-                        .iter()
-                        .find(|work| work.conversation == Some(row.id))
-                        .map(|work| harness::WaitFor::Work {
-                            program: work.program.clone(),
-                            about: work.about.clone(),
-                        }),
-                });
+                let standing = open.map(|row| stands(&net, row));
                 harness::Reply::BoundHere(page(standing.collect()))
             }
-            harness::Query::TurnsNow { .. } => harness::Reply::TurnsNow(Vec::new()),
+            harness::Query::StandingAt { links, .. } => {
+                let open = net.threads.iter().filter(|row| !row.closed);
+                let there = open.filter_map(|row| {
+                    let link = task_link(row).filter(|link| links.contains(link))?;
+                    Some((link, stands(&net, row)))
+                });
+                harness::Reply::StandingAt(page(there.collect()))
+            }
+            harness::Query::LinksOf { conversations, .. } => {
+                let of = net.threads.iter().filter(|_| net.runs_task);
+                let of = of.filter(|row| conversations.contains(&row.id));
+                let links = of.filter_map(|row| Some((row.id, task_link(row)?)));
+                harness::Reply::LinksOf(rows(links.collect()))
+            }
+            harness::Query::TurnsNow { conversations } => {
+                let turns = net.turns.iter();
+                let asked = turns.filter(|turn| conversations.contains(&turn.conversation));
+                harness::Reply::TurnsNow(asked.map(abi::open::Open::of).collect())
+            }
             harness::Query::UsageByAgent { from, to, .. } => {
                 let agents: std::collections::BTreeSet<u64> =
                     net.usage.iter().map(|record| record.agent).collect();
@@ -1216,6 +1294,15 @@ fn seated_in(
             other => panic!("unexpected harness query: {other:?}"),
         })
     });
+    let shared = net.clone();
+    cx.host()
+        .handle::<Query<notifications_contract::Contract>>(move |query| match query {
+            notifications_contract::Query::Panels { .. } => {
+                let due = shared.borrow().due.clone();
+                Ok(notifications_contract::Reply::Panels(vec![due_panel(due)]))
+            }
+            query => panic!("unexpected notifications query: {query:?}"),
+        });
     let shared = net.clone();
     cx.host().handle::<Query<Identity>>(move |query| {
         let net = shared.borrow();

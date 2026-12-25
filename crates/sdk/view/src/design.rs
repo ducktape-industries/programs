@@ -122,7 +122,8 @@ pub use motion::{
     SINK, STAGGER_MS, STROKE, TAP, TURN, WAKES, along, appears, appears_in_turn, arrives,
     arrives_from, carried, changes, comes_from, drop_mark, eases, fades_from, fades_in, fold_mark,
     folds, goes_on, grows_in_turn, joins, pops_in, pulses, reorders, ripples, rolled_line,
-    rolls_from, sinks, slides, slides_in, sprung, stands, stands_as_tall, swells, turns, unfolded,
+    rolled_words, rolls_from, sinks, slides, slides_in, sprung, stands, stands_as_tall, swells,
+    turns, unfolded,
 };
 use motion::{COMES_OUT, CROSS_IN, CROSS_OUT, LEADS, TRAILS, TURNS_OVER, faded, gives};
 pub use moves::{LIT, Moved, Moves, a_step_a_shade, clears_from, lit};

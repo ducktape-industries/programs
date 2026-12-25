@@ -298,6 +298,7 @@ mod tests {
             conversation: task,
             agent: 1,
             place: None,
+            link: None,
             about: about.clone(),
             hours: Default::default(),
             open: None,

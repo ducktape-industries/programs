@@ -419,6 +419,7 @@ pub(super) enum BoardsQuery {
     PlaceOf { kind: String, id: String } = 0,
     Link { tail: Vec<String> } = 1,
     Discussable { kind: String, id: String } = 2,
+    Label { kind: String, id: String } = 3,
 }
 
 #[derive(borsh::BorshSerialize, borsh::BorshDeserialize, Debug)]
@@ -428,6 +429,7 @@ pub(super) enum BoardsReply {
     Place(Option<::conversations::Address>) = 0,
     Link(Option<::conversations::Linked>) = 1,
     Discussable(Option<::conversations::Access>) = 2,
+    Label(Option<::conversations::Label>) = 3,
 }
 
 pub(super) struct Boards;
@@ -456,7 +458,7 @@ impl ::program::Program for Boards {
                 told: None,
                 link: Some(::conversations::Tags { query: 1, reply: 1 }),
                 hand: None,
-                label: None,
+                label: Some(::conversations::Tags { query: 3, reply: 3 }),
             },
         };
         ctx.emit(::conversations::PROGRAM, &hooks, ::program::Reply::None);
@@ -477,6 +479,12 @@ impl ::program::Program for Boards {
             }
             BoardsQuery::Discussable { .. } => {
                 BoardsReply::Discussable(Some(::conversations::Access::OPEN))
+            }
+            BoardsQuery::Label { kind, id } => {
+                BoardsReply::Label((kind == "board").then(|| ::conversations::Label {
+                    title: format!("Board {id}"),
+                    path: vec![id],
+                }))
             }
         })
     }

@@ -484,7 +484,7 @@ fn stands(view: &Agents, row: &Row, theme: &Theme) -> (String, Hsla) {
     let called = view.called();
     match &row.stands {
         Stands::Working => ("Working now".to_owned(), theme.agent),
-        Stands::Held(hold) if shelf(&row.stands, called.names) == Shelf::Held => {
+        Stands::Held(hold) if shelf(&row.stands, called.names, None) == Shelf::Held => {
             let held = held_by(hold, row.lead.agent, called, &view.waits);
             (format!("Waiting {held}"), theme.warning)
         }

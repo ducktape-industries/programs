@@ -142,7 +142,7 @@ fn read_through(
                 .children(crate::policies::conversations_row(view, ladder, theme))
                 .child(sessions(cx, theme, ladder))
                 .into_any_element(),
-            Tab::Record => crate::ui::work::of_agent(agent, cx, theme, ladder),
+            Tab::Record => crate::ui::work::of_agent(cx, theme, ladder),
             Tab::Calls => div()
                 .p(space::BLOCK)
                 .child(crate::usage::calls(agent, cx, theme, ladder))

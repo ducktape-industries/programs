@@ -38,6 +38,7 @@ fn seat(conversation: u64, last_time: u64) -> Seat {
         agent: 1 + conversation % 3,
         place: room.then_some(Place::Channel { channel }),
         about,
+        link: None,
         hours: Hourly::from([(last_time / HOUR * HOUR, 1)]),
         open: Some(opened(conversation, last_time)),
     }
@@ -50,11 +51,13 @@ struct Told {
     agent: Option<u64>,
     revoked: Option<u64>,
     asking: BTreeSet<u64>,
-    failing: BTreeMap<u64, String>,
+    failing: BTreeMap<u64, Stands>,
     failed_at: BTreeMap<u64, u64>,
+    due: BTreeSet<u64>,
     owners: BTreeMap<About, Standing>,
     closed: BTreeMap<About, u64>,
     is_eddy_known: bool,
+    me: Option<u64>,
 }
 
 impl Told {
@@ -94,8 +97,9 @@ impl Told {
             asking: self.asking.clone(),
             failing: self.failing.clone(),
             failed_at: self.failed_at.clone(),
+            due: self.due.clone(),
+            me: self.me,
             people: state.people(&self.names()),
-            owners: self.owners.clone(),
             closed: self.closed.clone(),
         }
     }
@@ -117,6 +121,10 @@ impl Told {
             state.blocks.entry(at).or_default().moved = hours.collect();
             state.block_landed(at, Ok(its));
         }
+        let of = state.pieces.of.keys();
+        let owners = of.map(|about| (about.clone(), self.owners.get(about).cloned()));
+        let owners = owners.collect();
+        state.owners_say(owners);
     }
 
     fn lay(&self, state: &mut State) {
@@ -140,7 +148,7 @@ impl Told {
         let about = at_a_task(chance.of(13));
         let account = [EDDY, 1][chance.of(2) as usize];
         let held = self.seats.get_mut(&conversation);
-        match (chance.of(12), held) {
+        match (chance.of(13), held) {
             (0..=2, held) => {
                 let waiting = held.and_then(|seat| seat.open.take()?.waiting);
                 let mut seat = seat(conversation, last);
@@ -162,7 +170,12 @@ impl Told {
                 self.asking.insert(conversation);
             }
             (7, _) if self.failing.remove(&conversation).is_none() => {
-                self.failing.insert(conversation, "No room".to_owned());
+                let reason = "No room".to_owned();
+                let stands = match chance.of(2) {
+                    0 => Stands::Failing(reason),
+                    _ => Stands::Again(reason),
+                };
+                self.failing.insert(conversation, stands);
             }
             (8, _) => {
                 let stage = match chance.of(3) {
@@ -183,7 +196,11 @@ impl Told {
             (10, Some(_)) => {
                 self.seats.remove(&conversation);
             }
-            (11, _) => match chance.of(6) {
+            (12, _) if !self.due.remove(&conversation) => {
+                self.due.insert(conversation);
+            }
+            (11, _) => match chance.of(7) {
+                2 => self.me = [None, Some(EDDY)][chance.of(2) as usize],
                 0 => self.agent = [None, Some(1), Some(2)][chance.of(3) as usize],
                 1 => self.revoked = [None, Some(3)][chance.of(2) as usize],
                 _ => self.is_eddy_known = !self.is_eddy_known,
@@ -209,7 +226,7 @@ impl Chance {
 type Laid = Vec<(Shelf, Vec<(About, Work)>, bool)>;
 
 fn laid(state: &State, rows: usize) -> Laid {
-    let shelves = state.shelves.top(|_| rows).map(|top| {
+    let shelves = state.shelves.top(|_| rows, None).map(|top| {
         let works = top.works.into_iter();
         let works = works.map(|(about, work)| (about.clone(), work.clone()));
         (top.shelf, works.collect(), top.more)
@@ -232,9 +249,78 @@ fn laid_a_piece_at_a_time_the_shelves_stand_as_the_whole_day_laid_over_does() {
         assert_eq!(stands, laid(&whole, usize::MAX), "after move {step}");
         assert_eq!(laid(&state, 3), laid(&whole, 3), "after move {step}");
         assert_eq!(state.people(&told.names()), whole.people(&told.names()));
+        let finished = |state: &State| {
+            let hours = (NOW - DAY..=NOW).step_by(HOUR as usize);
+            let counts = hours.map(|began| state.shelves.finished_in(began, NOW - DAY));
+            counts.collect::<Vec<_>>()
+        };
+        assert_eq!(finished(&state), finished(&whole), "after move {step}");
         shelves.extend(stands.into_iter().map(|(shelf, _, _)| shelf));
     }
-    assert_eq!(shelves.len(), 5, "every shelf held a piece at some time");
+    assert_eq!(shelves.len(), 7, "every shelf held a piece at some time");
+}
+
+fn waits_on(account: u64) -> Standing {
+    Standing {
+        stage: Stage::Waiting {
+            on: On::Account(account),
+        },
+        since: 1,
+    }
+}
+
+#[test]
+fn what_stopped_or_waits_on_the_reader_stands_whatever_day_it_last_moved() {
+    let [stopped, on_eddy, on_an_agent, answered] = [5, 6, 7, 10];
+    let mut told = Told {
+        me: Some(EDDY),
+        due: BTreeSet::from([on_eddy, on_an_agent]),
+        failing: BTreeMap::from([(stopped, Stands::Failing("No room".to_owned()))]),
+        owners: BTreeMap::from([
+            (at_a_task(on_eddy), waits_on(EDDY)),
+            (at_a_task(on_an_agent), waits_on(1)),
+        ]),
+        ..Told::default()
+    };
+    for conversation in [stopped, on_eddy, on_an_agent, answered] {
+        let days_ago = seat(conversation, NOW - 3 * DAY);
+        told.seats.insert(conversation, days_ago);
+    }
+    let mut state = State::default();
+    told.lay(&mut state);
+    let stand: Vec<(Shelf, Vec<u64>)> = laid(&state, usize::MAX)
+        .into_iter()
+        .map(|(shelf, works, _)| {
+            let of = works.iter().map(|(_, work)| work.lead.conversation);
+            (shelf, of.collect())
+        })
+        .collect();
+    let stands = [
+        (Shelf::Failing, vec![stopped]),
+        (Shelf::Yours, vec![on_eddy]),
+    ];
+    assert_eq!(stand, stands);
+}
+
+#[test]
+fn a_piece_at_rest_stands_nowhere_before_its_own_program_says_whose_move_it_is() {
+    let mut told = Told::of(5..7);
+    told.asking.insert(6);
+    let (at_rest, at_work) = (at_a_task(5), at_a_task(6));
+    told.owners.insert(at_rest.clone(), waits_on(1));
+    let mut state = State::default();
+    told.land(&mut state);
+    state.owners_say(BTreeMap::new());
+    let basis = told.basis(&state);
+    state.lay(basis, &told.names(), NOW);
+    let shelf = |state: &State, about: &About| {
+        let work = state.shelves.get(about);
+        work.map(|(_, work)| work.shelf)
+    };
+    assert_eq!(shelf(&state, &at_rest), None);
+    assert_eq!(shelf(&state, &at_work), Some(Shelf::Working));
+    told.lay(&mut state);
+    assert_eq!(shelf(&state, &at_rest), Some(Shelf::Waiting));
 }
 
 #[test]
@@ -277,7 +363,8 @@ fn a_move_stands_again_the_pieces_it_may_move_and_no_other() {
     assert_eq!(again(&told, &mut state), one(&at_rest), "it is at work");
     told.asking.remove(&8);
     assert_eq!(again(&told, &mut state), one(&at_rest), "it is no longer");
-    told.failing.insert(5, "No room".to_owned());
+    told.failing
+        .insert(5, Stands::Failing("No room".to_owned()));
     assert_eq!(again(&told, &mut state), one(&at_work), "it failed");
     told.failing.clear();
     let on = On::Account(EDDY);
@@ -299,6 +386,10 @@ fn a_move_stands_again_the_pieces_it_may_move_and_no_other() {
         one(&at_rest),
         "when it was over is read"
     );
+    told.due.insert(8);
+    assert_eq!(again(&told, &mut state), one(&at_rest), "it is due");
+    told.due.clear();
+    again(&told, &mut state);
     told.seats.remove(&8);
     assert_eq!(again(&told, &mut state), one(&at_rest), "it left the day");
     assert!(state.shelves.get(&at_rest).is_none());
@@ -311,6 +402,7 @@ fn an_hour_that_lands_dates_the_conversations_it_says_otherwise_of() {
     let day = Day {
         agents: vec![1],
         working: BTreeSet::new(),
+        failing: BTreeSet::new(),
         from,
         to,
     };
@@ -360,6 +452,7 @@ fn a_call_more_in_a_known_hour_dates_its_conversation_and_moves_no_piece() {
         asked: Some(Day {
             agents: vec![1],
             working: BTreeSet::new(),
+            failing: BTreeSet::new(),
             from,
             to,
         }),
@@ -406,7 +499,8 @@ fn an_agents_day_is_counted_from_its_own_conversations_and_by_when_one_failed() 
         };
         told.seats.insert(conversation, seat);
     }
-    told.failing.insert(6, "No room".to_owned());
+    told.failing
+        .insert(6, Stands::Failing("No room".to_owned()));
     told.failed_at.insert(6, from + HOUR);
     let mut state = State {
         page: Some(Page::Agents(1)),
@@ -414,6 +508,7 @@ fn an_agents_day_is_counted_from_its_own_conversations_and_by_when_one_failed() 
         asked: Some(Day {
             agents: vec![1],
             working: BTreeSet::new(),
+            failing: BTreeSet::new(),
             from,
             to: NOW + HOUR,
         }),

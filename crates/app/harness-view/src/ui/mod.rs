@@ -5,6 +5,7 @@ mod agent;
 mod context;
 mod create;
 mod day;
+mod front;
 mod list;
 pub(crate) mod model_pick;
 pub(crate) mod payload;
@@ -31,7 +32,7 @@ use crate::usage::Tab;
 use crate::words::{thinking_short, thinking_words};
 use crate::{Agents, Look, Screen, State};
 
-const LIST: f32 = 400.;
+const LIST: f32 = 288.;
 
 #[derive(Clone, Copy)]
 struct Panes {
@@ -71,6 +72,17 @@ pub(crate) fn docked(view: &Agents, cx: &App) -> bool {
 pub(crate) fn side_fits(view: &Agents, width: Pixels, cx: &App) -> bool {
     let panes = Panes::of(view, cx);
     cx.measure(move |pane| panes.side(pane) >= width)
+}
+
+fn front_across(touch: bool, cx: &App) -> f32 {
+    let panes = Panes {
+        beside_the_list: true,
+        inset: space::BLOCK.to_pixels(cx.rem_size()),
+    };
+    cx.measure(move |pane| match touch {
+        true => f32::from(pane.width),
+        false => f32::from(panes.side(pane)),
+    })
 }
 
 fn split(list: AnyElement, side: AnyElement, docked: bool, theme: &Theme) -> AnyElement {

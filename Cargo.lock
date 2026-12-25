@@ -4865,6 +4865,7 @@ dependencies = [
  "markdown",
  "model",
  "model-wire",
+ "notifications-contract",
  "ownership",
  "ownership-contract",
  "policy-view",

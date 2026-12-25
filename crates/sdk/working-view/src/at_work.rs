@@ -92,7 +92,7 @@ impl AtWork {
     }
 }
 
-pub trait SaysWork: View {
+pub trait SaysWork: Sized + 'static {
     fn work(&self) -> &AtWork;
     fn work_mut(&mut self) -> &mut AtWork;
     fn work_moved(&mut self, _: &mut Context<Self>) {}

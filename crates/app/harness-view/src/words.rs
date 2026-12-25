@@ -124,14 +124,22 @@ fn sentence(card: &Card, called: Called, waits: &Waits, with_topic: bool) -> Str
             return format!("No node holds a ready {} account", model.provider);
         }
         (State::NoNode, None) => return "No node holds a ready account of its model".to_owned(),
-        (State::Stuck, _) => match card.failing.first() {
+        (State::Stuck, _) => match card.failing.iter().find(|failing| !failing.goes_on) {
             Some(failing) => (
                 stuck_words(failing, called),
                 Some(failing.error.text.clone()),
             ),
             None => (doing_words(card, called), None),
         },
-        (State::Working | State::Idle, _) => (doing_words(card, called), None),
+        (State::Working, _) => {
+            let asks_again = card.failing.first();
+            let doing = match (busiest(card), asks_again) {
+                (None, Some(_)) => "asking its model again".to_owned(),
+                _ => doing_words(card, called),
+            };
+            (doing, asks_again.map(|failing| failing.error.text.clone()))
+        }
+        (State::Idle, _) => (doing_words(card, called), None),
     };
     let topic = spoken_of(card)
         .and_then(|said| said.topic.as_deref())

@@ -1,6 +1,6 @@
-//! What the agents work on, drawn alike under a pointer and a finger: the shelves of the front page
-//! and of one agent, each row of which is drawn as its words move, and what a piece of work is
-//! called. A row opens the piece of work (`subject`).
+//! What the agents work on, drawn alike under a pointer and a finger: the shelves of one agent, each
+//! row of which is drawn as its words move, what stands for everyone's work (`front`) until it is
+//! read, and what a piece of work is called. A row opens the piece of work (`subject`).
 use store::standings::Tone;
 use view::design::{Ladder, Orientation, space};
 use view::faces::Wearer;
@@ -14,31 +14,38 @@ use crate::words::{Called, place_label};
 use crate::work::{self, About, Lead, Named, Shelf, Shelved, Stands};
 use crate::{Agents, Look, Screen};
 
-const ONLY_RECORDED: &str =
-    "Only waits an agent recorded. A question asked in words alone isn’t listed here.";
-
 pub(crate) fn page(cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     const ID: &str = "work";
     let (theme, ladder) = (*theme, *ladder);
     let page = cx.part(ID, move |view, _, cx| {
-        let shelves = shelves(view, None, cx, &theme, &ladder);
-        div().id(ID).flex().flex_col().child(shelves)
+        let work = view.work();
+        let front = view.front.clone();
+        let shown = match (front, nobody(view, cx, &theme, &ladder)) {
+            (Some(front), _) if !work.shows.shelves.is_empty() => front.into_any_element(),
+            (_, Some(offered)) => offered,
+            (_, None) if work.opened.ready().is_none() => to_come(view, &work, cx, &theme, &ladder),
+            (_, None) => design::empty_state(
+                "work-empty",
+                "bot",
+                "Nothing in the last day",
+                "What agents are asked and what comes of it shows here.",
+                &ladder,
+                &theme,
+            )
+            .into_any_element(),
+        };
+        div().id(ID).flex().flex_col().child(shown)
     });
     page.into_any_element()
 }
 
-pub(crate) fn of_agent(
-    agent: u64,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
+pub(crate) fn of_agent(cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     const ID: &str = "agent-record";
     let day = super::day::of_agent(cx, theme, ladder);
     let (theme, ladder) = (*theme, *ladder);
     let of_agent = cx.part(ID, move |view, _, cx| {
         let by_work = view.look == Look::Work;
-        let shelved = by_work.then(|| shelves(view, Some(agent), cx, &theme, &ladder));
+        let shelved = by_work.then(|| shelves(view, cx, &theme, &ladder));
         let asked = recorded(by_work, cx, &theme, &ladder);
         let every = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
             view.usage_tab(crate::usage::Tab::Conversations, cx)
@@ -96,42 +103,20 @@ fn to_come(
     day.unwrap_or_else(|| div().into_any_element())
 }
 
-fn shelves(
-    view: &Agents,
-    agent: Option<u64>,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
+fn shelves(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let work = view.work();
     let shelves = &work.shows.shelves;
-    if shelves
-        .iter()
-        .all(|shelved| shelved.rows.is_empty() && !shelved.more)
-    {
-        let is_everyones = agent.is_none();
-        let offered = is_everyones.then(|| nobody(view, cx, theme, ladder));
-        if let Some(offered) = offered.flatten() {
-            return offered;
-        }
-        if work.opened.ready().is_none() {
-            return to_come(view, &work, cx, theme, ladder);
-        }
-        return match is_everyones {
-            true => design::empty_state(
-                "work-empty",
-                "bot",
-                "Nothing in the last day",
-                "What agents are asked and what comes of it shows here.",
-                ladder,
-                theme,
-            )
-            .into_any_element(),
-            false => div().into_any_element(),
+    if shelves.is_empty() {
+        return match work.opened.ready() {
+            None => to_come(view, &work, cx, theme, ladder),
+            Some(()) => div().into_any_element(),
         };
     }
     let mut page = div().flex().flex_col().gap(space::BLOCK);
-    for Shelved { shelf, rows, more } in shelves {
+    for Shelved {
+        shelf, rows, more, ..
+    } in shelves
+    {
         let (shelf, more) = (*shelf, *more);
         let rows: Vec<Memo> = rows
             .iter()
@@ -139,18 +124,13 @@ fn shelves(
             .collect();
         let (id, label) = match shelf {
             Shelf::Failing => ("work-failing", "Stopped on an error"),
-            Shelf::Held => ("work-held", "Waiting on a person"),
+            Shelf::Yours => ("work-yours", "Waiting on you"),
+            Shelf::Held => ("work-held", "Waiting on others"),
+            Shelf::Again => ("work-again", "Asking again by itself"),
             Shelf::Working => ("work-working", "Working now"),
             Shelf::Finished => ("work-finished", "Finished in the last day"),
             Shelf::Waiting => ("work-waiting", "Waiting on something else"),
         };
-        let only_recorded = (shelf == Shelf::Held).then(|| {
-            inset(div(), ladder)
-                .py(space::XS)
-                .text_type(ladder.secondary)
-                .text_color(theme.muted)
-                .child(ONLY_RECORDED)
-        });
         let answers_refused = match shelf {
             Shelf::Finished => {
                 unanswered("work-answers", view, &work.finished(), cx, theme, ladder)
@@ -177,7 +157,6 @@ fn shelves(
                 .flex()
                 .flex_col()
                 .child(heading(id, label, theme, ladder))
-                .children(only_recorded)
                 .children(answers_refused)
                 .children(rows)
                 .children(shown_more),
@@ -281,7 +260,7 @@ fn title(view: &Agents, about: &About) -> Option<String> {
     given.or_else(|| work.named(about)?.title.clone())
 }
 
-pub(super) fn called(view: &Agents, about: &About, lead: &Lead) -> (String, Option<String>) {
+pub(crate) fn called(view: &Agents, about: &About, lead: &Lead) -> (String, Option<String>) {
     let names = view.called();
     let title = title(view, about);
     let of_it = match about {
@@ -310,48 +289,76 @@ struct Said {
     works: bool,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum Ink {
+    Agent,
+    Danger,
+    Muted,
+}
+
+/// What a line says of its piece of work: who leads it, and how it stands or what came of it.
+pub(crate) struct Says {
+    pub ink: Ink,
+    pub words: String,
+}
+
+pub(crate) fn says(view: &Agents, shelf: Shelf, row: &work::Row) -> Says {
+    let lead = &row.lead;
+    let called = view.called();
+    let (_, of_it) = self::called(view, &row.about, lead);
+    let came_of_it = (shelf == Shelf::Finished).then(|| view.record());
+    let came_of_it = came_of_it.and_then(|record| {
+        let answer = record.answer(lead.conversation)?;
+        Some(Text::of(answer, &record.labels, called.names).line(called.names))
+    });
+    let (ink, words) = match &row.stands {
+        Stands::Working => (Ink::Agent, of_it.unwrap_or_else(|| "Working".to_owned())),
+        Stands::Failing(reason) => (Ink::Danger, format!("Stopped: {reason}")),
+        Stands::Again(reason) => (Ink::Muted, format!("Asking again by itself: {reason}")),
+        Stands::Held(hold) => {
+            let held = held_by(hold, lead.agent, called, &view.waits);
+            (Ink::Muted, format!("Waiting {held}"))
+        }
+        Stands::Stopped => (
+            Ink::Muted,
+            "Stopped, and nothing says what it waits on".to_owned(),
+        ),
+        Stands::Said(word, tone) => {
+            let said = came_of_it.map(|said| format!("{word} · {said}"));
+            let ink = match tone {
+                Tone::Danger => Ink::Danger,
+                _ => Ink::Muted,
+            };
+            (ink, said.unwrap_or_else(|| word.clone()))
+        }
+        Stands::Answered => {
+            let said = came_of_it.or(of_it);
+            (Ink::Muted, said.unwrap_or_else(|| "Answered".to_owned()))
+        }
+    };
+    Says {
+        ink,
+        words: format!("{} · {words}", called.name(lead.agent)),
+    }
+}
+
 impl Said {
     fn of(view: &Agents, shelf: Shelf, row: &work::Row, theme: &Theme) -> Said {
         let lead = &row.lead;
-        let called = view.called();
-        let (title, of_it) = self::called(view, &row.about, lead);
-        let came_of_it = (shelf == Shelf::Finished).then(|| view.record());
-        let came_of_it = came_of_it.and_then(|record| {
-            let answer = record.answer(lead.conversation)?;
-            Some(Text::of(answer, &record.labels, called.names).line(called.names))
-        });
-        let (colour, words) = match &row.stands {
-            Stands::Working => (theme.agent, of_it.unwrap_or_else(|| "Working".to_owned())),
-            Stands::Failing(reason) => (theme.danger, format!("Stopped: {reason}")),
-            Stands::Held(hold) => {
-                let held = held_by(hold, lead.agent, called, &view.waits);
-                (theme.muted, format!("Waiting {held}"))
-            }
-            Stands::Stopped => (
-                theme.muted,
-                "Stopped, and nothing says what it waits on".to_owned(),
-            ),
-            Stands::Said(word, tone) => {
-                let said = came_of_it.map(|said| format!("{word} · {said}"));
-                let colour = match tone {
-                    Tone::Danger => theme.danger,
-                    _ => theme.muted,
-                };
-                (colour, said.unwrap_or_else(|| word.clone()))
-            }
-            Stands::Answered => {
-                let said = came_of_it.or(of_it);
-                (theme.muted, said.unwrap_or_else(|| "Answered".to_owned()))
-            }
-        };
+        let (title, _) = self::called(view, &row.about, lead);
+        let Says { ink, words } = says(view, shelf, row);
         let ago = row.ago.as_ref().map(|ago| format!("{ago} ago"));
         Said {
             key: row.about.key(),
             wearer: view.faces().of(lead.agent),
             title,
             aside: ago.unwrap_or_default(),
-            words: format!("{} · {words}", called.name(lead.agent)),
-            colour,
+            words,
+            colour: match ink {
+                Ink::Agent => theme.agent,
+                Ink::Danger => theme.danger,
+                Ink::Muted => theme.muted,
+            },
             works: row.stands == Stands::Working,
         }
     }

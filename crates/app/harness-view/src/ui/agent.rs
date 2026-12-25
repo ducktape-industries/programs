@@ -122,7 +122,7 @@ fn detail(
                     .pl(space::SM)
                     .when(pane_goes_on, |work| work.pr(space::XL));
                 let work = work.when(!pane_goes_on, |work| work.pr(space::SM));
-                let of_agent = super::work::of_agent(agent, cx, theme, ladder);
+                let of_agent = super::work::of_agent(cx, theme, ladder);
                 work.child(of_agent).into_any_element()
             }
             Tab::Calls => crate::usage::calls(agent, cx, theme, ladder),
