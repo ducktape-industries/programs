@@ -149,8 +149,37 @@ two panes with Stats first. Choosing an agent opens its details. Back or pressin
 the docked list returns home. On phones each is a tab. Explicit links and restored details keep their
 destination.
 
-A figure of Stats that changes on screen rolls to its new number, a table's cell is washed green or red
-under an arrow as it goes up or down, and its rows slide to their places as a column's head reorders them.
+## Stats
+
+`src/stats.rs` answers, in this order: how much was used, whether that is more than usual, when, whose
+and which model's it was, and whether anything is stopped. A figure that answers none of these stands
+where it is asked for: an agent opened in its list shows its requests, how many tokens each took, how
+much came from the cache and how many failed, over what the tokens went to, and those four lead to its
+Metrics.
+
+The day is the last 24 hours, a column an hour. The week is today and the six days before it, each from
+the reader's own midnight: a column a day, and under them a map of its hours, since a column says which
+day was heavy and only the map which hour. The hour or the day under a hand is told by the lists too,
+and a press or a lifted finger keeps it. Usual is the average day of the seven before, or of those the
+network had; a week is measured by the same hours a week earlier.
+
+The hours that are over never change, so they are asked apart from the hour under way, and a block
+brings that hour alone. What an opened agent's tokens went to is asked for the hours that are kept, not
+for each a hand goes over (`src/pieces.rs`): the work of several conversations at one thing is one line,
+a room is one, and what is about nothing is its conversation.
+
+The estimated price is off until the reader asks, and then stays. It multiplies the hours' tokens by the
+prices harness keeps (`Prices`), each hour by the one that held then, and turns every amount on the page
+to dollars. A model with no price is said to have none and is left out of the sum, never counted as
+nothing: what is usual is told in dollars only where every token on both sides has a price, and else in
+tokens, and with no price for any the whole page keeps to tokens and says so. What an opened agent's
+tokens went to is priced by the model each conversation keeps now, since harness sums a conversation's
+hours without it. The page always says what the number is, what the API would charge, since an account on
+a subscription is not charged it, and how old the prices are, the oldest of them, with the page each was
+read from behind a press.
+
+What is stopped is counted as Work counts it. Beside Work it is one line that leads there, which says
+why; a look without Work lists each.
 
 ## A prompt being written
 
@@ -245,8 +274,7 @@ when it says it moved. An answer that moves no word on the screen is held and dr
 | What was asked and answered | `record::State` | the record under the shelves and a piece of work's page |
 | An agent's setup and conversations | `Detailed` | that agent's page, and one row for the conversation that moved |
 | Usage and calls of one agent | `usage::State` | the open tab, and the tabs, which count the calls |
-| The hours' tokens, split for the charts as they land | `tokens::State` | the charts, which a hover alone draws too |
-| The table of agents, put in its order as it lands | `stats::State` | the table and the figures |
+| What was used in the hours the Stats page tells, what is usual, the prices, and the hours a hand is on or left kept | `stats::State` | that page, each agent's line and each day of the map a memo of what it says |
 | An open conversation | `Talk` | its page, and one row for a frame |
 | The reply being written | `Forming` | that reply |
 | The models a provider offers | `Offers` | the picker |

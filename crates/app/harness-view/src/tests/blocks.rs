@@ -405,21 +405,22 @@ fn the_calls_behind_a_reason_gain_the_one_that_fails_later() {
 }
 
 #[test]
-fn the_stats_are_sent_the_sum_of_the_agent_that_spent_alone() {
+fn the_stats_are_sent_the_hour_under_way_alone() {
     let (mut cx, shared) = seated(Net::default(), EDDY);
     let theirs = |event: u64, time: u64| harness::UsageRecord {
         agent: ATLAS,
-        ..record(event, time, model("another-model", 5_000))
+        ..record(event, time, model("another-model", 50))
     };
     shared.borrow_mut().usage.push(theirs(3, LAST_TIME + 1_000));
     let (sent, asked) = block(&mut cx);
-    let sums = (sent.iter()).filter_map(|one| match one {
-        harness::Query::UsageSums { sums, .. } => Some(sums.iter().map(|sum| sum.agent)),
+    let hours = (sent.iter()).filter_map(|one| match one {
+        harness::Query::UsageHours { from, to, .. }
+        | harness::Query::UsageByAgent { from, to, .. } => Some((*from, *to)),
         _ => None,
     });
-    assert_eq!(sums.flatten().collect::<Vec<_>>(), [ATLAS]);
-    let whole = |one: &harness::Query| matches!(one, harness::Query::UsageByAgent { .. });
-    assert!(!sent.iter().any(whole), "{sent:?}");
+    let hour = LAST_TIME / HOUR * HOUR;
+    let latest = (hour, hour + HOUR);
+    assert_eq!(hours.collect::<Vec<_>>(), [latest, latest], "{sent:?}");
     assert!(asked.is_empty(), "{asked:?}");
     assert!(cx.find("stats-agent-24").is_some(), "{:?}", cx.texts());
 

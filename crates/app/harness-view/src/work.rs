@@ -37,7 +37,7 @@ pub(crate) enum About {
 }
 
 impl About {
-    fn of(place: Option<&Place>, conversation: u64) -> About {
+    pub(crate) fn of(place: Option<&Place>, conversation: u64) -> About {
         match place {
             Some(place @ (Place::Resource { .. } | Place::Part { .. })) => {
                 About::Resource(place.resource().key())
@@ -332,7 +332,7 @@ pub(crate) struct Named {
     pub title: Option<String>,
     pub link: Option<String>,
     pub topic: Option<String>,
-    room: Option<String>,
+    pub room: Option<String>,
     closed_at: Option<u64>,
 }
 
@@ -541,10 +541,10 @@ async fn block(host: Host, conversations: Vec<u64>) -> Result<Seats, Error> {
 
 /// What a piece of work is named from: its lead, over or not, and where that is.
 #[derive(Clone, Debug, PartialEq)]
-struct ToName {
-    conversation: u64,
-    closed: bool,
-    place: Option<Place>,
+pub(crate) struct ToName {
+    pub conversation: u64,
+    pub closed: bool,
+    pub place: Option<Place>,
 }
 
 impl ToName {
@@ -583,7 +583,7 @@ async fn named(host: &Host, chain: &str, about: &About, work: &ToName) -> Result
     })
 }
 
-async fn names(
+pub(crate) async fn names(
     host: Host,
     chain: String,
     rooms: Rooms,

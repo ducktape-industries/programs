@@ -253,6 +253,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::ClaimConversations { .. }
         | Op::AdoptOwners { .. }
         | Op::ListModels { .. }
+        | Op::SetPrice { .. }
         | Op::RetireRoutes { .. }
         | Op::Revise { .. }
         | Op::Adopt { .. }

@@ -49,13 +49,9 @@ pub(super) fn stats(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let numbers = div()
-        .px(design::space::BLOCK)
-        .py(design::space::SM)
-        .child(crate::ui::stats::body(cx, theme, ladder));
     let body = vec![
         tabs(view, cx, theme, ladder).into_any_element(),
-        numbers.into_any_element(),
+        crate::ui::stats::page(view),
     ];
     let names = ("agents-stats-page", "Agents");
     super::first(names, "agents-stats-list", body, view, cx, theme, ladder)

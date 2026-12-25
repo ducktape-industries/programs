@@ -311,7 +311,15 @@ wire's `GET /models`, answered by an account of the pool (the node asks Anthropi
 is written over the rows `Query::ProviderModels { provider, page }` reads (`provider-model/`). A
 provider never says when it takes a new model, so whoever offers the choice (a create form as its
 provider is picked, a founding) sends `ListModels` at that moment. The list only offers: a
-configuration may name any model its provider takes. A configuration that names no provider
+configuration may name any model its provider takes. No provider's API says what a model costs, so
+whoever reads it at the provider's page sets it: `SetPrice { provider, model, from, price, source }`,
+any account, writes a row (`price/`) in millionths of a US dollar for a million tokens of each kind
+that `Usage` counts, with where it was read, who set it and when; `price: null` takes the row off. A
+row holds from the time it names, so a change of price is a row of its own and the hours before it
+keep what they cost. `Query::Prices { page }` answers every row, and the contract's `ModelPrice::at`
+picks the one an hour costs and `Price::of` what its tokens come to, so each reader counts alike. A
+model no row names has no price known here, which a reader says rather than count it as nothing.
+A configuration that names no provider
 (`Configured::Unprovided`, its configuration kept so its setup can name one) or a provider no
 ready account serves asks no model. The routes, pool switches, preferred services and
 passed-over services harness kept before the one pool, and the retired budget's per-service paces

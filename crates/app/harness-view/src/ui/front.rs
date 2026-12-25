@@ -5,15 +5,16 @@ use view::design::{Ladder, Rim, Type, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Memo, Rems, Stateful};
 use working_view::asks::{Asks, asks};
-use working_view::day::{Day, day};
+use working_view::day::{Column, Day, day};
 use working_view::lists::{Look, Sizes, is_wide, section_head, tool_card};
 
 use crate::front::{ASKED, Front, Group, Line, Listed, Person, Piece, Stop, Wants};
+use crate::ui::tokens::clock_of;
 use crate::work::Shelf;
 
 const CARD: (f64, f64) = (28., 32.);
 const DOES_ACROSS: Rems = rem(240.);
-const BESIDE_THE_WORDS: f64 = 12.;
+pub(super) const BESIDE_THE_WORDS: f64 = 12.;
 
 fn wants(
     wants: Wants,
@@ -373,17 +374,18 @@ impl Front {
         if finished.count == 0 {
             return None;
         }
-        let hours = &self.read.hours;
-        let counts: Vec<usize> = hours.iter().map(|(_, count)| *count).collect();
-        let clocks = hours.iter().map(|(began, _)| design::clock(*began));
-        let clocks: Vec<String> = clocks.map(|clock| clock.replacen(":00", "", 1)).collect();
+        let hours = self.read.hours.iter();
+        let hours = hours.map(|(began, count)| Column::counted(*count, clock_of(*began)));
+        let hours: Vec<Column> = hours.collect();
         let shown = Day {
             id: "work-hour",
             named: "What finished in the last 24 hours",
-            counts: &counts,
-            clocks: &clocks,
+            columns: &hours,
             told: self.hour(),
             hand: &self.hours,
+            ink: (look.theme.success, look.theme.success_soft),
+            tall: 72.,
+            apart: 3.,
         };
         let columns = day(&shown, Front::hand_on_the_day, look, cx);
         let refused = self.read.refused.clone().map(|refused| {
@@ -438,7 +440,7 @@ impl Front {
     }
 }
 
-fn look(across: f32, ladder: Ladder, theme: Theme) -> Look {
+pub(super) fn look(across: f32, ladder: Ladder, theme: Theme) -> Look {
     let mut sizes = Sizes::of(&ladder, is_wide(across));
     if !ladder.touch {
         sizes.side = BESIDE_THE_WORDS;

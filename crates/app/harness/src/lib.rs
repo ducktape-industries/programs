@@ -52,6 +52,7 @@ mod pictures;
 mod place_names;
 mod post_facts;
 mod posted;
+mod prices;
 mod program;
 mod promises;
 mod prompts;
@@ -317,6 +318,23 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::ListModels { provider } => (
             format!("List provider {provider}'s models"),
             vec![field("provider", Value::text(provider))],
+        ),
+        Op::SetPrice {
+            provider,
+            model,
+            price,
+            source,
+            ..
+        } => (
+            match price {
+                Some(_) => format!("Set the price of {provider}'s {model}"),
+                None => format!("Take a price of {provider}'s {model} off"),
+            },
+            vec![
+                field("provider", Value::text(provider)),
+                field("model", Value::text(model)),
+                field("source", Value::text(source)),
+            ],
         ),
         Op::OpenExternal { agent, place, .. } => (
             format!("Open a conversation agent {agent} keeps outside harness"),

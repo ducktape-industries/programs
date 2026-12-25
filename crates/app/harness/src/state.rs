@@ -14,8 +14,8 @@ use crate::pictures::{Hidden, Picture, PicturePart, PictureWords};
 use crate::threads::Threads;
 
 use crate::{
-    Body, Booking, CallRow, Extension, FinalError, Gateway, Partial, Place, ProviderModel, Sealed,
-    SealedAnswer, Tally, Window,
+    Body, Booking, CallRow, Extension, FinalError, Gateway, ModelPrice, Partial, Place,
+    ProviderModel, Sealed, SealedAnswer, Tally, Window,
 };
 
 pub(crate) const POST_ORIGINS: Map<String, (u64, String)> = Map::new("post-origin/");
@@ -41,6 +41,7 @@ pub(crate) const ACTIVITY_CHANNELS: Set<(u64, String)> = Set::new("activity-chan
 pub(crate) const ACTIVITY_PARTS: Set<(String, String, u64)> = Set::new("activity-part/");
 pub const PROVIDER_WINDOWS: Map<(String, String), Window> = Map::new("provider-window/");
 pub const PROVIDER_MODELS: Map<(String, String), ProviderModel> = Map::new("provider-model/");
+pub const PRICES: Map<(String, String, u64), ModelPrice> = Map::new("price/");
 pub const GATEWAYS: Map<String, Gateway> = Map::new("gateway/");
 pub const EXTENSIONS: Item<Vec<Extension>> = Item::new("extensions");
 pub const OWNERS: Item<ownership_contract::GroupId> = Item::new("owners");
@@ -334,6 +335,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::retired::PREFERRED_SERVICES.table(),
     PROVIDER_WINDOWS.table(),
     PROVIDER_MODELS.table(),
+    PRICES.table(),
     GATEWAYS.table(),
     OWNERS.table(),
     EXTENSIONS.table(),

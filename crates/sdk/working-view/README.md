@@ -42,8 +42,9 @@ the work itself (harness-view, and conversations-view in a frame given `story`) 
   `Pressed`. The one told is as tall as its own words and the cards stand right under it. While a hand is on
   the cards its title and what stands about it keep the lines they had as the hand came, a longer one ending
   in an ellipsis, so nothing moves under the hand; as it goes they take their own room and the cards slide to it.
-- `day` (`src/day.rs`): the last day as a column an hour, which a hand slides over, a finger or the arrows too.
-  It takes counts and the clock each hour began at, and the view shows what came of the hour told.
+- `day` (`src/day.rs`): an amount an hour or a day as a column each, which a hand slides over, a finger or the
+  arrows too. A `Column` holds how much it stands for, what is told of it and its name, and one with its
+  amount over it has its name under it at all times; the view shows what came of the one told.
 - `Doing`: one word for each harness state: `thinking…` while the agent asks its model; the tool
   it called last in words with how many tools the turn has called (`searching code · tool 9`)
   while it runs tools, and that tool's kind, as harness's `TurnsNow` says them; `writing…`, `waiting…`, `retrying…`, `stopped`, and `received, waiting its turn` while a

@@ -124,7 +124,7 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
     let home = matches!(active, Screen::Stats | Screen::Work);
     let panes = docked || home;
     let screen = match active {
-        Screen::List | Screen::Stats => stats::body(cx, &theme, ladder),
+        Screen::List | Screen::Stats => stats::page(view),
         Screen::Work => work::page(cx, &theme, ladder),
         Screen::Subject => subject::page(cx, &theme, ladder),
         Screen::Create => create::render(view, cx, &theme, ladder),

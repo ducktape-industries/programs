@@ -1,593 +1,577 @@
-//! The Stats tab: every agent's usage over a day or a week as figures, token use and cache hit rate
-//! per hour, a row per agent that opens its dashboard, in the order of the column pressed, and the
-//! conversations failing now, each drawn apart. A number that moves while it is watched shows once.
-use std::cmp::Ordering;
-use std::collections::HashMap;
-use view::design::{Ladder, Moved, Series, Span, rem, space};
+//! The Stats page as it is drawn (`stats`): how much was used beside what is usual, an hour or a day a
+//! column and a week's hours as a map, whose and which model's it was, and whether anything stopped.
+//! In a wide pane the bars stand beside the map and the agents beside the rest.
+use view::design::{Hand, Type, rem, space};
 use view::prelude::*;
-use view::{Div, FontWeight, Rems, Stateful, StyleRefinement};
+use view::{Div, FontWeight, Memo, Stateful, relative};
+use working_view::day::{Column, Day, day};
+use working_view::lists::Look;
 
-use super::{caption, placeholders, waiting_as};
-use crate::stats::{Column, Failing, Order, Reads, State, Stats};
-use crate::tokens::{self, Range, cache_hit};
-use crate::ui::tokens::{range_choice, short};
-use crate::words::{failing_words, place_label};
-use crate::{Agents, Screen};
-use harness_contract::{AgentUsageStat, UsageStat};
+use super::front::{BESIDE_THE_WORDS, look};
+use super::tokens::{against, amount, clock_of, day_name, dollars, short, when, worded};
+use crate::Agents;
+use crate::stats::{State, Stopped, Wants};
+use crate::tokens::{HOUR, Range, Span, Unit, Used, days, of_day, sums, whole};
 
-const CELL: f32 = 84.;
-const BRUSH: f32 = 6.;
-const FIGURE: f32 = 140.;
-const ARROW: Rems = rem(11.);
+const APART_FROM: f32 = 780.;
+const LEFT_OF_IT: f32 = 0.58;
+const HOURS_A_DAY: usize = 24;
+const DAYS_ACROSS: f64 = 44.;
+const CLOCKS: [usize; 4] = [0, 6, 12, 18];
+const DIMMED: f32 = 0.35;
+const TOTAL: (Type, Type) = (Type::lined(40., 46.), Type::lined(36., 42.));
+const BESIDE_THE_TOTAL: Type = Type::lined(17., 24.);
 
-fn percent(part: u64, whole: u64) -> String {
-    match whole {
-        0 => "–".to_owned(),
-        whole => format!("{:.1}%", part as f64 * 100. / whole as f64),
-    }
+pub(crate) fn page(view: &Agents) -> AnyElement {
+    let page = view.stats_page().map(IntoElement::into_any_element);
+    page.unwrap_or_else(|| div().into_any_element())
 }
 
-fn per_turn(stat: &UsageStat) -> String {
-    stat.tokens()
-        .checked_div(stat.responses)
-        .map_or_else(|| "–".to_owned(), short)
+/// One hour of the map: how deep it is drawn, and what is told of it.
+#[derive(Clone, Debug, PartialEq)]
+struct Cell {
+    deep: u8,
+    said: String,
+    is_lit: bool,
 }
 
-fn summed(agents: &[AgentUsageStat]) -> UsageStat {
-    let mut total = UsageStat::default();
-    for row in agents {
-        let (usage, stat) = (&mut total.usage, &row.stat);
-        usage.input += stat.usage.input;
-        usage.output += stat.usage.output;
-        usage.cache_read += stat.usage.cache_read;
-        usage.cache_write += stat.usage.cache_write;
-        total.responses += stat.responses;
-        total.model_failures += stat.model_failures;
-        total.summaries += stat.summaries;
-    }
-    total
-}
-
-fn head(range: Range, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
-    div()
-        .id(HEAD)
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .justify_between()
-        .gap(space::MD)
-        .when(!ladder.touch, |head| {
-            head.child(design::heading("stats-title", "Stats", 1, theme))
-        })
-        .child(range_choice(range, ladder, theme, cx))
-}
-
-fn figures(stats: &Stats, theme: &Theme, ladder: &Ladder) -> Div {
-    let total = summed(&stats.agents);
-    let (hit, read) = cache_hit(&total.usage);
-    let failing = stats.failing.len();
-    let shown = [
-        (
-            "tokens",
-            "Tokens",
-            design::grouped(total.tokens()),
-            format!("in {}", Range::of(stats.span()).label()),
-        ),
-        (
-            "cache",
-            "Cache hit rate",
-            percent(hit, read),
-            "read ÷ (read + write + input)".to_owned(),
-        ),
-        (
-            "turns",
-            "Turns",
-            design::grouped(total.responses),
-            format!("{} tokens a turn", per_turn(&total)),
-        ),
-        (
-            "failures",
-            "Failures",
-            design::grouped(total.model_failures),
-            format!("{failing} failing now"),
-        ),
-        (
-            "compactions",
-            "Compactions",
-            design::grouped(total.summaries),
-            "summaries written".to_owned(),
-        ),
-    ];
-    div()
-        .flex()
-        .flex_wrap()
-        .gap(space::LG)
-        .children(shown.into_iter().map(|(key, label, value, note)| {
-            let id = SharedString::from(format!("stats-figure-{key}"));
-            div().flex_1().min_w(px(FIGURE)).child(
-                design::figure(id, label, value, ladder, theme)
-                    .note(note)
-                    .rolls(),
-            )
-        }))
-}
-
-const HIT_RATE: &str = "stats-cache-chart";
-
-fn hit_rate(
-    view: &Agents,
-    state: &tokens::State,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    let title = match state.agent {
-        Some(agent) => format!("Cache hit rate per hour · {}", view.agent_name(agent)),
-        None => "Cache hit rate per hour".to_owned(),
-    };
-    let Some((hours, split)) = state.shown() else {
-        let reads = "Reading the cache hit rate";
-        return design::chart_to_come(HIT_RATE, title, reads, ladder, theme).into_any_element();
-    };
-    let share = |(hit, read): (u64, u64)| hit as f64 / read.max(1) as f64;
-    let by_hour = split.hits.iter();
-    let points: Vec<(u64, f64)> = by_hour
-        .map(|(hour, summed)| (*hour, share(*summed)))
-        .collect();
-    if points.is_empty() {
-        return design::quiet("No input tokens reported in this range.", theme).into_any_element();
-    }
-    let (hit, read) = split.hits.iter().fold((0, 0), |(hit, read), (_, each)| {
-        (hit + each.0, read + each.1)
-    });
-    let when = |hour: u64| match state.range.hours() > 24 {
-        true => format!("{} {}", design::day(hour), design::clock(hour)),
-        false => design::clock(hour),
-    };
-    let picked = state
-        .hits
-        .hour
-        .and_then(|hour| points.iter().find(|(at, _)| *at == hour).copied());
-    let words = |(hour, share): &(u64, f64)| format!("{:.1}% at {}", share * 100., when(*hour));
-    let aside = match picked {
-        Some(point) => words(&point),
-        None => points
-            .iter()
-            .min_by(|one, other| one.1.total_cmp(&other.1))
-            .map_or_else(String::new, |point| format!("lowest {}", words(point))),
-    };
-    let series = Series {
-        points,
-        top: 1.,
-        step: false,
-    };
-    let span = Span {
-        from: hours.from,
-        to: hours.to,
-        picked: state.hits.hour,
-    };
-    let grid = [(0., "0%"), (0.5, "50%"), (1., "100%")]
-        .map(|(value, label)| (value, SharedString::from(label)));
-    design::chart(HIT_RATE, title, series, span, ladder, theme)
-        .reading(percent(hit, read), aside)
-        .tip(picked.as_ref().map(words).unwrap_or_default())
-        .grid(grid)
-        .plotted(state.hits.plotted)
-        .on_bounds(
-            cx.listener(|view: &mut Agents, bounds: &Bounds<Pixels>, _, cx| {
-                view.tokens_plotted(|tokens| &mut tokens.hits, *bounds, cx)
-            }),
-        )
-        .on_pick(
-            cx.listener(|view: &mut Agents, picked: &Option<u64>, _, cx| {
-                view.tokens_pointed(|tokens| &mut tokens.hits, *picked, cx)
-            }),
-        )
-        .into_any_element()
-}
-
-impl Column {
-    fn label(self) -> &'static str {
-        match self {
-            Column::Agent => "Agent",
-            Column::Tokens => "Tokens",
-            Column::HitRate => "Hit rate",
-            Column::Turns => "Turns",
-            Column::PerTurn => "Per turn",
-            Column::Failures => "Failures",
-            Column::Compactions => "Compactions",
-        }
-    }
-
-    fn key(self) -> &'static str {
-        match self {
-            Column::Agent => "agent",
-            Column::Tokens => "tokens",
-            Column::HitRate => "hit-rate",
-            Column::Turns => "turns",
-            Column::PerTurn => "per-turn",
-            Column::Failures => "failures",
-            Column::Compactions => "compactions",
-        }
-    }
-
-    fn reads(self, stat: &UsageStat) -> Reads {
-        let words = match self {
-            Column::Agent => String::new(),
-            Column::Tokens => short(stat.tokens()),
-            Column::HitRate => {
-                let (hit, read) = cache_hit(&stat.usage);
-                percent(hit, read)
-            }
-            Column::Turns => design::grouped(stat.responses),
-            Column::PerTurn => per_turn(stat),
-            Column::Failures => design::grouped(stat.model_failures),
-            Column::Compactions => design::grouped(stat.summaries),
+impl State {
+    fn controls(&self, look: &Look, cx: &mut Context<State>) -> Div {
+        let Look {
+            sizes,
+            ladder,
+            theme,
+        } = look;
+        let choices = Range::ALL.map(|range| {
+            let id = SharedString::from(format!("stats-range-{}", range.key()));
+            (ElementId::from(id), SharedString::from(range.label()))
+        });
+        let picked = Range::ALL.iter().position(|each| *each == self.range);
+        let entity = cx.entity().downgrade();
+        let ranges = design::segmented(
+            "stats-range",
+            "How far back",
+            ladder,
+            theme,
+            picked,
+            choices,
+            move |index, _, cx| {
+                let range = Range::ALL[index.min(Range::ALL.len() - 1)];
+                let _ = entity.update(cx, |stats, cx| stats.ranges(range, cx));
+            },
+        );
+        let turns =
+            || cx.listener(|stats: &mut State, _: &ClickEvent, _, cx| stats.turns_the_price(cx));
+        let ink = match self.priced {
+            true => theme.foreground,
+            false => theme.muted,
         };
-        let value = self.value(stat);
-        Reads { words, value }
+        let said = "Estimated price";
+        let switch = design::switch(
+            "stats-priced",
+            said,
+            self.priced,
+            true,
+            ladder,
+            theme,
+            turns(),
+        );
+        let priced = div()
+            .flex()
+            .items_center()
+            .gap(space::XS)
+            .child(
+                worded(sizes.now, ink, said)
+                    .id("stats-priced-label")
+                    .cursor_pointer()
+                    .on_click(turns()),
+            )
+            .child(switch);
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_between()
+            .gap(space::SM)
+            .px(rem(sizes.side))
+            .child(ranges.flex_none().w(rem(176.)))
+            .child(priced)
     }
-}
 
-fn numbers(ladder: &Ladder) -> &'static [Column] {
-    match ladder.touch {
-        true => &[Column::Tokens, Column::HitRate, Column::Failures],
-        false => &[
-            Column::Tokens,
-            Column::HitRate,
-            Column::Turns,
-            Column::PerTurn,
-            Column::Failures,
-            Column::Compactions,
-        ],
+    fn total(&self, used: &Used, look: &Look) -> Div {
+        let Look { sizes, theme, .. } = look;
+        let unit = self.unit();
+        let sum = whole(&used.rows, used.span, self.prices());
+        let (big, beside) = match unit {
+            Unit::Tokens => (short(sum.tokens()), "tokens".to_owned()),
+            Unit::Dollars => {
+                let counted = short(sum.tokens() - sum.unpriced);
+                (dollars(sum.cost.all()), format!("for {counted} tokens"))
+            }
+        };
+        let size = match sizes.touch {
+            true => TOTAL.0,
+            false => TOTAL.1,
+        };
+        let total = div()
+            .flex()
+            .items_center()
+            .gap(space::SM)
+            .child(worded(size, theme.foreground, big).font_weight(FontWeight::SEMIBOLD))
+            .child(design::on_baseline(
+                worded(BESIDE_THE_TOTAL, theme.muted, beside),
+                BESIDE_THE_TOTAL.size,
+                size.size,
+            ));
+        let usual = self.usual().map(|(usual, by)| {
+            let was = match by == unit {
+                true => amount(usual, by),
+                false => format!("{} tokens", short(usual)),
+            };
+            match (used.range, against(sum.much(by), usual)) {
+                (Range::Day, often) => format!("{often} the usual {was} a day"),
+                (Range::Week, often) if often == "About" => {
+                    format!("About the same as the 7 days before, {was}")
+                }
+                (Range::Week, often) => format!("{often} the 7 days before, {was}"),
+            }
+        });
+        let is_to_come = self.waits_for_the_usual();
+        let usual = (usual.is_some() || is_to_come).then(|| {
+            worded(sizes.now, theme.muted, usual.unwrap_or_default())
+                .id("stats-usual")
+                .min_h(sizes.now.line_h())
+        });
+        let is_read = self.priced && self.prices.ready().is_some();
+        let has_no_price = (is_read && sum.has_no_price()).then(|| {
+            let said = "No price is set for the models used here, so tokens are shown.";
+            worded(sizes.now, theme.muted, said)
+        });
+        let falls_short = (!used.complete).then(|| {
+            let said = "The oldest hours are still being added up and count short.";
+            worded(sizes.now, theme.muted, said)
+        });
+        div()
+            .flex()
+            .flex_col()
+            .px(rem(sizes.side))
+            .child(total)
+            .children(usual)
+            .children(has_no_price)
+            .children(falls_short)
     }
-}
 
-fn table_head(
-    column: Column,
-    order: Order,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-) -> Stateful<Div> {
-    let is_picked = order.by == column;
-    let glyph = match order.reversed {
-        false => "arrow-down",
-        true => "arrow-up",
-    };
-    let label = column.label();
-    let ascends = order.reversed != (column == Column::Agent);
-    let spoken = match (is_picked, ascends) {
-        (false, _) => format!("Order by {label}"),
-        (true, true) => format!("Ordered by {label}, ascending"),
-        (true, false) => format!("Ordered by {label}, descending"),
-    };
-    let head = div()
-        .id(SharedString::from(format!("stats-by-{}", column.key())))
-        .role(Role::Button)
-        .aria_label(spoken)
-        .focusable()
-        .cursor_pointer()
-        .on_click(
-            cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-                view.stats_ordered(column, cx)
-            }),
-        )
-        .h_full()
-        .flex()
-        .items_center()
-        .gap(space::XS)
-        .when(is_picked, |head| head.text_color(theme.foreground))
-        .child(label)
-        .children(is_picked.then(|| design::icon(glyph, ARROW)));
-    match column {
-        Column::Agent => head.flex_1().min_w_0(),
-        _ => head.w(px(CELL)).flex_none().flex_row_reverse(),
+    fn day(&self, used: &Used, look: &Look, cx: &mut Context<State>) -> Div {
+        let (theme, unit) = (&look.theme, self.unit());
+        let each = sums(&used.rows, used.span, self.prices(), |row| row.hour);
+        let columns = used.span.hours().map(|hour| {
+            let much = each.get(&hour).map_or(0, |sum| sum.much(unit));
+            let clock = clock_of(hour);
+            Column {
+                much,
+                said: format!("{} at {clock}", amount(much, unit)),
+                name: clock,
+                amount: None,
+            }
+        });
+        let columns: Vec<Column> = columns.collect();
+        let picked = self.picked();
+        let told = picked.and_then(|told| used.span.hours().position(|hour| told.holds(hour)));
+        let (tall, apart) = match look.sizes.touch {
+            true => (96., 3.),
+            false => (104., 5.),
+        };
+        let shown = Day {
+            id: "stats-hour",
+            named: "What was used in the last 24 hours",
+            columns: &columns,
+            told,
+            hand: &self.columns,
+            ink: (theme.agent, theme.agent_soft),
+            tall,
+            apart,
+        };
+        day(&shown, State::hand_on_the_columns, look, cx)
     }
-}
 
-/// Where a cell's number went since it was last drawn, and how many times it has gone anywhere.
-#[derive(Clone, Copy)]
-struct Went {
-    up: bool,
-    times: u64,
-}
+    fn week(&self, used: &Used, tall: f64, look: &Look, cx: &mut Context<State>) -> Div {
+        let (theme, unit, prices) = (&look.theme, self.unit(), self.prices());
+        let days = days(used.span);
+        let now = used.span.to - HOUR;
+        let columns = days.iter().map(|day| {
+            let much = whole(&used.rows, *day, prices).much(unit);
+            Column {
+                much,
+                said: format!("{} {}", amount(much, unit), when(*day, used.range, now)),
+                name: day_name(day.from, now).to_owned(),
+                amount: Some(amount(much, unit)),
+            }
+        });
+        let columns: Vec<Column> = columns.collect();
+        let picked = self.picked();
+        let told = picked.and_then(|told| days.iter().position(|day| day.holds(told.from)));
+        let apart = match look.sizes.touch {
+            true => 5.,
+            false => 8.,
+        };
+        let shown = Day {
+            id: "stats-day",
+            named: "What was used in the last 7 days",
+            columns: &columns,
+            told,
+            hand: &self.columns,
+            ink: (theme.agent, theme.agent_soft),
+            tall,
+            apart,
+        };
+        day(&shown, State::hand_on_the_columns, look, cx)
+    }
 
-fn went(now: &Reads, moved: Option<&Moved<Reads>>) -> Option<Went> {
-    let moved = moved?;
-    let up = match now.value.partial_cmp(&moved.from.value)? {
-        Ordering::Greater => true,
-        Ordering::Less => false,
-        Ordering::Equal => return None,
-    };
-    Some(Went {
-        up,
-        times: moved.times,
-    })
-}
+    fn map(&self, used: &Used, look: &Look, cx: &mut Context<State>) -> Div {
+        let Look { sizes, theme, .. } = look;
+        let unit = self.unit();
+        let each = sums(&used.rows, used.span, self.prices(), |row| row.hour);
+        let most = each.values().map(|sum| sum.much(unit)).max();
+        let most = most.unwrap_or_default().max(1);
+        let (now, picked) = (used.span.to - HOUR, self.picked());
+        let rows = days(used.span).into_iter().enumerate().map(|(at, day)| {
+            let mut cells: Vec<Option<Cell>> = vec![None; HOURS_A_DAY];
+            for hour in day.hours() {
+                let much = each.get(&hour).map_or(0, |sum| sum.much(unit));
+                let told = when(Span::hour(hour), used.range, now);
+                cells[of_day(hour)] = Some(Cell {
+                    deep: (much as f64 * 100. / most as f64).ceil() as u8,
+                    said: format!("{} {told}", amount(much, unit)),
+                    is_lit: picked.is_none_or(|picked| picked.holds(hour)),
+                });
+            }
+            let told = picked.filter(|picked| picked.is_an_hour() && day.holds(picked.from));
+            let told = told.map(|told| of_day(told.from));
+            let is_told = picked.is_some_and(|picked| day.holds(picked.from));
+            self.day_of_the_map(
+                at,
+                day_name(day.from, now),
+                cells,
+                (told, is_told),
+                look,
+                cx,
+            )
+        });
+        let rows: Vec<Memo> = rows.collect();
+        let hour = picked.filter(|picked| picked.is_an_hour());
+        let under = match hour {
+            Some(hour) => {
+                let much = each.get(&hour.from).map_or(0, |sum| sum.much(unit));
+                let said = format!("{} {}", amount(much, unit), when(hour, used.range, now));
+                let said = worded(sizes.small, theme.agent, said);
+                div().child(said.font_weight(FontWeight::MEDIUM))
+            }
+            None => {
+                let clocks = ["12 AM", "6 AM", "12 PM", "6 PM"].into_iter().zip(CLOCKS);
+                div().relative().children(clocks.map(|(clock, at)| {
+                    worded(sizes.small, theme.faint, clock)
+                        .absolute()
+                        .top_0()
+                        .left(relative(at as f32 / HOURS_A_DAY as f32))
+                }))
+            }
+        };
+        let under = under.ml(rem(DAYS_ACROSS)).pt(space::XS).h(rem(24.));
+        div()
+            .flex()
+            .flex_col()
+            .gap(rem(2.))
+            .px(rem(sizes.side))
+            .children(rows)
+            .child(under)
+    }
 
-fn cell(column: Column, words: String, tone: Hsla, went: Option<Went>, theme: &Theme) -> Div {
-    let plate = div()
-        .absolute()
-        .top(px(2.))
-        .bottom(px(2.))
-        .left(px(-BRUSH))
-        .right(px(-BRUSH))
-        .px(px(BRUSH))
-        .flex()
-        .items_center()
-        .justify_end()
-        .child(div().min_w_0().truncate().child(words));
-    let plate = match went {
-        None => plate.text_color(tone).into_any_element(),
-        Some(Went { up, times }) => {
-            let brush = match up == (column != Column::Failures) {
-                true => theme.success,
-                false => theme.danger,
+    fn day_of_the_map(
+        &self,
+        at: usize,
+        name: &'static str,
+        cells: Vec<Option<Cell>>,
+        told: (Option<usize>, bool),
+        look: &Look,
+        cx: &Context<State>,
+    ) -> Memo {
+        let (hand, look) = (self.map[at].clone(), *look);
+        let is_any_told = cells.iter().flatten().any(|cell| !cell.is_lit);
+        let deps = (name, cells.clone(), told, look.sizes);
+        let row = format!("stats-map-{at}-row");
+        cx.memo(row.clone(), deps, move |_, _, cx| {
+            let Look {
+                sizes,
+                ladder,
+                theme,
+            } = &look;
+            let heard = cx.listener(move |stats: &mut State, hand: &Hand, _, cx| {
+                stats.hand_on_the_map(at, *hand, cx);
+            });
+            let id = format!("stats-map-{at}");
+            let named = format!("The hours of {name}");
+            let (told, is_told) = told;
+            let tall = match sizes.touch {
+                true => rem(22.),
+                false => rem(24.),
             };
-            let glyph = match up {
-                true => "arrow-up",
-                false => "arrow-down",
+            let mut strip = design::under_hand(id.clone(), named, &hand, ladder, theme, heard)
+                .gap(rem(2.))
+                .at(told);
+            for (hour, cell) in cells.into_iter().enumerate() {
+                let stands = div().h(tall);
+                let (said, stands) = match cell {
+                    None => ("Not yet".to_owned(), stands),
+                    Some(cell) => {
+                        let deep = f32::from(cell.deep) / 100.;
+                        let ink = theme.surface_raised.blend(theme.agent.opacity(deep));
+                        let lit = match cell.is_lit {
+                            true => 1.,
+                            false => DIMMED,
+                        };
+                        (cell.said, stands.bg(ink).opacity(lit))
+                    }
+                };
+                strip = strip.place(format!("{id}-{hour}"), said, stands);
+            }
+            let (ink, weight) = match (is_told, is_any_told) {
+                (true, _) => (theme.muted, FontWeight::MEDIUM),
+                (false, true) => (theme.faint, FontWeight::NORMAL),
+                (false, false) => (theme.muted, FontWeight::NORMAL),
             };
-            let seen = StyleRefinement {
-                opacity: Some(1.),
-                ..Default::default()
-            };
-            let arrow = div()
-                .id("went")
-                .absolute()
-                .top_0()
-                .bottom_0()
-                .left(px(2.))
+            div()
+                .id(row)
                 .flex()
                 .items_center()
-                .opacity(0.)
-                .motion(design::clears_from(seen, design::LIT))
-                .child(design::icon(glyph, ARROW).text_color(brush));
-            let id = (column.key(), times);
-            design::lit(plate.child(arrow), id, brush, tone, design::LIT).into_any_element()
-        }
-    };
-    div()
-        .relative()
-        .w(px(CELL))
-        .h_full()
-        .flex_none()
-        .child(plate)
-}
-
-/// What every row of the table is drawn from beside its own usage.
-struct Table<'a> {
-    span: u64,
-    total: u64,
-    moves: HashMap<(u64, u64, Column), Moved<Reads>>,
-    view: &'a Agents,
-    theme: &'a Theme,
-    ladder: &'a Ladder,
-}
-
-fn agent_row(row: &AgentUsageStat, table: &Table, cx: &mut Context<Agents>) -> Stateful<Div> {
-    let (stat, agent) = (&row.stat, row.agent);
-    let (view, theme, ladder) = (table.view, table.theme, table.ladder);
-    let name = view.agent_name(agent);
-    let cells = numbers(ladder).iter().map(|column| {
-        let reads = column.reads(stat);
-        let went = went(&reads, table.moves.get(&(table.span, agent, *column)));
-        let share = stat.tokens() as f64 * 100. / table.total.max(1) as f64;
-        let (words, tone) = match column {
-            Column::Tokens => (format!("{} · {share:.0}%", reads.words), theme.foreground),
-            Column::Failures if stat.model_failures > 0 => (reads.words, theme.danger),
-            _ => (reads.words, theme.foreground),
-        };
-        cell(*column, words, tone, went, theme)
-    });
-    div()
-        .id(SharedString::from(format!("stats-agent-{agent}")))
-        .flex()
-        .items_center()
-        .gap(space::MD)
-        .h(ladder.row)
-        .text_type(ladder.secondary)
-        .role(Role::Button)
-        .aria_label(format!("{name}'s usage, by conversation"))
-        .focusable()
-        .cursor_pointer()
-        .motion(design::reorders())
-        .on_click(
-            cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.stats_open(agent, cx)),
-        )
-        .map(|row| design::pressed_row(row, ladder))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .truncate()
-                .font_weight(FontWeight::MEDIUM)
-                .child(name),
-        )
-        .children(cells)
-        .child(design::chevron(ladder, theme).flex_none())
-}
-
-fn by_agent(
-    state: &State,
-    stats: &Stats,
-    view: &Agents,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Div {
-    let section = div()
-        .flex()
-        .flex_col()
-        .gap(space::XS)
-        .child(design::row_title("By agent", ladder, theme))
-        .child(caption("Open one for its conversations.", theme));
-    if stats.agents.is_empty() {
-        return section.child(design::quiet("No agent used a model in this range.", theme));
+                .child(
+                    worded(sizes.small, ink, name)
+                        .flex_none()
+                        .w(rem(DAYS_ACROSS))
+                        .font_weight(weight),
+                )
+                .child(div().flex_1().min_w_0().child(strip))
+        })
     }
-    let span = stats.span();
-    let shown = stats.agents.iter().flat_map(|row| {
-        let reads = |column: &Column| ((span, row.agent, *column), column.reads(&row.stat));
-        numbers(ladder).iter().map(reads)
-    });
-    let table = Table {
-        span,
-        total: stats.agents.iter().map(|row| row.stat.tokens()).sum(),
-        moves: state.moves.of(shown, cx),
-        view,
-        theme,
-        ladder,
-    };
-    let columns = [Column::Agent].iter().chain(numbers(ladder));
-    let heads: Vec<_> = columns
-        .map(|column| table_head(*column, state.order, cx, theme))
-        .collect();
-    let header = div()
-        .id("stats-heads")
-        .when(ladder.touch, Stateful::detent)
-        .flex()
-        .items_center()
-        .gap(space::MD)
-        .h(ladder.row)
-        .text_type(ladder.caption)
-        .text_color(theme.muted)
-        .children(heads)
-        .child(design::chevron(ladder, theme).flex_none().invisible());
-    let rows: Vec<_> = state
-        .arranged()
-        .map(|row| agent_row(row, &table, cx))
-        .collect();
-    section.child(header).children(rows)
-}
 
-fn failing_row(
-    failing: &Failing,
-    view: &Agents,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Stateful<Div> {
-    let thread = failing.error.thread;
-    let place = match failing.place() {
-        Some(place) => place_label(failing.agent, &place, view.called()),
-        None => "its agent's inbox".to_owned(),
-    };
-    let title = format!(
-        "{} · conversation {thread} · {place}",
-        view.agent_name(failing.agent)
-    );
-    div()
-        .id(SharedString::from(format!("stats-failing-{thread}")))
-        .flex()
-        .items_center()
-        .gap(space::SM)
-        .py(space::XS)
-        .role(Role::Button)
-        .aria_label(title.clone())
-        .focusable()
-        .cursor_pointer()
-        .on_click(
-            cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-                view.go(Screen::Thread(thread), cx)
-            }),
-        )
-        .child(
-            div()
-                .flex_none()
-                .size(px(6.))
-                .rounded_full()
-                .bg(theme.danger),
-        )
-        .child(
-            div()
+    fn over_time(&self, used: &Used, apart: bool, look: &Look, cx: &mut Context<State>) -> Div {
+        let shown = div().flex();
+        match (used.range, apart) {
+            (Range::Day, _) => shown.flex_col().child(self.day(used, look, cx)),
+            (Range::Week, true) => {
+                let days = div().w(relative(LEFT_OF_IT)).flex_none();
+                let hours = div().flex_1().min_w_0().pt(space::SM);
+                shown
+                    .child(days.child(self.week(used, 154., look, cx)))
+                    .child(hours.child(self.map(used, look, cx)))
+            }
+            (Range::Week, false) => {
+                let tall = match look.sizes.touch {
+                    true => 84.,
+                    false => 92.,
+                };
+                shown
+                    .flex_col()
+                    .gap(space::MD)
+                    .child(self.week(used, tall, look, cx))
+                    .child(self.map(used, look, cx))
+            }
+        }
+    }
+
+    fn stopped(&self, stopped: &[Stopped], look: &Look, cx: &mut Context<State>) -> Div {
+        let Look {
+            sizes,
+            ladder,
+            theme,
+        } = look;
+        let raised = theme.surface;
+        let row = |id: String, wants: Wants| {
+            let row = div()
+                .id(id)
+                .flex()
+                .items_center()
+                .gap(space::SM)
+                .px(rem(sizes.side))
+                .py(space::SM)
+                .min_h(ladder.hit)
+                .cursor_pointer()
+                .hover(move |style| style.bg(raised));
+            design::pressed_row(row, ladder)
+                .role(Role::Button)
+                .focusable()
+                .on_click(cx.listener(move |_: &mut State, _: &ClickEvent, _, cx| cx.emit(wants)))
+        };
+        let count = format!("{} stopped", stopped.len());
+        let count = worded(sizes.title, theme.danger, count).font_weight(FontWeight::SEMIBOLD);
+        if self.read.beside_work {
+            let why = worded(sizes.now, theme.muted, "Work says why")
+                .flex_1()
+                .min_w_0();
+            let line = row("stats-stopped".to_owned(), Wants::Work);
+            return div().child(
+                line.child(count)
+                    .child(why)
+                    .child(design::chevron(ladder, theme)),
+            );
+        }
+        let rows = stopped.iter().map(|stopped| {
+            let title = worded(sizes.now, theme.foreground, stopped.title.clone());
+            let why = worded(sizes.small, theme.muted, stopped.why.clone());
+            let said = div()
                 .flex_1()
                 .min_w_0()
                 .flex()
                 .flex_col()
-                .gap(space::HAIR)
-                .child(
-                    div()
-                        .truncate()
-                        .text_type(ladder.secondary)
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(title),
-                )
-                .child(caption(failing_words(&failing.error), theme).truncate()),
-        )
-        .child(design::chevron(ladder, theme).flex_none())
-}
-
-fn failing_now(
-    stats: &Stats,
-    view: &Agents,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Div {
-    let title = format!("Failing now · {}", stats.failing.len());
-    let section = div()
-        .flex()
-        .flex_col()
-        .gap(space::XS)
-        .child(design::row_title(title, ladder, theme));
-    if stats.failing.is_empty() {
-        return section.child(design::quiet(
-            "Every conversation's last model ask was answered.",
-            theme,
-        ));
-    }
-    section.children(
-        stats
-            .failing
-            .iter()
-            .map(|failing| failing_row(failing, view, cx, theme, ladder)),
-    )
-}
-
-const STATS: &str = "stats";
-const HEAD: &str = "stats-head";
-const FIGURES: &str = "stats-figures";
-const HITS: &str = "stats-hits";
-const AGENTS: &str = "stats-agents";
-const FAILING: &str = "stats-failing-now";
-
-pub(crate) fn body(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
-    let (theme, ladder) = (*theme, *ladder);
-    let stats = cx.part(STATS, move |view, _, cx| {
-        let state = view.stats();
-        let head = cx.part(HEAD, move |view, _, cx| {
-            head(view.tokens().range, cx, &theme, &ladder)
+                .child(title.truncate().font_weight(FontWeight::MEDIUM))
+                .child(why.truncate());
+            let id = format!("stats-failing-{}", stopped.conversation);
+            row(id, Wants::Conversation(stopped.conversation))
+                .aria_label(stopped.title.clone())
+                .child(said)
+                .child(design::chevron(ladder, theme))
         });
-        let shown = div()
-            .id(STATS)
+        let rows: Vec<Stateful<Div>> = rows.collect();
+        let count = div().px(rem(sizes.side)).pb(space::XS).child(count);
+        div().flex().flex_col().child(count).children(rows)
+    }
+
+    fn health(&self, used: &Used, look: &Look, cx: &mut Context<State>) -> Option<Div> {
+        let Look { sizes, theme, .. } = look;
+        let stopped = self.read.stopped.as_deref()?;
+        let (made, failed) = used.asks.values().fold((0, 0), |(made, failed), asks| {
+            (made + asks.made, failed + asks.failed)
+        });
+        let asked = match (made, failed) {
+            (0, _) => "No model was asked anything.".to_owned(),
+            (1, 0) => "The one request to a model was answered.".to_owned(),
+            (_, 0) => format!(
+                "All {} requests to a model were answered.",
+                design::grouped(made)
+            ),
+            _ => format!(
+                "{} of {} to a model failed.",
+                design::grouped(failed),
+                design::plural(made, "request", "requests")
+            ),
+        };
+        let (mark, said) = match stopped.is_empty() {
+            true => {
+                let mark = design::icon("check", rem(18.)).text_color(theme.success);
+                (
+                    Some(div().flex_none().child(mark)),
+                    format!("Nothing is stopped. {asked}"),
+                )
+            }
+            false => (None, asked),
+        };
+        let said = div()
+            .flex()
+            .items_start()
+            .gap(rem(10.))
+            .px(rem(sizes.side))
+            .children(mark)
+            .child(worded(sizes.now, theme.muted, said).flex_1().min_w_0());
+        let stopped = (!stopped.is_empty()).then(|| self.stopped(stopped, look, cx));
+        let health = div()
             .flex()
             .flex_col()
-            .gap(space::XL)
-            .child(head);
-        let lines = placeholders::lines;
-        if let Some(waiting) = waiting_as(lines, "stats", &state.data, cx, &theme, &ladder) {
-            return shown.child(waiting);
-        }
-        let Some(stats) = state.data.ready() else {
-            return shown;
+            .gap(space::XS)
+            .mt(space::SM)
+            .py(rem(14.))
+            .border_t_1()
+            .border_color(theme.border)
+            .children(stopped)
+            .child(said);
+        Some(health)
+    }
+
+    fn counted(&self, across: f32, look: &Look, cx: &mut Context<State>) -> Div {
+        let Look {
+            sizes,
+            ladder,
+            theme,
+        } = look;
+        let column = || div().flex().flex_col();
+        let Some(used) = self.shown() else {
+            if let Some(refusal) = self.used.failed() {
+                let again = cx.listener(|stats: &mut State, _: &ClickEvent, _, cx| stats.read(cx));
+                let said = design::sentence(refusal);
+                let refused = design::refused("stats", said, ladder, theme, again);
+                return column().px(rem(sizes.side)).child(refused);
+            }
+            let lines = super::placeholders::lines("stats-loading".to_owned(), theme, ladder);
+            let side = match sizes.touch {
+                true => 0.,
+                false => sizes.side,
+            };
+            return column().px(rem(side)).child(lines);
         };
-        let filling = (!stats.complete).then(|| {
-            caption(
-                "Harness is still adding the usage recorded before its stats began, so older hours count short.",
-                &theme,
-            )
+        let refused = self.prices.failed().filter(|_| self.priced).map(|refusal| {
+            let again = cx.listener(|stats: &mut State, _: &ClickEvent, _, cx| stats.read(cx));
+            let said = design::sentence(refusal);
+            let refused = design::refused("stats-prices", said, ladder, theme, again);
+            div().px(rem(sizes.side)).child(refused)
         });
-        let hits = cx.part(HITS, move |view, _, cx| {
-            let hit_rate = hit_rate(view, &view.tokens(), cx, &theme, &ladder);
-            div().id(HITS).flex().flex_col().child(hit_rate)
+        let apart = !sizes.touch && across >= APART_FROM;
+        let shown = column()
+            .gap(rem(14.))
+            .child(self.total(used, look))
+            .children(refused);
+        if used.rows.is_empty() {
+            return shown.children(self.health(used, look, cx));
+        }
+        let shown = shown.child(self.over_time(used, apart, look, cx));
+        let agents = self.by_agent(look, cx);
+        let models = [self.paid_for(look), self.by_model(look)];
+        let health = self.health(used, look, cx);
+        let about = self.about_the_price(look, cx);
+        let rest = column()
+            .children(models.into_iter().flatten())
+            .children(health)
+            .children(about);
+        let whose = match apart {
+            false => column().children(agents).child(rest),
+            true => {
+                let agents = column()
+                    .flex_none()
+                    .w(relative(LEFT_OF_IT))
+                    .border_r_1()
+                    .border_color(theme.border)
+                    .children(agents);
+                div().flex().child(agents).child(rest.flex_1().min_w_0())
+            }
+        };
+        column().child(shown).child(whose)
+    }
+}
+
+impl Render for State {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let ladder = design::ladder(window.touch());
+        let theme = *cx.global::<Theme>();
+        let across = super::front_across(ladder.touch, cx);
+        let look = look(across, ladder, theme);
+        let is_headed = !ladder.touch && !self.read.beside_work;
+        let heading = is_headed.then(|| {
+            let heading = design::heading("stats-title", "Stats", 1, &theme);
+            div().px(rem(look.sizes.side)).child(heading)
         });
-        shown
-            .children(filling)
-            .child(div().id(FIGURES).child(figures(stats, &theme, &ladder)))
-            .child(super::tokens::render(cx, &theme, &ladder))
-            .child(hits)
-            .child(div().id(AGENTS).child(by_agent(&state, stats, view, cx, &theme, &ladder)))
-            .child(div().id(FAILING).child(failing_now(stats, view, cx, &theme, &ladder)))
-    });
-    stats.into_any_element()
+        let beside = match ladder.touch {
+            true => rem(0.),
+            false => rem(-BESIDE_THE_WORDS),
+        };
+        let controls = self.controls(&look, cx);
+        let counted = self.counted(across, &look, cx);
+        div()
+            .id("stats")
+            .flex()
+            .flex_col()
+            .gap(space::MD)
+            .mx(beside)
+            .when(ladder.touch, |page| page.pt(rem(14.)))
+            .pb(space::LG)
+            .children(heading)
+            .child(controls)
+            .child(counted)
+    }
 }

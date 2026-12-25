@@ -1,4 +1,10 @@
+//! How much was used, as the Stats page tells it: over a day and a week, in the hour or the day a
+//! hand is on, beside what is usual, and at the prices harness keeps. Beside them, what the fake
+//! harness answers of the hours.
+use super::model_labels::kept;
+use super::work::{by_asks, in_order};
 use super::*;
+use view::Point;
 
 const HOUR: u64 = 3_600_000;
 
@@ -48,35 +54,332 @@ pub(super) fn threads(
         .collect()
 }
 
+const MILLION: u64 = 1_000_000;
+
+pub(super) fn used(agent: u64, hours_ago: u64, input: u64) -> harness::UsageRecord {
+    of_model("reported-model", agent, hours_ago, input)
+}
+
+fn of_model(model: &str, agent: u64, hours_ago: u64, input: u64) -> harness::UsageRecord {
+    let usage = Usage {
+        input,
+        ..Usage::default()
+    };
+    harness::UsageRecord {
+        agent,
+        conversation: if agent == ATLAS { 9 } else { 7 },
+        time: LAST_TIME - hours_ago * HOUR,
+        kind: harness::UsageKind::Model {
+            model: model.into(),
+            usage,
+            tools: Vec::new(),
+        },
+        ..interval_usage::sample()
+    }
+}
+
+fn keys(node: &view::wire::Node) -> Vec<&str> {
+    let within = node.children().iter().flat_map(keys);
+    node.key().into_iter().chain(within).collect()
+}
+
+/// The agents listed, from the one that used the most.
+fn listed(cx: &TestAppContext) -> Vec<u64> {
+    let agent = |key: &str| key.strip_prefix("stats-agent-")?.parse().ok();
+    let mut agents: Vec<u64> = keys(cx.root()).into_iter().filter_map(agent).collect();
+    agents.dedup();
+    agents
+}
+
+fn press(cx: &mut TestAppContext, key: &str) {
+    cx.simulate_click(key);
+    cx.run_until_parked();
+}
+
+/// Scout spent this hour and Atlas three before it, which is at five in the morning.
+fn a_day_of_two() -> Net {
+    Net {
+        usage: vec![
+            used(SCOUT, 0, 3 * MILLION),
+            used(ATLAS, 3, MILLION),
+            used(SCOUT, 30, 2 * MILLION),
+        ],
+        ..Net::default()
+    }
+}
+
+fn price(model: &str) -> harness::ModelPrice {
+    harness::ModelPrice {
+        provider: ANTHROPIC.into(),
+        model: model.into(),
+        from: 0,
+        price: harness::Price {
+            input: 4_000_000,
+            output: 20_000_000,
+            cache_read: 200_000,
+            cache_write: 8_000_000,
+        },
+        source: "https://prices.example/models".into(),
+        by: Principal::Account(ADA),
+        set_at: LAST_TIME,
+    }
+}
+
 #[test]
-fn stats_charts_token_use_by_agent_by_model_and_one_agents_conversations() {
-    let (mut cx, _) = seated(Net::default(), EDDY);
-    for text in [
-        "Token use",
-        "Tokens per hour",
-        "117 in 24 hours",
-        "117 · 100%",
-    ] {
-        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
-    }
-    cx.simulate_click("tokens-by-model");
-    cx.run_until_parked();
-    assert!(
-        cx.has_text("anthropic · reported-model"),
-        "{:?}",
-        cx.texts()
+fn a_day_says_how_much_beside_what_is_usual_whose_and_which_models_it_was() {
+    let (cx, _) = seated(a_day_of_two(), EDDY);
+    in_order(
+        &cx,
+        &[
+            "4.0M",
+            "tokens",
+            "2.0 times the usual 2.0M a day",
+            "By agent",
+            "Scout",
+            "3.0M",
+            "75%",
+            "tokens each",
+            "#general",
+            "Atlas",
+            "1.0M",
+            "25%",
+            "By model",
+            "reported-model",
+            "4.0M",
+            "100%",
+            "Nothing is stopped. All 2 requests to a model were answered.",
+        ],
     );
-    cx.simulate_click("tokens-by-agent");
+    assert_eq!(listed(&cx), [SCOUT, ATLAS]);
+    assert!(!cx.has_text("What the price is for"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_press_on_an_hour_lists_who_used_it_until_the_next_lets_go() {
+    let (mut cx, _) = seated(a_day_of_two(), EDDY);
+    press(&mut cx, "stats-hour-20");
+    in_order(
+        &cx,
+        &["4.0M", "1.0M at 5 AM", "By agent", "at 5 AM", "Atlas"],
+    );
+    assert_eq!(listed(&cx), [ATLAS]);
+    press(&mut cx, "stats-hour-20");
+    assert_eq!(listed(&cx), [SCOUT, ATLAS]);
+    assert!(!cx.has_text("1.0M at 5 AM"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_hand_over_an_hour_tells_it_and_asks_nothing() {
+    let (mut cx, _) = seated(a_day_of_two(), EDDY);
+    cx.simulate_bounds("stats-hour-places", (0., 0.), (240., 26.));
     cx.run_until_parked();
-    cx.simulate_click("tokens-12");
+    let asked = |cx: &TestAppContext| cx.host().requests::<Query<harness::Harness>>().len();
+    let before = asked(&cx);
+    let event = MouseMoveEvent {
+        position: Point {
+            x: px(205.),
+            y: px(13.),
+        },
+        ..Default::default()
+    };
+    cx.simulate_mouse_move("stats-hour", event);
     cx.run_until_parked();
-    for text in ["Conversation 7", "All agents"] {
-        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
-    }
-    cx.simulate_click("tokens-week");
+    assert!(cx.has_text("1.0M at 5 AM"), "{:?}", cx.texts());
+    assert_eq!(listed(&cx), [ATLAS]);
+    cx.simulate_mouse_exit("stats-hour", MouseExitEvent::default());
     cx.run_until_parked();
-    assert!(cx.has_text("117 in 7 days"), "{:?}", cx.texts());
-    cx.simulate_click("tokens-all");
+    assert_eq!(listed(&cx), [SCOUT, ATLAS]);
+    assert_eq!(asked(&cx), before);
+}
+
+#[test]
+fn a_week_has_a_column_a_day_and_a_cell_an_hour_each_with_its_own_list() {
+    let net = Net {
+        usage: vec![
+            used(SCOUT, 0, 3 * MILLION),
+            used(ATLAS, 72, MILLION),
+            used(ATLAS, 71, MILLION),
+            used(SCOUT, 168, 2 * MILLION),
+        ],
+        ..Net::default()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    press(&mut cx, "stats-range-week");
+    in_order(
+        &cx,
+        &[
+            "5.0M",
+            "tokens",
+            "2.5 times the 7 days before, 2.0M",
+            "2.0M",
+            "3.0M",
+            "Fri",
+            "Mon",
+            "Today",
+            "By agent",
+            "Scout",
+            "Atlas",
+        ],
+    );
+    press(&mut cx, "stats-day-3");
+    in_order(&cx, &["By agent", "on Mon", "Atlas", "2.0M"]);
+    assert_eq!(listed(&cx), [ATLAS]);
+    press(&mut cx, "stats-map-3-8");
+    in_order(&cx, &["1.0M on Mon at 8 AM", "By agent", "Atlas", "1.0M"]);
+    press(&mut cx, "stats-map-6-8");
+    in_order(&cx, &["3.0M today at 8 AM", "By agent", "Scout"]);
+    assert_eq!(listed(&cx), [SCOUT]);
+    press(&mut cx, "stats-range-day");
+    assert_eq!(listed(&cx), [SCOUT], "the other range keeps no hour");
+    assert!(!cx.has_text("today at 8 AM"), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_price_turns_the_page_to_dollars_and_leaves_out_what_has_none() {
+    let net = Net {
+        usage: vec![
+            used(SCOUT, 0, 3 * MILLION),
+            of_model("another-model", ATLAS, 3, 9 * MILLION),
+        ],
+        prices: vec![price("reported-model")],
+        ..Net::default()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    assert!(!cx.has_text("$12"), "{:?}", cx.texts());
+    press(&mut cx, "stats-priced");
+    in_order(
+        &cx,
+        &[
+            "$12",
+            "for 3.0M tokens",
+            "By agent",
+            "Scout",
+            "$12",
+            "100%",
+            "Atlas",
+            "9.0M tokens",
+            "What the price is for",
+            "New input",
+            "$12",
+            "By model",
+            "reported-model",
+            "another-model",
+            "No price set, 9.0M tokens",
+            "This is what the API would charge at its public prices.",
+            &format!("Prices as of {}", design::day(LAST_TIME)),
+        ],
+    );
+    assert!(!cx.has_text("prices.example"));
+    press(&mut cx, "stats-prices");
+    in_order(
+        &cx,
+        &[
+            "For a million tokens:",
+            "reported-model",
+            "$4 in, $20 out, $0.20 read from the cache, $8 written to it",
+            "prices.example",
+        ],
+    );
+}
+
+fn priced_from(from: u64, input: u64) -> harness::ModelPrice {
+    let mut row = price("reported-model");
+    (row.from, row.price.input) = (from, input);
+    row
+}
+
+#[test]
+fn what_is_usual_is_told_in_tokens_where_some_of_it_had_no_price() {
+    let told = |from: u64| {
+        let net = Net {
+            prices: vec![priced_from(from, 4_000_000)],
+            ..a_day_of_two()
+        };
+        let (mut cx, _) = seated(net, EDDY);
+        press(&mut cx, "stats-priced");
+        cx
+    };
+    in_order(&told(0), &["$16", "2.0 times the usual $8 a day"]);
+    in_order(
+        &told(LAST_TIME - 10 * HOUR),
+        &["$16", "2.0 times the usual 2.0M tokens a day"],
+    );
+}
+
+#[test]
+fn what_an_agents_tokens_went_to_costs_what_each_hour_did() {
+    let net = Net {
+        usage: vec![used(SCOUT, 0, 3 * MILLION), used(SCOUT, 30, 2 * MILLION)],
+        prices: vec![
+            priced_from(0, 4_000_000),
+            priced_from(LAST_TIME - 5 * HOUR, 8_000_000),
+        ],
+        kept: vec![kept(ANTHROPIC, 7, "reported-model")],
+        ..Net::default()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    press(&mut cx, "stats-range-week");
+    press(&mut cx, "stats-priced");
+    in_order(&cx, &["for 5.0M tokens", "Scout", "$32", "#general", "$32"]);
+}
+
+#[test]
+fn hours_with_nothing_used_lack_no_price() {
+    let net = Net {
+        usage: vec![used(SCOUT, 30, MILLION)],
+        prices: vec![price("reported-model")],
+        ..Net::default()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    press(&mut cx, "stats-priced");
+    in_order(&cx, &["0", "tokens", "No model was asked anything."]);
+    let lacks = "No price is set for the models used here, so tokens are shown.";
+    assert!(!cx.has_text(lacks), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_reader_who_asked_for_prices_opens_on_them_the_next_time() {
+    let net = Net {
+        prices: vec![price("reported-model")],
+        ..a_day_of_two()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    press(&mut cx, "stats-priced");
+    press(&mut cx, "stats-range-week");
+    let kept = cx.snapshot().unwrap();
+    cx.restore_dressed::<Agents>(&kept, by_asks).unwrap();
+    cx.host().stream::<ChainHeads>().send(Head {
+        height: 9010,
+        time: NOW,
+        ..Head::default()
+    });
     cx.run_until_parked();
-    assert!(!cx.has_text("Conversation 7"), "{:?}", cx.texts());
+    in_order(&cx, &["$24", "for 6.0M tokens", "Today", "By agent"]);
+}
+
+#[test]
+fn with_no_price_known_the_page_says_so_and_tells_tokens() {
+    let (mut cx, _) = seated(a_day_of_two(), EDDY);
+    press(&mut cx, "stats-priced");
+    in_order(
+        &cx,
+        &[
+            "4.0M",
+            "No price is set for the models used here, so tokens are shown.",
+            "By agent",
+        ],
+    );
+}
+
+#[test]
+fn hours_that_are_refused_say_so_and_are_asked_for_again() {
+    let net = Net {
+        refuses: Some(|query| matches!(query, harness::Query::UsageHours { .. })),
+        ..a_day_of_two()
+    };
+    let (mut cx, shared) = seated(net, EDDY);
+    assert!(cx.find("stats-refused").is_some(), "{:?}", cx.texts());
+    shared.borrow_mut().refuses = None;
+    press(&mut cx, "stats-retry");
+    assert!(cx.has_text("4.0M"), "{:?}", cx.texts());
 }

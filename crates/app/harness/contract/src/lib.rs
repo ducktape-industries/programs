@@ -14,6 +14,7 @@ pub mod notice;
 mod owed;
 mod own_runs;
 mod post_facts;
+mod price;
 mod public_activity;
 mod reading;
 mod replies;
@@ -45,6 +46,7 @@ pub use op::Op;
 pub use owed::Owed;
 pub use own_runs::OwnRun;
 pub use post_facts::{PostDetails, PostFacts, PostTurn};
+pub use price::{Cost, ModelPrice, Price};
 pub use public_activity::{
     Activity, ActivityState, ActivityTool, Draft, DraftHeld, KeptAtWork, Mark, PostedWork,
     ToldOfRoom, ToolKind, TurnNow, WorkNow, Working, WorkingTurn,
@@ -471,6 +473,14 @@ pub mod op {
             description = "From harness itself only: hears what it kept at block height, place in that block, for an agent (a post, a change, work it was given, that it has room for more) while it read the files that agent runs by. One heard already is nothing to hear."
         )]
         HearKept { height: u64, place: u64 },
+        #[tool_op(ends = at_once, description = "Set what a provider charges for one of its models from a time on, in milliseconds since Unix epoch (0 where it was never another): price is in millionths of a US dollar for a million tokens, input the tokens no cache held, output, cache_read those a cache held and cache_write those put in one for as long as harness's requests ask (an hour at anthropic). source is where the price was read, the provider's own page. The row at that model and time is replaced, and price null takes it off. An hour costs what the newest row from no later than it says, so set a change of price as a row of its own and leave the one before. The row keeps who set it and when. Anyone may.", example = examples::set_price)]
+        SetPrice {
+            provider: String,
+            model: String,
+            from: u64,
+            price: Option<Price>,
+            source: String,
+        },
     }
 }
 
@@ -2096,6 +2106,9 @@ pub enum Query {
         conversations: Vec<u64>,
         page: PageRequest,
     },
+    #[ask(Reply::Prices(PageRows<ModelPrice>))]
+    #[tool_query(description = "What providers charge for their models, as SetPrice was told it, by provider, model and the time each price holds from, a page at a time: with the hours UsageHours answers it says what the tokens would cost at the providers' public prices, which an account on a subscription is not charged. A model no row names has no price known here. Anyone may.", example = examples::prices)]
+    Prices { page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2187,6 +2200,7 @@ pub enum Reply {
     UnderWayOf(UnderWayOf),
     OpenedAt(PageRows<ThreadPlace>),
     LinksOf(PageRows<(u64, String)>),
+    Prices(PageRows<ModelPrice>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2344,6 +2358,7 @@ fn op_variants_only_append() {
             "Brought",
             "ChangeExtensions",
             "HearKept",
+            "SetPrice",
         ]
     );
 }
@@ -2473,6 +2488,7 @@ fn query_variants_only_append() {
             "UnderWayOf",
             "OpenedAt",
             "LinksOf",
+            "Prices",
         ]
     );
 }

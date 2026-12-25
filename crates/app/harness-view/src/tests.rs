@@ -485,6 +485,7 @@ struct Net {
     wakes: Vec<(u64, harness::Wake)>,
     turns: Vec<harness::TurnNow>,
     kept: Vec<harness::ConversationModel>,
+    prices: Vec<harness::ModelPrice>,
     refuses: Option<fn(&harness::Query) -> bool>,
     /// the tasks that are to be done by whoever reads
     due: Vec<u64>,
@@ -644,6 +645,7 @@ impl Default for Net {
             wakes: Vec::new(),
             turns: Vec::new(),
             kept: Vec::new(),
+            prices: Vec::new(),
             refuses: None,
             due: Vec::new(),
             runs_task: false,
@@ -1290,6 +1292,15 @@ fn seated_in(
                     name: (*name).into(),
                 });
                 harness::Reply::ProviderModels(page(listed.collect()))
+            }
+            harness::Query::Prices { .. } => harness::Reply::Prices(rows(net.prices.clone())),
+            harness::Query::ConversationModels { agent, .. } => {
+                let theirs = |kept: &&harness::ConversationModel| {
+                    let row = net.threads.iter().find(|row| row.id == kept.thread);
+                    row.is_some_and(|row| row.agent == agent)
+                };
+                let kept = net.kept.iter().filter(theirs).cloned();
+                harness::Reply::ConversationModels(page(kept.collect()))
             }
             other => panic!("unexpected harness query: {other:?}"),
         })

@@ -353,6 +353,7 @@ impl Program for Harness {
             Query::ProviderModels { provider, page } => Ok(Reply::ProviderModels(
                 crate::models::listed(ctx, &provider, &page)?,
             )),
+            Query::Prices { page } => Ok(Reply::Prices(crate::prices::prices(ctx, &page)?)),
             Query::FinalErrors { agent, page } => Ok(Reply::FinalErrors(
                 crate::failures::of_agent(ctx, agent, &page)?,
             )),
@@ -590,6 +591,13 @@ impl Awaiting for Harness {
                 crate::adopt::adopt_owners(&ctx, &kind, after, limit)
             }
             Op::ListModels { provider } => crate::models::list(&ctx, provider).await,
+            Op::SetPrice {
+                provider,
+                model,
+                from,
+                price,
+                source,
+            } => crate::prices::set(&ctx, provider, model, from, price, source),
             Op::AdoptTallies { after, limit } => tallies::adopt(&ctx, after, limit).await,
             Op::HoldSealed => crate::relined::hold_sealed(&ctx).await,
             Op::Sweep => Err(Error::new(

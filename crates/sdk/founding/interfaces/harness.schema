@@ -5750,6 +5750,45 @@
       }
     ],
     [
+      "ModelPrice",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "model",
+                "String"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "price",
+                "Price"
+              ],
+              [
+                "source",
+                "String"
+              ],
+              [
+                "by",
+                "Principal"
+              ],
+              [
+                "set_at",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "MoveReached",
       {
         "enum": {
@@ -6262,6 +6301,11 @@
               108,
               "HearKept",
               "Op__HearKept"
+            ],
+            [
+              109,
+              "SetPrice",
+              "Op__SetPrice"
             ]
           ]
         }
@@ -7476,6 +7520,37 @@
       }
     ],
     [
+      "Op__SetPrice",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "model",
+                "String"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "price",
+                "Option<Price>"
+              ],
+              [
+                "source",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__StoreTranscripts",
       {
         "struct": {
@@ -8342,6 +8417,26 @@
               1,
               "Some",
               "PostTurn"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Price>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Price"
             ]
           ]
         }
@@ -10441,6 +10536,25 @@
       }
     ],
     [
+      "PageRows<ModelPrice>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<ModelPrice>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRows<Open<WorkNow>>",
       {
         "struct": {
@@ -11270,6 +11384,33 @@
       }
     ],
     [
+      "Price",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "input",
+                "u64"
+              ],
+              [
+                "output",
+                "u64"
+              ],
+              [
+                "cache_read",
+                "u64"
+              ],
+              [
+                "cache_write",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Principal",
       {
         "enum": {
@@ -11957,6 +12098,11 @@
               119,
               "LinksOf",
               "Query__LinksOf"
+            ],
+            [
+              120,
+              "Prices",
+              "Query__Prices"
             ]
           ]
         }
@@ -13016,6 +13162,21 @@
                 "thread",
                 "Option<u64>"
               ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Prices",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
               [
                 "page",
                 "PageRequest"
@@ -14541,6 +14702,11 @@
               102,
               "LinksOf",
               "Reply__LinksOf"
+            ],
+            [
+              103,
+              "Prices",
+              "Reply__Prices"
             ]
           ]
         }
@@ -15165,6 +15331,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<PostedWork>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Prices",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<ModelPrice>"
             ]
           }
         }
@@ -17320,6 +17498,10 @@
               [
                 "provider-model/",
                 "ProviderModel"
+              ],
+              [
+                "price/",
+                "ModelPrice"
               ],
               [
                 "gateway/",
@@ -21148,6 +21330,19 @@
       {
         "sequence": {
           "elements": "MissingEntry",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<ModelPrice>",
+      {
+        "sequence": {
+          "elements": "ModelPrice",
           "length_range": {
             "end": 4294967295,
             "start": 0

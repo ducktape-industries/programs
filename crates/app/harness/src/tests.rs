@@ -66,6 +66,7 @@ mod payloads;
 mod pictures;
 mod places;
 mod post_facts;
+mod prices;
 mod promises;
 mod prompts;
 mod public_activity;

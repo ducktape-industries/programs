@@ -572,8 +572,8 @@ fn what_one_look_kept_another_opens() {
     let kept = cx.snapshot().unwrap();
     let looks: [(Dress, &str); 3] = [
         (by_work, "Send the invoices on time"),
-        (by_asks, "Token use"),
-        (|agents| agents.wear(Look::Log), "Token use"),
+        (by_asks, "By agent"),
+        (|agents| agents.wear(Look::Log), "By agent"),
     ];
     for (dress, opens) in looks {
         cx.restore_dressed::<Agents>(&kept, dress).unwrap();

@@ -462,6 +462,25 @@ pub(crate) fn provider_models() -> Query {
     }
 }
 
+pub(crate) fn set_price() -> Op {
+    Op::SetPrice {
+        provider: "anthropic".into(),
+        model: "claude-opus-5-5".into(),
+        from: 0,
+        price: Some(crate::Price {
+            input: 4_000_000,
+            output: 20_000_000,
+            cache_read: 200_000,
+            cache_write: 8_000_000,
+        }),
+        source: "https://platform.claude.com/docs/en/about-claude/pricing".into(),
+    }
+}
+
+pub(crate) fn prices() -> Query {
+    Query::Prices { page: page() }
+}
+
 pub(crate) fn final_errors() -> Query {
     Query::FinalErrors {
         agent: 21,

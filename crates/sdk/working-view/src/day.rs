@@ -1,25 +1,54 @@
-//! What came of the last day as a column an hour, which a hand slides over: the hour under it is told
-//! below the columns, and the view that keeps them shows what was finished in it.
+//! An amount an hour or a day as a column each, which a hand slides over: the one under it is told
+//! below them, and the view that keeps them shows what stands behind it.
 use view::design::{Hand, HandOver, rem};
 use view::prelude::*;
 use view::{Div, FontWeight, relative};
 
 use crate::lists::Look;
 
-const TALL: f64 = 72.;
 const LOW: f64 = 3.;
+const OVER_IT: f64 = 18.;
 const LABEL: f64 = 160.;
 const CLOCKS_AT_REST: usize = 4;
 const CLOCKS_FROM_THE_EDGE: usize = 1;
 
-/// The day as it is drawn: how many came of each hour, the oldest first, and the clock each began at.
+/// One column: how much it stands for, what is told of it under a hand, and the name it goes by.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Column {
+    pub much: u64,
+    pub said: String,
+    pub name: String,
+    /// Its amount, over it at all times: then every column has its name under it too.
+    pub amount: Option<String>,
+}
+
+impl Column {
+    /// So many things in the hour that began at `clock`.
+    pub fn counted(count: usize, clock: String) -> Column {
+        let said = match count {
+            0 => format!("Nothing at {clock}"),
+            _ => format!("{count} at {clock}"),
+        };
+        Column {
+            much: count as u64,
+            said,
+            name: clock,
+            amount: None,
+        }
+    }
+}
+
+/// The columns as they are drawn, the oldest first.
 pub struct Day<'a> {
     pub id: &'static str,
     pub named: &'static str,
-    pub counts: &'a [usize],
-    pub clocks: &'a [String],
+    pub columns: &'a [Column],
     pub told: Option<usize>,
     pub hand: &'a HandOver,
+    /// What a column is drawn in, and one that another is told beside.
+    pub ink: (Hsla, Hsla),
+    pub tall: f64,
+    pub apart: f64,
 }
 
 fn marks(hours: usize) -> Vec<usize> {
@@ -46,6 +75,82 @@ fn label(hour: usize, hours: usize, said: String, ink: Hsla) -> Div {
         .child(said)
 }
 
+impl Day<'_> {
+    fn is_lit(&self, at: usize) -> bool {
+        self.told.is_none_or(|told| told == at)
+    }
+
+    fn drawn(&self, at: usize, most: u64, look: &Look) -> Div {
+        let column = &self.columns[at];
+        let (ink, soft) = self.ink;
+        let colour = match (column.much, self.is_lit(at)) {
+            (0, _) => look.theme.border_strong,
+            (_, true) => ink,
+            (_, false) => soft,
+        };
+        let high = (self.tall * column.much as f64 / most as f64).max(LOW);
+        let stands = div()
+            .id("column")
+            .w_full()
+            .flex_none()
+            .h(rem(high))
+            .bg(colour)
+            .motion(design::changes());
+        let amount = column.amount.clone().map(|amount| {
+            let ink = match self.is_lit(at) {
+                true => look.theme.foreground,
+                false => look.theme.faint,
+            };
+            div()
+                .flex_none()
+                .h(rem(OVER_IT))
+                .whitespace_nowrap()
+                .text_type(look.sizes.small)
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(ink)
+                .child(amount)
+        });
+        let over = match amount {
+            Some(_) => OVER_IT,
+            None => 0.,
+        };
+        div()
+            .w_full()
+            .h(rem(self.tall + over))
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_end()
+            .children(amount)
+            .child(stands)
+    }
+
+    fn names(&self, look: &Look) -> Vec<Div> {
+        let count = self.columns.len();
+        let is_each_named = self.columns.iter().any(|column| column.amount.is_some());
+        let name = |at: usize, ink| label(at, count, self.columns[at].name.clone(), ink);
+        if is_each_named {
+            let named = (0..count).map(|at| match self.told {
+                Some(told) if told == at => name(at, self.ink.0).font_weight(FontWeight::MEDIUM),
+                Some(_) => name(at, look.theme.faint),
+                None => name(at, look.theme.muted),
+            });
+            return named.collect();
+        }
+        match self.told.filter(|at| *at < count) {
+            Some(at) => {
+                let within_the_edges = at.max(2).min(count.saturating_sub(3));
+                let said = self.columns[at].said.clone();
+                let said = label(within_the_edges, count, said, self.ink.0);
+                vec![said.font_weight(FontWeight::MEDIUM)]
+            }
+            None => (marks(count).into_iter())
+                .map(|at| name(at, look.theme.faint))
+                .collect(),
+        }
+    }
+}
+
 pub fn day<V: 'static>(
     day: &Day<'_>,
     on_hand: fn(&mut V, Hand, &mut Context<V>),
@@ -57,58 +162,25 @@ pub fn day<V: 'static>(
         ladder,
         theme,
     } = look;
-    let hours = day.counts.len();
-    let most = day.counts.iter().copied().max().unwrap_or_default().max(1);
+    let most = day.columns.iter().map(|column| column.much).max();
+    let most = most.unwrap_or_default().max(1);
     let heard = cx.listener(move |view: &mut V, hand: &Hand, _, cx| on_hand(view, *hand, cx));
     let mut strip = design::under_hand(day.id, day.named, day.hand, ladder, theme, heard)
-        .gap(rem(3.))
+        .gap(rem(day.apart))
         .at(day.told);
-    for (hour, (count, clock)) in day.counts.iter().zip(day.clocks).enumerate() {
-        let is_told = day.told == Some(hour);
-        let is_lit = is_told || day.told.is_none();
-        let colour = match (count, is_lit) {
-            (0, _) => theme.border_strong,
-            (_, true) => theme.success,
-            (_, false) => theme.success_soft,
-        };
-        let high = (TALL * *count as f64 / most as f64).max(LOW);
-        let column = div()
-            .id("column")
-            .absolute()
-            .bottom_0()
-            .left_0()
-            .w_full()
-            .h(rem(high))
-            .bg(colour)
-            .motion(design::changes());
-        let column = div().relative().w_full().h(rem(TALL)).child(column);
+    for (at, column) in day.columns.iter().enumerate() {
         strip = strip.place(
-            format!("{}-{hour}", day.id),
-            format!("{count} at {clock}"),
-            column,
+            format!("{}-{at}", day.id),
+            column.said.clone(),
+            day.drawn(at, most, look),
         );
     }
-    let told = (day.told).and_then(|hour| Some((hour, day.counts.get(hour)?, &day.clocks[hour])));
-    let under = match told {
-        Some((hour, count, clock)) => {
-            let said = match count {
-                0 => format!("Nothing at {clock}"),
-                _ => format!("{count} at {clock}"),
-            };
-            let within_the_edges = hour.max(2).min(hours.saturating_sub(3));
-            let said = label(within_the_edges, hours, said, theme.success);
-            vec![said.font_weight(FontWeight::MEDIUM)]
-        }
-        None => (marks(hours).into_iter())
-            .map(|hour| label(hour, hours, day.clocks[hour].clone(), theme.faint))
-            .collect(),
-    };
     let under = div()
         .relative()
         .h(rem(24.))
         .pt(rem(4.))
         .text_type(sizes.small)
-        .children(under);
+        .children(day.names(look));
     div()
         .flex()
         .flex_col()

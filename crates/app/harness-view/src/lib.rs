@@ -11,6 +11,7 @@ mod lately;
 mod links;
 mod look;
 mod offers;
+mod pieces;
 mod places;
 mod policies;
 mod prompts;
@@ -116,8 +117,6 @@ pub struct Agents {
     #[serde(default)]
     usage: Told<usage::State>,
     #[serde(default)]
-    tokens: Told<tokens::State>,
-    #[serde(skip)]
     stats: Told<stats::State>,
     #[serde(skip)]
     offers: Told<Offers>,
@@ -410,27 +409,26 @@ impl Agents {
         let (rooms, tip, look) = (self.rooms.clone(), self.now, self.look);
         let usage = self.usage.take();
         let usage = usage.unwrap_or_else(|| cx.new(|_| usage::State::default()));
-        let tokens = self.tokens.take();
-        let tokens = tokens.unwrap_or_else(|| cx.new(|_| tokens::State::default()));
+        let stats = self.stats.take();
+        let stats = stats.unwrap_or_else(|| cx.new(|_| stats::State::default()));
         let offers = cx.new(|_| Offers::default());
         let roll = cx.new(|_| Roll::of(rooms.clone(), tip, self.me));
         usage.update(cx, |usage, _| usage.worn(look));
+        stats.update(cx, |stats, _| stats.names_rooms(rooms.clone()));
         roll.update(cx, Roll::read);
         cx.observe(&usage, |view, _, cx| view.settle_soon(cx))
             .detach();
         cx.observe(&offers, |view, _, cx| view.settle_soon(cx))
             .detach();
+        cx.subscribe(&stats, |view, _, wants, cx| view.stats_want(wants, cx))
+            .detach();
         cx.subscribe(&roll, |view, _, _: &roll::Moved, cx| view.settle_soon(cx))
             .detach();
         self.usage = Some(usage);
-        self.tokens = Some(tokens);
+        self.stats = Some(stats);
         self.offers = Some(offers);
         self.roll = Some(roll);
-        self.detail = Some(cx.new(|_| Detailed::of(rooms.clone(), tip)));
-        let stats = cx.new(|_| stats::State::of(rooms));
-        cx.observe(&stats, |view, _, cx| view.arrange_stats(cx))
-            .detach();
-        self.stats = Some(stats);
+        self.detail = Some(cx.new(|_| Detailed::of(rooms, tip)));
         self.begin_the_work(cx);
     }
 
@@ -489,7 +487,8 @@ impl Agents {
         self.called = read::RoomNames::default();
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         self.usage = None;
-        self.tokens = None;
+        let picked = self.stats().as_picked();
+        self.stats = Some(cx.new(|_| picked));
         self.talk = None;
         self.opening = None;
         self.payload = None;
@@ -511,7 +510,7 @@ impl Agents {
         self.settle_given(cx);
         self.settle_waits(cx);
         self.settle_front(cx);
-        self.arrange_stats(cx);
+        self.settle_stats(cx);
     }
 
     /// Many answers land together, and what follows from them is said once they all have.
@@ -550,7 +549,6 @@ impl Agents {
         tell(&self.record, cx, record::State::read_refused);
         tell(&self.detail, cx, Detailed::read);
         tell(&self.usage, cx, usage::State::read);
-        tell(&self.tokens, cx, tokens::State::read);
         tell(&self.stats, cx, stats::State::read);
         tell(&self.offers, cx, Offers::read);
         if let Some(talk) = &self.talk {

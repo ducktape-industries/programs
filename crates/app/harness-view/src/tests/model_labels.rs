@@ -2,7 +2,7 @@
 //! open its agent's front matter.
 use super::*;
 
-fn kept(thread: u64, model: &str) -> harness::ConversationModel {
+pub(super) fn kept(provider: &str, thread: u64, model: &str) -> harness::ConversationModel {
     harness::ConversationModel {
         thread,
         kept: Some(harness::ModelKept {
@@ -10,7 +10,7 @@ fn kept(thread: u64, model: &str) -> harness::ConversationModel {
             max_tokens: 4096,
             thinking: None,
             compact_at: None,
-            provider: "openai".into(),
+            provider: provider.into(),
             service: None,
         }),
         window: Window::Unasked,
@@ -34,7 +34,10 @@ fn label(cx: &TestAppContext, thread: u64, expected: &str) {
 
 fn session_models(touch: bool) {
     let mut net = Net {
-        kept: vec![kept(7, "gpt-6.1-sol"), kept(3, "opus-5-5")],
+        kept: vec![
+            kept("openai", 7, "gpt-6.1-sol"),
+            kept("openai", 3, "opus-5-5"),
+        ],
         ..Net::default()
     };
     net.threads.push(thread(11, SCOUT, EDDY, "chat/deploys"));
@@ -58,7 +61,7 @@ fn session_models(touch: bool) {
     label(&cx, 7, "gpt-6.1-sol");
     label(&cx, 3, "opus-5-5");
     label(&cx, 11, SONNET);
-    shared.borrow_mut().kept[0] = kept(7, "session-model-updated");
+    shared.borrow_mut().kept[0] = kept("openai", 7, "session-model-updated");
     changes.moved();
     cx.run_until_parked();
     label(&cx, 7, "session-model-updated");
