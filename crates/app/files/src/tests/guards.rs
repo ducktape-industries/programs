@@ -7,10 +7,10 @@ use identity_contract::mock::Profiles as _;
 use super::*;
 use crate::state::GUARDED;
 
-const ADA: &[u8] = b"ada";
-const BO: &[u8] = b"bo";
+pub(super) const ADA: &[u8] = b"ada";
+pub(super) const BO: &[u8] = b"bo";
 
-fn chain() -> MockChain {
+pub(super) fn chain() -> MockChain {
     let mut chain = bare();
     chain.seat::<ownership::Ownership>(ownership::PROGRAM);
     chain
@@ -47,14 +47,14 @@ fn commit(chain: &MockChain, key: &[u8], changes: Vec<Change>) -> Result<(), Str
     run(chain, key, &op)
 }
 
-fn run(chain: &MockChain, key: &[u8], op: &Op) -> Result<(), String> {
+pub(super) fn run(chain: &MockChain, key: &[u8], op: &Op) -> Result<(), String> {
     chain
         .submit(signed(key), PROGRAM, op)
         .map(drop)
         .map_err(|refusal| refusal.code)
 }
 
-fn write(chain: &MockChain, key: &[u8], path: &str) -> Result<(), String> {
+pub(super) fn write(chain: &MockChain, key: &[u8], path: &str) -> Result<(), String> {
     let chunk = chain.put_blob(CHUNK, key.to_vec()).unwrap();
     let put = Change::Put {
         path: path.into(),
@@ -68,7 +68,7 @@ fn write(chain: &MockChain, key: &[u8], path: &str) -> Result<(), String> {
     commit(chain, key, vec![put])
 }
 
-fn guard(chain: &MockChain, key: &[u8], path: &str) -> Result<(), String> {
+pub(super) fn guard(chain: &MockChain, key: &[u8], path: &str) -> Result<(), String> {
     run(chain, key, &Op::Guard { path: path.into() })
 }
 
@@ -80,7 +80,7 @@ fn guarded(chain: &MockChain, path: &str) -> Option<String> {
     nearest
 }
 
-fn record(chain: &MockChain, path: &str) -> Option<ownership::Record> {
+pub(super) fn record(chain: &MockChain, path: &str) -> Option<ownership::Record> {
     let query = ownership::Query::Record {
         program: PROGRAM.into(),
         key: guard_key(path),
@@ -103,7 +103,7 @@ fn policy_name(chain: &MockChain, path: &str) -> String {
     policy.name
 }
 
-fn only_me(chain: &MockChain, key: &[u8], path: &str) -> ownership::PolicyId {
+pub(super) fn only_me(chain: &MockChain, key: &[u8], path: &str) -> ownership::PolicyId {
     let strict = ownership::Op::Create {
         name: "mine".into(),
         write: ownership::Writers::Owner,
@@ -129,7 +129,7 @@ fn files_claims_its_guards() {
 }
 
 #[test]
-fn a_path_is_guarded_by_its_owner_alone_and_once() {
+fn a_path_is_guarded_by_its_owner_alone() {
     let chain = chain();
     write(&chain, ADA, "/docs/a").unwrap();
     assert_eq!(
@@ -141,8 +141,8 @@ fn a_path_is_guarded_by_its_owner_alone_and_once() {
     assert_eq!(owned.owner, ownership::Party::Account(1));
     assert_eq!(owned.kind.as_deref(), Some("files.path"));
     assert_eq!(
-        guard(&chain, ADA, "/docs"),
-        Err(code::ALREADY_EXISTS.to_string())
+        guard(&chain, BO, "/docs"),
+        Err(code::UNAUTHORIZED.to_string())
     );
     assert_eq!(
         guard(&chain, ADA, "/nowhere"),

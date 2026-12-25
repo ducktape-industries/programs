@@ -17,7 +17,9 @@ use view::{Div, Ended, Stateful, Whose};
 
 use crate::sealed::{self, Named, Protection, Slot, Source, Writing};
 use crate::searching::Searching;
+use crate::standing::{self, Held, Names, Went};
 use crate::state::{Drawn, Note, PREVIEW, ROOT, Route, name_of, parent_of, segments_of};
+use crate::write::Write;
 use crate::{Cx, Files, words};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -247,7 +249,7 @@ fn below(folder: &str, path: &str) -> Vec<String> {
     segments_of(path).into_iter().skip(skip).collect()
 }
 
-fn split(folder: &str, path: &str) -> Option<(Vec<String>, String)> {
+pub(crate) fn split(folder: &str, path: &str) -> Option<(Vec<String>, String)> {
     if !path.starts_with(&format!("{folder}/")) {
         return None;
     }
@@ -428,59 +430,101 @@ async fn find(
         .ok_or_else(|| Error::new("not_found", format!("{path} is not there any more")))
 }
 
+async fn protected(host: &Host, device: &Device, folder: &str) -> Result<Protection, Error> {
+    Protection::at(host, Some(device.me), folder, folder)
+        .await?
+        .filter(|seal| seal.folder() == folder)
+        .ok_or_else(|| Error::new("wrong_state", words::SEALED_GONE))
+}
+
+/// The folder's protection once its readers are who its policy says: nothing new is written until
+/// then, and what the person wrote goes with this press.
+async fn up_to_date(host: &Host, device: &Device, folder: &str) -> Result<Protection, Error> {
+    let sealed = protected(host, device, folder).await?;
+    let is_behind = matches!(&sealed, Protection::Group(state) if state.behind.is_some());
+    if !is_behind {
+        return Ok(sealed);
+    }
+    let held = sealed::ready(host, &device.slot, device.me).await?;
+    sealed::commit(host, &held, folder).await?;
+    protected(host, device, folder).await
+}
+
 pub(crate) async fn write(
     host: Host,
     device: Option<Device>,
     folder: String,
-    base: Option<BlobId>,
+    on: (Write, Option<BlobId>),
     message: String,
     changes: Vec<(Change, Option<Source>)>,
-) -> Ended {
-    let op = match sealed_commit(&host, device, folder, base, message, changes).await {
-        Ok(op) => op,
-        Err(refusal) => return Ended::Unsent(refusal),
-    };
-    let answer = host.ask::<Submit<files_contract::Contract>>(op).await;
-    host.ended(files_contract::PROGRAM, answer).await
+) -> Went {
+    let went = pressed_below(&host, device, &folder, on, message, changes).await;
+    match went.unwrap_or_else(|refusal| Went::Ended(Ended::Unsent(refusal))) {
+        Went::Ended(Ended::Refused(refusal)) if refusal.code == "wrong_state" => {
+            Went::Held(Held::Moved(words::SEALED_MOVED_AS_SENT))
+        }
+        went => went,
+    }
 }
 
-async fn sealed_commit(
+async fn pressed_below(
     host: &Host,
     device: Option<Device>,
-    folder: String,
-    base: Option<BlobId>,
+    folder: &str,
+    (write, base): (Write, Option<BlobId>),
     message: String,
     changes: Vec<(Change, Option<Source>)>,
-) -> Result<files_contract::Op, Error> {
+) -> Result<Went, Error> {
     let device = device.ok_or_else(|| Error::new("wrong_state", words::SEALED_SET_UP))?;
-    let sealed = Protection::at(host, Some(device.me), &folder, &folder)
-        .await?
-        .filter(|seal| seal.folder() == folder)
-        .ok_or_else(|| Error::new("wrong_state", words::SEALED_GONE))?;
+    let sealed = up_to_date(host, &device, folder).await?;
     let ready = sealed.prepare(host, Some(&device)).await?;
     let writing = ready.writing(host).await?;
+    let public = match sealed {
+        Protection::Group(_) => message.as_str(),
+        Protection::Personal(_) | Protection::Earlier(..) => words::SEALED_MESSAGE,
+    };
+    let clear: Vec<Change> = changes.iter().map(|(change, _)| change.clone()).collect();
+    let send = async |base| {
+        let sealed_changes = sealed_below(host, &writing, folder, changes).await?;
+        let op = writing.op(base, public, sealed_changes);
+        let answer = host.ask::<Submit<files_contract::Contract>>(op).await;
+        Ok::<_, Error>(host.ended(files_contract::PROGRAM, answer).await)
+    };
+    let names = Names::Sealed {
+        folder,
+        writing: &writing,
+    };
+    Ok(standing::pressed(host, &names, &write, &clear, base, send).await)
+}
+
+async fn sealed_below(
+    host: &Host,
+    writing: &Writing<'_>,
+    folder: &str,
+    changes: Vec<(Change, Option<Source>)>,
+) -> Result<Vec<Change>, Error> {
     let mut sealed_changes = Vec::new();
     for (change, source) in changes {
         match change {
             Change::Put { path, .. } => {
-                let (below, name) = split(&folder, &path)
+                let (below, name) = split(folder, &path)
                     .ok_or_else(|| Error::new("invalid", words::SEALED_ITSELF))?;
                 let source = source.ok_or_else(|| Error::new("invalid", words::SEALED_NO_BYTES))?;
                 sealed_changes.push(writing.put(host, &below, &name, &source).await?);
             }
             Change::Mkdir { path } => {
-                let (below, name) = split(&folder, &path)
+                let (below, name) = split(folder, &path)
                     .ok_or_else(|| Error::new("invalid", words::SEALED_ITSELF))?;
                 sealed_changes.extend(writing.mkdir(host, &below, &name).await?);
             }
             Change::Remove { path } => {
-                let (below, named) = find(host, &writing, &folder, &path).await?;
+                let (below, named) = find(host, writing, folder, &path).await?;
                 let dir = matches!(named.entry.node, NodeRow::Dir { .. });
                 sealed_changes.extend(writing.remove(&below, &named.name, dir)?);
             }
             Change::Move { from, to } => {
-                let (_, named) = find(host, &writing, &folder, &from).await?;
-                let (below, name) = split(&folder, &to)
+                let (_, named) = find(host, writing, folder, &from).await?;
+                let (below, name) = split(folder, &to)
                     .ok_or_else(|| Error::new("invalid", words::SEALED_ITSELF))?;
                 sealed_changes.extend(writing.moved(host, &named, &below, &name).await?);
             }
@@ -489,11 +533,7 @@ async fn sealed_commit(
             }
         }
     }
-    let public = match sealed {
-        Protection::Group(_) => &message,
-        Protection::Personal(_) | Protection::Earlier(..) => words::SEALED_MESSAGE,
-    };
-    Ok(writing.op(base, public, sealed_changes))
+    Ok(sealed_changes)
 }
 
 impl Files {

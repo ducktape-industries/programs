@@ -3,6 +3,8 @@ use serde_json::{Value, json};
 
 use super::*;
 
+mod two_writers;
+
 fn document(nodes: Value, scenes: &[&str]) -> Document {
     serde_json::from_value(json!({"clock": 0, "nodes": nodes, "scenes": scenes})).unwrap()
 }

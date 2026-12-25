@@ -1,6 +1,8 @@
 //! A Grida document as its sync layer holds it, kept whole in one file: its nodes by id, each as
 //! its compact JSON text shared by every copy, its scene order and the clock of the last diff
-//! written into it; Grida's diffs applied to it and taken between two of them.
+//! written into it; Grida's diffs applied to it, taken between two of them, and laid over others'.
+mod laid;
+
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -9,6 +11,8 @@ use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::value::{RawValue, to_raw_value};
 use serde_json::{Map, Value};
+
+pub use laid::Drawn;
 
 /// A room's document.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

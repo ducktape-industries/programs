@@ -11,6 +11,8 @@ use view::wire::{self, Event, WebCommand};
 
 use super::*;
 
+mod two_writers;
+
 const OBJECT: BlobId = BlobId::Sha256([6; 32]);
 
 const CHUNK: BlobId = BlobId::Sha256([7; 32]);

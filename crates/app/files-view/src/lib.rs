@@ -14,6 +14,7 @@ mod sealed;
 mod sealing;
 mod searching;
 mod sharing;
+mod standing;
 mod state;
 mod ui;
 mod upload;

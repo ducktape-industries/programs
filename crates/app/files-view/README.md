@@ -19,13 +19,26 @@ folders this device is a member of. See the [files contract](../files/README.md)
   from the node itself, which holds only ciphertext, so a sealed `.html` shows its text; a sealed
   markdown file's links keep their addresses and are not looked up.
 
-## A write is based on what its page read
+## A write is based on what the person saw, or writes over nothing
 
 The read that fills a page asks `LastChange` of what it shows before it reads the rows or the bytes,
 below a seal by the stored name, and keeps the answer as the page's `base` (`queries::base`). A form
 takes its text and its base from the same page, so files refuses the write as stale when anyone has
 since changed what it touches, a removal included. A base asked for later, as a form opens or is
 sent, names a commit the reader never saw, and the write would go over it.
+
+What such a refusal means is read again and said in the form, which then goes on from what stands
+(`standing.rs`): a removal says who changed the thing and the next press deletes it as it is now, one
+gone already closes as done, and an upload says beside each file what it would replace now.
+
+A form that makes or moves something names no text the reader saw, so it goes by what stands at the
+press: the newest snapshot, then whether the folder is there, what is moved is there, and the name is
+free. A folder is there where files list it, so a home nothing was written to yet counts. It writes
+over nothing and makes no folder again that somebody removed; what moves between that look and the
+commit is refused as stale and looked at again. Below a seal the same is asked by the clear names,
+which only this device reads: a sealed name is its own path, and files cannot tell a new file from
+the next version of one. A save below a seal whose readers changed brings them up to date first, so
+nothing typed waits for a press elsewhere.
 
 ## A new file and its list are one act
 

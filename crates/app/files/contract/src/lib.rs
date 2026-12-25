@@ -60,9 +60,9 @@ pub enum Op {
     } = 1,
     #[tool_op(ends = at_once, description = "From a program only: drop the watch it kept from before. files tells no watcher: each commit is announced at the subscriptions role, at the duck:// path of every path it names. A non-empty deliver is refused.", example = examples::watch)]
     Watch { deliver: Vec<u8> } = 4,
-    #[tool_op(ends = at_once, description = "Guard a path: from then on the ownership program's policy for it decides who writes it and everything beneath it that keeps no guard of its own. Its owner alone guards it: the account that made it, for a namespace root's folders the account or program files' params name. The guard starts on the owner's default policy for files.path; change it with ownership Relink.", example = examples::guard)]
+    #[tool_op(ends = at_once, description = "Guard a path: from then on the ownership program's policy for it decides who writes it and everything beneath it that keeps no guard of its own. Its owner alone guards it: the account that made it, for a namespace root's folders the account or program files' params name. The guard starts on the owner's default policy for files.path; change it with ownership Relink. A path its owner guards again keeps its guard and policy as they are.", example = examples::guard)]
     Guard { path: String },
-    #[tool_op(ends = at_once, description = "Drop a path's guard, so the guard above it decides again, else anyone. Whom the guard's policy admits.", example = examples::unguard)]
+    #[tool_op(ends = at_once, description = "Drop a path's guard, so the guard above it decides again, else anyone. Whom the guard's policy admits. A path with no guard of its own is left as it is.", example = examples::unguard)]
     Unguard { path: String },
     #[tool_op(ends = at_once, description = "One-time backfill of owners for files' guarded paths (files.path: each write list the access program keeps for files, and each file beneath a chat message), a page at a time; returns the key to resume after, or null when done.", returns = Option<Vec<u8>>, example = examples::adopt)]
     AdoptOwners {

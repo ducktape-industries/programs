@@ -359,6 +359,8 @@ pub enum Note {
     /// a write that did not land, in every view's words
     /// (`design::failure`)
     Refused(String),
+    /// what a form was to delete was deleted before it: its path
+    GoneAlready(String),
     /// the host saved the open file: its name
     Saved(String),
 }

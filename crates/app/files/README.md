@@ -28,8 +28,9 @@ non-empty `deliver` is refused, and an empty one only drops a watch kept from be
 drops every one left. A
 write is allowed by the ownership policy of the nearest guard at or above the path (a
 `files.path` row, which the path's owner makes with `Guard` and which starts on their default
-policy, "Only me" where they set none), and with none by anyone. A file beneath a chat message
-(`/chat/<channel>/<message>/…`) is guarded for its creator as it is written, as the
+policy, "Only me" where they set none), and with none by anyone. A guard asked for again, or
+dropped again, is as it was: a second device may ask for what the first did. A file beneath a
+chat message (`/chat/<channel>/<message>/…`) is guarded for its creator as it is written, as the
 message reads it where it stands. Where a program fills the access role, the nearest list there
 must admit the writer too: the path's owner sets one with
 `access_contract::Op::Set` (`program::Ownership`: `Owner`, its creator alone; `Listed`, its

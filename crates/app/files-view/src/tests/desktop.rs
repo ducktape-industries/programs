@@ -552,31 +552,6 @@ fn a_name_files_would_refuse_is_said_on_its_field() {
 }
 
 #[test]
-fn a_commit_refused_as_stale_says_why_in_its_form() {
-    let net = seeded();
-    let mut cx = desktop(&net);
-    open_home(&mut cx);
-    commit(
-        &net,
-        net.me(),
-        "Elsewhere",
-        vec![put(&net, "/home/dev/x.txt", b"first")],
-    );
-    begin(&mut cx, "new-file");
-    cx.simulate_input("files/write/name", "x.txt");
-    commit_form(&mut cx);
-    assert!(
-        shows(&cx, "changed since the base snapshot"),
-        "{:?}",
-        cx.texts()
-    );
-    assert!(
-        cx.find("files/write").is_some(),
-        "the form stays open with the program's words for why"
-    );
-}
-
-#[test]
 fn the_arrow_keys_on_the_tabs_open_the_history() {
     let net = seeded();
     let mut cx = desktop(&net);
@@ -1121,7 +1096,7 @@ fn a_schema_on_screen_is_not_read_again_by_a_commit_that_leaves_it() {
     assert!(cx.find("files-schema-Op/Post").is_some());
 }
 
-fn held(net: &Network, path: &str) -> Vec<u8> {
+pub(super) fn held(net: &Network, path: &str) -> Vec<u8> {
     let read = files::Query::Read {
         path: path.into(),
         at: None,

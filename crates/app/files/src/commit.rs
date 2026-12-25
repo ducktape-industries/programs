@@ -227,9 +227,9 @@ fn check_meta(meta: &BTreeMap<String, String>) -> Result<(), Error> {
     Ok(())
 }
 
-fn changed_since(segments: &[String]) -> Error {
+fn there_already(segments: &[String]) -> Error {
     stale(format!(
-        "{} changed since the base snapshot: read it again and retry",
+        "{} is there already, and a commit with no base writes over nothing: give the snapshot you read it at as base",
         join(segments)
     ))
 }
@@ -277,7 +277,7 @@ fn unchanged_since_base(
     let Some(base) = base else {
         for segments in touched {
             if node_at(ctx, &head.root, segments, At::Head)?.is_some() {
-                return Err(changed_since(segments));
+                return Err(there_already(segments));
             }
         }
         return Ok(());

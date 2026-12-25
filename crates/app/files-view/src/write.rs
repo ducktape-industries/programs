@@ -8,7 +8,8 @@
 //! ([`Form`]): [`Files::begin`] opens it, its changes are built by
 //! [`built`] (pure, unit tested), it sends them itself ([`Form::submit`])
 //! and says how they ended ([`Wrote`]), to the end though its sheet was
-//! closed. A file's bytes never ride in the commit: each file it puts goes
+//! closed. What stands where it writes is read as it is pressed
+//! (`standing.rs`). A file's bytes never ride in the commit: each file it puts goes
 //! to the network first as `chunk` blobs (`op.put`, answered once the
 //! network holds them), and the commit names its chunks. The app's confirm
 //! card is the yes for every op; nothing here asks again.
@@ -21,6 +22,7 @@ use view::prelude::*;
 use view::{Ended, Whose};
 
 use crate::sealing::Device;
+use crate::standing::{self, Names};
 use crate::state::{Note, Route, Sheet, child_of, parent_of};
 use crate::upload::{self, Upload};
 use crate::{Files, words};
@@ -152,7 +154,7 @@ pub(crate) struct Form {
     pub(crate) refused: Option<String>,
     pub(crate) sending: bool,
     pub(crate) below: Option<Below>,
-    base: Option<BlobId>,
+    pub(crate) base: Option<BlobId>,
     whose: Whose,
     is_closed: bool,
 }
@@ -163,6 +165,8 @@ pub(crate) enum Wrote {
         changes: Vec<Change>,
         message: String,
     },
+    /// What it was to delete, gone before it was sent.
+    GoneAlready(String),
     /// Its sheet was closed first: why it did not land.
     RefusedUnseen(String),
 }
@@ -265,7 +269,11 @@ impl Form {
         cx.notify();
     }
 
-    fn stop(&mut self, problem: String) {
+    pub(crate) fn is_closed(&self) -> bool {
+        self.is_closed
+    }
+
+    pub(crate) fn stop(&mut self, problem: String) {
         self.sending = false;
         self.problem = Some(problem);
     }
@@ -283,26 +291,31 @@ impl Form {
         if let Some(blobs) = files_of(self).into_iter().nth(self.contents.len()) {
             return self.put(blobs, cx);
         }
-        let op = files_contract::Op::Commit {
-            base: self.base,
-            message: message.clone(),
-            changes: changes.clone(),
-        };
         let (host, account) = (cx.host(), self.whose.account());
+        let (write, base) = (self.write.clone(), self.base);
+        let (said, made) = (message.clone(), changes.clone());
         let work = async move {
-            match list {
-                None => {
-                    let answer = host.ask::<Submit<files_contract::Contract>>(op).await;
-                    host.ended(files_contract::PROGRAM, answer).await
-                }
-                Some((path, list)) => {
-                    let write = link::writers(&list);
-                    crate::policies::with_its_list(host, account, op, path, write).await
-                }
-            }
+            let send = async |base| {
+                let op = files_contract::Op::Commit {
+                    base,
+                    message: said,
+                    changes: made.clone(),
+                };
+                Ok::<_, Error>(match list {
+                    None => {
+                        let answer = host.ask::<Submit<files_contract::Contract>>(op).await;
+                        host.ended(files_contract::PROGRAM, answer).await
+                    }
+                    Some((path, list)) => {
+                        let (host, write) = (host.clone(), link::writers(&list));
+                        crate::policies::with_its_list(host, account, op, path, write).await
+                    }
+                })
+            };
+            standing::pressed(&host, &Names::Open, &write, &made, base, send).await
         };
-        cx.see_out(work, move |form, ended, cx| {
-            form.landed(message, changes, &ended, cx)
+        cx.see_out(work, move |form, went, cx| {
+            form.went(message, changes, went, cx)
         });
     }
 
@@ -361,30 +374,41 @@ impl Form {
             cx.host(),
             below.device,
             below.folder,
-            self.base,
+            (self.write.clone(), self.base),
             message.clone(),
             sourced.collect(),
         );
-        cx.see_out(work, move |form, ended, cx| {
-            form.landed(message, changes, &ended, cx)
+        cx.see_out(work, move |form, went, cx| {
+            form.went(message, changes, went, cx)
         });
     }
 
-    fn landed(
+    pub(crate) fn landed(
         &mut self,
         message: String,
         changes: Vec<Change>,
         ended: &Ended,
         cx: &mut Context<Self>,
     ) {
+        match design::ended(ended) {
+            None => {
+                self.sending = false;
+                if self.is_closed {
+                    self.give_back(cx);
+                }
+                cx.emit(Wrote::Landed { changes, message });
+            }
+            Some(problem) => self.ends_unlanded(problem, cx),
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn ends_unlanded(&mut self, problem: String, cx: &mut Context<Self>) {
         self.sending = false;
+        self.refused = Some(problem.clone());
         if self.is_closed {
             self.give_back(cx);
-        }
-        match design::ended(ended) {
-            None => cx.emit(Wrote::Landed { changes, message }),
-            Some(problem) if self.is_closed => cx.emit(Wrote::RefusedUnseen(problem)),
-            Some(problem) => self.refused = Some(problem),
+            cx.emit(Wrote::RefusedUnseen(problem));
         }
         cx.notify();
     }
@@ -592,6 +616,14 @@ impl Files {
                 }
                 changes.iter().for_each(|change| self.follow(change));
                 self.note = Some(Note::Committed(message.clone()));
+                self.read_all(cx);
+            }
+            Wrote::GoneAlready(path) => {
+                if self.form() == Some(&form) {
+                    self.show_sheet(None, cx);
+                }
+                self.follow(&Change::Remove { path: path.clone() });
+                self.note = Some(Note::GoneAlready(path.clone()));
                 self.read_all(cx);
             }
             Wrote::RefusedUnseen(problem) => self.note = Some(Note::Refused(problem.clone())),

@@ -22,6 +22,7 @@ mod personal;
 mod previews;
 mod sealed;
 mod tags;
+mod two_writers;
 mod watchers;
 mod workspace;
 

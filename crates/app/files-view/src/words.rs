@@ -77,6 +77,16 @@ pub const NOTHING_TO_UPLOAD: &str = "None of these files can be uploaded.";
 pub const REPLACES: &str = "Replaces the file there";
 /// A second picked file of a name already picked.
 pub const PICKED_TWICE: &str = "Picked twice: only the first goes";
+/// What stands beside the picked files moved after they were picked.
+pub const PICKED_AMONG_OTHERS: &str =
+    "This folder changed after you picked, so nothing was uploaded.";
+pub const PRESS_TO_UPLOAD: &str =
+    "The list says what each file does now: press Commit again to send them.";
+/// Something moved between a form's look at it and its commit.
+pub const MOVED_AS_SENT: &str =
+    "Something here changed at the same moment, so nothing was written.";
+pub const PRESS_AGAIN: &str = "Press once more.";
+pub const PRESS_TO_DELETE: &str = "Press once more to delete it as it is now.";
 /// The folder an upload was picked for left the screen while the
 /// picker was open.
 pub const FOLDER_LEFT: &str = "The folder closed while you picked: upload again from it.";
@@ -291,13 +301,33 @@ pub fn uploads(names: &[&str]) -> String {
     }
 }
 
-/// Why a picked file is left out: a folder or a link holds its name.
+/// What holds a name something is to go by.
 pub fn held_by(node: &NodeRow) -> String {
     let what = match node {
         NodeRow::Dir { .. } => "A folder",
-        _ => "A link",
+        NodeRow::File { .. } => "A file",
+        NodeRow::Symlink { .. } => "A link",
     };
     format!("{what} of this name is here")
+}
+
+/// The name a form closed meanwhile was to go by, and what holds it.
+pub fn name_taken(name: &str, held_by: &str) -> String {
+    format!("Nothing was written to {}: {held_by}", name.trim())
+}
+
+/// What a form was opened on, or was to go into, moved or deleted meanwhile.
+pub fn not_there(path: &str) -> String {
+    format!(
+        "{} is not there any more: it was moved, renamed or deleted.",
+        name_of(path)
+    )
+}
+
+/// What a form was to delete, changed meanwhile, and by whom.
+pub fn changed_under(who: &str, path: &str) -> String {
+    let name = name_of(path);
+    format!("{who} changed {name} after you opened this, so it was not deleted.")
 }
 
 /// What a form's first field is labelled.
@@ -349,6 +379,7 @@ pub fn message_or_none(message: &str) -> &str {
 pub fn note(note: &Note) -> String {
     match note {
         Note::Committed(message) => format!("Committed: {message}"),
+        Note::GoneAlready(path) => format!("{} was deleted already", name_of(path)),
         Note::Saved(name) => format!("Saved {name}"),
         Note::Refused(why) => why.clone(),
     }
@@ -389,6 +420,8 @@ pub const SEALED_WAITING_OR_START: &str = "Once another reader's device opens th
 pub const SEALED_ADDING_CAPTION: &str =
     "Nothing new is written here until they are. Any reader's device can add them.";
 pub const SEALED_ADD_VERB: &str = "Add them";
+pub const SEALED_MOVED_AS_SENT: &str =
+    "Who may read this folder changed at the same moment, so nothing was written.";
 pub const SEALED_BEHIND: &str = "A reader or device left";
 pub const SEALED_BEHIND_CAPTION: &str = "Their keys are taken out before anything new is written.";
 pub const SEALED_BEHIND_VERB: &str = "Update readers";
@@ -399,6 +432,7 @@ pub const SEALED_DONE: &str = "Sealed the folder";
 pub const SEALED_MESSAGE: &str = "A sealed change";
 pub const SEALED_FOLDER_ENTRY: &str = "Folder";
 pub const SEALED_ITSELF: &str = "Write below a sealed folder, not the folder itself";
+pub const SEALED_STAYS: &str = "What is sealed stays in its folder: give a path below it";
 pub const SEALED_SET_UP: &str = "Set this device up for sealed folders first";
 pub const SEALED_GONE: &str = "This folder is in no sealed folder any more";
 pub const SEALED_NO_LINKS: &str = "A sealed folder holds no links and no write lists of its own";

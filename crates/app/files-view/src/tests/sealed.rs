@@ -2,6 +2,7 @@
 //! guarded folder at a press, a file written below it lands as a 64-hex name holding only an
 //! envelope, and ada's device, added by the seal's commit, opens its name and bytes.
 mod personal;
+mod standing;
 
 use files::{Change, Op, PageRequest, Query, Reply};
 use mls_member::Member;

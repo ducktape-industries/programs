@@ -77,7 +77,7 @@ pub fn parse(text: &str) -> Result<Inbound, serde_json::Error> {
 #[serde(rename_all = "lowercase")]
 pub enum Verdict {
     Commit,
-    Discard,
+    Rebase,
 }
 
 #[derive(Debug, PartialEq, Serialize)]

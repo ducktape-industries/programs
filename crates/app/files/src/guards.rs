@@ -2,8 +2,7 @@
 //! everything beneath it. Each write rewrites the nearest row at or above the path it touches, so
 //! the kernel's guard decides it by that row's policy; with no row at or above, anyone writes.
 use ::program::{
-    Error, ExecCtx, Party, QueryCtx, Range, Reply, already_exists, not_found, unauthorized,
-    wrong_state,
+    Error, ExecCtx, Party, QueryCtx, Range, Reply, not_found, unauthorized, wrong_state,
 };
 
 use crate::gate::resource;
@@ -138,11 +137,6 @@ pub(crate) fn vacate(ctx: &ExecCtx, paths: Vec<String>) -> Result<(), Error> {
 pub(crate) fn guard(ctx: &ExecCtx, path: String) -> Result<(), Error> {
     let segments = change_path(&path)?;
     let path = join(&segments);
-    if GUARDED.has(ctx, &path) {
-        return Err(already_exists(format!(
-            "{path} is guarded already: change its policy with ownership Relink"
-        )));
-    }
     let roots = Roots::read(ctx)?;
     let by = ctx.env().sender.as_ref().and_then(|by| by.account());
     crate::homes::record_those_made_before(ctx, &roots)?;
@@ -161,16 +155,17 @@ pub(crate) fn guard(ctx: &ExecCtx, path: String) -> Result<(), Error> {
             party(&owner)
         )));
     }
-    GUARDED.put(ctx, &path, &PathGuard { rev: 0 });
+    if !GUARDED.has(ctx, &path) {
+        GUARDED.put(ctx, &path, &PathGuard { rev: 0 });
+    }
     Ok(())
 }
 
 pub(crate) fn unguard(ctx: &ExecCtx, path: String) -> Result<(), Error> {
     let path = join(&change_path(&path)?);
-    if !GUARDED.has(ctx, &path) {
-        return Err(not_found(format!("{path} keeps no guard of its own")));
+    if GUARDED.has(ctx, &path) {
+        GUARDED.remove(ctx, &path);
     }
-    GUARDED.remove(ctx, &path);
     Ok(())
 }
 

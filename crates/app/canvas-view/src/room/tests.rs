@@ -9,6 +9,8 @@ use super::*;
 use crate::protocol::parse;
 use crate::viewer::Told;
 
+mod two_writers;
+
 const PAGE: u32 = 1;
 const OTHER: u32 = 2;
 const LATER: u32 = 3;
@@ -125,7 +127,7 @@ fn a_write_refused_over_a_file_others_moved_is_written_again_over_theirs() {
     push(&mut room, 1, moves_x(2));
     let refused = room.step(Input::Written {
         write: 1,
-        written: Written::Refused,
+        written: Written::Refused("The disk is full.".into()),
     });
     assert_eq!(refused, [Command::Read]);
     let theirs = document(
@@ -162,18 +164,6 @@ fn a_write_the_file_moved_before_is_written_again_over_it() {
     );
     let landed = room.step(Input::Read(Ok(at(2, theirs))));
     assert_eq!(landed.last(), Some(&write(2, 2, ours)));
-}
-
-#[test]
-fn a_write_refused_over_an_unmoved_file_is_discarded() {
-    let mut room = joined();
-    push(&mut room, 1, moves_x(2));
-    room.step(Input::Written {
-        write: 1,
-        written: Written::Refused,
-    });
-    let unmoved = room.step(Input::Read(Ok(start())));
-    assert_eq!(unmoved, [push_ok(3, 1, Verdict::Discard)]);
 }
 
 #[test]

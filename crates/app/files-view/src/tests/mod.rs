@@ -9,6 +9,7 @@ mod phone;
 mod screens;
 mod sealed;
 mod searching;
+mod standing;
 
 use files::{Change, Content, Op, Ownership, Party};
 use rig::Network;
@@ -97,12 +98,17 @@ pub(crate) fn founded_roots() -> files::paths::Roots {
     files::paths::Roots::new(founded())
 }
 
-pub(crate) fn seeded() -> Network {
+pub(crate) fn unwritten() -> Network {
     let net = Network::new();
     net.seat::<files::Files>(files::PROGRAM);
     net.params(files::PROGRAM, abi::encode(&founded()));
     net.seat::<access::Access>(access::PROGRAM);
     net.seat::<ownership::Ownership>(ownership::PROGRAM);
+    net
+}
+
+pub(crate) fn seeded() -> Network {
+    let net = unwritten();
     let dev = net.me();
     let ada = net.person("ada");
     net.at(T0);

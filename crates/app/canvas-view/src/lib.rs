@@ -169,11 +169,36 @@ impl Render for Canvas {
     }
 }
 
-fn said(kept: Kept) -> String {
+fn said(kept: Kept, file: &str) -> String {
     match kept {
         Kept::Unsaved(why) => format!("Your changes aren't saved. {why}"),
         Kept::Unsure => "Your changes may not be saved: no answer came back.".to_owned(),
         Kept::Unread(why) => format!("This canvas couldn't be read. {why}"),
+        Kept::Adrift { by, unsaved: true } => {
+            let why = match by {
+                Unshown::NoFile => {
+                    "was moved, renamed or removed. Trying again saves the whole canvas there."
+                }
+                Unshown::NoDocument | Unshown::Unread(_) => "holds something that is no canvas.",
+            };
+            format!("Your changes aren't saved. {file} {why}")
+        }
+        Kept::Adrift { by, unsaved: false } => match by {
+            Unshown::NoFile => format!("{file} was moved, renamed or removed."),
+            Unshown::NoDocument | Unshown::Unread(_) => {
+                format!("{file} holds something that is no canvas.")
+            }
+        },
+    }
+}
+
+fn again(kept: Kept) -> Input {
+    match kept {
+        Kept::Adrift {
+            by: Unshown::NoFile,
+            unsaved: true,
+        } => Input::PutBack,
+        _ => Input::Again,
     }
 }
 
@@ -476,7 +501,10 @@ impl Canvas {
     fn viewing(&self, viewer: Web, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.global::<Theme>();
         let ladder = design::ladder(window.touch());
-        let page_says_it = self.on_screen().is_some_and(Room::never_read);
+        let page_says_it = self.on_screen().is_some_and(|room| {
+            let is_adrift = matches!(room.kept(), Some(Kept::Adrift { unsaved: false, .. }));
+            room.never_read() | is_adrift
+        });
         let kept = match page_says_it {
             true => None,
             false => self.kept(window, cx),
@@ -587,14 +615,16 @@ impl Canvas {
     }
 
     fn kept(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
-        let said = said(self.on_screen()?.kept()?);
+        let said = said(self.on_screen()?.kept()?, &file_of(&self.room));
         let theme = *cx.global::<Theme>();
         let ladder = design::ladder(window.touch());
-        let again = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| {
+        let press = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| {
             let room = view.room.clone();
-            view.step(&room, Input::Again, cx);
+            let kept = view.on_screen().and_then(Room::kept);
+            let input = kept.map_or(Input::Again, again);
+            view.step(&room, input, cx);
         });
-        let refused = design::refused("canvas/kept", said, &ladder, &theme, again);
+        let refused = design::refused("canvas/kept", said, &ladder, &theme, press);
         Some(
             refused
                 .flex_none()
@@ -747,7 +777,8 @@ impl Canvas {
 
     fn step(&mut self, room: &str, input: Input, cx: &mut Context<Self>) {
         let stepped = &mut self.rooms.entry(room.to_owned()).or_default().room;
-        let shown = |room: &Room| (room.holds(), room.kept().map(said));
+        let file = file_of(room);
+        let shown = |room: &Room| (room.holds(), room.kept().map(|kept| said(kept, &file)));
         let before = shown(stepped);
         let commands = stepped.step(input);
         if shown(stepped) != before {
@@ -936,7 +967,8 @@ async fn commit(
     let answer = host.ask::<Submit<files_contract::Contract>>(commit).await;
     match host.ended(files_contract::PROGRAM, answer).await {
         Ended::Applied(_) => Written::Landed,
-        Ended::Refused(_) => Written::Refused,
+        Ended::Refused(refusal) if refusal.code == "stale" => Written::Overtaken,
+        Ended::Refused(refusal) => Written::Refused(design::sentence(&refusal)),
         Ended::Lost => Written::Lost,
         Ended::Unsent(refusal) => Written::Unsent(design::sentence(&refusal)),
         Ended::Unknown => Written::Unknown,
