@@ -529,8 +529,7 @@ the hover's actions, the arrows' cells and an author's status stay as they were:
   embedder's own) then stand in the right margin, or beside the box of the reader's own, so nothing
   below them moves.
 - On a phone, where a post was written from, and what debug mode says of it, stand on no line of the
-  message. They open with the card a press on its name opens (`post_debug::about`). A message held lifts
-  as it stands here, the reader's own in its box (`message::still`, and Holding a message below).
+  message. They open with the card a press on its name opens (`post_debug::about`).
 - What a piece is says how it is set (`markup::Part`). A figure stands between two rules as wide as the
   words and with nothing round it, as print sets one: a table, its columns sharing that width by their
   longest words (`markdown::ruled`), code, which names a file and no language, and a screen or a diagram
@@ -788,27 +787,35 @@ opened says nothing.
 
 ## Holding a message
 
-On a phone a finger held on a message lifts it off the room (`src/ui/phone/lifted.rs`): the room steps
-back, reactions open over the message, what is done with it under it, and the rest under More. What is
-lifted says which message was pressed and is no place to read it. It shows at most a quarter of the
-conversation of the message, from its start, by the finger, and a longer one fades out over its last
-lines. The whole card takes at most three quarters with More unfolded, which then scrolls, so the room
-stays in reach around it on any phone at any text size; only a keyboard over a small one leaves less.
-What the list says of the agent that wrote it (whom it answers to, and debug mode's line) is not
-repeated there. A line of pictures stands in it as far along as the finger left it, and does not move.
-A message shown whole takes its row's place and goes back to it; a longer one keeps its
-row, dimmed, since the row holds words the card does not. The card opens though the list has moved the
-row out of sight meanwhile, as a new message may: it is measured over the room, never in the list, and
-then stands by the finger alone, its line of pictures at its start. One the room lets go of altogether
-is put back.
+On a phone a finger held on a message opens what can be done with it (`src/ui/phone/lifted.rs`). The
+message is not drawn again and does not move: its list goes on drawing it, on no ground of its own, and a
+veil in the room's own colour lies over all the rest, so its words stay sharp where they were. Its
+reactions and what is done with it float apart from it, in strips on a raised ground, with the rest under
+More.
 
-A press on the room or on the message puts it back, and so do Back and a drag as long as a control is
-wide, any way, begun anywhere but on the rows under More. The shade over the room hears the drag, so a
-swipe begun there is the view's and leaves the room open.
+They are placed by where the host last laid the message, its list and the room (`stand`), and stay in the
+room, short of the field. Where the room under the message holds what is done with it and some of More,
+the reactions stand over the message and the rest under it. Otherwise all of it is one panel, over the
+message or under it, whichever has room. Beside a message that leaves neither, the panel stands at the
+foot of the room, takes at most three quarters of it, and the message stays sharp down to where the panel
+begins. More unfolds in place and never turns what floats to another side.
 
-In letters so large that the pane is narrow, or on a screen too low for the card, all of the card is one
-scroller: its reactions and what is done with the message go on to further rows, a drag over the card
-scrolls it, and a press on the message, a drag on the room and Back still put it back.
+The host tells the rows a list shows before the list itself, so a message still unheard when the list is
+told is out of sight, as one a new message pushed up may be, and the list is asked to bring it back
+(`brings_the_lifted_into_sight`). From then on nothing moves it: while a message is lifted every list keeps
+the rows it was laid with (`keeps_the_rows_it_laid`), and what lands meanwhile is laid once the message is
+put away. Such a list stays laid with the ends it is read on from too (`Ends`), so a page that lands asks
+for no other, and an embedder is asked for none of its rows. A message the room lets go of altogether is
+put away with it.
+
+A press on the room or on the message puts it away, and so do Back and a drag as long as a control is
+wide, any way, begun anywhere but on the rows under More. The veil hears the drag, so a swipe begun there
+is the view's and leaves the room open.
+
+Where the panel has no room to show any of More, as in letters so large that the pane is narrow or over a
+keyboard on a low screen, all of it is one scroller: its reactions and what is done with the message go on
+to further rows, a drag over the panel scrolls it, and a press or a drag on the message or the room and
+Back still put it away.
 
 ## Pulling a message aside
 

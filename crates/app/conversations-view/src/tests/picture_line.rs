@@ -3,7 +3,6 @@
 use super::attachments::{
     blob_id, files_host, files_reply, kept_in, on_a_phone, picture_at, png, stat,
 };
-use super::lifted::{held, laid};
 use super::*;
 use files::BlobId;
 use view::methods::{BlobGet, HostWidget};
@@ -195,45 +194,4 @@ fn the_arrow_keys_reach_every_picture_of_a_line_that_is_one_tab_stop() {
     }
     let brought = [87.03, 174.06, 87.03].map(|to| (LINE.to_owned(), to));
     assert_eq!(lines_moved(&cx), brought);
-}
-
-#[test]
-fn a_lifted_message_shows_its_line_of_pictures_where_the_finger_left_it() {
-    let (mut cx, _) = opened_on(&[TALL; 5]);
-    for time in ["first", "held again while it is open"] {
-        held(&mut cx, "m4");
-        cx.simulate_bounds("lifted-line", (60., 330.), (293., 180.));
-        cx.simulate_bounds("lifted-pictures", (-40., 330.), (431., 180.));
-        cx.run_until_parked();
-        laid(&mut cx);
-        stands_where_it_was_left(&cx, time);
-    }
-}
-
-fn stands_where_it_was_left(cx: &TestAppContext, time: &str) {
-    let mut ways = Vec::new();
-    ways_to(cx.root(), &format!("{LINE}/4"), &mut Vec::new(), &mut ways);
-    let lifted = |way: &&Vec<&Node>| {
-        let mut over = way.iter();
-        over.any(|node| node.key() == Some("chat-lifted-message"))
-    };
-    let (copies, rows): (Vec<_>, Vec<_>) = ways.iter().partition(lifted);
-    let left_by = |way: &&Vec<&Node>| {
-        let mut lefts = (way.iter()).filter_map(|node| {
-            let style = &cx.styles()[node.style()?];
-            drawn_px(style.inset.left)
-        });
-        lefts.next_back()
-    };
-    assert_eq!(
-        copies.iter().map(left_by).collect::<Vec<_>>(),
-        [Some(-100.)],
-        "{time}"
-    );
-    let moves = |way: &&Vec<&Node>| way.iter().any(|node| scrolls_sideways(cx, node));
-    assert!(
-        !copies.iter().any(moves),
-        "{time}: it stands still under the finger"
-    );
-    assert!(rows.iter().all(moves), "{time}: the row keeps its place");
 }

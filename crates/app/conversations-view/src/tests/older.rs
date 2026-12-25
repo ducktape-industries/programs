@@ -620,6 +620,73 @@ fn a_page_above_a_reader_leaves_their_row_and_is_the_only_one_read() {
     }
 }
 
+const PAST_THE_TOP: f32 = 10_000.;
+
+fn lifts_its_top_row(reading: &mut Reading) {
+    let (top, _) = reading.top();
+    let top = top.expect("a row stands at the top");
+    let row = format!("chat-message-{top}-row");
+    reading.cx.simulate_aux_click(&row);
+    assert!(reading.cx.find("chat-lifted").is_some(), "{top} is held");
+}
+
+fn puts_it_back(reading: &mut Reading) {
+    let Node::Overlay {
+        on_dismiss: Some(pressed),
+        ..
+    } = reading.cx.node("chat-lifted-overlay")
+    else {
+        panic!("a press on the room puts the message back");
+    };
+    let pressed = Event::Message(*pressed);
+    reading.cx.tick(vec![pressed]);
+    reading.reader.takes(&reading.cx);
+}
+
+#[test]
+fn a_message_held_at_the_top_reads_one_page_until_it_is_put_back() {
+    for is_on_its_way in [true, false] {
+        let talk = talk_of(400, 0);
+        let mut reading = Reading::of(talk.clone(), 44.);
+        reading.cx.simulate_touch(true);
+        let mut reading = reading.settled();
+        let opened = oldest(&reading.view, Pane::Timeline);
+        reading.reader.wheel(PAST_THE_TOP);
+        let mut reading = reading.settled();
+        let held = oldest(&reading.view, Pane::Timeline);
+        let page = opened - held;
+        assert!(page > 0, "the first row in sight reads a page");
+
+        let host = reading.cx.host();
+        if is_on_its_way {
+            host.never::<Ask<::conversations::Conversations>>();
+            reading.reader.wheel(PAST_THE_TOP);
+            reading = reading.settled();
+            lifts_its_top_row(&mut reading);
+            host.handle::<Ask<::conversations::Conversations>>(move |query| {
+                Ok(answers(&talk, query))
+            });
+            host.answer_held::<Ask<::conversations::Conversations>>();
+        } else {
+            lifts_its_top_row(&mut reading);
+            reading.reader.wheel(PAST_THE_TOP);
+        }
+        let mut reading = reading.settled();
+        let listed = keys(&reading.view, Pane::Timeline);
+        assert_eq!(listed[0], format!("m{held}"), "the rows stay as they were");
+        assert_eq!(oldest(&reading.view, Pane::Timeline), held - page);
+
+        let stood = reading.top();
+        puts_it_back(&mut reading);
+        reading.holds("the message is put back", &stood);
+        assert_eq!(oldest(&reading.view, Pane::Timeline), held - page);
+        reading.reader.wheel(PAST_THE_TOP);
+        let reading = reading.settled();
+        let read_on = oldest(&reading.view, Pane::Timeline);
+        assert!(read_on < held - page, "paging goes on as it did");
+    }
+}
+
 fn opened_where_it_stood(talk: &Talk, seq: u64, touch: bool) -> Reading {
     let mut cx = TestAppContext::new();
     answered_by(&mut cx, talk);
@@ -1082,6 +1149,33 @@ fn a_reader_who_comes_to_the_last_row_of_a_pane_laid_out_whole_reads_on_to_the_n
 }
 
 #[test]
+fn a_message_held_in_a_pane_laid_out_whole_reads_one_page_down_until_it_is_put_back() {
+    let mut whole = LaidOutWhole::on_an_old_one(Pane::Timeline, 400, 8);
+    whole.cx.simulate_touch(true);
+    let last = whole.last_row();
+    assert!(last.is_some(), "more follow its last row");
+    whole.cx.simulate_aux_click("chat-message-m100-row");
+    assert!(whole.cx.find("chat-lifted").is_some(), "it is held");
+    let held = whole.held().len();
+    whole.sees_its_last_row_at(500.);
+    assert!(
+        whole.held().len() > held,
+        "its last row in sight reads a page"
+    );
+    assert_eq!(
+        whole.last_row(),
+        last,
+        "the row that was heard, not one more"
+    );
+    whole.cx.simulate_dismiss("chat-lifted-overlay");
+    let laid = whole.last_row();
+    assert!(
+        laid.is_some() & (laid != last),
+        "it reads on from the new one"
+    );
+}
+
+#[test]
 fn a_reply_deep_in_a_thread_opens_with_the_ones_around_it_however_many_came_since() {
     let opened = |replies: u64| {
         let deep = DeepInAThread::on(100, replies);
@@ -1239,6 +1333,23 @@ fn a_tag_no_post_has_reads_no_supplied_row_and_letting_it_go_reads_on() {
         reading.reader.wheel(250.);
         reading.reader.settles(&mut reading.cx, FRAMES);
     }
+    assert!(asked.borrow().len() > before, "the rows go on as they did");
+}
+
+#[test]
+fn a_message_held_asks_for_no_supplied_row_until_it_is_put_back() {
+    let mut reading = Reading::of(talk_among(10, 800), 44.);
+    let asked = asked_of_an_embedder_with(&mut reading, 800);
+    reading.cx.simulate_touch(true);
+    let mut reading = reading.settled();
+    reading.cx.simulate_aux_click("chat-message-m10-row");
+    assert!(reading.cx.find("chat-lifted").is_some(), "it is held");
+    let before = asked.borrow().len();
+    reading.reader.wheel(PAST_THE_TOP);
+    let mut reading = reading.settled();
+    assert_eq!(asked.borrow().len(), before, "what would land is not laid");
+    puts_it_back(&mut reading);
+    reading.settled();
     assert!(asked.borrow().len() > before, "the rows go on as they did");
 }
 

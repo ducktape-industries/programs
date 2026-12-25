@@ -79,7 +79,6 @@ pub(crate) struct Seen {
     strip: crate::threads_open::StripShows,
     status: crate::statuses::Status,
     arrives: bool,
-    lifted: Option<u32>,
 }
 
 #[derive(PartialEq)]
@@ -196,7 +195,6 @@ impl Seen {
             strip: chat.strip_shows(pane, seq),
             status: chat.status(pane, message, cx),
             arrives: chat.arrives(pane, &message.id),
-            lifted: chat.lifted_by((pane, seq)),
         }
     }
 }
@@ -956,7 +954,6 @@ pub(crate) struct Whose<'a> {
     pub(crate) rising: Option<usize>,
     pub(crate) written: Option<u64>,
     pub(crate) is_own: bool,
-    pub(crate) pictures_moved_by: Option<Pixels>,
 }
 
 impl<'a> Whose<'a> {
@@ -977,7 +974,6 @@ impl<'a> Whose<'a> {
             rising: message.rising(),
             written: message.edited_at.or(message.time),
             is_own: full::is_own(chat, message),
-            pictures_moved_by: message.pictures_moved_by,
         }
     }
 
@@ -1008,7 +1004,6 @@ impl<'a> Whose<'a> {
             rising: None,
             written: row.edited_at.or(Some(row.time)),
             is_own: self.is_own,
-            pictures_moved_by: None,
         }
     }
 

@@ -7,7 +7,6 @@ use crate::attach::line::{HIGH, wide};
 use crate::attach::{Place, Tile};
 use crate::copy_picture::Holder;
 use crate::ui::message::Whose;
-use crate::ui::phone::lifted;
 use crate::{Conversation, words};
 use conversations_contract::message::Attachment;
 use std::rc::Rc;
@@ -57,29 +56,18 @@ pub(crate) fn view(
         .map(|at| tile(chat, &line, at, whose.holder, cx, theme, ladder))
         .collect();
     let pictures = div()
-        .relative()
         .flex()
         .flex_none()
         .gap(design::space::XXS)
         .children(tiles);
-    let stands = div().relative().max_w_full();
-    if let Some(moved_by) = whose.pictures_moved_by {
-        let held_still = stands
-            .flex()
-            .overflow_hidden()
-            .child(pictures.left(moved_by));
-        return held_still.into_any_element();
-    }
-    let heard = lifted::line_heard(chat, whose.holder, cx);
-    let (edge, begins) = heard.unzip();
-    let moves = div()
+    div()
         .id(line.scroller)
         .max_w_full()
         .flex()
         .overflow_x_scroll()
         .track_scroll(&line.scroll)
-        .child(pictures.children(begins));
-    stands.child(moves).children(edge).into_any_element()
+        .child(pictures)
+        .into_any_element()
 }
 
 fn tile(

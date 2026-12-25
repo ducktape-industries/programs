@@ -7,7 +7,7 @@ use view::{Div, Stateful};
 use view::{FontWeight, HighlightStyle, UnderlineStyle};
 
 use super::parts::HAIRLINE;
-use super::{full, rich};
+use super::{full, lifted, rich};
 use crate::markup::Part;
 use crate::message::{ChatMessage, SystemLine};
 use crate::state::Spot;
@@ -66,6 +66,13 @@ pub(super) fn row(
         super::actions::open(chat, pane, seq, mode, window, cx);
     });
     let worn = crate::worn::worn(chat, pane, message, cx);
+    let is_lifted = chat.is_lifted((pane, seq));
+    let is_chosen = chat.has_the_menu((pane, seq)) || chat.message_focused(pane, seq);
+    let is_lit = is_chosen && !is_lifted;
+    let begins = match chat.full_width {
+        true => full::top(message),
+        false => top(message),
+    };
     let row = div()
         .id(format!("chat-message-{}-row", message.id))
         .when_some(chat.rises(pane, &message.id), |row, motion| {
@@ -75,12 +82,8 @@ pub(super) fn row(
         .w_full()
         .flex()
         .pb(design::space::HAIR)
-        .when(chat.is_lifted((pane, seq)), |row| row.opacity(0.))
-        .children(super::lifted::row_heard(chat, message, pane, cx))
-        .when(
-            chat.has_the_menu((pane, seq)) || chat.message_focused(pane, seq),
-            |row| row.bg(theme.accent_soft),
-        )
+        .children(lifted::row_heard(chat, message, pane, begins, cx))
+        .when(is_lit, |row| row.bg(theme.accent_soft))
         .role(Role::Article)
         .when(chat.message_focused(pane, seq), |row| {
             row.aria_description("Linked message")
@@ -88,7 +91,9 @@ pub(super) fn row(
         .aria_label(heard)
         .map(|row| chat.placed(pane, at, row))
         .focusable()
-        .active(|row| row.bg(theme.surface_raised))
+        .when(!is_lifted, |row| {
+            row.active(|row| row.bg(theme.surface_raised))
+        })
         .on_click(actions)
         .on_aux_click(held)
         .on_key_down(keys);
@@ -177,64 +182,17 @@ fn beside_the_face(
     spaced(row, message).child(column)
 }
 
-pub(super) fn still(
-    chat: &Conversation,
-    message: &ChatMessage,
-    pane: Pane,
-    cx: &mut Context<Conversation>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Div {
-    let row = div().w_full().flex().pb(design::space::HAIR);
-    let wearer = chat.faces().by(&message.from);
-    if chat.full_width {
-        let worn = Beside::still(wearer);
-        let content = full::content(chat, (message, &worn), pane, cx, theme, ladder);
-        return full::edges(row, chat, message, pane)
-            .children(chat.appearance(pane, message, cx))
-            .child(content);
+fn top(message: &ChatMessage) -> Rems {
+    match message.stands_headed() {
+        true => HEADED_TOP,
+        false => design::space::HAIR,
     }
-    let face = (message.show_author).then(|| {
-        let face = design::face(wearer, ladder.avatar, theme);
-        let network = message.home();
-        div()
-            .h(ladder.hit)
-            .flex()
-            .items_center()
-            .child(design::network_badge(
-                face,
-                network,
-                ladder.avatar.side,
-                theme,
-            ))
-    });
-    let gutter = in_gutter(chat, message, pane, cx, theme, ladder).map(centred);
-    spaced(row, message)
-        .child(
-            div()
-                .w(ladder.avatar.side)
-                .flex_none()
-                .children(face)
-                .children(gutter),
-        )
-        .children(chat.appearance(pane, message, cx))
-        .child(content(
-            chat,
-            message,
-            Drawn::Lifted,
-            pane,
-            cx,
-            (theme, ladder),
-        ))
 }
 
 fn spaced<E: Styled>(row: E, message: &ChatMessage) -> E {
     row.gap(design::space::MD)
         .px(design::space::BLOCK)
-        .pt(match message.stands_headed() {
-            true => HEADED_TOP,
-            false => design::space::HAIR,
-        })
+        .pt(top(message))
 }
 
 fn marks(
@@ -301,7 +259,7 @@ fn kept_content(
     let drawn = cx.memo(id.clone(), deps, move |chat, _, cx| {
         let content = match chat.full_width {
             true => full::content(chat, (&shown, &worn), pane, cx, &theme, &ladder),
-            false => content(chat, &shown, Drawn::InTheList, pane, cx, (&theme, &ladder)),
+            false => content(chat, &shown, pane, cx, &theme, &ladder),
         };
         content.id(id)
     });
@@ -353,28 +311,17 @@ pub(super) fn lock(
     Some(mark.on_click(open).consumes_click().into_any_element())
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Drawn {
-    InTheList,
-    Lifted,
-}
-
 fn content(
     chat: &Conversation,
     message: &ChatMessage,
-    drawn: Drawn,
     pane: Pane,
     cx: &mut Context<Conversation>,
-    (theme, ladder): (&Theme, &Ladder),
+    theme: &Theme,
+    ladder: &Ladder,
 ) -> Div {
-    let says_who_wrote_it = drawn == Drawn::InTheList;
-    let written_by = says_who_wrote_it
-        .then(|| crate::post_debug::draw(chat, message, theme, ladder))
-        .flatten();
+    let written_by = crate::post_debug::draw(chat, message, theme, ladder);
     let byline = message.show_author.then(|| {
-        let badge = says_who_wrote_it
-            .then(|| badge(message, theme, ladder))
-            .flatten();
+        let badge = badge(message, theme, ladder);
         let beside = beside_the_name(chat, message, pane, cx, theme, ladder);
         let byline = byline(message, badge, pane, beside, cx, (theme, ladder));
         let key = (message.id.as_str(), "head");

@@ -61,7 +61,6 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> AnyElement
         .aria_label(words::CHAT)
         .child(screen(chat, cx, &theme, ladder))
         .children(sheet)
-        .children(lifted::frame_heard(chat, cx, &theme, ladder))
         .children(crate::ui::voice::pieces(chat, cx))
         .children(crate::heard::told_of_the_room(chat, cx))
         .children(trust_view::told(chat.trust_held(), cx))

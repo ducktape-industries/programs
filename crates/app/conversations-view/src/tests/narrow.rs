@@ -16,9 +16,8 @@ fn lifts(cx: &mut TestAppContext, post: &str, (wide, tall): (f32, f32)) {
     on_a_phone_of(cx, (wide, tall));
     cx.simulate_aux_click(&format!("chat-message-{post}-row"));
     cx.run_until_parked();
-    cx.simulate_bounds("lifted-from", (0., tall / 2.), (wide, 60.));
-    cx.simulate_bounds("chat-lifted-tall", (0., tall / 2.), (wide, 60.));
-    cx.simulate_bounds("chat-lifted-frame", (0., 0.), (wide, tall));
+    cx.simulate_bounds("chat-lifted-row", (0., tall / 2.), (wide, 60.));
+    cx.simulate_bounds("chat-lifted-room", (0., 0.), (wide, tall));
     cx.simulate_bounds("chat-lifted-corner", (0., 0.), (1., 1.));
     cx.run_until_parked();
 }
@@ -65,13 +64,12 @@ fn what_is_done_with_a_message_wraps_into_a_narrow_phone_and_is_scrolled_to() {
             assert_eq!(wraps(&cx, row), is_narrow, "{row} at {screen:?}");
         }
         assert_eq!(scrolls(&cx, "chat-lifted-card"), is_narrow);
-        for part in [
-            "chat-lifted-cover",
-            "chat-actions-quick",
-            "chat-actions-cells",
-        ] {
-            let puts_it_back = cx.interactivity(part).on_scroll_wheel.is_some();
-            assert_eq!(puts_it_back, !is_narrow, "a drag over {part} at {screen:?}");
+        let puts_it_back = |part: &str| cx.interactivity(part).on_scroll_wheel.is_some();
+        for part in ["chat-actions-quick", "chat-actions-cells"] {
+            assert_eq!(puts_it_back(part), !is_narrow, "over {part} at {screen:?}");
+        }
+        for part in ["chat-lifted-cover", "chat-lifted-veil"] {
+            assert!(puts_it_back(part), "over {part} at {screen:?}");
         }
         cx.simulate_click("chat-actions-more");
         cx.run_until_parked();
@@ -90,8 +88,8 @@ fn a_low_phone_scrolls_to_what_more_unfolds() {
     lifts(&mut cx, "m3", (390., 320.));
     cx.simulate_click("chat-actions-more");
     cx.run_until_parked();
-    assert!(scrolls(&cx, "chat-lifted-rest"));
-    assert!(!scrolls(&cx, "chat-lifted-card"));
+    assert!(scrolls(&cx, "chat-lifted-card"));
+    assert!(!scrolls(&cx, "chat-lifted-rest"), "one of them scrolls");
 }
 
 #[test]

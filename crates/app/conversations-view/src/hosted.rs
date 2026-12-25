@@ -249,6 +249,9 @@ impl Conversation {
         let Some(rev) = self.hosted.rev else {
             return;
         };
+        if self.keeps_the_rows_it_laid(Pane::Timeline, cx.touch()) {
+            return;
+        }
         let screenful = crate::room::screenful(cx);
         let wants = || self.rows_wanted(screenful);
         let Some((asked, ask)) = self.hosted.ask(screenful, wants) else {

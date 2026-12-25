@@ -1,18 +1,17 @@
-//! A message held on a phone opens by the finger, once the host has said where it stands, with the
-//! room in reach around it, and every way out of it puts it back.
+//! A message held on a phone stays where its list has it and is lit there. What is done with it opens
+//! apart from it once the host has said where it stands, and every way out puts it away.
 use super::*;
 use view::testing::drawn_px;
-use view::wire::Event;
 use view::wire::gpui::{MouseClickEvent, MouseDownEvent, MouseUpEvent};
+use view::wire::{Event, ListCommand, Node};
 use view::{ScrollDelta, ScrollEvent, ScrollSource, TouchPhase};
 
+const HEAD: f32 = 100.;
 const ROOM: f32 = 540.;
+const FOOT: f32 = HEAD + ROOM - 8.;
+const VEIL_REACHES: f32 = 4000.;
 
 pub(super) fn held(cx: &mut TestAppContext, post: &str) {
-    held_at(cx, post, 330.);
-}
-
-fn held_at(cx: &mut TestAppContext, post: &str, down: f32) {
     cx.simulate_touch(true);
     cx.simulate_resize(390., 640.);
     cx.run_until_parked();
@@ -20,7 +19,7 @@ fn held_at(cx: &mut TestAppContext, post: &str, down: f32) {
     let handler = row.on_aux_click.expect("a message can be held");
     let position = view::Point {
         x: px(200.),
-        y: px(down),
+        y: px(330.),
     };
     let click = ClickEvent::Mouse(MouseClickEvent {
         down: MouseDownEvent {
@@ -44,15 +43,28 @@ pub(super) fn laid(cx: &mut TestAppContext) {
 }
 
 fn laid_as_tall(cx: &mut TestAppContext, top: f32, tall: f32) {
-    cx.simulate_bounds("lifted-from", (0., top), (390., tall));
-    laid_with_its_row_out_of_sight(cx, tall);
+    cx.simulate_bounds("chat-lifted-row", (0., top), (390., tall));
+    laid_around_it(cx);
 }
 
-fn laid_with_its_row_out_of_sight(cx: &mut TestAppContext, tall: f32) {
-    cx.simulate_bounds("chat-lifted-tall", (0., 100.), (390., tall));
-    cx.simulate_bounds("chat-lifted-frame", (0., 100.), (390., ROOM));
+fn laid_around_it(cx: &mut TestAppContext) {
+    cx.simulate_bounds("chat-lifted-room", (0., HEAD), (390., ROOM));
     cx.simulate_bounds("chat-lifted-corner", (0., 0.), (1., 1.));
     cx.run_until_parked();
+}
+
+fn top(cx: &TestAppContext, on: &str) -> f32 {
+    drawn_px(cx.style(on).inset.top).expect("a top in pixels")
+}
+
+fn lit(cx: &TestAppContext) -> (f32, f32) {
+    let tall = drawn_px(cx.style("chat-lifted-veil").size.height).expect("a height in pixels");
+    let start = top(cx, "chat-lifted-veil") + VEIL_REACHES;
+    let end = start + tall - VEIL_REACHES * 2.;
+    let cover = drawn_px(cx.style("chat-lifted-cover").size.height);
+    assert_eq!(top(cx, "chat-lifted-cover"), start);
+    assert_eq!(cover, Some(end - start), "a press on what is lit is heard");
+    (start, end)
 }
 
 fn drags(cx: &mut TestAppContext, on: &str, down: f32, ends: TouchPhase) {
@@ -102,15 +114,107 @@ fn a_held_message_opens_where_it_stands_with_the_rest_under_more() {
 }
 
 #[test]
-fn a_held_message_opens_though_the_list_moved_its_row_out_of_sight() {
+fn a_held_message_is_drawn_by_its_list_alone_on_no_ground_of_its_own() {
     let (mut cx, _view, _) = opened();
-    held_at(&mut cx, "m3", 420.);
-    let row = cx.node("chat-message-m3-row");
-    assert!(!menus::holds(row, "chat-lifted-tall"), "the list lays none");
-    laid_with_its_row_out_of_sight(&mut cx, 60.);
-    let (above, finger) = (48., 420.);
-    let card = cx.style("chat-lifted-card");
-    assert_eq!(card.inset.top, Some(px(finger - 60. - above).into()));
+    held(&mut cx, "m3");
+    laid(&mut cx);
+    let drawn = "chat-message-m3-drawn";
+    assert!(menus::holds(cx.node("chat-message-m3-row"), drawn));
+    assert!(!menus::holds(cx.node("chat-lifted"), drawn));
+    let row = cx.style("chat-message-m3-row");
+    assert!(row.background.is_none(), "no band shows around its words");
+    assert_eq!(lit(&cx), (300., 360.), "the veil leaves it out");
+}
+
+#[test]
+fn a_held_message_with_room_around_it_has_its_reactions_over_it_and_the_rest_under_it() {
+    let (mut cx, _view, _) = opened();
+    held(&mut cx, "m3");
+    laid(&mut cx);
+    let stands = |cx: &TestAppContext| {
+        let reactions = top(cx, "chat-lifted-reactions");
+        (reactions, top(cx, "chat-lifted-card"))
+    };
+    assert_eq!(stands(&cx), (300. - 8. - 50., 360. + 8.));
+    cx.simulate_click("chat-actions-more");
+    cx.run_until_parked();
+    assert_eq!(stands(&cx), (242., 368.), "More moves neither");
+}
+
+#[test]
+fn a_held_message_right_over_the_field_has_all_of_it_in_one_panel_over_it() {
+    let (mut cx, _view, _) = opened();
+    held(&mut cx, "m3");
+    laid_as_tall(&mut cx, 570., 60.);
+    assert!(cx.find("chat-lifted-reactions").is_none());
+    let card = cx.node("chat-lifted-card");
+    assert!(menus::holds(card, "chat-actions-quick"));
+    assert_eq!(top(&cx, "chat-lifted-card"), 570. - 8. - 102.);
+    assert_eq!(lit(&cx), (570., 630.));
+}
+
+fn brings_a_row_back(cx: &mut TestAppContext) -> bool {
+    let Node::Sensor {
+        on_bounds: Some(handler),
+        ..
+    } = cx.node("chat-lifted-room")
+    else {
+        panic!("the room says where it stands");
+    };
+    let told = Event::Bounds {
+        handler: *handler,
+        x: 0.,
+        y: HEAD,
+        width: 390.,
+        height: ROOM,
+    };
+    cx.tick(vec![told]);
+    let mut asked = frame::timeline_commands(cx);
+    asked.extend(frame::asked_until_parked(cx));
+    let reveals = |command: &ListCommand| matches!(command, ListCommand::ScrollToRevealItem(_));
+    asked.iter().any(reveals)
+}
+
+#[test]
+fn a_held_message_out_of_sight_is_brought_back_and_opens_by_where_it_comes() {
+    let (mut cx, _view, _) = opened();
+    held(&mut cx, "m3");
+    assert!(brings_a_row_back(&mut cx));
+    cx.simulate_bounds("chat-lifted-corner", (0., 0.), (1., 1.));
+    cx.simulate_bounds("chat-lifted-row", (0., 300.), (390., 60.));
+    cx.run_until_parked();
+    assert_eq!(top(&cx, "chat-lifted-card"), 368.);
+    assert_eq!(lit(&cx), (300., 360.));
+}
+
+#[test]
+fn a_held_message_in_sight_leaves_its_list_where_it_is() {
+    let (mut cx, _view, _) = opened();
+    held(&mut cx, "m3");
+    cx.simulate_bounds("chat-lifted-row", (0., 300.), (390., 60.));
+    assert!(!brings_a_row_back(&mut cx));
+}
+
+#[test]
+fn a_held_message_laid_past_the_edge_of_its_list_is_brought_back() {
+    let (mut cx, _view, _) = opened();
+    held(&mut cx, "m3");
+    cx.simulate_bounds("chat-lifted-row", (0., HEAD - 60.), (390., 60.));
+    assert!(brings_a_row_back(&mut cx));
+}
+
+#[test]
+fn what_lands_while_a_message_is_held_moves_no_row_until_it_is_put_back() {
+    let (mut cx, _view, talk) = opened();
+    held(&mut cx, "m3");
+    laid(&mut cx);
+    talk.rows.borrow_mut().push(row(4, 8, "one more"));
+    moved(&mut cx);
+    assert!(cx.find("chat-message-m4-row").is_none());
+    assert!(is_open(&cx));
+    cx.simulate_click("chat-lifted-cover");
+    cx.run_until_parked();
+    assert!(cx.find("chat-message-m4-row").is_some());
 }
 
 #[test]
@@ -155,49 +259,24 @@ fn what_is_done_with_a_held_message_puts_it_back() {
 }
 
 #[test]
-fn a_long_message_held_shows_its_start_by_the_finger_over_its_dimmed_row() {
-    let (mut cx, _view, _) = opened();
-    held_at(&mut cx, "m3", 420.);
-    laid_as_tall(&mut cx, -200., 1200.);
-    let shown = 129.;
-    let (above, finger) = (48., 420.);
-    let words = cx.style("chat-lifted-message");
-    assert_eq!(words.size.height, Some(px(shown).into()));
-    let card = cx.style("chat-lifted-card");
-    assert_eq!(card.inset.top, Some(px(finger - shown - above).into()));
-    assert!(cx.find("chat-lifted-goes-on").is_some(), "its end is faded");
-    let row = cx.style("chat-message-m3-row");
-    assert_eq!(
-        row.opacity, None,
-        "the list keeps the words it does not show"
-    );
-}
-
-#[test]
-fn a_short_message_held_is_shown_whole_in_place_of_its_row() {
+fn a_held_message_that_fills_the_room_stays_sharp_down_to_the_one_panel_at_its_foot() {
     let (mut cx, _view, _) = opened();
     held(&mut cx, "m3");
-    laid(&mut cx);
-    let words = cx.style("chat-lifted-message");
-    assert_eq!(words.size.height, Some(px(60.).into()));
-    assert!(cx.find("chat-lifted-goes-on").is_none());
-    assert_eq!(cx.style("chat-message-m3-row").opacity, Some(0.));
-}
-
-#[test]
-fn more_unfolded_beside_a_long_message_leaves_a_quarter_of_the_room_and_scrolls() {
-    let (mut cx, _view, _) = opened();
-    held_at(&mut cx, "m3", 420.);
     laid_as_tall(&mut cx, -200., 1200.);
+    let folded = FOOT - 102.;
+    assert!(cx.find("chat-lifted-reactions").is_none());
+    assert_eq!(top(&cx, "chat-lifted-card"), folded);
+    assert_eq!(lit(&cx), (HEAD, folded));
     cx.simulate_click("chat-actions-more");
     cx.run_until_parked();
-    let tall = |length: Option<view::Length>| drawn_px(length).expect("a height in pixels");
-    let words = tall(cx.style("chat-lifted-message").size.height);
-    let rest = tall(cx.style("chat-lifted-rest").max_size.height);
-    let (above, below, line, edges) = (48., 52., 1., 24.);
-    let card = above + words + below + line + rest;
-    assert!(card <= (ROOM - edges) * 0.75 + 0.01, "{words} {rest}");
-    assert!(rest > 52., "a row under More shows: {rest}");
+    let unfolded = top(&cx, "chat-lifted-card");
+    assert_eq!(lit(&cx), (HEAD, unfolded));
+    assert!(unfolded < folded, "{unfolded}");
+    let most = (ROOM - 16.) * 0.75;
+    assert!(FOOT - unfolded <= most + 0.01, "a quarter of it stays lit");
+    let rest = drawn_px(cx.style("chat-lifted-rest").max_size.height);
+    let rest = rest.expect("a height in pixels");
+    assert_eq!(unfolded + 102. + 1. + rest, FOOT);
 }
 
 #[test]
@@ -221,7 +300,7 @@ fn every_way_out_of_a_held_message_puts_it_back() {
             drags(cx, "chat-actions-cells", 60., TouchPhase::Ended)
         }),
         ("a drag on the room", |cx| {
-            drags(cx, "chat-lifted-shade", -60., TouchPhase::Ended)
+            drags(cx, "chat-lifted-veil", -60., TouchPhase::Ended)
         }),
     ];
     for (tall, unfolds) in [(60., false), (60., true), (1200., false), (1200., true)] {
@@ -261,18 +340,7 @@ fn a_drag_that_stops_short_or_is_taken_away_leaves_a_held_message_open() {
         touch_phase: TouchPhase::Moved,
         ..Default::default()
     };
-    cx.simulate_scroll_wheel("chat-lifted-shade", turned);
+    cx.simulate_scroll_wheel("chat-lifted-veil", turned);
     cx.run_until_parked();
     assert!(is_open(&cx), "a wheel is no drag");
-}
-
-#[test]
-fn a_held_message_leaves_out_what_the_list_says_of_the_agent_that_wrote_it() {
-    let (mut cx, _view, _) = open_on(Talk::new(), debug::with_agent);
-    held(&mut cx, "m2");
-    assert!(cx.find("chat-message-m2-badge").is_some());
-    laid(&mut cx);
-    let card = cx.node("chat-lifted-card");
-    assert!(menus::holds(card, "chat-message-m2-author"));
-    assert!(!menus::holds(card, "chat-message-m2-badge"));
 }

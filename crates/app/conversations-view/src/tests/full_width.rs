@@ -107,20 +107,6 @@ fn the_readers_own_words_stand_in_a_box_without_a_face_and_anyone_elses_under_a_
 }
 
 #[test]
-fn a_message_held_lifts_as_it_stands_at_the_whole_width() {
-    for (message, own) in [("m1", true), ("m2", false)] {
-        let works = Works::default();
-        let (mut cx, _view) = drawn(true, page_wide(), Talk::new(), |cx| works.serve(cx));
-        cx.simulate_aux_click(&format!("chat-message-{message}-row"));
-        cx.run_until_parked();
-        lifted::laid(&mut cx);
-        let card = cx.node("chat-lifted-card");
-        let holds = |part: &str| menus::holds(card, &format!("chat-message-{message}-{part}"));
-        assert_eq!((holds("own"), holds("avatar")), (own, !own), "{message}");
-    }
-}
-
-#[test]
 fn what_a_message_takes_from_a_deleted_one_opens_as_that_ones_place_closes() {
     let desk = |talk: Talk, works: Works| at_a_desk(true, talk, |cx| works.serve(cx));
     let phone = |talk: Talk, works: Works| drawn(true, page_wide(), talk, |cx| works.serve(cx));

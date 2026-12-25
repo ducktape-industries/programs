@@ -1153,21 +1153,17 @@ impl Conversation {
         }
     }
 
-    pub(crate) fn before_first(&self, pane: Pane, at: usize) -> bool {
+    pub(crate) fn goes_on_above(&self, pane: Pane) -> bool {
         let Some(room) = &self.room else { return false };
         match pane {
             Pane::Timeline => {
                 let is_reading = room.older.is_some() || self.opening_older();
-                at == 0 && room.has_older && !is_reading && room.older_failed.is_none()
+                room.has_older && !is_reading && room.older_failed.is_none()
             }
-            Pane::Thread(root) => {
-                let first_reply = usize::from(self.has_root_row(pane));
-                let older = room.threads.get(root).is_some_and(|thread| {
-                    let may_ask = !thread.older_failed || self.laid_out_whole(pane);
-                    thread.has_older && thread.older.is_none() && may_ask
-                });
-                older && at == first_reply
-            }
+            Pane::Thread(root) => room.threads.get(root).is_some_and(|thread| {
+                let may_ask = !thread.older_failed || self.laid_out_whole(pane);
+                thread.has_older && thread.older.is_none() && may_ask
+            }),
         }
     }
 

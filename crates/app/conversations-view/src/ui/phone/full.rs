@@ -21,18 +21,20 @@ const BETWEEN: Rems = space::XXS;
 const HEAD_TAKES: Rems = Rems(HEADED_TOP.0 - UNHEADED_TOP.0);
 const OWN_TAKES: Rems = Rems(HEAD_TAKES.0 - BETWEEN.0);
 
+pub(super) fn top(message: &ChatMessage) -> Rems {
+    match message.stands_headed() {
+        true => HEADED_TOP,
+        false => UNHEADED_TOP,
+    }
+}
+
 pub(super) fn edges<E: Styled>(
     row: E,
     chat: &Conversation,
     message: &ChatMessage,
     pane: Pane,
 ) -> E {
-    row.pl(edge(chat, pane))
-        .pr(far_edge(chat))
-        .pt(match message.stands_headed() {
-            true => HEADED_TOP,
-            false => UNHEADED_TOP,
-        })
+    row.pl(edge(chat, pane)).pr(far_edge(chat)).pt(top(message))
 }
 
 pub(super) fn content(

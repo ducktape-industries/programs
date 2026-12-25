@@ -154,8 +154,6 @@ pub(super) fn quick(
             _ => row.flex_wrap().content_around(),
         })
         .px(design::space::XS)
-        .border_b_1()
-        .border_color(theme.border)
         .children(
             cells
                 .into_iter()
@@ -332,8 +330,6 @@ pub(super) fn cells(
         .relative()
         .flex()
         .when(count > 1, |cells| cells.flex_wrap())
-        .border_t_1()
-        .border_color(theme.border)
         .children(drawn);
     Rows { drawn, count }
 }

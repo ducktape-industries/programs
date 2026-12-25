@@ -410,23 +410,6 @@ fn the_lock_by_the_readers_newest_message_shows_its_encrypted_message() {
 }
 
 #[test]
-fn a_held_message_keeps_the_lock_beside_its_words() {
-    let talk = sealed_talk();
-    talk.rows.borrow_mut().extend([sealed(3, 7), sealed(4, 7)]);
-    let (mut cx, view, _) = on_a(true, talk, opens);
-    let messages = view.read(|chat| chat.messages(Pane::Timeline));
-    let last = messages.last().expect("the newest message");
-    assert!(
-        last.just_sealed && !last.show_author,
-        "it stands in its author's run"
-    );
-    lifted::held(&mut cx, "m4");
-    lifted::laid(&mut cx);
-    let lock = crate::ui::proof::key(last);
-    assert!(menus::holds(cx.node("chat-lifted-card"), &lock), "{lock}");
-}
-
-#[test]
 fn the_card_says_so_where_the_encrypted_message_is_not_found() {
     for touch in [false, true] {
         let talk = sealed_talk();

@@ -1033,7 +1033,7 @@ fn a_flowing_timeline_pages_older_from_a_control_and_a_pane_as_its_first_row_sho
     );
 }
 
-fn timeline_commands(cx: &TestAppContext) -> Vec<view::wire::ListCommand> {
+pub(super) fn timeline_commands(cx: &TestAppContext) -> Vec<view::wire::ListCommand> {
     let list = first_list(cx.node("chat-timeline")).expect("the timeline's list");
     let view::wire::Node::List { commands, .. } = list else {
         unreachable!("first_list finds a list");
@@ -1041,7 +1041,7 @@ fn timeline_commands(cx: &TestAppContext) -> Vec<view::wire::ListCommand> {
     commands.clone()
 }
 
-fn asked_until_parked(cx: &mut TestAppContext) -> Vec<view::wire::ListCommand> {
+pub(super) fn asked_until_parked(cx: &mut TestAppContext) -> Vec<view::wire::ListCommand> {
     let mut asked = Vec::new();
     loop {
         let report = cx.tick(Vec::new());

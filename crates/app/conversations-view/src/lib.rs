@@ -201,9 +201,9 @@ impl Conversation {
         self.settle_questions(cx);
         self.settle_typing(cx);
         self.settle_picture_up();
+        self.settle_lifted(window.touch(), cx);
         self.lay_panes(cx);
         self.settle_rows(cx);
-        self.settle_lifted(window.touch(), cx);
     }
 }
 

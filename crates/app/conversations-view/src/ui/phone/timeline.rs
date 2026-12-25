@@ -4,8 +4,8 @@
 use view::list as gpui_list;
 use view::prelude::*;
 
-use super::message;
 use super::parts::{self, HAIRLINE, quiet, waiting};
+use super::{lifted, message};
 use crate::listing::{Listing, Stands};
 use crate::message::{ChatMessage, new_day};
 use crate::ui::{dust, full};
@@ -130,6 +130,7 @@ fn drawn(
         .when(chat.latest_offered(pane), |frame| {
             frame.child(latest(pane, cx, theme, ladder))
         })
+        .children(lifted::list_heard_after_its_rows(chat, pane, cx))
         .into_any_element()
 }
 

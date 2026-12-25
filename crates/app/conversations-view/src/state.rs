@@ -273,6 +273,7 @@ pub struct Drawn {
     pub(crate) newest: Option<String>,
     pub(crate) arriving: Option<Arriving>,
     pub(crate) listing: Option<crate::listing::Listing>,
+    pub(crate) ends: crate::listing::Ends,
     // whether each agent was at work, and the message its newest face stood beside
     pub(crate) stirred: design::Moves<u64, (bool, String)>,
     pub(crate) telling: crate::heard::Telling,

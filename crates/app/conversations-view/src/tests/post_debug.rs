@@ -48,24 +48,6 @@ fn answers(cx: &mut TestAppContext, record: Rc<RefCell<PostDetails>>) {
 }
 
 #[test]
-fn a_held_message_lifts_without_the_line_debug_mode_writes_over_it() {
-    let mut post = answer(None);
-    post.facts.message = "m2".into();
-    let record = Rc::new(RefCell::new(post));
-    let (mut cx, _view, _) = open_on(Talk::new(), move |cx| answers(cx, record));
-    debug::debug(&mut cx, true);
-    lifted::held(&mut cx, "m2");
-    lifted::laid(&mut cx);
-    assert!(
-        cx.find("chat-message-m2-debug").is_some(),
-        "the list keeps it"
-    );
-    let card = cx.node("chat-lifted-card");
-    assert!(menus::holds(card, "chat-message-m2-author"));
-    assert!(!menus::holds(card, "chat-message-m2-debug"));
-}
-
-#[test]
 fn discussion_uses_the_answer_once_and_tracks_it_as_the_turn_records() {
     for (phone, paired) in [(false, false), (true, false), (false, true), (true, true)] {
         let talk = cards::with_an_activity_notice_linking(&cards::comment_link("9"));

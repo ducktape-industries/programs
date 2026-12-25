@@ -109,8 +109,15 @@ impl Conversation {
 
     pub(crate) fn lay(&mut self, pane: Pane, cx: &mut Context<Self>) {
         self.fold(pane);
+        if self.keeps_the_rows_it_laid(pane, cx.touch()) {
+            return;
+        }
         let listing = self.lists(pane, cx).then(|| listing(self, pane, cx));
-        self.drawn(pane).borrow_mut().listing = listing;
+        let ends = Ends::of(self, pane);
+        let drawn = self.drawn(pane);
+        let mut drawn = drawn.borrow_mut();
+        drawn.listing = listing;
+        drawn.ends = ends;
     }
 
     pub(crate) fn listing(&self, pane: Pane) -> Option<Listing> {
@@ -496,6 +503,26 @@ fn held_at(chat: &Conversation, pane: Pane, end: fn(&[MsgRow]) -> Option<&MsgRow
     held.unwrap_or(0)
 }
 
+/// Where a pane as it was laid is read on from, each end under the name of the sensor that hears it
+/// come into view. A page that lands while the pane keeps its rows names no other, so none is asked
+/// for until the pane is laid again.
+#[derive(Clone, Default)]
+pub(crate) struct Ends {
+    first: Option<(usize, String)>,
+    last: Option<String>,
+}
+
+impl Ends {
+    fn of(chat: &Conversation, pane: Pane) -> Self {
+        let under_the_root = usize::from(chat.has_root_row(pane));
+        let first = || (under_the_root, first_row(chat, pane));
+        Self {
+            first: chat.goes_on_above(pane).then(first),
+            last: chat.goes_on_below(pane).then(|| last_row(chat, pane)),
+        }
+    }
+}
+
 pub(crate) fn first_row(chat: &Conversation, pane: Pane) -> String {
     let oldest = held_at(chat, pane, <[MsgRow]>::first);
     format!("chat-first-row-{oldest}")
@@ -515,13 +542,14 @@ pub(crate) fn edged(
     cx: &mut Context<Conversation>,
     (theme, ladder): (&Theme, &Ladder),
 ) -> AnyElement {
-    let row = match is_last & chat.goes_on_below(pane) {
-        false => row,
-        true => {
+    let Ends { first, last } = chat.drawn(pane).borrow().ends.clone();
+    let row = match last.filter(|_| is_last) {
+        None => row,
+        Some(last) => {
             let seen = cx.listener(move |chat, _: &Bounds<Pixels>, _window, cx| {
                 chat.reached_last(pane, cx);
             });
-            let foot = sensor(last_row(chat, pane), div().size_full())
+            let foot = sensor(last, div().size_full())
                 .absolute()
                 .inset_0()
                 .on_bounds(seen);
@@ -536,16 +564,16 @@ pub(crate) fn edged(
                 .into_any_element()
         }
     };
-    if !chat.before_first(pane, at) {
+    let Some((_, first)) = first.filter(|(first, _)| *first == at) else {
         return row;
-    }
+    };
     let edge = match chat.laid_out_whole(pane) {
         true => show_older(pane, cx, theme, ladder),
         false => {
             let seen = cx.listener(move |chat, _: &Bounds<Pixels>, _window, cx| {
                 chat.reached_first(pane, cx);
             });
-            sensor(first_row(chat, pane), div().size_full())
+            sensor(first, div().size_full())
                 .absolute()
                 .inset_0()
                 .on_bounds(seen)
