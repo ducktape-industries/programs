@@ -2,11 +2,12 @@
 use ::program::requires::Requires;
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
+use abi::open::Open;
 
 use crate::rules::{
     actions, approval, approve, ask, ask_from, asked, came_from, decided, decline, history,
-    index_history, label, preview, ran, settle, stands, status, voted, waiting, waiting_for,
-    withdraw, withdraw_choice, words,
+    index_history, label, preview, ran, settle, stands, status, suggestions, voted, waiting,
+    waiting_for, withdraw, withdraw_choice, words,
 };
 use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, FROM, MOVED, NAMES, NEXT, VOTES, WAITING};
 use crate::{Op, PROGRAM, Query, Reply};
@@ -101,6 +102,10 @@ impl Program for Approvals {
             Query::Waiting { signer, page } => Ok(Reply::Approvals(waiting(ctx, signer, &page)?)),
             Query::WaitingFor { signer, page } => {
                 Ok(Reply::Requests(waiting_for(ctx, signer, &page)?.into()))
+            }
+            Query::Numbered { requests, page } => {
+                let page = suggestions(ctx, &requests, &page)?;
+                Ok(Reply::Suggestions(page.map(Open::from).into()))
             }
             Query::Asked { by, page } => Ok(Reply::Approvals(asked(ctx, by, &page)?)),
             Query::History { signer, page } => Ok(Reply::History(history(ctx, signer, &page)?)),

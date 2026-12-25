@@ -121,6 +121,13 @@ pub(crate) fn link_origins() -> Query {
     })
 }
 
+pub(crate) fn numbered() -> Query {
+    Query::Numbered {
+        requests: vec![1, 2],
+        page: PageRequest::default(),
+    }
+}
+
 pub(crate) fn link_preview() -> Query {
     Query::LinkPreview {
         path: vec!["1".into()],

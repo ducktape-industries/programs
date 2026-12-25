@@ -674,6 +674,33 @@ fn set_now_adds_a_step_and_an_unchanged_now_writes_nothing() {
 }
 
 #[test]
+fn a_step_asks_identity_once_whom_it_wakes_however_many_take_part() {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    let host = host_numbered_from(1104);
+    open(&host, "t").unwrap();
+    let asked = Rc::new(Cell::new(0));
+    let counted = asked.clone();
+    let answers = move |env: Env, request: &[u8]| {
+        counted.set(counted.get() + 1);
+        identity_answers(env, request)
+    };
+    let identity = identity_contract::PROGRAM.into();
+    (host.borrow_mut().siblings).insert(identity, Box::new(answers));
+    let note = |account: u64| {
+        asked.set(0);
+        let text = format!("a note of {account}");
+        send(&host, account, Op::Note { task: 1104, text }).unwrap();
+        asked.get()
+    };
+    let two_take_part = note(TECH);
+    for account in [17, 18, REVIEWER] {
+        note(account);
+    }
+    assert_eq!(note(TECH), two_take_part);
+}
+
+#[test]
 fn finishing_closes_posting_and_tells_harness_once_and_reopening_opens_it() {
     let host = host_numbered_from(1104);
     open(&host, "t").unwrap();

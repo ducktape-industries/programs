@@ -51,10 +51,19 @@ fn notifier(tasks: &Tasks, reads: &Reads) -> TestNotifier<TaskTitles> {
     notifier
         .host()
         .handle::<Asked<::task::Task>>(move |query| match query {
-            Query::Task { task } => {
-                reads.borrow_mut().push(task);
-                let found = tasks.borrow().iter().find(|row| row.id == task).cloned();
-                Ok(Reply::Task(found))
+            Query::Numbered {
+                tasks: numbers,
+                page,
+            } => {
+                assert!(numbers.len() as u64 <= page.limit.expect("a page's length"));
+                reads.borrow_mut().extend(&numbers);
+                let held = tasks.borrow();
+                let held = |number: u32| held.iter().find(|row| row.id == number).cloned();
+                Ok(Reply::Tasks(::task::PageResponse {
+                    items: numbers.into_iter().filter_map(held).collect(),
+                    next: None,
+                    height: 1,
+                }))
             }
             other => panic!("unexpected task query: {other:?}"),
         });
@@ -151,6 +160,22 @@ fn a_task_is_read_once_for_every_ask_of_it_and_no_more_once_none_asks() {
     notifier.run_until_parked();
     moved(&mut notifier);
     assert_eq!(reads.borrow().len(), 2, "a closed ask is read no more");
+}
+
+#[test]
+fn the_titles_of_a_long_sidebar_come_twenty_to_a_question() {
+    let questions = |asked: u32| {
+        let title = |id| task(id, "One of many", Status::Todo);
+        let tasks: Tasks = Rc::new(RefCell::new((0..asked).map(title).collect()));
+        let mut notifier = notifier(&tasks, &Reads::default());
+        let items: Vec<String> = (0..asked).map(|id| id.to_string()).collect();
+        let items: Vec<&str> = items.iter().map(String::as_str).collect();
+        open(&mut notifier, 1, &items);
+        let told = told(&notifier).pop().expect("an answer");
+        assert_eq!(told.rows.len(), asked as usize);
+        notifier.host().requests::<Asked<::task::Task>>().len()
+    };
+    assert_eq!((questions(20), questions(100)), (1, 5));
 }
 
 fn listing(tasks: &Tasks, reads: &Reads) -> TestNotifier<TaskTitles> {

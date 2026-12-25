@@ -3,6 +3,7 @@
 //! task its links and their kinds, participants, sessions, steps newest first, row, stages and brief.
 use std::collections::HashMap;
 
+use conversations_contract::frame::RowsAsk;
 use harness_contract::BoundConversation;
 use view::prelude::*;
 use view::renamed::Names;
@@ -217,12 +218,16 @@ pub(crate) async fn linked_page(
 }
 
 async fn linked_conversations(host: &Host, chain: &str, task: u32) -> Result<Vec<u64>, Error> {
-    let links = host
-        .query_all(|cursor| ::task_contract::ask::KindedLinks {
-            task,
-            page: after(cursor),
-        })
-        .await?;
+    let mut limit = PAGE;
+    let links = host.query_all(move |after| {
+        let page = PageRequest {
+            after,
+            limit: Some(limit),
+        };
+        limit *= 2;
+        ::task_contract::ask::KindedLinks { task, page }
+    });
+    let links = links.await?;
     let mut names = Names::default();
     let mut linked = Vec::new();
     for (link, _) in links {
@@ -257,19 +262,33 @@ pub(crate) async fn people_page(
     Ok((found.items, found.next))
 }
 
-pub(crate) async fn steps_page(
-    host: Host,
+pub(crate) async fn steps_down(
+    host: &Host,
+    names: &mut Names,
     task: u32,
-    cursor: Option<Vec<u8>>,
+    ask: RowsAsk,
 ) -> Result<Page<Step>, Error> {
-    let found = host
-        .query(::task_contract::ask::NewestSteps {
-            task,
-            page: after(cursor),
-        })
-        .await?;
-    let steps = crate::event::known(&host, found.items).await;
-    Ok((steps, found.next))
+    let mut steps: Vec<Step> = Vec::new();
+    let mut after = ask.after;
+    loop {
+        let page = PageRequest {
+            after,
+            limit: Some(ask.limit.max(steps.len() as u64)),
+        };
+        let found = host
+            .query(::task_contract::ask::NewestSteps { task, page })
+            .await?;
+        steps.extend(found.items);
+        after = found.next;
+        let is_down = match (ask.since, steps.last()) {
+            (Some(since), Some(oldest)) => oldest.at.time < since,
+            _ => true,
+        };
+        let ends_here = is_down || after.is_none();
+        if ends_here {
+            return Ok((crate::event::known(host, names, steps).await, after));
+        }
+    }
 }
 
 pub(crate) async fn read_head(host: Host, task: u32) -> Result<Option<Head>, Error> {

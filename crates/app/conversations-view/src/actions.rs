@@ -435,6 +435,7 @@ impl Conversation {
                 (false, true) => closing.push(Closing {
                     id: row.message_id.clone(),
                     above,
+                    time: row.time,
                 }),
                 (false, false) => {}
             }

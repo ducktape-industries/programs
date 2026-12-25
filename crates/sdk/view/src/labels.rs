@@ -4,6 +4,8 @@
 //! that query says nothing.
 use std::collections::{BTreeMap, BTreeSet};
 
+use borsh_json::Interface;
+use futures::future::join_all;
 use serde::de::DeserializeOwned;
 
 use crate::asks::{Asks, Blocks, is_stale};
@@ -288,12 +290,32 @@ async fn read<Q: Question>(
         Err(Unread::Refused(_) | Unread::NoCode) => return Read::Unstood,
         Err(_) => return Read::Refused,
     };
+    let each_page = paths
+        .chunks(limit as usize)
+        .map(|paths| read_page::<Q>(host, target, &interface, paths, limit));
+    let mut answers = BTreeMap::new();
+    for read in join_all(each_page).await {
+        match read {
+            Read::Answered(page) => answers.extend(page),
+            unanswered => return unanswered,
+        }
+    }
+    Read::Answered(answers)
+}
+
+async fn read_page<Q: Question>(
+    host: &Host,
+    target: &str,
+    interface: &Interface,
+    paths: &[Path],
+    limit: u64,
+) -> Read<Q::Answer> {
     let mut after = serde_json::Value::Null;
     let mut answers = BTreeMap::new();
     let mut cursors = BTreeSet::new();
     loop {
         let query = ::store::labels::query(Q::QUERY, paths, &after, limit);
-        let reply = match schema::ask(host, target, &interface, &query).await {
+        let reply = match schema::ask(host, target, interface, &query).await {
             Ok(reply) => reply,
             Err(Unanswered::Unfit(_)) => return Read::Unasked,
             Err(Unanswered::Refused(refusal)) if is_stale(&refusal) => return Read::Unstood,

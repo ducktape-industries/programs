@@ -3,6 +3,7 @@
 mod examples;
 
 use ::abi::bulk;
+use ::abi::open::Open;
 pub use ::program::preview::{LinkAction, LinkOp, LinkStatus, Preview, Tone};
 pub use ::program::{AccountNumber, ProgramId};
 use awaits_contract::AwaitedCall;
@@ -158,7 +159,23 @@ pub struct AnsweredRequest {
     pub answered: Answered,
 }
 
-/// An open request as a list says it, without its op: `Approval` reads that.
+/// What a list draws of a request beside its words.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Suggestion {
+    pub n: u64,
+    pub target: Target,
+    pub from: Option<String>,
+    pub moved: Option<Moved>,
+}
+
+/// The block a request last moved in, and that block's time in ms.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Moved {
+    pub height: u64,
+    pub time: u64,
+}
+
+/// An open request as a list says it, without its op: `Numbered` reads that.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct OpenRequest {
     pub n: u64,
@@ -291,7 +308,7 @@ pub enum Query {
         change: Box<notifications_contract::Reported>,
     },
     #[ask(Reply::Requests(PageRows<OpenRequest>))]
-    #[tool_query(description = "A page of the open requests a signer has not answered, oldest first: each one's number, asker, why and block. It carries no op, which approval reads for one request.", example = crate::examples::waiting_for)]
+    #[tool_query(description = "A page of the open requests a signer has not answered, oldest first: each one's number, asker, why and block. It carries no op, which numbered reads for many requests and approval for one.", example = crate::examples::waiting_for)]
     WaitingFor {
         signer: AccountNumber,
         page: PageRequest,
@@ -299,6 +316,12 @@ pub enum Query {
     #[ask(Reply::LinkOrigins(::store::labels::Labels))]
     #[tool_query(description = "What the requests links name (each path [n]) came from, a page at a time: the duck:// link of the message, task or page each was asked from; null for a path that names no request, or one asked with no from, as a program's own choice and every request before approvals kept it. An omitted limit returns one reference; resume the same paths with next.", example = crate::examples::link_origins)]
     LinkOrigins(::store::labels::LinkPreviews),
+    #[ask(Reply::Suggestions(PageRows<Open<Suggestion>>))]
+    #[tool_query(description = "What each request of the numbers given suggests, in their order, a page at a time: its op or ops, the duck:// link it came from (null for one asked with none), and the block it last moved in with that block's time in ms (null for one taken back or decided, whose block no answer says, and one that has not moved since approvals keeps that time). A number with no request is left out. What a reader asks once for the requests waiting_for and history list, whose ops never change.", example = crate::examples::numbered)]
+    Numbered {
+        requests: Vec<u64>,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -314,6 +337,7 @@ pub enum Reply {
     Words(Option<Box<notifications_contract::Words>>),
     Requests(PageRows<OpenRequest>),
     LinkOrigins(::store::labels::Labels),
+    Suggestions(PageRows<Open<Suggestion>>),
 }
 
 pub struct Contract;

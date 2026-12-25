@@ -2,7 +2,7 @@
 //! reading stays where it is, and one page was read. The list is laid out here as the app's gpui
 //! list lays it: by the commands the view sends, each row as tall as `Reader::tall` says.
 use super::*;
-use conversations::frame::Given;
+use conversations::frame::{Given, ROWS, Row, Rows, RowsAsk};
 use conversations::{Query, Reply};
 use view::wire::{ElementIdWire, Event, ListAlignment, ListCommand, ListOffset, ListRequest};
 use view::wire::{ListScroll, Node};
@@ -11,6 +11,8 @@ const HEIGHT: f32 = 600.;
 const UNSENT: f32 = 44.;
 const SIZES: [f32; 2] = [44., 160.];
 const FRAMES: usize = 60;
+
+const NO_POSTS: &str = "nobody-wrote-it";
 
 fn talk_of(roots: u64, replies_each: u64) -> Talk {
     let talk = Talk::new();
@@ -46,6 +48,7 @@ fn answers(talk: &Talk, query: Query) -> Reply {
         Query::Reread { read, held } => {
             conversations::reread::against(answers(talk, read.into()), &held)
         }
+        Query::TagSearch { tag, .. } if tag == NO_POSTS => Reply::TagHits(page(Vec::new())),
         Query::TagSearch { .. } => Reply::TagHits(page(around(talk, 40, 3))),
         query => talk.answer(query),
     }
@@ -835,4 +838,176 @@ fn a_run_that_goes_on_into_the_page_above_is_the_row_read_still() {
             }
         }
     }
+}
+
+const APART: u64 = 10;
+
+fn talk_among(roots: u64, every: u64) -> Talk {
+    let talk = talk_of(roots, 0);
+    for row in talk.rows.borrow_mut().iter_mut() {
+        row.time = row.seq * every + APART / 2;
+    }
+    talk
+}
+
+fn supplied(count: u64, ask: &RowsAsk) -> Rows {
+    let from = (ask.after.as_deref()).map_or(count, |after| {
+        conversations::frame::decode(after).expect("a cursor these rows gave")
+    });
+    let past_since = |since: u64| since.div_ceil(APART).saturating_sub(2);
+    let to = from
+        .saturating_sub(ask.limit)
+        .min(ask.since.map_or(from, past_since));
+    let row = |number: u64| Row {
+        key: number.to_string(),
+        time: number * APART,
+        ..Row::default()
+    };
+    Rows {
+        items: (to + 1..=from).rev().map(row).collect(),
+        next: (to > 0).then(|| conversations::frame::encode(&to)),
+        reached: Some(to + 1),
+        time: Some((to + 1) * APART),
+    }
+}
+
+fn with_rows(at: u64) -> Given {
+    Given {
+        rows: Some(1),
+        ..visit(at)
+    }
+}
+
+fn asked_of_an_embedder_with(reading: &mut Reading, count: u64) -> Rc<RefCell<Vec<RowsAsk>>> {
+    let asked = Rc::new(RefCell::new(Vec::new()));
+    let heard = asked.clone();
+    (reading.cx.host()).handle::<view::methods::FrameAsk>(move |asking| {
+        if asking.kind != ROWS {
+            let below = conversations::frame::ThreadOpened::Below;
+            return Ok(conversations::frame::encode(&below));
+        }
+        let ask = conversations::frame::decode(&asking.body).expect("a rows ask decodes");
+        let rows = supplied(count, &ask);
+        heard.borrow_mut().push(ask);
+        Ok(conversations::frame::encode(&rows))
+    });
+    given(&mut reading.cx, with_rows(1), true);
+    asked
+}
+
+fn in_order(roots: u64, every: u64, count: u64) -> Vec<String> {
+    let messages = (1..=roots).map(|seq| (seq * every + APART / 2, format!("m{seq}")));
+    let rows = (1..=count).map(|number| (number * APART, format!("hosted-{number}")));
+    let mut all: Vec<(u64, String)> = messages.chain(rows).collect();
+    all.sort();
+    all.into_iter().map(|(_, key)| key).collect()
+}
+
+#[test]
+fn supplied_rows_are_read_and_listed_as_far_as_the_screen_reaches_however_many_there_are() {
+    let opened = [100, 800].map(|count| {
+        let mut reading = Reading::of(talk_among(10, count), 44.);
+        let asked = asked_of_an_embedder_with(&mut reading, count);
+        let reading = reading.settled();
+        let asks = asked.borrow().len();
+        (asks, reading.reader.count())
+    });
+    assert_eq!(opened[0], opened[1], "asks and rows, of 100 and of 800");
+    let (asks, _) = opened[1];
+    assert_eq!(asks, 2, "a screenful, and one above it");
+}
+
+#[test]
+fn a_tag_no_post_has_reads_no_supplied_row_and_letting_it_go_reads_on() {
+    let mut reading = Reading::of(talk_among(10, 800), 44.);
+    let asked = asked_of_an_embedder_with(&mut reading, 800);
+    let mut reading = reading.settled();
+    let before = asked.borrow().len();
+    let shown = Given {
+        tag: Some(NO_POSTS.into()),
+        ..with_rows(1)
+    };
+    given(&mut reading.cx, shown, true);
+    reading.reader.settles(&mut reading.cx, FRAMES);
+    assert_eq!(asked.borrow().len(), before, "there is no place for a row");
+    given(&mut reading.cx, with_rows(1), true);
+    reading.reader.settles(&mut reading.cx, FRAMES);
+    for _ in 0..8 {
+        reading.reader.wheel(250.);
+        reading.reader.settles(&mut reading.cx, FRAMES);
+    }
+    assert!(asked.borrow().len() > before, "the rows go on as they did");
+}
+
+#[test]
+fn a_reader_going_up_finds_each_supplied_row_in_its_place_and_stays_where_they_read() {
+    let few_messages = (10, 800, 800);
+    let a_message_a_row = (300, 10, 300);
+    for (roots, every, count) in [few_messages, a_message_a_row] {
+        let mut reading = Reading::of(talk_among(roots, every), 44.);
+        let asked = asked_of_an_embedder_with(&mut reading, count);
+        let mut reading = reading.settled();
+        let whole = in_order(roots, every, count);
+        for wheels in 0.. {
+            assert!(wheels < 2_000, "it never came to the oldest row");
+            let listed = keys(&reading.view, Pane::Timeline);
+            let top = reading.reader.laid.0;
+            let shown = &listed[top..];
+            let from = whole.iter().position(|key| *key == shown[0]);
+            let from = from.expect("a place of the timeline");
+            assert_eq!(shown, &whole[from..from + shown.len()], "none is missing");
+            if (top, from) == (0, 0) {
+                break;
+            }
+            reading.reader.wheel(250.);
+            let events = reading.reader.lays(&reading.cx);
+            let read = reading.top();
+            reading.cx.tick(events);
+            reading.reader.takes(&reading.cx);
+            reading.holds("what is above lands", &read);
+        }
+        let asked = asked.borrow();
+        assert!(asked.iter().all(|ask| ask.since.is_none()));
+        let pages = count.div_ceil(asked[0].limit);
+        assert_eq!(asked.len() as u64, pages, "each page is asked once");
+    }
+}
+
+#[test]
+fn a_reader_opened_on_an_old_message_reads_down_to_it_in_one_ask() {
+    for count in [100, 800] {
+        let mut reading = opened_where_it_stood(&talk_among(10, count), 3, false);
+        let asked = asked_of_an_embedder_with(&mut reading, count);
+        reading.holds("the rows land", &(Some("m3".to_owned()), 5.));
+        let around = |keys: &[String]| {
+            let at = keys.iter().position(|key| key == "m3");
+            let at = at.expect("it is listed");
+            keys[at - 5..at + 5].to_vec()
+        };
+        let listed = keys(&reading.view, Pane::Timeline);
+        assert_eq!(around(&listed), around(&in_order(10, count, count)));
+        let asks = asked.borrow().len();
+        assert!(asks <= 5, "{asks} asks of {count} rows");
+    }
+}
+
+#[test]
+fn a_visit_gone_back_to_stands_at_the_supplied_row_it_left() {
+    let mut reading = Reading::of(talk_among(10, 800), 44.);
+    asked_of_an_embedder_with(&mut reading, 800);
+    let mut reading = reading.settled();
+    for _ in 0..5 {
+        reading.reader.wheel(250.);
+        reading.reader.settles(&mut reading.cx, FRAMES);
+    }
+    let stood = reading.top();
+    let row = stood.0.as_deref().unwrap_or_default();
+    assert!(row.starts_with("hosted-"), "{row}");
+    given(&mut reading.cx, with_rows(2), true);
+    routes(&mut reading.cx, &room(), Some(9));
+    reading.reader.settles(&mut reading.cx, FRAMES);
+    assert_ne!(reading.top(), stood);
+    given(&mut reading.cx, with_rows(1), true);
+    routes(&mut reading.cx, &room(), None);
+    reading.holds("back", &stood);
 }

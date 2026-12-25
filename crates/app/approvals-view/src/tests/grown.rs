@@ -1,0 +1,125 @@
+//! The lists of a reader with hundreds of requests: what is asked of approvals for them, how many
+//! rows are drawn, and where a list stands as a request leaves it and as the reader comes back to it.
+use approvals::{Answered, Approval, Query};
+use view::methods::{ChainFacts, Changes};
+use view::prelude::Query as Asks;
+use view::testing::TestAppContext;
+use view::wire::Node;
+
+use super::many::wide;
+use super::{Book, ORTHORY, asked, hosting, one, press, rename, shows, sign_in};
+use crate::Requests;
+
+const LINES: &str = "approval-waiting-lines";
+
+fn unlike_any_other(n: u64) -> Approval {
+    let op = rename(&format!("room{n}"), &format!("name{n}"));
+    asked(n, "Rename a room", one(op))
+}
+
+fn of(many: u64) -> Book {
+    Book::of((1..=many).map(unlike_any_other).collect())
+}
+
+fn questions(cx: &TestAppContext, is: fn(&Query) -> bool) -> usize {
+    let asked = cx.host().requests::<Asks<approvals::Approvals>>();
+    asked.iter().filter(|asked| is(asked)).count()
+}
+
+fn of_many(asked: &Query) -> bool {
+    matches!(asked, Query::Numbered { .. })
+}
+
+fn of_one(asked: &Query) -> bool {
+    matches!(asked, Query::Approval { .. } | Query::LinkOrigins(_))
+}
+
+fn drawn(cx: &TestAppContext, many: u64) -> usize {
+    let rows = (1..=many).filter(|n| shows(cx, &format!("approval-waiting-{n}")));
+    rows.count()
+}
+
+#[test]
+fn many_waiting_requests_are_read_together_and_drawn_as_they_show() {
+    let rows = [(100, 3), (800, 6)].map(|(many, pages)| {
+        let cx = wide(&of(many));
+        let lists = questions(&cx, |asked| matches!(asked, Query::WaitingFor { .. }));
+        assert_eq!(lists, pages, "each page is as long as all before it");
+        assert_eq!(questions(&cx, of_many) as u64, many / store::LISTED);
+        assert_eq!(questions(&cx, of_one), 0);
+        assert!(cx.host().requests::<ChainFacts>().is_empty());
+        drawn(&cx, many)
+    });
+    assert_eq!(rows[0], rows[1], "as many as show, however many wait");
+}
+
+#[test]
+fn what_each_request_asks_is_asked_for_all_of_them_at_once() {
+    let book = of(100);
+    let mut cx = hosting(&book);
+    cx.host()
+        .handle_or_hold::<Asks<approvals::Approvals>>(move |query| match of_many(&query) {
+            true => None,
+            false => Some(book.answer(query)),
+        });
+    cx.open::<Requests>();
+    sign_in(&cx, ORTHORY);
+    cx.run_until_parked();
+    assert_eq!(questions(&cx, of_many), 5, "none waits for another");
+}
+
+#[test]
+fn a_request_that_leaves_moves_no_row_that_stays_and_asks_nothing_of_them_again() {
+    let book = of(100);
+    let mut cx = wide(&book);
+    cx.simulate_range(LINES, 40..60);
+    let asked = questions(&cx, of_many);
+    book.close(45, Answered::Ran);
+    let changes = cx.host().stream::<Changes<approvals::Approvals>>();
+    changes.send(None);
+    cx.run_until_parked();
+    let shown = [1, 44, 45, 50].map(|n| shows(&cx, &format!("approval-waiting-{n}")));
+    assert_eq!(shown, [false, true, false, true]);
+    assert_eq!(questions(&cx, of_many), asked);
+}
+
+#[test]
+fn back_from_a_request_returns_to_where_the_list_was_left() {
+    let mut cx = wide(&of(100));
+    cx.simulate_resize(480., 700.);
+    cx.run_until_parked();
+    cx.simulate_range(LINES, 40..60);
+    press(&mut cx, "approval-waiting-50");
+    assert!(!shows(&cx, LINES), "{:?}", cx.texts());
+    press(&mut cx, "approval-page-back");
+    assert!(shows(&cx, "approval-waiting-50"), "{:?}", cx.texts());
+    assert!(!shows(&cx, "approval-waiting-1"));
+    let Node::List { scroll_handler, .. } = cx.node(LINES) else {
+        panic!("the list of what waits");
+    };
+    assert!(scroll_handler.is_some(), "the host tells where it stands");
+}
+
+#[test]
+fn the_keys_bring_a_row_that_does_not_show_to_the_reader() {
+    let mut cx = wide(&of(100));
+    assert!(!shows(&cx, "approval-waiting-100"));
+    cx.simulate_focus("approval-waiting");
+    cx.simulate_key_down("approval-waiting", "ctrl-end");
+    cx.run_until_parked();
+    let last = cx.interactivity("approval-waiting-100");
+    assert!(last.aria.active_descendant);
+}
+
+#[test]
+fn a_page_of_answers_is_read_in_two_questions() {
+    let book = of(100);
+    (1..=100).for_each(|n| book.close(n, Answered::Ran));
+    let mut cx = wide(&book);
+    press(&mut cx, "approval-tab-history");
+    let pages = questions(&cx, |asked| matches!(asked, Query::History { .. }));
+    assert!(pages > 0);
+    assert_eq!(questions(&cx, of_many), pages);
+    assert_eq!(questions(&cx, of_one), 0);
+    assert!(cx.host().requests::<ChainFacts>().is_empty());
+}

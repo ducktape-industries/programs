@@ -23,6 +23,7 @@ struct Stand {
     place: String,
     thread: Option<u64>,
     anchor: Option<Anchor>,
+    row_at_top: Option<(String, f32)>,
 }
 
 impl Conversation {
@@ -36,6 +37,7 @@ impl Conversation {
             place: room.id.clone(),
             thread: pane.root(),
             anchor,
+            row_at_top: self.drawn(pane).borrow().row_the_reader_stands_at(),
         };
         self.stands.at.insert(visit, stand);
     }
@@ -71,23 +73,25 @@ impl Conversation {
         };
         match stand.thread {
             Some(root) => self.thread_stands_at(root, stand.anchor, cx),
-            None => self.room_stands_at(id, stand.anchor, cx),
+            None => self.room_stands_at(id, stand, cx),
         }
     }
 
-    fn room_stands_at(&mut self, id: String, anchor: Option<Anchor>, cx: &mut Context<Self>) {
+    fn room_stands_at(&mut self, id: String, stand: Stand, cx: &mut Context<Self>) {
         let rows = self.room.as_ref().and_then(|room| room.messages.ready());
-        let Some(anchor) = anchor else {
+        let Some(anchor) = stand.anchor else {
             return match rows {
                 Some(_) => self.jump_to_newest(cx),
                 None => self.enter(id, Landing::Newest, cx),
             };
         };
         let held = (rows.into_iter().flatten()).any(|row| row.message_id == anchor.id);
+        let supplied = (stand.row_at_top).filter(|(row, _)| self.hosted.holds(&id, row));
+        let (row, offset) = supplied.unwrap_or((anchor.id, anchor.offset));
         if !held {
             self.enter(id, Landing::Around(anchor.seq), cx);
         }
-        self.drawn(Pane::Timeline).borrow_mut().aim = Some(Aim::Anchor(anchor.id, anchor.offset));
+        self.drawn(Pane::Timeline).borrow_mut().aim = Some(Aim::Anchor(row, offset));
         let room = room_of(self);
         room.focused = None;
         room.settle();

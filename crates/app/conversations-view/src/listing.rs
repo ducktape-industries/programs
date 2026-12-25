@@ -3,11 +3,11 @@
 //! the list state those keys splice, where a landed room opens, and the
 //! intro, closing line and unread marker around the rows. A pane is laid once the conversation, or
 //! its thread, moved (`Conversation::lay`), and the drawing reads how it lies.
-use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 use std::rc::Rc;
 
+use conversations_contract::frame::Row;
 use view::motion::Motion;
 use view::prelude::*;
 
@@ -58,14 +58,33 @@ impl Shape {
 }
 
 impl Conversation {
-    pub(crate) fn steps_only(&self, pane: Pane, messages: &[ChatMessage]) -> bool {
-        messages.is_empty()
-            && pane == Pane::Timeline
-            && !self.hosted.rows.is_empty()
-            && self
-                .room
-                .as_ref()
-                .is_some_and(|room| room.filter.is_none() && room.messages.ready().is_some())
+    pub(crate) fn has_places_for_rows(&self, messages: &[ChatMessage]) -> bool {
+        self.room.as_ref().is_some_and(|room| {
+            let is_silent = room.filter.is_none() && room.messages.ready().is_some();
+            is_silent || !messages.is_empty()
+        })
+    }
+
+    pub(crate) fn hosted_among(&self, pane: Pane, messages: &[ChatMessage]) -> &[Rc<Row>] {
+        let has_places = pane == Pane::Timeline && self.has_places_for_rows(messages);
+        let Some(room) = self.room.as_ref().filter(|_| has_places) else {
+            return &[];
+        };
+        let rows = self.hosted.rows.as_slice();
+        let is_whole = room.filter.is_none();
+        let mut times = messages.iter().filter_map(|message| message.time);
+        let older_may_be_unread = is_whole && room.has_older;
+        let newer_may_be_unread = is_whole && room.landed;
+        let oldest = (times.clone().next()).filter(|_| older_may_be_unread);
+        let newest = times.next_back().filter(|_| newer_may_be_unread);
+        let newer_than = |time: u64| rows.partition_point(|row| row.time > time);
+        let from = newest.map_or(0, newer_than);
+        let to = oldest.map_or(rows.len(), newer_than);
+        &rows[from..to.max(from)]
+    }
+
+    pub(crate) fn thread_alone(&self) -> Option<u64> {
+        self.alone().filter(|_| self.inline_post().is_none())
     }
 
     pub(crate) fn arrives(&self, pane: Pane, id: &str) -> bool {
@@ -106,7 +125,7 @@ impl Conversation {
     // until all are read and a desktop shows those it has.
     fn lists(&self, pane: Pane, cx: &App) -> bool {
         let Some(room) = &self.room else { return false };
-        let alone = self.alone().filter(|_| self.inline_post().is_none());
+        let alone = self.thread_alone();
         let is_drawn = match (pane, alone) {
             (Pane::Timeline, alone) => alone.is_none(),
             (Pane::Thread(root), Some(alone)) => root == alone,
@@ -117,7 +136,7 @@ impl Conversation {
         }
         if !cx.touch() {
             let messages = self.messages(pane);
-            return !messages.is_empty() || self.steps_only(pane, &messages);
+            return !messages.is_empty() || !self.hosted_among(pane, &messages).is_empty();
         }
         let thread = pane.root().and_then(|root| room.threads.get(root));
         let rows = match pane {
@@ -131,12 +150,11 @@ impl Conversation {
 #[derive(Clone)]
 pub(crate) struct Listing {
     pub messages: Rc<[ChatMessage]>,
-    pub closing: Rc<[Closing]>,
+    pub places: Rc<[Stands]>,
     pub groups: BTreeMap<String, crate::bursts::Burst>,
     // where each message stands among the pane's own, before a folded run took its rows
     pub original_indices: Vec<usize>,
     pub shape: Shape,
-    pub steps_only: bool,
     pub intro: Option<String>,
     pub bare: bool,
     pub state: ListState,
@@ -146,6 +164,17 @@ pub(crate) struct Listing {
     pub activity: bool,
     pub busy: Option<conversations_contract::Holder>,
     pub held_draft: Option<conversations_contract::Holder>,
+}
+
+impl Listing {
+    pub(crate) fn lead(&self) -> usize {
+        usize::from(self.intro.is_some())
+    }
+
+    pub(crate) fn times(&self) -> Vec<Option<u64>> {
+        let times = self.places.iter().map(|stands| stands.time(&self.messages));
+        times.collect()
+    }
 }
 
 fn listing(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> Listing {
@@ -173,18 +202,20 @@ fn listing(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> L
         Some(holder) if drawn_in(&answering, &holder) => (Some(holder), None),
         busy => (None, busy),
     };
-    let steps_only = chat.steps_only(pane, messages);
+    let times = messages.iter().map(|message| message.time);
+    let places = places(times, &closing, chat.hosted_among(pane, messages));
     let keys = (intro.as_ref().map(|_| "intro".to_owned()).into_iter())
-        .chain(steps_only.then_some("hosted".to_owned()))
-        .chain(keys(messages, &closing))
+        .chain(places.iter().map(|stands| stands.key(messages)))
         .chain(bare.then_some("no-replies".to_owned()))
         .chain(answering.iter().map(answering_key))
         .chain(activity.then_some("agent-working".to_owned()))
         .chain(busy.as_ref().map(|_| "busy".to_owned()))
         .collect::<Vec<_>>();
     let landing = || match shape {
-        Shape::Landed => landing(chat, messages).map(|at| row_of(at, &closing) + lead),
-        Shape::Thread => thread_landing(chat, pane, messages).map(|at| row_of(at, &closing)),
+        Shape::Landed => landing(chat, messages)
+            .and_then(|at| row_of(at, &places))
+            .map(|row| row + lead),
+        Shape::Thread => thread_landing(chat, pane, messages).and_then(|at| row_of(at, &places)),
         Shape::Tail | Shape::Tagged => None,
     };
     let whole = replies.is_some();
@@ -198,11 +229,10 @@ fn listing(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> L
     );
     Listing {
         messages: messages.clone(),
-        closing,
+        places,
         groups,
         original_indices,
         shape,
-        steps_only,
         intro,
         bare,
         state,
@@ -214,35 +244,62 @@ fn listing(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> L
     }
 }
 
-/// What a list draws in one of its rows: a message, or the place one closes behind it.
-#[derive(Debug, PartialEq)]
-pub(crate) enum Stands<'a> {
+/// What a list draws in one of its rows.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Stands {
     Message(usize),
-    Closing(&'a str),
+    Closing(Closing),
+    Hosted(Rc<Row>),
 }
 
-pub(crate) fn stands_at(row: usize, closing: &[Closing]) -> Stands<'_> {
-    for (closed, place) in closing.iter().enumerate() {
-        match row.cmp(&(place.above + closed)) {
-            Ordering::Less => return Stands::Message(row - closed),
-            Ordering::Equal => return Stands::Closing(&place.id),
-            Ordering::Greater => {}
+impl Stands {
+    fn key(&self, messages: &[ChatMessage]) -> String {
+        match self {
+            Stands::Message(at) => messages[*at].id.clone(),
+            Stands::Closing(place) => place.id.clone(),
+            Stands::Hosted(row) => crate::hosted::key(row),
         }
     }
-    Stands::Message(row - closing.len())
+
+    fn time(&self, messages: &[ChatMessage]) -> Option<u64> {
+        match self {
+            Stands::Message(at) => messages[*at].time,
+            Stands::Closing(place) => Some(place.time),
+            Stands::Hosted(row) => Some(row.time),
+        }
+    }
 }
 
-pub(crate) fn row_of(message: usize, closing: &[Closing]) -> usize {
-    let above = closing.iter().filter(|place| place.above <= message);
-    message + above.count()
+fn places(
+    messages: impl Iterator<Item = Option<u64>>,
+    closing: &[Closing],
+    rows_newest_first: &[Rc<Row>],
+) -> Rc<[Stands]> {
+    let mut closing = closing.iter().peekable();
+    let mut rows = rows_newest_first.iter().rev().peekable();
+    let mut places = Vec::new();
+    let mut put = |time: Option<u64>, stands: Stands| {
+        let is_above = |row: &&Rc<Row>| time.is_none_or(|time| row.time <= time);
+        let above = std::iter::from_fn(|| rows.next_if(is_above));
+        places.extend(above.cloned().map(Stands::Hosted));
+        places.push(stands);
+    };
+    for (at, time) in messages.enumerate() {
+        while let Some(place) = closing.next_if(|place| place.above <= at) {
+            put(Some(place.time), Stands::Closing(place.clone()));
+        }
+        put(time, Stands::Message(at));
+    }
+    for place in closing {
+        put(Some(place.time), Stands::Closing(place.clone()));
+    }
+    places.extend(rows.cloned().map(Stands::Hosted));
+    places.into()
 }
 
-fn keys(messages: &[ChatMessage], closing: &[Closing]) -> impl Iterator<Item = String> {
-    let rows = 0..messages.len() + closing.len();
-    rows.map(|row| match stands_at(row, closing) {
-        Stands::Message(at) => messages[at].id.clone(),
-        Stands::Closing(id) => id.to_owned(),
-    })
+pub(crate) fn row_of(message: usize, places: &[Stands]) -> Option<usize> {
+    let stands_here = |stands: &Stands| matches!(stands, Stands::Message(at) if *at == message);
+    places.iter().position(stands_here)
 }
 
 fn drawn_in(answering: &[crate::typing::Typist], holder: &conversations_contract::Holder) -> bool {
@@ -358,6 +415,7 @@ fn list_state(
     }
     drawn.gives_way_to(shape);
     drawn.short_of_rows_below = None;
+    drawn.first_shown_unless_at_foot = None;
     let state = ListState::new(keys.len(), shape.alignment(), px(OVERDRAW));
     state.set_scroll_handler(cx.listener(move |chat, event, _window, cx| {
         chat.list_scrolled(pane, event, cx);
@@ -563,23 +621,40 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_closing_place_takes_a_row_and_no_message_changes_its_number() {
-        let place = |id: &str, above| Closing {
+    fn a_closing_place_and_a_supplied_row_take_rows_and_no_message_changes_its_number() {
+        let place = |id: &str, above, time| Closing {
             id: id.into(),
             above,
+            time,
         };
-        let closing = [place("top", 0), place("one", 2), place("two", 2)];
-        let rows: Vec<Stands<'_>> = (0..6).map(|row| stands_at(row, &closing)).collect();
-        let drawn = [
-            Stands::Closing("top"),
-            Stands::Message(0),
-            Stands::Message(1),
-            Stands::Closing("one"),
-            Stands::Closing("two"),
-            Stands::Message(2),
-        ];
-        assert_eq!(rows, drawn);
-        let back: Vec<usize> = (0..3).map(|at| row_of(at, &closing)).collect();
-        assert_eq!(back, [1, 2, 5]);
+        let supplied = |(key, time): (&str, u64)| {
+            Rc::new(Row {
+                key: key.into(),
+                time,
+                ..Row::default()
+            })
+        };
+        let named = |places: &[Stands]| -> Vec<String> {
+            let named = places.iter().map(|stands| match stands {
+                Stands::Message(at) => at.to_string(),
+                Stands::Closing(place) => place.id.clone(),
+                Stands::Hosted(row) => row.key.clone(),
+            });
+            named.collect()
+        };
+        let closing = [place("top", 0, 5), place("one", 2, 22), place("two", 2, 24)];
+        let messages = [Some(10), Some(20), Some(30)];
+        let rows = [("e", 40), ("d", 30), ("c", 23), ("b", 15), ("a", 3)].map(supplied);
+        let stands = places(messages.into_iter(), &closing, &rows);
+        assert_eq!(
+            named(&stands),
+            ["a", "top", "0", "b", "1", "one", "c", "two", "d", "2", "e"]
+        );
+        let back: Vec<Option<usize>> = (0..4).map(|at| row_of(at, &stands)).collect();
+        assert_eq!(back, [Some(2), Some(4), Some(9), None]);
+        let with_a_pending_post = places([Some(10), None].into_iter(), &[], &rows[3..]);
+        assert_eq!(named(&with_a_pending_post), ["a", "0", "b", "1"]);
+        let alone = places(std::iter::empty(), &[], &rows[3..]);
+        assert_eq!(named(&alone), ["a", "b"]);
     }
 }

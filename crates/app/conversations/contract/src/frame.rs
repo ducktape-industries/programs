@@ -333,13 +333,15 @@ pub struct Rows {
     pub items: Vec<Row>,
     pub next: Option<Vec<u8>>,
     pub reached: Option<u64>,
+    pub time: Option<u64>,
 }
 
 impl BorshSerialize for Rows {
     fn serialize<W: Write>(&self, writer: &mut W) -> Result<()> {
         each(&self.items).serialize(writer)?;
         self.next.serialize(writer)?;
-        self.reached.serialize(writer)
+        self.reached.serialize(writer)?;
+        self.time.serialize(writer)
     }
 }
 
@@ -349,11 +351,15 @@ impl BorshDeserialize for Rows {
         let next = Option::<Vec<u8>>::deserialize_reader(reader)?;
         let mut rest = Vec::new();
         reader.read_to_end(&mut rest)?;
-        let reached = decode::<Option<u64>>(&rest).flatten();
+        let (reached, time) = match decode::<(Option<u64>, Option<u64>)>(&rest) {
+            Some(told) => told,
+            None => (decode::<Option<u64>>(&rest).flatten(), None),
+        };
         Ok(Rows {
             items,
             next,
             reached,
+            time,
         })
     }
 }
@@ -626,28 +632,42 @@ mod tests {
             }],
             next: Some(vec![1]),
             reached: Some(4),
+            time: Some(9),
         };
         assert_eq!(decode::<Rows>(&encode(&rows)), Some(rows));
     }
 
     #[test]
-    fn rows_from_before_reached_read_with_none_and_a_reader_before_it_reads_them_whole() {
+    fn rows_from_before_a_field_read_with_none_and_a_reader_before_it_reads_them_whole() {
         let rows = Rows {
             items: Vec::new(),
             next: Some(vec![2]),
             reached: Some(5),
+            time: Some(70),
         };
-        let before = encode(&(Vec::<Vec<u8>>::new(), Some(vec![2u8])));
+        let before_reached = encode(&(Vec::<Vec<u8>>::new(), Some(vec![2u8])));
         assert_eq!(
-            decode::<Rows>(&before),
+            decode::<Rows>(&before_reached),
             Some(Rows {
                 reached: None,
+                time: None,
                 ..rows.clone()
             })
         );
-        type Before = (Vec<Vec<u8>>, Option<Vec<u8>>);
-        let old = decode::<Before>(&encode(&rows));
+        let before_time = encode(&(Vec::<Vec<u8>>::new(), Some(vec![2u8]), Some(5u64)));
+        assert_eq!(
+            decode::<Rows>(&before_time),
+            Some(Rows {
+                time: None,
+                ..rows.clone()
+            })
+        );
+        type BeforeReached = (Vec<Vec<u8>>, Option<Vec<u8>>);
+        let old = decode::<BeforeReached>(&encode(&rows));
         assert_eq!(old, Some((Vec::new(), Some(vec![2]))));
+        type BeforeTime = (Vec<Vec<u8>>, Option<Vec<u8>>, Option<u64>);
+        let old = decode::<BeforeTime>(&encode(&rows));
+        assert_eq!(old, Some((Vec::new(), Some(vec![2]), Some(5))));
     }
 
     #[test]

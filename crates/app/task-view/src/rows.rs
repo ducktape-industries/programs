@@ -2,7 +2,7 @@
 //! step, checks on one commit of a linked change and a whole run of posts in one linked place each
 //! folded into one row under a key that stays, over every step held, and the task's own messages left out.
 use std::cmp::Reverse;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use ::task_contract::{Happened, Status, Step, What};
 use conversations_contract::frame::{Piece, Row, Rows, Tone};
@@ -249,14 +249,20 @@ fn posts_row(steps: &[&Step], link: &str, label: &dyn Fn(&str) -> String) -> Row
 
 struct Checks<'a> {
     at: usize,
-    link: String,
-    commit: String,
+    link: &'a str,
+    commit: &'a str,
     steps: Vec<&'a Step>,
 }
 
 struct Posts<'a> {
-    link: String,
+    link: &'a str,
     steps: Vec<&'a Step>,
+    was_open_at_a_fresh_step: bool,
+}
+
+struct Answered {
+    rows: Vec<Row>,
+    newest_held_back: Option<u64>,
 }
 
 fn said_in(what: &What) -> Option<&str> {
@@ -284,6 +290,7 @@ impl Held {
     ) -> Rows {
         let page: BTreeSet<u32> = steps.iter().map(|step| step.seq).collect();
         let reached = page.first().copied().map(u64::from);
+        let oldest = steps.last().map(|step| step.at.time);
         for step in steps {
             let seq = Reverse(step.seq);
             if let Err(at) = self
@@ -293,11 +300,12 @@ impl Held {
                 self.steps.insert(at, step);
             }
         }
-        let items = rows(&self.steps, &|seq| page.contains(&seq), label, told);
+        let answered = rows(&self.steps, &|seq| page.contains(&seq), label, told);
         Rows {
-            items,
+            items: answered.rows,
             next,
             reached,
+            time: answered.newest_held_back.max(oldest),
         }
     }
 }
@@ -306,19 +314,29 @@ fn touched(steps: &[&Step], fresh: &dyn Fn(u32) -> bool) -> bool {
     steps.iter().any(|step| fresh(step.seq))
 }
 
+fn newest_of(run: Posts) -> Option<u64> {
+    run.steps.first().map(|newest| newest.at.time)
+}
+
 fn rows(
     newest_first: &[Step],
     fresh: &dyn Fn(u32) -> bool,
     label: &dyn Fn(&str) -> String,
     told: &Told,
-) -> Vec<Row> {
-    let mut rows: Vec<(Row, bool)> = Vec::new();
+) -> Answered {
+    let mut rows: Vec<Option<Row>> = Vec::new();
     let mut checks: Vec<Checks> = Vec::new();
+    let mut folds: HashMap<(&str, &str), usize> = HashMap::new();
     let mut posts: Option<Posts> = None;
+    let mut newest_held_back: Option<u64> = None;
     let mut above: Option<u32> = None;
     for step in newest_first {
+        let is_fresh = fresh(step.seq);
         if above.is_some_and(|above| above != step.seq + 1) {
-            posts = None;
+            newest_held_back = newest_held_back.or(posts.take().and_then(newest_of));
+        }
+        if let Some(run) = &mut posts {
+            run.was_open_at_a_fresh_step |= is_fresh;
         }
         let here = said_in(&step.what);
         let checked = matches!(
@@ -328,14 +346,13 @@ fn rows(
                 happened: Happened::Checked { .. },
             }
         );
-        let same_place = posts.as_ref().map(|run| Some(run.link.as_str()) == here);
+        let same_place = posts.as_ref().map(|run| Some(run.link) == here);
         let ended = match same_place {
             Some(false) if !checked => posts.take(),
             _ => None,
         };
-        if let Some(run) = ended.filter(|_| above == Some(step.seq + 1)) {
-            let row = posts_row(&run.steps, &run.link, label);
-            rows.push((row, touched(&run.steps, fresh) || fresh(step.seq)));
+        if let Some(run) = ended.filter(|run| run.was_open_at_a_fresh_step) {
+            rows.push(Some(posts_row(&run.steps, run.link, label)));
         }
         match &step.what {
             What::Happened {
@@ -349,8 +366,9 @@ fn rows(
                 Some(run) => run.steps.push(step),
                 None => {
                     posts = Some(Posts {
-                        link: link.clone(),
+                        link,
                         steps: vec![step],
+                        was_open_at_a_fresh_step: is_fresh,
                     })
                 }
             },
@@ -358,27 +376,23 @@ fn rows(
                 link: Some(link),
                 happened: Happened::Checked { commit, .. },
             } => {
-                let key = (link.as_str(), commit.as_str());
-                let known = (checks.iter_mut())
-                    .find(|fold| (fold.link.as_str(), fold.commit.as_str()) == key);
-                match known {
-                    Some(fold) => fold.steps.push(step),
-                    None => {
-                        checks.push(Checks {
-                            at: rows.len(),
-                            link: link.clone(),
-                            commit: commit.clone(),
-                            steps: vec![step],
-                        });
-                        rows.push((Row::default(), false));
-                    }
-                }
+                let fold = *folds.entry((link, commit)).or_insert_with(|| {
+                    checks.push(Checks {
+                        at: rows.len(),
+                        link,
+                        commit,
+                        steps: Vec::new(),
+                    });
+                    rows.push(None);
+                    checks.len() - 1
+                });
+                checks[fold].steps.push(step);
             }
-            what => {
+            what if is_fresh => {
                 let (gist, rest) = lines(told.of(what));
                 let mut pieces = own(what, label);
                 pieces.extend(gist.map(Piece::Text));
-                let row = Row {
+                rows.push(Some(Row {
                     key: format!("step-{}", step.seq),
                     time: step.at.time,
                     actors: vec![step.at.by],
@@ -388,27 +402,35 @@ fn rows(
                         .into_iter()
                         .map(|line| vec![Piece::Text(line)])
                         .collect(),
-                };
-                rows.push((row, fresh(step.seq)));
+                }));
             }
+            _ => {}
         }
         above = Some(step.seq);
     }
-    if let Some(run) = posts.filter(|_| above == Some(0)) {
-        let row = posts_row(&run.steps, &run.link, label);
-        rows.push((row, touched(&run.steps, fresh)));
+    match posts {
+        Some(run) if above == Some(0) => {
+            if run.was_open_at_a_fresh_step {
+                rows.push(Some(posts_row(&run.steps, run.link, label)));
+            }
+        }
+        unended => newest_held_back = newest_held_back.or(unended.and_then(newest_of)),
     }
     for fold in checks {
-        let row = checks_row(&fold.steps, &fold.link, &fold.commit, label);
-        rows[fold.at] = (row, touched(&fold.steps, fresh));
+        if touched(&fold.steps, fresh) {
+            rows[fold.at] = Some(checks_row(&fold.steps, fold.link, fold.commit, label));
+        }
     }
-    rows.into_iter()
-        .filter_map(|(row, answered)| answered.then_some(row))
-        .collect()
+    Answered {
+        rows: rows.into_iter().flatten().collect(),
+        newest_held_back,
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use ::task::Stamp;
 
     use super::*;
@@ -459,7 +481,7 @@ mod tests {
     }
 
     fn rows(newest_first: &[Step], named: &dyn Fn(&str) -> String) -> Vec<Row> {
-        super::rows(newest_first, &|_| true, named, &Told::default())
+        super::rows(newest_first, &|_| true, named, &Told::default()).rows
     }
 
     fn keys(rows: &Rows) -> Vec<&str> {
@@ -480,6 +502,7 @@ mod tests {
         let first = held.page(newer, Some(vec![4]), &named, &Told::default());
         assert_eq!(keys(&first), [checks_of("aaaaaaa1").as_str(), "step-4"]);
         assert_eq!(first.reached, Some(4), "the oldest step the page read");
+        assert_eq!(first.time, Some(4));
         let older = vec![
             step(3, 37, checked("aaaaaaa1", "schema", "failed")),
             step(2, 37, checked("aaaaaaa1", "crates", "failed")),
@@ -562,6 +585,7 @@ mod tests {
         ];
         let top = held.page(top, Some(vec![8]), &named, &Told::default());
         assert!(top.items.is_empty(), "the run may go on below the page");
+        assert_eq!(top.time, Some(9), "no row is missing down to the run's own");
         let below = vec![
             step(4, 15, said(Some(SPEC), 2)),
             step(3, 17, said(Some(SPEC), 1)),
@@ -573,6 +597,7 @@ mod tests {
             ["said-3", "step-2"],
             "a gap ends the run above it, unanswered"
         );
+        assert_eq!(below.time, Some(9), "that run is still left out");
         let gap = vec![
             note(7),
             step(6, 15, said(Some(SPEC), 6)),
@@ -581,6 +606,32 @@ mod tests {
         let gap = held.page(gap, Some(vec![5]), &named, &Told::default());
         assert_eq!(keys(&gap), ["said-8", "step-7", "said-3"]);
         assert_eq!(gap.items[2].pieces[1], Piece::Text("4 posts".into()));
+        assert_eq!(gap.time, Some(5));
+        let mut held = Held::default();
+        held.page(vec![note(2)], None, &named, &Told::default());
+        let cut = vec![note(9), step(8, 17, said(Some(SPEC), 3))];
+        let cut = held.page(cut, Some(vec![8]), &named, &Told::default());
+        assert_eq!(keys(&cut), ["step-9"]);
+        assert_eq!(cut.time, Some(8), "a gap cuts a run as the end does");
+    }
+
+    #[test]
+    fn a_new_step_draws_its_own_row_alone_however_many_steps_are_held() {
+        let drawn = |steps: u32| {
+            let linked = |seq| step(seq, 21, What::Linked(CHANGE.into()));
+            let mut held = Held::default();
+            let before = (0..steps).rev().map(linked).collect();
+            held.page(before, None, &named, &Told::default());
+            let labels = Cell::new(0);
+            let label = |link: &str| {
+                labels.set(labels.get() + 1);
+                named(link)
+            };
+            let page = held.page(vec![linked(steps)], Some(vec![1]), &label, &Told::default());
+            assert_eq!(page.items.len(), 1);
+            labels.get()
+        };
+        assert_eq!((drawn(20), drawn(800)), (1, 1));
     }
 
     #[test]
@@ -595,6 +646,81 @@ mod tests {
         let older = held.page(vec![note(1)], Some(vec![1]), &named, &Told::default());
         assert_eq!(keys(&older), ["said-2", "step-1"]);
         assert_eq!(older.items[0].actors, [15, 17]);
+    }
+
+    #[test]
+    fn a_page_of_checks_alone_is_whole_down_to_the_run_it_leaves_open() {
+        let checks = |from: u32, to: u32| {
+            let check = |seq| step(seq, 37, checked("aaaaaaa1", "crates", "passed"));
+            (to..=from).rev().map(check).collect::<Vec<_>>()
+        };
+        let run = || {
+            vec![
+                note(40),
+                step(39, 15, said(Some(SPEC), 2)),
+                step(38, 17, said(Some(SPEC), 1)),
+            ]
+        };
+        let mut held = Held::default();
+        let page = |held: &mut Held, steps: Vec<Step>| {
+            let last = steps.last().expect("a page of steps").seq;
+            let next = (last > 0).then(|| vec![1]);
+            held.page(steps, next, &named, &Told::default())
+        };
+        let first = page(&mut held, run());
+        assert_eq!((keys(&first), first.time), (vec!["step-40"], Some(39)));
+        let second = page(&mut held, checks(37, 18));
+        assert_eq!(keys(&second), [checks_of("aaaaaaa1").as_str()]);
+        assert_eq!(
+            second.time,
+            Some(39),
+            "the run above them is still left out"
+        );
+        let mut to_the_end = Held {
+            steps: held.steps.clone(),
+        };
+        let third = page(&mut held, vec![note(17)]);
+        assert_eq!(
+            (keys(&third), third.time),
+            (vec!["said-38", "step-17"], Some(17))
+        );
+        let last = page(&mut to_the_end, checks(17, 0));
+        assert_eq!(
+            keys(&last),
+            [checks_of("aaaaaaa1").as_str(), "said-38"],
+            "nothing older can go on with the run"
+        );
+        assert_eq!(last.time, Some(0));
+        let again = page(&mut held, run());
+        assert_eq!(keys(&again), ["step-40", "said-38"]);
+        assert_eq!(again.time, Some(38), "read again from the top, all is held");
+    }
+
+    #[test]
+    fn a_run_left_open_far_below_a_page_does_not_cut_it() {
+        let mut held = Held::default();
+        let below = vec![note(9), step(8, 17, said(Some(SPEC), 1))];
+        held.page(below, Some(vec![8]), &named, &Told::default());
+        let top = held.page(
+            vec![note(11), note(10)],
+            Some(vec![10]),
+            &named,
+            &Told::default(),
+        );
+        assert_eq!(top.time, Some(10));
+    }
+
+    #[test]
+    fn a_gap_filled_with_checks_alone_answers_the_run_above_it() {
+        let mut held = Held::default();
+        held.page(vec![note(2)], None, &named, &Told::default());
+        let top = vec![note(5), step(4, 17, said(Some(SPEC), 1))];
+        let top = held.page(top, Some(vec![4]), &named, &Told::default());
+        assert_eq!((keys(&top), top.time), (vec!["step-5"], Some(4)));
+        let gap = vec![step(3, 37, checked("aaaaaaa1", "crates", "passed"))];
+        let gap = held.page(gap, Some(vec![3]), &named, &Told::default());
+        assert_eq!(keys(&gap), [checks_of("aaaaaaa1").as_str(), "said-4"]);
+        assert_eq!(gap.time, Some(3));
     }
 
     #[test]
@@ -696,7 +822,7 @@ mod tests {
             [body],
             "a change's body can be edited, so it is read again; a commit's message is held"
         );
-        let rows = super::rows(&steps, &|_| true, &named, &told);
+        let rows = super::rows(&steps, &|_| true, &named, &told).rows;
         assert_eq!(
             rows[0].pieces.last(),
             Some(&Piece::Text("Fix the fold".into()))

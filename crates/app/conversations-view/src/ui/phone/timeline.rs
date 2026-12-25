@@ -6,7 +6,7 @@ use view::prelude::*;
 
 use super::message;
 use super::parts::{self, HAIRLINE, quiet, waiting};
-use crate::listing::{Listing, Stands, stands_at};
+use crate::listing::{Listing, Stands};
 use crate::message::{ChatMessage, new_day};
 use crate::ui::{dust, full};
 use crate::words;
@@ -182,13 +182,13 @@ fn rows(
         false => ListSizingBehavior::Auto,
     };
     chat.drawn(pane).borrow_mut().stands(cx);
+    let lead = listing.lead();
     let Listing {
         messages,
-        closing,
+        places,
         groups,
         original_indices,
         shape,
-        steps_only,
         intro,
         bare,
         state,
@@ -199,7 +199,6 @@ fn rows(
         held_draft,
     } = listing;
     let (theme, ladder) = (*theme, *ladder);
-    let lead = usize::from(intro.is_some());
     let shared = crate::ui::message::Shared::of(chat);
     let list = gpui_list(
         shape.id(),
@@ -209,18 +208,17 @@ fn rows(
                 return quiet("chat-timeline-intro", intro.clone(), &theme, &ladder)
                     .into_any_element();
             }
-            let after_intro = index - lead;
-            if steps_only && after_intro == 0 {
-                return crate::ui::hosted::only(chat, pane, cx, &theme, &ladder)
-                    .unwrap_or_else(|| div().into_any_element());
-            }
-            let row = after_intro - usize::from(steps_only);
-            let at = match stands_at(row, &closing) {
-                Stands::Message(at) => at,
-                Stands::Closing(id) => {
-                    let place = crate::message::place_key(id);
+            let row = index - lead;
+            let at = match places.get(row) {
+                Some(Stands::Message(at)) => *at,
+                Some(Stands::Closing(closing)) => {
+                    let place = crate::message::place_key(&closing.id);
                     return dust::its_place(place).into_any_element();
                 }
+                Some(Stands::Hosted(supplied)) => {
+                    return crate::ui::hosted::line(chat, supplied, cx, &theme, &ladder);
+                }
+                None => messages.len() + row - places.len(),
             };
             let Some(message) = messages.get(at) else {
                 let after = at - messages.len();
@@ -309,7 +307,6 @@ fn rows(
             };
             let place = crate::message::place_key(&message.id);
             let row = dust::in_its_place(place, row).into_any_element();
-            let row = crate::ui::hosted::around(chat, pane, &messages, at, row, cx, look);
             crate::listing::edged(chat, pane, original_indices[at], &message.id, row, cx, look)
         }),
     )

@@ -1,7 +1,8 @@
 //! What a linked change's steps said, read from forge, which keeps it: a pushed commit's message
 //! and a review's words never change, so the opened task holds them; a change's body can be
 //! edited, so it is read again each time the rows are answered.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use ::task_contract::{Happened, Step, What};
 use view::prelude::*;
@@ -19,6 +20,12 @@ pub enum Fact {
 }
 
 impl Fact {
+    fn link(&self) -> &str {
+        match self {
+            Fact::Opened(link) | Fact::Commit(link, _) | Fact::Review(link, _) => link,
+        }
+    }
+
     fn settled(&self) -> bool {
         !matches!(self, Fact::Opened(_))
     }
@@ -51,7 +58,7 @@ pub fn lines(words: Option<&str>) -> (Option<String>, Vec<String>) {
 
 #[derive(Clone, Default)]
 pub struct Told {
-    words: HashMap<Fact, String>,
+    words: Rc<HashMap<Fact, String>>,
 }
 
 impl Told {
@@ -61,18 +68,16 @@ impl Told {
     }
 
     pub fn wanted(&self, steps: &[Step]) -> Vec<Fact> {
-        let mut wanted = Vec::new();
-        for fact in steps.iter().filter_map(|step| fact(&step.what)) {
-            let held = fact.settled() && self.words.contains_key(&fact);
-            if !held && !wanted.contains(&fact) {
-                wanted.push(fact);
-            }
-        }
-        wanted
+        let mut seen = HashSet::new();
+        (steps.iter())
+            .filter_map(|step| fact(&step.what))
+            .filter(|fact| !(fact.settled() && self.words.contains_key(fact)))
+            .filter(|fact| seen.insert(fact.clone()))
+            .collect()
     }
 
     pub fn keep(&mut self, found: Vec<(Fact, String)>) {
-        self.words.extend(found);
+        Rc::make_mut(&mut self.words).extend(found);
     }
 }
 
@@ -82,13 +87,15 @@ fn change_of(link: &str, chain: &str) -> Option<(String, String, u64)> {
     Some((link.program, repo, n))
 }
 
-async fn forge_change(host: &Host, link: &str, chain: &str) -> Option<(String, u64)> {
+async fn forge_change(
+    host: &Host,
+    names: &mut Names,
+    link: &str,
+    chain: &str,
+) -> Option<(String, u64)> {
     let (program, repo, n) = change_of(link, chain)?;
-    let names_forge = (Names::default()
-        .same(host, &program, forge_contract::PROGRAM)
-        .await)
-        .ok()?;
-    names_forge.then_some((repo, n))
+    let names_forge = names.same(host, &program, forge_contract::PROGRAM);
+    names_forge.await.ok()?.then_some((repo, n))
 }
 
 fn first() -> forge_contract::PageRequest {
@@ -98,10 +105,9 @@ fn first() -> forge_contract::PageRequest {
     }
 }
 
-async fn read(host: Host, chain: String, fact: Fact) -> Option<(Fact, String)> {
+async fn read(host: &Host, (repo, n): (String, u64), fact: Fact) -> Option<(Fact, String)> {
     let words = match &fact {
-        Fact::Opened(link) => {
-            let (repo, n) = forge_change(&host, link, &chain).await?;
+        Fact::Opened(_) => {
             let asked = forge_contract::Query::Change {
                 repo,
                 n,
@@ -112,8 +118,7 @@ async fn read(host: Host, chain: String, fact: Fact) -> Option<(Fact, String)> {
                 _ => return None,
             }
         }
-        Fact::Commit(link, head) => {
-            let (repo, _) = forge_change(&host, link, &chain).await?;
+        Fact::Commit(_, head) => {
             let asked = forge_contract::Query::Log {
                 repo,
                 from: forge_contract::Revision::Oid(head.clone()),
@@ -128,8 +133,7 @@ async fn read(host: Host, chain: String, fact: Fact) -> Option<(Fact, String)> {
                 _ => return None,
             }
         }
-        Fact::Review(link, id) => {
-            let (repo, n) = forge_change(&host, link, &chain).await?;
+        Fact::Review(_, id) => {
             let asked = forge_contract::Query::Review { repo, n, id: *id };
             match host.ask::<Forge>(asked).await.ok()? {
                 forge_contract::Reply::Review { review, .. } => review.draft.body,
@@ -140,8 +144,23 @@ async fn read(host: Host, chain: String, fact: Fact) -> Option<(Fact, String)> {
     Some((fact, words))
 }
 
-pub async fn read_all(host: Host, chain: String, wanted: Vec<Fact>) -> Vec<(Fact, String)> {
-    let reads = (wanted.into_iter()).map(|fact| read(host.clone(), chain.clone(), fact));
+pub async fn read_all(
+    host: &Host,
+    names: &mut Names,
+    chain: &str,
+    wanted: Vec<Fact>,
+) -> Vec<(Fact, String)> {
+    let mut changes: HashMap<String, Option<(String, u64)>> = HashMap::new();
+    for fact in &wanted {
+        if !changes.contains_key(fact.link()) {
+            let change = forge_change(host, names, fact.link(), chain).await;
+            changes.insert(fact.link().to_owned(), change);
+        }
+    }
+    let reads = wanted.into_iter().filter_map(|fact| {
+        let change = changes.get(fact.link())?.clone()?;
+        Some(read(host, change, fact))
+    });
     let found = futures::future::join_all(reads).await;
     found.into_iter().flatten().collect()
 }

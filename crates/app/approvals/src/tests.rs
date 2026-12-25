@@ -14,6 +14,7 @@ mod history;
 mod origins;
 mod several;
 mod standings;
+mod suggestions;
 mod votes;
 
 const ASKER: AccountNumber = 21;

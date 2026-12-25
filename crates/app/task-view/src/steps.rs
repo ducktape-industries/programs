@@ -10,9 +10,10 @@ use conversations_contract::frame::{
 };
 use view::methods::{FrameAnswer, FrameAnswering};
 use view::prelude::*;
+use view::renamed::Names;
 
 use crate::Tasks;
-use crate::read::steps_page;
+use crate::read::steps_down;
 use crate::told::{Fact, Told, read_all};
 
 /// A page of steps and what forge says of them.
@@ -41,11 +42,12 @@ async fn read(
     host: Host,
     chain: String,
     task: u32,
-    after: Option<Vec<u8>>,
+    ask: RowsAsk,
     told: Told,
 ) -> Result<Page, Error> {
-    let (steps, next) = steps_page(host.clone(), task, after).await?;
-    let found = read_all(host, chain, told.wanted(&steps)).await;
+    let mut names = Names::default();
+    let (steps, next) = steps_down(&host, &mut names, task, ask).await?;
+    let found = read_all(&host, &mut names, &chain, told.wanted(&steps)).await;
     Ok(Page { steps, next, found })
 }
 
@@ -85,7 +87,7 @@ impl Tasks {
             false => None,
         };
         match rows_ask {
-            Some(rows_ask) => self.rows_asked(ask, rows_ask.after, cx),
+            Some(rows_ask) => self.rows_asked(ask, rows_ask, cx),
             None => answer(ask, Vec::new(), cx),
         }
     }
@@ -100,14 +102,14 @@ impl Tasks {
         }
     }
 
-    fn rows_asked(&mut self, ask: u64, after: Option<Vec<u8>>, cx: &mut Context<Self>) {
+    fn rows_asked(&mut self, ask: u64, wanted: RowsAsk, cx: &mut Context<Self>) {
         let (Some(task), Some(chain)) = (self.opened, self.chain.clone()) else {
             return answer(ask, Vec::new(), cx);
         };
         let read = cx.keep(
             move |view: &mut Tasks, reading| {
                 let told = view.open.steps.told.clone();
-                read(reading.host(), chain.clone(), task, after.clone(), told)
+                read(reading.host(), chain.clone(), task, wanted.clone(), told)
             },
             move |view, page, cx| view.rows_read(ask, page, cx),
         );

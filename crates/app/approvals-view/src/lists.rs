@@ -33,6 +33,8 @@ pub(crate) struct Lists {
     pub(crate) reader: u64,
     held: Rc<RefCell<Held>>,
     waiting: Reread<Waiting>,
+    waiting_rows: Vec<Vec<u64>>,
+    waiting_drawn: ListState,
     answers: Paged<Given, Lists>,
     groups: Vec<Group>,
     lines: Vec<Line>,
@@ -66,10 +68,12 @@ impl Lists {
             reader,
             held,
             waiting: Reread::default(),
+            waiting_rows: Vec::new(),
+            waiting_drawn: list_that_keeps_its_place(),
             answers: answers.on_moved(|lists: &mut Lists, _| lists.sort()),
             groups: Vec::new(),
             lines: Vec::new(),
-            drawn: ListState::new(0, ListAlignment::Top, px(0.)),
+            drawn: list_that_keeps_its_place(),
             names,
             now: None,
             _heads: heads,
@@ -89,8 +93,32 @@ impl Lists {
             |lists| &mut lists.waiting,
             |lists, reading| Source::new(reading, lists.held.clone()).waiting(lists.reader),
             Self::read_waiting,
-            |_, cx| cx.emit(Waited),
+            |lists, cx| {
+                lists.lay_waiting();
+                cx.emit(Waited)
+            },
         );
+    }
+
+    fn lay_waiting(&mut self) {
+        let now: Vec<Vec<u64>> = (self.waits().into_iter())
+            .flat_map(|waiting| {
+                let rows = waiting.groups.iter();
+                rows.map(|group| numbers_of(waiting, group))
+            })
+            .collect();
+        let held = std::mem::replace(&mut self.waiting_rows, now);
+        let now = &self.waiting_rows;
+        if held == *now {
+            return;
+        }
+        let same = held.iter().zip(now).take_while(|(held, now)| held == now);
+        let above = same.count();
+        let (left, came) = (&held[above..], &now[above..]);
+        let same = left.iter().rev().zip(came.iter().rev());
+        let below = same.take_while(|(held, now)| held == now).count();
+        self.waiting_drawn
+            .splice(above..held.len() - below, came.len() - below);
     }
 
     pub(crate) fn waits(&self) -> Option<&Waiting> {
@@ -142,16 +170,21 @@ impl Lists {
 
     fn ticks(&mut self, time: u64, cx: &mut Context<Self>) {
         let drawn = self.now;
-        let reads_otherwise = drawn.is_none_or(|drawn| {
+        let is_another_day = drawn.is_none_or(|drawn| design::day(drawn) != design::day(time));
+        let has_aged = drawn.is_some_and(|drawn| {
             let aged = |at: u64| design::ago(drawn, at) != design::ago(time, at);
             let mut asked = self.waits().into_iter().flat_map(|waiting| &waiting.asked);
-            asked.any(|asked| asked.at.is_some_and(aged)) || design::day(drawn) != design::day(time)
+            asked.any(|asked| asked.at.is_some_and(aged))
         });
-        if reads_otherwise {
-            self.now = Some(time);
-            self.sort();
-            cx.notify();
+        let reads_as_drawn = !is_another_day && !has_aged;
+        if reads_as_drawn {
+            return;
         }
+        self.now = Some(time);
+        if is_another_day {
+            self.sort();
+        }
+        cx.notify();
     }
 
     fn sort(&mut self) {
@@ -175,6 +208,12 @@ impl Lists {
             .splice(kept..self.lines.len(), lines.len() - kept);
         self.lines = lines;
     }
+}
+
+fn list_that_keeps_its_place() -> ListState {
+    let list = ListState::new(0, ListAlignment::Top, px(0.));
+    list.set_scroll_handler(|_, _, _| {});
+    list
 }
 
 const WAITING_ROWS: &str = "approval-waiting";
@@ -394,17 +433,36 @@ fn waiting_list(
         row.lead(open)
     });
     let moved = cx.processor(|view: &mut Requests, stand: Stand, _, cx| {
+        let lists = view.lists.as_ref().map(Entity::get);
+        if let Some(lists) = lists.filter(|_| stand.is_by_keys()) {
+            lists.waiting_drawn.scroll_to_reveal_item(stand.at());
+        }
         view.waiting_stand = stand;
         cx.notify();
     });
     let stand = &view.waiting_stand;
-    let (list, made) = design::rows(name, words::WAITING, stand, held.collect(), moved);
-    let rows = waiting.groups.iter().enumerate();
-    let rows = rows.map(|row| waiting_row(view, waiting, lists.now, row, &made, ladder, theme));
-    list.flex_1()
+    let (rows, made) = design::rows(name, words::WAITING, stand, held.collect(), moved);
+    let (ladder, theme) = (*ladder, *theme);
+    let paint = cx.processor(move |view: &mut Requests, at: usize, _, _| {
+        let lists = view.lists.as_ref().map(Entity::get);
+        let row = lists.as_ref().and_then(|lists| {
+            let waiting = lists.waits()?;
+            let row = (at, waiting.groups.get(at)?);
+            Some(waiting_row(
+                view, waiting, lists.now, row, &made, &ladder, &theme,
+            ))
+        });
+        row.map_or_else(|| div().into_any_element(), IntoElement::into_any_element)
+    });
+    let paint = move |at: usize, window: &mut Window, app: &mut App| paint(at, window, app);
+    let waits = list("approval-waiting-lines", lists.waiting_drawn.clone(), paint)
+        .flex_1()
+        .min_h(px(0.));
+    rows.flex_1()
         .min_h_0()
-        .overflow_y_scroll()
-        .children(rows)
+        .flex()
+        .flex_col()
+        .child(waits)
         .into_any_element()
 }
 

@@ -16,6 +16,7 @@ use view::wire::Node;
 use super::*;
 use crate::river::Period;
 
+mod long;
 mod making;
 mod narrow;
 mod parts;
@@ -513,15 +514,20 @@ fn answered(cx: &TestAppContext, ask: u64) -> Vec<u8> {
     body
 }
 
-fn rows_asked(cx: &mut TestAppContext, ask: u64, after: Option<Vec<u8>>) -> Rows {
-    let body = conversations::frame::encode(&RowsAsk {
-        since: None,
-        after,
-        limit: 20,
-    });
+fn rows_answered(cx: &mut TestAppContext, ask: u64, asked: RowsAsk) -> Rows {
+    let body = conversations::frame::encode(&asked);
     cx.simulate_frame_ask("task-talk-frame", Some(ask), ROWS, body);
     cx.run_until_parked();
     conversations::frame::decode::<Rows>(&answered(cx, ask)).expect("rows decode")
+}
+
+fn rows_asked(cx: &mut TestAppContext, ask: u64, after: Option<Vec<u8>>) -> Rows {
+    let asked = RowsAsk {
+        since: None,
+        after,
+        limit: 20,
+    };
+    rows_answered(cx, ask, asked)
 }
 
 #[test]

@@ -181,7 +181,7 @@ impl Conversation {
         self.follow_post_facts(cx);
         self.settle_title(cx);
         self.settle_reads(cx);
-        self.settle_rows(cx);
+        self.enter_rows();
         self.settle_sealed(cx);
         self.settle_proof(cx);
         self.settle_filter(cx);
@@ -200,6 +200,7 @@ impl Conversation {
         self.settle_typing(cx);
         self.settle_picture_up();
         self.lay_panes(cx);
+        self.settle_rows(cx);
         self.settle_lifted(window.touch(), cx);
     }
 }

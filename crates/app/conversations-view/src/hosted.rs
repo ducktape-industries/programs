@@ -1,16 +1,16 @@
-//! Rows the embedder supplies (`conversations_contract::frame::ROWS`), one list by key, newest first: read
-//! a page at a time down to the time of the oldest root message held, and on a new revision read
-//! again from the top until a page reaches the newest place read, each row replaced in place.
+//! Rows the embedder supplies (`conversations_contract::frame::ROWS`), one list by key, newest first:
+//! read a page at a time as far down as the screen shows, and on a new revision read again from the
+//! top until a page reaches the newest place read, each row replaced in place.
 use std::cmp::Reverse;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use conversations_contract::frame::{Piece, ROWS, Row, Rows, RowsAsk};
 use view::methods::{FrameAsk, FrameAsking};
 use view::prelude::*;
 
-use crate::Conversation;
-
-const PAGE: u64 = 20;
+use crate::listing::Listing;
+use crate::{Conversation, Pane};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 enum Read {
@@ -32,19 +32,31 @@ enum Asked {
     Top,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Wants {
+    Nothing,
+    APage,
+    DownTo(u64),
+}
+
 #[derive(Default)]
 pub(crate) struct Hosted {
     rev: Option<u64>,
     room: Option<String>,
     list: u64,
-    pub(crate) rows: Vec<Row>,
+    pub(crate) rows: Vec<Rc<Row>>,
     read: Read,
+    whole_down_to: Option<u64>,
     mark: Option<u64>,
     rising: Option<u64>,
     top: Option<Option<Vec<u8>>>,
     asking: bool,
     refused: bool,
     pub(crate) unfolded: BTreeSet<String>,
+}
+
+pub(crate) fn key(row: &Row) -> String {
+    format!("hosted-{}", row.key)
 }
 
 impl Hosted {
@@ -72,25 +84,68 @@ impl Hosted {
         self.list += 1;
         self.rows.clear();
         self.read = Read::Unread;
+        self.whole_down_to = None;
         self.mark = None;
         self.rising = None;
         self.top = None;
         self.asking = false;
     }
 
-    fn ask(&self, since: Option<u64>) -> Option<(Asked, Option<Vec<u8>>)> {
+    pub(crate) fn holds(&self, room: &str, list_key: &str) -> bool {
+        self.room.as_deref() == Some(room) && self.rows.iter().any(|row| key(row) == list_key)
+    }
+
+    fn has_every_row_under_a_place_of(&self, time: Option<u64>) -> bool {
+        time.is_none_or(|time| self.whole_down_to.is_some_and(|whole| whole <= time))
+    }
+
+    fn wants(
+        &self,
+        times_oldest_first: &[Option<u64>],
+        first_shown_unless_at_foot: Option<usize>,
+        has_older: bool,
+        screenful: usize,
+    ) -> Wants {
+        let times = times_oldest_first;
+        let read = (times.iter().rev())
+            .take_while(|time| self.has_every_row_under_a_place_of(**time))
+            .count();
+        let unread = times.len() - read;
+        let waits_for_older_messages =
+            has_older && unread == 0 && !times.is_empty() && self.whole_down_to.is_some();
+        let one_shown_and_one_above = 2 * screenful;
+        let (held, kept) = match first_shown_unless_at_foot {
+            Some(at) if at < unread => return times[at].map_or(Wants::APage, Wants::DownTo),
+            Some(at) => (at - unread, screenful),
+            None => (read, one_shown_and_one_above),
+        };
+        match waits_for_older_messages || held >= kept {
+            true => Wants::Nothing,
+            false => Wants::APage,
+        }
+    }
+
+    fn ask(&self, limit: usize, wants: impl FnOnce() -> Wants) -> Option<(Asked, RowsAsk)> {
         if self.asking || self.refused {
             return None;
         }
+        let ask = |since, after: Option<Vec<u8>>| RowsAsk {
+            since,
+            after,
+            limit: limit as u64,
+        };
         if let Some(after) = &self.top {
-            return Some((Asked::Top, after.clone()));
+            return Some((Asked::Top, ask(None, after.clone())));
         }
-        let older = |since: u64| self.rows.last().is_some_and(|row| row.time < since);
-        match &self.read {
-            Read::Ended => None,
-            _ if since.is_some_and(older) => None,
-            Read::Unread => Some((Asked::Down, None)),
-            Read::To(after) => Some((Asked::Down, Some(after.clone()))),
+        let after = match &self.read {
+            Read::Ended => return None,
+            Read::Unread => None,
+            Read::To(after) => Some(after.clone()),
+        };
+        match wants() {
+            Wants::Nothing => None,
+            Wants::APage => Some((Asked::Down, ask(None, after))),
+            Wants::DownTo(time) => Some((Asked::Down, ask(Some(time), after))),
         }
     }
 
@@ -100,19 +155,19 @@ impl Hosted {
             self.refused = current;
             return;
         };
-        let reached = answer.reached;
+        let Rows {
+            items,
+            next,
+            reached,
+            time,
+        } = answer;
         let met = reached.zip(self.mark).is_some_and(|(at, mark)| at <= mark);
-        for row in answer.items {
-            match self.rows.iter_mut().find(|held| held.key == row.key) {
-                Some(held) => *held = row,
-                None => self.rows.push(row),
-            }
-        }
-        self.rows.sort_by_key(|row| Reverse(row.time));
-        let read = Read::of(answer.next);
+        let whole_down_to = time.or(items.last().map(|row| row.time));
+        self.take(asked, items);
+        let read = Read::of(next);
         match (asked, read) {
             (Asked::Down, read) => {
-                self.read = read;
+                self.reads_down(read, whole_down_to);
                 self.mark = self.mark.max(reached);
             }
             (Asked::Top, _) if !current => {}
@@ -124,18 +179,33 @@ impl Hosted {
                 self.top = None;
                 self.mark = self.mark.max(self.rising.take().max(reached));
                 if read == Read::Ended || self.read == Read::Unread {
-                    self.read = read;
+                    self.reads_down(read, whole_down_to);
                 }
             }
         }
     }
 
-    pub(crate) fn between(&self, newer_than: Option<u64>, up_to: Option<u64>) -> Vec<&Row> {
-        let after = |row: &&Row| newer_than.is_none_or(|time| row.time > time);
-        let before = |row: &&Row| up_to.is_none_or(|time| row.time <= time);
-        let mut rows: Vec<&Row> = self.rows.iter().filter(after).filter(before).collect();
-        rows.reverse();
-        rows
+    fn reads_down(&mut self, read: Read, whole_down_to: Option<u64>) {
+        self.read = read;
+        self.whole_down_to = whole_down_to.or(self.whole_down_to);
+    }
+
+    fn take(&mut self, asked: Asked, items: Vec<Row>) {
+        let told: Vec<Rc<Row>> = items.into_iter().map(Rc::new).collect();
+        let by_key: BTreeMap<&str, &Rc<Row>> =
+            told.iter().map(|row| (row.key.as_str(), row)).collect();
+        let held = std::mem::take(&mut self.rows);
+        let (newer, older) = match asked {
+            Asked::Down => (&held, &told),
+            Asked::Top => (&told, &held),
+        };
+        let mut placed = BTreeSet::new();
+        let mut rows: Vec<Rc<Row>> = (newer.iter().chain(older))
+            .filter(|row| placed.insert(row.key.as_str()))
+            .map(|row| Rc::clone(by_key.get(row.key.as_str()).copied().unwrap_or(row)))
+            .collect();
+        rows.sort_by_key(|row| Reverse(row.time));
+        self.rows = rows;
     }
 
     pub(crate) fn links(&self) -> impl Iterator<Item = &str> {
@@ -149,29 +219,40 @@ impl Hosted {
 }
 
 impl Conversation {
+    pub(crate) fn enter_rows(&mut self) {
+        if let Some(room) = &self.room {
+            self.hosted.enter(&room.id);
+        }
+    }
+
+    fn rows_wanted(&self, screenful: usize) -> Wants {
+        let Some(room) = self.room.as_ref().filter(|_| self.thread_alone().is_none()) else {
+            return Wants::Nothing;
+        };
+        let is_opening = room.messages.ready().is_none() || self.opens_first(Pane::Timeline);
+        if is_opening {
+            return match self.hosted.read {
+                Read::Unread => Wants::APage,
+                Read::To(_) | Read::Ended => Wants::Nothing,
+            };
+        }
+        if !self.has_places_for_rows(&self.messages(Pane::Timeline)) {
+            return Wants::Nothing;
+        }
+        let drawn = self.timeline_drawn.borrow();
+        let times = (drawn.listing.as_ref()).map_or(Vec::new(), Listing::times);
+        let first_shown = drawn.first_place_shown();
+        (self.hosted).wants(&times, first_shown, room.has_older, screenful)
+    }
+
     pub(crate) fn settle_rows(&mut self, cx: &mut Context<Self>) {
         let Some(rev) = self.hosted.rev else {
             return;
         };
-        let Some(room) = self.room.as_ref() else {
+        let screenful = crate::room::screenful(cx);
+        let wants = || self.rows_wanted(screenful);
+        let Some((asked, ask)) = self.hosted.ask(screenful, wants) else {
             return;
-        };
-        let Some(held) = room.messages.ready() else {
-            return;
-        };
-        let since = (held.iter())
-            .filter(|row| row.thread.is_none())
-            .map(|row| row.time)
-            .min();
-        let room = room.id.clone();
-        self.hosted.enter(&room);
-        let Some((asked, after)) = self.hosted.ask(since) else {
-            return;
-        };
-        let ask = RowsAsk {
-            since,
-            after,
-            limit: PAGE,
         };
         let asking = FrameAsking {
             kind: ROWS.to_owned(),
@@ -228,6 +309,7 @@ mod tests {
             items: rows,
             next: next.map(|next| vec![next]),
             reached: next.map(u64::from),
+            time: None,
         })
     }
 
@@ -235,23 +317,28 @@ mod tests {
         hosted.rows.iter().map(|row| row.key.as_str()).collect()
     }
 
+    fn asks(hosted: &Hosted, wants: Wants) -> Option<(Asked, Option<u64>, Option<Vec<u8>>)> {
+        let asked = hosted.ask(20, || wants);
+        asked.map(|(asked, ask)| (asked, ask.since, ask.after))
+    }
+
     #[test]
-    fn rows_are_read_down_to_the_oldest_message_kept_newest_first_by_key_and_end_with_the_pages() {
+    fn rows_are_read_as_far_down_as_is_wanted_newest_first_by_key_and_end_with_the_pages() {
         let mut hosted = Hosted::default();
         hosted.given(Some(1));
         hosted.enter("room");
-        assert_eq!(hosted.ask(Some(3)), Some((Asked::Down, None)));
+        assert_eq!(asks(&hosted, Wants::Nothing), None);
+        assert_eq!(asks(&hosted, Wants::APage), Some((Asked::Down, None, None)));
         hosted.landed(
             Asked::Down,
             true,
             page(vec![row("b", 5), row("a", 3)], Some(1)),
         );
+        assert_eq!(asks(&hosted, Wants::Nothing), None);
         assert_eq!(
-            hosted.ask(Some(3)),
-            Some((Asked::Down, Some(vec![1]))),
-            "a row at the oldest message's time may have older peers"
+            asks(&hosted, Wants::DownTo(2)),
+            Some((Asked::Down, Some(2), Some(vec![1])))
         );
-        assert_eq!(hosted.ask(Some(4)), None);
         hosted.landed(
             Asked::Down,
             true,
@@ -259,9 +346,49 @@ mod tests {
         );
         assert_eq!(keys(&hosted), ["b", "a", "c"]);
         assert_eq!(
-            hosted.ask(None),
+            asks(&hosted, Wants::APage),
             None,
             "the last page read, nothing more is asked"
+        );
+    }
+
+    #[test]
+    fn rows_are_wanted_a_screenful_above_the_first_place_shown_and_no_further() {
+        let mut hosted = Hosted::default();
+        hosted.given(Some(1));
+        let whole_down_to = |time| {
+            Some(Rows {
+                next: Some(vec![1]),
+                time: Some(time),
+                ..Rows::default()
+            })
+        };
+        let times: Vec<Option<u64>> = (0..100u64).map(Some).collect();
+        let wants = |hosted: &Hosted, first_shown, has_older| {
+            hosted.wants(&times, first_shown, has_older, 10)
+        };
+        assert_eq!(wants(&hosted, None, true), Wants::APage, "nothing is read");
+        hosted.landed(Asked::Down, true, whole_down_to(85));
+        assert_eq!(
+            wants(&hosted, None, false),
+            Wants::APage,
+            "a page of no rows still says how far it read"
+        );
+        hosted.landed(Asked::Down, true, whole_down_to(80));
+        assert_eq!(wants(&hosted, None, false), Wants::Nothing);
+        assert_eq!(wants(&hosted, Some(90), false), Wants::Nothing);
+        assert_eq!(wants(&hosted, Some(89), false), Wants::APage);
+        assert_eq!(
+            wants(&hosted, Some(30), false),
+            Wants::DownTo(30),
+            "a place far down is reached in one ask"
+        );
+        hosted.landed(Asked::Down, true, whole_down_to(0));
+        assert_eq!(wants(&hosted, Some(0), false), Wants::APage);
+        assert_eq!(
+            wants(&hosted, Some(0), true),
+            Wants::Nothing,
+            "older messages are read before older rows"
         );
     }
 
@@ -281,37 +408,42 @@ mod tests {
             ["c", "b"],
             "nothing goes while the top is read"
         );
-        assert_eq!(hosted.ask(Some(2)), Some((Asked::Top, None)));
+        let top = |after| Some((Asked::Top, None, after));
+        assert_eq!(asks(&hosted, Wants::APage), top(None));
         hosted.landed(Asked::Top, true, page(vec![row("c", 9)], Some(12)));
         assert_eq!(
-            hosted.ask(Some(2)),
-            Some((Asked::Top, Some(vec![12]))),
+            asks(&hosted, Wants::Nothing),
+            top(Some(vec![12])),
             "rows held as they are say nothing of where the page stands"
         );
         hosted.landed(Asked::Top, true, page(Vec::new(), Some(9)));
-        assert_eq!(hosted.ask(Some(2)), Some((Asked::Top, Some(vec![9]))));
+        assert_eq!(asks(&hosted, Wants::Nothing), top(Some(vec![9])));
         let grown = Row {
             pieces: vec![Piece::Text("2 posts".into())],
             ..row("c", 9)
         };
-        let met = page(vec![row("d", 10), grown.clone()], Some(7));
+        let met = page(vec![row("d", 9), grown.clone()], Some(7));
         hosted.landed(Asked::Top, true, met);
         assert_eq!(
-            hosted.ask(Some(2)),
-            Some((Asked::Down, Some(vec![7]))),
+            asks(&hosted, Wants::APage),
+            Some((Asked::Down, None, Some(vec![7]))),
             "the top reached the newest place read, and the read below goes on where it was"
         );
-        assert_eq!(keys(&hosted), ["d", "c", "b"]);
-        assert_eq!(hosted.rows[1], grown, "each row replaced in place");
+        assert_eq!(
+            keys(&hosted),
+            ["d", "c", "b"],
+            "a row of the top stands before one of its time"
+        );
+        assert_eq!(*hosted.rows[1], grown, "each row replaced in place");
         hosted.given(Some(3));
         hosted.landed(Asked::Top, true, page(vec![row("e", 11)], Some(13)));
         assert_eq!(
-            hosted.ask(Some(2)),
-            Some((Asked::Top, Some(vec![13]))),
+            asks(&hosted, Wants::Nothing),
+            top(Some(vec![13])),
             "the last top read moved the newest place read up to its first page"
         );
         hosted.landed(Asked::Top, true, page(Vec::new(), Some(12)));
-        assert_eq!(hosted.ask(Some(2)), Some((Asked::Down, Some(vec![7]))));
+        assert_eq!(asks(&hosted, Wants::Nothing), None);
     }
 
     #[test]
@@ -324,7 +456,10 @@ mod tests {
         hosted.given(Some(3));
         hosted.landed(Asked::Top, false, page(vec![row("b", 2)], None));
         assert_eq!(keys(&hosted), ["b", "a"]);
-        assert_eq!(hosted.ask(None), Some((Asked::Top, None)));
+        assert_eq!(
+            asks(&hosted, Wants::Nothing),
+            Some((Asked::Top, None, None))
+        );
     }
 
     #[test]
@@ -334,10 +469,10 @@ mod tests {
         hosted.enter("room");
         hosted.landed(Asked::Down, true, page(vec![row("a", 4)], Some(1)));
         hosted.landed(Asked::Down, true, None);
-        assert_eq!(hosted.ask(Some(9)), None);
+        assert_eq!(asks(&hosted, Wants::APage), None);
         assert_eq!(keys(&hosted), ["a"], "the rows read stay");
         hosted.given(Some(2));
-        assert_eq!(hosted.ask(Some(9)), Some((Asked::Top, None)));
+        assert_eq!(asks(&hosted, Wants::APage), Some((Asked::Top, None, None)));
     }
 
     #[test]
@@ -346,15 +481,17 @@ mod tests {
         hosted.given(Some(1));
         hosted.enter("room");
         hosted.landed(Asked::Down, true, page(vec![row("a", 4)], Some(1)));
+        assert!(hosted.holds("room", "hosted-a"));
+        assert!(!hosted.holds("other", "hosted-a"));
         hosted.enter("other");
         assert!(
             hosted.rows.is_empty(),
             "rows are the room's they were read for"
         );
-        assert_eq!(hosted.ask(None), Some((Asked::Down, None)));
+        assert_eq!(asks(&hosted, Wants::APage), Some((Asked::Down, None, None)));
         hosted.landed(Asked::Down, true, page(vec![row("b", 4)], None));
         hosted.given(None);
-        assert!(hosted.between(None, None).is_empty(), "no rows, none drawn");
+        assert!(hosted.rows.is_empty(), "no rows, none drawn");
     }
 
     #[test]
@@ -372,16 +509,5 @@ mod tests {
         hosted.landed(Asked::Down, true, page(vec![held], None));
         let links: Vec<&str> = hosted.links().collect();
         assert_eq!(links, ["duck://a", "duck://b"]);
-    }
-
-    #[test]
-    fn a_place_takes_the_rows_after_the_message_before_it_oldest_first() {
-        let mut hosted = Hosted::default();
-        let rows = vec![row("d", 9), row("c", 5), row("b", 4), row("a", 1)];
-        hosted.landed(Asked::Down, true, page(rows, None));
-        let keys = |rows: Vec<&Row>| rows.iter().map(|row| row.key.clone()).collect::<Vec<_>>();
-        assert_eq!(keys(hosted.between(None, Some(4))), ["a", "b"]);
-        assert_eq!(keys(hosted.between(Some(4), Some(8))), ["c"]);
-        assert_eq!(keys(hosted.between(Some(8), None)), ["d"]);
     }
 }

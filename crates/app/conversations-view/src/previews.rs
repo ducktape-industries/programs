@@ -127,16 +127,11 @@ impl Conversation {
         }
         drop(shown);
         self.settle_linking(&drawing, cx);
-        for link in self.thread_links().into_iter().chain(self.linking_shown()) {
-            if !labelled.contains(&link) {
-                labelled.push(link);
-            }
-        }
-        for link in self.hosted.links() {
-            if !labelled.iter().any(|held| held == link) {
-                labelled.push(link.to_owned());
-            }
-        }
+        let mut named: BTreeSet<String> = labelled.iter().cloned().collect();
+        let elsewhere = (self.thread_links().into_iter())
+            .chain(self.linking_shown())
+            .chain(self.hosted.links().map(str::to_owned));
+        labelled.extend(elsewhere.filter(|link| named.insert(link.clone())));
         let chain_id = self.session.chain_id.clone();
         let one_read_for_every_link = labelled.len() as u64;
         self.previews.labels.show(

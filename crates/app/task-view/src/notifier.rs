@@ -1,7 +1,7 @@
 //! Tasks' notifier: the sidebar's `notify.titles`, each task asked titled as its tab names it, read
 //! once when asked and again when a block of task writes that task's row, `notify.lists`, and
 //! `notify.items_of`, the task each asked address belongs to.
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use view::Notifier;
 use view::methods::{
@@ -10,7 +10,9 @@ use view::methods::{
 };
 use view::prelude::*;
 
+use crate::PAGE;
 use crate::words::{item_of, route_of, tab_title};
+use ::task_contract::PageRequest;
 
 mod lists;
 #[cfg(test)]
@@ -95,16 +97,27 @@ impl TaskTitles {
 }
 
 async fn titles_of(host: Host, items: BTreeSet<String>) -> Result<BTreeMap<String, String>, Error> {
-    let mut titles = BTreeMap::new();
-    for item in items {
-        let Some(task) = route_of(&item) else {
-            continue;
-        };
-        if let Some(row) = host.query(::task_contract::ask::Task { task }).await? {
-            titles.insert(item, tab_title(row.status.into(), row.id, &row.title));
-        }
-    }
-    Ok(titles)
+    let tasks: BTreeSet<u32> = items.iter().filter_map(|item| route_of(item)).collect();
+    let tasks: Vec<u32> = tasks.into_iter().collect();
+    let pages = tasks.chunks(PAGE as usize).map(|tasks| {
+        host.query(::task_contract::ask::Numbered {
+            tasks: tasks.to_vec(),
+            page: PageRequest {
+                after: None,
+                limit: Some(PAGE),
+            },
+        })
+    });
+    let pages = futures::future::try_join_all(pages).await?;
+    let titles: HashMap<u32, String> = (pages.into_iter())
+        .flat_map(|page| page.items)
+        .map(|row| (row.id, tab_title(row.status.into(), row.id, &row.title)))
+        .collect();
+    let titled = |item: String| {
+        let title = titles.get(&route_of(&item)?)?.clone();
+        Some((item, title))
+    };
+    Ok(items.into_iter().filter_map(titled).collect())
 }
 
 fn log_refused<T>(cx: &mut Context<T>, what: &str, refused: &Error) {

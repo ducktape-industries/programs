@@ -383,6 +383,25 @@
       }
     ],
     [
+      "Moved",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "time",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Name",
       {
         "enum": {
@@ -1400,6 +1419,19 @@
       }
     ],
     [
+      "Open<Suggestion>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "OpenRequest",
       {
         "struct": {
@@ -1461,6 +1493,26 @@
               1,
               "Some",
               "LinkStatus"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Moved>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Moved"
             ]
           ]
         }
@@ -1718,6 +1770,25 @@
       }
     ],
     [
+      "PageRows<Open<Suggestion>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<Suggestion>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRows<OpenRequest>",
       {
         "struct": {
@@ -1957,6 +2028,11 @@
               11,
               "LinkOrigins",
               "Query__LinkOrigins"
+            ],
+            [
+              12,
+              "Numbered",
+              "Query__Numbered"
             ]
           ]
         }
@@ -2105,6 +2181,25 @@
       }
     ],
     [
+      "Query__Numbered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "requests",
+                "Vec<u64>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Waiting",
       {
         "struct": {
@@ -2217,6 +2312,11 @@
               10,
               "LinkOrigins",
               "Reply__LinkOrigins"
+            ],
+            [
+              11,
+              "Suggestions",
+              "Reply__Suggestions"
             ]
           ]
         }
@@ -2337,6 +2437,18 @@
           "fields": {
             "unnamed_fields": [
               "PageRows<OpenRequest>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Suggestions",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<Suggestion>>"
             ]
           }
         }
@@ -2601,6 +2713,33 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Suggestion",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "target",
+                "Target"
+              ],
+              [
+                "from",
+                "Option<String>"
+              ],
+              [
+                "moved",
+                "Option<Moved>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2927,6 +3066,19 @@
       {
         "sequence": {
           "elements": "LinkOp",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Suggestion>>",
+      {
+        "sequence": {
+          "elements": "Open<Suggestion>",
           "length_range": {
             "end": 4294967295,
             "start": 0

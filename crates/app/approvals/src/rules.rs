@@ -15,8 +15,8 @@ use notifications_contract::{
 use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, FROM, MOVED, NAMES, NEXT, VOTES, WAITING};
 use crate::{
     APPROVE, AccountNumber, Answer, Answered, AnsweredRequest, Approval, DECLINE, LinkAction,
-    LinkOp, LinkStatus, OBJECT, Op, OpenRequest, PageRequest, PageResponse, Preview, ProgramId,
-    ProgramOp, State, Target, Tone, VoteCame, as_one, headline,
+    LinkOp, LinkStatus, Moved, OBJECT, Op, OpenRequest, PageRequest, PageResponse, Preview,
+    ProgramId, ProgramOp, State, Suggestion, Target, Tone, VoteCame, as_one, headline,
 };
 
 pub(crate) fn ask(
@@ -377,6 +377,41 @@ pub(crate) fn waiting_for(
             height: approval.height,
         })
     })
+}
+
+pub(crate) fn suggestions(
+    ctx: &QueryCtx,
+    requests: &[u64],
+    page: &PageRequest,
+) -> Result<PageResponse<Suggestion>, Error> {
+    let asked = page
+        .listing(ctx, PageRequest::scope_of(&requests))?
+        .slice(requests)?;
+    let rows = asked.items.iter().map(|n| suggestion(ctx, *n));
+    let rows: Vec<Option<Suggestion>> = rows.collect::<Result<_, _>>()?;
+    Ok(PageResponse {
+        height: asked.height,
+        items: rows.into_iter().flatten().collect(),
+        next: asked.next,
+    })
+}
+
+fn suggestion(ctx: &QueryCtx, n: u64) -> Result<Option<Suggestion>, Error> {
+    let Some(approval) = approval(ctx, n)? else {
+        return Ok(None);
+    };
+    let last_answer = approval.answers.last().map(|answer| answer.height);
+    let moved_at = match approval.state {
+        State::Open | State::Closed => Some(last_answer.unwrap_or(approval.height)),
+        State::Withdrawn | State::Decided { .. } => None,
+    };
+    let moved = moved_at.zip(MOVED.get(ctx, &n)?);
+    Ok(Some(Suggestion {
+        n,
+        target: approval.target,
+        from: FROM.get(ctx, &n)?,
+        moved: moved.map(|(height, time)| Moved { height, time }),
+    }))
 }
 
 pub(crate) fn asked(

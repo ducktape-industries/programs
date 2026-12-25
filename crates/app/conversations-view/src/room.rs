@@ -885,13 +885,13 @@ impl Conversation {
     }
 
     fn hold_to(&mut self, kept: u64, cx: &mut Context<Self>) {
-        let anchor = self.anchor(Pane::Timeline);
+        let stood = self.timeline_drawn.borrow().row_the_reader_stands_at();
         let Some(room) = &mut self.room else { return };
         let was_at_head = !room.landed;
         room.keep_to(kept);
         if was_at_head {
             self.timeline_drawn.borrow_mut().aim =
-                anchor.map(|anchor| crate::Aim::Anchor(anchor.id, anchor.offset));
+                stood.map(|(row, offset)| crate::Aim::Anchor(row, offset));
         }
         cx.notify();
     }
@@ -1289,13 +1289,13 @@ impl Conversation {
     }
 
     pub(crate) fn close_thread(&mut self, root: u64) {
-        let stood = self.anchor(Pane::Timeline);
+        let stood = self.timeline_drawn.borrow().row_the_reader_stands_at();
         let kept = self.keep_thread(root);
         if let (Some(room), Some(kept)) = (&mut self.room, kept) {
             room.closed.insert(root, kept);
         }
-        if let Some(stood) = stood {
-            self.timeline_drawn.borrow_mut().aim = Some(crate::Aim::Anchor(stood.id, stood.offset));
+        if let Some((row, offset)) = stood {
+            self.timeline_drawn.borrow_mut().aim = Some(crate::Aim::Anchor(row, offset));
         }
         let pane = Pane::Thread(root);
         if self.menu.as_ref().is_some_and(|menu| menu.pane == pane) {

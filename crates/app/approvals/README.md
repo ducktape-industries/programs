@@ -159,12 +159,18 @@ that:
   first, from an index kept as answers come in.
 - `WaitingFor { signer, page }`: the same requests as `OpenRequest { n, asker, why, height }`,
   without their ops, so a list of them weighs the same whatever anyone asks in one.
+- `Numbered { requests, page }`: of the requests named, each one's op or ops, the link it came from
+  and the block it last moved in with that block's time, as `Suggestion { n, target, from, moved }`: what
+  a list draws beside `OpenRequest` and `AnsweredRequest`. A reader asks it once for the requests it has
+  not read yet, many to a question, since none of it but `moved` ever changes. `moved` is null for a
+  request taken back or decided, whose own block no answer says, and for one that has not moved since
+  approvals began keeping that time. A number with no request is left out.
 - `Asked { by, page }`: a page of the requests an account asked, oldest first.
 - `History { signer, page }`: a page of the answers an account gave, newest first by the block
   of the answer and then by the greater request number, each as
   `AnsweredRequest { n, asker, why, height, answered }`: the request's number, asker and why,
-  and the block and kind of that account's own answer. It carries neither the request's op nor
-  its state or other answers, which `Approval { n }` reads. A request another signer closed, or
+  and the block and kind of that account's own answer. It carries neither the request's op, which
+  `Numbered` reads, nor its state or other answers, which `Approval { n }` reads. A request another signer closed, or
   its asker withdrew, before the account answered is not in it.
 - `LinkPreviews` and `LinkPreview { path, lines }`: the link contract every program shares
   (`store::labels`, `program::preview`). A request's preview has its why's first line as title, who
@@ -202,6 +208,6 @@ that:
 declines several at once. It draws a request wherever its link opens: in a pane beside those lists,
 or, where a narrow pane or a phone has no room for both, under a title row with Back and the way to
 the lists; unfolded in a page's embed, or embedded in a chat message and chat's link preview, it is
-the card alone. It reads `Approval`, `LinkOrigins`, `LinkStatus` and
-`LinkActions` with the reader's own account, and sends each verb's ops through the host, so the
+the card alone. Its lists read what each request asks with `Numbered`, a page of requests at a time;
+a card reads `Approval`, `LinkOrigins`, `LinkStatus` and `LinkActions`, with the reader's own account, and sends each verb's ops through the host, so the
 reader's own app signs them.

@@ -1,85 +1,10 @@
-//! The embedder's rows among accepted messages, ahead of the timeline's pending posts.
+//! One of the embedder's rows, as both designs draw it in a row of the message list.
 use conversations_contract::frame::{Piece, Row, Tone};
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, FontWeight};
 
-use crate::message::ChatMessage;
-use crate::{Conversation, Pane, words};
-
-pub(crate) fn around(
-    chat: &Conversation,
-    pane: Pane,
-    messages: &[ChatMessage],
-    at: usize,
-    drawn: AnyElement,
-    cx: &mut Context<Conversation>,
-    (theme, ladder): (&Theme, &Ladder),
-) -> AnyElement {
-    let Some(message) = messages.get(at) else {
-        return drawn;
-    };
-    if pane != Pane::Timeline {
-        return drawn;
-    }
-    let (above, below) = match message.time {
-        Some(time) => {
-            let before = at.checked_sub(1).and_then(|i| messages[i].time);
-            let next = messages.get(at + 1).and_then(|next| next.time);
-            let below = match next {
-                Some(_) => Vec::new(),
-                None => chat.hosted.between(Some(time), None),
-            };
-            (chat.hosted.between(before, Some(time)), below)
-        }
-        None if at == 0 => (chat.hosted.between(None, None), Vec::new()),
-        None => return drawn,
-    };
-    let alone = above.is_empty() && below.is_empty();
-    if alone {
-        return drawn;
-    }
-    let above: Vec<AnyElement> = (above.into_iter())
-        .map(|row| line(chat, row, cx, theme, ladder))
-        .collect();
-    let below: Vec<AnyElement> = (below.into_iter())
-        .map(|row| line(chat, row, cx, theme, ladder))
-        .collect();
-    div()
-        .w_full()
-        .flex()
-        .flex_col()
-        .children(above)
-        .child(drawn)
-        .children(below)
-        .into_any_element()
-}
-
-pub(crate) fn only(
-    chat: &Conversation,
-    pane: Pane,
-    cx: &mut Context<Conversation>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<AnyElement> {
-    let rows = chat.hosted.between(None, None);
-    let shows = pane == Pane::Timeline && !rows.is_empty();
-    if !shows {
-        return None;
-    }
-    let rows: Vec<AnyElement> = (rows.into_iter())
-        .map(|row| line(chat, row, cx, theme, ladder))
-        .collect();
-    Some(
-        div()
-            .id("chat-hosted")
-            .w_full()
-            .flex()
-            .flex_col()
-            .children(rows)
-            .into_any_element(),
-    )
-}
+use crate::{Conversation, words};
 
 fn ink(tone: Tone, theme: &Theme) -> Hsla {
     match tone {
@@ -179,14 +104,14 @@ fn pieces(
         .collect()
 }
 
-fn line(
+pub(crate) fn line(
     chat: &Conversation,
     row: &Row,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let id = format!("hosted-{}", row.key);
+    let id = crate::hosted::key(row);
     let unfolded = chat.hosted.unfolded.contains(&row.key);
     let actors: Vec<String> = row.actors.iter().map(|actor| name(chat, *actor)).collect();
     let said = (row.pieces.iter()).map(|piece| heard(chat, piece));
@@ -225,6 +150,7 @@ fn line(
         .child(div().child(format!("· {}", design::date(row.time))));
     let mut drawn = div()
         .id(id.clone())
+        .w_full()
         .px(design::space::LG)
         .py(design::space::XS)
         .flex()

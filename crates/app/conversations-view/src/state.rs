@@ -267,6 +267,7 @@ pub struct Drawn {
     pub(crate) short_of_rows_below: Option<ShortOfRows>,
     pub(crate) keys: Vec<String>,
     pub(crate) shown: std::ops::Range<usize>,
+    pub(crate) first_shown_unless_at_foot: Option<String>,
     pub(crate) folded: Option<Folded>,
     pub(crate) projected: Option<crate::bursts::Projected>,
     pub(crate) stood: design::Stood,
@@ -287,6 +288,7 @@ impl Drawn {
     pub(crate) fn rested(&mut self, event: &view::ListScrollEvent) -> bool {
         let of_these_rows = self.holds_the_rows_of(event);
         if of_these_rows {
+            self.first_shown_unless_at_foot = self.keys.get(event.visible_range.start).cloned();
             let short = self.short_of_rows_below.take();
             self.short_of_rows_below = short.and_then(|short| self.still_short(short, event));
         }
@@ -333,6 +335,26 @@ impl Drawn {
         let top = state.logical_scroll_top();
         let key = self.keys.get(top.item_ix)?;
         Some(Aim::Anchor(key.clone(), f32::from(top.offset_in_item)))
+    }
+
+    pub(crate) fn row_the_reader_stands_at(&self) -> Option<(String, f32)> {
+        let (_, state) = self.list.as_ref()?;
+        let listing = self.listing.as_ref()?;
+        let top = state.logical_scroll_top();
+        let is_among_them = top.item_ix < listing.lead() + listing.places.len();
+        let stands = is_among_them && !state.is_following_tail();
+        let key = self.keys.get(top.item_ix).filter(|_| stands)?;
+        Some((key.clone(), f32::from(top.offset_in_item)))
+    }
+
+    pub(crate) fn first_place_shown(&self) -> Option<usize> {
+        let (listing, shown) = (
+            self.listing.as_ref()?,
+            self.first_shown_unless_at_foot.as_ref()?,
+        );
+        let row = self.keys.iter().position(|key| key == shown)?;
+        let place = row.saturating_sub(listing.lead());
+        (place < listing.places.len()).then_some(place)
     }
 
     /// A list that comes onto the screen shows every row in its place.
@@ -413,6 +435,7 @@ pub struct Folded {
 pub(crate) struct Closing {
     pub(crate) id: String,
     pub(crate) above: usize,
+    pub(crate) time: u64,
 }
 
 impl Conversation {

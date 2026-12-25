@@ -123,6 +123,7 @@ impl Conversation {
         let closing = places.map(|place| Closing {
             id: place.id.clone(),
             above: original_indices.partition_point(|at| *at < place.above),
+            time: place.time,
         });
         let closing: Rc<[Closing]> = closing.collect();
         drop(drawn);

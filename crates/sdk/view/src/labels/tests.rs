@@ -1,5 +1,6 @@
 //! Labels against a fake host whose programs answer by their own schemas: a program's own labels,
-//! a program with no link_previews read as its program and path, and a read that fails.
+//! a program with no link_previews read as its program and path, a read that fails, and many links
+//! asked a page to a question.
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -15,6 +16,7 @@ use crate::testing::TestAppContext;
 use crate::{Context, IntoElement, Render, View, Window};
 
 const CHAIN: &str = "testnet#0a1b2c3d";
+const PAGE: u64 = 2;
 
 #[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub(crate) enum Op {
@@ -105,9 +107,11 @@ impl View for Linked {
     ];
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.labels
-            .show(CHAIN, shown(), 1, cx, |view: &mut Linked| &mut view.labels);
+            .show(CHAIN, shown(), PAGE, cx, |view: &mut Linked| {
+                &mut view.labels
+            });
         self.standings
-            .show(CHAIN, shown(), 1, cx, |view: &mut Linked| {
+            .show(CHAIN, shown(), PAGE, cx, |view: &mut Linked| {
                 &mut view.standings
             });
     }
@@ -281,6 +285,52 @@ fn a_program_the_reader_may_hear_nothing_of_is_not_asked_without_end() {
     let asked = cx.host().requests::<NamedQuery>();
     let of_titled = asked.iter().filter(|call| call.target == "titled").count();
     assert_eq!(of_titled, 4, "both questions, each once more");
+}
+
+/// Five links of one program, which are three pages.
+#[derive(Default, Serialize, Deserialize)]
+struct Five {
+    #[serde(skip)]
+    labels: Labels,
+}
+
+impl View for Five {
+    const NAME: &'static str = "Five";
+    const CAPABILITIES: &'static [Capability] = Linked::CAPABILITIES;
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        let links = ["5", "6", "7", "8", "9"].map(|tail| link("titled", &[tail]));
+        self.labels
+            .show(CHAIN, links, PAGE, cx, |view: &mut Five| &mut view.labels);
+    }
+}
+
+impl Render for Five {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        crate::div()
+    }
+}
+
+#[test]
+fn many_links_are_asked_a_page_to_a_question_and_all_at_once() {
+    let mut cx = TestAppContext::new();
+    host_with_programs(&mut cx, Rc::new(Cell::new(true)));
+    cx.host().never::<NamedQuery>();
+    let view = cx.open::<Five>();
+    cx.run_until_parked();
+    let asked = cx.host().requests::<NamedQuery>();
+    let paths = asked.iter().map(|call| match abi::decode(&call.body) {
+        Ok(Asked::LinkPreviews(ask)) => ask.paths.concat(),
+        other => panic!("a question of labels: {other:?}"),
+    });
+    let paths: Vec<Vec<String>> = paths.collect();
+    assert_eq!(paths, [vec!["5", "6"], vec!["7", "8"], vec!["9"]]);
+    host_with_programs(&mut cx, Rc::new(Cell::new(true)));
+    cx.host().answer_held::<NamedQuery>();
+    cx.run_until_parked();
+    view.read(|five| {
+        assert_eq!(five.labels.label(&link("titled", &["7"])), Some("Roadmap"));
+        assert_eq!(five.labels.heard(&link("titled", &["9"])), Some(None));
+    });
 }
 
 #[test]

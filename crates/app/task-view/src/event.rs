@@ -60,8 +60,7 @@ async fn by(names: &mut Names, host: &Host, program: &str, other: &str) -> bool 
     names.same(host, program, other).await.unwrap_or(false)
 }
 
-pub(crate) async fn known(host: &Host, mut steps: Vec<Step>) -> Vec<Step> {
-    let mut names = Names::default();
+pub(crate) async fn known(host: &Host, names: &mut Names, mut steps: Vec<Step>) -> Vec<Step> {
     for step in &mut steps {
         let What::Happened { link, happened } = &mut step.what else {
             continue;
@@ -78,9 +77,8 @@ pub(crate) async fn known(host: &Host, mut steps: Vec<Step>) -> Vec<Step> {
         let Some((program, _)) = ducklink::parts(address) else {
             continue;
         };
-        let by_forge = by(&mut names, host, &program, forge_contract::PROGRAM).await;
-        let by_conversations =
-            by(&mut names, host, &program, conversations_contract::PROGRAM).await;
+        let by_forge = by(names, host, &program, forge_contract::PROGRAM).await;
+        let by_conversations = by(names, host, &program, conversations_contract::PROGRAM).await;
         let posted = kind == conversations_contract::POSTED_KIND;
         let known = match (by_forge, by_conversations, posted) {
             (true, _, _) => forged(link.as_deref(), event),

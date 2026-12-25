@@ -1,6 +1,8 @@
 //! What task answers conversations about a task's conversation, and what it sends there and to
 //! harness: its hooks, Follow, Retell, a notice per step that is no post (after Give for an owner
 //! told), the Delete of notices once sent for posts, Covers, TakeBack, CloseBound, BindFor, the Switch.
+use std::collections::BTreeSet;
+
 use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx, invalid, unexpected_reply};
 pub(crate) use task_contract::{TASK, resource};
 
@@ -286,33 +288,33 @@ fn agents_involved_but(
     given: Option<AccountNumber>,
 ) -> Result<Vec<AccountNumber>, Error> {
     let participants = PARTICIPANTS.scan(ctx, PARTICIPANTS.prefix_of(&task.id))?;
-    let everyone = (task.owner.into_iter())
+    let mut counted = BTreeSet::new();
+    let others = (task.owner.into_iter())
         .chain(task.requester)
-        .chain(participants.into_iter().map(|(_, account)| account));
-    let mut involved = Vec::new();
-    for account in everyone {
-        let made_it = account == author && given != Some(account);
-        let counted = involved.contains(&account);
-        let stays_asleep = made_it || counted;
-        if stays_asleep {
-            continue;
-        }
-        if is_agent(ctx, account)? {
-            involved.push(account);
-        }
+        .chain(participants.into_iter().map(|(_, account)| account))
+        .filter(|account| *account != author || given == Some(*account))
+        .filter(|account| counted.insert(*account));
+    agents_among(ctx, others.collect())
+}
+
+fn agents_among(ctx: &QueryCtx, accounts: Vec<AccountNumber>) -> Result<Vec<AccountNumber>, Error> {
+    if accounts.is_empty() {
+        return Ok(accounts);
     }
-    Ok(involved)
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let asked = identity_contract::Query::Faces { accounts };
+    let faces = match ctx.query::<_, identity_contract::Reply>(&identity, &asked)? {
+        identity_contract::Reply::Faces(faces) => faces,
+        other => return Err(unexpected_reply(&identity, "Faces", &other)),
+    };
+    let agents = (faces.into_iter().flatten())
+        .filter_map(|face| face.read())
+        .filter(|face| matches!(face.kind, identity_contract::Kind::Program { .. }));
+    Ok(agents.map(|face| face.number).collect())
 }
 
 pub(crate) fn is_agent(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity_contract::Query::Profile { number: account };
-    match ctx.query::<identity_contract::Query, identity_contract::Reply>(&identity, &asked)? {
-        identity_contract::Reply::Profile(profile) => Ok(profile.is_some_and(|profile| {
-            matches!(profile.kind, identity_contract::Kind::Program { .. })
-        })),
-        other => Err(::program::unexpected_reply(&identity, "Profile", &other)),
-    }
+    Ok(!agents_among(ctx, vec![account])?.is_empty())
 }
 
 fn notice_id(task: TaskId, step: u32) -> String {

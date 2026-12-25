@@ -7,7 +7,7 @@ use view::list as gpui_list;
 use view::prelude::*;
 
 use crate::heard;
-use crate::listing::{Listing, Stands, row_of, stands_at};
+use crate::listing::{Listing, Stands, row_of};
 use crate::message::{ChatMessage, new_day};
 use crate::shortcuts::{COPIES, TAKES_MORE, takes_to};
 use crate::state::{Cursor, Spot};
@@ -355,13 +355,13 @@ fn rows(
         false => ListSizingBehavior::Auto,
     };
     chat.drawn(pane).borrow_mut().stands(cx);
+    let lead = listing.lead();
     let Listing {
         messages,
-        closing,
+        places,
         groups,
         original_indices,
         shape,
-        steps_only,
         intro,
         bare,
         state,
@@ -371,10 +371,13 @@ fn rows(
         busy,
         held_draft,
     } = listing;
-    let lead = usize::from(intro.is_some());
     let reveal = {
-        let (state, closing) = (state.clone(), closing.clone());
-        move |at: usize| state.scroll_to_reveal_item(lead + row_of(at, &closing))
+        let (state, places) = (state.clone(), places.clone());
+        move |at: usize| {
+            if let Some(row) = row_of(at, &places) {
+                state.scroll_to_reveal_item(lead + row);
+            }
+        }
     };
     let (grid, active_id, cell, items) = grid(chat, pane, &messages, &groups, reveal, cx);
     let theme = *theme;
@@ -386,18 +389,17 @@ fn rows(
         if let Some(text) = intro.as_ref().filter(|_| index == 0) {
             return intro_row(text, &theme).into_any_element();
         }
-        let after_intro = index - lead;
-        if steps_only && after_intro == 0 {
-            return super::hosted::only(chat, pane, cx, &theme, &ladder)
-                .unwrap_or_else(|| div().into_any_element());
-        }
-        let row = after_intro - usize::from(steps_only);
-        let at = match stands_at(row, &closing) {
-            Stands::Message(at) => at,
-            Stands::Closing(id) => {
-                let place = crate::message::place_key(id);
+        let row = index - lead;
+        let at = match places.get(row) {
+            Some(Stands::Message(at)) => *at,
+            Some(Stands::Closing(closing)) => {
+                let place = crate::message::place_key(&closing.id);
                 return super::dust::its_place(place).into_any_element();
             }
+            Some(Stands::Hosted(supplied)) => {
+                return super::hosted::line(chat, supplied, cx, &theme, &ladder);
+            }
+            None => messages.len() + row - places.len(),
         };
         let Some(message) = messages.get(at).cloned() else {
             let after = at - messages.len();
@@ -477,7 +479,6 @@ fn rows(
                 )
                 .into_any_element();
             let look = (&theme, &ladder);
-            let row = super::hosted::around(chat, pane, &messages, at, row, cx, look);
             return crate::listing::edged(chat, pane, original_indices[at], &id, row, cx, look);
         }
         let worn = crate::worn::worn(chat, pane, &message, cx);
@@ -520,7 +521,6 @@ fn rows(
         let look = (&theme, &ladder);
         let drawn = super::dust::in_its_place(crate::message::place_key(&id), drawn);
         let drawn = drawn.into_any_element();
-        let drawn = super::hosted::around(chat, pane, &messages, at, drawn, cx, look);
         crate::listing::edged(chat, pane, original_indices[at], &id, drawn, cx, look)
     };
     let list = gpui_list(

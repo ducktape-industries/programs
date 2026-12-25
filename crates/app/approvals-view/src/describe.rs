@@ -54,6 +54,13 @@ impl Fact {
 }
 
 impl Asks {
+    pub(crate) fn told(&self) -> Option<&Told> {
+        match self {
+            Asks::One(said) => said.told(),
+            Asks::Several { .. } => None,
+        }
+    }
+
     pub(crate) fn is_read(&self) -> bool {
         let read = |said: &Said| matches!(said, Said::Described(_));
         match self {
@@ -99,6 +106,13 @@ fn is_short(said: &str) -> bool {
 }
 
 impl Said {
+    pub(crate) fn told(&self) -> Option<&Told> {
+        match self {
+            Said::Described(told) => Some(told),
+            Said::Unread(_) => None,
+        }
+    }
+
     pub(crate) fn program(&self) -> Option<&str> {
         match self {
             Said::Described(told) => Some(&told.program),

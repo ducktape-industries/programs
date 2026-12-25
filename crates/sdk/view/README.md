@@ -623,7 +623,7 @@ its `Submitted` (the explorer's Send an op writes the bytes the same way).
 The labels of the duck:// links a view draws come from `labels::Labels`: `show(chain, links,
 limit, cx, of)` asks each linked program's `link_previews` (`store::labels`) by that program's own
 schema (`schema::read`: the code's schema section, read with `blob.section` once per code for
-the whole view however many readers in it ask at once, so the code itself stays on the host), a page of `limit` at a time, and
+the whole view however many readers in it ask at once, so the code itself stays on the host), its links asked `limit` to a question and those questions all at once, and
 reads again when the program writes or its code changes; `label(link)` is what to draw. A
 program with no `link_previews` labels its links `program · path`; a failed read labels nothing.
 `labels::Standings` is the same reader of `link_standings` (`store::standings`): `answer(link)` is how

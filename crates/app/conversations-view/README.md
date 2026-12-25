@@ -182,15 +182,21 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   A route that then names that room or thread alone, as the embedder's address does once it drops
   the landing, leaves the view where it stands.
 - `Given { rows }` and `ROWS` (`RowsAsk { since, after, limit }`, answered
-  `Rows { items, next, reached }`): an embedder that supplies rows of its own names their
-  revision, and the view asks them in plain pages, newest first, each row whole under a key that
-  stays its own. `reached` is the place in the embedder's order, larger newer, of the oldest entry
-  the page read. On a new revision the view reads again from the top until a page reaches the
-  newest place it had read, and replaces each row in place; the embedder answers each ask by its
-  `after` alone. Only accepted messages divide the rows by block time. Rows after the last
-  accepted message (all rows if none are accepted) stay above any pending posts. With no message
-  to stand around, the rows are one item of the message list: they scroll with it and follow its
-  end.
+  `Rows { items, next, reached, time }`): an embedder that supplies rows of its own names their
+  revision, and the view asks them in pages, newest first, each row whole under a key that stays
+  its own. The embedder answers an ask with `limit` entries from `after` on, and where `since` is
+  given it reads on until it has passed that block time. `reached` is the place of the oldest entry
+  the page read in the embedder's order, larger newer, and `time` the block time down to which its
+  rows are whole: that entry's, or a newer one where the embedder still leaves a row out that an
+  older entry may go on with. A page may give no row, or one newer than all it read. The view reads
+  as far down as the screen reaches and a screenful above, a page at a time, and in one ask (`since`)
+  down to an older row it opens on. While its message list has no place for a row (a tag none of the
+  posts has) it asks for none. On a new revision it reads again from the top until a page reaches the newest place it had
+  read, and replaces each row in place. Each row is a row of the message list of its own. Only
+  accepted messages divide the rows by block time. Rows after the last accepted message (all rows
+  if none are accepted) stay above any pending posts. While older messages are not read, no row
+  older than the first one read is listed or asked for; while a window around a landing may have
+  newer messages below it, no row newer than its last one is listed.
 - `Given { fold, tag, notes, inline, intro, posts, whole, rooms, seal, accessories }`: the embedder's settings and the
   place's facts it owns: fold long messages; the tag whose posts alone are listed; the revision of
   the line under the reader's posts (0 asks none); only the linked post (`inline`); the intro over

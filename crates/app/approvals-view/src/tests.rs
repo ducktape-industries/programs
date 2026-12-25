@@ -1,6 +1,6 @@
 //! The view against a fake host that keeps a book of requests: one request's card, what each verb
 //! sends and what a refusal says. The lists are in `tests/lists.rs`, a request beside them in
-//! `tests/linked.rs`, many answered at once in `tests/many.rs`.
+//! `tests/linked.rs`, many answered at once in `tests/many.rs`, hundreds listed in `tests/grown.rs`.
 use std::cell::RefCell;
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -8,9 +8,11 @@ use std::rc::Rc;
 
 use abi::BlobId;
 use abi::bulk::{Bulk, Step};
+use abi::open::Open;
 use approvals::{
-    Answer, Answered, AnsweredRequest, Approval, LinkAction, LinkOp, LinkStatus, OpenRequest,
-    ProgramOp, Query, Reply, State, Target, Tone,
+    Answer, Answered, AnsweredRequest, Approval, LinkAction, LinkOp, LinkStatus, Moved,
+    OpenRequest, PageRequest, PageResponse, ProgramOp, Query, Reply, State, Suggestion, Target,
+    Tone,
 };
 use view::methods::{
     BlobSection, BulkStep, Bulked, Call, ChainFacts, ClipboardWrite, Description, Facts, FactsPage,
@@ -22,6 +24,7 @@ use view::testing::TestAppContext;
 
 use super::*;
 
+mod grown;
 mod linked;
 mod lists;
 mod many;
@@ -150,12 +153,29 @@ fn actions(request: &Approval) -> Vec<LinkAction> {
     ]
 }
 
-fn page<T>(items: Vec<T>) -> approvals::PageResponse<T> {
-    approvals::PageResponse {
+fn page<T>(items: Vec<T>) -> PageResponse<T> {
+    PageResponse {
         height: 9,
         items,
         next: None,
     }
+}
+
+fn paged<T>(rows: impl Iterator<Item = T>, asked: PageRequest) -> PageResponse<T> {
+    let after = asked.after.map(|after| abi::decode(&after).unwrap());
+    let above: u64 = after.unwrap_or_default();
+    let limit = asked.limit.unwrap_or(store::LISTED);
+    let mut rows = rows.skip(above as usize);
+    let items = rows.by_ref().take(limit as usize).collect();
+    let more = rows.next().is_some();
+    PageResponse {
+        next: more.then(|| abi::encode(&(above + limit))),
+        ..page(items)
+    }
+}
+
+fn time_of(height: u64) -> u64 {
+    NOON + height * BLOCK_MS
 }
 
 fn numbered(path: &[String]) -> u64 {
@@ -237,7 +257,7 @@ impl Book {
                     false => Vec::new(),
                 })
             }
-            Query::WaitingFor { signer, .. } => {
+            Query::WaitingFor { signer, page } => {
                 let waits = requests.iter().filter(|it| waits_for(it, signer));
                 let rows = waits.map(|it| OpenRequest {
                     n: it.n,
@@ -245,14 +265,36 @@ impl Book {
                     why: it.why.clone(),
                     height: it.height,
                 });
-                Reply::Requests(page(rows.collect()).into())
+                Reply::Requests(paged(rows, page).into())
+            }
+            Query::Numbered {
+                requests: asked,
+                page,
+            } => {
+                let origins = self.origins.borrow();
+                let rows = asked.into_iter().filter_map(|n| {
+                    let request = held(n)?;
+                    let answered = request.answers.last().map(|last| last.height);
+                    let height = answered.unwrap_or(request.height);
+                    let row = Suggestion {
+                        n,
+                        target: request.target,
+                        from: origins.get(&n).cloned(),
+                        moved: Some(Moved {
+                            height,
+                            time: time_of(height),
+                        }),
+                    };
+                    Some(Open::from(row))
+                });
+                Reply::Suggestions(paged(rows, page).into())
             }
             Query::LinkOrigins(asked) => {
                 let origins = self.origins.borrow();
                 let of = |path: Vec<String>| (path.clone(), origins.get(&numbered(&path)).cloned());
                 Reply::LinkOrigins(page(asked.paths.into_iter().map(of).collect()))
             }
-            Query::History { signer, .. } => {
+            Query::History { signer, page } => {
                 let mut rows: Vec<AnsweredRequest> = Vec::new();
                 for request in requests.iter() {
                     let own = request.answers.iter().filter(|it| it.by == signer);
@@ -265,7 +307,7 @@ impl Book {
                     }));
                 }
                 rows.sort_by_key(|row| (Reverse(row.height), Reverse(row.n)));
-                Reply::History(page(rows))
+                Reply::History(paged(rows.into_iter(), page))
             }
             other => panic!("unexpected approvals query: {other:?}"),
         })
@@ -410,7 +452,7 @@ fn hosting(book: &Book) -> TestAppContext {
         Ok(FactsPage {
             blocks: vec![Facts {
                 height,
-                time: NOON + height * BLOCK_MS,
+                time: time_of(height),
                 ..Facts::default()
             }],
             listed_from: None,

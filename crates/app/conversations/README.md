@@ -836,8 +836,8 @@ embedder once that the view shows the landing its route named in a room or a thr
 it, so the embedder
 drops it from the address, and a route to that room or thread alone then leaves the view where it
 stands; `Given { rows }` with `ROWS` lets the
-embedder supply rows of its own in plain pages (`RowsAsk`, answered `Rows`), newest first, each
-whole under a key of its own, read again from the top on a new revision until a page's `reached`, the
+embedder supply rows of its own in pages (`RowsAsk`, answered `Rows`), newest first and as far down
+as the screen reaches, each whole under a key of its own, read again from the top on a new revision until a page's `reached`, the
 place in the embedder's order of the oldest entry it read, meets the newest place the view read;
 `Given { hidden }` says the embedder keeps the frame in its tree out of sight, and the view stands no
 question until it is shown again; `Given { full_width }` gives words the whole width of its pane;

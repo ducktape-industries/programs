@@ -42,11 +42,16 @@ row's tick and the row, and Enter or Space does what a click there does. A row's
 reader is made of what the row draws (`design::heard`), so whatever a row comes to show is said too.
 Back, Done and Clear give the keys to the list the person came from, on the row they stood on.
 
-A row of either list carries no op, so the view reads each request once and keeps it: what a
-request asks never changes.
+A row of either list carries no op, so the view reads what each request suggests and the link it came
+from once (approvals' `Numbered`) and keeps both, since neither ever changes. It asks for all the
+requests it does not hold yet at once, a page of them to a question, and the time a request last
+moved comes with them, so the block a row names is asked of the chain only where it is another.
 
-Waiting is read whole, since a request can be alike with any other that waits. History is read a
-page at a time as it is scrolled (`view::Paged`). Each says that it is empty only once its read has
+Waiting is read whole, since a request can be alike with any other that waits, each page as long as
+all read before it. History is read a page at a time as it is scrolled (`view::Paged`). Both draw only
+the rows that show, however many there are. A request that comes or goes takes its row in or out where
+it stood and moves no other, and a list that was not drawn for a while, under a request on a phone,
+stands where it was left. Each says that it is empty only once its read has
 answered, and shows a refused read's sentence with Try again. Another account that signs in gets its
 own lists, and each read is made again as an answer it asked for changes. With one request waiting
 there is nothing to tick.
@@ -89,6 +94,9 @@ requests are alike when all of these hold:
 - their whys have as many lines, and whatever differs between two of a line is part of the value the
   row lists.
 
+Each request is looked at beside the first of each group of its asker, origin, program, role and title,
+and beside no other request, so one more costs one look however many a group already holds.
+
 The ops themselves are compared because a description may leave something out. An op whose
 interface does not read, a choice and a request of several ops are never alike.
 
@@ -122,7 +130,7 @@ interface; for a vote, the op of the program the role names), and the verbs appr
 offers the reader. A request of several ops writes out every one of them, with runs of alike ones
 gathered.
 
-What a request came from (`LinkOrigins`) is the kit's link card (`design::link_card`): what its
+What a request came from (`LinkOrigins`, or `Numbered` where a list read it first) is the kit's link card (`design::link_card`): what its
 program calls the thing, which one press opens in a pane, and a chevron that unfolds the thing in
 place, so a signer reads the message or task before they approve without leaving the request. Where
 no program here can name it, a thing on another network or one its program does not know, the card
@@ -225,6 +233,7 @@ A draw reads these and sends nothing. The first to show the lists notes that it 
 `src/tests.rs` drives the card against a fake host that keeps a book of requests, `src/tests/lists.rs`
 the lists and the window's history, `src/tests/linked.rs` a request opened by its link beside its
 lists and alone, `src/tests/many.rs` the gathering and what each press sends,
+`src/tests/grown.rs` the lists of a reader with hundreds of requests: what is asked and what is drawn,
 `src/tests/titled.rs` the card under one that wrote its title, `src/tests/origin.rs` what a request
 came from and the press that opens it, `src/tests/reader.rs` a card whose reader changes,
 `src/tests/signed.rs` the signature, `src/tests/narrow.rs` the lists in large letters, and

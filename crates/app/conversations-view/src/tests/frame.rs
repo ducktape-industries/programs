@@ -507,8 +507,7 @@ fn an_embedder_that_supplies_rows_has_them_placed_among_the_messages_and_unfolde
                 ..hosted_row("old", 0)
             },
         ],
-        next: None,
-        reached: None,
+        ..Rows::default()
     };
     let mut asked_by = None;
     let (mut cx, view, _) = opened_with(|cx| asked_by = Some(rows_answered(cx, rows)));
@@ -525,7 +524,8 @@ fn an_embedder_that_supplies_rows_has_them_placed_among_the_messages_and_unfolde
     });
     cx.run_until_parked();
     assert_eq!(asked.borrow().len(), 1, "one page answered whole");
-    assert_eq!(asked.borrow()[0].limit, 20);
+    let screenful = cx.update(&view, |_, _, cx| crate::room::screenful(cx));
+    assert_eq!(asked.borrow()[0].limit, screenful as u64);
     assert!(cx.find("hosted-new").is_some());
     assert!(cx.find("hosted-old").is_some());
     assert!(
@@ -1241,7 +1241,7 @@ fn rows_without_messages_stand_in_the_list_until_a_message_takes_them() {
     cx.update(&view, |chat, _, cx| {
         let room = chat.room.as_mut().unwrap();
         room.messages = view::Loadable::Ready(Vec::new().into());
-        chat.hosted.rows = vec![hosted_row("step", 0)];
+        chat.hosted.rows = vec![Rc::new(hosted_row("step", 0))];
         cx.notify();
     });
     cx.run_until_parked();
@@ -1256,7 +1256,6 @@ fn rows_without_messages_stand_in_the_list_until_a_message_takes_them() {
     cx.run_until_parked();
     assert!(cx.has_text("pending"));
     assert!(cx.find("hosted-step").is_some());
-    assert!(cx.find("chat-hosted").is_none());
 }
 
 fn entered_where_the_reader_stood_on_a_message_off_its_first_page(

@@ -1,20 +1,21 @@
 //! Reads requests for the screen: who asked, when, and what each asks for. What never changes of
 //! a request is read once and held.
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
 use approvals_contract::{
-    Answered, AnsweredRequest, LinkAction, LinkStatus, OpenRequest, PageRequest, State, Target,
+    Answered, AnsweredRequest, LinkAction, LinkStatus, OpenRequest, PageRequest, State, Suggestion,
+    Target,
 };
-use futures::future::join_all;
+use futures::future::{join_all, try_join_all};
 use store::labels::LinkPreviews;
 use view::accounts::Names;
 use view::methods::{ChainFacts, FactsAsk};
 use view::prelude::*;
 
 use crate::alike::{self, Group};
-use crate::describe::{Asks, Raw, Said};
+use crate::describe::{Asks, Raw, Said, Told};
 use crate::words;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -25,6 +26,12 @@ pub(crate) struct Asked {
     pub(crate) from: Option<String>,
     pub(crate) at: Option<u64>,
     pub(crate) asks: Rc<Asks>,
+}
+
+impl Asked {
+    pub(crate) fn told(&self) -> Option<&Told> {
+        self.asks.told()
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -76,7 +83,37 @@ impl Shown {
 #[derive(Default)]
 pub(crate) struct Held {
     asks: HashMap<u64, Rc<Asks>>,
+    origins: HashMap<u64, Option<String>>,
     times: HashMap<u64, u64>,
+}
+
+impl Held {
+    fn suggested(&self, n: u64) -> Option<Suggested> {
+        Some(Suggested {
+            asks: self.asks.get(&n)?.clone(),
+            from: self.origins.get(&n)?.clone(),
+        })
+    }
+}
+
+/// What a list draws of a request beside its words.
+#[derive(Clone)]
+struct Suggested {
+    asks: Rc<Asks>,
+    from: Option<String>,
+}
+
+impl Suggested {
+    fn gone() -> Suggested {
+        let gone = Said::Unread(Raw {
+            why: words::GONE_HINT.to_owned(),
+            ..Raw::default()
+        });
+        Suggested {
+            asks: Rc::new(Asks::One(gone)),
+            from: None,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -132,41 +169,81 @@ impl Source {
         asks
     }
 
-    async fn origins(&self, requests: &[u64]) -> Result<BTreeMap<u64, String>, Error> {
-        if requests.is_empty() {
-            return Ok(BTreeMap::new());
+    async fn origin(&self, n: u64) -> Result<Option<String>, Error> {
+        let held = self.held.borrow().origins.get(&n).cloned();
+        if let Some(from) = held {
+            return Ok(from);
         }
-        let paths: Vec<Vec<String>> = requests.iter().map(|n| vec![n.to_string()]).collect();
-        let limit = Some(paths.len() as u64);
-        let every = self.host.query_all(|after| {
-            approvals_contract::ask::LinkOrigins(LinkPreviews {
-                paths: paths.clone(),
-                page: PageRequest { after, limit },
+        let asked = approvals_contract::ask::LinkOrigins(LinkPreviews {
+            paths: vec![vec![n.to_string()]],
+            page: PageRequest::first(1),
+        });
+        let page = self.host.query(asked).await?;
+        let from = page.items.into_iter().find_map(|(_, from)| from);
+        self.held.borrow_mut().origins.insert(n, from.clone());
+        Ok(from)
+    }
+
+    async fn suggested(
+        &self,
+        requests: impl Iterator<Item = u64>,
+    ) -> Result<HashMap<u64, Suggested>, Error> {
+        let requests: BTreeSet<u64> = requests.collect();
+        let mut suggested: HashMap<u64, Suggested> = {
+            let known = self.held.borrow();
+            requests
+                .iter()
+                .filter_map(|n| Some((*n, known.suggested(*n)?)))
+                .collect()
+        };
+        let unread: Vec<u64> = (requests.into_iter())
+            .filter(|n| !suggested.contains_key(n))
+            .collect();
+        let pages = unread.chunks(store::LISTED as usize).map(|requests| {
+            self.host.query(approvals_contract::ask::Numbered {
+                requests: requests.to_vec(),
+                page: PageRequest::first(store::LISTED),
             })
         });
-        let named = every.await?.into_iter().filter_map(|(path, from)| {
-            let n = path.first()?.parse().ok()?;
-            Some((n, from?))
-        });
-        Ok(named.collect())
+        let pages = try_join_all(pages).await?.into_iter();
+        let rows = pages.flat_map(|page| page.items);
+        let rows = rows.filter_map(|row| row.read());
+        suggested.extend(join_all(rows.map(|row| self.keep(row))).await);
+        Ok(suggested)
+    }
+
+    async fn keep(&self, row: Suggestion) -> (u64, Suggested) {
+        let Suggestion {
+            n,
+            target,
+            from,
+            moved,
+        } = row;
+        {
+            let mut held = self.held.borrow_mut();
+            let time = moved.map(|moved| (moved.height, moved.time));
+            held.times.extend(time);
+            held.origins.insert(n, from.clone());
+        }
+        let asks = self.asks(n, &target).await;
+        (n, Suggested { asks, from })
     }
 
     pub(crate) async fn waiting(self, signer: u64) -> Result<Waiting, Error> {
-        let every = self
-            .host
-            .query_all(|after| approvals_contract::ask::WaitingFor {
-                signer,
-                page: PageRequest { after, limit: None },
-            });
+        let mut limit = store::LISTED;
+        let every = self.host.query_all(move |after| {
+            let page = PageRequest::resume(after, limit);
+            limit *= 2;
+            approvals_contract::ask::WaitingFor { signer, page }
+        });
         let every = every.await?;
-        let numbers: Vec<u64> = every.iter().map(|request| request.n).collect();
-        let each = join_all(every.into_iter().map(|request| self.waits(request)));
-        let (asked, origins) = futures::join!(each, self.origins(&numbers));
-        let asked: Result<Vec<Asked>, Error> = asked.into_iter().collect();
-        let (mut asked, mut origins) = (asked?, origins?);
-        for request in &mut asked {
-            request.from = origins.remove(&request.n);
-        }
+        let suggested = self.suggested(every.iter().map(|request| request.n));
+        let mut suggested = suggested.await?;
+        let each = every.into_iter().map(|request| {
+            let suggestion = suggested.remove(&request.n);
+            self.waits(request, suggestion.unwrap_or_else(Suggested::gone))
+        });
+        let asked = join_all(each).await;
         let names = self.named(&asked).await?;
         Ok(Waiting {
             groups: alike::requests(&names, &asked),
@@ -182,54 +259,40 @@ impl Source {
         let page = PageRequest { after, limit: None };
         let asked = approvals_contract::ask::History { signer, page };
         let found = self.host.query(asked).await?;
-        let each = found.items.into_iter().map(|row| self.given(row));
-        let given: Result<Vec<Given>, Error> = join_all(each).await.into_iter().collect();
-        Ok((given?, found.next))
+        let suggested = self.suggested(found.items.iter().map(|row| row.n)).await?;
+        let each = found.items.into_iter().map(|row| {
+            let suggestion = suggested.get(&row.n).cloned();
+            self.given(row, suggestion.unwrap_or_else(Suggested::gone))
+        });
+        Ok((join_all(each).await, found.next))
     }
 
-    async fn asks_of(&self, n: u64) -> Result<Rc<Asks>, Error> {
-        let held = self.held.borrow().asks.get(&n).cloned();
-        if let Some(asks) = held {
-            return Ok(asks);
-        }
-        let asked = approvals_contract::ask::Approval { n };
-        Ok(match self.host.query(asked).await? {
-            Some(approval) => self.asks(n, &approval.target).await,
-            None => Rc::new(Asks::One(Said::Unread(Raw {
-                why: words::GONE_HINT.to_owned(),
-                ..Raw::default()
-            }))),
-        })
-    }
-
-    async fn waits(&self, request: OpenRequest) -> Result<Asked, Error> {
-        Ok(Asked {
-            at: self.time(request.height).await,
-            asks: self.asks_of(request.n).await?,
+    async fn waits(&self, request: OpenRequest, suggested: Suggested) -> Asked {
+        Asked {
             n: request.n,
             asker: request.asker,
             why: request.why,
-            from: None,
-        })
+            from: suggested.from,
+            at: self.time(request.height).await,
+            asks: suggested.asks,
+        }
     }
 
-    async fn given(&self, row: AnsweredRequest) -> Result<Given, Error> {
-        let asks = self.asks_of(row.n).await?;
-        let at = self.time(row.height).await;
+    async fn given(&self, row: AnsweredRequest, suggested: Suggested) -> Given {
         let asked = Asked {
             n: row.n,
             asker: row.asker,
             why: row.why,
             from: None,
             at: None,
-            asks,
+            asks: suggested.asks,
         };
-        Ok(Given {
+        Given {
             asked,
             height: row.height,
-            at,
+            at: self.time(row.height).await,
             answered: row.answered,
-        })
+        }
     }
 
     pub(crate) async fn shown(self, n: u64, reader: Option<u64>) -> Result<Option<Shown>, Error> {
@@ -254,23 +317,23 @@ impl Source {
             }
         };
         let asks = self.asks(n, &approval.target);
-        let origins = self.origins(std::slice::from_ref(&n));
-        let (status, actions, asks, origins) = futures::join!(status, actions, asks, origins);
-        let mut answers = Vec::new();
-        for answer in approval.answers {
-            answers.push(Reply {
+        let source = &self;
+        let answers = join_all(approval.answers.into_iter().map(|answer| async move {
+            Reply {
                 by: answer.by,
-                at: self.time(answer.height).await,
+                at: source.time(answer.height).await,
                 height: answer.height,
                 answered: answer.answered,
-            });
-        }
+            }
+        }));
+        let (status, actions, asks, from, answers) =
+            futures::join!(status, actions, asks, self.origin(n), answers);
         Ok(Some(Shown {
             asked: Asked {
                 n,
                 asker: approval.asker,
                 why: approval.why,
-                from: origins?.remove(&n),
+                from: from?,
                 at: None,
                 asks,
             },
