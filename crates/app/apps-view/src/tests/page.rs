@@ -217,6 +217,8 @@ struct Network {
     touch: bool,
     takes_connections: Vec<u8>,
     does: Vec<Capability>,
+    /// Whether what its host puts is held at once; a put stays open otherwise.
+    holds_at_once: bool,
     rows: Rows,
     node_refuses: bool,
     releases: Option<Releases>,
@@ -280,6 +282,7 @@ impl Default for Network {
             touch: false,
             takes_connections: Vec::new(),
             does: vec![Capability::Submit, Capability::Lane],
+            holds_at_once: true,
             rows: Vec::new(),
             node_refuses: false,
             releases: None,
@@ -923,7 +926,9 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
         network.motions,
         chain.clone(),
     );
-    cx.host().ends::<OpPut>(holds);
+    if network.holds_at_once {
+        cx.host().ends::<OpPut>(holds);
+    }
     chain.borrow_mut().rows = network.rows;
     halo_answers(&cx, chain.clone(), network.takes_connections, network.does);
     chain.borrow_mut().releases = network.releases;
@@ -2429,14 +2434,15 @@ fn what_a_press_was_refused_for_stands_in_the_pane_it_was_pressed_in() {
 
 #[test]
 fn what_stopped_a_check_stands_in_the_pane_it_was_pressed_in_whatever_was_picked_meanwhile() {
-    let mut cx = network(Network::default());
-    cx.host().never::<OpPut>();
+    let mut cx = network(Network {
+        holds_at_once: false,
+        ..Network::default()
+    });
     press(&mut cx, "app-identity");
     press(&mut cx, "apps-update");
     press(&mut cx, "app-files");
-    cx.host()
-        .refuse::<OpPut>("node_failed", "the archive is gone");
-    cx.host().answer_held::<OpPut>();
+    let puts = cx.host().stream::<OpPut>();
+    puts.end_refused("node_failed", "the archive is gone");
     cx.run_until_parked();
     let says_why = |cx: &TestAppContext| {
         let texts = cx.texts();

@@ -96,10 +96,10 @@ pub(crate) fn let_go_closed() -> Op {
 pub(crate) fn change_extensions() -> Op {
     Op::ChangeExtensions {
         add: vec![crate::Extension {
-            program: "ducktape-industries/memory".into(),
+            program: "ducktape-industries/task".into(),
             deliver: vec![7],
         }],
-        remove: vec!["ducktape-industries/digest".into()],
+        remove: vec!["ducktape-industries/pages".into()],
     }
 }
 

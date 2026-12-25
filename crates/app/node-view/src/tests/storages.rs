@@ -335,8 +335,8 @@ fn voted(cx: &TestAppContext) -> Vec<BlobsOp> {
 
 fn said(cx: &TestAppContext) -> Vec<Said> {
     let calls = cx.host().requests::<NamedSubmit>();
-    let ops = calls.iter().map(|call| abi::decode(&call.body).unwrap());
-    ops.collect()
+    let told = calls.iter().filter(|call| call.target == BUCKET);
+    told.map(|call| abi::decode(&call.body).unwrap()).collect()
 }
 
 fn fill(cx: &mut TestAppContext) {
