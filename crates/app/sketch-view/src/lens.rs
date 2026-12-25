@@ -1,6 +1,6 @@
 //! What the paper shows of the board: where the paper lies in the window and how large it is, the
 //! camera over the drawing, and what the camera is to show once that size is known.
-use crate::scene::{Camera, Scene};
+use crate::scene::{Camera, Scene, between};
 use sketch_contract::Area;
 use view::design::spacing;
 use view::prelude::*;
@@ -65,6 +65,12 @@ impl Lens {
     pub fn zoom(&mut self, factor: f32) {
         self.camera
             .zoom(self.sheet.size.map(|side| side / 2.), factor);
+    }
+    pub fn view(&self) -> Area {
+        between(
+            self.camera.paper([0.; 2]),
+            self.camera.paper(self.sheet.size),
+        )
     }
     pub fn shows(&self, area: Area) -> bool {
         let corners = [area.origin, area.corner()].map(|corner| self.camera.screen(corner));

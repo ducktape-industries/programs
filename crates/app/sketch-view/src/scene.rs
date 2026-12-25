@@ -1,4 +1,11 @@
 //! Board geometry in document coordinates; a camera belongs to one reader.
+mod grid;
+mod laid;
+
+pub use laid::Rank;
+
+use grid::Grid;
+use laid::Laid;
 use sketch_contract::{Area, End, Kind, Object, Point, Side, Snapshot};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -92,6 +99,23 @@ fn overlap(a: Area, b: Area) -> bool {
     let other = b.corner();
     a.origin.x <= other.x && a.origin.y <= other.y && high.x >= b.origin.x && high.y >= b.origin.y
 }
+fn covers(a: Area, b: Area) -> bool {
+    let (high, other) = (a.corner(), b.corner());
+    a.origin.x <= b.origin.x && a.origin.y <= b.origin.y && high.x >= other.x && high.y >= other.y
+}
+fn and_a_quarter_around(area: Area) -> Area {
+    let (x, y) = (area.width / 4, area.height / 4);
+    let (lo, hi) = (area.origin, area.corner());
+    let lo = Point {
+        x: lo.x.saturating_sub_unsigned(x),
+        y: lo.y.saturating_sub_unsigned(y),
+    };
+    let hi = Point {
+        x: hi.x.saturating_add_unsigned(x),
+        y: hi.y.saturating_add_unsigned(y),
+    };
+    between(lo, hi)
+}
 fn d2(a: Point, b: Point) -> f64 {
     let x = a.x as f64 - b.x as f64;
     let y = a.y as f64 - b.y as f64;
@@ -122,6 +146,9 @@ pub struct Scene {
     right: BTreeSet<(i32, u64)>,
     top: BTreeSet<(i32, u64)>,
     bottom: BTreeSet<(i32, u64)>,
+    grid: Grid,
+    pub laid: Laid,
+    pub last_change: u64,
 }
 
 fn drop_from<K: Ord + Clone>(index: &mut BTreeMap<K, Selection>, key: &K, id: u64) {
@@ -184,7 +211,32 @@ impl Scene {
         }
         for id in dirty {
             self.reindex(id);
+            self.laid.put(id, self.rank(id));
         }
+        self.last_change = laid::next_change();
+    }
+    fn rank(&self, id: u64) -> Option<Rank> {
+        let over = self.laid.over?;
+        let is_shown = overlap(*self.reach.get(&id)?, over);
+        is_shown.then(|| (self.objects[&id].layer(), id))
+    }
+    pub fn show(&mut self, view: Area, scale: f32) {
+        let is_zoomed = self.laid.scale != scale;
+        let is_laid = self.laid.over.is_some_and(|over| covers(over, view));
+        let stands = is_laid && !is_zoomed;
+        if stands {
+            return;
+        }
+        let over = match is_zoomed {
+            true => view,
+            false => and_a_quarter_around(view),
+        };
+        let shown = self.within(over).into_iter();
+        let shown = shown.map(|id| (self.objects[&id].layer(), id)).collect();
+        self.laid.lay(over, scale, &shown);
+    }
+    pub fn bound_to(&self, id: u64) -> impl Iterator<Item = u64> {
+        self.incoming.get(&id).into_iter().flatten().copied()
     }
     pub fn forget(&mut self, id: u64) {
         self.ink.remove(&id);
@@ -223,6 +275,15 @@ impl Scene {
             .cloned()
             .unwrap_or_else(|| Selection::from([id]))
     }
+    pub fn with_their_groups(&self, ids: impl IntoIterator<Item = u64>) -> Selection {
+        let mut all = Selection::new();
+        for id in ids {
+            if !all.contains(&id) {
+                all.extend(self.group(id));
+            }
+        }
+        all
+    }
     pub fn covering(&self, ids: &Selection) -> Option<Area> {
         ids.iter().filter_map(|id| self.area(*id)).reduce(enclose)
     }
@@ -239,6 +300,7 @@ impl Scene {
             self.right.remove(&(a.corner().x, id));
             self.top.remove(&(a.origin.y, id));
             self.bottom.remove(&(a.corner().y, id));
+            self.grid.take(id, a);
         }
         let Some(o) = self.objects.get(&id) else {
             return;
@@ -268,14 +330,12 @@ impl Scene {
         self.right.insert((reach.corner().x, id));
         self.top.insert((reach.origin.y, id));
         self.bottom.insert((reach.corner().y, id));
+        self.grid.put(id, reach);
     }
     pub fn within(&self, area: Area) -> Vec<u64> {
-        let mut ids: Vec<u64> = self
-            .left
-            .range(..=(area.corner().x, u64::MAX))
-            .filter_map(|(_, id)| overlap(self.reach[id], area).then_some(*id))
-            .collect();
-        ids.sort_unstable_by_key(|id| (self.objects[id].layer(), *id));
+        let mut ids = self.grid.whatever_may_touch(area);
+        ids.retain(|id| overlap(self.reach[id], area));
+        ids.sort_by_cached_key(|id| (self.objects[id].layer(), *id));
         ids
     }
     pub fn anchor(&self, p: Point) -> End {

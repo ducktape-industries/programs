@@ -44,8 +44,9 @@ Next:
             if not (ROOT / "crates/app" / program).is_dir():
                 sys.exit(f"crates/app/{program} is not there: make new-program NAME={program} first")
             inside("tally-view", program)
+            for_speed(name)
             fmt(ROOT, name)
-            print(f"""crates/app/{name}, which ships riding {program} ([package.metadata.ducktape] in its Cargo.toml).
+            print(f"""crates/app/{name}, which ships riding {program} ([package.metadata.ducktape] in its Cargo.toml), and its line in Cargo.toml, which builds it for speed.
 Next: draw what {program} answers, then `make dev P={program} V={name}` tests both, builds them and gates the view""")
         case _:
             sys.exit(__doc__)
@@ -135,6 +136,13 @@ def link(name):
     lines = FOUNDING.read_text().splitlines()
     links = sorted([line for line in lines if LINK.match(line)] + [f'{name} = {{ path = "../../app/{name}" }}'])
     FOUNDING.write_text("\n".join([line for line in lines if not LINK.match(line)] + links) + "\n")
+
+
+def for_speed(name):
+    manifest = ROOT / "Cargo.toml"
+    shared = "[profile.release.package.view]\n"
+    own = f"[profile.release.package.{name}]\nopt-level = 3\n"
+    manifest.write_text(manifest.read_text().replace(shared, own + shared))
 
 
 def fmt(root, name):

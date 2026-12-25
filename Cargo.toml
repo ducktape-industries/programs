@@ -182,7 +182,8 @@ panic = "abort"
 strip = true
 
 # A view's redraw is fuel per instruction, and a view redraws on every
-# event: the views and the SDK crates only they link are built for speed.
+# event: the views, every crate named `-view` (founding's tests/views.rs),
+# and the SDK crates only they link are built for speed.
 # A view's notifier is in the view's module, built with it.
 [profile.release.package.chat-view]
 opt-level = 3
@@ -235,6 +236,52 @@ opt-level = 3
 [profile.release.package.newest-view]
 opt-level = 3
 [profile.release.package.sidebar-view]
+opt-level = 3
+[profile.release.package.harness-view]
+opt-level = 3
+[profile.release.package.agents-activity-view]
+opt-level = 3
+[profile.release.package.agents-log-view]
+opt-level = 3
+[profile.release.package.agents-work-view]
+opt-level = 3
+[profile.release.package.sketch-view]
+opt-level = 3
+[profile.release.package.canvas-view]
+opt-level = 3
+[profile.release.package.quickchat-view]
+opt-level = 3
+[profile.release.package.model-view]
+opt-level = 3
+[profile.release.package.profile-view]
+opt-level = 3
+[profile.release.package.secrets-view]
+opt-level = 3
+[profile.release.package.connect-view]
+opt-level = 3
+[profile.release.package.arena-view]
+opt-level = 3
+[profile.release.package.town-view]
+opt-level = 3
+[profile.release.package.example-view]
+opt-level = 3
+[profile.release.package.fence-view]
+opt-level = 3
+[profile.release.package.hosting-view]
+opt-level = 3
+[profile.release.package.hurdle-view]
+opt-level = 3
+[profile.release.package.mention-view]
+opt-level = 3
+[profile.release.package.mls-view]
+opt-level = 3
+[profile.release.package.scene-view]
+opt-level = 3
+[profile.release.package.schedule-view]
+opt-level = 3
+[profile.release.package.vote-view]
+opt-level = 3
+[profile.release.package.working-view]
 opt-level = 3
 [profile.release.package.view]
 opt-level = 3

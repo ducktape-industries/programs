@@ -173,13 +173,8 @@ impl Sketches {
         cx.notify();
         match &g.drag {
             Drag::Marquee(initial) => {
-                let ids = e
-                    .paper
-                    .scene
-                    .within(between(g.start, g.at))
-                    .into_iter()
-                    .flat_map(|id| e.paper.scene.group(id))
-                    .collect::<Selection>();
+                let scene = &e.paper.scene;
+                let ids = scene.with_their_groups(scene.within(between(g.start, g.at)));
                 e.selected = initial.symmetric_difference(&ids).copied().collect();
                 return;
             }

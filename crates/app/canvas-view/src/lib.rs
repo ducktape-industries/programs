@@ -39,9 +39,24 @@ struct Peer {
     room: String,
 }
 
+/// The document a save put, as the chunks the node took it as: a file of those is that document.
+#[derive(Clone)]
+struct Sent {
+    chunks: Vec<BlobId>,
+    document: Document,
+}
+
+/// What a room has of its file before it reads it again.
+#[derive(Clone, Default)]
+struct Known {
+    found: Option<Found>,
+    sent: Option<Sent>,
+}
+
 #[derive(Default)]
 struct Held {
     room: Room,
+    sent: Option<Sent>,
     _read: Option<Task<()>>,
     _write: Option<Task<()>>,
 }
@@ -475,7 +490,7 @@ impl Canvas {
         let document = self.on_screen().and_then(Room::document);
         let wanted = self.frame.as_deref();
         let gone = match (document, wanted) {
-            (Some(document), Some(id)) => !(document.frames().iter()).any(|frame| frame.id == id),
+            (Some(_), Some(id)) => !self.frames().iter().any(|frame| frame.id == id),
             _ => false,
         };
         if gone {
@@ -523,7 +538,7 @@ impl Canvas {
         let at =
             (self.frame.as_ref()).and_then(|id| frames.iter().position(|frame| frame.id == *id));
         let said = match at {
-            Some(at) => aloud::place_of(at, &frames),
+            Some(at) => aloud::place_of(at, frames),
             None => file_of(&self.room),
         };
         let told = design::Said::polite(design::heard([said.clone()]));
@@ -659,8 +674,8 @@ impl Canvas {
         self.rooms.get(&self.room).map(|held| &held.room)
     }
 
-    fn frames(&self) -> Vec<Frame> {
-        self.on_screen().map_or_else(Vec::new, Room::frames)
+    fn frames(&self) -> &[Frame] {
+        self.on_screen().map_or(&[], Room::frames)
     }
 
     fn step_frame(&mut self, by: isize, cx: &mut Context<Self>) {
@@ -678,7 +693,8 @@ impl Canvas {
                 false => 0,
             },
         };
-        self.frame = Some(frames[next as usize].id.clone());
+        let next = frames[next as usize].id.clone();
+        self.frame = Some(next);
         self.focus(cx);
         cx.notify();
     }
@@ -857,7 +873,7 @@ impl Canvas {
             return;
         };
         self.viewer.send(socket, Told::show(document).text());
-        let frames = document.frames();
+        let frames = self.frames();
         let focused =
             (self.frame.as_ref()).and_then(|id| frames.iter().find(|frame| frame.id == *id));
         self.viewer.send(socket, Told::focus(focused).text());
@@ -875,9 +891,13 @@ impl Canvas {
 
     fn read(&mut self, room: &str, cx: &mut Context<Self>) {
         let named = room.to_owned();
+        let asked = named.clone();
         let path = path_of(room);
         let task = cx.keep(
-            move |_, reading| read_room(reading.host(), path.clone()),
+            move |view: &mut Canvas, reading| {
+                let known = view.rooms.get(&asked).map(Held::known);
+                read_room(reading.host(), path.clone(), known.unwrap_or_default())
+            },
             move |view: &mut Canvas, found, cx| {
                 let read = match found {
                     Ok(Ok(found)) => Ok(found),
@@ -901,15 +921,58 @@ impl Canvas {
         cx: &mut Context<Self>,
     ) {
         let named = room.to_owned();
-        let host = cx.host();
-        let writing = write_room(host, path_of(room), document, over);
-        let task = cx.land(writing, move |view: &mut Canvas, written, cx| {
+        let taking = take(cx.host(), path_of(room), document.clone());
+        let task = cx.land(taking, move |view: &mut Canvas, taken, cx| {
+            let why = match taken {
+                Ok(Some((size, chunks))) => {
+                    let content = Content::Chunks {
+                        size,
+                        chunks: chunks.clone(),
+                    };
+                    if let Some(held) = view.rooms.get_mut(&named) {
+                        held.sent = Some(Sent { chunks, document });
+                    }
+                    return view.save(&named, write, content, over, cx);
+                }
+                Ok(None) => "The node took none of it.".to_owned(),
+                Err(refusal) => design::sentence(&refusal),
+            };
+            let written = Written::Unsent(why);
+            view.step(&named, Input::Written { write, written }, cx);
+        });
+        self.writes(room, task);
+    }
+
+    fn save(
+        &mut self,
+        room: &str,
+        write: u64,
+        content: Content,
+        over: Option<BlobId>,
+        cx: &mut Context<Self>,
+    ) {
+        let named = room.to_owned();
+        let saving = save_room(cx.host(), path_of(room), content, over);
+        let task = cx.land(saving, move |view: &mut Canvas, written, cx| {
             let unsent = |refusal| Written::Unsent(design::sentence(&refusal));
             let written = written.unwrap_or_else(unsent);
             view.step(&named, Input::Written { write, written }, cx);
         });
+        self.writes(room, task);
+    }
+
+    fn writes(&mut self, room: &str, task: Task<()>) {
         if let Some(held) = self.rooms.get_mut(room) {
             held._write = Some(task);
+        }
+    }
+}
+
+impl Held {
+    fn known(&self) -> Known {
+        Known {
+            found: self.room.known().cloned(),
+            sent: self.sent.clone(),
         }
     }
 }
@@ -923,7 +986,7 @@ async fn canvases(host: Host, after: Option<Vec<u8>>) -> Result<Page<EntryRow>, 
     Ok((page.items, page.next))
 }
 
-async fn read_room(host: Host, path: String) -> Result<Result<Found, String>, Error> {
+async fn read_room(host: Host, path: String, known: Known) -> Result<Result<Found, String>, Error> {
     let paths = vec![path.clone()];
     let entries = host.query(files_contract::ask::Entries { paths }).await?;
     let object = match entries.into_iter().flatten().next().map(|entry| entry.node) {
@@ -936,9 +999,23 @@ async fn read_room(host: Host, path: String) -> Result<Result<Found, String>, Er
         Some(files_contract::NodeRow::File { file, .. }) => file,
         Some(_) => return Ok(Err(format!("{path} is no file"))),
     };
-    let bytes = file_reads::bytes(&host, &object).await?;
-    let Ok(document) = serde_json::from_slice(&bytes) else {
-        return Ok(Err(format!("{path} holds no canvas document")));
+    let found = known.found.unwrap_or_default();
+    let is_read = found.object == Some(object);
+    if is_read {
+        return Ok(Ok(found));
+    }
+    let spans = file_reads::whole(&host, &object).await?;
+    let chunks = file_reads::blobs(&spans);
+    let sent = known.sent.filter(|sent| sent.chunks == chunks);
+    let document = match sent {
+        Some(sent) => sent.document,
+        None => {
+            let file = file_reads::held(&host, &spans).await?;
+            let Ok(document) = Document::read(&file, &found.document) else {
+                return Ok(Err(format!("{path} holds no canvas document")));
+            };
+            document
+        }
     };
     Ok(Ok(Found {
         object: Some(object),
@@ -946,7 +1023,13 @@ async fn read_room(host: Host, path: String) -> Result<Result<Found, String>, Er
     }))
 }
 
-async fn chunked(host: &Host, bytes: &[u8]) -> Result<Option<Content>, Error> {
+async fn take(
+    host: Host,
+    path: String,
+    document: Document,
+) -> Result<Option<(u64, Vec<BlobId>)>, Error> {
+    let bytes = serde_json::to_vec(&document)
+        .map_err(|_| view::host::malformed(format!("{path}: the document did not encode")))?;
     let blobs = (bytes.chunks(files_contract::CHUNK_SIZE as usize))
         .map(|chunk| NewBlob {
             kind: files_contract::CHUNK.into(),
@@ -962,10 +1045,8 @@ async fn chunked(host: &Host, bytes: &[u8]) -> Result<Option<Content>, Error> {
             None => return Ok(None),
         }
     };
-    Ok(Some(Content::Chunks {
-        size: bytes.len() as u64,
-        chunks: chunks.into_iter().map(BlobId::Sha256).collect(),
-    }))
+    let chunks = chunks.into_iter().map(BlobId::Sha256).collect();
+    Ok(Some((bytes.len() as u64, chunks)))
 }
 
 fn put(path: String, content: Content) -> Change {
@@ -999,17 +1080,12 @@ async fn commit(
     }
 }
 
-async fn write_room(
+async fn save_room(
     host: Host,
     path: String,
-    document: Document,
+    content: Content,
     over: Option<BlobId>,
 ) -> Result<Written, Error> {
-    let bytes = serde_json::to_vec(&document)
-        .map_err(|_| view::host::malformed(format!("{path}: the document did not encode")))?;
-    let Some(content) = chunked(&host, &bytes).await? else {
-        return Ok(Written::Unsent("The node took none of it.".to_owned()));
-    };
     let stat = files_contract::ask::Stat {
         path: path.clone(),
         at: None,

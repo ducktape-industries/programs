@@ -252,6 +252,21 @@ impl Sketches {
             .into_any_element()
     }
     fn objects(&self, name: &'static str, k: &Kit, cx: Cx) -> Div {
+        let e = &self.editor;
+        let read = (
+            name,
+            e.paper.scene.last_change,
+            e.joins_from(),
+            e.selected.clone(),
+            self.walks.objects.stand(),
+        );
+        let kit = *k;
+        let list = cx.memo("objects", read, move |v, _, cx| {
+            v.objects_listed(name, &kit, cx)
+        });
+        column().h(widths::SIDE).child(list)
+    }
+    fn objects_listed(&self, name: &'static str, k: &Kit, cx: Cx) -> view::Stateful<Div> {
         let ids = self.editor.listed();
         let walk = &self.walks.objects;
         let (list, made) = k.walked((keys::OBJECTS, name), walk, &ids, cx);
@@ -284,9 +299,7 @@ impl Sketches {
         });
         let lines = uniform_list("objects-shown", count, draw);
         let list = list.flex_1().min_h_0().flex().flex_col();
-        column()
-            .h(widths::SIDE)
-            .child(list.child(lines.flex_1().track_scroll(&walk.scroll)))
+        list.child(lines.flex_1().track_scroll(&walk.scroll))
     }
     pub(crate) fn close(&mut self) {
         let e = &mut self.editor;
@@ -426,23 +439,34 @@ impl Sketches {
             body = body.child(div().text_color(k.t.danger).child(error.clone()));
         }
         if q.choosing {
-            for agent in &q.agents {
-                let id = agent.agent;
-                body = body.child(k.button(
-                    format!("agent-{id}"),
-                    agent.name.clone(),
-                    true,
-                    cx,
-                    move |v, _| {
-                        let q = &mut v.editor.question;
-                        q.chosen = Some(id);
-                        q.choosing = false;
-                    },
-                ));
+            if q.goes_on {
+                let typed = cx.listener(|v: &mut Sketches, _: &view::wire::TextChange, _, cx| {
+                    v.find_agent(cx);
+                });
+                let field = Input::new("find-agent", &q.typed, "Find an agent")
+                    .placeholder("Name")
+                    .on_change(typed);
+                body = body.child(design::field(field, &k.l, &k.t));
+            }
+            let agents = match q.to_choose_from() {
+                Ok(agents) => agents,
+                Err(why) => return body.child(div().text_color(k.t.danger).child(why.clone())),
+            };
+            if agents.is_empty() {
+                body = body.child(design::quiet("No agent has that name", &k.t));
+            }
+            for agent in agents {
+                let (id, name) = (agent.agent, agent.name.clone());
+                let agent = agent.clone();
+                body = body.child(
+                    k.button(format!("agent-{id}"), name, true, cx, move |v, _| {
+                        v.editor.question.choose(agent.clone())
+                    }),
+                );
             }
             return body;
         }
-        if let Some(agent) = q.agents.iter().find(|a| Some(a.agent) == q.chosen) {
+        if let Some(agent) = q.agent() {
             body = body.child(
                 k.button("agent", agent.name.clone(), !q.locked(), cx, |v, _| {
                     v.editor.question.choosing = true

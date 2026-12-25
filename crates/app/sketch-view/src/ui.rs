@@ -260,7 +260,7 @@ impl Sketches {
             .size_full()
             .overflow_hidden()
             .cursor(e.cursor())
-            .children(e.paint(&t));
+            .children(e.paint(&t, cx));
         let measured = cx.listener(|v: &mut Sketches, b: &Bounds<Pixels>, _, cx| {
             let e = &mut v.editor;
             let is_resized = e.lens.placed(Sheet::of(b), &e.paper.scene);
@@ -620,7 +620,7 @@ impl Sketches {
             field.text_center()
         };
         Some(
-            e.text_box(kind, area)
+            drawing::text_box(kind, e.lens.camera.screen(area.origin), area, s)
                 .id("text-editor")
                 .role(Role::Group)
                 .aria_label("Edit text")

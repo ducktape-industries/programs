@@ -155,8 +155,11 @@ impl Sketches {
         let Some(e) = self.at(place) else {
             return;
         };
-        let but = e.paper.overlapped.clone();
-        let standing = read::standing(cx.host(), place.1, place.0, e.number(), but);
+        let standing = cx.host().query(ask::Standing {
+            board: place.1,
+            account: place.0,
+            but: e.paper.overlapped.iter().copied().collect(),
+        });
         cx.land(standing, move |v, found, cx| {
             let draft = v.at(place).and_then(|e| e.paper.draft(&key));
             let Some(draft) = draft else {

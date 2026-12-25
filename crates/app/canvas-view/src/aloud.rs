@@ -27,15 +27,15 @@ impl Canvas {
             self.words = file;
             return;
         };
-        let frames = document.frames();
+        let frames = self.frames();
         let wanted = self.frame.as_ref();
         let at = wanted.and_then(|id| frames.iter().position(|frame| frame.id == *id));
         self.words = match at {
             Some(at) => {
                 let words = document.words_on(&frames[at].id);
-                design::heard([place_of(at, &frames)].into_iter().chain(words))
+                design::heard([place_of(at, frames)].into_iter().chain(words))
             }
-            None => frames_named(file, &frames),
+            None => frames_named(file, frames),
         };
     }
 

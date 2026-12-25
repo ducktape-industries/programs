@@ -148,3 +148,11 @@ pub fn labels() -> Query {
         page: PageRequest::default(),
     })
 }
+
+pub fn standing() -> Query {
+    Query::Standing {
+        board: 7,
+        account: 21,
+        but: vec![5],
+    }
+}

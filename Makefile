@@ -149,7 +149,8 @@ new-program:
 	@tools/scaffold.py program $(NAME)
 
 ## writes crates/app/NAME (NAME ends in -view), examples/tally-view over the program it
-## names, shipping and riding that program (its Cargo.toml's `[package.metadata.ducktape]`).
+## names, shipping and riding that program (its Cargo.toml's `[package.metadata.ducktape]`), and
+## its line in Cargo.toml, which builds it for speed.
 new-view:
 	@test -n "$(NAME)" || { echo "usage: make new-view NAME=<program>-view"; exit 1; }
 	@tools/scaffold.py view $(NAME)

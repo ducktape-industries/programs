@@ -135,6 +135,8 @@ pub enum Drag {
     Erase(Selection),
     Marquee(Selection),
 }
+/// What tells one step of a gesture from the next: where it began, where it is, how many it holds.
+pub type Bend = (Point, Point, usize);
 pub struct Gesture {
     pub drag: Drag,
     pub since: u64,
@@ -205,6 +207,23 @@ pub fn handle(scene: &Scene, ids: &Selection, p: Point, r: i32) -> Option<Drag> 
 }
 
 impl Gesture {
+    pub fn held(&self) -> Vec<u64> {
+        match &self.drag {
+            Drag::Move(ids) | Drag::Erase(ids) => ids.iter().copied().collect(),
+            Drag::Resize(id, _) | Drag::Rotate(id, _) | Drag::Reconnect(id, _) => vec![*id],
+            Drag::Pan(_) | Drag::Ink(_) | Drag::Box(_) | Drag::Join(..) | Drag::Marquee(_) => {
+                vec![]
+            }
+        }
+    }
+    pub fn bend(&self) -> Option<Bend> {
+        let held = self.held().len();
+        let at = match self.drag {
+            Drag::Erase(_) => self.start,
+            _ => self.at,
+        };
+        (held > 0).then_some((self.start, at, held))
+    }
     pub fn motion(&mut self, p: Point, scene: &Scene, r: i32) {
         if p == self.at {
             return;

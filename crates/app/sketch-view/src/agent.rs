@@ -1,10 +1,11 @@
 //! Freeze the subject at compose time. A later receipt can resolve a name but not replace the
-//! subject.
+//! subject. Whom to ask is chosen from harness's first page, or found by name where more answer.
 use crate::{
     Panel, Place, Sketches,
     pending::{Basis, Settlement},
     scene::Selection,
 };
+use harness_contract::{AskableAgent, PageRequest, ask};
 use quickchat_ask::{Asked, Asking};
 
 use view::prelude::*;
@@ -15,7 +16,11 @@ const SELECTION_LOST: &str =
 #[derive(Default)]
 pub struct Question {
     pub note: TextField,
-    pub agents: Vec<harness_contract::AskableAgent>,
+    pub agents: Vec<AskableAgent>,
+    pub goes_on: bool,
+    pub typed: TextField,
+    pub found: Option<Result<Vec<AskableAgent>, String>>,
+    pub finding: Option<Task<()>>,
     pub chosen: Option<u64>,
     pub loading: Option<Task<()>>,
     pub fault: Option<String>,
@@ -46,6 +51,38 @@ impl Question {
     }
     pub fn locked(&self) -> bool {
         self.busy() || self.asking.question().is_some()
+    }
+    pub fn to_choose_from(&self) -> Result<&[AskableAgent], &String> {
+        match &self.found {
+            Some(found) => found.as_deref(),
+            None => Ok(&self.agents),
+        }
+    }
+    pub fn agent(&self) -> Option<&AskableAgent> {
+        self.agents.iter().find(|a| Some(a.agent) == self.chosen)
+    }
+    pub fn choose(&mut self, agent: AskableAgent) {
+        self.chosen = Some(agent.agent);
+        self.choosing = false;
+        self.finding = None;
+        self.found = None;
+        self.typed.reset("");
+        if self.agent().is_none() {
+            self.agents.push(agent);
+        }
+    }
+    fn offers(&mut self, first: Vec<AskableAgent>, goes_on: bool) {
+        let chosen = self.agent().cloned().filter(|_| goes_on);
+        self.agents = first;
+        self.goes_on = goes_on;
+        let further = chosen.filter(|_| self.agent().is_none());
+        self.agents.extend(further);
+        if self.agent().is_none() {
+            self.chosen = self.agents.first().map(|a| a.agent);
+        }
+        if self.agents.is_empty() {
+            self.fault = Some("No agent answers you here yet. Set one up in Agents.".into());
+        }
     }
 }
 
@@ -106,6 +143,7 @@ impl Sketches {
         let q = &mut e.question;
         *q = Question {
             note: q.note.clone(),
+            agents: std::mem::take(&mut q.agents),
             chosen: q.chosen,
             selected,
             basis,
@@ -113,32 +151,59 @@ impl Sketches {
             ..Question::default()
         };
         let host = cx.host();
-        let read = async move {
-            host.query_all(|page| harness_contract::ask::Askable { account, page })
-                .await
+        let page = PageRequest {
+            after: None,
+            limit: None,
         };
-        q.loading = Some(cx.land(read, move |v, agents, cx| {
+        let read = async move { host.query(ask::Askable { account, page }).await };
+        q.loading = Some(cx.land(read, move |v, first, cx| {
             let Some(e) = v.at(place) else {
                 return;
             };
             let q = &mut e.question;
             q.loading = None;
-            match agents {
-                Ok(agents) => {
-                    if !agents.iter().any(|a| Some(a.agent) == q.chosen) {
-                        q.chosen = agents.first().map(|a| a.agent);
-                    }
-                    if agents.is_empty() {
-                        q.fault =
-                            Some("No agent answers you here yet. Set one up in Agents.".into());
-                    }
-                    q.agents = agents;
-                }
+            match first {
+                Ok(first) => q.offers(first.items, first.next.is_some()),
                 Err(e) => q.fault = Some(design::sentence(&e)),
             }
             cx.notify();
         }));
         cx.notify();
+    }
+    pub fn find_agent(&mut self, cx: &mut Context<Self>) {
+        let Some(place) = self.editor.place else {
+            return;
+        };
+        let q = &mut self.editor.question;
+        let starts = q.typed.text().trim().to_owned();
+        q.finding = None;
+        cx.notify();
+        if starts.is_empty() {
+            q.found = None;
+            return;
+        }
+        let asked = ask::AskableNamed {
+            account: place.0,
+            starts,
+            page: PageRequest {
+                after: None,
+                limit: None,
+            },
+        };
+        let host = cx.host();
+        let read = async move { host.query(asked).await };
+        q.finding = Some(cx.land(read, move |v, found, cx| {
+            let Some(e) = v.at(place) else {
+                return;
+            };
+            let q = &mut e.question;
+            q.finding = None;
+            q.found = Some(match found {
+                Ok(found) => Ok(found.items),
+                Err(e) => Err(design::sentence(&e)),
+            });
+            cx.notify();
+        }));
     }
     pub fn queue_question(&mut self, cx: &mut Context<Self>) {
         let q = &mut self.editor.question;

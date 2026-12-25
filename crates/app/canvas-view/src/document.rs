@@ -1,6 +1,6 @@
 //! A Grida document as its sync layer holds it, kept whole in one file: its nodes by id, each as
-//! its compact JSON text shared by every copy, its scene order and the clock of the last diff
-//! written into it; Grida's diffs applied to it, taken between two of them, and laid over others'.
+//! its compact JSON text shared by every copy and by the document read next, its scene order and the
+//! clock of its last diff; Grida's diffs applied to it, between two of them, and laid over others'.
 mod laid;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,11 +15,20 @@ use serde_json::{Map, Value};
 pub use laid::Drawn;
 
 /// A room's document.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Document {
     pub clock: u64,
     pub nodes: BTreeMap<String, Node>,
     pub scenes: Vec<String>,
+}
+
+/// A document's file, each node still the text it was written as.
+#[derive(Deserialize)]
+struct Filed<'f> {
+    clock: u64,
+    #[serde(borrow)]
+    nodes: BTreeMap<String, &'f RawValue>,
+    scenes: Vec<String>,
 }
 
 /// One node as compact JSON text with its keys in order, shared by every document holding it.
@@ -109,6 +118,23 @@ impl DocumentDiff {
 }
 
 impl Document {
+    pub fn read(file: &[u8], known: &Document) -> Result<Document, serde_json::Error> {
+        let file: Filed = serde_json::from_slice(file)?;
+        let nodes = file.nodes.into_iter().map(|(id, filed)| {
+            let known = known.nodes.get(&id);
+            let node = match known.filter(|node| node.text() == filed.get()) {
+                Some(node) => node.clone(),
+                None => serde_json::from_str(filed.get())?,
+            };
+            Ok((id, node))
+        });
+        Ok(Document {
+            clock: file.clock,
+            nodes: nodes.collect::<Result<_, serde_json::Error>>()?,
+            scenes: file.scenes,
+        })
+    }
+
     pub fn applied(&self, diff: &DocumentDiff) -> Document {
         let mut nodes = self.nodes.clone();
         for (id, op) in &diff.nodes {

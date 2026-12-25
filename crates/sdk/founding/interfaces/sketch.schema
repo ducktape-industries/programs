@@ -1762,6 +1762,11 @@
               7,
               "Boards",
               "Query__Boards"
+            ],
+            [
+              8,
+              "Standing",
+              "Query__Standing"
             ]
           ]
         }
@@ -1941,6 +1946,29 @@
       }
     ],
     [
+      "Query__Standing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "board",
+                "u64"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "but",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reason",
       {
         "enum": {
@@ -2060,6 +2088,11 @@
               6,
               "LinkPreviews",
               "Reply__LinkPreviews"
+            ],
+            [
+              7,
+              "Standing",
+              "Reply__Standing"
             ]
           ]
         }
@@ -2144,6 +2177,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Receipt>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Standing",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<u64>"
             ]
           }
         }

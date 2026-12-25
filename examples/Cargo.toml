@@ -24,3 +24,13 @@ lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# A view draws again at every event: it and what draws for it are built for speed.
+[profile.release.package.tally-view]
+opt-level = 3
+[profile.release.package.view]
+opt-level = 3
+[profile.release.package.view-wire]
+opt-level = 3
+[profile.release.package.view-gpui]
+opt-level = 3

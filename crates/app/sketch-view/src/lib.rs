@@ -513,6 +513,7 @@ impl Sketches {
         cx.notify();
     }
     fn showing(&mut self, cx: &mut Context<Self>) {
+        self.editor.show();
         let board = self.session.route.board;
         let id = board.map(|id| id.to_string()).unwrap_or_default();
         let depth = usize::from(board.is_some());
@@ -534,6 +535,10 @@ fn title(board: &Board) -> String {
 impl Editor {
     fn fit_to(&mut self, area: Option<sketch_contract::Area>) {
         self.lens.fit(area, &self.paper.scene);
+    }
+    fn show(&mut self) {
+        let (view, scale) = (self.lens.view(), self.lens.camera.scale);
+        self.paper.scene.show(view, scale);
     }
     /// Draws on `sheet`, the paper another board leaves behind it: the pane is told where its paper
     /// lies only as that moves.

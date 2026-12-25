@@ -1,18 +1,11 @@
-//! Open at a bounded set of object numbers, a page drawn as it lands, and cross the gap with the same
-//! stream used live. Each read holds how it ended, so asking again asks for what was refused.
-use sketch_contract::{Change, Find, Head, Packet, PageRequest, Reason, Snapshot, ask};
-use std::collections::BTreeSet;
+//! Open at a bounded set of object numbers, drawn each time as many again have landed, and cross the
+//! gap with the same stream used live. Each read holds how it ended, so asking again asks for that.
+use sketch_contract::{Change, Find, Head, Packet, PageRequest, Snapshot, ask};
 use view::Paged;
 use view::prelude::*;
 
 const PAGE: u64 = 100;
-
-fn page(after: Option<Vec<u8>>) -> PageRequest {
-    PageRequest {
-        after,
-        limit: Some(PAGE),
-    }
-}
+const PAGE_AT_MOST: u64 = 1_000;
 
 /// The read of a board: at most one is on its way, `again` where the board moved under it.
 #[derive(Default)]
@@ -88,20 +81,29 @@ pub async fn refresh(
         None => {
             let through = first.board.last;
             let mut after = None;
+            let mut read = 0;
+            let mut landed = Vec::new();
             loop {
+                let limit = read.clamp(PAGE, PAGE_AT_MOST);
                 let objects = host
                     .query(ask::Objects {
                         board,
                         find: Find::Drawing { through },
                         guards: Vec::new(),
                         ink: true,
-                        page: page(after),
+                        page: PageRequest::resume(after, limit),
                     })
                     .await?;
-                drawn(objects.items);
-                match objects.next {
-                    Some(next) => after = Some(next),
-                    None => break,
+                read += objects.items.len() as u64;
+                landed.extend(objects.items);
+                after = objects.next;
+                let are_as_many_again = 2 * landed.len() as u64 >= read;
+                let is_a_drawing = are_as_many_again || after.is_none();
+                if is_a_drawing {
+                    drawn(std::mem::take(&mut landed));
+                }
+                if after.is_none() {
+                    break;
                 }
             }
             let Some(head) = header().await? else {
@@ -142,49 +144,6 @@ pub async fn change(host: Host, board: u64, number: u64) -> Result<Vec<Packet>, 
         page,
     })
     .await
-}
-
-/// The newest change of `account` still standing that is not in `but`.
-pub async fn standing(
-    host: Host,
-    board: u64,
-    account: u64,
-    through: u64,
-    but: BTreeSet<u64>,
-) -> Result<Option<u64>, Error> {
-    let mut seen = BTreeSet::new();
-    let mut after = None;
-    loop {
-        let page = host
-            .query(ask::Changes {
-                board,
-                since: 0,
-                through,
-                newest: true,
-                details: false,
-                page: PageRequest { after, limit: None },
-            })
-            .await?;
-        for change in page.items.into_iter().map(|p| p.change) {
-            if change.by != account {
-                continue;
-            }
-            let (number, stands) = match change.reason {
-                Reason::Edit => (change.number, true),
-                Reason::Redo(n) => (n, true),
-                Reason::Undo(n) => (n, false),
-            };
-            let newest_word = seen.insert(number);
-            let found = newest_word && stands && !but.contains(&number);
-            if found {
-                return Ok(Some(number));
-            }
-        }
-        if page.next.is_none() {
-            return Ok(None);
-        }
-        after = page.next;
-    }
 }
 
 use crate::{

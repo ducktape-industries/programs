@@ -1,6 +1,7 @@
 //! Page current objects by index, or replay complete commits through a fixed head in one stream.
 use crate::{state::*, *};
 use program::{Range, invalid, not_found};
+use std::collections::BTreeSet;
 
 pub(crate) fn board(ctx: &QueryCtx, id: u64) -> Result<Board, Error> {
     BOARDS.get(ctx, &id)?.ok_or_else(|| {
@@ -165,6 +166,16 @@ impl Replay {
     }
 }
 
+fn standing(ctx: &QueryCtx, id: u64, account: u64, but: &[u64]) -> Result<Option<u64>, Error> {
+    let but: BTreeSet<u64> = but.iter().copied().collect();
+    let cursor = CURSORS.get(ctx, &(id, account))?.unwrap_or_default();
+    let mut newest = cursor.undo;
+    while let Some(number) = newest.filter(|number| but.contains(number)) {
+        newest = history::entry(ctx, id, number)?.previous;
+    }
+    Ok(newest)
+}
+
 fn newest_made(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Board>, Error> {
     let listing = page.listing(ctx, BOARDS.key(&()))?;
     let whole = Range::prefix(BOARDS.prefix());
@@ -256,5 +267,10 @@ pub(crate) fn query(ctx: &QueryCtx, q: Query) -> Result<Reply, Error> {
         Query::LinkPreviews(ask) => {
             Reply::LinkPreviews(store::labels::answer(ctx, ask, |path| label(ctx, path))?)
         }
+        Query::Standing {
+            board,
+            account,
+            but,
+        } => Reply::Standing(standing(ctx, board, account, &but)?),
     })
 }

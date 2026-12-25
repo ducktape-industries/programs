@@ -223,6 +223,7 @@ enum Reading {
 pub struct Room {
     holding: Holding,
     known: Option<Found>,
+    frames: Vec<Frame>,
     sockets: BTreeMap<u32, Joining>,
     seen: BTreeMap<u32, Seen>,
     queued: VecDeque<Push>,
@@ -374,8 +375,17 @@ impl Room {
             .collect()
     }
 
-    pub fn frames(&self) -> Vec<Frame> {
-        (self.document()).map_or_else(Vec::new, Document::frames)
+    fn know(&mut self, found: Found) {
+        self.frames = found.document.frames();
+        self.known = Some(found);
+    }
+
+    pub fn known(&self) -> Option<&Found> {
+        self.known.as_ref()
+    }
+
+    pub fn frames(&self) -> &[Frame] {
+        (self.document()).map_or(&[], |_| self.frames.as_slice())
     }
 
     pub fn document(&self) -> Option<&Document> {
@@ -431,7 +441,7 @@ impl Room {
             document.clock = known.document.clock.saturating_add(1);
             self.tell(&known.document, &document, commands);
             known.document = document;
-            self.known = Some(known);
+            self.know(known);
         }
     }
 
@@ -486,7 +496,7 @@ impl Room {
             self.seen.insert(socket, Seen::of(found.document.drawn()));
         }
         let redrawn = known.is_none_or(|known| known.document != found.document);
-        self.known = Some(found);
+        self.know(found);
         self.hold(holding, redrawn, commands);
         self.settle(commands);
     }

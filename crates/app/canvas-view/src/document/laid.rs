@@ -252,27 +252,24 @@ impl Tree {
 }
 
 fn in_order(held: &BTreeSet<&str>, first: &[String], then: &[String]) -> Vec<String> {
-    let held_of = |ids: &[String]| -> Vec<String> {
-        let ids = ids.iter().filter(|id| held.contains(id.as_str()));
-        ids.cloned().collect()
-    };
-    let mut order = held_of(first);
+    let is_held = |id: &&str| held.contains(id);
+    let first: Vec<&str> = (first.iter().map(String::as_str)).filter(is_held).collect();
+    let mut placed: BTreeSet<&str> = first.iter().copied().collect();
+    let mut newcomers: BTreeMap<Option<&str>, Vec<&str>> = BTreeMap::new();
     let mut before = None;
-    for id in held_of(then) {
-        let at = order.iter().position(|there| *there == id);
-        let at = at.unwrap_or_else(|| {
-            let next = before.map_or(0, |at: usize| at + 1);
-            order.insert(next, id);
-            next
-        });
-        before = Some(at);
+    for id in then.iter().map(String::as_str).filter(is_held) {
+        match placed.insert(id) {
+            true => newcomers.entry(before).or_default().push(id),
+            false => before = Some(id),
+        }
     }
-    let strays: Vec<String> = (held.iter())
-        .filter(|id| !order.iter().any(|there| there == *id))
-        .map(|id| (*id).to_owned())
-        .collect();
-    order.extend(strays);
-    order
+    let mut order = newcomers.remove(&None).unwrap_or_default();
+    for id in first {
+        order.push(id);
+        order.extend(newcomers.remove(&Some(id)).unwrap_or_default());
+    }
+    order.extend(held.difference(&placed));
+    order.into_iter().map(str::to_owned).collect()
 }
 
 impl<'t, F: Fn(&str) -> bool> Seating<'t, F> {

@@ -69,6 +69,19 @@ impl Node {
                 Reply::Receipt(made.map(|p| receipt(p.change.number)))
             }
             Read::Mine { .. } => boards(self.boards.clone()),
+            Read::Standing { account, but, .. } => {
+                let mut stand = vec![];
+                let changes = self.packets.iter().map(|p| &p.change);
+                for change in changes.filter(|c| c.by == account) {
+                    match change.reason {
+                        Reason::Edit => stand.push(change.number),
+                        Reason::Redo(n) => stand.push(n),
+                        Reason::Undo(n) => stand.retain(|other| *other != n),
+                    }
+                }
+                let newest = stand.into_iter().rev().find(|n| !but.contains(n));
+                Reply::Standing(newest)
+            }
             other => panic!("unexpected query {other:?}"),
         }
     }
@@ -376,6 +389,9 @@ fn an_undo_overlapped_by_later_work_says_so_and_the_next_press_undoes_the_one_be
         [Reversal::Latest(4), Reversal::Specific(1)],
         "change 2 is undone already"
     );
+    let asked = cx.host().requests::<Asked<sketch::Sketch>>();
+    let history = |query: &&Read| matches!(query, Read::Changes { newest: true, .. });
+    assert_eq!(asked.iter().filter(history).count(), 0);
 }
 
 #[test]

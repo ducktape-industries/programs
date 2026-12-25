@@ -280,7 +280,9 @@ units and no wasm-opt, into `wasm32-unknown-unknown/fast/`, for the edit
 loop; a founding, and every program a hosted network runs, is always the
 release profile's bytes. Under either profile a program is built for speed (`opt-level=3`, the
 Makefile's `FOR_SPEED`) and what views share for size: every member runs a program's code in every
-block, while a view's bytes are what a client fetches. A hosted network's compute machines build a commit on
+block, while a view's bytes are what a client fetches. A view's own crate is built for speed too, since it
+draws again at every event and a person waits for each: every crate named `-view` has a line of its own in
+`Cargo.toml` (`crates/sdk/founding/tests/views.rs`), which `make new-view` writes. A hosted network's compute machines build a commit on
 its forge's `main`, and the builder puts it as a blob.
 `WASM_PROFILE=fast` on a wasm target's command line asks for it
 (`make dev WASM_PROFILE=release` for the bytes that ship), and in the

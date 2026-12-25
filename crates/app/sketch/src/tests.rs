@@ -218,6 +218,41 @@ fn specific_undo_keeps_an_intervening_edit_and_redo_follows_undo_order() {
 }
 
 #[test]
+fn the_edit_to_take_back_past_overlapped_ones_is_the_accounts_newest_that_stands() {
+    let h = start();
+    for (by, name) in [
+        (2, "one"),
+        (1, "theirs"),
+        (2, "two"),
+        (2, "three"),
+        (1, "more"),
+    ] {
+        send(&h, by, edit(name, vec![shape(name, 90)])).unwrap();
+    }
+    let standing = |but: &[u64]| {
+        let asked = Query::Standing {
+            board: 1,
+            account: 2,
+            but: but.to_vec(),
+        };
+        let Reply::Standing(found) = ask(&h, asked).unwrap() else {
+            panic!()
+        };
+        found
+    };
+    assert_eq!(standing(&[]), Some(5));
+    assert_eq!(standing(&[5]), Some(4));
+    assert_eq!(
+        standing(&[4]),
+        Some(5),
+        "a newer one that stands comes first"
+    );
+    send(&h, 2, reverse("undo", Reversal::Specific(4))).unwrap();
+    assert_eq!(standing(&[5]), Some(2));
+    assert_eq!(standing(&[5, 2]), None);
+}
+
+#[test]
 fn an_action_crossing_a_cursor_keeps_its_number() {
     let h = start();
     let changes = |page| Query::Changes {

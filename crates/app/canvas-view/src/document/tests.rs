@@ -6,7 +6,8 @@ use super::*;
 mod two_writers;
 
 fn document(nodes: Value, scenes: &[&str]) -> Document {
-    serde_json::from_value(json!({"clock": 0, "nodes": nodes, "scenes": scenes})).unwrap()
+    let file = json!({"clock": 0, "nodes": nodes, "scenes": scenes}).to_string();
+    Document::read(file.as_bytes(), &Document::default()).unwrap()
 }
 
 fn diff(value: Value) -> DocumentDiff {
@@ -96,7 +97,7 @@ fn a_frame_is_named_by_its_node_or_else_by_its_id() {
 fn a_node_reads_as_its_compact_text_whatever_order_and_spacing_the_file_wrote() {
     let file =
         r#"{"clock": 1, "nodes": {"a": { "y": 2, "type": "rect", "x": 1.5 }}, "scenes": []}"#;
-    let read: Document = serde_json::from_str(file).unwrap();
+    let read = Document::read(file.as_bytes(), &Document::default()).unwrap();
     assert_eq!(read.nodes["a"].text(), r#"{"type":"rect","x":1.5,"y":2}"#);
     let same =
         diff(json!({"nodes": {"a": {"op": "put", "node": {"x": 1.5, "y": 2, "type": "rect"}}}}));
@@ -119,6 +120,31 @@ fn a_copy_shares_its_nodes_and_a_diff_replaces_only_the_nodes_it_names() {
     assert!(Arc::ptr_eq(&copy.nodes["a"].0, &before.nodes["a"].0));
     let after = before.applied(&diff(json!({"nodes": {"b": {"op": "remove"}}})));
     assert!(Arc::ptr_eq(&after.nodes["a"].0, &before.nodes["a"].0));
+}
+
+#[test]
+fn a_file_read_over_the_document_known_shares_the_nodes_nobody_changed() {
+    for others in [1, 100] {
+        let nodes: Map<String, Value> = (0..others)
+            .map(|at| (format!("n{at}"), json!({"type": "rect", "x": at})))
+            .chain([("a".to_owned(), json!({"type": "text"}))])
+            .collect();
+        let known = document(Value::Object(nodes), &["s"]);
+        let moved = known.applied(&diff(json!({"nodes": {"a": {"op": "remove"}, "n0": {
+            "op": "patch", "fields": {"x": {"op": "put", "value": 7}}
+        }}})));
+        let file = serde_json::to_vec(&moved).unwrap();
+        let read = Document::read(&file, &known).unwrap();
+        assert_eq!(read, moved);
+        let is_shared = |(id, node): &(&String, &Node)| {
+            (known.nodes.get(*id)).is_some_and(|known| Arc::ptr_eq(&known.0, &node.0))
+        };
+        let anew: Vec<&String> = (read.nodes.iter())
+            .filter(|node| !is_shared(node))
+            .map(|(id, _)| id)
+            .collect();
+        assert_eq!(anew, ["n0"], "of {others} others");
+    }
 }
 
 #[test]

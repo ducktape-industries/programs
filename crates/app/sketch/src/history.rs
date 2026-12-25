@@ -6,7 +6,7 @@ use crate::{
 };
 use program::{not_found, stale, wrong_state};
 
-fn entry(ctx: &QueryCtx, board: u64, number: u64) -> Result<Entry, Error> {
+pub(crate) fn entry(ctx: &QueryCtx, board: u64, number: u64) -> Result<Entry, Error> {
     ENTRIES
         .get(ctx, &(board, number))?
         .ok_or_else(|| not_found(format!("sketch {board} has no edit {number} to undo")))

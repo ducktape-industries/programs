@@ -29,6 +29,10 @@ impl Walk {
             scroll: UniformListScrollHandle::default(),
         }
     }
+
+    pub(super) fn stand(&self) -> Stand {
+        self.stand.clone()
+    }
 }
 
 impl Default for Walks {

@@ -32,12 +32,16 @@ fn facing(scene: &Scene, id: u64, there: Point) -> End {
 }
 
 impl Editor {
-    pub fn listed(&self) -> Vec<u64> {
-        let scene = &self.paper.scene;
-        let from = self.hand.join.as_ref().and_then(|join| match &join.drag {
+    pub fn joins_from(&self) -> Option<u64> {
+        match &self.hand.join.as_ref()?.drag {
             Drag::Join(_, from) => from.bound(),
             _ => None,
-        });
+        }
+    }
+
+    pub fn listed(&self) -> Vec<u64> {
+        let scene = &self.paper.scene;
+        let from = self.joins_from();
         let ends = matches!(self.panel, Panel::Ends);
         let offered = scene.order.iter().copied().filter(|id| {
             let joins = scene.objects[id].kind.anchor() & (from != Some(*id));

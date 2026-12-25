@@ -83,6 +83,13 @@ pub enum Query {
     #[ask(Reply::Boards(PageResponse<crate::Board>))]
     #[tool_query(description="Every board of this network, whoever made it, newest made first: where to look for one by its title.",example=crate::examples::boards)]
     Boards { page: PageRequest },
+    #[ask(Reply::Standing(Option<u64>))]
+    #[tool_query(description="This account's newest edit of the board that still stands and is none of but, or null when it has none: what Specific can take back once later work overlaps the ones in but.",example=crate::examples::standing)]
+    Standing {
+        board: u64,
+        account: u64,
+        but: Vec<u64>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -94,6 +101,7 @@ pub enum Reply {
     Changes(PageResponse<Packet>),
     Receipt(Option<Receipt>),
     LinkPreviews(Labels),
+    Standing(Option<u64>),
 }
 
 pub struct Contract;

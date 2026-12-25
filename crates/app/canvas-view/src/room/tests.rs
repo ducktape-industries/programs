@@ -21,7 +21,8 @@ const LANDED: Input = Input::Written {
 };
 
 fn document(clock: u64, nodes: Value) -> Document {
-    serde_json::from_value(json!({"clock": clock, "nodes": nodes, "scenes": ["s"]})).unwrap()
+    let file = json!({"clock": clock, "nodes": nodes, "scenes": ["s"]}).to_string();
+    Document::read(file.as_bytes(), &Document::default()).unwrap()
 }
 
 fn at(object: u8, document: Document) -> Found {
@@ -437,7 +438,7 @@ const FILE_SIZES_AN_OPEN_HOLDS_AT_MOST: usize = 5;
 fn a_large_document_opens_for_a_page_and_a_viewer_in_memory_proportional_to_its_file() {
     let file = grida_file(200, 40);
     let ((room, sent, shown), most_held) = most_held_by(|| {
-        let document: Document = serde_json::from_slice(&file).unwrap();
+        let document = Document::read(&file, &Document::default()).unwrap();
         let mut room = Room::default();
         room.step(Input::Viewed(OTHER));
         room.step(Input::Opened(PAGE));

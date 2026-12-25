@@ -230,7 +230,7 @@ What it wrote in `mine`, in reading order:
 
 The workspace's own files are what make its bytes the SDK's bytes. If you bring your own workspace, copy them from a scaffolded one:
 
-- `Cargo.toml` takes every SDK crate from `duck://duckpond-725bcad1/forge/programs` at one `rev`, the commit of the checkout the scaffold ran from. To build against an older SDK, check that commit out in `programs` first. Its `[profile.release]` is this repository's, since cargo reads it only from the workspace it builds.
+- `Cargo.toml` takes every SDK crate from `duck://duckpond-725bcad1/forge/programs` at one `rev`, the commit of the checkout the scaffold ran from. To build against an older SDK, check that commit out in `programs` first. Its `[profile.release]` is this repository's, since cargo reads it only from the workspace it builds, with a line that builds the view for speed: a view draws again at every event. Give each view you add such a line.
 - `.cargo/config.toml` has cargo fetch `duck://` dependencies with the git command, which runs git-remote-duck. Cargo's own fetcher doesn't.
 - `rust-toolchain.toml` pins the compiler, since the wasm differs between compilers.
 
