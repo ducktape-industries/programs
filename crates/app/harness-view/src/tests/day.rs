@@ -370,7 +370,7 @@ fn an_agent_whose_day_could_not_be_read_is_told_by_its_head() {
 #[test]
 fn an_agents_page_has_its_way_back_while_the_list_of_agents_is_not_read() {
     let mut net = working();
-    net.refuses = Some(|query| matches!(query, harness::Query::Agents { .. }));
+    net.refuses = Some(|query| matches!(query, harness::Query::Setups { .. }));
     let (mut cx, _) = seated_wearing(net, EDDY, by_work);
     let route = SCOUT.to_string();
     cx.host().stream::<HostRoute>().send(route);

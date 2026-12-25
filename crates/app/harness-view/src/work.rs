@@ -94,6 +94,15 @@ pub(crate) enum Page {
     Subject(Option<String>),
 }
 
+impl Page {
+    fn agent(&self) -> Option<u64> {
+        match self {
+            Page::Agents(agent) => Some(*agent),
+            Page::Everyones | Page::Subject(_) => None,
+        }
+    }
+}
+
 /// What the shelves rest on that is read elsewhere.
 pub(crate) struct Around<'a> {
     pub roster: &'a Roster,
@@ -102,6 +111,13 @@ pub(crate) struct Around<'a> {
     pub me: Option<u64>,
     pub look: Look,
     pub tip: u64,
+}
+
+impl<'a> Around<'a> {
+    fn cards(&self, whose: Option<u64>) -> impl Iterator<Item = &'a Card> {
+        let cards = self.roster.cards();
+        cards.filter(move |card| whose.is_none_or(|agent| agent == card.setup.agent))
+    }
 }
 
 /// All that says how the pieces of work stand beside the day's answers. While it is the same so are
@@ -127,18 +143,10 @@ struct Basis {
 }
 
 impl Basis {
-    /// The agent whose work alone is on the shelves.
-    fn agent(&self) -> Option<u64> {
-        match self.page {
-            Page::Agents(agent) => Some(agent),
-            Page::Everyones | Page::Subject(_) => None,
-        }
-    }
-
     /// Whether every piece that stood on `before`'s shelves may stand on these.
     fn lays_over(&self, before: &Basis) -> bool {
         let is_the_day = self.is_laid && before.is_laid && self.from == before.from;
-        let is_whose = self.agent() == before.agent() && self.me == before.me;
+        let is_whose = self.page.agent() == before.page.agent() && self.me == before.me;
         is_the_day && is_whose && self.listed == before.listed
     }
 }
@@ -148,9 +156,11 @@ pub(crate) struct Landed;
 
 impl EventEmitter<Landed> for State {}
 
-/// The day's work. `asked` is what its read took from the roster and the clock, which no answer says.
+/// The day's work, everyone's or one agent's. `asked` is what its read took from the roster and the
+/// clock, which no answer says.
 #[derive(Default)]
 pub(crate) struct State {
+    whose: Option<u64>,
     page: Option<Page>,
     hours: BTreeMap<Hours, Slot<Moved>>,
     blocks: BTreeMap<u64, Block>,
@@ -195,20 +205,19 @@ struct Day {
 }
 
 impl Day {
-    fn of(around: &Around<'_>) -> Option<Day> {
-        let Around { roster, tip, .. } = *around;
-        if tip == 0 {
+    fn of(whose: Option<u64>, around: &Around<'_>) -> Option<Day> {
+        if around.tip == 0 {
             return None;
         }
-        let (from, to) = window(tip, Range::Day);
+        let (from, to) = window(around.tip, Range::Day);
         let moved = |card: &&Card| card.last_time.is_some_and(|last| last >= from);
-        let moved = roster.cards().filter(moved);
+        let moved = around.cards(whose).filter(moved);
         let mut agents: Vec<u64> = moved.map(|card| card.setup.agent).collect();
         agents.sort_unstable();
-        let failing = roster.cards().flat_map(|card| &card.failing);
+        let failing = around.cards(whose).flat_map(|card| &card.failing);
         Some(Day {
             agents,
-            working: asking_of(roster),
+            working: asking_among(around.cards(whose)),
             failing: failing.map(|failing| failing.error.thread).collect(),
             from,
             to,
@@ -266,6 +275,18 @@ struct Block {
 impl Block {
     fn of(conversation: u64) -> u64 {
         conversation / PageRequest::default().limit()
+    }
+
+    fn of_one(&self, agent: u64) -> Block {
+        let seats = self.seats.read.iter().flatten();
+        let seats = seats.filter(|(_, seat)| seat.agent == agent);
+        let seats: Seats = seats.map(|(at, seat)| (*at, seat.clone())).collect();
+        let moved = self.moved.iter();
+        let moved = moved.filter(|(conversation, _)| seats.contains_key(conversation));
+        Block {
+            moved: moved.map(|(at, hours)| (*at, hours.clone())).collect(),
+            seats: Slot::from(Some(seats).filter(|seats| !seats.is_empty())),
+        }
     }
 
     fn dated(&self, mut seats: Seats) -> Seats {
@@ -481,7 +502,12 @@ async fn moved_in(host: Host, hours: Hours) -> Result<Moved, Error> {
     Ok(moved)
 }
 
-async fn due(host: Host, chain: String, account: u64) -> Result<BTreeSet<u64>, Error> {
+async fn due(
+    host: Host,
+    chain: String,
+    account: u64,
+    whose: Option<u64>,
+) -> Result<BTreeSet<u64>, Error> {
     let of = PanelsFor {
         account,
         rows: u8::MAX,
@@ -501,8 +527,9 @@ async fn due(host: Host, chain: String, account: u64) -> Result<BTreeSet<u64>, E
         links: links.clone(),
         page: page(after),
     });
-    let there = there.await?.into_iter();
-    Ok(there.map(|(_, row)| row.conversation).collect())
+    let there = there.await?.into_iter().map(|(_, row)| row);
+    let its = there.filter(|row| whose.is_none_or(|agent| agent == row.agent));
+    Ok(its.map(|row| row.conversation).collect())
 }
 
 async fn block(host: Host, conversations: Vec<u64>) -> Result<Seats, Error> {
@@ -695,10 +722,8 @@ pub(crate) fn stood(
     (of_the_work, None)
 }
 
-/// Every conversation asking now, in order.
-fn asking_of(roster: &Roster) -> BTreeSet<u64> {
-    roster
-        .cards()
+fn asking_among<'a>(cards: impl Iterator<Item = &'a Card>) -> BTreeSet<u64> {
+    cards
         .flat_map(|card| &card.asking)
         .filter(|said| said.thread.asking != Asking::Idle && !said.thread.closed)
         .map(|said| said.thread.id)
@@ -706,11 +731,59 @@ fn asking_of(roster: &Roster) -> BTreeSet<u64> {
 }
 
 impl State {
-    pub(crate) fn of(rooms: Rooms, day: Entity<day::State>) -> State {
+    pub(crate) fn everyones(rooms: Rooms) -> State {
         State {
             rooms,
-            day: Some(day),
             ..State::default()
+        }
+    }
+
+    pub(crate) fn is_of(&self, agent: u64) -> bool {
+        self.whose == Some(agent)
+    }
+
+    pub(crate) fn of_one(agent: u64, everyones: &State, day: Told<day::State>) -> State {
+        let mut its = State {
+            whose: Some(agent),
+            due_to: everyones.due_to,
+            day,
+            chain: everyones.chain.clone(),
+            rooms: everyones.rooms.clone(),
+            ..State::default()
+        };
+        its.take_what_is_read(agent, everyones);
+        its
+    }
+
+    fn take_what_is_read(&mut self, agent: u64, everyones: &State) {
+        let hours = everyones.hours.iter();
+        let hours = hours.filter(|(hours, _)| hours.agent == agent);
+        self.hours = hours
+            .map(|(hours, part)| (*hours, Slot::from(part.read.clone())))
+            .collect();
+        let moved = self.hours.values().flat_map(|part| &part.read);
+        self.restless = moved.flat_map(BTreeMap::keys).copied().collect();
+        for (at, block) in &everyones.blocks {
+            let block = block.of_one(agent);
+            if let Some(seats) = &block.seats.read {
+                self.pieces.seated(&Seats::new(), seats);
+                self.blocks.insert(*at, block);
+            }
+        }
+        let due: Option<BTreeSet<u64>> = everyones.due.read.as_ref().map(|due| {
+            let due = due.iter().copied();
+            due.filter(|conversation| self.seat(*conversation).is_some())
+                .collect()
+        });
+        self.due = Slot::from(due);
+        let pieces = self.pieces.of.keys();
+        self.owners = pieces
+            .filter_map(|about| Some((about.clone(), everyones.owners.get(about)?.clone())))
+            .collect();
+        if let Some(names) = everyones.names.ready() {
+            let mut names = names.clone();
+            names.retain(|about, _| self.pieces.of.contains_key(about));
+            self.names = Reread::from(Loadable::Ready(names));
         }
     }
 
@@ -838,7 +911,7 @@ impl State {
 
     fn basis(&self, page: Page, around: &Around<'_>) -> Basis {
         let listed = |card: &&Card| card.setup.standing != identity_contract::Standing::Revoked;
-        let failing = around.roster.cards().filter(listed);
+        let failing = around.cards(self.whose).filter(listed);
         let failing: Vec<&Failing> = failing.flat_map(|card| &card.failing).collect();
         let named = self.names.ready().into_iter().flatten();
         let closed = named.filter_map(|(about, named)| Some((about.clone(), named.closed_at?)));
@@ -847,10 +920,10 @@ impl State {
             page,
             is_laid: around.look == Look::Work && self.opened.ready().is_some(),
             from: self.asked.as_ref().map_or(0, |day| day.from),
-            listed: (around.roster.cards().filter(listed))
+            listed: (around.cards(self.whose).filter(listed))
                 .map(|card| card.setup.agent)
                 .collect(),
-            asking: asking_of(around.roster),
+            asking: asking_among(around.cards(self.whose)),
             failing: (failing.iter())
                 .map(|failing| (failing.error.thread, failing.stands()))
                 .collect(),
@@ -897,7 +970,7 @@ impl State {
     /// How the piece of work stands by what is read now, where any of it is on the page.
     fn stand(&self, about: &About, basis: &Basis, names: &Names, now: u64) -> Option<Work> {
         let since = now.saturating_sub(DAY + HOUR);
-        let agent = basis.agent();
+        let agent = basis.page.agent();
         let is_of_the_day =
             |seat: &Seat| seat.last_moved() >= since || basis.asking.contains(&seat.conversation);
         let is_on_the_page = |seat: &&Seat| {
@@ -1143,10 +1216,7 @@ impl State {
     }
 
     pub(crate) fn agent(&self) -> Option<u64> {
-        match self.page {
-            Some(Page::Agents(agent)) => Some(agent),
-            _ => None,
-        }
+        self.page.as_ref()?.agent()
     }
 
     fn rest(&mut self, cx: &mut Context<Self>) {
@@ -1198,7 +1268,7 @@ impl State {
     /// Says whether the roster or the clock named another day. Which parts a day has says as much of
     /// whether it is in as their answers do: one in which no agent moved has none, and is in at once.
     fn read_the_day(&mut self, around: &Around<'_>, cx: &mut Context<Self>) -> bool {
-        let day = Day::of(around);
+        let day = Day::of(self.whose, around);
         let due = day.is_some() && day != self.asked;
         if due {
             let before = std::mem::replace(&mut self.asked, day);
@@ -1251,8 +1321,9 @@ impl State {
         let Some(me) = self.due_to else {
             return;
         };
+        let whose = self.whose;
         self.due.follows = Some(cx.keep(
-            move |work: &mut Self, reading| due(reading.host(), work.chain.clone(), me),
+            move |work: &mut Self, reading| due(reading.host(), work.chain.clone(), me, whose),
             |work, read, cx| {
                 if work.due_landed(read) {
                     work.follow_blocks(cx);
@@ -1547,25 +1618,58 @@ impl Agents {
         if matches!(self.screen, Screen::List | Screen::Work | Screen::Stats) {
             tell(&self.day, cx, |day, _| day.forget());
         }
-        let Some(page) = self.work_page() else {
-            return tell(&self.work, cx, State::rest);
+        let page = self.work_page();
+        let whose = page.as_ref().and_then(Page::agent);
+        if let Some(agent) = whose {
+            self.open_one_agents_work(agent, cx);
+        }
+        let is_everyones = page.is_some() && whose.is_none();
+        if !is_everyones {
+            tell(&self.work, cx, State::rest);
+        }
+        if let Some(one_agents_work) = self.one_agents_work.as_ref().filter(|_| whose.is_none()) {
+            one_agents_work.update(cx, State::rest);
+        }
+        let Some(page) = page else {
+            return;
         };
         if self.usage().tab != Tab::Record {
             tell(&self.day, cx, day::State::let_go);
         }
         self.around_the_work(|around| {
-            tell(&self.work, cx, |work, cx| work.follow(page, around, cx));
+            tell(self.work_shown(), cx, |work, cx| {
+                work.follow(page, around, cx);
+            });
         });
+    }
+
+    fn open_one_agents_work(&mut self, agent: u64, cx: &mut Context<Self>) {
+        let open = self.one_agents_work.as_ref();
+        let is_open = open.is_some_and(|work| work.get().is_of(agent));
+        if is_open {
+            return;
+        }
+        let its = State::of_one(agent, &self.everyones_work(), self.day.clone());
+        self.one_agents_work = Some(Self::hear_the_work(its, cx));
+    }
+
+    pub(crate) fn hear_the_work(work: State, cx: &mut Context<Self>) -> Entity<State> {
+        let work = cx.new(|_| work);
+        cx.observe(&work, |view, _, cx| view.settle_soon(cx))
+            .detach();
+        cx.subscribe(&work, |view, _, _: &Landed, cx| view.settle_soon(cx))
+            .detach();
+        work
     }
 
     pub(crate) fn work_ticked(&mut self, cx: &mut Context<Self>) {
         self.around_the_work(|around| {
-            tell(&self.work, cx, |work, cx| work.ticked(around, cx));
+            tell(self.work_shown(), cx, |work, cx| work.ticked(around, cx));
         });
     }
 
     pub(crate) fn work_shelf_more(&mut self, shelf: Shelf, cx: &mut Context<Self>) {
-        tell(&self.work, cx, |work, cx| work.more(shelf, cx));
+        tell(self.work_shown(), cx, |work, cx| work.more(shelf, cx));
     }
 }
 

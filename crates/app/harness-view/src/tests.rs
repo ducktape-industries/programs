@@ -23,6 +23,7 @@ mod policies;
 mod read_results;
 mod reads;
 mod revoked;
+mod roster;
 mod sends;
 mod server_tools;
 mod setup;
@@ -288,6 +289,23 @@ fn cards_of(net: &Net) -> Vec<harness::AgentCard> {
         })
     });
     cards.collect()
+}
+
+fn now_of(net: &Net, agent: u64) -> harness::AgentNow {
+    let mut cards = cards_of(net).into_iter();
+    let card = cards.find(|card| card.setup.agent == agent);
+    let under_way = net.under_way.iter().filter(|row| row.agent == agent);
+    harness::AgentNow {
+        last_time: (card.as_ref())
+            .filter(|card| card.newest.is_some())
+            .map(|card| card.last_time),
+        newest: card.as_ref().and_then(|card| card.newest.clone()),
+        asking: (card.as_ref()).map_or_else(Vec::new, |card| card.asking.clone()),
+        under_way: harness::UnderWayOf {
+            count: under_way.clone().count() as u64,
+            newest: under_way.max_by_key(|row| row.ticket).cloned(),
+        },
+    }
 }
 
 fn thread(id: u64, agent: u64, manager: u64, place: &str) -> ThreadRow {
@@ -1139,30 +1157,8 @@ fn seated_in(
                 });
                 harness::Reply::SessionRows(page(rows.collect()))
             }
-            harness::Query::Conversing { agent } => harness::Reply::Conversing(
-                (cards_of(&net).into_iter())
-                    .find(|card| card.setup.agent == agent)
-                    .map_or(
-                        harness::Conversing {
-                            open: 0,
-                            asking: Vec::new(),
-                            newest: None,
-                            last_time: None,
-                        },
-                        |card| harness::Conversing {
-                            open: card.open,
-                            asking: (card.asking.iter()).map(|said| said.thread.id).collect(),
-                            last_time: card.newest.as_ref().map(|_| card.last_time),
-                            newest: card.newest.map(|said| said.thread.id),
-                        },
-                    ),
-            ),
-            harness::Query::UnderWayOf { agent } => {
-                let of_the_agent = net.under_way.iter().filter(|row| row.agent == agent);
-                harness::Reply::UnderWayOf(harness::UnderWayOf {
-                    count: of_the_agent.clone().count() as u64,
-                    newest: of_the_agent.max_by_key(|row| row.ticket).cloned(),
-                })
+            harness::Query::AgentNow { agent } => {
+                harness::Reply::AgentNow(abi::open::Open::of(&now_of(&net, agent)))
             }
             harness::Query::UnderWay { thread, .. } => harness::Reply::UnderWay(page(
                 net.under_way
@@ -1202,10 +1198,13 @@ fn seated_in(
                         .any(|setup| (setup.agent, setup.manager) == (agent, account)),
             ),
             harness::Query::AgentTools { .. } => harness::Reply::AgentTools(Default::default()),
-            harness::Query::Agents { .. } => {
-                let agents = cards_of(&net);
-                let agents = agents.iter().map(|card| card.setup.agent);
-                harness::Reply::Agents(page(agents.collect()).into())
+            harness::Query::Setups { .. } => {
+                let cards = cards_of(&net);
+                let setups = cards.into_iter().map(|card| {
+                    let listed: harness::ListedSetup = card.setup.into();
+                    abi::open::Open::of(&listed)
+                });
+                harness::Reply::Setups(rows(setups.collect()))
             }
             harness::Query::FinalError { thread } => harness::Reply::FinalError(
                 (net.failing.iter())

@@ -73,6 +73,8 @@ pub struct Agents {
     #[serde(skip)]
     work: Told<work::State>,
     #[serde(skip)]
+    one_agents_work: Told<work::State>,
+    #[serde(skip)]
     day: Told<day::State>,
     #[serde(skip)]
     front: Told<front::Front>,
@@ -456,7 +458,6 @@ impl Agents {
         usage.update(cx, |usage, _| usage.worn(look));
         let walked = cx.new(|_| walked::Walked::default());
         stats.update(cx, |stats, _| stats.begins(rooms.clone(), walked.clone()));
-        roll.update(cx, Roll::read);
         cx.observe(&usage, |view, _, cx| view.settle_soon(cx))
             .detach();
         cx.observe(&offers, |view, _, cx| view.settle_soon(cx))
@@ -477,14 +478,9 @@ impl Agents {
     /// The day's work and what was asked are named as this reader may see them.
     fn begin_the_work(&mut self, cx: &mut Context<Self>) {
         let (rooms, tip) = (self.rooms.clone(), self.now);
-        let day = cx.new(|_| day::State::default());
-        let work = cx.new(|_| work::State::of(rooms, day.clone()));
-        self.day = Some(day);
-        cx.observe(&work, |view, _, cx| view.settle_soon(cx))
-            .detach();
-        cx.subscribe(&work, |view, _, _: &work::Landed, cx| view.settle_soon(cx))
-            .detach();
-        self.work = Some(work);
+        self.day = Some(cx.new(|_| day::State::default()));
+        self.work = Some(Self::hear_the_work(work::State::everyones(rooms), cx));
+        self.one_agents_work = None;
         let record = cx.new(|cx| record::State::at(tip, cx));
         cx.observe(&record, |view, _, cx| {
             view.settle_given(cx);
@@ -593,7 +589,7 @@ impl Agents {
     /// The reader asked for what was refused, or something was written that it rests on.
     fn read_again(&mut self, cx: &mut Context<Self>) {
         tell(&self.roll, cx, Roll::read);
-        tell(&self.work, cx, work::State::read);
+        tell(self.work_shown(), cx, work::State::read);
         tell(&self.record, cx, record::State::read_refused);
         tell(&self.detail, cx, Detailed::read);
         tell(&self.usage, cx, usage::State::read);
@@ -626,8 +622,11 @@ impl Agents {
         });
         self.follow_usage(cx);
         self.follow_stats(cx);
-        let drawn = self.draws_of_the_roll();
-        tell(&self.roll, cx, |roll, cx| roll.draw(drawn, cx));
+        let (drawn, rests_on) = (self.draws_of_the_roll(), self.rests_on());
+        tell(&self.roll, cx, |roll, cx| {
+            roll.rest_on(rests_on, cx);
+            roll.draw(drawn, cx);
+        });
         let picked = self.picks();
         tell(&self.offers, cx, |offers, cx| offers.follow(picked, cx));
         self.settle_talk(cx);

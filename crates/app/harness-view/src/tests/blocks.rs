@@ -33,6 +33,10 @@ fn named(conversation: u64) -> harness::Query {
     }
 }
 
+fn now_of_the(agent: u64) -> harness::Query {
+    harness::Query::AgentNow { agent }
+}
+
 fn is(query: &harness::Query) -> impl Fn(&harness::Query) -> bool + '_ {
     move |one| one == query
 }
@@ -42,8 +46,9 @@ fn a_turn_sends_its_conversation_alone() {
     let (mut cx, shared) = page_of_scout(Net::default(), "conversations");
     (shared.borrow_mut().topics).push((7, "Payments are slow".into()));
     let (sent, asked) = block(&mut cx);
+    let of_it = [named(7), now_of_the(SCOUT)];
     assert!(
-        !sent.is_empty() && sent.iter().all(is(&named(7))),
+        !sent.is_empty() && sent.iter().all(|one| of_it.contains(one)),
         "{sent:?}"
     );
     assert!(asked.is_empty(), "{asked:?}");
@@ -51,7 +56,7 @@ fn a_turn_sends_its_conversation_alone() {
 
     (shared.borrow_mut().topics).push((9, "Paged at night".into()));
     let (sent, asked) = block(&mut cx);
-    assert_eq!(sent, [named(9)], "for the roster's card of its agent");
+    assert_eq!(sent, [now_of_the(ATLAS)], "for its row in the list");
     assert!(asked.is_empty(), "{asked:?}");
 }
 
@@ -71,9 +76,8 @@ fn a_conversation_that_opens_or_closes_moves_the_list_and_only_the_one_that_open
     let theirs = thread(13, ATLAS, EDDY, "chat/deploys");
     shared.borrow_mut().threads.push(theirs);
     let (sent, asked) = block(&mut cx);
-    let at_work = harness::Query::Conversing { agent: ATLAS };
-    assert!(sent.iter().all(|one| *one == at_work), "{sent:?}");
-    assert!(asked.iter().all(is(&named(13))), "{asked:?}");
+    assert_eq!(sent, [now_of_the(ATLAS)]);
+    assert!(asked.is_empty(), "{asked:?}");
 }
 
 fn listed_now(cx: &TestAppContext) -> Vec<u64> {
@@ -187,12 +191,13 @@ fn a_configuration_that_moved_sends_its_agents_setup_and_no_conversation() {
         config.model = "another-model".into();
     }
     let (sent, asked) = block(&mut cx);
-    let setups = [
-        harness::Query::Card { agent: SCOUT },
-        harness::Query::Agent { agent: SCOUT },
-    ];
-    assert!(!sent.is_empty());
-    assert!(sent.iter().all(|one| setups.contains(one)), "{sent:?}");
+    let of_setups = |one: &harness::Query| {
+        matches!(
+            one,
+            harness::Query::Setups { .. } | harness::Query::Agent { agent: SCOUT }
+        )
+    };
+    assert!(!sent.is_empty() && sent.iter().all(of_setups), "{sent:?}");
     assert!(asked.is_empty(), "{asked:?}");
 }
 

@@ -113,6 +113,7 @@ pub struct Work {
     pub deletes: u64,
     pub emissions: u64,
     pub gets: u64,
+    pub scans: u64,
     pub scanned: u64,
     pub blob_gets: u64,
     pub blob_stats: u64,
@@ -570,11 +571,13 @@ impl MockHost {
             }
             HostOp::Scan(scan) => {
                 let entries = scanned(&mock.state, &scan.into());
+                mock.work.scans += 1;
                 mock.work.scanned += entries.len() as u64;
                 HostReply::Entries(entries)
             }
             HostOp::CommittedScan(scan) => {
                 let entries = scanned(mock.committed(), &scan.into());
+                mock.work.scans += 1;
                 mock.work.scanned += entries.len() as u64;
                 HostReply::Entries(entries)
             }

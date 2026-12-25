@@ -1,7 +1,7 @@
 use super::*;
 use crate::usage::insert;
 use crate::{Timing, Usage, UsageCause, UsageKind};
-use program::MockHost;
+use program::{MockHost, Work};
 
 fn model(agent: u64, conversation: u64, time: u64, input: u64, took: Option<u64>) -> UsageRecord {
     UsageRecord {
@@ -98,6 +98,29 @@ fn by_agent_sums_each_agent_over_the_range_a_page_of_agents_at_a_time() {
         [vec![(21, 30), (22, 40), (23, 80), (u64::MAX, 160)]]
     );
     assert_eq!(by_agent_pages(&ctx, 5 * DAY, 6 * DAY, 4), [Vec::new()]);
+}
+
+#[test]
+fn a_sum_of_all_an_agent_did_reads_a_day_of_hours_in_as_many_scans_as_two() {
+    let host = MockHost::default();
+    let ctx = host.exec(MockHost::env(crate::PROGRAM));
+    for hour in 1..24 {
+        insert(&ctx, model(21, 7, DAY + hour * HOUR, 10, None)).unwrap();
+    }
+    let summed = |hours: u64| {
+        let asked = UsageSum {
+            agent: 21,
+            facet: UsageFacet::Whole,
+            from: DAY + HOUR,
+            to: DAY + (1 + hours) * HOUR,
+        };
+        host.borrow_mut().work = Work::default();
+        let stat = sum(&ctx, &asked).unwrap();
+        (stat.usage.input, host.borrow().work.scans)
+    };
+    let ((two, few), (all, many)) = (summed(2), summed(23));
+    assert_eq!((two, all), (20, 230));
+    assert_eq!(few, many);
 }
 
 #[test]

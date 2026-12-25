@@ -1,15 +1,19 @@
-//! `Cards`: every agent harness runs or keeps conversations for as a list of agents draws it, in one read: its setup without
-//! its system prompt, its conversations counted, its newest and each open one asking with their
-//! topics, and the ready accounts model holds over the services its turns are routed to.
+//! Every agent harness runs or keeps conversations for, as a list of agents draws it: `Cards` answers
+//! all of it in one read. For a reader that keeps the list current, `Setups` answers how they are set
+//! up, which seldom moves, and `AgentNow` what one of them does now, which moves as it works.
 use ::program::{Error, QueryCtx, invalid, not_found};
+use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSerialize};
 use identity_contract::AccountNumber;
 use store::{PageRequest, PageResponse, PageRows};
 
-use crate::agents::{card, every_harnessed, harnessed_agent};
+use crate::agents::{card, every_harnessed, harnessed_agent, unprompted};
 use crate::external::EXTERNAL_AGENTS;
 use crate::queries::topic;
-use crate::{AgentCard, AgentSetup, Configured, Spoken, ThreadRow, sessions};
+use crate::{
+    AgentCard, AgentNow, AgentSetup, Configured, ListedSetup, Spoken, ThreadRow, sessions,
+    under_way,
+};
 
 /// Where a page of the agents resumes: among those harness runs, by identity's cursor, and then
 /// those it only keeps conversations for, each in account order.
@@ -25,6 +29,47 @@ pub(crate) fn cards(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<A
 
 pub(crate) fn agents(ctx: &QueryCtx, page: &PageRequest) -> Result<PageRows<AccountNumber>, Error> {
     Ok(every(ctx, "agents", page)?.into())
+}
+
+pub(crate) fn setups(
+    ctx: &QueryCtx,
+    page: &PageRequest,
+) -> Result<PageRows<Open<ListedSetup>>, Error> {
+    let PageResponse { items, next, .. } = every(ctx, "setups", page)?;
+    let mut setups = Vec::new();
+    for number in items {
+        setups.extend(unprompted(ctx, number)?.as_ref().map(Open::of));
+    }
+    Ok(PageRows {
+        items: setups,
+        next,
+    })
+}
+
+pub(crate) fn now(ctx: &QueryCtx, agent: AccountNumber) -> Result<Open<AgentNow>, Error> {
+    Ok(Open::of(&AgentNow {
+        last_time: sessions::moved(ctx, agent)?,
+        newest: newest(ctx, agent)?,
+        asking: asking(ctx, agent)?,
+        under_way: under_way::under_way_of(ctx, agent)?,
+    }))
+}
+
+fn newest(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<Spoken>, Error> {
+    let newest = sessions::newest(ctx, agent)?;
+    newest.map(|thread| spoken(ctx, thread)).transpose()
+}
+
+fn asking(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<Spoken>, Error> {
+    let asking = sessions::asking(ctx, agent)?.into_iter();
+    asking.map(|thread| spoken(ctx, thread)).collect()
+}
+
+fn spoken(ctx: &QueryCtx, thread: ThreadRow) -> Result<Spoken, Error> {
+    Ok(Spoken {
+        topic: topic(ctx, thread.id)?,
+        thread,
+    })
 }
 
 fn every(
@@ -82,15 +127,7 @@ fn agent_card(ctx: &QueryCtx, number: AccountNumber) -> Result<AgentCard, Error>
 }
 
 fn drawn(ctx: &QueryCtx, number: AccountNumber, setup: AgentSetup) -> Result<AgentCard, Error> {
-    let spoken = |thread: ThreadRow| -> Result<Spoken, Error> {
-        Ok(Spoken {
-            topic: topic(ctx, thread.id)?,
-            thread,
-        })
-    };
     let open = sessions::open(ctx, number)?;
-    let asking = sessions::asking(ctx, number)?.into_iter().map(spoken);
-    let asking = asking.collect::<Result<Vec<_>, _>>()?;
     let serving = match &setup.configured {
         Configured::Provided { provider, .. } => Some(crate::turns::ready(ctx, provider)?),
         _ => None,
@@ -99,8 +136,8 @@ fn drawn(ctx: &QueryCtx, number: AccountNumber, setup: AgentSetup) -> Result<Age
         open,
         closed: sessions::opened_by(ctx, number)?.saturating_sub(open),
         last_time: sessions::moved(ctx, number)?.unwrap_or(0),
-        newest: sessions::newest(ctx, number)?.map(spoken).transpose()?,
-        asking,
+        newest: newest(ctx, number)?,
+        asking: asking(ctx, number)?,
         serving,
         setup,
     })

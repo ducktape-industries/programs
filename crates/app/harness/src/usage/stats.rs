@@ -204,6 +204,11 @@ fn spans(from: u64, to: u64) -> Vec<(u8, u64, u64)> {
 fn sum(ctx: &QueryCtx, sum: &UsageSum) -> Result<UsageStat, Error> {
     let (family, name) = named(&sum.facet);
     let (first, end) = whole_hours(sum.from, sum.to);
+    let has_one_row_an_hour = sum.facet == UsageFacet::Whole;
+    if has_one_row_an_hour {
+        let mut summed = sums(ctx, sum.agent, family.family(), first, end)?;
+        return Ok(summed.remove(&UsageFacet::Whole).unwrap_or_default());
+    }
     let mut summed = UsageStat::default();
     for (span, from, to) in spans(first, end) {
         let of = (sum.agent, (span, family.family()));

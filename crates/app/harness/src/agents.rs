@@ -6,7 +6,7 @@ use ::program::{
     unexpected_reply, wrong_state,
 };
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::{AccountNumber, Category, Kind, Profile, Standing};
+use identity_contract::{AccountNumber, Category, Face, Kind, Profile, Standing};
 use notifications_contract::{Actor, Change, Kind as Changed, Reason, Source};
 use store::PageRequest;
 
@@ -20,8 +20,8 @@ use crate::resume;
 use crate::state::{LAST, PLACES, THREADS};
 use crate::turns::{converse, say};
 use crate::{
-    AgentSetup, Body, Config, Configured, Envelope, HeardInput, HeardWhy, Named, Op, Place, Spot,
-    ThreadRow, Via,
+    AgentSetup, Body, Config, Configured, Envelope, HeardInput, HeardWhy, ListedSetup, Named, Op,
+    Place, Spot, ThreadRow, Via,
 };
 
 pub(crate) struct Agent {
@@ -41,13 +41,19 @@ pub(crate) fn profile(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Pr
 }
 
 pub(crate) fn harnessed(profile: &Profile, me: &str) -> Option<(Agent, Standing)> {
-    let Kind::Program { script, .. } = &profile.kind else {
-        return None;
-    };
-    let calls_harness = script.as_ref().is_some_and(|script| script.calls == me);
-    match calls_harness {
+    match calls(&profile.kind, me) {
         true => scripted(profile.number, profile.name.clone(), profile.kind.clone()),
         false => None,
+    }
+}
+
+fn calls(kind: &Kind, program: &str) -> bool {
+    match kind {
+        Kind::Program { script, .. } => {
+            let script = script.as_ref();
+            script.is_some_and(|script| script.calls == program)
+        }
+        _ => false,
     }
 }
 
@@ -73,16 +79,42 @@ fn scripted(number: AccountNumber, name: String, kind: Kind) -> Option<(Agent, S
 pub(crate) type Harnessed = (Vec<(Agent, Standing)>, Option<Vec<u8>>);
 
 pub(crate) fn every_harnessed(ctx: &QueryCtx, page: PageRequest) -> Result<Harnessed, Error> {
-    use identity_contract::{Query, Reply};
-    let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
     let program = ctx.env().program.clone();
-    let found = match ctx.query(identity, &Query::RunBy { program, page })? {
-        Reply::Found(found) => found,
-        other => return Err(unexpected_reply(identity, "RunBy", &other)),
-    };
-    let faces = found.items.iter().filter_map(|face| face.read());
+    let run_by = identity_contract::Query::RunBy { program, page };
+    let (faces, next) = found(ctx, "RunBy", &run_by)?;
     let agents = faces.filter_map(|face| scripted(face.number, face.name, face.kind));
-    Ok((agents.collect(), found.next))
+    Ok((agents.collect(), next))
+}
+
+pub(crate) fn harnessed_named(
+    ctx: &QueryCtx,
+    starts: &str,
+    page: PageRequest,
+) -> Result<Harnessed, Error> {
+    let named = identity_contract::Query::Named {
+        starts: starts.to_owned(),
+        programs: false,
+        page,
+    };
+    let (faces, next) = found(ctx, "Named", &named)?;
+    let me = &ctx.env().program;
+    let agents = faces.filter(|face| calls(&face.kind, me));
+    let agents = agents.filter_map(|face| scripted(face.number, face.name, face.kind));
+    Ok((agents.collect(), next))
+}
+
+fn found(
+    ctx: &QueryCtx,
+    name: &str,
+    asked: &identity_contract::Query,
+) -> Result<(impl Iterator<Item = Face> + use<>, Option<Vec<u8>>), Error> {
+    let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
+    let found = match ctx.query(identity, asked)? {
+        identity_contract::Reply::Found(found) => found,
+        other => return Err(unexpected_reply(identity, name, &other)),
+    };
+    let faces = found.items.into_iter().filter_map(|face| face.read());
+    Ok((faces, found.next))
 }
 
 pub(crate) fn runs_here(profile: &Profile, me: &str) -> Option<Agent> {
@@ -216,21 +248,41 @@ pub(crate) fn provided(
 }
 
 pub(crate) fn setup(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<AgentSetup>, Error> {
+    let set_up = set_up(ctx, number)?;
+    set_up
+        .map(|set_up| with_its_current(ctx, set_up))
+        .transpose()
+}
+
+fn with_its_current(ctx: &QueryCtx, set_up: ListedSetup) -> Result<AgentSetup, Error> {
+    let current = match set_up.configured {
+        Configured::External => None,
+        _ => current(ctx, set_up.agent)?.map(|thread| thread.id),
+    };
+    Ok(AgentSetup {
+        agent: set_up.agent,
+        manager: set_up.manager,
+        standing: set_up.standing,
+        path: set_up.path,
+        configured: set_up.configured,
+        current,
+    })
+}
+
+fn set_up(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<ListedSetup>, Error> {
     let Some((agent, standing)) = profile(ctx, number)?
         .as_ref()
         .and_then(|profile| harnessed(profile, &ctx.env().program))
     else {
-        return crate::external::setup(ctx, number);
+        return crate::external::set_up(ctx, number);
     };
     let configured = as_it_stands(ctx, &agent.path, configured(ctx, &agent.path)?)?;
-    let current = current(ctx, agent.number)?.map(|thread| thread.id);
-    Ok(Some(AgentSetup {
+    Ok(Some(ListedSetup {
         agent: agent.number,
         manager: agent.manager,
         standing,
         path: agent.path,
         configured,
-        current,
     }))
 }
 
@@ -262,16 +314,26 @@ fn as_it_stands(
     Ok(configured)
 }
 
-// `setup` with the system prompt left out, the rest as it is
-pub(crate) fn card(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<AgentSetup>, Error> {
-    let mut setup = setup(ctx, number)?;
-    if let Some(setup) = &mut setup
+// `set_up` with the system prompt left out, the rest as it is
+pub(crate) fn unprompted(
+    ctx: &QueryCtx,
+    number: AccountNumber,
+) -> Result<Option<ListedSetup>, Error> {
+    let mut set_up = set_up(ctx, number)?;
+    if let Some(set_up) = &mut set_up
         && let Configured::Provided { config, .. } | Configured::Unprovided { config, .. } =
-            &mut setup.configured
+            &mut set_up.configured
     {
         config.system = String::new();
     }
-    Ok(setup)
+    Ok(set_up)
+}
+
+pub(crate) fn card(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<AgentSetup>, Error> {
+    let set_up = unprompted(ctx, number)?;
+    set_up
+        .map(|set_up| with_its_current(ctx, set_up))
+        .transpose()
 }
 
 pub(crate) fn harnessed_agent(

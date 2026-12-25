@@ -33,8 +33,19 @@ impl Agents {
         read_of(&self.roll)
     }
 
-    pub(crate) fn work(&self) -> Ref<'_, work::State> {
+    pub(crate) fn everyones_work(&self) -> Ref<'_, work::State> {
         read_of(&self.work)
+    }
+
+    pub(crate) fn work_shown(&self) -> &Told<work::State> {
+        match self.work_page() {
+            Some(work::Page::Agents(_)) if self.one_agents_work.is_some() => &self.one_agents_work,
+            _ => &self.work,
+        }
+    }
+
+    pub(crate) fn work(&self) -> Ref<'_, work::State> {
+        read_of(self.work_shown())
     }
 
     pub(crate) fn front(&self) -> Ref<'_, Front> {

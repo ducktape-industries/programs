@@ -11,7 +11,7 @@ use view::wire::Timing;
 use view::{Div, Stateful};
 
 use crate::read::{Card, page};
-use crate::roll::{Drawn, Roll};
+use crate::roll::{Roll, Whom};
 use crate::tokens::HOUR;
 use crate::words::{agent_sentence_topic, last_moved};
 use crate::{Agents, Screen, State as Doing, agent_state};
@@ -83,9 +83,9 @@ fn stands(card: &Card) -> bool {
 }
 
 impl Roll {
-    pub(crate) fn draw(&mut self, drawn: Drawn, cx: &mut Context<Self>) {
+    pub(crate) fn draw(&mut self, drawn: Whom, cx: &mut Context<Self>) {
         self.drawn = drawn;
-        if drawn == Drawn::Every {
+        if drawn == Whom::Every {
             return self.lately_due(cx);
         }
         self.lately.data.rest();
@@ -97,7 +97,7 @@ impl Roll {
         let (Some(from), Some(roster), true) = (
             now.checked_sub(DAYS * DAY),
             self.roster.ready(),
-            self.drawn == Drawn::Every,
+            self.drawn == Whom::Every,
         ) else {
             return;
         };
@@ -134,12 +134,28 @@ impl Agents {
         }
     }
 
-    pub(crate) fn draws_of_the_roll(&self) -> Drawn {
-        if self.lists_the_agents() {
-            return Drawn::Every;
+    pub(crate) fn draws_of_the_roll(&self) -> Whom {
+        match self.lists_the_agents() {
+            true => Whom::Every,
+            false => self.agent_of_the_page(),
         }
+    }
+
+    fn agent_of_the_page(&self) -> Whom {
         let opened = self.transcript().map(|shown| shown.thread.agent);
-        Drawn::One(self.screen.agent().or(opened))
+        Whom::One(self.screen.agent().or(opened))
+    }
+
+    pub(crate) fn rests_on(&self) -> Whom {
+        let is_of_one = match self.active_screen() {
+            Screen::Agent(_) => !self.lists_the_agents(),
+            Screen::Thread(_) | Screen::Part(..) | Screen::Usage(_) => true,
+            _ => false,
+        };
+        match is_of_one {
+            true => self.agent_of_the_page(),
+            false => Whom::Every,
+        }
     }
 
     /// Asked of each agent the list draws, in the order it draws them.

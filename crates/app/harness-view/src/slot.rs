@@ -18,6 +18,15 @@ impl<T> Default for Slot<T> {
     }
 }
 
+impl<T> From<Option<T>> for Slot<T> {
+    fn from(read: Option<T>) -> Self {
+        Self {
+            read,
+            ..Self::default()
+        }
+    }
+}
+
 impl<T: PartialEq> Slot<T> {
     /// Says whether the answer says otherwise than what stood.
     pub(crate) fn land(&mut self, read: Result<T, Error>) -> bool {
@@ -44,5 +53,10 @@ impl<T> Slot<T> {
 
     pub(crate) fn stands(&self) -> bool {
         self.follows.is_some() && self.refused.is_none()
+    }
+
+    pub(crate) fn rest(&mut self) {
+        self.refused = None;
+        self.follows = None;
     }
 }

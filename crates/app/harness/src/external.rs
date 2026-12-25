@@ -9,7 +9,7 @@ use crate::agents::{Agent, profile, thread};
 use crate::conversations::{Opening, open};
 use crate::gate::Act;
 use crate::state::{TALLIES, THREADS, TOPICS};
-use crate::{AgentSetup, Asking, Body, Configured, Partial, Tally, ThreadRow};
+use crate::{Asking, Body, Configured, ListedSetup, Partial, Tally, ThreadRow};
 
 pub(crate) const EXTERNAL: Set<u64> = Set::new("external/");
 pub(crate) const EXTERNAL_AGENTS: Set<AccountNumber> = Set::new("external-agent/");
@@ -38,7 +38,7 @@ fn keeper(profile: Profile) -> (Agent, Standing) {
     (agent, standing)
 }
 
-pub(crate) fn setup(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<AgentSetup>, Error> {
+pub(crate) fn set_up(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<ListedSetup>, Error> {
     if !keeps_conversations(ctx, number) {
         return Ok(None);
     }
@@ -46,13 +46,12 @@ pub(crate) fn setup(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Agen
         return Ok(None);
     };
     let (agent, standing) = keeper(profile);
-    Ok(Some(AgentSetup {
+    Ok(Some(ListedSetup {
         agent: agent.number,
         manager: agent.manager,
         standing,
         path: agent.path,
         configured: Configured::External,
-        current: None,
     }))
 }
 

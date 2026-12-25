@@ -760,7 +760,7 @@ impl Agents {
     /// Tells the work what its conversations are called by, as that is read.
     pub(crate) fn settle_given(&mut self, cx: &mut Context<Self>) {
         let given = self.record().given();
-        tell(&self.work, cx, |work, cx| work.is_given(given, cx));
+        tell(self.work_shown(), cx, |work, cx| work.is_given(given, cx));
     }
 
     pub(crate) fn record_ticked(&mut self, cx: &mut Context<Self>) {

@@ -522,6 +522,33 @@
       }
     ],
     [
+      "AgentNow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "last_time",
+                "Option<u64>"
+              ],
+              [
+                "newest",
+                "Option<Spoken>"
+              ],
+              [
+                "asking",
+                "Vec<Spoken>"
+              ],
+              [
+                "under_way",
+                "UnderWayOf"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "AgentSetup",
       {
         "struct": {
@@ -5290,6 +5317,37 @@
       }
     ],
     [
+      "ListedSetup",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "manager",
+                "u64"
+              ],
+              [
+                "standing",
+                "Standing"
+              ],
+              [
+                "path",
+                "String"
+              ],
+              [
+                "configured",
+                "Configured"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Live",
       {
         "struct": {
@@ -7797,6 +7855,19 @@
       }
     ],
     [
+      "Open<AgentNow>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Draft>",
       {
         "sequence": {
@@ -7837,6 +7908,19 @@
     ],
     [
       "Open<KeptAtWork>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<ListedSetup>",
       {
         "sequence": {
           "elements": "u8",
@@ -10607,6 +10691,25 @@
       }
     ],
     [
+      "PageRows<Open<ListedSetup>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<ListedSetup>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRows<Open<WorkNow>>",
       {
         "struct": {
@@ -12160,6 +12263,21 @@
               121,
               "BookedFor",
               "Query__BookedFor"
+            ],
+            [
+              122,
+              "Setups",
+              "Query__Setups"
+            ],
+            [
+              123,
+              "AgentNow",
+              "Query__AgentNow"
+            ],
+            [
+              124,
+              "AskableNamed",
+              "Query__AskableNamed"
             ]
           ]
         }
@@ -12224,6 +12342,21 @@
     ],
     [
       "Query__AgentCard",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__AgentNow",
       {
         "struct": {
           "fields": {
@@ -12310,6 +12443,29 @@
               [
                 "account",
                 "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__AskableNamed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "starts",
+                "String"
               ],
               [
                 "page",
@@ -13419,6 +13575,21 @@
               [
                 "agent",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Setups",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -14784,6 +14955,16 @@
               104,
               "BookedFor",
               "Reply__BookedFor"
+            ],
+            [
+              105,
+              "Setups",
+              "Reply__Setups"
+            ],
+            [
+              106,
+              "AgentNow",
+              "Reply__AgentNow"
             ]
           ]
         }
@@ -14832,6 +15013,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<AgentCard>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__AgentNow",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Open<AgentNow>"
             ]
           }
         }
@@ -15528,6 +15721,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Settings>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Setups",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<ListedSetup>>"
             ]
           }
         }
@@ -21487,6 +21692,19 @@
       {
         "sequence": {
           "elements": "Open<GistTold>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<ListedSetup>>",
+      {
+        "sequence": {
+          "elements": "Open<ListedSetup>",
           "length_range": {
             "end": 4294967295,
             "start": 0

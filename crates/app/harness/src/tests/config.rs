@@ -377,6 +377,11 @@ fn numbers(listed: &crate::PageResponse<crate::AskableAgent>) -> Vec<AccountNumb
     listed.items.iter().map(|listed| listed.agent).collect()
 }
 
+fn created(chain: &MockChain, name: &str) -> AccountNumber {
+    let create = identity::Op::CreateAgent { name: name.into() };
+    number(identity_op(chain, ADA, create).unwrap())
+}
+
 // `Askable` is the agents harness runs that hear an account: a program account whose script
 // calls another program, or none, is no such agent, and one that stops hearing the account or is
 // suspended leaves the list
@@ -384,10 +389,7 @@ fn numbers(listed: &crate::PageResponse<crate::AskableAgent>) -> Vec<AccountNumb
 fn askable_lists_the_agents_harness_runs_that_hear_the_account() {
     let world = world();
     let chain = &world.chain;
-    let create = |name: &str| {
-        let create = identity::Op::CreateAgent { name: name.into() };
-        number(identity_op(chain, ADA, create).unwrap())
-    };
+    let create = |name: &str| created(chain, name);
     let unscripted = create("Machine");
     let routed = create("Route");
     let script = identity::Op::SetScript {
@@ -424,6 +426,56 @@ fn askable_lists_the_agents_harness_runs_that_hear_the_account() {
     identity_op(chain, ADA, suspend).unwrap();
     let for_ada = askable(chain, world.ada, PageRequest::every());
     assert_eq!(numbers(&for_ada), [world.agent]);
+}
+
+fn askable_named(
+    chain: &MockChain,
+    account: AccountNumber,
+    starts: &str,
+    page: PageRequest,
+) -> crate::PageResponse<crate::AskableAgent> {
+    let starts = starts.to_owned();
+    let asked = Query::AskableNamed {
+        account,
+        starts,
+        page,
+    };
+    let Reply::Askable(found) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!()
+    };
+    found
+}
+
+#[test]
+fn askable_named_finds_an_agent_that_may_be_asked_by_the_start_of_a_word_of_its_name() {
+    let world = world();
+    let chain = &world.chain;
+    let _unscripted = created(chain, "Scrap");
+    let scribe = created(chain, "Night Scribe");
+    scripted(chain, scribe, CONFIG);
+    let found = |account: AccountNumber, starts: &str| {
+        numbers(&askable_named(chain, account, starts, PageRequest::every()))
+    };
+    assert_eq!(found(world.bo, "sc"), [world.agent, scribe]);
+    assert_eq!(found(world.bo, "NIGHT"), [scribe]);
+    assert!(found(world.bo, "bo").is_empty(), "a person is no agent");
+    let first = askable_named(chain, world.bo, "sc", PageRequest::first(1));
+    assert_eq!(numbers(&first), [world.agent]);
+    let rest = PageRequest::resume(first.next, 1);
+    assert_eq!(
+        numbers(&askable_named(chain, world.bo, "sc", rest)),
+        [scribe]
+    );
+    manager_only(&world);
+    assert_eq!(
+        found(world.bo, "sc"),
+        [scribe],
+        "Scout now answers Ada alone"
+    );
+    assert_eq!(found(world.ada, "sc"), [world.agent, scribe]);
+    let suspend = identity::Op::Suspend { account: scribe };
+    identity_op(chain, ADA, suspend).unwrap();
+    assert_eq!(found(world.ada, "sc"), [world.agent]);
 }
 
 #[test]

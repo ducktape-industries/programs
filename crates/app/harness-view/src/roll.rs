@@ -1,9 +1,10 @@
-//! The agents harness runs, as the list and every page that names one read them. Each is a read of
-//! its own, so the one that moved is the one read again; it is drawn again where a screen draws it
-//! (`Drawn`) and a word of it moved, and `Moved` tells who rests on it without drawing it.
+//! The agents harness runs, as the screens read them. A screen rests on every agent or on one, and none
+//! but those are asked of. What each does now is a read of its own, drawn again where a screen draws the
+//! agent and a word of it moved; `Moved` tells who rests on it without drawing it.
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
+use harness_contract::AgentNow;
 use view::prelude::*;
 
 use crate::lately;
@@ -11,20 +12,23 @@ use crate::read::{self, Card, Index, Rooms, Roster, Seated};
 use crate::slot::Slot;
 use crate::words::{last_moved, read_otherwise};
 
-/// Whom the screen draws.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(crate) enum Drawn {
-    #[default]
+/// Every agent, or the one a page is of once that is known.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Whom {
     Every,
     One(Option<u64>),
 }
 
-impl Drawn {
-    fn shows(self, agent: u64) -> bool {
+impl Whom {
+    pub(crate) fn holds(self, agent: u64) -> bool {
         match self {
             Self::Every => true,
             Self::One(one) => one == Some(agent),
         }
+    }
+
+    fn is_known(self) -> bool {
+        self != Self::One(None)
     }
 }
 
@@ -34,13 +38,15 @@ pub(crate) struct Moved;
 impl EventEmitter<Moved> for Roll {}
 
 pub(crate) struct Roll {
-    pub(crate) drawn: Drawn,
+    pub(crate) drawn: Whom,
+    rests_on: Whom,
     pub(crate) roster: Loadable<Roster>,
     pub(crate) lately: lately::State,
     /// The newest head's time, which "ago" is counted from.
     pub(crate) now: u64,
     index: Slot<Index>,
-    cards: BTreeMap<u64, Slot<Option<Card>>>,
+    index_is_of: Whom,
+    doing: BTreeMap<u64, Slot<AgentNow>>,
     /// How many accounts of each provider an agent asks are ready.
     serving: BTreeMap<String, Slot<usize>>,
     /// Whether any provider is ready, which only an empty list asks.
@@ -52,12 +58,14 @@ pub(crate) struct Roll {
 impl Roll {
     pub(crate) fn of(rooms: Rooms, now: u64, reader: Option<u64>) -> Self {
         Self {
-            drawn: Drawn::default(),
+            drawn: Whom::Every,
+            rests_on: Whom::One(None),
             roster: Loadable::Idle,
             lately: lately::State::default(),
             now,
             index: Slot::default(),
-            cards: BTreeMap::new(),
+            index_is_of: Whom::One(None),
+            doing: BTreeMap::new(),
             serving: BTreeMap::new(),
             model_ready: Slot::default(),
             reader,
@@ -73,6 +81,16 @@ impl Roll {
         }
     }
 
+    pub(crate) fn rest_on(&mut self, whom: Whom, cx: &mut Context<Self>) {
+        if self.rests_on == whom {
+            return;
+        }
+        self.rests_on = whom;
+        self.roster = Loadable::Idle;
+        cx.notify();
+        self.read(cx);
+    }
+
     /// Asks for each part of the roster that nothing stands for.
     pub(crate) fn read(&mut self, cx: &mut Context<Self>) {
         if self.roster.failed().is_some() {
@@ -82,35 +100,62 @@ impl Roll {
         if self.model_ready.refused.is_some() {
             self.model_ready = Slot::default();
         }
-        if !self.index.stands() {
-            let rooms = self.rooms.clone();
-            self.index.follows = Some(cx.keep(
-                move |_: &mut Self, reading| read::index(reading.host(), rooms.clone()),
-                |roll, read, cx| {
-                    roll.index.land(read);
-                    roll.follow_cards(cx);
-                },
-            ));
+        if self.rests_on.is_known() {
+            self.follow_index(cx);
+            self.follow_agents(cx);
         }
-        self.follow_cards(cx);
     }
 
-    fn follow_cards(&mut self, cx: &mut Context<Self>) {
-        let index = self.index.read.iter();
-        let agents: BTreeSet<u64> = index
-            .flat_map(|index| &index.agents)
-            .map(|seated| seated.agent)
-            .collect();
-        self.cards.retain(|agent, _| agents.contains(agent));
+    fn follow_index(&mut self, cx: &mut Context<Self>) {
+        let holds_them = self.index_is_of == Whom::Every || self.index_is_of == self.rests_on;
+        if !holds_them {
+            self.index = Slot::default();
+            self.index_is_of = self.rests_on;
+        }
+        if self.index.stands() {
+            return;
+        }
+        let (rooms, whom) = (self.rooms.clone(), self.index_is_of);
+        self.index.follows = Some(cx.keep(
+            move |_: &mut Self, reading| read::index(reading.host(), rooms.clone(), whom),
+            |roll, read, cx| {
+                roll.index.land(read);
+                roll.follow_agents(cx);
+            },
+        ));
+    }
+
+    fn seated(&self) -> Option<impl Iterator<Item = &Seated>> {
+        let index = self.index.read.as_ref();
+        let agents = index.filter(|_| self.rests_on.is_known())?.agents.iter();
+        Some(agents.filter(|seated| self.rests_on.holds(seated.agent)))
+    }
+
+    fn follow_agents(&mut self, cx: &mut Context<Self>) {
+        if !self.rests_on.is_known() {
+            return;
+        }
+        let agents: BTreeSet<u64> = match self.rests_on {
+            Whom::Every => {
+                let seated = self.seated().into_iter().flatten();
+                seated.map(|seated| seated.agent).collect()
+            }
+            Whom::One(one) => one.into_iter().collect(),
+        };
+        for (agent, doing) in &mut self.doing {
+            if !agents.contains(agent) {
+                doing.rest();
+            }
+        }
         for agent in agents {
-            let card = self.cards.entry(agent).or_default();
-            if card.stands() {
+            let doing = self.doing.entry(agent).or_default();
+            if doing.stands() {
                 continue;
             }
             let rooms = self.rooms.clone();
-            card.follows = Some(cx.keep(
-                move |_: &mut Self, reading| read::card(reading.host(), rooms.clone(), agent),
-                move |roll, read, cx| roll.card_landed(agent, read, cx),
+            doing.follows = Some(cx.keep(
+                move |_: &mut Self, reading| read::doing(reading.host(), rooms.clone(), agent),
+                move |roll, read, cx| roll.doing_landed(agent, read, cx),
             ));
         }
         self.follow_serving(cx);
@@ -118,11 +163,14 @@ impl Roll {
     }
 
     fn follow_serving(&mut self, cx: &mut Context<Self>) {
-        let cards = self.cards.values();
-        let cards = cards.filter_map(|card| card.read.as_ref()?.as_ref());
-        let providers: BTreeSet<String> = cards.filter_map(Card::asks).map(str::to_owned).collect();
-        self.serving
-            .retain(|provider, _| providers.contains(provider));
+        let seated = self.seated().into_iter().flatten();
+        let providers = seated.filter_map(Seated::asks).map(str::to_owned);
+        let providers: BTreeSet<String> = providers.collect();
+        for (provider, serving) in &mut self.serving {
+            if !providers.contains(provider) {
+                serving.rest();
+            }
+        }
         for provider in providers {
             let serving = self.serving.entry(provider.clone()).or_default();
             if serving.stands() {
@@ -141,29 +189,23 @@ impl Roll {
         }
     }
 
-    fn card_landed(
-        &mut self,
-        agent: u64,
-        read: Result<Option<Card>, Error>,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(card) = self.cards.get_mut(&agent) else {
+    fn doing_landed(&mut self, agent: u64, read: Result<AgentNow, Error>, cx: &mut Context<Self>) {
+        let Some(doing) = self.doing.get_mut(&agent) else {
             return;
         };
-        if !card.land(read) {
+        if !doing.land(read) {
             return;
         }
-        self.follow_serving(cx);
-        let card = self.seated(agent).and_then(|seated| self.card(seated));
+        let card = self.card_of(agent);
         let moved = match (self.roster.ready_mut(), card) {
-            (Some(roster), Some(Some(card))) => roster.takes(card, self.now),
+            (Some(roster), Some(card)) => roster.takes(card, self.now),
             _ => None,
         };
         match moved {
             Some(true) => {
                 self.lately_due(cx);
                 cx.emit(Moved);
-                if self.drawn.shows(agent) {
+                if self.drawn.holds(agent) {
                     cx.notify();
                 }
             }
@@ -172,32 +214,30 @@ impl Roll {
         }
     }
 
-    fn seated(&self, agent: u64) -> Option<&Seated> {
-        let agents = &self.index.read.as_ref()?.agents;
-        agents.iter().find(|seated| seated.agent == agent)
+    fn card_of(&self, agent: u64) -> Option<Rc<Card>> {
+        let mut seated = self.seated()?;
+        self.card(seated.find(|seated| seated.agent == agent)?)
     }
 
-    /// An agent as it is drawn, once all that is said of it is read: `Some(None)` where harness runs
-    /// it no more.
-    fn card(&self, seated: &Seated) -> Option<Option<Rc<Card>>> {
-        let Some(card) = self.cards.get(&seated.agent)?.read.as_ref()? else {
-            return Some(None);
-        };
-        let serving = match card.asks() {
+    fn card(&self, seated: &Seated) -> Option<Rc<Card>> {
+        let now = self.doing.get(&seated.agent)?.read.as_ref()?;
+        let serving = match seated.asks() {
             Some(provider) => Some(*self.serving.get(provider)?.read.as_ref()?),
             None => None,
         };
-        let failing = &self.index.read.as_ref()?.failing;
-        let its = failing
-            .iter()
-            .filter(|failing| failing.agent == seated.agent);
-        Some(Some(Rc::new(Card {
+        let failing = self.index.read.as_ref()?.failing.iter();
+        let failing = failing.filter(|failing| failing.agent == seated.agent);
+        Some(Rc::new(Card {
             name: seated.name.clone(),
-            note: seated.note,
-            failing: its.cloned().collect(),
+            setup: seated.setup.clone(),
+            last_time: now.last_time,
+            newest: now.newest.clone(),
+            asking: now.asking.clone(),
+            failing: failing.cloned().collect(),
             serving,
-            ..card.clone()
-        })))
+            under_way: now.under_way.clone(),
+            note: seated.note,
+        }))
     }
 
     fn model_ready(&mut self, cx: &mut Context<Self>) -> Option<bool> {
@@ -214,13 +254,8 @@ impl Roll {
     }
 
     fn agents(&self) -> Option<Vec<Rc<Card>>> {
-        let agents = &self.index.read.as_ref()?.agents;
-        if self.cards.values().any(|card| card.read.is_none()) {
-            return None;
-        }
-        let cards = agents.iter().map(|seated| self.card(seated));
-        let cards: Vec<Option<Rc<Card>>> = cards.collect::<Option<_>>()?;
-        Some(cards.into_iter().flatten().collect())
+        let cards = self.seated()?.map(|seated| self.card(seated));
+        cards.collect()
     }
 
     /// The whole roster, once every part of it is read; what stood before stands until then.
@@ -228,7 +263,8 @@ impl Roll {
         let Some(agents) = self.agents() else {
             return self.refused(cx);
         };
-        let model_ready = match agents.is_empty() {
+        let there_is_none = self.rests_on == Whom::Every && agents.is_empty();
+        let model_ready = match there_is_none {
             true => self.model_ready(cx),
             false => {
                 self.model_ready = Slot::default();
@@ -257,17 +293,17 @@ impl Roll {
     }
 
     fn refusal(&self) -> Option<Error> {
-        let cards = self.cards.values().map(|card| &card.refused);
+        let doing = self.doing.values().map(|doing| &doing.refused);
         let serving = self.serving.values().map(|serving| &serving.refused);
         let of_all = [&self.index.refused, &self.model_ready.refused];
-        let mut refused = of_all.into_iter().chain(cards).chain(serving).flatten();
+        let mut refused = of_all.into_iter().chain(doing).chain(serving).flatten();
         refused.next().cloned()
     }
 
     pub(crate) fn ticked(&mut self, tip: u64, cx: &mut Context<Self>) {
         let was = std::mem::replace(&mut self.now, tip);
         self.lately_due(cx);
-        if self.drawn != Drawn::Every {
+        if self.drawn != Whom::Every {
             return;
         }
         let cards = self.roster.ready().into_iter().flat_map(Roster::cards);

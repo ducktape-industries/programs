@@ -821,6 +821,28 @@ pub struct AgentSetup {
     pub current: Option<u64>,
 }
 
+/// How an agent is set up and nothing it does: `AgentSetup` without its current conversation.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ListedSetup {
+    pub agent: AccountNumber,
+    pub manager: AccountNumber,
+    pub standing: Standing,
+    pub path: String,
+    pub configured: Configured,
+}
+
+impl From<AgentSetup> for ListedSetup {
+    fn from(setup: AgentSetup) -> ListedSetup {
+        ListedSetup {
+            agent: setup.agent,
+            manager: setup.manager,
+            standing: setup.standing,
+            path: setup.path,
+            configured: setup.configured,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct AgentCard {
     pub setup: AgentSetup,
@@ -1364,6 +1386,16 @@ pub struct Conversing {
     pub asking: Vec<u64>,
     pub newest: Option<u64>,
     pub last_time: Option<u64>,
+}
+
+/// What an agent does now, as a list of agents says it: when a conversation of it last moved, its
+/// newest and each open one asking with their topics, and the work its calls started that goes on.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct AgentNow {
+    pub last_time: Option<u64>,
+    pub newest: Option<Spoken>,
+    pub asking: Vec<Spoken>,
+    pub under_way: UnderWayOf,
 }
 
 /// Which conversations `SessionRows` answers.
@@ -2050,7 +2082,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Agents(PageRows<AccountNumber>))]
-    #[tool_query(description = "Which accounts are agents: each one whose script calls harness, and each one harness keeps an external agent's conversations for, by number alone, a page at a time. AgentCard draws one of them and Cards draws them all; this moves only when an agent is made or taken back, so a reader that keeps a list of agents current follows it and, for each, Card and Conversing. Anyone may.", example = examples::agents)]
+    #[tool_query(description = "Which accounts are agents: each one whose script calls harness, and each one harness keeps an external agent's conversations for, by number alone, a page at a time. AgentCard draws one of them and Cards draws them all; this moves only when an agent is made or taken back. Setups answers how each is set up beside it, and AgentNow what one does now. Anyone may.", example = examples::agents)]
     Agents { page: PageRequest },
     #[ask(Reply::Conversing(Conversing))]
     #[tool_query(description = "What an agent's conversations are doing now, as numbers: how many are open, which of those wait on a model (newest first), its newest conversation, open or closed, and when one of the open ones or the newest last moved. SessionRows with Named draws the ones named, and ConversationsOpened counts them all: a reader that keeps this current is told no conversation it does not draw. An agent with none answers zeros and nulls. Anyone may.", example = examples::conversing)]
@@ -2139,6 +2171,19 @@ pub enum Query {
     #[ask(Reply::BookedFor(Option<u64>))]
     #[tool_query(description = "When a run booked for a time (BookAt) that waits still is to run, in milliseconds since 1970; null for one booked for a height, and for one that ran.", example = examples::booked_for)]
     BookedFor { entry: u64 },
+    #[ask(Reply::Setups(PageRows<Open<ListedSetup>>))]
+    #[tool_query(description = "How every agent is set up, in the order of Agents, a page at a time: what Card answers of one but for its current conversation, which is what it does and not how it is set up. It moves when an agent is made, taken back or set up otherwise and never as one works, so a reader that keeps a list of agents current stands this one question for all of them and AgentNow for each. Anyone may.", example = examples::setups)]
+    Setups { page: PageRequest },
+    #[ask(Reply::AgentNow(Open<AgentNow>))]
+    #[tool_query(description = "What an agent does now, in the one answer that moves as it works: when a conversation of it last moved, its newest and each open one that waits on a model with their topics (newest first), and the work its calls started that goes on, counted, with the newest of it. An agent with none answers nulls and none under way. Anyone may.", example = examples::agent_now)]
+    AgentNow { agent: AccountNumber },
+    #[ask(Reply::Askable(PageResponse<AskableAgent>))]
+    #[tool_query(description = "The agents Askable answers for an account whose name starts with starts, or has a word that does, whatever its case, by that word a page at a time. A choice of whom to ask shows the first page of Askable, and where that has a next page finds the others here as a person types. Anyone may.", example = examples::askable_named)]
+    AskableNamed {
+        account: AccountNumber,
+        starts: String,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2232,6 +2277,8 @@ pub enum Reply {
     LinksOf(PageRows<(u64, String)>),
     Prices(PageRows<ModelPrice>),
     BookedFor(Option<u64>),
+    Setups(PageRows<Open<ListedSetup>>),
+    AgentNow(Open<AgentNow>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2523,6 +2570,9 @@ fn query_variants_only_append() {
             "LinksOf",
             "Prices",
             "BookedFor",
+            "Setups",
+            "AgentNow",
+            "AskableNamed",
         ]
     );
 }

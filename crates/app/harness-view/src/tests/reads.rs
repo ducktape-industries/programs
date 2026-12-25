@@ -19,7 +19,7 @@ fn roster_reads(cx: &TestAppContext) -> [usize; 3] {
     let chat = cx.host().requests::<Query<chat::Chat>>();
     let agents = harness
         .iter()
-        .filter(|query| matches!(query, harness::Query::Agents { .. }));
+        .filter(|query| matches!(query, harness::Query::Setups { .. }));
     let accounts = identity
         .iter()
         .filter(|query| matches!(query, identity::Query::Faces { .. }));
@@ -247,7 +247,7 @@ fn the_list_asks_each_agent_once_and_a_write_asks_none() {
         .map(|(warm, cold)| warm - cold)
         .collect();
     assert_eq!(moved, [0, 0, 0]);
-    assert_eq!(cards_read(&cx), cards, "each card's answer came by itself");
+    assert_eq!(cards_read(&cx), cards, "what each does now came by itself");
     let asked = cx.host().requests::<Query<harness::Harness>>();
     let each = asked.iter().filter(|query| {
         matches!(
@@ -358,7 +358,7 @@ fn the_list_asks_model_once_for_each_provider_and_a_conversation_asks_it_nothing
 fn cards_read(cx: &TestAppContext) -> Vec<u64> {
     let asked = cx.host().requests::<Query<harness::Harness>>();
     let alone = asked.iter().filter_map(|query| match query {
-        harness::Query::Card { agent } => Some(*agent),
+        harness::Query::AgentNow { agent } => Some(*agent),
         _ => None,
     });
     alone.collect()

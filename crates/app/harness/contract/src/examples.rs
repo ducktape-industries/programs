@@ -685,6 +685,14 @@ pub(crate) fn askable() -> Query {
     }
 }
 
+pub(crate) fn askable_named() -> Query {
+    Query::AskableNamed {
+        account: 15,
+        starts: "sc".into(),
+        page: page(),
+    }
+}
+
 pub(crate) fn working_in_parts() -> Query {
     Query::WorkingInParts {
         resource: ::conversations_contract::Resource::new("ducktape-industries/pages", "page", "7"),
@@ -902,6 +910,14 @@ pub(crate) fn usage_sums() -> Query {
         spreads: None,
         page: page(),
     }
+}
+
+pub(crate) fn setups() -> Query {
+    Query::Setups { page: page() }
+}
+
+pub(crate) fn agent_now() -> Query {
+    Query::AgentNow { agent: 21 }
 }
 
 pub(crate) fn conversing() -> Query {

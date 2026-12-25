@@ -216,10 +216,16 @@ Every screen stands the questions it is drawn from and reads again when one of t
 named here. An answer that moves crosses whole, so what moves alone is asked alone, and a list is
 the numbers in it and one question for each row drawn:
 
-- The list asks `Agents`, then each agent's `Card`, `Conversing` and `UnderWayOf`, and `SessionRows` for each conversation the row names, and one `UsageSums` for the
+- The list asks `Setups`, one question for how every agent is set up, since no work moves that, then
+  each agent's `AgentNow`, all that moves as it works in one small answer, and one `UsageSums` for the
   lines of every row. Each agent is a read of its own (`src/roll.rs`), so the one that moved is the one
   read again. Whether a node serves it is model's to say (`Ready` of its provider), asked once a
   provider. The agents' names are read with the list, which is grouped and noted by them.
+- A screen of one agent asks nothing of the others: an open conversation, a page of an agent's setup
+  or usage and, where the list does not stand beside it, that agent's page rest on it alone
+  (`Agents::rests_on`), however many agents there are. A link opened cold reads its setup by `Card`.
+  While a conversation's agent is not read yet, nothing is asked of any. What was read of the others is
+  kept, so the list stands at once on the way back while each is asked again.
 - Every other name is asked for by account as it is drawn (`view::accounts`), a room's by its id with
   what names it (`read::name_rooms`), and the Setup's room finder asks chat for the rooms a typed
   word begins (`RoomsNamed`), a page at a time: no screen reads every account or every room. Whichever
@@ -248,7 +254,9 @@ the numbers in it and one question for each row drawn:
   wake, after all it moved has landed. Only the pieces that something moved for are stood again and
   put in their new places (`work::State::moved_by`, `src/shelves.rs`): at every block a few of
   hundreds move, and the view hears each. The list says which agents, so the day is read again when it
-  or the hour names others. A model call more in an hour known to hold some moves no piece and no
+  or the hour names others. An agent's page reads the day of that agent alone, in a `work::State` of its
+  own that begins with what everyone's has read of it (`work::State::of_one`), and the one of the two
+  that is not on the screen rests. A model call more in an hour known to hold some moves no piece and no
   shelf: the day on that agent's own page is counted again, and nothing else (`work::Otherwise`). How
   the things they work on stand is one question to each program for all of the day: a row of it is a
   few words and moves as the thing changes hands, not at every step, and pages of it would each wait
@@ -267,7 +275,7 @@ when it says it moved. An answer that moves no word on the screen is held and dr
 | Read | Entity | Drawn by |
 | --- | --- | --- |
 | The agents, as the list and an agent's head say them | `Roll` | the list, and one row for the agent that moved; the head of an agent's page, for that agent alone |
-| The day's work, laid on its shelves as it lands | `work::State` | the shelves, and one row for the piece that moved |
+| The day's work, everyone's or one agent's, laid on its shelves as it lands | `work::State` | the shelves, and one row for the piece that moved |
 | Everyone's page: what `work::State` laid, told as words (`front::Read`), and who is at work, which it follows itself | `Front` | that page, each line of which is a memo of what it says: a step an agent takes draws its one line |
 | The day of the agent whose page is open, with the hour under a hand and the one it kept | `day::State` | that day and the page that holds it, whose head and shelves rest: its face and words, its columns and each line are memos of what they say |
 | What was asked and answered | `record::State` | the record under the shelves and a piece of work's page |
@@ -280,12 +288,13 @@ when it says it moved. An answer that moves no word on the screen is held and dr
 
 A row is a memo of the few words it says (`lately::Listed`, `detail::Session`), so it is drawn from
 those and from nothing else. An agent of whom nothing is on the screen draws nothing as it works: the
-root tells the roll whom the page shows (`roll::Drawn`), and the shelves and waits that rest on every
+root tells the roll whom the page shows (`Roll::drawn`), and the shelves and waits that rest on every
 agent hear `roll::Moved` instead. An "ago" is drawn again at the head by which it reads otherwise.
 
 What follows from several of them, such as which conversations the record asks for, is said in one
 place, `Agents::settle`, once all that landed together has. `src/tests/parts.rs` holds both: an agent
-off the page at work for ten blocks, and one of the list that moved.
+off the page at work for ten blocks, and one of the list that moved. `src/tests/roster.rs` holds what
+the screens ask among three agents and among forty.
 
 ## By the keys, and unseen
 

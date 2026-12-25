@@ -632,7 +632,9 @@ and no other. Which ones those are it hears from answers a turn does not move:
 `SessionNumbers { agent, status, page }`, the numbers `Sessions` would page, which for `live`, `closed` and
 `all` moves only when one opens or closes, and `Conversing { agent }`, how many are open, which of them ask,
 the newest and when one last moved. `ConversationsOpened { agent }` counts every one an agent opened, kept in
-`opened-by-agent/` from the first it opens under this code and read off `by-agent/` until then.
+`opened-by-agent/` from the first it opens under this code and read off `by-agent/` until then. A reader that
+draws a line for each agent asks `AgentNow { agent }` instead: `Conversing` but for its count, with the rows
+and topics of the conversations it names, and `UnderWayOf`, in one answer.
 `StandingOf { conversations, page }` answers the same rows for the open conversations named by number,
 wherever they are bound, for a reader that holds them by their `<agent>/~<conversation>` links.
 `StandingAt { links, page }` answers them for many places at once, each row beside the duck:// link
@@ -893,18 +895,23 @@ conversation in at the next block. Front matter names no service.
 An agent's card (`Cards`) counts as `serving` the ready accounts model holds for its provider. 0
 means no account can take a call now. While a node is still matching a login model held before, model keeps a request in its queue for that account; an account newly added and not yet taken holds none, and neither is a ready destination. `AgentCard { agent }` answers one agent's card alone (null
 for an account that is no agent harness runs) and `Agents { page }` which accounts are agents, by
-number alone: a reader that keeps a list of agents current stands `Agents` and, for each, `Card` (its setup
-without its system prompt), `Conversing` and the `SessionRows` it draws, so a turn moves two small answers,
-where a whole card would be sent at every turn. The setup `Agent`, `Card`, `AgentCard` and `ThreadCard` answer
-names the snapshot its configuration file has stood unchanged since (files' `LastChange`), the base a save of
+number alone. A reader that keeps a list of agents current stands `Setups { page }`, how every agent is set
+up (`Card` without its current conversation, which is what the agent does), and for each agent `AgentNow`: a
+setup reads and answers nothing that a turn writes, so one question holds them all, and a turn moves one small
+answer, where a whole card would be sent at every turn.
+The setup `Agent`, `Card`, `Setups`, `AgentCard` and `ThreadCard` answer names the snapshot its
+configuration file has stood unchanged since (files' `LastChange`), the base a save of
 it names, so a commit elsewhere in files moves none of them. Why a call found none it may use is its conversation's
 `FinalErrors`.
 `Askable { account, page }` answers the agents an account may ask, number and name, in account
 order a page at a time: each active agent whose script calls harness and that identity says
 hears the account (`Hears`, the rule harness delivers by). It is what a person chooses whom to
 ask from (a quickchat's agent), so no reader guesses it from identity's accounts. It pages identity's `RunBy` for harness, so an account harness does not
-run is never read; `Cards` and `Agents` page the same agents first, a stopped one too, and then
-the accounts harness only keeps conversations for (`external-agent/`).
+run is never read; `Cards`, `Agents` and `Setups` page the same agents first, a stopped one too, and then
+the accounts harness only keeps conversations for (`external-agent/`). `AskableNamed { account, starts, page }`
+answers those of them a typed word begins, by identity's `Named`. A choice of whom to ask draws the first page
+of `Askable` and, where that has a next page, a field that asks `AskableNamed` as the person types, so nobody
+reads or draws every agent of a large network to choose one.
 
 ## Provider accounts and what is left of them
 

@@ -1,3 +1,4 @@
+use ::program::Work;
 use abi::open::Open;
 use programs::Programs;
 
@@ -5,7 +6,7 @@ use super::kept::{codes, done};
 use super::network::served;
 use super::*;
 use crate::schema::tests::listed;
-use crate::state::{EVERY_THREAD_SWEPT, OPEN_BY_AGENT, THREADS, TOPICS, newest_first};
+use crate::state::{CURRENT, EVERY_THREAD_SWEPT, OPEN_BY_AGENT, THREADS, TOPICS, newest_first};
 use crate::threads::{ASKING_KEPT, MOVED};
 
 pub(super) fn bind(world: &World, channel: &str) -> u64 {
@@ -421,6 +422,97 @@ fn the_numbers_of_a_status_are_the_sessions_it_pages_and_what_they_do_is_counted
         before,
         "an agent's conversations from before any of it was kept answer the same"
     );
+}
+
+fn now(world: &World) -> AgentNow {
+    let asked = Query::AgentNow { agent: world.agent };
+    let Reply::AgentNow(now) = world.chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("what an agent does now answers as one")
+    };
+    now.read()
+        .expect("it reads by the contract it is written by")
+}
+
+fn setups(world: &World) -> Vec<ListedSetup> {
+    let asked = Query::Setups {
+        page: PageRequest::every(),
+    };
+    let Reply::Setups(setups) = world.chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("every agent's setup answers as a page")
+    };
+    setups.items.iter().filter_map(Open::read).collect()
+}
+
+fn rows_the_setups_read(world: &World) -> u64 {
+    let host = world.chain.host(PROGRAM);
+    host.borrow_mut().work = Work::default();
+    setups(world);
+    host.borrow().work.gets
+}
+
+fn card(world: &World) -> Option<AgentSetup> {
+    let asked = Query::Card { agent: world.agent };
+    let Reply::Agent(card) = world.chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("an agent's setup answers as one")
+    };
+    card
+}
+
+#[test]
+fn a_turn_moves_what_its_agent_does_now_in_one_answer_and_no_agents_setup() {
+    let world = world();
+    let at_first = now(&world);
+    let nothing = AgentNow {
+        last_time: None,
+        newest: None,
+        asking: Vec::new(),
+        under_way: at_first.under_way.clone(),
+    };
+    assert_eq!((&at_first, at_first.under_way.count), (&nothing, 0));
+
+    let asking = world.opened("m1", "hello", Some(WINDOW));
+    let closed = bind(&world, "a");
+    close(&world, closed);
+    let newest = bind(&world, "b");
+    let topic = "Answering in b".to_owned();
+    let run = world.chain.host(PROGRAM).exec(world.chain.env(PROGRAM));
+    TOPICS.put(&run, &newest, &topic);
+    drop(run);
+    let spoken = |thread: u64, topic: Option<String>| Spoken {
+        thread: row(&world, thread),
+        topic,
+    };
+    let doing = AgentNow {
+        last_time: conversing(&world).last_time,
+        newest: Some(spoken(newest, Some(topic))),
+        asking: vec![spoken(asking, None)],
+        ..nothing
+    };
+    assert_eq!(now(&world), doing);
+
+    let standing = setups(&world);
+    let listed = card(&world).map(ListedSetup::from);
+    assert_eq!(standing, listed.into_iter().collect::<Vec<_>>());
+    world.chain.at(9, 9);
+    let said = json!([{ "type": "text", "text": "Hi." }]);
+    model_says(&world.chain, said, "end_turn");
+    let after = now(&world);
+    assert!(after.asking.is_empty(), "{after:?}");
+    assert!(after.last_time > doing.last_time, "{after:?}");
+    assert_eq!(setups(&world), standing);
+
+    let before = card(&world).and_then(|card| card.current);
+    let fresh = Op::NewThread { agent: world.agent };
+    world.chain.submit(signed(ADA), PROGRAM, &fresh).unwrap();
+    let current = card(&world).and_then(|card| card.current);
+    assert!(current.is_some());
+    assert_ne!(current, before);
+    assert_eq!(setups(&world), standing);
+    let read = rows_the_setups_read(&world);
+    let run = world.chain.host(PROGRAM).exec(world.chain.env(PROGRAM));
+    CURRENT.remove(&run, &world.agent);
+    drop(run);
+    assert_eq!(rows_the_setups_read(&world), read);
 }
 
 #[test]

@@ -284,7 +284,7 @@ impl State {
 impl Agents {
     pub(crate) fn hand_on_the_day(&mut self, hand: Hand, cx: &mut Context<Self>) {
         if tell(&self.day, cx, |day, cx| day.heard(hand, cx)) {
-            tell(&self.work, cx, work::State::recount);
+            tell(self.work_shown(), cx, work::State::recount);
         }
     }
 }
