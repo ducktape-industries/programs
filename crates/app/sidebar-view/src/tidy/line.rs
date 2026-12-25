@@ -1,0 +1,204 @@
+//! Tidy's line under Desk's head: how an ask stands and, once it is over, how it ended until the
+//! person has heard it. They have once it stood on their screen and they went on, or put it away.
+//! What was heard is every device's; Undo stands apart from it, in the window Tidy opens.
+use files_sealed::settings;
+use view::Div;
+use view::design::space;
+use view::prelude::*;
+
+use crate::Sidebar;
+use crate::phone::Place;
+use crate::tidy::{End, HEARD, Tidying};
+use crate::words::Tongue;
+
+/// How an ask that is over ended, not heard yet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum News {
+    /// The end this ask came to, told on every device.
+    Ended(String),
+    /// Nobody was asked, told on the device that pressed alone.
+    NotAsked,
+}
+
+/// The news on screen and whether the person opened something since.
+#[derive(Debug)]
+pub(crate) struct InSight {
+    news: News,
+    opened_since: bool,
+}
+
+/// What the line says: how the ask stands, how many rows it took off, the words it was asked in,
+/// its quickchat, whether Undo puts the rows back and whether it is over, so it can be put away.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Says {
+    stands: String,
+    removed: Option<String>,
+    said: Option<String>,
+    pub(crate) quickchat: Option<u64>,
+    pub(crate) undoes: bool,
+    pub(crate) is_over: bool,
+}
+
+impl Says {
+    fn only(stands: String) -> Self {
+        Self {
+            stands,
+            removed: None,
+            said: None,
+            quickchat: None,
+            undoes: false,
+            is_over: false,
+        }
+    }
+
+    pub(crate) fn drawn(self, worded: impl Fn(String) -> Div) -> Div {
+        let stands_alone = self.said.is_none() & self.removed.is_none();
+        if stands_alone {
+            return worded(self.stands);
+        }
+        let after = |words: String| worded(format!("· {words}")).whitespace_nowrap();
+        div()
+            .flex()
+            .items_center()
+            .gap(space::XXS)
+            .child(worded(self.stands).whitespace_nowrap().flex_none())
+            .children((self.removed).map(|removed| after(removed).flex_none()))
+            .children((self.said).map(|said| after(said).flex_auto().w_0().truncate()))
+    }
+}
+
+impl Sidebar {
+    fn tidy_news(&self) -> Option<News> {
+        if self.tidying().is_some() {
+            return None;
+        }
+        let Some(tidied) = self.tidied() else {
+            return self.tidy.refused.as_ref().map(|_| News::NotAsked);
+        };
+        let heard = self.shared.value::<String>(HEARD);
+        tidied
+            .ask
+            .filter(|ask| heard.as_ref() != Some(ask))
+            .map(News::Ended)
+    }
+
+    pub(crate) fn tidy_has_news(&self) -> bool {
+        self.tidy_news().is_some()
+    }
+
+    pub(crate) fn tidy_says(&self, tongue: Tongue) -> Option<Says> {
+        let runs = self.tidy.quickchat.runs();
+        let (says, quickchat) = match self.tidying() {
+            Some(_) if !runs => return None,
+            Some(tidying) => self.tidy_asked_says(tidying, tongue),
+            None => self.tidy_ended(self.tidy_news()?, tongue)?,
+        };
+        let quickchat = quickchat.filter(|_| runs);
+        Some(Says { quickchat, ..says })
+    }
+
+    fn tidy_asked_says(&self, tidying: Tidying, tongue: Tongue) -> (Says, Option<u64>) {
+        let agent = self.agent_name(tidying.agent);
+        let in_doubt = self.tidy.in_doubt & tidying.quickchat.is_none();
+        let says = match in_doubt {
+            true => Says::only(tongue.in_doubt(&agent)),
+            false => Says {
+                said: tidying.said,
+                ..Says::only(tongue.tidying(&agent))
+            },
+        };
+        (says, tidying.quickchat)
+    }
+
+    fn tidy_ended(&self, news: News, tongue: Tongue) -> Option<(Says, Option<u64>)> {
+        let over = |stands: String| Says {
+            is_over: true,
+            ..Says::only(stands)
+        };
+        if news == News::NotAsked {
+            let (agent, why) = self.tidy.refused.as_ref()?;
+            return Some((
+                over(tongue.was_not_asked(&self.agent_name(*agent), why)),
+                None,
+            ));
+        }
+        let tidied = self.tidied()?;
+        let agent = self.agent_name(tidied.agent);
+        let says = match tidied.end {
+            End::Applied(undo) => Says {
+                said: tidied.said,
+                removed: undo.took_off(tongue),
+                undoes: self.undoable().is_some(),
+                ..over(tongue.tidied(&agent))
+            },
+            End::Unread(why) => over(tongue.did_not_read(&agent, &why)),
+            End::Said(words) => over(tongue.did_not_tidy(&agent, &words)),
+        };
+        Some((says, tidied.quickchat))
+    }
+
+    pub(crate) fn told_on_screen(&mut self, on_screen: bool, cx: &mut Context<Self>) {
+        self.attended.on_screen = on_screen;
+        if self.tidy_has_news() {
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn pointed_at(&mut self, pointed_at: bool, cx: &mut Context<Self>) {
+        self.attended.pointed_at = pointed_at;
+        if !pointed_at {
+            self.close_preview(cx);
+        }
+        if self.tidy.in_sight.is_some() {
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn opened_past_the_tidy(&mut self, link: &Option<String>, cx: &mut Context<Self>) {
+        if let (Some(in_sight), Some(_)) = (&mut self.tidy.in_sight, link) {
+            in_sight.opened_since = true;
+            cx.notify();
+        }
+    }
+
+    fn shows_the_tidy(&self) -> bool {
+        match self.phone.held {
+            true => self.attended.on_screen & (self.phone.place == Place::Desk),
+            false => !self.desk_folded,
+        }
+    }
+
+    fn went_on_from(&self, seen: &InSight) -> bool {
+        let pointer_left = !self.phone.held & !self.attended.pointed_at;
+        !self.shows_the_tidy() | (seen.opened_since & pointer_left)
+    }
+
+    pub(crate) fn settle_tidys_line(&mut self, cx: &mut Context<Self>) {
+        if !self.desk_is_the_readers() {
+            return;
+        }
+        let news = self.tidy_news();
+        let seen = (self.tidy.in_sight.take()).filter(|seen| news.as_ref() == Some(&seen.news));
+        self.tidy.in_sight = match seen {
+            Some(seen) if self.went_on_from(&seen) => return self.hear_the_tidy(cx),
+            Some(seen) => Some(seen),
+            None => news.filter(|_| self.shows_the_tidy()).map(|news| InSight {
+                news,
+                opened_since: false,
+            }),
+        };
+    }
+
+    pub(crate) fn hear_the_tidy(&mut self, cx: &mut Context<Self>) {
+        match self.tidy_news() {
+            Some(News::Ended(ask)) => {
+                let heard = Some(settings::encode(&ask));
+                self.edit_tidy(vec![(HEARD.to_owned(), heard)], cx);
+            }
+            Some(News::NotAsked) => self.tidy.refused = None,
+            None => {}
+        }
+        self.tidy.in_sight = None;
+        cx.notify();
+    }
+}

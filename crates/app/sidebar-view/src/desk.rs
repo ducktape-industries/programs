@@ -73,6 +73,10 @@ pub(crate) enum Shown {
 }
 
 impl Sidebar {
+    pub(crate) fn desk_is_the_readers(&self) -> bool {
+        self.desk_ready() & (self.reader.account == self.whose.account())
+    }
+
     pub(crate) fn desk_ready(&self) -> bool {
         let rows_read = self.shared.loaded();
         rows_read & self.desk.loaded

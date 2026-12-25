@@ -1,6 +1,6 @@
 //! What Tidy asks before it asks an agent: how Desk is to be tidied, in one line that may stay
-//! empty, what the person said before, and who tidies. It is a sheet under a finger and, under a
-//! pointer, a popover under Desk's head.
+//! empty, what the person said before, and who tidies; Undo of the last tidy is there while it
+//! stands. It is a sheet under a finger and, under a pointer, a popover under Desk's head.
 use view::design::{self, Ladder, Press, space};
 use view::prelude::*;
 use view::wire::{
@@ -21,6 +21,7 @@ const LINE: &str = "desk-tidy-line";
 const SAID: &str = "desk-tidy-said";
 const WHO: &str = "desk-tidy-who";
 const GO: &str = "desk-tidy-go";
+const UNDO: &str = "desk-tidy-undo-kept";
 const TIDIERS: &str = "desk-tidiers";
 
 /// The line being written, the choice under it the arrows are on, and whether who tidies is asked.
@@ -108,7 +109,11 @@ impl Sidebar {
     pub(crate) fn ask_how(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_preview(cx);
         self.over = Over::Asking(Ask::default());
-        self.focus_the_ask(LINE, window);
+        let first = match self.asks_for_a_tidy() {
+            true => LINE,
+            false => UNDO,
+        };
+        self.focus_the_ask(first, window);
         cx.notify();
     }
 
@@ -121,9 +126,8 @@ impl Sidebar {
     }
 
     pub(crate) fn settle_ask(&mut self) {
-        let is_of_these_rows = self.desk_ready() & (self.reader.account == self.whose.account());
-        let nothing_to_ask = self.tidying().is_some() | !self.desk.rows.clears();
-        if is_of_these_rows & nothing_to_ask {
+        let nothing_to_offer = self.tidying().is_some() | !self.tidies();
+        if self.desk_is_the_readers() & nothing_to_offer {
             self.over.close_ask();
         }
     }
@@ -232,13 +236,24 @@ impl Sidebar {
             .text_color(theme.foreground)
             .shadow_lg()
             .occlude();
-        let frame = match ask.picks_who() {
-            true => {
+        let section = |row: Stateful<Div>| {
+            div()
+                .flex()
+                .flex_col()
+                .py(space::XXS)
+                .border_t_1()
+                .border_color(theme.border)
+                .child(row)
+        };
+        let undo = self.undo_kept(tongue, ladder, theme, cx);
+        let frame = match (ask.picks_who(), self.asks_for_a_tidy()) {
+            (true, _) => {
                 let tallest = self.page(ladder, cx);
                 let who = self.who(ask, tongue, ladder, theme, cx);
                 frame.child(who.py(space::XXS).max_h(tallest).overflow_y_scroll())
             }
-            false => {
+            (false, false) => frame.children(undo),
+            (false, true) => {
                 let line = (self.line(ask, tongue, cx))
                     .w_full()
                     .min_h(ladder.control)
@@ -246,11 +261,11 @@ impl Sidebar {
                     .bg(theme.background)
                     .text_color(theme.foreground)
                     .text_type(ladder.body);
-                let said = self
-                    .said(ask, tongue, ladder, theme, cx)
-                    .map(|said| said.py(space::XXS).border_t_1().border_color(theme.border));
+                let said = self.said(ask, tongue, ladder, theme, cx).map(section);
                 let foot = self.popover_foot(tongue, ladder, theme, cx);
-                frame.child(line).children(said).child(foot)
+                (frame.child(line).children(said))
+                    .children(undo.map(section))
+                    .child(foot)
             }
         };
         let under_the_head = anchored()
@@ -281,19 +296,28 @@ impl Sidebar {
                 .child(body.child(head).child(who));
             return Some(sheet.into_any_element());
         }
+        let undo = self.undo_kept(tongue, ladder, theme, cx);
+        if !self.asks_for_a_tidy() {
+            let sheet = design::sheet(ASK, LABEL, ladder, theme)
+                .on_dismiss(out)
+                .child(body.pb(space::BLOCK).children(undo));
+            return Some(sheet.into_any_element());
+        }
         let line = design::field(self.line(ask, tongue, cx), ladder, theme);
         let line = div()
             .px(space::BLOCK)
             .pt(space::XXS)
             .pb(space::SM)
             .child(line);
-        let said = self.said(ask, tongue, ladder, theme, cx);
-        let edge = said.is_some().then(|| {
+        let edge = || {
             div()
                 .mx(space::BLOCK)
                 .border_t_1()
                 .border_color(theme.border)
-        });
+        };
+        let ended = |row: Stateful<Div>| div().flex().flex_col().child(row).child(edge());
+        let said = self.said(ask, tongue, ladder, theme, cx).map(ended);
+        let undo = undo.map(ended);
         let picks =
             cx.listener(|view, _: &ClickEvent, window, cx| view.ask_who(Then::Write, window, cx));
         let face = design::lead(self.tidier_face(ladder, theme));
@@ -319,7 +343,7 @@ impl Sidebar {
         let body = body
             .child(line)
             .children(said)
-            .children(edge)
+            .children(undo)
             .child(who)
             .child(go);
         let sheet = design::sheet(ASK, LABEL, ladder, theme)
@@ -383,6 +407,38 @@ impl Sidebar {
         });
         let rows: Vec<_> = rows.collect();
         Some(list.build().flex().flex_col().children(rows))
+    }
+
+    fn undo_kept(
+        &self,
+        tongue: Tongue,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<Div>> {
+        let (tidied, undo) = self.tidied().zip(self.undoable())?;
+        let undoes = tongue.undo(&self.agent_name(tidied.agent));
+        let says = match undo.took_off(tongue) {
+            Some(removed) => format!("{undoes} · {removed}"),
+            None => undoes,
+        };
+        let press = cx.listener(|view, _: &ClickEvent, window, cx| {
+            view.end_the_ask(window, cx);
+            view.undo_tidy(cx);
+        });
+        let back = design::icon("undo-2", ladder.icon_sheet).text_color(theme.muted);
+        let row = choice(
+            UNDO.to_owned(),
+            design::lead(back),
+            says,
+            false,
+            ladder,
+            theme,
+        )
+        .role(Role::Button)
+        .focusable()
+        .on_click(press);
+        Some(row)
     }
 
     fn who(

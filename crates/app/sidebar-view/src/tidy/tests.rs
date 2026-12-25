@@ -226,6 +226,7 @@ fn the_record_reads_back_as_it_was_kept() {
     let text: String = borsh::from_slice(&value).expect("a record is text");
     assert_eq!(Tidying::read(&text), Some(tidying));
     let tidied = Tidied {
+        ask: Some("tidy-1".into()),
         agent: 17,
         quickchat: Some(9),
         said: Some("Releases only".into()),
@@ -239,6 +240,11 @@ fn the_record_reads_back_as_it_was_kept() {
         Tidied::read(before_quickchat).map(|tidied| tidied.quickchat),
         Some(None),
         "an end kept before it named its quickchat still reads, naming none"
+    );
+    assert_eq!(
+        Tidied::read(before_quickchat).map(|tidied| tidied.ask),
+        Some(None),
+        "nor its ask, so it has nothing left to tell"
     );
     let undo = r#"{"removed": 0, "before": [], "left": {}}"#;
     let before_words = format!(r#"{{"agent": 17, "quickchat": 9, "end": {{"Applied": {undo}}}}}"#);

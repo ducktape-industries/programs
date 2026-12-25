@@ -41,8 +41,8 @@ use files_sealed::settings::{Seat, Shared};
 use serde::{Deserialize, Serialize};
 use view::accounts::Accounts;
 use view::methods::{
-    Findable, FolderRow, HostRoute, HostSession, Session, SetSlotFindable, SetSlotTrails,
-    SlotFindable, SlotTrails, StoreChanges,
+    Findable, FolderRow, HostRoute, HostSession, HostVisible, Session, SetSlotFindable,
+    SetSlotTrails, SlotFindable, SlotTrails, StoreChanges,
 };
 use view::prelude::*;
 use view::store::Store;
@@ -114,6 +114,8 @@ pub struct Sidebar {
     #[serde(skip)]
     phone: phone::Phone,
     #[serde(skip)]
+    attended: Attended,
+    #[serde(skip)]
     picked: Option<Spot>,
     #[serde(skip)]
     over: Over,
@@ -151,6 +153,13 @@ impl Reader {
         let another_account = had_an_account & (self.account != next.account);
         self.signer.is_some() & (another_key | another_account)
     }
+}
+
+/// How the person is at the sidebar, as the host told it last.
+#[derive(Clone, Copy, Default)]
+struct Attended {
+    on_screen: bool,
+    pointed_at: bool,
 }
 
 /// What the host was handed last, so only what moved is handed again.
@@ -277,6 +286,11 @@ impl View for Sidebar {
             Err(refusal) => cx.log_refused("the route", &refusal),
         })
         .detach();
+        cx.follow::<HostVisible>((), |view, on_screen, cx| match on_screen {
+            Ok(on_screen) => view.told_on_screen(on_screen, cx),
+            Err(refusal) => cx.log_refused("whether the sidebar is on screen", &refusal),
+        })
+        .detach();
         cx.follow::<StoreChanges>((), |view, key, cx| {
             if let Ok(key) = key {
                 view.reread(key, cx);
@@ -298,6 +312,7 @@ impl Sidebar {
         self.judge_items(cx);
         self.settle_naming(cx);
         self.settle_ask();
+        self.settle_tidys_line(cx);
         self.follow_lists(cx);
         self.follow_workspace(cx);
         self.follow_trails(cx);
@@ -347,6 +362,7 @@ impl Sidebar {
         *self = Sidebar {
             mode: phone.mode().unwrap_or_default(),
             phone,
+            attended: before.attended,
             slot: before.slot,
             shared: before.shared,
             desk: before.desk.begun_again(nobody_read_it),

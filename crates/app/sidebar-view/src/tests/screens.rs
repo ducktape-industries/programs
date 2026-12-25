@@ -1,5 +1,5 @@
 //! The phone's three places, a program's list and a line's sheet for the design canvas, on a network whose rooms,
-//! folders and programs read like a team's.
+//! folders and programs read like a team's, and Tidy's line there and in a computer's column.
 use super::*;
 use view::methods::{HostRoute, HostSession, Session, WatchSlotFolderListed, WatchSlotListed};
 use view::testing::{Screen, export_screens};
@@ -55,6 +55,10 @@ fn answers_the_roster(cx: &TestAppContext) {
                 views: Vec::new(),
             },
             programs::Query::Renames(_) => programs::Reply::Renames(Vec::new()),
+            programs::Query::Program(_) => programs::Reply::Program {
+                height: 10,
+                entry: None,
+            },
             other => panic!("unexpected query: {other:?}"),
         })
     });
@@ -208,6 +212,36 @@ fn export_the_phones_places() {
         "sidebar-phone",
         &SCREENS,
         open,
+        |frame| serde_json::to_vec(frame).unwrap(),
+    );
+}
+
+const fn told(name: &'static str, state: &'static str, width: u32, touch: bool) -> Screen {
+    Screen {
+        name,
+        state,
+        width,
+        height: 480,
+        touch,
+    }
+}
+
+const TIDIED: [Screen; 6] = [
+    told("phone", "phone", 390, true),
+    told("phone-narrow", "phone", 320, true),
+    told("phone-undo", "phone-undo", 390, true),
+    told("column", "column", 280, false),
+    told("column-narrow", "column", 220, false),
+    told("column-undo", "column-undo", 280, false),
+];
+
+#[test]
+fn export_tidys_line() {
+    export_screens(
+        "SIDEBAR_TIDY_SCREEN_EXPORT",
+        "sidebar-tidy",
+        &TIDIED,
+        tidy_line::drawn,
         |frame| serde_json::to_vec(frame).unwrap(),
     );
 }

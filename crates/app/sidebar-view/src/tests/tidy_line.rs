@@ -1,0 +1,373 @@
+//! Tidy's line once an ask is over: each way it ends is told until the person went on from it, on a
+//! phone and under a pointer, and what the line leaves behind it to undo.
+use attribution::{Attribution, Kind, Strength};
+use files_sealed::settings::Values;
+use view::methods::{HostVisible, Submit, Submitted};
+use view::wire;
+
+use super::phone::tap;
+use super::*;
+
+const LINE: &str = "desk-tidy-status";
+const AWAY: &str = "desk-tidy-heard";
+const TIDY: &str = "desk-tidy";
+const WRITTEN: &str = "desk-tidy-line";
+const KEPT: &str = "desk-tidy-undo-kept";
+const KEPT_VALUES: &str = "files-settings/values";
+const PHONE: (f32, f32) = (390., 844.);
+
+struct Desk {
+    cx: TestAppContext,
+    quickchat: Quickchat,
+    openings: Openings,
+}
+
+struct Ends {
+    words: &'static str,
+    block: Option<&'static str>,
+    says: &'static str,
+}
+
+const ENDS: [Ends; 3] = [
+    Ends {
+        words: "Roster is finished.",
+        block: Some(r#"{"remove": [1]}"#),
+        says: "Tidied by chief",
+    },
+    Ends {
+        words: "Here it is.",
+        block: Some(r#"{"remove": "Roster"}"#),
+        says: "chief's tidy did not read",
+    },
+    Ends {
+        words: "Which of these are finished?",
+        block: None,
+        says: "chief did not tidy: Which of these are finished?",
+    },
+];
+
+fn row(item: &str) -> String {
+    format!("row-{}", open_key("programs", item))
+}
+
+impl Desk {
+    fn of_two(phone: bool) -> Self {
+        let quickchat = Quickchat::default();
+        (quickchat.borrow_mut()).push(posted(1, READER, "Tidy my Desk.", Vec::new()));
+        let mut desk = Self::on(TestAppContext::new(), quickchat, phone);
+        desk.opens("a", "Roster");
+        desk.opens("b", "Plans");
+        desk
+    }
+
+    fn on(mut cx: TestAppContext, quickchat: Quickchat, phone: bool) -> Self {
+        tidy_host(&cx, &quickchat);
+        cx.simulate_touch(phone);
+        let openings = seated(&mut cx);
+        if phone {
+            cx.simulate_resize(PHONE.0, PHONE.1);
+        }
+        let mut desk = Desk {
+            cx,
+            quickchat,
+            openings,
+        };
+        desk.on_screen(true);
+        desk
+    }
+
+    fn another_device(&self, phone: bool) -> Self {
+        let kept = self.cx.host().kept::<Values>(KEPT_VALUES);
+        let other = TestAppContext::new();
+        (other.host()).keep(KEPT_VALUES, &kept.expect("the shared settings are kept"));
+        Self::on(other, self.quickchat.clone(), phone)
+    }
+
+    fn told_of_a_page(&mut self) {
+        let told = [notice(1, Strength::Alert, Kind::Added)];
+        let host = self.cx.host();
+        host.handle::<Asked<Attribution>>(move |query| Ok(devices::answer(&told, query)));
+        host.stand::<Attribution>().moved();
+        self.cx.run_until_parked();
+        let raised = self.cx.find(&format!("row-{}", open_key("pages", "p1")));
+        assert!(raised.is_some(), "{:?}", self.texts());
+    }
+
+    fn opens(&mut self, item: &str, title: &str) {
+        self.openings.send(opened(0, "programs", item, title));
+        self.cx.run_until_parked();
+    }
+
+    fn on_screen(&mut self, on_screen: bool) {
+        self.cx.host().stream::<HostVisible>().send(on_screen);
+        self.cx.run_until_parked();
+    }
+
+    fn pointed_at(&mut self, pointed_at: bool) {
+        self.cx.simulate_hover("sidebar", pointed_at);
+        self.cx.run_until_parked();
+    }
+
+    fn press(&mut self, name: &str) {
+        self.cx.simulate_click(name);
+        self.cx.run_until_parked();
+    }
+
+    fn answered(&mut self, ends: &Ends) {
+        self.answers(ends.words, ends.block);
+    }
+
+    fn answers(&mut self, words: &str, block: Option<&str>) {
+        let talk = self.cx.host().stand::<conversations::Conversations>();
+        let block = block.map(|text| conversations::Block::Code {
+            lang: Some("desk-tidy".into()),
+            text: text.into(),
+        });
+        let answer = posted(2, TIDIER, words, block.into_iter().collect());
+        self.quickchat.borrow_mut().push(answer);
+        talk.moved();
+        self.cx.run_until_parked();
+    }
+
+    fn tidied(&mut self, ends: &Ends) {
+        tidy_with_chief(&mut self.cx);
+        assert!(self.cx.has_text("chief is tidying"), "{:?}", self.texts());
+        assert!(self.cx.find(AWAY).is_none(), "the ask is not over yet");
+        self.answered(ends);
+    }
+
+    fn told(&self, says: &str) -> bool {
+        let words = self.texts().iter().any(|text| text.starts_with(says));
+        assert_eq!(words, self.cx.find(LINE).is_some(), "{:?}", self.texts());
+        words
+    }
+
+    fn texts(&self) -> Vec<String> {
+        self.cx.texts()
+    }
+
+    fn holds(&self, item: &str) -> bool {
+        on_desk(&self.cx, item)
+    }
+}
+
+#[test]
+fn each_way_an_ask_ends_is_told_on_a_phone_until_the_person_leaves_the_screen_it_is_on() {
+    for ends in &ENDS {
+        let mut desk = Desk::of_two(true);
+        desk.tidied(ends);
+        assert!(desk.told(ends.says), "{:?}", desk.texts());
+        tap(&mut desk.cx, &row("b"));
+        assert!(desk.told(ends.says), "a tap moves nothing under the finger");
+        desk.on_screen(false);
+        desk.on_screen(true);
+        assert!(!desk.told(ends.says), "{:?}", desk.texts());
+
+        tap(&mut desk.cx, TIDY);
+        assert!(desk.cx.find(WRITTEN).is_some(), "{:?}", desk.texts());
+        let undoes = desk.cx.has_text("Undo chief's tidy · 1 removed");
+        assert_eq!(undoes, !desk.holds("a"), "{:?}", desk.texts());
+        if undoes {
+            tap(&mut desk.cx, KEPT);
+            assert!(desk.holds("a") & desk.holds("b"));
+            assert!(desk.cx.find(WRITTEN).is_none(), "{:?}", desk.texts());
+        }
+    }
+}
+
+#[test]
+fn another_place_the_phone_turns_to_leaves_the_line_too() {
+    let mut desk = Desk::of_two(true);
+    desk.tidied(&ENDS[0]);
+    for route in ["workspace", "desk"] {
+        let turns = desk.cx.host().stream::<view::methods::HostRoute>();
+        turns.send(route.to_owned());
+        desk.cx.run_until_parked();
+    }
+    assert!(!desk.told(ENDS[0].says), "{:?}", desk.texts());
+}
+
+#[test]
+fn an_ask_that_was_refused_is_told_until_the_person_leaves_it_or_puts_it_away() {
+    for by_its_cross in [true, false] {
+        let mut desk = Desk::of_two(true);
+        desk.cx.host().handle::<Submit<quickchat::Quickchat>>(|_| {
+            Ok(Submitted::Refused {
+                frame: [0; 32],
+                until: 1,
+                refusal: view::host::Error::new(error::code::UNKNOWN_PROGRAM, quickchat::PROGRAM),
+            })
+        });
+        tidy_with_chief(&mut desk.cx);
+        assert!(desk.told("chief was not asked"), "{:?}", desk.texts());
+        match by_its_cross {
+            true => tap(&mut desk.cx, AWAY),
+            false => desk.on_screen(false),
+        }
+        desk.on_screen(true);
+        assert!(!desk.told("chief was not asked"), "{:?}", desk.texts());
+    }
+}
+
+#[test]
+fn a_tidy_that_ended_while_the_person_was_away_is_told_once_they_are_back() {
+    let says = ENDS[0].says;
+    let mut desk = Desk::of_two(true);
+    tidy_with_chief(&mut desk.cx);
+    desk.on_screen(false);
+    desk.answered(&ENDS[0]);
+    desk.opens("c", "Budget");
+    desk.on_screen(true);
+    assert!(desk.told(says), "{:?}", desk.texts());
+    assert!(
+        desk.cx.find("desk-tidy-undo").is_none(),
+        "Desk moved on, so nothing can be put back"
+    );
+    desk.on_screen(false);
+    desk.on_screen(true);
+    assert!(!desk.told(says), "{:?}", desk.texts());
+}
+
+#[test]
+fn an_end_heard_on_one_device_is_not_told_on_another_which_can_still_undo_it() {
+    let mut desk = Desk::of_two(true);
+    desk.tidied(&ENDS[0]);
+    tap(&mut desk.cx, AWAY);
+    assert!(!desk.told(ENDS[0].says), "{:?}", desk.texts());
+
+    let mut other = desk.another_device(false);
+    assert!(!other.told(ENDS[0].says), "{:?}", other.texts());
+    other.press(TIDY);
+    other.press(KEPT);
+    assert!(other.holds("a") & other.holds("b"));
+}
+
+#[test]
+fn under_a_pointer_the_line_goes_once_something_was_opened_and_the_pointer_is_off_the_sidebar() {
+    for ends in &ENDS {
+        let mut desk = Desk::of_two(false);
+        desk.pointed_at(true);
+        desk.tidied(ends);
+        desk.pointed_at(false);
+        assert!(desk.told(ends.says), "nothing was opened yet");
+        desk.pointed_at(true);
+        desk.press("desk-tidy-chat");
+        desk.pointed_at(false);
+        assert!(desk.told(ends.says), "See chat is a part of the line");
+        desk.pointed_at(true);
+        desk.press(&row("b"));
+        assert!(desk.told(ends.says), "no row moves under a second press");
+        desk.pointed_at(false);
+        assert!(!desk.told(ends.says), "{:?}", desk.texts());
+    }
+}
+
+#[test]
+fn opened_with_no_pointer_over_the_sidebar_the_line_goes_at_once() {
+    let mut desk = Desk::of_two(false);
+    desk.tidied(&ENDS[0]);
+    desk.press(&row("b"));
+    assert!(!desk.told(ENDS[0].says), "{:?}", desk.texts());
+}
+
+#[test]
+fn folding_desk_hears_the_line_and_a_tidy_that_ends_in_a_folded_desk_waits_for_it_to_unfold() {
+    let says = ENDS[0].says;
+    let mut desk = Desk::of_two(false);
+    desk.tidied(&ENDS[0]);
+    for _ in 0..2 {
+        desk.press("desk-name");
+    }
+    assert!(!desk.told(says), "{:?}", desk.texts());
+
+    let mut desk = Desk::of_two(false);
+    tidy_with_chief(&mut desk.cx);
+    desk.press("desk-name");
+    desk.answered(&ENDS[0]);
+    assert!(!desk.told(says), "{:?}", desk.texts());
+    desk.press("desk-name");
+    assert!(desk.told(says), "{:?}", desk.texts());
+}
+
+#[test]
+fn an_end_is_told_also_once_the_network_runs_quickchat_no_more() {
+    let mut desk = Desk::of_two(false);
+    desk.tidied(&ENDS[2]);
+    now_running(&mut desk.cx, &[]);
+    assert!(desk.told(ENDS[2].says), "{:?}", desk.texts());
+    assert!(desk.cx.find("desk-tidy-chat").is_none());
+    desk.press(AWAY);
+    assert!(!desk.told(ENDS[2].says), "{:?}", desk.texts());
+}
+
+#[test]
+fn a_notice_that_ends_undo_on_a_computer_nobody_is_at_leaves_the_end_for_the_phone_to_tell() {
+    let says = ENDS[0].says;
+    let mut desk = Desk::of_two(false);
+    desk.tidied(&ENDS[0]);
+    assert!(desk.cx.find("desk-tidy-undo").is_some());
+    desk.told_of_a_page();
+    assert!(desk.told(says), "{:?}", desk.texts());
+    assert!(desk.cx.find("desk-tidy-undo").is_none());
+
+    let mut phone = desk.another_device(true);
+    assert!(phone.told(says), "{:?}", phone.texts());
+    phone.on_screen(false);
+    phone.on_screen(true);
+    assert!(!phone.told(says), "{:?}", phone.texts());
+
+    desk.press(&row("b"));
+    assert!(!desk.told(says), "{:?}", desk.texts());
+}
+
+#[test]
+fn a_desk_a_tidy_emptied_is_told_and_put_back_where_tidy_stands() {
+    let all = Ends {
+        words: "Both are finished.",
+        block: Some(r#"{"remove": [1, 2]}"#),
+        says: "Tidied by chief",
+    };
+    let mut desk = Desk::of_two(false);
+    desk.tidied(&all);
+    assert!(desk.told(all.says), "{:?}", desk.texts());
+    desk.press(AWAY);
+    assert!(!desk.told(all.says), "{:?}", desk.texts());
+    desk.press(TIDY);
+    assert!(desk.cx.find(WRITTEN).is_none(), "there is no row to ask of");
+    assert_eq!(desk.cx.focused().and_then(wire::Node::key), Some(KEPT));
+    desk.press(KEPT);
+    assert!(desk.holds("a") & desk.holds("b"));
+
+    let mut desk = Desk::of_two(false);
+    desk.tidied(&all);
+    desk.press("desk-tidy-undo");
+    assert!(desk.holds("a") & desk.holds("b"));
+    assert!(!desk.told(all.says), "{:?}", desk.texts());
+}
+
+pub(super) fn drawn(state: &str) -> TestAppContext {
+    const DONE: usize = 21;
+    const STAY: [&str; 3] = ["폰의 첫 화면", "12월 네트워크 비용", "사이드바"];
+    let mut desk = Desk::of_two(!state.starts_with("column"));
+    for at in 2..DONE {
+        desk.opens(&format!("done-{at}"), "끝난 일");
+    }
+    for title in STAY {
+        desk.opens(title, title);
+    }
+    desk.press(TIDY);
+    desk.cx.simulate_input(WRITTEN, "끝난거 쳐내");
+    desk.cx.simulate_submit(WRITTEN);
+    desk.cx.run_until_parked();
+    desk.press(&format!("desk-tidier-{TIDIER}"));
+    let numbers: Vec<String> = (1..=DONE).map(|at| at.to_string()).collect();
+    let block = format!("{{\"remove\": [{}]}}", numbers.join(", "));
+    desk.answers("다 끝난 일입니다.", Some(&block));
+    assert!(is_tidied(&desk.cx, DONE), "{:?}", desk.texts());
+    if state.ends_with("undo") {
+        desk.press(AWAY);
+        desk.press(TIDY);
+        assert!(desk.cx.find(KEPT).is_some(), "{:?}", desk.texts());
+    }
+    desk.cx
+}

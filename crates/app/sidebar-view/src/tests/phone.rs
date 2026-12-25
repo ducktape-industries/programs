@@ -17,7 +17,7 @@ fn under_a_finger(mut held: Workspace) -> Workspace {
     held
 }
 
-fn finger(cx: &mut TestAppContext, key: &str, long_press: bool) {
+pub(super) fn finger(cx: &mut TestAppContext, key: &str, long_press: bool) {
     let handler = (cx.interactivity(key).on_click).unwrap_or_else(|| panic!("{key} takes no tap"));
     cx.tick(vec![wire::Event::Click {
         handler,
@@ -30,7 +30,7 @@ fn finger(cx: &mut TestAppContext, key: &str, long_press: bool) {
     cx.run_until_parked();
 }
 
-fn tap(cx: &mut TestAppContext, key: &str) {
+pub(super) fn tap(cx: &mut TestAppContext, key: &str) {
     finger(cx, key, false);
 }
 

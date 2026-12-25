@@ -31,6 +31,7 @@ mod devices;
 mod groups;
 mod phone;
 mod screens;
+mod tidy_line;
 mod two_writers;
 
 fn windows(here: u32, front: u32, panes: &[(u32, &str, &str)]) -> SlotWindows {
@@ -5115,14 +5116,17 @@ fn a_device_that_did_not_ask_reads_the_answer_applies_it_and_ends_the_record() {
         pressing.texts()
     );
     now_running(&mut pressing, &[]);
-    assert!(pressing.find("desk-tidy").is_none());
     assert!(
-        is_tidied(&pressing, 1),
+        is_tidied(&pressing, 1) & pressing.find("desk-tidy").is_some(),
         "Undo is Desk's own and needs no quickchat: {:?}",
         pressing.texts()
     );
     pressing.simulate_click("desk-tidy-undo");
     pressing.run_until_parked();
+    assert!(
+        pressing.find("desk-tidy").is_none(),
+        "nothing to undo or ask"
+    );
     assert!(on_desk(&pressing, "a"), "its Undo puts row 1 back");
     assert!(
         !is_tidied(&pressing, 1),

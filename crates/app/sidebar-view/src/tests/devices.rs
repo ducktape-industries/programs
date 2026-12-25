@@ -190,7 +190,7 @@ impl Device {
     }
 }
 
-fn answer(notices: &[Notice], query: attribution::Query) -> attribution::Reply {
+pub(super) fn answer(notices: &[Notice], query: attribution::Query) -> attribution::Reply {
     use attribution::{Query, Reply};
     let newest = notices.last().map_or(0, |notice| notice.change.seq);
     match query {

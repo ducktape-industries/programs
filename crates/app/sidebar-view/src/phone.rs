@@ -458,6 +458,11 @@ impl Sidebar {
             let press = cx.listener(|view, _: &ClickEvent, _, cx| view.undo_tidy(cx));
             design::pressed(act("desk-tidy-undo", "Undo").on_click(press), ladder)
         });
+        let away = says.is_over.then(|| {
+            let press = cx.listener(|view, _: &ClickEvent, _, cx| view.hear_the_tidy(cx));
+            let cross = design::icon("x", ladder.icon_row).text_color(theme.muted);
+            end_mark("desk-tidy-heard".to_owned(), cross, "Dismiss", ladder).on_click(press)
+        });
         let acts = div().flex().flex_none().items_center();
         let words = says.drawn(|words| {
             div()
@@ -468,8 +473,19 @@ impl Sidebar {
         let words = words
             .flex_auto()
             .max_w_full()
-            .px(space::BLOCK)
+            .pl(space::BLOCK)
+            .pr(space::SM)
             .py(space::XS);
+        let words = div()
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .flex_wrap()
+            .items_center()
+            .justify_end()
+            .min_h(ladder.hit)
+            .child(words)
+            .child(acts.children(chat).children(undo));
         let line = div()
             .id("desk-tidy-status")
             .stays()
@@ -477,13 +493,10 @@ impl Sidebar {
             .aria_live(view::accesskit::Live::Polite)
             .flex_none()
             .flex()
-            .flex_wrap()
-            .items_center()
-            .justify_end()
-            .min_h(ladder.hit)
+            .items_start()
             .pr(space::XXS)
             .child(words)
-            .child(acts.children(chat).children(undo));
+            .children(away);
         Some(line)
     }
 

@@ -68,11 +68,7 @@ impl Render for Sidebar {
             .size_full()
             .bg(theme.sidebar)
             .text_color(theme.sidebar_foreground)
-            .on_hover(cx.listener(|view, over: &bool, _, cx| {
-                if !*over {
-                    view.close_preview(cx);
-                }
-            }))
+            .on_hover(cx.listener(|view, over: &bool, _, cx| view.pointed_at(*over, cx)))
             .children(notes)
             .children(now)
             .children(desk)
@@ -224,7 +220,8 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let kept = self.desk.rows.shown();
-        if kept.is_empty() {
+        let tidied_away = self.tidy_has_news() | self.undoable().is_some();
+        if kept.is_empty() & !tidied_away {
             return Vec::new();
         }
         let whole = self.desk_sensor(
@@ -244,7 +241,10 @@ impl Sidebar {
         if self.desk_folded {
             return vec![desk.into_any_element()];
         }
-        let desk = desk.children(self.tidy_status(tongue, theme, cx));
+        let desk = desk.children(self.tidy_status(tongue, ladder, theme, cx));
+        if kept.is_empty() {
+            return vec![desk.into_any_element()];
+        }
         let desk = match self.desk_height {
             Some(height) => desk.h(view::px(height)),
             None => desk.max_h(relative(crate::DESK_SHARE)),
@@ -416,6 +416,7 @@ impl Sidebar {
     fn tidy_status(
         &self,
         tongue: Tongue,
+        ladder: &Ladder,
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> Option<Stateful<Div>> {
@@ -434,24 +435,36 @@ impl Sidebar {
                 .on_click(cx.listener(|view, _, _, cx| view.undo_tidy(cx)));
             pressable(undo, "Undo the tidy")
         });
+        let away = says.is_over.then(|| {
+            let cross = design::icon("x", ladder.icon_row);
+            resources::end_mark("desk-tidy-heard".to_owned(), cross, "Dismiss", ladder)
+                .on_click(cx.listener(|view, _, _, cx| view.hear_the_tidy(cx)))
+        });
         let acts = div()
             .flex()
             .flex_none()
             .items_center()
             .gap(design::space::SM);
         let words = says.drawn(|words| design::sidebar_caption(words, theme));
-        let line = div()
-            .id("desk-tidy-status")
+        let words = div()
             .flex()
-            .flex_none()
+            .flex_1()
+            .min_w_0()
             .flex_wrap()
             .items_center()
             .justify_end()
             .gap_x(design::space::SM)
-            .px(design::space::SM)
             .py(design::space::XS)
             .child(words.flex_auto().max_w_full())
             .child(acts.children(chat).children(undo));
+        let line = div()
+            .id("desk-tidy-status")
+            .flex()
+            .flex_none()
+            .items_start()
+            .px(design::space::SM)
+            .child(words)
+            .children(away);
         Some(line)
     }
 

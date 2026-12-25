@@ -94,6 +94,13 @@ impl Tongue {
         }
     }
 
+    pub(crate) fn undo(self, agent: &str) -> String {
+        match self {
+            Tongue::English => format!("Undo {agent}'s tidy"),
+            Tongue::Korean => format!("{} 한 정리 되돌리기", as_subject(agent)),
+        }
+    }
+
     pub(crate) fn did_not_read(self, agent: &str, why: &str) -> String {
         match self {
             Tongue::English => format!("{agent}'s tidy did not read: {why}"),
