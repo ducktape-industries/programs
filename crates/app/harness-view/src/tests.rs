@@ -3427,6 +3427,13 @@ fn a_head_that_moves_no_shown_age_draws_nothing() {
     );
 }
 
+fn is_aged_in_words(heard: &str) -> bool {
+    let before = heard.split_once(" ago").map(|(before, _)| before);
+    let unit = before.and_then(|before| before.rsplit(' ').next());
+    let unit = unit.map(|unit| unit.trim_end_matches('s'));
+    unit.is_some_and(|unit| ["minute", "hour", "day"].contains(&unit))
+}
+
 fn used_an_hour_ago_in_ten_seconds() -> Net {
     let used = NOW - 3_600_000 + 10_000;
     Net {
@@ -3476,6 +3483,9 @@ fn a_head_redraws_the_usage_screen_when_a_last_use_reads_otherwise() {
         "the last use is an hour ago now: {:?}",
         cx.texts()
     );
+    let row = cx.interactivity("usage-conversations-0");
+    let heard = row.aria.label.as_deref().unwrap_or_default();
+    assert!(heard.contains("Last 1 hour ago"), "{heard}");
     assert!(!cx.has_text("59m"), "{:?}", cx.texts());
 }
 

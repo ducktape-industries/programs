@@ -687,6 +687,7 @@ fn chart(
 
 struct Cell {
     text: String,
+    said: Option<String>,
     note: Option<String>,
     share: Option<f64>,
     bad: bool,
@@ -696,6 +697,7 @@ struct Cell {
 fn cell(text: impl Into<String>) -> Cell {
     Cell {
         text: text.into(),
+        said: None,
         note: None,
         share: None,
         bad: false,
@@ -704,6 +706,10 @@ fn cell(text: impl Into<String>) -> Cell {
 }
 
 impl Cell {
+    fn said(mut self, said: impl Into<String>) -> Self {
+        self.said = Some(said.into());
+        self
+    }
     fn note(mut self, note: impl Into<String>) -> Self {
         self.note = Some(note.into());
         self
@@ -855,7 +861,10 @@ fn label_of(facet: &UsageFacet, detail: Option<&Detail>, called: Called) -> Stri
 
 fn row_cells(table: Table, row: &UsageStatRow, most: u64, now: u64, label: String) -> Vec<Cell> {
     let stat = &row.stat;
-    let ago = || design::ago(now, stat.last);
+    let last = || {
+        let said = design::ago_in_words(now, stat.last);
+        cell(design::ago(now, stat.last)).said(said).wide()
+    };
     match table {
         Table::Models => {
             let usage = &stat.usage;
@@ -918,7 +927,7 @@ fn row_cells(table: Table, row: &UsageStatRow, most: u64, now: u64, label: Strin
             vec![
                 cell(label),
                 cell(design::grouped(count)).bad(stat.failures() > 0),
-                cell(ago()).wide(),
+                last(),
             ]
         }
         Table::Conversations => vec![
@@ -928,7 +937,7 @@ fn row_cells(table: Table, row: &UsageStatRow, most: u64, now: u64, label: Strin
             cell(design::grouped(stat.tool_runs)).wide(),
             cell(or_dash(stat.failures())).bad(stat.failures() > 0),
             cell(or_dash(stat.summaries)).wide(),
-            cell(ago()).wide(),
+            last(),
         ],
     }
 }
@@ -1022,9 +1031,10 @@ fn heard(head: &[Cell], cells: &[Cell], compact: bool) -> String {
     let drawn = head.iter().zip(cells).enumerate();
     let drawn = drawn.filter(|(_, (_, cell))| !(cell.wide & compact) & (cell.text != NOTHING));
     let lines = drawn.flat_map(|(at, (head, cell))| {
+        let said = cell.said.as_ref().unwrap_or(&cell.text);
         let said = match at {
-            0 => cell.text.clone(),
-            _ => format!("{} {}", head.text, cell.text),
+            0 => said.clone(),
+            _ => format!("{} {said}", head.text),
         };
         [Some(said), cell.note.clone()].into_iter().flatten()
     });

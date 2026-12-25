@@ -19,13 +19,15 @@ enum Opens {
     Work(String),
 }
 
-/// One thing under way: who and what on the folded line, a title over a caption unfolded.
+/// One thing under way: who and what on the folded line, a title over a caption unfolded, which is
+/// heard with its age in words.
 struct Item {
     id: String,
     who: String,
     what: String,
     title: String,
     caption: String,
+    heard: String,
     moves: bool,
     opens: Opens,
 }
@@ -94,7 +96,8 @@ fn answer(shown: Shown) -> Item {
         who: shown.name.clone(),
         what: doing.clone(),
         title: shown.name,
-        caption: doing,
+        caption: doing.clone(),
+        heard: doing,
         moves: shown.doing.under_way(),
         opens: Opens::Agent {
             agent: shown.agent,
@@ -114,6 +117,10 @@ fn work_item(chat: &Conversation, pane: Pane, at: usize, work: Unfinished) -> It
         title: title.to_owned(),
         caption: match work.line.ago() {
             Some(ago) => format!("{stands} · {ago}"),
+            None => stands.clone(),
+        },
+        heard: match work.line.ago() {
+            Some(ago) => format!("{stands}, {}", design::ago_spoken(ago)),
             None => stands.clone(),
         },
         moves: agent.is_some(),
@@ -289,7 +296,7 @@ fn row(
         .flex_col()
         .justify_center()
         .role(Role::Button)
-        .aria_label(format!("Open {}, {}", item.title, item.caption))
+        .aria_label(format!("Open {}, {}", item.title, item.heard))
         .focusable()
         .on_click(item.opens.press(cx))
         .child(

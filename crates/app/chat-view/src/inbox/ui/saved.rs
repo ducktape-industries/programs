@@ -207,6 +207,7 @@ fn saved_row(
         ),
     };
     let file = crate::inbox::saved::attached(&message.blocks);
+    let ago = design::ago_spoken(&ago);
     let heard = words::saved_label(&author, &place, &said, file.as_deref(), &ago);
     let text = div()
         .text_type(ladder.secondary)

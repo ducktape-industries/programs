@@ -164,6 +164,23 @@ fn every_conversation_an_agent_holds_says_how_it_stands() {
 }
 
 #[test]
+fn a_row_is_heard_with_its_age_in_words() {
+    let heard = |cx: &TestAppContext, row: &str| {
+        let label = cx.interactivity(row).aria.label.as_deref();
+        label.unwrap_or_default().to_owned()
+    };
+    for phone in [true, false] {
+        let (cx, _) = listed(done(), phone);
+        let of_the_day = heard(&cx, ITS_ROW);
+        assert!(is_aged_in_words(&of_the_day), "{of_the_day}");
+        let mut cx = all_of(Net::default(), phone);
+        presses(&mut cx, &["agent-sessions-closed"]);
+        let closed = heard(&cx, "thread-3");
+        assert!(closed.contains("Closed, 5 minutes ago"), "{closed}");
+    }
+}
+
+#[test]
 fn a_conversation_that_opens_alone_is_asked_what_it_is_about() {
     let (mut cx, shared) = seated(done(), EDDY);
     presses(&mut cx, &["agent-12", "agent-tab-conversations"]);

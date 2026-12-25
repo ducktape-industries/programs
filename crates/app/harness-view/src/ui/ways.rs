@@ -29,6 +29,41 @@ enum To {
     Conversation(u64),
 }
 
+/// What a row says beside how it stands: its short age, which is heard in words, or its own words.
+#[derive(Clone, PartialEq)]
+enum Aside {
+    Ago(String),
+    Words(String),
+}
+
+impl Aside {
+    fn drawn(&self) -> String {
+        match self {
+            Aside::Ago(short) => format!("{short} ago"),
+            Aside::Words(words) => words.clone(),
+        }
+    }
+
+    fn heard(&self) -> String {
+        match self {
+            Aside::Ago(short) => design::ago_spoken(short),
+            Aside::Words(words) => words.clone(),
+        }
+    }
+}
+
+impl From<String> for Aside {
+    fn from(words: String) -> Aside {
+        Aside::Words(words)
+    }
+}
+
+impl From<&str> for Aside {
+    fn from(words: &str) -> Aside {
+        Aside::Words(words.to_owned())
+    }
+}
+
 /// All that a row is drawn from: it is drawn again only as some of it moves.
 #[derive(Clone, PartialEq)]
 pub(crate) struct Way {
@@ -37,17 +72,17 @@ pub(crate) struct Way {
     title: String,
     said: String,
     ink: Ink,
-    aside: String,
+    aside: Aside,
     line: String,
 }
 
 struct Told {
     said: String,
     ink: Ink,
-    aside: String,
+    aside: Aside,
 }
 
-fn told(said: impl Into<String>, ink: Ink, aside: impl Into<String>) -> Told {
+fn told(said: impl Into<String>, ink: Ink, aside: impl Into<Aside>) -> Told {
     Told {
         said: said.into(),
         ink,
@@ -55,7 +90,7 @@ fn told(said: impl Into<String>, ink: Ink, aside: impl Into<String>) -> Told {
     }
 }
 
-fn waits(view: &Agents, agent: u64, hold: &Hold, since: String) -> Told {
+fn waits(view: &Agents, agent: u64, hold: &Hold, since: impl Into<Aside>) -> Told {
     let is_theirs = view.me.is_some_and(|me| hold.is_on(me));
     if is_theirs {
         return told("Waits for your answer", Ink::Warning, since);
@@ -96,8 +131,7 @@ impl Way {
         let lead = &row.lead;
         let link = work.link(&row.about);
         let (title, _) = super::work::called(view, &row.about, lead);
-        let ago = row.ago.as_ref().map(|ago| format!("{ago} ago"));
-        let ago = ago.unwrap_or_default();
+        let ago = row.ago.clone().map_or_else(|| "".into(), Aside::Ago);
         let (Told { said, ink, aside }, why) = match &row.stands {
             Stands::Working => {
                 let act = record.doing(lead.conversation).act();
@@ -189,7 +223,7 @@ impl Way {
         let standing = link.and_then(|link| record.standings.answer(link));
         let at = |time: u64| when(record.now, time, "yesterday");
         let stage = standing.map(|standing| (&standing.stage, standing.since));
-        let ago = format!("{} ago", session.ago);
+        let ago = Aside::Ago(session.ago.clone());
         let failing = session.failing.as_ref();
         let Told { said, ink, aside } = match (failing, stage) {
             _ if session.closed => told("Closed", Ink::Muted, ago),
@@ -234,9 +268,10 @@ impl Way {
     }
 
     fn heard(&self) -> String {
-        let stands = match self.aside.is_empty() {
+        let aside = self.aside.heard();
+        let stands = match aside.is_empty() {
             true => self.said.clone(),
-            false => format!("{}, {}", self.said, self.aside),
+            false => format!("{}, {aside}", self.said),
         };
         design::heard([self.title.clone(), stands, self.line.clone()])
     }
@@ -283,7 +318,7 @@ impl Way {
                     .id(part("aside"))
                     .min_w_0()
                     .text_color(theme.muted)
-                    .child(self.aside.clone()),
+                    .child(self.aside.drawn()),
             );
         let line = (!self.line.is_empty()).then(|| {
             design::caption_lines(div().id(part("line")).min_w_0(), ladder)

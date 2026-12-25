@@ -641,8 +641,8 @@ pub(crate) fn no_reports(network: &str) -> String {
     format!("What people report on {network} shows here, and you are told when it does.")
 }
 
-pub(crate) fn report_heard(title: &str, stands: &str, by: &str) -> String {
-    format!("{title}, {stands}, {}", by.replace(" · ", ", "))
+pub(crate) fn report_heard(title: &str, stands: &str, by: &str, ago: &str) -> String {
+    format!("{title}, {stands}, {by}, {ago}")
 }
 
 pub(crate) fn as_reported(by: &str) -> String {

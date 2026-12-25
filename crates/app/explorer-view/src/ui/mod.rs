@@ -530,7 +530,7 @@ fn block_row(block: &BlockRow, now: u64, theme: &Theme) -> Stateful<Div> {
     let says = format!(
         "{}, {}",
         words::tx_count(block.txs as u64),
-        ago(now, block.time)
+        design::ago_in_words(now, block.time)
     );
     row(id, format!("Block {}", block.height), says, theme)
         .when(block.txs == 0, |row| row.text_color(theme.muted))
@@ -640,7 +640,7 @@ fn tx_row(view: &Explorer, tx: &TxRow, theme: &Theme) -> Stateful<Div> {
     let says = format!(
         "by {}, {}",
         signer_name(view, &tx.signer),
-        ago(view.now(), tx.time)
+        design::ago_in_words(view.now(), tx.time)
     );
     let mark = div()
         .size(MARK)
@@ -792,7 +792,7 @@ fn frame_row(view: &Explorer, frame: &activity_contract::Frame, theme: &Theme) -
     let says = format!(
         "by {}, {}",
         signer_name(view, &frame.signer),
-        ago(now, frame.time)
+        design::ago_in_words(now, frame.time)
     );
     let mark = div()
         .id(SharedString::from(format!(

@@ -368,6 +368,9 @@ fn a_threads_line_unfolds_to_its_unfinished_work_and_a_press_opens_one() {
         .filter(|said| said.starts_with("Task"))
         .collect();
     assert_eq!(titles, ["Task 7", "Task 6"], "{said:?}");
+    let first = cx.interactivity(&format!("{IN_THE_THREAD}-0"));
+    let heard = first.aria.label.as_deref().unwrap_or_default();
+    assert!(heard.ends_with(", 1 hour ago"), "{heard}");
     let opened = pressed(&mut cx, &format!("{IN_THE_THREAD}-0"));
     assert_eq!(opened, [task(7)]);
 }

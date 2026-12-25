@@ -377,6 +377,7 @@ fn a_line_is_heard_with_how_long_ago_it_moved() {
     let line = cx.interactivity(&row_of(INVOICES));
     let heard = line.aria.description.as_deref().unwrap_or_default();
     assert!(heard.contains(" ago. Scout"), "{heard}");
+    assert!(is_aged_in_words(heard), "{heard}");
 }
 
 #[test]

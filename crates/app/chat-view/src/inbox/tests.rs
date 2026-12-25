@@ -307,6 +307,7 @@ fn a_saved_message_is_read_with_its_words_and_its_menu_opens_from_the_keys() {
     let label = row.aria.label.as_ref().expect("a name").to_string();
     let read = "ada in #General: The runbook is ops/disk.md, Saved ";
     assert!(label.starts_with(read), "{label}");
+    assert!(label.ends_with(" ago"), "{label}");
     cx.simulate_focus(saved::SAVED_LIST);
     cx.simulate_key_down(saved::SAVED_LIST, "shift-f10");
     cx.run_until_parked();

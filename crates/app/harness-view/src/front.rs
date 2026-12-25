@@ -37,7 +37,7 @@ pub(crate) struct Line {
     pub agent: u64,
     pub wearer: Wearer,
     pub title: String,
-    pub aside: String,
+    pub ago: Option<String>,
     pub words: String,
 }
 
@@ -46,10 +46,15 @@ impl Line {
         format!("{each}-{}", self.key)
     }
 
+    pub(crate) fn aside(&self) -> String {
+        let ago = self.ago.as_ref().map(|ago| format!("{ago} ago"));
+        ago.unwrap_or_default()
+    }
+
     pub(crate) fn heard(&self) -> String {
-        match self.aside.is_empty() {
-            true => self.words.clone(),
-            false => format!("{}. {}", self.aside, self.words),
+        match &self.ago {
+            None => self.words.clone(),
+            Some(ago) => format!("{}. {}", design::ago_spoken(ago), self.words),
         }
     }
 }
@@ -449,14 +454,13 @@ impl Agents {
     fn front_line(&self, shelf: Shelf, row: &Row) -> Line {
         let lead = &row.lead;
         let (title, _) = called(self, &row.about, lead);
-        let ago = row.ago.as_ref().map(|ago| format!("{ago} ago"));
         Line {
             key: row.about.key(),
             conversation: lead.conversation,
             agent: lead.agent,
             wearer: self.faces().of(lead.agent),
             title,
-            aside: ago.unwrap_or_default(),
+            ago: row.ago.clone(),
             words: says(self, shelf, row),
         }
     }

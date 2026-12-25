@@ -93,7 +93,7 @@ pub fn ago_in_words(now: u64, then: u64) -> String {
 pub fn ago_spoken(short: &str) -> String {
     let count = short.trim_end_matches(char::is_alphabetic);
     let unit = match &short[count.len()..] {
-        "s" => "second",
+        "s" => return "less than a minute ago".to_owned(),
         "m" => "minute",
         "h" => "hour",
         _ => "day",
@@ -152,9 +152,10 @@ mod tests {
     }
 
     #[test]
-    fn an_age_is_said_in_words_as_long_as_the_short_one_is_drawn() {
+    fn an_age_is_said_in_words_that_stand_for_a_minute_at_least() {
         const HOUR: u64 = 3_600_000;
-        assert_eq!(ago_in_words(5_000, 0), "5 seconds ago");
+        assert_eq!(ago_in_words(0, 0), "less than a minute ago");
+        assert_eq!(ago_in_words(59_999, 0), "less than a minute ago");
         assert_eq!(ago_in_words(60_000, 0), "1 minute ago");
         assert_eq!(ago_in_words(3 * HOUR, 0), "3 hours ago");
         assert_eq!(ago_in_words(50 * HOUR, 0), "2 days ago");

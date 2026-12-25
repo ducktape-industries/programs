@@ -186,13 +186,15 @@ fn line(
         true => (words::NEW, theme.warning, theme.warning_soft),
         false => (words::SETTLED, theme.muted, theme.surface_raised),
     };
+    let ago = chat.reports.ago_in_words(row.time);
+    let heard = words::report_heard(&title, word, &by, &ago);
     let named = design::row_title(title.clone(), ladder, theme)
         .when(new, |title| title.font_weight(FontWeight::MEDIUM));
     let picked = !ladder.touch && chat.reports.shown().is_some_and(|row| row.number == number);
     let hover = theme.surface_raised;
     let line = design::row(format!("report-{number}"), ladder, theme)
         .h(tall)
-        .aria_label(words::report_heard(&title, word, &caption))
+        .aria_label(heard)
         .aria_selected(picked)
         .cursor_pointer()
         .when(picked | chat.reports.is_walked(number), |line| {

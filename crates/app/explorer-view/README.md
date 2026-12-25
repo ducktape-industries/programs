@@ -80,7 +80,8 @@ opened from, so its name is told as it comes
 (`ui/mod.rs` `arrived`), as is what a search, a link or a press came to. The search field says how many
 names it suggests (`told_of_suggestions`) and names their list (`walks`), so the row its arrows stand on
 is heard while the field keeps the keys. A row is named by what it
-opens and describes itself by what its cells hold. On the phone's pages the keys go to the page's Back
+opens and describes itself by what its cells hold, its age by the minute, so that a row that stands
+says the same from block to block. On the phone's pages the keys go to the page's Back
 instead, and Back gives them to what stands under it. The form that changes a program opens away from the
 button pressed: the keys go to its first field, and Close gives them back. A hash, a key and a code are
 drawn as they are and read in letters (`digest`), and the days' picture says the last seven of them.

@@ -98,6 +98,10 @@ impl Reports {
         format!("{} ago", design::ago(now, time))
     }
 
+    pub(crate) fn ago_in_words(&self, time: u64) -> String {
+        design::ago_in_words(self.now.unwrap_or(time), time)
+    }
+
     fn pick(&mut self, picked: Option<u64>) {
         if self.picked == picked {
             return;

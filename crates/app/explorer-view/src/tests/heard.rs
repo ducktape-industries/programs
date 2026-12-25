@@ -75,6 +75,33 @@ fn a_blocks_row_says_what_it_carries_and_its_hash_is_read_in_letters() {
 }
 
 #[test]
+fn a_row_says_the_same_as_blocks_come() {
+    for touch in [false, true] {
+        let (mut cx, tip) = ready();
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        let says = |cx: &TestAppContext| {
+            ["explorer-block-11", "explorer-tx-11-0"].map(|row| {
+                let says = cx.interactivity(row).aria.description.as_deref();
+                says.unwrap_or_default().to_owned()
+            })
+        };
+        let said = says(&cx);
+        *tip.borrow_mut() = 14;
+        cx.host().stream::<ChainHeads>().send(Head {
+            height: 14,
+            time: T0 + 14_000,
+            id: [114; 32],
+        });
+        cx.run_until_parked();
+        assert!(cx.has_text("13–14 · 2 empty blocks"), "{:?}", cx.texts());
+        assert_eq!(says(&cx), said, "touch {touch}");
+        let mut said = said.iter();
+        assert!(said.all(|says| says.ends_with(", less than a minute ago")));
+    }
+}
+
+#[test]
 fn larger_letters_turn_a_page_at_a_time_and_the_keys_go_with_it() {
     for width in [567., 353.] {
         let (mut cx, _) = ready();

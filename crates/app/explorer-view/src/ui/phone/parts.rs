@@ -501,7 +501,7 @@ fn block_line(block: &BlockRow, now: u64, cx: Cx, k: &Look) -> Stateful<Div> {
     let says = format!(
         "{}, {}",
         words::tx_count(block.txs as u64),
-        ago(now, block.time)
+        design::ago_in_words(now, block.time)
     );
     let row =
         opens(row, format!("Block {height}"), Route::Block(height), cx, k).aria_description(says);
@@ -660,7 +660,7 @@ pub(super) fn tx_line(view: &Explorer, tx: &TxRow, who: Who, cx: Cx, k: &Look) -
         "{}, by {}, {}",
         clip(&title_of(tx)),
         signer_words(view, &tx.signer),
-        ago(view.now(), tx.time)
+        design::ago_in_words(view.now(), tx.time)
     );
     let row = opens(row, label, Route::Tx { height, position }, cx, k)
         .aria_description(says)
