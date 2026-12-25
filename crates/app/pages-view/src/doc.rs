@@ -1251,20 +1251,6 @@ impl Doc {
         landing.or_else(|| self.rows.first().map(|row| row.id))
     }
 
-    /// The blocks with words from `from` to `to`, whichever is above, or `to` alone where no such
-    /// block is `to`.
-    pub(crate) fn span(&self, from: u64, to: u64) -> Vec<u64> {
-        let drawn = self.drawn();
-        let place = |id: u64| drawn.iter().position(|row| row.id == id);
-        let ends = place(from).zip(place(to));
-        let Some((one, other)) = ends.filter(|(_, to)| drawn[*to].takes_text()) else {
-            return vec![to];
-        };
-        let between = drawn[one.min(other)..=one.max(other)].iter();
-        let spanned = between.filter(|row| row.takes_text() | (row.id == from));
-        spanned.map(|row| row.id).collect()
-    }
-
     pub(crate) fn stretch(&self, from: u64, to: u64) -> Vec<u64> {
         let order = self.order();
         let at = |id: u64| order.iter().position(|each| *each == id);
@@ -1274,17 +1260,27 @@ impl Doc {
         }
     }
 
+    pub(crate) fn outermost(&self, ids: &[u64]) -> Vec<u64> {
+        fn walk(rows: &[Row], ids: &[u64], out: &mut Vec<u64>) {
+            for row in rows {
+                match ids.contains(&row.id) {
+                    true => out.push(row.id),
+                    false => walk(&row.children, ids, out),
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(&self.rows, ids, &mut out);
+        out
+    }
+
     pub(crate) fn shift(&mut self, ids: &[u64], down: bool) -> bool {
-        let mut order: Vec<(Vec<usize>, u64)> = ids
-            .iter()
-            .filter_map(|id| Some((self.locate(*id)?, *id)))
-            .collect();
-        order.sort();
+        let mut order = self.outermost(ids);
         if down {
             order.reverse();
         }
         let mut moved = false;
-        for (_, id) in order {
+        for id in order {
             let Some(at) = self.locate(id) else { continue };
             let Some((last, above)) = at.split_last() else {
                 continue;
@@ -1402,9 +1398,8 @@ impl Doc {
     }
 
     pub(crate) fn copy(&self, ids: &[u64]) -> String {
-        let nodes: Vec<_> = ids
-            .iter()
-            .filter_map(|id| self.row(*id))
+        let nodes: Vec<_> = (self.outermost(ids).into_iter())
+            .filter_map(|id| self.row(id))
             .map(|row| blocks::node_of(&row.block()))
             .collect();
         markdown::write(&nodes)
@@ -2002,24 +1997,54 @@ mod tests {
     }
 
     #[test]
-    fn a_span_dragged_upward_lists_and_copies_its_blocks_in_page_order() {
+    fn a_stretch_dragged_upward_lists_and_copies_its_blocks_in_page_order() {
         let page = doc("one\n\ntwo\n\nthree\n");
         let ids: Vec<u64> = page.rows.iter().map(|row| row.id).collect();
-        assert_eq!(page.span(ids[2], ids[0]), ids);
-        assert_eq!(page.span(ids[0], ids[2]), ids);
-        assert_eq!(page.copy(&page.span(ids[2], ids[0])), "one\n\ntwo\n\nthree");
+        assert_eq!(page.stretch(ids[2], ids[0]), ids);
+        assert_eq!(page.stretch(ids[0], ids[2]), ids);
+        assert_eq!(
+            page.copy(&page.stretch(ids[2], ids[0])),
+            "one\n\ntwo\n\nthree"
+        );
     }
 
     #[test]
-    fn the_keys_choose_a_block_with_no_words_in_their_stretch_and_a_drag_leaves_it() {
+    fn a_stretch_takes_the_blocks_with_no_words_that_stand_in_it_or_end_it() {
         let page = doc("one\n\n---\n\ntwo\n");
         let ids: Vec<u64> = page.rows.iter().map(|row| row.id).collect();
         assert_eq!(page.rows[1].block.kind, Kind::Divider);
         assert_eq!(page.stretch(ids[0], ids[2]), ids);
         assert_eq!(page.stretch(ids[0], ids[1]), ids[..2]);
         assert_eq!(page.stretch(ids[2], ids[1]), ids[1..]);
-        assert_eq!(page.span(ids[0], ids[2]), [ids[0], ids[2]]);
-        assert_eq!(page.span(ids[0], ids[1]), [ids[1]]);
+    }
+
+    #[test]
+    fn what_stands_under_a_chosen_block_goes_where_it_goes() {
+        let mut page = doc(concat!(
+            "one\n\n<details open>\n<summary>box</summary>\n\n",
+            "two\n\n| When |\n| --- |\n| Tuesday |\n\n</details>\n\nthree\n"
+        ));
+        let order = page.order();
+        let [one, toggle, two, table, three] = order[..] else {
+            panic!("five blocks: {order:?}");
+        };
+        assert_eq!(page.outermost(&page.stretch(table, one)), [one, toggle]);
+        assert_eq!(page.outermost(&[table, two]), [two, table]);
+        assert_eq!(format!("{}\n", page.copy(&order)), page.markdown());
+        assert!(page.shift(&[toggle, two], true));
+        assert_eq!(page.order(), [one, three, toggle, two, table]);
+    }
+
+    #[test]
+    fn a_copied_stretch_is_pasted_with_its_divider_and_its_table() {
+        let from = doc("one\n\n---\n\n| When |\n| --- |\n| Tuesday |\n\ntwo\n");
+        let copied = from.copy(&from.order());
+        let mut into = doc("start\n");
+        let start = into.rows[0].id;
+        into.paste(start, 0..5, &copied, &Names::new())
+            .expect("pasted");
+        assert_eq!(kinds(&into), kinds(&from));
+        assert_eq!(into.markdown(), from.markdown());
     }
 
     #[test]

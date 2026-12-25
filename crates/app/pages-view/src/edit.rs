@@ -604,7 +604,7 @@ impl Pages {
     pub(crate) fn delete_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(doc) = &mut self.doc else { return };
         let mut landing = None;
-        for id in self.open_page.selected.take() {
+        for id in doc.outermost(&self.open_page.selected.take()) {
             landing = doc.remove_row(id);
         }
         self.edited(cx);
@@ -787,7 +787,7 @@ impl Pages {
 
     fn select_span(&mut self, from: u64, to: u64, window: &mut Window, cx: &mut Context<Self>) {
         let Some(doc) = &self.doc else { return };
-        let span = Selection::new(from, to, doc.span(from, to));
+        let span = Selection::new(from, to, doc.stretch(from, to));
         self.selects(span, window, cx);
     }
 

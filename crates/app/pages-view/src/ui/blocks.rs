@@ -1887,6 +1887,7 @@ mod tests {
 
 #[cfg(test)]
 mod row_tests {
+    mod by_hand;
     mod by_keys;
     mod comment_box;
     mod panel_heads;

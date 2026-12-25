@@ -92,6 +92,9 @@ The view (`crates/app/pages-view`) is written, read and arranged without a point
   chosen, Delete takes it off, Ctrl or ⌘ with C copies it, with Shift and M comments on it, and Enter
   writes in it again, or opens what an embed shows. Each of several says how many are chosen. An open
   embed's grip does the same for a hand alone, so it is no stop, and says it is dragged.
+- **A drag chooses the same stretch** (`Doc::stretch`), as does a press with Shift: every block drawn
+  from one end to the other, those with no words among them. What stands under a chosen block goes
+  with it (`Doc::outermost`), so it is copied, moved and deleted once.
 - **What a press opens takes the keys**: History and Discussion opened by a key hold them, and their
   close gives them back.
 - **Told as it happens** (`aloud.rs`): what was refused or not saved, a delete that asks to be
