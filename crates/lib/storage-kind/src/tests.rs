@@ -27,7 +27,7 @@ fn now<T>(future: impl Future<Output = T>) -> T {
 }
 
 #[derive(Default)]
-struct Room {
+pub(crate) struct Room {
     objects: RefCell<BTreeMap<String, Vec<u8>>>,
     /// Why it takes no body, or not this one.
     full: RefCell<Option<String>>,

@@ -21,6 +21,9 @@ use super::standing::says;
 use super::{Kind, Seat};
 use crate::chain::{Kept, PLACES};
 
+#[cfg(test)]
+mod tests;
+
 const LOADED: &str = "loaded";
 const NEXT: &str = "next";
 const SPEAKS: &str = "speaks";
@@ -92,15 +95,10 @@ impl<K: Kind> Hosted<K> {
             Setting::Plain(value) => return Ok(value.clone()),
             Setting::Sealed(sealed) => sealed.clone(),
         };
-        let unread = || format!("{title} did not open on this node: fill it in again");
         let ask = SecretAsk::Open { sealed };
         let opened: Result<Vec<u8>, Error> = called(&self.ctx, SECRETS, &ask, "Vec<u8>").await;
-        let opened = opened.map_err(|_| unread())?;
-        let (program, value): (String, String) = abi::decode(&opened).map_err(|_| unread())?;
-        match program == self.ctx.env().program {
-            true => Ok(value),
-            false => Err(unread()),
-        }
+        let value = opened.ok().and_then(|value| String::from_utf8(value).ok());
+        value.ok_or_else(|| format!("{title} did not open on this node: fill it in again"))
     }
 
     async fn lane(&self, ask: &LaneAsk) -> Result<Vec<u8>, Error> {

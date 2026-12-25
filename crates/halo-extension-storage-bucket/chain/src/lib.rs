@@ -21,7 +21,7 @@ fn field(name: &str, title: &str, hint: &str, secret: bool) -> Open<Field> {
 
 impl Kind for Bucket {
     const PROGRAM: &'static str = PROGRAM;
-    const ABOUT: &'static str = "Keeps the contents of the network's files in a bucket (Cloudflare R2, Amazon S3 or any server that speaks S3), so a validator needs only a small disk. Place this program on a node, name the bucket and its key with Set, the secret key sealed to that node, and once Place says it works have the validators list it on the blobs program, which says what moves there and when members let go of theirs. What it keeps lies with whoever runs the bucket, under the network's own name, so networks may share one. It is one kind of storage; storage-folder is another, and anyone can publish more.";
+    const ABOUT: &'static str = "Keeps the contents of the network's files in a bucket (Cloudflare R2, Amazon S3 or any server at a public address that speaks S3), so a validator needs only a small disk. Place this program on a node, name the bucket and its key with Set, the secret key sealed to that node, and once Place says it works have the validators list it on the blobs program, which says what moves there and when members let go of theirs. What it keeps lies with whoever runs the bucket, under the network's own name, so networks may share one. It is one kind of storage; storage-folder is another, and anyone can publish more.";
     const GRANTS: &'static [Capability] = &[
         Capability::Http,
         Capability::Secrets,
@@ -35,7 +35,8 @@ impl Kind for Bucket {
         let sealed = "Only the node it runs on can open it.";
         Form {
             title: "Bucket (R2, S3)".into(),
-            note: "Any server that speaks S3. Whoever runs it has the files' contents too.".into(),
+            note: "Any S3 server at a public address. Whoever runs it has the files' contents too."
+                .into(),
             lane: LANE.into(),
             on_the_node: false,
             fields: vec![

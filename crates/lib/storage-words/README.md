@@ -2,8 +2,9 @@
 
 What a program speaks to be a kind of storage: a place that has the contents of the network's files, so
 that validators need not. Two kinds ship, `storage-folder` (a folder on a node) and `storage-bucket`
-(a bucket that speaks S3). Any other program that honours what follows is a third, and shows in Nodes,
-under Storage, with no change to the view, to blobs or to a node.
+(a bucket of a server that speaks S3 at a public address, since a halo's `http` asks no private one).
+Any other program that honours what follows is a third, and shows in Nodes, under Storage, with no
+change to the view, to blobs or to a node.
 
 A kind has two sides, as every halo extension: a program on chain, whose ops and queries are this
 crate's, and the code its placements run, which answers nodes on a lane of the program's own.
@@ -17,7 +18,8 @@ at its end, and a reader takes those it knows. A reason a place does not work is
 
 - `Query::Form` says how a person adds a place of this kind: a title, a note, and the fields to fill in.
   Nodes draws the form from it, seals each `secret` field to the node the place is to run on, as the
-  program's id and the value encoded together (`delivery` seals), and sends them as `Op::Set`.
+  program's id and the value encoded together (`delivery` seals), and sends them as `Op::Set`. The node
+  opens one for the placement of the program it names alone, and answers the value without the id.
 - `Query::Place` says what one node's place is and whether it works. `set_at` is the block its settings
   were last set at, so whoever set them tells their own result from an earlier one.
 - `Op::Set` and `Op::Drop` are the node's owner's, `Op::Tried` and `Op::Stand` the node's own key's. A
