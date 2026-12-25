@@ -356,8 +356,7 @@ fn a_file_a_snapshot_changed_opens_and_one_it_removed_stays_still() {
     cx.simulate_click("files/change:/home/dev/notes.txt");
     cx.run_until_parked();
     assert!(cx.find("files-snapshot").is_some(), "{:?}", cx.texts());
-    cx.simulate_click("files/snapshot/2");
-    cx.run_until_parked();
+    open_snapshot(&mut cx, 2);
     cx.simulate_click("files/change:/shared/readme.txt");
     cx.run_until_parked();
     assert!(cx.has_text("read me"), "{:?}", cx.texts());
@@ -526,9 +525,9 @@ fn a_new_folder_listed_for_accounts_and_programs_is_made_with_its_list() {
     cx.run_until_parked();
     commit_form(&mut cx);
     assert!(cx.has_text(words::LIST_SOMEONE), "{:?}", cx.texts());
-    cx.simulate_input("files/write/listed", "ada");
+    cx.simulate_input("files/write/listed", "zoe");
     commit_form(&mut cx);
-    let nobody = words::nobody_named("ada");
+    let nobody = words::nobody_named("zoe");
     assert!(cx.has_text(&nobody), "{:?}", cx.texts());
     let ada = net.person("ada");
     let listed = format!("ada, {}", files::PROGRAM);

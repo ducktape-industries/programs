@@ -235,8 +235,8 @@ pub(super) fn video_screen(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyE
         lengths: files_contract::chunk_lengths(file.size(), blobs.len()),
         blobs,
     };
-    div()
-        .id("files-video-screen")
+    let screen = design::pressed_row(div().id("files-video-screen"), &k.ladder);
+    screen
         .relative()
         .w_full()
         .h(VIDEO_H)

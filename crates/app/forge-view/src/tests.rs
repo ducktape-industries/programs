@@ -3471,24 +3471,21 @@ fn review_bodies_and_replies_render_markdown_on_both_designs() {
             let reviews: Vec<_> = reviews
                 .items
                 .iter()
-                .map(|review| format!("forge-review-body-{}", review.id))
+                .map(|review| ("review", "forge-review-body", review.id.to_string()))
                 .collect();
             let mut rows = forge.conversation().expect("loaded replies");
             let reply = rows
                 .find(|row| row.blocks == conversations::parse_message(REPLY))
                 .expect("reply fixture");
-            (reviews, format!("forge-message-body-{}", reply.message_id))
+            let reply = reply.message_id.to_string();
+            (reviews, ("message", "forge-message-body", reply))
         });
         assert!(!reviews.is_empty());
-        for id in reviews.iter().chain([&reply]) {
-            assert!(
-                cx.find(&format!("{id}-1-code")).is_some(),
-                "{id} code, phone={phone}"
-            );
-            assert!(
-                cx.find(&format!("{id}-2-table")).is_some(),
-                "{id} table, phone={phone}"
-            );
+        for (part, drawn_as, id) in reviews.iter().chain([&reply]) {
+            let code = format!("project#1-{part}-{id}-{drawn_as}-{id}-1-code");
+            assert!(cx.find(&code).is_some(), "{code}, phone={phone}");
+            let table = format!("{drawn_as}-{id}-2-table");
+            assert!(cx.find(&table).is_some(), "{table}, phone={phone}");
         }
         assert!(
             cx.has_text("Review finding with inline, cc @Tal"),
