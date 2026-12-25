@@ -281,12 +281,15 @@ pub(crate) fn detail(
                 .py(design::space::SM)
                 .border_b_1()
                 .border_color(theme.border)
-                .child(heading(
-                    id("forge-commit-title"),
-                    commit.as_ref().map_or_else(|| short_hex(oid), summary_of),
-                    2,
-                    theme,
-                ))
+                .child(
+                    heading(
+                        id("forge-commit-title"),
+                        commit.as_ref().map_or_else(|| short_hex(oid), summary_of),
+                        2,
+                        theme,
+                    )
+                    .min_w_0(),
+                )
                 .child(div().flex_1())
                 .when(forge.nav().diff_path.is_some(), |header| {
                     header.child(

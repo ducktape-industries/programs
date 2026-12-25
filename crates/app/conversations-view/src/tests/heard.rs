@@ -188,6 +188,23 @@ fn shift_with_the_arrows_takes_messages_and_copy_copies_them() {
 }
 
 #[test]
+fn the_box_around_the_field_is_no_stop_beside_the_field() {
+    let (mut cx, _view, _talk) = opened_at(&general());
+    let draft = draft_key(&general());
+    let field = format!("{draft}/editor");
+    let keys = |cx: &TestAppContext| cx.focused().and_then(Node::key).map(str::to_owned);
+    cx.simulate_input(&field, "hi");
+    cx.run_until_parked();
+    let the_box = format!("{draft}/box");
+    assert!(cx.interactivity(&the_box).focus_handle.is_some());
+    cx.simulate_focus(&field);
+    cx.simulate_tab(false);
+    assert_ne!(keys(&cx), Some(the_box));
+    cx.simulate_tab(true);
+    assert_eq!(keys(&cx), Some(field));
+}
+
+#[test]
 fn the_keys_reach_each_reply_drawn_in_the_flow_of_its_root() {
     let talk = Talk::new();
     talk.replies.borrow_mut().extend([

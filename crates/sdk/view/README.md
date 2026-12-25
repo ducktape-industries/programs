@@ -1616,6 +1616,9 @@ What a pointer does by going over a thing, or by pressing it, a key does too, an
   id of the list's `composite`. The row it is on claims `aria_active_descendant`, as
   `design::composite(..).active(at, count)` has it, and is heard while the field keeps the keyboard. The
   view names the list whether it is drawn or not: that it is drawn is that the field is open.
+- A box around a field and its buttons is lit while the keyboard is in it by
+  `design::field_focus_within(a_box.track_focus(&handle), &theme, ..)`, and is no stop of the Tab key itself:
+  a letter typed on it would go nowhere.
 - What is shown by the pointer alone, `invisible()` until then, is neither heard nor stopped at (above).
 - A list is one stop of the Tab key however long it is. Where the arrows walk it (`design::composite`), the
   links and buttons in a row are stops while the arrows are on that row alone, and what a row held leaves
@@ -1679,6 +1682,9 @@ Nothing is cut there that is written nowhere else, and no button ends up past th
 - `design::room(element, wants)` is `design::beside` for what wants another width than words do, as a field
   or a side of a page. A row that holds buttons may say `.flex_wrap()` at every width, since its parts fall
   under each other only where they have no room: a `min_w` would stand wider than the pane instead.
+  Words a person wrote, as a `design::heading` with a title, take `.min_w_0()` in any row: a row
+  keeps words as wide as they are long unless they say so, and they run past the pane's edge or push the
+  buttons after them out.
 - A table and a fixed column are the view's to stack: ask `cx.measure`.
   A strip of tools that has no line to break at slides sideways: a scroller of its own, `.max_w_full()`.
 - A test lays the view out in such a pane, `cx.simulate_resize(125., 270.)` for a phone in the largest

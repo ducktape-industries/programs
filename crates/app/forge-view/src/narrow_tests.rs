@@ -1,5 +1,6 @@
 //! Forge in a pane too small for its page: on a phone in large letters what a row cuts goes on and the
-//! page scrolls whole, at any size a caption has a second line, and on a desk a short pane scrolls its page.
+//! page scrolls whole, at any size a caption has a second line, and on a desk a short pane scrolls its page
+//! and a long title takes the lines it needs.
 use super::*;
 use view::testing::drawn_px;
 
@@ -83,6 +84,21 @@ fn on_a_desk_a_short_pane_scrolls_its_page() {
     assert_eq!(drawn_px(cx.style("forge-page").size.height), Some(420.));
     let column = cx.interactivity("forge-main");
     assert_eq!(column.aria.label.as_deref(), Some("The page"));
+}
+
+#[test]
+fn on_a_desk_a_long_title_takes_more_lines_and_leaves_the_buttons_in_the_pane() {
+    let least = |cx: &TestAppContext, key: &str| drawn_px(cx.style(key).min_size.width);
+    let (mut cx, _) = opened("wide");
+    assert_eq!(least(&cx, "forge-repo-name"), Some(0.));
+    press(&mut cx, "forge-tab-commits");
+    press(
+        &mut cx,
+        "forge-commit-26607f522099476177a45a8058a93108fba5a84d",
+    );
+    assert_eq!(least(&cx, "forge-commit-title"), Some(0.));
+    let (cx, _) = change_screen("default", ChangeTab::Conversation);
+    assert_eq!(least(&cx, "forge-change-heading"), Some(0.));
 }
 
 #[test]

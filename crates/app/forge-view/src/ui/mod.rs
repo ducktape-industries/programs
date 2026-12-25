@@ -301,7 +301,7 @@ fn title(
         .px(PAGE_X)
         .pt(design::space::BLOCK)
         .pb(design::space::XS)
-        .child(heading(id("forge-repo-name"), name.to_owned(), 1, theme));
+        .child(heading(id("forge-repo-name"), name.to_owned(), 1, theme).min_w_0());
     if forge.archived() {
         title = title.child(badge(
             id("forge-repo-archived"),

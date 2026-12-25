@@ -1737,7 +1737,7 @@ pub fn field_focus_within<E: InteractiveElement>(
     style: impl FnOnce(StyleRefinement) -> StyleRefinement,
 ) -> E {
     let mark = field_mark(theme.accent);
-    element.focus_within(move |_| style(mark))
+    element.tab_stop(false).focus_within(move |_| style(mark))
 }
 
 /// What a [`Button`] is among its neighbours.
@@ -4832,6 +4832,11 @@ mod tests {
         let theme = Theme::light();
         let field = field_focus_within(div().id("box").border_1(), &theme, |lit| lit.h_auto());
         let (node, styles) = lower_styled(field);
+        assert_eq!(
+            interactivity(&node).tab_stop,
+            Some(false),
+            "the field in it is the stop"
+        );
         let lit = interactivity(&node)
             .focus_within
             .map(|style| styles[style].clone())

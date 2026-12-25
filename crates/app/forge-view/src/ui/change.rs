@@ -246,12 +246,7 @@ fn title_line(
         .flex_wrap()
         .items_center()
         .gap(design::space::SM)
-        .child(heading(
-            id("forge-change-heading"),
-            change.title.clone(),
-            1,
-            theme,
-        ))
+        .child(heading(id("forge-change-heading"), change.title.clone(), 1, theme).min_w_0())
         .child(
             div()
                 .text_size(design::text::TITLE)

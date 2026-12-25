@@ -100,7 +100,8 @@ ended, that closing is final. What stood as the view opened is not told. `unseen
 
 A narrow desk pane shows a file in the tree's place, and Files leads back to the tree. One shorter than a
 page needs (`PAGE_LEAST_H`) lays the page out at that height and scrolls it, so the last part is never
-pressed to nothing.
+pressed to nothing. A change's title, a commit's and a repository's name take as many lines as they need,
+and what stands beside them stays in the pane.
 
 On a phone in large letters (`Ladder::narrow`, the view crate's README) the parts over a list would leave
 it no room, so everything under the title scrolls as one (`parts::under_the_title`): a last part is as
