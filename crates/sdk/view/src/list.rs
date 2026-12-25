@@ -626,10 +626,13 @@ impl Inner {
 pub struct List {
     id: ElementId,
     state: ListState,
-    render_item: ItemRenderer,
-    rows_read: Option<RowsRead>,
+    rows: Box<Rows>,
     style: Box<StyleRefinement>,
     sizing_behavior: ListSizingBehavior,
+}
+struct Rows {
+    render_item: ItemRenderer,
+    read: Option<RowsRead>,
 }
 struct RowsRead {
     now: Rc<dyn Any>,
@@ -667,8 +670,10 @@ pub fn list(
     List {
         id: id.into(),
         state,
-        render_item: Box::new(render_item),
-        rows_read: None,
+        rows: Box::new(Rows {
+            render_item: Box::new(render_item),
+            read: None,
+        }),
         style: Box::default(),
         sizing_behavior: ListSizingBehavior::default(),
     }
@@ -693,7 +698,7 @@ impl List {
     ) -> Self {
         let now = Rc::new(reads);
         let held: Rc<dyn Any> = now.clone();
-        self.rows_read = Some(RowsRead {
+        self.rows.read = Some(RowsRead {
             now: held,
             moved: Box::new(move |was, window, app| match was.downcast::<D>() {
                 Ok(was) => moved((was, now), window, app),
@@ -717,11 +722,14 @@ impl Element for List {
         let Self {
             id: _,
             state,
-            mut render_item,
-            rows_read,
+            rows,
             style,
             sizing_behavior,
         } = *self;
+        let Rows {
+            mut render_item,
+            read,
+        } = *rows;
         let path = lowering.current_path().to_vec();
         let commands = state.commands_drawing_it_at(&path);
         lowering.draws_list(&state);
@@ -744,7 +752,7 @@ impl Element for List {
                 },
             )
         });
-        let children = match rows_read {
+        let children = match read {
             Some(reads) => state.lower_rows_that_stand(&path, reads, &mut render_item, lowering),
             None => state.lower_rows(&mut render_item, lowering),
         };

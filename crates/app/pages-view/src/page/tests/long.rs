@@ -1,6 +1,6 @@
 use view::methods::StoreSet;
 
-use super::left::{Chain, PLANS, at_plans_of, goes_to, line_id, outbox_is_empty, quiet, seated};
+use super::left::{Chain, PLANS, at_plans_of, goes_to, line_id, quiet, seated};
 use super::*;
 
 const SHORT: u64 = 100;
@@ -24,6 +24,13 @@ fn told_since(cx: &TestAppContext, from: usize) -> (usize, usize) {
         |(key, words): &(String, Option<Vec<u8>>)| key.len() + words.as_ref().map_or(0, Vec::len);
     let told = &sets[from..];
     (told.len(), told.iter().map(bytes).sum())
+}
+
+/// What was typed so far lands, a while after it was written down.
+fn lands(cx: &mut TestAppContext, chain: &Chain) {
+    chain.takes_edits_of(&cx.host(), 15);
+    cx.host().answer_held::<Submit<pages::Pages>>();
+    cx.run_until_parked();
 }
 
 /// The app is gone, and a new one opens where no node answers.
@@ -65,8 +72,8 @@ fn a_letter_writes_as_much_of_a_long_page_as_of_a_short_one() {
 fn a_letter_that_landed_moves_one_piece_of_a_long_page() {
     let [short, long] = [SHORT, LONG].map(|lines| {
         let (mut cx, _, chain) = at_plans_of(lines);
-        chain.takes_edits_of(&cx.host(), 15);
         writes(&mut cx, 40, "line 40 a");
+        lands(&mut cx, &chain);
         let from = cx.host().requests::<StoreSet>().len();
         writes(&mut cx, 40, "line 40 ab");
         told_since(&cx, from)
@@ -110,10 +117,11 @@ fn a_page_laid_otherwise_and_cut_off_opens_as_it_stood() {
 #[test]
 fn what_a_page_stands_on_leaves_the_device_as_it_closes() {
     let (mut cx, pages, chain) = at_plans_of(SHORT);
-    chain.takes_edits_of(&cx.host(), 15);
     writes(&mut cx, 40, "line 40 a");
-    outbox_is_empty(&mut cx);
+    lands(&mut cx, &chain);
     let lies = cx.host().keys_kept(SLOT);
+    let is_a_part = |key: &String| key.contains("heard-");
+    assert!(lies.iter().any(is_a_part), "the next letter stands on them");
     assert!(!lies.contains(&format!("{SLOT}3/")), "none of it is unsent");
     goes_to(&mut cx, &pages, super::left::NOTES);
     assert_eq!(cx.host().keys_kept(SLOT), [SLOT]);

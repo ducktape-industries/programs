@@ -108,11 +108,18 @@ enum Open {
 
 struct Slot {
     id: u32,
-    seen: u64,
+    seen: Seen,
 }
 
-/// What a slot was last seen in, while a row of a list stands with it: no frame.
-const STANDS: u64 = u64::MAX;
+/// What took a slot last: a frame, or a row of a list that stands with it, by the row's number,
+/// until that row is let go of or something else drawn in its place takes the slot.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Seen {
+    In(u64),
+    Stands(u64),
+}
+
+const NOTHING: Seen = Seen::In(0);
 
 #[derive(Default)]
 struct Taken {
@@ -133,6 +140,7 @@ struct Routes {
     counters: Vec<(Kind, u32)>,
     marks: Vec<usize>,
     journals: Vec<Journal>,
+    last_stood: u64,
     // what this frame took, and what goes at its end unless it is among that: what the last frame
     // took and what a row that stood let go of
     taken: Taken,
@@ -147,6 +155,7 @@ pub(crate) struct Journal {
     scopes: Vec<ScopeKey>,
     depth: usize,
     base: Option<u32>,
+    stood: u64,
 }
 
 impl Routes {
@@ -177,7 +186,7 @@ impl Routes {
             }
             parent = match self.scopes.entry(key) {
                 Entry::Occupied(mut slot) => {
-                    slot.get_mut().seen = self.frame;
+                    slot.get_mut().seen = Seen::In(self.frame);
                     slot.get().id
                 }
                 Entry::Vacant(slot) => {
@@ -187,7 +196,7 @@ impl Routes {
                         .expect("scope numbers exhausted");
                     slot.insert(Slot {
                         id: self.last_scope,
-                        seen: self.frame,
+                        seen: Seen::In(self.frame),
                     });
                     self.last_scope
                 }
@@ -226,7 +235,7 @@ impl Routes {
         }
         let id = match self.ids.entry(key) {
             Entry::Occupied(mut slot) => {
-                slot.get_mut().seen = self.frame;
+                slot.get_mut().seen = Seen::In(self.frame);
                 slot.get().id
             }
             Entry::Vacant(slot) => {
@@ -234,7 +243,7 @@ impl Routes {
                 self.next = id.checked_add(1).expect("route ids exhausted");
                 slot.insert(Slot {
                     id,
-                    seen: self.frame,
+                    seen: Seen::In(self.frame),
                 });
                 id
             }
@@ -247,7 +256,7 @@ impl Routes {
         match (slot, within) {
             (None, _) => true,
             (Some(_), Some(_)) => false,
-            (Some(slot), None) => slot.seen != self.frame,
+            (Some(slot), None) => slot.seen != Seen::In(self.frame),
         }
     }
 
@@ -294,7 +303,8 @@ impl Routes {
         if !held {
             return false;
         }
-        self.see(journal, self.frame);
+        let now = Seen::In(self.frame);
+        self.each_of(journal, |slot| slot.seen = now);
         self.taken.keys.extend_from_slice(&journal.keys);
         self.taken.scopes.extend(journal.scopes.iter().cloned());
         for outer in &mut self.journals {
@@ -304,28 +314,36 @@ impl Routes {
         true
     }
 
-    fn see(&mut self, journal: &Journal, seen: u64) {
+    fn each_of(&mut self, journal: &Journal, change: impl Fn(&mut Slot)) {
         for key in &journal.keys {
             if let Some(slot) = self.ids.get_mut(key) {
-                slot.seen = seen;
+                change(slot);
             }
         }
         for key in &journal.scopes {
             if let Some(slot) = self.scopes.get_mut(key) {
-                slot.seen = seen;
+                change(slot);
             }
         }
     }
 
     /// The row lowered with `journal` stands: its routes outlive every frame until it is let go of.
-    fn stand(&mut self, journal: &Journal) {
-        self.see(journal, STANDS);
+    fn stand(&mut self, journal: &mut Journal) {
+        self.last_stood += 1;
+        journal.stood = self.last_stood;
+        let stands = Seen::Stands(journal.stood);
+        self.each_of(journal, |slot| slot.seen = stands);
     }
 
     /// The row lowered with `journal` stands no more: this frame takes its routes again, or its end
-    /// drops them.
+    /// drops them. One that something else took since is no longer the row's.
     fn let_go(&mut self, journal: &Journal) {
-        self.see(journal, 0);
+        let its = Seen::Stands(journal.stood);
+        self.each_of(journal, |slot| {
+            if slot.seen == its {
+                slot.seen = NOTHING;
+            }
+        });
         self.leaving.keys.extend_from_slice(&journal.keys);
         self.leaving.scopes.extend(journal.scopes.iter().cloned());
     }
@@ -356,8 +374,11 @@ impl Routes {
     fn end_frame(&mut self) {
         let taken = std::mem::take(&mut self.taken);
         let leaving = std::mem::replace(&mut self.leaving, taken);
-        let frame = self.frame;
-        let leaves = |slot: &Slot| (slot.seen != frame) & (slot.seen != STANDS);
+        let now = Seen::In(self.frame);
+        let leaves = |slot: &Slot| match slot.seen {
+            Seen::In(_) => slot.seen != now,
+            Seen::Stands(_) => false,
+        };
         let mut gone = Vec::new();
         for key in &leaving.keys {
             if self.ids.get(key).is_some_and(leaves) {
@@ -458,7 +479,7 @@ pub(crate) fn replay(context: &Context, journal: &Journal) -> bool {
     context.0.borrow_mut().routes.replay(journal)
 }
 
-pub(crate) fn stand(context: &Context, journal: &Journal) {
+pub(crate) fn stand(context: &Context, journal: &mut Journal) {
     context.0.borrow_mut().routes.stand(journal);
 }
 

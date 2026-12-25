@@ -399,6 +399,26 @@ fn a_list_drawn_elsewhere_or_again_shows_every_line() {
 }
 
 #[test]
+fn a_list_drawn_where_another_was_answers_once_that_one_is_gone() {
+    for checks in [true, false] {
+        let (mut cx, view) = opened(100);
+        cx.memo_checks(checks);
+        cx.update(&view, |view, _, cx| {
+            view.state = ListState::new(0, gpui::ListAlignment::Top, px(0.)).lower_every_row();
+            (view.lines, view.next) = (Vec::new(), 0);
+            view.put(0, 60);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(held(&cx), 0..60);
+        for line in ["line-1", "line-24", "line-50"] {
+            cx.simulate_click(line);
+        }
+        view.read(|view| assert_eq!(view.pressed, [1, 24, 50]));
+    }
+}
+
+#[test]
 #[should_panic(expected = "`rows_read` leaves out something it reads")]
 fn a_line_that_moved_unnamed_fails_a_debug_build() {
     let (mut cx, view) = opened(30);

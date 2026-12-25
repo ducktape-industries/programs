@@ -480,8 +480,8 @@ impl<'a> Lowering<'a> {
         let (fitted, watched) = reads
             .filter(|read| !read.is_the_state_of(drawer))
             .partition(Read::follows_the_size);
-        let journal = slots::end_journal(&inner.slots);
-        slots::stand(&inner.slots, &journal);
+        let mut journal = slots::end_journal(&inner.slots);
+        slots::stand(&inner.slots, &mut journal);
         inner.kept_from.set(kept_from_around);
         let back = std::mem::replace(&mut self.child_back, back_around);
         let stood = Stood {
