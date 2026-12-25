@@ -164,8 +164,6 @@ pub struct Conversation {
     pub(crate) adding: Option<crate::custom::Adding>,
     #[serde(skip)]
     pub(crate) hovered: Option<Hovered>,
-    #[serde(skip)]
-    pub(crate) tapped: Option<(Pane, u64)>,
     /// the reader's day the chain's newest head falls on (days since the
     /// epoch, in the reader's zone): a phone's separator says "Today"
     #[serde(skip)]
@@ -208,6 +206,7 @@ pub struct Conversation {
     pub(crate) confirmation: String,
     #[serde(skip)]
     pub(crate) answers: design::Answers,
+    #[serde(skip)]
     pub(crate) copy: Option<CopyRange>,
     #[serde(skip)]
     pub(crate) find: Option<crate::find::RoomFind>,
@@ -704,7 +703,7 @@ impl Pane {
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode {
-    /// chosen: the floating actions stay open
+    /// chosen by the keys or a screen reader: the floating actions stay open
     Toolbar,
     Lifted,
     More,
@@ -795,13 +794,6 @@ pub(crate) struct Hovered {
     pub(crate) strip: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Pointed {
-    Rest,
-    Tapped,
-    Clicked,
-}
-
 /// A thread as a message opens it: its root, and the reply it lands on (0: one with no number yet).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct InThread {
@@ -868,14 +860,8 @@ pub enum Control {
 }
 
 impl Conversation {
-    pub(crate) fn pointed(&self, key: (Pane, u64)) -> Pointed {
-        let clicked = (self.menu.as_ref()).is_some_and(|menu| (menu.pane, menu.seq) == key);
-        let tapped = self.tapped == Some(key);
-        match (clicked, tapped) {
-            (true, _) => Pointed::Clicked,
-            (false, true) => Pointed::Tapped,
-            (false, false) => Pointed::Rest,
-        }
+    pub(crate) fn has_the_menu(&self, key: (Pane, u64)) -> bool {
+        (self.menu.as_ref()).is_some_and(|menu| (menu.pane, menu.seq) == key)
     }
 
     pub(crate) fn cursor(&self, pane: Pane) -> Cursor {
@@ -986,15 +972,25 @@ impl std::fmt::Debug for PickerScroll {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone, Copy, Debug)]
+/// The messages Shift takes to copy; with no `head` none yet, only where Shift starts, and nothing shows.
+#[derive(Clone, Copy, Debug)]
 pub struct CopyRange {
     pub(crate) pane: Pane,
     pub(crate) anchor: u64,
-    pub(crate) head: u64,
+    pub(crate) head: Option<u64>,
 }
 
 impl CopyRange {
+    pub(crate) fn starts_at(pane: Pane, anchor: u64) -> Self {
+        Self {
+            pane,
+            anchor,
+            head: None,
+        }
+    }
+
     pub(crate) fn holds(&self, pane: Pane, seq: u64) -> bool {
-        self.pane == pane && seq >= self.anchor.min(self.head) && seq <= self.anchor.max(self.head)
+        let taken = |head: u64| seq >= self.anchor.min(head) && seq <= self.anchor.max(head);
+        self.pane == pane && self.head.is_some_and(taken)
     }
 }

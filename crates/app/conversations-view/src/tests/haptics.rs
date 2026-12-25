@@ -113,11 +113,13 @@ fn a_message_held_catches_and_the_reaction_put_on_it_touches() {
 }
 
 #[test]
-fn a_press_on_a_message_is_silent_whatever_is_read_of_its_room() {
+fn a_tap_on_a_message_is_silent_and_leaves_nothing_lit_whatever_is_read_of_its_room() {
     let (mut cx, view, _talk) = writing::opened_at(&arriving::general());
     cx.simulate_touch(true);
     cx.run_until_parked();
     let row = "chat-message-m3-row";
+    let ground = |cx: &TestAppContext| format!("{:?}", cx.style(row).background);
+    let at_rest = ground(&cx);
     for has_older in [true, false] {
         cx.update(&view, |chat, _, cx| {
             let room = chat.room.as_mut().expect("the room it reads");
@@ -129,8 +131,8 @@ fn a_press_on_a_message_is_silent_whatever_is_read_of_its_room() {
         assert_eq!(is_numbered, !has_older);
         cx.simulate_clicks(row, 1);
         cx.run_until_parked();
-        let is_tapped = view.read(|chat| chat.tapped.is_some());
-        assert_eq!(is_tapped, has_older, "the second press lets go of it");
+        assert_eq!(ground(&cx), at_rest);
+        view.read(|chat| assert!(chat.menu.is_none()));
         assert!(felt(&cx).is_empty(), "{:?}", felt(&cx));
     }
 }

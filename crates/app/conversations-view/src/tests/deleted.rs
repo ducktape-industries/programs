@@ -23,7 +23,7 @@ fn the_arrows_pass_the_place_of_a_deleted_message_by() {
 fn a_copied_range_holds_the_messages_that_stand() {
     let (mut cx, _view, talk) = opened();
     deletes(&mut cx, &talk, 1);
-    cx.simulate_click("chat-message-m1");
+    cx.simulate_clicks("chat-message-m1", 1);
     let shift = view::Modifiers {
         shift: true,
         ..Default::default()

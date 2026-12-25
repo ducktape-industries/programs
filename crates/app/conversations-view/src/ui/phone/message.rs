@@ -42,18 +42,11 @@ pub(super) fn row(
     (theme, ladder): (&Theme, &Ladder),
 ) -> AnyElement {
     let seq = message.seq;
-    let pointed = chat.pointed((pane, seq));
     let actions = cx.listener(move |chat, event: &ClickEvent, _window, cx| {
-        cx.notify();
         if matches!(event, ClickEvent::Keyboard(_)) {
             chat.show_menu(pane, seq, Mode::More, Spot::Keys, cx);
-            return;
+            cx.notify();
         }
-        let tapped = Some((pane, seq));
-        chat.tapped = match chat.tapped == tapped {
-            true => None,
-            false => tapped,
-        };
     });
     let held = cx.listener(move |chat, event: &ClickEvent, _window, cx| {
         cx.notify();
@@ -84,11 +77,8 @@ pub(super) fn row(
         .pb(design::space::HAIR)
         .when(chat.is_lifted((pane, seq)), |row| row.opacity(0.))
         .children(super::lifted::row_heard(chat, message, pane, cx))
-        .when(pointed == crate::state::Pointed::Tapped, |row| {
-            row.bg(crate::threads_open::shade(chat.on_thread_shade(pane), theme).hover)
-        })
         .when(
-            pointed == crate::state::Pointed::Clicked || chat.message_focused(pane, seq),
+            chat.has_the_menu((pane, seq)) || chat.message_focused(pane, seq),
             |row| row.bg(theme.accent_soft),
         )
         .role(Role::Article)

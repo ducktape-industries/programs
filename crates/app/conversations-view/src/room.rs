@@ -403,7 +403,6 @@ impl Conversation {
             // the next room's row at the same seq is not the one under
             // the pointer
             self.hovered = None;
-            self.tapped = None;
             self.lets_go_of_a_pull();
             // a refusal is said where it happened: another room lets it go
             for mut draft in self.drafts.values_mut() {
@@ -417,7 +416,6 @@ impl Conversation {
             self.menu = None;
             self.copy = None;
             self.hovered = None;
-            self.tapped = None;
         }
         let back_at = match same {
             true => None,

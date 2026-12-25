@@ -78,7 +78,7 @@ fn drawn(
         return content.pb(beneath).child(nothing).children(end);
     }
     let timeline = pane == Pane::Timeline;
-    let selecting = timeline && chat.copy.is_some_and(|copy| copy.pane == pane);
+    let selecting = timeline && chat.takes(pane);
     let editing = super::menu::editing(chat, pane, cx);
     let rows_under_the_list = selecting || editing.is_some();
     let inset = match rows_under_the_list {
@@ -267,12 +267,12 @@ pub(super) fn grid(
             return;
         }
         let (id, seq) = (message.id.clone(), message.seq);
-        let (extend, from) = match &press.click {
-            ClickEvent::Keyboard(_) => (false, Spot::Keys),
+        let from = match &press.click {
+            ClickEvent::Keyboard(_) => Spot::Keys,
             click => {
                 let position = click.position();
                 chat.layout.press = (position.x.into(), position.y.into());
-                (click.modifiers().shift, chat.layout.pressed())
+                chat.layout.pressed()
             }
         };
         let control = match press.cell.unwrap_or(chat.cursor(pane).cell) {
@@ -285,7 +285,7 @@ pub(super) fn grid(
         };
         cx.notify();
         match control {
-            None => chat.press_message(pane, seq, extend, from),
+            None => chat.press_message(pane, seq, &press.click),
             Some(Some(control)) => chat.act((pane, seq), control, from, window, cx),
             Some(None) => {}
         }

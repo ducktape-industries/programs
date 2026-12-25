@@ -52,7 +52,7 @@ pub(crate) fn takes_to(keystroke: &Keystroke, from: usize, count: usize) -> Opti
 
 impl Conversation {
     pub(crate) fn takes(&self, pane: Pane) -> bool {
-        self.copy.is_some_and(|range| range.pane == pane)
+        (self.copy).is_some_and(|range| range.pane == pane && range.head.is_some())
     }
 
     pub(crate) fn own_message(&self, pane: Pane, message: &ChatMessage) -> Option<OwnMessage> {

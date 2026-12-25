@@ -795,7 +795,7 @@ fn on_a_desktop_what_stands_between_the_list_and_the_field_stands_in_their_colum
             chat.copy = Some(crate::state::CopyRange {
                 pane: Pane::Timeline,
                 anchor: 1,
-                head: 1,
+                head: Some(1),
             });
             cx.notify();
         });

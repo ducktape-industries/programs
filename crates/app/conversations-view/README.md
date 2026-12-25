@@ -662,11 +662,19 @@ long until it is whole.
 A card whose link comes to stand another way while it is on screen turns its line over and is washed once in
 the new state's tone (`Linked.moves`); another tool its agent takes up changes the words alone.
 
-A message's row lights under the pointer or a finger, where a link landed on it, where it is chosen and
-where a find stands. Everything in the row is drawn with `Theme::on_any_ground`, so a card, a table, a
-picture's frame and the replies button stand as far off a lit row as off the page. A card with
-a line is filled with the page's colour besides, as the reactions and the replies button are: in a room at rest
-that shows nowhere, and in a lit row the whole card stands out and not its line alone.
+A message's row lights under the pointer, or a finger while it is down, where a link landed on it, while
+its menu is open, where the keys chose it or Shift took it, and where a find stands. Everything in the row
+is drawn with `Theme::on_any_ground`, so a card, a table, a picture's frame and the replies button stand as
+far off a lit row as off the page. A card with a line is filled with the page's colour besides, as the
+reactions and the replies button are: in a room at rest that shows nowhere, and in a lit row the whole card
+stands out and not its line alone.
+
+A press by hand on a message chooses nothing (`press_message`): no row stays lit and no actions stay
+open. A desktop shows a message's actions while the pointer is over it, and a phone opens them for a
+finger held on it. All a press leaves is where Shift starts to take messages from (`CopyRange`), which
+shows nothing and goes with the next press elsewhere. On a phone Enter, or a screen reader's press, opens
+the message's menu. On a desktop it chooses the message: its row lights and its actions stay, so the arrows
+reach them, until it is pressed again, or until Escape, an arrow to another message or a press by hand.
 
 ## What links a message
 

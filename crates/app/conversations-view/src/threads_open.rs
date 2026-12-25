@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
 
-use crate::state::Pointed;
 use crate::{Conversation, Pane};
 
 const OPENS_AT_MOST_OF_THE_PANE: f32 = 0.7;
@@ -143,9 +142,10 @@ impl Conversation {
 
     pub(crate) fn strip_shows(&self, pane: Pane, seq: u64) -> StripShows {
         let threaded_root = pane == Pane::Timeline && self.threaded(pane, seq);
-        match self.pointed((pane, seq)) {
-            Pointed::Clicked if !threaded_root => StripShows::Always,
-            Pointed::Rest | Pointed::Tapped | Pointed::Clicked => StripShows::UnderPointer,
+        let stands = self.has_the_menu((pane, seq)) && !threaded_root;
+        match stands {
+            true => StripShows::Always,
+            false => StripShows::UnderPointer,
         }
     }
 }
@@ -153,7 +153,7 @@ impl Conversation {
 /// When a message's action strip shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum StripShows {
-    /// Always: a chosen message's.
+    /// Always: that of a message the keys chose, or whose menu is open.
     Always,
     /// While the pointer is on its row or on the strip, as the host draws it.
     UnderPointer,

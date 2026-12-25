@@ -48,7 +48,7 @@ pub(crate) struct RowDeps {
 #[derive(PartialEq)]
 pub(crate) struct Seen {
     delivery: Option<crate::delivery::Stage>,
-    pointed: crate::state::Pointed,
+    has_the_menu: bool,
     ranged: bool,
     saved: bool,
     reactors: Option<std::collections::BTreeMap<String, SomeReactors>>,
@@ -117,7 +117,7 @@ impl Seen {
         };
         Self {
             delivery: pending_delivery(chat, message).map(|post| post.stage.clone()),
-            pointed: chat.pointed((pane, seq)),
+            has_the_menu: chat.has_the_menu((pane, seq)),
             ranged: chat.copy.is_some_and(|range| range.holds(pane, seq)),
             saved: chat.is_saved(seq),
             reactors: chat
@@ -265,11 +265,10 @@ pub fn card(
     let seq = message.seq;
     let press = press(pane, seq, cx);
     let cells = Cells::of(chat, &message, pane, active, cx);
-    let pointed = chat.pointed((pane, seq));
-    let clicked = pointed == crate::state::Pointed::Clicked && !message.deleted && seq > 0;
+    let has_the_menu = chat.has_the_menu((pane, seq)) && !message.deleted && seq > 0;
     let ranged = !message.deleted && chat.copy.is_some_and(|range| range.holds(pane, seq));
     let focused = chat.message_focused(pane, seq);
-    let accented = clicked || focused;
+    let accented = has_the_menu || focused;
     let message_cell = div()
         .id(format!("chat-message-{id}"))
         .absolute()
@@ -513,11 +512,8 @@ fn press(
     cx: &mut Context<Conversation>,
 ) -> impl Fn(&ClickEvent, &mut Window, &mut view::App) + 'static {
     cx.listener(move |chat, event: &ClickEvent, _window, cx| {
-        let position = event.position();
-        let at = (position.x.into(), position.y.into());
         cx.notify();
-        chat.layout.press = at;
-        chat.press_message(pane, seq, event.modifiers().shift, chat.layout.pressed());
+        chat.press_message(pane, seq, event);
     })
 }
 

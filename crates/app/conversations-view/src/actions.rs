@@ -20,74 +20,72 @@ use view::{Paged, Reading};
 impl Conversation {
     // ---------- menus ----------
 
-    /// A press on a message's body: chosen (its actions stay open), or with
-    /// shift held (`extend`) the copy range grows to it from the chosen or
-    /// the range's anchor.
-    pub(crate) fn press_message(&mut self, pane: Pane, seq: u64, extend: bool, from: Spot) {
+    pub(crate) fn press_message(&mut self, pane: Pane, seq: u64, press: &ClickEvent) {
         if seq == 0 {
             return;
         }
-        if !extend {
-            self.copy = None;
-            let clicked = (self.menu.as_ref())
-                .is_some_and(|menu| (menu.pane, menu.seq, menu.mode) == (pane, seq, Mode::Toolbar));
-            if clicked {
-                self.menu = None;
-                return;
+        match press {
+            ClickEvent::Keyboard(_) => self.choose(pane, seq),
+            by_hand if by_hand.modifiers().shift => {
+                let starts = self.copy.filter(|range| range.pane == pane);
+                let from = starts.map_or(seq, |range| range.anchor);
+                self.take(pane, from, seq);
             }
-            self.menu = Some(Menu::new(pane, seq, Mode::Toolbar, from));
-            return;
+            _ => {
+                self.let_go();
+                self.copy = Some(CopyRange::starts_at(pane, seq));
+            }
         }
-        let anchor = match (self.copy, &self.menu) {
-            (Some(range), _) if range.pane == pane => range.anchor,
-            (None, Some(menu)) if menu.pane == pane && menu.mode == Mode::Toolbar => menu.seq,
-            _ => seq,
-        };
+    }
+
+    fn choose(&mut self, pane: Pane, seq: u64) {
+        let is_chosen = self.chosen() == Some((pane, seq));
+        self.let_go();
+        if !is_chosen {
+            self.menu = Some(Menu::new(pane, seq, Mode::Toolbar, Spot::Keys));
+            self.copy = Some(CopyRange::starts_at(pane, seq));
+        }
+    }
+
+    fn take(&mut self, pane: Pane, from: u64, to: u64) {
         self.menu = None;
         self.copy = Some(CopyRange {
             pane,
-            anchor,
-            head: seq,
+            anchor: from,
+            head: Some(to),
         });
     }
 
     pub(crate) fn take_to(&mut self, pane: Pane, from: u64, to: u64) {
-        if !self.takes(pane) {
-            self.press_message(pane, from, true, Spot::Keys);
-        }
-        self.press_message(pane, to, true, Spot::Keys);
+        let taken = self.copy.filter(|_| self.takes(pane));
+        self.take(pane, taken.map_or(from, |range| range.anchor), to);
     }
 
     /// The chosen message and the copy range let go: Escape, a press
     /// anywhere else, the arrows moving to another message. A menu open
     /// over the message (More, the picker, the confirmation, the edit
     /// field) is dismissed by its own overlay, not here.
-    pub(crate) fn let_go(&mut self) {
-        if self
-            .menu
-            .as_ref()
-            .is_some_and(|menu| menu.mode == Mode::Toolbar)
-        {
+    pub(crate) fn let_go(&mut self) -> bool {
+        let anything_showed = self.holds();
+        if self.chosen().is_some() {
             self.menu = None;
         }
         self.copy = None;
+        anything_showed
     }
 
-    /// Whether [`Self::let_go`] has something to let go.
     pub(crate) fn holds(&self) -> bool {
-        self.copy.is_some()
-            || self
-                .menu
-                .as_ref()
-                .is_some_and(|menu| menu.mode == Mode::Toolbar)
+        self.chosen().is_some() || self.copy.is_some_and(|range| range.head.is_some())
     }
 
-    pub(crate) fn pointer_on_clicked(&self) -> bool {
-        let clicked = (self.menu.as_ref())
-            .filter(|menu| menu.mode == Mode::Toolbar)
-            .map(|menu| (menu.pane, menu.seq));
+    fn chosen(&self) -> Option<Holder> {
+        let menu = self.menu.as_ref()?;
+        (menu.mode == Mode::Toolbar).then_some((menu.pane, menu.seq))
+    }
+
+    pub(crate) fn pointer_on_chosen(&self) -> bool {
         let pointed = self.hovered.map(|hovered| hovered.key);
-        clicked.is_some() && clicked == pointed
+        self.chosen().is_some_and(|chosen| pointed == Some(chosen))
     }
 
     /// Opens the menu of the message at `seq` in `mode` and hands the keys

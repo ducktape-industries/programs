@@ -50,6 +50,7 @@ mod phone;
 mod picture_line;
 mod pills;
 mod post_debug;
+mod pressed;
 mod reports;
 mod role_vote;
 mod sealed;

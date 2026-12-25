@@ -107,9 +107,9 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> impl IntoE
     let theme = *cx.global::<Theme>();
     let ladder = &chat.layout.ladder;
     let escape = cx.listener(|chat, event: &KeyDownEvent, _window, cx| {
-        if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() && chat.holds()
-        {
-            chat.let_go();
+        let is_escape = event.keystroke.key == "escape" && !event.keystroke.modifiers.modified();
+        let let_go = is_escape && chat.let_go();
+        if let_go {
             cx.notify();
         }
     });
@@ -121,9 +121,9 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> impl IntoE
         }
     });
     let press = cx.listener(|chat, event: &MouseDownEvent, _window, cx| {
-        let lets_go = !event.modifiers.shift && chat.holds() && !chat.pointer_on_clicked();
-        if lets_go {
-            chat.let_go();
+        let presses_elsewhere = !event.modifiers.shift && !chat.pointer_on_chosen();
+        let let_go = presses_elsewhere && chat.let_go();
+        if let_go {
             cx.notify();
         }
     });

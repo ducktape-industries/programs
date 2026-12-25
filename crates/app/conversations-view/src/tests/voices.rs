@@ -777,7 +777,7 @@ fn a_voice_is_copied_and_found_by_its_words() {
         shift: true,
         ..Default::default()
     };
-    cx.simulate_click("chat-message-m3");
+    cx.simulate_clicks("chat-message-m3", 1);
     cx.simulate_click_with("chat-message-m4", shift);
     cx.run_until_parked();
     cx.simulate_click("chat-selection-copy");
