@@ -2,7 +2,7 @@
 
 Race to ten points: one per knockout, two per core. Shoot the gold shield three times and get there first. Anybody can steal an exposed core, even if someone else opened it. A pickup repairs the hull and sends the next core to a side lane. A knockout respawns the victim at the pad farthest from the nearest ship. No timer or permanent score submission.
 
-Join the public court (Enter), or play solo (P). Move with WASD or the phone direction buttons. Hold a point, drag to aim or use arrow keys. Let go early to rearm without moving. After five shots, aim at the desired landing and release to dash across incoming fire. The ship previews the landing. The board shows your score and your highest scoring rival. The aiming surface is a named group with instructions before the first snapshot. The arena holds keyboard focus. Esc leaves.
+Join the public court (Enter), or play solo (P). Move with WASD or the phone direction buttons. Hold a point, drag to aim or use arrow keys. Let go early to rearm without moving. After five shots, aim at the desired landing and release to dash across incoming fire. The ship previews the landing. The board shows your score and your highest scoring rival. The aiming surface is a named group with instructions before the first snapshot. The arena holds keyboard focus. Esc leaves. So does the window's Back: a round is a place of the window's history over the lobby, and a return to it shows the lobby, since a round left is over.
 
 ## Fight over the rings
 

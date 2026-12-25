@@ -459,3 +459,23 @@ fn another_player_is_called_by_name() {
     let rival = cx.texts().into_iter().find(|line| line.contains("Ada 0"));
     assert!(rival.is_some(), "{:?}", cx.texts());
 }
+
+#[test]
+fn the_windows_back_leads_from_a_round_to_the_lobby() {
+    use view::methods::{HostNavigate, HostReturn, Navigation};
+    let last = |cx: &TestAppContext| cx.host().requests::<HostNavigate>().pop();
+    let mut cx = at_the_court(Court::Ready);
+    for (press, place) in [("Play solo", "solo"), ("Join public", "public")] {
+        cx.simulate_click(press);
+        cx.run_until_parked();
+        assert_eq!(last(&cx), Some(Navigation::Visit(place.into())));
+        cx.host().stream::<HostReturn>().send(Vec::new());
+        cx.run_until_parked();
+        assert!(cx.find("leave").is_none(), "{:?}", cx.texts());
+        assert_eq!(last(&cx), Some(Navigation::Replace(Vec::new())));
+    }
+    cx.simulate_click("Play solo");
+    cx.simulate_click("leave");
+    cx.run_until_parked();
+    assert_eq!(last(&cx), Some(Navigation::Replace(Vec::new())));
+}

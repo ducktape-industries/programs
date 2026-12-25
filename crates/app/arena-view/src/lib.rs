@@ -38,6 +38,7 @@ struct Ui {
     keys: controls::Keys,
     field: paint::Field,
     frame: Option<AnimationFrameRequest>,
+    visits: view::Visits,
 }
 
 #[derive(Default)]
@@ -205,6 +206,8 @@ impl View for Pulse {
         .detach();
         self.ui.accounts = Accounts::follow(cx, |v| &mut v.ui.accounts);
         cx.observe_self(Self::animate).detach();
+        self.stands(cx);
+        view::Visits::follow(cx, |v| &mut v.ui.visits, |v, _, cx| v.returned(cx));
     }
 }
 
@@ -273,20 +276,38 @@ impl Pulse {
         }));
     }
 
-    fn leave(&mut self, cx: &mut Context<Self>) {
+    fn stands(&mut self, cx: &mut Context<Self>) {
+        let (depth, place) = match self.ui.stage {
+            Stage::Lobby => (0, ""),
+            Stage::Public { .. } => (1, "public"),
+            Stage::Practice(_) => (1, "solo"),
+        };
+        self.ui.visits.settle(depth, place.into(), cx);
+    }
+
+    fn show_lobby(&mut self, cx: &mut Context<Self>) {
         self.ui.stage = Stage::Lobby;
         self.ui.keys = controls::Keys::default();
         self.ui.warning = None;
+        self.stands(cx);
         cx.notify();
     }
 
+    fn returned(&mut self, cx: &mut Context<Self>) {
+        self.ui.visits.returned();
+        self.show_lobby(cx);
+    }
+
+    fn leave(&mut self, cx: &mut Context<Self>) {
+        self.ui.visits.replaces();
+        self.show_lobby(cx);
+    }
+
     fn close_public(&mut self, cx: &mut Context<Self>) {
-        if matches!(self.ui.stage, Stage::Public { .. }) {
-            self.ui.stage = Stage::Lobby;
-            self.ui.keys = controls::Keys::default();
-            self.ui.warning = None;
+        match self.ui.stage {
+            Stage::Public { .. } => self.leave(cx),
+            Stage::Lobby | Stage::Practice(_) => cx.notify(),
         }
-        cx.notify();
     }
 
     fn fail(&mut self, message: String, cx: &mut Context<Self>) {
@@ -325,6 +346,7 @@ impl Pulse {
                     _watch: watch,
                     play: None,
                 };
+                self.stands(cx);
             }
         }
         cx.notify();
@@ -336,7 +358,8 @@ impl Pulse {
                 self.ui.stage = Stage::Practice(Box::new(Solo {
                     start: None,
                     practice: Practice::default(),
-                }))
+                }));
+                self.stands(cx);
             }
             Stage::Practice(solo) if solo.practice.round.rush.champion.is_some() => {
                 solo.practice.rematch();
