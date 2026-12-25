@@ -88,7 +88,11 @@ PROGRAMS_BUILD = $(WASM_BUILD) $(FOR_SPEED)
 HOST_RANDOM_PROGRAMS_BUILD = $(HOST_RANDOM_BUILD) $(FOR_SPEED)
 # The view gate: wasm-opt, then the ABI check; `--fast` skips wasm-opt for
 # any profile but release (tools/view-gate.sh).
-VIEW_GATE = tools/view-gate.sh $(if $(filter release,$(WASM_PROFILE)),,--fast)
+VIEW_GATE = $(VIEW_CORES) tools/view-gate.sh $(if $(filter release,$(WASM_PROFILE)),,--fast)
+# The views gated at once share make's -j: one alone takes all of it, more views than that one core
+# each. Without a -j they go one after another, and wasm-opt takes the machine's cores.
+MAKE_JOBS = $(patsubst -j%,%,$(filter -j%,$(MAKEFLAGS)))
+VIEW_CORES = $(if $(MAKE_JOBS),BINARYEN_CORES=$(shell expr $(MAKE_JOBS) / $(words $(VIEWS)) \| 1))
 
 # Every program's wasm crates and the founding procedure build in one cargo invocation, in one
 # target dir, so each library they link builds once for all of them. A program in

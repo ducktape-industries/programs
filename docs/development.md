@@ -451,8 +451,9 @@ lists with no program behind it ships as those bytes and its stamp, which
 `make dev P=<program>` narrow the programs the same way. Each view's
 gate is a make target of its own (`wasm-views/<view>`), so `make -j` optimizes
 them at once, and so is each cargo invocation of the programs, the views and what packs
-them, so `make -j` runs those beside one another too. Each view's wasm-opt keeps to one core
-(`tools/optimize-view.sh`), so that `-j` is all the cores the views take together. The bytes before wasm-opt stay beside each
+them, so `make -j` runs those beside one another too. The views gated together share that `-j`
+(`VIEW_CORES`): a view built alone has its wasm-opt take all of it, and where there are more views
+than `-j` allows each takes one core. The bytes before wasm-opt stay beside each
 artifact as `<name>.wasm.unoptimized`. `WASM_OPT=/path/to/wasm-opt` can
 select the pinned optimizer. It preserves the view manifest and never
 supplies imports or removes capabilities. `make wasm-why V=<view>` builds the
