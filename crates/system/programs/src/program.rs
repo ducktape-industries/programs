@@ -8,10 +8,10 @@ use abi::{carrier, kernel};
 use crate::readers::Shown;
 use crate::rules::{
     Listed, at, cancel, carried, fold, held_namespace, holder_of, hooks_at, init, landed_page,
-    lands, let_update, lets_update, listed_views, own, own_namespace, preparations, prepared,
-    program_at, renames_at, roles_at, running, schedule_over, schedule_over_in, schedule_told,
-    scheduled_page, section_in, sections, signers, sources, standing, told, unlanded_page,
-    upgraded, views_at, waiting, written,
+    lands, let_update, lets_update, listed_views, name_label, own, own_namespace, preparations,
+    prepared, program_at, renames_at, roles_at, running, schedule_over, schedule_over_in,
+    schedule_told, scheduled_page, section_in, sections, signers, sources, standing, told,
+    unlanded_page, upgraded, views_at, waiting, written,
 };
 use crate::{Genesis, Op, Open, PROGRAM, Query, Reply};
 
@@ -196,6 +196,11 @@ impl Program for Programs {
                 let entry = entry.filter(|entry| shown.reads(&entry.program));
                 let read = |code| sections.iter().map(move |name| section_in(ctx, code, name));
                 Reply::CarriedBy(entry.map(|entry| read(entry.code).collect()))
+            }
+            Query::LinkPreviews(ask) => {
+                Reply::LinkPreviews(::store::labels::answer(ctx, ask, |path| {
+                    name_label(ctx, &shown, path)
+                })?)
             }
             Query::Written { code } => Reply::Written(Open::of(&written(ctx, code)?)),
         };

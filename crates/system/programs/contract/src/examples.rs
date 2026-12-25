@@ -168,6 +168,14 @@ pub(crate) fn written() -> Query {
     }
 }
 
+pub(crate) fn link_previews() -> Query {
+    let named = ["program", "ducktape-industries", "rank"];
+    Query::LinkPreviews(::store::labels::LinkPreviews {
+        paths: vec![named.map(str::to_owned).to_vec()],
+        page: PageRequest::first(20),
+    })
+}
+
 pub(crate) fn carried_by() -> Query {
     Query::CarriedBy {
         program: chat(),

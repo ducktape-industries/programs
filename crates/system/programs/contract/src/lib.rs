@@ -149,7 +149,11 @@ pub fn address_of(programs: &str, name: &str) -> Option<String> {
 
 pub fn name_at(address: &str) -> Option<String> {
     let (_, tail) = ducklink::parts(address)?;
-    match &tail[..] {
+    name_in(&tail)
+}
+
+pub fn name_in(path: &[String]) -> Option<String> {
+    match path {
         [named, name @ ..] if named == NAMED && !name.is_empty() => Some(name.join("/")),
         _ => None,
     }
@@ -543,6 +547,9 @@ pub enum Query {
     #[ask(Reply::Written(Open<Written>))]
     #[tool_query(description = "Ask it before you put up a code you were handed: what the code, a blob of kind program held here, says of itself, whether it runs or not. id is the program id it was written as: its screen and the programs that call it ask for that id alone, so put it up under that one; null for a code that does not say, as one packed before December 2026. programs and roles are the ids that must run and the roles that must be filled here for it to work. Refused for a code not held here.", example = crate::examples::written)]
     Written { code: abi::BlobId } = 25,
+    #[ask(Reply::LinkPreviews(::store::labels::Labels))]
+    #[tool_query(description = "Labels of programs links, sorted and deduplicated, a page at a time: a link [program, followed by each part of a program's or a view's name] reads as that name without its owner, rank of ducktape-industries/rank, after a rename as the name it runs under now, and still once it was removed; null for a name nobody holds, one a read list keeps from the reader, or a path that names none. An omitted limit returns one reference; resume the same paths with next.", example = crate::examples::link_previews)]
+    LinkPreviews(::store::labels::LinkPreviews) = 26,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -589,6 +596,7 @@ pub enum Reply {
     Carried(PageRows<Carried>),
     CarriedBy(Option<Vec<Section>>),
     Written(Open<Written>),
+    LinkPreviews(::store::labels::Labels),
 }
 
 // What a code says of itself in its `ducktape.requires` section.

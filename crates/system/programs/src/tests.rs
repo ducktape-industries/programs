@@ -3,6 +3,7 @@
 
 mod access;
 mod held;
+mod labels;
 mod landed;
 mod lands;
 mod namespaces;

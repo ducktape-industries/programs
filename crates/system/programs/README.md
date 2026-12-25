@@ -91,6 +91,13 @@ named out of one program's code. Each is read by its header and its own bytes, s
 wants what a program is for (`ducktape.tools`), its shapes (`ducktape.schema`) or its guide loads
 no code: connect's MCP door answers `network_schema` from them.
 
+`Query::LinkPreviews { paths, page }` answers the link_previews contract (`store::labels`) for the
+links at `address_of`: `[program, ducktape-industries, rank]` reads as `rank`, the name without its
+owner, as screens call a program. The name is whatever `Owner` finds a holder for, a program's or a
+view's, so it reads the same while its first change waits and once it was removed, and a link from
+before a rename reads as the name it runs under now. A name nobody holds, one a read list keeps
+from the reader and any other path read as null.
+
 `Query::Written { code }` answers what a held code says of itself before it runs, from its
 `ducktape.requires` section: the id it was written as and the programs and roles it cannot run
 without. Any free id takes any code, but a program's screen and whatever calls it ask for the id

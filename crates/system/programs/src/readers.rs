@@ -165,6 +165,7 @@ impl Shown {
             | Reply::Lands(_)
             | Reply::MayUpdate(_)
             | Reply::CarriedBy(_)
+            | Reply::LinkPreviews(_)
             | Reply::Written(_) => reply,
         }
     }

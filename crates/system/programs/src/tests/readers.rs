@@ -87,6 +87,22 @@ fn a_signed_roster_leaves_out_the_names_a_read_list_keeps_from_its_signer() {
     assert_eq!(entry, None);
 }
 
+#[test]
+fn a_link_to_a_name_a_read_list_keeps_from_its_reader_reads_as_none_to_that_reader() {
+    let (store, code) = founded();
+    store.sibling::<Lists>(MockHost::role(abi::role::ACCESS), &MockHost::default());
+    schedule(&store, 5, Change::Set(entry("o/compute", code))).unwrap();
+    let path = ["program", "o", "compute"].map(str::to_owned).to_vec();
+    let label = |reader: u8| {
+        let reader = env(5, Origin::Signed(vec![reader]));
+        let paths = [path.clone()];
+        conformance::labels::read::<Programs>(&store, reader, &paths, 1)
+    };
+    let named = Some("compute".to_owned());
+    assert_eq!(label(17), [(path.clone(), named)]);
+    assert_eq!(label(DESIGNER), [(path.clone(), None)]);
+}
+
 fn named_to(store: &MockHost, origin: Origin, query: Query) -> Vec<String> {
     let of_a_change = |change: Change| match change {
         Change::Set(entry) => entry.program,

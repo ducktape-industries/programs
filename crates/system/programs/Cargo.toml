@@ -20,6 +20,8 @@ store = { path = "../../sdk/store" }
 subscriptions-contract = { path = "../../app/subscriptions/contract" }
 
 [dev-dependencies]
+# `conformance::labels`: link_previews read as a view reads it
+conformance = { path = "../../sdk/conformance" }
 ownership = { path = "../ownership" }
 identity = { path = "../identity" }
 access = { path = "../access" }

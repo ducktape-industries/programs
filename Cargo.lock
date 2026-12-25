@@ -8047,6 +8047,7 @@ dependencies = [
  "blobs",
  "borsh",
  "chat",
+ "conformance",
  "egress",
  "files",
  "forge",

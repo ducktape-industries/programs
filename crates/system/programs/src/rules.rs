@@ -19,9 +19,9 @@ use crate::{
     Asked, Built, Carried, Change, ChangeEnded, CodeSection, Entry, Founding, Genesis, Holder,
     Landed, NOTICE, Op, Pending, Preparation, Provenance, Running, Scheduled, Section,
     SectionLayout, Sectioned, Source, Standing, Unlanded, View, Why, Written, address_of,
-    as_handed, held_code, holds, role_bound, settled,
+    as_handed, held_code, holds, name_in, role_bound, settled,
 };
-use crate::{announced, held};
+use crate::{announced, held, readers::Shown};
 use programs_contract::tables::{PROGRAMS, ROLES};
 use programs_contract::the_votes_alone;
 use scheduler_contract::run_apart;
@@ -2401,10 +2401,7 @@ pub(crate) fn standing(
 }
 
 fn standing_under(ctx: &QueryCtx, name: ProgramId, height: u64) -> Result<Standing, Error> {
-    let runs_as = match runs(ctx, &name, height)? {
-        true => name,
-        false => runs_as(ctx, height, name)?,
-    };
+    let runs_as = named_at(ctx, height, name)?;
     let names = names_of(ctx, height, &runs_as)?;
     let (program, view) = under(ctx, &runs_as, height)?;
     let first = first_to_land(ctx)?;
@@ -2422,6 +2419,20 @@ fn standing_under(ctx: &QueryCtx, name: ProgramId, height: u64) -> Result<Standi
     })
 }
 
+pub(crate) fn name_label(
+    ctx: &QueryCtx,
+    shown: &Shown,
+    path: &[String],
+) -> Result<Option<String>, Error> {
+    let Some(asked) = name_in(path).filter(|name| shown.reads(name)) else {
+        return Ok(None);
+    };
+    let name = named_at(ctx, ctx.env().height, asked)?;
+    let is_held = shown.reads(&name) && holder_of(ctx, &name)?.is_some();
+    let without_its_owner = name.rsplit('/').next().unwrap_or(&name);
+    Ok(is_held.then(|| without_its_owner.to_owned()))
+}
+
 pub(crate) fn program_at(
     ctx: &QueryCtx,
     height: u64,
@@ -2434,6 +2445,13 @@ pub(crate) fn program_at(
         return Ok(Some(entry));
     }
     entry_of(&runs_as(ctx, height, asked)?)
+}
+
+fn named_at(ctx: &QueryCtx, height: u64, asked: ProgramId) -> Result<ProgramId, Error> {
+    match runs(ctx, &asked, height)? {
+        true => Ok(asked),
+        false => runs_as(ctx, height, asked),
+    }
 }
 
 fn runs_as(ctx: &QueryCtx, height: u64, asked: ProgramId) -> Result<ProgramId, Error> {
