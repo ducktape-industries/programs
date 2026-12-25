@@ -286,8 +286,8 @@ fn a_typed_value_is_never_put_for_another_secret() {
     cx.simulate_input("secret-value", "ghp_token");
     press(&mut cx, "secret-aws");
     press(&mut cx, "secret-put-new");
-    press(&mut cx, "secret-put");
-    assert!(sent(&cx).is_empty(), "nothing was typed for aws");
+    let put = cx.interactivity("secret-put");
+    assert!(put.on_click.is_none(), "nothing was typed for aws");
     cx.simulate_input("secret-value", "aws_token");
     press(&mut cx, "secret-put");
     let sent = sent(&cx);
