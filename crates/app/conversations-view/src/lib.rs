@@ -99,7 +99,7 @@ impl View for Conversation {
         Capability::Clipboard,
         Capability::Notify,
         Capability::Store,
-        // a file object, read for the chunks Save hands the host
+        // a file object, read for the chunks Download hands the host
         Capability::Blob,
         Capability::File,
         Capability::Key,

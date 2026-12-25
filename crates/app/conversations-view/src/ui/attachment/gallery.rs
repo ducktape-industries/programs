@@ -467,12 +467,12 @@ fn touch_head(
     let button =
         |id, glyph, name, press| design::icon_button(id, glyph, name, ladder, theme, press);
     let (saved, save) = (saved(chat, file, cx), saves(file, cx));
-    let said = words::file_saved(&file.name);
+    let said = words::downloaded(&file.name);
     let glyph = design::done_icon("download", said, saved, ladder.icon, theme);
     let save = button(
         "chat-gallery/save",
         glyph.into_any_element(),
-        words::SAVE,
+        words::DOWNLOAD,
         save,
     );
     let save = save.enabled(held);
@@ -741,13 +741,13 @@ fn foot(
         .child(
             super::button(
                 "chat-gallery/save",
-                words::SAVE,
+                words::DOWNLOAD,
                 ladder,
                 theme,
                 saves(file, cx),
             )
             .enabled(held)
-            .result(words::file_saved(&file.name), saved(chat, file, cx)),
+            .result(words::downloaded(&file.name), saved(chat, file, cx)),
         )
         .children(open)
 }

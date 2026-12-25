@@ -1,6 +1,6 @@
 //! A file a message carries, as both designs draw it: the picture itself, or a video's first picture
 //! where the host plays it (a press opens either whole, `Conversation::see`), a voice's card, else a
-//! row with its name, Save (`file.save`) and its size once read. What a voice says stands under it.
+//! row with its name, Download (`file.save`) and its size once read. What a voice says stands under it.
 mod gallery;
 mod ground;
 pub(crate) mod line;
@@ -197,7 +197,7 @@ fn itself(
             again.small().into_any_element()
         }
         Some(Unread::Absent | Unread::Reading) | None => {
-            let name = words::does_to(words::SAVE, &file.name);
+            let name = words::does_to(words::DOWNLOAD, &file.name);
             let save = save(chat, &id, file, name, cx, theme, ladder);
             save.enabled(saves).into_any_element()
         }
@@ -345,7 +345,7 @@ pub(crate) fn save(
     let saved = chat.answers.of(&control, cx);
     let glyph = design::done_icon(
         "download",
-        words::file_saved(&file.name),
+        words::downloaded(&file.name),
         saved,
         ladder.icon,
         theme,

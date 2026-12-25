@@ -378,7 +378,7 @@ pub(crate) const ATTACH: &str = "Attach files";
 pub(crate) const FROM_THIS_DEVICE: &str = "From this device";
 pub(crate) const ALREADY_HERE: &str = "Already in this conversation";
 pub(crate) const NO_FILES_HERE: &str = "No files here yet";
-pub(crate) const SAVE: &str = "Save";
+pub(crate) const DOWNLOAD: &str = "Download";
 pub(crate) const DETAILS: &str = "Details";
 pub(crate) const SHOW_LESS: &str = "Show less";
 
@@ -399,7 +399,7 @@ pub(crate) fn snippet(count: usize, bytes: u64) -> String {
 
 pub(crate) fn snippet_cut(count: usize, bytes: u64) -> String {
     format!(
-        "The first {} of {}: Save for the whole file",
+        "The first {} of {}: Download for the whole file",
         lines(count),
         size(bytes)
     )
@@ -439,7 +439,7 @@ pub(crate) fn lasts(ms: u64) -> String {
     lasted(ms.next_multiple_of(1000))
 }
 pub(crate) const VIDEO_UNSUPPORTED: &str =
-    "This device doesn't play videos here yet: Save it to watch it.";
+    "This device doesn't play videos here yet: Download it to watch it.";
 pub(crate) const VIDEO_FAILED: &str = "The video didn't play.";
 pub(crate) const OPEN_IN_FILES: &str = "Open in Files";
 pub(crate) const UPLOADING: &str = "Uploading";
@@ -620,11 +620,11 @@ pub(crate) fn zoomed(factor: f32) -> String {
 }
 
 pub(crate) fn not_drawn(name: &str) -> String {
-    format!("{name} can't be shown here. Save it to open it elsewhere.")
+    format!("{name} can't be shown here. Download it to open it elsewhere.")
 }
 
-pub(crate) fn file_saved(name: &str) -> String {
-    format!("Saved {name}")
+pub(crate) fn downloaded(name: &str) -> String {
+    format!("Downloaded {name}")
 }
 
 pub(crate) const SEALED_NO_FILES: &str = "Files can't be sent in a sealed conversation yet";

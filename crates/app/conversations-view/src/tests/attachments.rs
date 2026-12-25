@@ -784,7 +784,7 @@ fn notes() -> conversations::message::Attachment {
 }
 
 #[test]
-fn a_files_name_opens_it_beside_the_room_and_save_answers_on_its_own_button() {
+fn a_files_name_opens_it_beside_the_room_and_download_answers_on_its_own_button() {
     use view::methods::{FileSave, LinkPlace};
     let (mut cx, view, _) = opened_carrying(vec![notes()]);
     cx.simulate_click(&format!("{CARD}/named"));
@@ -794,6 +794,8 @@ fn a_files_name_opens_it_beside_the_room_and_save_answers_on_its_own_button() {
     assert_eq!(cx.host().visited(LinkPlace::Beside), [link]);
 
     let save = format!("{CARD}/save");
+    let named = cx.interactivity(&save).aria.label.as_deref();
+    assert_eq!(named, Some("Download notes.pdf"));
     cx.host().handle::<FileSave>(|_| Ok(false));
     cx.simulate_click(&save);
     cx.run_until_parked();
@@ -801,7 +803,7 @@ fn a_files_name_opens_it_beside_the_room_and_save_answers_on_its_own_button() {
     cx.host().handle::<FileSave>(|_| Ok(true));
     cx.simulate_click(&save);
     cx.run_until_parked();
-    assert_eq!(cx.answers(), [(1, "Saved notes.pdf")]);
+    assert_eq!(cx.answers(), [(1, "Downloaded notes.pdf")]);
 }
 
 #[test]
@@ -1015,7 +1017,7 @@ fn a_picked_picture_shows_itself_while_it_goes_up_and_its_cover_leaves_once_it_i
 }
 
 #[test]
-fn a_gallery_says_which_file_it_shows_how_large_it_is_and_what_was_saved() {
+fn a_gallery_says_which_file_it_shows_how_large_it_is_and_what_was_downloaded() {
     use super::heard::told;
     use view::methods::FileSave;
     let (mut cx, view, _) = opened_with_a_picture();
@@ -1036,10 +1038,12 @@ fn a_gallery_says_which_file_it_shows_how_large_it_is_and_what_was_saved() {
     cx.run_until_parked();
     says(&cx, "Zoom 200%");
     cx.host().handle::<FileSave>(|_| Ok(true));
+    let named = cx.interactivity("chat-gallery/save").aria.label.as_deref();
+    assert_eq!(named, Some("Download"));
     cx.simulate_click("chat-gallery/save");
     cx.run_until_parked();
-    says(&cx, "Saved other.png");
-    assert_eq!(cx.answers(), [(1, "Saved other.png")]);
+    says(&cx, "Downloaded other.png");
+    assert_eq!(cx.answers(), [(1, "Downloaded other.png")]);
     let refusal = Error::new("host_fault", "the disk is full");
     let why = view::design::sentence(&refusal);
     cx.host().handle::<FileSave>(move |_| Err(refusal.clone()));

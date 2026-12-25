@@ -436,11 +436,13 @@ blob store, not a second copy. Reads belong to the individual attachments in the
 window and drafts: one waiting for the network does not hold up any other.
 
 A file that is no picture is a card (`ui::attachment::view`) or, where its text is read, a snippet
-(`ui::snippet`): a press on its name opens it beside the room, once files holds it, and Save is
+(`ui::snippet`): a press on its name opens it beside the room, once files holds it, and Download is
 answered by a check on that button itself (`Conversation::save_file` gives the answer to the control
-that asked). A read that failed puts Try again where Save stands, since there is nothing yet to save.
-A refused save stands in the open gallery, under the file it is about (`Gallery::unsaved`), else over
-the messages. A picture nothing here can draw says so in its place and that Save takes it elsewhere.
+that asked). What keeps a file on the reader's device says Download, as it does in Files: Save here is
+an edit, and Save message the reader's own list. A read that failed puts Try again where Download
+stands, since there is nothing yet to keep. A refused download stands in the open gallery, under the
+file it is about (`Gallery::unsaved`), else over the messages. A picture nothing here can draw says so
+in its place and that Download takes it elsewhere.
 
 Between a press that picks files and the files being on this device, a phone's composer says it is
 getting them (`Conversation::picks_for`): a photo may still have to come from the cloud. A desktop's
@@ -469,9 +471,9 @@ and bring that one in. A picture turned to in the open modal is brought into the
 from, so closing goes back to it (`Conversation::slide_line`). One picture alone keeps its own box and
 stands in no line.
 
-A single picture and a gallery share the same modal (`ui::attachment::gallery`). On desktop, pinch over a detail, or use + and - to zoom about the centre. Fit or 0 restores the whole picture. While enlarged, drag, scroll or use the arrow keys to pan. At fit, left/right and a completed horizontal swipe change pictures. The previous and next controls work at either scale. A new selection starts fitted. The viewer measures the space between its controls, clips the original image there and never changes the bytes Save uses.
+A single picture and a gallery share the same modal (`ui::attachment::gallery`). On desktop, pinch over a detail, or use + and - to zoom about the centre. Fit or 0 restores the whole picture. While enlarged, drag, scroll or use the arrow keys to pan. At fit, left/right and a completed horizontal swipe change pictures. The previous and next controls work at either scale. A new selection starts fitted. The viewer measures the space between its controls, clips the original image there and never changes the bytes Download uses.
 
-A phone sees a picture in the same modal, laid out for a finger: the name, `1 of 3`, Save and Close
+A phone sees a picture in the same modal, laid out for a finger: the name, `1 of 3`, Download and Close
 over it, dots under it. A finger carries the picture and the one beside it, and lets go to turn to it;
 one that turns back before it lets go stays, and past the first or the last nothing follows. Fingers
 that part enlarge it. The whole screen is the modal's, the clock's strip and the home bar's too
@@ -486,7 +488,7 @@ The pictures beside it have no name then, so one turned to does not fly.
 A picture staged in a composer opens in the same modal from a press on it there, in a room, a thread
 or a frame, with the composer's other pictures beside it (`Conversation::see_staged`), on every phone
 and desktop. It needs no connection and no finished upload: the modal draws the device's own copy
-(`Gallery.photos`), so one still going up or one that failed opens too. Save, Open in Files and the
+(`Gallery.photos`), so one still going up or one that failed opens too. Download, Open in Files and the
 picture's ground wait for files to keep it, and come on in the open modal as it lands
 (`Gallery::landed`). A picture restored from a kept draft has no copy on the device, and opens once it
 is read back from files. The press changes nothing in the draft and raises no keyboard on a phone; the

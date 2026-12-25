@@ -1,4 +1,4 @@
-//! A text file a message carries drawn as a snippet: its name, Copy and Save over its first lines
+//! A text file a message carries drawn as a snippet: its name, Copy and Download over its first lines
 //! in the code panel, and the rest opened in place with Show all.
 use conversations_contract::message::Attachment;
 use view::design::Ladder;
@@ -56,7 +56,15 @@ pub(crate) fn view(
         theme,
         ladder,
     );
-    let save = super::attachment::save(chat, &id, file, words::SAVE.to_owned(), cx, theme, ladder);
+    let save = super::attachment::save(
+        chat,
+        &id,
+        file,
+        words::DOWNLOAD.to_owned(),
+        cx,
+        theme,
+        ladder,
+    );
     let whole = text.len() as u64 >= file.size;
     let said = match whole {
         true => words::snippet(lines, file.size),
