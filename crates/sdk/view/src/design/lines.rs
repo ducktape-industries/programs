@@ -2,6 +2,7 @@
 //! host moves a node along one curve and never along a line, so the dot is a run of its places, one
 //! below another and as wide as the plot, moved behind a box as large as it.
 use super::curve::come;
+use super::motion::LAST_TO_WAIT;
 use super::{comes_from, wipes_in};
 use crate::motion::Pose;
 use crate::prelude::*;
@@ -17,8 +18,15 @@ const SPARK_ROOM: f32 = 4.;
 const PEN: [f32; 4] = [0.35, 0.0, 0.2, 1.0];
 
 pub const DRAWS: Timing = pen(1100);
-pub const SPARKS: Timing = pen(800);
-pub const SPARK_STAGGER_MS: u32 = 90;
+const SPARKS: Timing = pen(800);
+const SPARK_STAGGER_MS: u32 = 90;
+
+pub fn sparks_in_turn(turn: usize) -> Timing {
+    Timing {
+        delay_ms: SPARK_STAGGER_MS * turn.min(LAST_TO_WAIT) as u32,
+        ..SPARKS
+    }
+}
 
 const fn pen(duration_ms: u32) -> Timing {
     Timing {
@@ -273,6 +281,12 @@ mod tests {
         assert_eq!(points, [[0., 20.], [30., 0.], [60., 10.]]);
         assert_eq!(spread(&[3., 3.], [10., 20.], 0.), [[0., 20.], [10., 20.]]);
         assert_eq!(spread(&[], [10., 20.], 0.), Vec::<[f32; 2]>::new());
+    }
+
+    #[test]
+    fn the_lines_of_a_list_are_drawn_in_turn_and_no_list_is_drawn_for_longer_than_its_first_rows() {
+        let begins = [0, 1, 10, 11, 1_000].map(|turn| sparks_in_turn(turn).delay_ms);
+        assert_eq!(begins, [0, 90, 900, 900, 900]);
     }
 
     #[test]

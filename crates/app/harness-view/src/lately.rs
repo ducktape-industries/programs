@@ -183,10 +183,7 @@ impl State {
             return None;
         }
         let comes_up = calls.is_some() && self.drawn.plays(agent, cx);
-        let timing = comes_up.then(|| Timing {
-            delay_ms: place as u32 * design::SPARK_STAGGER_MS,
-            ..design::SPARKS
-        });
+        let timing = comes_up.then(|| design::sparks_in_turn(place));
         Some(Lately {
             calls: calls.cloned(),
             timing,
