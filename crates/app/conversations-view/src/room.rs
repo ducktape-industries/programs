@@ -846,7 +846,11 @@ impl Conversation {
                     .and_then(|below| below.iter().find_map(|key| room.seq_of(key)));
                 let shown_to = (drawn.keys.get(..event.visible_range.end))
                     .filter(|_| drawn_whole)
-                    .and_then(|above| above.iter().rev().find_map(|key| room.seq_of(key)));
+                    .and_then(|above| {
+                        let newest =
+                            |key: &String| drawn.newest_folded_at(key).or_else(|| room.seq_of(key));
+                        above.iter().rev().find_map(newest)
+                    });
                 let both =
                     was.start.max(event.visible_range.start)..was.end.min(event.visible_range.end);
                 let stays: BTreeSet<u64> = (drawn.keys.get(both).into_iter().flatten())

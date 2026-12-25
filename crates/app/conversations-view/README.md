@@ -364,7 +364,9 @@ when that answer has moved (view SDK README, "What changed"), so a program that 
 elsewhere from one version to the next moves nothing here.
 
 In the open conversation, rows more than two screenfuls from where the reader stands go as they
-scroll, and a room followed at its tail holds a window off its head however much lands. A thread
+scroll, and a room followed at its tail holds a window off its head however much lands. A run of one
+program's posts folded into a row goes by its first post, and shows as far as its newest: at the foot
+none of it is past what is shown, however long it is. A thread
 the reader opened keeps its root and the rows between it and the window; a comment list's replies
 keep no row.
 

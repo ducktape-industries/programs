@@ -14,6 +14,7 @@ pub(crate) struct Burst {
     pub(crate) id: String,
     pub(crate) program: String,
     pub(crate) count: usize,
+    pub(crate) newest: u64,
     pub(crate) expanded: bool,
     pub(crate) failures: usize,
 }
@@ -108,6 +109,7 @@ impl Conversation {
                     id: first.id.clone(),
                     program: first.author.clone(),
                     count: range.len(),
+                    newest: messages[range.end - 1].seq,
                     expanded,
                     failures,
                 },

@@ -842,6 +842,36 @@ fn a_run_that_goes_on_into_the_page_above_is_the_row_read_still() {
     }
 }
 
+#[test]
+fn a_run_folded_at_the_foot_keeps_its_newest_however_long_it_is() {
+    let talk = talk_of(400, 0);
+    for told in talk.rows.borrow_mut().iter_mut().skip(100) {
+        *told = row(told.seq, 9, "a check passed");
+    }
+    let (mut cx, view) = opened_at(&room(), &talk);
+    cx.run_until_parked();
+    cx.simulate_viewport(1_000);
+    cx.run_until_parked();
+    let mut pages = 0;
+    while oldest(&view, Pane::Timeline) > 101 {
+        assert!(pages < 100, "the run's start was never read");
+        let (first, _) = sensed_in(cx.node("chat-timeline"), "chat-first-row-")
+            .expect("older rows stand above the first");
+        cx.simulate_bounds(&first, (0., 0.), (800., 40.));
+        cx.run_until_parked();
+        cx.simulate_viewport(1_000);
+        cx.run_until_parked();
+        pages += 1;
+        let held = rows_held(&view, Pane::Timeline);
+        assert_eq!(held.last(), Some(&400), "after page {pages}");
+    }
+    view.read(|chat| {
+        let runs = chat.burst_projection(Pane::Timeline).groups;
+        assert!(runs.values().any(|run| !run.expanded & (run.count > 100)));
+        assert!(!chat.room.as_ref().expect("the room is open").landed);
+    });
+}
+
 struct DeepInAThread {
     reading: Reading,
     newest: u64,

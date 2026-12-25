@@ -284,6 +284,12 @@ impl Drawn {
         self.list.is_some() && event.count == self.keys.len()
     }
 
+    /// The newest message of the run folded into the row `key`, which goes by the run's first.
+    pub(crate) fn newest_folded_at(&self, key: &str) -> Option<u64> {
+        let run = self.listing.as_ref()?.groups.get(key)?;
+        (!run.expanded).then_some(run.newest)
+    }
+
     /// The list came to rest on these rows: whether the post that rose there left it.
     pub(crate) fn rested(&mut self, event: &view::ListScrollEvent) -> bool {
         let of_these_rows = self.holds_the_rows_of(event);
