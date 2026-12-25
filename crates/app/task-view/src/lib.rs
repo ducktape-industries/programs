@@ -190,7 +190,6 @@ impl View for Tasks {
         "Every task on one time axis, and each task's NOW over its conversation and its steps.";
     const ICON: &'static str = "icons/list-checks.svg";
     const TINT: Tint = Tint::Green;
-    const GROUP: &'static str = "Work";
     const TAKES: &'static [&'static str] = &["ducktape-industries/task/task"];
     const CREATES: &'static [&'static str] = &[TASK];
     const CAPABILITIES: &'static [Capability] = &[

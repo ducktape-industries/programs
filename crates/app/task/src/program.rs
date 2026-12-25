@@ -147,6 +147,11 @@ impl Program for Task {
                     crate::kept::link_progress(ctx, path)
                 })?)
             }
+            Query::LinkGlances(ask) => {
+                Reply::LinkGlances(::store::glance::answer(ctx, ask, |path| {
+                    crate::glance::glance(ctx, path)
+                })?)
+            }
             Query::ParticipantsOf { tasks, each, page } => {
                 Reply::AccountsOf(participants_of(ctx, &tasks, each, &page)?)
             }

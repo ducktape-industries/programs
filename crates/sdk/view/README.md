@@ -666,10 +666,12 @@ the whole view however many readers in it ask at once, so the code itself stays 
 reads again when the program writes or its code changes; `label(link)` is what to draw. A
 program with no `link_previews` labels its links `program · path`; a failed read labels nothing.
 `labels::Standings` is the same reader of `link_standings` (`store::standings`): `answer(link)` is how
-what a link names stands, none for a program with no such query. `heard(link)` tells that none from a
+what a link names stands, none for a program with no such query. `labels::Glances` is the same reader of
+`link_glances` (`store::glance`): what stands there now, for whoever reads it, in a few words beside its
+name, where the link with no path is the program itself. `heard(link)` tells that none from a
 link not answered yet: a link of another network, or one that does not read as a link, is asked of nobody
 and so has its none at once, and `moved()` is another number once any link reads otherwise, for a view that
-counts by them. `labels::of_link::<Q>(host, link)` asks either of one link inside a view's own read, for
+counts by them. `labels::of_link::<Q>(host, link)` asks any of them of one link inside a view's own read, for
 a reader that must know before it draws the line at all.
 It needs `Program`, `Store` and `Blob`. chat-view, pages-view, forge-view and files-view draw
 through it; a markdown document's bare links are `markdown::labels`.

@@ -45,6 +45,19 @@ fn asked_of_a_login(calls: u64) -> MockChain {
     chain
 }
 
+fn glance(chain: &MockChain) -> Option<String> {
+    let asked = Query::LinkGlances(store::glance::LinkGlances {
+        paths: vec![Vec::new()],
+        page: PageRequest::every(),
+    });
+    let Reply::LinkGlances(page) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("LinkGlances answers LinkGlances");
+    };
+    let glance = page.items[0].1.as_ref()?.read().unwrap();
+    assert_eq!(glance.mark, GlanceMark::Due);
+    Some(glance.words)
+}
+
 fn renewal_begins(chain: &MockChain) {
     chain.at(10, RENEWED_AT);
     chain.at(11, RENEWED_AT);
@@ -86,8 +99,10 @@ fn a_refusal_of_an_access_its_node_no_longer_holds_changes_no_login_and_its_call
 fn a_refusal_of_the_access_a_login_holds_lapses_it_until_its_node_holds_a_later_one() {
     let chain = asked_of_a_login(1);
     say(&chain, OWNER_KEY, OTHER, "b");
+    assert_eq!(glance(&chain), None, "every account may be used");
     refuses(&chain, 1, FIRST);
     assert_eq!(state(&chain), lapsed());
+    assert_eq!(glance(&chain).as_deref(), Some("1 account signed out"));
     assert_eq!(pending(&chain, OTHER), [(1, "b".to_owned())]);
     holds(&chain, FIRST, RENEWED_AT);
     assert_eq!(state(&chain), lapsed(), "the refused access is no way back");
@@ -95,6 +110,7 @@ fn a_refusal_of_the_access_a_login_holds_lapses_it_until_its_node_holds_a_later_
     renewal_begins(&chain);
     assert!(checking(&chain), "a login lapsed by its access is renewed");
     assert_eq!(state(&chain), State::Waiting);
+    assert_eq!(glance(&chain), None, "nobody signs in what renews itself");
     holds(&chain, LATER, LATER);
     assert_eq!(state(&chain), State::Ready);
 }

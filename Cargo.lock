@@ -9693,6 +9693,7 @@ dependencies = [
  "serde_json",
  "sidebar",
  "sidebar-contract",
+ "store",
  "subscriptions",
  "subscriptions-contract",
  "view",

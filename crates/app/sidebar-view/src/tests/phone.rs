@@ -8,7 +8,7 @@ use view::methods::{
 };
 use view::wire;
 
-fn phone() -> Workspace {
+pub(super) fn phone() -> Workspace {
     under_a_finger(notes_filed())
 }
 
@@ -36,7 +36,7 @@ pub(super) fn tap(cx: &mut TestAppContext, key: &str) {
     finger(cx, key, false);
 }
 
-fn turned_to(cx: &mut TestAppContext, route: &str) {
+pub(super) fn turned_to(cx: &mut TestAppContext, route: &str) {
     cx.host().stream::<HostRoute>().send(route.to_owned());
     cx.run_until_parked();
 }
@@ -407,27 +407,71 @@ fn a_new_folder_asked_for_on_desk_is_named_in_workspace() {
     assert!(cx.find(crate::NAMING).is_some(), "{:?}", cx.texts());
 }
 
-#[test]
-fn resources_finds_an_app_by_name_and_tells_the_new_ones_apart() {
-    let Workspace { mut cx, .. } = phone();
+/// Chat and Forge on their own, and Compute, Explorer and Nodes in a group.
+fn grouped(cx: &mut TestAppContext, new: &str) {
     let mut rail = chat_on_the_rail();
-    rail.rows[1].badge = 2;
+    rail.rows
+        .extend(["Nodes", "Compute", "Explorer"].map(|label| SlotRow {
+            program: label.to_lowercase(),
+            label: label.into(),
+            group: Some("Monitor".into()),
+            ..SlotRow::default()
+        }));
+    let new = rail.rows.iter_mut().find(|row| row.program == new);
+    new.expect("a program on the rail").badge = 2;
     cx.host().stream::<WatchSlotRail>().send(rail);
-    turned_to(&mut cx, "resources");
-    tap(&mut cx, "app-tabs-1");
-    assert!(cx.find("app-chat").is_none(), "{:?}", cx.texts());
-    assert!(cx.find("app-forge").is_some(), "{:?}", cx.texts());
-    tap(&mut cx, "app-tabs-0");
-    cx.simulate_input("app-find", "CHA");
+    turned_to(cx, "resources");
+}
+
+#[test]
+fn the_magnifier_finds_an_app_by_name_wherever_it_stands_and_back_closes_it() {
+    let Workspace { mut cx, .. } = phone();
+    grouped(&mut cx, "forge");
+    assert!(cx.find("app-find").is_none(), "no field until it is asked");
+    tap(&mut cx, "apps-find");
+    let every = ["chat", "compute", "explorer", "forge", "nodes"];
+    assert_eq!(glances::apps_in(&cx, "apps"), every, "groups unfolded");
+    cx.simulate_input("app-find", "COMP");
     cx.run_until_parked();
-    assert!(cx.find("app-forge").is_none(), "{:?}", cx.texts());
-    assert!(cx.find("app-chat").is_some(), "{:?}", cx.texts());
+    assert_eq!(glances::apps_in(&cx, "apps"), ["compute"]);
     cx.simulate_input("app-find", "nothing here");
     cx.run_until_parked();
     assert!(cx.has_text("No app by that name"), "{:?}", cx.texts());
-    tap(&mut cx, "app-find-clear");
-    assert!(cx.find("app-forge").is_some(), "{:?}", cx.texts());
-    assert!(cx.find("app-find-clear").is_none(), "nothing to clear");
+    cx.simulate_back();
+    cx.run_until_parked();
+    assert!(cx.find("app-find").is_none(), "{:?}", cx.texts());
+    assert_eq!(glances::apps_in(&cx, "apps"), ["chat", "forge"]);
+
+    tap(&mut cx, "apps-find");
+    cx.simulate_input("app-find", "expl");
+    cx.run_until_parked();
+    tap(&mut cx, "app-explorer");
+    assert_eq!(cx.host().visited(LinkPlace::Here).len(), 1);
+    assert!(cx.find("app-find").is_none(), "what it was for is open");
+    assert_eq!(glances::apps_in(&cx, "apps-recent"), ["explorer"]);
+}
+
+#[test]
+fn a_group_says_what_it_holds_and_what_is_new_there_and_unfolds_in_place() {
+    let Workspace { mut cx, .. } = phone();
+    grouped(&mut cx, "compute");
+    assert!(cx.find("app-compute").is_none(), "{:?}", cx.texts());
+    assert!(cx.has_text("Compute, Explorer, Nodes"), "{:?}", cx.texts());
+    assert!(cx.find("new-in-Monitor").is_some(), "{:?}", cx.texts());
+    tap(&mut cx, "shelf-Monitor");
+    let held = ["compute", "explorer", "nodes"];
+    assert_eq!(glances::apps_in(&cx, "apps-Monitor"), held);
+    assert!(!cx.has_text("Compute, Explorer, Nodes"));
+    assert!(
+        cx.find("new-in-Monitor").is_none(),
+        "Compute says so itself"
+    );
+    assert!(cx.find("new-compute").is_some() & cx.has_text("2"));
+    for app in held {
+        tap(&mut cx, &format!("app-{app}"));
+    }
+    assert_eq!(glances::apps_in(&cx, "apps-recent"), held);
+    assert!(cx.find("shelf-Monitor").is_none(), "all it held is on top");
 }
 
 fn on_the_phones_desk(view: &view::Entity<Sidebar>) -> Vec<String> {
@@ -553,7 +597,7 @@ fn every_places_title_leads_what_scrolls_and_what_acts_on_the_rows_stays_under_i
     assert!(cx.find("workspace-refused").is_some(), "{:?}", cx.texts());
     assert_eq!(stays_under_the_title(&cx, false), none);
     turned_to(&mut cx, "resources");
-    let stay = ["phone-refused", "app-tabs"];
+    let stay = ["phone-refused"];
     assert_eq!(stays_under_the_title(&cx, false), stay);
     turned_to(&mut cx, "desk");
     let stay = ["phone-refused", "desk-strip"];
@@ -602,9 +646,9 @@ fn every_place_and_its_sheet_fit_a_finger_at_every_width() {
         tap(cx, "sidebar-new");
         cx.simulate_back();
         turned_to(cx, "resources");
-        tap(cx, "apps-put");
-        tap(cx, "apps-put");
-        tap(cx, "app-chat");
+        for act in ["apps-put", "apps-put", "apps-find", "app-chat"] {
+            tap(cx, act);
+        }
     });
 }
 
@@ -685,16 +729,15 @@ fn at_the_largest_letters_names_are_whole_and_every_act_has_a_line_to_go_to() {
     let mut phone = phone();
     on_desk(&mut phone, &["general", "design"]);
     let mut cx = phone.cx;
-    let wide = |cx: &TestAppContext| cx.style("app-chat").size.width;
-    let quarter = Some(view::relative(0.25).into());
+    let columns = |cx: &TestAppContext| cx.node("apps").children().len();
     turned_to(&mut cx, "resources");
-    assert_eq!(wide(&cx), quarter, "four on a line");
+    assert_eq!(columns(&cx), 2);
+    tap(&mut cx, "app-forge");
     cx.simulate_resize(201., 435.);
     cx.run_until_parked();
-    assert_eq!(wide(&cx), Some(view::relative(0.5).into()));
+    assert_eq!(columns(&cx), 1);
     cx.simulate_resize(125., 270.);
     cx.run_until_parked();
-    assert_eq!(wide(&cx), Some(view::relative(1.).into()));
     turned_to(&mut cx, "desk");
     assert!(cx.style("sidebar-place").text.text_overflow.is_none());
     let wraps = Some(wire::gpui::FlexWrap::Wrap);

@@ -3,6 +3,7 @@
 //! its own spot, wherever the list has moved it by then.
 use std::rc::Rc;
 
+use store::glance::GlanceMark;
 use view::design::{self, Ladder};
 use view::prelude::*;
 use view::wire::Action;
@@ -17,13 +18,15 @@ use crate::workspace::Holder;
 use crate::{APP, Sidebar, Spot};
 
 /// All an item's row on Desk draws. What stands `beside` its title is the nearest folder it is filed
-/// in, and under a finger what its program is called; `described` is what a screen reader adds.
+/// in, and under a finger what its program is called or what an app says of itself now, with what
+/// those words are to the reader (`mark`); `described` is what a screen reader adds.
 #[derive(Clone, PartialEq)]
 pub(crate) struct DeskRow {
     pub(crate) key: String,
     pub(crate) item: OpenItem,
     pub(crate) drawn: Drawn,
     pub(crate) beside: Option<String>,
+    pub(crate) mark: GlanceMark,
     pub(crate) described: String,
     pub(crate) wears: Wears,
     pub(crate) stands: Stands,
@@ -59,10 +62,11 @@ impl Sidebar {
 
     pub(crate) fn described(&self, item: &OpenItem, within: Option<&str>) -> String {
         let of = self.is_of(&item.program, &item.item);
+        let now = self.glance_on_desk(item).map(|glance| glance.words.clone());
         let within = within.map(|folder| format!("in {folder}"));
         let starred = item.favourite.then(|| "starred".to_owned());
-        let said: Vec<String> = (std::iter::once(of).chain(within).chain(starred)).collect();
-        said.join(", ")
+        let said = std::iter::once(of).chain(now).chain(within);
+        said.chain(starred).collect::<Vec<_>>().join(", ")
     }
 
     pub(crate) fn line_row(

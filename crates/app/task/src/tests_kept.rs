@@ -62,6 +62,25 @@ fn host() -> MockHost {
     host
 }
 
+fn host_that_links() -> MockHost {
+    let host = host();
+    let conversations: Sibling = Box::new(crate::tests::conversations_answers);
+    let crosspond: Sibling = Box::new(crate::tests::crosspond_answers);
+    for (program, answers) in [
+        (conversations::PROGRAM, conversations),
+        ("crosspond", crosspond),
+    ] {
+        host.borrow_mut().siblings.insert(program.into(), answers);
+    }
+    host
+}
+
+fn that_links(env: Env) -> Env {
+    let env = with_workspace(env);
+    let roles = MockHost::roles_and(env.roles.clone(), abi::role::CROSSPOND, "crosspond");
+    Env { roles, ..env }
+}
+
 fn send(host: &MockHost, account: u64, op: Op) -> Result<(), Error> {
     let env = with_workspace(MockHost::env(PROGRAM).signed(key(account), Some(account)));
     host.attempt(|| Task::execute(&host.exec(env), op))
@@ -351,15 +370,7 @@ fn a_task_told_kept_stays_its_owners_once_the_hierarchy_role_is_empty() {
 
 #[test]
 fn a_kept_task_is_not_shown_where_it_was_asked_for() {
-    let host = host();
-    {
-        let mut held = host.borrow_mut();
-        let conversations: Sibling = Box::new(crate::tests::conversations_answers);
-        let crosspond: Sibling = Box::new(crate::tests::crosspond_answers);
-        held.siblings
-            .insert(conversations::PROGRAM.into(), conversations);
-        held.siblings.insert("crosspond".into(), crosspond);
-    }
+    let host = host_that_links();
     let link = |task: TaskId| Op::Link {
         task,
         link: crate::tests::MESSAGE.into(),
@@ -376,9 +387,7 @@ fn a_kept_task_is_not_shown_where_it_was_asked_for() {
             between: vec![conversations::Between::one(3)],
             page: PageRequest::every(),
         };
-        let env = with_workspace(MockHost::env(PROGRAM).from_program(conversations::PROGRAM, None));
-        let roles = MockHost::roles_and(env.roles.clone(), abi::role::CROSSPOND, "crosspond");
-        let env = Env { roles, ..env };
+        let env = that_links(MockHost::env(PROGRAM).from_program(conversations::PROGRAM, None));
         let Reply::Linking(told) = Task::query(&host.query(env), asked).unwrap() else {
             panic!("Linking answers what links the messages asked about");
         };
@@ -462,4 +471,37 @@ fn a_task_going_in_is_told_once_so_what_shows_it_comes_down_and_nothing_after_is
     send(&host, ORTHORY, set_now(1)).unwrap();
     assert_eq!(progress_told(&host), 0);
     assert!(send(&host, TECH, reach(0)).is_err());
+}
+
+fn glance(host: &MockHost, account: u64) -> Option<String> {
+    let asked = store::glance::LinkGlances {
+        paths: vec![Vec::new()],
+        page: PageRequest::every(),
+    };
+    let Reply::LinkGlances(page) = ask(host, account, Query::LinkGlances(asked)).unwrap() else {
+        panic!("glances answer glances");
+    };
+    let glance = page.items[0].1.as_ref()?.read().unwrap();
+    assert_eq!(glance.mark, store::glance::GlanceMark::Due);
+    Some(glance.words)
+}
+
+#[test]
+fn a_glance_counts_what_waits_on_whoever_reads_it_and_not_what_is_kept_from_them() {
+    let host = host_that_links();
+    let kept_from_tech = (1, None);
+    let shared = [(2, Some("1 waits on you")), (3, Some("2 wait on you"))];
+    for (task, says) in std::iter::once(kept_from_tech).chain(shared) {
+        send(&host, ORTHORY, open(ORTHORY, ORTHORY)).unwrap();
+        let waits = Op::Await {
+            task,
+            link: crate::tests::MESSAGE.into(),
+            awaited: Some(TECH),
+        };
+        let env = MockHost::env(PROGRAM).signed(key(ORTHORY), Some(ORTHORY));
+        host.attempt(|| Task::execute(&host.exec(that_links(env)), waits))
+            .unwrap();
+        assert_eq!(glance(&host, TECH).as_deref(), says, "task {task}");
+    }
+    assert_eq!(glance(&host, ORTHORY), None, "nothing waits on its owner");
 }

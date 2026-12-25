@@ -560,12 +560,24 @@ pub(super) fn works(chain: &MockChain) -> Vec<WorkNow> {
     rows.iter().filter_map(Open::read).collect()
 }
 
+fn glance(chain: &MockChain) -> Option<store::glance::Glance> {
+    let asked = Query::LinkGlances(store::glance::LinkGlances {
+        paths: vec![Vec::new()],
+        page: PageRequest::every(),
+    });
+    let Reply::LinkGlances(page) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("a glance is asked by its own query")
+    };
+    page.items[0].1.as_ref()?.read()
+}
+
 #[test]
 fn who_works_now_is_each_open_conversation_whose_model_is_asked_with_what_names_its_work() {
     let world = world();
     let chain = &world.chain;
     let (_resting, bound) = (bind(&world, "a"), bind(&world, "b"));
     assert!(works(chain).is_empty(), "nobody was asked anything");
+    assert_eq!(glance(chain), None);
     let unbound = world.opened("m1", "hello", Some(WINDOW));
     let ask = format!("<@{}> and here", world.agent);
     world.post_owing(ADA, "b", "m2", &ask);
@@ -594,6 +606,12 @@ fn who_works_now_is_each_open_conversation_whose_model_is_asked_with_what_names_
         work(bound, Some(in_b), Some(topic), "b"),
     ];
     assert_eq!(works(chain), both, "newest first");
+    let one_in_two_conversations = store::glance::Glance {
+        words: "1 at work".into(),
+        mark: store::glance::GlanceMark::Works,
+        who: vec![world.agent],
+    };
+    assert_eq!(glance(chain), Some(one_in_two_conversations));
 
     let first = at_work(chain, PageRequest::first(1));
     let rest = at_work(chain, PageRequest::resume(first.next.clone(), 1));

@@ -18,6 +18,10 @@ pub(crate) fn shown(ctx: &QueryCtx, task: TaskId) -> Result<bool, Error> {
     KEEPERS.is_shown(ctx, task.into())
 }
 
+pub(crate) fn those_shown(ctx: &QueryCtx, tasks: Vec<TaskId>) -> Result<Vec<TaskId>, Error> {
+    KEEPERS.only_shown_rows(ctx, tasks, |task| (*task).into())
+}
+
 pub(crate) fn asked_by_its_conversation(ctx: &QueryCtx, task: TaskId) -> Result<bool, Error> {
     match ctx.sent_by_program(conversations_contract::PROGRAM)? {
         true => Ok(true),
@@ -53,6 +57,7 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         Query::LinkPreviews(_)
         | Query::LinkStandings(_)
         | Query::LinkProgress(_)
+        | Query::LinkGlances(_)
         | Query::LinkSaid(_)
         | Query::Label { .. }
         | Query::Link { .. } => return Ok(()),

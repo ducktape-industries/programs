@@ -1,17 +1,19 @@
 //! What the sidebar keeps of its own shape in the view's store, apart per device, network and
-//! account: the way picked, each Workspace folder or entry and Resources list left unfolded, and
-//! Desk's fold and height. Read once as the view starts or a new account is seated.
+//! account: the way picked, each Workspace folder or entry and Resources list left unfolded, Desk's
+//! fold and height, and the apps last opened. Read once as the view starts or a new account is seated.
 use std::collections::BTreeSet;
 
 use borsh::BorshSerialize;
 use view::store::Store;
 
+use crate::recent::Recent;
 use crate::workspace::Holder;
 use crate::{Mode, Node, kept_under};
 
 const MODE: &str = "shape/mode";
 const DESK_FOLDED: &str = "shape/desk-folded";
 const DESK_HEIGHT: &str = "shape/desk-height";
+const RECENT: &str = "shape/recent";
 const HELD: &str = "shape/held/";
 const NODE: &str = "shape/node/";
 
@@ -30,6 +32,7 @@ pub(crate) struct Shape {
     pub(crate) unfolded: BTreeSet<Node>,
     pub(crate) desk_folded: bool,
     pub(crate) desk_height: Option<f32>,
+    pub(crate) recent: Recent,
 }
 
 impl Shape {
@@ -52,6 +55,7 @@ impl Shape {
                 .collect(),
             desk_folded: desk_folded.unwrap_or_default(),
             desk_height: store.get::<f32>(DESK_HEIGHT).await.ok().flatten(),
+            recent: (store.get::<Recent>(RECENT).await.ok().flatten()).unwrap_or_default(),
         })
     }
 
@@ -66,6 +70,9 @@ impl Shape {
         keep_desk_folded(store, self.desk_folded);
         if let Some(height) = self.desk_height {
             keep_desk_height(store, height);
+        }
+        if self.recent != Recent::default() {
+            keep_recent(store, &self.recent);
         }
     }
 }
@@ -91,6 +98,10 @@ pub(crate) fn keep_desk_folded(store: &Store, folded: bool) {
 
 pub(crate) fn keep_desk_height(store: &Store, height: f32) {
     store.set(DESK_HEIGHT, &height);
+}
+
+pub(crate) fn keep_recent(store: &Store, recent: &Recent) {
+    store.set(RECENT, recent);
 }
 
 fn keep_one<T: BorshSerialize>(store: &Store, prefix: &str, value: &T, kept: bool) {

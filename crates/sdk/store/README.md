@@ -22,7 +22,11 @@ program whose links name things that move on their way to an end answers for the
 `Progress` each (title, who does it, its line now, its stages and the one under way, how it ended),
 none for a path that names nothing of the kind. It announces at the thing's address what changes that
 answer, and a `ProgressAsk` lets a reader that knows no program's queries carry the question. `within` fits a
-`Progress` in a room of bytes: its line gives way first, then its title, then its stages. A read takes `&QueryCtx` (an
+`Progress` in a room of bytes: its line gives way first, then its title, then its stages. `glance` is the link_glances contract a
+program with something to say of itself answers for the same paths: a `Glance` each, the few words that
+stand now beside its name for whoever reads them, what they are to that reader (`GlanceMark`: it rests,
+something works there, or a person's hand is wanted) and the accounts they count. The path with
+nothing in it is the program itself. None says there is nothing to say. A read takes `&QueryCtx` (an
 `&ExecCtx` serves it), a write `&ExecCtx`. A view links it and calls none of it
 
 ## Packed tables

@@ -2208,6 +2208,9 @@ pub enum Query {
     #[ask(Reply::CallEnd(WhenNoted<Option<Frame>>))]
     #[tool_query(description = "The frame that says how one tool call of a conversation ended, by the call's id: what came back, or why it was refused. A call that streams or was answered late ends many frames after the one that made it, and this finds that frame at once. Null for a call that has not ended or is not there, and for a good end harness kept quiet, which Call's state tells; not_yet where the frame may be among older ones harness has still to note, which it does by itself after an upgrade. Anyone may.", example = examples::call_end)]
     CallEnd { thread: u64, call: String },
+    #[ask(Reply::LinkGlances(::store::glance::Glances))]
+    #[tool_query(description = "What stands now, for whoever reads it, at what a reader's links name, a page at a time: with an empty path, the agents at work, as AtWork says who works, as the few words that fit beside this program's name, whether a person's hand is wanted (due), something goes on (works) or neither (rests), and the accounts the words count; null for every other path and when there is nothing to say. An omitted limit returns one reference.", example = examples::link_glances)]
+    LinkGlances(::store::glance::LinkGlances),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2306,6 +2309,7 @@ pub enum Reply {
     Moments(WhenNoted<PageRows<Open<Moment>>>),
     StepsAt(WhenNoted<Vec<Open<StepsBy>>>),
     CallEnd(WhenNoted<Option<Frame>>),
+    LinkGlances(::store::glance::Glances),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2608,6 +2612,7 @@ fn query_variants_only_append() {
             "Moments",
             "StepsAt",
             "CallEnd",
+            "LinkGlances",
         ]
     );
 }

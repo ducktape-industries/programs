@@ -1,7 +1,7 @@
 //! What each program says of its own duck:// links a view shows: their labels (`store::labels`), a
 //! link to a program without that query reading as its program and path, how the things they name
-//! stand (`store::standings`) and how far along they are (`store::progress`), where a program without
-//! that query says nothing.
+//! stand (`store::standings`), how far along they are (`store::progress`) and what they say at a
+//! glance (`store::glance`), where a program without that query says nothing.
 use std::collections::{BTreeMap, BTreeSet};
 
 use borsh_json::Interface;
@@ -21,6 +21,8 @@ pub type Labels = Links<Named>;
 pub type Standings = Links<Stands>;
 
 pub type Progresses = Links<Goes>;
+
+pub type Glances = Links<Says>;
 
 /// One question every program answers of its own links, a page at a time.
 pub trait Question: 'static {
@@ -64,6 +66,19 @@ impl Question for Goes {
     type Answer = ::store::progress::Progress;
 
     const QUERY: &'static str = ::store::progress::QUERY;
+
+    fn unasked(_: &str, _: &[String]) -> Option<Self::Answer> {
+        None
+    }
+}
+
+/// What stands now at what a link names, in a few words: `link_glances`.
+pub enum Says {}
+
+impl Question for Says {
+    type Answer = ::store::glance::Glance;
+
+    const QUERY: &'static str = ::store::glance::QUERY;
 
     fn unasked(_: &str, _: &[String]) -> Option<Self::Answer> {
         None

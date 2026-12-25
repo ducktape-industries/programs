@@ -8,6 +8,7 @@ use ::program::{Error, ExecCtx, QueryCtx, Range, corrupt};
 use abi::open::Open;
 
 use identity_contract::AccountNumber;
+use store::glance::{Glance, GlanceMark};
 use store::{PageRequest, PageResponse, PageRows, Set};
 
 use crate::state::{
@@ -153,6 +154,20 @@ pub(crate) fn at_work(
         rows.insert(key, Open::of(&work));
     }
     Ok(listing.reply(rows).into())
+}
+
+/// How many agents are at work, as `AtWork` names them, in the few words beside harness's own name.
+pub(crate) fn glance(ctx: &QueryCtx, path: &[String]) -> Result<Option<Glance>, Error> {
+    if !path.is_empty() {
+        return Ok(None);
+    }
+    let at_work = under_way(ctx, |retry| retry.until.is_none())?;
+    let agents: BTreeSet<AccountNumber> = at_work.iter().map(|row| row.agent).collect();
+    Ok((!agents.is_empty()).then(|| Glance {
+        words: format!("{} at work", agents.len()),
+        mark: GlanceMark::Works,
+        who: agents.into_iter().collect(),
+    }))
 }
 
 pub(crate) fn with_work_in_hand(ctx: &QueryCtx, agent: AccountNumber) -> Result<u64, Error> {

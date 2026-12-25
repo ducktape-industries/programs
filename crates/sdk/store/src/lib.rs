@@ -7,6 +7,7 @@
 
 mod budget;
 mod counted;
+pub mod glance;
 mod indexed;
 mod key;
 pub mod labels;

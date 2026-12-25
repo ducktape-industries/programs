@@ -28,6 +28,11 @@ answer it. Shapes: `../contract`; the placed code: `../halo`.
 Every query is answered for anyone. None answers a credential: `Sealed` answers an account as it was
 sealed.
 
+`LinkGlances` is the contract by which a program says what stands in it now, in the few words beside
+its name (`store::glance`): for the empty path, how many accounts are signed out, marked due, since the
+one who added each signs it in again. An account whose access lapsed while its renewal is under way is
+not counted. Nothing for any other path or while none is out.
+
 ## How a call ends
 
 `Add`, `AddMany` and `Register` answer as the account is kept, and end once its node checked it: ready,

@@ -497,6 +497,9 @@ pub enum Query {
     #[ask(Reply::LinkSaid(::store::said::Said))]
     #[tool_query(description = "What was said in the NOW of the task a link [n] names, every line it ever held, newest first and a page at a time, each with who wrote it, when and its step's number; nothing for a task that does not exist. Its story in plain words, without the steps between.", example = crate::examples::link_said)]
     LinkSaid(::store::said::LinkSaid),
+    #[ask(Reply::LinkGlances(::store::glance::Glances))]
+    #[tool_query(description = "What stands now, for whoever reads it, at what a reader's links name, a page at a time: with an empty path, the tasks that wait on the reader, as the few words that fit beside this program's name, whether a person's hand is wanted (due), something goes on (works) or neither (rests), and the accounts the words count; null for every other path and when there is nothing to say. An omitted limit returns one reference.", example = crate::examples::link_glances)]
+    LinkGlances(::store::glance::LinkGlances),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -529,6 +532,7 @@ pub enum Reply {
     AccountsOf(PageResponse<(TaskId, Vec<AccountNumber>)>),
     Linking(PageRows<Open<conversations_contract::Linking>>),
     LinkSaid(::store::said::Said),
+    LinkGlances(::store::glance::Glances),
 }
 
 #[test]
@@ -610,7 +614,8 @@ fn query_and_reply_variants_only_append() {
             "Finished",
             "ParticipantsOf",
             "Linking",
-            "LinkSaid"
+            "LinkSaid",
+            "LinkGlances"
         ]
     );
     assert_eq!(
@@ -642,7 +647,8 @@ fn query_and_reply_variants_only_append() {
             "LinkProgress",
             "AccountsOf",
             "Linking",
-            "LinkSaid"
+            "LinkSaid",
+            "LinkGlances"
         ]
     );
 }

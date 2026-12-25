@@ -5,7 +5,7 @@ use ::program::{Error, ExecCtx, Program, QueryCtx};
 use abi::open::Open;
 
 use crate::rules::{
-    actions, approval, approve, ask, ask_from, asked, came_from, decided, decline, history,
+    actions, approval, approve, ask, ask_from, asked, came_from, decided, decline, glance, history,
     index_history, label, preview, ran, settle, stands, status, suggestions, voted, waiting,
     waiting_for, withdraw, withdraw_choice, words,
 };
@@ -129,6 +129,11 @@ impl Program for Approvals {
                 ctx,
                 ask,
                 |path| stands(ctx, path),
+            )?)),
+            Query::LinkGlances(ask) => Ok(Reply::LinkGlances(::store::glance::answer(
+                ctx,
+                ask,
+                |path| glance(ctx, path),
             )?)),
         }
     }

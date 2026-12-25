@@ -145,3 +145,10 @@ pub(crate) fn availability_for() -> Query {
         usage: crate::UsageCheck::Known,
     }
 }
+
+pub(crate) fn link_glances() -> Query {
+    Query::LinkGlances(::store::glance::LinkGlances {
+        paths: vec![Vec::new()],
+        page: page(),
+    })
+}

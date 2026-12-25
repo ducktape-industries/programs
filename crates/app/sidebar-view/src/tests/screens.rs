@@ -1,45 +1,179 @@
-//! The phone's three places, a program's list, a line's sheet and apps being put on Desk for the design
-//! canvas, on a network whose rooms, folders and programs read like a team's, and in a computer's column
-//! Resources and Tidy's line.
+//! The phone's three places, Resources before anything was opened from it, with a group unfolded and
+//! while an app is looked for, a program's list, a line's sheet and apps being put on Desk for the
+//! design canvas, on a network whose rooms, folders and programs read like a team's, and in a
+//! computer's column Resources and Tidy's line.
+use store::glance::{Glance, GlanceMark};
+
+use super::glances::{answers_glances, runs, says};
 use super::*;
 use view::methods::{HostRoute, HostSession, Session, WatchSlotFolderListed, WatchSlotListed};
 use view::testing::{Screen, export_screens};
 use view::wire;
 
-const APPS: [(&str, &str, &str, view::Tint); 12] = [
-    (
-        "activity",
-        "Activity",
-        "icons/activity.svg",
-        view::Tint::Blue,
-    ),
+/// Each app: its program, its name, its icon and tint, and the group it is in, if any.
+const APPS: [(&str, &str, &str, view::Tint, &str); 24] = [
     (
         "approvals",
         "Approvals",
-        "icons/shield-check.svg",
-        view::Tint::Green,
+        "icons/circle-check.svg",
+        view::Tint::None,
+        "",
     ),
     (
-        "arcade",
-        "Arcade",
-        "icons/gamepad-2.svg",
-        view::Tint::Violet,
+        "canvas",
+        "Canvas",
+        "icons/pen-tool.svg",
+        view::Tint::None,
+        "",
     ),
-    ("board", "Board", "icons/kanban.svg", view::Tint::Orange),
     (
         "chat",
         "Chat",
         "icons/messages-square.svg",
         view::Tint::Blue,
+        "",
     ),
-    ("compute", "Compute", "icons/cpu.svg", view::Tint::Lime),
-    ("files", "Files", "icons/folder.svg", view::Tint::Amber),
-    ("forge", "Forge", "icons/git-branch.svg", view::Tint::None),
-    ("pages", "Pages", "icons/file-text.svg", view::Tint::Teal),
-    ("sketch", "Sketch", "icons/pencil.svg", view::Tint::Pink),
-    ("task", "Tasks", "icons/circle-check.svg", view::Tint::Green),
-    ("wake", "Wake", "icons/bell.svg", view::Tint::Red),
+    ("files", "Files", "icons/folder.svg", view::Tint::Amber, ""),
+    ("forge", "Forge", "icons/hammer.svg", view::Tint::Orange, ""),
+    ("harness", "Agents", "icons/bot.svg", view::Tint::Violet, ""),
+    ("now", "Now", "icons/activity.svg", view::Tint::Lime, ""),
+    (
+        "pages",
+        "Pages",
+        "icons/file-text.svg",
+        view::Tint::Amber,
+        "",
+    ),
+    (
+        "quickchat",
+        "Quickchat",
+        "icons/message-circle.svg",
+        view::Tint::None,
+        "",
+    ),
+    ("secrets", "Secrets", "icons/lock.svg", view::Tint::None, ""),
+    ("sketch", "Sketch", "icons/pencil.svg", view::Tint::None, ""),
+    (
+        "task",
+        "Tasks",
+        "icons/list-checks.svg",
+        view::Tint::Green,
+        "",
+    ),
+    (
+        "updates",
+        "Apps",
+        "icons/package.svg",
+        view::Tint::Green,
+        "Monitor",
+    ),
+    (
+        "compute",
+        "Compute",
+        "icons/cpu.svg",
+        view::Tint::Green,
+        "Monitor",
+    ),
+    (
+        "crosspond",
+        "Crosspond",
+        "icons/arrow-right-left.svg",
+        view::Tint::Teal,
+        "Monitor",
+    ),
+    (
+        "explorer",
+        "Explorer",
+        "icons/compass.svg",
+        view::Tint::None,
+        "Monitor",
+    ),
+    (
+        "model",
+        "Models",
+        "icons/gauge.svg",
+        view::Tint::None,
+        "Monitor",
+    ),
+    (
+        "nodes",
+        "Nodes",
+        "icons/server.svg",
+        view::Tint::Blue,
+        "Monitor",
+    ),
+    (
+        "arcade",
+        "Arcade",
+        "icons/gamepad-2.svg",
+        view::Tint::Pink,
+        "More",
+    ),
+    (
+        "huddle",
+        "Huddle",
+        "icons/video.svg",
+        view::Tint::Red,
+        "More",
+    ),
+    (
+        "members",
+        "Members",
+        "icons/users.svg",
+        view::Tint::Teal,
+        "More",
+    ),
+    (
+        "connect",
+        "Outside agents",
+        "icons/bot.svg",
+        view::Tint::Teal,
+        "More",
+    ),
+    (
+        "arena",
+        "Pulse Arena",
+        "icons/crosshair.svg",
+        view::Tint::Lime,
+        "More",
+    ),
+    (
+        "speech",
+        "Speech",
+        "icons/audio-lines.svg",
+        view::Tint::Violet,
+        "More",
+    ),
 ];
+
+const OPENED: [&str; 4] = ["app-task", "app-harness", "app-model", "app-files"];
+
+fn said() -> Vec<(&'static str, Glance)> {
+    let at_work: Vec<u64> = (1..=3).collect();
+    vec![
+        ("task", says("8 wait on you", GlanceMark::Due, &[])),
+        ("harness", says("3 at work", GlanceMark::Works, &at_work)),
+        ("model", says("1 account signed out", GlanceMark::Due, &[])),
+    ]
+}
+
+fn knows_who_works(cx: &TestAppContext) {
+    let people = ["tech", "reviewer", "grace"].into_iter().zip(1..);
+    let people: Vec<identity::Face> = people
+        .map(|(name, number)| {
+            let profile = identity::Profile {
+                number,
+                name: name.into(),
+                kind: identity::Kind::User,
+            };
+            profile.into()
+        })
+        .collect();
+    cx.host().handle::<Asked<identity::Identity>>(move |query| {
+        let answer = identity::mock::found(&people, &query);
+        Ok(answer.unwrap_or_else(|| panic!("unexpected query: {query:?}")))
+    });
+}
 
 fn answers_the_roster(cx: &TestAppContext) {
     cx.host().handle::<Asked<Programs>>(|query| {
@@ -56,9 +190,9 @@ fn answers_the_roster(cx: &TestAppContext) {
                 views: Vec::new(),
             },
             programs::Query::Renames(_) => programs::Reply::Renames(Vec::new()),
-            programs::Query::Program(_) => programs::Reply::Program {
+            programs::Query::Program(program) => programs::Reply::Program {
                 height: 10,
-                entry: None,
+                entry: Some(runs(program, &said())),
             },
             other => panic!("unexpected query: {other:?}"),
         })
@@ -66,7 +200,7 @@ fn answers_the_roster(cx: &TestAppContext) {
     cx.host().handle::<BlobManifest>(|code| {
         let app = (APPS.iter().zip(1u8..))
             .find(|(_, at)| code == format!("sha256:{}", format!("{at:02x}").repeat(32)));
-        Ok(app.map(|((_, _, icon, tint), _)| {
+        Ok(app.map(|((_, _, icon, tint, _), _)| {
             let mut manifested = manifest_naming(icon);
             let manifest = (manifested.view.as_mut()).and_then(|view| view.manifest.as_mut());
             manifest.expect("a view's manifest").tint = *tint;
@@ -95,6 +229,8 @@ fn team() -> TestAppContext {
     tree.put(Parent::Top, filed("chat/QA", Parent::Top));
     shared(&cx, &tree);
     answers_the_roster(&cx);
+    answers_glances(&cx, said());
+    knows_who_works(&cx);
     let _node = cx.host().stand::<Hierarchy>();
     let session = cx.host().stream::<HostSession>();
     let rail = cx.host().stream::<WatchSlotRail>();
@@ -112,9 +248,10 @@ fn team() -> TestAppContext {
     });
     rail.send(SlotRail {
         rows: (APPS.iter())
-            .map(|(program, label, ..)| SlotRow {
+            .map(|(program, label, _, _, group)| SlotRow {
                 program: (*program).into(),
                 label: (*label).into(),
+                group: (!group.is_empty()).then(|| (*group).into()),
                 badge: i64::from(matches!(*program, "chat" | "approvals")),
                 ..SlotRow::default()
             })
@@ -161,18 +298,30 @@ fn open(state: &str) -> TestAppContext {
     let mut cx = team();
     let place = match state {
         "sheet" => "workspace",
-        "list" | "putting" | "apps" => "resources",
+        "first" | "unfolded" | "finding" | "list" | "putting" | "apps" => "resources",
         place => place,
     };
     cx.host().stream::<HostRoute>().send(place.to_owned());
     cx.run_until_parked();
+    if matches!(state, "resources" | "unfolded" | "putting" | "apps") {
+        for app in std::iter::once("shelf-Monitor").chain(OPENED) {
+            cx.simulate_click(app);
+            cx.run_until_parked();
+        }
+        if state != "unfolded" {
+            cx.simulate_click("shelf-Monitor");
+        }
+    }
     if matches!(state, "putting" | "apps") {
-        cx.simulate_click("apps-put");
-        for app in ["app-task", "app-pages"] {
+        for app in std::iter::once("apps-put").chain(OPENED) {
             cx.simulate_click(app);
         }
-        cx.run_until_parked();
     }
+    if state == "finding" {
+        cx.simulate_click("apps-find");
+        cx.simulate_input("app-find", "co");
+    }
+    cx.run_until_parked();
     if state == "apps" {
         let desk = "desk".to_owned();
         cx.host().stream::<HostRoute>().send(desk);
@@ -210,10 +359,13 @@ const fn screen(name: &'static str) -> Screen {
     }
 }
 
-const SCREENS: [Screen; 7] = [
+const SCREENS: [Screen; 10] = [
     screen("desk"),
     screen("workspace"),
     screen("resources"),
+    screen("first"),
+    screen("unfolded"),
+    screen("finding"),
     screen("list"),
     screen("sheet"),
     screen("putting"),

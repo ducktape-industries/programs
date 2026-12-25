@@ -429,6 +429,9 @@ pub enum Query {
         languages: Vec<String>,
         page: PageRequest,
     },
+    #[ask(Reply::LinkGlances(::store::glance::Glances))]
+    #[tool_query(description = "What stands now, for whoever reads it, at what a reader's links name, a page at a time: with an empty path, the accounts whose access lapsed, which the one who added each signs in again, as the few words that fit beside this program's name, whether a person's hand is wanted (due), something goes on (works) or neither (rests), and the accounts the words count; null for every other path and when there is nothing to say. An omitted limit returns one reference.", example = crate::asks::link_glances)]
+    LinkGlances(::store::glance::LinkGlances),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -458,6 +461,7 @@ pub enum Reply {
     DeliveringCalls(PageResponse<halo_queue::OpenCall>),
     Unreached(PageResponse<Unreached>),
     WaysIn(PageResponse<crate::sign_in::Offered>),
+    LinkGlances(::store::glance::Glances),
 }
 
 pub struct Contract;

@@ -114,6 +114,7 @@ impl View for Models {
     const DESCRIPTION: &'static str =
         "The model accounts agents are served with: each one's limits, usage and order.";
     const ICON: &'static str = "icons/gauge.svg";
+    const GROUP: &'static str = "Monitor";
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Program,
         Capability::Op,

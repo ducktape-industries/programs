@@ -191,6 +191,9 @@ that:
   for a vote that passed, `Answered` (quiet) for a vote every signer answered that has not,
   `Withdrawn` (quiet);
   null while it is open. A reader shows it as a badge.
+- `LinkGlances`: the contract by which a program says what stands in it now for whoever reads it
+  (`store::glance`), in the few words beside its name: for the empty path, how many requests wait on the
+  reader, as `Waiting` lists them, marked due; nothing for any other path or when none waits.
 - `LinkStandings`: the contract by which a program says how what its links name stands
   (`store::standings`), which a link's card and a thread's foot show. An open request waits on the
   signers still to answer, as `On::Account` for one and `On::Accounts` for several; an ended one is

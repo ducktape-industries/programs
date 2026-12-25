@@ -41,6 +41,17 @@ impl Slot {
         (self.rail.rows.iter()).filter(|row| shelved(row) & !self.doorless.contains(&row.program))
     }
 
+    /// The groups the offered programs are in, in the rail's order.
+    pub(crate) fn shelves(&self) -> Vec<&str> {
+        let mut shelves = Vec::new();
+        for name in self.offered().filter_map(|row| row.group.as_deref()) {
+            if !shelves.contains(&name) {
+                shelves.push(name);
+            }
+        }
+        shelves
+    }
+
     pub(crate) fn by_level(&self, program: &str) -> Option<bool> {
         match (
             self.folder_listed.contains(program),

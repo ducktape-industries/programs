@@ -398,7 +398,8 @@ The device store keeps four kinds of key:
   network, another account seated) reads back once as it starts: `shape/mode` the way picked below
   the picker, `shape/held/<hex>` each Workspace folder or entry left unfolded and
   `shape/node/<hex>` each Resources group or list (the hex of its borsh), `shape/desk-folded` while
-  Desk is folded and `shape/desk-height` the height set for it. Each is written as the user changes
+  Desk is folded, `shape/desk-height` the height set for it and `shape/recent` the apps last opened from
+  a phone's Resources. Each is written as the user changes
   it. A kept fold whose folder or entry is gone reads nothing: a level is read only under one that
   shows. Where the store answers that no `shape/mode` is kept yet (a new account or device, or a
   sidebar swapped in from code that kept none), the shape the view holds is kept whole; a read the
@@ -602,7 +603,8 @@ The draw only reads, and lowers again only the rows of which something shown mov
 - `choices.rs`: settles what the app says the person chose (`slot.choices`, held in `slot.rs`) with
   the account's settings, as either is told and only once the seated reader's Desk is read. None of
   it is drawn, so it asks for no draw.
-- `tidy.rs` (with `tidy/line.rs`), `now.rs`, `acts.rs`, `phone.rs` and `shape.rs`: each its own section
+- `tidy.rs` (with `tidy/line.rs`), `now.rs`, `acts.rs`, `phone.rs` (with `phone/apps.rs`, `recent.rs`
+  and `glances.rs`) and `shape.rs`: each its own section
   here. `lib.rs` keeps how the person is at the sidebar, on screen and under the pointer, for Tidy's line.
 
 When another account is seated, or this one on another network, the sidebar begins again from
@@ -625,9 +627,8 @@ app's dock.
 - Each place opens with its name as a large title and scrolls whole, and the name goes up into the
   app's bar as it does (`TitleRow.rises`), in place of the network's name, with the button beside it.
   The app says the network and the account small under it, and opens the networks where it is pressed.
-  What acts on the rows stays in sight under it (`.stays()`): the tabs of Desk and of Resources, an op
-  the network refused, and what Tidy is doing. Now, the notes and the field that finds an app scroll
-  away with the rows.
+  What acts on the rows stays in sight under it (`.stays()`): the tabs of Desk, the field that finds an
+  app, an op the network refused, and what Tidy is doing. Now and the notes scroll away with the rows.
 - Desk is the same rows and groups as on a computer, All or only the unread. A tap on a group's head
   folds or unfolds it and one on its gear opens the group's menu on a sheet, a tap opens a row, its cross
   takes it off and closes it, and a starred row's star unstars it. Its rows come in and slide as a
@@ -636,19 +637,38 @@ app's dock.
   that opens Now's own screen.
 - Workspace is the same tree. A tap opens a line for a look, which puts nothing on Desk.
 - In large letters a line's words take the next line rather than end in "…", each place's buttons stand
-  under its name, and the tiles go two and then one across, so a program's name is always whole.
-- Resources is every program with a door, by name, each on its tile (`theme.tile` of its manifest's
-  tint), All or only those with something new, and found by name, with a cross that
-  clears the words. A tap on a program with a list
+  under its name, and the apps of Resources go one across, so a program's name is always whole.
+- Resources (`phone/apps.rs`) is every program with a door, each standing once. On top, under Recently
+  opened, are the apps last opened from here (`recent.rs`), four at most, each in the place it took: one
+  opened again stays put, and a new one takes the place of the one opened longest ago, or of one no longer
+  offered. An app opened from Desk or from a link does not count, since Desk keeps those already. They are
+  this device's own (`shape/recent`), and with none opened yet there is no such part. Each says in one line
+  what stands in it now (below), and shows the faces of up to three accounts that line counts.
+- Under them stand the other apps by name, in columns read down, then each group the rail names, as one
+  line that says what it holds and unfolds in place, kept on this device as a computer's is
+  (`shape/node/`). A group whose every app is on top is not shown. Icons are grey: colour stands only
+  where it says something. How much is new in an app stands beside its name, and a folded group that
+  holds such an app wears a dot.
+- The magnifier beside the place's name opens a page of its own, a field that finds an app by its name
+  over every app, whatever group it is in and whatever stands on top. Back or opening an app leaves it.
+- A tap on a program with a list
   (`resource.list`) shows that list one level in, its Ungrouped first, as unfolding it does on a
   computer: Back and the dock's Resources show the programs again, and Open opens the program. A
   program with no list opens. The programs unfolded on a computer stay as they are. Put on Desk, beside the
-  place's name, turns every tile's corner into a + or, on an app that is on Desk, a check, and a tap on a
-  tile then puts that app on Desk or takes it off, until Done or another place of the dock. A tile has
-  no room for a second thing to tap, so one button turns what the whole tile does. A long press on a tile
-  opens the app's menu on a sheet at any time. On Desk an app's row says App under its name.
+  place's name, ends every app's line in a + or, where the app is on Desk, a check, and a tap on an
+  app then puts it on Desk or takes it off, until Done or another place of the dock. A
+  line has no room for a second thing to tap, so one button turns what the whole line does. A long press
+  on an app opens its menu on a sheet at any time.
+- What an app says of itself now (`glances.rs`) is its program's own answer to `link_glances`
+  (`store::glance`) for the program's own address, asked by the program's schema through
+  `view::labels::Glances` and followed as the program writes, so the sidebar knows no program by name.
+  The words are grey, violet where something is at work, and amber where a person's hand is wanted. They
+  stand under an app's name on top of Resources and in its row on Desk, where a row of a thing in a
+  program says the program. A program that answers no such query, or has nothing to say, has its
+  name alone in Resources and App under it on Desk. They are asked only while a finger holds the
+  sidebar: a computer's row is one line and shows none.
 - An op the network refused is said on every place, and a tap takes it away.
-- A long press on a row, a line or a tile opens on a sheet what a right click opens in a menu.
+- A long press on a row, a line or an app opens on a sheet what a right click opens in a menu.
 - Clear and Tidy stand at the end of the line of All and Unread, and do
   what a computer's do: one tap on Clear takes every unstarred row off Desk with nothing to undo it, and a
   tap on Tidy while it is tidying stops it. They stand over All alone, since they act on the whole Desk and

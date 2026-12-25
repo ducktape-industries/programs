@@ -1,8 +1,10 @@
-//! How a request's link stands: on whom it waits as answers come in, and its outcome.
+//! How a request's link stands: on whom it waits as answers come in, and its outcome. And how many
+//! wait on whoever reads what approvals says of itself.
 use ::program::MockChain;
+use ::store::glance::{GlanceMark, LinkGlances};
 use ::store::standings::{LinkStandings, On, Stage, Standing, Tone};
 
-use super::{ASKER, EDDY, ORTHORY, answer, ask, chain, probe};
+use super::{ASKER, EDDY, ORTHORY, answer, ask, chain, probe, signed};
 use crate::{Op, PROGRAM, PageRequest, Query, Reply, Target};
 
 fn standing(chain: &MockChain, n: u64) -> Option<Standing> {
@@ -26,6 +28,33 @@ fn over(word: &str, tone: Tone) -> Stage {
         word: word.into(),
         tone,
     }
+}
+
+fn glance(chain: &MockChain, reader: u64) -> Option<String> {
+    let asked = Query::LinkGlances(LinkGlances {
+        paths: vec![Vec::new()],
+        page: PageRequest::default(),
+    });
+    let answered = chain.query_as(signed(reader), PROGRAM, &asked).unwrap();
+    let Reply::LinkGlances(page) = answered else {
+        panic!("a page of glances");
+    };
+    let glance = page.items[0].1.as_ref()?.read().unwrap();
+    assert_eq!(glance.mark, GlanceMark::Due);
+    Some(glance.words)
+}
+
+#[test]
+fn a_glance_counts_the_requests_that_still_wait_on_whoever_reads_it() {
+    let chain = chain();
+    assert_eq!(glance(&chain, ORTHORY), None);
+    let n = ask(&chain, probe(), vec![ORTHORY, EDDY]);
+    ask(&chain, probe(), vec![ORTHORY]);
+    assert_eq!(glance(&chain, ORTHORY).as_deref(), Some("2 wait on you"));
+    assert_eq!(glance(&chain, EDDY).as_deref(), Some("1 waits on you"));
+    assert_eq!(glance(&chain, ASKER), None);
+    answer(&chain, EDDY, Op::Decline { n }).unwrap();
+    assert_eq!(glance(&chain, EDDY), None);
 }
 
 #[test]

@@ -1113,3 +1113,10 @@ pub(crate) fn revise() -> Op {
         model_of: None,
     }
 }
+
+pub(crate) fn link_glances() -> Query {
+    Query::LinkGlances(::store::glance::LinkGlances {
+        paths: vec![Vec::new()],
+        page: page(),
+    })
+}

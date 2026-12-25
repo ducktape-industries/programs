@@ -5,9 +5,10 @@ use ::program::preview::PreviewBody;
 use ::program::{
     Error, ExecCtx, Origin, QueryCtx, corrupt, invalid, not_found, unauthorized, wrong_state,
 };
+use ::store::glance::{Glance, GlanceMark};
 use ::store::standings::{On, Stage, Standing};
 use awaits_contract::{BringTo, Ending, Ends as _, WorkEnd};
-use identity_contract::CallsAccount as _;
+use identity_contract::{CallsAccount as _, Reading, ReadingAccount as _};
 use notifications_contract::{
     Actor, Change, Object, Reason, Relation, Report, Strength, Words, WordsAsk, for_the_seat,
 };
@@ -376,6 +377,22 @@ pub(crate) fn waiting_for(
             height: approval.height,
         })
     })
+}
+
+pub(crate) fn glance(ctx: &QueryCtx, path: &[String]) -> Result<Option<Glance>, Error> {
+    let (Reading::Account(Some(reader)), []) = (ctx.reading()?, path) else {
+        return Ok(None);
+    };
+    let words = match WAITING.scan(ctx, WAITING.prefix_of(&reader))?.len() {
+        0 => return Ok(None),
+        1 => "1 waits on you".to_owned(),
+        waiting => format!("{waiting} wait on you"),
+    };
+    Ok(Some(Glance {
+        words,
+        mark: GlanceMark::Due,
+        who: Vec::new(),
+    }))
 }
 
 pub(crate) fn suggestions(

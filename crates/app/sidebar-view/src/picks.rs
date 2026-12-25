@@ -89,6 +89,7 @@ impl Sidebar {
     }
 
     pub(crate) fn open_program(&mut self, program: &str, cx: &mut Context<Self>) {
+        self.opened_from_resources(program, cx);
         let link = self.link(program, &[]);
         self.open(link, cx);
     }

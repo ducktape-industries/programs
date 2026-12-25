@@ -322,6 +322,9 @@ pub enum Query {
         requests: Vec<u64>,
         page: PageRequest,
     },
+    #[ask(Reply::LinkGlances(::store::glance::Glances))]
+    #[tool_query(description = "What stands now, for whoever reads it, at what a reader's links name, a page at a time: with an empty path, the requests that wait on the reader, as the few words that fit beside this program's name, whether a person's hand is wanted (due), something goes on (works) or neither (rests), and the accounts the words count; null for every other path and when there is nothing to say. An omitted limit returns one reference.", example = crate::examples::link_glances)]
+    LinkGlances(::store::glance::LinkGlances),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -338,6 +341,7 @@ pub enum Reply {
     Requests(PageRows<OpenRequest>),
     LinkOrigins(::store::labels::Labels),
     Suggestions(PageRows<Open<Suggestion>>),
+    LinkGlances(::store::glance::Glances),
 }
 
 pub struct Contract;

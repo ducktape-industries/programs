@@ -30,6 +30,17 @@
       }
     ],
     [
+      "(Vec<String>, Option<Open<Glance>>)",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<String>",
+            "Option<Open<Glance>>"
+          ]
+        }
+      }
+    ],
+    [
       "(WorkWent, String)",
       {
         "tuple": {
@@ -894,6 +905,78 @@
       }
     ],
     [
+      "Glance",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "words",
+                "String"
+              ],
+              [
+                "mark",
+                "GlanceMark"
+              ],
+              [
+                "who",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "GlanceMark",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Rests",
+              "GlanceMark__Rests"
+            ],
+            [
+              1,
+              "Works",
+              "GlanceMark__Works"
+            ],
+            [
+              2,
+              "Due",
+              "GlanceMark__Due"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "GlanceMark__Due",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "GlanceMark__Rests",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "GlanceMark__Works",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Head",
       {
         "struct": {
@@ -1152,6 +1235,25 @@
               [
                 "limit",
                 "Option<Limit>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinkGlances",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "paths",
+                "Vec<Vec<String>>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -2330,6 +2432,19 @@
       }
     ],
     [
+      "Open<Glance>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "OpenCall",
       {
         "struct": {
@@ -2426,6 +2541,26 @@
               1,
               "Some",
               "Limit"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Glance>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Glance>"
             ]
           ]
         }
@@ -2633,6 +2768,29 @@
               [
                 "limit",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<(Vec<String>, Option<Open<Glance>>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(Vec<String>, Option<Open<Glance>>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -3035,6 +3193,11 @@
               24,
               "WaysIn",
               "Query__WaysIn"
+            ],
+            [
+              25,
+              "LinkGlances",
+              "Query__LinkGlances"
             ]
           ]
         }
@@ -3198,6 +3361,18 @@
                 "page",
                 "PageRequest"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkGlances",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinkGlances"
             ]
           }
         }
@@ -3702,6 +3877,11 @@
               24,
               "WaysIn",
               "Reply__WaysIn"
+            ],
+            [
+              25,
+              "LinkGlances",
+              "Reply__LinkGlances"
             ]
           ]
         }
@@ -3810,6 +3990,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<LimitReason>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinkGlances",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(Vec<String>, Option<Open<Glance>>)>"
             ]
           }
         }
@@ -4882,6 +5074,19 @@
       }
     ],
     [
+      "Vec<(Vec<String>, Option<Open<Glance>>)>",
+      {
+        "sequence": {
+          "elements": "(Vec<String>, Option<Open<Glance>>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(WorkWent, String)>",
       {
         "sequence": {
@@ -5155,10 +5360,36 @@
       }
     ],
     [
+      "Vec<Vec<String>>",
+      {
+        "sequence": {
+          "elements": "Vec<String>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Vec<u8>>",
       {
         "sequence": {
           "elements": "Vec<u8>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
           "length_range": {
             "end": 4294967295,
             "start": 0

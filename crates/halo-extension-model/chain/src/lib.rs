@@ -35,6 +35,7 @@ use scheduler_contract::Schedule;
 pub use status::{Generation, NUMBER, registered};
 use status::{LABELS, LAST_NUMBER, number};
 use std::collections::BTreeMap;
+use store::glance::{Glance, GlanceMark};
 use store::{Item, KeyCodec, Map, Set};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -304,6 +305,9 @@ impl Program for Model {
     Queued(ctx, request) => halo_queue::queued(ctx, &request.page),
     Ways(ctx, request) => ways::ways(ctx, &[], &request.page),
     WaysIn(ctx, request) => ways::ways(ctx, &request.languages, &request.page),
+    LinkGlances(ctx, ask::LinkGlances(asked)) => {
+        store::glance::answer(ctx, asked, |path| glance(ctx, path))
+    },
     SignIn(_ctx, request) => Ok(ways::opening(
         &request.provider,
         &request.way,
@@ -1753,6 +1757,27 @@ fn accounts(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Held>, Er
     ACCOUNTS
         .range(ctx, &page)?
         .try_map(|(key, kept)| held(ctx, key, kept))
+}
+
+fn glance(ctx: &QueryCtx, path: &[String]) -> Result<Option<Glance>, Error> {
+    if !path.is_empty() {
+        return Ok(None);
+    }
+    let mut lapsed = 0;
+    for (key, kept) in ACCOUNTS.all(ctx)? {
+        let signed_out = matches!(kept.state, State::Lapsed(_));
+        lapsed += u64::from(signed_out && !lapses::awaits_its_renewal(ctx, &key)?);
+    }
+    let words = match lapsed {
+        0 => return Ok(None),
+        1 => "1 account signed out".to_owned(),
+        lapsed => format!("{lapsed} accounts signed out"),
+    };
+    Ok(Some(Glance {
+        words,
+        mark: GlanceMark::Due,
+        who: Vec::new(),
+    }))
 }
 
 fn usage_of(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<AccountUse>, Error> {

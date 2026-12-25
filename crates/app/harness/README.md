@@ -1866,6 +1866,10 @@ keep its answer readable.
 `LinkPreviews` answers the `link_previews` contract (`store::labels`) for harness's own links: an
 agent's link (`<agent>`, `create/<agent>`, `<agent>/<tab>`) reads as its account's name, and a
 conversation's (`<agent>/<place>`) as its topic, else its title, else its agent's name.
+
+`LinkGlances` answers the `link_glances` contract (`store::glance`), what stands in harness now in the
+few words beside its name: for the empty path, how many agents are at work and which, by the rule
+`AtWork` answers; nothing for any other path or while nobody works.
 Each table harness keeps is named in its `TABLES`, so schema-diff marks a variant dropped from any
 kept row's type `!` before code that drops it ships.
 

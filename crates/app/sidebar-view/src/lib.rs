@@ -6,6 +6,7 @@ mod asking;
 mod carried;
 mod choices;
 mod desk;
+mod glances;
 mod groups;
 mod involved;
 mod lists;
@@ -19,6 +20,7 @@ mod offered;
 mod phone;
 mod picks;
 mod read;
+mod recent;
 mod render;
 mod resources;
 mod rows;
@@ -44,6 +46,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use files_sealed::settings::{Seat, Shared};
 use serde::{Deserialize, Serialize};
 use view::accounts::Accounts;
+use view::labels::Glances;
 use view::methods::{
     Findable, FolderRow, HostRoute, HostSession, HostVisible, Session, SetSlotFindable,
     SetSlotTrails, SlotFindable, SlotTrails, StoreChanges,
@@ -58,6 +61,7 @@ use lists::{Fold, Level};
 use menu::Over;
 use model::{FOLLOWS_SHARED, KeptRow, NOTICED, OPEN, OpenItem, RETIRED, names_an_app};
 use notices::Notices;
+use recent::Recent;
 use settled::{Settled, Step};
 use shape::{Read, Shape};
 use slot::Slot;
@@ -119,6 +123,10 @@ pub struct Sidebar {
     tidy: tidy::Tidy,
     #[serde(skip)]
     phone: phone::Phone,
+    #[serde(skip)]
+    recent: Recent,
+    #[serde(skip)]
+    glances: Glances,
     #[serde(skip)]
     attended: Attended,
     #[serde(skip)]
@@ -331,6 +339,7 @@ impl Sidebar {
         self.once_moved(Step::Trails, Self::follow_trails, cx);
         self.once_moved(Step::ReadPlaces, Self::follow_read_places, cx);
         self.once_moved(Step::Titles, Self::ask_titles, cx);
+        self.follow_glances(cx);
         self.follow_notices(cx);
         self.read_tidy(cx);
         self.follow_tidiers(cx);
@@ -353,6 +362,7 @@ impl Sidebar {
         if somebody_else {
             self.over = Over::default();
             self.workspace = Workspace::default();
+            self.glances = Glances::default();
         }
         self.reader = next;
         if another_network {
@@ -567,6 +577,7 @@ impl Sidebar {
         self.mode = self.phone.mode().unwrap_or(shape.mode);
         (self.opened, self.unfolded) = (shape.opened.into(), shape.unfolded.into());
         (self.desk_folded, self.desk_height) = (shape.desk_folded, shape.desk_height);
+        self.recent = shape.recent;
     }
 
     fn shape(&self) -> Shape {
@@ -576,6 +587,7 @@ impl Sidebar {
             unfolded: (*self.unfolded).clone(),
             desk_folded: self.desk_folded,
             desk_height: self.desk_height,
+            recent: self.recent.clone(),
         }
     }
 }

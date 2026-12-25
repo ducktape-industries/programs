@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use store::glance::GlanceMark;
 use view::design::{self, Ladder, Way};
 use view::prelude::*;
 use view::preview::PreviewBody;
@@ -280,6 +281,7 @@ impl Sidebar {
                         drawn: self.drawn(&row.program),
                         described: self.described(row, folder.as_deref()),
                         beside: folder,
+                        mark: GlanceMark::Rests,
                         wears: self.wears(front.as_deref(), &row.program, &row.item),
                         stands: Stands {
                             depth: *depth,

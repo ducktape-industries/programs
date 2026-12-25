@@ -8,6 +8,17 @@
       }
     ],
     [
+      "(Vec<String>, Option<Open<Glance>>)",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<String>",
+            "Option<Open<Glance>>"
+          ]
+        }
+      }
+    ],
+    [
       "(Vec<String>, Option<Standing>)",
       {
         "tuple": {
@@ -248,6 +259,78 @@
       }
     ],
     [
+      "Glance",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "words",
+                "String"
+              ],
+              [
+                "mark",
+                "GlanceMark"
+              ],
+              [
+                "who",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "GlanceMark",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Rests",
+              "GlanceMark__Rests"
+            ],
+            [
+              1,
+              "Works",
+              "GlanceMark__Works"
+            ],
+            [
+              2,
+              "Due",
+              "GlanceMark__Due"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "GlanceMark__Due",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "GlanceMark__Rests",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "GlanceMark__Works",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "LinkAction",
       {
         "struct": {
@@ -260,6 +343,25 @@
               [
                 "sends",
                 "Vec<LinkOp>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinkGlances",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "paths",
+                "Vec<Vec<String>>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -1419,6 +1521,19 @@
       }
     ],
     [
+      "Open<Glance>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Suggestion>",
       {
         "sequence": {
@@ -1559,6 +1674,26 @@
       }
     ],
     [
+      "Option<Open<Glance>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Glance>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Preview>",
       {
         "enum": {
@@ -1671,6 +1806,29 @@
               [
                 "limit",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<(Vec<String>, Option<Open<Glance>>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(Vec<String>, Option<Open<Glance>>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -2033,6 +2191,11 @@
               12,
               "Numbered",
               "Query__Numbered"
+            ],
+            [
+              13,
+              "LinkGlances",
+              "Query__LinkGlances"
             ]
           ]
         }
@@ -2105,6 +2268,18 @@
                 "reader",
                 "u64"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkGlances",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinkGlances"
             ]
           }
         }
@@ -2317,6 +2492,11 @@
               11,
               "Suggestions",
               "Reply__Suggestions"
+            ],
+            [
+              12,
+              "LinkGlances",
+              "Reply__LinkGlances"
             ]
           ]
         }
@@ -2365,6 +2545,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<LinkAction>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinkGlances",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(Vec<String>, Option<Open<Glance>>)>"
             ]
           }
         }
@@ -2980,6 +3172,19 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Vec<(Vec<String>, Option<Open<Glance>>)>",
+      {
+        "sequence": {
+          "elements": "(Vec<String>, Option<Open<Glance>>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],
