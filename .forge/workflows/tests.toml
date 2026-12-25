@@ -4,11 +4,13 @@
 # corpora and the vendored openmls); reproducible.toml has the slow one. None is a merge-line status. One
 # run goes at a time, from its place in the queue to its end, and the newest push that waited goes next
 # (`supersede`): a run replaced by each landing would leave main untested for as long as merges come faster
-# than a place frees.
+# than a place frees. A push's run waits behind every check someone waits on, for hours on a busy day, so
+# whoever waits on this verdict dispatches `tests` at the commit: core's stable release packs main as it is.
 name = "tests"
 
 [on]
 push = ["main"]
+dispatch = ["tests"]
 supersede = "waiting"
 
 [[jobs]]

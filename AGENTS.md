@@ -49,7 +49,9 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
   `gates.toml` jobs and `interfaces.toml#schema` once on the change's squash
   before it lands; and a push to `main` runs `tests.toml` and
   `reproducible.toml`, one run of each at a time, which goes on to its end
-  even when a newer push lands. Its other checks run as compute runs, by whoever lands a change
+  even when a newer push lands. Whoever waits on what `tests.toml` says of a
+  commit, as a release of core that packs `main` does, dispatches `tests` at that
+  commit: forge-ci takes a dispatch before a push. Its other checks run as compute runs, by whoever lands a change
   (docs/development.md § Building).
 - Nobody pushes to forge's `main`. Every piece of work, from anyone,
   lands through a forge change: push the work as a branch, open a change from
