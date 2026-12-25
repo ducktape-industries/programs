@@ -165,6 +165,10 @@ pub(crate) const MOVES: &[Move] = &[
     Move::new(crate::transcript::READS_HELD, |ctx, after| {
         crate::transcript::hold_reads_page(ctx, after, 96)
     }),
+    Move::new("accounts of sealed parts let go", |ctx, after| {
+        Ok(moves::clear(ctx, &["sealed-for/"], after, 64))
+    })
+    .out_of(&["sealed-for/"]),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {

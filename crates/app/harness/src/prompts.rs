@@ -169,13 +169,12 @@ async fn repass(
             },
         };
         let looks = Default::default();
-        let foreign = Default::default();
         let lanes = Default::default();
         let message = crate::wire::message(
             wire,
             Role::User,
             std::slice::from_ref(&frame),
-            (&looks, &foreign),
+            &looks,
             &lanes,
             true,
             true,

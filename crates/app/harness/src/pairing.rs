@@ -1,6 +1,6 @@
 //! Every tool call a request carries is answered: a receipt by what arrived before the next turn, else a Refused note;
-//! a server tool use goes only with its result, or while no turn and nothing but tool results follow,
-//! and a summary's cut reads which uses go from here.
+//! a server tool use goes only with its result, or while no turn and nothing but tool results follow, and
+//! one left out takes the reasoning it leaves last; a summary's cut reads which uses go from here.
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{Body, Frame, Role, Said};
@@ -139,27 +139,44 @@ fn server_use_runs(later: &[Frame], id: &str) -> bool {
         .any(|said| answered_server_uses(said).contains(id))
 }
 
-fn without_server_uses_that_cannot_run(mut frames: Vec<Frame>) -> Vec<Frame> {
-    let left_out: Vec<(usize, Vec<String>)> = frames
+pub(crate) fn leave_out_uses(said: &mut Vec<Said>, uses: &[String]) {
+    said.retain(|said| !matches!(said, Said::ServerToolUse { id, .. } if uses.contains(id)));
+    let is_reasoning =
+        |said: &Said| matches!(said, Said::Thinking { .. } | Said::RedactedThinking(_));
+    let spoken = said.iter().rposition(|said| !is_reasoning(said));
+    said.truncate(spoken.map_or(0, |last| last + 1));
+}
+
+fn without_uses(mut frame: Frame, uses: &[String]) -> Option<Frame> {
+    if uses.is_empty() {
+        return Some(frame);
+    }
+    if let Body::Turn { said, .. } = &mut frame.body {
+        leave_out_uses(said, uses);
+        if said.is_empty() {
+            return None;
+        }
+    }
+    Some(frame)
+}
+
+fn without_server_uses_that_cannot_run(frames: Vec<Frame>) -> Vec<Frame> {
+    let left_out: Vec<Vec<String>> = frames
         .iter()
         .enumerate()
         .map(|(index, frame)| {
             let later = &frames[index + 1..];
-            let stuck = unanswered_server_uses(frame)
+            unanswered_server_uses(frame)
                 .into_iter()
                 .filter(|id| !server_use_runs(later, id))
-                .collect();
-            (index, stuck)
+                .collect()
         })
-        .filter(|(_, stuck): &(usize, Vec<String>)| !stuck.is_empty())
         .collect();
-    for (index, stuck) in left_out {
-        let Body::Turn { said, .. } = &mut frames[index].body else {
-            continue;
-        };
-        said.retain(|said| !matches!(said, Said::ServerToolUse { id, .. } if stuck.contains(id)));
-    }
     frames
+        .into_iter()
+        .zip(left_out)
+        .filter_map(|(frame, uses)| without_uses(frame, &uses))
+        .collect()
 }
 
 fn answers(body: &Body, call: &str) -> bool {

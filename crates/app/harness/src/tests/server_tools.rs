@@ -186,7 +186,8 @@ fn plain_words() -> Vec<Value> {
 
 #[test]
 fn input_heard_while_a_turn_pauses_mid_fetch_waits_until_the_continuation_is_answered() {
-    let world = world();
+    let mut world = world();
+    super::accounts::offered(&mut world, &["a"]);
     let chain = &world.chain;
     commit(chain, ADA, CONFIG, &md(&searcher()));
     let thread = world.opened("m1", "fetch it", Some(WINDOW));
@@ -195,7 +196,7 @@ fn input_heard_while_a_turn_pauses_mid_fetch_waits_until_the_continuation_is_ans
     let all = searched_and_fetched();
     let blocks = all.as_array().unwrap();
     let paused = json!(blocks[3..4].to_vec());
-    model_says(chain, paused, "pause_turn");
+    said_on_one_account(chain, paused, "pause_turn", 10);
     assert_eq!(
         held(chain, thread).len(),
         1,
@@ -282,7 +283,10 @@ fn a_paused_turn_given_up_keeps_no_unanswered_server_tool_use_ahead_of_the_input
     chain.at(3, 0);
     let all = searched_and_fetched();
     let blocks = all.as_array().unwrap();
-    said_on_one_account(chain, json!(blocks[..4].to_vec()), "pause_turn", 10);
+    let mut paused = blocks[..4].to_vec();
+    let thought = json!({ "type": "thinking", "thinking": "", "signature": "sig-fetch" });
+    paused.insert(3, thought);
+    said_on_one_account(chain, json!(paused), "pause_turn", 10);
     assert_eq!(held(chain, thread).len(), 1);
     chain.at(4, 0);
     continuation_refused(chain);
@@ -294,7 +298,7 @@ fn a_paused_turn_given_up_keeps_no_unanswered_server_tool_use_ahead_of_the_input
     assert_eq!(
         messages[1]["content"],
         json!(blocks[..3].to_vec()),
-        "the search its result answers stays, the fetch nothing answered goes"
+        "the search its result answers stays, the fetch nothing answered goes with the thought before it"
     );
     assert!(
         messages[2].to_string().contains("and this too"),
@@ -461,11 +465,12 @@ fn exhausted_paused_continuation_keeps_its_tool_use_and_held_input_for_explicit_
     chain
         .submit(signed(BO), PROGRAM, &Op::Retry { thread })
         .unwrap();
-    let (request, _) = open_request(chain);
-    let sent = provider_body(chain, &request)["messages"].to_string();
+    let messages = sent_messages(chain);
+    assert_eq!(messages.last().unwrap()["role"], "user", "{messages:?}");
+    let sent = json!(messages).to_string();
     assert!(
-        sent.contains("[web_fetch"),
-        "unpinned continuation retains the tool text: {sent}"
+        !sent.contains("web_fetch"),
+        "an account that can't run the fetch is asked afresh: {sent}"
     );
     assert!(frames(chain, thread).iter().any(|body| matches!(body, Body::Turn { said, .. } if format!("{said:?}").contains("srvtoolu_2"))), "the raw use stays in retained context");
     assert!(
@@ -602,13 +607,12 @@ fn as_sealed_before_a_deferred_search_was_held(chain: &MockChain, thread: u64) -
         },
     )]);
     let looks = crate::pictures::Looks::new();
-    let foreign = crate::wire::Foreign::new();
     let first = row.sealed == 0 && row.summary.is_none();
     let text = crate::wire::message(
         Wire::Harness,
         Role::Assistant,
         std::slice::from_ref(&turn),
-        (&looks, &foreign),
+        &looks,
         &lanes,
         first,
         false,
@@ -745,6 +749,109 @@ fn a_search_answered_in_its_own_turn_goes_back_unchanged_beside_the_call_it_ran_
         .collect();
     assert_eq!(sent, pair, "{turn}");
     every_call_answered_first(&messages);
+}
+
+fn moved_to_another_account(chain: &MockChain, thread: u64, at: u64) -> Called {
+    let (call, _) = super::accounts::turn_open(chain, thread);
+    let limited = model::Op::Limited {
+        id: call.id,
+        until: Some(4_000_000_000),
+    };
+    super::accounts::from_node(chain, &limited);
+    chain.at(at, 0);
+    let (moved, _) = super::accounts::turn_open(chain, thread);
+    assert_ne!(moved.ask.account, call.ask.account);
+    moved
+}
+
+fn last_turn(messages: &Value) -> Value {
+    let messages = messages.as_array().unwrap().iter();
+    let mut turns = messages.filter(|message| message["role"] == "assistant");
+    turns.next_back().expect("a turn is sent").clone()
+}
+
+fn types(message: &Value) -> Vec<Value> {
+    let blocks = content(message).into_iter();
+    blocks.map(|block| block["type"].clone()).collect()
+}
+
+fn deferred_with_two_accounts() -> (World, u64) {
+    let mut world = world();
+    super::accounts::offered(&mut world, &["a", "b"]);
+    let chain = &world.chain;
+    commit(chain, ADA, CONFIG, &md(&searcher()));
+    let thread = world.opened("m1", "look it up", Some(WINDOW));
+    chain.at(3, 0);
+    said_on_one_account(chain, deferred_behind_two_calls(), "tool_use", 10);
+    both_calls_arrive(chain, 5);
+    let sent = json!(sent_messages(chain));
+    assert_eq!(
+        types(&last_turn(&sent)),
+        ["thinking", "tool_use", "tool_use", "server_tool_use"],
+        "its own account runs the search"
+    );
+    (world, thread)
+}
+
+#[test]
+fn a_turn_with_a_search_pending_ends_in_its_calls_once_model_moves_the_call_to_another_account() {
+    let (world, thread) = deferred_with_two_accounts();
+    let chain = &world.chain;
+    let moved = moved_to_another_account(chain, thread, 8);
+    let sent = provider_body(chain, &moved)["messages"].clone();
+    assert_eq!(
+        types(&last_turn(&sent)),
+        ["thinking", "tool_use", "tool_use"],
+        "words after the calls read as a prefill, which the API refuses"
+    );
+    every_call_answered_first(sent.as_array().unwrap());
+}
+
+#[test]
+fn a_call_asked_again_after_a_429_carries_its_pending_search_as_it_was_said() {
+    let (world, thread) = deferred_with_two_accounts();
+    let chain = &world.chain;
+    super::accounts::limited_as(chain, thread, "a");
+    chain.at(8, 0);
+    chain.at(9, 0);
+    let (again, pinned) = super::accounts::turn_open(chain, thread);
+    assert_eq!(pinned, None);
+    let turn = last_turn(&body(chain, &again)["messages"]);
+    assert_eq!(turn["lane"]["account"], "a", "{turn}");
+    assert_eq!(
+        turn["blocks"][3]["kind"], "server_tool_use",
+        "the node that answers judges what its account reads: {turn}"
+    );
+}
+
+#[test]
+fn a_turn_paused_only_to_search_leaves_nothing_once_another_account_answers_in_its_place() {
+    let mut world = world();
+    super::accounts::offered(&mut world, &["a", "b"]);
+    let chain = &world.chain;
+    commit(chain, ADA, CONFIG, &md(&searcher()));
+    let thread = world.opened("m1", "look it up", Some(WINDOW));
+    chain.at(3, 0);
+    let deferred = deferred_behind_two_calls();
+    let paused = json!([deferred[0], deferred[3]]);
+    said_on_one_account(chain, paused, "pause_turn", 10);
+    chain.at(4, 0);
+    let moved = moved_to_another_account(chain, thread, 5);
+    let sent = provider_body(chain, &moved)["messages"].clone();
+    let roles: Vec<&Value> = (sent.as_array().unwrap().iter())
+        .map(|message| &message["role"])
+        .collect();
+    assert_eq!(roles, ["user"], "the request is asked afresh: {sent}");
+    super::accounts::says_as(chain, thread, "b");
+    world.mention("m2", "and then?");
+    chain.at(6, 0);
+    let messages = sent_messages(chain);
+    let turns: Vec<Vec<Value>> = messages
+        .iter()
+        .filter(|message| message["role"] == "assistant")
+        .map(types)
+        .collect();
+    assert_eq!(turns, [["text"]], "{messages:?}");
 }
 
 fn streamed_whole_after_a_switch(chain: &MockChain, at: u64, content: Value) {

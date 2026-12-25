@@ -773,8 +773,9 @@ model compacts a settled prefix before the destination is asked. A real destinat
 overflow also returns to source compaction. Source token usage is not claimed as a
 destination measurement. If no settled prefix can be compacted, preparation fails
 explicitly rather than dropping inputs. Original frames remain searchable/readable.
-Incompatible reasoning is not transferred; foreign hosted-tool/citation blocks become
-readable text through the lane-aware harness wire.
+harness sends each turn as it was said, with the lane that wrote it, and the node that answers
+fits it to its account by model-wire's lane rule: incompatible reasoning is not transferred, and
+foreign hosted-tool/citation blocks become readable text.
 
 The kept settings change only after the actual destination model answers. The applied
 status names that turn's frame; its model and Answerers identify the real answer, not
@@ -1026,11 +1027,9 @@ cut, asked again. `Close` withdraws the call a conversation waits on. A retry wh
 booking the scheduler refused (a frame at the kernel's nesting cap) keeps its row, and
 the next op harness runs books it. The conversation keeps its model
 and provider. `Query::Route { thread }` and `Query::Routes` record the last answerer, not
-a placement preference. Account-bound sealed content (Codex reasoning, server-tool blocks and
-citations) goes whole to the account that minted it and as plain text to any other, while
-lanes preserve who wrote it. The harness wire uses the
-originating provider's shared plain-text conversion, preserving search actions and citation
-page titles/URLs without account-bound encrypted state. `Query::Answerers { thread,
+a placement preference. harness sends account-bound content (Codex reasoning, server-tool blocks
+and citations) as it was said, whichever account the call goes to, and the lane says who wrote it.
+The node that answers judges what its account reads of it, by model-wire's lane rule (`fit`). `Query::Answerers { thread,
 page }` records each turn and summary's service, account and move, and usage records the
 cache-write cost. `Query::Agent` answers what harness
 resolves for an account: its configuration path, the configuration and its provider,
@@ -1385,7 +1384,7 @@ on a line: a thread's own under `<thread>/` (`header`, `summary`, `last`, `seale
 frames name, and `tool/<call>/` for a tool call's request body until its answer comes back or its
 stream ends, and for what a read answered it), let go once the thread is closed and idle, and the close and summarize
 parts on `const/close/` and `const/summarize/` lines named by their wire and target;
-a summary, or a turn asked of another account or in another wire, only starts the count of
+a summary, or a turn asked in another wire, only starts the count of
 sealed parts at 0 again, and each part sealed then lets go of the one it is sealed over, so a
 block lets go of as many old parts as it seals new ones and what is left goes once the thread
 closes: its close only puts it in `leaving/`, and harness's own run (`LetGoClosed`, booked for the
@@ -1661,7 +1660,8 @@ refused for its length, its size or its images, is asked again, ahead of input t
 meanwhile. One that fails with such input waiting says why in a notice and the input is asked
 uncompacted; with none waiting it is asked again, or gives up, as any step does. One with nothing settled to cover
 just ends. A server tool use that a later turn or input
-leaves unanswered is left out of requests and no longer holds a summary back; if the API finds the summary request
+leaves unanswered is left out of requests, with the reasoning it leaves last and with its turn where
+that held nothing else, and no longer holds a summary back; if the API finds the summary request
 itself too long, the next one covers less. When nothing the model already answered is
 left to summarize and the request is still too long, harness leaves the largest new
 input out of the model's view, one at a time, and puts a note in its place naming its

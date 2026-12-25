@@ -62,8 +62,8 @@ How the vocabulary grows, and what each side does with a word it was not built f
   others itself), system, tools (name, description, JSON schema), server
   tools, messages, the `target` the call goes to (`pinned` to a service and account, `preferred`:
   that account first and any other if it can't answer, `unpinned`, or `unnamed` from a harness
-  that names none; harness always names `unpinned`, leaving account
-  eligibility to the service), and a `cache_key` the conversation's calls share
+  that names none; harness names the account that last answered, else `unpinned`, and the node
+  that answers pins the request to the account model gave the call before it fits it), and a `cache_key` the conversation's calls share
   (harness sends its conversation's number; the Codex surface sends it as the body's
   `prompt_cache_key` and as the `session-id`, `thread-id` and `x-client-request-id` headers, as
   the Codex CLI does). A user message holds text, images, tool results and tool changes; an image whose media
@@ -132,8 +132,8 @@ stay unchanged; the extra part contains source metadata, not fetched page conten
 Other accounts/providers keep their existing search-action and cited-title/URL text conversion,
 never encrypted content or native annotations.
 Provider entitlement and search availability are determined by the serving account, not by
-request serialization. Harness uses `fit::words` for foreign server blocks and citations
-before it sends history to an adapter, so both layers use the originating provider's conversion.
+request serialization. harness sends foreign server blocks and citations as they were said, and
+`fit` alone turns them into words, by the originating provider's conversion.
 
 ## Codex image generation
 
@@ -275,7 +275,12 @@ the call:
   runs a use it deferred at the start of the next turn, so the two can sit in turns that name
   different accounts, or none (a turn cut off before its answer named one); a use sent without its
   result is refused, on every ask. A use no result answers goes as it was only in the newest turn,
-  where the API still runs it.
+  to its own account, where the API still runs it. Anywhere else it is left out, with the reasoning
+  it would leave last: nobody else can run it, and as words behind the turn's tool calls it reads as a
+  prefill, which newer Claude models refuse. The model that reads the turn searches again if it needs to.
+- A turn paused at a server tool (`pause_turn`) ends the request that has it go on, which only its
+  own account takes. Any other is asked to go on in a user message after it, or, where the turn holds
+  nothing else that account reads, asked afresh without it.
 - A sealed summary goes back to its own provider; any other reads its words. One that covers a tool
   change has no seal: Anthropic records the change in the block (`tool_changes`), under its signature, and
   would put it over the `tools` sent beside it, so its own provider reads its words too.

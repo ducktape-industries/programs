@@ -163,7 +163,6 @@ pub const SEEDED: Set<(AccountNumber, String)> = Set::new("seeded/");
 pub const WATCHED: Set<u64> = Set::new("wait-watched/");
 // what each conversation was last told of each chat room's rules (`room_rules.rs`)
 pub const RULES_TOLD: Map<(u64, String), crate::room_rules::Told> = Map::new("rules-told/");
-pub const SEALED_FOR: Map<u64, (String, Option<String>)> = Map::new("sealed-for/");
 pub const FINAL_ERRORS: Map<(AccountNumber, u64), FinalError> = Map::new("final-error/");
 pub const MODEL_KEPT: Map<u64, crate::ModelKept> = Map::new("model-kept/");
 
@@ -451,7 +450,6 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     ANSWERED.table(),
     ANSWERED.packs_table(),
     RULES_TOLD.table(),
-    SEALED_FOR.table(),
     FINAL_ERRORS.table(),
     crate::retired::UNANSWERED.table(),
     crate::retired::UNANSWERED_CLOSED.table(),

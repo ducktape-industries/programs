@@ -74,17 +74,6 @@
       }
     ],
     [
-      "(String, Option<String>)",
-      {
-        "tuple": {
-          "elements": [
-            "String",
-            "Option<String>"
-          ]
-        }
-      }
-    ],
-    [
       "(String, Option<u64>)",
       {
         "tuple": {
@@ -18750,10 +18739,6 @@
                 "Told"
               ],
               [
-                "sealed-for/",
-                "(String, Option<String>)"
-              ],
-              [
                 "final-error/",
                 "FinalError"
               ],
@@ -23769,6 +23754,10 @@
               ],
               [
                 "reads held by their frames",
+                "()"
+              ],
+              [
+                "accounts of sealed parts let go",
                 "()"
               ]
             ]

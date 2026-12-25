@@ -1,9 +1,12 @@
-//! What a request becomes on its way to a model: a seal goes back only to what reads it (its model, its
-//! account, or both), other reasoning is left out, citations and a server tool's use and result otherwise go
-//! as words, a call's id fits, and changed tools go where they changed to a model that takes that, else in `tools`.
+//! What a request becomes on its way to a model: a seal goes back only to what reads it, a server tool's use
+//! still to run is left out where its reader can't run it, other server blocks and citations go as words, other
+//! reasoning is left out, a call's id fits, and changed tools go as the model takes them (README, the lane rule).
 use std::collections::BTreeSet;
 
 use crate::{Block, Lane, Message, Request, Target, Tool, UserBlock, anthropic, codex, google};
+
+const GO_ON: &str =
+    "Your turn above was cut off before it was done. Go on with it from where it stopped.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Scope {
@@ -66,7 +69,7 @@ pub fn tool_id(provider: &str, id: &str) -> String {
     }
 }
 
-pub fn words(lane: &Lane, block: &Block) -> Option<Block> {
+fn words(lane: &Lane, block: &Block) -> Option<Block> {
     let text = match lane.provider.as_str() {
         anthropic::PROVIDER => anthropic::plain(block),
         codex::PROVIDER => codex::plain(block),
@@ -83,48 +86,66 @@ pub fn words(lane: &Lane, block: &Block) -> Option<Block> {
     })
 }
 
-fn server_uses_sent_sealed(messages: &[Message], reader: &Reader) -> BTreeSet<String> {
+#[derive(Default)]
+struct ServerUses {
+    sent_sealed: BTreeSet<String>,
+    answered: BTreeSet<String>,
+}
+
+fn server_uses(messages: &[Message], reader: &Reader) -> ServerUses {
+    let mut uses = ServerUses::default();
     let mut readable = BTreeSet::new();
-    let mut with_result = BTreeSet::new();
     let mut in_newest_turn = BTreeSet::new();
     for message in messages {
         let Message::Assistant { lane, blocks } = message else {
             continue;
         };
         in_newest_turn.clear();
-        if !reader.same_account(lane) {
-            continue;
-        }
+        let own = reader.same_account(lane);
         for block in blocks {
             match block {
-                Block::ServerToolUse { id, .. } => {
+                Block::ServerToolUse { id, .. } if own => {
                     readable.insert(id.clone());
                     in_newest_turn.insert(id.clone());
                 }
                 Block::ServerToolResult { sealed } => {
-                    let answered = anthropic::answers(sealed);
-                    with_result.extend(answered.filter(|id| readable.contains(id)));
+                    let Some(id) = anthropic::answers(sealed) else {
+                        continue;
+                    };
+                    let pairs_with_a_readable_use = own && readable.contains(&id);
+                    if pairs_with_a_readable_use {
+                        uses.sent_sealed.insert(id.clone());
+                    }
+                    uses.answered.insert(id);
                 }
                 _ => {}
             }
         }
     }
-    with_result.extend(in_newest_turn);
-    with_result
+    uses.sent_sealed.extend(in_newest_turn);
+    uses
 }
 
-fn goes_sealed(block: &Block, lane: &Lane, reader: &Reader, uses: &BTreeSet<String>) -> bool {
+fn goes_sealed(block: &Block, lane: &Lane, reader: &Reader, uses: &ServerUses) -> bool {
     let paired = match block {
-        Block::ServerToolUse { id, .. } => uses.contains(id),
+        Block::ServerToolUse { id, .. } => uses.sent_sealed.contains(id),
         Block::ServerToolResult { sealed } => {
-            anthropic::answers(sealed).is_none_or(|id| uses.contains(&id))
+            anthropic::answers(sealed).is_none_or(|id| uses.sent_sealed.contains(&id))
         }
         _ => true,
     };
     paired && reader.same_account(lane)
 }
 
-fn fitted(block: &Block, lane: &Lane, reader: &Reader, uses: &BTreeSet<String>) -> Option<Block> {
+fn runs_nowhere(block: &Block, lane: &Lane, reader: &Reader, uses: &ServerUses) -> bool {
+    let unanswered = match block {
+        Block::ServerToolUse { id, .. } => !uses.answered.contains(id),
+        _ => false,
+    };
+    unanswered && !goes_sealed(block, lane, reader, uses)
+}
+
+fn fitted(block: &Block, lane: &Lane, reader: &Reader, uses: &ServerUses) -> Option<Block> {
     match block {
         Block::Text { citations, .. } if citations.is_empty() || reader.same_account(lane) => {
             Some(block.clone())
@@ -144,6 +165,7 @@ fn fitted(block: &Block, lane: &Lane, reader: &Reader, uses: &BTreeSet<String>) 
             name: name.clone(),
             input: input.clone(),
         }),
+        Block::ServerToolUse { .. } if runs_nowhere(block, lane, reader, uses) => None,
         Block::ServerToolUse { .. } | Block::ServerToolResult { .. }
             if goes_sealed(block, lane, reader, uses) =>
         {
@@ -159,6 +181,58 @@ fn fitted(block: &Block, lane: &Lane, reader: &Reader, uses: &BTreeSet<String>) 
         }),
         Block::Image { .. } | Block::Kept { .. } | Block::Unknown => None,
     }
+}
+
+fn without_reasoning_at_its_end(mut blocks: Vec<Block>) -> Vec<Block> {
+    let is_reasoning =
+        |block: &Block| matches!(block, Block::Reasoning { .. } | Block::Redacted { .. });
+    let spoken = blocks.iter().rposition(|block| !is_reasoning(block));
+    blocks.truncate(spoken.map_or(0, |last| last + 1));
+    blocks
+}
+
+fn assistant(blocks: &[Block], lane: &Lane, reader: &Reader, uses: &ServerUses) -> Vec<Block> {
+    let sent = blocks
+        .iter()
+        .filter_map(|block| fitted(block, lane, reader, uses))
+        .collect();
+    let leaves_a_use_out = blocks
+        .iter()
+        .any(|block| runs_nowhere(block, lane, reader, uses));
+    match leaves_a_use_out {
+        true => without_reasoning_at_its_end(sent),
+        false => sent,
+    }
+}
+
+fn ends_in_a_turn_another_account_paused(messages: &[Message], reader: &Reader) -> bool {
+    let Some(Message::Assistant { lane, blocks }) = messages.last() else {
+        return false;
+    };
+    let ran_a_server_tool = blocks.iter().any(|block| {
+        matches!(
+            block,
+            Block::ServerToolUse { .. } | Block::ServerToolResult { .. }
+        )
+    });
+    ran_a_server_tool && !reader.same_account(lane)
+}
+
+fn asked_to_go_on(mut messages: Vec<Message>) -> Vec<Message> {
+    if let Some(Message::Assistant { lane, blocks }) = messages.pop() {
+        let blocks = without_reasoning_at_its_end(blocks);
+        if !blocks.is_empty() {
+            messages.push(Message::Assistant { lane, blocks });
+        }
+    }
+    let ends_in_a_turn = matches!(messages.last(), Some(Message::Assistant { .. }));
+    if ends_in_a_turn {
+        let text = GO_ON.to_owned();
+        messages.push(Message::User {
+            blocks: vec![UserBlock::Text { text }],
+        });
+    }
+    messages
 }
 
 fn user(block: &UserBlock, reader: &Reader) -> Option<UserBlock> {
@@ -205,7 +279,7 @@ pub fn fit(request: &Request, provider: &str) -> Request {
         model: &request.model,
         target: &request.target,
     };
-    let uses = server_uses_sent_sealed(&request.messages, &reader);
+    let uses = server_uses(&request.messages, &reader);
     let messages = request
         .messages
         .iter()
@@ -218,13 +292,14 @@ pub fn fit(request: &Request, provider: &str) -> Request {
             },
             Message::Assistant { lane, blocks } => Message::Assistant {
                 lane: lane.clone(),
-                blocks: blocks
-                    .iter()
-                    .filter_map(|block| fitted(block, lane, &reader, &uses))
-                    .collect(),
+                blocks: assistant(blocks, lane, &reader, &uses),
             },
         })
         .collect();
+    let messages = match ends_in_a_turn_another_account_paused(&request.messages, &reader) {
+        true => asked_to_go_on(messages),
+        false => messages,
+    };
     let tools = match reader.takes_tool_changes() {
         true => request.tools.clone(),
         false => changed(request),

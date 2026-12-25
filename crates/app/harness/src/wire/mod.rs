@@ -84,26 +84,20 @@ pub(crate) fn header(wire: Wire, header: &Header) -> String {
     }
 }
 
-// the frames in `foreign` hold server-tool blocks another account minted, which the wire sends as
-// plain text
 pub(crate) fn message(
     wire: Wire,
     role: Role,
     frames: &[Frame],
-    (looks, foreign): (&Looks, &Foreign),
+    looks: &Looks,
     lanes: &Lanes,
     first: bool,
     last: bool,
 ) -> String {
     match wire {
-        Wire::AnthropicMessages => anthropic::message(role, frames, (looks, foreign), first, last),
-        Wire::Harness | Wire::Adapted => {
-            harness::message(role, frames, (looks, foreign), lanes, first)
-        }
+        Wire::AnthropicMessages => anthropic::message(role, frames, looks, first, last),
+        Wire::Harness | Wire::Adapted => harness::message(role, frames, looks, lanes, first),
     }
 }
-
-pub(crate) type Foreign = std::collections::BTreeSet<u64>;
 
 pub(crate) fn answers(block: &str) -> Option<String> {
     Wire::ALL.iter().find_map(|wire| match wire {

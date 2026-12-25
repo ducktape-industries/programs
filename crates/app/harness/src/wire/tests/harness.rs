@@ -276,12 +276,11 @@ fn request_of(
     let count = groups.len();
     for (at, (role, frames)) in groups.into_iter().enumerate() {
         let (first, last) = (at == 0, at + 1 == count);
-        let shown = (looks, &Foreign::new());
         text.push_str(&message(
             wire,
             role,
             &frames,
-            shown,
+            looks,
             &Lanes::new(),
             first,
             last,

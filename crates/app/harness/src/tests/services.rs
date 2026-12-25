@@ -395,12 +395,21 @@ fn searched(chain: &MockChain, service: &str, account: &str) {
     replied(chain, &request, said, usage, headers);
 }
 
+fn spelled_for(chain: &MockChain, call: &Called, account: &str) -> String {
+    let mut asked: model_wire::Request = serde_json::from_value(body(chain, call)).unwrap();
+    asked.target = model_wire::Target::Pinned {
+        service: SERVICE.into(),
+        account: account.into(),
+    };
+    model_wire::anthropic::body(&asked, model_wire::anthropic::Ask::Turn).to_string()
+}
+
 fn minted_absent(sent: &str) {
     for minted in [
         "EqgfCioIARgB",
         "Eo8BCioIAhgB",
-        r#""kind":"server_tool_use""#,
-        r#""kind":"server_tool_result""#,
+        r#""type":"server_tool_use""#,
+        r#""type":"web_search_tool_result""#,
     ] {
         assert!(
             !sent.contains(minted),
@@ -455,13 +464,13 @@ fn a_search_goes_whole_to_the_account_that_answered_it_and_as_plain_text_once_a_
     assert_eq!(pinned, None);
     let sent = body(chain, &moved);
     assert_eq!(assistant_lanes(&sent), [lane]);
-    minted_absent(&sent.to_string());
+    minted_absent(&spelled_for(chain, &moved, "a"));
     says(chain, SERVICE, None, "a", FINE);
     assert_eq!(route(chain, thread), on(SERVICE, "a"));
     world.mention("m3", "back again");
     let (next, pinned) = open(chain, SERVICE, model_wire::TURN);
     assert_eq!(pinned.as_deref(), Some("a"));
-    minted_absent(&body(chain, &next).to_string());
+    minted_absent(&spelled_for(chain, &next, "a"));
 }
 
 #[test]

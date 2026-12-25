@@ -21,12 +21,12 @@ use crate::resume::{self, Failure};
 use crate::routes::{self, Picked};
 use crate::state::{
     ANSWERED, ASKED, FLIGHTS, FRAMES, HELD, LANES, LIVE, Lane, Live, MODEL_ASKS,
-    PAIRED_WITH_SETTLED_RECEIPTS, PASSES, RETRIES, SEALED, SEALED_FOR, SEALED_PARTS, SHOWN,
-    SPLICES_CHECKED, THREADS, WITHHELD,
+    PAIRED_WITH_SETTLED_RECEIPTS, PASSES, RETRIES, SEALED, SEALED_PARTS, SHOWN, SPLICES_CHECKED,
+    THREADS, WITHHELD,
 };
 use crate::tallies;
 use crate::voices::{self, Unwritten};
-use crate::wire::{self, Answered, Foreign, Header, Lanes, Summarized, Summary};
+use crate::wire::{self, Answered, Header, Lanes, Summarized, Summary};
 use crate::{
     Asking, Body, Configured, Context, Forming, Frame, PART, Partial, Role, Said, Sealed, Stop,
     ThreadRow, Window, Wire, streamed_as,
@@ -281,22 +281,12 @@ fn unpause(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
     let Some(mut frame) = paused else {
         return Ok(());
     };
+    let unanswered = crate::pairing::unanswered_server_uses(&frame);
     let Body::Turn { said, .. } = &mut frame.body else {
         return Ok(());
     };
-    let answered: std::collections::BTreeSet<String> = said
-        .iter()
-        .filter_map(|said| {
-            let Said::ServerToolResult(block) = said else {
-                return None;
-            };
-            wire::answers(block)
-        })
-        .collect();
-    said.retain(|said| !matches!(said, Said::ServerToolUse { id, .. } if !answered.contains(id)));
-    let spoken = said
-        .iter()
-        .any(|said| !matches!(said, Said::Thinking { .. } | Said::RedactedThinking(_)));
+    crate::pairing::leave_out_uses(said, &unanswered);
+    let spoken = !said.is_empty();
     if !spoken {
         let text = "the model paused its turn mid server tool and the turn was given up before the tool answered, so it is left out".into();
         frame.body = Body::Notice { text };
@@ -651,36 +641,6 @@ fn tail(ctx: &ExecCtx, thread: &ThreadRow) -> Result<Vec<Frame>, Error> {
         .collect())
 }
 
-fn same(service: &str, account: &Option<String>, asked: &Asked) -> bool {
-    service == asked.service && *account == asked.account
-}
-
-// the turns among `frames` whose server-tool blocks another account minted (or an answerer harness
-// did not record): only the account that answered reads them as they were sent
-fn foreign(ctx: &ExecCtx, thread: u64, frames: &[Frame], asked: &Asked) -> Result<Foreign, Error> {
-    let mut found = Foreign::new();
-    for frame in frames {
-        let Body::Turn { said, .. } = &frame.body else {
-            continue;
-        };
-        let minted = said.iter().any(|said| {
-            matches!(
-                said,
-                Said::ServerToolUse { .. } | Said::ServerToolResult(_) | Said::Cited { .. }
-            )
-        });
-        if !minted {
-            continue;
-        }
-        let answerer = ANSWERED.get(ctx, &(thread, frame.seq))?;
-        let own = answerer.is_some_and(|by| same(&by.service, &by.account, asked));
-        if !own {
-            found.insert(frame.seq);
-        }
-    }
-    Ok(found)
-}
-
 fn newest_turn_awaits_server_result(frames: &[Frame]) -> bool {
     frames
         .iter()
@@ -737,10 +697,8 @@ fn seal(ctx: &ExecCtx, thread: &mut ThreadRow, turn: &Turn) -> Result<Option<Vec
             .max()
             .unwrap_or_default();
         let looks = pictures::looks(ctx, thread.id, wire, &frames)?;
-        let foreign = foreign(ctx, thread.id, &frames, asked)?;
         let lanes = lanes(ctx, thread.id, wire, &frames)?;
-        let shown = (&looks, &foreign);
-        let message = wire::message(wire, role, &frames, shown, &lanes, opens(thread), false);
+        let message = wire::message(wire, role, &frames, &looks, &lanes, opens(thread), false);
         let at = (thread.id, thread.sealed);
         let line = sealed_line(thread.sealed);
         if SEALED.has(ctx, &at) {
@@ -913,23 +871,13 @@ pub(crate) fn let_go(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
     crate::owed::returned(ctx, thread)
 }
 
-// sealed parts written in another wire, or for another account than the call's, are written again:
-// what a server tool's blocks say depends on the account that reads them. Parts sealed before
-// harness kept their account were written for the thread's route
 fn reseal(ctx: &ExecCtx, thread: &mut ThreadRow, asked: &Asked) -> Result<(), Error> {
     let other_wire = sealed_parts(ctx, thread)?
         .iter()
         .any(|(_, sealed)| sealed.wire != asked.wire);
-    let sealed_for = match SEALED_FOR.get(ctx, &thread.id)? {
-        Some(sealed_for) => Some(sealed_for),
-        None => routes::route(ctx, thread.id)?.map(|route| (route.service, route.account)),
-    };
-    let moved = sealed_for.is_some_and(|(service, account)| !same(&service, &account, asked));
-    if other_wire || moved {
+    if other_wire {
         unseal(thread);
     }
-    let target = (asked.service.clone(), asked.account.clone());
-    SEALED_FOR.put(ctx, &thread.id, &target);
     Ok(())
 }
 
@@ -948,13 +896,11 @@ fn turn_parts(ctx: &ExecCtx, thread: &mut ThreadRow, turn: &Turn) -> Result<Vec<
     for (index, (role, frames)) in held.iter().enumerate() {
         let looks = pictures::looks(ctx, thread.id, wire, frames)?;
         marks.extend(pictures::marks(&looks));
-        let foreign = foreign(ctx, thread.id, frames, &turn.asked)?;
         let lanes = lanes(ctx, thread.id, wire, frames)?;
-        let shown = (&looks, &foreign);
         let first = index == 0 && opens(thread);
         let closing = index + 1 == held.len();
         last.push_str(&wire::message(
-            wire, *role, frames, shown, &lanes, first, closing,
+            wire, *role, frames, &looks, &lanes, first, closing,
         ));
     }
     ctx.blob_release_lines(held_on(thread.id, b"last/"));
@@ -1659,8 +1605,8 @@ fn largest_unseen(
     let mut sized = Vec::new();
     for frame in unseen {
         let one = std::slice::from_ref(&frame);
-        let none = (&Looks::new(), &Foreign::new());
-        let message = wire::message(wire, Role::User, one, none, &Lanes::new(), true, false);
+        let (looks, lanes) = (Looks::new(), Lanes::new());
+        let message = wire::message(wire, Role::User, one, &looks, &lanes, true, false);
         let read = match &frame.body {
             Body::Read { len, .. } => *len,
             _ => 0,

@@ -9,7 +9,7 @@ use model_wire::{Block, Class, Event, Failure, Message, Shown, Tool, UserBlock};
 
 use serde_json::{Map, Value, json};
 
-use super::{Answered, Foreign, Header, Summarized, Summary};
+use super::{Answered, Header, Summarized, Summary};
 
 use crate::pictures::{Look, Looks};
 
@@ -249,22 +249,10 @@ fn untyped(tool: &str, input: String) -> String {
     }
 }
 
-fn plain(lane: &model_wire::Lane, said: &Said) -> Option<Block> {
-    match said {
-        Said::ServerToolUse { .. } | Said::ServerToolResult(_) | Said::Cited { .. } => {
-            model_wire::fit::words(lane, &block(said))
-        }
-        Said::Text(_)
-        | Said::Thinking { .. }
-        | Said::RedactedThinking(_)
-        | Said::ToolUse { .. } => Some(block(said)),
-    }
-}
-
 pub(crate) fn message(
     role: Role,
     frames: &[Frame],
-    (looks, foreign): (&Looks, &Foreign),
+    looks: &Looks,
     lanes: &Lanes,
     first: bool,
 ) -> String {
@@ -285,11 +273,10 @@ pub(crate) fn message(
                 let lane = lanes.get(&frame.seq).cloned().unwrap_or_else(|| {
                     model_wire::Lane::of(model_wire::anthropic::PROVIDER, model)
                 });
-                let blocks = match foreign.contains(&frame.seq) {
-                    true => said.iter().filter_map(|said| plain(&lane, said)).collect(),
-                    false => said.iter().map(block).collect(),
-                };
-                Some(Message::Assistant { lane, blocks })
+                Some(Message::Assistant {
+                    lane,
+                    blocks: said.iter().map(block).collect(),
+                })
             })
             .collect(),
     };

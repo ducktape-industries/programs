@@ -589,7 +589,7 @@ fn a_search_answered_a_turn_later_goes_back_sealed_only_where_its_result_does() 
 }
 
 #[test]
-fn a_search_still_deferred_goes_back_sealed_to_its_account_alone() {
+fn a_search_still_deferred_goes_back_sealed_to_its_account_and_to_no_other_at_all() {
     assert_eq!(
         turns_sent_to_claude_a(search_deferred_behind_a_call(Some("claude-a"))),
         [vec!["server_tool_use", "tool_use"]]
@@ -597,8 +597,134 @@ fn a_search_still_deferred_goes_back_sealed_to_its_account_alone() {
     for asker in [None, Some("claude-b")] {
         assert_eq!(
             turns_sent_to_claude_a(search_deferred_behind_a_call(asker)),
-            [vec!["text", "tool_use"]],
+            [vec!["tool_use"]],
             "asked by {asker:?}"
+        );
+    }
+}
+
+fn types_sent_to_anthropic(messages: Vec<Message>, account: &str) -> Vec<(String, Vec<String>)> {
+    let asked = Request {
+        messages,
+        ..request(CLAUDE, pinned("models", account))
+    };
+    let body = anthropic::body(&asked, anthropic::Ask::Turn);
+    let types = |message: &Value| {
+        let blocks = message["content"].as_array().unwrap().iter();
+        blocks
+            .map(|block| block["type"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let messages = body["messages"].as_array().unwrap().iter();
+    messages
+        .map(|message| (message["role"].as_str().unwrap().to_owned(), types(message)))
+        .collect()
+}
+
+fn sent(role: &str, types: &[&str]) -> (String, Vec<String>) {
+    let types = types.iter().map(|kind| (*kind).to_owned());
+    (role.to_owned(), types.collect())
+}
+
+fn search(id: &str) -> Block {
+    Block::ServerToolUse {
+        id: id.into(),
+        name: "web_search".into(),
+        input: r#"{"query":"ducktape"}"#.into(),
+    }
+}
+
+fn found(id: &str) -> Block {
+    let result = json!({ "type": "web_search_tool_result", "tool_use_id": id, "content": [] });
+    Block::ServerToolResult {
+        sealed: result.to_string(),
+    }
+}
+
+fn thought() -> Block {
+    Block::Reasoning {
+        text: String::new(),
+        sealed: Some("claude-signature".into()),
+    }
+}
+
+fn said_by_claude_a(blocks: Vec<Block>) -> Vec<Message> {
+    vec![
+        Message::User {
+            blocks: vec![UserBlock::Text {
+                text: "look it up".into(),
+            }],
+        },
+        Message::Assistant {
+            lane: claude_named(Some("claude-a")),
+            blocks,
+        },
+    ]
+}
+
+#[test]
+fn a_turn_whose_search_waits_behind_its_calls_ends_in_its_calls_for_another_account() {
+    let call = |id: &str| Block::ToolUse {
+        id: id.into(),
+        name: "files_read".into(),
+        input: "{}".into(),
+    };
+    let calls = [call("toolu_1"), call("toolu_2")];
+    let mut messages =
+        said_by_claude_a([vec![thought()], calls.into(), vec![search("s1")]].concat());
+    messages.push(Message::User {
+        blocks: vec![result("toolu_1"), result("toolu_2")],
+    });
+    let asked = sent("user", &["text"]);
+    let answered = sent("user", &["tool_result", "tool_result"]);
+    assert_eq!(
+        types_sent_to_anthropic(messages.clone(), "claude-a"),
+        [
+            asked.clone(),
+            sent(
+                "assistant",
+                &["thinking", "tool_use", "tool_use", "server_tool_use"]
+            ),
+            answered.clone(),
+        ]
+    );
+    assert_eq!(
+        types_sent_to_anthropic(messages, "claude-b"),
+        [
+            asked,
+            sent("assistant", &["thinking", "tool_use", "tool_use"]),
+            answered,
+        ],
+        "words after the calls read as a prefill, which the API refuses"
+    );
+}
+
+#[test]
+fn a_turn_paused_at_its_search_is_asked_afresh_or_asked_to_go_on_by_another_account() {
+    let asked = sent("user", &["text"]);
+    let only_searching = said_by_claude_a(vec![thought(), search("s1")]);
+    assert_eq!(
+        types_sent_to_anthropic(only_searching.clone(), "claude-a"),
+        [
+            asked.clone(),
+            sent("assistant", &["thinking", "server_tool_use"])
+        ]
+    );
+    assert_eq!(
+        types_sent_to_anthropic(only_searching, "claude-b"),
+        std::slice::from_ref(&asked)
+    );
+    let first = [thought(), search("s1"), found("s1"), thought()];
+    for rest in [vec![], vec![search("s2")]] {
+        let paused = said_by_claude_a([first.to_vec(), rest].concat());
+        assert_eq!(
+            types_sent_to_anthropic(paused, "claude-b"),
+            [
+                asked.clone(),
+                sent("assistant", &["thinking", "text", "text"]),
+                asked.clone(),
+            ],
+            "a request that ends in the model's own turn is refused"
         );
     }
 }
