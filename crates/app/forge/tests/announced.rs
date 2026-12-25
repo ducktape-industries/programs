@@ -255,6 +255,10 @@ fn a_review_submitted_is_announced() {
         by: person(OWNER),
     };
     assert_eq!(sandbox.heard().last(), Some(&reviewed));
+    let said = sandbox.announced().pop().unwrap();
+    assert_eq!(said.kind, "reviewed");
+    let flags = (said.settles, said.asks, said.closed);
+    assert_eq!(flags, (false, true, false), "the change is still open");
 }
 
 #[test]

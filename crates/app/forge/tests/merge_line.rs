@@ -144,6 +144,10 @@ fn an_ask_that_waits_answers_change_and_forgets_how_the_last_one_left() {
     report(&mut rig, &commit, CheckState::Failed);
     let left = last_left(&rig, 1).expect("it left its line");
     assert!(left.reason.starts_with("merge failed"), "{}", left.reason);
+    let said = rig.sandbox.announced();
+    let said = said.iter().rfind(|said| said.kind == "left").unwrap();
+    let flags = (said.settles, said.asks, said.closed);
+    assert_eq!(flags, (false, true, false), "the change is still open");
     report(&mut rig, &commit, CheckState::Pending);
     let again = asked(&mut rig, 1, &story.feature);
     assert!(matches!(again, OpReply::Change { n: 1, .. }), "{again:?}");

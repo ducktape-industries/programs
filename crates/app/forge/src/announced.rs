@@ -123,21 +123,25 @@ fn verdict_word(verdict: &Verdict) -> &'static str {
     }
 }
 
+const NEITHER: (bool, bool) = (false, false);
+const ASKS: (bool, bool) = (false, true);
+const SETTLES_AND_ASKS: (bool, bool) = (true, true);
+
 fn on_change(
     repo: &str,
     n: u64,
     kind: &'static str,
     by: Option<Principal>,
     text: String,
-    ends: bool,
+    (settles, asks): (bool, bool),
 ) -> Option<Said> {
     Some(Said {
         tail: change(repo, n),
         kind,
         by,
         text,
-        settles: ends,
-        asks: ends,
+        settles,
+        asks,
         related: Vec::new(),
     })
 }
@@ -176,7 +180,7 @@ fn said(ctx: &QueryCtx, event: &Watched) -> Result<Option<Said>, Error> {
             "opened",
             Some(by.clone()),
             format!("change {n} opened in {repo} at {head}"),
-            false,
+            NEITHER,
         ),
         Watched::Head { repo, n, head, by } => on_change(
             repo,
@@ -184,7 +188,7 @@ fn said(ctx: &QueryCtx, event: &Watched) -> Result<Option<Said>, Error> {
             "pushed",
             by.clone(),
             format!("change {n} in {repo} moved to {head}"),
-            false,
+            NEITHER,
         ),
         Watched::Edited { repo, n, by, .. } => on_change(
             repo,
@@ -192,7 +196,7 @@ fn said(ctx: &QueryCtx, event: &Watched) -> Result<Option<Said>, Error> {
             "edited",
             by.clone(),
             format!("change {n} in {repo} edited"),
-            false,
+            NEITHER,
         ),
         Watched::Reviewed {
             repo,
@@ -206,7 +210,7 @@ fn said(ctx: &QueryCtx, event: &Watched) -> Result<Option<Said>, Error> {
             "reviewed",
             Some(by.clone()),
             format!("change {n} in {repo} reviewed: {}", verdict_word(verdict)),
-            true,
+            ASKS,
         ),
         Watched::Merged { repo, n, oid, by } => on_change(
             repo,
@@ -214,7 +218,7 @@ fn said(ctx: &QueryCtx, event: &Watched) -> Result<Option<Said>, Error> {
             "merged",
             Some(by.clone()),
             format!("change {n} in {repo} merged as {oid}"),
-            true,
+            SETTLES_AND_ASKS,
         ),
         Watched::Closed { repo, n, by } => on_change(
             repo,
@@ -222,7 +226,7 @@ fn said(ctx: &QueryCtx, event: &Watched) -> Result<Option<Said>, Error> {
             "closed",
             Some(by.clone()),
             format!("change {n} in {repo} closed"),
-            true,
+            SETTLES_AND_ASKS,
         ),
         Watched::Staged {
             repo, n, commit, ..
@@ -232,7 +236,7 @@ fn said(ctx: &QueryCtx, event: &Watched) -> Result<Option<Said>, Error> {
             "staged",
             None,
             format!("change {n} in {repo} staged in its merge line as {commit}"),
-            false,
+            NEITHER,
         ),
         Watched::Left {
             repo, n, reason, ..
@@ -242,7 +246,7 @@ fn said(ctx: &QueryCtx, event: &Watched) -> Result<Option<Said>, Error> {
             "left",
             None,
             format!("change {n} in {repo} left its merge line: {reason}"),
-            true,
+            ASKS,
         ),
         Watched::Dispatched {
             repo,

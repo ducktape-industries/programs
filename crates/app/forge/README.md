@@ -849,7 +849,9 @@ as `related` every change whose head, merge or staged commit its commit was (`HE
 as a change opens, moves, merges or stages from this code on; a change open before it gains
 its checks at its next push), so a change's subscribers hear its checks while each check is
 announced once. A pending check is not announced. `settles` says something one waits on ended
-there, `asks` that the change's people should look, and `closed` that nothing one waits on
+there: of a change that is its merge or its close, never a review or its leaving the merge line,
+after which it is still to be merged, so work that needs the change is not told it may go on.
+`asks` says that the change's people should look, and `closed` that nothing one waits on
 happens there any more: true for every activity of a change that is merged or closed once it
 applied, and for every check announced (a task refuses to wait on what is closed):
 
@@ -859,11 +861,11 @@ applied, and for every check announced (a task refuses to wait on what is closed
 | `opened` | `Opened` | no | no |
 | `pushed` | `Head` | no | no |
 | `edited` | `Edited` | no | no |
-| `reviewed` | `Reviewed` | yes | yes |
+| `reviewed` | `Reviewed` | no | yes |
 | `merged` | `Merged` | yes | yes |
 | `closed` | `Closed` | yes | yes |
 | `staged` | `Staged` | no | no |
-| `left` | `Left` | yes | yes |
+| `left` | `Left` | no | yes |
 | `dispatched` | `Dispatched` | no | no |
 | `checked` | `Status`, once it passed, failed, errored or was superseded | yes | when it failed or errored, unless its commit is a squash behind its merge line's front |
 

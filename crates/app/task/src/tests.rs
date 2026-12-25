@@ -1952,7 +1952,7 @@ fn a_finished_task_hears_nothing_until_reopened_and_an_unlinked_change_reaches_n
 }
 
 #[test]
-fn a_wait_on_a_change_ends_once_it_merges_whoever_merges_it_and_not_on_a_check_of_its_head() {
+fn a_wait_on_a_change_ends_once_it_merges_whoever_merges_it_and_not_on_a_review_or_a_check() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, CHANGE);
     await_on(&host, id, CHANGE, None).unwrap();
@@ -1975,6 +1975,13 @@ fn a_wait_on_a_change_ends_once_it_merges_whoever_merges_it_and_not_on_a_check_o
     assert_eq!(last(&host, id), announced(&checked, Some(CHANGE)));
     assert_eq!(wait_state(&host, id), Some(WaitState::Waiting));
     assert!(woke(&host).0.is_empty(), "a check of its head ends no wait");
+    announce(&host, reviewed(TECH)).unwrap();
+    assert!(woke(&host).0.is_empty(), "his own review tells him nothing");
+    announce(&host, reviewed(REVIEWER)).unwrap();
+    assert_eq!(woke(&host).0, [TECH]);
+    answer_tell(&host, Outcome::Applied { output: vec![] });
+    assert_eq!(wait_state(&host, id), Some(WaitState::Waiting));
+    assert_eq!(task(&host, id).status, Status::Waiting);
     announce(&host, merged(TECH)).unwrap();
     assert_eq!(woke(&host).0, [TECH]);
     assert_eq!(wait_state(&host, id), Some(WaitState::Telling));
@@ -2270,11 +2277,7 @@ fn a_reviewed_change_is_waited_on_and_a_merged_finished_or_foreign_one_is_not() 
     let host = host_numbered_from(1104);
     let id = open_linking(&host, CHANGE);
     assert!(await_on(&host, id, PAGE, None).is_err(), "another network");
-    let review = Announcement {
-        settles: true,
-        ..reviewed(REVIEWER)
-    };
-    announce(&host, review).unwrap();
+    announce(&host, reviewed(REVIEWER)).unwrap();
     assert!(await_on(&host, id, CHANGE, None).is_ok());
     assert_eq!(wait_state(&host, id), Some(WaitState::Waiting));
     announce(&host, merged(REVIEWER)).unwrap();
