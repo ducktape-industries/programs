@@ -211,6 +211,37 @@ fn what_is_to_be_seen_waits_for_the_papers_size_and_then_leaves_the_camera_alone
 }
 
 #[test]
+fn a_drawing_moved_out_of_sight_on_a_phone_is_found_again_from_more() {
+    let (mut cx, editor) = open(false, true);
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    let paper = view::Bounds {
+        origin: view::Point::default(),
+        size: Size {
+            width: px(390.),
+            height: px(700.),
+        },
+    };
+    let whole = cx.update(&editor, |v, _, cx| {
+        let e = &mut v.editor;
+        e.paper.stage("one".into(), rect(), 0);
+        let whole = e.paper.scene.whole().expect("a rectangle was drawn");
+        e.lens.placed(Sheet::of(&paper), &e.paper.scene);
+        e.lens.camera.pan = [5000., 5000.];
+        assert!(!e.lens.shows(whole), "it was moved away");
+        e.panel = Panel::More;
+        cx.notify();
+        whole
+    });
+    cx.run_until_parked();
+    press(&mut cx, "Zoom to fit");
+    cx.update(&editor, |v, _, _| {
+        assert!(v.editor.lens.shows(whole), "the whole drawing is in sight");
+        assert!(matches!(v.editor.panel, Panel::None));
+    });
+}
+
+#[test]
 fn shapes_already_in_line_are_aligned_by_sending_nothing() {
     let held = Held::default();
     let packets = [commit(1, "one", 1), commit(1, "two", 2)];

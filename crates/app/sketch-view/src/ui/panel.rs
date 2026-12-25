@@ -314,6 +314,11 @@ impl Sketches {
         let scene = &e.paper.scene;
         let has = !e.selected.is_empty();
         let single = e.selected.len() == 1;
+        let fits = k.compact & !has & !scene.objects.is_empty();
+        let zooms = match fits {
+            true => "Zoom to fit",
+            false => "Zoom to selection",
+        };
         let mut pane = column();
         if k.compact {
             pane = pane.child(k.tools(e, true, cx));
@@ -352,7 +357,7 @@ impl Sketches {
                 cx,
                 |v, _| v.editor.panel = Panel::Objects,
             ))
-            .child(k.button("focus", "Zoom to selection", has, cx, |v, _| {
+            .child(k.button("focus", zooms, has | fits, cx, |v, _| {
                 let e = &mut v.editor;
                 e.fit_to(e.paper.scene.covering(&e.selected));
                 e.panel = Panel::None;
