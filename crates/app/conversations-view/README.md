@@ -94,7 +94,8 @@ list, carry a Show older replies control. A thread opened on one of its replies 
 reply, a screenful before it (`RepliesBetween`) and one after (`RepliesFrom`), and reads the newer
 ones as its reader goes down, so an old reply opens as fast in a thread of thousands. Until it is
 read to its newest it offers Latest and draws no reply that comes meanwhile, and the reader's own
-reply takes it there. A list that scrolls itself knows its reader is at its foot by where it stands.
+reply takes it there. A thread that scrolls in its box hands the wheel on at either end to the list
+around it. A list that scrolls itself knows its reader is at its foot by where it stands.
 One laid out whole shows all its rows at once, so its foot says nothing of the reader: a message or a
 reply opened there reads on as the last row held comes into view in the page (`goes_on_below`,
 `reached_last`), a page each time. A thread under its root has no edge to drag. Where a list stands

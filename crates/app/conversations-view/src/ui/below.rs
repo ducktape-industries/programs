@@ -49,7 +49,7 @@ pub(crate) fn thread(
         .border_t_1()
         .border_color(theme.border)
         .bg(crate::threads_open::shade(true, theme).rest)
-        .occlude()
+        .block_mouse_except_scroll()
         .role(Role::Group)
         .aria_label(words::THREAD)
         .child(replies)

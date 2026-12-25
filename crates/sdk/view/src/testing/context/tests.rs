@@ -5,7 +5,7 @@ use super::*;
 use crate::methods::Capability;
 use crate::{
     ClickEvent, Context, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render,
-    Role, StatefulInteractiveElement, Task, Window, methods::Changes, testing::Probe,
+    Role, StatefulInteractiveElement, Styled, Task, Window, methods::Changes, testing::Probe,
 };
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
@@ -167,7 +167,7 @@ impl Render for Card {
             .child(match self.stop {
                 Stop::Nothing => delete.into_any_element(),
                 Stop::Consumes => delete.consumes_click().into_any_element(),
-                Stop::Occludes => delete.occlude().into_any_element(),
+                Stop::Occludes => delete.absolute().occlude().into_any_element(),
                 Stop::Dialog => {
                     crate::modal_overlay("dialog", "Delete?", crate::div(), Some(delete))
                         .into_any_element()
@@ -212,6 +212,72 @@ fn a_click_consumed_where_no_click_is_taken_fails_the_test() {
         cx.notify();
     });
     cx.run_until_parked();
+}
+
+type Framed = crate::Stateful<crate::Div>;
+#[derive(Default, Serialize, Deserialize)]
+struct Boxed {
+    #[serde(skip)]
+    stands: Option<fn(Framed) -> crate::AnyElement>,
+}
+impl View for Boxed {
+    const NAME: &'static str = "Boxed";
+}
+impl Render for Boxed {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl crate::IntoElement {
+        let boxed = crate::div().id("boxed").child("Words");
+        crate::div().children(self.stands.map(|stands| stands(boxed)))
+    }
+}
+
+fn boxed_frame(stands: fn(Framed) -> crate::AnyElement) {
+    let mut cx = TestAppContext::new();
+    let boxed = cx.open::<Boxed>();
+    cx.update(&boxed, |view, _, cx| {
+        view.stands = Some(stands);
+        cx.notify();
+    });
+    cx.run_until_parked();
+}
+
+fn in_what_scrolls(row: Framed) -> crate::AnyElement {
+    let page = crate::div().id("page").overflow_y_scroll();
+    page.child(row).into_any_element()
+}
+
+fn dialog_over(base: Framed, dialog: Framed) -> crate::AnyElement {
+    crate::modal_overlay("over", "Dialog", base, Some(dialog)).into_any_element()
+}
+
+#[test]
+fn a_box_may_keep_the_press_and_what_floats_the_wheel_too() {
+    boxed_frame(|boxed| in_what_scrolls(boxed.block_mouse_except_scroll()));
+    boxed_frame(|boxed| in_what_scrolls(boxed.absolute().occlude()));
+    boxed_frame(|boxed| dialog_over(crate::div().id("base"), boxed.occlude()));
+}
+
+#[test]
+#[should_panic(expected = "row > boxed")]
+fn a_box_in_the_flow_that_keeps_the_wheel_fails_its_test_with_nothing_that_scrolls() {
+    boxed_frame(|boxed| {
+        let row = crate::div().id("row").child(boxed.occlude());
+        row.into_any_element()
+    });
+}
+
+#[test]
+#[should_panic(expected = "over > boxed")]
+fn a_box_under_a_dialog_that_keeps_the_wheel_fails_its_test() {
+    boxed_frame(|boxed| dialog_over(boxed.occlude(), crate::div().id("dialog")));
+}
+
+#[test]
+#[should_panic(expected = "page > menu > boxed")]
+fn a_box_in_a_menu_that_scrolls_fails_its_test_where_it_keeps_the_wheel() {
+    boxed_frame(|boxed| {
+        let menu = crate::div().id("menu").absolute().overflow_y_scroll();
+        in_what_scrolls(menu.child(boxed.occlude()))
+    });
 }
 
 #[derive(Default, Serialize, Deserialize)]

@@ -557,7 +557,7 @@ fn file_row(
         })
         .aria_label(format!("Viewed {label}"))
         .aria_toggled(viewed.into())
-        .occlude()
+        .block_mouse_except_scroll()
         .child(design::tick(viewed, &theme));
     let mut press = div()
         .id(id(format!("forge-file-{label}-open")))

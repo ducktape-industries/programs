@@ -288,7 +288,7 @@ fn copy_button(
     let button = div()
         .id(id(format!("forge-repo-{name}-copy")))
         .aria_label(format!("Copy the address of {name}"))
-        .occlude()
+        .block_mouse_except_scroll()
         .min_w(PRESS_TARGET)
         .min_h(PRESS_TARGET)
         .flex()

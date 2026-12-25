@@ -468,7 +468,7 @@ pub fn selection_bar(
         .gap(design::space::SM)
         .p(design::space::SM)
         .bg(theme.accent_soft)
-        .occlude()
+        .block_mouse_except_scroll()
         .child(div().flex_1().child(format!(
             "{} selected",
             design::plural(count as u64, "message", "messages")

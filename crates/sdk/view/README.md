@@ -565,6 +565,14 @@ the present shape, so a view runs on an app from before the change with nothing 
   `design::hit_reach` for a press (`design::hit` reaches that far past the box it
   is told). Where that room must not be seen, a negative margin as wide gives it
   back.
+- Of scrollers inside each other the innermost with room that way moves, and at its
+  end the wheel goes on in the next one around it. So a box in the flow, as a thread
+  open in a list's row is, leaves the wheel to what it stands in:
+  `block_mouse_except_scroll` keeps the press and the hover from what is behind it,
+  and `occlude` the wheel as well, for what floats over the rest (a menu, a card). A
+  test's frame that has an `occlude` in the flow fails (`src/testing/wheel.rs`), with
+  nothing in the frame that scrolls too: a view shown in another's page has that
+  page's scroller around it, and its own tests cannot see it.
 - `InteractiveElement`, `StatefulInteractiveElement`, `FocusHandle`,
   `ScrollHandle` (`src/interactivity.rs`): listeners and focus become wire
   routes; `track_scroll` lets a handle move its scroller, and a move asked
@@ -2123,9 +2131,9 @@ unless the view moved it itself: write no focus call for a removed row. A
 field takes it so only after a key. A control that stays drawn keeps it,
 disabled or busy too, and Tab goes on from there. A click goes out from the
 node pressed through every node around it with a click, as gpui passes it,
-until one consumes it (`consumes_click`), hides what is behind it (`occlude`),
-or the press leaves a dialog's layer. `simulate_click` hands a view the click
-alone, and `simulate_enter` the click of a key: both are `ClickEvent::Keyboard`,
+until one consumes it (`consumes_click`), hides what is behind it (`occlude`,
+`block_mouse_except_scroll`), or the press leaves a dialog's layer. `simulate_click`
+hands a view the click alone, and `simulate_enter` the click of a key: both are `ClickEvent::Keyboard`,
 so a view that asks whose press it was is given a hand's by
 `simulate_clicks(name, 1)`. `simulate_press(name)` is a hand's whole press as the
 host sends it: the down, the up and a hand's click, each listener's part in a

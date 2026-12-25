@@ -424,6 +424,7 @@ impl TestAppContext {
         self.eased = eased;
         if let Some(tree) = &self.tree {
             super::assert_widths_stand_in_rows(tree, &self.styles);
+            super::assert_boxes_leave_the_wheel(tree, &self.styles);
             super::assert_words_seen(tree, &self.styles, faint);
         }
         if let (true, Some(tree)) = (self.touch, &self.tree) {
