@@ -42,8 +42,10 @@ impl Conversation {
     }
 
     pub(super) fn counted(&self, pane: Pane, read: usize) -> Option<usize> {
-        let is_landed = self.room.as_ref().is_some_and(|room| room.landed);
-        let has_newer = (pane == Pane::Timeline) & is_landed;
+        let has_newer = self.room.as_ref().is_some_and(|room| match pane {
+            Pane::Timeline => room.landed,
+            Pane::Thread(root) => (room.threads.get(root)).is_some_and(|thread| thread.has_newer),
+        });
         (!self.has_older(pane) & !has_newer).then_some(read)
     }
 }

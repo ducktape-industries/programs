@@ -6,6 +6,7 @@ use view::{Div, Stateful};
 
 use super::parts::{self, quiet, waiting};
 use crate::ChannelInfo;
+use crate::members::Line;
 use crate::words;
 use crate::{Chat, Details, DetailsSheet, Room};
 use chat_contract::Principal;
@@ -43,6 +44,81 @@ pub(super) fn screen(
             ))
             .into_any_element();
     };
+    let seats = chat.details.as_ref().and_then(|it| it.seats.as_ref());
+    let body = seats.map(|seats| {
+        let (of_theme, of_ladder) = (*theme, *ladder);
+        let line = cx.processor(move |chat: &mut Chat, index: usize, _, cx| {
+            details_line(chat, index, cx, &of_theme, &of_ladder)
+        });
+        list("chat-details-scroll", seats.lines.clone(), line)
+            .flex_1()
+            .min_h(px(0.))
+    });
+    let caption = match dm {
+        true => chat.room_name(&room.id),
+        false => format!("#{}", info.channel.name),
+    };
+    let over = (parts::room_notice(chat, cx, theme, ladder).into_iter())
+        .chain(parts::confirmation(chat, cx, theme, ladder));
+    page.caption(caption)
+        .children(parts::band("chat-details-over", over, ladder))
+        .children(body)
+        .into_any_element()
+}
+
+fn details_line(
+    chat: &Chat,
+    index: usize,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let (Some(room), Some(info)) = (chat.room.as_ref(), chat.room_info()) else {
+        return div().into_any_element();
+    };
+    let Some(seats) = chat.details.as_ref().and_then(|it| it.seats.as_ref()) else {
+        return div().into_any_element();
+    };
+    let dm = chat_contract::is_direct(&room.id);
+    let reading = || {
+        waiting(
+            "chat-details-members-loading",
+            words::READING_MEMBERS,
+            theme,
+            ladder,
+        )
+        .into_any_element()
+    };
+    match seats.line(index) {
+        Line::Head => details_head(chat, room, info, cx, theme, ladder),
+        Line::Foot => details_foot(chat, room, info, cx, theme, ladder),
+        _ if dm => div().into_any_element(),
+        Line::Member(principal) => match chat.names().listed(&principal) {
+            true => member_row(chat, info, principal, cx, theme, ladder),
+            false => div().into_any_element(),
+        },
+        Line::More => reading(),
+        Line::Nobody => match (seats.failed(), seats.is_loading()) {
+            (Some(refusal), _) => {
+                let refused = design::sentence(refusal);
+                quiet("chat-details-members-refused", refused, theme, ladder).into_any_element()
+            }
+            (None, true) => reading(),
+            (None, false) => quiet("chat-details-no-members", words::NO_MEMBERS, theme, ladder)
+                .into_any_element(),
+        },
+    }
+}
+
+fn details_head(
+    chat: &Chat,
+    room: &Room,
+    info: &ChannelInfo,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let dm = chat_contract::is_direct(&room.id);
     let agents = crate::ui::notices::agents(chat, dm, true, cx, theme, ladder);
     let agents_head = (!agents.is_empty()).then(|| {
         design::section_head(
@@ -52,26 +128,20 @@ pub(super) fn screen(
             theme,
         )
     });
-    let body = div()
-        .id("chat-details-scroll")
-        .flex_1()
-        .min_h(px(0.))
-        .overflow_y_scroll()
-        .flex()
-        .flex_col()
-        .children((!dm).then(|| head(chat, info, theme, ladder)))
-        .children(dm.then(|| person(chat, cx, theme, ladder)).flatten())
-        .children(
-            (!dm)
-                .then(|| crate::policies::room_row(chat, ladder, theme))
-                .flatten(),
-        )
-        .children(
-            (!dm)
-                .then(|| crate::ui::channel_meta::sections(chat, cx, theme, ladder))
-                .into_iter()
-                .flatten(),
-        )
+    let about = div().w_full().flex().flex_col();
+    let about = match dm {
+        true => about.children(person(chat, cx, theme, ladder)),
+        false => about
+            .child(head(chat, info, theme, ladder))
+            .children(crate::policies::room_row(chat, ladder, theme))
+            .children(crate::ui::channel_meta::sections(chat, cx, theme, ladder)),
+    };
+    let seated = room.seated.ready().filter(|seated| **seated > 0);
+    let members = (!dm).then(|| {
+        design::section_head("chat-details-members-head", words::MEMBERS, ladder, theme)
+            .children(seated.map(|seated| seated.to_string()))
+    });
+    about
         .child(design::section_head(
             "chat-details-notices-head",
             words::NOTIFICATIONS,
@@ -89,28 +159,27 @@ pub(super) fn screen(
         .children(agents_head)
         .children(agents)
         .children(crate::ui::widget::section(chat, cx, theme, ladder))
-        .children(
-            (!dm)
-                .then(|| members(chat, room, info, cx, theme, ladder))
-                .into_iter()
-                .flatten(),
-        )
-        .children(owner_actions(chat, info, cx, theme, ladder))
-        .children(
-            (!dm)
-                .then(|| seal_row(chat, &room.id, cx, theme, ladder))
-                .flatten(),
-        )
-        .children(leave_row(chat, cx, theme, ladder));
-    let caption = match dm {
-        true => chat.room_name(&room.id),
-        false => format!("#{}", info.channel.name),
+        .children(members)
+        .into_any_element()
+}
+
+fn details_foot(
+    chat: &Chat,
+    room: &Room,
+    info: &ChannelInfo,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let foot = div().w_full().flex().flex_col();
+    let foot = match chat_contract::is_direct(&room.id) {
+        true => foot,
+        false => foot
+            .children(add_row(chat, cx, theme, ladder))
+            .children(owner_actions(chat, info, cx, theme, ladder))
+            .children(seal_row(chat, &room.id, cx, theme, ladder)),
     };
-    let over = (parts::room_notice(chat, cx, theme, ladder).into_iter())
-        .chain(parts::confirmation(chat, cx, theme, ladder));
-    page.caption(caption)
-        .children(parts::band("chat-details-over", over, ladder))
-        .child(body)
+    foot.children(leave_row(chat, cx, theme, ladder))
         .into_any_element()
 }
 
@@ -170,60 +239,29 @@ fn head(chat: &Chat, info: &ChannelInfo, theme: &Theme, ladder: &Ladder) -> Stat
         )
 }
 
-fn members(
+fn add_row(
     chat: &Chat,
-    room: &Room,
-    info: &ChannelInfo,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Vec<AnyElement> {
-    let roster = chat.roster();
-    let count = (!roster.is_empty()).then_some(roster.len());
-    let mut rows = vec![
-        design::section_head("chat-details-members-head", words::MEMBERS, ladder, theme)
-            .children(count.map(|count| count.to_string()))
-            .into_any_element(),
-    ];
-    if room.members.ready().is_none() {
-        rows.push(
-            waiting(
-                "chat-details-members-loading",
-                "Reading the members",
-                theme,
-                ladder,
-            )
-            .into_any_element(),
-        );
-    } else if roster.is_empty() {
-        rows.push(
-            quiet("chat-details-no-members", words::NO_MEMBERS, theme, ladder).into_any_element(),
-        );
+) -> Option<AnyElement> {
+    if !chat.may_change_room() {
+        return None;
     }
-    let changes = chat.may_change_room();
-    rows.extend(
-        view::keyed(roster, |(principal, _)| member_id(principal))
-            .map(|(_, member)| member_row(chat, info, member, changes, cx, theme, ladder)),
-    );
-    if changes {
-        let add = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-            chat.open_details_sheet(DetailsSheet::Add);
-            cx.notify();
-        });
-        rows.push(
-            action_row("chat-details-add", "plus", theme, ladder)
-                .on_click(add)
-                .child(
-                    div()
-                        .flex_1()
-                        .text_type(ladder.body)
-                        .text_color(theme.muted)
-                        .child("Add a member…"),
-                )
-                .into_any_element(),
+    let add = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+        chat.open_details_sheet(DetailsSheet::Add);
+        cx.notify();
+    });
+    let row = action_row("chat-details-add", "plus", theme, ladder)
+        .on_click(add)
+        .child(
+            div()
+                .flex_1()
+                .text_type(ladder.body)
+                .text_color(theme.muted)
+                .child("Add a member…"),
         );
-    }
-    rows
+    Some(row.into_any_element())
 }
 
 fn member_id(principal: &Principal) -> String {
@@ -236,13 +274,14 @@ fn member_id(principal: &Principal) -> String {
 fn member_row(
     chat: &Chat,
     info: &ChannelInfo,
-    (principal, name): (Principal, String),
-    changes: bool,
+    principal: Principal,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
     let me = chat.me();
+    let name = chat.names().member(&principal);
+    let changes = chat.may_change_room();
     let notes = [
         (principal == info.channel.owner).then_some("owner"),
         (Some(&principal) == me.as_ref()).then_some("you"),
@@ -313,7 +352,7 @@ fn owner_actions(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
-    if chat_contract::is_direct(&info.channel.id) || !chat.may_change_room() {
+    if !chat.may_change_room() {
         return Vec::new();
     }
     let rename = cx.listener(|chat, _: &ClickEvent, _window, cx| {
@@ -526,17 +565,12 @@ fn add_body(
             design::button("chat-details-add/submit", "Add", ladder, theme, add)
                 .kind(design::Kind::Primary),
         );
-    let seated: Vec<Principal> = chat
-        .roster()
-        .into_iter()
-        .map(|(principal, _)| principal)
-        .collect();
     let more = crate::ui::dialogs::more_people(chat, cx, theme, ladder);
     let found = chat.people.finds(&details.member_draft.text(), names);
     let people = found
         .into_iter()
         .map(|face| face.number)
-        .filter(|account| !seated.contains(&Principal::Account(*account)))
+        .filter(|account| details.may_seat(*account))
         .map(|account| {
             let pick = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
                 chat.close_details_sheet();

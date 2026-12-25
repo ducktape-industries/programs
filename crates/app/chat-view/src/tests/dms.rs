@@ -237,13 +237,12 @@ fn held() -> Vec<ChannelInfo> {
 }
 
 fn drawn_dms(cx: &TestAppContext) -> Vec<String> {
-    cx.node("chat-rooms")
-        .children()
-        .iter()
-        .filter_map(|node| node.key())
-        .filter(|key| key.starts_with("chat-rooms-dm-"))
-        .map(str::to_owned)
-        .collect()
+    let drawn = keys_in(cx, "chat-rooms").into_iter();
+    let peer = |key: &String| {
+        let peer = key.strip_prefix("chat-rooms-dm-")?;
+        peer.parse::<u64>().ok()
+    };
+    drawn.filter(|key| peer(key).is_some()).collect()
 }
 
 fn rows(peers: [u64; 3]) -> [String; 3] {

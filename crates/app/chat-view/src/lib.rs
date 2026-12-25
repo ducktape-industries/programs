@@ -16,13 +16,16 @@ mod huddles;
 mod inbox;
 mod joining;
 mod kept;
+mod laid;
 mod links;
 mod listed;
 mod member;
+mod members;
 mod names;
 mod newcomer;
 mod notices;
 mod notifier;
+mod offered;
 mod place;
 mod policies;
 mod posting;
@@ -89,6 +92,7 @@ impl View for Chat {
         view::unsent::Records::follow(cx);
         self.room_menu = None;
         self.watch(cx);
+        self.follow_list_drawn(cx);
         self.follow_huddle(cx);
         cx.follow::<view::methods::WatchCreateAsks>((), |chat, ask, cx| match ask {
             Ok(ask) => chat.create_asked(ask, cx),

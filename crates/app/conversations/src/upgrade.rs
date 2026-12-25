@@ -12,7 +12,7 @@ use crate::state::{
 };
 use crate::thread_links::THREAD_LINKS;
 use crate::writers::{NOTED, WROTE};
-use crate::{seats, thread_links};
+use crate::{repliers, seats, thread_links};
 
 pub(crate) const MOVES: &[Move] = &[
     Move::new("who takes part", |ctx, after| {
@@ -54,6 +54,11 @@ pub(crate) const MOVES: &[Move] = &[
     })
     .whole_at(NOTED.table())
     .refilling(&[WROTE.table()]),
+    Move::new("repliers by thread", |ctx, _| {
+        Ok(moves::more(!repliers::note_page(ctx, 100)?))
+    })
+    .whole_at(repliers::NOTED.table())
+    .refilling(&[repliers::REPLIED.table()]),
     Move::new("newest post of each writer let go", |ctx, after| {
         Ok(moves::clear(ctx, &["posted/"], after, 200))
     })

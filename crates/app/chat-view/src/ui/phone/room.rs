@@ -116,13 +116,10 @@ pub(super) fn screen(
 fn caption(chat: &Chat, room: &Room) -> Option<String> {
     let channel = &chat.info(&room.id)?.channel;
     let policy = words::policy(channel);
-    let seated = room.members.ready().map_or(0, Vec::len);
+    let seated = room.seated.ready().copied().unwrap_or(0);
     Some(match seated {
         0 => policy.to_owned(),
-        seated => format!(
-            "{} · {policy}",
-            design::plural(seated as u64, "member", "members")
-        ),
+        seated => format!("{} · {policy}", design::plural(seated, "member", "members")),
     })
 }
 

@@ -6383,6 +6383,11 @@
               105,
               "Voices",
               "Query__Voices"
+            ],
+            [
+              106,
+              "RepliesFrom",
+              "Query__RepliesFrom"
             ]
           ]
         }
@@ -7732,6 +7737,37 @@
               [
                 "before",
                 "Option<u64>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__RepliesFrom",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "root_seq",
+                "u64"
+              ],
+              [
+                "viewer",
+                "Vec<Principal>"
+              ],
+              [
+                "from",
+                "u64"
               ],
               [
                 "page",
@@ -10177,6 +10213,11 @@
               4,
               "Replies",
               "Rows__Replies"
+            ],
+            [
+              5,
+              "RepliesFrom",
+              "Rows__RepliesFrom"
             ]
           ]
         }
@@ -10265,6 +10306,37 @@
               [
                 "before",
                 "Option<u64>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Rows__RepliesFrom",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "root_seq",
+                "u64"
+              ],
+              [
+                "viewer",
+                "Vec<Principal>"
+              ],
+              [
+                "from",
+                "u64"
               ],
               [
                 "page",
@@ -10855,6 +10927,10 @@
                 "()"
               ],
               [
+                "replied/",
+                "u64"
+              ],
+              [
                 "following/",
                 "()"
               ],
@@ -11064,6 +11140,10 @@
               ],
               [
                 "wrote-noted",
+                "Reached"
+              ],
+              [
+                "replied-noted",
                 "Reached"
               ],
               [
@@ -12109,6 +12189,10 @@
               ],
               [
                 "writers by place",
+                "()"
+              ],
+              [
+                "repliers by thread",
                 "()"
               ],
               [

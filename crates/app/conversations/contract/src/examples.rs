@@ -695,6 +695,16 @@ pub(crate) fn replies_between() -> Query {
     }
 }
 
+pub(crate) fn replies_from() -> Query {
+    Query::RepliesFrom {
+        resource: room(),
+        root_seq: 4,
+        viewer: me(),
+        from: 7,
+        page: twenty(),
+    }
+}
+
 pub(crate) fn listening() -> Query {
     Query::Listening {
         account: 21,

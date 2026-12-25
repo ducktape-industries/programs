@@ -685,6 +685,13 @@ pub(crate) fn askable() -> Query {
     }
 }
 
+pub(crate) fn askable_of() -> Query {
+    Query::AskableOf {
+        account: 18,
+        agents: vec![17, 21],
+    }
+}
+
 pub(crate) fn askable_named() -> Query {
     Query::AskableNamed {
         account: 15,

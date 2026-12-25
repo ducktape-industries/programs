@@ -2186,6 +2186,12 @@ pub enum Query {
         starts: String,
         page: PageRequest,
     },
+    #[ask(Reply::Askable(PageResponse<AskableAgent>))]
+    #[tool_query(description = "Of agents, in the order asked, those Askable answers for an account, all on one page. What a reader asks who holds accounts already, such as the agent it picked before or the ones it has a direct room with, however many agents the network has. Anyone may.", example = examples::askable_of)]
+    AskableOf {
+        account: AccountNumber,
+        agents: Vec<AccountNumber>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2575,6 +2581,7 @@ fn query_variants_only_append() {
             "Setups",
             "AgentNow",
             "AskableNamed",
+            "AskableOf",
         ]
     );
 }

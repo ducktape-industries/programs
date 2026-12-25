@@ -4480,6 +4480,11 @@
               75,
               "NewcomersRoom",
               "Query__NewcomersRoom"
+            ],
+            [
+              76,
+              "Directs",
+              "Query__Directs"
             ]
           ]
         }
@@ -4581,6 +4586,25 @@
               [
                 "message_ids",
                 "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Directs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reader",
+                "Principal"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -6230,6 +6254,14 @@
                 "Reached"
               ],
               [
+                "shown/",
+                "()"
+              ],
+              [
+                "shown-noted",
+                "Reached"
+              ],
+              [
                 "channel-meta/",
                 "BTreeMap<String, String>"
               ],
@@ -6922,6 +6954,10 @@
               ],
               [
                 "rooms by name",
+                "()"
+              ],
+              [
+                "rooms by whose list shows them",
                 "()"
               ]
             ]

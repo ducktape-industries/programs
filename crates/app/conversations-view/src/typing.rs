@@ -32,6 +32,14 @@ fn sending(draft: &Draft) -> bool {
         || !draft.waiting.is_empty()
 }
 
+fn typing_room(channel: &str) -> String {
+    conversations_contract::typing_room(&crate::place::resource(channel))
+}
+
+fn typing_part(channel: &str) -> String {
+    conversations_contract::typing_part(&crate::place::address(channel))
+}
+
 fn post_key(channel: &str, thread: Option<u64>) -> String {
     let channel = channel.to_owned();
     Target::Post { channel, thread }.key()
@@ -85,10 +93,11 @@ impl Conversation {
             return;
         };
         let under = thread.map_or_else(|| "foot".into(), |root| root.to_string());
-        let name = format!("typing/{account}/{identity}/{under}");
+        let part = typing_part(&channel);
+        let name = format!("typing/{account}/{identity}/{part}{under}");
         let request = LivePublish {
             track: LiveTrack {
-                room: conversations_contract::typing_room(&channel),
+                room: typing_room(&channel),
                 name,
             },
             mode: LiveMode::Datagram,
@@ -161,41 +170,39 @@ impl Conversation {
         self.typing.incoming.clear();
         let Some(room) = room else { return };
         let watched = room.clone();
-        let task = cx.follow::<LiveTracks>(
-            conversations_contract::typing_room(&room),
-            move |chat, item, cx| {
-                if chat.room.as_ref().map(|room| &room.id) != Some(&watched) {
-                    return;
+        let part = typing_part(&room);
+        let task = cx.follow::<LiveTracks>(typing_room(&room), move |chat, item, cx| {
+            if chat.room.as_ref().map(|room| &room.id) != Some(&watched) {
+                return;
+            }
+            match item {
+                Ok(Watching::Waiting) => {
+                    chat.typing.incoming.clear();
+                    chat.prepare_typing(&watched, cx);
                 }
-                match item {
-                    Ok(Watching::Waiting) => {
-                        chat.typing.incoming.clear();
-                        chat.prepare_typing(&watched, cx);
-                    }
-                    Ok(Watching::Announce(item)) => {
-                        let Some(thread) = announced_place(&item) else {
-                            return;
-                        };
-                        let key = (item.by, item.name);
-                        if item.up {
-                            chat.typing.incoming.insert(key, thread);
-                        } else {
-                            chat.typing.incoming.remove(&key);
-                        }
-                    }
-                    Err(refusal) => {
-                        chat.typing.incoming.clear();
-                        let revoked = refusal.code == "not_granted";
-                        cx.log_refused("room typing", &refusal);
-                        if revoked {
-                            chat.typing.watch = None;
-                            chat.stand_typing(cx);
-                        }
+                Ok(Watching::Announce(item)) => {
+                    let Some(thread) = announced_place(&item, &part) else {
+                        return;
+                    };
+                    let key = (item.by, item.name);
+                    if item.up {
+                        chat.typing.incoming.insert(key, thread);
+                    } else {
+                        chat.typing.incoming.remove(&key);
                     }
                 }
-                cx.notify();
-            },
-        );
+                Err(refusal) => {
+                    chat.typing.incoming.clear();
+                    let revoked = refusal.code == "not_granted";
+                    cx.log_refused("room typing", &refusal);
+                    if revoked {
+                        chat.typing.watch = None;
+                        chat.stand_typing(cx);
+                    }
+                }
+            }
+            cx.notify();
+        });
         self.typing.watch = Some((room, task));
     }
 
@@ -216,7 +223,7 @@ impl Conversation {
     }
 }
 
-fn announced_place(item: &LiveAnnounce) -> Option<Option<u64>> {
+fn announced_place(item: &LiveAnnounce, part: &str) -> Option<Option<u64>> {
     let mut parts = item.name.split('/');
     if parts.next()? != "typing" {
         return None;
@@ -225,7 +232,7 @@ fn announced_place(item: &LiveAnnounce) -> Option<Option<u64>> {
         return None;
     }
     let _identity = parts.next()?;
-    let thread = match parts.next()? {
+    let thread = match parts.next()?.strip_prefix(part)? {
         "foot" => None,
         root => Some(root.parse().ok()?),
     };

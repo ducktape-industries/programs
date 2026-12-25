@@ -2,8 +2,9 @@
 //! (`host.frame_tell`) and the thread it asks it to open (`host.frame_ask`).
 use super::*;
 use conversations::frame::{
-    Given, LANDED, Landed, NamedRoom, NamedRooms, Piece, ROOMS, ROWS, Row, Rows, RowsAsk,
-    SEALED_OPEN, SHOWN, SealedOpen, SealedOpened, Shown, THREAD_OPEN, ThreadOpen, ThreadOpened,
+    Given, LANDED, Landed, NamedRoom, NamedRooms, Piece, ROOMS, ROOMS_OFFERED, ROWS, Row, Rows,
+    RowsAsk, SEALED_OPEN, SHOWN, SealedOpen, SealedOpened, Shown, THREAD_OPEN, ThreadOpen,
+    ThreadOpened,
 };
 use view::methods::{FrameAsk, FrameAsking, FrameLayout, FrameTell, Framing, FramingGiven};
 
@@ -366,12 +367,11 @@ fn the_rooms_its_embedder_names_are_asked_once_a_revision_and_offered_after_hash
             offered: true,
         }],
     };
-    let asks = Rc::new(RefCell::new(0));
+    let asks = Rc::new(RefCell::new(Vec::new()));
     let counted = asks.clone();
     let (mut cx, view, _) = opened_with(|cx| {
         cx.host().handle::<FrameAsk>(move |asking| {
-            assert_eq!(asking.kind, ROOMS);
-            *counted.borrow_mut() += 1;
+            counted.borrow_mut().push(asking.kind);
             Ok(borsh::to_vec(&named).expect("rooms encode"))
         });
     });
@@ -391,16 +391,14 @@ fn the_rooms_its_embedder_names_are_asked_once_a_revision_and_offered_after_hash
     cx.run_until_parked();
     cx.host().stream::<FramingGiven>().send(given(1));
     cx.run_until_parked();
-    assert_eq!(*asks.borrow(), 1, "one revision is asked once");
-    let offered = view.read(|chat| chat.naming_choices('#', ""));
-    let [room] = offered.as_slice() else {
-        panic!("the one named room: {offered:?}");
-    };
-    assert_eq!(room.token, format!("[#general]({link})"));
-    assert_eq!(room.group.as_deref(), Some("jobs"));
+    assert_eq!(*asks.borrow(), [ROOMS], "one revision is asked once");
     cx.host().stream::<FramingGiven>().send(given(2));
     cx.run_until_parked();
-    assert_eq!(*asks.borrow(), 2, "a moved revision is asked again");
+    assert_eq!(
+        *asks.borrow(),
+        [ROOMS, ROOMS],
+        "a moved revision is asked again"
+    );
     let renders = cx.renders();
     cx.host().stream::<FramingGiven>().send(given(2));
     cx.run_until_parked();
@@ -408,14 +406,21 @@ fn the_rooms_its_embedder_names_are_asked_once_a_revision_and_offered_after_hash
     let editor = format!("draft-{}/editor", place());
     cx.simulate_input(&editor, "#");
     cx.run_until_parked();
-    assert_eq!(*asks.borrow(), 3, "who posted last orders what `#` offers");
-    cx.simulate_input(&editor, "#g");
-    cx.run_until_parked();
+    let asked = [ROOMS, ROOMS, ROOMS_OFFERED];
     assert_eq!(
         *asks.borrow(),
-        3,
-        "asked as the menu opens, not at each letter"
+        asked,
+        "what `#` offers is asked as it opens"
     );
+    let offered = view.read(|chat| chat.naming_choices('#', ""));
+    let [room] = offered.as_slice() else {
+        panic!("the one named room: {offered:?}");
+    };
+    assert_eq!(room.token, format!("[#general]({link})"));
+    assert_eq!(room.group.as_deref(), Some("jobs"));
+    cx.simulate_input(&editor, "#g");
+    cx.run_until_parked();
+    assert_eq!(*asks.borrow(), asked, "and not at each letter");
 }
 
 #[test]

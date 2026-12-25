@@ -98,7 +98,16 @@ pub(crate) fn under(
             open.map(|(id, _)| id).collect()
         }
     };
-    let ids = listing.reply(ids.into_iter().map(|id| (OPENED.key(&id), id)));
+    as_named(
+        ctx,
+        listing.reply(ids.into_iter().map(|id| (OPENED.key(&id), id))),
+    )
+}
+
+pub(crate) fn as_named(
+    ctx: &QueryCtx,
+    ids: PageResponse<ChannelId>,
+) -> Result<PageResponse<RoomName>, Error> {
     let named = ids.items.into_iter().map(|id| {
         let channel = CHANNELS.get(ctx, &id)?;
         Ok(channel.map(|channel| RoomName {

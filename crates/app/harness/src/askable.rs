@@ -1,12 +1,13 @@
 //! The agents harness runs that one account may ask, as a choice of whom to ask draws them: each
 //! active agent whose script calls harness and that identity says hears the account (`Hears`), with
-//! its name. `Askable` answers them all in account order, `AskableNamed` those a typed word begins.
+//! its name. `Askable` answers them all in account order, `AskableNamed` those a typed word begins,
+//! `AskableOf` those of the accounts its reader names.
 use ::program::{Error, Principal, QueryCtx};
 use identity_contract::{AccountNumber, Standing};
 use store::{Listing, PageRequest, PageResponse};
 
 use crate::AskableAgent;
-use crate::agents::{Harnessed, answers, every_harnessed, harnessed_named};
+use crate::agents::{Harnessed, answers, every_harnessed, harnessed_named, running};
 
 pub(crate) fn askable(
     ctx: &QueryCtx,
@@ -28,6 +29,31 @@ pub(crate) fn askable_named(
     let scope = PageRequest::scope_of(&("askable-named", account, starts));
     asked_of(ctx, account, page.listing(ctx, scope)?, |page| {
         harnessed_named(ctx, starts, page)
+    })
+}
+
+pub(crate) fn askable_of(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    agents: &[AccountNumber],
+) -> Result<PageResponse<AskableAgent>, Error> {
+    let asker = Principal::Account(account);
+    let mut items = Vec::new();
+    for number in agents {
+        let Some(agent) = running(ctx, *number)? else {
+            continue;
+        };
+        if answers(ctx, &agent, &asker)? {
+            items.push(AskableAgent {
+                agent: agent.number,
+                name: agent.name,
+            });
+        }
+    }
+    Ok(PageResponse {
+        height: ctx.env().height,
+        items,
+        next: None,
     })
 }
 

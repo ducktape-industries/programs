@@ -286,7 +286,7 @@ fn a_room_filed_elsewhere_moves_in_the_list_and_stays_in_it_once_nothing_files_i
 }
 
 #[test]
-fn folders_read_again_as_they_were_name_no_room_again_and_a_renamed_one_does() {
+fn a_folder_renamed_is_drawn_by_its_new_name_and_names_no_room_again() {
     let (mut cx, pane) = desk(&[]);
     let changes = cx.host().stream::<Changes<Hierarchy>>();
     let named = pane.read(|chat| chat.rooms_named);
@@ -296,7 +296,8 @@ fn folders_read_again_as_they_were_name_no_room_again_and_a_renamed_one_does() {
     workspace_named(&cx, "takeoff");
     changes.send(None);
     cx.run_until_parked();
-    assert_eq!(pane.read(|chat| chat.rooms_named), named + 1);
+    assert!(cx.has_text("takeoff"), "{:?}", cx.texts());
+    assert_eq!(pane.read(|chat| chat.rooms_named), named);
 }
 
 #[test]

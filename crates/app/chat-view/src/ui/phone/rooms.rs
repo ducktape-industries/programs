@@ -1,15 +1,15 @@
 //! The rooms, the chat's first page (Expo `app/(tabs)/chat/index.tsx`, boards 10-12): the title
 //! row, every channel its room's rules list for the reader, under the workspace folders filing them,
 //! then their direct rooms newest first.
-use std::collections::HashMap;
-
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
 use super::parts::{self, quiet};
 use crate::ChannelInfo;
 use crate::Chat;
-use crate::room_list::{DmEntry, FolderLine, Line};
+use crate::laid::{Drawn, Row, Rows, slides_as};
+use crate::room_list::FolderLine;
+use crate::ui::With;
 use crate::words;
 
 use view::design::Ladder;
@@ -17,14 +17,13 @@ use view::design::Ladder;
 const DOT: Pixels = px(8.);
 const ROOMS: &str = "chat-rooms";
 
-type Came = HashMap<String, usize>;
-
-pub(super) fn screen(
+/// The page, and the title's room that scrolls away with its rows.
+fn titled(
     chat: &Chat,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
-) -> AnyElement {
+) -> (design::Page, Option<Stateful<Div>>) {
     let search = cx.listener(|chat, _: &ClickEvent, window, cx| {
         chat.open_search();
         window.focus("search");
@@ -64,7 +63,16 @@ pub(super) fn screen(
         theme,
         cx,
     ));
-    let (page, room) = page.shrinks(ROOMS);
+    page.shrinks(ROOMS)
+}
+
+pub(super) fn screen(
+    chat: &Chat,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let (page, room) = titled(chat, cx, theme, ladder);
     if !chat.session.connected && chat.session_heard {
         return page
             .children(room)
@@ -93,7 +101,7 @@ pub(super) fn screen(
             page.children(room)
                 .children(parts::band("chat-rooms-unread", refused, ladder))
         }
-        None => page.child(rooms(chat, room, cx, theme, ladder)),
+        None => page.child(rooms(chat, cx, theme, ladder)),
     }
     .into_any_element()
 }
@@ -108,88 +116,131 @@ fn caption(chat: &Chat) -> String {
 
 fn rooms(
     chat: &Chat,
-    room: Option<Stateful<Div>>,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Stateful<Div> {
-    // which rooms are the reader's waits on who reads
-    if !chat.session_heard {
-        return div()
-            .id(ROOMS)
-            .flex_1()
-            .min_h(px(0.))
-            .flex()
-            .flex_col()
-            .children(room)
-            .child(design::section_head(
-                "chat-rooms-channels-head",
-                words::CHANNELS,
-                ladder,
-                theme,
-            ))
-            .child(crate::ui::placeholders::phone_rooms(theme, ladder));
-    }
-    let list = chat.room_list();
-    let count = |rows: usize| (rows > 0).then(|| rows.to_string());
-    let loading = matches!(*chat.channels, Loadable::Idle | Loadable::Loading(_));
-    // the empty state says the network holds no channel: keyed on every room, the ones left out
-    // of the list too
-    let mut every = chat.channels.ready().into_iter().flatten();
-    let none = every.all(|info| chat_contract::is_direct(&info.channel.id));
-    let empty = (!loading && none).then(|| no_rooms(chat, cx, theme, ladder));
-    let lines = chat.lines(&list.channels);
-    let came = chat.rooms_came(&lines, &list.dms, cx);
-    let mine = rows(chat, lines, &came, cx, theme, ladder);
-    let mut dms = Vec::new();
-    for dm in &list.dms {
-        dms.push(dm_row(chat, dm, &came, cx, theme, ladder));
-    }
+) -> impl IntoElement + use<> {
+    chat.note_list_drawn();
+    let laid = chat.laid.drawn(cx).unwrap_or_default();
+    let (theme, ladder) = (*theme, *ladder);
+    let line = cx.processor(move |chat: &mut Chat, index: usize, _, cx| {
+        let line = div().flex().flex_col();
+        let line = match laid.line(index) {
+            Drawn::Head => line.children(head(chat, &laid, cx, &theme, &ladder)),
+            Drawn::Row(_, row) => line.child(list_row(chat, row, cx, &theme, &ladder)),
+            Drawn::DirectsHead => line.children(directs_head(chat, &laid, cx, &theme, &ladder)),
+            Drawn::Foot => line,
+        };
+        line.into_any_element()
+    });
+    let lines = list(ROOMS, chat.laid.lines.clone(), line);
     div()
-        .id(ROOMS)
+        .id("chat-rooms-group")
         .flex_1()
         .min_h(px(0.))
-        .overflow_y_scroll()
         .flex()
         .flex_col()
         .role(Role::Group)
         .aria_label(words::ROOMS)
-        .children(room)
-        .child(inbox_row(cx, theme, ladder))
-        .child(
-            design::section_head("chat-rooms-channels-head", words::CHANNELS, ladder, theme)
-                .children(count(list.channels.len()))
-                .child(browse_channels(cx, theme, ladder)),
-        )
-        .children(mine)
-        .when(loading, |rooms| {
-            rooms.child(crate::ui::placeholders::phone_rooms(theme, ladder))
-        })
-        .children(empty)
-        .child(
-            design::section_head("chat-rooms-dms-head", words::DIRECT_MESSAGES, ladder, theme)
-                .motion(design::slides())
-                .children(count(list.dms.len()))
-                .child(new_message(cx, theme, ladder)),
-        )
-        .children(dms)
+        .child(lines.flex_1().min_h(px(0.)))
 }
 
-fn rows(
+fn count(rows: usize) -> Option<String> {
+    (rows > 0).then(|| rows.to_string())
+}
+
+fn head(
     chat: &Chat,
-    lines: Vec<Line<'_>>,
-    came: &Came,
+    laid: &Rows,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
+    let (_, room) = titled(chat, cx, theme, ladder);
+    let mut lines: Vec<AnyElement> = (room.into_iter())
+        .map(IntoElement::into_any_element)
+        .collect();
+    let channels = design::section_head("chat-rooms-channels-head", words::CHANNELS, ladder, theme);
+    // which rooms are the reader's waits on who reads
+    if !chat.session_heard {
+        lines.push(channels.into_any_element());
+        lines.push(crate::ui::placeholders::phone_rooms(theme, ladder).into_any_element());
+        return lines;
+    }
+    lines.push(inbox_row(cx, theme, ladder));
+    let channels = channels
+        .children(count(laid.channels))
+        .child(browse_channels(cx, theme, ladder));
+    lines.push(channels.into_any_element());
+    if !chat.laid.is_laid() {
+        lines.push(crate::ui::placeholders::phone_rooms(theme, ladder).into_any_element());
+        return lines;
+    }
+    // the empty state says the network holds no channel: keyed on every room, the ones left out
+    // of the list too
+    let mut every = chat.channels.ready().into_iter().flatten();
+    if every.all(|info| chat_contract::is_direct(&info.channel.id)) {
+        lines.push(no_rooms(chat, cx, theme, ladder).into_any_element());
+    }
     lines
-        .into_iter()
-        .map(|line| match line {
-            Line::Room { info, depth } => channel_row(chat, info, depth, came, cx, theme, ladder),
-            Line::Folder(folder) => folder_row(&folder, cx, theme, ladder),
-        })
-        .collect()
+}
+
+fn directs_head(
+    chat: &Chat,
+    laid: &Rows,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<Stateful<Div>> {
+    let head =
+        || design::section_head("chat-rooms-dms-head", words::DIRECT_MESSAGES, ladder, theme);
+    let head = chat.session_heard.then(head)?;
+    Some(
+        head.motion(slides_as("directs-head", design::slides()))
+            .children(count(laid.directs()))
+            .child(new_message(cx, theme, ladder)),
+    )
+}
+
+// A row of the list, drawn again only when what it shows moved.
+fn list_row(
+    chat: &Chat,
+    row: &Row,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> impl IntoElement + use<> {
+    let (theme, ladder) = (*theme, *ladder);
+    let shown = |info: &ChannelInfo| {
+        let room = &info.channel.id;
+        let has_huddle = chat.huddles.live.contains(room);
+        (chat.unread_count(info), has_huddle, chat.laid.came(room))
+    };
+    match row {
+        Row::Room { info, depth, .. } => {
+            let (info, depth) = (info.clone(), *depth);
+            let id = format!("chat-rooms-channel-{}", info.channel.id);
+            let deps = (info.clone(), depth, shown(&info));
+            cx.memo(id, deps, move |chat, _, cx| {
+                channel_row(chat, &info, depth, cx, &theme, &ladder)
+            })
+        }
+        Row::Folder { folder, .. } => {
+            let folder = folder.clone();
+            let id = format!("chat-rooms-folder-{}", folder.id);
+            cx.memo(id, folder.clone(), move |_, _, cx| {
+                folder_row(&folder, cx, &theme, &ladder)
+            })
+        }
+        Row::Direct { info, peer } => {
+            let (info, with) = (info.clone(), With::of(chat, peer));
+            let id = format!("chat-rooms-dm-{}", with.key);
+            let deps = (info.clone(), with.clone(), shown(&info));
+            cx.memo(id, deps, move |chat, _, cx| {
+                dm_row(chat, &info, with, cx, &theme, &ladder)
+            })
+        }
+    }
 }
 
 fn browse_channels(cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> impl IntoElement {
@@ -228,7 +279,6 @@ fn channel_row(
     chat: &Chat,
     info: &ChannelInfo,
     depth: usize,
-    came: &Came,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -252,20 +302,13 @@ fn channel_row(
         })
         .when(chat.unread(info), |tail| tail.child(dot(&id, theme)));
     let name = channel.name.clone();
-    row(
-        &id,
-        crate::heard::row(chat, info, name.clone(), false),
-        channel.id.clone(),
-        came,
-        cx,
-        theme,
-        ladder,
-    )
-    .pl(indent(depth))
-    .child(design::lead(hash.text_color(theme.muted)))
-    .child(goes_on(&channel.id, title(name, theme, ladder)))
-    .child(tail)
-    .into_any_element()
+    let heard = crate::heard::row(chat, info, name.clone());
+    row(chat, &id, heard, &channel.id, cx, theme, ladder)
+        .pl(indent(depth))
+        .child(design::lead(hash.text_color(theme.muted)))
+        .child(goes_on(&channel.id, title(name, theme, ladder)))
+        .child(tail)
+        .into_any_element()
 }
 
 fn indent(depth: usize) -> Rems {
@@ -302,7 +345,10 @@ fn folder_row(
         });
     let counted = (folder.unread > 0).then(|| words::unread_rooms(folder.unread));
     let line = design::row(id.clone(), ladder, theme)
-        .motion(design::ripples(theme.accent, design::reorders()))
+        .motion(design::ripples(
+            theme.accent,
+            slides_as(&format!("folder/{}", folder.id), design::reorders()),
+        ))
         .pl(indent(0));
     let name = title(folder.name.clone(), theme, ladder);
     line.role(Role::Button)
@@ -319,18 +365,15 @@ fn folder_row(
 
 fn dm_row(
     chat: &Chat,
-    entry: &DmEntry,
-    came: &Came,
+    info: &ChannelInfo,
+    with: With,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let peer = &entry.peer;
-    let name = chat.names().member(peer);
-    let spoken = chat.names().spoken(peer);
-    let agent = crate::names::agent(chat.names(), peer);
-    let id = format!("chat-rooms-dm-{}", crate::names::peer_key(peer));
-    let unread = chat.unread(entry.info);
+    let id = format!("chat-rooms-dm-{}", with.key);
+    let agent = with.is_agent;
+    let unread = chat.unread(info);
     let tail = div()
         .flex()
         .flex_none()
@@ -346,14 +389,14 @@ fn dm_row(
             ))
         })
         .when(unread, |tail| tail.child(dot(&id, theme)));
-    let room = &entry.info.channel.id;
-    let face = design::face(chat.faces().by(peer), ladder.avatar, theme);
+    let room = &info.channel.id;
+    let face = design::face(with.face, ladder.avatar, theme);
     let face = design::goes_on(super::face_key(room), face);
-    let heard = crate::heard::row(chat, entry.info, spoken, false);
-    row(&id, heard, room.clone(), came, cx, theme, ladder)
+    let heard = crate::heard::row(chat, info, with.spoken);
+    row(chat, &id, heard, room, cx, theme, ladder)
         .when(agent, |row| row.aria_description(words::AGENT))
         .child(design::lead(face))
-        .child(goes_on(room, title(name, theme, ladder)))
+        .child(goes_on(room, title(with.name, theme, ladder)))
         .child(tail)
         .into_any_element()
 }
@@ -363,15 +406,17 @@ fn goes_on(room: &str, name: Div) -> Div {
 }
 
 fn row(
+    chat: &Chat,
     id: &str,
     name: String,
-    room: String,
-    came: &Came,
+    room: &str,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let turn = came.get(&room).copied();
+    let turn = chat.laid.came(room);
+    let rests = slides_as(&format!("room/{room}"), design::reorders());
+    let room = room.to_owned();
     let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
         cx.notify();
         chat.choose(room.clone(), cx)
@@ -379,7 +424,7 @@ fn row(
     design::row(id.to_owned(), ladder, theme)
         .motion(design::appears_in_turn(
             turn,
-            design::ripples(theme.accent, design::reorders()),
+            design::ripples(theme.accent, rests),
         ))
         .role(Role::Button)
         .aria_label(name)

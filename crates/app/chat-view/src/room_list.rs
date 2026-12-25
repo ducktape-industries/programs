@@ -1,6 +1,7 @@
 //! Both room lists project the visible channels onto Workspace's mixed top level. A folder
-//! groups its direct rooms by name. Other channels keep chat's order and DMs come last.
-use std::collections::{BTreeMap, HashMap};
+//! groups its direct rooms by name. Other channels keep chat's order and DMs come last. What the
+//! screen draws of it is laid out in `laid.rs`.
+use std::collections::BTreeMap;
 
 use crate::ChannelInfo;
 use chat_contract::Principal;
@@ -9,8 +10,9 @@ use view::prelude::*;
 
 use crate::Chat;
 use crate::filed::Place;
+use crate::laid::Rows;
+pub(crate) use crate::rooms::RoomList;
 use crate::rooms::held;
-pub(crate) use crate::rooms::{DmEntry, RoomList};
 
 // A row of the desktop's list the arrows stand on: a room, or a workspace folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -19,33 +21,15 @@ pub(crate) enum Spot {
     Folder(u64),
 }
 
-impl Spot {
-    // the room the row opens: none for a folder
-    pub(crate) fn room(&self) -> Option<&str> {
-        match self {
-            Spot::Room(room) => Some(room),
-            Spot::Folder(_) => None,
-        }
-    }
-}
-
-// A line of the channel list as drawn: a channel, or a folder's row.
+// A line of the channel list: a channel, or a folder's row.
 pub(crate) enum Line<'a> {
     Room { info: &'a ChannelInfo, depth: usize },
     Folder(FolderLine),
 }
 
-impl Line<'_> {
-    pub(crate) fn spot(&self) -> Spot {
-        match self {
-            Line::Room { info, .. } => Spot::Room(info.channel.id.clone()),
-            Line::Folder(folder) => Spot::Folder(folder.id),
-        }
-    }
-}
-
 // A folder's row: the workspace folder, its name, and while it is closed how many rooms inside are
 // unread.
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct FolderLine {
     pub id: u64,
     pub name: String,
@@ -60,21 +44,6 @@ pub(crate) struct DmChoice {
 }
 
 impl Chat {
-    pub(crate) fn rooms_came(
-        &self,
-        lines: &[Line],
-        dms: &[DmEntry],
-        cx: &App,
-    ) -> HashMap<String, usize> {
-        let rooms = lines.iter().filter_map(|line| match line {
-            Line::Room { info, .. } => Some(*info),
-            Line::Folder(_) => None,
-        });
-        let rooms = rooms.chain(dms.iter().map(|dm| dm.info));
-        self.listed_rooms
-            .turns(rooms.map(|info| info.channel.id.clone()), cx)
-    }
-
     pub(crate) fn room_list(&self) -> RoomList<'_> {
         let mut list = self.held_rooms();
         list.newest_first(self.spoken.ready());
@@ -82,9 +51,13 @@ impl Chat {
     }
 
     fn listed_for_me(&self, info: &ChannelInfo) -> bool {
-        let unseated = self.seat(&info.channel.id) == Some(false);
-        let open = (self.room.as_ref()).is_some_and(|room| room.id == info.channel.id);
-        !unseated || open || self.unread(info)
+        let sits_out = self.holds_account() & !info.seated;
+        !sits_out || self.unread(info)
+    }
+
+    pub(crate) fn listed_channels(&self) -> Vec<String> {
+        let channels = self.held_rooms().channels.into_iter();
+        channels.map(|info| info.channel.id.clone()).collect()
     }
 
     pub(crate) fn lines<'a>(&self, channels: &[&'a ChannelInfo]) -> Vec<Line<'a>> {
@@ -147,6 +120,7 @@ impl Chat {
             false => self.folded.insert(folder),
         };
         if moved {
+            self.laid.order_moved();
             self.save_folder(folder, cx);
         }
     }
@@ -174,11 +148,30 @@ impl Chat {
         )
     }
 
-    pub(crate) fn settle_spoken(&mut self, cx: &mut Context<Self>) {
-        let (Some(mine), Some(channels)) = (self.my_account(), self.channels.ready()) else {
-            return;
-        };
-        let Some(asked) = crate::rooms::spoken_ask(mine, channels) else {
+    pub(crate) fn note_list_drawn(&self) {
+        if !self.is_list_drawn {
+            (self.list_sought).note(|sought| !std::mem::replace(sought, true));
+        }
+    }
+
+    pub(crate) fn follow_list_drawn(&mut self, cx: &mut Context<Self>) {
+        cx.heed(&self.list_sought, |chat, _, cx| {
+            chat.is_list_drawn = true;
+            cx.notify();
+        })
+        .detach();
+    }
+
+    pub(crate) fn reads_the_list(&self) -> bool {
+        self.is_list_drawn && self.room.is_none() && !self.inbox_open
+    }
+
+    pub(crate) fn ask_when_spoken(&mut self, cx: &mut Context<Self>) {
+        let channels = self.channels.ready().into_iter().flatten();
+        let asked = self
+            .my_account()
+            .and_then(|mine| crate::rooms::spoken_ask(mine, channels));
+        let Some(asked) = asked else {
             self.spoken = Reread::default();
             return;
         };
@@ -188,6 +181,7 @@ impl Chat {
             asked,
             crate::queries::spoken_by_room,
             |chat, cx| {
+                chat.laid.order_moved();
                 if let Some(refusal) = chat.spoken.failed().or(chat.spoken.refused()) {
                     cx.log_refused("when each direct room was last spoken in", refusal);
                 }
@@ -279,28 +273,24 @@ impl Chat {
         }
     }
 
-    /// The row the room list's arrows are on: where they were left, else
-    /// the open room, else the first.
-    pub(crate) fn rooms_at(&self, spots: &[Spot]) -> usize {
-        let open = self.room.as_ref().map(|room| Spot::Room(room.id.clone()));
-        let Some(spot) = self.rooms_cursor.as_ref().or(open.as_ref()) else {
-            return 0;
-        };
-        let at = |room: &str| spots.iter().position(|listed| listed.room() == Some(room));
-        let row = match spot {
-            Spot::Folder(_) => spots.iter().position(|listed| listed == spot),
+    /// The row the room list's arrows are on: where they were left, else the first.
+    pub(crate) fn rooms_at(&self, list: &Rows) -> usize {
+        let at = |room: &str| list.rows.iter().position(|row| row.room() == Some(room));
+        let row = self.rooms_cursor.as_ref().and_then(|spot| match spot {
+            Spot::Folder(folder) => folder_at(list, *folder),
             // a room a closed folder hides hands its row to that folder
             Spot::Room(id) => at(id)
-                .or_else(|| self.folding(id, spots))
+                .or_else(|| folder_at(list, self.folder_of(id)?))
                 .or_else(|| self.in_place_of(id, &at)),
-        };
+        });
         row.unwrap_or(0)
     }
 
-    // the row of the folder drawn that files the channel `id`
-    fn folding(&self, id: &str, spots: &[Spot]) -> Option<usize> {
-        let folder = Spot::Folder(self.folder_of(id)?);
-        spots.iter().position(|listed| *listed == folder)
+    pub(crate) fn walk_to(&mut self, list: &Rows, row: usize) {
+        if let Some(walked) = list.rows.get(row) {
+            self.rooms_cursor = Some(walked.spot());
+            self.laid.lines.scroll_to_reveal_item(list.line_of(row));
+        }
     }
 
     // A room the list leaves out (an archived channel) hands its row to the
@@ -323,4 +313,8 @@ impl Chat {
         let last = || before.iter().rev().copied().find_map(at);
         next.or_else(last)
     }
+}
+
+fn folder_at(list: &Rows, folder: u64) -> Option<usize> {
+    (list.rows.iter()).position(|row| row.folder() == Some(folder))
 }

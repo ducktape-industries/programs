@@ -9,10 +9,12 @@ use view::design::{Nav, Page};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful, relative};
 
+use crate::offered::Listed;
 use crate::{Naming, Nobody, Quickchats, Rename, Shown, words};
 
 pub(crate) const AGENT: &str = "quickchat-agent";
 pub(crate) const DRAFT: &str = "quickchat-draft";
+const FINDER: &str = "quickchat-agent-named";
 pub(crate) const NAME: &str = "quickchat-name";
 pub(crate) const TITLE: &str = "quickchat-title";
 
@@ -252,7 +254,7 @@ impl Quickchats {
             .kind(design::Kind::Primary)
             .enabled(chosen.is_some() | in_doubt)
             .busy(sending);
-        let chip = self.agents.ready().is_some().then(|| {
+        let chip = self.offered.is_read().then(|| {
             let toggle = cx.listener(|view: &mut Quickchats, _: &ClickEvent, window, cx| {
                 view.toggle_choosing(window, cx)
             });
@@ -307,18 +309,16 @@ impl Quickchats {
             let [_, _, asks] = words::nobody(&nobody);
             (asks, false)
         });
-        let agents = match (self.agents.ready(), self.agents.failed()) {
-            (Some(agents), _) if agents.is_empty() => Some((words::NO_AGENTS.to_owned(), false)),
-            (Some(_), _) => named.map(|name| (words::opens_with(name), false)),
-            (None, Some(refused)) => Some((design::sentence(refused), true)),
-            (None, None) => None,
+        let agents = match self.offered.failed() {
+            Some(refused) => Some((design::sentence(refused), true)),
+            None if self.offered.is_nobody() => Some((words::NO_AGENTS.to_owned(), false)),
+            None => named.map(|name| (words::opens_with(name), false)),
         };
         asked.or(nobody).or(agents)
     }
 
     fn choices(&self, ladder: &design::Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
         let chosen = self.chosen();
-        let answering = self.askable().to_vec();
         let puts_away = cx.listener(|view: &mut Quickchats, event: &KeyDownEvent, window, cx| {
             if event.keystroke.key == "escape" {
                 view.put_choices_away(window, cx);
@@ -333,8 +333,26 @@ impl Quickchats {
             .flex()
             .flex_wrap()
             .gap(design::space::XS);
+        let finder = self.offered.goes_on().then(|| {
+            let field = Input::new(FINDER, &self.offered.finder, words::FIND);
+            let field = design::field_box(field, ladder, theme).placeholder(words::FIND);
+            div().w_full().child(field)
+        });
+        let list = list.children(finder);
+        let says = |list: Stateful<Div>, words: String| {
+            div().child(list.child(design::quiet(words, theme)))
+        };
+        let answering = match self.offered.listed() {
+            Listed::Reading => return says(list, words::READING.to_owned()),
+            Listed::Refused(refused) => return says(list, design::sentence(refused)),
+            Listed::Agents(agents) => agents,
+        };
         if answering.is_empty() {
-            return div().child(list.child(design::quiet(words::NO_AGENTS, theme)));
+            let nobody = match self.offered.is_nobody() {
+                true => words::NO_AGENTS,
+                false => words::NOBODY_NAMED,
+            };
+            return says(list, nobody.to_owned());
         }
         let buttons: Vec<_> = (answering.into_iter())
             .map(|agent| {
@@ -342,7 +360,7 @@ impl Quickchats {
                 let pick = cx.listener(move |view: &mut Quickchats, _: &ClickEvent, window, cx| {
                     view.choose(number, window, cx)
                 });
-                design::button(choice(number), agent.name, ladder, theme, pick)
+                design::button(choice(number), agent.name.clone(), ladder, theme, pick)
                     .small()
                     .selected(chosen == Some(number))
             })

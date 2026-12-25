@@ -13,6 +13,7 @@ pub(crate) fn keep(ctx: &ExecCtx, channel: &ChannelRow) -> Result<(), Error> {
     let was = CHANNELS.get(ctx, &channel.id)?;
     crate::finding::rewrite(ctx, was.as_ref(), channel);
     CHANNELS.put(ctx, &channel.id, channel);
+    crate::shown::note(ctx, channel);
     note(ctx, channel);
     Ok(())
 }
@@ -26,6 +27,7 @@ fn note(ctx: &ExecCtx, channel: &ChannelRow) {
 
 pub(crate) fn noted_from_the_start(ctx: &ExecCtx) {
     crate::finding::NOTED.begun(ctx);
+    crate::shown::NOTED.begun(ctx);
     OPENED_NOTED.put(ctx, &JoinWalk::Done);
 }
 
@@ -63,17 +65,14 @@ pub(crate) fn rooms(
     page: &PageRequest,
     heads: bool,
 ) -> Result<PageResponse<Room>, Error> {
-    let noted = OPENED_NOTED.get(ctx)? == Some(JoinWalk::Done);
-    let ids = match noted {
-        true => OPENED.range(ctx, page)?.map(Some),
-        false => CHANNELS
-            .range(ctx, page)?
-            .map(|(id, channel)| (!channel.archived).then_some(id)),
+    let ids = match crate::shown::NOTED.whole(ctx)? {
+        true => crate::shown::to(ctx, reader, page)?.map(Some),
+        false => CHANNELS.range(ctx, page)?.map(|(id, channel)| {
+            let shown = !channel.archived & (!is_direct(&id) | seated(ctx, &id, reader));
+            shown.then_some(id)
+        }),
     };
-    let listed = ids.items.into_iter().flatten().filter(|id| {
-        let theirs = is_direct(id) && !seated(ctx, id, reader);
-        !theirs
-    });
+    let listed = ids.items.into_iter().flatten();
     Ok(PageResponse {
         height: ids.height,
         items: match heads {

@@ -77,7 +77,12 @@ viewport of its own, and the page that holds the frame scrolls them. Older messa
 Show older control above the first row, where a list that scrolls itself pages them in as its
 first row comes into view. A thread's replies are read the same way, back from the newest: a box
 that scrolls pages them in, and replies laid out whole, in such a frame or as rows of a comment
-list, carry a Show older replies control. A link to an older reply reads back to it. A thread under its root has no edge to drag. Where a list stands is the
+list, carry a Show older replies control. A thread opened on one of its replies is read around that
+reply, a screenful before it (`RepliesBetween`) and one after (`RepliesFrom`), and reads the newer
+ones as its reader goes down, so an old reply opens as fast in a thread of thousands. Until it is
+read to its newest it offers Latest and draws no reply that comes meanwhile, and the reader's own
+reply takes it there; replies laid out whole have no foot to scroll to, so those read on to the newest
+by themselves. A thread under its root has no edge to drag. Where a list stands is the
 page's then, so only the reader's own post (`Aim::Posted`) and a row the reader asked for (find, a
 burst) still ask the list to reveal it, which a host at wire level 63 carries out by scrolling the
 page. The reader's own post asks for the end of a timeline that follows its tail, so the host
@@ -215,7 +220,7 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   The thread it was routed to is kept with the room it holds, so a view whose state new code takes
   over (the host hands a route out once) still draws that thread alone. Framed, it reads that thread
   and not the room's timeline, and a thread the frame is moved off closes. A route that names one of
-  its replies lands on that reply, the thread's pages read until it is in. The frame reads the
+  its replies lands on that reply, the thread read around it. The frame reads the
   thread without asking `THREAD_OPEN`, and tells it read in `SHOWN` as that thread.
 - `NOTES` (`NotesAsk { at, messages }`, answered `Notes { notes }`): the line under each of the
   reader's posts, asked again when `notes` moves. Asked only of an embedder whose `accessories`
@@ -247,12 +252,14 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
 - `POST` (`PostAsk { at, message_id, blocks, in_timeline }`, answered `Posted::Taken` or
   `Posted::Refused`): a post the embedder sends, where `posts` is given or the place is sealed;
   the view refuses an edit in a sealed place itself.
-- `ROOMS` (`RoomsAsk { at }`, answered `NamedRooms { rooms }`): the rooms the embedder names, in
-  the order it offers them, asked again when `rooms` moves and when a person starts a `#`
-  (`named.rs`). An embedder moves `rooms` when a room's name, link, group or offer changes, or a
-  room comes or goes, and not for a new order alone: the `#` reads that. The composer offers them after `#`, each by its `group`,
-  writing `[#name](link)`, and a message's `#word` that is one of their names alone links to it
+- `ROOMS` (`RoomsAsk { at }`, answered `NamedRooms { rooms }`): the rooms the embedder names, asked
+  again when `rooms` moves (`named.rs`). An embedder moves `rooms` when a room's name, link or offer
+  changes, or a room comes or goes. A message's `#word` that is one of their names alone links to it
   (`links::Rooms`).
+- `ROOMS_OFFERED` (the same ask and answer): the rooms in the order the embedder offers them, asked
+  once as a person starts a `#`, so an embedder reads what only the menu needs then. The menu opens as
+  it is answered, each room by its `group`, writing `[#name](link)`; an embedder that does not know the
+  ask is offered by what it answered `ROOMS`.
 
 An embedder that hears nothing gets the defaults: no unread line, threads below their messages.
 Fields and variants are only appended, and both sides read with `frame::decode`, which takes the
@@ -294,7 +301,7 @@ Each part keeps its own state and its own reads, and moves alone (view SDK READM
 - `Draft`, one a composer (`src/drafts.rs`): the words, the files staged, the posts on their way. A
   key press moves its draft, so its composer is drawn again and no message is. What a draft asks of the
   conversation around it is `settle_drafts`.
-- `Thread`, one an open thread (`src/threads.rs`): its root and replies, its older pages, its list and
+- `Thread`, one an open thread (`src/threads.rs`): its root and replies, its older and newer pages, its list and
   the links its messages write. An answer lands on the thread that asked for it, so one that comes late
   never lands on another thread or room.
 - `Files` (`src/attach/files.rs`): each file a message or a draft carries, read once, and the one sound,

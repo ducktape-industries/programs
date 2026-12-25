@@ -50,6 +50,8 @@ struct World {
     refuse_accounts: Rc<Cell<bool>>,
     kept: Rc<RefCell<BTreeMap<String, Vec<u8>>>>,
     seats: Rc<RefCell<Vec<String>>>,
+    heads: Rc<RefCell<BTreeMap<String, u64>>>,
+    refuse_heads: Rc<Cell<bool>>,
 }
 
 impl World {
@@ -57,6 +59,7 @@ impl World {
         let notifier = TestNotifier::new();
         let host = notifier.host();
         self.answer(&host);
+        let _ = host.stream::<methods::WatchReadParts>();
         let kept = self.kept.clone();
         host.handle::<StoreGet>(move |key| Ok(kept.borrow().get(&key).cloned()));
         let kept = self.kept.clone();
@@ -87,6 +90,18 @@ impl World {
         let world = self.clone();
         answer_both(host, move |query| {
             Ok(match query {
+                Asked::Talk(conversations::Query::Heads { .. }) if world.refuse_heads.get() => {
+                    return Err(view::host::Error::new("refused", "not now"));
+                }
+                Asked::Talk(conversations::Query::Heads { resources }) => {
+                    let heads = world.heads.borrow();
+                    let head = |resource: conversations::Resource| {
+                        let head = *heads.get(&resource.id)?;
+                        Some((resource, head))
+                    };
+                    let heads = resources.into_iter().filter_map(head).collect();
+                    Answer::Talk(conversations::Reply::Heads(heads))
+                }
                 Asked::Chat(Query::Rooms { .. }) => {
                     let mut rooms = world.rooms.borrow().clone();
                     for room in &mut rooms {
@@ -384,4 +399,155 @@ fn a_message_anywhere_asks_for_no_room_and_answers_no_list_again() {
         notifier.run_until_parked();
         assert_eq!(asked(&notifier), before);
     }
+}
+
+fn followed(notifier: &TestNotifier<ChatNotices>) -> Vec<Vec<String>> {
+    let followed = notifier.host().requests::<methods::WatchReadParts>();
+    (followed.into_iter())
+        .map(|parts| parts.into_iter().map(|part| part.conversation).collect())
+        .collect()
+}
+
+fn begun(notifier: &TestNotifier<ChatNotices>) -> Vec<(String, u64)> {
+    let begun = notifier.host().requests::<methods::StartReadDisplay>();
+    (begun.into_iter().flatten())
+        .map(|start| (start.conversation, start.display_after))
+        .collect()
+}
+
+fn key(room: &str) -> String {
+    crate::read::place_key(room)
+}
+
+fn read_to(read_to: Option<u64>) -> methods::PartRead {
+    methods::PartRead {
+        read_to,
+        ..Default::default()
+    }
+}
+
+fn a_world_of_two_rooms() -> World {
+    let world = World::default();
+    *world.rooms.borrow_mut() = vec![room("general", "General"), room("random", "Random")];
+    let heads = [("general", 7), ("random", 4)];
+    let heads = heads.map(|(room, head)| (room.to_owned(), head));
+    *world.heads.borrow_mut() = BTreeMap::from(heads);
+    world
+}
+
+#[test]
+fn a_room_never_read_begins_at_its_newest_message_once_and_a_read_one_where_it_was_read() {
+    let world = a_world_of_two_rooms();
+    let mut notifier = world.notifier();
+    world.start(&mut notifier);
+    assert_eq!(followed(&notifier), [vec![key("general"), key("random")]]);
+    let feed = notifier.host().stream::<methods::WatchReadParts>();
+    feed.send(vec![read_to(None), read_to(Some(2))]);
+    notifier.run_until_parked();
+    assert_eq!(begun(&notifier), [(key("general"), 7)]);
+    world.moved(&mut notifier);
+    assert_eq!(followed(&notifier).len(), 1, "both rooms have begun");
+    world.rooms.borrow_mut().push(room("ideas", "Ideas"));
+    world.moved(&mut notifier);
+    assert_eq!(followed(&notifier)[1..], [vec![key("ideas")]]);
+    feed.send(vec![read_to(None)]);
+    notifier.run_until_parked();
+    let begins = [(key("general"), 7), (key("ideas"), 0)];
+    assert_eq!(begun(&notifier), begins, "nobody wrote in it yet");
+    let told = notifier.host().requests::<methods::TellShown>();
+    assert!(told.is_empty(), "nothing listed is read: {told:?}");
+}
+
+#[test]
+fn heads_a_node_refused_are_asked_for_again_as_the_list_lands_and_by_nothing_else() {
+    let world = a_world_of_two_rooms();
+    world.refuse_heads.set(true);
+    let mut notifier = world.notifier();
+    world.start(&mut notifier);
+    let unread = |notifier: &mut TestNotifier<ChatNotices>| {
+        let feed = notifier.host().stream::<methods::WatchReadParts>();
+        feed.send(vec![read_to(None), read_to(None)]);
+        notifier.run_until_parked();
+    };
+    unread(&mut notifier);
+    assert!(begun(&notifier).is_empty());
+    notifier.update(|_, cx| cx.notify());
+    notifier.run_until_parked();
+    assert_eq!(followed(&notifier).len(), 1);
+    world.refuse_heads.set(false);
+    world.rooms.borrow_mut()[0].channel.name = "Everyone".into();
+    world.moved(&mut notifier);
+    unread(&mut notifier);
+    assert_eq!(begun(&notifier), [(key("general"), 7), (key("random"), 4)]);
+}
+
+#[test]
+fn positions_an_earlier_build_kept_go_to_the_host_before_a_room_begins() {
+    let world = a_world_of_two_rooms();
+    let old = BTreeMap::from([("general".to_owned(), 1u64)]);
+    let old = view::methods::encode(&old);
+    let mut notifier = world.notifier();
+    notifier.host().never::<StoreGet>();
+    world.start(&mut notifier);
+    assert!(followed(&notifier).is_empty(), "the old positions are out");
+    notifier
+        .host()
+        .handle::<StoreGet>(move |key| Ok((key == "reads/0102").then(|| old.clone())));
+    notifier.host().answer_held::<StoreGet>();
+    notifier.run_until_parked();
+    let shown = notifier.host().requests::<methods::TellShown>();
+    assert_eq!(shown.len(), 1);
+    assert_eq!(
+        (shown[0].conversation.clone(), shown[0].since),
+        (key("general"), 1)
+    );
+    assert_eq!(followed(&notifier).len(), 1);
+    let seen = notifier.host().requests::<methods::NotifySeenAll>();
+    assert_eq!(seen.len(), 1, "the old notifier's rows are read with them");
+    let kept = notifier.host().requests::<StoreSet>();
+    let removed = |(key, value): &(String, Option<Vec<u8>>)| key == "reads/0102" && value.is_none();
+    assert_eq!(kept.iter().filter(|set| removed(set)).count(), 1);
+}
+
+#[test]
+fn old_positions_that_do_not_read_stay_kept_and_the_rooms_begin() {
+    let world = a_world_of_two_rooms();
+    let mut notifier = world.notifier();
+    notifier
+        .host()
+        .handle::<StoreGet>(|key| match key.as_str() {
+            "reads/0102" => Err(view::host::malformed("the store is unavailable".into())),
+            _ => Ok(None),
+        });
+    world.start(&mut notifier);
+    let kept = notifier.host().requests::<StoreSet>();
+    assert!(
+        kept.iter().all(|(key, _)| !key.starts_with("read")),
+        "{kept:?}"
+    );
+    assert!(notifier.host().requests::<methods::TellShown>().is_empty());
+    assert_eq!(followed(&notifier).len(), 1);
+}
+
+#[test]
+fn a_disconnected_session_cannot_carry_reads_into_the_next_one() {
+    let world = a_world_of_two_rooms();
+    let old = BTreeMap::from([("general".to_owned(), 1u64)]);
+    let old = view::methods::encode(&old);
+    let mut notifier = world.notifier();
+    notifier.host().never::<StoreGet>();
+    world.start(&mut notifier);
+    let session = notifier.host().stream::<HostSession>();
+    session.send(Session::default());
+    notifier.run_until_parked();
+    notifier
+        .host()
+        .handle::<StoreGet>(move |key| Ok((key == "reads/0102").then(|| old.clone())));
+    notifier.host().answer_held::<StoreGet>();
+    notifier.run_until_parked();
+    let told = notifier.host().requests::<methods::TellShown>();
+    assert!(told.is_empty(), "{told:?}");
+    assert!(begun(&notifier).is_empty());
+    let kept = notifier.host().requests::<StoreSet>();
+    assert!(kept.iter().all(|(key, _)| key != "reads/0102"), "{kept:?}");
 }

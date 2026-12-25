@@ -9,8 +9,8 @@ use crate::listen::{
 };
 use crate::ops::{delete, edit, post, react};
 use crate::queries::{
-    around, attention, by_id, quotes, reactors, replies_between, roots, roots_between, seen_by,
-    tagged, text_search, thread,
+    around, attention, by_id, quotes, reactors, replies_between, replies_from, roots,
+    roots_between, seen_by, tagged, text_search, thread,
 };
 use crate::reader::Reader;
 use crate::{Address, Op, Query, Reply, Resource};
@@ -83,6 +83,7 @@ impl Program for Conversations {
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         moves::founded(ctx, crate::upgrade::MOVES);
         crate::writers::NOTED.begun(ctx);
+        crate::repliers::NOTED.begun(ctx);
         Ok(())
     }
 
@@ -501,6 +502,18 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             let thread = replies_between(ctx, reader, root_key, root_seq, (from, before), &page)?;
             (thread, viewer)
         }
+        Query::RepliesFrom {
+            resource,
+            root_seq,
+            viewer,
+            from,
+            page,
+        } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            let thread = replies_from(ctx, reader, (root_key, root_seq), from, &page)?;
+            (thread, viewer)
+        }
         Query::TagSearch {
             tag,
             viewer,
@@ -628,7 +641,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             let root_key = key(&resource)?;
             reader.room(ctx, &root_key)?;
             (
-                Reply::Repliers(crate::queries::repliers(ctx, reader, &root_key, roots)?),
+                Reply::Repliers(crate::repliers::of(ctx, reader, &root_key, roots)?),
                 vec![],
             )
         }

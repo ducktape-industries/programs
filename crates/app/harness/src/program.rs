@@ -350,6 +350,9 @@ impl Program for Harness {
             } => Ok(Reply::Askable(crate::askable::askable_named(
                 ctx, account, &starts, &page,
             )?)),
+            Query::AskableOf { account, agents } => Ok(Reply::Askable(crate::askable::askable_of(
+                ctx, account, &agents,
+            )?)),
             Query::Setups { page } => Ok(Reply::Setups(crate::cards::setups(ctx, &page)?)),
             Query::AgentNow { agent } => Ok(Reply::AgentNow(crate::cards::now(ctx, agent)?)),
             Query::BoundPlaces { conversation, page } => Ok(Reply::BoundPlaces(

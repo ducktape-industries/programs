@@ -193,31 +193,38 @@ fn named(query: identity::Query) -> identity::Reply {
         .unwrap_or_else(|| panic!("the view reads the accounts it shows: {query:?}"))
 }
 
-fn harnessed(query: harness::Query, agents: &[&[u64]], work: harness::Reply) -> harness::Reply {
-    let harness::Query::Askable { page, .. } = query else {
+fn harnessed(query: harness::Query, agents: &[u64], work: harness::Reply) -> harness::Reply {
+    let harness::Query::AskableOf { agents: asked, .. } = query else {
         return work;
     };
-    let at = page.after.map_or(0, |after| usize::from(after[0]));
-    let asked = |agent: &u64| harness::AskableAgent {
-        agent: *agent,
-        name: match *agent {
+    let answers = |agent: u64| harness::AskableAgent {
+        agent,
+        name: match agent {
             AGENT => "chief".into(),
             other => format!("agent {other}"),
         },
     };
+    let asked = asked.into_iter().filter(|agent| agents.contains(agent));
     harness::Reply::Askable(harness::PageResponse {
         height: 9,
-        items: agents[at].iter().map(asked).collect(),
-        next: (at + 1 < agents.len()).then(|| vec![at as u8 + 1]),
+        items: asked.map(answers).collect(),
+        next: None,
     })
 }
 
-fn direct_rooms(query: chat::Query, open: &[&str]) -> chat::Reply {
-    let chat::Query::Names { ids } = query else {
-        panic!("the direct rooms are asked for by id: {query:?}");
+fn direct_rooms(query: chat::Query, open: &[&[&str]]) -> chat::Reply {
+    let chat::Query::Directs { page, .. } = query else {
+        panic!("the reader's own direct rooms are asked for: {query:?}");
     };
-    let there = ids.into_iter().filter(|id| open.contains(&id.as_str()));
-    chat::Reply::Names(there.map(|id| (id, String::new())).collect())
+    let at = page.after.map_or(0, |after| usize::from(after[0]));
+    let room = |id: &&str| chat::RoomName {
+        id: (*id).to_owned(),
+        name: String::new(),
+    };
+    chat::Reply::RoomNames(chat::PageRows {
+        items: open[at].iter().map(room).collect(),
+        next: (at + 1 < open.len()).then(|| vec![at as u8 + 1]),
+    })
 }
 
 fn kind_of(number: u64) -> identity::Kind {
@@ -319,11 +326,10 @@ fn rigged_view() -> (TestAppContext, Entity<Voice>) {
         .handle::<Asked<conversations::Conversations>>(|query| Ok(chat_reply(query)));
     cx.host()
         .handle::<Asked<identity::Identity>>(|query| Ok(named(query)));
-    cx.host().handle::<Asked<harness::Harness>>(|query| {
-        Ok(harnessed(query, &[&[AGENT]], working(None)))
-    });
     cx.host()
-        .handle::<Asked<chat::Chat>>(|query| Ok(direct_rooms(query, &[ROOM])));
+        .handle::<Asked<harness::Harness>>(|query| Ok(harnessed(query, &[AGENT], working(None))));
+    cx.host()
+        .handle::<Asked<chat::Chat>>(|query| Ok(direct_rooms(query, &[&[ROOM]])));
     let voice = cx.open::<Voice>();
     cx.host().stream::<HostSession>().send(session());
     cx.run_until_parked();
@@ -425,11 +431,12 @@ fn a_route_names_the_room_and_the_ring_it_answers() {
 fn with_no_route_the_view_offers_the_agents_the_person_has_a_direct_room_with_a_page_at_a_time() {
     let mut cx = TestAppContext::new();
     cx.host().handle::<Asked<harness::Harness>>(|query| {
-        let agents: [&[u64]; 3] = [&[21, 39], &[AGENT, 56], &[66]];
-        Ok(harnessed(query, &agents, working(None)))
+        Ok(harnessed(query, &[AGENT, 21, 39, 56, 66], working(None)))
     });
-    cx.host()
-        .handle::<Asked<chat::Chat>>(|query| Ok(direct_rooms(query, &[ROOM, "dm-18-66"])));
+    cx.host().handle::<Asked<chat::Chat>>(|query| {
+        let people: &[&str] = &["dm-18-30", "dm-18-31"];
+        Ok(direct_rooms(query, &[people, &[ROOM], &["dm-18-66"]]))
+    });
     cx.host()
         .handle::<Asked<SpeechProgram>>(|query| Ok(open_row(query)));
     cx.open::<Voice>();
@@ -440,6 +447,14 @@ fn with_no_route_the_view_offers_the_agents_the_person_has_a_direct_room_with_a_
         assert!(!cx.has_text(not_open), "{:?}", cx.texts());
     }
     assert!(!cx.has_text("agent 66"), "it is on the page after");
+    let asked = cx.host().requests::<Asked<harness::Harness>>();
+    let asked: Vec<Vec<u64>> = (asked.into_iter())
+        .filter_map(|query| match query {
+            harness::Query::AskableOf { agents, .. } => Some(agents),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(asked, [vec![30, 31], vec![AGENT]], "the reader's own rooms");
     cx.simulate_click("voice-more-agents");
     cx.run_until_parked();
     assert!(cx.has_text("agent 66"), "{:?}", cx.texts());
@@ -710,7 +725,7 @@ fn a_reply_that_lands_after_its_call_ended_is_not_spoken_into_the_next() {
 fn the_agents_live_work_shows_as_a_working_row_under_the_ask() {
     let mut cx = rigged();
     cx.host().handle::<Asked<harness::Harness>>(|query| {
-        Ok(harnessed(query, &[&[AGENT]], working(Some("forge_log"))))
+        Ok(harnessed(query, &[AGENT], working(Some("forge_log"))))
     });
     live(&mut cx);
     let call = cx.host().stream::<VoiceConnect>();
@@ -734,7 +749,7 @@ fn the_voice_speaks_each_finished_sentence_of_the_agents_forming_answer_once() {
     let draft = Rc::new(RefCell::new(String::new()));
     let drafting = draft.clone();
     cx.host().handle::<Asked<harness::Harness>>(move |query| {
-        Ok(harnessed(query, &[&[AGENT]], answering(&drafting.borrow())))
+        Ok(harnessed(query, &[AGENT], answering(&drafting.borrow())))
     });
     let standing = cx.host().stand::<harness::Harness>();
     live(&mut cx);
@@ -1206,7 +1221,7 @@ fn a_refused_list_of_agents_says_so_and_reads_again() {
     cx.host()
         .refuse::<Asked<harness::Harness>>("unavailable", "the node is catching up");
     cx.host()
-        .handle::<Asked<chat::Chat>>(|query| Ok(direct_rooms(query, &[ROOM])));
+        .handle::<Asked<chat::Chat>>(|query| Ok(direct_rooms(query, &[&[ROOM]])));
     cx.host()
         .handle::<Asked<SpeechProgram>>(|query| Ok(open_row(query)));
     cx.open::<Voice>();
@@ -1217,9 +1232,8 @@ fn a_refused_list_of_agents_says_so_and_reads_again() {
     assert!(cx.has_text("Try again"), "{:?}", cx.texts());
     assert!(!shows(&cx, "unavailable"), "{:?}", cx.texts());
     assert!(logged(&cx, "unavailable: the node is catching up"));
-    cx.host().handle::<Asked<harness::Harness>>(|query| {
-        Ok(harnessed(query, &[&[AGENT]], working(None)))
-    });
+    cx.host()
+        .handle::<Asked<harness::Harness>>(|query| Ok(harnessed(query, &[AGENT], working(None))));
     cx.simulate_click("voice-read-again");
     cx.run_until_parked();
     assert!(cx.has_text("chief"), "{:?}", cx.texts());
@@ -1480,7 +1494,7 @@ fn huddle_room(query: chat::Query) -> chat::Reply {
             meta: Default::default(),
         })),
         chat::Query::Seated { channel_ids, .. } => chat::Reply::Seated(channel_ids),
-        other => direct_rooms(other, &[ROOM]),
+        other => direct_rooms(other, &[&[ROOM]]),
     }
 }
 
@@ -1678,12 +1692,11 @@ fn drawn_in_a_huddle_one_press_on_an_agent_calls_it_into_the_call() {
 fn an_agent_picked_in_a_huddle_is_called_and_speaks_as_itself_before_its_name_is_read() {
     const UNREAD: u64 = 22;
     let (mut cx, voice, told) = rigged_in_a_huddle();
-    cx.host().handle::<Asked<harness::Harness>>(|query| {
-        Ok(harnessed(query, &[&[UNREAD]], working(None)))
-    });
+    cx.host()
+        .handle::<Asked<harness::Harness>>(|query| Ok(harnessed(query, &[UNREAD], working(None))));
     cx.host().handle::<Asked<chat::Chat>>(|query| {
         Ok(match query {
-            chat::Query::Names { .. } => direct_rooms(query, &["dm-18-22"]),
+            chat::Query::Directs { .. } => direct_rooms(query, &[&["dm-18-22"]]),
             other => huddle_room(other),
         })
     });

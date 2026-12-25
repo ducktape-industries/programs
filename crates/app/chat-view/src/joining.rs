@@ -71,7 +71,7 @@ impl Chat {
             .filter(|info| query.is_empty() || info.channel.name.to_lowercase().contains(&query))
             .map(|info| Browsed {
                 info,
-                joined: self.sits_in(&info.channel.id),
+                joined: self.holds_account() & info.seated,
                 count: (browse.counts.ready())
                     .and_then(|counts| counts.get(&info.channel.id).copied()),
             })

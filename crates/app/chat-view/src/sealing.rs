@@ -67,7 +67,8 @@ pub(crate) struct Seals {
     // the one read out of a room no read follows: a newer one takes its place
     reading: BTreeMap<String, Task<()>>,
     pub(crate) keeping: Option<Task<()>>,
-    pub(crate) sealable: BTreeSet<String>,
+    // the rooms of more than two read and found unsealed
+    pub(crate) unsealed: BTreeSet<String>,
     pub(crate) device: Entering,
     pub(crate) opened: Option<String>,
     pub(crate) slot: Slot,
@@ -205,6 +206,63 @@ async fn people(host: &Host, readers: &[u64], known: Option<bool>) -> Result<boo
     Ok(!program)
 }
 
+/// Whether every one of a room is a person, this one among them on a device its account holds.
+async fn seals_as_a_group(host: Host, slot: Slot, channel: String, me: u64) -> Result<bool, Error> {
+    let held = ready(&host, &slot, me).await?;
+    let targets = targets_of::<Mls>(&host, &[me], PEOPLE).await?;
+    if !mine_live(&host, &held, &targets).await? {
+        return Ok(false);
+    }
+    let seated = crate::queries::members(host.clone(), channel).await?;
+    let seated = seated.iter().filter_map(|row| row.principal.account());
+    let seated: Vec<u64> = seated.collect();
+    if !seated.contains(&me) {
+        return Ok(false);
+    }
+    people(&host, &seated, None).await
+}
+
+async fn read_unsealed(
+    host: &Host,
+    held: &Held,
+    channel: &str,
+    me: u64,
+    known_people: Option<bool>,
+) -> Result<Read, Error> {
+    let Some((low, high)) = chat_contract::dm_peers(channel) else {
+        return Ok(Read::Open {
+            sealable: false,
+            peer_live: false,
+            offered: Vec::new(),
+        });
+    };
+    let accounts = [low, high];
+    let targets = targets_of::<Mls>(host, &accounts, PEOPLE).await?;
+    let peer_live = (accounts.iter())
+        .filter(|account| **account != me)
+        .all(|account| targets.get(account).is_some_and(|held| !held.is_empty()));
+    let all_people = people(host, &accounts, known_people).await?;
+    let mine = mine_live(host, held, &targets).await?;
+    let sealable = all_people & accounts.contains(&me) & mine & peer_live;
+    let devices: Vec<Vec<u8>> = (targets.values().flatten())
+        .filter(|_| sealable)
+        .map(|target| target.device.clone())
+        .collect();
+    let offered = match devices.is_empty() {
+        true => Vec::new(),
+        false => <Mls as mls_view::Program>::key_packages(host, devices)
+            .await?
+            .into_iter()
+            .map(|offer| (offer.device, offer.key_package))
+            .collect(),
+    };
+    Ok(Read::Open {
+        sealable,
+        peer_live,
+        offered,
+    })
+}
+
 async fn read_room(
     host: &Host,
     slot: &Slot,
@@ -213,45 +271,15 @@ async fn read_room(
     known_people: Option<bool>,
 ) -> Result<Read, Error> {
     let held = ready(host, slot, me).await?;
-    let readers = <Rooms as conversations_sealed::Client>::readers(host, channel).await?;
-    let accounts = readers.accounts.clone().unwrap_or_default();
-    let targets = targets_of::<Mls>(host, &accounts, PEOPLE).await?;
-    let group = conversations_sealed::group::<Rooms>(host, channel).await?;
-    let sealing = host
-        .query(conversations_contract::ask::Sealing {
-            resources: vec![crate::place::resource(channel)],
-        })
-        .await?;
-    let before_mls =
-        (sealing.into_iter()).find(|(room, _)| *room == crate::place::resource(channel));
-    if group.is_none() && before_mls.is_none() {
-        let peer_live = (accounts.iter())
-            .filter(|account| **account != me)
-            .all(|account| targets.get(account).is_some_and(|held| !held.is_empty()));
-        let direct = chat_contract::dm_peers(channel).is_some();
-        let all_people = match readers.accounts {
-            Some(accounts) => people(host, &accounts, known_people).await?,
-            None => false,
-        };
-        let mine = mine_live(host, &held, &targets).await?;
-        let sealable = all_people && accounts.contains(&me) && mine && (peer_live || !direct);
-        let devices: Vec<Vec<u8>> = (targets.values().flatten())
-            .filter(|_| sealable && direct)
-            .map(|target| target.device.clone())
-            .collect();
-        let offered = match devices.is_empty() {
-            true => Vec::new(),
-            false => <Mls as mls_view::Program>::key_packages(host, devices)
-                .await?
-                .into_iter()
-                .map(|offer| (offer.device, offer.key_package))
-                .collect(),
-        };
-        return Ok(Read::Open {
-            sealable,
-            peer_live,
-            offered,
-        });
+    let resource = crate::place::resource(channel);
+    let sealing = conversations_contract::ask::Sealing {
+        resources: vec![resource.clone()],
+    };
+    let group = conversations_sealed::group::<Rooms>(host, channel);
+    let (group, sealing) = futures::future::try_join(group, host.query(sealing)).await?;
+    let before_mls = (sealing.into_iter()).find(|(room, _)| *room == resource);
+    if let (None, None) = (&group, &before_mls) {
+        return read_unsealed(host, &held, channel, me, known_people).await;
     }
     let keys = match before_mls {
         Some(_) => {
@@ -275,7 +303,10 @@ async fn read_room(
         None => BTreeMap::new(),
     };
     let standing = match &group {
-        Some(group) => read_group(host, &held, channel, group, &readers).await?,
+        Some(group) => {
+            let readers = <Rooms as conversations_sealed::Client>::readers(host, channel).await?;
+            read_group(host, &held, channel, group, &readers).await?
+        }
         None => conversations_sealed::Standing {
             within: conversations_sealed::emulation::<Rooms>(&held).is_some(),
             ..Default::default()
@@ -432,12 +463,45 @@ impl Chat {
     }
 
     pub(crate) fn sealable_group(&self, channel: &str) -> bool {
-        self.seals.sealable.contains(channel)
+        let details = self.details.as_ref();
+        let sealable = details.is_some_and(|details| details.sealable.ready() == Some(&true));
+        sealable & self.seals.unsealed.contains(channel)
+    }
+
+    /// Only the open details offer to seal a room, so only they ask who sits in it for that.
+    pub(crate) fn settle_sealable(&mut self, cx: &mut Context<Self>) {
+        let id = self.room_id();
+        let info = self.info(&id);
+        let is_members_only = info.is_some_and(|info| info.channel.members_only());
+        let details = self.details.as_ref();
+        let unread = details.is_some_and(|details| details.sealable.is_idle());
+        if unread & is_members_only & self.seals.unsealed.contains(&id) {
+            self.read_sealable(cx);
+        }
+    }
+
+    fn read_sealable(&mut self, cx: &mut Context<Self>) {
+        let (Some(me), true) = (self.my_account(), self.details.is_some()) else {
+            return;
+        };
+        let (slot, id) = (self.seals.slot.clone(), self.room_id());
+        cx.reread_then(
+            self,
+            |chat| &mut chat.details.get_or_insert_default().sealable,
+            |_, reading| seals_as_a_group(reading.host(), slot, id, me),
+            Self::read_sealable,
+            |chat, cx| {
+                let sealable = chat.details.as_ref().map(|details| &details.sealable);
+                if let Some(refusal) = sealable.and_then(|sealable| sealable.failed()) {
+                    cx.log_refused("whether the room can be sealed", refusal);
+                }
+            },
+        );
     }
 
     pub(crate) fn seal_group(&mut self, cx: &mut Context<Self>) {
         let id = self.room_id();
-        if self.seals.sealable.remove(&id) {
+        if self.seals.unsealed.remove(&id) {
             self.seal_conversation(id, cx);
         }
     }
@@ -651,10 +715,7 @@ impl Chat {
                 self.seals.rooms.remove(&id);
                 let direct = chat_contract::dm_peers(&id).is_some();
                 if !direct {
-                    match sealable {
-                        true => self.seals.sealable.insert(id.clone()),
-                        false => self.seals.sealable.remove(&id),
-                    };
+                    self.seals.unsealed.insert(id.clone());
                 }
                 let seals_by_itself = direct
                     && sealable
@@ -665,7 +726,7 @@ impl Chat {
                 }
             }
             Ok(Read::Sealed(seal)) => {
-                self.seals.sealable.remove(&id);
+                self.seals.unsealed.remove(&id);
                 let (owes, lost) = (seal.owes(), seal.lost());
                 self.seals
                     .rooms

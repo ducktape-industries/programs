@@ -148,6 +148,52 @@ fn a_threads_replies_are_read_newest_first_a_page_at_a_time_and_from_the_oldest_
 }
 
 #[test]
+fn a_thread_reads_on_from_a_reply_a_page_at_a_time_however_long_it_is() {
+    let work_of = |replies: u64| {
+        let mut chat = Talk::with_room(Posting::Anyone);
+        chat.post(&ADA, "m1", "question", None);
+        for n in 2..=replies {
+            chat.post(&BO, &format!("m{n}"), "answer", Some(1));
+        }
+        chat.post(&CY, "elsewhere", "elsewhere", None);
+        chat.post(&CY, "late", "late", Some(1));
+        let late = replies + 2;
+        let read = |from: u64, after: Option<Vec<u8>>| {
+            let asked = Query::RepliesFrom {
+                resource: room("general"),
+                root_seq: 1,
+                viewer: vec![],
+                from,
+                page: PageRequest {
+                    after,
+                    limit: Some(3),
+                },
+            };
+            let Reply::Thread {
+                root,
+                replies: crate::PageResponse { items, next, .. },
+            } = chat.ask(asked)
+            else {
+                panic!("a thread answers a thread");
+            };
+            assert_eq!(root.expect("the root").seq, 1);
+            (seqs(&items), next)
+        };
+        chat.store.borrow_mut().work = ::program::Work::default();
+        let (page, next) = read(5, None);
+        let work = chat.store.borrow().work;
+        assert_eq!(page, [5, 6, 7]);
+        let (page, next) = read(5, next);
+        assert_eq!(page, [8, 9, 10], "a cursor goes on where its page ended");
+        assert!(next.is_some());
+        assert_eq!(read(late - 2, None), (vec![late - 2, late], None));
+        assert_eq!(read(late + 1, None), (vec![], None));
+        (work.gets, work.scanned)
+    };
+    assert_eq!(work_of(20), work_of(80));
+}
+
+#[test]
 fn a_reply_to_a_reply_lands_under_its_root_and_counts_there_once() {
     let mut chat = Talk::with_room(Posting::Anyone);
     chat.post(&ADA, "m1", "question", None);

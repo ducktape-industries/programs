@@ -6,7 +6,7 @@ use program::live::{Grant, key as grant_key};
 
 fn grant(talk: &Talk, id: &str, account: Option<u64>) -> Grant {
     talk.reads()
-        .record(grant_key(&crate::typing_room(&key(id)), account))
+        .record(grant_key(&crate::typing_room(&room(id)), account))
         .unwrap()
         .unwrap_or_default()
 }
@@ -37,7 +37,7 @@ fn typing_grants_follow_posting_seats_and_closing() {
     talk.set_posting(GENERAL, Posting::Anyone);
     assert!(
         talk.reads()
-            .record::<Grant>(grant_key(&crate::typing_room(&key(GENERAL)), Some(2)))
+            .record::<Grant>(grant_key(&crate::typing_room(&room(GENERAL)), Some(2)))
             .unwrap()
             .is_none()
     );
@@ -69,10 +69,20 @@ fn preparing_a_conversation_follows_no_one() {
 }
 
 #[test]
-fn arbitrary_root_keys_map_to_distinct_bounded_live_rooms() {
-    let short = crate::typing_room(&key(GENERAL));
-    let long = crate::typing_room(&"x".repeat(program::live::MAX_NAMESPACE + 1));
-    assert_ne!(short, long);
-    assert!(long.len() < program::live::MAX_NAMESPACE);
-    assert_eq!(crate::typing_room(&key(GENERAL)), short);
+fn a_resource_and_its_parts_share_one_bounded_live_room_each_part_marked() {
+    let mut long = room(GENERAL);
+    long.id = "x".repeat(program::live::MAX_NAMESPACE + 1);
+    assert_ne!(
+        crate::typing_room(&room(GENERAL)),
+        crate::typing_room(&long)
+    );
+    assert!(crate::typing_room(&long).len() < program::live::MAX_NAMESPACE);
+    let under = |part: &str| {
+        let part = crate::Part::new("block", part);
+        crate::typing_part(&crate::Address::at(room(GENERAL), vec![part]))
+    };
+    assert_eq!(crate::typing_part(&crate::Address::of(room(GENERAL))), "");
+    assert_ne!(under("5"), under("6"));
+    let longest = format!("typing/{}/{}/{}foot", u64::MAX, "f".repeat(64), under("5"));
+    assert!(longest.len() <= program::live::MAX_TRACK_NAME, "{longest}");
 }

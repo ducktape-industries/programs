@@ -261,38 +261,45 @@ pub async fn targets_of<G: Program>(
     accounts: &[u64],
     kinds: &[identity_contract::DeviceKind],
 ) -> Result<BTreeMap<u64, Vec<Target>>, Error> {
-    let mut targets = BTreeMap::new();
-    for &account in accounts {
-        let mut held = Vec::new();
-        let mut page = identity_contract::PageRequest::first(u64::from(PAGE));
-        loop {
-            let asked = identity_contract::ask::DeviceEntries {
-                account,
-                program: G::PROGRAM.into(),
-                page: page.clone(),
-            };
-            let answered = host.query(asked).await?;
-            for device in answered.items {
-                let wanted = kinds.contains(&device.kind);
-                let entry = device.entries.first();
-                if let Some(entry) = entry.filter(|_| wanted) {
-                    held.push(Target {
-                        device: device.key.clone(),
-                        mls_signature_key: entry.mls_signature_key,
-                        agreement_key: entry.agreement_key,
-                    });
-                }
-            }
-            match answered.next {
-                Some(next) => {
-                    page = identity_contract::PageRequest::resume(Some(next), u64::from(PAGE))
-                }
-                None => break,
+    let held = accounts
+        .iter()
+        .map(|account| devices_of::<G>(host, *account, kinds));
+    let held = futures::future::try_join_all(held).await?;
+    Ok(accounts.iter().copied().zip(held).collect())
+}
+
+async fn devices_of<G: Program>(
+    host: &G::Host,
+    account: u64,
+    kinds: &[identity_contract::DeviceKind],
+) -> Result<Vec<Target>, Error> {
+    let mut held = Vec::new();
+    let mut page = identity_contract::PageRequest::first(u64::from(PAGE));
+    loop {
+        let asked = identity_contract::ask::DeviceEntries {
+            account,
+            program: G::PROGRAM.into(),
+            page: page.clone(),
+        };
+        let answered = host.query(asked).await?;
+        for device in answered.items {
+            let wanted = kinds.contains(&device.kind);
+            let entry = device.entries.first();
+            if let Some(entry) = entry.filter(|_| wanted) {
+                held.push(Target {
+                    device: device.key.clone(),
+                    mls_signature_key: entry.mls_signature_key,
+                    agreement_key: entry.agreement_key,
+                });
             }
         }
-        targets.insert(account, held);
+        match answered.next {
+            Some(next) => {
+                page = identity_contract::PageRequest::resume(Some(next), u64::from(PAGE))
+            }
+            None => return Ok(held),
+        }
     }
-    Ok(targets)
 }
 
 pub async fn mine_live<G: Program>(

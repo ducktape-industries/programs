@@ -1,7 +1,7 @@
 //! The open room: opening it (on a message a link names), its roster, the thread beside it, and
 //! what the channel list says the reader has read. Its messages are conversations-view's.
 use crate::ChannelInfo;
-use chat_contract::{Principal, ask};
+use chat_contract::ask;
 use view::Standing;
 use view::prelude::*;
 
@@ -72,7 +72,6 @@ impl Chat {
             self.let_go_of_seals();
             self.read_place_title(&id, cx);
             self.read_room(cx);
-            self.read_active(cx);
         }
         let reader = self.my_account();
         let room = self.room.get_or_insert_default();
@@ -182,19 +181,7 @@ impl Chat {
         let Some(id) = self.room.as_ref().map(|room| room.id.clone()) else {
             return;
         };
-        self.read_members(cx);
         self.read_seal(id, cx);
-    }
-
-    pub(crate) fn read_members(&mut self, cx: &mut Context<Self>) {
-        let Some(room) = &self.room else { return };
-        let id = room.id.clone();
-        cx.reread(
-            self,
-            |chat| &mut room_of(chat).members,
-            move |_, reading| queries::members(reading.host(), id),
-            Self::read_members,
-        );
     }
 
     pub(crate) fn read_channels(&mut self, cx: &mut Context<Self>) {
@@ -208,13 +195,11 @@ impl Chat {
     }
 
     fn channels_landed(&mut self, cx: &mut Context<Self>) {
+        self.laid.rooms_moved();
         if let Some(refusal) = self.channels.refused().or(self.channels.failed()) {
             cx.log_refused("the channel list", refusal);
         }
-        if self.reading_active.is_none() {
-            self.read_active(cx);
-        }
-        self.read_refused_heads(cx);
+        self.settle_rooms_named(cx);
     }
 
     fn follow_peer(&self, id: &str, cx: &mut Context<Self>) -> Option<Standing> {
@@ -275,15 +260,6 @@ impl Chat {
 
     pub(crate) fn room_info(&self) -> Option<&ChannelInfo> {
         self.info(&self.room.as_ref()?.id)
-    }
-
-    pub(crate) fn roster(&self) -> Vec<(Principal, String)> {
-        let names = self.names();
-        let members = self.room.as_ref().and_then(|room| room.members.ready());
-        (members.into_iter().flatten())
-            .filter(|row| names.listed(&row.principal))
-            .map(|row| (row.principal.clone(), names.member(&row.principal)))
-            .collect()
     }
 }
 

@@ -914,7 +914,8 @@ hears the account (`Hears`, the rule harness delivers by). It is what a person c
 ask from (a quickchat's agent), so no reader guesses it from identity's accounts. It pages identity's `RunBy` for harness, so an account harness does not
 run is never read; `Cards`, `Agents` and `Setups` page the same agents first, a stopped one too, and then
 the accounts harness only keeps conversations for (`external-agent/`). `AskableNamed { account, starts, page }`
-answers those of them a typed word begins, by identity's `Named`. A choice of whom to ask draws the first page
+answers those of them a typed word begins, by identity's `Named`, and `AskableOf { account, agents }` those
+among accounts its reader already holds: the agent it picked before, the ones it has a direct room with. A choice of whom to ask draws the first page
 of `Askable` and, where that has a next page, a field that asks `AskableNamed` as the person types, so nobody
 reads or draws every agent of a large network to choose one.
 

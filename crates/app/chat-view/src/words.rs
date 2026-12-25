@@ -243,6 +243,7 @@ pub(crate) const ROOM_LINK: &str = "room link";
 
 pub(crate) const MEMBERS: &str = "Members";
 pub(crate) const NO_MEMBERS: &str = "No members added. An open channel needs none.";
+pub(crate) const READING_MEMBERS: &str = "Reading the members";
 pub(crate) const ARCHIVE_CHANNEL: &str = "Archive channel";
 pub(crate) const UNARCHIVE_CHANNEL: &str = "Unarchive channel";
 pub(crate) const UNARCHIVE: &str = "Unarchive";

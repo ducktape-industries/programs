@@ -307,6 +307,13 @@ pub(crate) fn rooms_named() -> Query {
     }
 }
 
+pub(crate) fn directs() -> Query {
+    Query::Directs {
+        reader: Principal::Account(18),
+        page: every(),
+    }
+}
+
 pub(crate) fn rooms_under() -> Query {
     Query::RoomsUnder {
         starts: "team-".into(),

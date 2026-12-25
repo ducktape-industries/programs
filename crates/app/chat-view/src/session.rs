@@ -72,6 +72,8 @@ impl Chat {
         }
         self.channels = Reread::default();
         self.spoken = Reread::default();
+        self.laid = Default::default();
+        self.offered = Default::default();
         self.choices = Reread::default();
         self.managed = Reread::default();
         self.managed_choices = Reread::default();
@@ -259,12 +261,7 @@ impl Chat {
             return Some(Gate::Archived);
         }
         let me = self.me()?;
-        let seated = self
-            .room
-            .as_ref()
-            .and_then(|room| room.members.ready())
-            .is_some_and(|members| members.iter().any(|m| m.principal == me));
-        (!info.channel.admits(&me, seated)).then_some(Gate::NotMember)
+        (!info.channel.admits(&me, info.seated)).then_some(Gate::NotMember)
     }
 
     pub(crate) fn unanswered(&self, principal: &Principal) -> Option<&'static str> {

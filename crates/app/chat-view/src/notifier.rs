@@ -1,16 +1,13 @@
 //! Chat's notifier: the names and rooms, followed for the sidebar's
-//! `notify.lists`, `notify.folder_lists` and `notify.titles` (`lists.rs`). Chat's notices are
-//! sidebar's, from attribution's changes, and where each room was read is the host's (README).
+//! `notify.lists`, `notify.folder_lists` and `notify.titles` (`lists.rs`), and where a room never
+//! read begins (`origins.rs`). Chat's notices are sidebar's, from attribution's changes, and where
+//! each room was read is the host's (README).
 use crate::ChannelInfo;
 use crate::queries::Peers;
 use chat_contract::Principal;
 use view::Notifier;
 use view::accounts::Names;
 use view::prelude::*;
-
-pub(crate) fn reads_key(signer: &str) -> String {
-    format!("reads/{signer}")
-}
 
 #[derive(Default)]
 pub struct ChatNotices {
@@ -19,6 +16,7 @@ pub struct ChatNotices {
     names: Reread<Names>,
     rooms: Reread<Vec<ChannelInfo>>,
     lists: lists::Lists,
+    origins: origins::Origins,
 }
 
 impl Notifier for ChatNotices {
@@ -64,11 +62,13 @@ impl ChatNotices {
             self.peers = Peers::default();
             self.names = Reread::default();
             self.lists = std::mem::take(&mut self.lists).kept();
+            self.origins = origins::Origins::default();
             self.lists_moved(cx);
         }
         if !self.session.connected {
             return;
         }
+        self.settle_origins(cx);
         if self.rooms.rests() {
             self.read_rooms(cx);
         }
@@ -118,6 +118,7 @@ impl ChatNotices {
                 if let Some(refusal) = notices.rooms.failed().or(notices.rooms.refused()) {
                     log_refused(cx, "the rooms", refusal);
                 }
+                notices.settle_origins(cx);
                 if !notices.name_peers(cx) {
                     notices.lists_moved(cx);
                 }
@@ -127,5 +128,6 @@ impl ChatNotices {
 }
 
 mod lists;
+mod origins;
 #[cfg(test)]
 mod tests;

@@ -34,6 +34,7 @@ mod held;
 mod huddles;
 mod inbox;
 mod joining;
+mod list;
 mod newcomer;
 mod notices;
 mod phone;
@@ -561,6 +562,7 @@ pub(crate) fn chat_reply(query: Asked) -> Answer {
         }])),
         Asked::Chat(Query::Members { .. }) => Answer::Chat(Reply::Members(page(Vec::new()))),
         Asked::Chat(Query::Member { .. }) => Answer::Chat(Reply::Member(None)),
+        Asked::Chat(Query::InRoom { .. }) => Answer::Chat(Reply::InRoom(Vec::new())),
         Asked::Talk(conversations::Query::Chosen { .. }) => {
             Answer::Talk(conversations::Reply::Chosen {
                 listening: false,
@@ -626,6 +628,38 @@ pub(crate) fn chat_reply(query: Asked) -> Answer {
         Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
         query => ambient(query),
     }
+}
+
+fn keys_in(cx: &TestAppContext, key: &str) -> Vec<String> {
+    fn gather(node: &wire::Node, keys: &mut Vec<String>) {
+        keys.extend(node.key().map(str::to_owned));
+        for child in node.children() {
+            gather(child, keys);
+        }
+    }
+    let mut keys = Vec::new();
+    gather(cx.node(key), &mut keys);
+    keys
+}
+
+fn seated(number: u64) -> ::chat::MemberRow {
+    ::chat::MemberRow {
+        principal: Principal::Account(number),
+        height: 1,
+        time: 1,
+    }
+}
+
+fn seating(cx: &TestAppContext, numbers: &'static [u64]) {
+    answer_both(&cx.host(), move |query| {
+        Ok(match query {
+            Asked::Chat(Query::Members { .. }) => {
+                let rows = numbers.iter().copied().map(seated).collect();
+                Answer::Chat(Reply::Members(page(rows)))
+            }
+            query => chat_reply(query),
+        })
+    });
 }
 
 // what every open room asks whatever the test is about: nothing saved, nobody answering, no

@@ -6,8 +6,9 @@ use std::collections::BTreeMap;
 use conversations_contract::Address;
 use conversations_contract::frame::{
     self, ACCESSORIES, ACCESSORY_ACT, Accessories, AccessoriesAsk, AccessoryAct, Given, LANDED,
-    Landed, NOTES, NamedRoom, NamedRooms, Notes, NotesAsk, POST, PostAsk, Posted, ROOMS, RoomsAsk,
-    SEALED_OPEN, SealedOpen, SealedOpened, THREAD_OPEN, ThreadOpen, ThreadOpened,
+    Landed, NOTES, NamedRoom, NamedRooms, Notes, NotesAsk, POST, PostAsk, Posted, ROOMS,
+    ROOMS_OFFERED, RoomsAsk, SEALED_OPEN, SealedOpen, SealedOpened, THREAD_OPEN, ThreadOpen,
+    ThreadOpened,
 };
 use view::methods::{FrameAnswer, FrameAnswering};
 use view::prelude::*;
@@ -153,30 +154,7 @@ impl Chat {
         }
     }
 
-    pub(crate) fn read_active(&mut self, cx: &mut Context<Self>) {
-        let resources: Vec<_> = (self.channels.ready().into_iter().flatten())
-            .filter(|info| !chat_contract::is_direct(&info.channel.id))
-            .map(|info| crate::place::resource(&info.channel.id))
-            .collect();
-        if resources.is_empty() {
-            return;
-        }
-        let read = cx
-            .host()
-            .query(conversations_contract::ask::SpokenAt { resources });
-        self.reading_active = Some(cx.land(read, |chat, spoken, cx| {
-            let spoken = match spoken {
-                Ok(spoken) => crate::queries::spoken_by_room(spoken),
-                Err(refusal) => {
-                    return cx.log_refused("when each channel was last spoken in", &refusal);
-                }
-            };
-            chat.active = spoken;
-            chat.settle_rooms_named(cx);
-        }));
-    }
-
-    fn named_rooms(&self) -> NamedRooms {
+    pub(crate) fn named_rooms(&self) -> NamedRooms {
         let chain = &self.session.chain_id;
         let channels = self.channels.ready().into_iter().flatten();
         let mut rooms: Vec<(Option<String>, Option<u64>, NamedRoom)> = channels
@@ -194,7 +172,7 @@ impl Chat {
                     group: Some(folder.clone().unwrap_or_else(|| words::CHANNELS.to_owned())),
                     offered: made_by_people && !info.channel.archived,
                 };
-                Some((folder, self.active.get(id).copied(), room))
+                Some((folder, self.offered.spoken(id), room))
             })
             .collect();
         rooms.sort_by_cached_key(|(folder, active, room)| {
@@ -284,6 +262,10 @@ impl Chat {
                 .map(|notes| self.notes_asked(thread, ask, notes, cx)),
             ACCESSORIES => frame::decode::<AccessoriesAsk>(body)
                 .map(|offer| self.accessories_asked(thread, ask, offer, cx)),
+            ROOMS_OFFERED => frame::decode::<RoomsAsk>(body).map(|_| {
+                self.rooms_sought(ask, cx);
+                None
+            }),
             SEALED_OPEN => frame::decode::<SealedOpen>(body).map(|open| {
                 self.open_asked(ask, place_of(&open.at), open.seqs, cx);
                 None

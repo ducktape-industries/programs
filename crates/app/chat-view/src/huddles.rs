@@ -2,6 +2,7 @@
 //! the rooms of the list holding one, as huddle says them, followed while those places are shown.
 //! While the network does not run huddle, nothing of it shows.
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use huddle_contract::{Place, Placed};
 use view::Running;
@@ -32,7 +33,7 @@ impl Huddles {
 struct Asked {
     room: Option<String>,
     threads: Vec<u64>,
-    channels: Vec<String>,
+    channels: Rc<Vec<String>>,
 }
 
 /// The huddles live in the places asked.
@@ -67,10 +68,14 @@ async fn live_in(host: Host, asked: Asked) -> Result<Live, Error> {
             }
         }
     }
-    let channels = asked.channels;
-    let live = host
-        .query(huddle_contract::ask::InChannels { channels })
-        .await?;
+    let channels = asked.channels.to_vec();
+    let live = match channels.is_empty() {
+        true => Vec::new(),
+        false => {
+            host.query(huddle_contract::ask::InChannels { channels })
+                .await?
+        }
+    };
     Ok(Live {
         room,
         threads,
@@ -115,16 +120,10 @@ impl Chat {
         }
         let room = self.room.as_ref().map(|room| room.id.clone());
         let threads: Vec<u64> = self.room.iter().filter_map(|room| room.thread).collect();
-        let channels = self
-            .room_list()
-            .channels
-            .iter()
-            .map(|info| info.channel.id.clone())
-            .collect();
         let asked = Asked {
             room,
             threads,
-            channels,
+            channels: self.laid.channels(),
         };
         if self.huddles.asked.as_ref() == Some(&asked) {
             return;

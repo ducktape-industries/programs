@@ -514,6 +514,106 @@ fn the_kept_agent_opens_new_quickchats_while_harness_still_lists_it() {
     assert!(cx.has_text(&words::opens_with("tech")), "{:?}", cx.texts());
 }
 
+const PAGE: u64 = 20;
+const FIRST: u64 = 100;
+
+fn many_agents(cx: &TestAppContext, count: u64) {
+    let named = |agent: u64| (agent, format!("agent {agent}"));
+    let page = |agents: Vec<(u64, String)>, next| {
+        let agents: Vec<(u64, &str)> = (agents.iter())
+            .map(|(agent, name)| (*agent, name.as_str()))
+            .collect();
+        harness::Reply::Askable(harness::PageResponse {
+            next,
+            ..askable(&agents)
+        })
+    };
+    let every = FIRST..FIRST + count;
+    cx.host()
+        .handle::<Asked<harness::Harness>>(move |query| match query {
+            harness::Query::Askable { page: asked, .. } => {
+                assert_eq!(asked.after, None, "the first page alone is read");
+                let next = (count > PAGE).then(|| vec![1]);
+                let first = every.clone().take(PAGE as usize).map(named);
+                Ok(page(first.collect(), next))
+            }
+            harness::Query::AskableOf { agents, .. } => {
+                let answer = agents.into_iter().filter(|agent| every.contains(agent));
+                Ok(page(answer.map(named).collect(), None))
+            }
+            harness::Query::AskableNamed { starts, .. } => {
+                let found = every.clone().map(named);
+                let found = found.filter(|(_, name)| name.starts_with(&starts));
+                Ok(page(found.take(PAGE as usize).collect(), None))
+            }
+            other => panic!("unexpected harness query: {other:?}"),
+        });
+}
+
+fn among_many(count: u64, kept: Option<u64>) -> TestAppContext {
+    let held: Held = Rc::new(RefCell::new(Vec::new()));
+    routed_in(TestAppContext::new(), &held, "", &[], |cx| {
+        many_agents(cx, count);
+        if let Some(kept) = kept {
+            cx.host().keep(AGENT, &kept);
+        }
+        cx.open::<Quickchats>();
+    })
+}
+
+fn harness_asked(cx: &TestAppContext) -> usize {
+    cx.host().requests::<Asked<harness::Harness>>().len()
+}
+
+#[test]
+fn the_agents_are_asked_for_a_page_however_many_there_are_and_a_name_is_typed_for_the_rest() {
+    for (count, is_typed_for) in [(3, false), (PAGE, false), (50, true), (500, true)] {
+        let mut cx = among_many(count, None);
+        assert!(cx.has_text(&words::opens_with("agent 100")), "{count}");
+        cx.simulate_click("quickchat-agent");
+        cx.run_until_parked();
+        assert_eq!(harness_asked(&cx), 1, "{count} agents");
+        let field = cx.find("quickchat-agent-named").is_some();
+        assert_eq!(field, is_typed_for, "{count} agents");
+    }
+}
+
+#[test]
+fn a_typed_name_finds_an_agent_past_the_first_page_and_it_is_asked() {
+    let mut cx = among_many(50, None);
+    cx.simulate_click("quickchat-agent");
+    cx.run_until_parked();
+    assert!(cx.find("quickchat-agent-100").is_some());
+    assert!(cx.find("quickchat-agent-149").is_none());
+    cx.simulate_input("quickchat-agent-named", "agent 149");
+    cx.run_until_parked();
+    assert!(cx.find("quickchat-agent-100").is_none());
+    cx.simulate_click("quickchat-agent-149");
+    cx.run_until_parked();
+    let said = words::opens_with("agent 149");
+    assert!(cx.has_text(&said), "{:?}", cx.texts());
+    cx.simulate_click("quickchat-agent");
+    cx.run_until_parked();
+    assert!(cx.find("quickchat-agent-149").is_some(), "the one picked");
+    assert!(cx.find("quickchat-agent-100").is_some(), "and the first");
+    cx.simulate_input("quickchat-agent-named", "nobody");
+    cx.run_until_parked();
+    assert!(cx.has_text(words::NOBODY_NAMED), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_kept_agent_past_the_first_page_is_asked_about_by_its_number() {
+    for count in [50, 500] {
+        let cx = among_many(count, Some(149));
+        let said = words::opens_with("agent 149");
+        assert!(cx.has_text(&said), "{count}: {:?}", cx.texts());
+        assert_eq!(harness_asked(&cx), 2, "{count} agents");
+    }
+    let cx = among_many(50, Some(999));
+    let said = words::opens_with("agent 100");
+    assert!(cx.has_text(&said), "{:?}", cx.texts());
+}
+
 #[test]
 fn with_no_agent_to_ask_or_a_refused_list_nothing_is_sent() {
     let held: Held = Rc::new(RefCell::new(Vec::new()));

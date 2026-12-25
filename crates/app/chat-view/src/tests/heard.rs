@@ -36,14 +36,11 @@ fn a_rooms_row_says_its_unread_and_who_may_write_beside_its_name() {
     home(&mut cx, &view);
     cx.update(&view, |chat, _, cx| {
         let info = channel("general", "General", 3);
-        assert_eq!(
-            crate::heard::row(chat, &info, "General".into(), false),
-            "General"
-        );
+        assert_eq!(crate::heard::row(chat, &info, "General".into()), "General");
         let mut closed = channel("general", "General", 3);
         closed.channel.post_policy = PostPolicy::MembersOnly;
         chat.huddles.live.insert("general".into());
-        let said = crate::heard::row(chat, &closed, "General".into(), false);
+        let said = crate::heard::row(chat, &closed, "General".into());
         assert_eq!(said, "General, Members only, Huddle live");
         cx.notify();
     });

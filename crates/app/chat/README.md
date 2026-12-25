@@ -112,11 +112,19 @@ null and conversations is not asked, so a list left standing is not sent again f
 `Query::RoomsOf { reader, ids }` answers the rooms named, archived ones too, each with its head,
 which is how a view reads again what a block moved.
 
+`shown/` notes whose list shows a room (`shown.rs`): everyone's where the room is shared and not
+archived, each of its two people's where it is direct. `Rooms` reads everyone's and then the
+reader's own, so neither the archive nor the direct rooms of others cost it anything, and a list
+goes through the shared rooms by id and then the direct ones. A cursor from before that order
+answers `stale`: its reader starts the list again. `Query::Directs { reader, page }` answers the
+reader's own direct rooms alone, by id and name: whom a person talks with, for a reader that needs no
+other room.
+
 `open/<room>` notes each room that is not archived, kept by the one function that writes a room's
-row (`opened.rs`), so the archive costs `Rooms` nothing. The rooms of a network from before it are
-noted by `NoteOpened { limit }` (anyone): it notes `limit` rooms a run, from where the last run
-stopped, a run a block, and then marks itself done (`open-noted`). An upgrade walks it by itself. Until it has, `Rooms` reads
-every room's row and answers the same.
+row (`opened.rs`); `RoomsUnder` reads it. The rooms of a network from before either table are noted a
+page of rooms a run, from where the last run stopped, a run a block, and then marked done
+(`open-noted`, `shown-noted`): `NoteOpened { limit }` (anyone) does it for `open/`. An upgrade walks both by
+itself. Until it has, `Rooms`, `Directs` and `RoomsUnder` read every room's row and answer the same.
 
 ## Finding a room
 

@@ -6,6 +6,7 @@ use hierarchy_contract::{Folder, Parent, Placed, ask};
 use view::prelude::*;
 
 use crate::Chat;
+use crate::laid::is_coming;
 
 pub(crate) type Placings = BTreeMap<String, Option<Parent>>;
 pub(crate) type Positions = BTreeMap<String, Vec<u8>>;
@@ -78,13 +79,6 @@ impl Chat {
         self.folders.get(&folder)?.ready()?.as_ref()
     }
 
-    fn filed_ask(&self) -> Option<hierarchy_contract::ask::Where> {
-        let addresses: Vec<String> = (self.room_list().channels.iter())
-            .filter_map(|info| address(&info.channel.id))
-            .collect();
-        (!addresses.is_empty()).then_some(hierarchy_contract::ask::Where { addresses })
-    }
-
     /// The room just made is filed once where the folders its name was typed under say.
     pub(crate) fn file_made(&mut self, room: &str, folders: Vec<String>, cx: &mut Context<Self>) {
         let Some(address) = address(room).filter(|_| !folders.is_empty()) else {
@@ -102,20 +96,31 @@ impl Chat {
         .detach();
     }
 
-    /// The list's rooms moved: where the workspace files them is asked, standing.
-    pub(crate) fn settle_filed(&mut self, cx: &mut Context<Self>) {
-        let Some(ask) = self.filed_ask() else {
+    pub(crate) fn is_filed(&self) -> bool {
+        let comes = is_coming(&self.filed) | is_coming(&self.top_positions);
+        let mut folders = self.folders.values();
+        !comes & !folders.any(|folder| is_coming(folder))
+    }
+
+    /// Where the workspace files the listed channels, asked as they move and standing.
+    pub(crate) fn ask_where_filed(&mut self, cx: &mut Context<Self>) {
+        let channels = self.listed_channels();
+        let addresses: Vec<String> = channels.iter().filter_map(|room| address(room)).collect();
+        if addresses.is_empty() {
             self.filed = Reread::default();
             self.top_positions = Reread::default();
             self.folders.clear();
             return;
-        };
+        }
         cx.stand(
             self,
             |chat| &mut chat.filed,
-            ask,
+            hierarchy_contract::ask::Where { addresses },
             Placings::from_iter,
-            |chat, cx| chat.settle_folders(cx),
+            |chat, cx| {
+                chat.laid.order_moved();
+                chat.settle_folders(cx);
+            },
         );
     }
 
@@ -132,11 +137,12 @@ impl Chat {
             self.top_positions = Reread::default();
             return;
         }
-        cx.reread(
+        cx.reread_then(
             self,
             |chat| &mut chat.top_positions,
             move |_, reading| positions(reading.host(), wanted),
             Self::read_top,
+            |chat, _| chat.laid.order_moved(),
         );
     }
 
@@ -156,7 +162,7 @@ impl Chat {
                 move |chat| chat.folders.entry(folder).or_default(),
                 ask::Folder { folder },
                 |folder| folder,
-                |_, _| {},
+                |chat, _| chat.laid.order_moved(),
             );
         }
     }

@@ -567,6 +567,7 @@ pub struct KeptThread {
     pub(crate) root_row: Option<MsgRow>,
     pub(crate) replies: Vec<MsgRow>,
     pub(crate) has_older: bool,
+    pub(crate) has_newer: bool,
     pub(crate) anchor: Option<Anchor>,
 }
 
@@ -592,10 +593,14 @@ pub struct Thread {
     pub(crate) root_row: Stamped<Option<MsgRow>>,
     pub(crate) replies: Loadable<Stamped<Vec<MsgRow>>>,
     pub(crate) has_older: bool,
+    /// opened on a reply far from its newest: the replies held may not reach it
+    pub(crate) has_newer: bool,
     #[serde(skip)]
     pub(crate) older: Option<view::Task<()>>,
     #[serde(skip)]
     pub(crate) older_failed: bool,
+    #[serde(skip)]
+    pub(crate) newer: Option<view::Task<()>>,
     #[serde(skip)]
     pub(crate) followed: Option<crate::questions::Followed<crate::questions::ThreadCovers>>,
     #[serde(skip)]

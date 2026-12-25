@@ -109,7 +109,7 @@ fn a_hold_keeps_its_status_and_break_action_alone_and_beside_typing() {
         shows(&cx, "ada is answering here since block 42");
         let typing = LiveAnnounce {
             by: 8,
-            name: "typing/8/device/foot".into(),
+            name: format!("typing/8/device/{}foot", conversations::typing_part(&at())),
             mode: LiveMode::Datagram,
             up: true,
         };

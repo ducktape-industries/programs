@@ -136,16 +136,27 @@ fn chat_settings_that_started_again_say_so_until_put_away_on_a_desktop_and_a_pho
     }
 }
 
-#[test]
-fn a_members_only_room_is_read_by_those_seated_in_it_and_not_by_an_owner_who_left() {
+const MY_KEY: [u8; 32] = [7; 32];
+const AN_AGENT: u64 = 1_000;
+
+/// General is members-only, and these alone sit in it.
+fn seated_in_general(
+    accounts: Vec<u64>,
+    more: impl FnOnce(&TestAppContext),
+) -> (TestAppContext, Entity<Chat>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     knowing(&cx, Vec::new());
+    more(&cx);
     let seat = |principal| chat::MemberRow {
         principal,
         height: 1,
         time: 1,
     };
+    let seats: Vec<chat::MemberRow> = (accounts.into_iter())
+        .map(Principal::Account)
+        .map(seat)
+        .collect();
     answer_both(&cx.host(), move |query| {
         Ok(match query {
             Asked::Chat(Query::Rooms { .. }) => {
@@ -154,14 +165,101 @@ fn a_members_only_room_is_read_by_those_seated_in_it_and_not_by_an_owner_who_lef
                 room.channel.owner = Principal::Account(9);
                 Answer::Rooms(page(vec![room]))
             }
-            Asked::Chat(Query::Members { .. }) => Answer::Chat(Reply::Members(page(
-                [7, 8].map(Principal::Account).map(seat).to_vec(),
-            ))),
+            Asked::Chat(Query::Members { .. }) => Answer::Chat(Reply::Members(page(seats.clone()))),
             query => chat_reply(query),
         })
     });
     let view = cx.open::<Chat>();
     super::seat(&mut cx);
+    (cx, view)
+}
+
+/// This device's MLS key stands in its account, and account 1000 alone is an agent.
+fn with_my_device_live(cx: &TestAppContext) {
+    use mls_view::mls_keys::{self, Call};
+    cx.host()
+        .handle::<view::methods::KeyMls>(|ask| match mls_keys::read(&ask.call)? {
+            Call::SignatureKey {} => Ok(borsh::to_vec(&MY_KEY).unwrap()),
+            _ => Err(view::host::Error::new("wrong_state", "only names its key")),
+        });
+    let agent = identity::Kind::Program {
+        category: identity::Category::Agent,
+        manager: 7,
+        script: None,
+        standing: identity::Standing::Active,
+    };
+    let kind = move |account| match account {
+        AN_AGENT => agent.clone(),
+        _ => identity::Kind::User,
+    };
+    cx.host().handle::<Ask<Identity>>(move |query| {
+        Ok(match query {
+            identity::Query::DeviceEntries {
+                account: 7,
+                program,
+                ..
+            } => identity::Reply::Devices(page(vec![identity::Device {
+                account: 7,
+                key: vec![1],
+                kind: identity::DeviceKind::Person,
+                entries: vec![identity::DeviceEntry {
+                    program,
+                    mls_signature_key: MY_KEY,
+                    agreement_key: [0; 32],
+                    signature: Vec::new(),
+                    added_at: 1,
+                }],
+            }])),
+            identity::Query::Faces { accounts } => {
+                let face = |number| {
+                    let face = identity::Face::from(identity::Profile {
+                        number,
+                        name: format!("account {number}"),
+                        kind: kind(number),
+                    });
+                    Some(face.into())
+                };
+                identity::Reply::Faces(accounts.into_iter().map(face).collect())
+            }
+            query => return known(&[], query),
+        })
+    });
+}
+
+#[test]
+fn a_members_only_room_opens_without_reading_who_sits_in_it() {
+    for seated in [2, 300] {
+        let (cx, _) = seated_in_general((7..7 + seated).collect(), with_my_device_live);
+        let members = cx.host().requests::<Ask<::chat::Chat>>().into_iter();
+        let members = members.filter(|query| matches!(query, Query::Members { .. }));
+        assert_eq!(members.count(), 0, "{seated} seated");
+        let devices = cx.host().requests::<Ask<Identity>>().into_iter();
+        let of_others = devices.filter(|query| {
+            matches!(query, identity::Query::DeviceEntries { account, .. } if *account != 7)
+        });
+        assert_eq!(of_others.count(), 0, "{seated} seated");
+    }
+}
+
+#[test]
+fn a_rooms_details_offer_to_seal_it_where_people_alone_sit_in_it() {
+    let offered = |accounts: Vec<u64>| {
+        let (mut cx, _) = seated_in_general(accounts, with_my_device_live);
+        cx.simulate_click("chat-room-details");
+        cx.run_until_parked();
+        cx.find("chat-details-seal").is_some()
+    };
+    assert!(offered(vec![7, 8]));
+    assert!(
+        !offered(vec![7, 8, AN_AGENT]),
+        "an agent reads no sealed room"
+    );
+    assert!(!offered(vec![8, 9]), "the reader sits in it no more");
+}
+
+#[test]
+fn a_members_only_room_is_read_by_those_seated_in_it_and_not_by_an_owner_who_left() {
+    let (mut cx, view) = seated_in_general(vec![7, 8], |_| {});
     let read = Rc::new(RefCell::new(None));
     let kept = read.clone();
     cx.update(&view, |_, _, cx| {

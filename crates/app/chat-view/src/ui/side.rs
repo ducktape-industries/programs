@@ -4,10 +4,12 @@
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use crate::Chat;
+use crate::members::Line;
 use crate::ui::{button, empty_state};
 use crate::ui::{notices, room};
 use crate::words;
+use crate::{ChannelInfo, Chat, Details};
+use chat_contract::Principal;
 use view::design::Ladder;
 
 pub(super) const DETAILS_CLOSE: &str = "chat-details-close";
@@ -111,18 +113,97 @@ pub fn details(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let (Some(details), Some(info)) = (chat.details.as_ref(), chat.room_info()) else {
-        return div().id("chat-details-pane");
-    };
-    let dm = chat_contract::is_direct(&info.channel.id);
-    let title = details_title(chat);
     let pane = div()
         .id("chat-details-pane")
         .h_full()
-        .overflow_y_scroll()
         .flex()
         .flex_col()
-        .bg(theme.background)
+        .bg(theme.background);
+    let details = chat.details.as_ref().filter(|_| chat.room_info().is_some());
+    let Some(seats) = details.and_then(|details| details.seats.as_ref()) else {
+        return pane;
+    };
+    let (of_theme, of_ladder) = (*theme, *ladder);
+    let line = cx.processor(move |chat: &mut Chat, index: usize, _, cx| {
+        details_line(chat, index, cx, &of_theme, &of_ladder)
+    });
+    pane.child(
+        list("chat-details-lines", seats.lines.clone(), line)
+            .flex_1()
+            .min_h(px(0.)),
+    )
+}
+
+fn details_line(
+    chat: &Chat,
+    index: usize,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let (Some(details), Some(info)) = (chat.details.as_ref(), chat.room_info()) else {
+        return div().into_any_element();
+    };
+    let Some(seats) = &details.seats else {
+        return div().into_any_element();
+    };
+    let dm = chat_contract::is_direct(&info.channel.id);
+    let said = |said: String| {
+        div()
+            .id("chat-details-no-members")
+            .text_size(design::text::CAPTION)
+            .text_color(theme.muted)
+            .child(said)
+    };
+    let under = match seats.line(index) {
+        Line::Head => return details_head(chat, details, info, cx, theme, ladder),
+        Line::Foot => {
+            let foot = div()
+                .w_full()
+                .px(design::space::BLOCK)
+                .pb(design::space::MD)
+                .border_b_1()
+                .border_color(theme.border);
+            let leave = leave(chat, cx, theme, ladder);
+            return foot
+                .children(leave.map(|leave| div().pt(design::space::SM).child(leave)))
+                .into_any_element();
+        }
+        Line::Member(principal) => {
+            if !chat.names().listed(&principal) {
+                return div().into_any_element();
+            }
+            member(chat, index, principal, !dm, cx, theme)
+        }
+        Line::More => said(words::READING_MEMBERS.to_owned()),
+        Line::Nobody => said(match (seats.failed(), seats.is_loading()) {
+            (Some(refusal), _) => design::sentence(refusal),
+            (None, true) => words::READING_MEMBERS.to_owned(),
+            (None, false) => words::NO_MEMBERS.to_owned(),
+        }),
+    };
+    div()
+        .w_full()
+        .px(design::space::BLOCK)
+        .pt(design::space::SM)
+        .child(under)
+        .into_any_element()
+}
+
+fn details_head(
+    chat: &Chat,
+    details: &Details,
+    info: &ChannelInfo,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let dm = chat_contract::is_direct(&info.channel.id);
+    let title = details_title(chat);
+    let head = div()
+        .w_full()
+        .flex()
+        .flex_col()
         .child(design::section(theme).child(details_header(title, cx, theme, ladder)));
     let notices = design::section(theme)
         .child(section(words::NOTIFICATIONS, theme))
@@ -135,13 +216,17 @@ pub fn details(
             ladder,
         ))
         .children(agents_section(chat, dm, cx, theme, ladder));
-    match dm {
-        true => pane.child(notices).child(
-            design::section(theme)
-                .child(section(words::PEOPLE, theme))
-                .children(members(chat, false, cx, theme)),
-        ),
-        false => pane
+    let over_members = div()
+        .flex()
+        .flex_col()
+        .gap(design::space::SM)
+        .px(design::space::BLOCK)
+        .pt(design::space::MD);
+    let head = match dm {
+        true => head
+            .child(notices)
+            .child(over_members.child(section(words::PEOPLE, theme))),
+        false => head
             .children(crate::policies::room_row(chat, ladder, theme))
             .children(crate::ui::channel_meta::sections(chat, cx, theme, ladder))
             .child(notices)
@@ -154,13 +239,12 @@ pub fn details(
                 ladder,
             )))
             .child(
-                design::section(theme)
+                over_members
                     .child(section(words::MEMBERS, theme))
-                    .children(member_adder(&details.member_draft, cx, theme, ladder))
-                    .children(members(chat, true, cx, theme))
-                    .children(leave(chat, cx, theme, ladder)),
+                    .children(member_adder(&details.member_draft, cx, theme, ladder)),
             ),
-    }
+    };
+    head.into_any_element()
 }
 
 fn seal_section(
@@ -348,43 +432,38 @@ fn field(id: &'static str, value: &TextField, label: &'static str, theme: &Theme
     design::field_box(Input::new(id, value, label), &design::POINTER, theme)
 }
 
-fn members(chat: &Chat, removable: bool, cx: &mut Context<Chat>, theme: &Theme) -> Vec<AnyElement> {
-    let roster = chat.roster();
-    if roster.is_empty() {
-        let none = div()
-            .id("chat-details-no-members")
-            .text_size(design::text::CAPTION)
-            .text_color(theme.muted)
-            .child(words::NO_MEMBERS);
-        return vec![none.into_any_element()];
-    }
-    let mut rows = Vec::new();
-    for (index, (principal, label)) in roster.into_iter().enumerate() {
-        let name = format!("Remove {}", chat.names().spoken(&principal));
-        let remove = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
-            cx.notify();
-            chat.set_member(principal.clone(), false, cx);
-        });
-        let remove = div()
-            .id(ElementId::named_usize("chat-details-remove", index))
-            .px(design::space::SM)
-            .py(design::space::XXS)
-            .bg(theme.surface)
-            .cursor_pointer()
-            .hover(|s| s.bg(theme.surface_raised))
-            .role(Role::Button)
-            .aria_label(name)
-            .focusable()
-            .child("Remove")
-            .on_click(remove);
-        let row = design::table_row(
-            ElementId::named_usize("chat-details-member", index),
-            &design::POINTER,
-            theme,
-        )
-        .child(design::cell(design::Column::Share(1.), label))
-        .when(removable, |row| row.child(remove));
-        rows.push(row.into_any_element());
-    }
-    rows
+fn member(
+    chat: &Chat,
+    index: usize,
+    principal: Principal,
+    removable: bool,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let names = chat.names();
+    let label = names.member(&principal);
+    let name = format!("Remove {}", names.spoken(&principal));
+    let remove = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
+        cx.notify();
+        chat.set_member(principal.clone(), false, cx);
+    });
+    let remove = div()
+        .id(ElementId::named_usize("chat-details-remove", index))
+        .px(design::space::SM)
+        .py(design::space::XXS)
+        .bg(theme.surface)
+        .cursor_pointer()
+        .hover(|s| s.bg(theme.surface_raised))
+        .role(Role::Button)
+        .aria_label(name)
+        .focusable()
+        .child("Remove")
+        .on_click(remove);
+    design::table_row(
+        ElementId::named_usize("chat-details-member", index),
+        &design::POINTER,
+        theme,
+    )
+    .child(design::cell(design::Column::Share(1.), label))
+    .when(removable, |row| row.child(remove))
 }

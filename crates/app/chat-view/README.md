@@ -8,14 +8,15 @@ the room around it, the facts chat owns and the answers to what the frame asks. 
 design once per frame by `window.touch()`; what an event changes lands in `room`, `actions`,
 `search`, `joining` and `policies`, which call `cx.notify()` and name nothing else. What follows from
 chat's state as a whole (the window's title, the place it shows, what it stands on the node for, the
-rooms `#` names) is brought up to it by `Chat::settle` (`settle.rs`), which chat runs on itself after
+rows of the list) is brought up to it by `Chat::settle` (`settle.rs`), which chat runs on itself after
 each update that notified and before the draw (`cx.observe_self`); each pass asks and tells only what
 differs from what stands. Drawing only reads.
 Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
 
 ## Where each fact lives
 - A room, its name, meta, owner, post policy, seats and archive: the `chat` program, read by
-  `queries.rs` and kept in `Chat::channels` and the open `Room` (`state.rs`).
+  `queries.rs` and kept in `Chat::channels` and the open `Room` (`state.rs`); who sits in it, by the
+  open details alone (`members.rs`).
 - A room's messages, threads, drafts, reactions and the reader's own posts: the conversations
   program, read and drawn by conversations-view inside chat's frame. chat reads no rows.
 - Whether a room is sealed and the plaintext of its sealed posts: chat (`sealing.rs`,
@@ -42,8 +43,8 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
 - Rooms: the desktop's home body, the window with no room open (`ui/sidebar.rs`), and the phone's
   rooms page (`ui/phone/rooms.rs`) list the same rooms (`Chat::room_list`) as one tree: every
   channel the reader joined, a channel they have not
-  joined while the host holds an unread notice for them in it (`host.notice_counts`) or while it is
-  open, then their direct rooms. Archived rooms leave both lists. Browse channels (`ui/browse.rs`,
+  joined while the host holds an unread notice for them in it (`host.notice_counts`), then their
+  direct rooms. Archived rooms leave both lists. Browse channels (`ui/browse.rs`,
   `joining.rs`) lists every channel open to every poster that is not archived, found by name, with
   how many joined it (`MemberCounts`) and Join or Joined; its name opens it to read before joining.
   An open room the reader reads without having joined shows Join in its header and a strip under
@@ -61,9 +62,13 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   from their own rows. Hierarchy changes refresh the positions even when no parent changed, and
   refresh the other reads when they no longer stand. Only the top level is spaced
   (`design::sidebar_gaps`): a gap opens above each folder and above the first room after a folder's
-  rooms. A room that comes while the list is on screen comes in and what stands below slides to its
-  new place (`Chat::rooms_came`), on the desktop's list and the phone's; folders only slide, since
-  Workspace answers them after the rooms are listed. A closed folder
+  rooms. `laid.rs` holds the list as it is drawn. Its rows are laid out once all that orders them has
+  answered, where Workspace files each and when each direct room was last spoken in, so a row comes in
+  where it stays, and again only when a room, its place or its order moved. The screen draws the lines
+  in sight (`list`) and keeps a row until what it shows moves (`cx.memo`), so a draw costs the same
+  with ten rooms and with two thousand. While a room or the inbox hides the list nothing is asked for
+  it. A room that comes while the list is on screen comes in and what stands below slides to its new
+  place (`Laid::came`, `laid::slides_as`), on the desktop's list and the phone's. A closed folder
   counts the unread rooms inside. Which are closed (`closed/<folder>`) follows the reader across
   the account's approved devices in chat's personal Files folder, through files-sealed's
   `settings`; what this device kept under `folded` before is offered to an account that keeps
@@ -113,9 +118,12 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   reader within it, in the place chat names and in what it hands its frames (`Given::visit`). It keeps two visits to one room
   or thread apart for the host, and tells conversations-view, which keeps where the reader stood at
   each, which one they are back at. A place returned to lands nowhere again.
-- Details (`ui/side.rs`, `ui/phone/details.rs`, `ui/channel_meta.rs`), search (`search.rs`), the
-  inbox (`inbox/`: an entity one reader's saved messages live in, another's once the reader changes,
-  which reads names, faces, rooms and the chain's time from chat as it is drawn), huddles (`huddles.rs`) and widgets (`widget/`, `ui/widget.rs`) are chat's panes; a text widget reads its
+- Details (`ui/side.rs`, `ui/phone/details.rs`, `ui/channel_meta.rs`; `members.rs` reads who sits in
+  the room a page at a time as they are scrolled, on a phone how many do (`MemberCounts`), and which
+  of the people found to add sit there already (`InRoom`)), search (`search.rs`), the
+  inbox (`inbox/`: an entity one reader's saved messages live in, read while it is open, another's once
+  the reader changes, which reads names, faces, rooms and the chain's time from chat as it is drawn),
+  huddles (`huddles.rs`) and widgets (`widget/`, `ui/widget.rs`) are chat's panes; a text widget reads its
   file as chat reads a message (`conversations_contract::document`) and draws it with the markdown crate.
 
 ## By ear, by the keys and in a narrow pane
@@ -135,10 +143,9 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
 `conversations_contract::frame::Given`: the read entry, `fold`, the picked filter `tag`, the `notes`
 and `accessories` revision of a linked room, `inline` when chat itself is embedded inline, the room's `intro`,
 `posts` when chat sends the room's posts (a DM or a sealed room), `whole` for a direct room,
-whose threads are read with it at its foot, and `rooms`, which moves as what `Chat::named_rooms`
-answers does (`Chat::settle_rooms_named`): a listed room, where the workspace files it, its folder's
-name or the order. A post in a room moves nothing by itself: the order is read again as a room is
-opened or the list lands, and the frame asks for it when a person starts a `#`. It hands
+whose threads are read with it at its foot, and `rooms`, which moves as the list lands with rooms
+other than the frame was told of (`Chat::settle_rooms_named`). A post in a room or a folder renamed
+moves nothing: what a `#` offers is asked for as a person starts one (`ROOMS_OFFERED`). It hands
 `full_width` too, as the reader set it for this kind of screen. It answers each ask the
 frame sends:
 - `THREAD_OPEN`: `Below`, or `Opened` after opening the pane beside the room, its frame's address
@@ -179,8 +186,12 @@ frame sends:
 - `POST`: chat opens a DM first and sends through its seal or the person's (`posting.rs`); a post
   waiting on the peer's device stays held until the room seals.
 - `ROOMS`: every listed channel but direct rooms, with its link, the workspace folder filing it as
-  its group (else Channels), the rooms a block posted in last first, and offered unless a program
-  made it or it is archived (`Chat::named_rooms`).
+  its group (else Channels), and offered unless a program made it or it is archived
+  (`Chat::named_rooms`), as chat holds them now. The frame names a room's link by it.
+- `ROOMS_OFFERED`: the same rooms for the menu a `#` opens, the ones last spoken in first. Where each
+  is filed and when it was last spoken in are read as it is asked, and it is answered once both
+  landed (`offered.rs`), so the menu never changes order under the reader. A chat from before it
+  answers nothing that decodes, and the frame offers what `ROOMS` answered.
 - `SHOWN` (a tell): informational only. Chat does not return it to the host.
 
 ## Channel description and agent instructions
@@ -197,7 +208,7 @@ record a room and text (`unsaved.rs`, over the view crate's `Records`), so it is
 details are next opened, in another pane or after the app was closed.
 
 ## Sealed rooms
-A direct room between two people, or a members-only channel of people, can be sealed: conversations keeps only MLS (RFC 9420) messages, and plaintext exists only on its readers' devices (`sealing.rs`, on the device side in `crates/sdk/mls-view` and its member in `crates/lib/mls-member` over the vendored openmls). A room's readers are a DM's two people, or a channel's owner and seated accounts (`Channel`, `Members`), read fresh each time the room is read, sealed or committed. The protocol: [docs/sealed-rooms.md](../../../docs/sealed-rooms.md).
+A direct room between two people, or a members-only channel of people, can be sealed: conversations keeps only MLS (RFC 9420) messages, and plaintext exists only on its readers' devices (`sealing.rs`, on the device side in `crates/sdk/mls-view` and its member in `crates/lib/mls-member` over the vendored openmls). A room's readers are a DM's two people, or a channel's owner and seated accounts (`Channel`, `Members`), read fresh each time a sealed room is read or committed and as a room is sealed. The protocol: [docs/sealed-rooms.md](../../../docs/sealed-rooms.md).
 - **This device.** One MLS member per device, which the app host holds for chat in chat's own
   store and opens in a turn chat asks for (`key.mls`, `key.mls_turn`; `member.rs`, on
   `mls_keys::Hosted`), in place of the view keeping one. An app that holds no member refuses
@@ -205,7 +216,7 @@ A direct room between two people, or a members-only channel of people, can be se
 - **Device entry.** As the session opens, and each time the rows it stands on change, the view runs one pass (`sealing::keep_account`, the same one opening a sealed room and sending run). It first compares this device's chat entry in identity with the keys its member holds and publishes the entry when it is missing or another (`PublishDeviceEntry`, the frame's own signature being the device's, so nothing is pressed). A pass nobody pressed for puts it there once while the view runs: two apps on one signing key would otherwise take it from each other without end, so after that a press takes it back. Then it keeps 8 one-time KeyPackages and a last-resort one offered (`PublishKeyPackages`), 8 more whenever conversations offers only its last resort. How the pass ended is one state (`sealing::Entering`), and a refusal is said in the header of a room this device is not in and at the send it stopped.
 - **One leaf per account.** Once this device keeps its device group, it moves the account to one leaf in every room (`conversations_sealed::keep_account`): every device of the account opens the account leaf's Welcome, reads and posts at once, with no other device of the account running. A room's commit and its owed state read the room's plan from `conversations_sealed::room_plan`, so a moved account counts as its account leaf: a device holding its own device leaf there adds the account leaf, joins it and then removes its old leaf, and a device that joined the account leaf by a Welcome commits once for it before it posts. A post from the account leaf goes as `PostAccountMls`; conversations-view counts it as sent from the node's prediction, and it is confirmed here once the chain applied it; refused because another device of the account took its generation, it stays unconfirmed, and the view reads the room on and sends again. When a device of the account is removed, the account key is retired and a device of the account rotates its leaf in each room it reads (`RoomPlan::rotate`). An account with a device on an older app keeps one leaf per device. The protocol: [docs/sealed-rooms.md](../../../docs/sealed-rooms.md#account-leaves).
 - **Seal, by default.** A direct room between two people seals itself: opening it once both people have chat entries sends `SealGroup` from this device, then a `Commit` adding every other device of both people that has a KeyPackage, with its Welcome. The header says nothing of a direct room between two people that isn't sealed, nor while its seal is still being read: once a post there is held, the room's notice says why. A DM with a program account is never sealed: its harness holds no device, and conversations refuses `SealGroup` there.
-- **Sealing a channel.** A members-only channel seals only by hand: its details (desktop pane and phone page) offer Seal this channel while everyone seated in it is a person, this account is one of them and this device's entry is live; the others need no device yet. A sealed channel's details say its messages are sealed and its name, description and rules stay public. An owner who left reads it no more. A reader seated later is added by whichever reader's device posts there next.
+- **Sealing a channel.** A members-only channel seals only by hand: its details (desktop pane and phone page) offer Seal this channel while everyone seated in it is a person, this account is one of them and this device's entry is live; the others need no device yet. Only the open details ask that (`Details::sealable`), this device's entry first and then who is seated: an unsealed room of more than two reads nobody as it opens. A sealed channel's details say its messages are sealed and its name, description and rules stay public. An owner who left reads it no more. A reader seated later is added by whichever reader's device posts there next.
 - **Opening.** conversations-view asks chat for a sealed room's rows (`SEALED_OPEN`) and chat
   opens them with the room's seal (`sealing::shown`): a device that is a leaf but holds no group
   yet joins by the Welcome of the commit that added it, then reads on past where it stopped,
@@ -246,19 +257,22 @@ Chat names the place the pane shows (`host.showing`: the room, or the room and t
 thread beside it) whether or not the pane is on screen, and the app reopens the pane there;
 naming a place does not read its contents.
 
-Chat supplies the heads of newly listed rooms to `host.start_read_display`. The centre keeps
-only the first origin, distinct from a read. The pane follows `host.read_parts` for the listed
-rooms and freezes the divider on entry, not on each update. Existing read positions, including
+Where a room this device never read begins is the notifier's to say (`notifier/origins.rs`), which
+runs whether or not a pane is open: as rooms are first listed it asks `host.read_parts` which of them
+were read or begun, and tells `host.start_read_display` the newest message of the rest. The centre
+keeps only the first origin, distinct from a read. The pane follows `host.read_parts` for the open
+room alone (`read.rs`) and freezes the divider on entry, not on each update. Existing read positions, including
 an older common lower bound, stand. A display origin can suppress an old activity mark, never an
 outstanding notification. `host.notice_counts` alone supplies room marks, their numbers and the
 rooms counted in closed folders. A new message without a notification does not light a room.
-`Heads` includes replies: it orders direct rooms and supplies the initial display boundary, not
-an unread test against a timeline cursor. Clearing a notice does not advance that cursor.
+`Heads` includes replies: it supplies the initial display boundary, not an unread test against a
+timeline cursor. Clearing a notice does not advance that cursor.
 
-On earlier hosts Chat follows `host.read_places` and joins the returned cursors in memory. Only
-migration of `read-places/<signer>` and `reads/<signer>` sends positions from Chat; it removes
-those keys after carrying them. The first listed heads wait for that import so a late common
-lower bound is not hidden by a newer display origin. Switching readers cancels the import.
+On earlier hosts the pane follows `host.read_places` and joins the returned cursors in memory, and a
+room never read opens with no divider. Only the notifier's migration of `read-places/<signer>` and
+`reads/<signer>` sends positions from Chat; it removes those keys after carrying them. No room begins
+before that import, so a late common lower bound is not hidden by a newer display origin. Switching
+readers cancels the import.
 The former visible-room head is not a read and is not imported.
 
 Chat's manifest takes `chat/room` (`View::TAKES`), so the app opens a conversations link to a chat
@@ -290,7 +304,8 @@ rooms are with, asked again only when that set moves, and from them answers the 
 rooms (`listed.rs`, as the view holds them) in chat's order, then its direct rooms newest first, as one level with no folders, since
 where a room sits is the workspace's (`ducktape-industries/hierarchy`). It answers `notify.endings`
 from the same rooms, and from `RoomsOf` for those the list leaves out: an asked room whose channel row is archived, and each of its threads, is told
-ended once (`notify.ended`), so the sidebar lets its row go.
+ended once (`notify.ended`), so the sidebar lets its row go. It also says where a room this device
+never read begins (Read places, above).
 
 The level the reader chooses for a room in its details (All, Mentions or Off) is conversations'
 listening and notices rows (`choices.rs`); conversations reads it when it relates a message to the

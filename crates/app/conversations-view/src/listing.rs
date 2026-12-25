@@ -218,7 +218,8 @@ fn listing(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> L
         Shape::Thread => thread_landing(chat, pane, messages).and_then(|at| row_of(at, &places)),
         Shape::Tail | Shape::Tagged => None,
     };
-    let whole = replies.is_some();
+    let has_newer = thread.as_ref().is_some_and(|thread| thread.has_newer);
+    let whole = replies.is_some() && !has_newer;
     stand_on_the_first_reply_as_older_ones_land_under_the_root(chat, pane, messages, &keys);
     stand_on_the_run_that_took_the_row_read(chat, pane, messages, (&keys, &original_indices));
     let state = list_state(chat, pane, (shape, whole), &keys, landing, cx);

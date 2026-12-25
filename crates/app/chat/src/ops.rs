@@ -332,6 +332,7 @@ pub(crate) fn seat(ctx: &ExecCtx, id: &str, principal: Principal) -> Result<(), 
         time: ctx.env().time,
     };
     MEMBERS.put(ctx, &key, &row);
+    crate::shown::seated(ctx, id, &principal);
     count_seats(ctx, &key.0, |seats| seats + 1)?;
     crate::discussed::follow(ctx, id, &principal, true);
     Ok(())
@@ -355,6 +356,7 @@ pub(crate) fn unseat(
     let key = (channel.id.clone(), principal.clone());
     if MEMBERS.has(ctx, &key) {
         MEMBERS.remove(ctx, &key);
+        crate::shown::unseated(ctx, &channel.id, &principal);
         count_seats(ctx, &key.0, |seats| seats - 1)?;
         crate::linked::seat_changed(ctx, &channel.id, &principal, false)?;
     }

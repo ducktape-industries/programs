@@ -2,6 +2,7 @@
 //! reader's seat, the same before the rooms opened earlier are noted as after.
 use super::*;
 use crate::dm_channel_id;
+use crate::shown::SHOWN;
 
 /// Conversations as chat asks it for heads: each room's as the test set it.
 struct Heads;
@@ -83,6 +84,133 @@ fn a_room_is_listed_until_it_is_archived_and_again_once_it_is_not() {
         listed(&chat, None),
         rows(&[("general", false), ("team", false)])
     );
+}
+
+fn direct(counterpart: u64) -> Op {
+    Op::CreateDmChannel {
+        counterpart,
+        name: "the two of them".into(),
+    }
+}
+
+fn everything_noted(chat: &mut Chat) {
+    while !crate::shown::note_page(&chat.next(&ADA), 50).unwrap() {}
+}
+
+fn directs(chat: &Chat, reader: &Principal) -> Vec<String> {
+    let asked = Query::Directs {
+        reader: reader.clone(),
+        page: PageRequest::every(),
+    };
+    let Reply::RoomNames(rooms) = chat.ask(asked) else {
+        panic!("Directs answers rooms by name");
+    };
+    rooms.items.into_iter().map(|room| room.id).collect()
+}
+
+fn rows_read_listing(chat: &Chat, reader: &Principal) -> u64 {
+    chat.store.borrow_mut().work = ::program::Work::default();
+    let listed = asked(chat, Some(reader), false);
+    assert_eq!(listed.len(), 3);
+    let work = chat.store.borrow().work;
+    work.gets + work.scanned
+}
+
+#[test]
+fn a_list_reads_no_direct_room_of_others_however_many_there_are() {
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    chat.ok(&ADA, create("team", PostPolicy::Open));
+    chat.ok(&BO, direct(1));
+    everything_noted(&mut chat);
+    let alone = rows_read_listing(&chat, &ADA);
+    chat.ok(&BO, direct(3));
+    for other in 4..=7 {
+        chat.ok(&BO, direct(other));
+        chat.ok(&CY, direct(other));
+    }
+    assert_eq!(rows_read_listing(&chat, &ADA), alone);
+}
+
+#[test]
+fn a_readers_direct_rooms_are_read_without_the_networks_other_rooms() {
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    chat.ok(&BO, direct(1));
+    everything_noted(&mut chat);
+    let reading = |chat: &Chat| {
+        chat.store.borrow_mut().work = ::program::Work::default();
+        assert_eq!(directs(chat, &ADA), [dm_channel_id(1, 2)]);
+        let work = chat.store.borrow().work;
+        work.gets + work.scanned
+    };
+    let alone = reading(&chat);
+    for other in 3..=7 {
+        chat.ok(&BO, direct(other));
+        chat.ok(&ADA, create(&format!("team-{other}"), PostPolicy::Open));
+    }
+    assert_eq!(reading(&chat), alone);
+}
+
+#[test]
+fn a_page_of_the_list_goes_on_from_the_shared_rooms_into_the_readers_own() {
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    chat.ok(&ADA, create("team", PostPolicy::Open));
+    chat.ok(&ADA, direct(2));
+    chat.ok(&BO, direct(3));
+    everything_noted(&mut chat);
+    let whole = listed(&chat, Some(&ADA));
+    assert_eq!(whole.len(), 3);
+    let (mut paged, mut after) = (Vec::new(), None);
+    loop {
+        let asked = Query::Rooms {
+            reader: Some(ADA),
+            page: PageRequest {
+                after,
+                limit: Some(1),
+            },
+            heads: false,
+        };
+        let Reply::Rooms(page) = chat.ask(asked) else {
+            panic!("Rooms answers rooms");
+        };
+        let rooms = page.items.into_iter();
+        paged.extend(rooms.map(|room| (room.info.channel.id, room.seated)));
+        after = page.next;
+        if after.is_none() {
+            break;
+        }
+    }
+    assert_eq!(paged, whole);
+}
+
+#[test]
+fn the_rooms_from_before_are_noted_by_whose_list_shows_them_a_page_a_run() {
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    chat.ok(&ADA, create("old", PostPolicy::Open));
+    chat.ok(&ADA, archive("old", true));
+    chat.ok(&ADA, direct(2));
+    chat.ok(&BO, direct(3));
+    let readers = [Some(&ADA), Some(&BO), Some(&CY), None];
+    let lists = |chat: &Chat| {
+        readers.map(|reader| {
+            let mut rooms = listed(chat, reader);
+            rooms.sort();
+            let own = reader.map(|reader| directs(chat, reader));
+            (rooms, own)
+        })
+    };
+    let expected = lists(&chat);
+    let noted = SHOWN.all(&chat.next(&ADA)).unwrap();
+    let ctx = chat.next(&ADA);
+    for shown in &noted {
+        SHOWN.remove(&ctx, shown);
+    }
+    ctx.delete(b"shown-noted".to_vec());
+    assert_eq!(lists(&chat), expected, "read off every room");
+    while !crate::shown::note_page(&chat.next(&ADA), 1).unwrap() {
+        assert_eq!(lists(&chat), expected, "part of the rooms noted");
+    }
+    assert_eq!(SHOWN.all(&chat.next(&ADA)).unwrap(), noted);
+    assert_eq!(lists(&chat), expected);
 }
 
 #[test]

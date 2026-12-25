@@ -36,6 +36,8 @@ pub const POST: &str = "conversations.post";
 
 pub const ROOMS: &str = "conversations.rooms";
 
+pub const ROOMS_OFFERED: &str = "conversations.rooms.offered";
+
 pub const LANDED: &str = "conversations.landed";
 
 pub const ACCESSORIES: &str = "conversations.accessories";

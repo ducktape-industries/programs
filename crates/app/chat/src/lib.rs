@@ -21,6 +21,7 @@ mod program;
 mod queries;
 mod reader;
 mod rules;
+mod shown;
 mod state;
 #[cfg(test)]
 mod tests;

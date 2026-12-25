@@ -23,6 +23,8 @@ pub const SENT: &str = "Sent";
 pub const DRAFT: &str = "Ask…";
 pub const CHOOSE: &str = "Choose an agent";
 pub const CHOOSING: &str = "The agent new quickchats open with";
+pub const FIND: &str = "Find an agent";
+pub const NOBODY_NAMED: &str = "No agent by that name";
 pub const NO_AGENTS: &str = "No agent answers you here yet. Set one up in Agents.";
 pub const IN_DOUBT: &str =
     "Sent, but no answer came back. Send again to check: it won't open a second quickchat.";

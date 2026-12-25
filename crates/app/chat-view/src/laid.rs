@@ -1,0 +1,286 @@
+//! The room list as the screen draws it: its rows in order, laid out once all that orders them
+//! landed and again only when a room, its place or its order moved. A draw walks no room and builds
+//! the rows in sight alone (`ui/sidebar.rs`, `ui/phone/rooms.rs`).
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+
+use chat_contract::Principal;
+use view::design::Stood;
+use view::prelude::*;
+
+use crate::room_list::{FolderLine, Line, Spot};
+use crate::{ChannelInfo, Chat};
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Row {
+    Room {
+        info: Rc<ChannelInfo>,
+        depth: usize,
+        gap: bool,
+    },
+    Folder {
+        folder: Rc<FolderLine>,
+        gap: bool,
+    },
+    Direct {
+        info: Rc<ChannelInfo>,
+        peer: Principal,
+    },
+}
+
+impl Row {
+    pub(crate) fn room(&self) -> Option<&str> {
+        match self {
+            Row::Room { info, .. } | Row::Direct { info, .. } => Some(&info.channel.id),
+            Row::Folder { .. } => None,
+        }
+    }
+
+    pub(crate) fn folder(&self) -> Option<u64> {
+        match self {
+            Row::Folder { folder, .. } => Some(folder.id),
+            Row::Room { .. } | Row::Direct { .. } => None,
+        }
+    }
+
+    pub(crate) fn spot(&self) -> Spot {
+        match self {
+            Row::Room { info, .. } | Row::Direct { info, .. } => {
+                Spot::Room(info.channel.id.clone())
+            }
+            Row::Folder { folder, .. } => Spot::Folder(folder.id),
+        }
+    }
+}
+
+/// What the list draws, line by line: the rows, the head over them, the direct messages' head among
+/// them and the foot under them.
+pub(crate) enum Drawn<'a> {
+    Head,
+    Row(usize, &'a Row),
+    DirectsHead,
+    Foot,
+}
+
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Rows {
+    pub(crate) rows: Vec<Row>,
+    pub(crate) channels: usize,
+    directs_at: usize,
+}
+
+impl Rows {
+    pub(crate) fn line(&self, index: usize) -> Drawn<'_> {
+        let Some(under_the_head) = index.checked_sub(1) else {
+            return Drawn::Head;
+        };
+        if under_the_head == self.directs_at {
+            return Drawn::DirectsHead;
+        }
+        let row = under_the_head - usize::from(under_the_head > self.directs_at);
+        (self.rows.get(row)).map_or(Drawn::Foot, |held| Drawn::Row(row, held))
+    }
+
+    pub(crate) fn line_of(&self, row: usize) -> usize {
+        1 + row + usize::from(row >= self.directs_at)
+    }
+
+    pub(crate) fn directs(&self) -> usize {
+        self.rows.len() - self.directs_at
+    }
+
+    fn lines(&self) -> usize {
+        self.rows.len() + 3
+    }
+
+    fn rooms(&self) -> impl Iterator<Item = &str> {
+        self.rows.iter().filter_map(Row::room)
+    }
+}
+
+pub(crate) struct Laid {
+    pub(crate) lines: ListState,
+    rows: Option<Rc<Rows>>,
+    channels: Rc<Vec<String>>,
+    unmet: Vec<String>,
+    rooms: u64,
+    asked: Option<u64>,
+    has_order_moved: bool,
+    came: RefCell<HashMap<String, usize>>,
+    stood: RefCell<Stood>,
+}
+
+impl Default for Laid {
+    fn default() -> Self {
+        let lines = ListState::new(Rows::default().lines(), ListAlignment::Top, px(0.));
+        lines.set_scroll_handler(|_, _, _| {});
+        Self {
+            lines,
+            rows: None,
+            channels: Rc::default(),
+            unmet: Vec::new(),
+            rooms: 0,
+            asked: None,
+            has_order_moved: false,
+            came: RefCell::default(),
+            stood: RefCell::default(),
+        }
+    }
+}
+
+impl Laid {
+    /// Which rooms are listed moved, and with them what their order is asked of.
+    pub(crate) fn rooms_moved(&mut self) {
+        self.rooms += 1;
+    }
+
+    pub(crate) fn order_moved(&mut self) {
+        self.has_order_moved = true;
+    }
+
+    pub(crate) fn rooms(&self) -> u64 {
+        self.rooms
+    }
+
+    pub(crate) fn is_laid(&self) -> bool {
+        self.rows.is_some()
+    }
+
+    pub(crate) fn channels(&self) -> Rc<Vec<String>> {
+        self.channels.clone()
+    }
+
+    /// The rows as this draw shows them, none before they are first laid out.
+    pub(crate) fn drawn(&self, cx: &App) -> Option<Rc<Rows>> {
+        let stood = self.stood.borrow_mut().until(cx);
+        if !stood {
+            self.came.borrow_mut().clear();
+        }
+        self.rows.clone()
+    }
+
+    /// Where `room` stands among those that came last while the list was drawn.
+    pub(crate) fn came(&self, room: &str) -> Option<usize> {
+        self.came.borrow().get(room).copied()
+    }
+
+    fn lay(&mut self, now: Rows) {
+        if let Some(before) = &self.rows {
+            let before: HashSet<&str> = before.rooms().collect();
+            let new = now.rooms().filter(|room| !before.contains(room));
+            let came: HashMap<String, usize> = new.map(str::to_owned).zip(0..).collect();
+            if !came.is_empty() {
+                self.came.replace(came);
+            }
+        }
+        let (held, lines) = (self.lines.item_count(), now.lines());
+        self.lines
+            .splice(held.min(lines)..held, lines.saturating_sub(held));
+        self.rows = Some(Rc::new(now));
+        self.has_order_moved = false;
+    }
+}
+
+pub(crate) fn is_coming<T>(read: &Loadable<T>) -> bool {
+    matches!(read, Loadable::Loading(_) | Loadable::Reloading(..))
+}
+
+/// `rests`, for a row that slides to its new place in the list from the one it had: the list files
+/// its lines by their place, and a row is found again by the name it moves under.
+pub(crate) fn slides_as(row: &str, rests: view::motion::Motion) -> view::motion::Motion {
+    let moves = rests.moves.map(|moves| view::motion::Moves {
+        name: Some(format!("chat-list/{row}")),
+        ..moves
+    });
+    view::motion::Motion { moves, ..rests }
+}
+
+impl Chat {
+    pub(crate) fn settle_list(&mut self, cx: &mut Context<Self>) {
+        let reads = self.reads_the_list() & self.channels.ready().is_some();
+        if !reads {
+            return;
+        }
+        if self.laid.asked != Some(self.laid.rooms) {
+            self.laid.asked = Some(self.laid.rooms);
+            self.laid.channels = Rc::new(self.listed_channels());
+            self.laid.order_moved();
+            self.ask_when_spoken(cx);
+            self.ask_where_filed(cx);
+        }
+        let moved = self.laid.has_order_moved | self.met_someone();
+        if moved & self.is_order_known() {
+            self.laid.unmet = self.unmet();
+            let rows = self.rows();
+            self.laid.lay(rows);
+        }
+        #[cfg(test)]
+        self.stands_as_laid();
+    }
+
+    fn is_order_known(&self) -> bool {
+        self.is_filed() & !is_coming(&self.spoken)
+    }
+
+    fn unmet(&self) -> Vec<String> {
+        let directs = self.channels.ready().into_iter().flatten();
+        let directs = directs.map(|info| &info.channel.id);
+        let directs = directs.filter(|id| chat_contract::is_direct(id));
+        directs
+            .filter(|id| !self.knows_the_peer_of(id))
+            .cloned()
+            .collect()
+    }
+
+    fn met_someone(&self) -> bool {
+        let mut unmet = self.laid.unmet.iter();
+        unmet.any(|id| self.knows_the_peer_of(id))
+    }
+
+    fn knows_the_peer_of(&self, room: &str) -> bool {
+        let peer = |mine| crate::names::direct_peer_of(self.names(), mine, room);
+        self.my_account().and_then(peer).is_some()
+    }
+
+    fn rows(&self) -> Rows {
+        let list = self.room_list();
+        let lines = self.lines(&list.channels);
+        let gaps = design::sidebar_gaps(lines.iter().map(|line| match line {
+            Line::Room { depth, .. } => (*depth, false),
+            Line::Folder(_) => (0, true),
+        }));
+        let owned = |info: &ChannelInfo| Rc::new(info.clone());
+        let mut rows: Vec<Row> = (lines.into_iter().zip(gaps))
+            .map(|(line, gap)| match line {
+                Line::Room { info, depth } => Row::Room {
+                    info: owned(info),
+                    depth,
+                    gap,
+                },
+                Line::Folder(folder) => Row::Folder {
+                    folder: Rc::new(folder),
+                    gap,
+                },
+            })
+            .collect();
+        let directs_at = rows.len();
+        rows.extend(list.dms.into_iter().map(|dm| Row::Direct {
+            info: owned(dm.info),
+            peer: dm.peer,
+        }));
+        Rows {
+            rows,
+            channels: list.channels.len(),
+            directs_at,
+        }
+    }
+
+    #[cfg(test)]
+    fn stands_as_laid(&self) {
+        let laid = self.laid.rows.as_ref().filter(|_| self.is_order_known());
+        if let Some(laid) = laid {
+            assert_eq!(**laid, self.rows(), "what moved the list told it so");
+        }
+    }
+}

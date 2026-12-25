@@ -305,6 +305,10 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         Query::RoomsNamed { starts, page } => {
             Reply::RoomNames(crate::finding::named(ctx, &starts, &page)?.into())
         }
+        Query::Directs { reader, page } => {
+            let directs = crate::shown::directs(ctx, &reader, &page)?;
+            Reply::RoomNames(crate::finding::as_named(ctx, directs)?.into())
+        }
         Query::RoomsUnder { starts, page } => {
             Reply::RoomNames(crate::finding::under(ctx, &starts, &page)?.into())
         }

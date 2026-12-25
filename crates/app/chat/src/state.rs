@@ -55,6 +55,8 @@ const OWN: &[Table] = &[
     OPENED_NOTED.table(),
     crate::finding::BY_NAME.table(),
     crate::finding::NOTED.table(),
+    crate::shown::SHOWN.table(),
+    crate::shown::NOTED.table(),
     CHANNEL_META.table(),
     MEMBERS.table(),
     SEAT_COUNTS.table(),

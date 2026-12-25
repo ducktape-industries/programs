@@ -22,7 +22,32 @@ use view::{Div, Stateful};
 
 use crate::Chat;
 use crate::words;
+use chat_contract::Principal;
 use view::design::Ladder;
+use view::faces::Wearer;
+
+/// Who a direct room's row shows it is with.
+#[derive(Clone, PartialEq)]
+pub(crate) struct With {
+    pub key: String,
+    pub name: String,
+    pub spoken: String,
+    pub is_agent: bool,
+    pub face: Wearer,
+}
+
+impl With {
+    pub(crate) fn of(chat: &Chat, peer: &Principal) -> Self {
+        let names = chat.names();
+        Self {
+            key: crate::names::peer_key(peer),
+            name: names.member(peer),
+            spoken: names.spoken(peer),
+            is_agent: crate::names::agent(names, peer),
+            face: chat.faces().by(peer),
+        }
+    }
+}
 
 /// The desktop's chat: a window under a pointer (a phone draws
 /// [`phone::render`] instead).

@@ -56,7 +56,7 @@ pub use identity_contract::{Category, FOREIGN, Kind, Profile, Standing};
 pub use index::{Place, SearchAt};
 pub use legacy::AccountKey;
 pub use linking::{Between, Linking};
-pub use live::typing_room;
+pub use live::{typing_part, typing_room};
 pub use message::{
     Block, Citation, CitationSource, EveryBlock, ListMarker, Mark, Notice, RoomMention, Span,
     duck_links, every_block, list_depths, list_item, parse_message,
@@ -756,7 +756,7 @@ pub enum Query {
     #[tool_query(description = "The duck:// links the messages of one thread write, its first message (named by at's last part, message) and its replies, newest message first, each with the seq of the message that writes it: a link two messages write is answered for each. A link in a quote or in the summary of a fold is not the message's own and is left out. A deleted message writes none.", example = examples::thread_links)]
     ThreadLinks { at: Address, page: PageRequest } = 81,
     #[ask(Reply::Reread { root: Option<RowNow>, rows: PageResponse<RowNow> })]
-    #[tool_query(description = "A page of messages as Roots, Thread, MessagesAroundAt, RootsBetween or RepliesBetween answers it (read), for a reader who still has some of them: held names each by its seq and the first 16 bytes of the SHA-256 of the borsh row it was answered with, and a row that is answered the same now comes as Held(seq), any other whole. With held empty every row is whole.", example = examples::reread)]
+    #[tool_query(description = "A page of messages as Roots, Thread, MessagesAroundAt, RootsBetween, RepliesBetween or RepliesFrom answers it (read), for a reader who still has some of them: held names each by its seq and the first 16 bytes of the SHA-256 of the borsh row it was answered with, and a row that is answered the same now comes as Held(seq), any other whole. With held empty every row is whole.", example = examples::reread)]
     Reread { read: Rows, held: Vec<RowHeld> } = 82,
     #[ask(Reply::SpokenAt(Vec<(Resource, u64)>))]
     #[tool_query(description = "When each conversation was last spoken in: the time its newest message was said, its replies counted, in the order asked, leaving out one with no message yet. What orders a list of rooms by who spoke last.", example = examples::spoken_at)]
@@ -887,6 +887,15 @@ pub enum Query {
     #[ask(Reply::Voices(Vec<Open<Voice>>))]
     #[tool_query(description = "What the voices these messages of a resource carry say (a voice is a recording its recorder sent as one, not any sound file): for each the seq of its message, its file, sound, the blobs its bytes are in, as transcripts names it, and said, what became of writing it down: its words, which a machine heard and may have wrong, nothing where nobody speaks in it, being written, or why it has none; null where nobody asked yet (WriteDown asks). None at all where the network has no program at transcripts, so writes no voice down. A message that carries a voice reads as its words in text everywhere else, and search finds it by them.", example = examples::voices)]
     Voices { resource: Resource, seqs: Vec<u64> } = 105,
+    #[ask(Reply::Thread { root: Option<MsgRow>, replies: PageResponse<MsgRow> })]
+    #[tool_query(description = "A thread's root and its replies numbered `from` and on, oldest first, a page at a time; next is set while newer ones remain. What a reader asks who opens a thread on one of its replies, or reads on past the newest reply it holds: the thread is read around that place, however long it is. RepliesBetween answers the replies before one, newest first.", example = examples::replies_from)]
+    RepliesFrom {
+        resource: Resource,
+        root_seq: u64,
+        viewer: Vec<Principal>,
+        from: u64,
+        page: PageRequest,
+    } = 106,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]

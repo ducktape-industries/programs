@@ -233,6 +233,10 @@ pub(crate) fn unreadable_room(why: &str) -> String {
     format!("Couldn’t read this room: {why}")
 }
 
+pub(crate) fn unreadable_thread(why: &str) -> String {
+    format!("Couldn’t read this thread: {why}")
+}
+
 pub(crate) fn unreadable_names(why: &str) -> String {
     format!("Couldn’t read who’s who, so people show without their names: {why}")
 }

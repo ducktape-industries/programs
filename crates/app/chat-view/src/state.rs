@@ -1,6 +1,5 @@
 //! State stored by the root view and its panes.
 use crate::ChannelInfo;
-use chat_contract::MemberRow;
 use conversations_contract::MsgRow;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -19,7 +18,7 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) full_width: crate::full_width::FullWidth,
     #[serde(skip)]
-    pub(crate) listed_rooms: design::Arrivals<String>,
+    pub(crate) laid: crate::laid::Laid,
     #[serde(skip)]
     pub(crate) fences: fence_view::Fences,
     #[serde(skip)]
@@ -97,9 +96,11 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) rooms_named: u64,
     #[serde(skip)]
-    pub(crate) active: BTreeMap<String, u64>,
+    pub(crate) offered: crate::offered::Offered,
     #[serde(skip)]
-    pub(crate) reading_active: Option<Task<()>>,
+    pub(crate) list_sought: view::design::wanted::Wanted<bool>,
+    #[serde(skip)]
+    pub(crate) is_list_drawn: bool,
     // the room list's workspace folders the reader closed, as the shared settings hold them
     #[serde(default)]
     pub(crate) folded: BTreeSet<u64>,
@@ -107,8 +108,8 @@ pub struct Chat {
     pub(crate) shared: files_sealed::settings::Shared,
     #[serde(skip)]
     pub(crate) opens_panes: bool,
-    /// The room the arrows are on in the sidebar's list; the open room
-    /// until they move.
+    /// The row the arrows are on in the sidebar's list; the first until
+    /// they move.
     #[serde(skip)]
     pub(crate) rooms_cursor: Option<crate::room_list::Spot>,
     // the menu of a room in the sidebar, while one is open
@@ -150,7 +151,7 @@ pub struct Chat {
 pub struct Room {
     pub(crate) id: String,
     #[serde(skip)]
-    pub(crate) members: Reread<Vec<MemberRow>>,
+    pub(crate) seated: Reread<u64>,
     /// the thread open in the pane beside the room (the phone's thread page), by its root
     #[serde(default)]
     pub(crate) thread: Option<u64>,
@@ -402,6 +403,12 @@ pub struct Details {
     pub(crate) notices_at: Option<usize>,
     /// the sheet open over the phone's details page
     pub(crate) sheet: Option<DetailsSheet>,
+    #[serde(skip)]
+    pub(crate) seats: Option<crate::members::Seats>,
+    #[serde(skip)]
+    pub(crate) sit_here: Reread<BTreeMap<u64, bool>>,
+    #[serde(skip)]
+    pub(crate) sealable: Reread<bool>,
 }
 
 /// A sheet over the details page (the Expo details screen's): add a

@@ -47,6 +47,7 @@ fn general_is(cx: &mut TestAppContext, view: &Entity<Chat>, change: impl FnOnce(
             .find(|info| info.channel.id == "general")
             .expect("general is listed");
         change(general);
+        chat.laid.rooms_moved();
         cx.notify();
     });
     cx.run_until_parked();
@@ -583,14 +584,10 @@ fn a_rename_to_the_name_it_has_sends_nothing() {
 #[test]
 fn details_say_they_are_loading_until_the_channel_and_members_land() {
     let (mut cx, view) = in_general();
+    cx.host().never::<Ask<::chat::Chat>>();
     cx.simulate_click("Channel details");
-    cx.update(&view, |chat, _, cx| {
-        chat.room.as_mut().expect("a room is open").members = Default::default();
-        cx.notify();
-    });
     cx.run_until_parked();
     assert!(cx.has_text("Reading the members"));
-    cx.host().never::<Ask<::chat::Chat>>();
     cx.update(&view, |chat, _, cx| {
         chat.channels = Default::default();
         chat.named = Default::default();
@@ -602,18 +599,10 @@ fn details_say_they_are_loading_until_the_channel_and_members_land() {
 
 #[test]
 fn the_owner_removes_a_member_from_their_sheet() {
-    let (mut cx, view) = in_general();
-    cx.update(&view, |chat, _, cx| {
-        chat.room.as_mut().unwrap().members = Loadable::Ready(vec![::chat::MemberRow {
-            principal: Principal::Account(10),
-            height: 1,
-            time: 0,
-        }])
-        .into();
-        cx.notify();
-    });
-    cx.run_until_parked();
+    let (mut cx, _) = in_general();
+    seating(&cx, &[10]);
     cx.simulate_click("Channel details");
+    cx.run_until_parked();
     cx.simulate_click("chat-details-member-<@10>");
     assert!(cx.has_text("Remove from this channel"));
     cx.simulate_click("chat-details-remove");
@@ -626,18 +615,10 @@ fn the_owner_removes_a_member_from_their_sheet() {
 
 #[test]
 fn the_owner_removes_themselves_from_their_own_row() {
-    let (mut cx, view) = in_general();
-    cx.update(&view, |chat, _, cx| {
-        chat.room.as_mut().unwrap().members = Loadable::Ready(vec![::chat::MemberRow {
-            principal: Principal::Account(7),
-            height: 1,
-            time: 0,
-        }])
-        .into();
-        cx.notify();
-    });
-    cx.run_until_parked();
+    let (mut cx, _) = in_general();
+    seating(&cx, &[7]);
     cx.simulate_click("Channel details");
+    cx.run_until_parked();
     cx.simulate_click("chat-details-member-<@7>");
     assert!(cx.has_text("Remove from this channel"), "{:?}", cx.texts());
     cx.simulate_click("chat-details-remove");

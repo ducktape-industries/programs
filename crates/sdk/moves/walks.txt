@@ -16,6 +16,7 @@ chat: rooms in the workspace
 chat: rooms not archived
 chat: history handed to conversations
 chat: rooms by name
+chat: rooms by whose list shows them
 compute: offers and runs
 compute: cancelled runs that waited for their node
 compute: offers by toolchain
@@ -27,6 +28,7 @@ conversations: turns retired
 conversations: account seats
 conversations: links by thread
 conversations: writers by place
+conversations: repliers by thread
 conversations: newest post of each writer let go
 conversations: place watches let go
 conversations: post watches let go

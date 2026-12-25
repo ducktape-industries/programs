@@ -102,6 +102,7 @@ const OWN: &[Table] = &[
     HANDING.table(),
     crate::thread_links::THREAD_LINKS.table(),
     crate::writers::WROTE.table(),
+    crate::repliers::REPLIED.table(),
     FOLLOWING.table(),
     FOLLOWED.table(),
     HEADS.table(),
@@ -155,6 +156,7 @@ const OWN: &[Table] = &[
     INDEXING.table(),
     crate::thread_links::INDEXING.table(),
     crate::writers::NOTED.table(),
+    crate::repliers::NOTED.table(),
     crate::refused::ASKED.table(),
     crate::refused::REFUSED.table(),
     SEALED_READERS.table(),
@@ -285,6 +287,7 @@ pub(crate) fn put_message(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
     crate::attached::rewrite(ctx, before.as_deref(), row)?;
     crate::thread_links::rewrite(ctx, before.as_deref(), row);
     crate::writers::rewrite(ctx, row);
+    crate::repliers::note(ctx, row)?;
     crate::index::rewrite(ctx, read_as, row)?;
     MESSAGES.put(ctx, &key, &Stored::from(row.clone()));
     if let Some((resource, anchor)) = crate::address::part_key(&row.root_key) {

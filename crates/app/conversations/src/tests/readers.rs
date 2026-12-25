@@ -133,6 +133,13 @@ fn reads_of(id: &str) -> Vec<Query> {
             before: None,
             page: PageRequest::first(1),
         },
+        Query::RepliesFrom {
+            resource: room(id),
+            root_seq: 1,
+            viewer: vec![],
+            from: 1,
+            page: PageRequest::first(1),
+        },
         Query::Clients {
             resource: room(id),
             seqs: vec![1],

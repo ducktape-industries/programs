@@ -38,6 +38,25 @@ fn taking_part_before(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<AccountNumber>
     crate::discussion::participants_before(ctx, &discussion, row.seq)
 }
 
+type Held = BTreeSet<(AccountNumber, Reason)>;
+
+fn told(held: &Held, by: impl Fn(&Reason) -> bool) -> BTreeSet<AccountNumber> {
+    (held.iter())
+        .filter(|(_, reason)| by(reason))
+        .map(|(number, _)| *number)
+        .collect()
+}
+
+fn beyond<'a>(
+    accounts: &'a [AccountNumber],
+    told: &'a BTreeSet<AccountNumber>,
+    reason: &'a str,
+) -> impl Iterator<Item = (AccountNumber, Reason)> + 'a {
+    (accounts.iter())
+        .filter(|number| !told.contains(number))
+        .map(|number| (*number, Reason::Defined(reason.into())))
+}
+
 pub(crate) fn relations(
     row: &MsgRow,
     peers: &[AccountNumber],
@@ -50,7 +69,7 @@ pub(crate) fn relations(
     if row.deleted {
         return Vec::new();
     }
-    let mut held = BTreeSet::new();
+    let mut held = Held::new();
     match row.notice() {
         Some(notice) => {
             for number in &notice.concerns {
@@ -68,37 +87,21 @@ pub(crate) fn relations(
                 held.insert((peer, Reason::Defined(DIRECT.into())));
             }
             if let Some(called) = calls_people(row) {
-                for number in &room.people {
-                    let called_already = (held.iter())
-                        .any(|(account, reason)| account == number && addressed(reason));
-                    if !called_already {
-                        held.insert((*number, Reason::Defined(called.into())));
-                    }
-                }
+                let called_already = told(&held, addressed);
+                let called_now = beyond(&room.people, &called_already, called);
+                held.extend(called_now);
             }
             if calls_agents(row) {
-                for number in &room.agents {
-                    let related = held.iter().any(|(account, _)| account == number);
-                    if !related {
-                        held.insert((*number, Reason::Defined(AGENTS.into())));
-                    }
-                }
+                let related = told(&held, |_| true);
+                held.extend(beyond(&room.agents, &related, AGENTS));
             }
-            for number in listeners {
-                let related = held.iter().any(|(account, _)| account == number);
-                if !related {
-                    held.insert((*number, Reason::Defined(LISTEN.into())));
-                }
-            }
+            let related = told(&held, |_| true);
+            held.extend(beyond(listeners, &related, LISTEN));
         }
     }
     held.retain(|(number, _)| !muted.contains(number));
-    for number in watchers {
-        let related = held.iter().any(|(account, _)| account == number);
-        if !related {
-            held.insert((*number, Reason::Defined(WATCH.into())));
-        }
-    }
+    let related = told(&held, |_| true);
+    held.extend(beyond(watchers, &related, WATCH));
     held.into_iter()
         .filter(|(number, _)| *number != 0 && row.author != Principal::Account(*number))
         .map(|(recipient, reason)| Relation {

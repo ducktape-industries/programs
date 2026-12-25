@@ -19,8 +19,9 @@ what is drawn: `src/ui.rs`; what is told aloud: `src/heard.rs`.
   optionally, the ring it answers (`<room>/<ring>`), sent only if it rings still as
   the call opens (speech `Ring`): speech refuses a call that answers one answered,
   declined or run out. With no route, it lists
-  the agents the reader may ask (harness `Askable`) that it has a direct room
-  with (chat `Names`), a page at a time with Show more. A room with a person offers no Talk, and speech `Open` refuses a `with` that
+  the agents the reader has a direct room with (chat `Directs`) and may ask
+  (harness `AskableOf`), a page of its rooms at a time with Show more, so it reads
+  its own rooms and never the network's agents. A room with a person offers no Talk, and speech `Open` refuses a `with` that
   isn't an agent. A refused read says so, with Try again, rather than an empty
   list.
 - **Talk** (a press) first asks `op.allow` for chat: the person's one yes, for

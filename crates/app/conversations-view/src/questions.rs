@@ -33,6 +33,7 @@ pub(crate) enum Covers {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum ThreadCovers {
     Tail(Tail),
+    Span(u64, u64),
     Refused,
 }
 
@@ -148,6 +149,10 @@ impl Conversation {
             asked_for.as_mut().readable = false;
             return self.retry_read(Pane::Thread(root), cx);
         }
+        let lacks_newer = asked_for.get().has_newer && asked_for.get().replies.ready().is_some();
+        if lacks_newer & self.laid_out_whole(Pane::Thread(root)) {
+            return self.load_newer_replies(root, cx);
+        }
         let thread = asked_for.get();
         let Some(covers) = thread.unfollowed(spare) else {
             return;
@@ -156,6 +161,10 @@ impl Conversation {
             (ThreadCovers::Tail(Tail { from, .. }), _) => {
                 let held = thread.replies.ready().map_or(0, |rows| rows.len());
                 ((from, None), held + spare)
+            }
+            (ThreadCovers::Span(first, last), _) => {
+                let held = thread.replies.ready().map_or(0, |rows| rows.len());
+                ((first, Some(last.saturating_add(1))), held + spare)
             }
             (ThreadCovers::Refused, 0) => ((0, None), spare),
             (ThreadCovers::Refused, target) => ((target, Some(target + 1)), 1),
@@ -193,6 +202,7 @@ impl Conversation {
                 None
             }
             ThreadCovers::Tail(tail) => Some(thread.tail_landed(tail, page)),
+            ThreadCovers::Span(first, last) => Some(thread.span_landed((first, last), page)),
         });
         match moved {
             None => cx.notify(),
@@ -290,9 +300,13 @@ impl Thread {
             let refused = self.replies.failed().is_some() && stands != Some(ThreadCovers::Refused);
             return refused.then_some(ThreadCovers::Refused);
         };
+        if self.has_newer {
+            let span = ThreadCovers::Span(rows.first()?.seq, rows.last()?.seq);
+            return (stands != Some(span)).then_some(span);
+        }
         let stands = match stands {
             Some(ThreadCovers::Tail(tail)) => Some(tail),
-            Some(ThreadCovers::Refused) | None => None,
+            Some(ThreadCovers::Span(..) | ThreadCovers::Refused) | None => None,
         };
         Tail::over(rows, self.has_older, stands, spare).map(ThreadCovers::Tail)
     }

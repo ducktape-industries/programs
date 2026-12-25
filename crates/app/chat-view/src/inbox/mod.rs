@@ -77,12 +77,18 @@ impl Chat {
     // saved lands in it.
     pub(crate) fn settle_inbox(&mut self, cx: &mut Context<Chat>) {
         let stands = (self.inbox.as_ref()).is_some_and(|inbox| inbox.read(|it| it.is_of(self)));
-        if stands {
-            return;
+        if !stands {
+            self.make_inbox(cx);
         }
+        let shown = self.inbox.clone().filter(|_| self.inbox_open);
+        if let Some(inbox) = shown.filter(|inbox| inbox.read(|it| it.saved.rests())) {
+            inbox.update(cx, Inbox::read_saved);
+        }
+    }
+
+    fn make_inbox(&mut self, cx: &mut Context<Chat>) {
         let inbox = Inbox::of(self, cx);
         let inbox = cx.new(|_| inbox);
-        inbox.update(cx, Inbox::read_saved);
         cx.observe(&inbox, |chat, _, cx| chat.settle_named(cx))
             .detach();
         cx.subscribe(&inbox, |chat, _, moved, cx| {

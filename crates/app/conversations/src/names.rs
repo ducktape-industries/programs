@@ -188,6 +188,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::MessagesAround { resource, .. }
         | Query::Thread { resource, .. }
         | Query::RepliesBetween { resource, .. }
+        | Query::RepliesFrom { resource, .. }
         | Query::Reactors { resource, .. }
         | Query::SomeReactors { resource, .. }
         | Query::ReactorsOf { resource, .. }

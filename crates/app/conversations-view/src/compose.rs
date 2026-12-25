@@ -65,7 +65,7 @@ impl Conversation {
         let mut choices = self.custom.choices("", self.skin_tone);
         choices.extend(self.people_choices());
         choices.extend(mention_view::roster::mentioned_in(self.names(), body));
-        choices.extend(self.room_choices());
+        choices.extend(self.named_choices());
         choices
     }
 
@@ -125,7 +125,7 @@ impl Conversation {
         });
         let names_a_room = matches!(typed, Some(('#', _)));
         if names_a_room && !drew_rooms {
-            self.named.ask_again();
+            self.named.seek();
             cx.notify();
         }
         let mentions = typed.filter(|(sigil, _)| *sigil == '@');
@@ -333,11 +333,17 @@ impl Conversation {
             } => crate::Pane::Thread(*root),
             _ => crate::Pane::Timeline,
         };
-        let landed = pane == crate::Pane::Timeline && room.landed;
+        let is_short_of_its_newest = match pane.root() {
+            None => room.landed,
+            Some(root) => (room.threads.get(root)).is_some_and(|thread| thread.has_newer),
+        };
         let id = room.id.clone();
         self.drawn(pane).borrow_mut().aim = Some(crate::Aim::Posted);
-        if landed {
-            self.open(id, cx);
+        if is_short_of_its_newest {
+            match pane.root() {
+                None => self.open(id, cx),
+                Some(root) => self.read_newest_replies(root, cx),
+            }
         }
         cx.notify();
     }

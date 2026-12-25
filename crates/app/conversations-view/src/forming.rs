@@ -161,7 +161,7 @@ impl Conversation {
     fn at_newest(&self, room: &Room, pane: Pane) -> bool {
         match pane {
             Pane::Timeline => !room.landed && room.filter.is_none() && self.inline_post().is_none(),
-            Pane::Thread(root) => room.threads.contains(root),
+            Pane::Thread(root) => (room.threads.get(root)).is_some_and(|thread| !thread.has_newer),
         }
     }
 }

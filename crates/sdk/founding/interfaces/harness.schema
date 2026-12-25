@@ -12321,6 +12321,11 @@
               124,
               "AskableNamed",
               "Query__AskableNamed"
+            ],
+            [
+              125,
+              "AskableOf",
+              "Query__AskableOf"
             ]
           ]
         }
@@ -12513,6 +12518,25 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__AskableOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "agents",
+                "Vec<u64>"
               ]
             ]
           }

@@ -3,8 +3,8 @@
 use super::*;
 use conversations::frame::{
     self as talk, Given, NOTES, NamedRooms, Notes, NotesAsk, POST, PostAsk, Posted, ROOMS,
-    RoomsAsk, SEALED_OPEN, SHOWN, SealedOpen, SealedOpened, Shown, THREAD_OPEN, ThreadOpen,
-    ThreadOpened,
+    ROOMS_OFFERED, RoomsAsk, SEALED_OPEN, SHOWN, SealedOpen, SealedOpened, Shown, THREAD_OPEN,
+    ThreadOpen, ThreadOpened,
 };
 use view::methods::{FrameAnswer, FrameAnswering};
 
@@ -110,6 +110,27 @@ fn the_rooms_hash_names_are_chats_channels_with_their_links_and_no_direct_room()
     assert!(found.is_some_and(|room| room.offered), "{named:?}");
     let direct = named.rooms.iter().any(|room| room.link.contains("dm-"));
     assert!(!direct, "{named:?}");
+}
+
+#[test]
+fn what_a_hash_offers_is_read_as_each_is_typed() {
+    let (mut cx, _view) = opened();
+    let spoken = |cx: &TestAppContext| {
+        let asked = cx.host().requests::<Ask<::conversations::Conversations>>();
+        let asked = asked.into_iter();
+        let asked = asked.filter(|query| matches!(query, conversations::Query::SpokenAt { .. }));
+        asked.count()
+    };
+    let before = spoken(&cx);
+    for hash in 1..=2 {
+        let ask = talk::encode(&RoomsAsk {
+            at: at("general", None),
+        });
+        let body = asked(&mut cx, 80 + hash, ROOMS_OFFERED, ask).expect("chat answers the rooms");
+        let named = talk::decode::<NamedRooms>(&body).expect("the rooms decode");
+        assert!(named.rooms.iter().any(|room| room.offered), "{named:?}");
+        assert_eq!(spoken(&cx), before + hash as usize);
+    }
 }
 
 #[test]

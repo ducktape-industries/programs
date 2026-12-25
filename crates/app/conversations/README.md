@@ -262,14 +262,19 @@ answers who wrote at a place, threads counted, reading one row a writer (`WROTE`
 message that stands); until the messages kept before that table are noted in it, it reads the
 place's messages instead. `RepliesBetween { resource, root_seq, from, before, page }` answers a
 thread's replies newest first, as `RootsBetween` answers a timeline: the newest page, the page before
-the oldest one held, or everything from it on. `Reactors` and `Repliers`
-answer everyone at once and stay for clients built before these.
+the oldest one held, or everything from it on. `RepliesFrom { resource, root_seq, from, page }`
+answers them the other way, oldest first from reply `from` on, so a thread opened on one of its
+replies is read around that reply however long the thread is. `Repliers { resource, roots }` answers
+each thread's people by the first reply each wrote there, reading one row a person (`REPLIED`), noted
+as a reply is kept (`src/repliers.rs`); until the replies kept before that table are noted in it, it
+reads the thread instead. `Reactors` answers everyone at once and stays for clients built before
+these.
 
 ## Who reads
 
 A direct room (`dm-<a>-<b>`) reads only for its two peers:
 `MessageById`, `ThreadAttention`, `Roots`, `MessagesAround`, `MessagesAroundAt`, `Thread`, `Members`, `Reactors`,
-`SomeReactors`, `ReactorsOf`, `Writers`, `RepliesBetween`,
+`SomeReactors`, `ReactorsOf`, `Writers`, `RepliesBetween`, `RepliesFrom`,
 `Clients`, `AttachedIn`, `InTimeline`, `InTimelineAt`, `Repliers`, `Wraps` and `Sealed` naming such a room are refused `unauthorized` for anyone else,
 and `TextSearch` and `TagSearch` leave out every room their reader can't read (naming one is
 refused). Every other room reads for anyone, a members-only one included: its post policy says
@@ -439,7 +444,7 @@ linked channel's peer on another network sees the text.
 ## Blocked authors and reports
 
 Who blocks whom is identity's (`Block`), and conversations keeps no copy. A row by an author its
-reader blocks is left out of every answer that carries rows (`Roots`, `RootsBetween`, `Thread`, `Reread`, `MessagesAround`,
+reader blocks is left out of every answer that carries rows (`Roots`, `RootsBetween`, `Thread`, `RepliesFrom`, `Reread`, `MessagesAround`,
 `MessagesAroundAt`, `MessageById`, `Repliers`, `Quotes`, `Saved`, `TextSearch`, `TagSearch`, link
 previews) and lights no `Unread`, whether it came before the block or after (`src/blocked.rs`). It
 stays for every other reader, and the kernel reads it. A page answers what it read: it may hold
@@ -804,10 +809,12 @@ submits it to establish permissions for an existing room or after reconnect.
 Room creation, post-policy/archive changes, membership changes and sealing keep
 these grants in sync. Live readers follow who may read the conversation; publishing also
 requires post permission and an unsealed room. A removed member’s override is
-revoked so the current wildcard policy applies. The shared `typing_room` function
-maps any resource's key to `typing/<SHA-256 hex>`, within the existing live namespace
-bound without imposing a limit on the key. Publishers use `typing/{account}/*`;
-readers watch `typing/*`. Only generic live permission rows persist, never draft
+revoked so the current wildcard policy applies. The program and its view name the live room by the
+same function, the contract's `typing_room` (`contract/src/live.rs`): it
+maps a resource's key to `typing/<SHA-256 hex>`, within the existing live namespace
+bound without imposing a limit on the key, and one room serves the resource and every part of it.
+Publishers use `typing/{account}/*`; a track's last segment begins with the part it is typed under
+(`typing_part`), and readers watch `typing/*` and show the part they draw. Only generic live permission rows persist, never draft
 content or presence. The view uses these tracks for human typing. `Holding::Draft` keeps its tag 1 for
 bytes kept before that, and no op stores or emits it.
 

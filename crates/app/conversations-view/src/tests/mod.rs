@@ -63,6 +63,7 @@ mod story;
 mod threads;
 mod titles;
 mod trust;
+mod typing;
 mod unfolds;
 mod unspoken;
 mod voices;
@@ -300,6 +301,26 @@ impl Talk {
                 let mut rows = self.replies_under(root_seq);
                 rows.retain(|row| asked(row.seq));
                 rows.sort_by_key(|row| std::cmp::Reverse(row.seq));
+                let more = rows.len() as u64 > limit;
+                rows.truncate(limit as usize);
+                Reply::Thread {
+                    root: self.root(root_seq),
+                    replies: ::chat::PageResponse {
+                        next: more.then(Vec::new),
+                        ..page(rows)
+                    },
+                }
+            }
+            Query::RepliesFrom {
+                root_seq,
+                from,
+                page: asked_page,
+                ..
+            } => {
+                let limit = asked_page.limit();
+                let mut rows = self.replies_under(root_seq);
+                rows.retain(|row| row.seq >= from);
+                rows.sort_by_key(|row| row.seq);
                 let more = rows.len() as u64 > limit;
                 rows.truncate(limit as usize);
                 Reply::Thread {

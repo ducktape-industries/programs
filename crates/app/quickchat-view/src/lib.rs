@@ -4,12 +4,12 @@
 mod agent;
 mod kept;
 mod lists;
+mod offered;
 mod render;
 #[cfg(test)]
 mod tests;
 mod words;
 
-use harness_contract::AskableAgent;
 use quickchat_ask::{Asked, Asking};
 use quickchat_contract::QuickchatRow;
 use serde::{Deserialize, Serialize};
@@ -95,7 +95,7 @@ pub struct Quickchats {
     #[serde(skip)]
     listed: Option<Paged<QuickchatRow, Quickchats>>,
     #[serde(skip)]
-    agents: Reread<Vec<AskableAgent>>,
+    offered: offered::Offered,
     #[serde(skip)]
     choosing: bool,
     #[serde(skip)]
@@ -205,8 +205,7 @@ impl Quickchats {
         }
         self.account = session.account;
         self.read_list(cx);
-        self.agents = Reread::default();
-        self.read_agents(cx);
+        self.offered = offered::Offered::default();
         self.look(cx);
         cx.notify();
     }
@@ -241,18 +240,6 @@ impl Quickchats {
         self.listed = Some(Paged::new(page, |view: &mut Self| view.listed.as_mut(), cx));
     }
 
-    fn read_agents(&mut self, cx: &mut Context<Self>) {
-        let Some(account) = self.account else {
-            return;
-        };
-        cx.reread(
-            self,
-            |view| &mut view.agents,
-            |_, reading| askable(reading.host(), account),
-            Self::read_agents,
-        );
-    }
-
     fn open(&mut self, quickchat: Option<u64>, cx: &mut Context<Self>) {
         if self.opened != quickchat {
             self.opened = quickchat;
@@ -282,30 +269,14 @@ impl Quickchats {
         }
     }
 
-    fn askable(&self) -> &[AskableAgent] {
-        self.agents.ready().map(Vec::as_slice).unwrap_or_default()
-    }
-
-    fn chosen(&self) -> Option<u64> {
-        let agent::Pick::Read(picked) = self.picked.pick else {
-            return None;
-        };
-        let agents = self.askable();
-        let askable = |picked: &u64| agents.iter().any(|listed| listed.agent == *picked);
-        let listed_first = || agents.first().map(|listed| listed.agent);
-        picked.filter(askable).or_else(listed_first)
-    }
-
     fn agent_named(&self, agent: u64) -> String {
-        let named = (self.askable().iter()).find(|listed| listed.agent == agent);
-        match named {
-            Some(listed) => listed.name.clone(),
-            None => words::account(agent),
-        }
+        let named = self.offered.named(agent);
+        named.map_or_else(|| words::account(agent), |listed| listed.name.clone())
     }
 
     fn toggle_choosing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.choosing = !self.choosing;
+        self.offered.finder.reset("");
         if let Some(chosen) = self.chosen().filter(|_| self.choosing) {
             window.focus(render::choice(chosen));
         }
@@ -512,6 +483,7 @@ impl Quickchats {
     }
 
     fn settle(&mut self, cx: &mut Context<Self>) {
+        self.follow_offered(cx);
         let title = match (self.opened, self.shown()) {
             (Some(_), Some(shown)) => shown.title().to_owned(),
             (_, _) => Self::NAME.to_owned(),
@@ -526,22 +498,6 @@ impl Quickchats {
     fn agent(&self, agent: u64) -> String {
         let names = self.accounts.names();
         words::agent(agent, names.name(&Principal::Account(agent)))
-    }
-}
-
-async fn askable(host: Host, account: u64) -> Result<Vec<AskableAgent>, Error> {
-    let mut agents = Vec::new();
-    let mut after = None;
-    loop {
-        let page = harness_contract::PageRequest { after, limit: None };
-        let read = host
-            .query(harness_contract::ask::Askable { account, page })
-            .await?;
-        agents.extend(read.items);
-        match read.next {
-            Some(next) => after = Some(next),
-            None => return Ok(agents),
-        }
     }
 }
 

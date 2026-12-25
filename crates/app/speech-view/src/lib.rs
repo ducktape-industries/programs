@@ -2,7 +2,6 @@
 //! and speaker on a WebRTC call (`voice.*`). This is the screen: whom to call, the language, the
 //! budget. The call itself is `call.rs`'s, one value from Talk to the next Talk.
 use std::cell::Ref;
-use std::collections::BTreeSet;
 use std::fmt::Display;
 use std::rc::Rc;
 
@@ -209,26 +208,37 @@ type Callables = (Vec<Callable>, Option<Vec<u8>>);
 
 async fn callable(host: Host, me: u64, mut after: Option<Vec<u8>>) -> Result<Callables, Error> {
     loop {
-        let asked = harness_contract::ask::Askable {
-            account: me,
-            page: harness_contract::PageRequest { after, limit: None },
+        let directs = chat_contract::ask::Directs {
+            reader: Principal::Account(me),
+            page: chat_contract::PageRequest { after, limit: None },
         };
-        let read = host.query(asked).await?;
-        let room = |agent: u64| chat_contract::dm_channel_id(me, agent);
-        let ids = read.items.iter().map(|asked| room(asked.agent)).collect();
-        let open = host.query(chat_contract::ask::Names { ids }).await?;
-        let open: BTreeSet<String> = open.into_iter().map(|(id, _)| id).collect();
-        let agents = read.items.into_iter().map(|asked| Callable {
-            room: room(asked.agent),
-            agent: asked.agent,
-            name: asked.name,
-        });
-        let agents: Vec<Callable> = agents.filter(|agent| open.contains(&agent.room)).collect();
-        let found = !agents.is_empty() || read.next.is_none();
+        let directs = host.query(directs).await?;
+        let mut others: Vec<u64> = (directs.items.iter())
+            .filter_map(|room| other_of(&room.id, me))
+            .collect();
+        others.sort_unstable();
+        let agents = match others.is_empty() {
+            true => Vec::new(),
+            false => {
+                let asked = harness_contract::ask::AskableOf {
+                    account: me,
+                    agents: others,
+                };
+                host.query(asked).await?.items
+            }
+        };
+        let agents: Vec<Callable> = (agents.into_iter())
+            .map(|asked| Callable {
+                room: chat_contract::dm_channel_id(me, asked.agent),
+                agent: asked.agent,
+                name: asked.name,
+            })
+            .collect();
+        let found = !agents.is_empty() || directs.next.is_none();
         if found {
-            return Ok((agents, read.next));
+            return Ok((agents, directs.next));
         }
-        after = read.next;
+        after = directs.next;
     }
 }
 

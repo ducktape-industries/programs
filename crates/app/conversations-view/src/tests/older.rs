@@ -840,6 +840,117 @@ fn a_run_that_goes_on_into_the_page_above_is_the_row_read_still() {
     }
 }
 
+struct DeepInAThread {
+    reading: Reading,
+    newest: u64,
+}
+
+impl DeepInAThread {
+    fn on(reply: u64, replies: u64) -> Self {
+        let mut reading = Reading::of(talk_of(1, replies), UNSENT).settled();
+        let alone = crate::place::in_thread(&room().place_key(), Some(1));
+        shows(&mut reading.cx, 2);
+        routes(&mut reading.cx, &alone, Some(reply));
+        reading.reader = Reader::at("chat-thread-messages", UNSENT);
+        let newest = replies + 1;
+        let mut deep = Self { reading, newest };
+        deep.settles();
+        deep
+    }
+
+    fn settles(&mut self) {
+        let Reading { cx, reader, .. } = &mut self.reading;
+        assert!(reader.settles(cx, FRAMES) < FRAMES, "it never rests");
+    }
+
+    fn replies_asked(&self) -> usize {
+        let asked = (self.reading.cx.host()).requests::<Ask<::conversations::Conversations>>();
+        let of_replies = |query: &&Query| {
+            let Query::Reread { read, .. } = query else {
+                return false;
+            };
+            use conversations::Rows;
+            matches!(read, Rows::Replies { .. } | Rows::RepliesFrom { .. })
+        };
+        asked.iter().filter(of_replies).count()
+    }
+
+    fn held(&self) -> Vec<u64> {
+        self.reading.view.read(|chat| {
+            let thread = chat.thread(1).expect("the thread is open");
+            let replies = thread.replies.ready().expect("its replies are read");
+            replies.iter().map(|row| row.seq).collect()
+        })
+    }
+
+    fn top(&self) -> Option<String> {
+        let keys = keys(&self.reading.view, Pane::Thread(1));
+        keys.get(self.reading.reader.laid.0).cloned()
+    }
+}
+
+#[test]
+fn a_reply_deep_in_a_thread_opens_with_the_ones_around_it_however_many_came_since() {
+    let opened = |replies: u64| {
+        let deep = DeepInAThread::on(100, replies);
+        assert_eq!(deep.top().as_deref(), Some("m100"));
+        (deep.held(), deep.replies_asked())
+    };
+    let (held, asked) = opened(400);
+    assert!(held.contains(&99) & held.contains(&101));
+    assert!(!held.contains(&401), "the newest is not read for it");
+    assert_eq!(opened(1_200), (held, asked));
+}
+
+#[test]
+fn a_reader_going_down_from_a_reply_deep_in_its_thread_reads_on_to_the_newest_and_loses_no_place() {
+    let mut deep = DeepInAThread::on(100, 200);
+    let mut pages = 0;
+    for wheels in 0.. {
+        assert!(wheels < 2_000, "the newest reply was never read");
+        let held = deep.held();
+        if held.last() == Some(&deep.newest) {
+            break;
+        }
+        let Reading { cx, reader, .. } = &mut deep.reading;
+        reader.wheel(-37.);
+        let events = reader.lays(cx);
+        let read = deep.top();
+        deep.reading.cx.tick(events);
+        deep.reading.reader.takes(&deep.reading.cx);
+        deep.settles();
+        if deep.held() != held {
+            pages += 1;
+            assert_eq!(deep.top(), read, "page {pages}");
+        }
+    }
+    assert!(pages > 1, "a page at a time");
+    let held = deep.held();
+    assert_eq!(held, (held[0]..=deep.newest).collect::<Vec<_>>());
+    deep.reading.reader.wheel(-9_000.);
+    deep.settles();
+    assert!(
+        deep.reading.reader.is_following(),
+        "its foot follows from there on"
+    );
+}
+
+#[test]
+fn a_reader_deep_in_a_thread_goes_to_its_newest_reply_at_once() {
+    let mut deep = DeepInAThread::on(100, 400);
+    let asked = deep.replies_asked();
+    deep.reading.cx.update(&deep.reading.view, |chat, _, cx| {
+        assert!(chat.latest_offered(Pane::Thread(1)));
+        chat.jump_latest(Pane::Thread(1), cx);
+    });
+    deep.settles();
+    assert_eq!(deep.held().last(), Some(&deep.newest));
+    assert!(deep.reading.reader.is_following());
+    let the_newest_and_what_stands_over_them = 2;
+    let since = deep.replies_asked() - asked;
+    assert!(since <= the_newest_and_what_stands_over_them, "{since}");
+}
+
 const APART: u64 = 10;
 
 fn talk_among(roots: u64, every: u64) -> Talk {

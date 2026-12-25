@@ -40,6 +40,7 @@ impl Sharing for Chat {
             self.folded = closed
                 .filter_map(|key| key.strip_prefix(CLOSED)?.parse().ok())
                 .collect();
+            self.laid.order_moved();
         }
         if keys.iter().any(|key| key == THREADS_BELOW) {
             self.threads_open.open = match self.shared.value::<bool>(THREADS_BELOW) {
@@ -61,9 +62,13 @@ impl Sharing for Chat {
     }
 }
 
+pub(crate) fn reads_key(signer: &str) -> String {
+    format!("reads/{signer}")
+}
+
 impl Chat {
     fn reads_key(&self) -> Option<String> {
-        (!self.session.signer.is_empty()).then(|| crate::notifier::reads_key(&self.session.signer))
+        (!self.session.signer.is_empty()).then(|| reads_key(&self.session.signer))
     }
 
     pub(crate) fn load_kept(&mut self, cx: &mut Context<Self>) {

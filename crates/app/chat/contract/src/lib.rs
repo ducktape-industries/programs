@@ -364,6 +364,12 @@ pub enum Query {
         description = "The id of the room each person is seated in as their account is made (SetNewcomersRoom), or null where the network names none."
     )]
     NewcomersRoom = 75,
+    #[ask(Reply::RoomNames(PageRows<RoomName>))]
+    #[tool_query(description = "The direct rooms reader sits in, by id a page at a time, each as its id (dm-<a>-<b>, its two accounts) and name: whom a reader talks with, without the network's other rooms, which Rooms lists before them.", example = examples::directs)]
+    Directs {
+        reader: Principal,
+        page: PageRequest,
+    } = 76,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]

@@ -127,6 +127,22 @@ fn after(read: Rows, next: Vec<u8>) -> Option<Rows> {
                 ..page
             },
         }),
+        Rows::RepliesFrom {
+            resource,
+            root_seq,
+            viewer,
+            from,
+            page,
+        } => Some(Rows::RepliesFrom {
+            resource,
+            root_seq,
+            viewer,
+            from,
+            page: PageRequest {
+                after: Some(next),
+                ..page
+            },
+        }),
         Rows::Around { .. } => None,
     }
 }
@@ -136,34 +152,39 @@ pub(crate) async fn once(host: Host, asked: Rows, held: RowsHeld) -> Result<Page
     held.put(read(host, asked, held.clone()).await?)
 }
 
+/// A thread as it opens: its newest replies, or a screenful on each side of the reply it lands on.
+pub(crate) struct OpenedThread {
+    pub(crate) page: Page<MsgRow>,
+    pub(crate) has_newer: bool,
+}
+
 pub(crate) async fn opened_thread(
     host: Host,
     (channel_id, root): (String, u64),
     viewer: Vec<Principal>,
     (target, screenful): (u64, usize),
     held: RowsHeld,
-) -> Result<Page<MsgRow>, Error> {
+) -> Result<OpenedThread, Error> {
     let held = Rc::new(Held::from(held));
-    let mut opened = Page {
-        root: None,
-        rows: Vec::new(),
-        next: None,
-    };
-    let mut before = None;
-    loop {
-        let range = (0, before);
-        let asked = replies((&channel_id, root), viewer.clone(), range, screenful);
-        let page = held.put(read(host.clone(), asked, held.clone()).await?)?;
-        opened.root = page.root;
-        opened.next = page.next;
-        opened.rows.splice(0..0, page.rows);
-        before = opened.rows.first().map(|row| row.seq);
-        let holds_the_target = target == 0 || before.is_none_or(|oldest| oldest <= target);
-        let read = holds_the_target || opened.next.is_none();
-        if read {
-            return Ok(opened);
-        }
+    let thread = (channel_id.as_str(), root);
+    let before = Some(target).filter(|target| *target > 0);
+    let above = replies(thread, viewer.clone(), (0, before), screenful);
+    let above = read(host.clone(), above, held.clone());
+    if target == 0 {
+        return Ok(OpenedThread {
+            page: held.put(above.await?)?,
+            has_newer: false,
+        });
     }
+    let below = replies_from(thread, viewer, target, screenful);
+    let below = read(host, below, held.clone());
+    let (above, below) = futures::try_join!(above, below)?;
+    let (mut page, below) = (held.put(above)?, held.put(below)?);
+    page.rows.extend(below.rows);
+    Ok(OpenedThread {
+        page,
+        has_newer: below.next.is_some(),
+    })
 }
 
 pub(crate) fn timeline(
@@ -208,6 +229,21 @@ pub(crate) fn replies(
         viewer,
         from,
         before,
+        page: page(None, limit),
+    }
+}
+
+pub(crate) fn replies_from(
+    (channel_id, root_seq): (&str, u64),
+    viewer: Vec<Principal>,
+    from: u64,
+    limit: usize,
+) -> Rows {
+    Rows::RepliesFrom {
+        resource: crate::place::resource(channel_id),
+        root_seq,
+        viewer,
+        from,
         page: page(None, limit),
     }
 }

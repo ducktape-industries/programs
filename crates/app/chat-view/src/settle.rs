@@ -13,20 +13,20 @@ impl Chat {
         self.settle_search(cx);
         self.look_for_people(cx);
         self.settle_unsaved(cx);
-        self.settle_rooms_named(cx);
+        self.settle_list(cx);
         self.settle_huddles(cx);
         self.settle_title(cx);
         self.settle_opened(cx);
-        self.list_reads(cx);
+        self.follow_open(cx);
         self.take_entry(cx);
         self.settle_showing(cx);
-        self.settle_spoken(cx);
-        self.settle_filed(cx);
+        self.settle_offered(cx);
         self.settle_widgets(cx);
         self.settle_rules(cx);
         self.settle_policies(cx);
         self.settle_choices(cx);
         self.settle_member_counts(cx);
+        self.settle_seats(cx);
         self.frames_stand();
     }
 }

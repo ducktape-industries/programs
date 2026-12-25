@@ -101,13 +101,8 @@ pub(crate) fn thread(
 ) -> Result<Reply, Error> {
     let head = (crate::state::seq_key(&root_key), root);
     let keys = REPLIES.range_of(ctx, &head, page)?;
-    let replies = rows_at(ctx, keys.map(|(root_key, _, reply)| (root_key, reply)))?;
-    let replies = crate::blocked::shown_page(ctx, reader, replies)?;
-    let root = stored(ctx, &(root_key, root))?.map(Stored::row);
-    Ok(Reply::Thread {
-        root: crate::blocked::shown_row(ctx, reader, root)?,
-        replies,
-    })
+    let replies = keys.map(|(root_key, _, reply)| (root_key, reply));
+    under_its_root(ctx, reader, (root_key, root), replies)
 }
 
 pub(crate) fn replies_between(
@@ -125,15 +120,49 @@ pub(crate) fn replies_between(
     let read_to = listing.after().map(<[u8]>::to_vec);
     let end = read_to.or(before.map(at)).or(whole.end);
     let range = Range::new(at(from), end).reverse();
+    let replies = listing.reply_descending(reply_keys(ctx, range, &listing)?);
+    under_its_root(ctx, reader, (root_key, root), replies)
+}
+
+pub(crate) fn replies_from(
+    ctx: &QueryCtx,
+    reader: &Reader,
+    (root_key, root): (String, u64),
+    from: u64,
+    page: &PageRequest,
+) -> Result<Reply, Error> {
+    let thread = (crate::state::seq_key(&root_key), root);
+    let listing = page.listing(ctx, REPLIES.key(&thread))?;
+    let first = REPLIES.key(&(thread.0.clone(), root, from));
+    let rest = Range::new(first, REPLIES.prefix_of(&thread).end);
+    let range = match listing.after() {
+        Some(read_to) => rest.after(read_to),
+        None => rest,
+    };
+    let replies = listing.reply(reply_keys(ctx, range, &listing)?);
+    under_its_root(ctx, reader, (root_key, root), replies)
+}
+
+type Keyed = (Vec<u8>, (String, u64));
+
+fn reply_keys(ctx: &QueryCtx, range: Range, listing: &store::Listing) -> Result<Vec<Keyed>, Error> {
     let keys = ctx.scan(range.limit(listing.limit().saturating_add(1)));
-    let rows = (keys.into_iter())
+    (keys.into_iter())
         .map(|entry| {
             let (root_key, _, reply) = REPLIES.key_of(&entry.key)?;
             Ok((entry.key, (root_key, reply)))
         })
-        .collect::<Result<Vec<_>, Error>>()?;
-    let replies = rows_at(ctx, listing.reply_descending(rows))?;
-    let root = stored(ctx, &(root_key, root))?.map(Stored::row);
+        .collect()
+}
+
+fn under_its_root(
+    ctx: &QueryCtx,
+    reader: &Reader,
+    root: (String, u64),
+    replies: PageResponse<(String, u64)>,
+) -> Result<Reply, Error> {
+    let replies = rows_at(ctx, replies)?;
+    let root = stored(ctx, &root)?.map(Stored::row);
     Ok(Reply::Thread {
         root: crate::blocked::shown_row(ctx, reader, root)?,
         replies: crate::blocked::shown_page(ctx, reader, replies)?,
@@ -415,35 +444,6 @@ fn mark_reacted(ctx: &QueryCtx, viewer: &[Principal], row: &mut MsgRow) {
             REACTIONS.has(ctx, &key)
         });
     }
-}
-
-pub(crate) fn repliers(
-    ctx: &QueryCtx,
-    reader: &Reader,
-    root_key: &str,
-    roots: Vec<u64>,
-) -> Result<Vec<(u64, Vec<MsgRow>)>, Error> {
-    let every = PageRequest::every();
-    roots
-        .into_iter()
-        .map(|root| {
-            let thread = REPLIES.range_of(ctx, &(crate::state::seq_key(root_key), root), &every)?;
-            let at = thread
-                .items
-                .into_iter()
-                .map(|(channel, _, seq)| (channel, seq));
-            let mut answered: Vec<MsgRow> = Vec::new();
-            let rows = crate::blocked::shown(ctx, reader, messages(ctx, at)?, |row| row)?;
-            for row in rows {
-                let first = answered.iter().all(|kept| kept.author != row.author);
-                let answers = first && row.notice().is_none();
-                if answers {
-                    answered.push(row);
-                }
-            }
-            Ok((root, answered))
-        })
-        .collect()
 }
 
 pub(crate) fn quotes(

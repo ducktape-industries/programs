@@ -166,15 +166,19 @@ fn place(chat: &Conversation, pane: Pane) -> Option<String> {
     if chat.inline_post().is_some() {
         return None;
     }
-    let (pane, is_read) = match pane {
-        Pane::Timeline => ("room".to_owned(), room.messages.ready().is_some()),
+    let (pane, is_read, is_landed) = match pane {
+        Pane::Timeline => {
+            let is_read = room.messages.ready().is_some();
+            ("room".to_owned(), is_read, room.landed)
+        }
         Pane::Thread(root) => {
             let thread = room.threads.get(root);
-            let is_read = thread.is_some_and(|thread| thread.replies.ready().is_some());
-            (root.to_string(), is_read)
+            let is_read = (thread.as_ref()).is_some_and(|thread| thread.replies.ready().is_some());
+            let is_landed = room.landed || thread.is_some_and(|thread| thread.has_newer);
+            (root.to_string(), is_read, is_landed)
         }
     };
-    let window = match (is_read, room.landed) {
+    let window = match (is_read, is_landed) {
         (false, _) => "unread",
         (true, true) => "landed",
         (true, false) => "newest",

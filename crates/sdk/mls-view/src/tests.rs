@@ -1,5 +1,6 @@
 use std::cell::{Cell, RefCell};
 
+use futures::FutureExt;
 use futures::executor::block_on;
 use mls_groups::Leaf;
 
@@ -37,6 +38,8 @@ struct Fake {
     commits: RefCell<Vec<(u64, Vec<u8>)>>,
     group: RefCell<Option<Group>>,
     keeper_fails_to_hear: Cell<bool>,
+    never_answers: bool,
+    asked: Cell<usize>,
 }
 
 impl Store for Fake {
@@ -93,7 +96,11 @@ impl Device for Fake {
     }
 
     async fn query<A: program::Ask + 'static>(&self, _ask: A) -> Result<A::Reply, Error> {
-        Err(unasked())
+        self.asked.set(self.asked.get() + 1);
+        match self.never_answers {
+            true => futures::future::pending().await,
+            false => Err(unasked()),
+        }
     }
 }
 
@@ -261,6 +268,21 @@ fn a_commit_removes_each_leaf_no_reader_holds_and_adds_each_readers_device_with_
         "a replaced MLS key and an account that reads no more"
     );
     assert_eq!(leafless, [vec![5], vec![3]]);
+}
+
+#[test]
+fn the_devices_of_every_reader_are_asked_for_before_any_answers() {
+    for readers in [2, 200] {
+        let host = Fake {
+            never_answers: true,
+            ..Fake::default()
+        };
+        let accounts: Vec<u64> = (1..=readers).collect();
+        let kinds = [identity::DeviceKind::Person];
+        let reading = targets_of::<Devices>(&host, &accounts, &kinds);
+        assert!(reading.now_or_never().is_none());
+        assert_eq!(host.asked.get(), accounts.len());
+    }
 }
 
 #[test]

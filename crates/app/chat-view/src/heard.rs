@@ -18,10 +18,10 @@ pub(crate) struct Telling {
     matched: Told,
 }
 
-pub(crate) fn row(chat: &Chat, info: &ChannelInfo, name: String, is_open: bool) -> String {
+pub(crate) fn row(chat: &Chat, info: &ChannelInfo, name: String) -> String {
     let id = info.channel.id.as_str();
     let is_members_only = !chat_contract::is_direct(id) && info.channel.members_only();
-    let unread = chat.unread_count(info).filter(|_| !is_open);
+    let unread = chat.unread_count(info);
     let said = [
         Some(name),
         unread.map(|count| words::unread(&count)),

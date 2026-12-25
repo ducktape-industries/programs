@@ -227,10 +227,7 @@ impl Chat {
                     name_draft: view::TextField::new(name),
                     rules_draft: self.text_to_write(Text::Instructions),
                     description_draft: self.text_to_write(Text::Description),
-                    metadata_pending: false,
-                    member_draft: Default::default(),
-                    notices_at: None,
-                    sheet: None,
+                    ..Default::default()
                 });
             }
         }

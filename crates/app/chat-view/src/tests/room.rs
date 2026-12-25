@@ -120,27 +120,16 @@ fn a_dm_row_is_named_by_its_peer_not_the_avatar() {
 #[test]
 fn a_dms_details_show_its_two_people_and_nothing_to_reshape() {
     let (mut cx, view) = opened();
-    let seat = |number| chat::MemberRow {
-        principal: Principal::Account(number),
-        height: 1,
-        time: 1,
-    };
-    let seat_both = |cx: &mut TestAppContext| {
-        cx.update(&view, |chat, _, cx| {
-            chat.room.as_mut().unwrap().members = Loadable::Ready(vec![seat(7), seat(8)]).into();
-            cx.notify();
-        });
-        cx.run_until_parked();
-    };
+    seating(&cx, &[7, 8]);
     cx.simulate_click("chat-room-details");
-    seat_both(&mut cx);
+    cx.run_until_parked();
     assert!(cx.find("chat-details-add-member").is_some());
     assert!(cx.has_text("Remove"));
     home(&mut cx, &view);
     cx.simulate_click("chat-sidebar-dm-8");
     cx.run_until_parked();
     cx.simulate_click("chat-room-details");
-    seat_both(&mut cx);
+    cx.run_until_parked();
     assert!(cx.has_text("reviewer") && cx.has_text("eddy"));
     assert!(cx.has_text("Conversation details") && !cx.has_text("Channel details"));
     for id in [
@@ -155,53 +144,61 @@ fn a_dms_details_show_its_two_people_and_nothing_to_reshape() {
     assert!(!cx.has_text("Remove"));
 }
 
-#[test]
-fn a_room_lists_every_member_past_the_first_page() {
-    let mut cx = TestAppContext::new();
-    configure(&mut cx);
-    knowing(&cx, Vec::new());
-    let member = |number| chat::MemberRow {
-        principal: Principal::Account(number),
-        height: 1,
-        time: 1,
-    };
+const MEMBERS_A_PAGE: u64 = 20;
+
+fn a_room_of(seats: u64) -> TestAppContext {
+    let (cx, _) = opened();
     answer_both(&cx.host(), move |query| {
         Ok(match query {
-            Asked::Chat(Query::Rooms { .. }) => {
-                Answer::Rooms(page(vec![channel("general", "General", 0)]))
-            }
-            Asked::Talk(conversations::Query::Roots { .. }) => {
-                Answer::Talk(conversations::Reply::Roots(page(Vec::new())))
-            }
             Asked::Chat(Query::Members { page: asked, .. }) => {
-                Answer::Chat(Reply::Members(match asked.after.as_deref() {
-                    None => ::chat::PageResponse {
-                        next: Some(vec![1]),
-                        ..page((1..=256).map(member).collect())
-                    },
-                    Some([1]) => page((257..=300).map(member).collect()),
-                    Some(after) => panic!("a cursor no page named: {after:?}"),
+                let before = asked.after.map_or(0, |after| u64::from(after[0]));
+                let last = seats.min((before + 1) * MEMBERS_A_PAGE);
+                let rows = before * MEMBERS_A_PAGE + 1..=last;
+                let next = (last < seats).then(|| vec![u8::try_from(before + 1).unwrap()]);
+                Answer::Chat(Reply::Members(::chat::PageResponse {
+                    next,
+                    ..page(rows.map(|row| seated(100 + row)).collect())
                 }))
             }
-            query @ (Asked::Talk(conversations::Query::Listening { .. })
-            | Asked::Talk(conversations::Query::Notices { .. })
-            | Asked::Talk(conversations::Query::PostedIn { .. })) => chat_reply(query),
-            Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
-            query => ambient(query),
+            query => chat_reply(query),
         })
     });
-    cx.open::<Chat>();
-    seat(&mut cx);
-    cx.simulate_click("chat-sidebar-channel-general");
-    cx.run_until_parked();
+    cx
+}
+
+fn members_asked(cx: &TestAppContext) -> usize {
+    let asked = cx.host().requests::<Ask<::chat::Chat>>();
+    let members = asked.iter();
+    let members = members.filter(|query| matches!(query, Query::Members { .. }));
+    members.count()
+}
+
+#[test]
+fn details_open_on_as_many_members_however_many_sit_in_the_room() {
+    let opened_on = |seats| {
+        let mut cx = a_room_of(seats);
+        assert_eq!(members_asked(&cx), 0, "an open room lists nobody");
+        cx.simulate_click("chat-room-details");
+        cx.run_until_parked();
+        members_asked(&cx)
+    };
+    let (few, many) = (opened_on(200), opened_on(2_000));
+    assert!(few > 0);
+    assert_eq!(few, many);
+}
+
+#[test]
+fn a_room_lists_every_member_as_its_details_are_scrolled() {
+    let mut cx = a_room_of(100);
     cx.simulate_click("chat-room-details");
-    let listed: Vec<String> = cx
-        .texts()
-        .into_iter()
-        .filter(|text| text.starts_with("account "))
-        .collect();
-    let numbers: Vec<String> = (1..=300).map(|n| format!("account {n}")).collect();
-    assert_eq!(listed, numbers);
+    cx.run_until_parked();
+    for page in 1..=5 {
+        let read = page * MEMBERS_A_PAGE as usize;
+        cx.simulate_range("chat-details-lines", read - 10..read + 2);
+        cx.run_until_parked();
+        assert!(cx.has_text(&format!("account {}", 100 + read)));
+    }
+    assert_eq!(members_asked(&cx), 5);
 }
 
 #[test]

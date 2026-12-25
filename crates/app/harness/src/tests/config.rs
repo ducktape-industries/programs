@@ -445,6 +445,37 @@ fn askable_named(
     found
 }
 
+fn askable_of(chain: &MockChain, account: AccountNumber, agents: &[AccountNumber]) -> Vec<u64> {
+    let agents = agents.to_vec();
+    let asked = Query::AskableOf { account, agents };
+    let Reply::Askable(found) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!()
+    };
+    assert_eq!(found.next, None);
+    numbers(&found)
+}
+
+#[test]
+fn askable_of_answers_the_accounts_named_that_may_be_asked_and_no_other() {
+    let world = world();
+    let chain = &world.chain;
+    let unscripted = created(chain, "Scrap");
+    let scribe = created(chain, "Night Scribe");
+    scripted(chain, scribe, CONFIG);
+    let everyone = [scribe, world.bo, unscripted, world.agent, 9_999];
+    assert_eq!(
+        askable_of(chain, world.bo, &everyone),
+        [scribe, world.agent]
+    );
+    assert_eq!(askable_of(chain, world.bo, &[scribe]), [scribe]);
+    assert!(askable_of(chain, world.bo, &[]).is_empty());
+    manager_only(&world);
+    assert_eq!(askable_of(chain, world.bo, &everyone), [scribe]);
+    let suspend = identity::Op::Suspend { account: scribe };
+    identity_op(chain, ADA, suspend).unwrap();
+    assert!(askable_of(chain, world.bo, &everyone).is_empty());
+}
+
 #[test]
 fn askable_named_finds_an_agent_that_may_be_asked_by_the_start_of_a_word_of_its_name() {
     let world = world();
