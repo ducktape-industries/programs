@@ -3,6 +3,7 @@
 //! page's in the side panel; each block's count from `Parts`; `@name` marks.
 use std::collections::BTreeMap;
 use std::ops::Range;
+use std::rc::Rc;
 
 use identity_contract::Being;
 use mention_view::MentionChoice;
@@ -35,6 +36,8 @@ enum Jump {
 pub(crate) struct Talk {
     jump: Jump,
     pub(crate) parts: Reread<Vec<conversations_contract::PartHead>>,
+    /// Each block with comments, and its newest.
+    heads: BTreeMap<BlockId, u64>,
     pub(crate) commenters: BTreeMap<BlockId, Commenters>,
     reads_commenters: BTreeMap<BlockId, Task<()>>,
     pub(crate) newest_heard: Option<u64>,
@@ -97,11 +100,11 @@ pub(crate) async fn marked(host: &Host, text: &str) -> Result<Vec<Marked>, Error
     Ok(marks.collect())
 }
 
-async fn stored(host: Host) -> Result<conversations_contract::view::Stored, Error> {
+async fn stored(host: Host) -> Result<Rc<conversations_contract::view::Stored>, Error> {
     let names = host
         .query_all(|page| conversations_contract::ask::Renamed { page })
         .await?;
-    Ok(conversations_contract::view::Stored::of(names))
+    Ok(Rc::new(conversations_contract::view::Stored::of(names)))
 }
 
 async fn parts(
@@ -154,7 +157,7 @@ impl Pages {
         self.read_working(cx);
     }
 
-    pub(crate) fn stored(&self) -> conversations_contract::view::Stored {
+    pub(crate) fn stored(&self) -> Rc<conversations_contract::view::Stored> {
         self.stored.ready().cloned().unwrap_or_default()
     }
 
@@ -173,7 +176,7 @@ impl Pages {
             |view| &mut view.open_page.talk.parts,
             |view, reading| parts(reading.host(), view.shown_page()),
             Self::read_parts,
-            Self::read_commenters,
+            Self::hear_parts,
         );
     }
 
@@ -186,24 +189,41 @@ impl Pages {
         );
     }
 
-    fn read_commenters(&mut self, cx: &mut Context<Self>) {
+    fn hear_parts(&mut self, cx: &mut Context<Self>) {
         let Some(page) = self.shown_page() else {
             return;
         };
-        let heads: Vec<(BlockId, u64)> = (self.open_page.talk.parts.ready().into_iter().flatten())
+        let parts = self.open_page.talk.parts.ready().into_iter().flatten();
+        let heads: BTreeMap<BlockId, u64> = parts
             .filter_map(|part| Some((block_of(part)?, part.head)))
             .collect();
         self.tell_comments(page, &heads, cx);
-        let discussed = |block: &BlockId| heads.iter().any(|(held, _)| held == block);
         let talk = &mut self.open_page.talk;
-        talk.commenters.retain(|block, _| discussed(block));
-        talk.reads_commenters.retain(|block, _| discussed(block));
-        for (block, head) in heads {
-            let known = talk.commenters.entry(block).or_default();
-            if known.asked >= head {
-                continue;
-            }
-            known.asked = head;
+        talk.commenters.retain(|block, _| heads.contains_key(block));
+        (talk.reads_commenters).retain(|block, _| heads.contains_key(block));
+        talk.heads = heads;
+        self.read_commenters(cx);
+    }
+
+    /// Asks who commented on each block on screen or a screen from it, unless its newest comment
+    /// was there as it was last asked.
+    pub(crate) fn read_commenters(&mut self, cx: &mut Context<Self>) {
+        let Some(page) = self.shown_page() else {
+            return;
+        };
+        let talk = &self.open_page.talk;
+        let asked = |block: &BlockId| talk.commenters.get(block).map_or(0, |known| known.asked);
+        let moved = talk
+            .heads
+            .iter()
+            .filter(|(block, head)| asked(block) < **head);
+        let read: Vec<(BlockId, u64)> = moved
+            .filter(|(block, _)| self.is_near(**block))
+            .map(|(block, head)| (*block, *head))
+            .collect();
+        let talk = &mut self.open_page.talk;
+        for (block, head) in read {
+            talk.commenters.entry(block).or_default().asked = head;
             let read = commenters(cx.host(), page, block);
             let read = cx.land(read, move |view, answer, cx| {
                 let known = view.open_page.talk.commenters.entry(block).or_default();
@@ -395,7 +415,7 @@ impl Pages {
     }
 
     fn turn_to(&mut self, block: BlockId) {
-        let line = (self.doc.as_ref()).and_then(|doc| crate::page_lines::line_of(&doc.rows, block));
+        let line = (self.doc.as_ref()).and_then(|doc| doc.line_of(block));
         if let Some(line) = line {
             self.open_page.listed.aim(line);
         }

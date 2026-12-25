@@ -2,12 +2,13 @@
 //! them: each offset carried over the words others wrote, a removal kept off a block someone wrote
 //! in, and a block of ours whose place is gone put back where it stood.
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use pages_contract::text::{self, transform};
 use pages_contract::{BlockEdit, BlockId, Change, Splice, TITLE};
 
 use crate::splices::{moved_by, splices_between};
-use crate::sync::{Landed, Node, Tree};
+use crate::sync::{Landed, Node, Says, Tree};
 
 /// Where the words of a block that was joined into another now begin.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,20 +94,23 @@ impl News {
 
     pub(crate) fn between(was: &Tree, now: &Tree) -> Self {
         let mut news = News::default();
-        for (id, node) in &now.nodes {
-            let Some(before) = was.nodes.get(id) else {
+        for (id, node) in now.nodes() {
+            let Some(before) = was.nodes().get(id) else {
                 news.inserted.insert(*id);
                 continue;
             };
             if before.parent != node.parent {
                 news.placed.insert(*id);
             }
+            if Rc::ptr_eq(&before.says, &node.says) {
+                continue;
+            }
             let words = splices_between(&before.text, &node.text);
             if !words.is_empty() {
                 news.tell_words(*id, words);
             }
         }
-        for (id, node) in (was.nodes.iter()).filter(|(id, _)| !now.nodes.contains_key(id)) {
+        for (id, node) in (was.nodes().iter()).filter(|(id, _)| !now.nodes().contains_key(id)) {
             news.joins(*id, &node.text, now);
         }
         news
@@ -124,7 +128,7 @@ impl News {
         if words.is_empty() {
             return None;
         }
-        let mut standing = (self.words.iter()).filter(|(into, _)| now.nodes.contains_key(into));
+        let mut standing = (self.words.iter()).filter(|(into, _)| now.nodes().contains_key(into));
         standing.find_map(|(into, splices)| {
             let put = splices.iter().position(|splice| splice.insert == words)?;
             let (splice, since) = (&splices[put], &splices[put + 1..]);
@@ -274,7 +278,11 @@ impl Replay {
                 }
             }
             BlockEdit::Join { block, into } => {
-                let gone = self.was.nodes.get(&block).map_or(0, words_in);
+                let gone = self
+                    .was
+                    .nodes()
+                    .get(&block)
+                    .map_or(0, |node| words_in(node));
                 if self.stands(block) & !self.stands(into) {
                     self.bring_back(into);
                 }
@@ -337,7 +345,7 @@ impl Replay {
     }
 
     fn stands(&self, block: BlockId) -> bool {
-        self.now.nodes.contains_key(&block)
+        self.now.nodes().contains_key(&block)
     }
 
     fn home(&self, block: BlockId) -> Option<Home> {
@@ -350,11 +358,14 @@ impl Replay {
     }
 
     fn length(&self, block: BlockId) -> u32 {
-        self.now.nodes.get(&block).map_or(0, words_in)
+        self.now
+            .nodes()
+            .get(&block)
+            .map_or(0, |node| words_in(node))
     }
 
     fn landed_length(&self, block: BlockId) -> u32 {
-        let Some(node) = self.was.nodes.get(&block) else {
+        let Some(node) = self.was.nodes().get(&block) else {
             return 0;
         };
         let landed = self.heard_in(block).iter();
@@ -364,7 +375,7 @@ impl Replay {
     }
 
     fn words_past(&self, block: BlockId, at: u32) -> String {
-        let words = self.now.nodes.get(&block).map(|node| node.text.as_str());
+        let words = self.now.nodes().get(&block).map(|node| node.text.as_str());
         let past = words.and_then(|words| words.get(at as usize..));
         past.unwrap_or_default().to_owned()
     }
@@ -439,39 +450,40 @@ impl Replay {
     }
 
     fn is_under(&self, block: BlockId, parent: Option<BlockId>) -> bool {
-        let node = self.now.nodes.get(&block).filter(|_| block != TITLE);
+        let node = self.now.nodes().get(&block).filter(|_| block != TITLE);
         node.is_some_and(|node| node.parent == parent)
     }
 
     fn spot(&self, block: BlockId) -> (Option<BlockId>, Option<BlockId>) {
-        let was = self.was.nodes.get(&block).and_then(|node| node.parent);
+        let was = self.was.nodes().get(&block).and_then(|node| node.parent);
         let parent = was.map(|parent| self.home(parent).map_or(parent, |home| home.into));
         let parent = parent.filter(|parent| *parent != TITLE);
         let siblings = self.was.children(was);
-        let above = siblings.iter().take_while(|each| **each != block);
-        let above: Vec<BlockId> = above.copied().collect();
-        let mut above = above.into_iter().rev();
-        (parent, above.find(|each| self.is_under(*each, parent)))
+        let at = siblings.iter().position(|each| *each == block);
+        let mut above = siblings[..at.unwrap_or(siblings.len())].iter().rev();
+        let after = above.find(|each| self.is_under(**each, parent));
+        (parent, after.copied())
     }
 
     fn put(&mut self, block: BlockId) {
-        let Some(mut node) = self.was.nodes.get(&block).cloned() else {
+        let Some(node) = self.was.nodes().get(&block) else {
             return;
         };
+        let mut says = Says::clone(&node.says);
         let landed = self.heard_in(block);
-        if text::apply(&mut node.text, landed).is_ok() {
-            text::carry_marks(&mut node.marks, landed);
+        if text::apply(&mut says.text, landed).is_ok() {
+            text::carry_marks(&mut says.marks, landed);
         }
         let (parent, after) = self.spot(block);
         let is_put = self.make(BlockEdit::Insert {
             block,
             parent,
             after,
-            kind: node.kind,
-            text: node.text,
-            marks: node.marks,
+            kind: says.kind,
+            text: says.text,
+            marks: says.marks,
         });
-        if is_put & node.checked {
+        if is_put & says.checked {
             let checked = true;
             self.make(BlockEdit::SetChecked { block, checked });
         }
@@ -488,7 +500,7 @@ impl Replay {
             return;
         }
         let mut whole = block;
-        while let Some(parent) = self.was.nodes.get(&whole).and_then(|node| node.parent) {
+        while let Some(parent) = self.was.nodes().get(&whole).and_then(|node| node.parent) {
             if self.stands(parent) {
                 break;
             }

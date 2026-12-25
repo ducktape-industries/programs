@@ -369,9 +369,9 @@ fn what_history_could_not_read_says_why() {
     };
     answer(&cx, Rc::new(Cell::new(true)));
     cx.host().handle::<Asked>(move |query| match query {
-        Query::Runs { .. } => Ok(Reply::Runs(answered(vec![ran(9)]))),
+        Query::RunHeads { .. } => heads(vec![ran(9)], None),
         Query::Versions { .. } => Ok(Reply::Versions(answered(vec![version.clone()]))),
-        Query::Shapes { .. } | Query::Frozen { .. } => {
+        Query::RunBlocks { .. } | Query::ChangedSince { .. } | Query::Frozen { .. } => {
             Err(view::host::Error::new("unavailable", WHY))
         }
         _ => Err(view::host::malformed("not asked in this test".to_owned())),

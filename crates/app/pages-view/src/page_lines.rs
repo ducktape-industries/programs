@@ -6,7 +6,6 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use pages_contract::{BlockId, PageId};
-use view::motion::Motion;
 use view::prelude::*;
 
 use crate::block::{Kind, Shape};
@@ -16,7 +15,7 @@ use crate::slides::{Leaving, Placing, Slides, Spot};
 use crate::{Cx, Pages};
 
 /// One line of the page's list.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Line {
     /// A block, with the blocks inside it.
     Block(BlockId),
@@ -37,50 +36,86 @@ impl Line {
     }
 }
 
-/// The page's lines, and the line each heading the contents list stands on.
+/// The page's lines, the line each heading the contents list stands on, and where each block is, by
+/// its number.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Laid {
     pub(crate) lines: Vec<Line>,
     pub(crate) heads: BTreeMap<BlockId, usize>,
+    places: Vec<(BlockId, Place)>,
+}
+
+/// Where a block is: in which of the page's rows, and on which line, for a block inside another or a
+/// table's line or cell the line that has it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Place {
+    pub(crate) row: usize,
+    pub(crate) line: usize,
 }
 
 pub(crate) fn laid(rows: &[Row]) -> Laid {
-    let mut lines = Vec::with_capacity(rows.len() + 1);
-    let mut heads = BTreeMap::new();
-    for row in rows {
+    let mut laid = Laid::default();
+    for (at, row) in rows.iter().enumerate() {
         if matches!(row.block.kind, Kind::Heading(_)) {
-            heads.insert(row.id, lines.len());
+            laid.heads.insert(row.id, laid.lines.len());
         }
-        lay(row, &mut lines);
+        laid.lay(row, at);
     }
-    lines.push(Line::End);
-    Laid { lines, heads }
+    laid.lines.push(Line::End);
+    laid.places.sort_unstable_by_key(|(block, _)| *block);
+    laid
 }
 
-fn lay(row: &Row, lines: &mut Vec<Line>) {
-    if !row.block.kind.is_table() {
-        return lines.push(Line::Block(row.id));
+impl Laid {
+    fn lay(&mut self, row: &Row, at: usize) {
+        let mut place = Place {
+            row: at,
+            line: self.lines.len(),
+        };
+        if !row.block.kind.is_table() {
+            self.lines.push(Line::Block(row.id));
+            return self.hold(row, place);
+        }
+        self.places.push((row.id, place));
+        for line in &row.lines {
+            self.lines.push(Line::Table(row.id, line.id));
+            self.hold_line(line, place);
+            place.line += 1;
+        }
+        if row.lines.is_empty() {
+            self.lines.push(Line::Table(row.id, row.id));
+        }
+        for child in &row.children {
+            self.lay(child, at);
+        }
     }
-    let count = row.lines.len().max(1);
-    lines.extend((0..count).map(|at| Line::Table(row.id, row.line_id(at))));
-    for child in &row.children {
-        lay(child, lines);
-    }
-}
 
-/// The line `block` is drawn on: its own, that of the block it is inside, or for a table, a table
-/// line or a cell, that line.
-pub(crate) fn line_of(rows: &[Row], block: BlockId) -> Option<Line> {
-    rows.iter().find_map(|row| line_in(row, block))
-}
-
-fn line_in(row: &Row, block: BlockId) -> Option<Line> {
-    if !row.block.kind.is_table() {
-        return holds(row, block).then_some(Line::Block(row.id));
+    fn hold(&mut self, row: &Row, place: Place) {
+        self.places.push((row.id, place));
+        for line in &row.lines {
+            self.hold_line(line, place);
+        }
+        for child in &row.children {
+            self.hold(child, place);
+        }
     }
-    match table_line(row, block) {
-        Some(at) => Some(Line::Table(row.id, row.line_id(at))),
-        None => line_of(&row.children, block),
+
+    fn hold_line(&mut self, line: &TableLine, place: Place) {
+        self.places.push((line.id, place));
+        let cells = line.cells.iter().map(|cell| (cell.id, place));
+        self.places.extend(cells);
+    }
+
+    pub(crate) fn place(&self, block: BlockId) -> Option<Place> {
+        let at = self.places.binary_search_by_key(&block, |(id, _)| *id);
+        at.ok().map(|at| self.places[at].1)
+    }
+
+    /// The line `block` is drawn on: its own, that of the block it is inside, or for a table, a table
+    /// line or a cell, that line.
+    pub(crate) fn line_of(&self, block: BlockId) -> Option<Line> {
+        let place = self.place(block)?;
+        self.lines.get(place.line).copied()
     }
 }
 
@@ -114,7 +149,7 @@ fn shown_in(row: &Row, block: BlockId) -> BlockId {
     }
 }
 
-fn holds(row: &Row, block: BlockId) -> bool {
+pub(crate) fn holds(row: &Row, block: BlockId) -> bool {
     (row.id == block) | row.children.iter().any(|child| holds(child, block))
 }
 
@@ -257,7 +292,7 @@ impl Listed {
         };
         match line == Line::Block(ticked) {
             true => self.slides.begin(line, &drawn.laid.lines, &laid.lines),
-            false => self.slides.begin_within_a_line(),
+            false => self.slides.begin_within(line),
         }
     }
 
@@ -278,16 +313,20 @@ impl Listed {
         self.slides.placing(line)
     }
 
+    /// The lines drawn another way than they stand.
+    pub(crate) fn placed(&self) -> BTreeMap<Line, Placing> {
+        let lines = (self.drawn.as_ref()).map_or(&[][..], |drawn| drawn.laid.lines.as_slice());
+        let placed = self.slides.placed();
+        let placed = placed.filter_map(|(at, placing)| Some((*lines.get(at)?, placing)));
+        placed.collect()
+    }
+
     pub(crate) fn asks_the_paper(&self) -> Option<u64> {
         self.slides.asks_the_paper()
     }
 
-    pub(crate) fn lets_go(&self) -> bool {
-        self.slides.lets_go()
-    }
-
-    pub(crate) fn motion(&self) -> Motion {
-        self.slides.motion()
+    pub(crate) fn slides_within(&self) -> Option<Line> {
+        self.slides.within()
     }
 
     pub(crate) fn leaving(&self) -> &[Leaving] {
@@ -296,7 +335,12 @@ impl Listed {
 }
 
 pub(crate) fn position(laid: &Laid, line: Line) -> Option<usize> {
-    laid.lines.iter().position(|each| *each == line)
+    let block = match line {
+        Line::Block(id) | Line::Table(_, id) => id,
+        Line::End => return laid.lines.len().checked_sub(1),
+    };
+    let at = laid.place(block)?.line;
+    (laid.lines.get(at) == Some(&line)).then_some(at)
 }
 
 impl Pages {
@@ -324,6 +368,7 @@ impl Pages {
         self.open_page.contents.heard_lines(page, seen, &laid.heads);
         self.settle_here(cx);
         self.forget_undrawn();
+        self.read_commenters(cx);
         let reads_another_heading = self.open_page.contents != was;
         if has_stopped | reads_another_heading {
             cx.notify();
@@ -358,8 +403,9 @@ impl Pages {
         let Some(doc) = self.doc.as_ref() else {
             return;
         };
-        if let Some(line) = line_of(&doc.rows, id) {
-            self.open_page.listed.turns(id, line, &doc.laid());
+        let laid = doc.laid();
+        if let Some(line) = laid.line_of(id) {
+            self.open_page.listed.turns(id, line, &laid);
         }
     }
 }
@@ -453,11 +499,11 @@ mod tests {
     #[test]
     fn a_block_is_found_on_its_line_a_table_line_or_cell_on_its_own_and_a_table_on_its_head() {
         let doc = doc();
-        assert_eq!(line_of(&doc.rows, 10), Some(Line::Block(10)));
-        assert_eq!(line_of(&doc.rows, 3), Some(Line::Table(3, 4)));
-        assert_eq!(line_of(&doc.rows, 7), Some(Line::Table(3, 7)));
-        assert_eq!(line_of(&doc.rows, 9), Some(Line::Table(3, 7)));
-        assert_eq!(line_of(&doc.rows, 99), None);
+        assert_eq!(doc.line_of(10), Some(Line::Block(10)));
+        assert_eq!(doc.line_of(3), Some(Line::Table(3, 4)));
+        assert_eq!(doc.line_of(7), Some(Line::Table(3, 7)));
+        assert_eq!(doc.line_of(9), Some(Line::Table(3, 7)));
+        assert_eq!(doc.line_of(99), None);
     }
 
     #[test]

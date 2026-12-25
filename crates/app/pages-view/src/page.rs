@@ -5,7 +5,7 @@ use view::accounts::Accounts;
 use view::host::Ended;
 use view::prelude::*;
 
-use crate::doc::Doc;
+use crate::doc::{Doc, Row};
 use crate::edit::{Landing, Target};
 use crate::focus::Focus;
 use crate::open_page::Opening;
@@ -135,17 +135,8 @@ impl Pages {
     pub(crate) fn settle_labels(&mut self, cx: &mut Context<Self>) {
         let mut links: Vec<String> = Vec::new();
         if let Some(doc) = &self.doc {
-            for id in doc.order() {
-                let Some(row) = doc.row(id) else {
-                    continue;
-                };
-                let text = row.field.text();
-                let bare = pages_contract::markdown::bare_links(&text).into_iter();
-                links.extend(bare.map(|range| text[range].to_owned()));
-                if let crate::block::Kind::Embed { link, .. } = &row.block.kind {
-                    links.push(link.clone());
-                }
-            }
+            let links_of = doc.drawn().into_iter().flat_map(Row::links);
+            links.extend(links_of.cloned());
         }
         links.extend(self.open_page.link_under.iter().map(|(_, url)| url.clone()));
         let chain = self.chain.clone();
@@ -411,7 +402,7 @@ mod tests {
     use std::cell::Cell;
     use std::rc::Rc;
 
-    use pages::{PageId, PageResponse, Place, Query, Reply};
+    use pages::{PageId, PageResponse, PageRows, Place, Query, Reply};
     use view::methods::{HostRandom, Submit, Submitted};
     use view::prelude::*;
     use view::testing::TestAppContext;
@@ -421,7 +412,9 @@ mod tests {
     mod another_page;
     mod beside;
     mod carried;
+    mod history;
     mod left;
+    mod long;
     mod message_links;
     mod opening;
     mod sub_page;
@@ -719,16 +712,30 @@ mod tests {
         );
     }
 
-    fn ran(run: u64) -> pages::Run {
-        pages::Run {
+    fn ran(run: u64) -> pages::RunHead {
+        pages::RunHead {
             run,
             by: 18,
             from_seq: run,
             to_seq: run,
             height: run,
             state: pages::RunState::Closed,
-            blocks: vec![(5, pages::Before::Shape([run as u8; 32]), pages::After::Open)],
+            first: Some(5),
+            blocks: 1,
         }
+    }
+
+    fn heads(runs: Vec<pages::RunHead>, next: Option<u8>) -> Result<Reply, Error> {
+        Ok(Reply::RunHeads(PageRows {
+            items: runs,
+            next: next.map(|next| vec![next]),
+        }))
+    }
+
+    fn reads_runs(cx: &TestAppContext) -> usize {
+        let asked = cx.host().requests::<view::methods::Query<pages::Pages>>();
+        let runs = |query: &&Query| matches!(query, Query::RunHeads { .. });
+        asked.iter().filter(runs).count()
     }
 
     #[test]
@@ -740,13 +747,17 @@ mod tests {
         host.never::<view::methods::Query<conversations::Conversations>>();
         host.never::<view::methods::Query<harness::Harness>>();
         host.handle::<view::methods::Query<pages::Pages>>(move |query| match query {
-            Query::Runs { list, .. } => Ok(Reply::Runs(match list.after {
-                None => PageResponse {
-                    height: 3,
-                    items: vec![ran(9)],
-                    next: Some(vec![1]),
-                },
-                Some(_) => answered(vec![ran(3)]),
+            Query::RunHeads { list, .. } => match list.after {
+                None => heads(vec![ran(9)], Some(1)),
+                Some(_) => heads(vec![ran(3)], None),
+            },
+            Query::RunBlocks { run, .. } => Ok(Reply::RunBlocks(PageRows {
+                items: vec![pages::RunBlock {
+                    block: 5,
+                    before: pages::Before::Shape([run as u8; 32]),
+                    after: pages::After::Open,
+                }],
+                next: None,
             })),
             Query::Versions { .. } => Ok(Reply::Versions(answered(Vec::new()))),
             Query::Shapes { .. } => Ok(Reply::Shapes(answered(Vec::new()))),
@@ -763,7 +774,7 @@ mod tests {
         });
         cx.run_until_parked();
         let opened = cx.update(&pages, |view, _, _| {
-            (view.side, view.open_page.history.expanded)
+            (view.side, view.open_page.history.opened_run())
         });
         assert_eq!(opened, (Side::History, Some(3)));
         assert!(cx.find("pages-run-3").is_some());
@@ -784,14 +795,10 @@ mod tests {
         host.never::<view::methods::Query<conversations::Conversations>>();
         host.never::<view::methods::Query<harness::Harness>>();
         host.handle::<view::methods::Query<pages::Pages>>(move |query| match query {
-            Query::Runs { list, .. } => Ok(Reply::Runs(match list.after {
-                None => PageResponse {
-                    height: 3,
-                    items: vec![ran(9)],
-                    next: Some(vec![1]),
-                },
-                Some(_) => answered(vec![ran(3)]),
-            })),
+            Query::RunHeads { list, .. } => match list.after {
+                None => heads(vec![ran(9)], Some(1)),
+                Some(_) => heads(vec![ran(3)], None),
+            },
             Query::Versions { .. } => Ok(Reply::Versions(answered(Vec::new()))),
             _ => Err(view::host::malformed("not asked in this test".to_owned())),
         });
@@ -809,20 +816,15 @@ mod tests {
         });
         cx.run_until_parked();
         let listed = pages.read(|view| {
-            let runs = view.history_runs();
+            let runs = view.open_page.history.runs();
             runs.iter().map(|run| run.run).collect::<Vec<u64>>()
         });
         assert_eq!(listed, vec![9, 3]);
-        let asked = cx.host().requests::<view::methods::Query<pages::Pages>>();
-        let runs_read = asked
-            .iter()
-            .filter(|query| matches!(query, Query::Runs { .. }))
-            .count();
-        assert_eq!(runs_read, 2, "the first page, then the next one once");
+        assert_eq!(reads_runs(&cx), 2, "the first page, then the next one once");
     }
 
-    fn run_at(run: u64, to_seq: u64, state: pages::RunState) -> pages::Run {
-        pages::Run {
+    fn run_at(run: u64, to_seq: u64, state: pages::RunState) -> pages::RunHead {
+        pages::RunHead {
             to_seq,
             state,
             ..ran(run)
@@ -841,21 +843,16 @@ mod tests {
         let moved = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let edited = moved.clone();
         host.handle::<view::methods::Query<pages::Pages>>(move |query| match query {
-            Query::Runs { list, .. } => {
+            Query::RunHeads { list, .. } => {
                 let now = edited.load(std::sync::atomic::Ordering::SeqCst);
-                Ok(Reply::Runs(match (now, list.after) {
-                    (false, None) => PageResponse {
-                        height: 3,
-                        items: vec![run_at(9, 9, Open), ran(5)],
-                        next: Some(vec![1]),
-                    },
-                    (true, None) => PageResponse {
-                        height: 4,
-                        items: vec![ran(12), run_at(9, 11, Closed), ran(5)],
-                        next: Some(vec![2]),
-                    },
-                    (_, Some(_)) => answered(vec![ran(3)]),
-                }))
+                match (now, list.after) {
+                    (false, None) => heads(vec![run_at(9, 9, Open), ran(5)], Some(1)),
+                    (true, None) => {
+                        let runs = vec![ran(12), run_at(9, 11, Closed), ran(5)];
+                        heads(runs, Some(2))
+                    }
+                    (_, Some(_)) => heads(vec![ran(3)], None),
+                }
             }
             Query::Versions { .. } => Ok(Reply::Versions(answered(Vec::new()))),
             _ => Err(view::host::malformed("not asked in this test".to_owned())),
@@ -874,7 +871,7 @@ mod tests {
         cx.host().stand::<pages::Pages>().moved();
         cx.run_until_parked();
         let listed = pages.read(|view| {
-            let runs = view.history_runs();
+            let runs = view.open_page.history.runs();
             runs.iter()
                 .map(|run| (run.run, run.to_seq, run.state))
                 .collect::<Vec<_>>()
@@ -900,8 +897,21 @@ mod tests {
         }
     }
 
+    fn writers_read(cx: &TestAppContext, block: u64) -> usize {
+        let asked = cx
+            .host()
+            .requests::<view::methods::Query<conversations::Conversations>>();
+        let at = pages::discussed::block_address(3, block);
+        let of_block = |query: &&conversations::Query| match query {
+            conversations::Query::Writers { at: held, .. } => *held == at,
+            _ => false,
+        };
+        asked.iter().filter(of_block).count()
+    }
+
     #[test]
-    fn a_blocks_commenters_are_read_again_only_when_its_conversation_moves() {
+    fn a_blocks_commenters_are_read_as_it_nears_the_screen_and_again_as_its_conversation_moves() {
+        const FAR: u64 = 60;
         let mut cx = TestAppContext::new();
         let host = cx.host();
         let unasked = || view::host::malformed("not asked in this test".to_owned());
@@ -919,7 +929,7 @@ mod tests {
         host.handle::<view::methods::Query<conversations::Conversations>>(
             move |query| match query {
                 conversations::Query::Parts { .. } => {
-                    let items = vec![part_at(5, head.get()), part_at(6, 1)];
+                    let items = vec![part_at(5, head.get()), part_at(6, 1), part_at(FAR, 1)];
                     Ok(conversations::Reply::Parts(conversations::PageResponse {
                         height: 1,
                         items,
@@ -943,26 +953,26 @@ mod tests {
         let pages = cx.open::<Pages>();
         cx.run_until_parked();
         cx.update(&pages, |view, _, cx| {
-            let sync = crate::sync::Sync::of(3, 9, crate::sync::Tree::of(vec![title()]));
-            view.doc = Some(crate::doc::Doc::of(made_page(3), sync, 100));
+            let line = |id| written(id, None, vec![id as u8], pages::Kind::Paragraph, 15);
+            let blocks = std::iter::once(title()).chain((5..=FAR).map(line));
+            let tree = crate::sync::Tree::of(blocks.collect());
+            view.doc = Some(crate::doc::Doc::of(
+                made_page(3),
+                crate::sync::Sync::of(3, 9, tree),
+                100,
+            ));
+            view.lines_seen(0..3, cx);
             view.read_parts(cx);
         });
         cx.run_until_parked();
         block_five_head.set(2);
         talk.moved();
         cx.run_until_parked();
-        let asked = cx
-            .host()
-            .requests::<view::methods::Query<conversations::Conversations>>();
-        let writers_read = |block| {
-            let at = pages::discussed::block_address(3, block);
-            let of_block = |query: &&conversations::Query| match query {
-                conversations::Query::Writers { at: held, .. } => *held == at,
-                _ => false,
-            };
-            asked.iter().filter(of_block).count()
-        };
-        assert_eq!((writers_read(5), writers_read(6)), (2, 1));
+        let read = |cx: &TestAppContext| [5, 6, FAR].map(|block| writers_read(cx, block));
+        assert_eq!(read(&cx), [2, 1, 0]);
+        cx.update(&pages, |view, _, cx| view.lines_seen(40..50, cx));
+        cx.run_until_parked();
+        assert_eq!(read(&cx), [2, 1, 1]);
         let by = pages.read(|view| view.open_page.talk.commenters[&5].by.clone());
         assert_eq!(by, [18, 15], "who wrote first comes first");
     }

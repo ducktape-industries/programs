@@ -8,7 +8,6 @@ use crate::Pages;
 use crate::block::Shape;
 use crate::blocks::InHand;
 use crate::find::Place;
-use crate::page_lines::line_of;
 
 /// A block's words that hold the caret: the row they are drawn in, and the block they are of,
 /// which in a table is the caret's line.
@@ -83,7 +82,7 @@ impl Pages {
 
     pub(crate) fn focus_words(&mut self, place: Place, window: &mut Window) {
         let (row, block) = (place.row(), self.line_block(place));
-        let line = (self.doc.as_ref()).and_then(|doc| line_of(&doc.rows, block));
+        let line = (self.doc.as_ref()).and_then(|doc| doc.line_of(block));
         if let Some(line) = line {
             self.open_page.listed.aim(line);
         }

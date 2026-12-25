@@ -2,6 +2,7 @@
 //! one edit out at a time, what was typed after it sent next, a refusal said wherever the reader is
 //! by then, and what is unsent carried into the view's next instance.
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use borsh::{BorshDeserialize, BorshSerialize};
 use pages_contract::{BlockEdit, Event, PageId, Since};
@@ -49,24 +50,52 @@ pub(crate) struct Kept {
     saving: Saving,
     stale: bool,
     sync: Sync,
-    pub(crate) shown: Tree,
+    shown: Tree,
 }
 
 impl Kept {
     pub(crate) fn of(doc: &Doc) -> Option<Kept> {
-        let unsent = doc.saving != Saving::Saved;
-        unsent.then(|| Kept {
+        doc.is_unsent().then(|| {
+            let mut sync = doc.sync.clone();
+            sync.shadow = Tree::default();
+            let shown = Tree::shown(&blocks::wanted(&doc.rows));
+            Kept::as_said(doc, sync, shown)
+        })
+    }
+
+    /// The page with none of what its record's parts hold: no block, and no edit in flight.
+    pub(crate) fn bare(doc: &Doc) -> Kept {
+        Kept::as_said(doc, doc.sync.bare(), Tree::default())
+    }
+
+    fn as_said(doc: &Doc, sync: Sync, shown: Tree) -> Kept {
+        Kept {
             by: doc.by,
             page: doc.page.clone(),
             next: doc.next,
             saving: doc.saving.clone(),
             stale: doc.stale,
-            sync: Sync {
-                shadow: Tree::default(),
-                ..doc.sync.clone()
-            },
-            shown: Tree::shown(&blocks::wanted(&doc.rows)),
-        })
+            sync,
+            shown,
+        }
+    }
+
+    /// A page said bare, on what its parts hold and with `since`, what was typed after those.
+    pub(crate) fn doc_on(
+        mut self,
+        (heard, undone): (Tree, [Vec<BlockEdit>; 3]),
+        since: &[BlockEdit],
+    ) -> Doc {
+        let [flown, acts, typed] = undone;
+        self.sync.heard = Rc::new(heard);
+        if let Some(flight) = &mut self.sync.flight {
+            flight.edits = Rc::new(flown);
+        }
+        self.shown = self.sync.replayed();
+        for edit in acts.iter().chain(&typed).chain(since) {
+            self.shown.edit(edit);
+        }
+        self.doc(acts)
     }
 
     /// The page with what was cut and joined in it and not sent.
@@ -80,8 +109,7 @@ impl Kept {
         }
         sync.take_up(acts);
         let flying = sync.flight.is_some();
-        let mut doc = Doc::of(self.page, sync, self.next);
-        doc.rows = blocks::rows_of(&self.shown);
+        let mut doc = Doc::showing(self.page, &self.shown, sync, self.next);
         doc.by = self.by;
         doc.saving = self.saving;
         doc.stale = self.stale & flying;
@@ -139,6 +167,14 @@ impl Pages {
         match self.is_open(key) {
             true => self.open_page.focus.in_hand(self.host_takes_in),
             false => InHand::default(),
+        }
+    }
+
+    /// Looks at every page with something unsent that was laid otherwise since it was looked at.
+    pub(crate) fn look_over(&mut self) {
+        let docs = self.doc.iter_mut().chain(self.left.values_mut());
+        for doc in docs.filter(|doc| doc.is_unsent()) {
+            doc.look();
         }
     }
 

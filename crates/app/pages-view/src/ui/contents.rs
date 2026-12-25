@@ -1,13 +1,15 @@
 //! The open page's contents left of it: its headings and subheadings, each going to its heading,
 //! the one being read marked; docked where that margin has room, else a thin rail that unfolds
 //! them while the mouse is on it, and on a press opens them as a dialog a press outside closes.
+use std::rc::Rc;
+
 use pages_contract::BlockId;
 use view::accesskit::AriaCurrent;
 use view::design::{self, space};
 use view::prelude::*;
-use view::{Div, HoverListenerMode, MouseMoveEvent, Rems, Stateful};
+use view::{Div, HoverListenerMode, Memo, MouseMoveEvent, Rems, Stateful};
 
-use crate::sections::{Entry, Slot, contents, reading};
+use crate::sections::{Entry, Slot, reading};
 use crate::{Cx, Kit, Pages, words};
 
 pub(crate) fn shown(view: &Pages, cx: &App) -> bool {
@@ -44,7 +46,7 @@ fn at(slot: Slot) -> &'static str {
 
 fn drawn(view: &Pages, cx: Cx, k: &Kit) -> (AnyElement, Option<AnyElement>) {
     let doc = view.doc.as_ref();
-    let entries = doc.map(|doc| contents(&doc.rows)).unwrap_or_default();
+    let entries = Rc::clone(&view.open_page.headings);
     let read = doc.and_then(|doc| {
         let laid = doc.laid();
         reading(&entries, &view.open_page.contents, doc.page.id, &laid.heads)
@@ -75,15 +77,23 @@ fn drawn(view: &Pages, cx: Cx, k: &Kit) -> (AnyElement, Option<AnyElement>) {
     (beside, over)
 }
 
-fn list(entries: Vec<Entry>, read: Option<BlockId>, cx: Cx, k: &Kit) -> Stateful<Div> {
+fn list(entries: Rc<Vec<Entry>>, read: Option<BlockId>, cx: Cx, k: &Kit) -> Memo {
+    let look = (Rc::clone(&entries), read, k.ladder);
+    let k = *k;
+    cx.memo("pages-contents", look, move |_, _, cx| {
+        headings(&entries, read, cx, &k)
+    })
+}
+
+fn headings(entries: &[Entry], read: Option<BlockId>, cx: Cx, k: &Kit) -> Stateful<Div> {
     let theme = k.theme;
-    let items = entries.into_iter().map(|entry| {
+    let items = entries.iter().map(|entry| {
         let block = entry.block;
         let indent = Rems(space::SM.0 + f32::from(entry.depth) * space::LG.0);
         let here = read == Some(block);
         let words = match entry.words.is_empty() {
             true => words::UNTITLED.to_owned(),
-            false => entry.words,
+            false => entry.words.clone(),
         };
         let go = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
             view.go_to_heading(block);
@@ -128,7 +138,7 @@ fn list(entries: Vec<Entry>, read: Option<BlockId>, cx: Cx, k: &Kit) -> Stateful
 
 fn edge(
     view: &Pages,
-    entries: Vec<Entry>,
+    entries: Rc<Vec<Entry>>,
     read: Option<BlockId>,
     cx: Cx,
     k: &Kit,
@@ -143,10 +153,10 @@ fn edge(
             (deferred(panel).into_any_element(), None)
         }
         (false, true) => (
-            rail(&ticks, cx, k),
+            rail(ticks, cx, k).into_any_element(),
             Some(over(list(entries, read, cx, k), cx, k)),
         ),
-        (false, false) => (rail(&ticks, cx, k), None),
+        (false, false) => (rail(ticks, cx, k).into_any_element(), None),
     };
     let moved = cx.listener(|view: &mut Pages, _: &MouseMoveEvent, _, cx| {
         if view.open_page.contents.mouse_moved_on_rail() {
@@ -174,7 +184,15 @@ fn edge(
     (edge, over)
 }
 
-fn rail(ticks: &[(bool, u8)], cx: Cx, k: &Kit) -> AnyElement {
+fn rail(ticks: Vec<(bool, u8)>, cx: Cx, k: &Kit) -> Memo {
+    let look = (ticks.clone(), k.ladder);
+    let k = *k;
+    cx.memo("pages-contents-rail", look, move |_, _, cx| {
+        ticked(&ticks, cx, &k)
+    })
+}
+
+fn ticked(ticks: &[(bool, u8)], cx: Cx, k: &Kit) -> Stateful<Div> {
     let theme = k.theme;
     let open = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
         view.open_page.contents.open();
@@ -204,10 +222,9 @@ fn rail(ticks: &[(bool, u8)], cx: Cx, k: &Kit) -> AnyElement {
         .gap(space::XS)
         .on_click(open)
         .children(ticks)
-        .into_any_element()
 }
 
-fn panel(id: &'static str, list: Stateful<Div>, k: &Kit) -> Stateful<Div> {
+fn panel(id: &'static str, list: Memo, k: &Kit) -> Stateful<Div> {
     let theme = k.theme;
     div()
         .id(id)
@@ -221,7 +238,7 @@ fn panel(id: &'static str, list: Stateful<Div>, k: &Kit) -> Stateful<Div> {
         .child(list)
 }
 
-fn over(list: Stateful<Div>, cx: Cx, k: &Kit) -> AnyElement {
+fn over(list: Memo, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
     let close = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
         view.open_page.contents.close();

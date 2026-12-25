@@ -1,34 +1,46 @@
 //! The seated account's pages with something unsent, each in a record of the device's store with
 //! the pages its edits are to make (`view::unsent::Slots`): what a pane that is gone left unsent
-//! goes on in this one.
+//! goes on in this one. A record stands on the page as heard and the edits made on it in parts
+//! (`crate::pieces`), so a letter writes no more of a long page than of a short one.
 use std::collections::BTreeMap;
 
 use pages_contract::{BlockEdit, PageId};
 use view::methods::{decode, encode};
 use view::prelude::*;
-use view::unsent::{Sends, Slots};
+use view::unsent::{Parts, Sends, Slots};
 
-use crate::Pages;
 use crate::doc::Doc;
 use crate::unsent::Kept;
+use crate::{Pages, pieces};
 
-/// An unsent page, the pages its edits are to make, and what was cut and joined in it.
+/// An unsent page, the pages its edits are to make, and edits made in it: beside parts, what was
+/// typed since those were made; whole, as a view from before wrote it, what was cut and joined.
 type Record = (Kept, Vec<PageId>, Vec<BlockEdit>);
 
-/// A record a view from before wrote.
+/// A whole record of a view from before that.
 type OlderRecord = (Kept, Vec<PageId>);
 
 impl Pages {
-    fn record(&self, doc: &Doc) -> Option<(String, Vec<u8>)> {
-        let kept = Kept::of(doc)?;
-        let makes: Vec<PageId> = (self.unmade.iter().copied())
-            .filter(|page| {
-                let link = self.link(*page);
-                link.is_some_and(|link| kept.shown.links_to(&link))
-            })
+    fn record(&self, doc: &Doc) -> Vec<u8> {
+        let since = doc.typed_since();
+        let links = (self.unmade.iter()).filter_map(|page| Some((*page, self.link(*page)?)));
+        let links: Vec<(PageId, String)> = links.collect();
+        let shown = (!links.is_empty()).then(|| doc.sync.shows(&since));
+        let is_shown = |link: &str| shown.as_ref().is_some_and(|shown| shown.links_to(link));
+        let makes: Vec<PageId> = (links.into_iter())
+            .filter(|(_, link)| is_shown(link))
+            .map(|(page, _)| page)
             .collect();
-        let words = encode(&(kept, makes, doc.sync.acts()));
-        Some((doc.page.id.to_string(), words))
+        encode(&(Kept::bare(doc), makes, since))
+    }
+
+    fn go_on_in(&mut self, doc: Doc, makes: Vec<PageId>, cx: &mut Context<Self>) -> bool {
+        let is_mine = doc.by == self.me;
+        if is_mine {
+            self.unmade.extend(makes);
+            self.go_on_with_a_gone_panes(doc, cx);
+        }
+        is_mine
     }
 }
 
@@ -43,9 +55,15 @@ impl Sends for Pages {
 
     fn unsent(&self) -> BTreeMap<String, Vec<u8>> {
         let docs = self.doc.iter().chain(self.left.values());
-        docs.filter(|doc| doc.by.is_some() & (doc.by == self.me))
-            .filter_map(|doc| self.record(doc))
+        docs.filter(|doc| doc.is_unsent() & doc.by.is_some() & (doc.by == self.me))
+            .map(|doc| (doc.page.id.to_string(), self.record(doc)))
             .collect()
+    }
+
+    fn parts(&mut self, name: &str) -> Parts {
+        let page = name.parse::<PageId>().ok();
+        let doc = page.and_then(|page| self.held((self.me, page)));
+        doc.map_or_else(Parts::new, Doc::parts)
     }
 
     fn go_on_with(&mut self, _: &str, words: &[u8], cx: &mut Context<Self>) -> bool {
@@ -53,16 +71,21 @@ impl Sends for Pages {
             let taken = decode::<OlderRecord>(words);
             taken.map(|(kept, makes)| (kept, makes, Vec::new()))
         };
-        let Ok((kept, makes, acts)) = decode::<Record>(words).or_else(older) else {
-            return false;
-        };
-        let doc = kept.doc(acts);
-        if doc.by != self.me {
-            return false;
-        }
-        self.unmade.extend(makes);
-        self.go_on_with_a_gone_panes(doc, cx);
-        true
+        let taken = decode::<Record>(words).or_else(older);
+        taken.is_ok_and(|(kept, makes, acts)| self.go_on_in(kept.doc(acts), makes, cx))
+    }
+
+    fn go_on_with_parts(
+        &mut self,
+        _: &str,
+        words: &[u8],
+        parts: &BTreeMap<String, Vec<u8>>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let said = decode::<Record>(words).ok().zip(pieces::read(parts));
+        said.is_some_and(|((kept, makes, since), stood_on)| {
+            self.go_on_in(kept.doc_on(stood_on, &since), makes, cx)
+        })
     }
 
     fn recorded(&mut self, name: &str, is_recorded: bool) {

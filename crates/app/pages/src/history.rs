@@ -1,10 +1,10 @@
 //! Each page's history: runs of one author's edits over a set of blocks, told of each block as an
 //! edit changes it and written of how it stood before; each block's runs and authors; and versions
-//! frozen whole.
+//! frozen whole, with what the page says otherwise since.
 use std::collections::{BTreeMap, BTreeSet};
 
-use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Range, corrupt};
-use store::{PageRequest, PageResponse};
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Range, corrupt, invalid, not_found};
+use store::{Listing, PageRequest, PageResponse, PageRows};
 
 use crate::rules::{editor, misfit};
 use crate::state::{
@@ -12,8 +12,9 @@ use crate::state::{
     OpenRun, RUNS, RunRow, SEEN, SHAPES, WRITERS,
 };
 use crate::{
-    After, Author, Before, BlockId, BlockRun, Editor, FrozenBlock, Hash, KeptShape, Marked,
-    PageBlock, PageId, Run, RunState, Shape, Version, notes, shape_hash, text,
+    After, Author, Before, BlockId, BlockRun, ChangedBlock, Editor, FrozenBlock, Hash, KeptShape,
+    Marked, PageBlock, PageId, Run, RunBlock, RunHead, RunState, Shape, Version, notes, shape_hash,
+    text,
 };
 
 /// A run closing: its author, its number and its row with every after filled in.
@@ -47,7 +48,7 @@ enum Next {
 /// The history writes one edit makes, read of the blocks as they stood before it.
 pub(crate) struct Plan<'a> {
     before: &'a BTreeMap<BlockId, Option<PageBlock>>,
-    shapes: Vec<(Hash, Shape)>,
+    shapes: BTreeMap<Hash, Shape>,
     closings: Vec<Closing>,
     next: Next,
 }
@@ -56,7 +57,7 @@ impl<'a> Plan<'a> {
     fn over(before: &'a BTreeMap<BlockId, Option<PageBlock>>) -> Self {
         Plan {
             before,
-            shapes: Vec::new(),
+            shapes: BTreeMap::new(),
             closings: Vec::new(),
             next: Next::Nothing,
         }
@@ -77,10 +78,10 @@ impl<'a> Plan<'a> {
 
     fn keep(&mut self, ctx: &QueryCtx, shape: Shape) -> Hash {
         let hash = shape_hash(&shape);
-        let planned = self.shapes.iter().any(|(kept, _)| *kept == hash);
-        let new = !planned & !SHAPES.has(ctx, &hash);
-        if new {
-            self.shapes.push((hash, shape));
+        let is_planned = self.shapes.contains_key(&hash);
+        let is_new = !is_planned && !SHAPES.has(ctx, &hash);
+        if is_new {
+            self.shapes.insert(hash, shape);
         }
         hash
     }
@@ -387,6 +388,45 @@ pub(crate) fn runs(
         .try_map(|key| run_of(ctx, key))
 }
 
+pub(crate) fn run_heads(
+    ctx: &QueryCtx,
+    page: PageId,
+    list: &PageRequest,
+) -> Result<PageRows<RunHead>, Error> {
+    let heads = LATEST.range_of(ctx, &page, list)?.try_map(|key| {
+        let run = run_of(ctx, key)?;
+        Ok(RunHead {
+            run: run.run,
+            by: run.by,
+            from_seq: run.from_seq,
+            to_seq: run.to_seq,
+            height: run.height,
+            state: run.state,
+            first: run.blocks.first().map(|(block, ..)| *block),
+            blocks: run.blocks.len() as u64,
+        })
+    })?;
+    Ok(heads.into())
+}
+
+pub(crate) fn run_blocks(
+    ctx: &QueryCtx,
+    page: PageId,
+    run: u64,
+    list: &PageRequest,
+) -> Result<PageRows<RunBlock>, Error> {
+    let listing = list.listing(ctx, PageRequest::scope_of(&(page, run)))?;
+    let row = RUNS.get(ctx, &(page, !run))?;
+    let blocks = row.map(|row| row.blocks).unwrap_or_default();
+    let asked = listing.slice(&blocks)?;
+    let blocks = asked.map(|(block, before, after)| RunBlock {
+        block,
+        before,
+        after,
+    });
+    Ok(blocks.into())
+}
+
 pub(crate) fn unseen(
     ctx: &QueryCtx,
     account: AccountNumber,
@@ -486,6 +526,86 @@ pub(crate) fn authors(
             to_seq: authored.to_seq,
             run: authored.run,
         }))
+}
+
+/// The blocks that stand otherwise than version `n` kept them, each by who edited it last.
+pub(crate) fn changed_since(
+    ctx: &QueryCtx,
+    page: PageId,
+    n: u64,
+    list: &PageRequest,
+) -> Result<PageRows<ChangedBlock>, Error> {
+    let version = FROZEN
+        .get(ctx, &(page, !n))?
+        .ok_or_else(|| not_found(format!("page {page} has no version {n}")))?;
+    let listing = list.listing(ctx, PageRequest::scope_of(&(page, n)))?;
+    let (edited, next) = edited_since(ctx, page, version.seq, &listing)?;
+    let mut items = Vec::new();
+    for Edited { block, by, run } in edited {
+        if !is_its_last_run(ctx, page, block, run)? {
+            continue;
+        }
+        let Some(row) = BLOCKS.get(ctx, &(page, block))? else {
+            continue;
+        };
+        let stood = FROZEN_BLOCKS.get(ctx, &(page, n, block))?;
+        if stood != Some(shape_hash(&Shape::of(&row))) {
+            items.push(ChangedBlock { block, by });
+        }
+    }
+    Ok(listing.page(items, next).into())
+}
+
+/// A block as a run holds it.
+struct Edited {
+    block: BlockId,
+    by: AccountNumber,
+    run: u64,
+}
+
+/// A page of the blocks of the runs opened after `seq`, the newest run first, and where the next
+/// one goes on: in which run, by its key, and past how many of its blocks. A freeze closes every
+/// open run, so what was edited since a version is in the runs opened after it.
+fn edited_since(
+    ctx: &QueryCtx,
+    page: PageId,
+    seq: u64,
+    listing: &Listing,
+) -> Result<(Vec<Edited>, Option<Vec<u8>>), Error> {
+    let limit = listing.limit() as usize;
+    let (mut at, mut past): (u64, u64) = match listing.after() {
+        Some(after) => abi::decode(after).map_err(|_| invalid("a page cursor does not decode"))?,
+        None => (0, 0),
+    };
+    let mut edited = Vec::new();
+    while edited.len() < limit {
+        let mut runs = RUNS.prefix_of(&page);
+        runs.start = RUNS.key(&(page, at));
+        let newest = RUNS.scan(ctx, runs.limit(1))?.pop();
+        let Some(((_, key), row)) = newest.filter(|(_, row)| row.from_seq > seq) else {
+            return Ok((edited, None));
+        };
+        let passed = if key == at { past as usize } else { 0 };
+        let room = limit - edited.len();
+        let read = row.blocks.iter().skip(passed).take(room);
+        edited.extend(read.map(|(block, ..)| Edited {
+            block: *block,
+            by: row.by,
+            run: !key,
+        }));
+        (at, past) = match row.blocks.len() > passed.saturating_add(room) {
+            true => (key, (passed + room) as u64),
+            false => (key + 1, 0),
+        };
+    }
+    Ok((edited, Some(abi::encode(&(at, past)))))
+}
+
+/// A run on a block opens once every other that held it has closed, so the last is who edited it
+/// last.
+fn is_its_last_run(ctx: &QueryCtx, page: PageId, block: BlockId, run: u64) -> Result<bool, Error> {
+    let last = BLOCK_RUNS.scan(ctx, BLOCK_RUNS.prefix_of(&(page, block)).limit(1))?;
+    Ok(last.first().is_some_and(|((.., last), _)| !last == run))
 }
 
 pub(crate) fn index_history_page(

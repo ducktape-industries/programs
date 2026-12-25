@@ -1,67 +1,35 @@
 //! A page's blocks as the editor draws them, under a pointer and a finger: each block's styled
 //! field, its lead, its comments' count or card or a comment to start, who wrote, changed,
 //! commented on or works for it, who is on it now (`here.rs`), its section's editors, marks and menus.
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use fence_view::{Fence, Key, Source, Stance};
 use view::design::{self, space};
-use view::faces::Wearer;
 use view::motion::Motion;
 use view::prelude::*;
-use view::wire::{Edge, Mark, TextRange};
+use view::wire::{Edge, Mark};
 use view::{
-    Anchor, Div, FontWeight, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Stateful, StyledText,
-    Textarea,
+    Anchor, Div, FontWeight, MouseDownEvent, MouseMoveEvent, MouseUpEvent, RowsMoved, Stateful,
+    StyledText, Textarea,
 };
 
 use super::here;
+use super::reads::{Marks, Reads};
 use crate::block::{Kind, Shape};
 use crate::byline::Byline;
 use crate::columns::{self, Sizing, Slide, Slides};
-use crate::doc::{Cell, Row};
+use crate::doc::Row;
 use crate::edit::Choice;
 use crate::find::Place;
-use crate::fresh::{Done, Edited, Said};
 use crate::hand::field_id;
-use crate::page_lines::{Beside, Drawn, Line};
-use crate::present::Person;
-use crate::sections::Section;
+use crate::page_lines::{Drawn, Line};
 use crate::sight::{Owed, Sight};
-use crate::slides::{Leaving, Spot};
+use crate::slides::{self, Leaving, Spot};
 use crate::ui::light::reads_over;
 use crate::ui::{follows, fresh};
 use crate::{Cx, Kit, MenuKind, Pages, words};
 use working_view::Shown;
-
-struct Marks {
-    comments: BTreeMap<u64, usize>,
-    sections: BTreeMap<u64, Section>,
-    bylines: BTreeMap<u64, Byline>,
-    working: BTreeMap<u64, Vec<Shown>>,
-    agents: BTreeMap<u64, u64>,
-    here: BTreeMap<Beside, Vec<Person>>,
-    still: bool,
-}
-
-impl Marks {
-    fn of(&self, ids: &[u64]) -> Self {
-        fn kept<T: Clone>(marks: &BTreeMap<u64, T>, ids: &[u64]) -> BTreeMap<u64, T> {
-            let mark = |id: &u64| Some((*id, marks.get(id)?.clone()));
-            ids.iter().filter_map(mark).collect()
-        }
-        let here = (self.here.iter()).filter(|((id, _), _)| ids.contains(id));
-        Marks {
-            comments: kept(&self.comments, ids),
-            sections: kept(&self.sections, ids),
-            bylines: kept(&self.bylines, ids),
-            working: kept(&self.working, ids),
-            agents: kept(&self.agents, ids),
-            here: here.map(|(at, people)| (*at, people.clone())).collect(),
-            still: self.still,
-        }
-    }
-}
 
 pub(crate) const LANE_ROOM: f32 = 72.;
 const ROWS: &str = "pages-rows";
@@ -103,21 +71,14 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
     else {
         return div().id("pages-paper");
     };
-    let agents = view.agents_editing();
-    let marks = Rc::new(Marks {
-        comments: view.discussed_blocks(),
-        sections: view.sections(&agents),
-        bylines: crate::byline::bylines(
-            &doc.order(),
-            &doc.sync.heard,
-            &view.open_page.history.changed,
-            &view.open_page.talk.commenters,
-        ),
-        working: view.working_marks(cx),
-        agents: agents.iter().map(|agent| (agent.block, agent.by)).collect(),
-        here: view.people_here(),
-        still: false,
-    });
+    let marks = Rc::new(Marks::of(view, view.working_marks(cx)));
+    let reads = Reads::of(view, doc, (&laid, &marks), k);
+    let moved = cx.processor(
+        |view: &mut Pages, (was, now): (Rc<Reads>, Rc<Reads>), _, _| match &view.doc {
+            Some(doc) => now.moved_since(&was, doc),
+            None => RowsMoved::All,
+        },
+    );
     let kit = *k;
     let lines_marks = marks.clone();
     let rows = view::list(
@@ -138,6 +99,7 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
             placed(view, (index, line), drawn, cx, &kit)
         }),
     )
+    .rows_read(reads, moved)
     .size_full();
     let keys = cx.listener(|view: &mut Pages, event: &KeyDownEvent, window, cx| {
         selection_key(view, event, window, cx)
@@ -230,10 +192,7 @@ fn leaves(view: &Pages, left: &Leaving, marks: &Marks, cx: Cx, k: &Kit) -> Optio
     });
     let rows: Vec<&Row> = rows.collect();
     let ids: Vec<u64> = rows.iter().map(|row| row.id).collect();
-    let marks = Marks {
-        still: true,
-        ..marks.of(&ids)
-    };
+    let marks = marks.stilled(&ids);
     let drawn = rows.iter().map(|row| {
         let drawn = block(view, row, 0, &marks, cx, k);
         let column = column(view, k).pt(space::XS).child(drawn);
@@ -253,18 +212,27 @@ fn leaves(view: &Pages, left: &Leaving, marks: &Marks, cx: Cx, k: &Kit) -> Optio
 
 fn drawn_line(view: &Pages, line: Line, marks: &Marks, cx: Cx, k: &Kit) -> AnyElement {
     let row = |id| view.doc.as_ref().and_then(|doc| doc.row(id));
-    match line {
-        Line::Block(id) => match row(id) {
-            Some(row) => kept_row(view, row, marks, cx, k),
-            None => div().into_any_element(),
-        },
-        Line::Table(id, line) => match row(id).map(|row| (row, row.line_at(line))) {
-            Some((row, 0)) => kept_row(view, row, marks, cx, k),
-            Some((row, at)) => kept_table_line(view, row, at, marks, cx, k),
-            None => div().into_any_element(),
-        },
-        Line::End => under_the_words(view, k).child(end(cx)).into_any_element(),
-    }
+    let (row, at) = match line {
+        Line::Block(id) => (row(id), 0),
+        Line::Table(id, line) => (row(id), row(id).map_or(0, |row| row.line_at(line))),
+        Line::End => return under_the_words(view, k).child(end(cx)).into_any_element(),
+    };
+    let Some(row) = row else {
+        return div().into_any_element();
+    };
+    let (part, drawn) = match at {
+        0 => ("whole".to_owned(), block(view, row, 0, marks, cx, k)),
+        at => {
+            let drawn = table_line_row(view, row, at, marks, cx, k);
+            (format!("line-{}", row.line_id(at)), drawn)
+        }
+    };
+    div()
+        .id(ElementId::Name(
+            format!("pages-row-{}-{part}", row.id).into(),
+        ))
+        .child(drawn)
+        .into_any_element()
 }
 
 fn words_w(view: &Pages, k: &Kit) -> view::Rems {
@@ -287,7 +255,9 @@ fn placed(
     let placing = view.open_page.listed.placing(index);
     let place = div()
         .id("pages-line-place")
-        .when_some(placing.motion, |place, motion| place.motion(motion))
+        .when_some(placing.lets_go, |place, lets_go| {
+            place.motion(slides::motion(lets_go))
+        })
         .child(drawn);
     let asked = placing.asked.map(|asked| {
         let name = format!("{}-told-{asked}", line.key());
@@ -497,10 +467,10 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     let ground = ground.unwrap_or(theme.background);
     line = line.child(match marks.still {
         true => still_words(view, row, ground, k),
-        false => kept_words(view, row, ground, cx, k),
+        false => drawn_words(view, row, ground, cx, k),
     });
     if !k.lane {
-        let drawn = section.and_then(|section| section_marks(view, id, section, k));
+        let drawn = section.map(|section| section_marks(view, id, section, k));
         line = line
             .children(drawn)
             .children(comments(view, id, marks, cx, k));
@@ -627,11 +597,16 @@ fn inside(
     k: &Kit,
 ) -> Stateful<Div> {
     let pressed = view.open_page.folding == Some(row.id);
+    let slides_within = view.open_page.listed.slides_within();
+    let lets_go = slides_within.is_some_and(|line| {
+        let doc = view.doc.as_ref();
+        doc.and_then(|doc| doc.line_of(row.id)) == Some(line)
+    });
     let held = (row.children.iter().enumerate()).filter(|_| open);
     let held: Vec<_> = held
         .map(|(at, child)| {
             let rests = match child.block.kind.is_list() {
-                true => view.open_page.listed.motion(),
+                true => slides::motion(lets_go),
                 false => Motion::default(),
             };
             let turn = pressed.then_some(at);
@@ -655,178 +630,17 @@ fn inside(
         .children(held)
 }
 
-#[derive(PartialEq)]
-struct RowLook {
-    lane: bool,
-    wide: bool,
-    touch: bool,
-    lets_go: bool,
-    rows: Vec<RowSeen>,
-}
-
-#[derive(PartialEq)]
-struct RowSeen {
-    block: crate::block::Block,
-    is_struck: bool,
-    field: view::TextField,
-    cells: Vec<Vec<view::TextField>>,
-    children: Vec<u64>,
-    lines: usize,
-    selected: bool,
-    leads: bool,
-    changed: bool,
-    count: usize,
-    section: Option<Section>,
-    byline: Option<Byline>,
-    live: Option<u64>,
-    here: Vec<Person>,
-    names: Vec<String>,
-    faces: Vec<Wearer>,
-    working: Vec<Shown>,
-    picture: Option<crate::store::Picture>,
-    found: Vec<(Place, TextRange, bool)>,
-    widths: Vec<f32>,
-    slide: Slide,
-    embed: Option<(bool, Option<String>)>,
-    edited: Option<Edited>,
-    said: Option<(Said, bool)>,
-    done: Option<Done>,
-}
-
-fn subtree<'a>(row: &'a Row, into: &mut Vec<&'a Row>) {
-    into.push(row);
-    for child in &row.children {
-        subtree(child, into);
-    }
-}
-
 fn live_editor(view: &Pages, id: u64, marks: &Marks) -> Option<u64> {
     let section = marks.sections.get(&id);
     let other = |by: &u64| Some(*by) != view.me;
-    let at_the_head = |by: &u64| section.is_some_and(|section| section.editing.contains(by));
+    let at_the_head = |by: &u64| section.is_some_and(|section| section.contains(by));
     let agent = marks.agents.get(&id).copied();
     agent.filter(other).filter(|by| !at_the_head(by))
 }
 
-fn detached(cells: &[Cell]) -> Vec<view::TextField> {
-    cells.iter().map(|cell| cell.field.detached()).collect()
-}
-
-fn seen(view: &Pages, row: &Row, marks: &Marks, cx: Cx, k: &Kit) -> RowSeen {
-    let id = row.id;
-    let section = marks.sections.get(&id).cloned();
-    let byline = marks.bylines.get(&id).cloned();
-    let live = live_editor(view, id, marks);
-    let here = marks.here.get(&(id, 0)).cloned().unwrap_or_default();
-    let mut named: Vec<u64> = Vec::new();
-    if let Some(byline) = &byline {
-        named.push(byline.author);
-        named.extend(byline.changer);
-        named.extend(&byline.commenters);
-    }
-    named.extend(
-        section
-            .iter()
-            .flat_map(|section| section.editing.iter().copied()),
-    );
-    named.extend(live);
-    let told = view.told(k);
-    let edited = told.and_then(|fresh| fresh.edited(row, 0));
-    let said = told.and_then(|fresh| fresh.said(id)).cloned();
-    let said = said.map(|said| (said, bubble_opens_right(view, id, marks, cx)));
-    let speaks = said.iter().flat_map(|(said, _)| &said.opening);
-    named.extend(edited.map(|edited| edited.by));
-    named.extend(speaks.filter_map(|(author, _)| author.account()));
-    named.extend(here.iter().map(|person| person.account));
-    let widths = drawn_widths(view, row, &k.ladder, cx);
-    RowSeen {
-        block: row.block.clone(),
-        is_struck: view.open_page.struck.contains(&id),
-        field: row.field.detached(),
-        cells: (row.lines.iter().take(1))
-            .map(|line| detached(&line.cells))
-            .collect(),
-        children: row.children.iter().map(|child| child.id).collect(),
-        lines: row.lines.len(),
-        selected: view.open_page.selected.contains(&id),
-        leads: view.open_page.selected.led_by_keys_to(id),
-        changed: view.open_page.history.changed.contains_key(&id),
-        count: marks.comments.get(&id).copied().unwrap_or_default(),
-        section,
-        byline,
-        live,
-        here,
-        names: named.iter().map(|by| view.name_of(*by)).collect(),
-        faces: named.iter().map(|by| view.faces().of(*by)).collect(),
-        found: view.found_on(row),
-        working: marks.working.get(&id).cloned().unwrap_or_default(),
-        picture: match &row.block.kind {
-            Kind::Image { url } => loaded(view, url),
-            _ => None,
-        },
-        slide: slide_of(view, id, &widths, &k.ladder, cx),
-        widths,
-        embed: embed_seen(view, row),
-        edited,
-        said,
-        done: view.done_of(row, k),
-    }
-}
-
-fn kept_row(view: &Pages, row: &Row, marks: &Marks, cx: Cx, k: &Kit) -> AnyElement {
-    let mut rows = Vec::new();
-    subtree(row, &mut rows);
-    let acted_on = |id: u64| {
-        (view.open_page.focus.row() == Some(id))
-            | view
-                .open_page
-                .menu
-                .as_ref()
-                .is_some_and(|menu| menu.row == id)
-            | view
-                .open_page
-                .link_under
-                .as_ref()
-                .is_some_and(|(row, _)| *row == id)
-            | (view.open_page.talk.open == Some(id))
-            | held_under_a_finger(view, id, k)
-    };
-    let whole_id = ElementId::Name(format!("pages-row-{}-whole", row.id).into());
-    let revealed = rows.iter().any(|row| reveal_on(view, row, 0).is_some());
-    if revealed | rows.iter().any(|row| acted_on(row.id)) {
-        return div()
-            .id(whole_id)
-            .child(block(view, row, 0, marks, cx, k))
-            .into_any_element();
-    }
-    let look = RowLook {
-        lane: k.lane,
-        wide: view.wide,
-        touch: k.ladder.touch,
-        lets_go: !row.children.is_empty() && view.open_page.listed.lets_go(),
-        rows: (rows.iter())
-            .map(|row| seen(view, row, marks, cx, k))
-            .collect(),
-    };
-    let ids: Vec<u64> = rows.iter().map(|row| row.id).collect();
-    let kept = marks.of(&ids);
-    let (id, k) = (row.id, *k);
-    cx.memo(whole_id.clone(), look, move |view, _, cx| {
-        let view = &*view;
-        let row = view.doc.as_ref().and_then(|doc| doc.row(id));
-        div()
-            .id(whole_id)
-            .children(row.map(|row| block(view, row, 0, &kept, cx, &k)))
-    })
-    .into_any_element()
-}
-
-fn section_marks(view: &Pages, head: u64, section: &Section, k: &Kit) -> Option<AnyElement> {
+fn section_marks(view: &Pages, head: u64, editing: &BTreeSet<u64>, k: &Kit) -> Stateful<Div> {
     let theme = k.theme;
-    if section.editing.is_empty() {
-        return None;
-    }
-    let faces = section.editing.iter().map(|by| {
+    let faces = editing.iter().map(|by| {
         let name = view.name_of(*by);
         div()
             .id(ElementId::Name(
@@ -838,17 +652,14 @@ fn section_marks(view: &Pages, head: u64, section: &Section, k: &Kit) -> Option<
             .child(design::face(view.faces().of(*by), k.ladder.avatar, &theme))
     });
     let faces: Vec<_> = faces.collect();
-    Some(
-        div()
-            .id(ElementId::Name(format!("pages-section-{head}").into()))
-            .max_w_full()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(space::XXS)
-            .children(faces)
-            .into_any_element(),
-    )
+    div()
+        .id(ElementId::Name(format!("pages-section-{head}").into()))
+        .max_w_full()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(space::XXS)
+        .children(faces)
 }
 
 pub(super) fn tipped(face: Stateful<Div>, said: SharedString, theme: Theme) -> Stateful<Div> {
@@ -960,7 +771,7 @@ fn lane(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<Statefu
     let section = marks.sections.get(&id);
     let byline = marks.bylines.get(&id);
     let live = live_editor(view, id, marks);
-    let section = section.and_then(|section| section_marks(view, id, section, k));
+    let section = section.map(|section| section_marks(view, id, section, k));
     let quiet = (count == 0) & !offers_comment(view, id, k);
     if byline.is_none() & live.is_none() & quiet & section.is_none() {
         return None;
@@ -1159,30 +970,6 @@ fn lead(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Option<AnyElement> {
     }
 }
 
-#[derive(PartialEq)]
-struct WordsLook {
-    block: crate::block::Block,
-    struck_on: Option<Hsla>,
-    field: view::TextField,
-    cells: Vec<Vec<view::TextField>>,
-    focused: bool,
-    menu_keys: crate::keys::MenuKeys,
-    picture: Option<crate::store::Picture>,
-    found: Vec<(Place, TextRange, bool)>,
-    widths: Vec<f32>,
-    slide: Slide,
-    embed: Option<(bool, Option<String>)>,
-    done: Option<Done>,
-}
-
-fn embed_seen(view: &Pages, row: &Row) -> Option<(bool, Option<String>)> {
-    let Kind::Embed { link, .. } = &row.block.kind else {
-        return None;
-    };
-    let label = view.labels.label(link).map(str::to_owned);
-    Some((view.embed_open(row.id, link), label))
-}
-
 fn fence_key(view: &Pages, row: u64) -> String {
     let page = view.doc.as_ref().map_or(0, |doc| doc.page.id);
     format!("pages-{page}-row-{row}-fence")
@@ -1206,54 +993,26 @@ fn fence(view: &Pages, row: &Row, lang: &str, code: AnyElement, cx: Cx, k: &Kit)
     view.fences.draw(fence, &k.ladder, &k.theme, cx)
 }
 
-fn kept_words(view: &Pages, row: &Row, ground: Hsla, cx: Cx, k: &Kit) -> AnyElement {
-    let id = row.id;
-    let struck_on = view.open_page.struck.contains(&id).then_some(ground);
-    let picture = match &row.block.kind {
-        Kind::Image { url } => loaded(view, url),
-        _ => None,
+fn drawn_words(view: &Pages, row: &Row, ground: Hsla, cx: Cx, k: &Kit) -> AnyElement {
+    let words = body(view, row, cx, k);
+    let words = match view.open_page.struck.contains(&row.id) {
+        true => div()
+            .relative()
+            .child(words)
+            .child(not_yet_struck(row, ground, k))
+            .into_any_element(),
+        false => words,
     };
-    let widths = drawn_widths(view, row, &k.ladder, cx);
-    let look = WordsLook {
-        block: row.block.clone(),
-        struck_on,
-        field: row.field.detached(),
-        cells: (row.lines.iter().take(1))
-            .map(|line| detached(&line.cells))
-            .collect(),
-        focused: view.open_page.focus.row() == Some(id),
-        menu_keys: view.menu_keys(id),
-        picture,
-        found: view.found_on(row),
-        slide: slide_of(view, id, &widths, &k.ladder, cx),
-        widths,
-        embed: embed_seen(view, row),
-        done: view.done_of(row, k),
-    };
-    let k = *k;
-    let words_id = ElementId::Name(format!("pages-row-{id}-words").into());
-    cx.memo(words_id.clone(), look, move |view, _, cx| {
-        let view = &*view;
-        let row = view.doc.as_ref().and_then(|doc| doc.row(id));
-        let drop = row.and_then(|row| todo_drop(&row.block.kind, &k.ladder));
-        div()
-            .id(words_id)
-            .flex_1()
-            .min_w_0()
-            .when_some(drop, |words, drop| words.pt(drop))
-            .children(row.map(|row| {
-                let words = body(view, row, cx, &k);
-                match struck_on {
-                    Some(ground) => div()
-                        .relative()
-                        .child(words)
-                        .child(not_yet_struck(row, ground, &k))
-                        .into_any_element(),
-                    None => words,
-                }
-            }))
-    })
-    .into_any_element()
+    let drop = todo_drop(&row.block.kind, &k.ladder);
+    div()
+        .id(ElementId::Name(
+            format!("pages-row-{}-words", row.id).into(),
+        ))
+        .flex_1()
+        .min_w_0()
+        .when_some(drop, |words, drop| words.pt(drop))
+        .child(words)
+        .into_any_element()
 }
 
 fn still_words(view: &Pages, row: &Row, ground: Hsla, k: &Kit) -> AnyElement {
@@ -1712,76 +1471,6 @@ fn column_lines(widths: &[f32], k: &Kit) -> Vec<AnyElement> {
         .collect()
 }
 
-#[derive(PartialEq)]
-struct LineLook {
-    heads: Vec<String>,
-    lines: usize,
-    cells: Vec<view::TextField>,
-    widths: Vec<f32>,
-    found: Vec<(Place, TextRange, bool)>,
-    slide: Slide,
-    last: bool,
-    selected: bool,
-    count: usize,
-    lane: bool,
-    wide: bool,
-    here: Vec<(Person, String, Wearer)>,
-    offers: bool,
-    revealed: Option<u64>,
-    has_caret: bool,
-    edited: Option<(Edited, String)>,
-}
-
-fn kept_table_line(
-    view: &Pages,
-    row: &Row,
-    line: usize,
-    marks: &Marks,
-    cx: Cx,
-    k: &Kit,
-) -> AnyElement {
-    let (id, line_id) = (row.id, row.line_id(line));
-    let count = marks.comments.get(&id).copied().unwrap_or_default();
-    let people = marks.here.get(&(id, line)).cloned().unwrap_or_default();
-    let widths = drawn_widths(view, row, &k.ladder, cx);
-    let look = LineLook {
-        here: (people.iter())
-            .map(|person| {
-                let by = person.account;
-                (*person, view.name_of(by), view.faces().of(by))
-            })
-            .collect(),
-        heads: heads(row),
-        lines: row.lines.len(),
-        cells: (row.lines.get(line)).map_or_else(Vec::new, |line| detached(&line.cells)),
-        found: (view.found_on(row).into_iter())
-            .filter(|(place, _, _)| matches!(place, Place::Cell(_, cell) if row.line_holding(*cell) == Some(line_id)))
-            .collect(),
-        slide: slide_of(view, id, &widths, &k.ladder, cx),
-        widths,
-        last: line + 1 >= row.lines.len(),
-        selected: view.open_page.selected.contains(&id),
-        count,
-        lane: k.lane,
-        wide: view.wide,
-        offers: offers_comment(view, id, k),
-        revealed: reveal_on(view, row, line),
-        has_caret: line_holds_caret(view, row, line),
-        edited: (view.told(k).and_then(|fresh| fresh.edited(row, line)))
-            .map(|edited| (edited, view.name_of(edited.by))),
-    };
-    let key = ElementId::Name(format!("pages-row-{id}-line-{line_id}").into());
-    let k = *k;
-    cx.memo(key.clone(), look, move |view, _, cx| {
-        let view = &*view;
-        let row = view.doc.as_ref().and_then(|doc| doc.row(id));
-        div()
-            .id(key)
-            .children(row.map(|row| table_line_row(view, row, line, (count, &people), cx, &k)))
-    })
-    .into_any_element()
-}
-
 fn holds_caret(view: &Pages, block: u64) -> bool {
     let caret = view.open_page.focus.caret();
     caret.is_some_and(|words| words.block == block)
@@ -1802,11 +1491,13 @@ fn table_line_row(
     view: &Pages,
     row: &Row,
     line: usize,
-    (count, people): (usize, &[Person]),
+    marks: &Marks,
     cx: Cx,
     k: &Kit,
 ) -> AnyElement {
     let (id, line_id) = (row.id, row.line_id(line));
+    let count = marks.comments.get(&id).copied().unwrap_or_default();
+    let people = (marks.here.get(&(id, line))).map_or(&[][..], Vec::as_slice);
     let theme = k.theme;
     let indent = row.block.kind.indent() as usize;
     let widths = drawn_widths(view, row, &k.ladder, cx);
@@ -2152,8 +1843,11 @@ mod row_tests {
     mod by_keys;
     mod comment_box;
     mod panel_heads;
+    mod standing;
     mod to_dos;
     mod toggles;
+
+    use std::rc::Rc;
 
     use view::accounts::Accounts;
     use view::prelude::*;
@@ -2238,10 +1932,10 @@ mod row_tests {
                     true => Loadable::Ready(vec![pages::Editor { block: 5, by: 17 }]),
                     false => Loadable::Idle,
                 };
-                view.open_page.history.changed = match state == 3 {
-                    true => [(5, Some(17))].into(),
+                view.open_page.history.changed = Rc::new(match state == 3 {
+                    true => [(5, 17)].into(),
                     false => Default::default(),
-                };
+                });
                 view.chain = CHAIN.into();
                 view.open_page.talk.open = (state == 4).then_some(5);
                 cx.notify();
@@ -2838,40 +2532,6 @@ mod row_tests {
         (node.children().iter()).find_map(|child| drawn_deferred(child, deferred, key))
     }
 
-    #[test]
-    fn a_block_no_one_acts_on_is_kept_across_frames_and_the_focused_one_draws_anew() {
-        let mut cx = TestAppContext::new();
-        let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
-        let pages = cx.open::<Pages>();
-        cx.simulate_resize(1800., 1000.);
-        cx.memo_checks(true);
-        cx.update(&pages, |view, _, cx| {
-            view.me = Some(15);
-            view.doc = Some(Doc::of(page(), Sync::of(1, 0, two_blocks()), 100));
-            view.open_page.focus = Focus::on(Some(5));
-            cx.notify();
-        });
-        cx.run_until_parked();
-        cx.update(&pages, |_, _, cx| cx.notify());
-        cx.run_until_parked();
-        let kept = cx.memos_kept();
-        assert!(
-            kept.iter().any(|memo| memo == "pages-row-6-whole"),
-            "{kept:?}"
-        );
-        assert!(
-            !kept.iter().any(|memo| memo == "pages-row-5-whole"),
-            "{kept:?}"
-        );
-        assert!(
-            cx.find("pages-row-5-whole").is_some(),
-            "a row drawn anew sits at the path its kept self holds, so its field stays the one it was"
-        );
-    }
-
     fn holds_picture(node: &Node) -> bool {
         matches!(node, Node::Image { fallback: true, .. })
             || node.children().iter().any(holds_picture)
@@ -3396,7 +3056,8 @@ mod row_tests {
                 let heard = Tree::of(blocks.clone());
                 view.doc = Some(Doc::of(page(), Sync::of(1, 0, heard), 100));
                 view.open_page.history.since = Some(1);
-                view.open_page.history.changed = [(6, Some(18)), (8, Some(15))].into();
+                let changed = [(6, 18), (8, 15)];
+                view.open_page.history.changed = Rc::new(changed.into());
                 let commented = crate::discussion::Commenters {
                     asked: 2,
                     by: vec![19, 15],
@@ -3425,7 +3086,7 @@ mod row_tests {
     }
 
     #[test]
-    fn a_field_the_host_echoes_at_a_newer_revision_draws_its_words_again_before_they_are_kept() {
+    fn a_field_the_host_echoes_at_a_newer_revision_is_drawn_again_before_its_line_stands() {
         let mut cx = TestAppContext::new();
         let host = cx.host();
         host.never::<view::methods::Query<pages::Pages>>();
@@ -3451,11 +3112,7 @@ mod row_tests {
         });
         cx.run_until_parked();
         assert!(cx.find("pages-bubble-5").is_some());
-        let kept = cx.memos_kept();
-        assert!(
-            kept.iter().any(|memo| memo == "pages-row-6-words"),
-            "{kept:?}"
-        );
+        assert_eq!(cx.field_text(&crate::hand::field_id(6)), Some(text));
     }
 
     fn folded() -> Tree {

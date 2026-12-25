@@ -30,8 +30,8 @@ and the word index by place first).
 - `shape/` — block shapes by hash, each written once and shared by every run and version.
 - `run/` — each run by number: its author, the seq and height it opened at, whether it is open,
   and each block's shape before and after it.
-- `latest/` — each run by the seq of its latest edit, newest first: the order `Runs` and `Unseen`
-  read.
+- `latest/` — each run by the seq of its latest edit, newest first: the order `Runs`, `RunHeads`
+  and `Unseen` read.
 - `open/`, `openblock/` — each author's open run on a page, and which author's open run holds a
   block.
 - `blockrun/` — each block's runs, the one opened last first, each with the seq of that run's
@@ -377,6 +377,15 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
 - `Runs { page, list }` (the one edited last first), `Versions { page, list }` (newest first),
   `Frozen { page, n, list }` (version n's blocks and hashes), `Shapes { hashes, list }` (the
   shapes asked for, a page of the hashes at a time).
+- `RunHeads { page, list }` (the same runs in the same order, each with its first block and how many
+  it holds in place of them all: a run holds every block one author wrote in one go, a whole page
+  of them when it was written at once), `RunBlocks { page, run, list }` (one run's blocks, in the
+  order it first edited them, each with its shape's hash before and after).
+- `ChangedSince { page, n, list }` (the blocks that stand otherwise than version n kept them, or
+  were made since, each once with who edited it last, those of the newest run first). A freeze
+  closes every open run, so it reads the runs opened after the version and none before, whatever
+  the page holds; it reads `list.limit` of their blocks at a time, so a page of answers may hold
+  fewer than its limit and still go on. A version the page has none by is refused.
 - `Unseen { account, page, list }` (the runs edited past the account's cursor),
   `Behind { account, place, list }` (a place's pages edited past it; a page of the place is read
   at a time, so a page of answers may hold fewer than its limit and still go on).
@@ -508,9 +517,13 @@ the page's highest one and would otherwise take the next of this view's.
 
 Each page with something unsent also lies in a record on the device
 (`crates/app/pages-view/src/records.rs`, over the view crate's `Slots`) from the first letter until
-nothing of it is unsent, a page of a Personal Workspace too. The next Pages pane goes on with what a
-closed pane or the app's last run left there: it shows the words, merges them with the page as it is
-now and saves them.
+nothing of it is unsent, a page of a Personal Workspace too. It lies in parts: the words not sent
+yet, and the page they were written on in pieces of up to 64 blocks
+(`crates/app/pages-view/src/pieces.rs`), so a letter writes those words and the one piece it moved,
+whatever the page holds. The pieces stay for as long as the page is open, since a pause in typing
+would otherwise write the whole page again. The next Pages pane goes on with what a closed pane or
+the app's last run left there: it shows the words, merges them with the page as it is now and saves
+them.
 
 An edit the view never heard the end of is looked for before it is sent again. Its tag is its name
 in the feed, but the program refuses no tag it has seen, so an edit that is not in the feed goes
@@ -592,4 +605,14 @@ comment counts (conversations `Parts`) and who works for each block
 soft light passes over the block: it says that the block is read, never which line. Each stands on
 the node, which answers again as a block moves the answer, wherever the answering program keeps it:
 the view names no table. A block's commenters, the first page of conversations' `Writers`, are read
-again when that block's comments move.
+as the block nears the screen, and again when that block's comments move.
+
+The History side reads the page's runs by their heads (`RunHeads`), the blocks of the run opened as
+far as it is scrolled (`RunBlocks`) and, while a version is compared with, who changed each block
+since (`ChangedSince`).
+
+A line of the page is drawn again only when what it is drawn from moved, so a letter, a scroll or
+an edit that arrives costs what is on screen and never what the page holds.
+`crates/app/pages-view/src/ui/reads.rs` names all a line is drawn from. What a line newly reads of
+the view is named there too: a debug build draws each line that stands once more and fails where it
+would now read otherwise.

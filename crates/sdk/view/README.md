@@ -255,12 +255,15 @@ Ours, defined in this crate:
   closures cannot cross.
   A `list` lowers the window of rows the host asks for, and scrolls as far
   as the rows the host has measured reach. A list whose rows are a whole
-  document (a page) is made with `ListState::lower_every_row`: it lowers
-  every row in each frame, the host holds them all and measures the ones it
-  has not measured yet a view ahead per frame, so a few frames after the
-  list opens its reach is the document's real height and the list scrolls
-  exactly to its last row, while no frame lays out more than its view and
-  one view ahead.
+  document (a page) is made with `ListState::lower_every_row`: it opens on a
+  screenful round where it lands, holds a screenful more in each frame after
+  until the host has every row, and the host measures the ones it has not
+  measured yet a view ahead per frame. So a few frames after the list opens
+  its reach is the document's real height and the list scrolls exactly to its
+  last row, while no frame lays out more than its view and one view ahead.
+  Such a list says what its rows read with `List::rows_read`
+  ([rows that stand](#rows-that-stand)), since lowering all of them in each
+  frame would cost what the document holds.
 
 `deferred(element)` draws its child on the view's layer: after everything the
 view draws in place, in `with_priority` order, inside the view's pane.
@@ -1315,6 +1318,15 @@ them may drop the words or the reason they were refused.
   keeps no slot: there the words live in the snapshot alone. `Slots::follow(cx)` in `attach` records
   what stands after each update.
 
+  `Sends::unsent` is asked after every update, so it says what is unsent and never the whole of a
+  long thing. What a long thing stands on, the page as heard or a drawing's objects, it names in
+  `Sends::parts`: each `Part` is written by itself, and written again only once the view says
+  another in its place, so a letter costs the words unsent and the part it moved however long the
+  thing is. Keep a `Part` for as long as its words are the same. Parts are written before the words
+  that stand on them and taken off after, so the record is whole wherever the app is cut off, and
+  they stay while the thing is open, sent or not, since the next letter stands on them too.
+  `Sends::go_on_with_parts` is handed them all.
+
 A view uses one of the two, since both keep their records under `unsent/<account>/`. A record
 outlives the code that wrote it, so its shape changes as the snapshot's does, only by what an older
 one still reads as. One the view cannot read is left where it lies.
@@ -1398,6 +1410,30 @@ A kept subtree is neither copied nor diffed: the frame holds its node's
 shell, and the last tree's node takes its place. `src/tests/memo.rs` is
 the whole of it.
 
+### Rows that stand
+
+A memo a row still costs a list its length: each frame builds every row's
+deps, compares them and meets its shell in the diff. `list(..).rows_read(reads,
+|(was, now), window, cx| ..)` keeps the rows themselves. `reads` is one value
+that holds everything the rows are drawn from, cheap to take (`Rc`s, revisions,
+the row under the pointer), and the closure compares it with the one the rows
+were last drawn from and answers `RowsMoved::Rows` with the numbers, as they are
+now, of the rows that draw something else, or `RowsMoved::All`. A frame lowers
+those and the rows a `splice` put in, and says nothing of the others: they stand
+as they were sent, moved with the rows around them. Rows on the screen are lowered at
+once, the rest a screenful a frame, so a change that moves every row holds no
+frame up.
+
+What the kit hears itself needs no naming: a global, the text size, the device,
+the reader's offset, an entity a row read that notifies, and the size where a row
+measured. The entity that draws the list is not heard so, since it notifies for
+every frame: what a row reads of it is in `reads`. A row's root has an id, because a
+row moves and its number with it. In a row that stands no memo is kept: the row
+is what is kept. The list is drawn by the view itself, in no memo and no part.
+In a debug build every row that stands is lowered again and held to what was
+sent, so a row that was not named is a failing test. `src/tests/kept_rows.rs` is
+the whole of it.
+
 ## What moves, and when it rests
 
 The host plays every motion with its toolkit's own animation (`view-wire`'s README, level 88), and
@@ -1443,7 +1479,7 @@ what an agent reads in pages-view, and the band over a check that goes on in for
 | A page's head gives way to its scroll | `Page::shrinks(scroller)` answers the page and the room that scroller must hold first. `Motion { follows: Some(Follows { pose, scroll: Some(Scroll { of, distance, .. }), .. }), .. }` does it for anything else: a picture that gives way, a line that grows as its reader goes down. The finger moves them, and no render follows it. |
 | Something is deleted for good | `Exit { timing, dust: true, .. }` turns it to dust as it leaves, from a place that stays: `design::stands_as_tall()` on what holds it, and in the next render the same place with nothing in it and a `height`, so that it closes behind the dust. What a neighbour takes over from it opens as the place closes: anything that comes or goes at once moves the rows the dust lies over. |
 | Something is about to be deleted for good | `design::slide_to(..)` with a `design::Slid` in the view, and `design::slide_verbs(track, cancel, &ladder)` to set it beside its way out. It is the question, so the view asks no other, and it stands where the app's own card asks nothing: an op whose program ships a warning is asked about by the app. |
-| Something goes from one part of the page to another | `.motion(design::carried(name))`, with a `name` one node on the screen carries at a time, as a face that goes from the paragraph its person read to the next one they read. Where a list has one of the two rows out of sight, it goes out or comes in over that edge of the list, for the rows the view sends: `ListState::lower_every_row` makes that every row, and by default one far off is not sent, so it leaves or comes in as itself. It comes in and leaves as `design::appears()` does. |
+| Something goes from one part of the page to another | `.motion(design::carried(name))`, with a `name` one node on the screen carries at a time, as a face that goes from the paragraph its person read to the next one they read. Where a list has one of the two rows out of sight, it goes out or comes in over that edge of the list, for the rows the view sends: `ListState::lower_every_row` makes that every row once the list has filled, and by default one far off is not sent, so it leaves or comes in as itself. It comes in and leaves as `design::appears()` does. |
 | A person speaks | `Motion { follows: Some(Follows { pose, voice: Some(track), .. }), .. }` on a node drawn while they do: it goes towards `pose` as far as they are loud, moved by the host, so no level reaches the view. A `pose` is held to what a repeat's may change. |
 | A finished row goes to its place | `.motion(design::sinks())` on the rows in the render that moves them and the one after, and `design::stands()` in every other, so a resize never plays the slow slide. |
 | A chart is shown for the first time | `design::Once`: `once.plays(part, cx)`, asked in every render that draws the part, answers true while it has been drawn since it was first shown and never again, so a chart scrolled back to stands. A bar grows with `comes_from(pose, design::grows_in_turn(turn))`; `design::trail` draws a line behind its pen and `design::spark` a row's small one; `design::shares(&shares, side, width, timing)` turns each share out from under the one before it. |

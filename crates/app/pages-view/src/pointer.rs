@@ -1,6 +1,7 @@
 //! The pointer over a page's blocks: the run it selects by a press on a block, a drag that crosses
 //! into another block while a button is held, and a shift-press from the run's anchor. The page
 //! hears a press before the block under it does, so a press is on none only once it comes up.
+use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Pointer {
@@ -56,7 +57,7 @@ impl Pointer {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Selection {
     ends: Option<(u64, u64)>,
-    ids: Vec<u64>,
+    ids: Rc<Vec<u64>>,
     by_keys: bool,
     moved: Option<String>,
 }
@@ -65,7 +66,7 @@ impl Selection {
     pub(crate) fn new(anchor: u64, head: u64, ids: Vec<u64>) -> Self {
         Selection {
             ends: Some((anchor, head)),
-            ids,
+            ids: Rc::new(ids),
             ..Selection::default()
         }
     }
@@ -76,7 +77,7 @@ impl Selection {
     }
 
     pub(crate) fn led_by_keys_to(&self, id: u64) -> bool {
-        self.by_keys & (self.head() == Some(id))
+        self.led_to() == Some(id)
     }
 
     pub(crate) fn lands(&mut self, moved: String) {
@@ -87,8 +88,13 @@ impl Selection {
         self.moved.as_deref()
     }
 
-    pub(crate) fn ids(&self) -> &[u64] {
+    pub(crate) fn ids(&self) -> &Rc<Vec<u64>> {
         &self.ids
+    }
+
+    /// The block the arrows took it to.
+    pub(crate) fn led_to(&self) -> Option<u64> {
+        self.head().filter(|_| self.by_keys)
     }
 
     pub(crate) fn anchor(&self) -> Option<u64> {
@@ -112,12 +118,14 @@ impl Selection {
     }
 
     pub(crate) fn take(&mut self) -> Vec<u64> {
-        std::mem::take(self).ids
+        Rc::unwrap_or_clone(std::mem::take(self).ids)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::rc::Rc;
+
     use super::{Pointer, Selection};
 
     #[test]
@@ -159,7 +167,7 @@ mod tests {
         let mut run = Selection::new(3, 1, vec![1, 2, 3]);
         assert_eq!(
             (run.anchor(), run.head(), run.ids()),
-            (Some(3), Some(1), &[1, 2, 3][..])
+            (Some(3), Some(1), &Rc::new(vec![1, 2, 3]))
         );
         assert!(run.contains(&2) & !run.contains(&4));
         assert_eq!(run.take(), [1, 2, 3]);

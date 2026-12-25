@@ -193,7 +193,7 @@ impl<V: View> Driver<V> {
         }
         self.older_host.heard(&self.app, &host.lacked());
         if self.older_host.draws_anew() {
-            self.app.inner.memos.borrow_mut().forget();
+            self.app.inner.forget_kept();
             self.app.notify();
         }
         self.frame()
@@ -331,6 +331,7 @@ impl<V: View> Driver<V> {
                 self.last_root = None;
                 slots::clear_pictures(&self.app.inner.slots);
                 self.app.inner.memos.borrow_mut().forget();
+                self.app.inner.lists.are_unsent(&self.app.inner.slots);
                 self.app.notify();
                 None
             }
@@ -439,12 +440,14 @@ impl<V: View> Driver<V> {
         let drawn = self.last_root.is_some();
         let stands = drawn
             && inner.measured.answers_stand(size)
-            && inner.uniform_lists.cover(size.height, row);
+            && inner.uniform_lists.cover(size.height, row)
+            && inner.lists.stand_at(size);
         if !stands {
             self.told_of_its_window();
         }
         if inner.dirty.get() {
             inner.memos.borrow_mut().resized(size);
+            inner.lists.resized(size);
             return Vec::new();
         }
         let moved = inner.measured.moved(size, &inner);
@@ -474,10 +477,9 @@ impl<V: View> Driver<V> {
             self.pane = Pane::Drawn;
         }
         let hits = std::mem::take(&mut self.app.inner.memos.borrow_mut().hits);
-        let behind = match hits.is_empty() {
-            true => None,
-            false => self.last_root.as_ref(),
-        };
+        let lists = self.app.inner.lists.take_sent();
+        let keeps = !(hits.is_empty() & lists.is_empty());
+        let behind = self.last_root.as_ref().filter(|_| keeps);
         crate::window::send_widgets(
             &self.app.inner.slots,
             root.as_ref().or(self.last_root.as_ref()),
@@ -492,9 +494,9 @@ impl<V: View> Driver<V> {
             (None, _) => patches.is_empty(),
             (Some(root), Some(last)) => {
                 let started = Clock::now();
-                match hits.is_empty() {
-                    true => patches = wire::diff_taking(last, root),
-                    false => match crate::memo::keeping(last, root, &hits, checks) {
+                match keeps {
+                    false => patches = wire::diff_taking(last, root),
+                    true => match crate::memo::keeping(last, root, &hits, &lists, checks) {
                         Some(kept) => patches = kept,
                         None => lost = true,
                     },
@@ -503,11 +505,11 @@ impl<V: View> Driver<V> {
                 patches.is_empty()
             }
             (Some(_), None) => {
+                lost = keeps;
                 assert!(
-                    !checks || hits.is_empty(),
-                    "memos kept with no last tree to keep them from"
+                    !checks | !lost,
+                    "subtrees kept with no last tree to keep them from"
                 );
-                lost = !hits.is_empty();
                 false
             }
         };
@@ -517,7 +519,7 @@ impl<V: View> Driver<V> {
             self.last_root = None;
             slots::clear_pictures(&self.app.inner.slots);
             self.app.inner.memos.borrow_mut().forget();
-            self.app.inner.lists.frame_lost();
+            self.app.inner.lists.frame_lost(&self.app.inner.slots);
             self.app.notify();
             self.busy = true;
         }
@@ -616,7 +618,7 @@ impl<V: View> Driver<V> {
             }
             spent.lowered += lowering.lowered();
             let lists = lowering.lists();
-            app.inner.lists.drawn(lists);
+            app.inner.lists.drawn(lists, &app.inner.slots);
             spent.lower += started.elapsed();
             root
         });
@@ -640,30 +642,7 @@ impl<V: View> Driver<V> {
         let only_props = patches
             .iter()
             .all(|patch| matches!(patch, wire::Patch::Props { .. }));
-        let carried = || -> usize {
-            patches
-                .iter()
-                .map(|patch| match patch {
-                    wire::Patch::Replace { node, .. } | wire::Patch::Insert { node, .. } => {
-                        node.count()
-                    }
-                    _ => 1,
-                })
-                .sum()
-        };
-        let nodes = || -> usize {
-            let taken: usize = patches
-                .iter()
-                .map(|patch| match patch {
-                    wire::Patch::Replace { node, .. } | wire::Patch::Insert { node, .. } => {
-                        node.count() - 1
-                    }
-                    _ => 0,
-                })
-                .sum();
-            tree.count() + taken
-        };
-        if !only_props && carried() >= nodes() {
+        if !only_props && !holds_more_than(&tree, &mut patches.len()) {
             put_back(&mut tree, std::mem::take(patches));
         }
         match patches.is_empty() {
@@ -706,6 +685,16 @@ impl<V: View> Driver<V> {
 
     fn settle(&mut self) {
         self.busy |= self.app.settle();
+    }
+}
+
+fn holds_more_than(tree: &wire::Node, nodes: &mut usize) -> bool {
+    match nodes.checked_sub(1) {
+        Some(left) => {
+            *nodes = left;
+            (tree.children().iter()).any(|child| holds_more_than(child, nodes))
+        }
+        None => true,
     }
 }
 

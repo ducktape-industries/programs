@@ -963,3 +963,149 @@ fn a_run_link_is_named_by_its_page() {
         Some("Notes".to_owned())
     );
 }
+
+fn lines(blocks: std::ops::Range<BlockId>) -> Vec<BlockEdit> {
+    blocks.map(|block| paragraph(block, "a line")).collect()
+}
+
+fn heads_of_one_run_over(blocks: u64) -> PageRows<RunHead> {
+    let host = MockHost::default();
+    shared_page(&host);
+    edit(&host, ADA, 2, lines(100..100 + blocks)).unwrap();
+    let list = PageRequest::first(20);
+    let Reply::RunHeads(heads) = ask(&host, Query::RunHeads { page: PAGE, list }) else {
+        panic!()
+    };
+    heads
+}
+
+#[test]
+fn a_run_is_listed_at_the_same_size_however_many_blocks_it_holds() {
+    let (short, long) = (heads_of_one_run_over(10), heads_of_one_run_over(300));
+    let blocks = |heads: &PageRows<RunHead>| heads.items[0].blocks;
+    assert_eq!((blocks(&short), blocks(&long)), (10, 300));
+    assert_eq!(long.items[0].first, Some(100));
+    assert_eq!(abi::encode(&short).len(), abi::encode(&long).len());
+}
+
+#[test]
+fn a_runs_blocks_are_read_a_few_at_a_time_in_the_order_it_edited_them() {
+    let host = MockHost::default();
+    shared_page(&host);
+    edit(&host, ADA, 2, lines(100..117)).unwrap();
+    edit(&host, BO, 3, vec![typing(&host, 108, "bo ")]).unwrap();
+    let blocks_of = |run: u64, after: Option<Vec<u8>>| {
+        let list = PageRequest::resume(after, 5);
+        let page = PAGE;
+        match ask(&host, Query::RunBlocks { page, run, list }) {
+            Reply::RunBlocks(blocks) => blocks,
+            _ => panic!(),
+        }
+    };
+    for run in runs(&host) {
+        let (mut read, mut after) = (Vec::new(), None);
+        loop {
+            let some = blocks_of(run.run, after);
+            assert!(some.items.len() <= 5);
+            let blocks = some.items.into_iter();
+            read.extend(blocks.map(|it| (it.block, it.before, it.after)));
+            after = some.next;
+            if after.is_none() {
+                break;
+            }
+        }
+        assert_eq!(read, run.blocks);
+    }
+    assert_eq!(blocks_of(99, None).items, Vec::new(), "a run it has not");
+}
+
+fn changed_since(host: &MockHost, n: u64, limit: u64) -> Vec<(BlockId, u64)> {
+    let (mut read, mut after) = (Vec::new(), None);
+    loop {
+        let list = PageRequest::resume(after, limit);
+        let Reply::Changed(some) = ask(
+            host,
+            Query::ChangedSince {
+                page: PAGE,
+                n,
+                list,
+            },
+        ) else {
+            panic!()
+        };
+        read.extend(some.items.iter().map(|it| (it.block, it.by)));
+        after = some.next;
+        if after.is_none() {
+            return read;
+        }
+    }
+}
+
+#[test]
+fn a_page_says_which_blocks_stand_otherwise_than_a_version_and_who_edited_each_last() {
+    let host = MockHost::default();
+    shared_page(&host);
+    edit(&host, ADA, 2, lines(100..106)).unwrap();
+    edit(&host, BO, 3, vec![typing(&host, 101, "bo ")]).unwrap();
+    let freeze = Op::Freeze {
+        page: PAGE,
+        note: String::new(),
+        marks: Vec::new(),
+    };
+    run(&host, ADA, 4, freeze).unwrap();
+    assert_eq!(changed_since(&host, 1, 20), Vec::new(), "nothing since");
+
+    edit(&host, ADA, 5, vec![typing(&host, 101, "ada ")]).unwrap();
+    edit(&host, ADA, 6, vec![typing(&host, 102, "ada ")]).unwrap();
+    edit(&host, BO, 7, vec![typing(&host, 102, "bo ")]).unwrap();
+    edit(&host, BO, 8, lines(110..111)).unwrap();
+    edit(&host, BO, 9, vec![typing(&host, 103, "bo ")]).unwrap();
+    let back = BlockEdit::EditText {
+        block: 103,
+        rev: rev_of(&host, 103),
+        edits: vec![Splice {
+            at: 0,
+            delete: 3,
+            insert: String::new(),
+        }],
+    };
+    edit(&host, BO, 10, vec![back]).unwrap();
+    edit(&host, ADA, 11, vec![BlockEdit::Remove { block: 104 }]).unwrap();
+    let since = vec![(110, BO), (102, BO), (101, ADA)];
+    for limit in [1, 2, 3, 20] {
+        assert_eq!(changed_since(&host, 1, limit), since, "{limit} at a time");
+    }
+
+    let list = PageRequest::first(20);
+    let no_version = Query::ChangedSince {
+        page: PAGE,
+        n: 2,
+        list,
+    };
+    let refused = Pages::query(&host.query(MockHost::env(PROGRAM)), no_version);
+    assert_eq!(refused.unwrap_err().code, ::program::code::NOT_FOUND);
+}
+
+#[test]
+fn what_changed_since_a_version_is_read_of_the_blocks_that_were_edited_and_no_others() {
+    let read_to_say_so = |blocks: u64| {
+        let host = MockHost::default();
+        shared_page(&host);
+        edit(&host, ADA, 2, lines(100..100 + blocks)).unwrap();
+        for block in 100..100 + blocks {
+            edit(&host, BO, 3, vec![typing(&host, block, "bo ")]).unwrap();
+        }
+        let freeze = Op::Freeze {
+            page: PAGE,
+            note: String::new(),
+            marks: Vec::new(),
+        };
+        run(&host, ADA, 4, freeze).unwrap();
+        edit(&host, ADA, 5, vec![typing(&host, 101, "ada ")]).unwrap();
+        host.borrow_mut().work = ::program::Work::default();
+        assert_eq!(changed_since(&host, 1, 1_000), vec![(101, ADA)]);
+        let work = host.borrow().work;
+        work.gets + work.scanned
+    };
+    assert_eq!(read_to_say_so(10), read_to_say_so(300));
+}

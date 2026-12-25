@@ -7,15 +7,17 @@ use std::rc::Rc;
 
 use pages_contract::{BlockEdit, BlockId, Change, Event, Splice, TITLE, markdown};
 use view::TextField;
+use view::unsent::Parts;
 use view::wire::{Mark, TextChange, WidgetCommand};
 
 use crate::block::{Block, Kind, Shape};
-use crate::blocks::{self, Drawing, InHand};
+use crate::blocks::{self, Drawing, InHand, Rewording};
 use crate::find::Place;
 use crate::hand::{self, Asked, Hand};
 use crate::inline::{Inline, Names};
-use crate::page_lines::{self, Laid};
-use crate::sync::{Gap, Landed, Sync};
+use crate::page_lines::{self, Laid, Line};
+use crate::pieces::Pieces;
+use crate::sync::{Gap, Landed, Says, Showed, Sync, Tree, Wants};
 use crate::todos;
 use crate::unsent::{Key, Saving};
 
@@ -27,14 +29,20 @@ pub(crate) struct Row {
     pub(crate) field: TextField,
     pub(crate) lines: Vec<TableLine>,
     pub(crate) children: Vec<Row>,
+    /// The doc's count as this, a block inside it or its lines last changed.
+    pub(crate) moved: u64,
     asked: Option<Asked>,
     typing: Option<usize>,
+    says: OnceCell<Rc<Says>>,
+    links: OnceCell<Vec<String>>,
 }
 
 /// A table's line: its block and its cells, whose words the table's block holds.
 pub(crate) struct TableLine {
     pub(crate) id: BlockId,
     pub(crate) cells: Vec<Cell>,
+    /// The doc's count as a cell on it last changed.
+    pub(crate) moved: u64,
 }
 
 /// A table's cell: its block and the field over its words.
@@ -43,6 +51,7 @@ pub(crate) struct Cell {
     pub(crate) field: TextField,
     asked: Option<Asked>,
     typing: Option<usize>,
+    says: OnceCell<Rc<Says>>,
 }
 
 /// A page open in the editor.
@@ -61,7 +70,13 @@ pub(crate) struct Doc {
     /// The feed no longer tells how the page moved: it is to be read whole.
     pub(crate) stale: bool,
     pub(crate) is_recorded: bool,
+    pieces: Pieces,
     moved: Moved,
+    /// How many times a row was written in or placed: a row drawn at one count is drawn as it stands
+    /// while it has moved at none after it.
+    count: u64,
+    /// This one of the docs opened of the page: another counts from the start.
+    reading: Rc<()>,
     laid: OnceCell<Rc<Laid>>,
     todos: OnceCell<Todos>,
     stood_before: BTreeMap<BlockId, BlockId>,
@@ -129,7 +144,26 @@ impl Cell {
             field: hand::seeded(words),
             asked: None,
             typing: None,
+            says: OnceCell::new(),
         }
+    }
+
+    pub(crate) fn is_answering(&self) -> bool {
+        self.asked.is_some()
+    }
+
+    /// What the cell says with `words` in it, made once each time they change.
+    pub(crate) fn says(&self, words: &Inline) -> Rc<Says> {
+        let says = || Rc::new(blocks::a_cell_says(words));
+        Rc::clone(self.says.get_or_init(says))
+    }
+
+    pub(crate) fn says_just(&self, says: &Rc<Says>) -> bool {
+        self.says.get().is_some_and(|held| Rc::ptr_eq(held, says))
+    }
+
+    pub(crate) fn now_says(&mut self, says: &Rc<Says>) {
+        self.says = held_as(says, &Kind::Cell);
     }
 
     pub(crate) fn hand<'a>(&'a mut self, words: &'a mut Inline) -> Hand<'a> {
@@ -141,6 +175,14 @@ impl Cell {
             asked: &mut self.asked,
             typing: &mut self.typing,
         }
+    }
+}
+
+/// `says`, where it says it of a block of `kind`.
+fn held_as(says: &Rc<Says>, kind: &Kind) -> OnceCell<Rc<Says>> {
+    match says.kind == *kind {
+        true => OnceCell::from(Rc::clone(says)),
+        false => OnceCell::new(),
     }
 }
 
@@ -167,9 +209,41 @@ impl Row {
             block,
             lines: Vec::new(),
             children: Vec::new(),
+            moved: 0,
             asked: None,
             typing: None,
+            says: OnceCell::new(),
+            links: OnceCell::new(),
         }
+    }
+
+    /// What the block says, made once each time it is written in.
+    pub(crate) fn says(&self) -> Rc<Says> {
+        let says = || Rc::new(blocks::says_of(&self.block));
+        Rc::clone(self.says.get_or_init(says))
+    }
+
+    pub(crate) fn says_just(&self, says: &Rc<Says>) -> bool {
+        self.says.get().is_some_and(|held| Rc::ptr_eq(held, says))
+    }
+
+    pub(crate) fn now_says(&mut self, says: &Rc<Says>) {
+        self.says = held_as(says, &self.block.kind);
+        self.links = OnceCell::new();
+    }
+
+    /// The links written bare in the block's field and the one it embeds, found once each time it is
+    /// written in.
+    pub(crate) fn links(&self) -> &[String] {
+        self.links.get_or_init(|| {
+            let text = self.field.text();
+            let bare = markdown::bare_links(&text).into_iter();
+            let mut links: Vec<String> = bare.map(|range| text[range].to_owned()).collect();
+            if let Kind::Embed { link, .. } = &self.block.kind {
+                links.push(link.clone());
+            }
+            links
+        })
     }
 
     fn name_lines(&mut self, next: &mut u64) {
@@ -178,6 +252,7 @@ impl Row {
             cells: (words.iter())
                 .map(|words| Cell::of(blocks::mint(next), words))
                 .collect(),
+            moved: 0,
         };
         self.lines = self.block.rows.iter().map(line).collect();
     }
@@ -193,16 +268,18 @@ impl Row {
         }
     }
 
-    fn cell_hand(&mut self, cell: BlockId) -> Option<Hand<'_>> {
-        let lines = self.lines.iter_mut().zip(&mut self.block.rows);
-        let mut cells = lines.flat_map(|(line, words)| line.cells.iter_mut().zip(words));
-        let (cell, words) = cells.find(|(each, _)| each.id == cell)?;
-        Some(cell.hand(words))
-    }
-
     fn holding(&self, cell: BlockId) -> Option<(&TableLine, &Cell)> {
         let mut lines = self.lines.iter();
         lines.find_map(|line| Some((line, line.cells.iter().find(|each| each.id == cell)?)))
+    }
+
+    fn cell_says(&self, cell: BlockId) -> Option<Rc<Says>> {
+        let mut lines = self.lines.iter().zip(&self.block.rows);
+        lines.find_map(|(line, words)| {
+            let mut cells = line.cells.iter().zip(words);
+            let (cell, words) = cells.find(|(each, _)| each.id == cell)?;
+            Some(cell.says(words))
+        })
     }
 
     /// The table's line `cell` is on.
@@ -292,15 +369,23 @@ pub(crate) fn taken(from: usize, to: usize) -> Vec<Splice> {
 }
 
 impl Doc {
-    pub(crate) fn of(page: pages_contract::Page, sync: Sync, mut next: u64) -> Self {
-        let mut rows = blocks::rows_of(&sync.heard);
-        if rows.len() == 1 {
-            let blank = Block::new(Kind::Paragraph, Inline::default());
-            rows.push(Row::new(&mut next, blank));
+    pub(crate) fn of(page: pages_contract::Page, mut sync: Sync, next: u64) -> Self {
+        let heard = sync.heard.clone();
+        sync.drawn(&heard, None);
+        let mut doc = Doc::showing(page, &heard, sync, next);
+        if doc.rows.len() == 1 {
+            let blank = doc.fresh(Block::new(Kind::Paragraph, Inline::default()));
+            doc.rows.push(blank);
+            doc.reshaped();
         }
+        doc
+    }
+
+    /// `page` with the blocks of `shown` on the screen, whatever of them was sent.
+    pub(crate) fn showing(page: pages_contract::Page, shown: &Tree, sync: Sync, next: u64) -> Self {
         Doc {
             page,
-            rows,
+            rows: blocks::rows_of(shown),
             next,
             sync,
             by: None,
@@ -309,10 +394,13 @@ impl Doc {
             held_back: None,
             stale: false,
             is_recorded: false,
+            pieces: Pieces::default(),
             moved: Moved {
                 rows: BTreeSet::new(),
                 shape: true,
             },
+            count: 0,
+            reading: Rc::default(),
             laid: OnceCell::new(),
             todos: OnceCell::new(),
             stood_before: BTreeMap::new(),
@@ -326,8 +414,51 @@ impl Doc {
         format!("{}\n", markdown::write(&nodes))
     }
 
+    pub(crate) fn is_unsent(&self) -> bool {
+        self.saving != Saving::Saved
+    }
+
     pub(crate) fn send(&mut self, tag: u64) -> Option<Vec<BlockEdit>> {
-        self.sync.send(&blocks::wanted(&self.rows), tag)
+        if self.sync.is_written_over() {
+            self.sync.reshaped();
+        }
+        self.look();
+        let wants = self.wants();
+        self.sync.send(&wants, tag)
+    }
+
+    /// Looks at the page whole, once each time a block of it may stand elsewhere than last seen.
+    pub(crate) fn look(&mut self) {
+        if self.sync.apart().is_none() {
+            let wants = self.wants();
+            self.sync.look(&wants);
+        }
+    }
+
+    /// What was typed since the page was last looked at whole.
+    pub(crate) fn typed_since(&self) -> Vec<BlockEdit> {
+        self.sync.typed_since(&self.wants())
+    }
+
+    /// The parts its unsent record stands on: as they lie in the store, once all of it is sent.
+    pub(crate) fn parts(&mut self) -> Parts {
+        match self.saving {
+            Saving::Saved => self.pieces.parts(),
+            _ => self.pieces.settled(&self.sync),
+        }
+    }
+
+    fn wants(&self) -> Wants {
+        blocks::wants(&self.rows, self.sync.apart())
+    }
+
+    /// The count the rows stand at: a row that moved after it is to be drawn again.
+    pub(crate) fn count(&self) -> u64 {
+        self.count
+    }
+
+    pub(crate) fn reading(&self) -> &Rc<()> {
+        &self.reading
     }
 
     pub(crate) fn key(&self) -> Key {
@@ -388,8 +519,10 @@ impl Doc {
     }
 
     pub(crate) fn reseed(&mut self) {
+        self.count += 1;
         for row in &mut self.rows {
             row.reseed_all();
+            row.moved = self.count;
         }
         self.reshaped();
     }
@@ -401,9 +534,10 @@ impl Doc {
         in_hand: InHand,
     ) -> Result<Drawn, Gap> {
         let flew = self.sync.flown_over();
-        let wanted = blocks::wanted(&self.rows);
-        let landed = self.sync.hear(event, me, &wanted)?;
-        let mut drawn = self.draw(landed, in_hand);
+        let wants = self.wants();
+        let showed = self.sync.showed();
+        let landed = self.sync.hear(event, me, &wants)?;
+        let mut drawn = self.draw(landed, &showed, in_hand);
         if self.sync.flight.is_none() {
             drawn.lands_at(self.show_hidden_words(&flew, in_hand));
         }
@@ -417,15 +551,16 @@ impl Doc {
         in_hand: InHand,
     ) -> Drawn {
         let flew = self.sync.flown_over();
-        let wanted = blocks::wanted(&self.rows);
+        let wants = self.wants();
+        let showed = self.sync.showed();
         self.page = page;
-        let landed = self.sync.read_again(sync, &wanted);
-        let mut drawn = self.draw(landed, in_hand);
+        let landed = self.sync.read_again(sync, &wants);
+        let mut drawn = self.draw(landed, &showed, in_hand);
         drawn.lands_at(self.show_hidden_words(&flew, in_hand));
         drawn
     }
 
-    fn draw(&mut self, landed: Option<Landed>, in_hand: InHand) -> Drawn {
+    fn draw(&mut self, landed: Option<Landed>, showed: &Showed, in_hand: InHand) -> Drawn {
         let Some(landed) = landed else {
             return Drawn::default();
         };
@@ -434,15 +569,17 @@ impl Doc {
             Some((id, in_hand.sent_to.unwrap_or(said)))
         });
         let stood_in = held.and_then(|(id, _)| self.blocks_around(id));
-        let was = blocks::shape(&self.rows);
-        let rows = std::mem::take(&mut self.rows);
-        let mut drawing = Drawing::over(&landed.stands, &landed.edits, in_hand, rows);
-        self.rows = drawing.rows();
-        let Drawing { asks, moved, .. } = drawing;
-        self.moved.rows.extend(moved);
-        if blocks::shape(&self.rows) != was {
-            self.reshaped();
-        }
+        let rewording = Rewording {
+            stands: &landed.stands,
+            edits: &landed.edits,
+            in_hand,
+        };
+        let typed = self.sync.take_typed();
+        let asks = match self.reworded(&landed.stands, showed) {
+            Some(blocks) => self.reword(blocks, rewording),
+            None => self.draw_anew(rewording),
+        };
+        self.sync.drawn(&landed.stands, typed);
         let is_elsewhere = held.is_some_and(|(id, _)| self.blocks_around(id) != stood_in);
         let followed = held.filter(|_| is_elsewhere);
         let mut drawn = Drawn {
@@ -452,6 +589,57 @@ impl Doc {
         };
         drawn.lands_at(followed.and_then(|held| self.land_where_it_went(&landed, held)));
         drawn
+    }
+
+    /// The blocks to be brought to other words, or to a field that is not asked for them any more,
+    /// where the page stands as it is drawn but for them.
+    fn reworded(&self, stands: &Tree, showed: &Showed) -> Option<BTreeSet<BlockId>> {
+        let mut blocks = showed.apart(stands)?;
+        blocks.extend(answering(&self.rows));
+        let is_kind = |id: &BlockId| {
+            let says = self.says(*id).zip(stands.nodes().get(id));
+            says.is_some_and(|(says, node)| {
+                (&says.kind, says.checked) == (&node.kind, node.checked)
+            })
+        };
+        blocks.iter().all(is_kind).then_some(blocks)
+    }
+
+    fn reword(
+        &mut self,
+        blocks: BTreeSet<BlockId>,
+        rewording: Rewording,
+    ) -> Vec<(BlockId, WidgetCommand)> {
+        let mut asks = Vec::new();
+        for id in blocks {
+            let Some(node) = rewording.stands.nodes().get(&id) else {
+                continue;
+            };
+            let is_drawn = self.is_drawn(id);
+            let table = self.table_holding(id);
+            let reworded = match table {
+                Some(table) => (self.cell_mut(table, id))
+                    .map(|(line, cell, words)| rewording.cell(line, (cell, words), node, is_drawn)),
+                None => (self.row_mut(id)).map(|row| rewording.row(row, node, is_drawn)),
+            };
+            let ask = reworded.and_then(|(_, ask)| ask);
+            asks.extend(ask.map(|ask| (id, ask)));
+        }
+        asks
+    }
+
+    fn draw_anew(&mut self, rewording: Rewording) -> Vec<(BlockId, WidgetCommand)> {
+        self.count += 1;
+        let was = blocks::shape(&self.rows);
+        let rows = std::mem::take(&mut self.rows);
+        let mut drawing = Drawing::over(rewording, rows, self.count);
+        self.rows = drawing.rows();
+        let Drawing { asks, moved, .. } = drawing;
+        self.moved.rows.extend(moved);
+        if blocks::shape(&self.rows) != was {
+            self.reshaped();
+        }
+        asks
     }
 
     fn blocks_around(&self, id: BlockId) -> Option<Vec<BlockId>> {
@@ -515,7 +703,7 @@ impl Doc {
     fn show_below(&mut self, id: BlockId) -> Option<BlockId> {
         let words = self.row(id)?.block.inline.clone();
         let mut shown = self.cut_below(id, 0, words)?;
-        if let Some(node) = self.sync.acted().nodes.get(&shown.id) {
+        if let Some(node) = self.sync.acted().nodes().get(&shown.id) {
             let words = blocks::inline_in(&node.text, &node.marks);
             shown = Row::at(shown.id, Block::new(Kind::Paragraph, words));
         }
@@ -524,8 +712,8 @@ impl Doc {
     }
 
     fn act(&mut self, act: BlockEdit) {
-        let wanted = blocks::wanted(&self.rows);
-        self.sync.act(&wanted, act);
+        let wants = self.wants();
+        self.sync.act(&wants, act);
     }
 
     fn cut(&mut self, id: BlockId, at: usize, new: &Row) {
@@ -569,8 +757,62 @@ impl Doc {
             }
             false
         }
+        let (first, rows) = self.rows_around(id);
         let mut at = Vec::new();
-        find(&self.rows, id, &mut at).then_some(at)
+        find(rows, id, &mut at).then(|| {
+            at[0] += first;
+            at
+        })
+    }
+
+    /// The rows of the page `block` may be in, and which of them is the first: once the lines are
+    /// laid, the one row that has it.
+    fn rows_around(&self, block: BlockId) -> (usize, &[Row]) {
+        let Some(laid) = self.laid.get() else {
+            return (0, &self.rows);
+        };
+        let row = laid.place(block).map(|place| place.row);
+        let around = row.and_then(|row| Some((row, self.rows.get(row..=row)?)));
+        around.unwrap_or_default()
+    }
+
+    /// The rows `block` is in one of, if it is on the page.
+    pub(crate) fn around(&self, block: BlockId) -> &[Row] {
+        self.rows_around(block).1
+    }
+
+    /// The line `block` is drawn on.
+    pub(crate) fn line_of(&self, block: BlockId) -> Option<Line> {
+        self.laid().line_of(block)
+    }
+
+    /// The table with `cell` on one of its lines.
+    fn table_holding(&self, cell: BlockId) -> Option<BlockId> {
+        fn find(rows: &[Row], cell: BlockId) -> Option<&Row> {
+            rows.iter().find_map(|row| match row.holding(cell) {
+                Some(_) => Some(row),
+                None => find(&row.children, cell),
+            })
+        }
+        find(self.rows_around(cell).1, cell).map(|row| row.id)
+    }
+
+    fn says(&self, block: BlockId) -> Option<Rc<Says>> {
+        match self.table_holding(block) {
+            Some(table) => self.row(table)?.cell_says(block),
+            None => self.row(block).map(Row::says),
+        }
+    }
+
+    /// Whether `block`, a row or a table's cell, is on the page and in no folded block.
+    fn is_drawn(&self, block: BlockId) -> bool {
+        fn drawn_in(rows: &[Row], block: BlockId) -> bool {
+            rows.iter().any(|row| {
+                let is_it = (row.id == block) | row.holding(block).is_some();
+                is_it || (!row.is_folded() && drawn_in(&row.children, block))
+            })
+        }
+        drawn_in(self.rows_around(block).1, block)
     }
 
     pub(crate) fn row(&self, id: u64) -> Option<&Row> {
@@ -587,7 +829,35 @@ impl Doc {
         let at = self.locate(id)?;
         let (last, above) = at.split_last()?;
         self.moved.rows.insert(id);
-        self.rows_under(above).get_mut(*last)
+        self.sync.wrote(id);
+        let (now, rows) = self.rows_under(above);
+        let row = rows.get_mut(*last)?;
+        row.moved = now;
+        row.says = OnceCell::new();
+        row.links = OnceCell::new();
+        Some(row)
+    }
+
+    /// `cell` of `table` with its words, and the line it is on, which alone is to be drawn again.
+    fn cell_mut(
+        &mut self,
+        table: BlockId,
+        cell: BlockId,
+    ) -> Option<(BlockId, &mut Cell, &mut Inline)> {
+        let at = self.locate(table)?;
+        let (last, above) = at.split_last()?;
+        self.moved.rows.insert(table);
+        self.sync.wrote(cell);
+        let (now, rows) = self.rows_under(above);
+        let row = rows.get_mut(*last)?;
+        let mut lines = row.lines.iter_mut().zip(&mut row.block.rows);
+        lines.find_map(|(line, words)| {
+            let mut cells = line.cells.iter_mut().zip(words);
+            let (cell, words) = cells.find(|(each, _)| each.id == cell)?;
+            line.moved = now;
+            cell.says = OnceCell::new();
+            Some((line.id, cell, words))
+        })
     }
 
     /// Whether the page surely draws a field for the words of `block`, a row or a table's cell, with
@@ -605,7 +875,7 @@ impl Doc {
                 }
             })
         }
-        drawn_in(&self.rows, block, in_hand)
+        drawn_in(self.rows_around(block).1, block, in_hand)
     }
 
     /// The field of `block` is not drawn to answer what it was asked: a row still on the page waits
@@ -619,15 +889,20 @@ impl Doc {
 
     fn list_mut(&mut self, above: &[usize]) -> &mut Vec<Row> {
         self.reshaped();
-        self.rows_under(above)
+        self.rows_under(above).1
     }
 
-    fn rows_under(&mut self, above: &[usize]) -> &mut Vec<Row> {
+    /// The rows inside the ones `above`, and the count they are written in or placed at.
+    fn rows_under(&mut self, above: &[usize]) -> (u64, &mut Vec<Row>) {
+        self.count += 1;
+        let now = self.count;
         let mut rows = &mut self.rows;
         for index in above {
-            rows = &mut rows[*index].children;
+            let row = &mut rows[*index];
+            row.moved = now;
+            rows = &mut row.children;
         }
-        rows
+        (now, rows)
     }
 
     /// The lines the page's list draws, laid once each time the rows' shape changes.
@@ -645,6 +920,7 @@ impl Doc {
     }
 
     fn reshaped(&mut self) {
+        self.sync.reshaped();
         self.moved.shape = true;
         self.laid = OnceCell::new();
         self.todos = OnceCell::new();
@@ -655,30 +931,34 @@ impl Doc {
         (moved.shape | !moved.rows.is_empty()).then_some(moved)
     }
 
-    pub(crate) fn order(&self) -> Vec<u64> {
-        fn walk(rows: &[Row], out: &mut Vec<u64>) {
+    /// The rows on the page in their order, but for those in a folded block.
+    pub(crate) fn drawn(&self) -> Vec<&Row> {
+        fn walk<'a>(rows: &'a [Row], out: &mut Vec<&'a Row>) {
             for row in rows {
-                out.push(row.id);
+                out.push(row);
                 if !row.is_folded() {
                     walk(&row.children, out);
                 }
             }
         }
-        let mut out = Vec::new();
+        let mut out = Vec::with_capacity(self.rows.len());
         walk(&self.rows, &mut out);
         out
     }
 
+    pub(crate) fn order(&self) -> Vec<u64> {
+        self.drawn().iter().map(|row| row.id).collect()
+    }
+
     fn neighbour(&self, id: u64, after: bool) -> Option<u64> {
-        let order = self.order();
-        let at = order.iter().position(|each| *each == id)?;
-        let mut steps: Box<dyn Iterator<Item = &u64>> = match after {
-            true => Box::new(order[at + 1..].iter()),
-            false => Box::new(order[..at].iter().rev()),
+        let drawn = self.drawn();
+        let at = drawn.iter().position(|row| row.id == id)?;
+        let takes_text = |row: &&&Row| row.takes_text();
+        let found = match after {
+            true => drawn[at + 1..].iter().find(takes_text),
+            false => drawn[..at].iter().rev().find(takes_text),
         };
-        steps
-            .find(|each| self.row(**each).is_some_and(Row::takes_text))
-            .copied()
+        found.map(|row| row.id)
     }
 
     pub(crate) fn beside(&self, id: u64, after: bool) -> Option<u64> {
@@ -744,10 +1024,10 @@ impl Doc {
         cell: u64,
         change: &TextChange,
     ) -> (bool, Option<WidgetCommand>) {
-        let hand = self.row_mut(table).and_then(|row| row.cell_hand(cell));
-        let Some(mut hand) = hand else {
+        let Some((_, cell, words)) = self.cell_mut(table, cell) else {
             return (false, None);
         };
+        let mut hand = cell.hand(words);
         let (moved, ask) = hand.changed(change);
         let one_line = hand.one_line();
         (moved, ask.or(one_line))
@@ -757,11 +1037,14 @@ impl Doc {
         Row::new(&mut self.next, block)
     }
 
-    fn insert_after(&mut self, id: u64, row: Row) -> Option<u64> {
+    fn insert_after(&mut self, id: u64, mut row: Row) -> Option<u64> {
         let at = self.locate(id)?;
         let (last, above) = at.split_last()?;
         let new = row.id;
-        self.list_mut(above).insert(last + 1, row);
+        self.reshaped();
+        let (now, rows) = self.rows_under(above);
+        row.moved = now;
+        rows.insert(last + 1, row);
         Some(new)
     }
 
@@ -963,27 +1246,18 @@ impl Doc {
         landing.or_else(|| self.rows.first().map(|row| row.id))
     }
 
+    /// The blocks with words from `from` to `to`, whichever is above, or `to` alone where no such
+    /// block is `to`.
     pub(crate) fn span(&self, from: u64, to: u64) -> Vec<u64> {
-        for down in [true, false] {
-            let mut ids = vec![from];
-            let mut at = from;
-            while at != to {
-                let next = match down {
-                    true => self.below(at),
-                    false => self.above(at),
-                };
-                let Some(next) = next else { break };
-                ids.push(next);
-                at = next;
-            }
-            if at == to {
-                if !down {
-                    ids.reverse();
-                }
-                return ids;
-            }
-        }
-        vec![to]
+        let drawn = self.drawn();
+        let place = |id: u64| drawn.iter().position(|row| row.id == id);
+        let ends = place(from).zip(place(to));
+        let Some((one, other)) = ends.filter(|(_, to)| drawn[*to].takes_text()) else {
+            return vec![to];
+        };
+        let between = drawn[one.min(other)..=one.max(other)].iter();
+        let spanned = between.filter(|row| row.takes_text() | (row.id == from));
+        spanned.map(|row| row.id).collect()
     }
 
     pub(crate) fn shift(&mut self, ids: &[u64], down: bool) -> bool {
@@ -1244,6 +1518,18 @@ impl Doc {
     }
 }
 
+/// The blocks whose fields were asked for words and have not answered.
+fn answering(rows: &[Row]) -> Vec<BlockId> {
+    let mut found = Vec::new();
+    for row in rows {
+        found.extend(row.is_answering().then_some(row.id));
+        let cells = row.lines.iter().flat_map(|line| &line.cells);
+        found.extend(cells.filter(|cell| cell.is_answering()).map(|cell| cell.id));
+        found.extend(answering(&row.children));
+    }
+    found
+}
+
 pub(crate) fn inserted(change: &TextChange) -> Option<&str> {
     let edit = change.edit?;
     let start = edit.range.start as usize;
@@ -1286,7 +1572,6 @@ pub(crate) fn marker(typed: &str) -> Option<Kind> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sync::Tree;
     use pages_contract::text;
     use view::wire::{Edit, TextRange};
 
@@ -1329,7 +1614,10 @@ mod tests {
             held_back: None,
             stale: false,
             is_recorded: false,
+            pieces: Pieces::default(),
             moved: Moved::default(),
+            count: 0,
+            reading: Rc::default(),
             laid: std::cell::OnceCell::new(),
             todos: std::cell::OnceCell::new(),
             stood_before: BTreeMap::new(),
@@ -1758,5 +2046,77 @@ mod tests {
         assert_eq!(page.rows[3].block.inline.text, "bend");
         let copied = page.copy(&[page.rows[1].id, page.rows[2].id]);
         assert_eq!(copied, "# Head\n\n- a");
+    }
+
+    /// A title over so many lines, each with its number for words.
+    fn long(lines: u64) -> Doc {
+        let line = |line: u64| pages::PageBlock {
+            id: 1_000 + line,
+            parent: None,
+            pos: vec![(line / 250) as u8 + 2, (line % 250) as u8 + 1],
+            kind: pages::Kind::Paragraph,
+            text: format!("line {line}"),
+            marks: Vec::new(),
+            checked: false,
+            rev: 1,
+            by: 1,
+        };
+        let title = pages::PageBlock {
+            id: pages::TITLE,
+            pos: vec![1],
+            kind: pages::Kind::Title,
+            ..line(0)
+        };
+        let blocks = std::iter::once(title).chain((0..lines).map(line));
+        Doc::of(page(), Sync::of(1, 0, Tree::of(blocks.collect())), 100)
+    }
+
+    fn adds_a_letter(page: &mut Doc, id: BlockId) {
+        let row = page.row(id).expect("a line of the page");
+        let (field, words) = (row.field.clone(), row.field.text());
+        let typing = typed(&field, words.len() as u32, 0, &format!("{words}!"), 1);
+        field.apply(&typing);
+        assert!(page.changed(id, &typing).0);
+    }
+
+    fn looked_through(page: &Doc) -> usize {
+        let (Wants::Page(blocks) | Wants::Words(blocks)) = page.wants();
+        blocks.len()
+    }
+
+    #[test]
+    fn what_was_typed_is_looked_for_where_it_was_typed_and_not_all_over_the_page() {
+        let [short, long] = [100, 3_000].map(|lines| {
+            let mut page = long(lines);
+            adds_a_letter(&mut page, 1_040);
+            let of_a_letter = looked_through(&page);
+            assert!(page.send(7).is_some());
+            page.split(1_050, 4).expect("a split");
+            page.look();
+            adds_a_letter(&mut page, 1_060);
+            (of_a_letter, looked_through(&page))
+        });
+        assert_eq!(short, long, "blocks looked through");
+        let (of_a_letter, after_a_new_line) = short;
+        assert_eq!(of_a_letter, 1);
+        assert!(after_a_new_line <= 3, "{after_a_new_line} of the page");
+    }
+
+    #[test]
+    fn a_page_that_hears_words_shares_every_other_block_with_the_page_before() {
+        let mut page = long(100);
+        let was = Rc::clone(&page.sync.heard);
+        let mut theirs = landed(1, 2, 9, vec![put(0, "A ")]);
+        theirs.changes = vec![Change::Text {
+            block: 1_040,
+            rev: 2,
+            edits: vec![put(0, "A ")],
+        }];
+        page.hear(&theirs, Some(1), InHand::default())
+            .expect("it follows");
+        let now = page.sync.heard.nodes().iter();
+        let anew = now.filter(|(id, node)| !Rc::ptr_eq(node, &was.nodes()[*id]));
+        let anew: Vec<BlockId> = anew.map(|(id, _)| *id).collect();
+        assert_eq!(anew, [1_040]);
     }
 }

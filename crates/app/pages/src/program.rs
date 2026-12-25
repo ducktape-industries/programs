@@ -10,8 +10,8 @@ use crate::discussed::{
 };
 use crate::held::{handed, held, holds};
 use crate::history::{
-    authors, block_runs, editing, editing_of, freeze, frozen, index_history, runs, shapes, unseen,
-    versions,
+    authors, block_runs, changed_since, editing, editing_of, freeze, frozen, index_history,
+    run_blocks, run_heads, runs, shapes, unseen, versions,
 };
 use crate::people::{prepare, presence, show_place};
 use crate::rules::{
@@ -79,6 +79,13 @@ impl Program for Pages {
             Query::Since { page, after, limit } => Reply::Since(since(ctx, page, after, limit)?),
             Query::Placed { place, list } => Reply::Pages(pages(ctx, &place, &list)?),
             Query::Runs { page, list } => Reply::Runs(runs(ctx, page, &list)?),
+            Query::RunHeads { page, list } => Reply::RunHeads(run_heads(ctx, page, &list)?),
+            Query::RunBlocks { page, run, list } => {
+                Reply::RunBlocks(run_blocks(ctx, page, run, &list)?)
+            }
+            Query::ChangedSince { page, n, list } => {
+                Reply::Changed(changed_since(ctx, page, n, &list)?)
+            }
             Query::Versions { page, list } => Reply::Versions(versions(ctx, page, &list)?),
             Query::Frozen { page, n, list } => Reply::Frozen(frozen(ctx, page, n, &list)?),
             Query::Shapes { hashes, list } => Reply::Shapes(shapes(ctx, &hashes, &list)?),

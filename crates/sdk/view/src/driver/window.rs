@@ -28,7 +28,7 @@ fn learn(app: &mut App, event: wire::Event, others: &mut Vec<wire::Event>) -> bo
             if app.inner.touch.replace(touch) == touch {
                 return false;
             }
-            app.inner.memos.borrow_mut().forget();
+            app.inner.forget_kept();
         }
         wire::Event::Viewport { width, height, rem } => {
             let side = |v: f32| px(if v.is_finite() { v.max(0.) } else { 0. });
@@ -47,15 +47,15 @@ fn learn(app: &mut App, event: wire::Event, others: &mut Vec<wire::Event>) -> bo
             if app.inner.rem.replace(rem) == rem {
                 return false;
             }
-            app.inner.memos.borrow_mut().forget();
+            app.inner.forget_kept();
         }
         wire::Event::Offset { minutes } => {
             crate::design::set_utc_offset(minutes);
-            app.inner.memos.borrow_mut().forget();
+            app.inner.forget_kept();
         }
         wire::Event::Locale { tags } => {
             app.inner.locale.replace(tags);
-            app.inner.memos.borrow_mut().forget();
+            app.inner.forget_kept();
         }
         other => {
             others.push(other);

@@ -1003,6 +1003,25 @@
       }
     ],
     [
+      "ChangedBlock",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Citation",
       {
         "struct": {
@@ -4417,6 +4436,63 @@
       }
     ],
     [
+      "PageRows<ChangedBlock>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<ChangedBlock>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<RunBlock>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<RunBlock>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<RunHead>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<RunHead>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRows<Titled>",
       {
         "struct": {
@@ -4767,6 +4843,21 @@
               37,
               "Presence",
               "Query__Presence"
+            ],
+            [
+              38,
+              "RunHeads",
+              "Query__RunHeads"
+            ],
+            [
+              39,
+              "RunBlocks",
+              "Query__RunBlocks"
+            ],
+            [
+              40,
+              "ChangedSince",
+              "Query__ChangedSince"
             ]
           ]
         }
@@ -4864,6 +4955,29 @@
             "named_fields": [
               [
                 "page",
+                "u64"
+              ],
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__ChangedSince",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "n",
                 "u64"
               ],
               [
@@ -5223,6 +5337,48 @@
               [
                 "account",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__RunBlocks",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "run",
+                "u64"
+              ],
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__RunHeads",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "list",
+                "PageRequest"
               ]
             ]
           }
@@ -5616,6 +5772,21 @@
               31,
               "Presence",
               "Reply__Presence"
+            ],
+            [
+              32,
+              "RunHeads",
+              "Reply__RunHeads"
+            ],
+            [
+              33,
+              "RunBlocks",
+              "Reply__RunBlocks"
+            ],
+            [
+              34,
+              "Changed",
+              "Reply__Changed"
             ]
           ]
         }
@@ -5664,6 +5835,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<PageBlock>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Changed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<ChangedBlock>"
             ]
           }
         }
@@ -5856,6 +6039,30 @@
           "fields": {
             "unnamed_fields": [
               "Option<Open<Presence>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__RunBlocks",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<RunBlock>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__RunHeads",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<RunHead>"
             ]
           }
         }
@@ -6118,6 +6325,72 @@
               [
                 "blocks",
                 "Vec<(u64, Before, After)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RunBlock",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "before",
+                "Before"
+              ],
+              [
+                "after",
+                "After"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RunHead",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "run",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "from_seq",
+                "u64"
+              ],
+              [
+                "to_seq",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "state",
+                "RunState"
+              ],
+              [
+                "first",
+                "Option<u64>"
+              ],
+              [
+                "blocks",
+                "u64"
               ]
             ]
           }
@@ -6921,6 +7194,19 @@
       }
     ],
     [
+      "Vec<ChangedBlock>",
+      {
+        "sequence": {
+          "elements": "ChangedBlock",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Citation>",
       {
         "sequence": {
@@ -7107,6 +7393,32 @@
       {
         "sequence": {
           "elements": "Run",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<RunBlock>",
+      {
+        "sequence": {
+          "elements": "RunBlock",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<RunHead>",
+      {
+        "sequence": {
+          "elements": "RunHead",
           "length_range": {
             "end": 4294967295,
             "start": 0

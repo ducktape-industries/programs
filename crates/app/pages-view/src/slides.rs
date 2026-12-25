@@ -75,6 +75,7 @@ enum Phase {
         back: Pixels,
     },
     LetGo {
+        within: Option<Line>,
         drawings: u8,
     },
 }
@@ -88,11 +89,20 @@ pub(crate) struct Leaving {
 }
 
 /// How a line of the list is drawn while lines of the page change places.
-#[derive(Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Placing {
     pub(crate) below: Option<Pixels>,
-    pub(crate) motion: Option<Motion>,
+    /// Whether a line held to its place is let go to the next one.
+    pub(crate) lets_go: Option<bool>,
     pub(crate) asked: Option<u64>,
+}
+
+/// How what may change its place moves to it: at the slow pace of a finished line once it is let go.
+pub(crate) fn motion(lets_go: bool) -> Motion {
+    match lets_go {
+        true => design::sinks(),
+        false => design::stands(),
+    }
 }
 
 /// The slide under way, and what the app is asked for it.
@@ -142,8 +152,9 @@ impl Slides {
         });
     }
 
-    pub(crate) fn begin_within_a_line(&mut self) {
+    pub(crate) fn begin_within(&mut self, line: Line) {
         self.ask(Phase::LetGo {
+            within: Some(line),
             drawings: DRAWINGS_TO_START,
         });
     }
@@ -217,9 +228,11 @@ impl Slides {
                 places,
             } => self.measured(turn, sinking, &places, place),
             Phase::SetBack { .. } => self.ask(Phase::LetGo {
+                within: None,
                 drawings: DRAWINGS_TO_START,
             }),
-            Phase::LetGo { drawings } if drawings > 1 => self.ask(Phase::LetGo {
+            Phase::LetGo { within, drawings } if drawings > 1 => self.ask(Phase::LetGo {
+                within,
                 drawings: drawings - 1,
             }),
             Phase::LetGo { .. } => {}
@@ -284,23 +297,32 @@ impl Slides {
             matches!(&self.phase, Phase::Measured { places, .. } if places.contains_key(&line));
         Placing {
             below,
-            motion: is_held.then(|| self.motion()),
+            lets_go: is_held.then_some(matches!(self.phase, Phase::LetGo { within: None, .. })),
             asked: is_asked.then_some(self.asked),
         }
+    }
+
+    /// The lines drawn another way than they stand, by their number in the list.
+    pub(crate) fn placed(&self) -> impl Iterator<Item = (usize, Placing)> + '_ {
+        let asked = match &self.phase {
+            Phase::Measured { places, .. } => Some(places.keys().copied()),
+            Phase::Over | Phase::SetBack { .. } | Phase::LetGo { .. } => None,
+        };
+        let asked = asked.into_iter().flatten();
+        let asked = asked.filter(move |line| !self.held.contains(line));
+        let lines = self.held.clone().chain(asked);
+        lines.map(move |line| (line, self.placing(line)))
     }
 
     pub(crate) fn asks_the_paper(&self) -> Option<u64> {
         (!matches!(self.phase, Phase::Over)).then_some(self.asked)
     }
 
-    pub(crate) fn lets_go(&self) -> bool {
-        matches!(self.phase, Phase::LetGo { .. })
-    }
-
-    pub(crate) fn motion(&self) -> Motion {
-        match self.lets_go() {
-            true => design::sinks(),
-            false => design::stands(),
+    /// The line with blocks inside it that go to their places now.
+    pub(crate) fn within(&self) -> Option<Line> {
+        match self.phase {
+            Phase::LetGo { within, .. } => within,
+            Phase::Over | Phase::Measured { .. } | Phase::SetBack { .. } => None,
         }
     }
 
@@ -391,14 +413,14 @@ mod tests {
 
         fn slides(&self) -> Vec<bool> {
             let slides = |line| {
-                let motion = self.slides.placing(line).motion;
-                motion.is_some_and(|motion| motion.moves.is_some())
+                let lets_go = self.slides.placing(line).lets_go;
+                lets_go.is_some_and(|lets_go| motion(lets_go).moves.is_some())
             };
             (0..self.drawn.len()).map(slides).collect()
         }
 
         fn held(&self) -> usize {
-            let held = |line: &usize| self.slides.placing(*line).motion.is_some();
+            let held = |line: &usize| self.slides.placing(*line).lets_go.is_some();
             (0..self.drawn.len()).filter(held).count()
         }
     }
@@ -525,12 +547,12 @@ mod tests {
     #[test]
     fn rows_of_one_line_are_let_go_as_they_move() {
         let mut slides = Slides::default();
-        slides.begin_within_a_line();
+        slides.begin_within(Line::Block(7));
         for _ in 0..DRAWINGS_TO_START {
-            assert!(slides.motion().moves.is_some());
+            assert_eq!(slides.within(), Some(Line::Block(7)));
             let asked = slides.asks_the_paper().expect("whether it was drawn");
             assert!(slides.told(asked, Spot::Paper, Bounds::default()));
         }
-        assert!(slides.motion().moves.is_none());
+        assert_eq!(slides.within(), None);
     }
 }

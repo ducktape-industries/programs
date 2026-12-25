@@ -2,14 +2,15 @@
 //! is said on it, its history, what the reader has open and in hand there, and each read begun for
 //! it. It goes whole as the page leaves the screen (`Pages::put_by`), its reads with it.
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use pages_contract::BlockId;
 use view::prelude::*;
 
 use crate::edit::Landing;
 use crate::pointer::{Pointer, Selection};
-use crate::{Menu, columns, discussion, find, focus, fresh, history, more, page_lines, present};
-use crate::{Pages, sections, sight, store};
+use crate::{Menu, byline, columns, discussion, find, focus, fresh, history, more, page_lines};
+use crate::{Pages, present, sections, sight, store};
 
 #[derive(Default)]
 pub(crate) struct OpenPage {
@@ -20,6 +21,7 @@ pub(crate) struct OpenPage {
     pub(crate) talk: discussion::Talk,
     pub(crate) fresh: fresh::Fresh,
     pub(crate) contents: sections::Contents,
+    pub(crate) headings: Rc<Vec<sections::Entry>>,
     pub(crate) history: history::History,
     pub(crate) cursor: Option<view::Standing>,
     pub(crate) pictures: BTreeMap<String, Picture>,
@@ -37,6 +39,7 @@ pub(crate) struct OpenPage {
     pub(crate) reveal: Option<(BlockId, u64)>,
     pub(crate) reveals: u64,
     pub(crate) listed: page_lines::Listed,
+    pub(crate) bylines: byline::Bylines,
     pub(crate) folding: Option<BlockId>,
     pub(crate) table_x: BTreeMap<BlockId, f32>,
     pub(crate) table_shows: BTreeMap<BlockId, usize>,

@@ -168,13 +168,65 @@ pub fn diff_taking(old: &mut Node, new: &mut Node) -> Vec<Patch> {
 }
 
 // What [`diff_keeping`] does with a node of `new`: diff it as any other,
-// keep the node of `old` across from it, or send it whole.
+// keep the node of `old` across from it, send it whole, or, for a list whose
+// rows stand, diff the rows it carries alone.
 #[doc(hidden)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Kept {
     Diff,
     Keep,
     Carry,
+    Rows(Rows),
+}
+
+// How a list whose rows stand says what became of them: the rows `old` holds
+// that are gone, each run where it starts once the runs before it are out, and
+// the place of every row `new` carries among all the rows it has, in order.
+// Every other row is the one `old` holds.
+#[doc(hidden)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Rows {
+    pub gone: Vec<std::ops::Range<usize>>,
+    pub carried: Vec<RowAt>,
+}
+
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RowAt {
+    pub index: usize,
+    pub is_new: bool,
+}
+
+impl Rows {
+    // `held`, the rows of `old`, brought to the rows of `new`: each carried row
+    // that `held` has too is told to `meets` with its place before it takes it.
+    pub fn settle(
+        &self,
+        held: &mut Vec<Node>,
+        carried: Vec<Node>,
+        mut meets: impl FnMut(RowAt, &mut Node, &mut Node),
+    ) {
+        for gone in &self.gone {
+            held.drain(gone.clone());
+        }
+        let mut carried = self.carried.iter().copied().zip(carried).peekable();
+        while let Some((at, mut row)) = carried.next() {
+            if !at.is_new {
+                meets(at, &mut held[at.index], &mut row);
+                held[at.index] = row;
+                continue;
+            }
+            let mut run = Vec::new();
+            let mut next = Some((at, row));
+            while let Some((new, mut row)) = next {
+                meets(new, &mut Node::empty(), &mut row);
+                run.push(row);
+                let goes_on = |(at, _): &(RowAt, Node)| at.is_new & (at.index == new.index + 1);
+                next = carried.next_if(goes_on);
+            }
+            held.splice(at.index..at.index, run);
+        }
+    }
 }
 
 // [`diff_taking`], where some nodes of `new` stand for the node of `old`
@@ -222,6 +274,7 @@ fn diff_node(
     };
     match kept {
         Kept::Diff => {}
+        Kept::Rows(rows) => return diff_rows_carried(old, new, &rows, take, path, out),
         Kept::Keep => {
             std::mem::swap(old, new);
             return;
@@ -280,6 +333,42 @@ fn diff_node(
     }
     old.attach(old_children).expect("its own children");
     new.attach(new_children).expect("its own children");
+}
+
+fn diff_rows_carried(
+    old: &mut Node,
+    new: &mut Node,
+    rows: &Rows,
+    take: &mut Take<'_>,
+    path: &mut Vec<u32>,
+    out: &mut Vec<Patch>,
+) {
+    let (mut held, carried) = (old.detach(), new.detach());
+    if old != new {
+        out.push(Patch::Props {
+            path: path.clone(),
+            node: new.clone(),
+        });
+    }
+    for gone in &rows.gone {
+        out.extend(gone.clone().map(|_| Patch::Remove {
+            path: path.clone(),
+            index: gone.start as u32,
+        }));
+    }
+    rows.settle(&mut held, carried, |at, was, row| match at.is_new {
+        true => out.push(Patch::Insert {
+            path: path.clone(),
+            index: at.index as u32,
+            node: move_or_clone_subtree(row, take),
+        }),
+        false => {
+            path.push(at.index as u32);
+            diff_node(was, row, take, path, out);
+            path.pop();
+        }
+    });
+    new.attach(held).expect("its own rows");
 }
 
 fn diff_rows(

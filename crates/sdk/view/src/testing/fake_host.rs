@@ -307,6 +307,15 @@ impl FakeHost {
         Some(methods::decode(&bytes).expect("a kept value reads as the type asked"))
     }
 
+    // The keys the host's own store keeps under `prefix`, in byte order.
+    pub fn keys_kept(&self, prefix: &str) -> Vec<String> {
+        let store = self.0.borrow().store.clone();
+        let keys: Vec<String> = store.borrow().kept.keys().cloned().collect();
+        (keys.into_iter())
+            .filter(|key| key.starts_with(prefix))
+            .collect()
+    }
+
     pub fn share_store(&self, with: &FakeHost) {
         let store = with.0.borrow().store.clone();
         self.0.borrow_mut().store = store;

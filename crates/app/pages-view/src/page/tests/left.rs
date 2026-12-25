@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use pages::{BlockEdit, Change, Event, PageBlock, Since, order};
+use pages::{BlockEdit, BlockId, Change, Event, PageBlock, Since, order};
 use view::methods::{ChainHeads, Head, Held, HeldEnd, OpHeld, StoreTurn, refusal};
 
 use super::*;
@@ -82,6 +82,24 @@ impl Chain {
         chain
     }
 
+    /// `page` holds `lines` paragraphs, each with its number for words.
+    fn writes_out(&self, page: PageId, lines: u64) {
+        let blocks = (0..lines).map(|line| PageBlock {
+            id: line_id(line),
+            parent: None,
+            pos: vec![(line / 250) as u8 + 1, (line % 250) as u8 + 1],
+            kind: pages::Kind::Paragraph,
+            text: format!("line {line}"),
+            marks: Vec::new(),
+            checked: false,
+            rev: 0,
+            by: 15,
+        });
+        let mut pages = self.0.borrow_mut();
+        let written = pages.get_mut(&page).expect("a page of this test");
+        written.blocks.extend(blocks);
+    }
+
     pub(super) fn answers(&self, host: &view::testing::FakeHost) {
         let asked = self.clone();
         host.handle::<view::methods::Query<pages::Pages>>(move |query| asked.answer(query));
@@ -118,7 +136,7 @@ impl Chain {
         });
     }
 
-    fn edits(&self, by: u64, edits: Vec<BlockEdit>) {
+    pub(super) fn edits(&self, by: u64, edits: Vec<BlockEdit>) {
         let tag = 1;
         self.carry(
             by,
@@ -130,7 +148,7 @@ impl Chain {
         );
     }
 
-    fn answer(&self, query: Query) -> Result<Reply, view::host::Error> {
+    pub(super) fn answer(&self, query: Query) -> Result<Reply, view::host::Error> {
         let pages = self.0.borrow();
         let written = |page| pages.get(&page).expect("a page of this test");
         Ok(match query {
@@ -206,13 +224,24 @@ pub(super) fn seated(account: u64) -> Session {
 
 /// Plans open for account 15, with no edit of it answered yet.
 pub(super) fn at_plans() -> (TestAppContext, Entity<Pages>, Chain) {
+    at_plans_of(0)
+}
+
+pub(super) fn line_id(line: u64) -> BlockId {
+    1000 + line
+}
+
+/// Plans with so many lines under its title, open as `at_plans` opens it.
+pub(super) fn at_plans_of(lines: u64) -> (TestAppContext, Entity<Pages>, Chain) {
     let mut cx = TestAppContext::new();
     let host = cx.host();
     quiet(&host);
     let chain = Chain::new(&host);
+    chain.writes_out(PLANS, lines);
     host.never::<Send>();
     let session = host.stream::<HostSession>();
     let pages = cx.open::<Pages>();
+    cx.memo_checks(lines < 100);
     session.send(seated(15));
     cx.run_until_parked();
     goes_to(&mut cx, &pages, PLANS);
@@ -580,8 +609,11 @@ fn a_page_unsent_when_its_pane_closed_is_sent_by_the_one_beside_it_and_not_befor
     assert_eq!(chain.title(PLANS), "Plans for May");
     assert_eq!(chain.0.borrow()[&PLANS].feed.len(), 1);
     assert!(!is_here(&mut two));
-    let record = host.kept::<Vec<u8>>("unsent/15/0e00000000000000/3");
-    assert_eq!(record, None, "nothing of it stays on the device");
+    let lies = host.keys_kept("unsent/15/0e00000000000000/3");
+    assert!(
+        lies.is_empty(),
+        "nothing of it stays on the device: {lies:?}"
+    );
 }
 
 fn put_back(chain: &Chain, older: &TestAppContext) -> TestAppContext {

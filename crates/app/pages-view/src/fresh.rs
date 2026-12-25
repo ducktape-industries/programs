@@ -9,7 +9,7 @@ use view::accounts::Names;
 use view::prelude::*;
 
 use crate::doc::{Row, Todos};
-use crate::page_lines::{self, Line};
+use crate::page_lines::Line;
 use crate::{Kit, Pages, Side};
 
 const OPENING_COLUMNS: usize = 120;
@@ -45,8 +45,8 @@ struct Room {
 
 #[derive(Default)]
 pub(crate) struct Fresh {
-    edits: BTreeMap<BlockId, Edited>,
-    said: BTreeMap<BlockId, Said>,
+    pub(crate) edits: BTreeMap<BlockId, Edited>,
+    pub(crate) said: BTreeMap<BlockId, Said>,
     reads_said: BTreeMap<BlockId, Task<()>>,
     todos: Option<(PageId, Todos)>,
     turned: Option<Todos>,
@@ -176,11 +176,25 @@ impl Pages {
             return false;
         };
         let seen = self.open_page.contents.seen_of(doc.page.id);
-        let line = page_lines::line_of(&doc.rows, block);
-        let at = line.and_then(|line| page_lines::position(&doc.laid(), line));
-        let is_drawn =
-            matches!(line, Some(Line::Table(..))) || doc.rows.iter().any(|row| draws(row, block));
-        is_drawn && seen.zip(at).is_some_and(|(seen, at)| seen.contains(&at))
+        let at = doc.laid().place(block).map(|place| place.line);
+        let is_drawn = || {
+            matches!(doc.line_of(block), Some(Line::Table(..)))
+                || doc.around(block).iter().any(|row| draws(row, block))
+        };
+        seen.zip(at).is_some_and(|(seen, at)| seen.contains(&at)) && is_drawn()
+    }
+
+    /// Whether `block` is on a line on screen or a screen from it, folded away or not.
+    pub(crate) fn is_near(&self, block: BlockId) -> bool {
+        let Some(doc) = &self.doc else {
+            return false;
+        };
+        let seen = self.open_page.contents.seen_of(doc.page.id);
+        let at = doc.laid().place(block).map(|place| place.line);
+        seen.zip(at).is_some_and(|(seen, at)| {
+            let screen = seen.len();
+            (seen.start.saturating_sub(screen)..seen.end + screen).contains(&at)
+        })
     }
 
     pub(crate) fn told(&self, k: &Kit) -> Option<&Fresh> {
@@ -251,7 +265,7 @@ impl Pages {
     pub(crate) fn tell_comments(
         &mut self,
         page: PageId,
-        newest_on_each_block: &[(BlockId, u64)],
+        newest_on_each_block: &BTreeMap<BlockId, u64>,
         cx: &mut Context<Self>,
     ) {
         let Some(parts) = self.open_page.talk.parts.ready() else {
@@ -262,11 +276,8 @@ impl Pages {
         let Some(heard) = heard else {
             return;
         };
-        let just_said = newest_on_each_block
-            .iter()
-            .copied()
-            .filter(|(_, seq)| *seq > heard);
-        for (block, seq) in just_said {
+        let just_said = newest_on_each_block.iter().filter(|(_, seq)| **seq > heard);
+        for (&block, &seq) in just_said {
             let is_open = self.open_page.talk.open == Some(block);
             let is_told = self.in_view(block) & !is_open;
             if !is_told {

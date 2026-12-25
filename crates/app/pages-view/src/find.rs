@@ -2,7 +2,7 @@
 //! and cells are, laid in page order and seen again as the doc's edits move them, and where landing
 //! on one scrolls and closing focuses.
 use view::Window;
-use view::find::{Find, Step, asks_to_find};
+use view::find::{Find, Found, Step, asks_to_find};
 use view::prelude::*;
 use view::wire::TextRange;
 
@@ -52,19 +52,8 @@ fn places(row: &Row) -> Vec<(Place, String)> {
     }
 }
 
-fn drawn<'a>(rows: &'a [Row], into: &mut Vec<&'a Row>) {
-    for row in rows {
-        into.push(row);
-        if !row.is_folded() {
-            drawn(&row.children, into);
-        }
-    }
-}
-
 fn lay(find: &mut PageFind, doc: &Doc) {
-    let mut rows = Vec::new();
-    drawn(&doc.rows, &mut rows);
-    let laid: Vec<_> = (rows.into_iter())
+    let laid: Vec<_> = (doc.drawn().into_iter())
         .flat_map(places)
         .map(|(place, text)| (place, find.spans(&text)))
         .collect();
@@ -156,22 +145,17 @@ impl Pages {
         self.open_page.find.as_ref()?.said()
     }
 
-    pub(crate) fn found_at(&self, place: Place) -> Vec<(TextRange, bool)> {
-        let find = self
-            .open_page
-            .find
-            .as_ref()
-            .filter(|_| self.host_draws_found);
-        find.map_or_else(Vec::new, |find| find.found(&place))
+    fn find_drawn(&self) -> Option<&PageFind> {
+        (self.open_page.find.as_ref()).filter(|_| self.host_draws_found)
     }
 
-    pub(crate) fn found_on(&self, row: &Row) -> Vec<(Place, TextRange, bool)> {
-        (places(row).into_iter())
-            .flat_map(|(place, _)| {
-                (self.found_at(place).into_iter())
-                    .map(move |(range, current)| (place, range, current))
-            })
-            .collect()
+    pub(crate) fn found(&self) -> Found<Place> {
+        self.find_drawn().map_or_else(Found::default, Find::shown)
+    }
+
+    pub(crate) fn found_at(&self, place: Place) -> Vec<(TextRange, bool)> {
+        let find = self.find_drawn();
+        find.map_or_else(Vec::new, |find| find.found(&place))
     }
 }
 

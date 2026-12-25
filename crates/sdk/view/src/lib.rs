@@ -24,6 +24,7 @@ pub use theme::Theme;
 mod behavior;
 mod element;
 mod interactivity;
+mod kept_rows;
 mod list;
 pub mod motion;
 mod primitives;
@@ -52,6 +53,7 @@ pub use interactivity::{
     BackEvent, FocusHandle, InteractiveElement, Interactivity, Movable, ScrollHandle, Stateful,
     StatefulInteractiveElement,
 };
+pub use kept_rows::RowsMoved;
 pub use list::{List, ListState, list};
 mod keyed;
 pub use keyed::keyed;

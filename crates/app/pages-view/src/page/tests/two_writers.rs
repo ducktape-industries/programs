@@ -98,7 +98,7 @@ impl Net {
 
     /// Someone at no screen writes `insert` in the block as it stands; its revision after.
     fn writes(&self, block: BlockId, at: u32, insert: &str) -> u64 {
-        let rev = self.tree().nodes[&block].rev;
+        let rev = self.tree().nodes()[&block].rev;
         let edits = vec![Splice {
             at,
             delete: 0,
@@ -141,10 +141,10 @@ impl Net {
 }
 
 fn texts_under(page: &Tree, parent: Option<BlockId>) -> Vec<String> {
-    let blocks = page.children(parent).into_iter();
+    let blocks = page.children(parent).iter();
     let words = blocks.flat_map(|id| {
-        let own = page.nodes[&id].text.clone();
-        std::iter::once(own).chain(texts_under(page, Some(id)))
+        let own = page.nodes()[id].text.clone();
+        std::iter::once(own).chain(texts_under(page, Some(*id)))
     });
     words.collect()
 }
@@ -489,7 +489,7 @@ fn what_stood_under_a_paragraph_joined_into_the_title_stands_first_on_the_page()
     desks[0].presses_at(5, 0, "backspace");
     settle(&net, &mut desks);
     shows(&net, &mut desks, &["inside", "two"]);
-    assert_eq!(net.tree().nodes[&pages::TITLE].text, "Plans one");
+    assert_eq!(net.tree().nodes()[&pages::TITLE].text, "Plans one");
 }
 
 #[test]
@@ -556,7 +556,7 @@ fn a_new_paragraph_never_takes_the_place_of_one_numbered_after_mine() {
     ada.presses_at(5, 3, "enter");
     let mine = ada.order()[2];
     ada.types(mine, "mine");
-    let next = net.tree().nodes.keys().max().expect("a block") + 1;
+    let next = net.tree().nodes().keys().max().expect("a block") + 1;
     ada.holds();
     net.edits(BO, vec![paragraph(next, Some(mine), "from the agent")]);
     ada.presses_at(mine, 4, "enter");
@@ -620,7 +620,7 @@ fn a_mention_someone_wrote_in_my_block_stays_one_as_i_go_on() {
     ada.hears();
     ada.types(5, "hi there @bob!");
     settle(&net, &mut desks);
-    let marks = net.tree().nodes[&5].marks.clone();
+    let marks = net.tree().nodes()[&5].marks.clone();
     let mentions = marks.iter().filter(|mark| mark.style.is_whole()).count();
     assert_eq!(mentions, 1, "{marks:?}");
     shows(&net, &mut desks, &["hi there @bob!"]);
@@ -652,7 +652,7 @@ fn a_table_line_put_above_the_one_i_type_in_leaves_my_keys_in_my_cell() {
     ada.types(21, "tea and cake");
     settle(&net, &mut desks);
     let tree = net.tree();
-    let words = |id: BlockId| tree.nodes[&id].text.as_str();
+    let words = |id: BlockId| tree.nodes()[&id].text.as_str();
     assert_eq!([21, 31, 32].map(words), ["tea and cake", "lunch", "one"]);
 }
 
@@ -740,7 +740,7 @@ fn a_slash_someone_types_where_i_am_opens_no_menu_of_mine_and_mine_keeps_its_pla
     ada.presses(5, "enter");
     settle(&net, &mut desks);
     shows(&net, &mut desks, &["ab one / "]);
-    assert_eq!(net.tree().nodes[&5].kind, Kind::Heading(1));
+    assert_eq!(net.tree().nodes()[&5].kind, Kind::Heading(1));
 }
 
 #[test]
@@ -917,7 +917,7 @@ fn whatever_two_people_do_at_once_no_word_is_lost_or_doubled_and_both_see_one_pa
             }
         }
         settle(&net, &mut desks);
-        let title = net.tree().nodes[&pages::TITLE].text.clone();
+        let title = net.tree().nodes()[&pages::TITLE].text.clone();
         let page = format!("{title}\n{}", net.words().join("\n"));
         for word in (1..=told.written).map(word) {
             let times = page.matches(word).count();

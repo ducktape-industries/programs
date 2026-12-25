@@ -35,14 +35,60 @@ pub enum Step<P> {
     Stayed,
 }
 
+type Hits = BTreeMap<usize, Vec<Range<usize>>>;
+
+/// What a view's places showed of its find at one time, shared with the find until it moves.
+#[derive(Debug)]
+pub struct Found<P> {
+    places: Rc<Vec<P>>,
+    hits: Rc<Hits>,
+    current: Option<(usize, usize)>,
+}
+
+impl<P> Default for Found<P> {
+    fn default() -> Self {
+        Self {
+            places: Rc::default(),
+            hits: Rc::default(),
+            current: None,
+        }
+    }
+}
+
+impl<P: Clone + Eq + Hash> Found<P> {
+    /// Each place that shows other spans than it did, or lands on another of them.
+    pub fn moved_since(&self, was: &Self) -> Vec<P> {
+        let is_as_it_was = Rc::ptr_eq(&self.places, &was.places)
+            & Rc::ptr_eq(&self.hits, &was.hits)
+            & (self.current == was.current);
+        if is_as_it_was {
+            return Vec::new();
+        }
+        let (was, now) = (was.shown(), self.shown());
+        let come = now.keys().filter(|place| !was.contains_key(*place));
+        let places = was.keys().chain(come);
+        let moved = places.filter(|place| was.get(*place) != now.get(*place));
+        moved.map(|place| P::clone(place)).collect()
+    }
+
+    fn shown(&self) -> HashMap<&P, (&[Range<usize>], Option<usize>)> {
+        let shown = self.hits.iter().filter_map(|(at, spans)| {
+            let landed = self.current.filter(|(current, _)| current == at);
+            let place = self.places.get(*at)?;
+            Some((place, (spans.as_slice(), landed.map(|(_, span)| span))))
+        });
+        shown.collect()
+    }
+}
+
 /// A view's find: its field, the words asked, each laid place's spans in the view's order, the
 /// span landed on, and whether the view holds more past its last place.
 pub struct Find<P> {
     pub draft: TextField,
     terms: Vec<String>,
-    places: Vec<P>,
+    places: Rc<Vec<P>>,
     index: HashMap<P, usize>,
-    hits: BTreeMap<usize, Vec<Range<usize>>>,
+    hits: Rc<Hits>,
     total: usize,
     current: Option<(usize, usize)>,
     before: usize,
@@ -54,9 +100,9 @@ impl<P> Default for Find<P> {
         Self {
             draft: TextField::default(),
             terms: Vec::new(),
-            places: Vec::new(),
+            places: Rc::default(),
             index: HashMap::new(),
-            hits: BTreeMap::new(),
+            hits: Rc::default(),
             total: 0,
             current: None,
             before: 0,
@@ -94,22 +140,23 @@ impl<P: Clone + Eq + Hash> Find<P> {
     pub fn lay(&mut self, places: impl IntoIterator<Item = (P, Vec<Range<usize>>)>) {
         let landed =
             (self.current).and_then(|(at, span)| Some((self.places.get(at)?.clone(), span)));
-        self.places.clear();
+        let (mut laid, mut hits) = (Vec::new(), Hits::new());
         self.index.clear();
-        self.hits.clear();
         self.total = 0;
         for (place, spans) in places {
             if self.index.contains_key(&place) {
                 continue;
             }
-            let at = self.places.len();
+            let at = laid.len();
             self.index.insert(place.clone(), at);
-            self.places.push(place);
+            laid.push(place);
             self.total += spans.len();
             if !spans.is_empty() {
-                self.hits.insert(at, spans);
+                hits.insert(at, spans);
             }
         }
+        self.places = Rc::new(laid);
+        self.hits = Rc::new(hits);
         self.current = landed.and_then(|(place, span)| {
             let at = *self.index.get(&place)?;
             (span < self.held(at)).then_some((at, span))
@@ -129,10 +176,14 @@ impl<P: Clone + Eq + Hash> Find<P> {
             return;
         };
         let (was, now) = (self.held(at), spans.len());
-        match spans.is_empty() {
-            true => self.hits.remove(&at),
-            false => self.hits.insert(at, spans),
-        };
+        let is_as_it_was = self.hits.get(&at).map_or(&[][..], Vec::as_slice) == spans.as_slice();
+        if !is_as_it_was {
+            let hits = Rc::make_mut(&mut self.hits);
+            match spans.is_empty() {
+                true => hits.remove(&at),
+                false => hits.insert(at, spans),
+            };
+        }
         self.total = self.total + now - was;
         match self.current {
             Some((current, _)) if at < current => self.before = self.before + now - was,
@@ -201,6 +252,14 @@ impl<P: Clone + Eq + Hash> Find<P> {
             (None, 1) => format!("1 match{more}"),
             (None, total) => format!("{total} matches{more}"),
         })
+    }
+
+    pub fn shown(&self) -> Found<P> {
+        Found {
+            places: Rc::clone(&self.places),
+            hits: Rc::clone(&self.hits),
+            current: self.current,
+        }
     }
 
     pub fn found(&self, place: &P) -> Vec<(TextRange, bool)> {
@@ -570,5 +629,30 @@ mod tests {
         find.draft = TextField::new("  ");
         assert!(find.retyped());
         assert_eq!(find.said(), None, "no words, nothing to say");
+    }
+
+    #[test]
+    fn a_place_moved_where_it_shows_other_spans_or_the_find_lands_on_or_leaves_it() {
+        let mut find = typed("cat");
+        let moved = |find: &Find<u8>, was: &Found<u8>| {
+            let mut moved = find.shown().moved_since(was);
+            moved.sort();
+            moved
+        };
+        let texts = [(1, "a cat"), (3, "no dog"), (2, "cat and cat")];
+        laid(&mut find, &texts);
+        let was = find.shown();
+        assert!(moved(&find, &was).is_empty());
+        assert_eq!(moved(&find, &Found::default()), [1, 2]);
+        find.step(true);
+        assert_eq!(moved(&find, &was), [1]);
+        let was = find.shown();
+        find.step(true);
+        assert_eq!(moved(&find, &was), [1, 2]);
+        let was = find.shown();
+        laid(&mut find, &texts);
+        assert!(moved(&find, &was).is_empty(), "laid again as it was");
+        find.seen(&3, find.spans("a cat now"));
+        assert_eq!(moved(&find, &was), [3]);
     }
 }

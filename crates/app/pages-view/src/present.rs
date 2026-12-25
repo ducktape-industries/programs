@@ -12,7 +12,7 @@ use view::prelude::*;
 use crate::Pages;
 use crate::doc::Doc;
 use crate::focus::Words;
-use crate::page_lines::{Beside, Line, beside, line_of};
+use crate::page_lines::{Beside, Line, beside};
 
 /// Another person as they are drawn beside a block.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,7 +79,7 @@ fn latest(heard: impl IntoIterator<Item = (u64, u64, Here)>) -> BTreeMap<u64, He
 }
 
 fn heard_at_or_above(doc: &Doc, row: BlockId, block: BlockId) -> Option<BlockId> {
-    let is_heard = |id: &BlockId| doc.sync.heard.nodes.contains_key(id);
+    let is_heard = |id: &BlockId| doc.sync.heard.nodes().contains_key(id);
     if is_heard(&block) {
         return Some(block);
     }
@@ -146,9 +146,8 @@ impl Pages {
         let laid = doc.laid();
         let seen = self.open_page.contents.seen_of(doc.page.id)?;
         let is_seen = |block: BlockId| {
-            let line = line_of(&doc.rows, block);
-            let at = line.and_then(|line| laid.lines.iter().position(|each| *each == line));
-            at.is_some_and(|at| seen.contains(&at))
+            let place = laid.place(block);
+            place.is_some_and(|place| seen.contains(&place.line))
         };
         let caret = self
             .open_page
@@ -366,7 +365,7 @@ impl Pages {
         let mut found: BTreeMap<Beside, Vec<Person>> = BTreeMap::new();
         let Some(doc) = &self.doc else { return found };
         for (account, here) in self.open_page.present.people() {
-            let Some(at) = beside(&doc.rows, here.block) else {
+            let Some(at) = beside(doc.around(here.block), here.block) else {
                 continue;
             };
             let editing = here.editing;

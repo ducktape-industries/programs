@@ -1,21 +1,16 @@
-//! A page's sections as their headings show them: each heading's blocks to the next heading of its
-//! level or above and who else is editing in them now; and its contents, the headings and
-//! subheadings with the one being read.
+//! A page's sections as their headings show them: who else is editing now between each heading and
+//! the next one of its level or above; and its contents, the headings and subheadings with the one
+//! being read.
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
+use std::rc::Rc;
 
 use pages_contract::{BlockId, Editor, PageId};
 
 use crate::Pages;
 use crate::block::Kind;
-use crate::doc::Row;
-
-/// One heading's section: its blocks and who else is editing in them now.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Section {
-    pub(crate) blocks: Vec<BlockId>,
-    pub(crate) editing: Vec<u64>,
-}
+use crate::doc::{Doc, Moved, Row};
+use crate::page_lines;
 
 /// One line of a page's contents: a heading, how far it stands below the page's shallowest one
 /// and its words.
@@ -157,49 +152,43 @@ fn ends(head: u8, next: Option<u8>) -> bool {
     }
 }
 
-fn with_children(row: &Row, into: &mut Vec<BlockId>) {
-    into.push(row.id);
-    for child in &row.children {
-        with_children(child, into);
+/// The headings whose sections the row at `at` is in, itself among them.
+fn heads_over(rows: &[Row], at: usize) -> Vec<BlockId> {
+    let mut above = None;
+    let mut heads = Vec::new();
+    for row in rows.iter().take(at + 1).rev() {
+        let head = level(&row.block.kind).filter(|head| !ends(*head, above));
+        if let Some(head) = head {
+            above = Some(head);
+            heads.push(row.id);
+        }
     }
+    heads
 }
 
+/// The headings in whose sections somebody else than `me` edits, and who does.
 pub(crate) fn sections(
-    rows: &[Row],
+    doc: &Doc,
     editors: &[Editor],
     me: Option<u64>,
-) -> BTreeMap<BlockId, Section> {
-    let mut found = BTreeMap::new();
-    for (at, row) in rows.iter().enumerate() {
-        let Some(head) = level(&row.block.kind) else {
-            continue;
-        };
-        let mut blocks = Vec::new();
-        with_children(row, &mut blocks);
-        for next in &rows[at + 1..] {
-            if ends(head, level(&next.block.kind)) {
-                break;
-            }
-            with_children(next, &mut blocks);
+) -> BTreeMap<BlockId, BTreeSet<u64>> {
+    let laid = doc.laid();
+    let row_of = |block: BlockId| {
+        let at = laid.place(block)?.row;
+        let row = doc.rows.get(at)?;
+        page_lines::holds(row, block).then_some(at)
+    };
+    let mut found: BTreeMap<BlockId, BTreeSet<u64>> = BTreeMap::new();
+    for editor in editors.iter().filter(|editor| Some(editor.by) != me) {
+        let heads = row_of(editor.block).map(|at| heads_over(&doc.rows, at));
+        for head in heads.into_iter().flatten() {
+            found.entry(head).or_default().insert(editor.by);
         }
-        found.insert(row.id, section_of(blocks, editors, me));
     }
     found
 }
 
-fn section_of(blocks: Vec<BlockId>, editors: &[Editor], me: Option<u64>) -> Section {
-    let editing: BTreeSet<u64> = (editors.iter())
-        .filter(|editor| Some(editor.by) != me)
-        .filter(|editor| blocks.contains(&editor.block))
-        .map(|editor| editor.by)
-        .collect();
-    Section {
-        blocks,
-        editing: editing.into_iter().collect(),
-    }
-}
-
-pub(crate) fn contents(rows: &[Row]) -> Vec<Entry> {
+fn contents(rows: &[Row]) -> Vec<Entry> {
     let heads = (rows.iter()).filter_map(|row| match row.block.kind {
         Kind::Heading(level) => Some((row, level)),
         _ => None,
@@ -231,13 +220,28 @@ pub(crate) fn reading(
 }
 
 impl Pages {
-    pub(crate) fn sections(&self, agents: &[Editor]) -> BTreeMap<BlockId, Section> {
+    pub(crate) fn sections(&self, agents: &[Editor]) -> BTreeMap<BlockId, BTreeSet<u64>> {
         let Some(doc) = &self.doc else {
             return BTreeMap::new();
         };
         let mut editors = self.people_editing();
         editors.extend(agents.iter().cloned());
-        sections(&doc.rows, &editors, self.me)
+        sections(doc, &editors, self.me)
+    }
+
+    pub(crate) fn settle_headings(&mut self, moved: &Moved) {
+        let Some(doc) = &self.doc else {
+            return;
+        };
+        let laid = doc.laid();
+        let is_moved = |head: &BlockId| moved.rows.contains(head);
+        if !moved.shape & !laid.heads.keys().any(is_moved) {
+            return;
+        }
+        let headings = contents(&doc.rows);
+        if *self.open_page.headings != headings {
+            self.open_page.headings = Rc::new(headings);
+        }
     }
 
     pub(crate) fn go_to_heading(&mut self, block: BlockId) {
@@ -296,13 +300,21 @@ mod tests {
     #[test]
     fn a_section_runs_to_the_next_heading_of_its_level_or_above_and_the_title_to_the_first() {
         let doc = headed();
-        let found = sections(&doc.rows, &[], Some(15));
-        let blocks = |head: BlockId| found[&head].blocks.clone();
-        assert_eq!(found.len(), 5);
-        assert_eq!(blocks(pages::TITLE), [pages::TITLE, 1]);
-        assert_eq!(blocks(2), [2, 3, 4, 5, 6]);
-        assert_eq!(blocks(4), [4, 5, 6]);
-        assert_eq!(blocks(7), [7, 8]);
+        let edited: [(BlockId, &[BlockId]); 9] = [
+            (pages::TITLE, &[pages::TITLE]),
+            (1, &[pages::TITLE]),
+            (2, &[2]),
+            (3, &[2]),
+            (4, &[2, 4]),
+            (5, &[2, 4]),
+            (6, &[2, 4, 6]),
+            (7, &[7]),
+            (8, &[7]),
+        ];
+        for (block, heads) in edited {
+            let found = sections(&doc, &[Editor { block, by: 17 }], Some(15));
+            assert!(found.keys().eq(heads), "{block}: {found:?}");
+        }
     }
 
     #[test]
@@ -319,10 +331,10 @@ mod tests {
             Editor { block: 3, by: 15 },
             Editor { block: 99, by: 18 },
         ];
-        let found = sections(&doc.rows, &editors, Some(15));
-        assert_eq!(found[&pages::TITLE].editing, [17]);
-        let nobody = sections(&doc.rows, &[], Some(15));
-        assert!(nobody[&pages::TITLE].editing.is_empty());
+        let found = sections(&doc, &editors, Some(15));
+        let someone = BTreeMap::from([(pages::TITLE, BTreeSet::from([17]))]);
+        assert_eq!(found, someone);
+        assert!(sections(&doc, &[], Some(15)).is_empty());
     }
 
     #[test]

@@ -1,5 +1,7 @@
-use crate::{AnyElement, App, Element, IntoElement, Lowering, Window, wire};
-use gpui::{ElementId, Pixels, StyleRefinement, Styled, px};
+use crate::kept_rows::{KeptRows, RowsMoved, SentRows, Stood, parted};
+use crate::{AnyElement, App, Element, IntoElement, Lowering, Window, slots, wire};
+use gpui::{ElementId, Pixels, Size, StyleRefinement, Styled, px};
+use std::any::Any;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::{cell::RefCell, ops::Range, rc::Rc};
 
@@ -26,6 +28,8 @@ struct Inner {
     commands: Vec<wire::ListCommand>,
     every_row: bool,
     drawn: Option<Drawn>,
+    seen: Option<Range<usize>>,
+    kept: KeptRows,
 }
 
 /// Where the last frame drew a list, and whether the host said since how it stands there.
@@ -34,20 +38,49 @@ struct Drawn {
     is_answered: bool,
 }
 
-/// The lists the last frame drew: the host drops the state of one the next frame leaves out.
+/// The lists the last frame drew: the host drops the state of one the next frame leaves out. And
+/// what the frame being drawn says of those whose rows stand.
 #[derive(Default)]
-pub(crate) struct Lists(RefCell<Vec<ListState>>);
+pub(crate) struct Lists {
+    drawn: RefCell<Vec<ListState>>,
+    sent: RefCell<Vec<SentRows>>,
+}
 
 impl Lists {
-    pub(crate) fn drawn(&self, now: Vec<ListState>) {
-        let before = self.0.replace(now);
-        let now = self.0.borrow();
+    pub(crate) fn drawn(&self, now: Vec<ListState>, slots: &slots::Context) {
+        let before = self.drawn.replace(now);
+        let now = self.drawn.borrow();
         let left_out = |state: &&ListState| !now.iter().any(|held| held.is(state));
-        (before.iter().filter(left_out)).for_each(ListState::is_dropped_by_the_host);
+        (before.iter().filter(left_out)).for_each(|state| state.is_dropped_by_the_host(slots));
     }
 
-    pub(crate) fn frame_lost(&self) {
-        (self.0.take().iter()).for_each(ListState::is_dropped_by_the_host);
+    pub(crate) fn frame_lost(&self, slots: &slots::Context) {
+        (self.drawn.take().iter()).for_each(|state| state.is_dropped_by_the_host(slots));
+    }
+
+    pub(crate) fn are_unsent(&self, slots: &slots::Context) {
+        (self.drawn.borrow().iter()).for_each(|state| state.rows_are_unsent(slots));
+    }
+
+    pub(crate) fn all_are_due(&self) {
+        for state in self.drawn.borrow().iter() {
+            state.0.inner.borrow_mut().kept.all_are_due();
+        }
+    }
+
+    pub(crate) fn stand_at(&self, size: Size<Pixels>) -> bool {
+        let drawn = self.drawn.borrow();
+        (drawn.iter()).all(|state| state.0.inner.borrow().kept.stand_at(size))
+    }
+
+    pub(crate) fn resized(&self, size: Size<Pixels>) {
+        for state in self.drawn.borrow().iter() {
+            state.0.inner.borrow_mut().kept.resized(size);
+        }
+    }
+
+    pub(crate) fn take_sent(&self) -> Vec<SentRows> {
+        self.sent.take()
     }
 }
 
@@ -78,6 +111,8 @@ impl ListState {
                 commands: Vec::new(),
                 every_row: false,
                 drawn: None,
+                seen: None,
+                kept: KeptRows::default(),
             }),
             scroll_handler: RefCell::new(None),
         }));
@@ -88,6 +123,9 @@ impl ListState {
             .push(wire::ListCommand::Reset { count: item_count });
         state
     }
+    /// The host is to hold every row, so its reach is what they all measure: those it opens on in
+    /// the first frame and a screenful more in each one after. The list says what its rows read
+    /// ([`List::rows_read`]).
     pub fn lower_every_row(self) -> Self {
         self.0.inner.borrow_mut().every_row = true;
         self
@@ -98,6 +136,8 @@ impl ListState {
         inner.requested = initial_range(count, inner.alignment);
         inner.anchor = None;
         inner.asked_to_show = None;
+        inner.seen = None;
+        inner.kept.take_all();
         inner.push(wire::ListCommand::Reset { count });
     }
     pub fn remeasure(&self) {
@@ -151,7 +191,10 @@ impl ListState {
             initial_range(inner.item_count, inner.alignment)
         } else {
             let grown = held.start.min(old_range.start)..shifted(held.end.max(old_range.end));
-            let screenful_past_held = held.len() + INITIAL_ROWS;
+            let screenful_past_held = match inner.every_row {
+                true => usize::MAX,
+                false => held.len() + INITIAL_ROWS,
+            };
             match (grown.len() > screenful_past_held, inner.following_tail) {
                 (false, _) => grown,
                 (true, true) => grown.end - screenful_past_held..grown.end,
@@ -159,6 +202,15 @@ impl ListState {
             }
         };
         inner.requested = bounded_range(edited, inner.item_count);
+        inner.kept.splice(old_range.clone(), count);
+        inner.seen = inner.seen.take().map(|seen| {
+            let after = |at: usize| match (at >= old_range.end, at > old_range.start) {
+                (true, _) => shifted(at),
+                (false, true) => old_range.start + count,
+                (false, false) => at,
+            };
+            after(seen.start)..after(seen.end)
+        });
         let index_after = |at: usize| match (old_range.contains(&at), old_range.end <= at) {
             (true, _) => None,
             (false, true) => Some(shifted(at)),
@@ -201,6 +253,7 @@ impl ListState {
             .item_ix
             .min(inner.item_count.saturating_sub(INITIAL_ROWS));
         inner.hold(start..offset.item_ix.saturating_add(INITIAL_ROWS));
+        inner.seen = None;
         inner.following_tail &= offset.item_ix >= inner.item_count;
         inner.anchor = Some(offset);
         inner.asked_to_show = None;
@@ -212,6 +265,7 @@ impl ListState {
             item_ix: inner.item_count,
             offset_in_item: px(0.),
         });
+        inner.seen = None;
         inner.ask_to_show(wire::ListCommand::ScrollToEnd);
     }
     pub fn scroll_to_reveal_item(&self, ix: usize) {
@@ -249,7 +303,7 @@ impl ListState {
         let drawn = |state: &Self| {
             let inner = state.0.inner.borrow();
             let hears_scrolls = state.0.scroll_handler.borrow().is_some();
-            (inner.revision, inner.lowered_rows(), hears_scrolls)
+            (inner.revision, inner.requested.clone(), hears_scrolls)
         };
         let kept = drawn(self);
         move |_| drawn(&state) == kept
@@ -257,12 +311,21 @@ impl ListState {
     pub(crate) fn is(&self, other: &Self) -> bool {
         Rc::ptr_eq(&self.0, &other.0)
     }
-    fn is_dropped_by_the_host(&self) {
+    fn is_dropped_by_the_host(&self, slots: &slots::Context) {
         self.0.inner.borrow_mut().drawn = None;
+        self.rows_are_unsent(slots);
+    }
+    fn rows_are_unsent(&self, slots: &slots::Context) {
+        let mut inner = self.0.inner.borrow_mut();
+        inner.rows_are_unsent();
+        inner.kept.lets_go(slots);
     }
     fn commands_drawing_it_at(&self, path: &[wire::ElementIdWire]) -> Vec<wire::ListCommand> {
         let mut inner = self.0.inner.borrow_mut();
         let drawn = inner.drawn.take().filter(|drawn| drawn.path == path);
+        if drawn.is_none() {
+            inner.rows_are_unsent();
+        }
         let is_made_anew_there = match &drawn {
             None => true,
             Some(drawn) if drawn.is_answered => false,
@@ -282,9 +345,6 @@ impl ListState {
     }
     fn request(&self, request: &wire::ListRequest) -> bool {
         let mut inner = self.0.inner.borrow_mut();
-        if inner.every_row {
-            return false;
-        }
         let held = inner.requested.clone();
         inner.hold(request.start..request.end);
         inner.requested != held
@@ -313,7 +373,128 @@ impl ListState {
         *self.0.scroll_handler.borrow_mut() = handler;
     }
 }
+impl ListState {
+    fn lower_rows(
+        &self,
+        render_item: &mut ItemRenderer,
+        lowering: &mut Lowering<'_>,
+    ) -> Vec<wire::Node> {
+        let range = {
+            let inner = self.0.inner.borrow();
+            assert!(
+                !inner.every_row,
+                "a list that lowers every row says what its rows read (`rows_read`)"
+            );
+            inner.requested.clone()
+        };
+        let row = |index| {
+            let (window, app) = lowering.parts();
+            let row = render_item(index, window, app);
+            lowering.lower_row(index, row)
+        };
+        range.map(row).collect()
+    }
+    fn lower_rows_that_stand(
+        &self,
+        path: &[wire::ElementIdWire],
+        reads: RowsRead,
+        render_item: &mut ItemRenderer,
+        lowering: &mut Lowering<'_>,
+    ) -> Vec<wire::Node> {
+        assert!(
+            lowering.is_in_no_memo(),
+            "the rows of {path:?} stand in the view's own tree: draw the list in no memo, part or \
+             tooltip"
+        );
+        let RowsRead { now, moved } = reads;
+        let was = self.0.inner.borrow().kept.reads.clone();
+        let (window, app) = lowering.parts();
+        let moved = was.map_or(RowsMoved::All, |was| moved(was, window, app));
+        let app = app.inner.clone();
+        let (held, due, waits) = {
+            let mut inner = self.0.inner.borrow_mut();
+            inner.kept.lets_go(&app.slots);
+            inner.rows_due(moved, now, &app)
+        };
+        let mut row = |index, since, lowering: &mut Lowering<'_>| {
+            let build = |window: &mut Window, app: &mut App| render_item(index, window, app);
+            lowering.lower_row_to_stand(index, since, build)
+        };
+        let mut rows = wire::Rows::default();
+        let mut children = Vec::with_capacity(due.len());
+        for index in due.iter().copied() {
+            let stood = self.0.inner.borrow_mut().kept.lowers(index);
+            if let Some(stood) = &stood {
+                slots::let_go(&app.slots, &stood.journal);
+            }
+            let since = stood.as_ref().map(|stood| stood.render);
+            let (node, stands) = row(index, since, lowering);
+            self.0.inner.borrow_mut().kept.stands(index, stands);
+            children.push(node);
+            rows.carried.push(wire::RowAt {
+                index: index - held.start,
+                is_new: stood.is_none(),
+            });
+        }
+        let mut looked_again = Vec::new();
+        let stands = held
+            .clone()
+            .filter(|index| due.binary_search(index).is_err());
+        for index in stands.filter(|_| app.drawing.checks()) {
+            if self.0.inner.borrow().kept.is_due(index) {
+                continue;
+            }
+            let render = {
+                let mut inner = self.0.inner.borrow_mut();
+                inner.kept.lowers(index).expect("a row that stands").render
+            };
+            let (node, stands) = row(index, Some(render), lowering);
+            let stands = Stood { render, ..stands };
+            self.0.inner.borrow_mut().kept.stands(index, stands);
+            looked_again.push((index - held.start, node));
+        }
+        let mut inner = self.0.inner.borrow_mut();
+        rows.gone = inner.kept.take_gone();
+        for index in held.clone() {
+            lowering.row_stands_with(inner.kept.at(index).expect("a row just lowered or held"));
+        }
+        if children.len() < held.len() {
+            let path = path.to_vec();
+            app.lists.sent.borrow_mut().push(SentRows {
+                path,
+                rows,
+                looked_again,
+            });
+        }
+        if waits {
+            app.dirty.set(true);
+        }
+        children
+    }
+}
 impl Inner {
+    fn rows_due(
+        &mut self,
+        moved: RowsMoved,
+        reads: Rc<dyn Any>,
+        app: &crate::context::AppState,
+    ) -> (Range<usize>, Vec<usize>, bool) {
+        let opens = self.kept.is_empty();
+        if self.every_row & !opens {
+            self.fills(INITIAL_ROWS);
+        }
+        self.kept.hold(self.requested.clone());
+        self.kept.moved(moved, app);
+        self.kept.reads = Some(reads);
+        let room = match self.every_row {
+            true => INITIAL_ROWS,
+            false => usize::MAX,
+        };
+        let (due, waits) = self.kept.due(&self.on_screen(), room);
+        let holds_all = self.requested.len() == self.item_count;
+        let fills = self.every_row & !holds_all;
+        (self.requested.clone(), due, waits | fills)
+    }
     fn top(&self) -> ListOffset {
         self.anchor.unwrap_or_else(|| ListOffset {
             item_ix: match self.alignment {
@@ -347,7 +528,10 @@ impl Inner {
         let held = self.requested.clone();
         let trimmed = held.start.max(keep.start)..held.end.min(keep.end);
         let shows_rows = event.visible_start < event.visible_end;
-        if shows_rows & !trimmed.is_empty() {
+        if shows_rows {
+            self.seen = Some(event.visible_start..event.visible_end);
+        }
+        if shows_rows & !trimmed.is_empty() & !self.every_row {
             self.requested = trimmed;
         }
     }
@@ -373,11 +557,32 @@ impl Inner {
         self.asked_to_show = Some(command.clone());
         self.push(command);
     }
-    fn lowered_rows(&self) -> Range<usize> {
-        match self.every_row {
-            true => 0..self.item_count,
-            false => self.requested.clone(),
+    fn rows_are_unsent(&mut self) {
+        if !self.kept.is_empty() {
+            self.requested = self.on_screen();
         }
+        self.kept.is_unsent();
+    }
+    fn on_screen(&self) -> Range<usize> {
+        let (from, to) = match (&self.seen, &self.asked_to_show) {
+            (Some(seen), _) => {
+                let margin = margin_rows(self.overdraw);
+                (seen.start.saturating_sub(margin), seen.end + margin)
+            }
+            (None, Some(wire::ListCommand::ScrollToRevealItem(at))) => {
+                (at.saturating_sub(INITIAL_ROWS), at + INITIAL_ROWS)
+            }
+            (None, _) => {
+                let top = self.top().item_ix;
+                (top.saturating_sub(INITIAL_ROWS), top + INITIAL_ROWS)
+            }
+        };
+        bounded_range(from..to, self.item_count)
+    }
+    fn fills(&mut self, room: usize) {
+        let held = self.requested.clone();
+        let (above, below) = parted(held.start, self.item_count - held.end, room);
+        self.requested = held.start - above..held.end + below;
     }
     fn hold(&mut self, asked: Range<usize>) {
         let count = self.item_count;
@@ -420,9 +625,15 @@ pub struct List {
     id: ElementId,
     state: ListState,
     render_item: ItemRenderer,
+    rows_read: Option<RowsRead>,
     style: Box<StyleRefinement>,
     sizing_behavior: ListSizingBehavior,
 }
+struct RowsRead {
+    now: Rc<dyn Any>,
+    moved: MovedSince,
+}
+type MovedSince = Box<dyn FnOnce(Rc<dyn Any>, &mut Window, &mut App) -> RowsMoved>;
 /// A variable-height list of `state`'s items, each row built by
 /// `render_item`.
 ///
@@ -455,6 +666,7 @@ pub fn list(
         id: id.into(),
         state,
         render_item: Box::new(render_item),
+        rows_read: None,
         style: Box::default(),
         sizing_behavior: ListSizingBehavior::default(),
     }
@@ -462,6 +674,29 @@ pub fn list(
 impl List {
     pub fn with_sizing_behavior(mut self, behavior: ListSizingBehavior) -> Self {
         self.sizing_behavior = behavior;
+        self
+    }
+    /// Its rows stand: each is lowered once and again only when it moved, so a frame costs what
+    /// moved and not what the list holds. `reads` is all that `render_item` draws a row from but
+    /// what the view kit hears itself (the theme, the size a row measured, an entity it read), and
+    /// `moved` names the rows that differ between what they were last drawn from and `reads`. Rows
+    /// off the screen that moved together are lowered a screenful a frame and stand as they were
+    /// till then. A row's root has an id, and the list is drawn by the view itself, in no memo and
+    /// no part. In a debug build each row that stands is lowered again and held to what was sent.
+    pub fn rows_read<D: 'static>(
+        mut self,
+        reads: D,
+        moved: impl FnOnce((Rc<D>, Rc<D>), &mut Window, &mut App) -> RowsMoved + 'static,
+    ) -> Self {
+        let now = Rc::new(reads);
+        let held: Rc<dyn Any> = now.clone();
+        self.rows_read = Some(RowsRead {
+            now: held,
+            moved: Box::new(move |was, window, app| match was.downcast::<D>() {
+                Ok(was) => moved((was, now), window, app),
+                Err(_) => RowsMoved::All,
+            }),
+        });
         self
     }
 }
@@ -480,6 +715,7 @@ impl Element for List {
             id: _,
             state,
             mut render_item,
+            rows_read,
             style,
             sizing_behavior,
         } = *self;
@@ -505,7 +741,11 @@ impl Element for List {
                 },
             )
         });
-        let (item_count, alignment, overdraw, following_tail, revision, range) = {
+        let children = match rows_read {
+            Some(reads) => state.lower_rows_that_stand(&path, reads, &mut render_item, lowering),
+            None => state.lower_rows(&mut render_item, lowering),
+        };
+        let (item_count, alignment, overdraw, following_tail, revision, range_start) = {
             let inner = state.0.inner.borrow();
             (
                 inner.item_count,
@@ -513,15 +753,9 @@ impl Element for List {
                 inner.overdraw,
                 inner.tail_mode,
                 inner.revision,
-                inner.lowered_rows(),
+                inner.requested.start,
             )
         };
-        let mut children = Vec::with_capacity(range.len());
-        for index in range.clone() {
-            let (window, app) = lowering.parts();
-            let row = render_item(index, window, app);
-            children.push(lowering.lower_row(index, row));
-        }
         let id = path
             .last()
             .cloned()
@@ -538,7 +772,7 @@ impl Element for List {
             commands,
             request_handler,
             scroll_handler,
-            range_start: range.start,
+            range_start,
             style: lowering.style(&style),
             interactivity: Default::default(),
             children,
@@ -776,70 +1010,6 @@ mod tests {
             assert_eq!(view.state.logical_scroll_top().item_ix, 1_990);
             assert!(!view.state.is_following_tail());
         });
-    }
-
-    #[test]
-    fn a_list_lowering_every_row_lowers_them_whatever_the_host_asks_or_shows() {
-        let (mut cx, view) = opened();
-        let state = ListState::new(300, ListAlignment::Top, px(0.)).lower_every_row();
-        let held = state.clone();
-        cx.update(&view, |view, _, cx| {
-            view.state = held;
-            cx.notify();
-        });
-        cx.tick(vec![]);
-        let lowered = |cx: &TestAppContext| match cx.root() {
-            wire::Node::List {
-                range_start,
-                children,
-                ..
-            } => *range_start..*range_start + children.len(),
-            other => panic!("expected list, got {other:?}"),
-        };
-        assert_eq!(lowered(&cx), 0..300);
-        let (handler, scroll_handler) = match cx.root() {
-            wire::Node::List {
-                request_handler,
-                scroll_handler,
-                ..
-            } => (
-                *request_handler,
-                scroll_handler.expect("settled scroll route"),
-            ),
-            other => panic!("expected list, got {other:?}"),
-        };
-        let renders = cx.renders();
-        cx.tick(vec![wire::Event::ListRequest {
-            handler,
-            request: wire::ListRequest {
-                start: 290,
-                end: 300,
-            },
-        }]);
-        assert_eq!(
-            cx.renders(),
-            renders,
-            "every row asked for is lowered already"
-        );
-        cx.tick(vec![wire::Event::ListScroll {
-            handler: scroll_handler,
-            event: wire::ListScroll {
-                visible_start: 140,
-                visible_end: 150,
-                count: 300,
-                is_scrolled: true,
-                is_following_tail: false,
-                offset: wire::ListOffset {
-                    item_ix: 140,
-                    offset_in_item: 0.,
-                },
-            },
-        }]);
-        assert_eq!(lowered(&cx), 0..300, "a settled scroll keeps every row");
-        state.splice(10..20, 30);
-        cx.app_mut().notify();
-        cx.tick(vec![]);
-        assert_eq!(lowered(&cx), 0..320, "rows put by a splice are lowered too");
     }
 
     #[test]

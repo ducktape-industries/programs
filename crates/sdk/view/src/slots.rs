@@ -111,6 +111,15 @@ struct Slot {
     seen: u64,
 }
 
+/// What a slot was last seen in, while a row of a list stands with it: no frame.
+const STANDS: u64 = u64::MAX;
+
+#[derive(Default)]
+struct Taken {
+    keys: Vec<Key>,
+    scopes: Vec<ScopeKey>,
+}
+
 #[derive(Default)]
 struct Routes {
     ids: HashMap<Key, Slot>,
@@ -124,6 +133,12 @@ struct Routes {
     counters: Vec<(Kind, u32)>,
     marks: Vec<usize>,
     journals: Vec<Journal>,
+    // what this frame took, and what goes at its end unless it is among that: what the last frame
+    // took and what a row that stood let go of
+    taken: Taken,
+    leaving: Taken,
+    // what the content of a tooltip took, by the route that opens it, whose end is theirs
+    inside: HashMap<u32, Taken>,
 }
 
 #[derive(Default)]
@@ -156,6 +171,9 @@ impl Routes {
             };
             for journal in &mut self.journals {
                 journal.scopes.push(key.clone());
+            }
+            if self.is_first_take(self.scopes.get(&key), key.within) {
+                self.takes_of(key.within).scopes.push(key.clone());
             }
             parent = match self.scopes.entry(key) {
                 Entry::Occupied(mut slot) => {
@@ -203,6 +221,9 @@ impl Routes {
         for journal in &mut self.journals {
             journal.keys.push(key);
         }
+        if self.is_first_take(self.ids.get(&key), key.within) {
+            self.takes_of(key.within).keys.push(key);
+        }
         let id = match self.ids.entry(key) {
             Entry::Occupied(mut slot) => {
                 slot.get_mut().seen = self.frame;
@@ -220,6 +241,21 @@ impl Routes {
         };
         self.live.insert(id, route);
         id
+    }
+
+    fn is_first_take(&self, slot: Option<&Slot>, within: Option<u32>) -> bool {
+        match (slot, within) {
+            (None, _) => true,
+            (Some(_), Some(_)) => false,
+            (Some(slot), None) => slot.seen != self.frame,
+        }
+    }
+
+    fn takes_of(&mut self, within: Option<u32>) -> &mut Taken {
+        match within {
+            Some(owner) => self.inside.entry(owner).or_default(),
+            None => &mut self.taken,
+        }
     }
 
     fn begin_journal(&mut self) {
@@ -258,22 +294,40 @@ impl Routes {
         if !held {
             return false;
         }
-        let frame = self.frame;
-        for key in &journal.keys {
-            if let Some(slot) = self.ids.get_mut(key) {
-                slot.seen = frame;
-            }
-        }
-        for key in &journal.scopes {
-            if let Some(slot) = self.scopes.get_mut(key) {
-                slot.seen = frame;
-            }
-        }
+        self.see(journal, self.frame);
+        self.taken.keys.extend_from_slice(&journal.keys);
+        self.taken.scopes.extend(journal.scopes.iter().cloned());
         for outer in &mut self.journals {
             outer.keys.extend_from_slice(&journal.keys);
             outer.scopes.extend(journal.scopes.iter().cloned());
         }
         true
+    }
+
+    fn see(&mut self, journal: &Journal, seen: u64) {
+        for key in &journal.keys {
+            if let Some(slot) = self.ids.get_mut(key) {
+                slot.seen = seen;
+            }
+        }
+        for key in &journal.scopes {
+            if let Some(slot) = self.scopes.get_mut(key) {
+                slot.seen = seen;
+            }
+        }
+    }
+
+    /// The row lowered with `journal` stands: its routes outlive every frame until it is let go of.
+    fn stand(&mut self, journal: &Journal) {
+        self.see(journal, STANDS);
+    }
+
+    /// The row lowered with `journal` stands no more: this frame takes its routes again, or its end
+    /// drops them.
+    fn let_go(&mut self, journal: &Journal) {
+        self.see(journal, 0);
+        self.leaving.keys.extend_from_slice(&journal.keys);
+        self.leaving.scopes.extend(journal.scopes.iter().cloned());
     }
 
     fn get(&self, id: u32) -> Option<Rc<dyn Any>> {
@@ -300,25 +354,31 @@ impl Routes {
     }
 
     fn end_frame(&mut self) {
+        let taken = std::mem::take(&mut self.taken);
+        let leaving = std::mem::replace(&mut self.leaving, taken);
         let frame = self.frame;
-        let kept: HashSet<u32> = self
-            .ids
-            .values()
-            .filter(|slot| slot.seen == frame)
-            .map(|slot| slot.id)
-            .collect();
-        let alive = |seen: u64, within: Option<u32>| {
-            seen == frame || within.is_some_and(|owner| kept.contains(&owner))
-        };
-        let live = &mut self.live;
-        self.ids.retain(|key, slot| {
-            let alive = alive(slot.seen, key.within);
-            if !alive {
-                live.remove(&slot.id);
+        let leaves = |slot: &Slot| (slot.seen != frame) & (slot.seen != STANDS);
+        let mut gone = Vec::new();
+        for key in &leaving.keys {
+            if self.ids.get(key).is_some_and(leaves) {
+                gone.extend(self.ids.remove(key).map(|slot| slot.id));
             }
-            alive
-        });
-        self.scopes.retain(|key, slot| alive(slot.seen, key.within));
+        }
+        for key in &leaving.scopes {
+            if self.scopes.get(key).is_some_and(leaves) {
+                self.scopes.remove(key);
+            }
+        }
+        while let Some(id) = gone.pop() {
+            self.live.remove(&id);
+            let inside = self.inside.remove(&id).unwrap_or_default();
+            for key in &inside.keys {
+                gone.extend(self.ids.remove(key).map(|slot| slot.id));
+            }
+            for key in &inside.scopes {
+                self.scopes.remove(key);
+            }
+        }
     }
 }
 
@@ -396,6 +456,14 @@ pub(crate) fn end_journal(context: &Context) -> Journal {
 
 pub(crate) fn replay(context: &Context, journal: &Journal) -> bool {
     context.0.borrow_mut().routes.replay(journal)
+}
+
+pub(crate) fn stand(context: &Context, journal: &Journal) {
+    context.0.borrow_mut().routes.stand(journal);
+}
+
+pub(crate) fn let_go(context: &Context, journal: &Journal) {
+    context.0.borrow_mut().routes.let_go(journal);
 }
 
 pub(crate) fn begin_frame(context: &Context) {

@@ -98,6 +98,11 @@ impl AppState {
             false => styles.intern(style),
         }
     }
+    /// Something every subtree may read changed: each one kept lowers again.
+    pub fn forget_kept(&self) {
+        self.memos.borrow_mut().forget();
+        self.lists.all_are_due();
+    }
     fn reads(&self, entity: u64, of: &'static str) {
         if self.drawing.is_on() {
             let version = self.memos.borrow().notifies(entity);
@@ -300,7 +305,7 @@ impl App {
         self.set_shared_global(TypeId::of::<G>(), Rc::new(global));
     }
     pub(crate) fn set_shared_global(&mut self, kind: TypeId, global: Rc<dyn Any>) {
-        self.inner.memos.borrow_mut().forget();
+        self.inner.forget_kept();
         self.refresh_globals();
         Rc::make_mut(&mut self.globals).insert(kind, global);
         *self.inner.globals.borrow_mut() = self.globals.clone();

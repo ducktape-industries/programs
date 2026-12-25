@@ -69,6 +69,14 @@ pub(crate) enum Read {
 }
 
 impl Read {
+    pub fn follows_the_size(&self) -> bool {
+        matches!(self, Self::Answer(_) | Self::Follower(_))
+    }
+
+    pub fn is_the_state_of(&self, entity: Option<u64>) -> bool {
+        matches!(self, Self::State { id, .. } if Some(*id) == entity)
+    }
+
     pub fn stands_at(&self, size: Size<Pixels>) -> bool {
         match self {
             Self::Answer(stands) => stands(size),
@@ -127,8 +135,14 @@ impl Measured {
     }
 
     pub fn close(&self) -> Vec<Read> {
-        let Open { reads, .. } = self.open.borrow_mut().pop().expect("its own reads");
+        let reads = self.close_apart();
         self.again(&reads);
+        reads
+    }
+
+    /// [`close`](Self::close) for a row that stands: what is around it is not drawn from its reads.
+    pub fn close_apart(&self) -> Vec<Read> {
+        let Open { reads, .. } = self.open.borrow_mut().pop().expect("its own reads");
         reads
     }
 

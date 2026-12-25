@@ -95,6 +95,7 @@ pub struct Links<Q: Question> {
     chain: String,
     limit: u64,
     moved: u64,
+    shown: Vec<String>,
     sources: BTreeMap<String, Source<Q::Answer>>,
 }
 
@@ -104,6 +105,7 @@ impl<Q: Question> Default for Links<Q> {
             chain: String::new(),
             limit: 0,
             moved: 0,
+            shown: Vec::new(),
             sources: BTreeMap::new(),
         }
     }
@@ -167,15 +169,21 @@ impl<Q: Question> Links<Q> {
         cx: &mut Context<V>,
         of: Of<V, Q>,
     ) {
+        let links: Vec<String> = links.into_iter().collect();
+        let limit = limit.max(1);
+        let is_as_shown = (self.chain == chain) & (self.limit == limit) & (self.shown == links);
+        if is_as_shown {
+            return;
+        }
         if self.chain != chain {
             self.sources.clear();
             self.chain = chain.to_owned();
         }
-        self.limit = limit.max(1);
+        self.limit = limit;
         let on_chain = chain.parse::<ducklink::ChainId>().ok();
         let mut wanted: BTreeMap<String, BTreeSet<Path>> = BTreeMap::new();
-        for link in links {
-            let Ok(link) = ducklink::Link::parse(&link) else {
+        for link in &links {
+            let Ok(link) = ducklink::Link::parse(link) else {
                 continue;
             };
             let on_this_chain = Some(link.chain) == on_chain;
@@ -183,6 +191,7 @@ impl<Q: Question> Links<Q> {
                 wanted.entry(link.program).or_default().insert(link.tail);
             }
         }
+        self.shown = links;
         self.sources
             .retain(|program, _| wanted.contains_key(program));
         for (program, paths) in wanted {

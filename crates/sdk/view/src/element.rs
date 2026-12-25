@@ -7,6 +7,7 @@
 //! data once per frame.
 
 use crate::interactivity::{EventListener, InteractiveElement as _, Interactivity};
+use crate::kept_rows::Stood;
 use crate::measured::Read;
 use crate::memo::Why;
 use crate::{App, Window, slots, wire};
@@ -128,6 +129,7 @@ pub struct Lowering<'a> {
     entities: Vec<u64>,
     within: Vec<Vec<crate::memo::Key>>,
     tooltip: bool,
+    row_stands: bool,
     child_back: Option<(usize, u32)>,
 }
 
@@ -153,6 +155,7 @@ impl<'a> Lowering<'a> {
             entities: Vec::new(),
             within: Vec::new(),
             tooltip: false,
+            row_stands: false,
             child_back: None,
         }
     }
@@ -169,6 +172,7 @@ impl<'a> Lowering<'a> {
             entities: Vec::new(),
             within: Vec::new(),
             tooltip: true,
+            row_stands: false,
             child_back: None,
         }
     }
@@ -209,6 +213,10 @@ impl<'a> Lowering<'a> {
             return;
         };
         self.take_child_back_from_its_check(entity);
+        self.offers_back((depth, back));
+    }
+
+    fn offers_back(&mut self, (depth, back): (usize, u32)) {
         let is_the_deepest = self.child_back.is_none_or(|(deepest, _)| depth >= deepest);
         if is_the_deepest {
             self.child_back = Some((depth, back));
@@ -242,7 +250,7 @@ impl<'a> Lowering<'a> {
             by_deps,
             build,
         } = memo;
-        if self.tooltip {
+        if self.tooltip | self.row_stands {
             let element = build(self.window, self.app);
             return self.lower_element(element);
         }
@@ -436,6 +444,67 @@ impl<'a> Lowering<'a> {
         let node = self.lower_element(element);
         debug_assert!(self.row.is_none(), "a row lowers to a node");
         node
+    }
+
+    /// Whether what it lowers is drawn by the view itself, kept by no memo around it.
+    pub(crate) fn is_in_no_memo(&self) -> bool {
+        self.within.is_empty() & !self.tooltip & !self.row_stands
+    }
+
+    /// Row `index` of a list whose rows stand, last lowered in the render `since`: the row, not
+    /// what is in it, is what is kept.
+    pub(crate) fn lower_row_to_stand(
+        &mut self,
+        index: usize,
+        since: Option<u64>,
+        build: impl FnOnce(&mut Window, &mut App) -> AnyElement,
+    ) -> (wire::Node, Stood) {
+        let inner = self.app.inner.clone();
+        let dense_from = inner.dense.borrow().len();
+        let lists_from = self.lists.len();
+        let back_around = self.child_back.take();
+        let kept_from_around = inner.kept_from.replace(since);
+        slots::begin_journal(&inner.slots);
+        inner.measured.open();
+        self.row_stands = true;
+        let element = build(self.window, self.app);
+        let node = self.lower_row(index, element);
+        self.row_stands = false;
+        assert!(
+            node.identity().is_some(),
+            "row {index} of {:?} stands with no id: a row moves, and its number with it",
+            self.authored_path
+        );
+        let drawer = self.drawn_by();
+        let reads = inner.measured.close_apart().into_iter();
+        let (fitted, watched) = reads
+            .filter(|read| !read.is_the_state_of(drawer))
+            .partition(Read::follows_the_size);
+        let journal = slots::end_journal(&inner.slots);
+        slots::stand(&inner.slots, &journal);
+        inner.kept_from.set(kept_from_around);
+        let back = std::mem::replace(&mut self.child_back, back_around);
+        let stood = Stood {
+            journal,
+            dense: inner.dense.borrow_mut().split_off(dense_from),
+            lists: self.lists.split_off(lists_from),
+            watched,
+            fitted,
+            back,
+            render: self.app.renders(),
+        };
+        (node, stood)
+    }
+
+    /// A row that stands is in this frame too, lowered in it or not.
+    pub(crate) fn row_stands_with(&mut self, stood: &Stood) {
+        let mut dense = self.app.inner.dense.borrow_mut();
+        dense.extend(stood.dense.iter().cloned());
+        drop(dense);
+        self.lists.extend(stood.lists.iter().cloned());
+        if let Some(back) = stood.back {
+            self.offers_back(back);
+        }
     }
 
     pub(crate) fn draws_list(&mut self, state: &crate::ListState) {

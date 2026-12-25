@@ -4,6 +4,7 @@ use std::any::Any;
 use std::collections::HashMap;
 
 use crate::element::{AnyElement, Element, IntoElement, Lowering};
+use crate::kept_rows::SentRows;
 use crate::measured::Read;
 use crate::{App, Window, slots, wire};
 
@@ -427,21 +428,52 @@ fn take_what_was_typed(kept: &mut wire::Node, now: &wire::Node) {
 }
 
 fn check(hit: &Hit, kept: &wire::Node) {
-    let Some(now) = &hit.check else {
-        return;
-    };
+    if let Some(now) = &hit.check {
+        let name = format!("memo {} at {:?}", hit.id, hit.path);
+        is_drawn_as(kept, now, &name, "its deps leave out something it reads");
+    }
+}
+
+fn is_drawn_as(kept: &wire::Node, now: &wire::Node, name: &str, why: &str) {
     let (mut was, mut now) = (kept.clone(), now.clone());
     take_what_was_typed(&mut was, &now);
     let patches = wire::diff(&mut was, &mut now);
     assert!(
         patches.is_empty(),
-        "memo {} at {:?} was kept, but lowering it again draws something else ({} patches, \
-         the first {:?}): its deps leave out something it reads",
-        hit.id,
-        hit.path,
+        "{name} was kept, but lowering it again draws something else ({} patches, \
+         the first {:?}): {why}",
         patches.len(),
         patches.first()
     );
+}
+
+fn rows_of<'a>(
+    node: &'a mut wire::Node,
+    of: &[wire::ElementIdWire],
+) -> Option<&'a mut Vec<wire::Node>> {
+    if is_list(node, of) {
+        return node.child_list_mut();
+    }
+    (node.children_mut().iter_mut()).find_map(|child| rows_of(child, of))
+}
+
+fn is_list(node: &wire::Node, of: &[wire::ElementIdWire]) -> bool {
+    matches!(node, wire::Node::List { path, .. } if path == of)
+}
+
+fn drawn_rows_of<'a>(
+    new: &'a mut wire::Node,
+    patches: &'a mut [wire::Patch],
+    of: &[wire::ElementIdWire],
+) -> Option<&'a mut Vec<wire::Node>> {
+    let carried = patches.iter_mut().find_map(|patch| match patch {
+        wire::Patch::Replace { node, .. } | wire::Patch::Insert { node, .. } => rows_of(node, of),
+        _ => None,
+    });
+    match carried {
+        Some(rows) => Some(rows),
+        None => rows_of(new, of),
+    }
 }
 
 pub(crate) fn at_mut<'a>(mut node: &'a mut wire::Node, at: &[u32]) -> Option<&'a mut wire::Node> {
@@ -477,6 +509,7 @@ pub(crate) fn keeping(
     last: &mut wire::Node,
     new: &mut wire::Node,
     hits: &[Hit],
+    lists: &[SentRows],
     checks: bool,
 ) -> Option<Vec<wire::Patch>> {
     let targets: HashMap<&[wire::ElementIdWire], usize> = hits
@@ -486,7 +519,15 @@ pub(crate) fn keeping(
         .collect();
     let standing = find(new, &targets);
     let mut kept = vec![false; hits.len()];
+    let mut met = vec![false; lists.len()];
     let mut keep = |at: &[u32], old: &wire::Node, shell: &wire::Node| {
+        if let Some(list) = lists.iter().position(|list| is_list(shell, &list.path)) {
+            met[list] = is_list(old, &lists[list].path);
+            return match met[list] {
+                true => wire::Kept::Rows(lists[list].rows.clone()),
+                false => wire::Kept::Carry,
+            };
+        }
         let Some(&hit) = standing.get(at) else {
             return wire::Kept::Diff;
         };
@@ -500,6 +541,29 @@ pub(crate) fn keeping(
         wire::Kept::Keep
     };
     let mut patches = wire::diff_keeping(last, new, &mut keep);
+    for (list, _) in lists.iter().zip(met).filter(|(_, met)| !met) {
+        let held = rows_of(last, &list.path).map(std::mem::take);
+        let carried = drawn_rows_of(new, &mut patches, &list.path);
+        let (Some(mut held), Some(rows)) = (held, carried) else {
+            assert!(
+                !checks,
+                "rows of {:?} stand, but the last tree has no such list",
+                list.path
+            );
+            return None;
+        };
+        let carried = std::mem::take(rows);
+        list.rows.settle(&mut held, carried, |_, _, _| {});
+        *rows = held;
+    }
+    for list in lists.iter().filter(|list| !list.looked_again.is_empty()) {
+        let rows = drawn_rows_of(new, &mut patches, &list.path).expect("a list just drawn");
+        for (at, now) in &list.looked_again {
+            let name = format!("row {at} of the rows held in {:?}", list.path);
+            let why = "`rows_read` leaves out something it reads, or did not name it as moved";
+            is_drawn_as(&rows[*at], now, &name, why);
+        }
+    }
     let rest: HashMap<&[wire::ElementIdWire], usize> =
         targets.into_iter().filter(|(_, hit)| !kept[*hit]).collect();
     if rest.is_empty() {

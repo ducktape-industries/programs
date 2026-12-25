@@ -37,6 +37,9 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         | Query::Authors { page, .. }
         | Query::Cursor { page, .. }
         | Query::EditingOf { page, .. }
+        | Query::RunHeads { page, .. }
+        | Query::RunBlocks { page, .. }
+        | Query::ChangedSince { page, .. }
         | Query::Presence { page, .. } => *page,
         Query::Placed { .. }
         | Query::Behind { .. }

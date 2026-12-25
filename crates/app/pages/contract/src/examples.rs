@@ -101,6 +101,29 @@ pub(crate) fn runs() -> Query {
     }
 }
 
+pub(crate) fn run_heads() -> Query {
+    Query::RunHeads {
+        page: 7,
+        list: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn run_blocks() -> Query {
+    Query::RunBlocks {
+        page: 7,
+        run: 3,
+        list: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn changed_since() -> Query {
+    Query::ChangedSince {
+        page: 7,
+        n: 1,
+        list: PageRequest::first(50),
+    }
+}
+
 pub(crate) fn versions() -> Query {
     Query::Versions {
         page: 7,

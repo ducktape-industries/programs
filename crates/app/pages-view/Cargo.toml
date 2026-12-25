@@ -17,7 +17,8 @@ mention-view = { path = "../../sdk/mention-view" }
 conversations-contract = { path = "../conversations/contract", features = ["document"] }
 view = { path = "../../sdk/view" }
 serde.workspace = true
-borsh.workspace = true
+# `rc`: a page's blocks are shared by its copies, and kept as the blocks themselves
+borsh = { workspace = true, features = ["rc"] }
 pages-contract = { path = "../pages/contract" }
 program = { path = "../../sdk/program" }
 # the question every program answers for its links' titles

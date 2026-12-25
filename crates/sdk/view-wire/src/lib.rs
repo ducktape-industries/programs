@@ -129,7 +129,7 @@ pub use node::{
 mod accessibility;
 pub use accessibility::{Fault, FaultKind, audit};
 mod patch;
-pub use patch::{Kept, Patch, apply, diff, diff_keeping, diff_taking};
+pub use patch::{Kept, Patch, RowAt, Rows, apply, diff, diff_keeping, diff_taking};
 
 pub mod interactivity;
 pub mod keyboard;

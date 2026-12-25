@@ -24,6 +24,7 @@ mod more;
 mod open_page;
 mod page;
 mod page_lines;
+mod pieces;
 mod places;
 mod pointer;
 mod present;
@@ -46,6 +47,7 @@ mod words;
 mod working;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 use view::TextField;
@@ -144,7 +146,7 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) removals: BTreeMap<pages_contract::PageId, Task<()>>,
     #[serde(skip)]
-    pub(crate) stored: Reread<conversations_contract::view::Stored>,
+    pub(crate) stored: Reread<Rc<conversations_contract::view::Stored>>,
     #[serde(skip)]
     pub(crate) is_on_screen: bool,
     #[serde(skip)]
@@ -292,6 +294,7 @@ impl View for Pages {
         }
         let forgets = cx.heed(&self.another_room, |view, _, cx| view.settle_fresh(cx));
         self.hears_another_room = Some(forgets);
+        cx.observe_self(|view, _, _| view.look_over()).detach();
         view::unsent::Slots::follow(cx);
         cx.observe_self(Self::settle).detach();
     }
@@ -300,13 +303,15 @@ impl View for Pages {
 impl Pages {
     fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(moved) = self.doc.as_mut().and_then(Doc::take_moved) {
+            self.settle_headings(&moved);
             self.find_again(&moved);
             self.settle_pictures(cx);
             self.settle_labels(cx);
         }
         self.lay_lines(cx);
         self.settle_fresh(cx);
-        self.settle_since();
+        self.settle_history();
+        self.settle_bylines();
         self.settle_showing(cx);
         self.settle_side(cx);
         self.settle_menu(cx);

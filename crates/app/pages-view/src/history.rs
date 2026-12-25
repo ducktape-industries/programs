@@ -1,10 +1,12 @@
-//! A page's history as the side shows it: its runs and versions, the shapes they name, the run
-//! opened to its blocks, the blocks changed since a version with who changed each, and Freeze.
+//! A page's history as the side shows it: its runs and versions, the blocks of the run opened, read
+//! as far as they are scrolled, a version whole, the blocks changed since one with who changed each,
+//! and Freeze.
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use pages_contract::{
-    After, Before, BlockId, FrozenBlock, Hash, Op, PageId, PageRequest, Run, Shape, Version,
-    shape_hash,
+    After, Before, BlockId, ChangedBlock, FrozenBlock, Hash, Op, PageId, PageRequest, RunBlock,
+    RunHead, Shape, Version,
 };
 use view::Paged;
 use view::design;
@@ -13,80 +15,171 @@ use view::methods::{Submit, Submitted};
 use view::prelude::*;
 use view::{Reading, TextField};
 
-use crate::sync::{Node, Tree};
+use crate::sync::{Node, Says, Tree};
 use crate::{Pages, Side};
+
+/// The blocks that say something else than in the version compared with, and who changed each.
+pub(crate) type Changed = BTreeMap<BlockId, u64>;
 
 /// The open page's history and what the side does with it.
 #[derive(Default)]
 pub(crate) struct History {
-    pub(crate) runs: Option<Paged<Run, Pages>>,
+    pub(crate) runs: Option<Paged<RunHead, Pages>>,
     pub(crate) versions: Option<Paged<Version, Pages>>,
-    pub(crate) shapes: BTreeMap<Hash, Shape>,
-    pub(crate) expanded: Option<u64>,
+    pub(crate) opened: Option<Opened>,
+    pub(crate) rows: Rows,
     pub(crate) unseen: BTreeSet<u64>,
     pub(crate) since: Option<u64>,
-    pub(crate) frozen: Loadable<Vec<FrozenBlock>>,
-    pub(crate) changed: BTreeMap<BlockId, Option<u64>>,
-    pub(crate) settled_for: Option<(u64, u64, usize, usize)>,
+    pub(crate) compared: Reread<Rc<Changed>>,
+    pub(crate) changed: Rc<Changed>,
     pub(crate) note: TextField,
     pub(crate) viewing: Option<u64>,
-    pub(crate) viewed: Loadable<Vec<FrozenBlock>>,
+    pub(crate) viewed: Loadable<Viewed>,
+    pub(crate) viewed_lines: ListState,
     pub(crate) read_through: Option<u64>,
-    pub(crate) run_unread: Option<Error>,
-    reads_run: Option<Task<()>>,
-    reads_version: Option<Task<()>>,
     marks_read: Option<Task<()>>,
 }
 
-/// One block of a run as the side draws it: its text before and after.
+/// The run opened to its blocks.
+pub(crate) struct Opened {
+    pub(crate) run: u64,
+    pub(crate) lines: Paged<Line, Pages>,
+}
+
+/// One block of a run as the side draws it: its text before, and how the run left it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Line {
     pub(crate) block: BlockId,
     pub(crate) before: Option<String>,
-    pub(crate) after: Option<String>,
+    pub(crate) left: Left,
 }
 
-pub(crate) fn shape_of(node: &Node) -> Shape {
-    Shape {
-        parent: node.parent,
-        pos: node.pos.clone(),
-        kind: node.kind.clone(),
-        text: node.text.clone(),
-        marks: node.marks.clone(),
-        checked: node.checked,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Left {
+    /// The run is open: the block reads as it stands.
+    Open,
+    Removed,
+    Text(String),
+}
+
+impl Line {
+    pub(crate) fn after(&self, now: &Tree) -> Option<String> {
+        match &self.left {
+            Left::Open => now.nodes().get(&self.block).map(|node| node.text.clone()),
+            Left::Removed => None,
+            Left::Text(text) => Some(text.clone()),
+        }
+    }
+}
+
+/// A version whole: its title and its lines in reading order, each with how deep it is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Viewed {
+    pub(crate) n: u64,
+    pub(crate) title: String,
+    pub(crate) lines: Vec<(usize, String)>,
+}
+
+/// One row of the side's list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Row {
+    /// The list's top, where a narrow side keeps Freeze.
+    Top,
+    Version(u64),
+    Run(u64),
+    /// A block of the run opened, by its number in it, read or not.
+    Line(usize),
+    /// The runs before these, not read yet.
+    More,
+    /// Nobody has edited the page.
+    Nothing,
+}
+
+/// The side's rows and the list that draws those on screen.
+#[derive(Default)]
+pub(crate) struct Rows {
+    held: Vec<Row>,
+    pub(crate) list: ListState,
+}
+
+impl Rows {
+    pub(crate) fn at(&self, index: usize) -> Option<Row> {
+        self.held.get(index).copied()
+    }
+
+    /// Brings the list to `now`, telling it only of the rows between those that stay.
+    fn bring(&mut self, now: Vec<Row>) {
+        let alike = |(was, now): &(&Row, &Row)| was == now;
+        let above = self.held.iter().zip(&now).take_while(alike).count();
+        let (was, is) = (&self.held[above..], &now[above..]);
+        let below = was.iter().rev().zip(is.iter().rev()).take_while(alike);
+        let below = below.count();
+        let (gone, come) = (was.len() - below, is.len() - below);
+        if gone + come > 0 {
+            self.list.splice(above..above + gone, come);
+        }
+        self.held = now;
     }
 }
 
-pub(crate) fn named_hashes(run: &Run) -> Vec<Hash> {
-    let mut hashes = Vec::new();
-    for (_, before, after) in &run.blocks {
-        if let Before::Shape(hash) = before {
-            hashes.push(*hash);
-        }
-        if let After::Shape(hash) = after {
-            hashes.push(*hash);
-        }
-    }
-    hashes
+fn read<T, V>(paged: &Option<Paged<T, V>>) -> &[T] {
+    paged.as_ref().map_or(&[][..], Paged::rows)
 }
 
-pub(crate) fn lines(run: &Run, shapes: &BTreeMap<Hash, Shape>, now: &Tree) -> Vec<Line> {
-    let text_of = |hash: &Hash| shapes.get(hash).map(|shape| shape.text.clone());
-    run.blocks
-        .iter()
-        .map(|(block, before, after)| Line {
-            block: *block,
-            before: match before {
-                Before::New => None,
-                Before::Shape(hash) => text_of(hash),
-            },
-            after: match after {
-                After::Open => now.nodes.get(block).map(|node| node.text.clone()),
-                After::Removed => None,
-                After::Shape(hash) => text_of(hash),
-            },
-        })
-        .collect()
+/// How many blocks the run opened is drawn with: all it counts while they are read on, so that the
+/// list is as long as it will be, and where they could not be, one more that says why.
+fn lines_drawn(run: &RunHead, lines: &Paged<Line, Pages>) -> usize {
+    let read = lines.rows().len();
+    if lines.failed().or(lines.refused()).is_some() {
+        return read + 1;
+    }
+    match lines.is_loading() | lines.goes_on() {
+        true => (run.blocks as usize).max(read + 1),
+        false => read,
+    }
+}
+
+impl History {
+    pub(crate) fn runs(&self) -> &[RunHead] {
+        read(&self.runs)
+    }
+
+    pub(crate) fn versions(&self) -> &[Version] {
+        read(&self.versions)
+    }
+
+    pub(crate) fn opened_run(&self) -> Option<u64> {
+        self.opened.as_ref().map(|opened| opened.run)
+    }
+
+    /// Every version and run read, the newest first, the opened run's blocks under it.
+    fn rows_now(&self) -> Vec<Row> {
+        let versions = self.versions().iter();
+        let runs = self.runs().iter();
+        let mut told: Vec<((u64, u8, u64), Row)> = versions
+            .map(|version| ((version.seq, 1, version.n), Row::Version(version.n)))
+            .chain(runs.map(|run| ((run.to_seq, 0, run.run), Row::Run(run.run))))
+            .collect();
+        told.sort_by_key(|(key, _)| std::cmp::Reverse(*key));
+        let opened = self.opened.as_ref().and_then(|opened| {
+            let run = self.runs().iter().find(|run| run.run == opened.run)?;
+            Some((Row::Run(run.run), lines_drawn(run, &opened.lines)))
+        });
+        let mut rows = vec![Row::Top];
+        for (_, row) in told {
+            rows.push(row);
+            if let Some((_, lines)) = opened.filter(|(run, _)| *run == row) {
+                rows.extend((0..lines).map(Row::Line));
+            }
+        }
+        let is_read = |loading: Option<bool>| loading == Some(false);
+        let are_read = is_read(self.runs.as_ref().map(Paged::is_loading))
+            & is_read(self.versions.as_ref().map(Paged::is_loading));
+        rows.extend((are_read & (rows.len() == 1)).then_some(Row::Nothing));
+        let goes_on = self.runs.as_ref().is_some_and(Paged::goes_on);
+        rows.extend(goes_on.then_some(Row::More));
+        rows
+    }
 }
 
 pub(crate) fn difference<'a>(
@@ -118,88 +211,96 @@ pub(crate) fn difference<'a>(
     )
 }
 
-pub(crate) fn changed_since(
-    now: &Tree,
-    frozen: &[FrozenBlock],
-    runs: &[Run],
-    version: &Version,
-) -> BTreeMap<BlockId, Option<u64>> {
-    let kept: BTreeMap<BlockId, Hash> = frozen.iter().map(|kept| (kept.block, kept.hash)).collect();
-    let mut changed = BTreeMap::new();
-    for (block, node) in &now.nodes {
-        let same = kept.get(block) == Some(&shape_hash(&shape_of(node)));
-        if same {
-            continue;
-        }
-        let by = runs
-            .iter()
-            .filter(|run| run.to_seq > version.seq)
-            .find(|run| run.blocks.iter().any(|(touched, ..)| touched == block))
-            .map(|run| run.by);
-        changed.insert(*block, by);
-    }
-    changed
-}
-
-pub(crate) fn version_lines(
-    blocks: &[FrozenBlock],
-    shapes: &BTreeMap<Hash, Shape>,
-) -> (String, Vec<(usize, String)>) {
-    let nodes = blocks
-        .iter()
-        .filter_map(|kept| {
-            let shape = shapes.get(&kept.hash)?;
-            let node = Node {
-                parent: shape.parent,
-                pos: shape.pos.clone(),
-                kind: shape.kind.clone(),
-                text: shape.text.clone(),
-                marks: shape.marks.clone(),
-                checked: shape.checked,
-                rev: 0,
-                by: None,
-            };
-            Some((kept.block, node))
-        })
-        .collect();
-    let tree = Tree { nodes };
+fn viewed(n: u64, blocks: &[FrozenBlock], shapes: &BTreeMap<Hash, Shape>) -> Viewed {
+    let nodes = blocks.iter().filter_map(|kept| {
+        let shape = shapes.get(&kept.hash)?;
+        let says = Says {
+            kind: shape.kind.clone(),
+            text: shape.text.clone(),
+            marks: shape.marks.clone(),
+            checked: shape.checked,
+        };
+        let node = Node {
+            parent: shape.parent,
+            pos: shape.pos.clone(),
+            says: says.into(),
+            rev: 0,
+            by: None,
+        };
+        Some((kept.block, node))
+    });
+    let tree: Tree = nodes.collect();
     let title = tree
-        .nodes
+        .nodes()
         .get(&pages_contract::TITLE)
         .map(|node| node.text.clone())
         .unwrap_or_default();
     let mut lines = Vec::new();
     let mut stack: Vec<(BlockId, usize)> = tree
         .children(None)
-        .into_iter()
+        .iter()
         .rev()
-        .map(|block| (block, 0))
+        .map(|block| (*block, 0))
         .collect();
     while let Some((block, depth)) = stack.pop() {
-        if let Some(node) = tree.nodes.get(&block) {
+        if let Some(node) = tree.nodes().get(&block) {
             lines.push((depth, node.text.clone()));
         }
         stack.extend(
             tree.children(Some(block))
-                .into_iter()
+                .iter()
                 .rev()
-                .map(|child| (child, depth + 1)),
+                .map(|child| (*child, depth + 1)),
         );
     }
-    (title, lines)
+    Viewed { n, title, lines }
 }
 
-async fn shapes(host: Host, hashes: Vec<Hash>) -> Result<Vec<pages_contract::KeptShape>, Error> {
-    host.query_all(|list| pages_contract::ask::Shapes {
+async fn shapes(host: &Host, hashes: Vec<Hash>) -> Result<BTreeMap<Hash, Shape>, Error> {
+    if hashes.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let kept = host.query_all(|list| pages_contract::ask::Shapes {
         hashes: hashes.clone(),
         list,
-    })
-    .await
+    });
+    let kept = kept.await?.into_iter();
+    Ok(kept.filter_map(|it| Some((it.hash, it.shape?))).collect())
 }
 
-async fn frozen(host: Host, page: PageId, n: u64) -> Result<Vec<FrozenBlock>, Error> {
-    host.query_all(|list| pages_contract::ask::Frozen { page, n, list })
-        .await
+async fn lines_of(
+    host: Host,
+    page: PageId,
+    run: u64,
+    after: Option<Vec<u8>>,
+) -> Result<(Vec<Line>, Option<Vec<u8>>), Error> {
+    let list = PageRequest { after, limit: None };
+    let asked = pages_contract::ask::RunBlocks { page, run, list };
+    let read = host.query(asked).await?;
+    let shapes = shapes(&host, named_hashes(&read.items)).await?;
+    let lines = read.items.into_iter().map(|block| line_of(block, &shapes));
+    Ok((lines.collect(), read.next))
+}
+
+async fn version(host: Host, page: PageId, n: u64) -> Result<Viewed, Error> {
+    let blocks = host.query_all(|list| pages_contract::ask::Frozen { page, n, list });
+    let blocks = blocks.await?;
+    let hashes = blocks.iter().map(|kept| kept.hash).collect();
+    let shapes = shapes(&host, hashes).await?;
+    Ok(viewed(n, &blocks, &shapes))
+}
+
+async fn changed(
+    host: Host,
+    page: Option<PageId>,
+    since: Option<u64>,
+) -> Result<Rc<Changed>, Error> {
+    let Some((page, n)) = page.zip(since) else {
+        return Ok(Rc::default());
+    };
+    let blocks = host.query_all(|list| pages_contract::ask::ChangedSince { page, n, list });
+    let by = |ChangedBlock { block, by }| (block, by);
+    Ok(Rc::new(blocks.await?.into_iter().map(by).collect()))
 }
 
 async fn seen(host: &Host, page: PageId, seq: u64) -> Result<bool, Error> {
@@ -211,22 +312,43 @@ async fn seen(host: &Host, page: PageId, seq: u64) -> Result<bool, Error> {
     }
 }
 
-async fn unseen(host: Host, account: u64, page: PageId) -> Result<Vec<Run>, Error> {
-    let answered = host
-        .query(pages_contract::ask::Unseen {
-            account,
-            page,
-            list: PageRequest::default(),
-        })
-        .await?;
-    Ok(answered.items)
+async fn unseen(host: &Host, account: u64, page: PageId) -> Result<BTreeSet<u64>, Error> {
+    let cursor = pages_contract::ask::Cursor { account, page };
+    let through = host.query(cursor).await?;
+    let list = PageRequest::default();
+    let newest = host.query(pages_contract::ask::RunHeads { page, list });
+    let newest = newest.await?.items.into_iter();
+    let after = newest.filter(|run| run.to_seq > through);
+    Ok(after.map(|run| run.run).collect())
 }
 
-fn listed<T: Clone, V>(paged: &Option<Paged<T, V>>) -> Vec<T> {
-    paged
-        .as_ref()
-        .map(|paged| paged.rows().to_vec())
-        .unwrap_or_default()
+fn named_hashes(blocks: &[RunBlock]) -> Vec<Hash> {
+    let mut hashes = Vec::new();
+    for block in blocks {
+        if let Before::Shape(hash) = block.before {
+            hashes.push(hash);
+        }
+        if let After::Shape(hash) = block.after {
+            hashes.push(hash);
+        }
+    }
+    hashes
+}
+
+fn line_of(block: RunBlock, shapes: &BTreeMap<Hash, Shape>) -> Line {
+    let text_of = |hash: &Hash| shapes.get(hash).map(|shape| shape.text.clone());
+    Line {
+        block: block.block,
+        before: match &block.before {
+            Before::New => None,
+            Before::Shape(hash) => text_of(hash),
+        },
+        left: match &block.after {
+            After::Open => Left::Open,
+            After::Removed => Left::Removed,
+            After::Shape(hash) => text_of(hash).map_or(Left::Removed, Left::Text),
+        },
+    }
 }
 
 impl Pages {
@@ -264,7 +386,8 @@ impl Pages {
             let host = reading.host();
             async move {
                 let list = PageRequest { after, limit: None };
-                let answered = host.query(pages_contract::ask::Runs { page, list }).await?;
+                let asked = pages_contract::ask::RunHeads { page, list };
+                let answered = host.query(asked).await?;
                 Ok::<_, Error>((answered.items, answered.next))
             }
         };
@@ -286,9 +409,8 @@ impl Pages {
             Paged::new(read_versions, Pages::versions_slot, cx).on_moved(Pages::read_every_version);
         self.open_page.history.runs = Some(runs);
         self.open_page.history.versions = Some(versions);
-        if let Some(n) = self.open_page.history.since {
-            let read = frozen(cx.host(), page, n);
-            cx.load(self, read, |view| &mut view.open_page.history.frozen);
+        if self.open_page.history.since.is_some() {
+            self.read_changed(cx);
         }
     }
 
@@ -299,7 +421,7 @@ impl Pages {
         runs.more(cx);
     }
 
-    fn runs_slot(&mut self) -> Option<&mut Paged<Run, Pages>> {
+    fn runs_slot(&mut self) -> Option<&mut Paged<RunHead, Pages>> {
         self.open_page.history.runs.as_mut()
     }
 
@@ -314,17 +436,27 @@ impl Pages {
         versions.more(cx);
     }
 
-    pub(crate) fn history_runs(&self) -> Vec<Run> {
-        listed(&self.open_page.history.runs)
+    fn lines_slot(&mut self) -> Option<&mut Paged<Line, Pages>> {
+        let opened = self.open_page.history.opened.as_mut();
+        opened.map(|opened| &mut opened.lines)
     }
 
-    pub(crate) fn history_versions(&self) -> Vec<Version> {
-        listed(&self.open_page.history.versions)
-    }
-
-    pub(crate) fn more_history(&self) -> bool {
-        let runs = self.open_page.history.runs.as_ref();
-        runs.is_some_and(Paged::goes_on)
+    /// Brings the side's lists to what is read, once it is shown.
+    pub(crate) fn settle_history(&mut self) {
+        if self.side != Side::History {
+            return;
+        }
+        let history = &mut self.open_page.history;
+        let rows = history.rows_now();
+        history.rows.bring(rows);
+        let lines = history
+            .viewed
+            .ready()
+            .map_or(0, |viewed| viewed.lines.len());
+        let (list, count) = (&history.viewed_lines, 1 + lines);
+        if list.item_count() != count {
+            list.splice(0..list.item_count(), count);
+        }
     }
 
     pub(crate) fn show_history(&mut self, cx: &mut Context<Self>) {
@@ -343,7 +475,7 @@ impl Pages {
         let (page, seq) = (doc.page.id, doc.sync.seq);
         let host = cx.host();
         let work = async move {
-            let unseen = unseen(host.clone(), me, page).await?;
+            let unseen = unseen(&host, me, page).await?;
             let read = match seq > 0 {
                 true => seen(&host, page, seq).await,
                 false => Ok(true),
@@ -351,8 +483,8 @@ impl Pages {
             Ok::<_, Error>((unseen, read))
         };
         let marks = cx.land(work, move |view, answer, cx| {
-            let read = answer.and_then(|(runs, read)| {
-                view.open_page.history.unseen = runs.iter().map(|run| run.run).collect();
+            let read = answer.and_then(|(unseen, read)| {
+                view.open_page.history.unseen = unseen;
                 read
             });
             match read {
@@ -389,127 +521,80 @@ impl Pages {
     }
 
     fn reach_the_open_run(&mut self, cx: &mut Context<Self>) {
-        let Some(run) = self.open_page.history.expanded else {
+        let history = &self.open_page.history;
+        let Some(run) = history.opened_run() else {
             return;
         };
-        let loaded = self.history_runs().iter().any(|found| found.run == run);
-        match loaded {
-            true => self.read_run(run, cx),
-            false => self.more_runs(cx),
+        let is_read = history.runs().iter().any(|head| head.run == run);
+        if !is_read {
+            self.more_runs(cx);
         }
     }
 
     pub(crate) fn expand(&mut self, run: u64, cx: &mut Context<Self>) {
-        let same = self.open_page.history.expanded == Some(run);
-        self.open_page.history.expanded = (!same).then_some(run);
-        cx.notify();
-        if !same {
-            self.read_run(run, cx);
+        let is_open = self.open_page.history.opened_run() == Some(run);
+        match is_open {
+            true => self.open_page.history.opened = None,
+            false => self.open_run(run, cx),
         }
+        cx.notify();
     }
 
-    fn read_run(&mut self, run: u64, cx: &mut Context<Self>) {
-        self.open_page.history.run_unread = None;
-        let runs = self.history_runs();
-        let Some(found) = runs.iter().find(|found| found.run == run) else {
+    pub(crate) fn open_run(&mut self, run: u64, cx: &mut Context<Self>) {
+        let Some(page) = self.shown_page() else {
             return;
         };
-        let missing: Vec<Hash> = named_hashes(found)
-            .into_iter()
-            .filter(|hash| !self.open_page.history.shapes.contains_key(hash))
-            .collect();
-        if missing.is_empty() {
-            return;
-        }
-        let read = shapes(cx.host(), missing);
-        let read = cx.land(read, |view, answer, cx| {
-            match answer {
-                Ok(kept) => {
-                    for each in kept {
-                        if let Some(shape) = each.shape {
-                            view.open_page.history.shapes.insert(each.hash, shape);
-                        }
-                    }
-                }
-                Err(refusal) => view.open_page.history.run_unread = Some(refusal),
-            }
-            cx.notify();
-        });
-        self.open_page.history.reads_run = Some(read);
+        let read = move |reading: &Reading, after| lines_of(reading.host(), page, run, after);
+        let lines = Paged::new(read, Pages::lines_slot, cx);
+        self.open_page.history.opened = Some(Opened { run, lines });
     }
 
     pub(crate) fn compare_with(&mut self, n: u64, cx: &mut Context<Self>) {
         let same = self.open_page.history.since == Some(n);
         self.open_page.history.since = (!same).then_some(n);
-        self.open_page.history.frozen = Loadable::Idle;
-        self.open_page.history.changed.clear();
-        self.open_page.history.settled_for = None;
-        if let (Some(doc), false) = (&self.doc, same) {
-            let read = frozen(cx.host(), doc.page.id, n);
-            cx.load(self, read, |view| &mut view.open_page.history.frozen);
+        self.open_page.history.compared = Reread::default();
+        self.open_page.history.changed = Rc::default();
+        if !same {
+            self.read_changed(cx);
         }
         cx.notify();
+    }
+
+    fn read_changed(&mut self, cx: &mut Context<Self>) {
+        cx.reread_then(
+            self,
+            |view| &mut view.open_page.history.compared,
+            |view, reading| {
+                let since = view.open_page.history.since;
+                changed(reading.host(), view.shown_page(), since)
+            },
+            Self::read_changed,
+            |view, cx| {
+                let history = &mut view.open_page.history;
+                let changed = history.compared.ready().cloned().unwrap_or_default();
+                if history.changed != changed {
+                    history.changed = changed;
+                    cx.notify();
+                }
+            },
+        );
     }
 
     pub(crate) fn view_version(&mut self, n: Option<u64>, cx: &mut Context<Self>) {
         self.open_page.history.viewing = n;
-        self.open_page.history.viewed = Loadable::Idle;
-        self.open_page.history.reads_version = None;
         cx.notify();
-        let (Some(doc), Some(n)) = (&self.doc, n) else {
+        let Some((page, n)) = self.shown_page().zip(n) else {
             return;
         };
-        let (host, page) = (cx.host(), doc.page.id);
-        let known: BTreeSet<Hash> = self.open_page.history.shapes.keys().copied().collect();
-        let read = async move {
-            let blocks = frozen(host.clone(), page, n).await?;
-            let missing: Vec<Hash> = blocks
-                .iter()
-                .map(|kept| kept.hash)
-                .filter(|hash| !known.contains(hash))
-                .collect();
-            let kept = match missing.is_empty() {
-                true => Vec::new(),
-                false => shapes(host, missing).await?,
-            };
-            Ok::<_, Error>((blocks, kept))
-        };
-        let read = cx.land(read, |view, answer, cx| {
-            match answer {
-                Ok((blocks, kept)) => {
-                    for each in kept {
-                        if let Some(shape) = each.shape {
-                            view.open_page.history.shapes.insert(each.hash, shape);
-                        }
-                    }
-                    view.open_page.history.viewed = Loadable::Ready(blocks);
-                }
-                Err(refusal) => view.open_page.history.viewed = Loadable::Failed(refusal),
-            }
-            cx.notify();
-        });
-        self.open_page.history.reads_version = Some(read);
-    }
-
-    pub(crate) fn settle_since(&mut self) {
-        let Some(n) = self.open_page.history.since else {
-            self.open_page.history.changed.clear();
-            return;
-        };
-        let (Some(doc), Some(frozen)) = (&self.doc, self.open_page.history.frozen.ready()) else {
-            return;
-        };
-        let runs = self.history_runs();
-        let key = (n, doc.sync.seq, frozen.len(), runs.len());
-        if self.open_page.history.settled_for == Some(key) {
+        let history = &mut self.open_page.history;
+        history.viewed_lines = ListState::default();
+        let is_read = (history.viewed.ready()).is_some_and(|viewed| viewed.n == n);
+        if is_read {
             return;
         }
-        let versions = self.history_versions();
-        let Some(version) = versions.iter().find(|version| version.n == n) else {
-            return;
-        };
-        self.open_page.history.changed = changed_since(&doc.sync.heard, frozen, &runs, version);
-        self.open_page.history.settled_for = Some(key);
+        history.viewed = Loadable::Idle;
+        let read = version(cx.host(), page, n);
+        cx.load(self, read, |view| &mut view.open_page.history.viewed);
     }
 
     pub(crate) fn is_freezing(&self) -> bool {
@@ -555,24 +640,32 @@ impl Pages {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pages::{Kind, RunState};
+    use pages::Kind;
 
     fn node(text: &str) -> Node {
-        Node {
-            parent: None,
-            pos: vec![128],
+        let says = Says {
             kind: Kind::Paragraph,
             text: text.into(),
             marks: Vec::new(),
             checked: false,
+        };
+        Node {
+            parent: None,
+            pos: vec![128],
+            says: says.into(),
             rev: 3,
             by: None,
         }
     }
 
-    fn tree(blocks: &[(BlockId, &str)]) -> Tree {
-        Tree {
-            nodes: blocks.iter().map(|(id, text)| (*id, node(text))).collect(),
+    fn shape(parent: Option<BlockId>, pos: u8, kind: Kind, text: &str) -> Shape {
+        Shape {
+            parent,
+            pos: vec![pos],
+            kind,
+            text: text.into(),
+            marks: Vec::new(),
+            checked: false,
         }
     }
 
@@ -588,49 +681,7 @@ mod tests {
     }
 
     #[test]
-    fn a_block_changed_since_a_version_is_marked_with_the_last_author_after_it() {
-        let then = tree(&[(1, "same"), (2, "old")]);
-        let frozen: Vec<FrozenBlock> = then
-            .nodes
-            .iter()
-            .map(|(block, node)| FrozenBlock {
-                block: *block,
-                hash: shape_hash(&shape_of(node)),
-            })
-            .collect();
-        let now = tree(&[(1, "same"), (2, "new"), (3, "added")]);
-        let version = Version {
-            n: 1,
-            seq: 4,
-            by: 9,
-            height: 10,
-            note: String::new(),
-            marks: Vec::new(),
-        };
-        let run = |run: u64, by: u64, to_seq: u64, block: BlockId| Run {
-            run,
-            by,
-            from_seq: to_seq,
-            to_seq,
-            height: 0,
-            state: RunState::Closed,
-            blocks: vec![(block, Before::New, After::Open)],
-        };
-        let runs = vec![run(3, 7, 6, 2), run(2, 8, 5, 3), run(1, 9, 3, 2)];
-        let changed = changed_since(&now, &frozen, &runs, &version);
-        assert_eq!(changed, BTreeMap::from([(2, Some(7)), (3, Some(8))]));
-    }
-
-    #[test]
     fn a_version_reads_back_as_its_title_and_its_blocks_in_reading_order() {
-        let shape = |parent: Option<BlockId>, pos: u8, kind: Kind, text: &str| Shape {
-            parent,
-            pos: vec![pos],
-            kind,
-            text: text.into(),
-            marks: Vec::new(),
-            checked: false,
-        };
         let rows = [
             (pages::TITLE, shape(None, 0, Kind::Title, "Plan")),
             (5, shape(None, 200, Kind::Paragraph, "second")),
@@ -640,62 +691,76 @@ mod tests {
         let mut shapes = BTreeMap::new();
         let mut blocks = Vec::new();
         for (block, shape) in rows {
-            let hash = shape_hash(&shape);
+            let hash = pages::shape_hash(&shape);
             shapes.insert(hash, shape);
             blocks.push(FrozenBlock { block, hash });
         }
-        let (title, lines) = version_lines(&blocks, &shapes);
-        assert_eq!(title, "Plan");
-        assert_eq!(
-            lines,
-            vec![
+        let expected = Viewed {
+            n: 4,
+            title: "Plan".to_owned(),
+            lines: vec![
                 (0, "first".to_owned()),
                 (1, "inside".to_owned()),
-                (0, "second".to_owned())
-            ]
-        );
+                (0, "second".to_owned()),
+            ],
+        };
+        assert_eq!(viewed(4, &blocks, &shapes), expected);
     }
 
     #[test]
     fn a_run_draws_its_blocks_before_and_after_with_an_open_one_as_it_stands() {
-        let before = Shape {
-            parent: None,
-            pos: vec![128],
-            kind: Kind::Paragraph,
-            text: "was".into(),
-            marks: Vec::new(),
-            checked: false,
-        };
-        let hash = shape_hash(&before);
+        let before = shape(None, 128, Kind::Paragraph, "was");
+        let hash = pages::shape_hash(&before);
         let shapes = BTreeMap::from([(hash, before)]);
-        let run = Run {
-            run: 1,
-            by: 7,
-            from_seq: 1,
-            to_seq: 2,
-            height: 0,
-            state: RunState::Open,
-            blocks: vec![
-                (1, Before::Shape(hash), After::Open),
-                (2, Before::New, After::Removed),
-            ],
-        };
-        let drawn = lines(&run, &shapes, &tree(&[(1, "is")]));
+        let blocks = [
+            RunBlock {
+                block: 1,
+                before: Before::Shape(hash),
+                after: After::Open,
+            },
+            RunBlock {
+                block: 2,
+                before: Before::New,
+                after: After::Removed,
+            },
+            RunBlock {
+                block: 3,
+                before: Before::New,
+                after: After::Shape(hash),
+            },
+        ];
+        assert_eq!(named_hashes(&blocks), vec![hash, hash]);
+        let now: Tree = [(1, node("is")), (2, node("there again"))]
+            .into_iter()
+            .collect();
+        let drawn = blocks.map(|block| {
+            let line = line_of(block, &shapes);
+            let after = line.after(&now);
+            (line.before, after)
+        });
+        let said = |text: &str| Some(text.to_owned());
         assert_eq!(
             drawn,
-            vec![
-                Line {
-                    block: 1,
-                    before: Some("was".into()),
-                    after: Some("is".into())
-                },
-                Line {
-                    block: 2,
-                    before: None,
-                    after: None
-                }
-            ]
+            [(said("was"), said("is")), (None, None), (None, said("was"))]
         );
-        assert_eq!(named_hashes(&run), vec![hash]);
+    }
+
+    #[test]
+    fn the_list_is_told_only_of_the_rows_between_those_that_stay() {
+        let mut rows = Rows::default();
+        rows.bring(vec![Row::Top, Row::Run(9), Row::Run(5), Row::More]);
+        assert_eq!(rows.list.item_count(), 4);
+        rows.list.scroll_to(ListOffset {
+            item_ix: 2,
+            offset_in_item: px(3.),
+        });
+        let mut opened = vec![Row::Top, Row::Run(9)];
+        opened.extend((0..20).map(Row::Line));
+        opened.extend([Row::Run(5), Row::More]);
+        rows.bring(opened);
+        assert_eq!(rows.list.item_count(), 24);
+        let top = rows.list.logical_scroll_top();
+        assert_eq!(rows.at(top.item_ix), Some(Row::Run(5)), "it stays in sight");
+        assert_eq!(top.offset_in_item, px(3.));
     }
 }

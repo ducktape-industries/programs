@@ -191,7 +191,7 @@ fn kept_row() -> (wire::Node, Vec<crate::memo::Hit>) {
 #[test]
 fn a_kept_row_takes_the_last_trees_node_and_sends_nothing() {
     let (mut new, hits) = kept_row();
-    let patches = crate::memo::keeping(&mut page(true), &mut new, &hits, true);
+    let patches = crate::memo::keeping(&mut page(true), &mut new, &hits, &[], true);
     assert_eq!(patches, Some(Vec::new()));
     assert_eq!(new, page(true));
 }
@@ -200,13 +200,13 @@ fn a_kept_row_takes_the_last_trees_node_and_sends_nothing() {
 #[should_panic(expected = "memo row at")]
 fn a_kept_row_the_last_tree_lacks_fails_with_checks() {
     let (mut new, hits) = kept_row();
-    crate::memo::keeping(&mut page(false), &mut new, &hits, true);
+    crate::memo::keeping(&mut page(false), &mut new, &hits, &[], true);
 }
 
 #[test]
 fn a_kept_row_the_last_tree_lacks_draws_the_frame_whole() {
     let (mut new, hits) = kept_row();
-    assert!(crate::memo::keeping(&mut page(false), &mut new, &hits, false).is_none());
+    assert!(crate::memo::keeping(&mut page(false), &mut new, &hits, &[], false).is_none());
 }
 
 #[test]

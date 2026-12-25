@@ -17,7 +17,6 @@ use crate::focus::Focus;
 use crate::hand;
 use crate::inline::Inline;
 use crate::open_page::Picture;
-use crate::page_lines::line_of;
 use crate::pointer::{Pointer, Selection};
 use crate::{Menu, MenuKind, Pages, Side, words};
 
@@ -591,7 +590,7 @@ impl Pages {
         let Some(head) = self.open_page.selected.head() else {
             return;
         };
-        let line = (self.doc.as_ref()).and_then(|doc| line_of(&doc.rows, head));
+        let line = (self.doc.as_ref()).and_then(|doc| doc.line_of(head));
         self.open_page.reveal = None;
         if let Some(line) = line {
             self.open_page.listed.aim(line);
@@ -861,8 +860,8 @@ impl Pages {
 
     pub(crate) fn settle_pictures(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = &self.doc else { return };
-        let wanted: BTreeSet<String> = (doc.order().into_iter())
-            .filter_map(|id| match &doc.row(id)?.block.kind {
+        let wanted: BTreeSet<String> = (doc.drawn().into_iter())
+            .filter_map(|row| match &row.block.kind {
                 Kind::Image { url } => picture_path(url),
                 _ => None,
             })
@@ -934,8 +933,10 @@ impl Pages {
             }
             Target::Run(_, run) => {
                 self.side = Side::History;
-                self.open_page.history.expanded = Some(run);
                 self.open_history(cx);
+                if self.open_page.history.opened_run() != Some(run) {
+                    self.open_run(run, cx);
+                }
             }
         }
         cx.notify();

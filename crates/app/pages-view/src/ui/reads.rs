@@ -1,0 +1,403 @@
+//! What the page's lines are drawn from, held from one drawing to the next, and the lines that draw
+//! something else than they did: each thing a line reads is compared with what it was, so a change
+//! costs the lines it is on and not the page.
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+
+use conversations_contract::view::Stored;
+use pages_contract::{BlockId, TITLE};
+use view::RowsMoved;
+use view::accounts::Principal;
+use view::design::Ladder;
+use view::faces::Faces;
+use view::find::Found;
+use working_view::Shown;
+
+use crate::block::{Kind, Shape};
+use crate::byline::Byline;
+use crate::columns::Sizing;
+use crate::doc::{Doc, Row};
+use crate::edit::picture_path;
+use crate::find::Place;
+use crate::fresh::{Done, Edited, Said};
+use crate::history::Changed;
+use crate::page_lines::{Beside, Laid, Line, position};
+use crate::present::Person;
+use crate::slides::Placing;
+use crate::store::Picture;
+use crate::{Kit, Pages};
+
+/// What stands beside the page's blocks, each at its block.
+pub(super) struct Marks {
+    pub(super) comments: BTreeMap<BlockId, usize>,
+    pub(super) sections: BTreeMap<BlockId, BTreeSet<u64>>,
+    pub(super) bylines: Rc<BTreeMap<BlockId, Byline>>,
+    pub(super) working: BTreeMap<BlockId, Vec<Shown>>,
+    pub(super) agents: BTreeMap<BlockId, u64>,
+    pub(super) here: BTreeMap<Beside, Vec<Person>>,
+    pub(super) still: bool,
+}
+
+impl Marks {
+    pub(super) fn of(view: &Pages, working: BTreeMap<BlockId, Vec<Shown>>) -> Self {
+        let agents = view.agents_editing();
+        Self {
+            comments: view.discussed_blocks(),
+            sections: view.sections(&agents),
+            bylines: Rc::clone(view.open_page.bylines.told()),
+            working,
+            agents: agents.iter().map(|agent| (agent.block, agent.by)).collect(),
+            here: view.people_here(),
+            still: false,
+        }
+    }
+
+    /// Those of `blocks` alone, as they stand on their way out of the page.
+    pub(super) fn stilled(&self, blocks: &[BlockId]) -> Self {
+        fn kept<T: Clone>(marks: &BTreeMap<u64, T>, blocks: &[BlockId]) -> BTreeMap<u64, T> {
+            let mark = |id: &u64| Some((*id, marks.get(id)?.clone()));
+            blocks.iter().filter_map(mark).collect()
+        }
+        let here = (self.here.iter()).filter(|((block, _), _)| blocks.contains(block));
+        Self {
+            comments: kept(&self.comments, blocks),
+            sections: kept(&self.sections, blocks),
+            bylines: Rc::new(kept(&self.bylines, blocks)),
+            working: kept(&self.working, blocks),
+            agents: kept(&self.agents, blocks),
+            here: here.map(|(at, people)| (*at, people.clone())).collect(),
+            still: true,
+        }
+    }
+
+    fn people(&self) -> impl Iterator<Item = (Beside, u64)> + '_ {
+        let at_block = |(block, by): (&BlockId, &u64)| ((*block, 0), *by);
+        let bylines = self.bylines.iter().flat_map(|(block, byline)| {
+            let wrote = std::iter::once(byline.author).chain(byline.changer);
+            let people = wrote.chain(byline.commenters.iter().copied());
+            people.map(move |by| ((*block, 0), by))
+        });
+        let sections = (self.sections.iter())
+            .flat_map(|(block, editing)| editing.iter().map(move |by| ((*block, 0), *by)));
+        let here = (self.here.iter())
+            .flat_map(|(at, people)| people.iter().map(move |person| (*at, person.account)));
+        (bylines.chain(sections).chain(here)).chain(self.agents.iter().map(at_block))
+    }
+}
+
+/// How every line is laid across the pane, and for whom.
+#[derive(PartialEq)]
+struct Look {
+    lane: bool,
+    wide: bool,
+    ladder: Ladder,
+    me: Option<u64>,
+    chain: String,
+}
+
+/// Everything of the page that its lines are drawn from.
+pub(super) struct Reads {
+    reading: Rc<()>,
+    look: Look,
+    count: u64,
+    laid: Rc<Laid>,
+    marks: Rc<Marks>,
+    faces: Faces,
+    changed: Rc<Changed>,
+    edits: BTreeMap<BlockId, Edited>,
+    said: BTreeMap<BlockId, Said>,
+    done: Option<Done>,
+    found: Found<Place>,
+    selected: Rc<Vec<u64>>,
+    led_to: Option<BlockId>,
+    struck: BTreeSet<BlockId>,
+    acted_on: [Option<BlockId>; 4],
+    caret: Option<BlockId>,
+    under_a_finger: Option<BlockId>,
+    folding: Option<BlockId>,
+    reveal: Option<(BlockId, u64)>,
+    sizing: Option<Sizing>,
+    table_x: BTreeMap<BlockId, f32>,
+    table_shows: BTreeMap<BlockId, usize>,
+    embeds: BTreeMap<BlockId, bool>,
+    stored: Option<Rc<Stored>>,
+    labels: u64,
+    pictures: BTreeMap<String, Option<Picture>>,
+    side_w: Option<f32>,
+    placed: BTreeMap<Line, Placing>,
+    slides_within: Option<Line>,
+}
+
+impl Reads {
+    pub(super) fn of(
+        view: &Pages,
+        doc: &Doc,
+        (laid, marks): (&Rc<Laid>, &Rc<Marks>),
+        k: &Kit,
+    ) -> Self {
+        let open = &view.open_page;
+        let told = view.told(k);
+        let title = doc.row(TITLE);
+        let embeds = view
+            .embeds
+            .range((doc.page.id, 0)..=(doc.page.id, u64::MAX));
+        let pictures = open.pictures.iter();
+        Self {
+            reading: Rc::clone(doc.reading()),
+            look: Look {
+                lane: k.lane,
+                wide: view.wide,
+                ladder: k.ladder,
+                me: view.me,
+                chain: view.chain.clone(),
+            },
+            count: doc.count(),
+            laid: Rc::clone(laid),
+            marks: Rc::clone(marks),
+            faces: view.faces().clone(),
+            changed: Rc::clone(&open.history.changed),
+            edits: told.map_or_else(BTreeMap::new, |fresh| fresh.edits.clone()),
+            said: told.map_or_else(BTreeMap::new, |fresh| fresh.said.clone()),
+            done: title.and_then(|title| view.done_of(title, k)),
+            found: view.found(),
+            selected: Rc::clone(open.selected.ids()),
+            led_to: open.selected.led_to(),
+            struck: open.struck.clone(),
+            acted_on: [
+                open.focus.row(),
+                open.menu.as_ref().map(|menu| menu.row),
+                open.link_under.as_ref().map(|(row, _)| *row),
+                open.talk.open,
+            ],
+            caret: open.focus.caret().map(|words| words.block),
+            under_a_finger: open.in_hand.filter(|_| k.ladder.touch),
+            folding: open.folding,
+            reveal: open.reveal,
+            sizing: open.sizing.clone(),
+            table_x: open.table_x.clone(),
+            table_shows: open.table_shows.clone(),
+            embeds: embeds.map(|((_, row), open)| (*row, *open)).collect(),
+            stored: view.stored.ready().cloned(),
+            labels: view.labels.moved(),
+            pictures: (pictures.map(|(path, picture)| (path.clone(), picture.shown.clone())))
+                .collect(),
+            side_w: super::side_w(view),
+            placed: open.listed.placed(),
+            slides_within: open.listed.slides_within(),
+        }
+    }
+
+    /// The lines that draw something else than from `was`. The rows in hand, with their menus and the
+    /// box of comments under them, read much that is theirs alone and are drawn every time.
+    pub(super) fn moved_since(&self, was: &Reads, doc: &Doc) -> RowsMoved {
+        let is_laid_across_alike =
+            Rc::ptr_eq(&self.reading, &was.reading) && (self.look == was.look);
+        if !is_laid_across_alike {
+            return RowsMoved::All;
+        }
+        let mut lines = Lines {
+            laid: &self.laid,
+            numbers: BTreeSet::new(),
+        };
+        if self.count != was.count {
+            lines.written(&doc.rows, was.count);
+        }
+        self.names_marks(was, &mut lines);
+        self.names_people(was, &mut lines);
+        self.names_acts(was, &mut lines);
+        self.names_tables(was, &mut lines);
+        self.names_pictures(was, doc, &mut lines);
+        self.names_places(was, &mut lines);
+        RowsMoved::Rows(lines.numbers.into_iter().collect())
+    }
+
+    fn names_marks(&self, was: &Reads, lines: &mut Lines) {
+        let (marks, stood) = (&self.marks, &was.marks);
+        lines.whole(apart(&stood.comments, &marks.comments));
+        lines.at(apart(&stood.sections, &marks.sections));
+        if !Rc::ptr_eq(&stood.bylines, &marks.bylines) {
+            lines.at(apart(&stood.bylines, &marks.bylines));
+        }
+        lines.at(apart(&stood.working, &marks.working));
+        lines.at(apart(&stood.agents, &marks.agents));
+        lines.beside(apart(&stood.here, &marks.here));
+        if !Rc::ptr_eq(&was.changed, &self.changed) {
+            lines.at(apart(&was.changed, &self.changed));
+        }
+        lines.at(apart(&was.edits, &self.edits));
+        lines.at(apart(&was.said, &self.said));
+        if was.done != self.done {
+            lines.at([TITLE]);
+        }
+        let found = self.found.moved_since(&was.found);
+        lines.at(found.into_iter().map(Place::words));
+    }
+
+    fn names_people(&self, was: &Reads, lines: &mut Lines) {
+        if self.faces.same_as(&was.faces) {
+            return;
+        }
+        let mut read: BTreeMap<u64, bool> = BTreeMap::new();
+        let mut reads_otherwise = |by: u64| {
+            *read.entry(by).or_insert_with(|| {
+                let account = Principal::Account(by);
+                let name = |faces: &Faces| faces.names().member(&account);
+                (name(&was.faces) != name(&self.faces)) || (was.faces.of(by) != self.faces.of(by))
+            })
+        };
+        let edits = self
+            .edits
+            .iter()
+            .map(|(block, edited)| ((*block, 0), edited.by));
+        let people = self.marks.people().chain(edits);
+        lines.beside(
+            people
+                .filter(|(_, by)| reads_otherwise(*by))
+                .map(|(at, _)| at),
+        );
+        lines.at(self.said.keys().copied());
+    }
+
+    fn names_acts(&self, was: &Reads, lines: &mut Lines) {
+        lines.at((was.acted_on.into_iter()).chain(self.acted_on).flatten());
+        let in_one_place = [
+            (was.led_to, self.led_to),
+            (was.caret, self.caret),
+            (was.folding, self.folding),
+        ];
+        let moved = in_one_place.into_iter().filter(|(was, now)| was != now);
+        lines.at(moved.flat_map(|(was, now)| was.into_iter().chain(now)));
+        if was.reveal != self.reveal {
+            let revealed = was.reveal.into_iter().chain(self.reveal);
+            lines.at(revealed.map(|(block, _)| block));
+        }
+        lines.at(was.struck.symmetric_difference(&self.struck).copied());
+        if was.under_a_finger != self.under_a_finger {
+            lines.whole(was.under_a_finger.into_iter().chain(self.under_a_finger));
+        }
+        if was.selected != self.selected {
+            let chosen = was.selected.iter().chain(&*self.selected);
+            lines.whole(chosen.copied());
+        }
+    }
+
+    fn names_tables(&self, was: &Reads, lines: &mut Lines) {
+        lines.whole(apart(&was.table_x, &self.table_x));
+        lines.whole(apart(&was.table_shows, &self.table_shows));
+        if was.sizing != self.sizing {
+            let sized = was.sizing.iter().chain(&self.sizing);
+            lines.whole(sized.map(|sizing| sizing.table));
+        }
+    }
+
+    fn names_pictures(&self, was: &Reads, doc: &Doc, lines: &mut Lines) {
+        lines.at(apart(&was.embeds, &self.embeds));
+        let is_same_rename = match (&was.stored, &self.stored) {
+            (Some(was), Some(now)) => Rc::ptr_eq(was, now),
+            (was, now) => was.is_none() & now.is_none(),
+        };
+        let are_links_said_alike = is_same_rename & (was.labels == self.labels);
+        let is_as_wide = was.side_w == self.side_w;
+        let read: BTreeSet<String> = apart(&was.pictures, &self.pictures).collect();
+        if are_links_said_alike & is_as_wide & read.is_empty() {
+            return;
+        }
+        if !is_as_wide {
+            lines.at(self.said.keys().copied());
+        }
+        let is_read = |url: &str| picture_path(url).is_some_and(|path| read.contains(&path));
+        for row in doc.drawn() {
+            match &row.block.kind {
+                Kind::Embed { .. } if !are_links_said_alike => lines.at([row.id]),
+                Kind::Image { url } if !is_as_wide | is_read(url) => lines.at([row.id]),
+                kind if kind.is_table() & !is_as_wide => lines.whole([row.id]),
+                _ => {}
+            }
+        }
+    }
+
+    fn names_places(&self, was: &Reads, lines: &mut Lines) {
+        lines.stand(apart(&was.placed, &self.placed));
+        if was.slides_within != self.slides_within {
+            lines.stand(was.slides_within.into_iter().chain(self.slides_within));
+        }
+        if !Rc::ptr_eq(&was.laid, &self.laid) {
+            lines.numbers.extend(0..self.laid.lines.len().min(FIRST));
+            lines.stand(was.laid.lines.iter().take(FIRST).copied());
+        }
+    }
+}
+
+/// How many lines at the top of the page are drawn by their number: the first has room above it,
+/// and a picture right under the title gives way to the scroll.
+const FIRST: usize = 2;
+
+/// The keys of which `was` and `now` hold something else.
+fn apart<'a, K: Ord + Clone, V: PartialEq>(
+    was: &'a BTreeMap<K, V>,
+    now: &'a BTreeMap<K, V>,
+) -> impl Iterator<Item = K> + 'a {
+    let left = was.iter().filter(|(key, held)| now.get(key) != Some(held));
+    let come = now.keys().filter(|key| !was.contains_key(key));
+    left.map(|(key, _)| key).chain(come).cloned()
+}
+
+/// The numbers of the lines that are drawn again, found by what is on them.
+struct Lines<'a> {
+    laid: &'a Laid,
+    numbers: BTreeSet<usize>,
+}
+
+impl Lines<'_> {
+    fn at(&mut self, blocks: impl IntoIterator<Item = BlockId>) {
+        self.beside(blocks.into_iter().map(|block| (block, 0)));
+    }
+
+    fn beside(&mut self, marks: impl IntoIterator<Item = Beside>) {
+        let laid = self.laid;
+        let lines = marks.into_iter().filter_map(|(block, line)| {
+            let place = laid.place(block)?;
+            Some(place.line + line)
+        });
+        self.numbers.extend(lines);
+    }
+
+    /// Every line of each block, which a table has several of.
+    fn whole(&mut self, blocks: impl IntoIterator<Item = BlockId>) {
+        for block in blocks {
+            let Some(place) = self.laid.place(block) else {
+                continue;
+            };
+            let is_its = |line: &&Line| matches!(line, Line::Table(table, _) if *table == block);
+            let lines = self.laid.lines.iter().skip(place.line);
+            let lines = lines.take_while(is_its).count().max(1);
+            self.numbers.extend(place.line..place.line + lines);
+        }
+    }
+
+    fn stand(&mut self, lines: impl IntoIterator<Item = Line>) {
+        let laid = self.laid;
+        let numbers = lines.into_iter().filter_map(|line| position(laid, line));
+        self.numbers.extend(numbers);
+    }
+
+    /// The rows written in or placed after `count`. A table's first line names its columns, which
+    /// every cell under it says.
+    fn written(&mut self, rows: &[Row], count: u64) {
+        for row in rows {
+            if !row.block.kind.is_table() {
+                self.at((row.moved > count).then_some(row.id));
+                continue;
+            }
+            let heads = row.lines.first();
+            match (row.moved > count) | heads.is_some_and(|heads| heads.moved > count) {
+                true => self.whole([row.id]),
+                false => {
+                    let written = row.lines.iter().filter(|line| line.moved > count);
+                    self.at(written.map(|line| line.id));
+                }
+            }
+            self.written(&row.children, count);
+        }
+    }
+}

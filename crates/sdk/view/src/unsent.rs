@@ -9,7 +9,7 @@ use crate::methods::{self, StoreChanges, StoreSet, refusal};
 use crate::{Context, View};
 
 mod slots;
-pub use slots::{Sends, Slots};
+pub use slots::{Part, Parts, Sends, Slots};
 
 pub trait Writes: View {
     fn records(&mut self) -> &mut Records;

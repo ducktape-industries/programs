@@ -19,6 +19,7 @@ mod here;
 pub(crate) mod history;
 mod light;
 pub(crate) mod phone;
+mod reads;
 pub(crate) mod tree;
 
 const SIDE_W: f32 = 340.;
@@ -32,15 +33,20 @@ fn beside(view: &Pages) -> SidePane {
     SidePane::after(SIDE_W, SIDE_W).wants(view.side_w)
 }
 
+/// How wide the side beside the page is asked to be, where one is shown.
+fn side_w(view: &Pages) -> Option<f32> {
+    match view.side {
+        Side::None => None,
+        Side::History | Side::Discussion => Some(view.side_w),
+    }
+}
+
 pub(crate) fn measured<T: PartialEq + Clone + 'static>(
     view: &Pages,
     cx: &App,
     of: impl Fn(f32) -> T + 'static,
 ) -> T {
-    let side = match view.side {
-        Side::None => None,
-        _ => Some(beside(view)),
-    };
+    let side = side_w(view).map(|_| beside(view));
     let drawn = f32::from(cx.rem_size()) / design::ROOT as f32;
     cx.measure(move |size| {
         let side = side.map_or(0., |side| side.width(size.width));

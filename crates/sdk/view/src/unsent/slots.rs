@@ -7,12 +7,32 @@ use crate::methods::{HostRandom, StoreChanges, StoreSet, StoreTurn, encode, refu
 use crate::{Context, Task, View, store};
 
 use super::under;
+use lying::{Left, Lying, Set, Thing, Told};
+pub use lying::{Part, Parts};
+
+mod lying;
 
 pub trait Sends: View {
     fn slots(&mut self) -> &mut Slots;
     fn writer(&self) -> Option<u64>;
+    /// The words of each thing with something unsent, by a name that holds no `/`.
     fn unsent(&self) -> BTreeMap<String, Vec<u8>>;
+    /// The parts a long thing stands on beside its words, so a change writes those it moved and no
+    /// other. They stay in the store until the view names none.
+    fn parts(&mut self, _name: &str) -> Parts {
+        Parts::new()
+    }
     fn go_on_with(&mut self, name: &str, words: &[u8], cx: &mut Context<Self>) -> bool;
+    /// [`Sends::go_on_with`] of a thing recorded in parts.
+    fn go_on_with_parts(
+        &mut self,
+        _name: &str,
+        _words: &[u8],
+        _parts: &BTreeMap<String, Vec<u8>>,
+        _cx: &mut Context<Self>,
+    ) -> bool {
+        false
+    }
     fn recorded(&mut self, name: &str, is_recorded: bool);
 }
 
@@ -34,16 +54,11 @@ struct Slot {
     things: Option<BTreeMap<String, Thing>>,
 }
 
-enum Thing {
-    Ours(Vec<u8>),
-    Left(Vec<u8>),
-    Unread,
-}
-
 struct Write {
     slot: String,
     name: String,
     words: Option<Vec<u8>>,
+    sets: Vec<Set>,
 }
 
 impl Desk {
@@ -56,54 +71,83 @@ impl Desk {
         self.slots.get_mut(slot)?.things.as_mut()
     }
 
-    fn left(&mut self, own: &Unsent) -> BTreeMap<String, (String, Vec<u8>)> {
+    /// What panes that are gone left of things with nothing unsent here, taken up from its slots.
+    fn left(&mut self, own: &Unsent) -> BTreeMap<String, (String, Left)> {
         let mut left = BTreeMap::new();
         for (slot, things) in self.held() {
             for (name, thing) in things {
-                if let Thing::Left(words) = thing
-                    && !own.contains_key(name)
-                {
-                    let place = left.entry(name.clone());
-                    place.or_insert_with(|| (slot.clone(), words.clone()));
+                let is_free = !own.contains_key(name) & !left.contains_key(name);
+                if !is_free | !matches!(thing, Thing::Left(_)) {
+                    continue;
+                }
+                if let Thing::Left(found) = std::mem::replace(thing, Thing::Unread) {
+                    left.insert(name.clone(), (slot.clone(), found));
                 }
             }
         }
         left
     }
 
-    fn moved(&mut self, own: &mut Unsent) -> Vec<Write> {
+    fn ours(&mut self) -> BTreeSet<String> {
+        let things = self.held().flat_map(|(_, things)| things.iter());
+        let ours = things.filter(|(_, thing)| matches!(thing, Thing::Ours(_)));
+        ours.map(|(name, _)| name.clone()).collect()
+    }
+
+    fn moved(&mut self, told: &mut BTreeMap<String, Told>) -> Vec<Write> {
         let mut moved = Vec::new();
         for (slot, things) in self.held() {
             things.retain(|name, thing| {
-                let Thing::Ours(kept) = thing else {
+                let Thing::Ours(lying) = thing else {
                     return true;
                 };
-                let words = own.remove(name);
-                if words.as_ref() == Some(&*kept) {
-                    return true;
+                let told = told.remove(name).unwrap_or_default();
+                let sets = lying.becomes(name, &told);
+                if !sets.is_empty() {
+                    moved.push(Write {
+                        slot: slot.clone(),
+                        name: name.clone(),
+                        words: told.words,
+                        sets,
+                    });
                 }
-                moved.push(Write {
-                    slot: slot.clone(),
-                    name: name.clone(),
-                    words: words.clone(),
-                });
-                let is_unsent = words.is_some();
-                *kept = words.unwrap_or_default();
-                is_unsent
+                !lying.is_gone()
             });
         }
         moved
     }
 
-    fn put(&mut self, name: &str, words: &[u8]) -> Option<Write> {
+    fn put(&mut self, name: &str, told: &Told) -> Option<Write> {
         let mut held = self.held();
         let (slot, things) = held.find(|(_, things)| !things.contains_key(name))?;
-        things.insert(name.to_owned(), Thing::Ours(words.to_vec()));
+        let mut lying = Lying::default();
+        let sets = lying.becomes(name, told);
+        things.insert(name.to_owned(), Thing::Ours(lying));
         Some(Write {
             slot: slot.clone(),
             name: name.to_owned(),
-            words: Some(words.to_vec()),
+            words: told.words.clone(),
+            sets,
         })
+    }
+
+    /// The write of `name` as it lay in `words` was refused: what is to be taken off, unless what
+    /// the store was told since holds all of it anew.
+    fn refuse(&mut self, slot: &str, name: &str, words: &[u8]) -> Option<Vec<Set>> {
+        let things = self.things(slot)?;
+        let Some(Thing::Ours(lying)) = things.get(name) else {
+            return None;
+        };
+        if (lying.words() != Some(words)) & !lying.is_in_parts() {
+            return None;
+        }
+        let Some(Thing::Ours(mut lying)) = things.remove(name) else {
+            return None;
+        };
+        let refused = lying.words().map(<[u8]>::to_vec);
+        let gone = lying.becomes(name, &Told::default());
+        (self.refused).extend(refused.map(|words| (name.to_owned(), words)));
+        Some(gone)
     }
 
     fn keep_one_spare(&mut self) {
@@ -140,7 +184,8 @@ impl Slots {
             Self::list(view, writer, cx);
         }
         let own = Self::go_on(view, writer, cx);
-        Self::record(view, writer, own, cx);
+        let told = Self::told(view, writer, own);
+        Self::record(view, writer, told, cx);
     }
 
     fn desk<V: Sends>(view: &mut V, writer: u64) -> &mut Desk {
@@ -196,22 +241,7 @@ impl Slots {
     fn read<V: Sends>(writer: u64, slot: String, cx: &mut Context<V>) {
         let host = cx.host();
         let under = label(writer, &slot, "");
-        let read = async move {
-            let labels = store::list(&host, &under).await?;
-            if !labels.contains(&under) {
-                store::set(&host, &under, Some(&()));
-            }
-            let mut things = BTreeMap::new();
-            for label in labels {
-                let name = label.strip_prefix(&under).unwrap_or_default();
-                if name.is_empty() {
-                    continue;
-                }
-                let words = store::get::<Vec<u8>>(&host, &label).await?;
-                things.extend(words.map(|words| (name.to_owned(), Thing::Left(words))));
-            }
-            Ok::<_, crate::host::Error>(things)
-        };
+        let read = async move { lying::found(&host, &under).await };
         cx.land_after_events(read, move |view, things, cx| {
             let is_seated = view.writer() == Some(writer);
             let desk = Self::desk(view, writer);
@@ -242,30 +272,52 @@ impl Slots {
         if left.is_empty() {
             return own;
         }
-        for (name, (slot, words)) in left {
-            let is_read = view.go_on_with(&name, &words, cx);
-            view.recorded(&name, is_read);
-            let thing = match is_read {
-                true => Thing::Ours(words),
-                false => Thing::Unread,
+        for (name, (slot, left)) in left {
+            let is_read = match &left.parts {
+                Some(parts) => view.go_on_with_parts(&name, &left.words, parts, cx),
+                None => view.go_on_with(&name, &left.words, cx),
             };
-            if let Some(things) = Self::desk(view, writer).things(&slot) {
-                things.insert(name, thing);
+            view.recorded(&name, is_read);
+            let things = Self::desk(view, writer).things(&slot);
+            if let Some(things) = things.filter(|_| is_read) {
+                let ours = Thing::Ours(left.gone_on_with(&name));
+                things.insert(name, ours);
             }
         }
         cx.notify();
         view.unsent()
     }
 
-    fn record<V: Sends>(view: &mut V, writer: u64, mut own: Unsent, cx: &mut Context<V>) {
+    fn told<V: Sends>(view: &mut V, writer: u64, own: Unsent) -> BTreeMap<String, Told> {
+        let mut words: BTreeMap<String, Option<Vec<u8>>> = BTreeMap::new();
+        for name in Self::desk(view, writer).ours() {
+            words.insert(name, None);
+        }
+        words.extend(own.into_iter().map(|(name, words)| (name, Some(words))));
+        let told = words.into_iter().map(|(name, words)| {
+            let parts = view.parts(&name);
+            (name, Told { words, parts })
+        });
+        told.collect()
+    }
+
+    fn record<V: Sends>(
+        view: &mut V,
+        writer: u64,
+        mut told: BTreeMap<String, Told>,
+        cx: &mut Context<V>,
+    ) {
         let desk = Self::desk(view, writer);
-        (desk.refused).retain(|name, words| own.get(name) == Some(words));
-        let mut writes = desk.moved(&mut own);
-        for (name, words) in own {
+        (desk.refused).retain(|name, words| {
+            let told = told.get(name).and_then(|told| told.words.as_ref());
+            told == Some(words)
+        });
+        let mut writes = desk.moved(&mut told);
+        for (name, told) in told {
             if desk.refused.contains_key(&name) {
                 continue;
             }
-            let put = desk.put(&name, &words);
+            let put = desk.put(&name, &told);
             let opens = put.is_none() && !std::mem::replace(&mut desk.is_opening, true);
             if opens {
                 Self::open(writer, cx);
@@ -297,30 +349,38 @@ impl Slots {
     }
 
     fn write<V: Sends>(writer: u64, write: Write, cx: &mut Context<V>) {
-        let Write { slot, name, words } = write;
-        let key = label(writer, &slot, &name);
-        let asked = (cx.host()).ask::<StoreSet>((key.clone(), words.as_ref().map(encode)));
-        cx.land(asked, move |view, answer, cx| {
+        let Write {
+            slot,
+            name,
+            words,
+            sets,
+        } = write;
+        let host = cx.host();
+        let asked: Vec<_> = (sets.into_iter())
+            .map(|(key, words)| {
+                let words = words.as_ref().map(encode);
+                host.ask::<StoreSet>((label(writer, &slot, &key), words))
+            })
+            .collect();
+        let kept = async move {
+            for asked in asked {
+                asked.await?;
+            }
+            Ok::<_, crate::host::Error>(())
+        };
+        cx.land(kept, move |view, answer, cx| {
             let (Err(refused), Some(words)) = (answer, words) else {
                 return;
             };
             cx.log_refused("keeping words not sent yet", &refused);
-            let desk = Self::desk(view, writer);
-            let things = desk.things(&slot);
-            let is_newest = things.is_some_and(|things| {
-                let kept = things.get(&name);
-                let is_newest = matches!(kept, Some(Thing::Ours(kept)) if *kept == words);
-                if is_newest {
-                    things.remove(&name);
-                }
-                is_newest
-            });
-            if is_newest {
-                desk.refused.insert(name.clone(), words);
-                store::remove(&cx.host(), &key);
-                view.recorded(&name, false);
-                cx.notify();
+            let Some(gone) = Self::desk(view, writer).refuse(&slot, &name, &words) else {
+                return;
+            };
+            for (key, _) in gone {
+                store::remove(&cx.host(), &label(writer, &slot, &key));
             }
+            view.recorded(&name, false);
+            cx.notify();
         })
         .detach();
     }
@@ -332,6 +392,7 @@ mod tests {
 
     use super::*;
     use crate::host::Error;
+    use crate::methods::decode;
     use crate::prelude::*;
     use crate::testing::TestAppContext;
 
@@ -345,6 +406,8 @@ mod tests {
         going: BTreeMap<String, String>,
         #[serde(skip)]
         recorded: BTreeSet<String>,
+        #[serde(skip)]
+        stands_on: BTreeMap<String, Parts>,
         #[serde(skip)]
         slots: Slots,
     }
@@ -383,6 +446,23 @@ mod tests {
                 .extend(words.map(|words| (name.to_owned(), words)));
             is_read
         }
+        fn parts(&mut self, name: &str) -> Parts {
+            self.stands_on.get(name).cloned().unwrap_or_default()
+        }
+        fn go_on_with_parts(
+            &mut self,
+            name: &str,
+            words: &[u8],
+            parts: &BTreeMap<String, Vec<u8>>,
+            cx: &mut Context<Self>,
+        ) -> bool {
+            let parts = parts.iter().map(|(part, words)| {
+                let words = words.clone();
+                (part.clone(), Part::of(move || words.clone()))
+            });
+            self.stands_on.insert(name.to_owned(), parts.collect());
+            self.go_on_with(name, words, cx)
+        }
         fn recorded(&mut self, name: &str, is_recorded: bool) {
             match is_recorded {
                 true => self.recorded.insert(name.to_owned()),
@@ -417,6 +497,71 @@ mod tests {
             cx.notify();
         });
         cx.run_until_parked();
+    }
+
+    fn says_on(
+        cx: &mut TestAppContext,
+        desk: &Entity<Desk>,
+        name: &str,
+        (words, moved): (&str, &[(&str, &str)]),
+    ) {
+        cx.update(desk, |desk, _, _| {
+            let parts = desk.stands_on.entry(name.to_owned()).or_default();
+            for (part, words) in moved {
+                let words = words.as_bytes().to_vec();
+                parts.insert((*part).to_owned(), Part::of(move || words.clone()));
+            }
+        });
+        says(cx, desk, name, words);
+    }
+
+    fn closed(cx: &mut TestAppContext, desk: &Entity<Desk>, name: &str) {
+        cx.update(desk, |desk, _, cx| {
+            desk.stands_on.remove(name);
+            cx.notify();
+        });
+        cx.run_until_parked();
+    }
+
+    /// The words of a thing and of each part it stands on.
+    type Whole = (String, Vec<(String, String)>);
+
+    fn whole(words: &str, parts: &[(&str, &str)]) -> Whole {
+        let parts = parts
+            .iter()
+            .map(|(part, words)| (part.to_string(), words.to_string()));
+        (words.to_owned(), parts.collect())
+    }
+
+    fn stands_whole(desk: &Entity<Desk>, name: &str) -> Option<Whole> {
+        desk.read(|desk| {
+            let parts = desk.stands_on.get(name).into_iter().flatten();
+            let parts = parts.map(|(part, stands)| {
+                let words = String::from_utf8(stands.words());
+                (part.clone(), words.expect("a part reads"))
+            });
+            Some((desk.going.get(name)?.clone(), parts.collect()))
+        })
+    }
+
+    /// What the store was told since `from`: each key of the first pane's slot, and whether it was
+    /// written or taken off.
+    fn told_since(cx: &TestAppContext, from: usize) -> Vec<(String, bool)> {
+        let under = label(ADA, &slot(1), "");
+        let sets = cx.host().requests::<StoreSet>().into_iter().skip(from);
+        let told = sets.filter_map(|(key, words)| {
+            let key = key.strip_prefix(&under)?.to_owned();
+            Some((key, words.is_some()))
+        });
+        told.collect()
+    }
+
+    fn sets_so_far(cx: &TestAppContext) -> usize {
+        cx.host().requests::<StoreSet>().len()
+    }
+
+    fn written(keys: &[&str]) -> Vec<(String, bool)> {
+        keys.iter().map(|key| ((*key).to_owned(), true)).collect()
     }
 
     fn sent(cx: &mut TestAppContext, desk: &Entity<Desk>, name: &str) {
@@ -565,5 +710,138 @@ mod tests {
         assert_eq!(going(&desk, "a"), None);
         seat(&mut two, &desk, ADA);
         assert_eq!(going(&desk, "a").as_deref(), Some("ada's"));
+    }
+
+    #[test]
+    fn a_change_writes_the_parts_it_moved_and_no_other() {
+        let (mut cx, desk) = pane(1, None);
+        let page = [("one", "1"), ("three", "3"), ("two", "2")];
+        says_on(&mut cx, &desk, "a", ("x", &page));
+        let first = ["", "a/one.1", "a/three.1", "a/two.1", "a/"];
+        assert_eq!(told_since(&cx, 0), written(&first));
+        assert!(is_recorded(&desk, "a"));
+
+        let from = sets_so_far(&cx);
+        says_on(&mut cx, &desk, "a", ("xy", &[]));
+        assert_eq!(told_since(&cx, from), written(&["a/"]), "the words alone");
+
+        let from = sets_so_far(&cx);
+        says_on(&mut cx, &desk, "a", ("xyz", &[("two", "2 and more")]));
+        let mut told = written(&["a/two.2", "a/"]);
+        told.push(("a/two.1".to_owned(), false));
+        assert_eq!(told_since(&cx, from), told, "and the part that moved");
+    }
+
+    #[test]
+    fn a_long_things_parts_stay_while_it_is_open_and_go_with_it() {
+        let (mut cx, desk) = pane(1, None);
+        says_on(&mut cx, &desk, "a", ("x", &[("one", "1"), ("two", "2")]));
+        let from = sets_so_far(&cx);
+        sent(&mut cx, &desk, "a");
+        assert_eq!(told_since(&cx, from), [("a/".to_owned(), false)]);
+        assert!(!is_recorded(&desk, "a"));
+
+        let from = sets_so_far(&cx);
+        says(&mut cx, &desk, "a", "more");
+        assert_eq!(told_since(&cx, from), written(&["a/"]));
+
+        sent(&mut cx, &desk, "a");
+        let from = sets_so_far(&cx);
+        closed(&mut cx, &desk, "a");
+        let gone = ["a/one.1", "a/two.1"].map(|key| (key.to_owned(), false));
+        assert_eq!(told_since(&cx, from), gone);
+    }
+
+    #[test]
+    fn a_long_thing_is_whole_wherever_its_writes_were_cut_off() {
+        let (mut one, here) = pane(1, None);
+        let states = [
+            whole("x", &[("one", "1"), ("two", "2")]),
+            whole("xy", &[("one", "1"), ("two", "2, too")]),
+            whole("xyz", &[("one", "1!"), ("two", "2, too")]),
+            whole("z", &[("two", "2, too")]),
+        ];
+        says_on(&mut one, &here, "a", ("x", &[("one", "1"), ("two", "2")]));
+        says_on(&mut one, &here, "a", ("xy", &[("two", "2, too")]));
+        says_on(&mut one, &here, "a", ("xyz", &[("one", "1!")]));
+        one.update(&here, |desk, _, _| {
+            let parts = desk.stands_on.get_mut("a").expect("the parts of a");
+            parts.remove("one");
+        });
+        says(&mut one, &here, "a", "z");
+        let sets = one.host().requests::<StoreSet>();
+        let words_of_it = label(ADA, &slot(1), "a/");
+        for cut in 1..=sets.len() {
+            let mut two = TestAppContext::new();
+            let mut lies: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+            for (key, words) in &sets[..cut] {
+                match words {
+                    Some(words) => lies.insert(key.clone(), words.clone()),
+                    None => lies.remove(key),
+                };
+            }
+            for (key, words) in &lies {
+                match decode::<Vec<u8>>(words) {
+                    Ok(words) => two.host().keep(key, &words),
+                    Err(_) => two.host().keep(key, &()),
+                }
+            }
+            let desk = two.open::<Desk>();
+            seat(&mut two, &desk, ADA);
+            let said = sets[..cut].iter().filter(|(key, _)| *key == words_of_it);
+            let expected = said.count().checked_sub(1).map(|at| states[at].clone());
+            assert_eq!(stands_whole(&desk, "a"), expected, "cut off after {cut}");
+            let is_kept = expected.is_some();
+            assert_eq!(is_recorded(&desk, "a"), is_kept, "cut off after {cut}");
+        }
+    }
+
+    #[test]
+    fn parts_no_words_stand_on_are_taken_off_by_the_next_pane() {
+        let (mut one, here) = pane(1, None);
+        says_on(&mut one, &here, "a", ("x", &[("one", "1")]));
+        sent(&mut one, &here, "a");
+        one.close();
+        let part = label(ADA, &slot(1), "a/one.1");
+        assert!(one.host().kept::<Vec<u8>>(&part).is_some());
+        let (two, there) = pane(2, Some(&one));
+        assert_eq!(two.host().kept::<Vec<u8>>(&part), None);
+        assert_eq!(going(&there, "a"), None);
+    }
+
+    #[test]
+    fn a_long_thing_with_a_part_the_store_refused_is_written_whole_at_its_next_change() {
+        let (mut cx, desk) = pane(1, None);
+        cx.host()
+            .handle::<StoreSet>(|(key, _)| match key.ends_with("/a/two.1") {
+                true => Err(Error::new(refusal::HOST_FAULT, "the disk is full")),
+                false => Ok(()),
+            });
+        says_on(&mut cx, &desk, "a", ("x", &[("one", "1"), ("two", "2")]));
+        assert!(!is_recorded(&desk, "a"), "its words would stand on nothing");
+
+        let from = sets_so_far(&cx);
+        cx.host().handle::<StoreSet>(|_| Ok(()));
+        says(&mut cx, &desk, "a", "xy");
+        assert!(is_recorded(&desk, "a"));
+        let told = written(&["a/one.1", "a/two.1", "a/"]);
+        assert_eq!(told_since(&cx, from), told);
+    }
+
+    #[test]
+    fn a_record_in_parts_this_view_cannot_read_is_left_as_it_is() {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.handle::<HostRandom>(|_| Ok(vec![2; 8]));
+        let keys = ["a/", "a/one.1"].map(|key| label(ADA, &slot(1), key));
+        for key in &keys {
+            host.keep(key, &vec![0xffu8, 0xfe]);
+        }
+        let desk = cx.open::<Desk>();
+        seat(&mut cx, &desk, ADA);
+        assert_eq!(going(&desk, "a"), None);
+        for key in &keys {
+            assert_eq!(host.kept::<Vec<u8>>(key), Some(vec![0xff, 0xfe]));
+        }
     }
 }

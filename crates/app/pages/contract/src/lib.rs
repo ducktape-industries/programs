@@ -342,6 +342,27 @@ pub struct Run {
     pub blocks: Vec<(BlockId, Before, After)>,
 }
 
+/// A run without its blocks: the first of them and how many they are.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct RunHead {
+    pub run: u64,
+    pub by: AccountNumber,
+    pub from_seq: u64,
+    pub to_seq: u64,
+    pub height: u64,
+    pub state: RunState,
+    pub first: Option<BlockId>,
+    pub blocks: u64,
+}
+
+/// One block of a run, before the run and after it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct RunBlock {
+    pub block: BlockId,
+    pub before: Before,
+    pub after: After,
+}
+
 /// One run's part in one block: its author, the seq it opened at, the seq of its last edit to the
 /// block, whether it is open, and the block before and after it.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -363,6 +384,13 @@ pub struct Author {
     pub by: AccountNumber,
     pub to_seq: u64,
     pub run: u64,
+}
+
+/// A block that says something else than a version kept of it, and who edited it last.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ChangedBlock {
+    pub block: BlockId,
+    pub by: AccountNumber,
 }
 
 /// A block someone is editing now: the author whose open run of edits holds it.
@@ -504,7 +532,7 @@ pub enum Query {
     #[tool_query(description = "A page of the pages of a place in id order, each with the page it is under and its title; a removed page is left out, so a page of answers may hold fewer than its limit and still go on.", example = crate::examples::placed)]
     Placed { place: Place, list: PageRequest } = 3,
     #[ask(Reply::Runs(PageResponse<crate::Run>))]
-    #[tool_query(description = "A page of one page's runs, the one edited last first: each is one author's edits over a set of blocks from one seq to another, with each block's shape hash before (new: the run made it) and after (open: still being edited, so read it from blocks; removed).", example = crate::examples::runs)]
+    #[tool_query(description = "A page of one page's runs, the one edited last first: each is one author's edits over a set of blocks from one seq to another, with each block's shape hash before (new: the run made it) and after (open: still being edited, so read it from blocks; removed). A run may hold thousands of blocks: run_heads names each run without them, and run_blocks pages through one run's.", example = crate::examples::runs)]
     Runs { page: PageId, list: PageRequest } = 4,
     #[ask(Reply::Versions(PageResponse<crate::Version>))]
     #[tool_query(description = "A page of one page's frozen versions, newest first: each with its number, the page seq it froze at, who froze it and its note.", example = crate::examples::versions)]
@@ -637,6 +665,23 @@ pub enum Query {
         page: PageId,
         account: AccountNumber,
     } = 37,
+    #[ask(Reply::RunHeads(PageRows<crate::RunHead>))]
+    #[tool_query(description = "A page of one page's runs without their blocks, the one edited last first: each with its author, the seqs it goes from and to, whether it is open, the first block it edited and how many blocks it holds. What a list of runs shows; run_blocks reads the blocks of the one opened.", example = crate::examples::run_heads)]
+    RunHeads { page: PageId, list: PageRequest } = 38,
+    #[ask(Reply::RunBlocks(PageRows<crate::RunBlock>))]
+    #[tool_query(description = "A page of the blocks of one run of a page, in the order the run first edited them, each with its shape's hash before the run (new: the run made it) and after it (open: still being edited, so read it from blocks; removed): read the shapes with shapes. A run the page has none by answers no block.", example = crate::examples::run_blocks)]
+    RunBlocks {
+        page: PageId,
+        run: u64,
+        list: PageRequest,
+    } = 39,
+    #[ask(Reply::Changed(PageRows<crate::ChangedBlock>))]
+    #[tool_query(description = "What a page says now that it did not at its version n: the blocks that stand otherwise than the version kept them, or were made since, each once with who edited it last, those of the newest run of edits first. A block removed since is not named. A page reads limit blocks of the runs opened since the version, so it may answer fewer, or none, and still go on: read on while next is there. A version the page has none by is refused.", example = crate::examples::changed_since)]
+    ChangedSince {
+        page: PageId,
+        n: u64,
+        list: PageRequest,
+    } = 40,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -671,6 +716,9 @@ pub enum Reply {
     Titles(PageRows<Titled>) = 29,
     Words(Option<Box<notifications_contract::Words>>) = 30,
     Presence(Option<Open<Presence>>) = 31,
+    RunHeads(PageRows<RunHead>) = 32,
+    RunBlocks(PageRows<RunBlock>) = 33,
+    Changed(PageRows<ChangedBlock>) = 34,
 }
 
 #[test]
@@ -767,7 +815,10 @@ fn query_variants_only_append() {
             "Titles",
             "Words",
             "LinkPlace",
-            "Presence"
+            "Presence",
+            "RunHeads",
+            "RunBlocks",
+            "ChangedSince"
         ]
     );
 }
@@ -808,7 +859,10 @@ fn reply_variants_only_append() {
             "Alone",
             "Titles",
             "Words",
-            "Presence"
+            "Presence",
+            "RunHeads",
+            "RunBlocks",
+            "Changed"
         ]
     );
 }

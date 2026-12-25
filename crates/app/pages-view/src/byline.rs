@@ -1,10 +1,14 @@
 //! The faces a drawn block's lane carries: who wrote it, on the first block of each run one person
 //! wrote, who else changed it since the last version, and who commented on it.
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use pages_contract::BlockId;
 
+use crate::Pages;
 use crate::discussion::Commenters;
+use crate::history::Changed;
+use crate::page_lines::Laid;
 use crate::sync::Tree;
 
 /// One block's faces: who wrote it, who else changed it since the version, who else commented.
@@ -15,19 +19,80 @@ pub(crate) struct Byline {
     pub(crate) commenters: Vec<u64>,
 }
 
-pub(crate) fn bylines(
+/// The page's bylines and what they were told from: they stand until any of that moves.
+#[derive(Default)]
+pub(crate) struct Bylines {
+    of: Option<Of>,
+    told: Rc<BTreeMap<BlockId, Byline>>,
+}
+
+struct Of {
+    laid: Rc<Laid>,
+    came: Rc<()>,
+    changed: Rc<Changed>,
+    commenters: BTreeMap<BlockId, Commenters>,
+}
+
+impl Of {
+    /// Who commented on each block, where it is known: a block asked about tells nothing yet.
+    fn commented(&self) -> impl Iterator<Item = (&BlockId, &Vec<u64>)> {
+        let known = self
+            .commenters
+            .iter()
+            .map(|(block, known)| (block, &known.by));
+        known.filter(|(_, by)| !by.is_empty())
+    }
+
+    fn is_as(&self, now: &Of) -> bool {
+        Rc::ptr_eq(&self.laid, &now.laid)
+            & Rc::ptr_eq(&self.came, &now.came)
+            & Rc::ptr_eq(&self.changed, &now.changed)
+            & self.commented().eq(now.commented())
+    }
+}
+
+impl Bylines {
+    pub(crate) fn told(&self) -> &Rc<BTreeMap<BlockId, Byline>> {
+        &self.told
+    }
+}
+
+impl Pages {
+    pub(crate) fn settle_bylines(&mut self) {
+        let Some(doc) = &self.doc else {
+            return;
+        };
+        let now = Of {
+            laid: doc.laid(),
+            came: Rc::clone(doc.sync.heard.came()),
+            changed: Rc::clone(&self.open_page.history.changed),
+            commenters: self.open_page.talk.commenters.clone(),
+        };
+        let held = &mut self.open_page.bylines;
+        if held.of.as_ref().is_some_and(|of| of.is_as(&now)) {
+            return;
+        }
+        let told = bylines(&doc.order(), &doc.sync.heard, &now.changed, &now.commenters);
+        held.of = Some(now);
+        if *held.told != told {
+            held.told = Rc::new(told);
+        }
+    }
+}
+
+fn bylines(
     drawn: &[BlockId],
     heard: &Tree,
-    changed: &BTreeMap<BlockId, Option<u64>>,
+    changed: &Changed,
     commented: &BTreeMap<BlockId, Commenters>,
 ) -> BTreeMap<BlockId, Byline> {
     let mut found = BTreeMap::new();
     let mut last_author = None;
     for block in drawn {
-        let Some(author) = heard.nodes.get(block).and_then(|node| node.by) else {
+        let Some(author) = heard.nodes().get(block).and_then(|node| node.by) else {
             continue;
         };
-        let changer = (changed.get(block).copied().flatten()).filter(|by| *by != author);
+        let changer = changed.get(block).copied().filter(|by| *by != author);
         let commenters: Vec<u64> = (commented.get(block).into_iter())
             .flat_map(|commented| commented.by.iter().copied())
             .filter(|by| *by != author)
@@ -50,6 +115,7 @@ pub(crate) fn bylines(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sync::Node;
 
     fn tree(written: &[(BlockId, u64)]) -> Tree {
         let blocks = written
@@ -80,7 +146,7 @@ mod tests {
     #[test]
     fn each_run_one_person_wrote_shows_its_author_once_and_a_change_or_a_comment_by_another_shows_its_block()
      {
-        let mut heard = tree(&[
+        let by_someone = tree(&[
             (1, 15),
             (2, 15),
             (3, 17),
@@ -89,8 +155,13 @@ mod tests {
             (6, 15),
             (7, 15),
         ]);
-        heard.nodes.entry(7).and_modify(|node| node.by = None);
-        let changed = [(2, Some(18)), (4, Some(17)), (5, None)].into();
+        let nodes = by_someone.nodes().iter().map(|(id, node)| {
+            let by = node.by.filter(|_| *id != 7);
+            let node = Node::clone(node);
+            (*id, Node { by, ..node })
+        });
+        let heard: Tree = nodes.collect();
+        let changed = [(2, 18), (4, 17)].into();
         let commented = [(
             5,
             Commenters {
