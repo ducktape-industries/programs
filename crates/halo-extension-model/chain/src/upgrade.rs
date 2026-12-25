@@ -12,16 +12,16 @@ pub(crate) const MOVES: &[Move] = &[
         crate::accounts_moved(ctx, after, PAGE)
     })
     .out_of(&[crate::BEFORE.prefix()]),
-    Move::new("switches", |ctx, _| {
-        Ok(moves::clear(ctx, crate::MEMBERS.prefix(), PAGE))
+    Move::new("switches", |ctx, after| {
+        Ok(moves::clear(ctx, &[crate::MEMBERS.prefix()], after, PAGE))
     })
     .out_of(&[crate::MEMBERS.prefix()]),
-    Move::new("last picks", |ctx, _| {
-        Ok(moves::clear(ctx, crate::USED.prefix(), PAGE))
+    Move::new("last picks", |ctx, after| {
+        Ok(moves::clear(ctx, &[crate::USED.prefix()], after, PAGE))
     })
     .out_of(&[crate::USED.prefix()]),
-    Move::new("nodes passed over", |ctx, _| {
-        Ok(moves::clear(ctx, crate::UNHEARD.prefix(), PAGE))
+    Move::new("nodes passed over", |ctx, after| {
+        Ok(moves::clear(ctx, &[crate::UNHEARD.prefix()], after, PAGE))
     })
     .out_of(&[crate::UNHEARD.prefix()]),
 ];

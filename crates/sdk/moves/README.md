@@ -65,9 +65,10 @@ What a walk that begins again first takes away:
   the table itself until the walk ends. Every such mark is named: a walk that finds its own standing
   does nothing.
 - `.refilling(tables)`: `.into`, for tables that hold nothing but what the walk can note again from
-  other rows, such as an index. They are cleared before the first page, 200 rows a run, since a row the
-  older code changed or removed still stands in them. One with no mark reads short from then until the
-  walk ends.
+  other rows, such as an index. They are cleared before the first page, 200 rows a run, since a row
+  the older code changed or removed still stands in them. Each run goes on after the last row removed,
+  and the one that reaches the end looks once more from the front, for what was written there
+  meanwhile. One with no mark reads short from then until the walk ends.
 - `.clearing(tables)`: what is cleared where that is not all the walk fills, such as the place a walk
   keeps for itself.
 
@@ -101,9 +102,14 @@ Adding a walk:
    (`TABLE.walk()`), whose reads start at the place kept under it.
 2. Until its walk ends, the program is asked over rows it hasn't reached yet, so what reads them
    answers for both.
-3. A table no code reads any more is let go by a `Move` whose page is `clear`. A page that keeps its
-   own place answers `more`; one that answers its place in a shape of its own reads it back with
-   `cursor`.
+3. Tables no code reads any more are let go by a `Move` whose page is `clear`, one after the other, or
+   `clear_range` for a part of one. `take` does the same and hands over the rows it removed, for a page
+   that puts them elsewhere. Each answers the last row it removed, and the next page goes on after it.
+   A page that removes rows never starts from the front of their table again: a removed row stays in
+   the store until its files are merged, so each page would walk past every row the pages before it
+   took. harness' walk over old waits did, and its run grew from 70 ms to 300 ms of every block over
+   180,000 rows. A page that keeps its own place answers `more`; one that answers its place in a shape
+   of its own reads it back with `cursor`; one over the rows of one table answers `batch`'s own.
 4. A program that declares its `TABLES` lists `moves::TABLES` among them.
 5. Size a page by the rows it writes or removes, not by the rows it reads. A walk runs a page in every
    block until it ends, nobody can pause it, and everyone's frames wait for the same blocks. Where one

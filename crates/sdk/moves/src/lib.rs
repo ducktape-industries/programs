@@ -3,7 +3,7 @@
 //! each next one as the program's own run a block later.
 use borsh::{BorshDeserialize, BorshSerialize};
 use program::schema::Table;
-use program::{BlobId, Error, ExecCtx, Reply};
+use program::{BlobId, Entry, Error, ExecCtx, Range, Reply};
 use programs_contract::{Change, Query, Reply as Programs};
 use store::{Item, MoveReached, PageRequest, REACHED};
 
@@ -11,7 +11,7 @@ mod again;
 #[cfg(test)]
 mod tests;
 
-use again::{AGAIN, CONSIDERED};
+use again::{AGAIN, CLEARED_TO, CONSIDERED};
 
 /// One page of a move: the cursor the page before it answered, and the next one, none at the end.
 pub type Page = fn(&ExecCtx, Option<Vec<u8>>) -> Result<Option<Vec<u8>>, Error>;
@@ -84,13 +84,75 @@ pub fn more(more: bool) -> Option<Vec<u8>> {
     more.then(Vec::new)
 }
 
-pub fn clear(ctx: &ExecCtx, prefix: &str, limit: u64) -> Option<Vec<u8>> {
-    let rows = ctx.scan(program::Range::prefix(prefix).limit(limit));
-    let left = rows.len() as u64 == limit;
-    for row in rows {
-        ctx.delete(row.key);
+/// A page of old rows, each with the table it was in, and the last one's key while more may be left.
+pub struct Taken<'t> {
+    pub rows: Vec<(&'t str, Entry)>,
+    pub next: Option<Vec<u8>>,
+}
+
+pub fn take<'t>(
+    ctx: &ExecCtx,
+    tables: &[&'t str],
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Taken<'t> {
+    let after = after.unwrap_or_default();
+    let reached = |table: &&str| rows_of(table).admits(&after);
+    let at = tables.iter().position(reached).unwrap_or(0);
+    let mut rows = Vec::new();
+    for table in &tables[at..] {
+        let range = match reached(table) {
+            true => rows_of(table).after(&after),
+            false => rows_of(table),
+        };
+        let left = limit - rows.len() as u64;
+        let (taken, next) = remove(ctx, range, left);
+        rows.extend(taken.into_iter().map(|row| (*table, row)));
+        if next.is_some() {
+            return Taken { rows, next };
+        }
     }
-    more(left)
+    Taken { rows, next: None }
+}
+
+pub fn clear(
+    ctx: &ExecCtx,
+    tables: &[&str],
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Option<Vec<u8>> {
+    take(ctx, tables, after, limit).next
+}
+
+pub fn clear_range(
+    ctx: &ExecCtx,
+    range: Range,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Option<Vec<u8>> {
+    let left = match after {
+        Some(row) => range.after(row),
+        None => range,
+    };
+    remove(ctx, left, limit).1
+}
+
+fn remove(ctx: &ExecCtx, range: Range, limit: u64) -> (Vec<Entry>, Option<Vec<u8>>) {
+    let rows = ctx.scan(range.limit(limit));
+    let full = rows.len() as u64 == limit;
+    for row in &rows {
+        ctx.delete(row.key.clone());
+    }
+    let next = rows.last().filter(|_| full).map(|row| row.key.clone());
+    (rows, next)
+}
+
+fn rows_of(table: &str) -> Range {
+    let one_row = !table.ends_with('/');
+    match one_row {
+        true => Range::new(table, Some([table.as_bytes(), &[0]].concat())),
+        false => Range::prefix(table),
+    }
 }
 
 const BOOKED: Item<u64> = Item::new("moves_booked");
@@ -99,6 +161,7 @@ pub const TABLES: &[Table] = &[
     REACHED.table(),
     BOOKED.table(),
     AGAIN.table(),
+    CLEARED_TO.table(),
     CONSIDERED.table(),
 ];
 
@@ -244,7 +307,7 @@ fn owned_rows(ctx: &ExecCtx) -> std::collections::BTreeMap<Vec<u8>, Option<Vec<u
 }
 
 fn page(ctx: &ExecCtx, each: &Move, after: Option<Vec<u8>>) -> Result<(), Error> {
-    let has_rows_to_clear = again::clears(ctx, each);
+    let has_rows_to_clear = again::clears(ctx, each)?;
     if has_rows_to_clear {
         return Ok(());
     }
@@ -317,7 +380,10 @@ fn first_unfinished<'m>(ctx: &ExecCtx, moves: &'m [Move]) -> Result<Option<Unfin
     for each in moves {
         match REACHED.get(ctx, &each.name.to_owned())? {
             Some(MoveReached::End) => {}
-            Some(MoveReached::Cursor(cursor)) => return Ok(Some((each, Some(cursor)))),
+            Some(MoveReached::Cursor(cursor)) => {
+                let place = Some(cursor).filter(|cursor| !cursor.is_empty());
+                return Ok(Some((each, place)));
+            }
             None => return Ok(Some((each, None))),
         }
     }

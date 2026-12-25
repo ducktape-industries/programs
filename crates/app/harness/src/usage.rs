@@ -240,15 +240,10 @@ pub(crate) fn index_page(ctx: &program::ExecCtx, limit: u64) -> Result<bool, Err
 
 const PAST_EVERY_AGENT: u64 = 1 << 56;
 
-pub(crate) fn windows_let_go(ctx: &ExecCtx, limit: u64) -> Option<Vec<u8>> {
+pub(crate) fn windows_let_go(ctx: &ExecCtx, after: Option<Vec<u8>>, limit: u64) -> Option<Vec<u8>> {
     let mut named = Range::prefix(RECORDS.prefix());
     named.start = RECORDS.key(&PAST_EVERY_AGENT);
-    let rows = ctx.scan(named.limit(limit));
-    let left = rows.len() as u64 == limit;
-    for row in rows {
-        ctx.delete(row.key);
-    }
-    moves::more(left)
+    moves::clear_range(ctx, named, after, limit)
 }
 
 pub(crate) fn ended(ctx: &ExecCtx, thread: u64, call: &str) {

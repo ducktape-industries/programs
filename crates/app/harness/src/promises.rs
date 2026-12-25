@@ -99,13 +99,18 @@ pub(crate) async fn retire(ctx: &Ctx, after: Option<u64>, limit: u64) -> Result<
     Ok(())
 }
 
-pub(crate) fn retire_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
-    let (ids, more) = next_ids(ctx, None, limit)?;
-    for id in ids {
-        forget(ctx, id)?;
+pub(crate) fn retire_page(
+    ctx: &ExecCtx,
+    after: Option<u64>,
+    limit: u64,
+) -> Result<Option<u64>, Error> {
+    let (ids, more) = next_ids(ctx, after, limit)?;
+    for id in &ids {
+        forget(ctx, *id)?;
     }
-    if !more {
+    let next = ids.last().copied().filter(|_| more);
+    if next.is_none() {
         uncounted_when_empty(ctx)?;
     }
-    Ok(more)
+    Ok(next)
 }

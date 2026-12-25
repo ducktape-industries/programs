@@ -665,8 +665,8 @@ The rows conversations kept while it decided the turn are retired: whom each mes
 to (`turn/`), each place's last responder (`last-responder/`), each owed line (`owed/`,
 `owed-at/` and the counter `owed-next`) and who said they answer where (`answering/`).
 An upgrade removes them a page a block (the move `turns retired`), and `RetireTurns { limit }`, sent
-by anyone, removes at most limit of them the same way and books its next page itself while a row is
-left (`retired.rs`). The ops `Answer`, `AnswerFor`, `Responded` and
+by anyone, sets that walk going again where it stopped, as `CarryOn` does; the walk sizes its own
+pages (`retired.rs`). The ops `Answer`, `AnswerFor`, `Responded` and
 `EndedUnanswered` and the queries `Answering`, `OwedResponses`, `Misplaced`, `OwedFor` and
 `LastResponders` are retired with their tags kept.
 

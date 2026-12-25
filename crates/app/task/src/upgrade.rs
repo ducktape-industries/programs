@@ -6,12 +6,9 @@ use moves::Move;
 use crate::attributed::report_a_page;
 use crate::discussed::{register_answers, withdraw_a_page};
 use crate::filed::register_a_page;
-use crate::heard::{forget_old, hear_a_page, leave_a_page_no_link_names, subscribe};
+use crate::heard::{OLD_LINKS, hear_a_page, leave_a_page_no_link_names, subscribe};
 use crate::rules::file_a_page;
-use crate::state::{
-    CHANGES_LINKED, COMMITS_LINKED, COUNTS, FINISHED, LINKING, LISTENED, MESSAGES_LINKED,
-    NEWEST_BY_STATUS, PLACES_LINKED, THREADS_LINKED,
-};
+use crate::state::{COUNTS, FINISHED, LINKING, LISTENED, MESSAGES_LINKED, NEWEST_BY_STATUS};
 use crate::{Op, PageRequest};
 
 fn page(after: Option<Vec<u8>>) -> PageRequest {
@@ -29,15 +26,10 @@ pub(crate) const MOVES: &[Move] = &[
         file_a_page(ctx, &page(after))
     })
     .refilling(&[NEWEST_BY_STATUS.table(), COUNTS.table(), FINISHED.table()]),
-    Move::new("old link rows let go", |ctx, _| {
-        Ok(moves::more(forget_old(ctx, 50)?))
+    Move::new("old link rows let go", |ctx, after| {
+        Ok(moves::clear(ctx, OLD_LINKS, after, 200))
     })
-    .out_of(&[
-        CHANGES_LINKED.prefix(),
-        COMMITS_LINKED.prefix(),
-        PLACES_LINKED.prefix(),
-        THREADS_LINKED.prefix(),
-    ]),
+    .out_of(OLD_LINKS),
     Move::new("links heard", |ctx, after| hear_a_page(ctx, &page(after))).into(&[LISTENED.table()]),
     Move::new("places no link names left", |ctx, after| {
         leave_a_page_no_link_names(ctx, &page(after))

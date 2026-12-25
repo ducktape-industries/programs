@@ -4904,6 +4904,10 @@
                 "()"
               ],
               [
+                "moves_cleared/",
+                "Vec<u8>"
+              ],
+              [
                 "moves_considered",
                 "u64"
               ]

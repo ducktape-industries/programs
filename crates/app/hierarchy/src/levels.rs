@@ -4,7 +4,6 @@
 //! counts nowhere. One that stands is read where its move puts it: before, during and after the walk.
 use ::program::kernel::Order;
 use ::program::{Error, ExecCtx, QueryCtx, Range};
-use store::PageRequest;
 
 use crate::rules::{filed_under, holder, take_out, under};
 use crate::state::{ENTRIES, FOLDERS, Holder, LEVELS, ORDER};
@@ -117,9 +116,13 @@ pub(crate) fn remove(ctx: &ExecCtx, row: &Row) {
     }
 }
 
-pub(crate) fn into_one_order_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
-    let walked = LEVELS.range(ctx, &PageRequest::first(limit))?;
-    for apart in walked.items {
+pub(crate) fn into_one_order_page(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let walked = LEVELS.batch(ctx, after.as_deref(), limit)?;
+    for (apart, ()) in walked.rows {
         let stood = stands(ctx, &apart)?;
         LEVELS.remove(ctx, &apart);
         if !stood {
@@ -136,7 +139,7 @@ pub(crate) fn into_one_order_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Err
         keep_position(ctx, &child, &position)?;
         ORDER.insert(ctx, &(held_by, position, child));
     }
-    Ok(walked.next.is_some())
+    Ok(walked.next)
 }
 
 fn keep_position(ctx: &ExecCtx, child: &Child, position: &[u8]) -> Result<(), Error> {

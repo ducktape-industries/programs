@@ -4,14 +4,16 @@
 use std::collections::BTreeSet;
 
 use borsh::schema::BorshSchemaContainer;
-use program::schema::{self, SECTION, Table};
-use program::{BlobId, Error, ExecCtx, QueryCtx, Range};
+use program::schema::{self, SECTION};
+use program::{BlobId, Error, ExecCtx, QueryCtx};
 use programs_contract::{Change, Query, Reply as Programs};
-use store::{Item, PageRequest, REACHED, Set};
+use store::{Item, Map, PageRequest, REACHED, Set};
 
 use crate::Move;
 
 pub(crate) const AGAIN: Set<String> = Set::new("moves_again/");
+/// The last row a walk that begins again has cleared of the tables it clears first.
+pub(crate) const CLEARED_TO: Map<String, Vec<u8>> = Map::new("moves_cleared/");
 /// The time of the newest landing asked about.
 pub(crate) const CONSIDERED: Item<u64> = Item::new("moves_considered");
 
@@ -32,6 +34,11 @@ impl Kept {
             tables: schema.as_ref().and_then(declared),
             walks: schema.as_ref().and_then(schema::walks),
         }
+    }
+
+    fn clears_from_a_place(&self) -> bool {
+        let kept = self.tables.as_ref();
+        kept.is_some_and(|kept| kept.contains(CLEARED_TO.table().name))
     }
 
     fn passed_over(&self, each: &Move) -> bool {
@@ -62,6 +69,11 @@ fn declared(schema: &BorshSchemaContainer) -> Option<BTreeSet<String>> {
 
 pub(crate) fn after(ctx: &ExecCtx, moves: &[Move], ran_before: BlobId) {
     let kept = Kept::by(ctx, ran_before);
+    if !kept.clears_from_a_place() {
+        for each in moves {
+            CLEARED_TO.remove(ctx, &each.name.to_owned());
+        }
+    }
     from_the_start(ctx, moves.iter().filter(|each| kept.passed_over(each)));
 }
 
@@ -71,6 +83,7 @@ pub(crate) fn from_the_start<'m>(ctx: &ExecCtx, moves: impl IntoIterator<Item = 
         REACHED.remove(ctx, &name);
         not_whole(ctx, each);
         if !each.clears.is_empty() {
+            CLEARED_TO.remove(ctx, &name);
             AGAIN.insert(ctx, &name);
         }
     }
@@ -144,31 +157,24 @@ fn brings(change: &Change, program: &str) -> bool {
     }
 }
 
-pub(crate) fn clears(ctx: &ExecCtx, each: &Move) -> bool {
+pub(crate) fn clears(ctx: &ExecCtx, each: &Move) -> Result<bool, Error> {
     let name = each.name.to_owned();
     if !AGAIN.has(ctx, &name) {
-        return false;
+        return Ok(false);
     }
     not_whole(ctx, each);
-    let mut left = CLEARED;
-    for table in each.clears {
-        let rows = ctx.scan(rows_of(table).limit(left));
-        left -= rows.len() as u64;
-        for row in rows {
-            ctx.delete(row.key);
+    let tables: Vec<&str> = each.clears.iter().map(|table| table.name).collect();
+    let on = crate::clear(ctx, &tables, CLEARED_TO.get(ctx, &name)?, CLEARED);
+    let written_since = || crate::clear(ctx, &tables, None, CLEARED);
+    match on.or_else(written_since) {
+        Some(place) => {
+            CLEARED_TO.put(ctx, &name, &place);
+            Ok(true)
         }
-        if left == 0 {
-            return true;
+        None => {
+            CLEARED_TO.remove(ctx, &name);
+            AGAIN.remove(ctx, &name);
+            Ok(false)
         }
-    }
-    AGAIN.remove(ctx, &name);
-    false
-}
-
-fn rows_of(table: &Table) -> Range {
-    let one_row = !table.name.ends_with('/');
-    match one_row {
-        true => Range::new(table.name, Some([table.name.as_bytes(), &[0]].concat())),
-        false => Range::prefix(table.name),
     }
 }

@@ -7,8 +7,8 @@ use crate::{Op, reach};
 
 const PAGE: u64 = abi::role::halo::MAX_PAGE as u64;
 
-pub(crate) const MOVES: &[Move] = &[Move::new("reaches by who set them", |ctx, _| {
-    Ok(moves::more(reach::migrate(ctx, PAGE)?))
+pub(crate) const MOVES: &[Move] = &[Move::new("reaches by who set them", |ctx, after| {
+    reach::migrate(ctx, after, PAGE)
 })
 .out_of(&[reach::BEFORE.prefix()])];
 

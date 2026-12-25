@@ -16,8 +16,8 @@ use crate::told::tell_reviews_page;
 pub(crate) const ASKS: &[&str] = &[notifications_contract::ROLE];
 
 pub(crate) const MOVES: &[Move] = &[
-    Move::new("staged squashes by place", |ctx, _| {
-        Ok(moves::more(crate::line::keep_staged_by_place(ctx, 100)?))
+    Move::new("staged squashes by place", |ctx, after| {
+        crate::line::keep_staged_by_place(ctx, after, 100)
     })
     .out_of(&[MERGE_STAGED.prefix()]),
     Move::new("reviews asked, told", |ctx, after| {
@@ -32,8 +32,8 @@ pub(crate) const MOVES: &[Move] = &[
         REPO_INDEX.table(),
         REPO_COUNT.table(),
     ]),
-    Move::new("watches let go", |ctx, _| {
-        Ok(moves::clear(ctx, WATCHERS.prefix(), 200))
+    Move::new("watches let go", |ctx, after| {
+        Ok(moves::clear(ctx, &[WATCHERS.prefix()], after, 200))
     })
     .out_of(&[WATCHERS.prefix()]),
     Move::new("changes by state and author", |ctx, _| {

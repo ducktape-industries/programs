@@ -7,9 +7,10 @@ use program::{BlobId, Env, Error, ExecCtx, MockHost, section};
 use programs_contract::{Change, Entry, Landed, Pending, Query, Reply};
 use store::{Item, Kind, Map, Owned, PageResponse};
 
+use super::again::{CLEARED_TO, from_the_start};
 use super::{
     Move, MoveReached, after_landing, carry_on, clear, first_unfinished, founded, land,
-    page_beside_owned_rows, upgraded,
+    page_beside_owned_rows, take, upgraded,
 };
 
 const PROGRAM: &str = "owner/ledger";
@@ -131,9 +132,10 @@ fn a_network_founded_with_the_build_moves_nothing() {
 
 #[test]
 fn a_cleared_table_goes_a_page_a_run_and_leaves_its_neighbours() {
-    const CLEARS: &[Move] = &[
-        Move::new("old let go", |ctx, _| Ok(clear(ctx, OLD.prefix(), 2))).out_of(&[OLD.prefix()]),
-    ];
+    const CLEARS: &[Move] = &[Move::new("old let go", |ctx, after| {
+        Ok(clear(ctx, &[OLD.prefix()], after, 2))
+    })
+    .out_of(&[OLD.prefix()])];
     let host = with_rows(3);
     NEW.put(&at(&host, 1), &1, &1);
     carry_on(&at(&host, 2), CLEARS, &Op::CarryOn).unwrap();
@@ -143,6 +145,95 @@ fn a_cleared_table_goes_a_page_a_run_and_leaves_its_neighbours() {
     let ctx = at(&host, 4);
     assert_eq!(OLD.all(&ctx).unwrap(), []);
     assert_eq!(NEW.all(&ctx).unwrap(), [(1, 1)]);
+}
+
+#[test]
+fn a_page_that_clears_goes_on_after_the_last_row_removed_and_never_from_the_front() {
+    const CLEARS: &[Move] = &[Move::new("old and new let go", |ctx, after| {
+        Ok(clear(ctx, &[OLD.prefix(), NEW.prefix()], after, 2))
+    })];
+    let host = with_rows(5);
+    NEW.put(&at(&host, 1), &1, &1);
+    carry_on(&at(&host, 2), CLEARS, &Op::CarryOn).unwrap();
+    let behind_the_walk = (0, 7);
+    OLD.put(&at(&host, 2), &behind_the_walk.0, &behind_the_walk.1);
+    let mut height = 3;
+    while booked(&host) == [height] {
+        carry_on(&at(&host, height), CLEARS, &Op::CarryOn).unwrap();
+        height += 1;
+    }
+    let ctx = at(&host, height);
+    assert_eq!(OLD.all(&ctx).unwrap(), [behind_the_walk]);
+    assert_eq!(NEW.all(&ctx).unwrap(), []);
+}
+
+#[test]
+fn a_page_runs_on_through_short_tables_and_keeps_to_one_row_where_a_table_is_one() {
+    const ONE: Item<u64> = Item::new("one");
+    const ONE_MORE: Item<u64> = Item::new("one-more");
+    let host = with_rows(1);
+    let ctx = at(&host, 2);
+    ONE.put(&ctx, &1);
+    ONE_MORE.put(&ctx, &2);
+    NEW.put(&ctx, &1, &1);
+    let tables = [OLD.prefix(), "one", NEW.prefix()];
+    let page = take(&ctx, &tables, None, 2);
+    let from: Vec<&str> = page.rows.iter().map(|(table, _)| *table).collect();
+    assert_eq!(from, [OLD.prefix(), "one"]);
+    assert!(clear(&ctx, &tables, page.next, 2).is_none());
+    assert_eq!(NEW.all(&ctx).unwrap(), []);
+    assert_eq!(ONE_MORE.get(&ctx).unwrap(), Some(2));
+}
+
+#[test]
+fn a_walk_an_earlier_build_left_with_no_place_goes_on_from_the_front() {
+    const CLEARS: &[Move] = &[Move::new("old let go", |ctx, after| {
+        assert_eq!(after, None);
+        Ok(clear(ctx, &[OLD.prefix()], after, 5))
+    })];
+    let host = with_rows(3);
+    let no_place = MoveReached::Cursor(Vec::new());
+    super::REACHED.put(&at(&host, 2), &"old let go".to_owned(), &no_place);
+    carry_on(&at(&host, 2), CLEARS, &Op::CarryOn).unwrap();
+    assert_eq!(OLD.all(&at(&host, 3)).unwrap(), []);
+}
+
+#[test]
+fn a_walk_that_begins_again_clears_on_from_its_last_row_and_takes_what_was_written_behind_it() {
+    let new = &MOVES[..1];
+    let place = |ctx: &ExecCtx| CLEARED_TO.get(ctx, &"new".to_owned()).unwrap();
+    let host = with_rows(1);
+    let ctx = at(&host, 2);
+    for key in 0..450 {
+        NEW.put(&ctx, &key, &7);
+    }
+    from_the_start(&ctx, new);
+    carry_on(&ctx, new, &Op::CarryOn).unwrap();
+    assert_eq!(place(&ctx), Some(NEW.key(&199u64)));
+    let behind_the_walk = 3;
+    NEW.put(&at(&host, 3), &behind_the_walk, &7);
+    carry_on(&at(&host, 3), new, &Op::CarryOn).unwrap();
+    assert_eq!(place(&at(&host, 3)), Some(NEW.key(&399u64)));
+    carry_on(&at(&host, 4), new, &Op::CarryOn).unwrap();
+    let ctx = at(&host, 5);
+    assert_eq!(NEW.all(&ctx).unwrap(), [(0, 0)]);
+    assert_eq!(place(&ctx), None);
+}
+
+#[test]
+fn a_place_the_code_in_between_could_not_keep_is_not_gone_on_from() {
+    let new = &MOVES[..1];
+    let host = with_rows(1);
+    let clears_from_the_front = code_naming(&host, &["new"]);
+    let ctx = at(&host, 2);
+    for key in 0..250 {
+        NEW.put(&ctx, &key, &7);
+    }
+    from_the_start(&ctx, new);
+    CLEARED_TO.put(&ctx, &"new".to_owned(), &NEW.key(&99u64));
+    upgraded(&ctx, new, clears_from_the_front);
+    carry_on(&ctx, new, &Op::CarryOn).unwrap();
+    assert_eq!(NEW.all(&ctx).unwrap().len(), 50);
 }
 
 #[test]
@@ -302,7 +393,7 @@ fn a_walk_over_the_programs_own_rows_passes_beside_a_row_someone_owns() {
 #[test]
 #[should_panic(expected = "notes writes or removes a row someone owns")]
 fn a_walk_that_removes_a_row_someone_owns_fails_its_test() {
-    beside_a_note(|ctx, _| Ok(clear(ctx, NOTES.prefix(), 10)));
+    beside_a_note(|ctx, after| Ok(clear(ctx, &[NOTES.prefix()], after, 10)));
 }
 
 #[test]
@@ -401,9 +492,10 @@ fn only_the_walk_whose_table_the_code_before_did_not_keep_begins_again() {
 
 #[test]
 fn a_table_let_go_is_let_go_again_after_code_that_keeps_it() {
-    const LETS_GO: &[Move] = &[
-        Move::new("old let go", |ctx, _| Ok(clear(ctx, OLD.prefix(), 9))).out_of(&[OLD.prefix()]),
-    ];
+    const LETS_GO: &[Move] = &[Move::new("old let go", |ctx, after| {
+        Ok(clear(ctx, &[OLD.prefix()], after, 9))
+    })
+    .out_of(&[OLD.prefix()])];
     let host = with_rows(1);
     let keeps_it = code(&host, &[OLD.table(), super::REACHED.table()]);
     carry_on(&at(&host, 2), LETS_GO, &Op::CarryOn).unwrap();

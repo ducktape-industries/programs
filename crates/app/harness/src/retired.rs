@@ -5,7 +5,7 @@ use ::program::{Error, ExecCtx, HashKind, not_found};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use egress_contract as egress;
 use identity_contract::AccountNumber;
-use store::{Item, Kind, Map, Owned, PageRequest, Set};
+use store::{Item, Kind, Map, Owned, Set};
 
 use crate::state::{Streamed, Watching};
 use crate::{PART, Wire, tools};
@@ -94,74 +94,38 @@ pub enum Stage {
 
 pub const TAKEN_OVER: Item<(Stage, Option<Vec<u8>>)> = Item::new("taken-over");
 
-fn first(left: u64) -> PageRequest {
-    PageRequest {
-        after: None,
-        limit: Some(left),
-    }
-}
+pub(crate) const OF_ROUTES: &[&str] = &[
+    PREFERRED_SERVICES.prefix(),
+    PASSED.prefix(),
+    MANAGED_SERVICES.prefix(),
+    SHARED_SERVICES.prefix(),
+    BUDGET_FACTS.prefix(),
+    PACES.prefix(),
+];
+
+pub(crate) const OF_THE_NOTICE_QUEUE: &[&str] = &[
+    QUEUED.prefix(),
+    UNANSWERED.prefix(),
+    UNANSWERED_CLOSED.prefix(),
+    UNANSWERED_HELD.prefix(),
+    UNANSWERED_UNHEARD.prefix(),
+];
 
 pub(crate) fn retire(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
     let limit = limit.max(1);
-    let mut gone = 0;
-    for (key, _) in PROVIDER_ROUTES.range(ctx, &first(limit))?.items {
-        PROVIDER_ROUTES.remove(ctx, &key);
-        gone += 1;
+    let routes = PROVIDER_ROUTES.batch(ctx, None, limit)?.rows;
+    for (key, _) in &routes {
+        PROVIDER_ROUTES.remove(ctx, key);
     }
-    if gone < limit {
-        gone += retire_page(ctx, limit - gone)?;
-    }
-    match gone {
-        0 => Err(not_found(
+    let left = limit - routes.len() as u64;
+    let rest = moves::take(ctx, OF_ROUTES, None, left).rows;
+    match routes.is_empty() && rest.is_empty() {
+        true => Err(not_found(
             "no provider route, pool switch, preferred or passed service, budget fact or pace \
              is left",
         )),
-        _ => Ok(()),
+        false => Ok(()),
     }
-}
-
-pub(crate) fn retire_page(ctx: &ExecCtx, limit: u64) -> Result<u64, Error> {
-    let mut gone = 0;
-    for (key, _) in PREFERRED_SERVICES.range(ctx, &first(limit))?.items {
-        PREFERRED_SERVICES.remove(ctx, &key);
-        gone += 1;
-    }
-    let mut left = limit.max(1).saturating_sub(gone);
-    if left > 0 {
-        for (key, _) in PASSED.range(ctx, &first(left))?.items {
-            PASSED.remove(ctx, &key);
-            gone += 1;
-        }
-    }
-    left = limit.max(1).saturating_sub(gone);
-    if left > 0 {
-        for service in MANAGED_SERVICES.range(ctx, &first(left))?.items {
-            MANAGED_SERVICES.remove(ctx, &service);
-            gone += 1;
-        }
-    }
-    left = limit.max(1).saturating_sub(gone);
-    if left > 0 {
-        for shared in SHARED_SERVICES.range(ctx, &first(left))?.items {
-            SHARED_SERVICES.remove(ctx, &shared);
-            gone += 1;
-        }
-    }
-    left = limit.max(1).saturating_sub(gone);
-    if left > 0 {
-        for (key, _) in BUDGET_FACTS.range(ctx, &first(left))?.items {
-            BUDGET_FACTS.remove(ctx, &key);
-            gone += 1;
-        }
-    }
-    left = limit.max(1).saturating_sub(gone);
-    if left > 0 {
-        for (service, _) in PACES.range(ctx, &first(left))?.items {
-            PACES.remove(ctx, &service);
-            gone += 1;
-        }
-    }
-    Ok(gone)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -194,46 +158,9 @@ pub const UNANSWERED_CLOSED: Map<(AccountNumber, u64), Closing> = Map::new("unan
 pub const QUEUED: Map<(AccountNumber, u64), Queued> = Map::new("queued/");
 
 pub(crate) fn retire_unanswered(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
-    match retire_unanswered_page(ctx, limit)? {
-        0 => Err(not_found("no row of the retired notice queue is left")),
-        _ => Ok(()),
+    let gone = moves::take(ctx, OF_THE_NOTICE_QUEUE, None, limit.max(1)).rows;
+    match gone.is_empty() {
+        true => Err(not_found("no row of the retired notice queue is left")),
+        false => Ok(()),
     }
-}
-
-pub(crate) fn retire_unanswered_page(ctx: &ExecCtx, limit: u64) -> Result<u64, Error> {
-    let limit = limit.max(1);
-    let mut gone = 0;
-    for (key, _) in QUEUED.range(ctx, &first(limit))?.items {
-        QUEUED.remove(ctx, &key);
-        gone += 1;
-    }
-    let left = limit.saturating_sub(gone);
-    if left > 0 {
-        for (key, _) in UNANSWERED.range(ctx, &first(left))?.items {
-            UNANSWERED.remove(ctx, &key);
-            gone += 1;
-        }
-    }
-    let left = limit.saturating_sub(gone);
-    if left > 0 {
-        for (key, _) in UNANSWERED_CLOSED.range(ctx, &first(left))?.items {
-            UNANSWERED_CLOSED.remove(ctx, &key);
-            gone += 1;
-        }
-    }
-    let left = limit.saturating_sub(gone);
-    if left > 0 {
-        for key in UNANSWERED_HELD.range(ctx, &first(left))?.items {
-            UNANSWERED_HELD.remove(ctx, &key);
-            gone += 1;
-        }
-    }
-    let left = limit.saturating_sub(gone);
-    if left > 0 {
-        for key in UNANSWERED_UNHEARD.range(ctx, &first(left))?.items {
-            UNANSWERED_UNHEARD.remove(ctx, &key);
-            gone += 1;
-        }
-    }
-    Ok(gone)
 }

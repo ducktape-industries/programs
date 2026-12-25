@@ -1,9 +1,10 @@
 //! The pictures harness kept before each named its source, every one a files path at a snapshot,
 //! read only to move them: MovePictures moves a bounded page of their rows a call to the rows that
 //! name the source, ahead of what a row there already holds, until none is left.
-use ::program::{BlobId, Error, ExecCtx, not_found};
+use ::program::{BlobId, Entry, Error, ExecCtx, not_found};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use store::{Map, PageRequest};
+use moves::Taken;
+use store::{KeyCodec, Map};
 
 use crate::pictures::{Picture, PictureSource};
 use crate::state::{CALL_PICTURES, HELD_PICTURES, PICTURES};
@@ -30,43 +31,47 @@ fn sourced(kept: Vec<FilePicture>, already: Option<Vec<Picture>>) -> Vec<Picture
     moved.chain(already.unwrap_or_default()).collect()
 }
 
-fn first(left: u64) -> PageRequest {
-    PageRequest {
-        after: None,
-        limit: Some(left),
-    }
-}
+pub(crate) const TABLES: &[&str] = &[
+    FILE_PICTURES.prefix(),
+    HELD_FILE_PICTURES.prefix(),
+    CALL_FILE_PICTURES.prefix(),
+];
 
 pub(crate) fn moved(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
-    match moved_page(ctx, limit)? {
-        0 => Err(not_found(
+    match moved_page(ctx, None, limit.max(1))?.rows.is_empty() {
+        true => Err(not_found(
             "no picture kept before pictures named their source is left",
         )),
-        _ => Ok(()),
+        false => Ok(()),
     }
 }
 
-pub(crate) fn moved_page(ctx: &ExecCtx, limit: u64) -> Result<u64, Error> {
-    let most = limit.max(1);
-    let mut gone = 0;
-    for (key, kept) in FILE_PICTURES.range(ctx, &first(most))?.items {
-        PICTURES.put(ctx, &key, &sourced(kept, PICTURES.get(ctx, &key)?));
-        FILE_PICTURES.remove(ctx, &key);
-        gone += 1;
-    }
-    if gone < most {
-        for (key, kept) in HELD_FILE_PICTURES.range(ctx, &first(most - gone))?.items {
-            HELD_PICTURES.put(ctx, &key, &sourced(kept, HELD_PICTURES.get(ctx, &key)?));
-            HELD_FILE_PICTURES.remove(ctx, &key);
-            gone += 1;
+pub(crate) fn moved_page(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Taken<'static>, Error> {
+    let page = moves::take(ctx, TABLES, after, limit);
+    for (table, row) in &page.rows {
+        if *table == FILE_PICTURES.prefix() {
+            name_the_source(ctx, &FILE_PICTURES, &PICTURES, row)?;
+        } else if *table == HELD_FILE_PICTURES.prefix() {
+            name_the_source(ctx, &HELD_FILE_PICTURES, &HELD_PICTURES, row)?;
+        } else {
+            name_the_source(ctx, &CALL_FILE_PICTURES, &CALL_PICTURES, row)?;
         }
     }
-    if gone < most {
-        for (key, kept) in CALL_FILE_PICTURES.range(ctx, &first(most - gone))?.items {
-            CALL_PICTURES.put(ctx, &key, &sourced(kept, CALL_PICTURES.get(ctx, &key)?));
-            CALL_FILE_PICTURES.remove(ctx, &key);
-            gone += 1;
-        }
-    }
-    Ok(gone)
+    Ok(page)
+}
+
+fn name_the_source<K: KeyCodec>(
+    ctx: &ExecCtx,
+    from: &Map<K, Vec<FilePicture>>,
+    to: &Map<K, Vec<Picture>>,
+    row: &Entry,
+) -> Result<(), Error> {
+    let key = from.key_of(&row.key)?;
+    let kept: Vec<FilePicture> = ::program::decoded("harness", "a kept picture", &row.value)?;
+    to.put(ctx, &key, &sourced(kept, to.get(ctx, &key)?));
+    Ok(())
 }

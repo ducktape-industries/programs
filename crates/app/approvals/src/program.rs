@@ -32,6 +32,7 @@ impl Program for Approvals {
         moves::TABLES[1],
         moves::TABLES[2],
         moves::TABLES[3],
+        moves::TABLES[4],
         APPROVALS.table(),
         NEXT.table(),
         WAITING.table(),

@@ -4,12 +4,10 @@ use ::program::schema::Table;
 use ::program::{Error, ExecCtx};
 use moves::Move;
 
-use crate::moved_pictures::{CALL_FILE_PICTURES, FILE_PICTURES, HELD_FILE_PICTURES};
 use crate::resumed_lines::{WITHDRAW_DONE, WITHDRAWN};
 use crate::state::{
-    ANSWERED, ARMED, CALL_POSITIONS, CALLS, CARRIED, FRAMES, HELD, LANES, LIVE, MESSAGE_WAITS,
-    MESSAGE_WAITS_AT, NOT_OVER, POST_THINKING, POST_TURNS, TALLIES, WAIT_WAKES, WAITING, WAITS,
-    WAKE_WAITS, WATCHED,
+    ANSWERED, CALL_POSITIONS, CALLS, CARRIED, FRAMES, HELD, LANES, LIVE, POST_THINKING, POST_TURNS,
+    TALLIES,
 };
 use crate::{Op, channels, usage};
 
@@ -32,16 +30,10 @@ pub(crate) const MOVES: &[Move] = &[
         let next = crate::recode::recode_page(ctx, after, 64)?;
         Ok(next.map(|next| abi::encode(&next)))
     }),
-    Move::new("pictures by source", |ctx, _| {
-        Ok(moves::more(
-            crate::moved_pictures::moved_page(ctx, 64)? == 64,
-        ))
+    Move::new("pictures by source", |ctx, after| {
+        Ok(crate::moved_pictures::moved_page(ctx, after, 64)?.next)
     })
-    .out_of(&[
-        FILE_PICTURES.prefix(),
-        HELD_FILE_PICTURES.prefix(),
-        CALL_FILE_PICTURES.prefix(),
-    ]),
+    .out_of(crate::moved_pictures::TABLES),
     Move::new("place keys", |ctx, _| {
         Ok(moves::more(crate::respelled::respell_page(ctx, 64)?))
     })
@@ -73,8 +65,8 @@ pub(crate) const MOVES: &[Move] = &[
         crate::tallies::adopt_page(ctx, after, 100)
     })
     .refilling(&[TALLIES.table()]),
-    Move::new("usage windows by provider let go", |ctx, _| {
-        Ok(usage::windows_let_go(ctx, 64))
+    Move::new("usage windows by provider let go", |ctx, after| {
+        Ok(usage::windows_let_go(ctx, after, 64))
     }),
     Move::new("usage", |ctx, _| {
         Ok(moves::more(usage::index_page(ctx, 64)?))
@@ -100,32 +92,21 @@ pub(crate) const MOVES: &[Move] = &[
         usage::stats::SINCE.table(),
         usage::stats::STATS.table(),
     ]),
-    Move::new("promises retired", |ctx, _| {
-        Ok(moves::more(crate::promises::retire_page(ctx, 20)?))
+    Move::new("promises retired", |ctx, after| {
+        let next = crate::promises::retire_page(ctx, moves::cursor(after)?, 20)?;
+        Ok(next.map(|next| abi::encode(&next)))
     }),
-    Move::new("routes retired", |ctx, _| {
-        Ok(moves::more(crate::retired::retire_page(ctx, 64)? == 64))
+    Move::new("routes retired", |ctx, after| {
+        Ok(moves::clear(ctx, crate::retired::OF_ROUTES, after, 64))
     }),
-    Move::new("notice queue retired", |ctx, _| {
-        Ok(moves::more(
-            crate::retired::retire_unanswered_page(ctx, 64)? == 64,
-        ))
+    Move::new("notice queue retired", |ctx, after| {
+        let tables = crate::retired::OF_THE_NOTICE_QUEUE;
+        Ok(moves::clear(ctx, tables, after, 64))
     }),
-    Move::new("waits cleared", |ctx, _| {
-        Ok(moves::more(crate::waits::cleared_page(ctx, 64)?))
+    Move::new("waits cleared", |ctx, after| {
+        crate::waits::cleared_page(ctx, after, 64)
     })
-    .out_of(&[
-        ARMED.prefix(),
-        WAITS.prefix(),
-        WAITING.prefix(),
-        WAIT_WAKES.prefix(),
-        WAKE_WAITS.prefix(),
-        MESSAGE_WAITS.prefix(),
-        MESSAGE_WAITS_AT.prefix(),
-        WATCHED.prefix(),
-        NOT_OVER.pairs_table().name,
-        NOT_OVER.counts_table().name,
-    ]),
+    .out_of(crate::waits::TABLES),
     Move::new("resumed lines withdrawn", |ctx, _| {
         Ok(moves::more(crate::resumed_lines::withdraw_page(ctx, 64)?))
     })

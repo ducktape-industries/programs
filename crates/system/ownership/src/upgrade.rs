@@ -12,20 +12,20 @@ pub(crate) const MOVES: &[Move] = &[
     })
     .whole_at(SWITCHES_NOTED.table())
     .refilling(&[SWITCHED.table()]),
-    Move::new("index of programs policies name let go", |ctx, _| {
-        Ok(moves::clear(ctx, "named-policy/", 200))
+    Move::new("index of programs policies name let go", |ctx, after| {
+        Ok(moves::clear(ctx, &["named-policy/"], after, 200))
     })
     .out_of(&["named-policy/"]),
-    Move::new("walk of that index let go", |ctx, _| {
-        Ok(moves::clear(ctx, "named-policy-walk", 200))
+    Move::new("walk of that index let go", |ctx, after| {
+        Ok(moves::clear(ctx, &["named-policy-walk"], after, 200))
     })
     .out_of(&["named-policy-walk"]),
-    Move::new("index of programs defaults name let go", |ctx, _| {
-        Ok(moves::clear(ctx, "named-default/", 200))
+    Move::new("index of programs defaults name let go", |ctx, after| {
+        Ok(moves::clear(ctx, &["named-default/"], after, 200))
     })
     .out_of(&["named-default/"]),
-    Move::new("walk of defaults let go", |ctx, _| {
-        Ok(moves::clear(ctx, "named-default-walk", 200))
+    Move::new("walk of defaults let go", |ctx, after| {
+        Ok(moves::clear(ctx, &["named-default-walk"], after, 200))
     })
     .out_of(&["named-default-walk"]),
 ];

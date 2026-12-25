@@ -7,8 +7,8 @@ use crate::Op;
 use crate::levels::into_one_order_page;
 use crate::state::LEVELS;
 
-pub(crate) const MOVES: &[Move] = &[Move::new("folders and entries in one order", |ctx, _| {
-    Ok(moves::more(into_one_order_page(ctx, 100)?))
+pub(crate) const MOVES: &[Move] = &[Move::new("folders and entries in one order", |ctx, after| {
+    into_one_order_page(ctx, after, 100)
 })
 .out_of(&[LEVELS.prefix()])];
 

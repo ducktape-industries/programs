@@ -12,8 +12,8 @@ pub(crate) const MOVES: &[Move] = &[
     })
     .whole_at(EXTENSION_WALK.table())
     .refilling(&[BY_EXTENSION.table(), EXTENSION_OF.table()]),
-    Move::new("watches let go", |ctx, _| {
-        Ok(moves::clear(ctx, WATCHERS.prefix(), 200))
+    Move::new("watches let go", |ctx, after| {
+        Ok(moves::clear(ctx, &[WATCHERS.prefix()], after, 200))
     })
     .out_of(&[WATCHERS.prefix()]),
     Move::new("the head on its lines", |ctx, after| {

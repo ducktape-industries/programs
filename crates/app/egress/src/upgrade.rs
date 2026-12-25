@@ -6,16 +6,16 @@ use moves::Move;
 use crate::Op;
 
 pub(crate) const MOVES: &[Move] = &[
-    Move::new("nodes that said they serve let go", |ctx, _| {
-        Ok(moves::clear(ctx, "node/", 200))
+    Move::new("nodes that said they serve let go", |ctx, after| {
+        Ok(moves::clear(ctx, &["node/"], after, 200))
     })
     .out_of(&["node/"]),
-    Move::new("who serves a service let go", |ctx, _| {
-        Ok(moves::clear(ctx, "serving/", 200))
+    Move::new("who serves a service let go", |ctx, after| {
+        Ok(moves::clear(ctx, &["serving/"], after, 200))
     })
     .out_of(&["serving/"]),
-    Move::new("when a node last served let go", |ctx, _| {
-        Ok(moves::clear(ctx, "served/", 200))
+    Move::new("when a node last served let go", |ctx, after| {
+        Ok(moves::clear(ctx, &["served/"], after, 200))
     })
     .out_of(&["served/"]),
 ];

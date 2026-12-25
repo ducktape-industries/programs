@@ -212,15 +212,19 @@ async fn ended_beyond(
     }
 }
 
-pub(crate) fn migrate(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
-    let page = PageRequest::first(limit.clamp(1, u64::from(MAX_PAGE)));
-    let kept = BEFORE.range(ctx, &page)?;
-    for (key, reach) in kept.items {
+pub(crate) fn migrate(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let most = limit.clamp(1, u64::from(MAX_PAGE));
+    let kept = BEFORE.batch(ctx, after.as_deref(), most)?;
+    for (key, reach) in kept.rows {
         BEFORE.remove(ctx, &key);
         let (node, agent) = key;
         if let Some(owner) = halo_queue::claimed_owner(ctx, &node)? {
             REACHES.put(ctx, &(node, owner, agent), &reach);
         }
     }
-    Ok(kept.next.is_some())
+    Ok(kept.next)
 }

@@ -942,10 +942,10 @@ pub(crate) fn grants_of(
 
 pub(crate) fn migrate(ctx: &ExecCtx, limit: u32) -> Result<(), Error> {
     let size = u64::from(page_size(Some(limit)));
-    let (migrated, left) = unslotted_taken_away(ctx, size)?;
-    if !left {
+    let (migrated, next) = unslotted_taken_away(ctx, None, size)?;
+    if next.is_none() {
         owners_seeded(ctx, size)?;
-        codes_dropped(ctx, size)?;
+        codes_dropped(ctx, None, size)?;
     }
     ctx.set_return_data(abi::encode(&migrated));
     Ok(())
@@ -953,12 +953,12 @@ pub(crate) fn migrate(ctx: &ExecCtx, limit: u32) -> Result<(), Error> {
 
 pub(crate) fn unslotted_taken_away(
     ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
     size: u64,
-) -> Result<(Vec<Migrated>, bool), Error> {
-    let rows = PLACED.scan(ctx, Range::prefix(PLACED.prefix()).limit(size))?;
-    let left = rows.len() as u64 == size;
-    let mut migrated = Vec::with_capacity(rows.len());
-    for (_, placed) in rows {
+) -> Result<(Vec<Migrated>, Option<Vec<u8>>), Error> {
+    let page = PLACED.batch(ctx, after.as_deref(), size)?;
+    let mut migrated = Vec::with_capacity(page.rows.len());
+    for (_, placed) in page.rows {
         remove(ctx, &placed.node, placed.id, &placed.program)?;
         PLACED.remove(ctx, &(placed.node.clone(), placed.id));
         migrated.push(Migrated {
@@ -971,20 +971,20 @@ pub(crate) fn unslotted_taken_away(
             },
         });
     }
-    Ok((migrated, left))
+    Ok((migrated, page.next))
 }
 
-pub(crate) fn codes_dropped(ctx: &ExecCtx, size: u64) -> Result<bool, Error> {
-    let rows = CODES.scan(ctx, Range::prefix(CODES.prefix()).limit(size))?;
-    let left = rows.len() as u64 == size;
-    for (program, _) in rows {
-        CODES.remove(ctx, &program);
-    }
-    if !left {
+pub(crate) fn codes_dropped(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    size: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let next = moves::clear(ctx, &[CODES.prefix()], after, size);
+    if next.is_none() {
         ctx.delete(GRANTS_COPIED_KEY);
         ACCEPTS_MIGRATED.remove(ctx);
     }
-    Ok(left)
+    Ok(next)
 }
 
 pub(crate) fn owners_seeded(ctx: &ExecCtx, size: u64) -> Result<bool, Error> {

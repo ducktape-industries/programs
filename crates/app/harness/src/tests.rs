@@ -361,7 +361,8 @@ fn usage_no_build_summed_yet(ctx: &::program::ExecCtx) {
         "usage-stats-",
     ];
     for prefix in summed_or_reached {
-        assert_eq!(moves::clear(ctx, prefix, 100), None);
+        let named = ::program::Range::prefix(prefix);
+        assert_eq!(moves::clear_range(ctx, named, None, 100), None);
     }
 }
 

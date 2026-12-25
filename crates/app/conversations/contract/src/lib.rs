@@ -302,7 +302,7 @@ pub enum Op {
         from: Option<(String, u64)>,
         limit: u32,
     } = 45,
-    #[tool_op(ends = at_once, description = "Sent by anyone: removes a page of limit rows of the turn conversations decided before harness owned it (whom each message passed its turn to, each place's last responder, the owed lines and who said they answer where) and books the next page for the next block while a row is left.", example = examples::retire_turns)]
+    #[tool_op(ends = at_once, description = "Sent by anyone: sets this program's upgrade walks going again where one stopped, as CarryOn does. One of them removes the rows of the turn conversations decided before harness owned it (whom each message passed its turn to, each place's last responder, the owed lines and who said they answer where), a page a block until none is left. limit must be 1 or more, and the walk sizes its own pages.", example = examples::retire_turns)]
     RetireTurns { limit: u64 } = 48,
     #[tool_op(ends = at_once, description = "From a program, as itself: name the tags of the query that says which accounts take part in one of its resources and of the reply it answers (those of the accounts asked that it counts as the resource's members), asked with the resource's kind and id and the accounts. A person's top-level @agents then calls only the agents among the resource's listeners and followers that it counts. A program that registers none counts every account asked.", example = examples::register_members)]
     RegisterMembers { members: Tags } = 49,

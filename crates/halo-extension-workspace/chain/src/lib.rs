@@ -224,7 +224,7 @@ impl Awaiting for Workspace {
                 reach::change(&ctx, node, agent, changed).await
             }
             Op::Migrate { limit } => {
-                let left = reach::migrate(&ctx, limit)?;
+                let left = reach::migrate(&ctx, None, limit)?.is_some();
                 ctx.set_return_data(abi::encode(&left));
                 Ok(())
             }

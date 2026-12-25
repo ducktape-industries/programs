@@ -5,7 +5,6 @@ use moves::Move;
 
 use crate::Op;
 use crate::attached::HOLDING;
-use crate::retired::{ANSWERING, LAST_RESPONDERS, OWED, OWED_AT, TURNS};
 use crate::started::STARTED;
 use crate::state::{
     INVOLVED, INVOLVED_BY_TIP, PLACE_WATCHERS, POST_WATCHERS, ROOM_WORDS, SPOKEN, SPOKEN_BY_TIP,
@@ -24,28 +23,22 @@ pub(crate) const MOVES: &[Move] = &[
         INVOLVED.table(),
         INVOLVED_BY_TIP.table(),
     ]),
-    Move::new("who replied let go", |ctx, _| {
-        Ok(moves::clear(ctx, "participant/", 200))
+    Move::new("who replied let go", |ctx, after| {
+        Ok(moves::clear(ctx, &["participant/"], after, 200))
     })
     .out_of(&["participant/"]),
-    Move::new("who was mentioned let go", |ctx, _| {
-        Ok(moves::clear(ctx, "mentioned/", 200))
+    Move::new("who was mentioned let go", |ctx, after| {
+        Ok(moves::clear(ctx, &["mentioned/"], after, 200))
     })
     .out_of(&["mentioned/"]),
-    Move::new("top levels heard let go", |ctx, _| {
-        Ok(moves::clear(ctx, "hearing-top-level/", 200))
+    Move::new("top levels heard let go", |ctx, after| {
+        Ok(moves::clear(ctx, &["hearing-top-level/"], after, 200))
     })
     .out_of(&["hearing-top-level/"]),
-    Move::new("turns retired", |ctx, _| {
-        Ok(moves::more(crate::retired::retire_page(ctx, 20)?))
+    Move::new("turns retired", |ctx, after| {
+        Ok(moves::clear(ctx, crate::retired::TABLES, after, 20))
     })
-    .out_of(&[
-        TURNS.prefix(),
-        LAST_RESPONDERS.prefix(),
-        OWED.prefix(),
-        OWED_AT.prefix(),
-        ANSWERING.prefix(),
-    ]),
+    .out_of(crate::retired::TABLES),
     Move::new("account seats", |ctx, _| {
         Ok(moves::more(crate::seats::index_page(ctx, 20)?))
     })
@@ -61,16 +54,16 @@ pub(crate) const MOVES: &[Move] = &[
     })
     .whole_at(NOTED.table())
     .refilling(&[WROTE.table()]),
-    Move::new("newest post of each writer let go", |ctx, _| {
-        Ok(moves::clear(ctx, "posted/", 200))
+    Move::new("newest post of each writer let go", |ctx, after| {
+        Ok(moves::clear(ctx, &["posted/"], after, 200))
     })
     .out_of(&["posted/"]),
-    Move::new("place watches let go", |ctx, _| {
-        Ok(moves::clear(ctx, PLACE_WATCHERS.prefix(), 200))
+    Move::new("place watches let go", |ctx, after| {
+        Ok(moves::clear(ctx, &[PLACE_WATCHERS.prefix()], after, 200))
     })
     .out_of(&[PLACE_WATCHERS.prefix()]),
-    Move::new("post watches let go", |ctx, _| {
-        Ok(moves::clear(ctx, POST_WATCHERS.prefix(), 200))
+    Move::new("post watches let go", |ctx, after| {
+        Ok(moves::clear(ctx, &[POST_WATCHERS.prefix()], after, 200))
     })
     .out_of(&[POST_WATCHERS.prefix()]),
     Move::new("who spoke and what started", |ctx, after| {

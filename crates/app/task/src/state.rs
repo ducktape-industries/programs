@@ -94,4 +94,5 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     moves::TABLES[1],
     moves::TABLES[2],
     moves::TABLES[3],
+    moves::TABLES[4],
 ];

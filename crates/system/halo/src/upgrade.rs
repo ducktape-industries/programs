@@ -12,8 +12,8 @@ use crate::placements::{
 const PAGE: u64 = abi::role::halo::MAX_PAGE as u64;
 
 pub(crate) const MOVES: &[Move] = &[
-    Move::new("placements before slots", |ctx, _| {
-        Ok(moves::more(unslotted_taken_away(ctx, PAGE)?.1))
+    Move::new("placements before slots", |ctx, after| {
+        Ok(unslotted_taken_away(ctx, after, PAGE)?.1)
     })
     .out_of(&[PLACED.prefix()]),
     Move::new("nodes their owners switch", |ctx, _| {
@@ -21,8 +21,8 @@ pub(crate) const MOVES: &[Move] = &[
     })
     .into(&[OWNER_GRANTS.table(), CHAIN_PLACES.table()])
     .clearing(&[NODES_SEEDED.table()]),
-    Move::new("codes the vote approved", |ctx, _| {
-        Ok(moves::more(codes_dropped(ctx, PAGE)?))
+    Move::new("codes the vote approved", |ctx, after| {
+        codes_dropped(ctx, after, PAGE)
     })
     .out_of(&[CODES.prefix()]),
 ];

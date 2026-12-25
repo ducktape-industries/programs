@@ -2,8 +2,7 @@
 //! many as the repository's depth, are tested at once: each change's squash on the squash in front
 //! of it, the front one's on the target's head. Only the front change lands or leaves by its test.
 use ::program::{
-    Ctx, Error, ExecCtx, QueryCtx, Range, Reply, invalid, not_found, stale, unauthorized,
-    wrong_state,
+    Ctx, Error, ExecCtx, QueryCtx, Reply, invalid, not_found, stale, unauthorized, wrong_state,
 };
 use abi::open::Open;
 use awaits_contract::WorkWent;
@@ -599,10 +598,13 @@ pub(crate) fn set_depth(ctx: &ExecCtx, repo: &str, depth: u64) -> Result<(), Err
     Ok(())
 }
 
-pub(crate) fn keep_staged_by_place(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
-    let rows = MERGE_STAGED.scan(ctx, Range::prefix(MERGE_STAGED.prefix()).limit(limit))?;
-    let more = rows.len() as u64 == limit;
-    for (line, staged) in rows {
+pub(crate) fn keep_staged_by_place(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let page = MERGE_STAGED.batch(ctx, after.as_deref(), limit)?;
+    for (line, staged) in page.rows {
         MERGE_STAGED.remove(ctx, &line);
         let place = MERGE_PLACE.get(ctx, &(line.0.clone(), staged.n))?;
         let waits = place.filter(|(into, seq)| {
@@ -614,7 +616,7 @@ pub(crate) fn keep_staged_by_place(ctx: &ExecCtx, limit: u64) -> Result<bool, Er
             None => MERGE_BY_COMMIT.remove(ctx, &(line.0.clone(), staged.commit)),
         }
     }
-    Ok(more)
+    Ok(page.next)
 }
 
 pub(crate) fn requires_statuses(ctx: &QueryCtx, repo: &str) -> Result<bool, Error> {

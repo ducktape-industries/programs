@@ -124,8 +124,9 @@ fn windows_an_earlier_build_kept_by_provider_go_before_the_records_are_walked() 
     }
     assert!(fill_page(&ctx, 64).is_err());
     assert!(stats::fill_page(&ctx, 64).is_err());
-    assert!(windows_let_go(&ctx, 1).is_some(), "one of two is left");
-    assert!(windows_let_go(&ctx, 2).is_none());
+    let last = windows_let_go(&ctx, None, 1);
+    assert!(last.is_some(), "one of two is left");
+    assert!(windows_let_go(&ctx, last, 2).is_none());
     assert!(RECORDS.has(&ctx, &at), "a record stays");
     assert!(!fill_page(&ctx, 64).unwrap());
     assert!(!stats::fill_page(&ctx, 64).unwrap());

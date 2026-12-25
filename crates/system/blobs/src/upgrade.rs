@@ -14,8 +14,8 @@ pub(crate) const MOVES: &[Move] = &[
     })
     .into(CLAIMED)
     .whole_at(CLAIMS_INDEXED.table()),
-    Move::new("walk of bundles by putter let go", |ctx, _| {
-        Ok(moves::clear(ctx, "indexed", PAGE))
+    Move::new("walk of bundles by putter let go", |ctx, after| {
+        Ok(moves::clear(ctx, &["indexed"], after, PAGE))
     })
     .out_of(&["indexed"]),
 ];

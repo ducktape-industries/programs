@@ -6,12 +6,12 @@ use moves::Move;
 use crate::Op;
 
 pub(crate) const MOVES: &[Move] = &[
-    Move::new("index of programs named let go", |ctx, _| {
-        Ok(moves::clear(ctx, "n/", 200))
+    Move::new("index of programs named let go", |ctx, after| {
+        Ok(moves::clear(ctx, &["n/"], after, 200))
     })
     .out_of(&["n/"]),
-    Move::new("walk of that index let go", |ctx, _| {
-        Ok(moves::clear(ctx, "named-walk", 200))
+    Move::new("walk of that index let go", |ctx, after| {
+        Ok(moves::clear(ctx, &["named-walk"], after, 200))
     })
     .out_of(&["named-walk"]),
 ];

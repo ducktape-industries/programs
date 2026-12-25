@@ -420,26 +420,12 @@ pub(crate) fn announce_status(ctx: &ExecCtx, task: &TaskRow, at: Stamp) -> Resul
     Ok(())
 }
 
-pub(crate) fn forget_old(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
-    let mut forgot = false;
-    for (key, _) in CHANGES_LINKED.batch(ctx, None, limit)?.rows {
-        CHANGES_LINKED.remove(ctx, &key);
-        forgot = true;
-    }
-    for (key, _) in COMMITS_LINKED.batch(ctx, None, limit)?.rows {
-        COMMITS_LINKED.remove(ctx, &key);
-        forgot = true;
-    }
-    for (key, _) in PLACES_LINKED.batch(ctx, None, limit)?.rows {
-        PLACES_LINKED.remove(ctx, &key);
-        forgot = true;
-    }
-    for (key, _) in THREADS_LINKED.batch(ctx, None, limit)?.rows {
-        THREADS_LINKED.remove(ctx, &key);
-        forgot = true;
-    }
-    Ok(forgot)
-}
+pub(crate) const OLD_LINKS: &[&str] = &[
+    CHANGES_LINKED.prefix(),
+    COMMITS_LINKED.prefix(),
+    PLACES_LINKED.prefix(),
+    THREADS_LINKED.prefix(),
+];
 
 fn hear_a_page_of_links(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
     let after = HEARD.get(ctx)?.flatten();
@@ -496,7 +482,8 @@ pub(crate) fn leave_a_page_no_link_names(
 
 pub(crate) fn hear(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
     let limit = u64::from(limit);
-    if forget_old(ctx, limit)? {
+    let old = moves::take(ctx, OLD_LINKS, None, limit).rows;
+    if !old.is_empty() {
         ctx.set_return_data(abi::encode(&false));
         return Ok(false);
     }

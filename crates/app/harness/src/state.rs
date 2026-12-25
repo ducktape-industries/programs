@@ -308,6 +308,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     moves::TABLES[1],
     moves::TABLES[2],
     moves::TABLES[3],
+    moves::TABLES[4],
     CARRIED.table(),
     CARRIED.packs_table(),
     CARRIED_COUNT.table(),

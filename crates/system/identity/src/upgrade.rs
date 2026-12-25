@@ -19,12 +19,12 @@ pub(crate) const MOVES: &[Move] = &[
         AMONG.counts_table(),
     ]),
     Move::new("pictures held", |ctx, after| pictures_held(ctx, after, 100)),
-    Move::new("index of programs named let go", |ctx, _| {
-        Ok(moves::clear(ctx, "named/", 200))
+    Move::new("index of programs named let go", |ctx, after| {
+        Ok(moves::clear(ctx, &["named/"], after, 200))
     })
     .out_of(&["named/"]),
-    Move::new("walk of that index let go", |ctx, _| {
-        Ok(moves::clear(ctx, "named-walk", 200))
+    Move::new("walk of that index let go", |ctx, after| {
+        Ok(moves::clear(ctx, &["named-walk"], after, 200))
     })
     .out_of(&["named-walk"]),
 ];

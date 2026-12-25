@@ -214,7 +214,9 @@ fn a_level_kept_apart_reads_the_same_before_during_and_after_its_walk() {
     assert_eq!(names(&before[0]), ["design", "notes", ROOM, PAGE]);
     assert_eq!(names(&before[1]), [TASK]);
     assert_eq!(names(&before[2]), [SUB_PAGE]);
-    while into_one_order_page(&run(&host), 1).unwrap() {
+    let mut place = None;
+    while let Some(next) = into_one_order_page(&run(&host), place, 1).unwrap() {
+        place = Some(next);
         assert_eq!(read(), before);
     }
     assert_eq!(read(), before);
@@ -235,7 +237,9 @@ fn a_row_a_build_of_one_order_left_behind_counts_nowhere_before_during_or_after_
     );
     assert_eq!(names(&before[1]), [TASK]);
     assert_eq!(names(&before[2]), [MOVED_PAGE]);
-    while into_one_order_page(&run(&host), 1).unwrap() {
+    let mut place = None;
+    while let Some(next) = into_one_order_page(&run(&host), place, 1).unwrap() {
+        place = Some(next);
         assert_eq!(read(), before);
     }
     assert_eq!(read(), before);
@@ -258,7 +262,9 @@ fn a_folder_renamed_before_the_walk_keeps_its_place_during_and_after_it() {
         let read = || places.each_ref().map(|place| level(&host, place));
         let renamed = read();
         assert_eq!(names(&renamed[0])[..2], ["design", "minutes"]);
-        while into_one_order_page(&run(&host), 1).unwrap() {
+        let mut place = None;
+        while let Some(next) = into_one_order_page(&run(&host), place, 1).unwrap() {
+            place = Some(next);
             assert_eq!(read(), renamed);
         }
         assert_eq!(read(), renamed);

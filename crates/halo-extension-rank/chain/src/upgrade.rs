@@ -5,7 +5,7 @@ use abi::open::Later;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
 use moves::Move;
-use store::{Map, PageRequest};
+use store::Map;
 
 use crate::{Kept, ON_NODE, Op, POOL, State, Wire, config, readied};
 
@@ -25,8 +25,8 @@ pub(crate) struct OwnersOffer {
 
 pub(crate) const OFFERS: Map<Vec<u8>, OwnersOffer> = Map::new("offers/");
 
-pub(crate) const MOVES: &[Move] = &[Move::new("offers into the pool", |ctx, _| {
-    Ok(moves::more(into_the_pool_page(ctx, 20)?))
+pub(crate) const MOVES: &[Move] = &[Move::new("offers into the pool", |ctx, after| {
+    into_the_pool_page(ctx, after, 20)
 })
 .out_of(&[OFFERS.prefix()])];
 
@@ -34,13 +34,17 @@ pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
     moves::carry_on(ctx, MOVES, &Op::CarryOn)
 }
 
-pub(crate) fn into_the_pool_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
-    let walked = OFFERS.range(ctx, &PageRequest::first(limit))?;
-    if walked.items.is_empty() {
-        return Ok(false);
+pub(crate) fn into_the_pool_page(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let walked = OFFERS.batch(ctx, after.as_deref(), limit)?;
+    if walked.rows.is_empty() {
+        return Ok(None);
     }
     let endpoints = config(ctx)?.endpoints;
-    for (node, made) in walked.items {
+    for (node, made) in walked.rows {
         OFFERS.remove(ctx, &node);
         let its_owner_still_offers = halo_queue::claimed_owner(ctx, &node)? == Some(made.owner);
         if !its_owner_still_offers {
@@ -53,7 +57,7 @@ pub(crate) fn into_the_pool_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Erro
             }
         }
     }
-    Ok(walked.next.is_some())
+    Ok(walked.next)
 }
 
 fn into_the_pool(ctx: &ExecCtx, node: &[u8], owner: AccountNumber, ranker: Offered) {

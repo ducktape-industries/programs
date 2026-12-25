@@ -57,6 +57,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     moves::TABLES[1],
     moves::TABLES[2],
     moves::TABLES[3],
+    moves::TABLES[4],
 ];
 
 /// The last failure to lead a session, and the nodes that failed on its code since it was opened.

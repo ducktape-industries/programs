@@ -78,9 +78,11 @@ fn each_open_conversation_hears_once_how_its_waits_stand_and_every_row_goes() {
     MESSAGE_WAITS_AT.insert(&ctx, &("general".into(), world.agent, 2));
     WAIT_COUNT.put(&ctx, &3);
     let mut pages = 0;
-    while cleared_page(&ctx, 2).unwrap() {
+    let mut next = cleared_page(&ctx, None, 2).unwrap();
+    while next.is_some() {
         pages += 1;
         assert!(pages < 20, "the walk ends");
+        next = cleared_page(&ctx, next, 2).unwrap();
     }
     let [said] = told(chain, open).try_into().unwrap();
     assert!(said.contains("change 4 in notes to be merged"), "{said}");
