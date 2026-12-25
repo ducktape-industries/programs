@@ -1,6 +1,6 @@
-//! What the programs call their things: the title and the end of each item Desk, Workspace or a
-//! trail names, asked of its program while anything here names it, and the icon and tint each
-//! program's view manifest names.
+//! What the programs and their things are called: the title and the end of each item Desk,
+//! Workspace or a trail names, asked of its program while anything here names it, the label the
+//! rail gives each app named there, and the icon and tint each program's view manifest names.
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::BlobId;
@@ -8,6 +8,7 @@ use view::methods::{BlobManifest, Endings, SlotEndings, SlotTitles, TitleAsk, Ti
 use view::prelude::*;
 
 use crate::Sidebar;
+use crate::model::names_an_app;
 use crate::render::Drawn;
 
 impl Sidebar {
@@ -15,8 +16,8 @@ impl Sidebar {
         let mut wanted: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         let opened =
             (self.desk.rows.open.values()).map(|item| (item.program.clone(), item.item.clone()));
-        let named = (self.workspace_entries().into_iter()).chain(self.trail_entries());
-        for (program, item) in opened.chain(named) {
+        let filed = (self.workspace_entries().into_iter()).chain(self.trail_entries());
+        for (program, item) in opened.chain(filed).filter(|(_, item)| !names_an_app(item)) {
             if self.slot.titled.contains(&program) {
                 wanted.entry(program).or_default().insert(item);
             }
@@ -42,6 +43,31 @@ impl Sidebar {
                 view.endings_heard(&heard, endings, cx)
             });
             self.item_asks.insert(program, (items, [titles, endings]));
+        }
+    }
+
+    /// What an entry of Workspace or a trail is called: an app as the rail calls it, a thing in one
+    /// by its program's title, or by its own name until that is told.
+    pub(crate) fn entry_title(&self, program: &str, item: &str) -> String {
+        if names_an_app(item) {
+            return self.rail_label(program);
+        }
+        let titled = (self.entry_titles).get(&(program.to_owned(), item.to_owned()));
+        titled.cloned().unwrap_or_else(|| item.to_owned())
+    }
+
+    pub(crate) fn name_apps_as_the_rail_does(&mut self) {
+        let named: Vec<(String, String)> = (self.desk.rows.open.iter())
+            .filter(|(_, row)| row.is_an_app())
+            .filter_map(|(key, row)| {
+                let label = &self.slot.on_rail(&row.program)?.label;
+                (*label != row.title).then(|| (key.clone(), label.clone()))
+            })
+            .collect();
+        for (key, label) in named {
+            if let Some(row) = self.desk.rows.open.get_mut(&key) {
+                row.title = label;
+            }
         }
     }
 

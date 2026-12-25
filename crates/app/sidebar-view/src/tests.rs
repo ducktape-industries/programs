@@ -25,6 +25,7 @@ use hierarchy::{Hierarchy, Parent, Placed};
 use std::rc::Rc;
 
 mod apart;
+mod apps;
 mod asking;
 mod by_hand;
 mod by_keys;

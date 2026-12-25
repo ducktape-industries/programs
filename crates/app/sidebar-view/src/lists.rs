@@ -232,6 +232,7 @@ impl Sidebar {
                 program: program.clone(),
                 label: row.label.clone(),
                 icon: self.icon(&program),
+                on_desk: self.has_on_desk(&program),
                 lists,
                 unfolded,
             },

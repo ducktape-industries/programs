@@ -309,11 +309,7 @@ pub(crate) fn target_of(line: &Line) -> Option<Target> {
     match line {
         Line::Folder { folder, .. } => Some(Target::Folder(Some(*folder))),
         Line::Group { name, .. } => Some(Target::Group(name.clone())),
-        Line::Program {
-            program,
-            lists: true,
-            ..
-        } => Some(Target::Program(program.clone())),
+        Line::Program { program, .. } => Some(Target::Program(program.clone())),
         line => resources::picked(line).map(Target::Item),
     }
 }

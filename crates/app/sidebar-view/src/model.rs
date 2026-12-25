@@ -21,7 +21,7 @@ pub(crate) const NOTICED: &str = "noticed";
 pub(crate) const FOLLOWS_SHARED: &str = "noticed-shared";
 pub(crate) const RETIRED: [&str; 5] = ["group/", "in/", "pushed/", "arrived", "tidy/"];
 
-/// One row the user has, an item they opened or a notice pushed, with the Desk group it sits in.
+/// One row the user has: an item they opened or a notice pushed, or, with no item, the app itself.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct OpenItem {
     pub(crate) program: String,
@@ -59,7 +59,17 @@ impl From<KeptRow> for OpenItem {
     }
 }
 
+/// Whether a program and what is named in it, on Desk, in Workspace, a list or a trail, name the
+/// program itself: nothing in it is named.
+pub(crate) fn names_an_app(item: &str) -> bool {
+    item.is_empty()
+}
+
 impl OpenItem {
+    pub(crate) fn is_an_app(&self) -> bool {
+        names_an_app(&self.item)
+    }
+
     pub(crate) fn shown_group(&self) -> Option<&str> {
         self.group.as_deref().filter(|_| !self.favourite)
     }
@@ -73,10 +83,9 @@ impl OpenItem {
     }
 
     pub(crate) fn shown_title(&self) -> String {
-        match self.title.is_empty() {
-            true => self.item.clone(),
-            false => self.title.clone(),
-        }
+        let names = [&self.title, &self.item, &self.program];
+        let mut named = names.into_iter().filter(|name| !name.is_empty());
+        named.next().cloned().unwrap_or_default()
     }
 }
 
@@ -459,7 +468,8 @@ impl Rows {
         let mut asked: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for (program, address) in stored.chain(listed).chain(involved) {
             let program = self.current(program);
-            if !self.itemed.contains(program) {
+            let is_judged = self.itemed.contains(program) & !address.is_empty();
+            if !is_judged {
                 continue;
             }
             let told = (self.told.get(program)).and_then(|told| told.get(address));
@@ -487,13 +497,14 @@ impl Rows {
         let mut taken: BTreeMap<String, OpenItem> = BTreeMap::new();
         for (key, row) in &self.open {
             let program = self.current(&row.program).to_owned();
-            let item = match self.belongs(&program, &row.item) {
-                None => continue,
-                Some(Belongs::Nowhere) => {
+            let item = match (row.is_an_app(), self.belongs(&program, &row.item)) {
+                (true, _) => String::new(),
+                (false, None) => continue,
+                (false, Some(Belongs::Nowhere)) => {
                     writes.dropped.push(key.clone());
                     continue;
                 }
-                Some(Belongs::To(item)) => item,
+                (false, Some(Belongs::To(item))) => item,
             };
             let onto = open_key(&program, &item);
             if onto == *key {
@@ -563,7 +574,7 @@ impl Rows {
             return writes;
         }
         let mut place = self.next_place();
-        for told in told {
+        for told in told.iter().filter(|told| !told.item.is_empty()) {
             let program = self.current(&told.program).to_owned();
             let item = match self.belongs(&program, &told.item) {
                 Some(Belongs::Nowhere) => continue,

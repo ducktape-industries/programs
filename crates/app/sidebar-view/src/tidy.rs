@@ -220,6 +220,8 @@ const HOW: &str = "These are its unstarred rows, numbered, each by its item's li
      groups by what they are about, each a one-line `name` and its `rows`. `groups` is the \
      whole new grouping: a listed row in no group and not removed leaves its group. Desk \
      keeps each row where it sits, and starred rows are not listed and stay as they are. \
+     A link that names an app and nothing in it is that app itself, kept there to open it: it is \
+     never finished, so only group it. \
      Your first message here is the answer: without that block, Desk stays as it is.";
 
 const IN_MY_WORDS: &str = "The words after \"Tidy my Desk:\" are how I want it this time, and \

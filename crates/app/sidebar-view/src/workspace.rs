@@ -806,7 +806,7 @@ impl Sidebar {
         if self.ended.contains(&named) {
             return;
         }
-        let title = (self.entry_titles.get(&named).cloned()).unwrap_or_else(|| item.clone());
+        let title = self.entry_title(&program, &item);
         let inner = Holder::Entry(address.to_owned());
         let held_before_it_moved = (self.workspace.moved.iter())
             .any(|moved| moved.holds & (as_holder(&moved.row) == inner));

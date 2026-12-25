@@ -1,5 +1,6 @@
 //! The sidebar under a finger: the places its dock turns it to and what it tells back, Desk's rows
-//! and their marks, a Workspace line's sheet, the apps of Resources, and the sweep over all three.
+//! and their marks, a Workspace line's sheet, the apps of Resources and putting them on Desk, and the
+//! sweep over all three.
 use super::*;
 use view::methods::{
     Haptic, HostRoute, HostSession, HostShowing, LinkPlace, Session, SlotFolderList, Submit,
@@ -413,7 +414,6 @@ fn resources_finds_an_app_by_name_and_tells_the_new_ones_apart() {
     rail.rows[1].badge = 2;
     cx.host().stream::<WatchSlotRail>().send(rail);
     turned_to(&mut cx, "resources");
-    assert!(cx.has_text("2 apps"), "{:?}", cx.texts());
     tap(&mut cx, "app-tabs-1");
     assert!(cx.find("app-chat").is_none(), "{:?}", cx.texts());
     assert!(cx.find("app-forge").is_some(), "{:?}", cx.texts());
@@ -428,6 +428,75 @@ fn resources_finds_an_app_by_name_and_tells_the_new_ones_apart() {
     tap(&mut cx, "app-find-clear");
     assert!(cx.find("app-forge").is_some(), "{:?}", cx.texts());
     assert!(cx.find("app-find-clear").is_none(), "nothing to clear");
+}
+
+fn on_the_phones_desk(view: &view::Entity<Sidebar>) -> Vec<String> {
+    view.read(|sidebar| shown_titles(&sidebar.desk.rows))
+}
+
+#[test]
+fn put_on_desk_makes_a_tap_on_an_app_put_it_there_or_take_it_off_until_done() {
+    let Workspace { mut cx, view, .. } = phone();
+    turned_to(&mut cx, "resources");
+    assert!(cx.has_text("Put on Desk"), "{:?}", cx.texts());
+    assert!(cx.find("put-chat").is_none(), "no mark until it is asked");
+    tap(&mut cx, "apps-put");
+    let glyph = |cx: &TestAppContext, app: &str| {
+        let mark = format!("{:?}", cx.node(&format!("put-{app}")));
+        ["plus", "check"].map(|glyph| mark.contains(&format!("icons/{glyph}.svg")))
+    };
+    assert_eq!(glyph(&cx, "chat"), [true, false]);
+    tap(&mut cx, "app-chat");
+    tap(&mut cx, "app-forge");
+    assert_eq!(on_the_phones_desk(&view), ["Chat", "Forge"]);
+    assert_eq!(glyph(&cx, "chat"), [false, true]);
+    tap(&mut cx, "app-forge");
+    assert_eq!(on_the_phones_desk(&view), ["Chat"]);
+    assert_eq!(glyph(&cx, "forge"), [true, false]);
+    let opened = cx.host().visited(LinkPlace::Here);
+    assert!(opened.is_empty(), "putting opens nothing: {opened:?}");
+    assert!(cx.has_text("Done"), "{:?}", cx.texts());
+    tap(&mut cx, "apps-put");
+    assert!(cx.find("put-chat").is_none(), "{:?}", cx.texts());
+    tap(&mut cx, "app-forge");
+    let opened = cx.host().visited(LinkPlace::Here);
+    assert_eq!(opened.len(), 1, "a tap opens the app again");
+}
+
+#[test]
+fn back_and_the_dock_end_putting_apps_on_desk() {
+    let Workspace { mut cx, .. } = phone();
+    turned_to(&mut cx, "resources");
+    tap(&mut cx, "apps-put");
+    cx.simulate_back();
+    cx.run_until_parked();
+    assert!(cx.find("put-chat").is_none(), "{:?}", cx.texts());
+    tap(&mut cx, "apps-put");
+    assert!(cx.find("put-chat").is_some(), "{:?}", cx.texts());
+    turned_to(&mut cx, "desk");
+    turned_to(&mut cx, "resources");
+    assert!(cx.find("put-chat").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_long_press_on_an_app_offers_desk_on_a_sheet_and_its_row_there_opens_the_app() {
+    let Workspace { mut cx, view, .. } = phone();
+    turned_to(&mut cx, "resources");
+    finger(&mut cx, "app-chat", true);
+    for slug in ["open", "desk", "star"] {
+        let id = format!("sidebar-menu/{slug}");
+        assert!(cx.find(&id).is_some(), "{id}: {:?}", cx.texts());
+    }
+    tap(&mut cx, "sidebar-menu/desk");
+    assert_eq!(on_the_phones_desk(&view), ["Chat"]);
+    turned_to(&mut cx, "desk");
+    assert!(cx.has_text("App"), "{:?}", cx.texts());
+    tap(&mut cx, &row(""));
+    let own_view = ducklink::mint("testnet#0a1b2c3d", "chat", &[]);
+    let opened = cx.host().visited(LinkPlace::Here);
+    assert_eq!(opened, Vec::from_iter(own_view));
+    tap(&mut cx, &format!("remove-{}", open_key("chat", "")));
+    assert!(on_the_phones_desk(&view).is_empty());
 }
 
 fn in_chats_list() -> (TestAppContext, view::Entity<Sidebar>) {
@@ -537,6 +606,8 @@ fn every_place_and_its_sheet_fit_a_finger_at_every_width() {
         tap(cx, "sidebar-new");
         cx.simulate_back();
         turned_to(cx, "resources");
+        tap(cx, "apps-put");
+        tap(cx, "apps-put");
         tap(cx, "app-chat");
     });
 }

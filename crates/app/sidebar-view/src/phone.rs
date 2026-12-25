@@ -1,6 +1,7 @@
 //! The sidebar under a finger: one place at a time, Desk, Workspace or Resources, picked by the
 //! phone's dock (`View::PLACES`, `host.route`) and told back (`host.showing`), each under its title.
-//! A program pressed in Resources shows its list one level in.
+//! A program pressed in Resources shows its list one level in, or goes on Desk while its button
+//! there is on.
 use std::rc::Rc;
 
 use view::design::{self, Carries as _, Ladder, Orientation, space};
@@ -12,13 +13,15 @@ use crate::menu::Target;
 use crate::model::{DeskLine, OpenItem};
 use crate::render::{Drawn, desk_gaps, desk_menus, desk_spots, head_shown};
 use crate::resources::{self, Line, Stands, end_mark};
-use crate::rows::DeskRow;
+use crate::rows::{DeskRow, shows_its_menu};
 use crate::words::Tongue;
-use crate::{DESK, Longer, MENU, Mode, Sidebar};
+use crate::{APP, DESK, Longer, MENU, Mode, Sidebar};
 
 const TILE: Rems = design::rem(44.);
 const TILE_ICON: Rems = design::rem(22.);
 const ROW_TILE: Rems = design::rem(36.);
+const PUT_MARK: Rems = design::rem(20.);
+const PUT_ICON: Rems = design::rem(14.);
 const HAIRLINE: Pixels = view::px(1.);
 const TILES_ACROSS: u8 = 4;
 const TILE_KEEPS: f32 = 76.;
@@ -78,13 +81,15 @@ impl Place {
 }
 
 /// What the phone shows: whether a finger holds the sidebar at all, its place, the program whose
-/// list Resources is in, Desk's and Resources' second tab, and the words an app is looked for by.
+/// list Resources is in, Desk's and Resources' second tab, whether a press on an app puts it on
+/// Desk, and the words an app is looked for by.
 pub(crate) struct Phone {
     pub(crate) place: Place,
     pub(crate) held: bool,
     within: Option<String>,
     unread_alone: bool,
     new_alone: bool,
+    puts_on_desk: bool,
     find: TextField,
 }
 
@@ -96,6 +101,7 @@ impl Default for Phone {
             within: None,
             unread_alone: false,
             new_alone: false,
+            puts_on_desk: false,
             find: TextField::new(""),
         }
     }
@@ -143,7 +149,7 @@ impl Sidebar {
         let Some(place) = Place::of(route) else {
             return;
         };
-        self.phone.place = place;
+        (self.phone.place, self.phone.puts_on_desk) = (place, false);
         self.over.close_menu_or_ask();
         self.enter(None, cx);
         if let Some(mode) = place.mode() {
@@ -160,11 +166,29 @@ impl Sidebar {
         cx.notify();
     }
 
-    fn press_app(&mut self, program: String, cx: &mut Context<Self>) {
-        match self.slot.by_level(&program) {
-            Some(_) => self.enter(Some(program), cx),
-            None => self.open_program(&program, cx),
+    fn press_app(
+        &mut self,
+        program: &str,
+        press: &ClickEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let is_held = matches!(press, ClickEvent::Touch(touch) if touch.long_press);
+        if is_held {
+            return self.open_menu(Target::Program(program.to_owned()), None, window, cx);
         }
+        if self.phone.puts_on_desk {
+            return self.turn_on_desk(program, cx);
+        }
+        match self.slot.by_level(program) {
+            Some(_) => self.enter(Some(program.to_owned()), cx),
+            None => self.open_program(program, cx),
+        }
+    }
+
+    fn put_apps_on_desk(&mut self, puts: bool, cx: &mut Context<Self>) {
+        self.phone.puts_on_desk = puts;
+        cx.notify();
     }
 
     fn entered_app(&self) -> Option<&SlotRow> {
@@ -185,9 +209,10 @@ impl Sidebar {
 
     fn step_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let is_under_a_sheet = self.over.menu().is_some() | self.over.asking().is_some();
-        match is_under_a_sheet {
-            true => self.step_out(window, cx),
-            false => self.enter(None, cx),
+        match (is_under_a_sheet, self.phone.puts_on_desk) {
+            (true, _) => self.step_out(window, cx),
+            (false, true) => self.put_apps_on_desk(false, cx),
+            (false, false) => self.enter(None, cx),
         }
     }
 
@@ -211,7 +236,7 @@ impl Sidebar {
             Some(menu) => Some(menu),
             None => self.ask_sheet(tongue, ladder, theme, cx),
         };
-        let steps_back = sheet.is_some() | entered.is_some();
+        let steps_back = sheet.is_some() | entered.is_some() | self.phone.puts_on_desk;
         let back = steps_back
             .then(|| cx.listener(|view, _: &BackEvent, window, cx| view.step_back(window, cx)));
         let screen = div()
@@ -244,6 +269,7 @@ impl Sidebar {
         let menu = self.over.menu()?;
         let title = match &menu.target {
             Target::Item(item) | Target::Row(item) => item.title.clone(),
+            Target::Program(program) => self.rail_label(program),
             Target::Group(group) => group.clone(),
             Target::Folder(Some(folder)) => (self.folder_row(*folder))
                 .map_or_else(|| menu.target.label().to_owned(), |row| row.name.clone()),
@@ -378,11 +404,15 @@ impl Sidebar {
                 }
                 DeskLine::Row { key, row, depth } => {
                     let folder = self.nearest_folder(&row.program, &row.item);
+                    let of = match row.is_an_app() {
+                        true => APP.to_owned(),
+                        false => self.slot.label(&row.program),
+                    };
                     let shown = Rc::new(DeskRow {
                         key: (*key).clone(),
                         item: (*row).clone(),
                         drawn: self.drawn(&row.program),
-                        beside: Some(self.slot.label(&row.program)),
+                        beside: Some(of),
                         described: self.described(row, folder.as_deref()),
                         wears: self.wears(None, &row.program, &row.item),
                         stands: Stands {
@@ -468,22 +498,7 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> Option<Stateful<Div>> {
         let says = self.tidy_says(tongue)?;
-        let act = |id: &'static str, label: &'static str| {
-            div()
-                .id(id)
-                .flex()
-                .flex_none()
-                .items_center()
-                .min_h(ladder.hit)
-                .px(space::SM)
-                .text_type(ladder.secondary)
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(theme.foreground)
-                .role(Role::Button)
-                .aria_label(label)
-                .focusable()
-                .child(label)
-        };
+        let act = |id, label| bare_word(id, label, theme, ladder).text_type(ladder.secondary);
         let chat = says.quickchat.map(|quickchat| {
             let press =
                 cx.listener(move |view, _: &ClickEvent, _, cx| view.see_chat(quickchat, cx));
@@ -545,10 +560,14 @@ impl Sidebar {
         let unread = shown.wears.unread;
         let title = design::row_title(item.shown_title(), ladder, theme)
             .when(unread, |title| title.font_weight(theme.strong));
-        let program = shown.beside.clone().unwrap_or_default();
+        let of = shown.beside.clone().unwrap_or_default();
+        let program = match item.is_an_app() {
+            true => item.shown_title(),
+            false => of.clone(),
+        };
         let sides = [ROW_TILE, ladder.icon_row];
         let tile = tile(&shown.drawn, &program, sides, theme, ladder);
-        let words = design::row_words(title).child(design::row_caption(program, ladder, theme));
+        let words = design::row_words(title).child(design::row_caption(of, ladder, theme));
         let end = match item.favourite {
             true => {
                 let (program, id, name) =
@@ -672,17 +691,20 @@ impl Sidebar {
             .filter(|row| !self.phone.new_alone | is_new(row))
             .filter(answers)
             .collect();
-        let counted = (count > 0).then(|| {
-            let says = match count {
-                1 => "1 app".to_owned(),
-                count => format!("{count} apps"),
+        let puts = self.phone.puts_on_desk;
+        let may_put = (count > 0) & self.desk_ready();
+        let put = may_put.then(|| {
+            let says = match puts {
+                true => "Done",
+                false => "Put on Desk",
             };
-            div()
-                .flex_none()
-                .text_type(ladder.small)
-                .text_color(theme.muted)
-                .child(says)
-                .into_any_element()
+            let press =
+                cx.listener(move |view, _: &ClickEvent, _, cx| view.put_apps_on_desk(!puts, cx));
+            let word = bare_word("apps-put", says, theme, ladder)
+                .mr(-space::SM)
+                .text_type(ladder.body)
+                .on_click(press);
+            design::pressed(word, ladder).into_any_element()
         });
         let find = Input::new("app-find", &self.phone.find, "Find an app")
             .placeholder("Find an app")
@@ -716,7 +738,7 @@ impl Sidebar {
             second: self.phone.new_alone,
             pick: |phone, second| phone.new_alone = second,
         };
-        let column = column(title("Resources", None, counted, theme, ladder))
+        let column = column(title("Resources", None, put, theme, ladder))
             .children(self.phone_refused(theme, ladder, cx))
             .child(find)
             .child(self.phone_tabs(tabs, theme, ladder, cx).stays());
@@ -762,28 +784,34 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let new = row.badge > 0;
+        let puts = self.phone.puts_on_desk;
+        let on_desk = puts.then(|| self.has_on_desk(&row.program));
         let program = row.program.clone();
-        let presses = cx.listener(move |view, _: &ClickEvent, _, cx| {
-            view.press_app(program.clone(), cx);
+        let presses = cx.listener(move |view, press: &ClickEvent, window, cx| {
+            view.press_app(&program, press, window, cx);
         });
-        let dot = new.then(|| {
-            let id = SharedString::from(format!("new-{}", row.program));
-            div()
-                .absolute()
-                .top(-space::XXS)
-                .right(-space::XXS)
-                .child(design::sidebar_mark(id, None, theme))
-        });
+        let mark = match on_desk {
+            Some(on_desk) => Some(put_mark(&row.program, on_desk, theme)),
+            None => new.then(|| {
+                let id = SharedString::from(format!("new-{}", row.program));
+                div()
+                    .top(-space::XXS)
+                    .right(-space::XXS)
+                    .child(design::sidebar_mark(id, None, theme))
+            }),
+        };
         let drawn = self.drawn(&row.program);
         let tile = tile(&drawn, &row.label, [TILE, TILE_ICON], theme, ladder)
             .relative()
-            .children(dot);
-        let name = match new {
-            true => format!("{}, new", row.label),
-            false => row.label.clone(),
+            .children(mark.map(|mark| mark.absolute()));
+        let name = match (puts, new) {
+            (true, _) => resources::puts_on_desk(&row.label),
+            (false, true) => format!("{}, new", row.label),
+            (false, false) => row.label.clone(),
         };
+        let id = format!("app-{}", row.program);
         let app = div()
-            .id(SharedString::from(format!("app-{}", row.program)))
+            .id(SharedString::from(id.clone()))
             .w(relative(1. / f32::from(across)))
             .min_h(ladder.hit)
             .flex()
@@ -796,6 +824,7 @@ impl Sidebar {
             .aria_label(name)
             .focusable()
             .on_click(presses)
+            .when_some(on_desk, |app, on_desk| app.aria_toggled(on_desk.into()))
             .child(tile)
             .child(
                 div()
@@ -808,6 +837,7 @@ impl Sidebar {
                     .text_color(theme.foreground)
                     .child(row.label.clone()),
             );
+        let app = shows_its_menu(app, id, Target::Program(row.program.clone()), cx);
         match across {
             1 => design::pressed_row(app, ladder),
             _ => design::pressed(app, ladder),
@@ -917,6 +947,27 @@ fn title(
         .children(end)
 }
 
+fn bare_word(
+    id: &'static str,
+    says: &'static str,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex()
+        .flex_none()
+        .items_center()
+        .min_h(ladder.hit)
+        .px(space::SM)
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(theme.foreground)
+        .role(Role::Button)
+        .aria_label(says)
+        .focusable()
+        .child(says)
+}
+
 fn stepped_in(depth: usize) -> Rems {
     space::SM + design::sidebar_indent(depth)
 }
@@ -930,6 +981,24 @@ fn moves_by_action(
         Some(row) => design::moves_by_action(row.clone(), drawn, cx),
         None => drawn,
     }
+}
+
+fn put_mark(program: &str, on_desk: bool, theme: &Theme) -> Div {
+    let (glyph, ground, ink) = match on_desk {
+        true => ("check", theme.primary, theme.primary_foreground),
+        false => ("plus", theme.background, theme.foreground),
+    };
+    let mark = div()
+        .id(SharedString::from(format!("put-{program}")))
+        .size(PUT_MARK)
+        .flex()
+        .items_center()
+        .justify_center()
+        .border_1()
+        .border_color(theme.border_strong)
+        .bg(ground)
+        .child(design::icon(glyph, PUT_ICON).text_color(ink));
+    div().top(-space::SM).right(-space::SM).child(mark)
 }
 
 fn tiles_across(width: f32) -> u8 {

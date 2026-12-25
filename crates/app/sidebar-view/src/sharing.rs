@@ -1,6 +1,6 @@
-//! Desk's rows follow the account across its approved devices: each row's membership, star, place
-//! and group, and each group's fold, are separate fields of the sidebar's shared settings, so a
-//! star on one device never undoes a move on another. Shared rows fold under renamed ids.
+//! Desk's rows follow the account across its approved devices: each row's membership (an item's
+//! and an app's in families of their own), star, place and group, and each group's fold, are
+//! separate shared settings, so a star on one device never undoes a move on another.
 use std::collections::{BTreeMap, BTreeSet};
 
 use files_sealed::settings::{self, Edits, Field, Kind, Seat, Shared, Sharing, Value, Write};
@@ -11,16 +11,19 @@ use crate::{choices, tidy};
 
 const PROGRAM: &str = "sidebar";
 pub(crate) const ROW: &str = "desk/row/";
+pub(crate) const APP_ROW: &str = "desk/app/";
 const STAR: &str = "desk/star/";
 const PLACE: &str = "desk/place/";
 const GROUP: &str = "desk/group/";
 const FOLDED: &str = "desk/folded/";
 const FIELDS: [&str; 4] = [ROW, STAR, PLACE, GROUP];
+const APP_FIELDS: [&str; 5] = [APP_ROW, ROW, STAR, PLACE, GROUP];
 const TAKEN_IN: &str = "desk/noticed";
 
 pub(super) fn fields() -> Vec<Field> {
     let rows = [
         settings::children(ROW, Kind::TextList),
+        settings::children(APP_ROW, Kind::TextList).joins_with(ROW),
         settings::children(STAR, Kind::Flag).joins_with(ROW),
         settings::children(PLACE, Kind::Number).joins_with(ROW),
         settings::children(GROUP, Kind::Text).joins_with(ROW),
@@ -39,25 +42,45 @@ fn name(prefix: &str, open: &str) -> String {
 }
 
 fn row_fields(key: &str, row: &OpenItem) -> [(String, Value); 4] {
-    let member = vec![&row.program, &row.item, &row.title];
+    let (family, member) = match row.is_an_app() {
+        true => (APP_ROW, vec![&row.program, &row.title]),
+        false => (ROW, vec![&row.program, &row.item, &row.title]),
+    };
     [
-        (name(ROW, key), Some(settings::encode(&member))),
+        (name(family, key), Some(settings::encode(&member))),
         (name(STAR, key), Some(settings::encode(&row.favourite))),
         (name(PLACE, key), Some(settings::encode(&row.place))),
         (name(GROUP, key), row.group.as_ref().map(settings::encode)),
     ]
 }
 
+fn dropped_fields(key: &str) -> impl Iterator<Item = (String, Value)> {
+    let is_an_app = key.ends_with('.');
+    let families: &[&str] = match is_an_app {
+        true => &APP_FIELDS,
+        false => &FIELDS,
+    };
+    (families.iter()).map(move |prefix| (name(prefix, key), None))
+}
+
+fn member(shared: &Shared, field: &str) -> Option<[String; 3]> {
+    let words = shared.value::<Vec<String>>(field)?;
+    if !field.starts_with(APP_ROW) {
+        return <[String; 3]>::try_from(words).ok();
+    }
+    let [program, label] = <[String; 2]>::try_from(words).ok()?;
+    Some([program, String::new(), label])
+}
+
 pub(super) fn rows(shared: &Shared) -> BTreeMap<String, OpenItem> {
     let mut open = BTreeMap::new();
-    for field in shared.keys(ROW) {
-        let member = shared.value::<Vec<String>>(&field);
-        let Some([program, item, title]) = member.and_then(|row| <[String; 3]>::try_from(row).ok())
-        else {
+    for field in (shared.keys(ROW).into_iter()).chain(shared.keys(APP_ROW)) {
+        let Some([program, item, title]) = member(shared, &field) else {
             continue;
         };
         let key = open_key(&program, &item);
-        if field != name(ROW, &key) {
+        let is_named_for_it = [ROW, APP_ROW].iter().any(|of| field == name(of, &key));
+        if !is_named_for_it {
             continue;
         }
         let row = OpenItem {
@@ -99,7 +122,7 @@ pub(crate) fn edits(rows: &BTreeMap<String, OpenItem>, writes: &Writes) -> Edits
     let mut set = BTreeMap::new();
     let mut added = BTreeMap::new();
     for key in writes.dropped.iter().filter(|key| key.starts_with(OPEN)) {
-        set.extend(FIELDS.map(|prefix| (name(prefix, key), None)));
+        set.extend(dropped_fields(key));
     }
     for (key, row) in &writes.open {
         if let Some(was) = rows.get(key) {
@@ -183,6 +206,7 @@ impl crate::Sidebar {
                 item.title.clone_from(title);
             }
         }
+        self.name_apps_as_the_rail_does();
     }
 
     fn keep_following_the_shared_point(&mut self, cx: &mut Context<Self>) {

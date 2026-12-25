@@ -19,7 +19,7 @@ use crate::desk::Shown;
 use crate::menu::{Menu, Naming, Offer, Target, Writing};
 use crate::model::{DeskLine, OpenItem};
 use crate::picks::{spot_of, target_of};
-use crate::resources::{self, Line, Stands, Wears};
+use crate::resources::{self, Line, Picked, Stands, Wears};
 use crate::rows::DeskRow;
 use crate::words::Tongue;
 use crate::{DESK, LIST, LOADING, Longer, MENU, Mode, NAMING, Sidebar, Spot, asking, fits};
@@ -585,7 +585,7 @@ impl Sidebar {
                 _ => Wears::default(),
             };
             let of = match &line {
-                Line::Filed { program, .. } => Some(self.rail_label(program)),
+                Line::Filed { program, item, .. } => Some(self.is_of(program, item)),
                 _ => None,
             };
             let stands = Stands {
@@ -780,14 +780,14 @@ impl Sidebar {
                 "Add to Workspace".to_owned(),
                 "folder-plus",
             ),
-            Offer::Star => match &menu.target {
-                Target::Item(item) | Target::Row(item)
-                    if self.desk.rows.is_starred(&item.program, &item.item) =>
-                {
-                    ("star".to_owned(), "Unstar".to_owned(), "star-off")
+            Offer::Star => {
+                let is_starred =
+                    |item: Picked| self.desk.rows.is_starred(&item.program, &item.item);
+                match self.picked_on(&menu.target).is_some_and(is_starred) {
+                    true => ("star".to_owned(), "Unstar".to_owned(), "star-off"),
+                    false => ("star".to_owned(), "Star".to_owned(), "star"),
                 }
-                _ => ("star".to_owned(), "Star".to_owned(), "star"),
-            },
+            }
         };
         OfferFace {
             slug,

@@ -56,7 +56,7 @@ use view::{Task, design};
 use desk::{Desk, DeskDrawn, Previewing};
 use lists::{Fold, Level};
 use menu::Over;
-use model::{FOLLOWS_SHARED, KeptRow, NOTICED, OPEN, OpenItem, RETIRED};
+use model::{FOLLOWS_SHARED, KeptRow, NOTICED, OPEN, OpenItem, RETIRED, names_an_app};
 use notices::Notices;
 use settled::{Settled, Step};
 use shape::{Read, Shape};
@@ -182,6 +182,7 @@ struct Handed {
 }
 
 const LOADING: &str = "Reading";
+const APP: &str = "App";
 const TRY_AGAIN: &str = "Try again";
 const SETTINGS_GROUP: &str = "Settings";
 const NAMING: &str = "folder-naming";
@@ -501,23 +502,24 @@ impl Sidebar {
 
     fn findable(&self) -> SlotFindable {
         let desk = (self.desk.rows.shown().into_iter())
-            .map(|(_, item)| (item.shown_title(), self.item_link(item)));
+            .map(|(_, item)| (item.shown_title(), item.program.clone(), item.item.clone()));
         let lists = self.followed.iter().flat_map(|((program, _), fold)| {
             fold.rows.iter().filter_map(|row| match row {
-                FolderRow::Item(listed) => Some((
-                    listed.title.clone(),
-                    self.listed_link(program, &listed.item),
-                )),
+                FolderRow::Item(listed) => {
+                    let (title, item) = (listed.title.clone(), listed.item.clone());
+                    Some((title, program.clone(), item))
+                }
                 FolderRow::Folder { .. } => None,
             })
         });
-        let entries = self.workspace_entries().into_iter().map(|(program, item)| {
-            let link = self.listed_link(&program, &item);
-            let title = self.entry_titles.get(&(program, item.clone())).cloned();
-            (title.unwrap_or(item), link)
-        });
+        let entries = (self.workspace_entries().into_iter())
+            .map(|(program, item)| (self.entry_title(&program, &item), program, item));
         let rows = (desk.chain(lists).chain(entries))
-            .filter_map(|(title, link)| Some(Findable { title, link: link? }))
+            .filter(|(_, _, item)| !names_an_app(item))
+            .filter_map(|(title, program, item)| {
+                let link = self.listed_link(&program, &item)?;
+                Some(Findable { title, link })
+            })
             .collect();
         SlotFindable { rows }
     }
@@ -528,7 +530,10 @@ impl Sidebar {
     }
 
     fn listed_link(&self, program: &str, item: &str) -> Option<String> {
-        let tail: Vec<String> = item.split('/').map(str::to_owned).collect();
+        let tail: Vec<String> = match item {
+            "" => Vec::new(),
+            item => item.split('/').map(str::to_owned).collect(),
+        };
         self.link(program, &tail)
     }
 

@@ -9,12 +9,12 @@ use view::wire::Action;
 use view::{Div, Stateful};
 
 use crate::menu::Target;
-use crate::model::OpenItem;
+use crate::model::{OpenItem, names_an_app};
 use crate::picks::{spot_of, target_of};
 use crate::render::Drawn;
 use crate::resources::{self, Raise, Raised, Shown, Stands, Wears};
 use crate::workspace::Holder;
-use crate::{Sidebar, Spot};
+use crate::{APP, Sidebar, Spot};
 
 /// All an item's row on Desk draws. What stands `beside` its title is the nearest folder it is filed
 /// in, and under a finger what its program is called; `described` is what a screen reader adds.
@@ -49,8 +49,16 @@ impl Sidebar {
         }
     }
 
+    /// What a program and what is named in it are: an app, or a thing of the program the rail names.
+    pub(crate) fn is_of(&self, program: &str, item: &str) -> String {
+        match names_an_app(item) {
+            true => APP.to_owned(),
+            false => self.rail_label(program),
+        }
+    }
+
     pub(crate) fn described(&self, item: &OpenItem, within: Option<&str>) -> String {
-        let of = self.rail_label(&item.program);
+        let of = self.is_of(&item.program, &item.item);
         let within = within.map(|folder| format!("in {folder}"));
         let starred = item.favourite.then(|| "starred".to_owned());
         let said: Vec<String> = (std::iter::once(of).chain(within).chain(starred)).collect();
@@ -210,7 +218,7 @@ fn presses(
     })
 }
 
-fn shows_its_menu(
+pub(crate) fn shows_its_menu(
     row: Stateful<Div>,
     line: String,
     target: Target,
@@ -233,13 +241,14 @@ fn raise(spot: &Option<Spot>, target: &Option<Target>, cx: &mut Context<Sidebar>
                 view.toggle_held(Holder::Entry(address.clone()), cx)
             }
             (Raised::Opened, Some(Spot::Program(program))) => view.open_program(program, cx),
+            (Raised::Put, Some(Spot::Program(program))) => view.turn_on_desk(program, cx),
             (Raised::Menu(point), _) => {
                 if let Some(target) = &target {
                     let at = (!view.phone.held).then_some(*point);
                     view.open_menu(target.clone(), at, window, cx);
                 }
             }
-            (Raised::Hovered | Raised::Folded | Raised::Opened, _) => {}
+            (Raised::Hovered | Raised::Folded | Raised::Opened | Raised::Put, _) => {}
         },
     ))
 }

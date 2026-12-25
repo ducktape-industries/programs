@@ -148,6 +148,7 @@ impl Sidebar {
             };
             let before = view.slot.faceless();
             moves(&mut view.slot.rail, rail, cx);
+            view.name_apps_as_the_rail_does();
             if view.slot.faceless() != before {
                 view.read_icons(cx);
             }

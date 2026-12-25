@@ -12,7 +12,7 @@ use crate::groups;
 use crate::model::{Rows, Writes};
 use crate::resources::{self, Picked};
 use crate::workspace::{self, Holder, Landing, SentFrom};
-use crate::{DESK, LIST, MENU, Mode, NAMING, Sidebar, Spot};
+use crate::{APP, DESK, LIST, MENU, Mode, NAMING, Sidebar, Spot};
 
 #[derive(Default)]
 pub(crate) enum Over {
@@ -105,8 +105,8 @@ pub(crate) struct Menu {
     pub(crate) active: usize,
 }
 
-/// What a menu is opened on: a workspace folder (none for the + menu), an item's line, a program
-/// that folds its list in Resources, a row of Desk, a group's head there, the groups a row of Desk may go in, or a line let go out of a
+/// What a menu is opened on: a workspace folder (none for the + menu), an item's line, a program in
+/// Resources, a row of Desk, a group's head there, the groups a row of Desk may go in, or a line let go out of a
 /// Personal Workspace with where.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
@@ -125,7 +125,7 @@ impl Target {
             Target::Folder(Some(_)) => "Folder",
             Target::Folder(None) => "New",
             Target::Item(_) | Target::Row(_) => "Item",
-            Target::Program(_) => "App",
+            Target::Program(_) => APP,
             Target::Group(_) => "Group",
             Target::Into { .. } => "Put in a group",
             Target::Leaving(..) => "Leave Personal Workspace",
@@ -325,6 +325,24 @@ impl Sidebar {
         self.desk.rows.open.get(&key)?.shown_group()
     }
 
+    pub(crate) fn app(&self, program: &str) -> Picked {
+        Picked {
+            program: program.to_owned(),
+            item: String::new(),
+            title: self.rail_label(program),
+        }
+    }
+
+    pub(crate) fn picked_on(&self, target: &Target) -> Option<Picked> {
+        match target {
+            Target::Item(item) | Target::Row(item) => Some(item.clone()),
+            Target::Program(program) => Some(self.app(program)),
+            Target::Folder(_) | Target::Group(_) | Target::Into { .. } | Target::Leaving(..) => {
+                None
+            }
+        }
+    }
+
     pub(crate) fn offers(&self, menu: &Menu) -> Vec<Offer> {
         let item = match &menu.target {
             Target::Folder(folder) => {
@@ -356,7 +374,12 @@ impl Sidebar {
                     .chain(out)
                     .collect();
             }
-            Target::Program(_) => return vec![Offer::Open],
+            Target::Program(program) => {
+                let desk = (!self.has_on_desk(program)).then_some(Offer::Desk);
+                return (std::iter::once(Offer::Open).chain(desk))
+                    .chain([Offer::Star])
+                    .collect();
+            }
             Target::Leaving(..) => return vec![Offer::Leave, Offer::Stay],
         };
         let held =
@@ -472,8 +495,10 @@ impl Sidebar {
                 self.write(self.desk.rows.put_in(&key, None), cx);
                 self.focus_list(list, window);
             }
-            (Offer::Desk, Target::Item(item) | Target::Row(item)) => {
-                self.put_on_desk(&item, cx);
+            (Offer::Desk, target) => {
+                if let Some(item) = self.picked_on(&target) {
+                    self.put_on_desk(&item, cx);
+                }
                 self.focus_list(list, window);
             }
             (Offer::File, Target::Item(item) | Target::Row(item)) => {
@@ -488,8 +513,10 @@ impl Sidebar {
                 self.show_workspace(cx);
                 self.focus_list(list, window);
             }
-            (Offer::Star, Target::Item(item) | Target::Row(item)) => {
-                self.star(&item.program, &item.item, &item.title, cx);
+            (Offer::Star, target) => {
+                if let Some(item) = self.picked_on(&target) {
+                    self.star(&item.program, &item.item, &item.title, cx);
+                }
                 self.focus_list(list, window);
             }
             (Offer::Open, Target::Program(program)) => {

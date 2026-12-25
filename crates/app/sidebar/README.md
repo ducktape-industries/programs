@@ -79,13 +79,14 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   does not close or move any pane.
 - `slot.rail`: the programs the app offers, with their labels, groups, unread badges and faces (the
   icon and tint each one's view manifest names).
-- `slot.findable`: the view hands the host its rows, which Search shows under Items.
+- `slot.findable`: the view hands the host its rows, which Search shows under Items. An app itself is
+  left out, on Desk or filed in Workspace: Search finds every app by itself.
 - `slot.trails` (level 85): the view hands the host, for each item a pane shows that sits within
   something in Workspace, the names of what it sits within, outermost first, and the host draws
   them muted between the program's label and the item's title in the pane's title strip
-  (`Pages  Specs / Workspace / Title`): a folder by its name, an entry by its program's title. The
-  view reads them from hierarchy's `trails` for every item Desk or a pane shows, in one live read.
-  A Desk row is too narrow for the whole trail, so it draws only the nearest folder's name, muted
+  (`Pages  Specs / Workspace / Title`): a folder by its name, an entry by its program's title
+  and an app itself by the rail's name for it. The view reads them from hierarchy's `trails` for
+  every item Desk or a pane shows, in one live read. A Desk row is too narrow for the whole trail, so it draws only the nearest folder's name, muted
   and never cut, ahead of the title, and the title takes the width left. An Ungrouped item, or one
   filed at the top, shows its title alone. A host before it refuses it `unknown_request`, and its
   strips show titles alone.
@@ -162,13 +163,18 @@ that leads nowhere. On a phone the unfolded head then opens the screen, and its 
 From these the view keeps the user's rows on the device, in the view's store, which is their one
 owner: a row is added only by an opening the host tells (`slot.showing_from`) other than the sidebar's own looks, a notice the person was told
 (below), or a double click on an item line of Workspace, or Put on Desk or Star in an item
-line's menu, taken over only by an
+line's menu. The app itself can be a row too, one that names a program and no item (`OpenItem::is_an_app`):
+only the person puts it there, from Resources (below) or by the same two acts on an app filed in
+Workspace, never an opening of it, and it leaves by the person's own acts alone. A row is taken over only by an
 opening that turns a pane away from the row's item (the new item takes its place; a starred row
 or one in a Desk group stays, and the new item gets a row of its own, in no group), renamed only by a
-retitle of its own item or a title its program's notifier tells (`slot.titles`), and removed by
+retitle of its own item or a title its program's notifier tells (`slot.titles`), an app's row by the
+label the rail gives that app (`name_apps_as_the_rail_does`, on this device and shared with none), and removed by
 the user (its × removes one row, Desk's Clear every unstarred row, Tidy those its agent names), or when its program's
-notifier tells its item ended (`slot.endings`), unless the row is starred. The view asks each program `slot.titled` names for
-the titles and the endings of the rows it holds of that program, asks afresh when those rows
+notifier tells its item ended (`slot.endings`), unless the row is starred. An app's row names no item,
+so no notifier is asked its title, its end or where it belongs, there or where it is filed in Workspace,
+whose line and trails call it as the rail does (`model.rs`'s `names_an_app` says which they are).
+The view asks each program `slot.titled` names for the titles and the endings of the rows it holds of that program, asks afresh when those rows
 change, and lets the ask go when the program leaves
 `slot.titled`.
 
@@ -250,11 +256,16 @@ each under the id Desk can read then, and fold once the renames are heard.
 Desk's rows follow the reader across the account's approved devices. Each row is four fields
 of the sidebar's shared settings, kept sealed in the sidebar's personal Files folder through
 files-sealed's `settings` (see its README): `desk/row/<hex program>.<hex item>` (program, item
-and title, the title as its view, a notice or its program's notifier last gave it),
+and title, the title as its view, a notice or its program's notifier last gave it), or for an app
+`desk/app/<hex program>.` (program and the label it had, shown once the rail no longer names it),
 `desk/star/…`, `desk/place/…` and `desk/group/…` (the name of the Desk group the row sits in;
-absent, it sits in none), so a star on one device never undoes a move on another. A group is
+absent, it sits in none), so a star on one device never undoes a move on another. An app has a family
+of its own because a sidebar from before it asks the program's notifier which item a row under
+`desk/row/` belongs to, hears none and takes the row off for every device; a field it does not declare
+it keeps and never shows. A group is
 only the rows that name it: there is no list of groups, and one goes when its last row leaves it.
-The fields go together whenever a row leaves Desk, and when a device joins the account they give
+A row under `desk/row/` with no item, as a double click on an app filed in Workspace once made, is read as
+the app's too. The fields go together whenever a row leaves Desk, and when a device joins the account they give
 way together, with the folds and with what Tidy keeps of those rows (`Field::joins_with`), so no
 star, group or fold stays without its row. A write carries only the fields that moved. A row is in a
 group only where a tidy or the person's own hand put it: nothing opened or raised joins one. While a
@@ -448,7 +459,8 @@ the Linear way this view once had reads as Workspace). An item line of either op
 Menu key: Put on Desk while Desk holds no row of it, Add to Workspace while the hierarchy holds it
 Ungrouped (filed last at the top, and Workspace shows), and Star or Unstar. A line that can be carried
 has Move up and Move down there too, each while there is a place that way: they are for whoever has no
-drag, and go past a folded head, not into it (`design::moves_beside`). A room's name, a
+drag, and go past a folded head, not into it (`design::moves_beside`). An app's line in Resources opens its
+own the same ways: Open, Put on Desk while Desk holds no row of it, and Star or Unstar. A room's name, a
 page's or a task's is its program's own, renamed in that item's view. What the hierarchy refuses
 shows as one line at the top:
 
@@ -494,7 +506,8 @@ shows as one line at the top:
   shows a fold, and pressing it unfolds its first level under it in place, flat, without folders,
   every line above and below staying as it was; the arrow before its fold opens its own view, where
   what no list holds is found (a new direct message, a finished task). Any other opens its own view
-  when it is pressed. A program unfolded with nothing under it, neither a list row nor Ungrouped, says
+  when it is pressed. Every program's line has a + at its end, in one column, that puts the app on Desk, and a
+  check there while it is on Desk, which takes it off again. A program unfolded with nothing under it, neither a list row nor Ungrouped, says
   `Nothing here`. An unfolded list follows `slot.folder_list` where its notifier answers by level,
   else `slot.list`, for as many rows as the column fits, and that many more each time it is scrolled
   near where it goes on. Above its list an unfolded program shows Ungrouped, folded, while the hierarchy's `Ungrouped` holds any
@@ -522,16 +535,16 @@ unfolded: ↑ ↓ pick a row, and Enter presses it. Workspace
 and Resources walk their lines the same way: → unfolds a program's list or a folder and, on an unfolded one, picks
 its first line; ← and Escape fold an unfolded line, and on any other pick the line it sits under.
 On Desk they do the same with a group. Whatever a row's own press does has a key of the list, so none of
-them (star, ×, gear, a program's arrow) is a keyboard stop of its own:
+them (star, ×, gear, a program's + and arrow) is a keyboard stop of its own:
 
 | A person wants | Keys on the picked row |
 |---|---|
-| its menu: star it, put it on Desk or in a group, rename a folder or a group, open a program that folds its list | the Menu key or Shift+F10; a screen reader's own menu action |
+| its menu: star it, put it on Desk or in a group, rename a folder or a group, open a program | the Menu key or Shift+F10; a screen reader's own menu action |
 | it off Desk | Delete or Backspace; the keys go to the row after it, else the one before |
 | it somewhere else | Alt+↑ or Alt+↓ takes it up, ↑ and ↓ go from place to place, Enter or Space lets it go, any other key leaves it; a screen reader's actions Move up and Move down move it one place, on a phone too |
 
 What is drawn as a dot, an icon or a star is said: a row's name ends in `unread`, a folded group's in
-`unread inside`, and a row's description is its program, the folder it is in and that it is starred. A
+`unread inside`, and a row's description is its program (an app's row says App), the folder it is in and that it is starred. A
 line of Now says who, what and where. What happens while the person is elsewhere in the sidebar is told
 once by `told.rs` (`design::Told`): a change the network refused, where Tidy stands, a note of Desk's and
 each place a carried row comes to. A press that goes away with what it did (Clear, a tidy's Undo, a note's
@@ -542,13 +555,15 @@ icon is the one `slot.rail` tells with the program: the app keeps each program's
 so it is there from the first frame, with no node, and changes when the program's new view names
 another. For a program the rail tells no face of, as every one is on an app built before it did, the
 view reads the manifest itself: its code from the programs roster, then `blob.manifest`. ✕ removes the row and closes every pane of this network
-showing it, in any window, as a browser closes a tab. Clicking a row opens its link, which
-raises the window that already shows the item or opens one, and the window shows the item alone.
+showing it, in any window, as a browser closes a tab; an app's row closes none, since a pane that shows
+no item may be one whose item is still asked. Clicking a row opens its link, which
+raises the window that already shows the item or opens one, and the window shows the item alone. An app's row
+opens the app's own view, and is the row in front while the pane in front shows that app and none of its items.
 
 Under the pointer, the row it is on shows its preview beside it, in the view's deferred layer,
 which the host draws over the whole window for the sidebar's slot: the card
 its program answers for the row's link (`link_preview`, read by the view SDK's `preview`), its title,
-its caption and its words or lines. It follows the row the pointer moves to at once, letting the
+its caption and its words or lines. An app's row has none. It follows the row the pointer moves to at once, letting the
 read before go, and closes when the pointer leaves the sidebar or a row is opened. A row of Desk the
 arrows come to shows its own too, until Escape or the keys leave Desk: `on_focus_within` says so, and
 under a host that never tells it (wire level below 104) the arrows open none, since none would close.
@@ -579,7 +594,8 @@ The draw only reads, and lowers again only the rows of which something shown mov
   nothing.
 - `rows.rs`: a row of Desk, Workspace or Resources as it is drawn, from what it is handed alone, and
   what a press on it does: it holds its own spot, never its place in the list, which moves under it.
-- `titles.rs`: the titles and the endings asked of each program, and the icons.
+- `titles.rs`: the titles and the endings asked of each program, what each app on Desk or in Workspace
+  is called, and the icons.
 - `menu.rs`: what is over the lines, a menu, a name being written or what Tidy asks, which `asking.rs`
   holds and draws. `offered.rs` is who may tidy, as harness answers it. `carried.rs` is what the pointer holds, `picks.rs` the row picked and what a press or a key does to it.
 - `read.rs`: each item pressed until what it holds is read. `involved.rs`: where each place was read.
@@ -626,9 +642,13 @@ app's dock.
   clears the words. A tap on a program with a list
   (`resource.list`) shows that list one level in, its Ungrouped first, as unfolding it does on a
   computer: Back and the dock's Resources show the programs again, and Open opens the program. A
-  program with no list opens. The programs unfolded on a computer stay as they are.
+  program with no list opens. The programs unfolded on a computer stay as they are. Put on Desk, beside the
+  place's name, turns every tile's corner into a + or, on an app that is on Desk, a check, and a tap on a
+  tile then puts that app on Desk or takes it off, until Done, Back or another place of the dock. A tile has
+  no room for a second thing to tap, so one button turns what the whole tile does. A long press on a tile
+  opens the app's menu on a sheet at any time. On Desk an app's row says App under its name.
 - An op the network refused is said on every place, and a tap takes it away.
-- A long press on a row or a line opens on a sheet what a right click opens in a menu.
+- A long press on a row, a line or a tile opens on a sheet what a right click opens in a menu.
 - Clear and Tidy stand at the end of the line of All and Unread, and do
   what a computer's do: one tap on Clear takes every unstarred row off Desk with nothing to undo it, and a
   tap on Tidy while it is tidying stops it. They stand over All alone, since they act on the whole Desk and

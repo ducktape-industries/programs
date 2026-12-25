@@ -125,6 +125,7 @@ impl Sidebar {
         }
         self.share_writes(&writes, more, cx);
         self.desk.rows.apply(&writes);
+        self.name_apps_as_the_rail_does();
         cx.notify();
         true
     }
@@ -135,6 +136,20 @@ impl Sidebar {
             .rows
             .raised(&item.program, &item.item, &item.title);
         self.write(writes, cx);
+    }
+
+    pub(crate) fn has_on_desk(&self, program: &str) -> bool {
+        let key = self.desk.rows.key(program, "");
+        self.desk.rows.open.contains_key(&key)
+    }
+
+    pub(crate) fn turn_on_desk(&mut self, program: &str, cx: &mut Context<Self>) {
+        match self.has_on_desk(program) {
+            true => {
+                self.remove(&self.desk.rows.key(program, ""), cx);
+            }
+            false => self.put_on_desk(&self.app(program), cx),
+        }
     }
 
     pub(crate) fn star(
@@ -175,6 +190,9 @@ impl Sidebar {
     }
 
     pub(crate) fn close_item(&self, item: OpenItem, cx: &mut Context<Self>) {
+        if item.is_an_app() {
+            return;
+        }
         cx.host().notify::<CloseSlotItem>(SlotItem {
             program: item.program,
             item: item.item,
@@ -266,7 +284,8 @@ impl Sidebar {
         if already {
             return;
         }
-        let link = (self.desk.rows.open.get(key)).and_then(|item| self.item_link(item));
+        let item = (self.desk.rows.open.get(key)).filter(|item| !item.is_an_app());
+        let link = item.and_then(|item| self.item_link(item));
         let Some(link) = link.and_then(|link| ducklink::Link::parse(&link).ok()) else {
             return self.close_preview(cx);
         };

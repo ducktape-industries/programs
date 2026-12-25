@@ -1,5 +1,6 @@
-//! The phone's three places, a program's list and a line's sheet for the design canvas, on a network whose rooms,
-//! folders and programs read like a team's, and Tidy's line there and in a computer's column.
+//! The phone's three places, a program's list, a line's sheet and apps being put on Desk for the design
+//! canvas, on a network whose rooms, folders and programs read like a team's, and in a computer's column
+//! Resources and Tidy's line.
 use super::*;
 use view::methods::{HostRoute, HostSession, Session, WatchSlotFolderListed, WatchSlotListed};
 use view::testing::{Screen, export_screens};
@@ -160,11 +161,23 @@ fn open(state: &str) -> TestAppContext {
     let mut cx = team();
     let place = match state {
         "sheet" => "workspace",
-        "list" => "resources",
+        "list" | "putting" | "apps" => "resources",
         place => place,
     };
     cx.host().stream::<HostRoute>().send(place.to_owned());
     cx.run_until_parked();
+    if matches!(state, "putting" | "apps") {
+        cx.simulate_click("apps-put");
+        for app in ["app-task", "app-pages"] {
+            cx.simulate_click(app);
+        }
+        cx.run_until_parked();
+    }
+    if state == "apps" {
+        let desk = "desk".to_owned();
+        cx.host().stream::<HostRoute>().send(desk);
+        cx.run_until_parked();
+    }
     if place == "workspace" {
         cx.simulate_click("folder-1");
         cx.run_until_parked();
@@ -197,12 +210,14 @@ const fn screen(name: &'static str) -> Screen {
     }
 }
 
-const SCREENS: [Screen; 5] = [
+const SCREENS: [Screen; 7] = [
     screen("desk"),
     screen("workspace"),
     screen("resources"),
     screen("list"),
     screen("sheet"),
+    screen("putting"),
+    screen("apps"),
 ];
 
 #[test]
@@ -212,6 +227,32 @@ fn export_the_phones_places() {
         "sidebar-phone",
         &SCREENS,
         open,
+        |frame| serde_json::to_vec(frame).unwrap(),
+    );
+}
+
+fn column(_: &str) -> TestAppContext {
+    let mut cx = open("apps");
+    cx.simulate_touch(false);
+    cx.simulate_resize(280., 684.);
+    cx.run_until_parked();
+    cx.simulate_click("mode-resources");
+    cx.run_until_parked();
+    cx
+}
+
+#[test]
+fn export_the_columns_resources() {
+    let resources = Screen {
+        width: 280,
+        touch: false,
+        ..screen("column-resources")
+    };
+    export_screens(
+        "SIDEBAR_COLUMN_SCREEN_EXPORT",
+        "sidebar-column",
+        &[resources],
+        column,
         |frame| serde_json::to_vec(frame).unwrap(),
     );
 }

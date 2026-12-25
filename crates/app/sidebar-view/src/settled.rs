@@ -77,7 +77,7 @@ impl Sidebar {
             Step::ReadPlaces => vec![self.slot.rail.stamp()],
             Step::Titles => vec![open, levels, trails, self.slot.titled.stamp()],
             Step::Findable => vec![open, followed, levels, titles],
-            Step::Panes => vec![windows, trails, titles],
+            Step::Panes => vec![windows, trails, titles, self.slot.rail.stamp()],
             Step::Acts => vec![open],
         };
         let desk_ready = matches!(step, Step::Judging | Step::Acts) & self.desk_ready();

@@ -31,6 +31,7 @@ pub(crate) enum Line {
         program: String,
         label: String,
         icon: Option<String>,
+        on_desk: bool,
         lists: bool,
         unfolded: bool,
     },
@@ -173,7 +174,7 @@ pub(crate) struct Stands {
 }
 
 /// All a line draws, so it is lowered again only once one of these moved. `of` is what a filed
-/// line's program is called, which only a screen reader says.
+/// line's program is called, or App on an app's own, which only a screen reader says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Shown {
     pub(crate) line: Line,
@@ -182,11 +183,13 @@ pub(crate) struct Shown {
     pub(crate) stands: Stands,
 }
 
-/// What a line raises: hovered, folded, its program's own view opened, or its menu asked for.
+/// What a line raises: hovered, folded, its program's own view opened, its program put on Desk or
+/// taken off, or its menu asked for.
 pub(crate) enum Raised {
     Hovered,
     Folded,
     Opened,
+    Put,
     Menu(Point<Pixels>),
 }
 
@@ -306,6 +309,7 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
         Line::Program {
             label,
             icon,
+            on_desk,
             lists,
             unfolded,
             ..
@@ -315,14 +319,18 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
                 depth,
             );
             let row = titled(row, icon, None, label, true, ladder, theme);
+            let ends = ends().child(put(&id, label, *on_desk, ladder, theme, raise));
             match lists {
                 true => {
                     let door = door(&id, label, ladder, theme, raise);
                     let fold = design::sidebar_fold(format!("{id}-fold"), *unfolded, ladder, theme);
                     row.aria_expanded(*unfolded)
-                        .child(ends().child(door).child(fold))
+                        .child(ends.child(door).child(fold))
                 }
-                false => row,
+                false => {
+                    let blank = || div().size(ladder.hit).flex_none();
+                    row.child(ends.child(blank()).child(blank()))
+                }
             }
         }
         Line::Filed {
@@ -536,6 +544,31 @@ fn door(id: &str, label: &str, ladder: &Ladder, theme: &Theme, raise: &Raise) ->
             opens(&Raised::Opened, window, app)
         },
     )
+}
+
+fn put(
+    id: &str,
+    label: &str,
+    on_desk: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+    raise: &Raise,
+) -> Stateful<Div> {
+    let (glyph, ink) = match on_desk {
+        true => ("check", theme.sidebar_foreground),
+        false => ("plus", theme.faint),
+    };
+    let glyph = design::icon(glyph, ladder.icon_row).text_color(ink);
+    let puts = raise.clone();
+    end_mark(format!("{id}-desk"), glyph, puts_on_desk(label), ladder)
+        .aria_toggled(on_desk.into())
+        .on_click(move |_: &ClickEvent, window: &mut Window, app: &mut App| {
+            puts(&Raised::Put, window, app)
+        })
+}
+
+pub(crate) fn puts_on_desk(label: &str) -> String {
+    format!("Put {label} on Desk")
 }
 
 pub(crate) fn ends() -> Div {

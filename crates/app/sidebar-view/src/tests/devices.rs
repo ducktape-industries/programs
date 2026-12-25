@@ -4,6 +4,7 @@
 use std::cell::{Cell, RefCell};
 
 use attribution::{Attribution, Kind, Notice, PageResponse, Strength};
+use files_sealed::settings;
 use rig::Network;
 use view::methods::{
     Choice, Choices, HostRandom, HostSession, TakeChoices, WatchSlotChoices, WatchSlotUnread,
@@ -135,6 +136,28 @@ impl Device {
         let showing = opened(0, "chat", room, &format!("#{room}"));
         self.openings.send(showing);
         self.turn();
+    }
+
+    fn turns_on_desk(&mut self, program: &str) {
+        self.net.sign_with(&self.signer);
+        (self.cx).update(&self.sidebar, |view, _, cx| view.turn_on_desk(program, cx));
+        self.turn();
+    }
+
+    fn shares_as_an_item_with_no_name(&mut self, program: &str, title: &str) {
+        self.net.sign_with(&self.signer);
+        let key = open_key(program, "");
+        let id = key.strip_prefix(crate::model::OPEN).unwrap();
+        let row = settings::encode(&vec![program, "", title]);
+        let row = (format!("{}{id}", crate::sharing::ROW), Some(row));
+        (self.cx).update(&self.sidebar, |view, _, cx| {
+            view.share_edits(vec![(settings::Write::Edit, vec![row])], cx)
+        });
+        self.turn();
+    }
+
+    fn titles(&mut self) -> Vec<String> {
+        (self.cx).update(&self.sidebar, |view, _, _| shown_titles(&view.desk.rows))
     }
 
     fn removes(&mut self, program: &str, item: &str) {
@@ -308,6 +331,28 @@ fn a_phone_beside_a_tidied_desk_shows_that_desk_and_a_row_either_takes_off_stays
     settle(&net, &mut [&mut desktop, &mut phone]);
     assert_eq!(desktop.desk(), ["plan", "walk"]);
     assert_eq!(phone.desk(), ["plan", "walk"]);
+}
+
+#[test]
+fn an_app_put_on_desk_is_on_every_device_as_is_one_an_earlier_sidebar_kept_with_the_items() {
+    let net = network();
+    let key = net.key_of(net.me());
+    let mut desktop = Device::opens(&net, key, None, &TestAppContext::new());
+    settle(&net, &mut [&mut desktop]);
+    desktop.turns_on_desk("forge");
+    desktop.shares_as_an_item_with_no_name("pages", "Pages");
+    settle(&net, &mut [&mut desktop]);
+    let key = net.another_key(net.me());
+    let mut phone = Device::opens(&net, key, None, &TestAppContext::new());
+    settle(&net, &mut [&mut desktop, &mut phone]);
+    assert_eq!(phone.titles(), ["forge", "Pages"]);
+    phone.removes("forge", "");
+    phone.removes("pages", "");
+    settle(&net, &mut [&mut desktop, &mut phone]);
+    assert!(desktop.titles().is_empty(), "{:?}", desktop.titles());
+    desktop.turns_on_desk("forge");
+    settle(&net, &mut [&mut desktop, &mut phone]);
+    assert_eq!(phone.titles(), ["forge"]);
 }
 
 #[test]

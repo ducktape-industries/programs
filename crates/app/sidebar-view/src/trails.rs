@@ -1,6 +1,7 @@
 //! Where each item Desk or a pane shows sits in Workspace, from hierarchy's trails in one live
 //! standing: a Desk row draws its nearest folder before its title, and a pane's title strip gets
-//! the whole trail (`slot.trails`), a folder by its name and an entry by its program's title.
+//! the whole trail (`slot.trails`), a folder by its name, an entry by its program's title
+//! and an app by the rail's name for it.
 use std::collections::{BTreeMap, BTreeSet};
 
 use hierarchy_contract::Step;
@@ -8,6 +9,7 @@ use view::methods::{SlotTrails, Trail};
 use view::prelude::*;
 
 use crate::Sidebar;
+use crate::model::names_an_app;
 use crate::workspace::{address, resource};
 
 /// hierarchy's answer, by the address asked: what it sits within, or none while Ungrouped.
@@ -21,7 +23,7 @@ impl Sidebar {
             .flat_map(|window| &window.panes)
             .map(|pane| (pane.program.clone(), pane.item.clone()));
         desk.chain(panes)
-            .filter(|(_, item)| !item.is_empty())
+            .filter(|(_, item)| !names_an_app(item))
             .collect()
     }
 
@@ -72,7 +74,7 @@ impl Sidebar {
         match step {
             Step::Folder { name, .. } => name.clone(),
             Step::Entry(address) => match resource(address) {
-                Some(named) => (self.entry_titles.get(&named).cloned()).unwrap_or(named.1),
+                Some((program, item)) => self.entry_title(&program, &item),
                 None => address.clone(),
             },
         }
