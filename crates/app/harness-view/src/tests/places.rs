@@ -80,21 +80,20 @@ fn a_conversation_is_called_by_its_place_in_few_words_and_opens_there() {
             cx.run_until_parked();
             assert!(cx.has_text(opens), "{opens}: {:?}", cx.texts());
             cx.simulate_click("agent-open");
-            for key in ["agent-tab-conversations", "thread-7"] {
-                cx.simulate_click(key);
-                cx.run_until_parked();
-                no_key_is_drawn(&cx);
-            }
             let title = format!("{} · 7", design::capital(called));
-            assert!(cx.has_text(&title), "{title}: {:?}", cx.texts());
-            let opener = match phone {
-                true => {
-                    cx.simulate_click("thread-actions");
-                    cx.run_until_parked();
-                    "thread-sheet-open"
-                }
-                false => "thread-open",
+            let (over_it, opener) = match phone {
+                true => ("thread-actions", "thread-sheet-open"),
+                false => ("conversation-usage", "thread-open"),
             };
+            for page in [
+                &["agent-tab-conversations"][..],
+                &["thread-7", "conversation-tab-progress"],
+                &[over_it],
+            ] {
+                presses(&mut cx, page);
+                no_key_is_drawn(&cx);
+                assert!(cx.has_text(&title), "{title}: {:?}", cx.texts());
+            }
             assert!(cx.has_text(opens), "{opens}: {:?}", cx.texts());
             cx.simulate_click(opener);
             let opened = cx.host().visited(LinkPlace::Here);
@@ -111,6 +110,7 @@ fn a_place_its_program_names_no_way_to_is_called_and_offers_no_opening() {
         cx.run_until_parked();
         assert!(cx.find("agent-open").is_none(), "{:?}", cx.texts());
     }
+    opens_its_usage(&mut cx);
     assert!(cx.has_text("Task 1952 · 7"), "{:?}", cx.texts());
     assert!(cx.find("thread-open").is_none(), "{:?}", cx.texts());
 }

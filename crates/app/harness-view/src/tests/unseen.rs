@@ -1,5 +1,6 @@
 //! The view for a person who holds no pointer or does not see the screen: where the keys go, what a
 //! row says, and what is told as it happens.
+use super::conversation::{ITS_ROW, listed, under_way};
 use super::*;
 
 fn holds_the_keys(cx: &TestAppContext) -> Option<&str> {
@@ -74,12 +75,69 @@ fn a_page_opened_from_a_list_takes_the_keys_and_gives_them_back() {
     cx.run_until_parked();
     cx.simulate_focus("agent-conversations-rows");
     let row = named(&cx, "thread-7");
-    assert!(row.contains("Current"), "{row}");
+    assert!(row.starts_with("#general · 7. Working now"), "{row}");
     keys(&mut cx, "agent-conversations-rows", &["enter"]);
-    assert_eq!(holds_the_keys(&cx), Some("thread-back"));
-    enters(&mut cx, "thread-back");
+    assert_eq!(holds_the_keys(&cx), Some("conversation-back"));
+    enters(&mut cx, "conversation-back");
     assert_eq!(holds_the_keys(&cx), Some("agent-conversations-rows"));
     assert!(is_met(&cx, "thread-7"));
+}
+
+#[test]
+fn what_opens_from_a_conversation_takes_the_keys_and_gives_them_back_to_what_opened_it() {
+    const STEPS: &str = "moment-line-1-steps";
+    const USAGE: &str = "conversation-usage";
+    let (mut cx, _) = listed(under_way(), false);
+    presses(&mut cx, &[ITS_ROW, "moment-line-1-press"]);
+    for (opens, back) in [(STEPS, "conversation-back"), (USAGE, "used-back")] {
+        cx.simulate_focus(opens);
+        enters(&mut cx, opens);
+        assert_eq!(holds_the_keys(&cx), Some(back));
+        enters(&mut cx, back);
+        assert_eq!(holds_the_keys(&cx), Some(opens));
+    }
+    presses(&mut cx, &[STEPS]);
+    cx.simulate_focus("record-show-all");
+    enters(&mut cx, "record-show-all");
+    assert_eq!(holds_the_keys(&cx), Some("record-picks"));
+}
+
+#[test]
+fn a_moment_and_a_step_say_what_they_show_and_their_words_stand_apart_once_unfolded() {
+    let (mut cx, _) = listed(under_way(), false);
+    presses(&mut cx, &[ITS_ROW]);
+    let opens = named(&cx, "conversation-open");
+    assert_eq!(opens, "Open Send invoices");
+    const MOMENT: &str = "moment-line-1-press";
+    let moment = named(&cx, MOMENT);
+    let words = "The runner is written; eddy tries it next";
+    assert!(moment.contains(words), "{moment}");
+    assert!(moment.contains("18 min, 1 step"), "{moment}");
+    presses(&mut cx, &[MOMENT]);
+    let press = written(&cx, MOMENT).join(" ");
+    assert_eq!(press, "18 min, 1 step");
+
+    presses(&mut cx, &["conversation-tab-record"]);
+    const STEP: &str = "step-1-0-press";
+    let step = named(&cx, STEP);
+    assert!(step.starts_with("Ada. "), "{step}");
+    assert!(step.contains("Send the invoices on time"), "{step}");
+    presses(&mut cx, &[STEP]);
+    let press = written(&cx, STEP).join(" ");
+    assert!(!press.contains("invoices"), "{press}");
+    assert!(written(&cx, "step-1-0").join(" ").contains("invoices"));
+}
+
+#[test]
+fn a_conversation_opened_from_what_an_agent_was_asked_gives_the_keys_back_to_it() {
+    const WAYS: &str = "agent-ways-rows";
+    let (mut cx, _) = seated_wearing(under_way(), EDDY, work::by_asks);
+    presses(&mut cx, &["agent-12"]);
+    cx.simulate_focus(WAYS);
+    keys(&mut cx, WAYS, &["enter"]);
+    assert_eq!(holds_the_keys(&cx), Some("conversation-back"));
+    enters(&mut cx, "conversation-back");
+    assert_eq!(holds_the_keys(&cx), Some(WAYS));
 }
 
 #[test]
@@ -93,7 +151,7 @@ fn the_keys_wait_for_the_page_the_person_comes_back_to_and_stay_where_they_went_
         cx.simulate_focus("agent-conversations-rows");
         keys(&mut cx, "agent-conversations-rows", &["enter"]);
         net.borrow_mut().holds = Some(|query| matches!(query, harness::Query::Tools));
-        enters(&mut cx, "thread-back");
+        enters(&mut cx, "conversation-back");
         assert!(cx.find("agent-conversations-rows").is_none());
         goes_on(&mut cx);
         net.borrow_mut().holds = None;
@@ -181,9 +239,8 @@ fn an_answer_that_lands_on_the_open_conversation_is_told() {
     cx.run_until_parked();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
-    assert_eq!(told(&cx, "thread-told-7"), None);
-    let entry = named(&cx, "entry-1");
-    assert!(entry.contains("User"), "{entry}");
+    const TOLD: &str = "conversation-told-thread-7";
+    assert_eq!(told(&cx, TOLD), None);
     {
         let mut net = shared.borrow_mut();
         let said = vec![Said::Text("The timeout went down to 0.8 seconds.".into())];
@@ -201,7 +258,7 @@ fn an_answer_that_lands_on_the_open_conversation_is_told() {
     cx.host().stand::<harness::Harness>().moved();
     cx.run_until_parked();
     let answer = "Scout answered. The timeout went down to 0.8 seconds";
-    let said = told(&cx, "thread-told-7").map(|(_, words)| words);
+    let said = told(&cx, TOLD).map(|(_, words)| words);
     assert!(said.is_some_and(|said| said.starts_with(answer)));
 }
 
@@ -226,7 +283,7 @@ fn a_charts_columns_are_walked_and_each_says_its_figures() {
 }
 
 #[test]
-fn on_a_phone_an_entrys_facts_open_by_a_press_that_no_finger_made() {
+fn on_a_phone_a_steps_words_open_whole_by_a_press_that_no_finger_made() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);
@@ -239,10 +296,7 @@ fn on_a_phone_an_entrys_facts_open_by_a_press_that_no_finger_made() {
     cx.run_until_parked();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
-    cx.simulate_clicks("entry-1", 1);
-    cx.run_until_parked();
-    assert!(cx.find("frame-sheet").is_none(), "a tap reads on");
-    cx.simulate_enter("entry-1");
-    cx.run_until_parked();
-    assert!(cx.find("frame-sheet").is_some(), "{:?}", cx.texts());
+    cx.simulate_focus("step-1-0-press");
+    enters(&mut cx, "step-1-0-press");
+    assert!(cx.find("step-1-0-meta").is_some(), "{:?}", cx.texts());
 }

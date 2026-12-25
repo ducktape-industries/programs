@@ -5,9 +5,9 @@ and each screen. It exports no view. Three crates do, each one line over it with
 
 | crate | look | what opens first | an agent's first tab |
 | --- | --- | --- | --- |
-| `agents-work-view` | `Look::Work` | everyone's work: what stopped, what waits on the reader, who is at what now, what waits on others, what finished in the last day, and, folded, what waits on something else | that agent's work, then what it was asked outside of any |
-| `agents-activity-view` | `Look::Activity` | the list of agents beside Stats | each ask it was given with the answer that came of it |
-| `agents-log-view` | `Look::Log` | the list of agents beside Stats | its conversations, each opening to its log |
+| `agents-work-view` | `Look::Work` | everyone's work: what stopped, what waits on the reader, who is at what now, what waits on others, what finished in the last day, and, folded, what waits on something else | that agent's day and its work, on the shelves of who has to move it |
+| `agents-activity-view` | `Look::Activity` | the list of agents beside Stats | the conversations it moved in the last day |
+| `agents-log-view` | `Look::Log` | the list of agents beside Stats | its conversations, each opening on its record |
 
 harness ships one of them. `crates/app/harness/Cargo.toml` names it, `[package.metadata.ducktape]
 view`, and that line is the only place that does. Another is packed from the same commit with
@@ -38,7 +38,7 @@ same and offers no button.
 bound (`OpenedAt`), how each stands (`StandingOf`) and the link of what it works on (`LinksOf`).
 Conversations bound to one resource are one piece of work, whoever holds them; one bound to a room, or
 to nothing, is its own, called by what gave it its work: the thing it was asked at, or the words of
-its newest ask that day and who said them (`record::Given`). The topic its agent set is that agent's
+its newest ask that day and who said them (`spoken::Given`). The topic its agent set is that agent's
 note to itself and names nothing here. Work with no title is drawn all the same, by the place it is
 bound to, or by its conversation's number. A row speaks for one conversation, its lead: the one that
 stopped, is asking or waits, when that is what the row says, else the newest. The name, the face and
@@ -82,39 +82,70 @@ hundreds a day would else hide the others.
 
 What an agent waits for is the work its calls started that goes on (`UnderWay` of a conversation,
 `UnderWayOf` an agent, the `waiting` of `StandingOf`): the newest on its row with how many more there
-are, all of it on its open conversation's strip, and on a piece of work. It is worded by
+are, all of it on the page of what its open conversation
+uses, and on a conversation's page while nothing else is said to hold the work. It is worded by
 `working-view`'s `Hold` (`src/waits.rs`), as the cards in chat word it: by what its own program calls
 the thing, or by that program's name where it named no address for it.
 
-`src/record.rs` keeps what the newest conversations of a screen were asked and what came of it. harness
-says each frame in words a person reads (`Gists`), and `working-view`'s `Stories` fold them, one story an
-ask; a tool is called as harness calls it, so this library names none. The last forty frames are read
-first, then only those a conversation gains. Where the ask they are for stands before them, the frames
-back to it are read once, since one written never changes, and its place is held by its shape until
-then. The words of an ask and an answer, and the links a post gives, are parsed once for the same
-reason: a conversation that goes on parses only what it gained (`Words::again`). A conversation called
-by its ask is read back to it, or to where the day begins. Nothing here is summed up by a model: a line
-is what was said or what was done.
+### A conversation's page
 
-`src/ui/subject.rs` draws one piece of work as a page a person reads. On top stands what it is about, by
-its title: its kind, how far it is and the line it says of itself, as its own program answers them
-(`link_progress`, `link_standings`), then what it waits for or that it stopped, as its row of the shelves
-stands (`work::stood`), and a press opens it. Then the newest ask whole: who asked, when, and
-where if that is not the work itself; what the agent has done for it; the things it made, a card each;
-and what it said. The asks before it are a row each, two lines of words, that unfolds in place. Last is
-the way to write to the agent, at the place it was last asked. While the agent works, each step is
-checked and the one it is at stands under them with a ring going round; four rows stand and the rest is a
-press away. Once it answered, the steps fold into the line that counts them, which opens to each kind of
-step once and to the full log. An ask whose turn ended with no answer yet is not over while its
-conversation waits or its model does not answer: it says for what and since when, or that it stopped on an
-error, and only work with nothing left to move it reads as finished. A conversation says one thing it waits
-for and not for which ask, so it is said of the newest without an answer, though a later one was answered.
-The time beside each of those words is the moment the word names. An agent's own page tells its asks with the same pieces, below its
-shelves.
+One page tells a conversation and a piece of work alike (`src/ui/conversation/`), so whichever row, link
+or look leads to it, a person learns one page. Opened from a piece of work it is of every conversation
+that moved there in the last day, the newest six (`record::RUNS`); opened from a conversation it is of
+that one alone. It has two tabs, and a look decides only which stands first (`page::OnPage`).
+
+**Progress** is read from the top: what the work is, by its own program's title and standing, or, about
+nothing but a room, the words that were asked and who asked them; the agent's face with how it stands
+and its act of this moment; the line last said of the work, whole; the hours it ran; what it made; and
+what was before that, the newest first. The line is the one its program keeps of the thing (`link_said`,
+`link_progress`), with whose words they are where those are not its agent's. Where no program keeps one,
+the answer stands there once there is one, and until then the kinds of step taken so far. Nothing on
+this page is summed up by a model: every word on it was said by somebody, or is harness's own word for a
+kind of step.
+
+How it stands is `record::How`. "Stopped" is said in red only of what stays so until somebody asks its
+model again; one harness asks again by itself says that instead. It waits for whom its thing's program
+names, else for the newest work its calls started that goes on, and work that is over waits for
+nothing. A question an agent asked only in words is recorded nowhere, so it reads as the answer it is.
+
+The moments of the way (`src/way.rs`) are what harness marks as it writes each frame (`Moments`: asked,
+posted, ended, made, refused), so a page reads some tens of rows of a conversation of thousands of
+frames. What agents say among themselves folds into one line. A moment says how long it took and in how
+many steps since the ask before it, unfolds to the kinds of them (`Gists`, read as it is unfolded), and
+leads to exactly those in the record. A step is one call of a tool, a refused one and each of a gather's
+among them, and an agent's own affairs, its topic and its bookings, are none. Every count of them is
+harness's (`StepsAt`, `src/steps.rs`): this library takes one from another and never counts, so no two
+numbers of a page disagree.
+
+A conversation harness has yet to note answers `WhenNoted::NotYet`, for as long as its walk after an
+upgrade takes to reach it. The page then says that its moments are still to come, on Progress and under
+Messages and Failed, draws no hours and no count, and keeps nothing from that answer: it stands as a row
+of the listing (`src/moments.rs`), so the moments and counts are read by themselves once they are noted.
+How a call ended is then told only where the record holds the frame that says it.
+
+The hours (`src/hours.rs`) are at most the last twenty-four, and stand only from the seventh on. A hand
+on one reads the page as it stood at that hour's end: its line and its moments, with nothing asked that
+was not read before. What was made is left out then, since what stands is of now.
+
+**Record** is every step, a row each (`src/entries.rs`): what was said to the agent, what it wrote, and
+each call with what came back folded into it, which `CallEnd` finds however long after it stands. A call
+unfolds in its place to what was sent and what came back by their fields, a read's kept result is asked
+for only then, and a press on either opens it whole. A thought its provider gives no words of draws no
+row. The rows can be picked down to the messages, or to what failed (`Moments` again, which names each
+refused call with why), or, where several agents are at the work, to another's record. A stretch of steps
+that Progress leads to is a visit of its own, so Back returns to the moment it came from.
+
+What only whoever runs an agent looks for stands on a page over this one (`src/ui/conversation/used.rs`):
+how the conversation was opened, its agent's note to itself, what waits in it, what fills its context,
+what each turn used, and the ways to open, copy and close it.
+
+The rows that lead there (`src/ui/ways.rs`) are alike on every list of an agent's: what the work is, how
+it stands, in the same words as its page or its shelf, and the last thing said of it. A list asks of
+each conversation only what it was opened at (`LinksOf`, once, since that never moves) and its row.
 
 Everything said is drawn through `conversations_contract::document`, as chat draws it, so no mark of the
 text is seen, and a link reads as its program calls it. A tool's refusal is the agent's to correct and is
-only in the full log. A thing made is a link one of its writes answered or its posts gave: not the work
+told in Record alone. A thing made is a link one of its writes answered or its posts gave: not the work
 itself, not a message, nothing of another network. What is not read yet stands as the shape of what
 comes (`src/ui/placeholders.rs`), never as a word at the edge. A line that folds long words is one line,
 never several lines cut (`line_clamp`): an app built before app change 1129 keeps the breaks of the cut
@@ -241,8 +272,8 @@ the numbers in it and one question for each row drawn:
   (`DeliveringCalls`), read once as it moves. As words of the answer itself come, not its thinking or
   a tool's input, the view sends `Haptic::Murmur`, which only a reader who turned it on feels; what
   was written before the conversation was opened sends none.
-  What fills its context, and a phone's newest turns, are asked once a turn it takes, and only while
-  their panel or page shows.
+  What fills its context and what its newest turns used are asked once a turn it takes, and only while
+  the page of what it uses shows.
 - Usage of the hours that are over and of the hour being spent are two questions. A table is the
   first rows of the hours that are over and, for each name `UsageNames` says is used now, one
   `UsageSums` (`usage::ranked`): a name in neither cannot rank above those rows. Only the open tab is
@@ -266,8 +297,11 @@ the numbers in it and one question for each row drawn:
   once the whole day is read, twenty of them to a question and every question at once, so one that
   changes hands sends its twenty and not the day. A name asks its place's label, and `Topic` of the conversation a thing's row is
   drawn by, and a refused one is asked again while the others stand.
-- Each conversation shown by what it was asked stands its `Thread` and the `Gists` of the frames it
-  gained while a screen draws it; the ones before them are read once, back to the ask (`src/record.rs`).
+- Each conversation of a page stands its `Thread`, its `UnderWay`, whether it stopped, and the `Moments`
+  after the newest it holds; the ones before are read as the page is drawn further back
+  (`src/run.rs`, `src/record.rs`). Counts at times that are past are asked once, since they never move
+  once harness has noted the conversation, and none is asked before that,
+  and the count of now with the conversation (`StepsAt`).
 - The newest calls are read once; what stands is the calls since the newest one shown and each call
   that has yet to end (`usage::follow`), so no answer grows with the list. Two hundred are read at a
   time and drawn as far as a person came down them, and twenty to forty further (`usage::State::drawn`).
@@ -287,11 +321,11 @@ dragged until that changes.
 | The day's work, everyone's or one agent's, laid on its shelves as it lands | `work::State` | the shelves, and one row for the piece that moved |
 | Everyone's page: what `work::State` laid, told as words (`front::Read`), and who is at work, which it follows itself | `Front` | that page, each line of which is a memo of what it says: a step an agent takes draws its one line |
 | The day of the agent whose page is open, with the hour under a hand and the one it kept | `day::State` | that day and the page that holds it, whose head and shelves rest: its face and words, its columns and each line are memos of what they say |
-| What was asked and answered | `record::State` | the record under the shelves and a piece of work's page |
+| How each conversation stands and the way it came | `record::State` | a conversation's Progress, each part of which is a memo of what it shows, and the rows that lead to one |
 | An agent's setup and conversations | `Detailed` | that agent's page, and one row for the conversation that moved |
 | Usage and calls of one agent | `usage::State` | the open tab, and the tabs, which count the calls |
 | What was used in the hours the Stats page tells, what is usual, the prices, and the hours a hand is on or left kept | `stats::State` | that page, each agent's line and each day of the map a memo of what it says |
-| An open conversation | `Talk` | its page, and one row for a frame |
+| The conversation whose record is read | `Talk` | the record, one row for a frame, and the page of what it uses |
 | The reply being written | `Forming` | that reply |
 | The models a provider offers | `Offers` | the picker |
 
@@ -308,28 +342,34 @@ the screens ask among three agents and among forty.
 ## By the keys, and unseen
 
 Every list is one Tab stop, walked by the arrows (`Agents::walks`, over `design::options`): the agents of
-a group, a shelf's work, an agent's conversations, the pieces of a day, the rows of a table and the
+a group, the rows that lead to a conversation, the pieces of a day, the rows of a table and the
 columns of a chart. The agents of Stats are one too (`stats::State::walks`, over `design::rows`): up and
 down go from agent to agent, left and right to what the unfolded one holds. `Walked` keeps where the
 person stands in each by the row's name, so a list that moves under them keeps their place. A page
 opened from a list takes the keys to its Back, but for an agent that opens beside the list. Coming back
 owes them to the list the person left, or to the press that opened a form, until what that page draws is
-read (a `design::KeysOwed` of `walked::Turned`, which `Agents::follow_the_turn` pays). Everyone's page
-(`src/ui/front.rs`) is no list: each line and press of it is a Tab stop, and its sections are heads.
-`Front` keeps the press the person left it by, and that press is what they are owed; one that is gone
-once the page is read gives them to its first press. A press the page repeats says which work, agent or
+read (a `design::KeysOwed` of `walked::Turned`, which `Agents::follow_the_turn` pays). What opened from
+within a conversation's page, the steps of a moment or what it uses, gives them back to what opened it
+(`Agents::turns_back`). Everyone's page (`src/ui/front.rs`) is no list: each line and press of it is a Tab
+stop, and its sections are heads. `Front` keeps the press the person left it by, and that press is what
+they are owed; one that is gone once the page is read gives them to its first press. A press the page
+repeats says which work, agent or
 section it is for (`Try again: Keep receipts for seven years`). A line in
 large letters stands under its face and is read whole, and the cards of what waits on the reader take the
 whole width with "Answer" under them. A press asked for again, such as a revoke, has the keys on its Cancel
 and gives them back to what asked for it (`Agents::arm`).
 
-A row is named by all it draws (`Listed`, `Session::heard`, `Said::heard`), numbers and state with their
+A row is named by all it draws (`Listed`, `Way::heard`, `Line`), numbers and state with their
 words: a new thing on a row goes into its name too. Each part of a page opens with a head, and so does
-each ask of a record, for a person who goes from head to head.
+each day of a record, for a person who goes from head to head. Words that hold links lie under no press:
+a moment that is unfolded is folded by the line under it, and a step by its head, so a link in them is a
+press of its own.
 
 What happens without a press of theirs is told once, by `src/unseen.rs`: a write on its way, its end
-or its refusal, what a confirming press does, and the answer that ends a turn on the conversation or
-the piece of work that is open. The steps an agent takes are on the page to be read and are never told.
+or its refusal, what a confirming press does, and, of the conversation or the piece of work that is open,
+the line newly said of it, its answer, that it stopped or that it waits on the reader, numbered by when
+that came, so what is only named or worded later is no news. The steps an agent takes are on the page to
+be read and are never told.
 
 ## In large letters
 
@@ -338,9 +378,8 @@ row's words go on and its parts go under each other, a table's row stacks its nu
 each with its column's word, and a line that opens whole when pressed stays cut.
 
 A desk's lists turn by the room beside the list of agents (`side_fits`), never at one width for the whole
-pane. A row's name and state give way first. The list of agents has one row at every width; below its
-least a conversation's row takes a second line (`SESSION_ROW`), so no column is pushed out.
-`src/tests/narrow.rs` holds each.
+pane. A row's name and state give way first. The list of agents has one row at every width, and the rows
+that lead to a conversation stack what they say at every width. `src/tests/narrow.rs` holds each.
 
 On Stats a row stacks the same way, an agent's own hours go, and the amounts over the days are told under
 a hand alone, as an hour's are: seven of them have no room beside each other.

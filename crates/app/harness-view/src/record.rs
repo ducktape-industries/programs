@@ -1,338 +1,119 @@
-//! What an agent, or everyone at one piece of work, was asked and what came of it: the last frames of
-//! the newest conversations as harness tells them (`Gists`), folded into stories, and the ones before
-//! them until the ask they are for is read. The links it names are asked of their own programs.
+//! What the open page tells of conversations: how each stands, the way it came, what it made and the
+//! hours it ran. The page's own are read as far back as it is drawn, and the ones a row or a name is
+//! drawn of only as far as that takes: of the ones it lists, what each is about and no more.
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use abi::open::Open;
-use conversations_contract::document::{Mentions, read};
-use conversations_contract::message::Block;
 use fence_view::Fences;
-use harness_contract::{ActivityState, Asking, Gist, PageRequest, Place, Spot, ThreadRow};
-use store::standings::Stage;
-use view::accounts::Names;
+use harness_contract::{ActivityState, Asking, Place, Spot};
+use store::standings::{Stage, Standing};
+use view::design::Hand;
 use view::labels::{Labels, Progresses, Standings};
 use view::prelude::*;
-use working_view::story::{Asked, Stories, Story};
 use working_view::{Doing, Hold, Turns};
 
+use crate::hours::{Hours, Rewound, hour_of, marks};
 use crate::places::Opening;
+use crate::run::{Bearing, Depth, Run};
+use crate::said::{Lines, lines};
+use crate::slot::Slot;
+use crate::spoken::{Ask, Given, Post, Spoken, Words};
+use crate::steps::{BY_NOW, Kinds, Leg, Steps, by, gists};
 use crate::told::tell;
-use crate::ui::subject::Text;
-use crate::words::{Called, first_words, quoted};
-use crate::work::{Page, Stands, resting};
-use crate::{Agents, Look};
+use crate::usage::Tab;
+use crate::waits::hold_of;
+use crate::walked::Turned;
+use crate::way::{self, Moment, Walker, What, With, way};
+use crate::work::Page;
+use crate::{Agents, Look, Screen, log_refused, thread_state};
 
-const WINDOW: u64 = 40;
 pub(crate) const RUNS: usize = 6;
 const DRAWN: usize = 12;
 
-/// Words said, read once: their blocks and the links that stand bare in them.
+/// How a conversation stands.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Words {
-    text: Rc<str>,
-    pub blocks: Rc<Vec<Block>>,
-    pub bare: Rc<Vec<String>>,
+pub(crate) enum How {
+    Works,
+    /// On an error, and nothing asks its model again until somebody does.
+    Stopped,
+    AsksAgain,
+    /// For this, since then.
+    Waits(Hold, u64),
+    Answered(Answered),
+    Rests,
 }
 
-impl Words {
-    pub(crate) fn of(text: &str) -> Words {
-        let blocks = conversations_contract::parse_message(text);
-        let read = read(&blocks, &Names::default(), Mentions::NameOnly);
-        Words {
-            text: text.into(),
-            bare: Rc::new(markdown::labels::bare_links(&read)),
-            blocks: Rc::new(blocks),
-        }
-    }
-
-    /// The same text is not read again.
-    fn again(held: Option<&Words>, text: &str) -> Words {
-        let held = held.filter(|held| &*held.text == text);
-        held.cloned().unwrap_or_else(|| Words::of(text))
-    }
+/// When the ask it is told by was answered, how long that took and in how many steps.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Answered {
+    pub at: u64,
+    pub took: u64,
+    pub steps: Option<u64>,
 }
 
-/// What gave a conversation its work: the thing it was asked at, or the words it was asked in a room,
-/// by whom.
+/// What stands under the face.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Given {
-    At(String),
-    Said { by: u64, words: Words },
-}
-
-impl Given {
-    /// What is said to a conversation begins with the names it calls.
-    fn of(asked: &Asked, held: Option<&Given>) -> Option<Given> {
-        let by = asked.by?;
-        let at = asked.at.as_ref();
-        let at_a_thing = at.filter(|spot| spot.resource.program != chat_contract::PROGRAM);
-        if let Some(label) = at_a_thing.and_then(|spot| spot.label.as_ref()) {
-            return Some(Given::At(label.title.clone()));
-        }
-        let mut said = asked.text.trim_start();
-        while let Some((_, rest)) = said.strip_prefix("<@").and_then(|to| to.split_once('>')) {
-            said = rest.trim_start();
-        }
-        let held = held.and_then(|held| match held {
-            Given::Said { words, .. } => Some(words),
-            Given::At(_) => None,
-        });
-        (!said.is_empty()).then(|| Given::Said {
-            by,
-            words: Words::again(held, said),
-        })
-    }
-
-    pub(crate) fn title(&self, called: Called) -> String {
-        match self {
-            Given::At(title) => title.clone(),
-            Given::Said { by, words } => {
-                let said = Text::of(words, &Labels::default(), called.names);
-                let said = first_words(&said.line(called.names));
-                format!("{}: {}", called.name(*by), quoted(&said))
-            }
-        }
-    }
-}
-
-/// What a story says and the links of what it made, read again only as it moves.
-pub(crate) struct Said {
-    until: u64,
-    pub asked: Vec<Words>,
-    pub answer: Option<Words>,
-    links: Vec<String>,
-}
-
-impl Said {
-    fn of(story: &Story, held: Option<Said>) -> Said {
-        let held = held.map(|held| (held.asked, held.answer));
-        let (asks, answer) = held.unwrap_or_default();
-        let asked = story.asked.iter().enumerate();
-        let asked = asked.map(|(at, said)| Words::again(asks.get(at), &said.text));
-        Said {
-            until: story.until,
-            asked: asked.collect(),
-            answer: (story.answer()).map(|said| Words::again(answer.as_ref(), said.text)),
-            links: story.links(),
-        }
-    }
-
-    fn bare(&self) -> impl Iterator<Item = &String> {
-        let words = self.asked.iter().chain(&self.answer);
-        words.flat_map(|words| words.bare.iter())
-    }
-}
-
-/// How far an ask had got when it was last drawn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Went {
-    pub steps: u64,
-    pub live: bool,
-}
-
-/// One conversation as far back as it is read, from the frame `from` on.
-#[derive(Default)]
-pub(crate) struct Run {
-    row: Option<ThreadRow>,
-    is_read: bool,
-    from: u64,
-    gists: Vec<Gist>,
-    stories: Stories,
-    said: BTreeMap<u64, Said>,
-    given: Option<Given>,
-    /// How many asks it is read back to.
-    asks: usize,
-    refused: Option<Error>,
-    /// Why the frames before `from` could not be read.
-    pub lost: Option<Error>,
-    follows: Option<Task<()>>,
-    earlier: Option<Task<()>>,
-}
-
-impl Run {
-    fn asking(&self) -> bool {
-        let row = self.row.as_ref();
-        row.is_some_and(|row| !row.closed && row.asking != Asking::Idle)
-    }
-
-    /// The ask of `story` stands before the first frame read.
-    pub(crate) fn asks_earlier(&self, story: &Story) -> bool {
-        story.asked.is_empty() && self.from > 1
-    }
-
-    fn asks_read(&self) -> usize {
-        let stories = self.stories.all.iter();
-        stories.filter(|story| !story.asked.is_empty()).count()
-    }
-
-    /// What gave it its work is read, or was said before `since`.
-    fn is_named_since(&self, since: u64) -> bool {
-        let began = self.gists.first().map(|gist| gist.time);
-        self.given.is_some() || began.is_some_and(|began| began < since)
-    }
-
-    /// The frame to read back to, while an ask it should tell is not read, or what gave it its work
-    /// since the time it is `named` by.
-    fn reads_back_to(&self, named: Option<u64>) -> Option<u64> {
-        let read = self.asks_read();
-        let is_named = named.is_none_or(|since| self.is_named_since(since));
-        let has_all = read >= self.asks && is_named;
-        let is_done = self.from <= 1 || has_all || self.lost.is_some();
-        if is_done {
-            return None;
-        }
-        let newest_ask = self.row.as_ref().map(|row| row.last_input);
-        let newest_ask = newest_ask.filter(|ask| read == 0 && (1..self.from).contains(ask));
-        let as_many = WINDOW.max(self.gists.len() as u64);
-        Some(newest_ask.unwrap_or_else(|| self.from.saturating_sub(as_many).max(1)))
-    }
-
-    fn land(&mut self, tail: Option<Tail>) {
-        (self.is_read, self.refused, self.lost) = (true, None, None);
-        let Some(Tail { row, from, gists }) = tail else {
-            self.row = None;
-            return;
-        };
-        let goes_on = from == self.stories.next;
-        if !goes_on {
-            self.from = from;
-            self.gists.clear();
-            self.stories = Stories::default();
-        }
-        self.stories.fold(&gists);
-        self.stories.next = row.frames + 1;
-        self.gists.extend(gists);
-        self.row = Some(row);
-        self.read_words();
-    }
-
-    fn reach_back(&mut self, from: u64, gists: Vec<Gist>) {
-        let next = self.stories.next;
-        self.gists.splice(..0, gists);
-        self.stories = Stories::of(&self.gists);
-        (self.from, self.stories.next) = (from, next);
-        self.read_words();
-    }
-
-    fn read_words(&mut self) {
-        let mut held = std::mem::take(&mut self.said);
-        let stories = self.stories.all.iter();
-        let said = stories.map(|story| {
-            let said = match held.remove(&story.seq) {
-                Some(held) if held.until == story.until => held,
-                held => Said::of(story, held),
-            };
-            (story.seq, said)
-        });
-        self.said = said.collect();
-        let given = self.given.take();
-        let asked = self.stories.all.iter().rev();
-        let mut asked = asked.flat_map(|story| story.asked.iter().rev());
-        self.given = asked.find_map(|asked| Given::of(asked, given.as_ref()));
-    }
-
-    /// Its stories, but for one whose ask is not read yet while another follows it. What the
-    /// conversation rests for is the newest ask's that has no answer yet.
-    fn drawn<'a>(&'a self, rests: Option<&'a Stands>) -> impl Iterator<Item = Drawn<'a>> {
-        let stories = &self.stories.all;
-        let first = stories.first().filter(|_| stories.len() > 1);
-        let cut = first.is_some_and(|story| self.asks_earlier(story));
-        let last = stories.len().saturating_sub(1);
-        let unanswered = (stories.iter()).rposition(|story| story.answered().is_none());
-        let of_a_row = stories.iter().enumerate().skip(usize::from(cut));
-        of_a_row.filter_map(move |(at, story)| {
-            Some(Drawn {
-                run: self,
-                row: self.row.as_ref()?,
-                story,
-                said: self.said.get(&story.seq)?,
-                live: self.asking() && at == last,
-                rests: rests.filter(|_| Some(at) == unanswered),
-            })
-        })
-    }
-}
-
-/// The last frames of a conversation, from the one it was read up to where that is one of them.
-#[derive(Clone, PartialEq)]
-struct Tail {
-    row: ThreadRow,
-    from: u64,
-    gists: Vec<Gist>,
-}
-
-async fn tail(host: Host, thread: u64, next: u64) -> Result<Option<Tail>, Error> {
-    let Some(row) = host.query(harness_contract::ask::Thread { thread }).await? else {
-        return Ok(None);
-    };
-    let until = row.frames + 1;
-    let from = until.saturating_sub(WINDOW).max(1).max(next);
-    let gists = gists(&host, thread, from, until).await?;
-    Ok(Some(Tail { row, from, gists }))
-}
-
-async fn window(host: &Host, thread: u64, from: u64, until: u64) -> Result<Vec<Gist>, Error> {
-    let mut read: Vec<Gist> = Vec::new();
-    let mut after = None;
-    loop {
-        let limit = Some((until - from).saturating_sub(read.len() as u64).max(1));
-        let page = PageRequest { after, limit };
-        let asked = harness_contract::ask::Gists { thread, from, page };
-        let page = host.query(asked).await?;
-        let gists = page.items.iter().filter_map(Open::read);
-        read.extend(gists.filter(|gist| gist.seq < until));
-        let is_whole = read.last().is_some_and(|last| last.seq + 1 == until);
-        after = page.next.filter(|_| !is_whole);
-        if after.is_none() {
-            return Ok(read);
-        }
-    }
-}
-
-async fn gists(host: &Host, thread: u64, from: u64, until: u64) -> Result<Vec<Gist>, Error> {
-    let windows = (from..until).step_by(WINDOW as usize);
-    let windows = windows.map(|at| window(host, thread, at, until.min(at + WINDOW)));
-    let read = futures::future::try_join_all(windows).await?;
-    Ok(read.into_iter().flatten().collect())
+pub(crate) enum Says {
+    /// The line said of the work.
+    Line(Words),
+    /// All of its answer, which is what the page is of.
+    Answer(Words),
 }
 
 /// What the page that stands tells.
-#[derive(Default)]
+#[derive(Clone, Default, PartialEq)]
 struct Follows {
-    /// The conversations whose asks and answers it tells, the newest first.
-    recorded: Vec<u64>,
+    page: Vec<u64>,
+    rows: Vec<u64>,
     /// The ones it says only the last answer of.
     answered: Vec<u64>,
-    /// The ones that are called by what gave them their work, and since when that is looked for.
     named: BTreeSet<u64>,
-    since: u64,
-    /// Those of the ones it tells that rest before they are over, and how.
-    resting: BTreeMap<u64, Stands>,
+    listed: Vec<u64>,
+    things: BTreeSet<String>,
+    working: Vec<u64>,
     chain: String,
-    /// The link of the piece of work it is about, and how that stands.
-    about: Option<String>,
-    stands: Option<Stands>,
+}
+
+async fn opened_at(host: Host, conversations: Vec<u64>) -> Result<Vec<(u64, String)>, Error> {
+    let links = host.query_all(|page| harness_contract::ask::LinksOf {
+        conversations: conversations.clone(),
+        page,
+    });
+    links.await
+}
+
+impl Follows {
+    fn depths(&self) -> BTreeMap<u64, Depth> {
+        let named = self.named.iter().map(|id| (*id, Depth::Words));
+        let answered = self.answered.iter().map(|id| (*id, Depth::Words));
+        let rows = self.rows.iter().map(|id| (*id, Depth::Row));
+        let page = self.page.iter().map(|id| (*id, Depth::Page));
+        named.chain(answered).chain(rows).chain(page).collect()
+    }
 }
 
 pub(crate) struct State {
-    runs: BTreeMap<u64, Run>,
-    followed: BTreeSet<u64>,
-    /// The conversations whose asks and answers the page tells, the newest first.
-    pub recorded: Vec<u64>,
-    named: BTreeSet<u64>,
-    since: u64,
-    resting: BTreeMap<u64, Stands>,
-    more: usize,
+    pub runs: BTreeMap<u64, Run>,
+    follows: Follows,
+    opened_at: BTreeMap<u64, Option<String>>,
+    reads_opened_at: Slot<()>,
+    followed: BTreeMap<u64, Depth>,
+    people: BTreeSet<u64>,
+    pub lines: Option<Lines>,
+    about: Option<String>,
+    read: way::Read,
+    way: Rc<Vec<Moment>>,
+    shows: usize,
+    reads_further_back: bool,
+    pub hours: Option<Hours>,
+    pub rewound: Rewound,
+    unfolded: BTreeSet<String>,
+    kinds: BTreeMap<(u64, u64), Kinds>,
     turns: Turns,
-    pub went: design::Moves<(u64, u64), Went>,
+    pub spoke: design::Moves<u64, String>,
     /// The time its days are counted from.
     pub now: u64,
     tip: u64,
-    chain: String,
-    /// The link of the piece of work it is about, and how that stands.
-    pub about: Option<String>,
-    pub stands: Option<Stands>,
     /// The links it shows the standing of.
     stand: BTreeSet<String>,
     pub labels: Labels,
@@ -341,35 +122,29 @@ pub(crate) struct State {
     pub fences: Fences,
 }
 
-/// One story with the conversation it is from.
-#[derive(Clone, Copy)]
-pub(crate) struct Drawn<'a> {
-    pub run: &'a Run,
-    pub row: &'a ThreadRow,
-    pub story: &'a Story,
-    pub said: &'a Said,
-    pub live: bool,
-    /// What its conversation waits for, or why it stopped, where that is for this story.
-    pub rests: Option<&'a Stands>,
-}
-
 impl State {
     pub(crate) fn at(tip: u64, cx: &mut App) -> State {
         State {
             runs: BTreeMap::new(),
-            followed: BTreeSet::new(),
-            recorded: Vec::new(),
-            named: BTreeSet::new(),
-            since: 0,
-            resting: BTreeMap::new(),
-            more: 0,
+            follows: Follows::default(),
+            opened_at: BTreeMap::new(),
+            reads_opened_at: Slot::default(),
+            followed: BTreeMap::new(),
+            people: BTreeSet::new(),
+            lines: None,
+            about: None,
+            read: way::Read::default(),
+            way: Rc::default(),
+            shows: DRAWN,
+            reads_further_back: false,
+            hours: None,
+            rewound: Rewound::default(),
+            unfolded: BTreeSet::new(),
+            kinds: BTreeMap::new(),
             turns: Turns::default(),
-            went: design::Moves::default(),
+            spoke: design::Moves::default(),
             now: 0,
             tip,
-            chain: String::new(),
-            about: None,
-            stands: None,
             stand: BTreeSet::new(),
             labels: Labels::default(),
             standings: Standings::default(),
@@ -378,253 +153,647 @@ impl State {
         }
     }
 
-    fn told(&self) -> impl Iterator<Item = &Run> {
-        let recorded = self.recorded.iter();
-        recorded.filter_map(|conversation| self.runs.get(conversation))
+    pub(crate) fn is_a_person(&self, account: u64) -> bool {
+        self.people.contains(&account)
     }
 
-    fn stories(&self) -> impl Iterator<Item = Drawn<'_>> {
-        let recorded = self.recorded.iter();
-        let runs = recorded.filter_map(|id| Some((self.runs.get(id)?, self.resting.get(id))));
-        runs.flat_map(|(run, rests)| run.drawn(rests))
-    }
-
-    /// The stories the page tells, the ones under way first, and whether there are any before them.
-    pub(crate) fn drawn(&self) -> (Vec<Drawn<'_>>, bool) {
-        let mut drawn: Vec<Drawn> = (self.stories())
-            .filter(|drawn| drawn.live || drawn.story.came_to_anything())
-            .collect();
-        drawn.sort_by_key(|drawn| {
-            let place = std::cmp::Reverse((drawn.row.id, drawn.story.seq));
-            match drawn.live {
-                true => (0, 0, place),
-                false => (1, u64::MAX - drawn.story.over(), place),
-            }
+    pub(crate) fn page_lead_first(&self) -> Vec<(u64, &Bearing)> {
+        let page = self.follows.page.iter();
+        let page = page.filter_map(|id| Some((*id, self.runs.get(id)?.bears()?)));
+        let mut page: Vec<(u64, &Bearing)> = page.collect();
+        page.sort_by_key(|(_, bearing)| {
+            let newest_first = u64::MAX - bearing.row.last_time;
+            (!bearing.is_asking(), newest_first)
         });
-        let rows = DRAWN + self.more;
-        let more = drawn.len() > rows || self.told().any(|run| run.from > 1);
-        drawn.truncate(rows);
+        page
+    }
+
+    pub(crate) fn lead(&self) -> Option<(u64, &Bearing)> {
+        self.page_lead_first().into_iter().next()
+    }
+
+    pub(crate) fn page_ids(&self) -> &[u64] {
+        &self.follows.page
+    }
+
+    pub(crate) fn rows(&self) -> &[u64] {
+        &self.follows.rows
+    }
+
+    pub(crate) fn draws_its_rows(&self) -> bool {
+        let rows = self.rows();
+        let is_any_read = rows.iter().any(|id| self.bears(*id).is_some());
+        is_any_read && self.refusal(rows).is_none()
+    }
+
+    pub(crate) fn reads_its_rows(&self) -> bool {
+        let rows = self.rows();
+        let is_awaited = !rows.is_empty() && self.refusal(rows).is_none();
+        is_awaited && !self.draws_its_rows()
+    }
+
+    pub(crate) fn bears(&self, conversation: u64) -> Option<&Bearing> {
+        self.runs.get(&conversation)?.bears()
+    }
+
+    fn told(&self) -> impl Iterator<Item = (u64, &Run)> {
+        let page = self.follows.page.iter();
+        page.filter_map(|id| Some((*id, self.runs.get(id)?)))
+    }
+
+    pub(crate) fn about(&self) -> Option<&String> {
+        self.about.as_ref()
+    }
+
+    pub(crate) fn ask(&self, conversation: u64) -> Option<&Ask> {
+        let run = self.runs.get(&conversation)?;
+        run.ask(|account| self.is_a_person(account))
+    }
+
+    fn answered(&self, conversation: u64) -> Option<(&Ask, &Post)> {
+        let ask = self.ask(conversation)?;
+        Some((ask, self.runs.get(&conversation)?.answer(ask)?))
+    }
+
+    pub(crate) fn answer_since_last_asked(&self, conversation: u64) -> Option<&Words> {
+        match self.runs.get(&conversation)?.spoken.last()? {
+            Spoken::Posted(post) => Some(&post.words),
+            Spoken::Asked(_) => None,
+        }
+    }
+
+    pub(crate) fn how(&self, conversation: u64) -> How {
+        let Some(bearing) = self.bears(conversation) else {
+            return How::Rests;
+        };
+        match &bearing.failed {
+            _ if bearing.is_asking() => return How::Works,
+            Some(_) if bearing.asks_again_by_itself => return How::AsksAgain,
+            Some(_) => return How::Stopped,
+            None => {}
+        }
+        if let Some((hold, since)) = self.waits_for(bearing) {
+            return How::Waits(hold, since);
+        }
+        let Some((ask, answer)) = self.answered(conversation) else {
+            return How::Rests;
+        };
+        let steps = &self.runs[&conversation].steps;
+        let leg = steps.leg(conversation, ask.time, answer.time);
+        How::Answered(Answered {
+            at: answer.time,
+            took: answer.time.saturating_sub(ask.time),
+            steps: leg.map(|leg| leg.steps),
+        })
+    }
+
+    fn waits_for(&self, bearing: &Bearing) -> Option<(Hold, u64)> {
+        let link = bearing.link.as_ref();
+        let standing = link.and_then(|link| self.standings.answer(link));
+        match standing {
+            Some(Standing {
+                stage: Stage::Waiting { on },
+                since,
+            }) => return Some((Hold::by(on), *since)),
+            Some(Standing {
+                stage: Stage::Over { .. },
+                ..
+            }) => return None,
+            _ => {}
+        }
+        let newest = bearing.under_way.last().filter(|_| !bearing.row.closed)?;
+        Some((hold_of(newest), bearing.row.last_time))
+    }
+
+    pub(crate) fn rewound_to(&self) -> Option<u64> {
+        let hours = self.hours.as_ref()?;
+        let hour = self.rewound.read(hours)?;
+        Some(hours.begins(hour + 1) - 1)
+    }
+
+    fn line_by(&self, until: Option<u64>) -> Option<&Moment> {
+        let mut way = self.way.iter().rev();
+        way.find(|moment| {
+            let is_past = until.is_none_or(|until| moment.time <= until);
+            is_past && matches!(moment.what, What::Line(_))
+        })
+    }
+
+    pub(crate) fn said_under_the_face(&self) -> Option<(Says, Option<&Moment>)> {
+        self.said_by(self.rewound_to())
+    }
+
+    pub(crate) fn said_by(&self, until: Option<u64>) -> Option<(Says, Option<&Moment>)> {
+        if let Some(moment) = self.line_by(until) {
+            let words = moment.words().next()?.clone();
+            return Some((Says::Line(words), Some(moment)));
+        }
+        if until.is_some() {
+            return None;
+        }
+        let progress = self.about().and_then(|link| self.progress.answer(link));
+        let line = progress.map(|progress| progress.line.trim());
+        if let Some(line) = line.filter(|line| !line.is_empty()) {
+            return Some((Says::Line(Words::of(line)), None));
+        }
+        let (lead, _) = self.lead()?;
+        let How::Answered(answered) = self.how(lead) else {
+            return None;
+        };
+        let answer = self.way.iter().rev().find(|moment| {
+            let is_its = moment.conversation == Some(lead) && moment.time == answered.at;
+            is_its && matches!(moment.what, What::Posted { .. })
+        });
+        let words = self.answered(lead)?.1.words.clone();
+        Some((Says::Answer(words), answer))
+    }
+
+    pub(crate) fn asked_on_top(&self) -> Option<(u64, &Ask)> {
+        let (lead, _) = self.lead().filter(|_| self.about.is_none())?;
+        Some((lead, self.ask(lead)?))
+    }
+
+    pub(crate) fn before_that(&self) -> (Vec<&Moment>, bool) {
+        let (floor, until) = (self.unread_before(), self.rewound_to());
+        let said = self
+            .said_under_the_face()
+            .and_then(|(_, moment)| Some(moment?.key.clone()));
+        let on_top = self.asked_on_top();
+        let on_top = on_top.map(|(conversation, ask)| format!("{conversation}-{}", ask.key));
+        let mut before = self.way.iter().rev().filter(|moment| {
+            let is_past = until.is_none_or(|until| moment.time <= until);
+            let key = Some(&moment.key);
+            let is_elsewhere = key == said.as_ref() || key == on_top.as_ref();
+            is_past && !is_elsewhere && moment.time >= floor
+        });
+        let drawn = before.by_ref().take(self.shows).collect();
+        let more = before.next().is_some() || floor > 0;
         (drawn, more)
     }
 
-    /// Where the newest ask was said.
-    pub(crate) fn asked_at(&self) -> Option<&Spot> {
-        let newest = self.drawn().0.into_iter().next()?;
-        newest.story.asked.last()?.at.as_ref()
+    fn unread_before(&self) -> u64 {
+        let said = self.told().filter_map(|(_, run)| run.unread_before());
+        let lines = self.lines.as_ref().filter(|lines| lines.goes_on());
+        let line = lines.and_then(|lines| lines.rows().last());
+        said.chain(line.map(|line| line.time)).max().unwrap_or(0)
     }
 
-    /// The asks before the ones it opened on are being read.
     pub(crate) fn reads_earlier(&self) -> bool {
-        self.more > 0 && self.told().any(|run| run.earlier.is_some())
+        self.reads_further_back
     }
 
-    fn is_read(&self, conversation: &u64) -> bool {
-        let run = self.runs.get(conversation);
-        run.is_some_and(|run| run.is_read)
+    pub(crate) fn is_unread(&self) -> bool {
+        let is_read = |id: &u64| self.runs.get(id).is_some_and(Run::is_read);
+        let lines = self.lines.as_ref();
+        let reads_lines = lines.is_some_and(|lines| lines.is_loading());
+        !self.follows.page.iter().all(is_read) || reads_lines
     }
 
-    pub(crate) fn unread(&self) -> bool {
-        !self.recorded.iter().all(|id| self.is_read(id))
+    pub(crate) fn is_to_come(&self) -> bool {
+        self.told().any(|(_, run)| run.is_to_come())
     }
 
     pub(crate) fn refusal(&self, wanted: &[u64]) -> Option<&Error> {
-        let mut unread = wanted.iter().filter(|id| !self.is_read(id));
-        unread.find_map(|id| self.runs.get(id)?.refused.as_ref())
-    }
-
-    pub(crate) fn answer(&self, conversation: u64) -> Option<&Words> {
-        let run = self.runs.get(&conversation)?;
-        let last = run.stories.all.last()?;
-        run.said.get(&last.seq)?.answer.as_ref()
+        let mut unread = wanted.iter().filter_map(|id| self.runs.get(id));
+        unread.find_map(|run| run.refusal().filter(|_| !run.is_told()))
     }
 
     /// What gave each conversation that is called by it its work.
     pub(crate) fn given(&self) -> BTreeMap<u64, Given> {
-        let named = self.named.iter();
-        let given = named.filter_map(|id| Some((*id, self.runs.get(id)?.given.clone()?)));
+        let named = self.follows.named.iter();
+        let given = named.filter_map(|id| {
+            let run = self.runs.get(id)?;
+            let given = run.asked.iter().rev().find_map(|said| match said {
+                Spoken::Asked(ask) => Given::of(ask),
+                Spoken::Posted(_) => None,
+            });
+            Some((*id, given?))
+        });
         given.collect()
     }
 
-    /// The things `said` made: its links here, but for the work itself and for what was only said.
-    pub(crate) fn made<'a>(&'a self, said: &'a Said) -> impl Iterator<Item = &'a String> {
-        let here = self.chain.parse::<ducklink::ChainId>().ok();
-        let about = self.about.as_deref();
-        let about = about.and_then(|about| ducklink::Link::parse(about).ok());
-        said.links.iter().filter(move |link| {
-            let Ok(link) = ducklink::Link::parse(link) else {
-                return false;
-            };
-            let is_a_message = link.program == chat_contract::PROGRAM;
-            let is_the_work = about.as_ref().is_some_and(|about| {
-                about.program == link.program && link.tail.starts_with(about.tail.as_slice())
+    pub(crate) fn made_between(&self, from: u64, to: u64) -> Vec<String> {
+        let mut every: Vec<(u64, &String)> = Vec::new();
+        for (_, run) in self.told() {
+            let made = run.made.iter().map(|made| (made.time, &made.links));
+            let posted = run.spoken.iter().filter_map(|said| match said {
+                Spoken::Posted(post) => Some((post.time, &*post.words.bare)),
+                Spoken::Asked(_) => None,
             });
-            here.as_ref() == Some(&link.chain) && !is_a_message && !is_the_work
-        })
+            let each = made
+                .chain(posted)
+                .filter(|(time, _)| (from..=to).contains(time));
+            every.extend(each.flat_map(|(time, links)| links.iter().map(move |link| (time, link))));
+        }
+        every.sort_by_key(|(time, _)| std::cmp::Reverse(*time));
+        let mut told = BTreeSet::new();
+        let things = every.into_iter().map(|(_, link)| link);
+        let things = things.filter(|link| self.is_a_thing(link) && told.insert((*link).clone()));
+        things.cloned().collect()
     }
 
-    fn rest(&mut self, wanted: &BTreeSet<u64>) {
-        self.followed.retain(|id| wanted.contains(id));
-        for (id, run) in &mut self.runs {
-            if !wanted.contains(id) {
-                (run.follows, run.earlier) = (None, None);
-            }
+    fn is_a_thing(&self, link: &str) -> bool {
+        let Ok(link) = ducklink::Link::parse(link) else {
+            return false;
+        };
+        let is_here = self.follows.chain.parse::<ducklink::ChainId>().ok() == Some(link.chain);
+        let is_a_message = link.program == chat_contract::PROGRAM;
+        let about = self.about().map(String::as_str);
+        let about = about.and_then(|about| ducklink::Link::parse(about).ok());
+        let is_the_work = about.is_some_and(|about| {
+            about.program == link.program && link.tail.starts_with(&about.tail)
+        });
+        is_here && !is_a_message && !is_the_work
+    }
+
+    pub(crate) fn made_shown(&self) -> Vec<String> {
+        let answered = match (self.said_under_the_face(), self.lead()) {
+            (Some((Says::Answer(_), _)), Some((lead, _))) => self.answered(lead),
+            _ => None,
+        };
+        match answered {
+            Some((ask, answer)) => self.made_between(ask.time, answer.time),
+            None => self.made_between(0, BY_NOW),
         }
+    }
+
+    pub(crate) fn led_by(&self, moment: &Moment) -> Option<(u64, Leg)> {
+        let run = self.runs.get(&moment.conversation?)?;
+        moment.led_by(&run.steps)
+    }
+
+    pub(crate) fn steps_so_far(&self) -> Option<Leg> {
+        let is_silent = self.said_under_the_face().is_none() && self.rewound_to().is_none();
+        let (lead, _) = self
+            .lead()
+            .filter(|(_, bearing)| bearing.is_asking() && is_silent)?;
+        let since = self.ask(lead)?.time;
+        let leg = self.runs.get(&lead)?.steps.leg(lead, since, BY_NOW)?;
+        (leg.steps > 0).then_some(leg)
+    }
+
+    pub(crate) fn is_unfolded(&self, moment: &Moment) -> bool {
+        self.unfolded.contains(&moment.key)
+    }
+
+    pub(crate) fn kinds(&self, leg: &Leg) -> Option<&Kinds> {
+        self.kinds.get(&(leg.conversation, leg.after))
     }
 
     fn follow(&mut self, follows: Follows, cx: &mut Context<Self>) {
-        let Follows {
-            recorded,
-            answered,
-            named,
-            since,
-            resting,
-            chain,
-            about,
-            stands,
-        } = follows;
-        let told = recorded.iter().chain(&answered);
-        let wanted: BTreeSet<u64> = told.chain(&named).copied().collect();
-        let tells_the_same = self.recorded == recorded && self.about == about;
-        let stands_the_same = self.resting == resting && self.stands == stands;
-        if !(tells_the_same && stands_the_same) {
-            cx.notify();
+        if self.follows == follows {
+            return;
         }
-        (self.recorded, self.about, self.chain) = (recorded, about, chain);
-        (self.resting, self.stands) = (resting, stands);
-        (self.named, self.since) = (named, since);
-        if !self.followed.is_subset(&wanted) {
-            self.rest(&wanted);
-        }
-        for conversation in wanted {
-            if self.followed.insert(conversation) {
-                self.read(conversation, cx);
+        let is_another_page = self.follows.page != follows.page;
+        let is_another_list = self.follows.listed != follows.listed;
+        let wanted = follows.depths();
+        self.follows = follows;
+        for (id, run) in &mut self.runs {
+            let is_let_go = self.followed.contains_key(id) && !wanted.contains_key(id);
+            if is_let_go {
+                run.rests();
             }
         }
-        self.moved(cx);
+        for (conversation, depth) in &wanted {
+            let run = self.runs.entry(*conversation).or_default();
+            if self.followed.get(conversation) != Some(depth) {
+                run.follows(*conversation, *depth, cx);
+            }
+        }
+        self.followed = wanted;
+        if is_another_list {
+            self.read_what_they_were_opened_at(cx);
+        }
+        if is_another_page {
+            (self.hours, self.lines, self.about) = (None, None, None);
+            self.read.clear();
+            self.begins_another_page();
+        }
+        self.tell_the_way();
+        self.read_what_is_missing(cx);
+        cx.notify();
     }
 
-    fn read(&mut self, conversation: u64, cx: &mut Context<Self>) {
-        let run = self.runs.entry(conversation).or_default();
-        run.follows = Some(cx.keep(
-            move |record: &mut Self, reading| {
-                let run = record.runs.get(&conversation);
-                let next = run.map_or(0, |run| run.stories.next);
-                tail(reading.host(), conversation, next)
-            },
-            move |record, read, cx| record.landed(conversation, read, cx),
-        ));
+    fn read_what_they_were_opened_at(&mut self, cx: &mut Context<Self>) {
+        self.reads_opened_at = Slot::default();
+        let listed = self.follows.listed.iter().copied();
+        let unread: Vec<u64> = listed
+            .filter(|id| !self.opened_at.contains_key(id))
+            .collect();
+        if unread.is_empty() {
+            return;
+        }
+        let read = opened_at(cx.host(), unread.clone());
+        self.reads_opened_at.follows = Some(cx.land(read, move |record, read, cx| {
+            match &read {
+                Ok(links) => {
+                    record.opened_at.extend(unread.iter().map(|id| (*id, None)));
+                    let links = links.iter().cloned();
+                    record
+                        .opened_at
+                        .extend(links.map(|(id, link)| (id, Some(link))));
+                }
+                Err(refusal) => {
+                    log_refused(&cx.host(), "what the conversations are about", refusal);
+                }
+            }
+            record.reads_opened_at.follows = None;
+            record.reads_opened_at.land(read.map(|_| ()));
+            record.read_what_is_missing(cx);
+            cx.notify();
+        }));
     }
 
-    fn landed(
+    pub(crate) fn thing_of(&self, conversation: u64) -> Option<&String> {
+        self.opened_at.get(&conversation)?.as_ref()
+    }
+
+    fn begins_another_page(&mut self) {
+        (self.shows, self.reads_further_back) = (DRAWN, false);
+        self.unfolded.clear();
+        self.kinds.clear();
+        self.rewound.let_go();
+    }
+
+    pub(crate) fn bears_anew(
         &mut self,
         conversation: u64,
-        read: Result<Option<Tail>, Error>,
+        read: Result<Option<Bearing>, Error>,
         cx: &mut Context<Self>,
     ) {
-        let run = self.runs.entry(conversation).or_default();
-        match read {
-            Ok(tail) => run.land(tail),
-            Err(refusal) => run.refused = Some(refusal),
+        let Some(run) = self.runs.get_mut(&conversation) else {
+            return;
+        };
+        let was_there = run.bears().is_some();
+        if !run.bearing.land(read) {
+            return;
         }
+        run.steps.now = run.bears().and_then(|bearing| bearing.by_now);
+        if !was_there {
+            self.tell_the_way();
+        }
+        self.read_what_is_missing(cx);
         cx.notify();
-        self.moved(cx);
     }
 
-    fn read_back(&mut self, cx: &mut Context<Self>) {
-        for conversation in &self.recorded {
-            let run = self.runs.entry(*conversation).or_default();
-            run.asks = run.asks.max(1);
+    pub(crate) fn retold(&mut self, cx: &mut Context<Self>) {
+        self.runs.values_mut().for_each(Run::tells);
+        self.tell_the_way();
+        self.read_what_is_missing(cx);
+        cx.notify();
+    }
+
+    fn are_people(&mut self, people: BTreeSet<u64>, cx: &mut Context<Self>) {
+        if self.people != people {
+            self.people = people;
+            self.tell_the_way();
+            self.read_what_is_missing(cx);
+            cx.notify();
         }
-        let told: BTreeSet<u64> = self.recorded.iter().chain(&self.named).copied().collect();
-        for conversation in told {
-            let named = self.named.contains(&conversation).then_some(self.since);
-            let run = self.runs.entry(conversation).or_default();
-            let from = run.reads_back_to(named).filter(|_| run.earlier.is_none());
-            let Some(from) = from else {
+    }
+
+    fn speakers(&self) -> BTreeSet<u64> {
+        let runs = self.followed.keys().filter_map(|id| self.runs.get(id));
+        let said = runs.flat_map(|run| run.spoken.iter().chain(&run.asked));
+        said.flat_map(Spoken::accounts).collect()
+    }
+
+    fn tell_the_way(&mut self) {
+        let page = self.follows.page.iter();
+        let walkers = page.filter_map(|id| {
+            let run = self.runs.get(id)?;
+            Some(Walker {
+                conversation: *id,
+                agent: run.bears()?.row.agent,
+                spoken: &run.spoken,
+            })
+        });
+        let walkers: Vec<Walker> = walkers.collect();
+        let lines = self.lines.as_ref().map_or(&[][..], |lines| lines.rows());
+        self.way = way(&walkers, lines, &self.people, &mut self.read);
+    }
+
+    fn read_what_is_missing(&mut self, cx: &mut Context<Self>) {
+        self.follow_lines(cx);
+        self.count_the_hours();
+        self.follow_asks(cx);
+        self.read_further_back(cx);
+        self.read_steps(cx);
+        self.read_kinds(cx);
+        let of: fn(&mut Self) -> &mut Turns = |record| &mut record.turns;
+        let working = self.working();
+        working_view::follow(self, of, Self::doings, working, cx);
+        self.follow_the_day(cx);
+        self.name_links(cx);
+    }
+
+    fn follow_lines(&mut self, cx: &mut Context<Self>) {
+        let about = self.told().find_map(|(_, run)| run.bears()?.link.clone());
+        if self.about != about {
+            self.lines = about.clone().map(|link| lines(link, cx));
+            self.about = about;
+        }
+    }
+
+    fn last_hour(&self) -> Option<(u64, bool)> {
+        let page = self.page_lead_first();
+        let works = page.iter().any(|(_, bearing)| bearing.is_asking());
+        if works {
+            return Some((hour_of(self.tip), true));
+        }
+        let moved = page.iter().map(|(_, bearing)| bearing.row.last_time);
+        Some((hour_of(moved.max()?), false))
+    }
+
+    fn count_the_hours(&mut self) {
+        let Some((last, goes_on)) = self.last_hour() else {
+            return;
+        };
+        let runs: Vec<&Run> = self.told().map(|(_, run)| run).collect();
+        let is_counted = |run: &&Run| marks(last).all(|time| run.steps.at(time).is_some());
+        if !runs.iter().all(is_counted) {
+            return;
+        }
+        let steps: Vec<&Steps> = runs.iter().map(|run| &run.steps).collect();
+        let asked = runs.iter().flat_map(|run| &run.asked);
+        let people = |account| self.people.contains(&account);
+        self.hours = Hours::of(last, goes_on, &steps, asked, people);
+    }
+
+    fn follow_asks(&mut self, cx: &mut Context<Self>) {
+        let since = self.hours.as_ref().map(|hours| hours.from);
+        for (conversation, depth) in self.followed.clone() {
+            let Some(run) = self.runs.get_mut(&conversation) else {
                 continue;
             };
-            let (host, until) = (cx.host(), run.from);
-            let earlier = async move { gists(&host, conversation, from, until).await };
-            run.earlier = Some(cx.land(earlier, move |record, read, cx| {
-                record.reached_back(conversation, from..until, read, cx);
+            let is_the_page = depth == Depth::Page;
+            let is_named = self.follows.named.contains(&conversation);
+            let is_of_no_thing = run.bears().is_some_and(|bearing| bearing.link.is_none());
+            let is_asked = is_the_page || is_named || is_of_no_thing;
+            if is_asked {
+                let since = since.filter(|_| is_the_page);
+                run.follows_asks(conversation, since.unwrap_or(BY_NOW), cx);
+            }
+        }
+    }
+
+    fn read_further_back(&mut self, cx: &mut Context<Self>) {
+        let floor = self.unread_before();
+        let is_rewound_past = self.rewound_to().is_some_and(|until| until < floor);
+        let is_short = self.reads_further_back && self.before_that().0.len() < self.shows;
+        self.reads_further_back = is_short && floor > 0;
+        let reads_back = floor > 0 && (is_rewound_past || is_short);
+        if !reads_back {
+            return;
+        }
+        for conversation in &self.follows.page {
+            let run = self.runs.get_mut(conversation);
+            let run = run.filter(|run| run.unread_before() == Some(floor));
+            if let Some(said) = run.and_then(|run| run.said.as_mut()) {
+                match said.refused() {
+                    Some(_) => self.reads_further_back = false,
+                    None => said.more(cx),
+                }
+            }
+        }
+        let lines = self.lines.as_mut().filter(|lines| lines.goes_on());
+        let lines =
+            lines.filter(|lines| lines.rows().last().is_some_and(|line| line.time == floor));
+        if let Some(lines) = lines {
+            match lines.refused() {
+                Some(_) => self.reads_further_back = false,
+                None => lines.more(cx),
+            }
+        }
+    }
+
+    fn times_to_count_at(&self) -> BTreeMap<u64, BTreeSet<u64>> {
+        let marks: BTreeSet<u64> = match self.last_hour() {
+            Some((last, _)) => marks(last).collect(),
+            None => BTreeSet::new(),
+        };
+        let mut times: BTreeMap<u64, BTreeSet<u64>> = BTreeMap::new();
+        for (conversation, _) in self.told() {
+            let mut of_it = marks.clone();
+            of_it.extend(self.ask(conversation).map(|ask| ask.time));
+            of_it.extend(self.answered(conversation).map(|(_, answer)| answer.time));
+            times.insert(conversation, of_it);
+        }
+        for moment in self.before_that().0 {
+            let of_it = moment.conversation.and_then(|id| times.get_mut(&id));
+            if let Some(of_it) = of_it {
+                of_it.extend(moment.times());
+            }
+        }
+        times
+    }
+
+    fn read_steps(&mut self, cx: &mut Context<Self>) {
+        for (conversation, times) in self.times_to_count_at() {
+            let Some(run) = self.runs.get_mut(&conversation) else {
+                continue;
+            };
+            let missing = run.steps.missing(&times);
+            if missing.is_empty() {
+                continue;
+            }
+            let read = by(cx.host(), conversation, missing.clone());
+            run.steps.read(cx.land(read, move |record, read, cx| {
+                if let Err(refusal) = &read {
+                    log_refused(&cx.host(), "a conversation's steps", refusal);
+                }
+                if let Some(run) = record.runs.get_mut(&conversation) {
+                    run.steps.land(&missing, read);
+                }
+                record.read_what_is_missing(cx);
+                cx.notify();
             }));
         }
     }
 
-    fn reached_back(
-        &mut self,
-        conversation: u64,
-        frames: std::ops::Range<u64>,
-        read: Result<Vec<Gist>, Error>,
-        cx: &mut Context<Self>,
-    ) {
-        let run = self.runs.entry(conversation).or_default();
-        run.earlier = None;
-        match read {
-            Ok(gists) if run.from == frames.end => run.reach_back(frames.start, gists),
-            Ok(_) => {}
-            Err(refusal) => run.lost = Some(refusal),
-        }
-        cx.notify();
-        self.moved(cx);
+    fn unfolded_legs(&self) -> Vec<Leg> {
+        let before = self.before_that().0.into_iter();
+        let unfolded = before.filter(|moment| self.is_unfolded(moment));
+        let unfolded = unfolded.filter_map(|moment| Some(self.led_by(moment)?.1));
+        unfolded.chain(self.steps_so_far()).collect()
     }
 
-    fn moved(&mut self, cx: &mut Context<Self>) {
-        self.read_back(cx);
-        let of: fn(&mut Self) -> &mut Turns = |record| &mut record.turns;
-        let working = self.working();
-        working_view::follow(self, of, Self::doings, working, cx);
-        self.age(cx);
-        self.name_links(cx);
+    fn read_kinds(&mut self, cx: &mut Context<Self>) {
+        for leg in self.unfolded_legs() {
+            let (conversation, after) = (leg.conversation, leg.after);
+            let kinds = self.kinds.entry((conversation, after));
+            let kinds = kinds.or_insert_with(|| Kinds::after(after));
+            let Some(frames) = kinds.missing(leg.to) else {
+                continue;
+            };
+            let read = gists(cx.host(), conversation, frames);
+            kinds.read(cx.land(read, move |record, read, cx| {
+                if let Some(kinds) = record.kinds.get_mut(&(conversation, after)) {
+                    kinds.land(frames.1, read);
+                }
+                record.read_kinds(cx);
+                cx.notify();
+            }));
+        }
+    }
+
+    fn links(&self) -> impl Iterator<Item = &String> {
+        let rows = self.follows.rows.iter();
+        let rows = rows.filter_map(|id| self.bears(*id)?.link.as_ref());
+        let listed = self.follows.listed.iter();
+        let listed = listed.filter_map(|id| self.thing_of(*id));
+        let drawn = self.about.iter().chain(rows).chain(listed);
+        drawn.chain(&self.follows.things)
     }
 
     /// Asks each program what the page shows of its links.
     fn name_links(&mut self, cx: &mut Context<Self>) {
-        let answers = (self.followed.iter()).filter_map(|id| {
-            let run = self.runs.get(id)?;
-            run.said.get(&run.stories.all.last()?.seq)
-        });
-        let mut named: BTreeSet<String> = answers.flat_map(Said::bare).cloned().collect();
-        let mut stand: BTreeSet<String> = self.about.iter().cloned().collect();
-        for Drawn { story, said, .. } in self.drawn().0 {
-            named.extend(said.bare().cloned());
-            named.extend(story.answer().and_then(|answer| self.room(answer.at?)));
-            stand.extend(self.made(said).cloned());
+        let of_things: BTreeSet<String> = self.links().cloned().collect();
+        let mut stand = of_things.clone();
+        stand.extend(self.made_shown());
+        let mut named = stand.clone();
+        let answers = self.follows.answered.iter().chain(&self.follows.rows);
+        let answers = answers.filter_map(|id| self.answer_since_last_asked(*id));
+        let asks = self.follows.page.iter().filter_map(|id| self.ask(*id));
+        let answers = answers.chain(asks.map(|ask| &ask.words));
+        named.extend(answers.flat_map(|words| words.bare.iter().cloned()));
+        if let Some((Says::Line(words) | Says::Answer(words), _)) = self.said_under_the_face() {
+            named.extend(words.bare.iter().cloned());
         }
-        named.extend(stand.iter().cloned());
-        named.extend(
-            self.now_said()
-                .iter()
-                .flat_map(|now| now.bare.iter().cloned()),
-        );
+        for moment in self.before_that().0 {
+            named.extend(moment.words().flat_map(|words| words.bare.iter().cloned()));
+            named.extend(self.room_of(&moment.what));
+        }
         self.stand = stand.clone();
         let labels: fn(&mut Self) -> &mut Labels = |record| &mut record.labels;
         let standings: fn(&mut Self) -> &mut Standings = |record| &mut record.standings;
         let progress: fn(&mut Self) -> &mut Progresses = |record| &mut record.progress;
-        let (chain, about) = (&self.chain, self.about.clone());
+        let chain = &self.follows.chain;
         let (names, stands) = (named.len() as u64, stand.len() as u64);
+        let things = of_things.len() as u64;
         self.labels.show(chain, named, names, cx, labels);
         self.standings.show(chain, stand, stands, cx, standings);
-        self.progress.show(chain, about, 1, cx, progress);
+        self.progress.show(chain, of_things, things, cx, progress);
     }
 
-    fn room(&self, place: &Place) -> Option<String> {
-        let (Place::Channel { channel } | Place::Thread { channel, .. }) = place else {
-            return None;
-        };
-        Opening::room(channel, None).link(&self.chain)
+    fn room_of(&self, what: &What) -> Option<String> {
+        match what {
+            What::Posted { at, .. } => self.room(&at.as_ref()?.resource()),
+            What::Among {
+                with: With::At(at), ..
+            } => self.room(at.as_ref()?),
+            _ => None,
+        }
     }
 
-    /// What a room its answers were posted in is called.
-    pub(crate) fn room_name(&self, place: &Place) -> Option<&str> {
-        self.labels.label(&self.room(place)?)
+    fn room(&self, at: &conversations_contract::Resource) -> Option<String> {
+        let is_a_room = at.program == chat_contract::PROGRAM;
+        let room = is_a_room.then(|| Opening::room(&at.id, None))?;
+        room.link(&self.follows.chain)
     }
 
-    /// The line the piece of work says of itself now.
-    pub(crate) fn now_said(&self) -> Option<Words> {
-        let progress = self.progress.answer(self.about.as_ref()?)?;
-        let is_said = !progress.line.trim().is_empty();
-        is_said.then(|| Words::of(&progress.line))
+    pub(crate) fn room_name(&self, at: &conversations_contract::Resource) -> Option<&str> {
+        self.labels.label(&self.room(at)?)
     }
 
     pub(crate) fn holds(&self) -> impl Iterator<Item = Hold> {
@@ -634,66 +803,93 @@ impl State {
             Stage::Waiting { on } => Some(Hold::by(on)),
             Stage::Unstarted { .. } | Stage::UnderWay | Stage::Over { .. } => None,
         });
-        let of_the_work = self.resting.values().chain(&self.stands);
-        let of_the_work = of_the_work.filter_map(|stands| match stands {
-            Stands::Held(hold) => Some(hold.clone()),
+        let drawn = self.follows.page.iter().chain(&self.follows.rows);
+        let of_the_work = drawn.filter_map(|id| match self.how(*id) {
+            How::Waits(hold, _) => Some(hold),
             _ => None,
         });
         of_things.chain(of_the_work)
     }
 
-    fn ticked(&mut self, tip: u64, cx: &mut Context<Self>) {
-        self.tip = tip;
-        self.age(cx);
+    pub(crate) fn last_asked_at(&self) -> Option<&Spot> {
+        self.ask(self.lead()?.0)?.at.as_ref()
     }
 
-    /// A time reads otherwise only as the day turns, and only the stories say one.
-    fn age(&mut self, cx: &mut Context<Self>) {
-        let is_the_day = design::day(self.now) == design::day(self.tip);
-        if is_the_day {
-            return;
+    pub(crate) fn last_said_to(&self, person: u64) -> Option<&Place> {
+        let mut way = self.way.iter().rev();
+        way.find_map(|moment| match &moment.what {
+            What::Posted { to, at, .. } if *to == Some(person) => at.as_ref(),
+            _ => None,
+        })
+    }
+
+    fn ticked(&mut self, tip: u64, cx: &mut Context<Self>) {
+        let turns_the_hour = hour_of(self.tip) != hour_of(tip);
+        self.tip = tip;
+        match turns_the_hour {
+            true => self.read_what_is_missing(cx),
+            false => self.follow_the_day(cx),
         }
-        self.now = self.tip;
-        if !self.drawn().0.is_empty() {
+    }
+
+    fn follow_the_day(&mut self, cx: &mut Context<Self>) {
+        if design::day(self.now) != design::day(self.tip) {
+            self.now = self.tip;
             cx.notify();
         }
     }
 
     pub(crate) fn read_refused(&mut self, cx: &mut Context<Self>) {
-        let refused = self.runs.iter().filter(|(_, run)| run.refused.is_some());
-        let refused: Vec<u64> = refused.map(|(id, _)| *id).collect();
-        for conversation in refused {
-            if self.followed.contains(&conversation) {
-                self.read(conversation, cx);
+        for (conversation, depth) in &self.followed {
+            let run = self.runs.get_mut(conversation);
+            if let Some(run) = run.filter(|run| run.refusal().is_some()) {
+                run.follows(*conversation, *depth, cx);
             }
         }
-        self.runs.values_mut().for_each(|run| run.lost = None);
-        self.read_back(cx);
+        self.runs.values_mut().for_each(|run| run.steps.rest());
+        self.kinds.values_mut().for_each(Kinds::rest);
+        let lines = self.lines.as_mut();
+        if let Some(lines) = lines.filter(|lines| lines.failed().is_some()) {
+            lines.reread(cx);
+        }
+        if self.reads_opened_at.refused.is_some() {
+            self.read_what_they_were_opened_at(cx);
+        }
+        self.read_what_is_missing(cx);
     }
 
-    /// Another page: it opens on as many rows as any does.
-    pub(crate) fn turned(&mut self, cx: &mut Context<Self>) {
-        self.runs.values_mut().for_each(|run| run.asks = 0);
-        if std::mem::take(&mut self.more) > 0 {
+    fn show_earlier(&mut self, cx: &mut Context<Self>) {
+        (self.shows, self.reads_further_back) = (self.before_that().0.len() + DRAWN, true);
+        self.read_what_is_missing(cx);
+        cx.notify();
+    }
+
+    fn unfold(&mut self, moment: String, cx: &mut Context<Self>) {
+        if !self.unfolded.remove(&moment) {
+            self.unfolded.insert(moment);
+        }
+        self.read_kinds(cx);
+        cx.notify();
+    }
+
+    fn hand_on_the_hours(&mut self, hand: Hand, cx: &mut Context<Self>) {
+        let hours = self.hours.as_ref();
+        if hours.is_some_and(|hours| self.rewound.heard(hand, hours)) {
+            self.read_what_is_missing(cx);
             cx.notify();
         }
     }
 
-    fn show_earlier(&mut self, cx: &mut Context<Self>) {
-        self.more += DRAWN;
-        for conversation in &self.recorded {
-            if let Some(run) = self.runs.get_mut(conversation) {
-                run.asks = run.asks_read() + 1;
-            }
-        }
-        self.moved(cx);
+    fn back_to_now(&mut self, cx: &mut Context<Self>) {
+        self.rewound.let_go();
+        self.read_what_is_missing(cx);
         cx.notify();
     }
 
     fn working(&self) -> Vec<u64> {
-        let working = self.told().filter(|run| run.asking());
-        let working = working.filter_map(|run| run.row.as_ref());
-        working.map(|row| row.id).collect()
+        let drawn = self.follows.page.iter().chain(&self.follows.rows);
+        let working = drawn.filter(|id| self.bears(**id).is_some_and(Bearing::is_asking));
+        working.chain(&self.follows.working).copied().collect()
     }
 
     fn doings(&self) -> Vec<(String, Option<harness_contract::ToolKind>)> {
@@ -710,51 +906,81 @@ impl State {
         };
         Doing::of(&state, turn)
     }
+
+    pub(crate) fn runs_a_tool(&self, conversation: u64) -> bool {
+        let bearing = self.bears(conversation);
+        bearing.is_some_and(|bearing| bearing.row.asking == Asking::Running)
+    }
 }
 
 impl Agents {
-    /// The conversations the page tells, and how those that rest before they are over do. An agent
-    /// nobody asked in the last day tells its newest.
-    fn recorded(&self, page: &Page) -> (Vec<u64>, BTreeMap<u64, Stands>) {
+    fn rows_of(&self, agent: u64) -> Vec<u64> {
         let work = self.work();
-        let recorded = work.recorded(self.look);
-        let newest = match page {
-            Page::Agents(agent) if recorded.is_empty() && self.look == Look::Activity => *agent,
-            _ => return (recorded, work.resting(self.look)),
-        };
-        if work.opened.ready().is_none() {
-            return (recorded, BTreeMap::new());
+        let rows = work.recorded(self.look);
+        let is_quiet = rows.is_empty() && work.opened.ready().is_some();
+        if !is_quiet {
+            return rows;
         }
         let roll = self.roll();
-        let card = roll.roster.ready().and_then(|roster| roster.card(newest));
-        let spoken = card.and_then(|card| Some((card, card.newest.as_ref()?.thread.id)));
-        let Some((card, newest)) = spoken else {
-            return (recorded, BTreeMap::new());
-        };
-        let rests = resting(card, newest);
-        let rests = rests.map(|stands| (newest, stands)).into_iter().collect();
-        (vec![newest], rests)
+        let card = roll.roster.ready().and_then(|roster| roster.card(agent));
+        let newest = card.and_then(|card| card.newest.as_ref());
+        newest.map(|said| said.thread.id).into_iter().collect()
+    }
+
+    pub(crate) fn has_shelves(&self) -> bool {
+        self.look == Look::Work && !self.work().shows.shelves.is_empty()
+    }
+
+    fn follow_the_agent(&self, agent: u64, follows: &mut Follows) {
+        match self.usage().tab {
+            Tab::Conversations => {
+                let detail = self.detail();
+                let threads = detail.data.ready().into_iter();
+                let threads = threads.flat_map(|detail| &detail.threads);
+                for thread in threads {
+                    follows.listed.push(thread.id);
+                    let is_working = thread_state(thread) == crate::State::Working;
+                    let is_at_work = is_working && !thread.closed;
+                    if is_at_work {
+                        follows.working.push(thread.id);
+                    }
+                }
+            }
+            Tab::Record if self.has_shelves() => {
+                let work = self.work();
+                (follows.things, follows.working) = work.drawn_things();
+                follows.answered = work.finished();
+            }
+            Tab::Record => follows.rows = self.rows_of(agent),
+            Tab::Metrics | Tab::Calls | Tab::Setup => {}
+        }
     }
 
     pub(crate) fn settle_record(&mut self, cx: &mut Context<Self>) {
-        let page = self.work_page();
         let mut follows = Follows {
             chain: self.chain.clone(),
+            named: self.work().called_by_their_asks(),
             ..Follows::default()
         };
-        if let Some(page) = &page {
-            (follows.recorded, follows.resting) = self.recorded(page);
-        }
-        match page {
-            None => {}
-            Some(Page::Subject(_)) => {
-                follows.about = self.subject_named().and_then(|named| named.link);
-                follows.stands = self.work().opened_stands().cloned();
+        match (self.work_page(), self.screen) {
+            (Some(Page::Subject(_)), _) => follows.page = self.work().recorded(self.look),
+            (_, Screen::Thread(conversation) | Screen::Usage(conversation)) => {
+                follows.page = vec![conversation];
             }
-            Some(Page::Everyones | Page::Agents(_)) => follows.answered = self.work().finished(),
+            (_, Screen::Agent(agent)) => self.follow_the_agent(agent, &mut follows),
+            (Some(Page::Everyones), _) => follows.answered = self.work().finished(),
+            (Some(Page::Agents(_)) | None, _) => {}
         }
-        (follows.named, follows.since) = self.work().called_by_their_asks();
         tell(&self.record, cx, |record, cx| record.follow(follows, cx));
+        self.settle_people(cx);
+    }
+
+    pub(crate) fn settle_people(&mut self, cx: &mut Context<Self>) {
+        let speakers = self.record().speakers().into_iter();
+        let names = self.accounts.names();
+        let people = speakers.filter(|account| crate::work::is_a_person(*account, names));
+        let people = people.collect();
+        tell(&self.record, cx, |record, cx| record.are_people(people, cx));
     }
 
     /// Tells the work what its conversations are called by, as that is read.
@@ -775,102 +1001,19 @@ impl Agents {
     pub(crate) fn record_earlier(&mut self, cx: &mut Context<Self>) {
         tell(&self.record, cx, State::show_earlier);
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use conversations_contract::{Label, Resource};
-    use harness_contract::{Asked as Said, GistTold, Principal, Spot};
-
-    use super::*;
-
-    const EDDY: u64 = 18;
-
-    fn said(text: &str) -> Said {
-        Said {
-            by: Principal::Account(EDDY),
-            name: None,
-            at: None,
-            text: text.to_owned(),
-            answered_at: Vec::new(),
-        }
+    pub(crate) fn unfold_moment(&mut self, moment: String, cx: &mut Context<Self>) {
+        tell(&self.record, cx, |record, cx| record.unfold(moment, cx));
     }
 
-    fn at(program: &str, title: &str, text: &str) -> Said {
-        let spot = Spot {
-            resource: Resource {
-                program: program.to_owned(),
-                kind: "any".to_owned(),
-                id: "7".to_owned(),
-            },
-            post: None,
-            label: Some(Label {
-                path: Vec::new(),
-                title: title.to_owned(),
-            }),
-        };
-        Said {
-            at: Some(spot),
-            ..said(text)
-        }
-    }
-
-    fn asks(asked: Vec<Said>, from: u64) -> Vec<Gist> {
-        let gists = asked.into_iter().zip(from..).map(|(asked, seq)| Gist {
-            seq,
-            time: seq,
-            told: vec![Open::of(&GistTold::Asked(asked))],
+    pub(crate) fn hand_on_the_hours(&mut self, hand: Hand, cx: &mut Context<Self>) {
+        tell(&self.record, cx, |record, cx| {
+            record.hand_on_the_hours(hand, cx)
         });
-        gists.collect()
     }
 
-    fn given(asked: Vec<Said>) -> Option<Given> {
-        let mut run = Run::default();
-        run.reach_back(1, asks(asked, 1));
-        run.given
-    }
-
-    fn in_words(text: &str) -> Option<Given> {
-        Some(Given::Said {
-            by: EDDY,
-            words: Words::of(text),
-        })
-    }
-
-    #[test]
-    fn work_is_given_by_the_newest_ask_at_a_thing_or_in_its_own_words() {
-        let at_a_task = at("example/task", "Move the ledger", "<@21> go on");
-        let ledger = Some(Given::At("Move the ledger".to_owned()));
-        assert_eq!(given(vec![said("Is it out?"), at_a_task]), ledger);
-        let in_a_room = at(chat_contract::PROGRAM, "general", "<@21> <@39>  Is it out?");
-        assert_eq!(given(vec![in_a_room]), in_words("Is it out?"));
-        let only_called = vec![said("Is it out?"), said("<@21>")];
-        assert_eq!(given(only_called), in_words("Is it out?"));
-    }
-
-    #[test]
-    fn words_that_were_read_are_not_read_again_as_the_work_goes_on() {
-        let read = |run: &Run| {
-            let Some(Given::Said { words: given, .. }) = &run.given else {
-                panic!("asked in words");
-            };
-            let first = run.said.values().next().unwrap();
-            [given.blocks.clone(), first.asked[0].blocks.clone()]
-        };
-        let mut run = Run::default();
-        run.reach_back(1, asks(vec![said("Is it out?")], 1));
-        let before = read(&run);
-        run.stories.fold(&asks(vec![said("<@21>")], 2));
-        run.read_words();
-        for (before, after) in before.iter().zip(&read(&run)) {
-            assert!(Rc::ptr_eq(before, after));
-        }
-    }
-
-    #[test]
-    fn the_first_words_end_at_a_sentence_and_not_inside_a_number() {
-        let asked = "The timeout is 0.8 s now. Why?\nLook at it.";
-        assert_eq!(first_words(asked), "The timeout is 0.8 s now.");
-        assert_eq!(first_words("Is v1.2.3 out"), "Is v1.2.3 out");
+    pub(crate) fn back_to_now(&mut self, cx: &mut Context<Self>) {
+        self.keys.owe(Turned::To(crate::hours::UNDER_HAND.into()));
+        tell(&self.record, cx, State::back_to_now);
     }
 }

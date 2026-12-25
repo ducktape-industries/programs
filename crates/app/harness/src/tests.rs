@@ -51,6 +51,7 @@ mod listen;
 mod manager_reports;
 mod model_change;
 mod models;
+mod moments;
 mod network;
 mod network_context;
 mod node_activity;
@@ -366,6 +367,12 @@ fn usage_no_build_summed_yet(ctx: &::program::ExecCtx) {
         let named = ::program::Range::prefix(prefix);
         assert_eq!(moves::clear_range(ctx, named, None, 100), None);
     }
+}
+
+fn upgraded(chain: &MockChain) {
+    let run = || chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    usage_no_build_summed_yet(&run());
+    moves::walked(run, crate::upgrade::MOVES);
 }
 
 pub(crate) fn files_params() -> Vec<u8> {

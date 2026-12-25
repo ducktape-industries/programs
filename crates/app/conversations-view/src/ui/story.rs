@@ -279,7 +279,7 @@ fn steps_under_way(
 ) -> AnyElement {
     let key = steps_key(id);
     let (taken, doing) = (&now.led.steps, &shown.doing);
-    let drawn = steps::under_way(taken, doing, now.watched, false, theme, ladder);
+    let drawn = steps::under_way(taken, doing, now.watched, theme, ladder);
     let drawn = div().id(key.clone()).aria_label(steps::LOG).child(drawn);
     as_wide_as_it_is(press(key, log_of(&now.led), drawn, cx)).into_any_element()
 }

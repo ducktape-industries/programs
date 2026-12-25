@@ -13,7 +13,7 @@ use crate::told::tell;
 use crate::ui::{REVOKED, docked, opened};
 use crate::usage::{Tab, Table};
 use crate::work::Shelf;
-use crate::{Agents, Look, Screen};
+use crate::{Agents, Screen};
 
 /// A list walked by the arrows, one Tab stop. Everyone's page is none: `Front` keeps which of its
 /// presses the person left it by.
@@ -25,6 +25,7 @@ pub(crate) enum List {
     Revoked,
     Shelf(Shelf),
     Conversations,
+    Ways,
     Day,
     Usage,
     Failing,
@@ -47,6 +48,7 @@ impl List {
             List::Revoked => of(REVOKED),
             List::Shelf(shelf) => of(crate::ui::work::shelf_id(shelf)),
             List::Conversations => of("agent-conversations"),
+            List::Ways => of("agent-ways"),
             List::Day => of("day-lines"),
             List::Usage => of("stats-agents"),
             List::Failing => of("stats-failing"),
@@ -82,13 +84,13 @@ impl List {
 }
 
 /// What a person's press did to the page, for the keys to follow it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Turned {
     Into,
     Back,
     /// Back from the form an agent is made or edited in.
     OutOfTheForm,
-    To(&'static str),
+    To(SharedString),
 }
 
 /// Why the keys have nowhere to go: the page is still read, or it draws nothing they could stand on.
@@ -146,7 +148,7 @@ impl Agents {
             (true, Turned::Into) => self.way_in(cx),
             (true, Turned::Back) => self.list_left(cx),
             (true, Turned::OutOfTheForm) => self.way_to_the_form(),
-            (true, Turned::To(button)) => Ok(vec![button.to_owned()]),
+            (true, Turned::To(button)) => Ok(vec![button.to_string()]),
         };
         match goes {
             Err(Without::Yet) => return,
@@ -158,7 +160,9 @@ impl Agents {
 
     fn way_in(&self, cx: &App) -> Goes {
         let last = self.walked().last().next();
-        let is_beside_its_list = last.is_some_and(List::holds_agents) && docked(self, cx);
+        let is_an_agent = matches!(self.active_screen(), Screen::Agent(_));
+        let is_of_the_list = is_an_agent && last.is_some_and(List::holds_agents);
+        let is_beside_its_list = is_of_the_list && docked(self, cx);
         let back = way_back(self.active_screen()).filter(|_| !is_beside_its_list);
         back.map(|back| vec![back.to_owned()]).ok_or(Without::End)
     }
@@ -191,7 +195,7 @@ impl Agents {
     fn reads_its_lists(&self) -> bool {
         let reads_them = match self.active_screen() {
             Screen::Agent(_) => match self.usage().tab {
-                Tab::Record => is_to_come(&self.work().opened),
+                Tab::Record => is_to_come(&self.work().opened) || self.record().reads_its_rows(),
                 Tab::Calls => is_to_come(&self.usage().calls),
                 Tab::Metrics | Tab::Conversations | Tab::Setup => false,
             },
@@ -228,11 +232,15 @@ impl Agents {
                 is_open && groups.is_some_and(|groups| !groups.revoked.is_empty())
             }
             List::Shelf(shelf) => {
-                let of_agent = tab == Some(Tab::Record) && self.look == Look::Work;
+                let of_agent = tab == Some(Tab::Record) && self.has_shelves();
                 let work = self.work();
                 let mut shelves = work.shows.shelves.iter();
                 let holds = shelves.any(|shown| shown.shelf == shelf && !shown.rows.is_empty());
                 holds && of_agent
+            }
+            List::Ways => {
+                let of_agent = tab == Some(Tab::Record) && !self.has_shelves();
+                of_agent && self.record().draws_its_rows()
             }
             List::Conversations => {
                 let detail = self.detail();
@@ -272,8 +280,8 @@ fn is_to_come<T>(slot: &Loadable<T>) -> bool {
 fn way_back(screen: Screen) -> Option<&'static str> {
     match screen {
         Screen::Agent(_) | Screen::Part(..) => Some("agent-back"),
-        Screen::Subject => Some("work-back"),
-        Screen::Thread(_) | Screen::Usage(_) => Some("thread-back"),
+        Screen::Subject | Screen::Thread(_) => Some("conversation-back"),
+        Screen::Usage(_) => Some("used-back"),
         Screen::Create => Some("create-back"),
         Screen::Team => Some("team-back"),
         Screen::List | Screen::Stats | Screen::Work => None,

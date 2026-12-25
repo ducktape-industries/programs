@@ -77,7 +77,7 @@ fn no_old_read_is_let_go_before_the_frames_that_name_them_hold_them() {
     assert!(refused.message.contains(&walk), "{}", refused.message);
     assert_eq!(asked(chain), Vec::new());
 
-    moves::walked(run, crate::upgrade::MOVES);
+    upgraded(chain);
     chain.submit(vote(), PROGRAM, &end).unwrap();
     assert_eq!(asked(chain).len(), 1);
 }

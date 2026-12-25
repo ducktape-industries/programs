@@ -8,7 +8,7 @@ use store::{KeyCodec, Map, PageRequest, PageResponse};
 
 use crate::payloads::{Payloads, listed};
 use crate::state::{FRAMES, THREADS};
-use crate::{Body, Frame};
+use crate::{Body, Frame, ThreadRow};
 
 const GROUP: u64 = 32;
 const RUN: usize = 64 * 1024;
@@ -103,10 +103,16 @@ impl Transcript {
         [self.reads.as_bytes(), &key[every.len()..]].concat()
     }
 
-    pub(crate) fn append(&self, ctx: &ExecCtx, thread: u64, frame: &Frame) -> Result<(), Error> {
-        self.put(ctx, &(thread, frame.seq), frame)?;
+    pub(crate) fn append(
+        &self,
+        ctx: &ExecCtx,
+        owner: &ThreadRow,
+        frame: &Frame,
+    ) -> Result<(), Error> {
+        self.put(ctx, &(owner.id, frame.seq), frame)?;
+        crate::moments::kept(ctx, owner, frame)?;
         if frame.seq.is_multiple_of(GROUP) {
-            self.gather(ctx, thread, frame.seq)?;
+            self.gather(ctx, owner.id, frame.seq)?;
         }
         Ok(())
     }

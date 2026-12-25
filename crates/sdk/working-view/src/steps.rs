@@ -52,26 +52,10 @@ fn over(index: usize, did: &Did, just_now: bool, theme: &Theme, ladder: &Ladder)
         .child(words(did.words(), ladder))
 }
 
-fn first(did: &[Did], open: bool) -> usize {
-    match open {
-        true => 0,
-        false => did.len().saturating_sub(ROWS - 1),
-    }
-}
-
-pub fn under_way_said(steps: &[Step], doing: &Doing, open: bool) -> Vec<String> {
-    let did = runs(steps);
-    let shown = did.iter().skip(first(&did, open)).map(Did::words);
-    shown.chain([format!("Now: {}", doing.act())]).collect()
-}
-
-/// The steps of an agent at work and what it is `doing` below them: the last few, or every one where
-/// `open`. `watched` says the reader saw it a step earlier, and it moves on from there.
 pub fn under_way(
     steps: &[Step],
     doing: &Doing,
     watched: bool,
-    open: bool,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
@@ -85,12 +69,7 @@ pub fn under_way(
         .child(words(design::capital(&doing.act()), ladder));
     let last = did.len().saturating_sub(1);
     let drawn = |(index, did)| over(index, did, watched && index == last, theme, ladder);
-    let shown = div().id("steps");
-    if open {
-        let each = did.iter().enumerate().map(drawn);
-        return shown.flex().flex_col().children(each).child(now);
-    }
-    let first = first(&did, open);
+    let first = did.len().saturating_sub(ROWS - 1);
     let rows = (did.len() - first + 1) as f32;
     let rolled_on = first > 0 && watched;
     let run = div()
@@ -104,6 +83,7 @@ pub fn under_way(
         })
         .children(did.iter().enumerate().skip(first).map(drawn))
         .child(now);
+    let shown = div().id("steps");
     if ladder.narrow {
         return shown.child(run);
     }
@@ -174,7 +154,7 @@ pub fn said(steps: &[Step], took: Option<u64>) -> String {
 }
 
 /// How long something took (ms), in minutes and then in hours.
-pub fn lasted(took: u64) -> String {
+fn lasted(took: u64) -> String {
     let minutes = ((took + MINUTE / 2) / MINUTE).max(1);
     match minutes < HOUR_IN_MINUTES {
         true => design::plural(minutes, "minute", "minutes"),

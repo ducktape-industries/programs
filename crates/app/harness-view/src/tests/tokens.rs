@@ -1,12 +1,26 @@
 //! How much was used, as the Stats page tells it: over a day and a week, in the hour or the day a
 //! hand is on, beside what is usual, and at the prices harness keeps. Beside them, what the fake
 //! harness answers of the hours.
-use super::model_labels::kept;
 use super::work::{by_asks, in_order};
 use super::*;
 use view::Point;
 
 const HOUR: u64 = 3_600_000;
+
+fn kept(provider: &str, thread: u64, model: &str) -> harness::ConversationModel {
+    harness::ConversationModel {
+        thread,
+        kept: Some(harness::ModelKept {
+            model: model.into(),
+            max_tokens: 4096,
+            thinking: None,
+            compact_at: None,
+            provider: provider.into(),
+            service: None,
+        }),
+        window: Window::Unasked,
+    }
+}
 
 fn spent(
     records: &[harness::UsageRecord],

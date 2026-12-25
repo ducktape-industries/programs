@@ -3,6 +3,7 @@ mod busy;
 mod calls;
 mod compact_at;
 mod context;
+mod conversation;
 mod conversations;
 mod day;
 mod faces;
@@ -11,10 +12,10 @@ mod frame_capture;
 mod front;
 mod held;
 mod interval_usage;
+mod kept;
 mod lately;
 mod live_calls;
 mod many;
-mod model_labels;
 mod model_list;
 mod narrow;
 mod parts;
@@ -24,13 +25,13 @@ mod places;
 mod policies;
 mod read_results;
 mod reads;
+mod record;
 mod revoked;
 mod roster;
 mod sends;
 mod server_tools;
 mod setup;
 mod stats;
-mod subject;
 mod team;
 mod thinking;
 mod tokens;
@@ -38,6 +39,7 @@ mod two_writers;
 mod under_way;
 mod unseen;
 mod waits;
+mod ways;
 mod wide;
 mod work;
 
@@ -374,13 +376,36 @@ fn frame(seq: u64, body: Body) -> Frame {
     }
 }
 
+fn made(id: &str, tool: &str, input: &str) -> Vec<harness::GistTold> {
+    use harness::{GistPart, GistTold};
+    let part = |nth: usize| GistPart {
+        call: id.to_owned(),
+        nth: nth as u32,
+    };
+    let called = |nth: usize, tool: &str| GistTold::Called {
+        part: part(nth),
+        doing: tool.replace('_', " "),
+        kind: None,
+    };
+    let input: serde_json::Value = serde_json::from_str(input).unwrap_or_default();
+    match (tool, input["calls"].as_array(), input["text"].as_str()) {
+        ("post", _, Some(text)) => vec![GistTold::Posted {
+            part: part(0),
+            message: format!("harness-{id}"),
+            at: (input["room"].as_str()).and_then(|room| harness::Place::at(room, None).ok()),
+            linked: Vec::new(),
+            text: text.to_owned(),
+        }],
+        ("gather", Some(calls), _) => (calls.iter().enumerate())
+            .map(|(nth, call)| called(nth, call["tool"].as_str().unwrap_or_default()))
+            .collect(),
+        _ => vec![called(0, tool)],
+    }
+}
+
 /// A frame as harness makes a gist of it, for the frames the tests keep: a call says its tool's name.
 fn gist(frame: &Frame) -> abi::open::Open<harness::Gist> {
-    use harness::{Asked, GistPart, GistTold};
-    let part = |call: &str| GistPart {
-        call: call.to_owned(),
-        nth: 0,
-    };
+    use harness::{Asked, GistTold};
     let told = match &frame.body {
         Body::Heard { items } => (items.iter())
             .map(|item| {
@@ -401,23 +426,9 @@ fn gist(frame: &Frame) -> abi::open::Open<harness::Gist> {
             answered_at: Vec::new(),
         })],
         Body::Turn { said, stop, .. } => (said.iter())
-            .filter_map(|said| match said {
-                Said::ToolUse { id, name, input } if name == "post" => {
-                    let input: serde_json::Value = serde_json::from_str(input).ok()?;
-                    Some(GistTold::Posted {
-                        part: part(id),
-                        message: format!("harness-{id}"),
-                        at: None,
-                        linked: Vec::new(),
-                        text: input["text"].as_str()?.to_owned(),
-                    })
-                }
-                Said::ToolUse { id, name, .. } => Some(GistTold::Called {
-                    part: part(id),
-                    doing: name.replace('_', " "),
-                    kind: None,
-                }),
-                _ => None,
+            .flat_map(|said| match said {
+                Said::ToolUse { id, name, input } => made(id, name, input),
+                _ => Vec::new(),
             })
             .chain((*stop == Stop::EndTurn).then(|| GistTold::Ended {
                 text: said.iter().find_map(|said| match said {
@@ -476,6 +487,7 @@ struct Net {
     setups: Vec<AgentSetup>,
     threads: Vec<ThreadRow>,
     frames: Vec<(u64, Frame)>,
+    unnoted: Vec<u64>,
     calls: Vec<CallRow>,
     held: Vec<(u64, Body)>,
     withheld: Vec<(u64, WithheldFrame)>,
@@ -501,6 +513,9 @@ struct Net {
     harness_runs_as: &'static str,
     under_way: Vec<harness::UnderWay>,
     owed: fn(program: &str, number: &str) -> Option<u64>,
+    stages: fn(program: &str, number: &str) -> Option<::store::standings::Stage>,
+    said: Vec<::store::said::Line>,
+    line: &'static str,
     // configuration files by path where one is not its setup's configuration as `write` puts it
     files: Vec<(String, String)>,
     failing: Vec<harness::FinalError>,
@@ -512,7 +527,6 @@ struct Net {
     holds: Option<fn(&harness::Query) -> bool>,
     /// the tasks that are to be done by whoever reads
     due: Vec<u64>,
-    /// task is on the roster, and answers what its links are asked (`subject::task_answers`)
     runs_task: bool,
     // who starts any agent's conversations beside its manager
     starters: Vec<u64>,
@@ -663,9 +677,13 @@ impl Default for Net {
             queued: Vec::new(),
             under_way: Vec::new(),
             owed: |_, _| None,
+            stages: |_, _| None,
+            said: Vec::new(),
+            line: "",
             files: Vec::new(),
             failing: Vec::new(),
             wakes: Vec::new(),
+            unnoted: Vec::new(),
             turns: Vec::new(),
             kept: Vec::new(),
             prices: Vec::new(),
@@ -818,13 +836,12 @@ fn due_panel(due: Vec<u64>) -> (String, abi::open::Open<notifications_contract::
 fn standings(net: &Net, program: &str, paths: Vec<Vec<String>>) -> ::store::standings::Standings {
     use ::store::standings::{On, Stage, Standing};
     let stands = |path: Vec<String>| {
-        let account = path.last().and_then(|number| (net.owed)(program, number));
-        let standing = account.map(|account| Standing {
-            stage: Stage::Waiting {
-                on: On::Account(account),
-            },
-            since: NOW,
+        let number = path.last().map_or("", String::as_str);
+        let waits = (net.owed)(program, number).map(|account| Stage::Waiting {
+            on: On::Account(account),
         });
+        let stage = (net.stages)(program, number).or(waits);
+        let standing = stage.map(|stage| Standing { stage, since: NOW });
         (path, standing)
     };
     page(paths.into_iter().map(stands).collect())
@@ -1250,6 +1267,22 @@ fn seated_in(
                 let links = of.filter_map(|row| Some((row.id, task_link(row)?)));
                 harness::Reply::LinksOf(rows(links.collect()))
             }
+            harness::Query::Moments {
+                thread,
+                kinds,
+                page: asked,
+            } => {
+                let moments = kept::moments(&net, thread, &kinds, &asked);
+                harness::Reply::Moments(kept::when_noted(&net, thread, moments))
+            }
+            harness::Query::StepsAt { thread, times } => {
+                let steps = kept::steps_at(&net, thread, &times);
+                harness::Reply::StepsAt(kept::when_noted(&net, thread, steps))
+            }
+            harness::Query::CallEnd { thread, call } => {
+                let end = kept::call_end(&net, thread, &call);
+                harness::Reply::CallEnd(kept::when_noted(&net, thread, end))
+            }
             harness::Query::TurnsNow { conversations } => {
                 let turns = net.turns.iter();
                 let asked = turns.filter(|turn| conversations.contains(&turn.conversation));
@@ -1592,7 +1625,7 @@ fn seated_in(
     });
     work::answers_places(&cx);
     match net.borrow().runs_task {
-        true => subject::task_answers(&cx, &net),
+        true => conversation::task_answers(&cx, &net),
         false => forge_labels_its_changes(&cx, &net),
     }
     cx.host().handle::<ChainStatus>(|()| {
@@ -1611,6 +1644,36 @@ fn seated_in(
     });
     cx.run_until_parked();
     (cx, net)
+}
+
+fn written(cx: &TestAppContext, key: &str) -> Vec<String> {
+    fn gather(node: &view::wire::Node, said: &mut Vec<String>) {
+        match node.text() {
+            Some(text) => said.push(text.to_owned()),
+            None => (node.children().iter()).for_each(|child| gather(child, said)),
+        }
+    }
+    let mut said = Vec::new();
+    gather(cx.node(key), &mut said);
+    said
+}
+
+fn presses(cx: &mut TestAppContext, keys: &[&str]) {
+    for key in keys {
+        cx.simulate_click(key);
+        cx.run_until_parked();
+    }
+}
+
+fn opens_the_conversation(cx: &mut TestAppContext) {
+    presses(cx, &["agent-12", "agent-tab-conversations", "thread-7"]);
+}
+
+fn opens_its_usage(cx: &mut TestAppContext) {
+    match cx.find("thread-actions").is_some() {
+        true => presses(cx, &["thread-actions", "thread-sheet-usage"]),
+        false => presses(cx, &["conversation-usage"]),
+    }
 }
 
 #[test]
@@ -1657,38 +1720,6 @@ fn a_name_in_the_list_of_agents_has_its_line_to_itself() {
 }
 
 #[test]
-fn no_node_shows_on_the_agent_and_in_the_thread() {
-    let net = Net {
-        serving: Vec::new(),
-        ..Net::default()
-    };
-    let (mut cx, _) = seated(net, EDDY);
-    assert!(cx.has_text("No node"), "{:?}", cx.texts());
-    assert!(
-        cx.has_text("No node holds a ready anthropic account"),
-        "{:?}",
-        cx.texts()
-    );
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
-    let missing = "No node holds a ready anthropic account. The model is not asked, and the agent stays silent in chat.";
-    assert!(cx.has_text(missing), "{:?}", cx.texts());
-    assert!(
-        cx.has_text("1. Places model on the node and writes the anthropic accounts into its accounts secret."),
-        "{:?}",
-        cx.texts()
-    );
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
-    cx.simulate_click("thread-7");
-    cx.run_until_parked();
-    assert!(cx.has_text(missing), "{:?}", cx.texts());
-    assert!(cx.has_text("No node"), "{:?}", cx.texts());
-}
-
-#[test]
 fn a_busy_thread_with_held_input_is_working_and_shows_what_waits() {
     let mut net = Net::default();
     net.threads[0].held = 2;
@@ -1710,12 +1741,8 @@ fn a_busy_thread_with_held_input_is_working_and_shows_what_waits() {
     ];
     let (mut cx, _) = seated(net, EDDY);
     assert!(cx.has_text("Working"), "{:?}", cx.texts());
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
-    cx.simulate_click("thread-7");
-    cx.run_until_parked();
+    opens_the_conversation(&mut cx);
+    opens_its_usage(&mut cx);
     for text in [
         "Working",
         "Waiting for the model · 2 messages waiting",
@@ -1726,84 +1753,6 @@ fn a_busy_thread_with_held_input_is_working_and_shows_what_waits() {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
     assert!(!cx.has_text("Stuck"), "{:?}", cx.texts());
-}
-
-#[test]
-fn a_thread_shows_its_transcript_calls_and_usage() {
-    let mut net = Net::default();
-    net.threads[0].frames = 5;
-    net.frames.push((
-        7,
-        frame(
-            4,
-            Body::Notice {
-                text: "the model answered 529, overloaded_error: Overloaded".into(),
-            },
-        ),
-    ));
-    net.frames.push((
-        7,
-        frame(
-            5,
-            Body::Compaction {
-                wire: Wire::AnthropicMessages,
-                block: r#"{"type":"compaction","content":"Ada asked about payments."}"#.into(),
-            },
-        ),
-    ));
-    net.withheld = vec![(
-        7,
-        WithheldFrame {
-            seq: 3,
-            size: 48_200,
-        },
-    )];
-    let (mut cx, _) = seated(net, EDDY);
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
-    cx.simulate_click("thread-7");
-    cx.run_until_parked();
-    for text in [
-        "#general · 7",
-        "Waiting for the model",
-        // the post whole, harness's framing line kept
-        "Ada mentioned you in chat channel general:\nWhy is payments slow?",
-        "Reading the deploy log first.",
-        "Tool call · forge_log · toolu_01",
-        "Assistant · asked for tool calls",
-        "System · notice",
-        "the model answered 529, overloaded_error: Overloaded",
-        "System · summary",
-        "Open in chat",
-    ] {
-        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
-    }
-    // the thread's usage opens under its strip
-    assert!(!cx.has_text("1 summary"));
-    cx.simulate_click("thread-usage-toggle");
-    cx.run_until_parked();
-    for text in [
-        "input 1,204 · output 312 · cache read 38,410 · cache write 0 · all 39,926",
-        "1 summary",
-        "72,140 / 200,000 tokens · 36%",
-    ] {
-        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
-    }
-    for text in [
-        "c41a90e2 payments: timeout 3s -> 0.8s",
-        "Read in parts · 48,200 bytes",
-    ] {
-        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
-    }
-    assert!(cx.find("work-2").is_none());
-    assert!(cx.find("call-toolu_01").is_none());
-    cx.simulate_click("Open in chat");
-    assert_eq!(
-        cx.host().visited(LinkPlace::Here),
-        ["duck://garage-0a1b2c3d/@ducktape-industries/chat/general"]
-    );
 }
 
 fn streaming() -> Partial {
@@ -1831,71 +1780,14 @@ fn streaming() -> Partial {
 }
 
 #[test]
-fn the_reply_the_model_is_streaming_grows_under_the_transcript() {
-    let net = Net {
-        partials: vec![(7, streaming())],
-        ..Net::default()
-    };
-    let (mut cx, shared) = seated(net, EDDY);
-    let changes = cx.host().stand::<harness::Harness>();
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
-    cx.simulate_click("thread-7");
-    cx.run_until_parked();
-    for text in [
-        "is answering",
-        "14 events so far",
-        "Thinking",
-        "The log names the deploy",
-        "The slowdown began with",
-        "forge_log",
-        r#"{"repo":"pay"#,
-        "Assistant · streaming · not recorded yet",
-    ] {
-        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
-    }
-    let broken = Partial {
-        flow: Flow::Broken {
-            reason: "event 15 arrived where event 14 was due".into(),
-        },
-        ..streaming()
-    };
-    shared.borrow_mut().partials = vec![(7, broken)];
-    changes.moved();
-    cx.run_until_parked();
-    assert!(
-        cx.has_text("the reply broke: event 15 arrived where event 14 was due"),
-        "{:?}",
-        cx.texts()
-    );
-    shared.borrow_mut().partials.clear();
-    changes.moved();
-    cx.run_until_parked();
-    assert!(cx.find("thread-partial").is_none());
-}
-
-#[test]
 fn a_window_not_learned_yet_shows_the_tokens_alone() {
     let mut net = Net::default();
     net.setups[0] = setup(SCOUT, "Scout", EDDY, Window::Unasked);
     let (mut cx, _) = seated(net, EDDY);
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
-    assert!(cx.has_text("72K tokens"), "{:?}", cx.texts());
-    cx.simulate_click("agent-tab-setup");
-    cx.run_until_parked();
+    presses(&mut cx, &["agent-12", "agent-tab-setup"]);
     assert!(cx.has_text("not asked yet"), "{:?}", cx.texts());
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
-    cx.simulate_click("thread-7");
-    cx.run_until_parked();
-    assert!(cx.has_text("72K tokens"), "{:?}", cx.texts());
-    cx.simulate_click("thread-usage-toggle");
-    cx.run_until_parked();
+    presses(&mut cx, &["agent-tab-conversations", "thread-7"]);
+    opens_its_usage(&mut cx);
     assert!(cx.has_text("72,140 tokens"), "{:?}", cx.texts());
     assert!(cx.has_text("0 summaries"), "{:?}", cx.texts());
 }
@@ -1925,17 +1817,12 @@ fn the_agent_tabs_move_with_the_arrows_as_a_click_moves_them() {
 #[test]
 fn close_and_take_back_are_the_managers_alone() {
     let (mut cx, _) = seated(Net::default(), ADA);
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
+    presses(&mut cx, &["agent-12", "agent-tab-conversations"]);
     assert!(cx.has_text("Scout"), "{:?}", cx.texts());
     assert!(cx.find("agent-more").is_none());
     assert!(cx.find("agent-edit").is_none());
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
-    cx.simulate_click("thread-7");
-    cx.run_until_parked();
+    presses(&mut cx, &["thread-7"]);
+    opens_its_usage(&mut cx);
     assert!(cx.has_text("#general · 7"), "{:?}", cx.texts());
     assert!(cx.find("thread-close").is_none());
 
@@ -1943,23 +1830,15 @@ fn close_and_take_back_are_the_managers_alone() {
     cx.host()
         .handle::<Submit<harness::Harness>>(|_| Ok(applied(Vec::new())));
     identity_takes(&cx);
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
-    cx.simulate_click("thread-7");
-    cx.run_until_parked();
-    cx.simulate_click("thread-close");
-    cx.run_until_parked();
+    opens_the_conversation(&mut cx);
+    opens_its_usage(&mut cx);
+    presses(&mut cx, &["thread-close"]);
     assert!(
         cx.has_text("Close this conversation? It is the agent's current one, so the next message to the agent opens a new conversation with fresh context."),
         "{:?}",
         cx.texts()
     );
-    cx.simulate_click("thread-close-confirm");
-    cx.run_until_parked();
-    cx.simulate_click("thread-back");
-    cx.run_until_parked();
+    presses(&mut cx, &["thread-close-confirm", "used-back", "agent-12"]);
     from_menu(&mut cx, "remove");
     cx.run_until_parked();
     assert!(
@@ -2694,20 +2573,15 @@ fn the_proposed_configuration_is_the_agents_own_shared_folder() {
 #[test]
 fn the_agent_shows_its_configuration_model_threads_and_usage() {
     let (mut cx, _) = seated(Net::default(), EDDY);
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
+    presses(&mut cx, &["agent-12", "agent-tab-conversations"]);
     for text in [
         "agent · account 12 · managed by Eddy · claude-sonnet-5-5 · 2 tools",
         "#general · 7",
-        "Current",
-        "waiting for the model",
+        "Working now",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
-    cx.simulate_click("agent-tab-setup");
-    cx.run_until_parked();
+    presses(&mut cx, &["agent-tab-setup"]);
     for text in [
         "read at each model call · snapshot abababababab",
         "claude-sonnet-5-5",
@@ -2726,20 +2600,16 @@ fn the_agent_shows_its_configuration_model_threads_and_usage() {
         !cx.has_text("#release · 3"),
         "a closed one waits behind Closed"
     );
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
-    cx.simulate_click("agent-sessions-closed");
-    cx.run_until_parked();
-    for text in ["#release · 3", "closed at block 9,003"] {
-        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
-    }
+    presses(
+        &mut cx,
+        &["agent-tab-conversations", "agent-sessions-closed"],
+    );
+    assert!(cx.has_text("#release · 3"), "{:?}", cx.texts());
+    assert!(written(&cx, "thread-3").contains(&"Closed".to_owned()));
     assert!(!cx.has_text("#general · 7"), "{:?}", cx.texts());
     // the prompt is folded until a press opens it
     assert!(!cx.has_text("You are Scout."));
-    cx.simulate_click("agent-tab-setup");
-    cx.run_until_parked();
-    cx.simulate_click("system");
-    cx.run_until_parked();
+    presses(&mut cx, &["agent-tab-setup", "system"]);
     assert!(cx.has_text("You are Scout."), "{:?}", cx.texts());
 }
 
@@ -2780,22 +2650,18 @@ fn an_agent_whose_configuration_harness_cannot_run_says_what_is_wrong() {
     let problem = "the agent's configuration /home/Eddy/agents/scout.md is malformed: its front matter has no closing +++ line";
     assert!(cx.has_text("Not configured"), "{:?}", cx.texts());
     assert!(cx.has_text(problem), "{:?}", cx.texts());
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
-    cx.simulate_click("agent-tab-setup");
-    cx.run_until_parked();
+    presses(
+        &mut cx,
+        &["agent-12", "agent-tab-conversations", "agent-tab-setup"],
+    );
     assert!(cx.has_text(problem), "{:?}", cx.texts());
     assert!(
         cx.has_text("No system prompt is read until the file is fixed."),
         "{:?}",
         cx.texts()
     );
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
-    cx.simulate_click("thread-7");
-    cx.run_until_parked();
+    presses(&mut cx, &["agent-tab-conversations", "thread-7"]);
+    opens_its_usage(&mut cx);
     assert!(cx.has_text(problem), "{:?}", cx.texts());
     let opened = format!(
         "Scout · opened {} at block 8,960 · asks no model until its configuration is fixed",
@@ -3006,7 +2872,6 @@ fn a_work_link_opens_its_thread() {
         .stream::<HostRoute>()
         .send("12/chat/general".into());
     cx.run_until_parked();
-    assert!(cx.has_text("#general · 7"), "{:?}", cx.texts());
     assert!(
         cx.has_text("Reading the deploy log first."),
         "{:?}",
@@ -3030,8 +2895,7 @@ fn a_work_link_opens_its_thread() {
         "{:?}",
         cx.texts()
     );
-    cx.simulate_click("agent-tab-setup");
-    cx.run_until_parked();
+    presses(&mut cx, &["agent-tab-setup"]);
     assert!(cx.has_text("1 line · “You are Scout.”"), "{:?}", cx.texts());
 }
 
@@ -3204,7 +3068,7 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
                     "agent-12",
                     "agent-tab-conversations",
                     "thread-7",
-                    "payload-call-2-1",
+                    "step-2-1-press",
                 ],
             ),
             DESK,
@@ -3281,7 +3145,7 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
                     "agent-12",
                     "agent-tab-conversations",
                     "thread-7",
-                    "payload-call-2-1",
+                    "step-2-1-press",
                 ],
             ),
             PHONE,
@@ -3411,24 +3275,18 @@ fn a_conversation_shows_the_model_it_keeps_and_not_its_agents_new_front() {
         window: Window::Tokens(200_000),
     });
     let (mut cx, _) = seated(net, EDDY);
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
-    assert!(
-        cx.has_text("36%"),
-        "the row meters against the window it keeps: {:?}",
-        cx.texts()
-    );
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
-    cx.simulate_click("thread-7");
-    cx.run_until_parked();
+    opens_the_conversation(&mut cx);
+    opens_its_usage(&mut cx);
     let opened = format!(
         "Scout · opened {} at block 8,960 · {SONNET}",
         view::design::day(post(1, "").time)
     );
     assert!(cx.has_text(&opened), "{opened}: {:?}", cx.texts());
+    assert!(
+        cx.has_text("72,140 / 200,000 tokens · 36%"),
+        "against the window it keeps: {:?}",
+        cx.texts()
+    );
 }
 
 const STATS_HOUR: u64 = 3_600_000;
@@ -3619,4 +3477,137 @@ fn a_head_redraws_the_usage_screen_when_a_last_use_reads_otherwise() {
         cx.texts()
     );
     assert!(!cx.has_text("59m"), "{:?}", cx.texts());
+}
+
+#[test]
+fn no_node_shows_on_the_agent_and_over_the_conversation() {
+    let net = Net {
+        serving: Vec::new(),
+        ..Net::default()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    assert!(cx.has_text("No node"), "{:?}", cx.texts());
+    assert!(
+        cx.has_text("No node holds a ready anthropic account"),
+        "{:?}",
+        cx.texts()
+    );
+    presses(&mut cx, &["agent-12", "agent-tab-conversations"]);
+    let missing = "No node holds a ready anthropic account. The model is not asked, and the agent stays silent in chat.";
+    assert!(cx.has_text(missing), "{:?}", cx.texts());
+    assert!(
+        cx.has_text("1. Places model on the node and writes the anthropic accounts into its accounts secret."),
+        "{:?}",
+        cx.texts()
+    );
+    presses(&mut cx, &["agent-tab-conversations", "thread-7"]);
+    opens_its_usage(&mut cx);
+    assert!(cx.has_text(missing), "{:?}", cx.texts());
+    assert!(cx.has_text("No node"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_conversation_shows_its_record_and_what_it_used() {
+    let mut net = Net::default();
+    net.threads[0].frames = 5;
+    net.frames.push((
+        7,
+        frame(
+            4,
+            Body::Notice {
+                text: "the model answered 529, overloaded_error: Overloaded".into(),
+            },
+        ),
+    ));
+    net.frames.push((
+        7,
+        frame(
+            5,
+            Body::Compaction {
+                wire: Wire::AnthropicMessages,
+                block: r#"{"type":"compaction","content":"Ada asked about payments."}"#.into(),
+            },
+        ),
+    ));
+    net.withheld = vec![(
+        7,
+        WithheldFrame {
+            seq: 3,
+            size: 48_200,
+        },
+    )];
+    let (mut cx, _) = seated(net, EDDY);
+    opens_the_conversation(&mut cx);
+    for text in [
+        "Ada mentioned you in chat channel general: Why is payments slow?",
+        "Reading the deploy log first.",
+        "forge log",
+        "20 payments",
+        "Note",
+        "the model answered 529, overloaded_error: Overloaded",
+        "Summed up all that was before",
+    ] {
+        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
+    }
+    let result = "c41a90e2 payments: timeout 3s -> 0.8s";
+    assert!(!cx.has_text(result), "{:?}", cx.texts());
+    presses(&mut cx, &["step-2-1-press"]);
+    for text in [
+        result,
+        "48,200 bytes, more than the agent reads at once: it reads this in parts",
+    ] {
+        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
+    }
+    opens_its_usage(&mut cx);
+    for text in [
+        "#general · 7",
+        "Waiting for the model",
+        "input 1,204 · output 312 · cache read 38,410 · cache write 0 · all 39,926",
+        "1 summary",
+        "72,140 / 200,000 tokens · 36%",
+    ] {
+        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
+    }
+    cx.simulate_click("thread-open");
+    assert_eq!(
+        cx.host().visited(LinkPlace::Here),
+        ["duck://garage-0a1b2c3d/@ducktape-industries/chat/general"]
+    );
+}
+
+#[test]
+fn the_reply_the_model_is_streaming_grows_under_the_record() {
+    let net = Net {
+        partials: vec![(7, streaming())],
+        ..Net::default()
+    };
+    let (mut cx, shared) = seated(net, EDDY);
+    let changes = cx.host().stand::<harness::Harness>();
+    opens_the_conversation(&mut cx);
+    for text in [
+        "is answering",
+        "The log names the deploy",
+        "The slowdown began with",
+        "forge log",
+    ] {
+        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
+    }
+    let broken = Partial {
+        flow: Flow::Broken {
+            reason: "event 15 arrived where event 14 was due".into(),
+        },
+        ..streaming()
+    };
+    shared.borrow_mut().partials = vec![(7, broken)];
+    changes.moved();
+    cx.run_until_parked();
+    assert!(
+        cx.has_text("the reply broke: event 15 arrived where event 14 was due"),
+        "{:?}",
+        cx.texts()
+    );
+    shared.borrow_mut().partials.clear();
+    changes.moved();
+    cx.run_until_parked();
+    assert!(!cx.has_text("The slowdown began with"), "{:?}", cx.texts());
 }

@@ -8,7 +8,7 @@ use crate::discussed::{register_answers, withdraw_a_page};
 use crate::filed::register_a_page;
 use crate::heard::{OLD_LINKS, hear_a_page, leave_a_page_no_link_names, subscribe};
 use crate::rules::file_a_page;
-use crate::state::{COUNTS, FINISHED, LINKING, LISTENED, MESSAGES_LINKED, NEWEST_BY_STATUS};
+use crate::state::{COUNTS, FINISHED, LINKING, LISTENED, MESSAGES_LINKED, NEWEST_BY_STATUS, NOWS};
 use crate::{Op, PageRequest};
 
 fn page(after: Option<Vec<u8>>) -> PageRequest {
@@ -49,6 +49,7 @@ pub(crate) const MOVES: &[Move] = &[
         crate::said::keep_a_page(ctx, &page(after))
     })
     .into(&[LINKING.table(), MESSAGES_LINKED.table()]),
+    Move::new("each task's NOW lines listed", crate::nows::keep_a_page).refilling(&[NOWS.table()]),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {

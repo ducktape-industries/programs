@@ -234,6 +234,20 @@ pub(crate) fn last_moved(card: &Card) -> Option<u64> {
     card.last_time
 }
 
+pub(crate) fn lasted(millis: u64) -> String {
+    let minutes = millis / 60_000;
+    match (minutes / 60, minutes % 60) {
+        (0, 0) => format!("{} s", millis / 1_000),
+        (0, minutes) => format!("{minutes} min"),
+        (hours, 0) => format!("{hours} h"),
+        (hours, minutes) => format!("{hours} h {minutes} min"),
+    }
+}
+
+pub(crate) fn steps(count: u64) -> String {
+    design::plural(count, "step", "steps")
+}
+
 /// When something was: its clock time on the reader's day, `yesterday` as it is given, else its day.
 pub(crate) fn when(now: u64, then: u64, yesterday: &str) -> String {
     const DAY: u64 = 24 * 60 * 60 * 1000;
@@ -286,35 +300,6 @@ pub(crate) fn context_words(context: harness_contract::Context, window: Option<u
         (harness_contract::Context::Measured(tokens), _) => {
             format!("{} tokens", design::grouped(tokens))
         }
-        (harness_contract::Context::Overflowed, _) => "over the model’s window".to_owned(),
-    }
-}
-
-pub(crate) fn short(tokens: u64) -> String {
-    match tokens {
-        0..1_000 => tokens.to_string(),
-        1_000..1_000_000 => format!("{}K", tokens / 1_000),
-        _ => format!("{}M", tokens / 1_000_000),
-    }
-}
-
-pub(crate) fn full(context: harness_contract::Context, window: Option<u64>) -> Option<u64> {
-    let window = window.filter(|window| *window > 0)?;
-    Some(match context {
-        harness_contract::Context::Measured(tokens) => tokens.saturating_mul(100) / window,
-        harness_contract::Context::Overflowed => 100,
-    })
-}
-
-pub(crate) fn context_short(context: harness_contract::Context, window: Option<u64>) -> String {
-    match (context, window.filter(|window| *window > 0)) {
-        (harness_contract::Context::Measured(tokens), Some(window)) => format!(
-            "{} of {} · {}%",
-            short(tokens),
-            short(window),
-            tokens.saturating_mul(100) / window
-        ),
-        (harness_contract::Context::Measured(tokens), None) => format!("{} tokens", short(tokens)),
         (harness_contract::Context::Overflowed, _) => "over the model’s window".to_owned(),
     }
 }
@@ -589,20 +574,6 @@ pub(crate) fn revokes(name: &str) -> String {
     )
 }
 
-pub(crate) fn thread_words(thread: &harness_contract::ThreadRow) -> Option<String> {
-    match (thread.closed, thread_state(thread)) {
-        (true, _) => Some(format!(
-            "closed at block {}",
-            design::grouped(thread.last_height)
-        )),
-        (false, State::Working) => Some(match thread.held {
-            0 => asking_lower(thread.asking),
-            held => format!("{} · {held} waiting", asking_lower(thread.asking)),
-        }),
-        (false, _) => None,
-    }
-}
-
 pub(crate) struct Status {
     pub state: Option<State>,
     pub words: String,
@@ -715,25 +686,9 @@ pub(crate) fn opened_words(shown: &Transcript, called: Called) -> String {
     )
 }
 
-pub(crate) fn author(author: &harness_contract::Principal, called: Called) -> String {
-    match author {
-        harness_contract::Principal::Account(number) => called.name(*number),
-        harness_contract::Principal::Root => "the chain".to_owned(),
-    }
-}
-
 pub(crate) fn held_rest(shown: &Transcript) -> Option<String> {
     let rest = shown.thread.held.saturating_sub(shown.held.len() as u64);
     (rest > 0).then(|| format!("and {rest} more"))
-}
-
-pub(crate) fn held_author(body: &Body, called: Called) -> String {
-    match body {
-        #[allow(deprecated)]
-        Body::Post { author: who, .. } | Body::Light { author: who, .. } => author(who, called),
-        Body::Notice { .. } => "Notice".to_owned(),
-        _ => "harness".to_owned(),
-    }
 }
 
 pub(crate) fn first_line(text: &str) -> String {
@@ -753,6 +708,10 @@ pub(crate) fn frame_meta(frame: &Frame) -> String {
     meta
 }
 
+pub(crate) fn moment_meta(moment: &harness_contract::Moment) -> String {
+    format!("#{} · timestamp {}", moment.seq, moment.time)
+}
+
 pub(crate) fn flow_words(partial: &Partial) -> (String, Option<String>) {
     let events = design::plural(partial.next_seq, "event", "events");
     match &partial.flow {
@@ -768,14 +727,6 @@ pub(crate) fn flow_failed(partial: &Partial) -> bool {
     matches!(
         partial.flow,
         Flow::Broken { .. } | Flow::Failed { .. } | Flow::Pictures { .. } | Flow::Overflowed
-    )
-}
-
-pub(crate) fn size_words(text: &str) -> String {
-    format!(
-        "{} · {}",
-        design::plural(text.len() as u64, "byte", "bytes"),
-        design::plural(text.lines().count() as u64, "line", "lines")
     )
 }
 

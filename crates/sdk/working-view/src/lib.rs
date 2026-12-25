@@ -108,13 +108,19 @@ impl Doing {
     }
 
     pub fn drawn_as(&self) -> &str {
-        let by_kind = match (self, self.kind()) {
-            (Doing::Thinking, _) => "brain",
-            (_, Some(ToolKind::Looks)) => "search",
-            (_, Some(ToolKind::Writes)) => "pencil",
-            (_, Some(ToolKind::Runs | ToolKind::Other(_)) | None) => "square-terminal",
+        let by_kind = match self {
+            Doing::Thinking => "brain",
+            _ => kind_drawn_as(self.kind()),
         };
         self.icon().unwrap_or(by_kind)
+    }
+}
+
+pub fn kind_drawn_as(kind: Option<ToolKind>) -> &'static str {
+    match kind {
+        Some(ToolKind::Looks) => "search",
+        Some(ToolKind::Writes) => "pencil",
+        Some(ToolKind::Runs | ToolKind::Other(_)) | None => "square-terminal",
     }
 }
 

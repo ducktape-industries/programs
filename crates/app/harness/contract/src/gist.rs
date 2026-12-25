@@ -41,6 +41,78 @@ pub enum GistTold {
     Refused { call: String, parts: Vec<u32> },
 }
 
+/// What makes a frame one of `Moments`: that somebody said something to it, that it posted, that a
+/// write of it answered duck:// links, that a call of it was refused, or that its turn ended on words
+/// said nowhere else.
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+)]
+pub enum MomentKind {
+    Asked,
+    Posted,
+    Made,
+    Refused,
+    Ended,
+}
+
+impl MomentKind {
+    pub const EVERY: [MomentKind; 5] = [
+        MomentKind::Asked,
+        MomentKind::Posted,
+        MomentKind::Made,
+        MomentKind::Refused,
+        MomentKind::Ended,
+    ];
+}
+
+/// One frame a person follows a conversation by: what is told of it, of the kinds asked for alone.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Moment {
+    pub seq: u64,
+    pub time: u64,
+    pub told: Vec<Open<GistTold>>,
+    pub refused: Vec<RefusedCall>,
+}
+
+/// A refused call of a moment: its tool, what it did in that tool's words, and why it was refused.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct RefusedCall {
+    pub part: GistPart,
+    pub tool: String,
+    pub doing: String,
+    pub kind: Option<ToolKind>,
+    pub why: String,
+}
+
+/// How far a conversation had come by a time: its steps by then, and the last frame by then that took
+/// one, 0 before the first. The steps between two times lie in the frames after the one and up to the
+/// other.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema,
+)]
+pub struct StepsBy {
+    pub steps: u64,
+    pub frame: u64,
+}
+
+/// An answer harness gives of a conversation once it has noted every frame of it. Some kept before it
+/// noted any may still wait for its walk, and until then it says `NotYet`, so that no answer leaves out
+/// what it does not say.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum WhenNoted<T> {
+    NotYet,
+    Noted(T),
+}
+
 /// The frames of one conversation that led to a post, or, with no post named, to where it stands.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Stretch {

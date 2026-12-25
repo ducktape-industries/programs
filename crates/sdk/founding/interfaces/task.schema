@@ -796,6 +796,33 @@
       }
     ],
     [
+      "Line",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "time",
+                "u64"
+              ],
+              [
+                "text",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "LinkPreviews",
       {
         "struct": {
@@ -823,6 +850,25 @@
               [
                 "paths",
                 "Vec<Vec<String>>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinkSaid",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "Vec<String>"
               ],
               [
                 "page",
@@ -1852,6 +1898,19 @@
       }
     ],
     [
+      "Open<Line>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Linking>",
       {
         "sequence": {
@@ -2535,6 +2594,29 @@
               [
                 "items",
                 "Vec<Open<Candidate>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<Line>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Line>>"
               ],
               [
                 "next",
@@ -3230,6 +3312,11 @@
               33,
               "Linking",
               "Query__Linking"
+            ],
+            [
+              34,
+              "LinkSaid",
+              "Query__LinkSaid"
             ]
           ]
         }
@@ -3509,6 +3596,18 @@
           "fields": {
             "unnamed_fields": [
               "LinkProgress"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkSaid",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinkSaid"
             ]
           }
         }
@@ -3993,6 +4092,11 @@
               25,
               "Linking",
               "Reply__Linking"
+            ],
+            [
+              26,
+              "LinkSaid",
+              "Reply__LinkSaid"
             ]
           ]
         }
@@ -4161,6 +4265,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<(Vec<String>, Option<Open<Progress>>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinkSaid",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<Line>>"
             ]
           }
         }
@@ -4872,6 +4988,10 @@
                 "()"
               ],
               [
+                "sn/",
+                "()"
+              ],
+              [
                 "lg/",
                 "()"
               ],
@@ -5164,6 +5284,19 @@
       {
         "sequence": {
           "elements": "Open<Candidate>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Line>>",
+      {
+        "sequence": {
+          "elements": "Open<Line>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -5515,6 +5648,10 @@
               ],
               [
                 "messages linked under names task keeps",
+                "()"
+              ],
+              [
+                "each task's NOW lines listed",
                 "()"
               ]
             ]

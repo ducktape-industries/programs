@@ -9,8 +9,6 @@ fn the_manager_starts_or_forks_a_conversation_from_the_agent_page() {
     cx.run_until_parked();
     cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
-    assert!(cx.find("thread-7-current").is_some(), "{:?}", cx.texts());
-    assert!(cx.find("thread-3-current").is_none());
     cx.simulate_click("agent-new-thread");
     cx.run_until_parked();
     cx.simulate_click("agent-tab-conversations");
@@ -27,7 +25,7 @@ fn the_manager_starts_or_forks_a_conversation_from_the_agent_page() {
 }
 
 #[test]
-fn only_the_manager_sees_new_and_fork_and_no_current_conversation_shows_no_current_badge() {
+fn only_the_manager_sees_new_and_fork() {
     let (mut cx, _) = seated(Net::default(), ADA);
     cx.simulate_click("agent-12");
     cx.run_until_parked();
@@ -35,16 +33,19 @@ fn only_the_manager_sees_new_and_fork_and_no_current_conversation_shows_no_curre
     cx.run_until_parked();
     assert!(cx.find("agent-new-thread").is_none());
     assert!(cx.find("agent-fork-thread").is_none());
+}
 
-    let mut net = Net::default();
-    net.setups[0].current = None;
-    let (mut cx, _) = seated(net, EDDY);
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
-    assert!(cx.find("agent-new-thread").is_some());
-    assert!(cx.find("thread-7-current").is_none());
+#[test]
+fn a_conversation_says_whether_it_is_the_agents_current_one() {
+    for current in [Some(7), None] {
+        let mut net = Net::default();
+        net.setups[0].current = current;
+        let (mut cx, _) = seated(net, EDDY);
+        opens_the_conversation(&mut cx);
+        opens_its_usage(&mut cx);
+        let says_so = cx.find("thread-current").is_some();
+        assert_eq!(says_so, current.is_some(), "{:?}", cx.texts());
+    }
 }
 
 #[test]
@@ -56,8 +57,7 @@ fn closing_a_conversation_says_whether_it_is_the_current_one() {
     cx.run_until_parked();
     cx.simulate_click("agent-sessions-closed");
     cx.run_until_parked();
-    cx.simulate_click("thread-3");
-    cx.run_until_parked();
+    presses(&mut cx, &["thread-3", "conversation-usage"]);
     assert!(
         cx.find("thread-close").is_none(),
         "a closed conversation closes no more"
@@ -70,8 +70,7 @@ fn closing_a_conversation_says_whether_it_is_the_current_one() {
     cx.run_until_parked();
     cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
-    cx.simulate_click("thread-3");
-    cx.run_until_parked();
+    presses(&mut cx, &["thread-3", "conversation-usage"]);
     cx.simulate_click("thread-close");
     cx.run_until_parked();
     assert!(
@@ -98,9 +97,7 @@ fn a_conversation_reads_by_its_number_and_its_room_by_the_name_chat_gives_it() {
     cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     assert!(cx.has_text("#payments · 7"), "{:?}", cx.texts());
-    cx.simulate_click("thread-7");
-    cx.run_until_parked();
-    assert!(cx.find("thread-place").is_some());
+    presses(&mut cx, &["thread-7", "conversation-tab-progress"]);
     assert!(cx.has_text("#payments · 7"), "{:?}", cx.texts());
     assert!(
         cx.texts().iter().all(|text| !text.contains(ROOM)),
@@ -109,7 +106,7 @@ fn a_conversation_reads_by_its_number_and_its_room_by_the_name_chat_gives_it() {
     );
     assert_eq!(
         cx.host().requests::<HostTitle>().last().map(String::as_str),
-        Some("Scout · #payments · 7")
+        Some("#payments · 7")
     );
 }
 
@@ -128,12 +125,8 @@ fn the_strip_says_what_the_conversation_did_last_or_that_it_closed() {
     net.threads[0].asking = Asking::Idle;
     net.threads[0].last_stop = Some(Stop::EndTurn);
     let (mut cx, _) = seated(net, EDDY);
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
-    cx.simulate_click("thread-7");
-    cx.run_until_parked();
+    opens_the_conversation(&mut cx);
+    opens_its_usage(&mut cx);
     let last = format!(
         "3 frames · last at {}, {}",
         view::design::clock(LAST_TIME),
@@ -142,14 +135,12 @@ fn the_strip_says_what_the_conversation_did_last_or_that_it_closed() {
     for text in ["Idle", "Answered", last.as_str()] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
-    cx.simulate_click("thread-back");
-    cx.run_until_parked();
+    presses(&mut cx, &["used-back", "conversation-back"]);
     cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     cx.simulate_click("agent-sessions-closed");
     cx.run_until_parked();
-    cx.simulate_click("thread-3");
-    cx.run_until_parked();
+    presses(&mut cx, &["thread-3", "conversation-usage"]);
     for text in ["Closed", "0 frames · closed at block 9,003"] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
@@ -158,16 +149,16 @@ fn the_strip_says_what_the_conversation_did_last_or_that_it_closed() {
 #[test]
 fn where_an_entry_is_copies_on_a_press() {
     let (mut cx, _) = seated(Net::default(), EDDY);
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
-    cx.simulate_click("thread-7");
-    cx.run_until_parked();
-    cx.simulate_click("meta-1");
-    cx.run_until_parked();
-    cx.simulate_click("meta-2");
-    cx.run_until_parked();
+    opens_the_conversation(&mut cx);
+    presses(
+        &mut cx,
+        &[
+            "step-1-0-press",
+            "step-1-0-meta",
+            "step-2-0-press",
+            "step-2-0-meta",
+        ],
+    );
     assert_eq!(
         cx.host().requests::<ClipboardWrite>(),
         [
@@ -212,57 +203,19 @@ fn the_agents_topic_shows_beside_its_conversation_and_never_in_place_of_its_name
     cx.run_until_parked();
     cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
-    assert!(cx.find("thread-7-topic").is_some(), "{:?}", cx.texts());
-    assert!(cx.has_text(&quoted), "{:?}", cx.texts());
-    assert!(
-        cx.find("thread-3-topic").is_none(),
-        "a thread with none shows none"
-    );
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
-    cx.simulate_click("thread-7");
-    cx.run_until_parked();
-    assert!(cx.has_text("#general · 7"), "{:?}", cx.texts());
-    assert!(cx.find("thread-topic").is_some(), "{:?}", cx.texts());
-    assert!(cx.has_text(&quoted), "{:?}", cx.texts());
+    assert_eq!(written(&cx, "thread-7-line"), [TOPIC]);
+    presses(&mut cx, &["thread-7"]);
     assert_eq!(
         cx.host().requests::<HostTitle>().last().map(String::as_str),
-        Some("Scout · #general · 7")
+        Some("#general · 7")
     );
-
-    cx.simulate_touch(true);
-    cx.simulate_resize(390., 844.);
-    cx.run_until_parked();
-    assert!(cx.find("thread-topic").is_some(), "{:?}", cx.texts());
-    assert!(cx.has_text("#general · 7"), "{:?}", cx.texts());
-    cx.simulate_back();
-    cx.run_until_parked();
-    assert!(cx.has_text(&quoted), "{:?}", cx.texts());
-}
-
-#[test]
-fn a_conversation_bound_to_a_place_wears_a_bound_badge_on_desktop_and_phone() {
-    let mut net = Net::default();
-    let mut bound = thread(11, SCOUT, EDDY, "chat/deploys");
-    bound.title = "conversation 11, bound to chat channel deploys".into();
-    net.threads.push(bound);
-    net.bound = vec![11];
-    let (mut cx, _) = seated(net, EDDY);
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
-    assert!(cx.find("thread-11-bound").is_some(), "{:?}", cx.texts());
-    assert!(cx.has_text("Bound"), "{:?}", cx.texts());
-    assert!(cx.find("thread-11-current").is_none());
-    assert!(cx.find("thread-7-current").is_some());
-    assert!(cx.find("thread-7-bound").is_none());
-
-    cx.simulate_touch(true);
-    cx.simulate_resize(390., 844.);
-    cx.run_until_parked();
-    assert!(cx.find("thread-11-bound").is_some(), "{:?}", cx.texts());
-    assert!(cx.find("thread-7-bound").is_none());
+    opens_its_usage(&mut cx);
+    for phone in [false, true] {
+        cx.simulate_touch(phone);
+        cx.run_until_parked();
+        assert!(cx.has_text("#general · 7"), "{:?}", cx.texts());
+        assert_eq!(written(&cx, "thread-topic"), [quoted.as_str()]);
+    }
 }
 
 #[test]

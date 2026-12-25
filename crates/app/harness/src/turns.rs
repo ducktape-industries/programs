@@ -86,12 +86,9 @@ pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Resul
     if matches!(frame.body, Body::Turn { .. }) {
         crate::state::LAST_TURNS.put(ctx, &thread.id, &frame.height);
     }
-    if let Some(call) = frame.body.ends() {
-        crate::state::CALL_ENDS.put(ctx, &(thread.id, call.to_owned()), &seq);
-    }
     crate::usage::recorded(ctx, thread, &frame)?;
     crate::extensions::recorded(ctx, thread, &frame)?;
-    FRAMES.append(ctx, thread.id, &frame)?;
+    FRAMES.append(ctx, thread, &frame)?;
     if let Body::Read { call, .. } = &frame.body {
         ctx.blob_release_lines(crate::tools::held_for(thread.id, call));
     }

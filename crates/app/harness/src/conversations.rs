@@ -1195,6 +1195,7 @@ fn copied(ctx: &ExecCtx, from: &ThreadRow, row: &mut ThreadRow, first: u64) -> R
             ANSWERED.put(ctx, &(row.id, frame.seq), &answerer);
         }
     }
+    crate::moments::copied(ctx, row, &frames);
     FRAMES.settle(ctx, row.id, cut)?;
     crate::pictures::forked(ctx, from.id, row.id, &frames)?;
     let inputs = frames.iter().filter(|frame| frame.body.input());

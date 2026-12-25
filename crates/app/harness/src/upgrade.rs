@@ -4,6 +4,7 @@ use ::program::schema::Table;
 use ::program::{Error, ExecCtx};
 use moves::Move;
 
+use crate::moments::{MOMENTS, NOTED, STEPS};
 use crate::resumed_lines::{WITHDRAW_DONE, WITHDRAWN};
 use crate::state::{
     ANSWERED, CALL_POSITIONS, CALLS, CARRIED, FRAMES, HELD, LANES, LIVE, POST_THINKING, POST_TURNS,
@@ -19,6 +20,7 @@ const IN_BLOBS: &[Table] = &[
     LIVE.blob_ids_table(),
 ];
 const IN_RUNS: &[Table] = &[FRAMES.tables()[2]];
+const NOTED_AS_KEPT: &[Table] = &[MOMENTS.packs_table(), STEPS.packs_table(), NOTED.table()];
 
 pub(crate) const MOVES: &[Move] = &[
     Move::new("transcripts in blobs", |ctx, after| {
@@ -116,6 +118,10 @@ pub(crate) const MOVES: &[Move] = &[
         crate::sessions::moved_page(ctx, after, 64)
     })
     .refilling(&[crate::threads::MOVED.table()]),
+    Move::new(crate::moments::WALK, |ctx, after| {
+        crate::moments::note_page(ctx, after, 64)
+    })
+    .into(NOTED_AS_KEPT),
     Move::new("frames in runs", |ctx, after| {
         crate::transcript::gather_page(ctx, after, 96)
     })

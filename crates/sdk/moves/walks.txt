@@ -72,6 +72,7 @@ harness: notice queue retired
 harness: waits cleared
 harness: resumed lines withdrawn
 harness: when each agent last moved
+harness: moments and steps noted
 harness: frames in runs
 harness: calls in packs
 harness: places of calls in packs
@@ -120,4 +121,5 @@ task: in the workspace
 task: open tasks reported
 task: notices of posts withdrawn
 task: messages linked under names task keeps
+task: each task's NOW lines listed
 workspace: reaches by who set them

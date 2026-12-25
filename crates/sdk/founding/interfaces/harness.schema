@@ -5890,6 +5890,108 @@
       }
     ],
     [
+      "Moment",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "time",
+                "u64"
+              ],
+              [
+                "told",
+                "Vec<Open<GistTold>>"
+              ],
+              [
+                "refused",
+                "Vec<RefusedCall>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MomentKind",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Asked",
+              "MomentKind__Asked"
+            ],
+            [
+              1,
+              "Posted",
+              "MomentKind__Posted"
+            ],
+            [
+              2,
+              "Made",
+              "MomentKind__Made"
+            ],
+            [
+              3,
+              "Refused",
+              "MomentKind__Refused"
+            ],
+            [
+              4,
+              "Ended",
+              "MomentKind__Ended"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "MomentKind__Asked",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "MomentKind__Ended",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "MomentKind__Made",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "MomentKind__Posted",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "MomentKind__Refused",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "MoveReached",
       {
         "enum": {
@@ -5977,6 +6079,25 @@
               [
                 "stopped",
                 "Vec<(u64, Standing)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Noted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "through",
+                "u64"
+              ],
+              [
+                "steps",
+                "u64"
               ]
             ]
           }
@@ -7976,6 +8097,32 @@
       }
     ],
     [
+      "Open<Moment>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<StepsBy>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<TurnNow>",
       {
         "sequence": {
@@ -8356,6 +8503,26 @@
               1,
               "Some",
               "FinalError"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Frame>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Frame"
             ]
           ]
         }
@@ -9449,6 +9616,33 @@
       }
     ],
     [
+      "Packed<()>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "landed",
+                "u32"
+              ],
+              [
+                "size",
+                "u32"
+              ],
+              [
+                "rows",
+                "Vec<u8>"
+              ],
+              [
+                "each",
+                "[(); 0]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Packed<(u64, u64)>",
       {
         "struct": {
@@ -9631,6 +9825,33 @@
               [
                 "each",
                 "[PostTurn; 0]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Packed<StepsBy>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "landed",
+                "u32"
+              ],
+              [
+                "size",
+                "u32"
+              ],
+              [
+                "rows",
+                "Vec<u8>"
+              ],
+              [
+                "each",
+                "[StepsBy; 0]"
               ]
             ]
           }
@@ -10742,6 +10963,25 @@
               [
                 "items",
                 "Vec<Open<ListedSetup>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Open<Moment>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<Moment>>"
               ],
               [
                 "next",
@@ -12326,6 +12566,21 @@
               125,
               "AskableOf",
               "Query__AskableOf"
+            ],
+            [
+              126,
+              "Moments",
+              "Query__Moments"
+            ],
+            [
+              127,
+              "StepsAt",
+              "Query__StepsAt"
+            ],
+            [
+              128,
+              "CallEnd",
+              "Query__CallEnd"
             ]
           ]
         }
@@ -12666,6 +12921,25 @@
     ],
     [
       "Query__Call",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "call",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__CallEnd",
       {
         "struct": {
           "fields": {
@@ -13322,6 +13596,29 @@
       }
     ],
     [
+      "Query__Moments",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "kinds",
+                "Vec<MomentKind>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__OpenedAt",
       {
         "struct": {
@@ -13695,6 +13992,25 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__StepsAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "times",
+                "Vec<u64>"
               ]
             ]
           }
@@ -14583,6 +14899,37 @@
       }
     ],
     [
+      "RefusedCall",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "part",
+                "GistPart"
+              ],
+              [
+                "tool",
+                "String"
+              ],
+              [
+                "doing",
+                "String"
+              ],
+              [
+                "kind",
+                "Option<ToolKind>"
+              ],
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -15032,6 +15379,21 @@
               106,
               "AgentNow",
               "Reply__AgentNow"
+            ],
+            [
+              107,
+              "Moments",
+              "Reply__Moments"
+            ],
+            [
+              108,
+              "StepsAt",
+              "Reply__StepsAt"
+            ],
+            [
+              109,
+              "CallEnd",
+              "Reply__CallEnd"
             ]
           ]
         }
@@ -15224,6 +15586,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<CallRow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__CallEnd",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "WhenNoted<Option<Frame>>"
             ]
           }
         }
@@ -15590,6 +15964,18 @@
       }
     ],
     [
+      "Reply__Moments",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "WhenNoted<PageRows<Open<Moment>>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__OpenedAt",
       {
         "struct": {
@@ -15812,6 +16198,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<(String, BoundConversation)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__StepsAt",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "WhenNoted<Vec<Open<StepsBy>>>"
             ]
           }
         }
@@ -17505,6 +17903,25 @@
       }
     ],
     [
+      "StepsBy",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "steps",
+                "u64"
+              ],
+              [
+                "frame",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Stop",
       {
         "enum": {
@@ -18043,6 +18460,26 @@
               [
                 "call-ends/",
                 "Packed<u64>"
+              ],
+              [
+                "moment/",
+                "()"
+              ],
+              [
+                "moments/",
+                "Packed<()>"
+              ],
+              [
+                "steps-by/",
+                "StepsBy"
+              ],
+              [
+                "steps-bys/",
+                "Packed<StepsBy>"
+              ],
+              [
+                "noted/",
+                "Noted"
               ],
               [
                 "post-place/",
@@ -21772,6 +22209,19 @@
       }
     ],
     [
+      "Vec<MomentKind>",
+      {
+        "sequence": {
+          "elements": "MomentKind",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Open<Draft>>",
       {
         "sequence": {
@@ -21815,6 +22265,32 @@
       {
         "sequence": {
           "elements": "Open<ListedSetup>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Moment>>",
+      {
+        "sequence": {
+          "elements": "Open<Moment>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<StepsBy>>",
+      {
+        "sequence": {
+          "elements": "Open<StepsBy>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -21997,6 +22473,19 @@
       {
         "sequence": {
           "elements": "ProviderModel",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<RefusedCall>",
+      {
+        "sequence": {
+          "elements": "RefusedCall",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -23223,6 +23712,10 @@
                 "()"
               ],
               [
+                "moments and steps noted",
+                "()"
+              ],
+              [
                 "frames in runs",
                 "()"
               ],
@@ -23324,6 +23817,110 @@
                 "about",
                 "String"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WhenNoted<Option<Frame>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "NotYet",
+              "WhenNoted__NotYet"
+            ],
+            [
+              1,
+              "Noted",
+              "WhenNoted__Noted<Option<Frame>>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "WhenNoted<PageRows<Open<Moment>>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "NotYet",
+              "WhenNoted__NotYet"
+            ],
+            [
+              1,
+              "Noted",
+              "WhenNoted__Noted<PageRows<Open<Moment>>>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "WhenNoted<Vec<Open<StepsBy>>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "NotYet",
+              "WhenNoted__NotYet"
+            ],
+            [
+              1,
+              "Noted",
+              "WhenNoted__Noted<Vec<Open<StepsBy>>>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "WhenNoted__NotYet",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WhenNoted__Noted<Option<Frame>>",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Frame>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WhenNoted__Noted<PageRows<Open<Moment>>>",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<Moment>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WhenNoted__Noted<Vec<Open<StepsBy>>>",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Open<StepsBy>>"
             ]
           }
         }
@@ -23612,6 +24209,19 @@
       }
     ],
     [
+      "[(); 0]",
+      {
+        "sequence": {
+          "elements": "()",
+          "length_range": {
+            "end": 0,
+            "start": 0
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
       "[(u64, u64); 0]",
       {
         "sequence": {
@@ -23694,6 +24304,19 @@
       {
         "sequence": {
           "elements": "PostTurn",
+          "length_range": {
+            "end": 0,
+            "start": 0
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[StepsBy; 0]",
+      {
+        "sequence": {
+          "elements": "StepsBy",
           "length_range": {
             "end": 0,
             "start": 0

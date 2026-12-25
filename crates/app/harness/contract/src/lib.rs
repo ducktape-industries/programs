@@ -34,7 +34,10 @@ pub use config::{Config, Malformed, Pin, ServerTool, Settings, Thinking};
 pub use context_shares::{ContextKind, ContextReport, ContextShare, FrameShare, ToolShare};
 pub use conversation_link::{conversation_of, conversation_path};
 pub use envelope::{AskedIn, Closed, Envelope, HeardInput, HeardWhy, Named, Spot, Via};
-pub use gist::{Asked, Gist, GistPart, GistTold, Since, Stretch};
+pub use gist::{
+    Asked, Gist, GistPart, GistTold, Moment, MomentKind, RefusedCall, Since, StepsBy, Stretch,
+    WhenNoted,
+};
 pub use identity_contract::{AccountNumber, Standing};
 pub use let_go::Waited;
 pub use meter::MeterRow;
@@ -2192,6 +2195,19 @@ pub enum Query {
         account: AccountNumber,
         agents: Vec<AccountNumber>,
     },
+    #[ask(Reply::Moments(WhenNoted<PageRows<Open<Moment>>>))]
+    #[tool_query(description = "What a person follows a conversation by, newest first and a page at a time: the frames in which somebody said something to it (asked), it posted (posted), a call of it that writes answered duck:// links (made), a call of it was refused (refused, with what each did and why) or its turn ended on words it said nowhere else (ended), each told as Gists tells it, with its time; StepsAt says how many steps it had taken by one. kinds names the kinds wanted, every one where it names none. A post that was refused is told as refused alone, so a page may hold fewer than asked for and still have next. Read this in place of Gists for what a long conversation comes to: it reads those frames and no others. not_yet, never an empty page, for a conversation whose older frames harness has still to note, which it does by itself after an upgrade; Gists reads those meanwhile. Anyone may.", example = examples::moments)]
+    Moments {
+        thread: u64,
+        kinds: Vec<MomentKind>,
+        page: PageRequest,
+    },
+    #[ask(Reply::StepsAt(WhenNoted<Vec<Open<StepsBy>>>))]
+    #[tool_query(description = "How far a conversation had come by each of these times in ms, in the order asked: how many steps it had taken and the last frame by then that took one (0 before its first): one call it made is a step, a refused one too, each call of a gather by itself, and what it does for its own affairs (its topic and bookings) is none. The steps between two times are the difference of their two counts, and lie in the frames after the one's and up to the other's, which Gists reads. not_yet, never a count that leaves some out, for a conversation whose older frames harness has still to note, which it does by itself after an upgrade. Anyone may.", example = examples::steps_at)]
+    StepsAt { thread: u64, times: Vec<u64> },
+    #[ask(Reply::CallEnd(WhenNoted<Option<Frame>>))]
+    #[tool_query(description = "The frame that says how one tool call of a conversation ended, by the call's id: what came back, or why it was refused. A call that streams or was answered late ends many frames after the one that made it, and this finds that frame at once. Null for a call that has not ended or is not there, and for a good end harness kept quiet, which Call's state tells; not_yet where the frame may be among older ones harness has still to note, which it does by itself after an upgrade. Anyone may.", example = examples::call_end)]
+    CallEnd { thread: u64, call: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2287,6 +2303,9 @@ pub enum Reply {
     BookedFor(Option<u64>),
     Setups(PageRows<Open<ListedSetup>>),
     AgentNow(Open<AgentNow>),
+    Moments(WhenNoted<PageRows<Open<Moment>>>),
+    StepsAt(WhenNoted<Vec<Open<StepsBy>>>),
+    CallEnd(WhenNoted<Option<Frame>>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2582,6 +2601,9 @@ fn query_variants_only_append() {
             "AgentNow",
             "AskableNamed",
             "AskableOf",
+            "Moments",
+            "StepsAt",
+            "CallEnd",
         ]
     );
 }

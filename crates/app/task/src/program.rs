@@ -153,6 +153,7 @@ impl Program for Task {
             Query::Linking { at, between, page } => {
                 Reply::Linking(crate::said::linking(ctx, &at, &between, &page)?)
             }
+            Query::LinkSaid(ask) => Reply::LinkSaid(crate::kept::link_said(ctx, &ask)?),
         };
         crate::kept::reply_shown(ctx, reply)
     }

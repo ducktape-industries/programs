@@ -129,7 +129,12 @@ impl Agents {
     fn lists_the_agents(&self) -> bool {
         match self.active_screen() {
             Screen::List => !self.desktop,
-            Screen::Stats | Screen::Work | Screen::Subject | Screen::Agent(_) => self.desktop,
+            Screen::Stats
+            | Screen::Work
+            | Screen::Subject
+            | Screen::Thread(_)
+            | Screen::Usage(_)
+            | Screen::Agent(_) => self.desktop,
             _ => false,
         }
     }

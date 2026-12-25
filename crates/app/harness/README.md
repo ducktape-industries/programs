@@ -2030,6 +2030,27 @@ before, so a frame that makes calls tells their ends too where a frame after the
 such a post asks again. A good end harness keeps quiet, and one from before `call-end/` was kept, is
 told from the call's own row, with no links.
 
+`Moments { thread, kinds, page }` answers what a person follows a conversation by, newest first,
+without the frames between (`src/moments.rs`): what was said to it, what it posted, the links its writes
+answered, what was refused, with what that did and why, and the words a turn ended on. A conversation of thousands of frames holds a
+few dozen of the first three, so its page is opened by reading those alone. `StepsAt { thread, times }`
+says how many steps a conversation had taken by any time: a step is one call `Gists` tells, posts and
+refused ones too, so the steps between two times are the difference of two counts and never change once
+told. It names the last frame by then that took a step as well, so a reader finds the steps of a stretch
+of time in `Gists`. `CallEnd { thread, call }` answers the frame that says how a call ended, wherever it
+stands, so a reader that opens one step reads what came back without the frames between.
+
+harness keeps only which frames hold a moment, by kind and time (`moment/`), and the count by time
+(`steps-by/`), as each frame is kept (`Transcript::append`), where it also keeps which frame says how a call
+ended. The words are read from the frame by the code that answers `Gists`, so neither can say other than
+the other; a post is told once its call is known not to have been refused, whenever that was said, and a
+forked conversation answers as the one it was copied from. `noted/` keeps how far each conversation is
+noted: a frame kept before harness noted them is left, with all after it, to a walk (`moments and steps
+noted`), which takes the conversation opened last first, since those are the ones people open. A
+conversation whose `noted/` is behind its frames answers `WhenNoted::NotYet` to `Moments`, to `StepsAt`
+and of a call's end it does not know, never a part of them, so a reader says that it is still to come and
+keeps nothing from it. A forked conversation is noted whole as it is copied.
+
 A turn woken by an object that is not a chat message (a block's mention, say) works where the
 object's program places it: harness asks conversations `PlaceOf` for the object, read as the
 agent, and with no answer it works as a placeless input does. `WorkingInParts { resource, page }` answers every

@@ -2,17 +2,17 @@
 //! folded (its front matter, read or edited in place, whom it answers, its file and who may change
 //! it), its prompt folded, what its turns used. Its head, each tab and each conversation draw apart.
 use harness_contract::AgentSetup;
-use view::design::{Ladder, Presses, Rows, space, text};
+use view::design::{Ladder, space, text};
 use view::prelude::*;
-use view::{FontWeight, Memo, Stateful};
+use view::{FontWeight, Memo};
 
 use super::create::input;
-use super::list::{ROW, walked_row};
+use super::list::ROW;
 use super::setup::editor;
+use super::ways::{self, Way};
 use super::{
-    agent_gone, agent_to_come, back, bound_badge, caption, closed_badge, current_badge, docked,
-    fact, fold, folded_head, is_said_by_its_day, meter, no_node, opened, panel, sessions_more,
-    sessions_toggle, state_badge,
+    agent_gone, agent_to_come, back, caption, docked, fact, fold, folded_head, is_said_by_its_day,
+    no_node, opened, panel, sessions_more, sessions_toggle, state_badge,
 };
 use crate::detail::Session;
 use crate::policies::{CLAIM, CLAIM_HINT};
@@ -21,12 +21,12 @@ use crate::setup::Press;
 use crate::usage::Tab;
 use crate::walked::List;
 use crate::words::{
-    PROBLEM_CAPTION, about, agent_sentence, answers, compacts_words, context_short, file_link,
-    full, may_change, model_more, no_sessions, prompt, prompt_words, reach, read_at, removes,
-    renames, revokes, thinking_words, threshold_source, tools_words, window_words,
+    PROBLEM_CAPTION, about, agent_sentence, answers, compacts_words, file_link, may_change,
+    model_more, no_sessions, prompt, prompt_words, reach, read_at, removes, renames, revokes,
+    thinking_words, threshold_source, tools_words, window_words,
 };
 use crate::words::{configured_words, listen_words, runs_here, server_tools_words, serving_of};
-use crate::{AGENT_MENU, AgentMenu, Agents, Arm, Screen, State, agent_state, standing_toggle};
+use crate::{AGENT_MENU, AgentMenu, Agents, Arm, State, agent_state, standing_toggle};
 
 pub(super) fn render(
     agent: u64,
@@ -707,154 +707,6 @@ fn sessions(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
     })
 }
 
-fn walked(
-    view: &Agents,
-    sessions: Vec<Session>,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<Stateful<view::Div>> {
-    if sessions.is_empty() {
-        return None;
-    }
-    let presses = sessions.iter().map(|row| {
-        let id = row.id;
-        let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-            view.enter(Screen::Thread(id), cx)
-        });
-        Presses::of(row.row_id()).press(open)
-    });
-    let presses = presses.collect();
-    let list = view.walks(List::Conversations, "Conversations", presses, cx);
-    let read = view.detail();
-    let goes_on = read.data.ready().is_some_and(|detail| detail.more);
-    let (list, made) = design::partly(list, goes_on);
-    let fits = super::side_fits(view, px(SESSION_ROW), cx);
-    let rows = sessions.into_iter().enumerate();
-    let rows: Vec<Memo> = rows
-        .map(|(at, row)| session(row, fits, at, &made, cx, theme, ladder))
-        .collect();
-    Some(list.flex().flex_col().children(rows))
-}
-
-const LABELLED: f32 = 220.;
-const LABELLED_LEAST: f32 = 140.;
-const STANDING: f32 = 260.;
-const STANDING_LEAST: f32 = 160.;
-const FRAMES: f32 = 90.;
-const FILL: f32 = 140.;
-const AGO: f32 = 64.;
-const SESSION_ROW: f32 = LABELLED_LEAST + STANDING_LEAST + FRAMES + FILL + AGO + 112.;
-
-fn session(
-    row: Session,
-    fits: bool,
-    at: usize,
-    made: &Rows,
-    cx: &Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Memo {
-    let (theme, ladder, made) = (*theme, *ladder, made.clone());
-    let lit = made.is_lit(at);
-    let shown = (row.clone(), fits, made.kept(at));
-    cx.memo(row.row_id(), shown, move |_, _, _| {
-        let heard = row.heard();
-        let drawn = session_row(row, fits, lit, &theme, &ladder);
-        made.option(at, drawn, false).aria_label(heard)
-    })
-}
-
-fn session_row(
-    row: Session,
-    fits: bool,
-    lit: bool,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Stateful<view::Div> {
-    let id = row.id;
-    let column = |wide: f32, least: f32| match fits {
-        true => div().w(px(wide)).min_w(px(least)),
-        false => div().flex_1().flex_basis(px(least)).min_w_0(),
-    };
-    let named = |part: &str| SharedString::from(format!("thread-{id}-{part}"));
-    let state = match row.closed {
-        true => closed_badge(named("state"), theme, ladder),
-        false => state_badge(named("state"), row.state, theme, ladder),
-    };
-    let fill = match (
-        meter(row.context, row.window, row.threshold, 96., theme),
-        full(row.context, row.window),
-    ) {
-        (Some(bar), Some(pct)) => div()
-            .flex()
-            .items_center()
-            .gap(space::SM)
-            .child(bar)
-            .child(caption(format!("{pct}%"), theme))
-            .into_any_element(),
-        _ => caption(context_short(row.context, row.window), theme).into_any_element(),
-    };
-    let failing = super::failing_badge(
-        named("failing"),
-        row.failing.as_ref(),
-        row.closed,
-        theme,
-        ladder,
-    );
-    let model = row.model.clone();
-    let model = model.map(|model| caption(model, theme).id(named("model")).truncate());
-    let topic = row.topic.clone();
-    let topic = topic.map(|topic| caption(topic, theme).id(named("topic")).truncate());
-    let label = div()
-        .flex()
-        .items_center()
-        .gap(space::SM)
-        .child(
-            div()
-                .min_w_0()
-                .truncate()
-                .when(!row.closed, |label| label.font_weight(FontWeight::MEDIUM))
-                .child(row.label.clone()),
-        )
-        .when(row.is_current, |label| {
-            label.child(current_badge(named("current"), theme, ladder))
-        })
-        .when(row.is_bound, |label| {
-            label.child(bound_badge(named("bound"), theme, ladder))
-        })
-        .children(failing);
-    let words = row.words.clone();
-    walked_row(row.row_id(), lit, theme)
-        .when(!fits, |row| row.flex_wrap())
-        .when(row.closed, |row| row.text_color(theme.muted))
-        .child(
-            column(LABELLED, LABELLED_LEAST)
-                .flex()
-                .flex_col()
-                .child(label)
-                .children(model)
-                .children(topic),
-        )
-        .child(
-            column(STANDING, STANDING_LEAST)
-                .flex()
-                .items_center()
-                .gap(space::SM)
-                .child(state)
-                .children(words.map(|words| caption(words, theme).truncate())),
-        )
-        .child(caption(row.frames.clone(), theme).flex_none().w(px(FRAMES)))
-        .child(div().flex_none().w(px(FILL)).child(fill))
-        .child(
-            caption(format!("{} ago", row.ago), theme)
-                .flex_1()
-                .min_w(px(AGO))
-                .text_right(),
-        )
-        .child(design::chevron(ladder, theme))
-}
-
 fn listed(
     view: &Agents,
     detail: &Detail,
@@ -868,7 +720,15 @@ fn listed(
     let toggle = sessions_toggle(detail, cx, theme, ladder);
     let more = sessions_more(&view.detail(), cx, theme, ladder);
     let current = detail.setup.as_ref().and_then(|setup| setup.current);
-    let rows = walked(view, sessions, cx, theme, ladder);
+    let ways: Vec<Way> = {
+        let record = view.record();
+        let ways = sessions.iter();
+        ways.map(|row| Way::of_session(view, &record, row))
+            .collect()
+    };
+    const LABEL: &str = "Conversations";
+    let list = (List::Conversations, detail.more);
+    let rows = ways::listed(view, list, LABEL, ways, cx, theme, ladder);
     let agent = detail.setup.as_ref().map(|setup| setup.agent);
     let actions = agent.filter(|_| detail.may_start).map(|agent| {
         let renew = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {

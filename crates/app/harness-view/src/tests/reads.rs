@@ -29,15 +29,6 @@ fn roster_reads(cx: &TestAppContext) -> [usize; 3] {
     [agents.count(), accounts.count(), names.count()]
 }
 
-fn open_thread(cx: &mut TestAppContext) {
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
-    cx.simulate_click("thread-7");
-    cx.run_until_parked();
-}
-
 #[test]
 fn the_agent_screen_reads_interval_usage_instead_of_loaded_thread_tallies() {
     let (mut cx, _) = seated(Net::default(), EDDY);
@@ -69,7 +60,7 @@ fn the_agent_screen_reads_interval_usage_instead_of_loaded_thread_tallies() {
 #[test]
 fn a_conversation_reads_frames_without_associating_call_state() {
     let (mut cx, _) = seated(Net::default(), EDDY);
-    open_thread(&mut cx);
+    opens_the_conversation(&mut cx);
     assert!(
         cx.has_text("Reading the deploy log first."),
         "{:?}",
@@ -94,7 +85,7 @@ fn a_conversation_reads_frames_without_associating_call_state() {
 fn a_new_frame_reads_only_the_frame_the_list_draws_after_those_held() {
     let (mut cx, shared) = seated(Net::default(), EDDY);
     let changes = cx.host().stand::<harness::Harness>();
-    open_thread(&mut cx);
+    opens_the_conversation(&mut cx);
     {
         let mut net = shared.borrow_mut();
         net.threads[0].frames = 4;
@@ -118,7 +109,7 @@ fn a_new_frame_reads_only_the_frame_the_list_draws_after_those_held() {
 fn a_block_that_moves_no_answer_asks_nothing() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     let changes = cx.host().stand::<harness::Harness>();
-    open_thread(&mut cx);
+    opens_the_conversation(&mut cx);
     let before = cx.host().requests::<Query<harness::Harness>>().len();
     changes.moved();
     cx.run_until_parked();
@@ -129,7 +120,7 @@ fn a_block_that_moves_no_answer_asks_nothing() {
 #[test]
 fn a_files_block_asks_harness_nothing() {
     let (mut cx, _) = seated(Net::default(), EDDY);
-    open_thread(&mut cx);
+    opens_the_conversation(&mut cx);
     let before = cx.host().requests::<Query<harness::Harness>>().len();
     cx.host().stand::<files::Files>().moved();
     cx.run_until_parked();
@@ -150,7 +141,7 @@ fn a_reply_that_grows_is_asked_for_from_after_the_pieces_held() {
         ..Net::default()
     };
     let (mut cx, _) = seated(net, EDDY);
-    open_thread(&mut cx);
+    opens_the_conversation(&mut cx);
     let asked = cx.host().requests::<Query<harness::Harness>>();
     let since: Vec<Option<u64>> = asked
         .iter()
@@ -191,7 +182,7 @@ fn an_answers_words_murmur_as_they_come_and_not_those_it_opened_on_or_its_thinki
         cx.run_until_parked();
         cx.host().requests::<HostHaptic>()
     };
-    open_thread(&mut cx);
+    opens_the_conversation(&mut cx);
     assert!(
         cx.host().requests::<HostHaptic>().is_empty(),
         "it was written before"
@@ -205,7 +196,7 @@ fn a_reply_that_begins_while_its_conversation_is_open_murmurs_from_its_first_wor
     use view::methods::{Haptic, HostHaptic};
     let (mut cx, shared) = seated(Net::default(), EDDY);
     let changes = cx.host().stand::<harness::Harness>();
-    open_thread(&mut cx);
+    opens_the_conversation(&mut cx);
     shared.borrow_mut().partials = vec![(7, streaming())];
     shared.borrow_mut().pieces = vec![harness::Piece {
         block: 1,
@@ -350,7 +341,7 @@ fn the_list_asks_model_once_for_each_provider_and_a_conversation_asks_it_nothing
     let named: std::collections::BTreeSet<&String> = asked.iter().collect();
     assert!(!named.is_empty());
     assert_eq!(named.len(), asked.len(), "{asked:?}");
-    open_thread(&mut cx);
+    opens_the_conversation(&mut cx);
     assert_eq!(ready(&cx), asked);
     assert!(cx.has_text("No node"), "{:?}", cx.texts());
 }
@@ -414,7 +405,7 @@ fn a_room_renamed_is_heard_though_nothing_else_moved() {
 #[test]
 fn no_screen_reads_every_account_or_every_room() {
     let (mut cx, _) = seated(Net::default(), EDDY);
-    open_thread(&mut cx);
+    opens_the_conversation(&mut cx);
     let accounts = cx.host().requests::<Query<Identity>>();
     let rooms = cx.host().requests::<Query<chat::Chat>>();
     let everyone = |query: &&identity::Query| {
@@ -440,7 +431,8 @@ fn a_conversation_lists_the_first_of_what_waits_and_counts_the_rest() {
         })
         .collect();
     let (mut cx, _) = seated(net, EDDY);
-    open_thread(&mut cx);
+    opens_the_conversation(&mut cx);
+    opens_its_usage(&mut cx);
     assert!(cx.find("held-19").is_some(), "{:?}", cx.texts());
     assert!(cx.find("held-20").is_none(), "{:?}", cx.texts());
     assert!(cx.has_text("and 3 more"), "{:?}", cx.texts());

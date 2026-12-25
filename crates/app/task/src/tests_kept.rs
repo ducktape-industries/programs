@@ -280,6 +280,7 @@ fn a_kept_tasks_conversation_and_title_are_its_owners_alone() {
 fn a_task_told_kept_stays_its_owners_once_the_hierarchy_role_is_empty() {
     let host = host();
     send(&host, ORTHORY, open(ORTHORY, ORTHORY)).unwrap();
+    send(&host, ORTHORY, set_now(1)).unwrap();
     told(&host, 1).unwrap();
     let page = || PageRequest {
         after: None,
@@ -308,6 +309,10 @@ fn a_task_told_kept_stays_its_owners_once_the_hierarchy_role_is_empty() {
                 skip: None,
                 page: page(),
             },
+            Query::LinkSaid(store::said::LinkSaid {
+                path: vec!["1".into()],
+                page: page(),
+            }),
             Query::Label {
                 kind: kind.clone(),
                 id: id.clone(),
@@ -324,6 +329,7 @@ fn a_task_told_kept_stays_its_owners_once_the_hierarchy_role_is_empty() {
         Ok(Reply::Tasks(tasks)) => !tasks.items.is_empty(),
         Ok(Reply::AccountsOf(people)) => !people.items.is_empty(),
         Ok(Reply::Candidates(found)) => !found.items.is_empty(),
+        Ok(Reply::LinkSaid(said)) => !said.items.is_empty(),
         Ok(Reply::Label(label)) => label.is_some(),
         Ok(Reply::Discussable(access)) => access.is_some(),
         Ok(Reply::Hearing(hearing)) => hearing.is_some(),

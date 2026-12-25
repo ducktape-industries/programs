@@ -1,7 +1,7 @@
 //! A conversation's frames as their gists (`harness_contract::Gist`): each tool called says what it
 //! does as `TurnsNow` has it, a `gather` is the calls it holds, and what an agent does to keep its
 //! own affairs (its topic, its waits, its bookings) is not told.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Open;
 use conversations_contract::Address;
@@ -13,7 +13,7 @@ use crate::state::{CALL_ENDS, CALL_POSITIONS, CALLS, FRAMES, POST_ORIGINS, THREA
 use crate::tools::{self, Answer, Resolved};
 use crate::{
     Asked, Body, CallState, Frame, Gist, GistPart, GistTold, PageRequest, PageResponse, PageRows,
-    Place, Said, Since, Stretch, ToolKind,
+    Place, RefusedCall, Said, Since, Stretch, ThreadRow, ToolKind,
 };
 
 const LINK: &str = "duck://";
@@ -129,21 +129,30 @@ fn called(said: &Said) -> Option<String> {
 }
 
 /// The tools the frames of one page name, each found once.
-struct Toolbox<'a> {
+pub(crate) struct Toolbox<'a> {
     ctx: &'a QueryCtx,
-    thread: u64,
+    pub(crate) thread: u64,
     agent: Option<u64>,
     known: BTreeMap<String, Option<Resolved>>,
 }
 
 impl<'a> Toolbox<'a> {
-    fn of(ctx: &'a QueryCtx, thread: u64) -> Result<Toolbox<'a>, Error> {
+    pub(crate) fn of(ctx: &'a QueryCtx, thread: u64) -> Result<Toolbox<'a>, Error> {
         Ok(Toolbox {
             ctx,
             thread,
             agent: THREADS.get(ctx, &thread)?.map(|row| row.agent),
             known: BTreeMap::new(),
         })
+    }
+
+    pub(crate) fn of_agent(ctx: &'a QueryCtx, owner: &ThreadRow) -> Toolbox<'a> {
+        Toolbox {
+            ctx,
+            thread: owner.id,
+            agent: Some(owner.agent),
+            known: BTreeMap::new(),
+        }
     }
 
     fn tool(&mut self, name: &str) -> Option<&Resolved> {
@@ -212,7 +221,30 @@ impl<'a> Toolbox<'a> {
         Ok([back].into_iter().chain(refused).collect())
     }
 
-    fn told(&mut self, body: Body) -> Vec<GistTold> {
+    pub(crate) fn told_to_date(&mut self, frame: Frame) -> Result<Vec<GistTold>, Error> {
+        let mut told = self.told(frame.body);
+        let posted = told.iter().filter_map(|told| match told {
+            GistTold::Posted { part, .. } => Some(part.call.clone()),
+            _ => None,
+        });
+        for made in posted.collect::<BTreeSet<String>>() {
+            let ends = self.ended_after(made.clone(), frame.seq)?;
+            let refused = ends.into_iter().find_map(|end| match end {
+                GistTold::Refused { parts, .. } => Some(parts),
+                _ => None,
+            });
+            let Some(refused) = refused else {
+                continue;
+            };
+            let is_refused = |part: &GistPart| {
+                part.call == made && (refused.is_empty() || refused.contains(&part.nth))
+            };
+            told.retain(|told| !matches!(told, GistTold::Posted { part, .. } if is_refused(part)));
+        }
+        Ok(told)
+    }
+
+    pub(crate) fn told(&mut self, body: Body) -> Vec<GistTold> {
         match body {
             Body::Heard { items } => (items.into_iter())
                 .map(|item| {
@@ -378,17 +410,73 @@ impl<'a> Toolbox<'a> {
         threads.into_iter().map(place).collect()
     }
 
+    pub(crate) fn refused(&mut self, body: &Body) -> Result<Vec<RefusedCall>, Error> {
+        let mut told = self.told(body.clone()).into_iter();
+        let refused = told.find_map(|told| match told {
+            GistTold::Refused { call, parts } => Some((call, parts)),
+            _ => None,
+        });
+        let Some((call, parts)) = refused else {
+            return Ok(Vec::new());
+        };
+        let (tool, why) = match body {
+            Body::Refused { tool, problem, .. } => (tool, problem.clone()),
+            Body::Result { tool, text, .. } | Body::Arrived { tool, text, .. } => {
+                (tool, text.clone())
+            }
+            Body::Read { tool, blob, .. } => {
+                let held = crate::reading::held(self.ctx, blob);
+                (tool, held.unwrap_or_default())
+            }
+            _ => return Ok(Vec::new()),
+        };
+        let made = CALLS.get(self.ctx, &(self.thread, call.clone()))?;
+        let input = made.and_then(|made| serde_json::from_str::<Value>(&made.input).ok());
+        let input = input.unwrap_or_default();
+        if parts.is_empty() {
+            return Ok(vec![self.refusal(
+                GistPart { call, nth: 0 },
+                tool,
+                &input,
+                why,
+            )]);
+        }
+        let results = results_of(&why).unwrap_or_default();
+        let each = parts.into_iter().filter_map(|nth| {
+            let result = results.get(nth as usize)?;
+            let tool = result["tool"].as_str().unwrap_or_default();
+            let why = result["text"].as_str().unwrap_or_default().to_owned();
+            let input = calls_of(&input).nth(nth as usize);
+            let input = input.map_or(&Value::Null, |(_, input)| input);
+            let call = call.clone();
+            Some(self.refusal(GistPart { call, nth }, tool, input, why))
+        });
+        Ok(each.collect())
+    }
+
+    fn refusal(&mut self, part: GistPart, tool: &str, input: &Value, why: String) -> RefusedCall {
+        let Does {
+            words: doing, kind, ..
+        } = self.does(tool, input);
+        RefusedCall {
+            part,
+            tool: tool.to_owned(),
+            doing,
+            kind,
+            why,
+        }
+    }
+
     fn came_back(&mut self, call: String, tool: &str, text: &str, failed: bool) -> Vec<GistTold> {
         let parts = match tool {
-            GATHER => serde_json::from_str::<Value>(text).ok(),
+            GATHER => results_of(text),
             _ => None,
         };
-        let parts = (parts.as_ref()).and_then(|answer| answer["results"].as_array());
         let (links, refused) = match parts {
             Some(parts) => {
                 let mut links = Vec::new();
                 let mut refused = Vec::new();
-                for (nth, part) in (0..).zip(parts) {
+                for (nth, part) in (0..).zip(&parts) {
                     let tool = part["tool"].as_str().unwrap_or_default();
                     match part["failed"] == true {
                         true => refused.push(nth),
@@ -410,6 +498,9 @@ impl<'a> Toolbox<'a> {
     }
 
     fn answered(&mut self, tool: &str, text: &str) -> Vec<String> {
+        if !text.contains(LINK) {
+            return Vec::new();
+        }
         let writes = self.tool(tool).and_then(Resolved::kind) == Some(ToolKind::Writes);
         if !writes {
             return Vec::new();
@@ -424,6 +515,14 @@ impl<'a> Toolbox<'a> {
             }
         }
         links
+    }
+}
+
+fn results_of(text: &str) -> Option<Vec<Value>> {
+    let mut answer: Value = serde_json::from_str(text).ok()?;
+    match answer["results"].take() {
+        Value::Array(results) => Some(results),
+        _ => None,
     }
 }
 

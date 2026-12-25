@@ -14,17 +14,20 @@ use working_view::Hold;
 use crate::day;
 use crate::places::Opening;
 use crate::read::{Card, Rooms, Roster, name_rooms, room_of};
-use crate::record::Given;
 use crate::shelves::{self, Shelves, Top, Work, leave};
 use crate::slot::Slot;
+use crate::spoken::Given;
 use crate::stats::Failing;
 use crate::tokens::{HOUR, Range, window};
 use crate::told::{Told, tell};
 use crate::usage::{DAY, Tab};
-use crate::waits::hold_of;
 use crate::{Agents, Look, Screen};
 
 pub(crate) const ROUTE: &str = "work";
+
+pub(crate) fn route(subject: &str) -> String {
+    format!("{ROUTE}/{subject}")
+}
 
 pub(crate) const DRAWN: usize = 5;
 pub(crate) const MORE: usize = 10;
@@ -421,14 +424,6 @@ impl Stands {
             _ => None,
         }
     }
-
-    /// Not over, and nothing moves it until what it waits for does or its model answers.
-    pub(crate) fn is_resting(&self) -> bool {
-        matches!(
-            self,
-            Stands::Held(_) | Stands::Failing(_) | Stands::Again(_)
-        )
-    }
 }
 
 /// All that is drawn of the day.
@@ -635,7 +630,7 @@ async fn names(
     Ok(read.collect())
 }
 
-fn is_a_person(account: u64, names: &Names) -> bool {
+pub(crate) fn is_a_person(account: u64, names: &Names) -> bool {
     let kind = names.kind(&Principal::Account(account));
     matches!(kind, Some(identity_contract::Kind::User))
 }
@@ -653,16 +648,6 @@ pub(crate) fn waits_for_a_person(card: &Card, names: &Names, whose_move: &Standi
         Stage::Waiting { on } => holds_a_person(&Hold::by(on), names),
         Stage::Unstarted { .. } | Stage::UnderWay | Stage::Over { .. } => false,
     })
-}
-
-/// How a conversation of the agent rests before it is over, by its card alone.
-pub(crate) fn resting(card: &Card, conversation: u64) -> Option<Stands> {
-    let mut failing = card.failing.iter();
-    let failing = failing.find(|failing| failing.error.thread == conversation);
-    let newest = card.under_way.newest.as_ref();
-    let held = newest.filter(|work| work.conversation == Some(conversation));
-    let failing = failing.map(Failing::stands);
-    failing.or_else(|| held.map(|work| Stands::Held(hold_of(work))))
 }
 
 pub(crate) fn shelf(stands: &Stands, names: &Names, me: Option<u64>) -> Shelf {
@@ -812,14 +797,12 @@ impl State {
         }
     }
 
-    /// The conversations that are called by what gave them their work, looked for in the day.
-    pub(crate) fn called_by_their_asks(&self) -> (BTreeSet<u64>, u64) {
+    pub(crate) fn called_by_their_asks(&self) -> BTreeSet<u64> {
         let called = self.wanted.keys().filter_map(|about| match about {
             About::Conversation(conversation) => Some(*conversation),
             About::Resource(_) => None,
         });
-        let since = self.span().map_or(0, |(from, _)| from);
-        (called.collect(), since)
+        called.collect()
     }
 
     pub(crate) fn is_given(&mut self, given: BTreeMap<u64, Given>, cx: &mut Context<Self>) {
@@ -1021,7 +1004,7 @@ impl State {
         };
     }
 
-    fn link(&self, about: &About) -> Option<&str> {
+    pub(crate) fn link(&self, about: &About) -> Option<&str> {
         let mut seats = self.seats_at(about);
         seats.find_map(|seat| seat.link.as_deref())
     }
@@ -1237,6 +1220,20 @@ impl State {
         let finished = finished.filter(|shelved| shelved.shelf == Shelf::Finished);
         let rows = finished.flat_map(|shelved| &shelved.rows);
         rows.map(|row| row.lead.conversation).collect()
+    }
+
+    pub(crate) fn drawn_things(&self) -> (BTreeSet<String>, Vec<u64>) {
+        let links = self
+            .drawn_rows()
+            .filter_map(|row| self.link(&row.about))
+            .map(str::to_owned)
+            .collect();
+        let working = self
+            .drawn_rows()
+            .filter(|row| row.stands == Stands::Working)
+            .map(|row| row.lead.conversation)
+            .collect();
+        (links, working)
     }
 
     /// The piece of work whose page is open.
@@ -1620,10 +1617,6 @@ impl State {
             (Some(Page::Agents(agent)), Look::Activity) => (self.seats())
                 .filter(|seat| seat.agent == *agent && !seat.hours.is_empty())
                 .collect(),
-            (Some(Page::Agents(agent)), Look::Work) => (self.seats())
-                .filter(|seat| seat.agent == *agent && seat.place.is_none())
-                .filter(|seat| !seat.hours.is_empty())
-                .collect(),
             (Some(Page::Subject(Some(subject))), _) => {
                 self.seats_at(&About::of_key(subject)).collect()
             }
@@ -1634,32 +1627,9 @@ impl State {
         told
     }
 
-    /// The conversations whose asks and answers the page tells, the newest first.
     pub(crate) fn recorded(&self, look: Look) -> Vec<u64> {
         let told = self.told(look).into_iter();
         told.map(|seat| seat.conversation).collect()
-    }
-
-    /// Those of them that rest before they are over: what each waits for, or why it stopped.
-    pub(crate) fn resting(&self, look: Look) -> BTreeMap<u64, Stands> {
-        let Some(Basis {
-            asking, failing, ..
-        }) = &self.basis
-        else {
-            return BTreeMap::new();
-        };
-        let told = self.told(look).into_iter();
-        let stand = told.map(|seat| {
-            let (stands, _) = stood(&[seat], asking, failing, None, &self.chain);
-            (seat.conversation, stands)
-        });
-        stand.filter(|(_, stands)| stands.is_resting()).collect()
-    }
-
-    /// How the piece of work that is open stands.
-    pub(crate) fn opened_stands(&self) -> Option<&Stands> {
-        let (_, work) = self.shelves.get(&self.at_hand()?)?;
-        Some(&work.stands)
     }
 }
 
@@ -1668,6 +1638,7 @@ impl Agents {
         match self.active_screen() {
             Screen::Work => Some(Page::Everyones),
             Screen::Subject => Some(Page::Subject(self.subject.clone())),
+            Screen::Usage(_) if self.subject.is_some() => Some(Page::Subject(self.subject.clone())),
             Screen::Agent(agent) if self.look != Look::Log => Some(Page::Agents(agent)),
             _ => None,
         }

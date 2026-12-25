@@ -59,7 +59,15 @@ pub(super) fn goes_on(
 }
 
 pub(super) fn posts(seq: u64, text: &str) -> Frame {
-    let input = serde_json::json!({ "text": text }).to_string();
+    posted(seq, serde_json::json!({ "text": text }))
+}
+
+pub(super) fn posts_in(room: &str, seq: u64, text: &str) -> Frame {
+    posted(seq, serde_json::json!({ "room": room, "text": text }))
+}
+
+fn posted(seq: u64, input: serde_json::Value) -> Frame {
+    let input = input.to_string();
     frame(
         seq,
         Body::Turn {
@@ -86,7 +94,7 @@ fn invoices_asked_again(net: &mut Net) {
 }
 
 fn of_frames(query: &harness::Query) -> bool {
-    matches!(query, harness::Query::Gists { .. })
+    matches!(query, harness::Query::Moments { .. })
 }
 
 pub(super) fn working() -> Net {
@@ -239,44 +247,6 @@ fn a_model_call_more_in_a_known_hour_draws_nothing_on_everyones_work() {
 }
 
 #[test]
-fn a_row_opens_what_was_asked_in_that_work_and_what_came_of_it() {
-    let mut cx = dressed(working(), by_work);
-    cx.simulate_click("work-ducktape-industries/task task 42");
-    cx.run_until_parked();
-    in_order(
-        &cx,
-        &[
-            "Write to Scout",
-            "Send invoices on the first of the month",
-            "Task 42",
-            "Ada",
-            "Send the invoices on time",
-            "Scout",
-            "Answered",
-            "Invoices go out on the first.",
-        ],
-    );
-    assert!(!cx.has_text("Move the ledger to the new store"));
-}
-
-#[test]
-fn an_agents_first_tab_goes_by_what_it_was_asked() {
-    let mut cx = dressed(working(), by_asks);
-    assert!(!cx.has_text("1 thing waits on you"), "{:?}", cx.texts());
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    in_order(
-        &cx,
-        &[
-            "Working now",
-            "Why is payments slow?",
-            "Before that",
-            "Send the invoices on time",
-        ],
-    );
-}
-
-#[test]
 fn what_stopped_until_someone_moves_it_stands_first_and_says_why() {
     let mut net = working();
     net.failing = vec![failing::failing(RECEIPTS, 1)];
@@ -325,27 +295,6 @@ fn a_block_that_moves_none_of_the_work_asks_nothing() {
     cx.run_until_parked();
     let asked = cx.host().requests::<Query<harness::Harness>>();
     assert_eq!(asked.len(), before, "{:?}", &asked[before..]);
-}
-
-#[test]
-fn a_conversation_that_moves_reads_only_the_frames_it_gained() {
-    let (mut cx, shared) = seated_wearing(working(), EDDY, by_work);
-    let node = cx.host().stand::<harness::Harness>();
-    let before = cx.host().requests::<Query<harness::Harness>>().len();
-    invoices_asked_again(&mut shared.borrow_mut());
-    node.moved();
-    cx.run_until_parked();
-    let asked = cx.host().requests::<Query<harness::Harness>>();
-    let gained = harness::Query::Gists {
-        thread: INVOICES,
-        from: 3,
-        page: harness::PageRequest {
-            after: None,
-            limit: Some(2),
-        },
-    };
-    assert_eq!(asked[before..], [gained]);
-    assert!(cx.has_text("Scout · Reminders go out too."));
 }
 
 #[test]
@@ -430,7 +379,7 @@ fn an_answer_given_off_screen_is_read_when_its_row_is_drawn_again() {
     node.moved();
     cx.run_until_parked();
     shared.borrow_mut().refuses = None;
-    cx.simulate_click("work-back");
+    cx.simulate_click("conversation-back");
     cx.run_until_parked();
     assert!(
         cx.has_text("Scout · Reminders go out too."),
@@ -449,8 +398,10 @@ fn an_ask_nobody_answered_does_not_wear_the_answer_before_it() {
         .filter(|row| row.id == INVOICES)
         .for_each(|row| row.frames = 3);
     let cx = dressed(net, by_work);
-    assert!(!cx.has_text("Invoices go out on the first."));
     assert!(cx.has_text("Send invoices on the first of the month"));
+    let drawn = cx.texts();
+    let wears = drawn.iter().any(|text| text.contains("Invoices go out"));
+    assert!(!wears, "{drawn:?}");
 }
 
 #[test]
@@ -577,9 +528,9 @@ fn what_one_look_kept_another_opens() {
     cx.run_until_parked();
     let kept = cx.snapshot().unwrap();
     let looks: [(Dress, &str); 3] = [
-        (by_work, "Send the invoices on time"),
-        (by_asks, "By agent"),
-        (|agents| agents.wear(Look::Log), "By agent"),
+        (by_work, "conversation-progress"),
+        (by_asks, "conversation-progress"),
+        (|agents| agents.wear(Look::Log), "conversation-record"),
     ];
     for (dress, opens) in looks {
         cx.restore_dressed::<Agents>(&kept, dress).unwrap();
@@ -594,7 +545,9 @@ fn what_one_look_kept_another_opens() {
             ..Head::default()
         });
         cx.run_until_parked();
-        assert!(cx.has_text(opens), "{opens}: {:?}", cx.texts());
+        assert!(cx.find(opens).is_some(), "{opens}: {:?}", cx.texts());
+        let asked = "Send the invoices on time";
+        assert!(cx.has_text(asked), "{opens}: {:?}", cx.texts());
     }
 }
 
@@ -677,41 +630,14 @@ fn only_the_first_few_of_a_long_list_doze_as_it_opens_and_the_rest_are_drawn_asl
 }
 
 #[test]
-fn an_asks_steps_stand_while_it_is_worked_on_and_fold_into_a_line_that_opens_them() {
-    let (mut cx, shared) = seated_wearing(working(), EDDY, by_asks);
+fn a_conversation_that_moves_is_drawn_with_its_new_answer_and_asks_nothing_more() {
+    let (mut cx, shared) = seated_wearing(working(), EDDY, by_work);
     let node = cx.host().stand::<harness::Harness>();
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    in_order(
-        &cx,
-        &["Working now", "Working since", "Forge log", "Thinking"],
-    );
-    payments_answered(&mut shared.borrow_mut());
+    let before = cx.host().requests::<Query<harness::Harness>>().len();
+    invoices_asked_again(&mut shared.borrow_mut());
     node.moved();
     cx.run_until_parked();
-    in_order(
-        &cx,
-        &[
-            "Ada asked Scout",
-            "Why is payments slow?",
-            "The timeout was cut to 0.8 seconds.",
-        ],
-    );
-    cx.simulate_click("entry-7-1");
-    cx.run_until_parked();
-    in_order(
-        &cx,
-        &[
-            "after 1 minute",
-            "1 step",
-            "The timeout was cut to 0.8 seconds.",
-        ],
-    );
-    assert!(!cx.has_text("Forge log"), "{:?}", cx.texts());
-    cx.simulate_click("steps-7-1");
-    cx.run_until_parked();
-    in_order(&cx, &["1 step", "Forge log", "Open the full log"]);
-    cx.simulate_click("entry-7-1");
-    cx.run_until_parked();
-    in_order(&cx, &["Ada asked Scout", "Why is payments slow?"]);
+    let asked = cx.host().requests::<Query<harness::Harness>>();
+    assert_eq!(asked[before..], [], "what it follows is told to it");
+    assert!(cx.has_text("Scout · Reminders go out too."));
 }

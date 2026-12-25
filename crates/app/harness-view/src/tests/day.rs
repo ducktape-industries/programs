@@ -156,7 +156,7 @@ fn an_hour_stays_kept_for_whoever_comes_back_from_one_of_its_lines() {
     assert_eq!(listed(&cx), of_the_hour);
     cx.simulate_click(INVOICES_LINE);
     cx.run_until_parked();
-    cx.simulate_click("thread-back");
+    cx.simulate_click("conversation-back");
     cx.run_until_parked();
     in_order(&cx, &["Since", "2 things"]);
     assert_eq!(listed(&cx), of_the_hour);
@@ -169,7 +169,7 @@ fn a_line_opens_its_work() {
     cx.run_until_parked();
     in_order(
         &cx,
-        &["Send invoices on the first of the month", "Task 42", "Ada"],
+        &["Send invoices", "42", "Ada", "Send the invoices on time"],
     );
 }
 

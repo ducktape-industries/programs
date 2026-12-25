@@ -42,10 +42,6 @@ impl Kept {
     pub(crate) fn failed(&self) -> bool {
         matches!(self, Kept::Gone | Kept::Unread(_))
     }
-
-    pub(crate) fn landed(&self) -> bool {
-        matches!(self, Kept::Text(_))
-    }
 }
 
 fn kept(body: Option<Vec<u8>>) -> Kept {

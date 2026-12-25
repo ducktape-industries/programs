@@ -4,6 +4,7 @@
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use hierarchy_contract::keeping;
 use store::progress::Progress;
+use store::said::{LinkSaid, Said};
 use store::standings::Standing;
 
 use crate::state::{KEEPERS, PARTICIPANTS, TASKS};
@@ -52,6 +53,7 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         Query::LinkPreviews(_)
         | Query::LinkStandings(_)
         | Query::LinkProgress(_)
+        | Query::LinkSaid(_)
         | Query::Label { .. }
         | Query::Link { .. } => return Ok(()),
         Query::Discussable { .. }
@@ -97,6 +99,17 @@ pub(crate) fn link_progress(ctx: &QueryCtx, path: &[String]) -> Result<Option<Pr
     (linked(ctx, path)?)
         .map(|task| crate::stages::progress(ctx, task))
         .transpose()
+}
+
+pub(crate) fn link_said(ctx: &QueryCtx, ask: &LinkSaid) -> Result<Said, Error> {
+    match linked(ctx, &ask.path)? {
+        Some(task) => crate::nows::said(ctx, task.id, &ask.page),
+        None => Ok(PageResponse {
+            height: ctx.env().height,
+            items: Vec::new(),
+            next: None,
+        }),
+    }
 }
 
 fn linked(ctx: &QueryCtx, path: &[String]) -> Result<Option<TaskRow>, Error> {

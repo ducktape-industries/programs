@@ -494,6 +494,9 @@ pub enum Query {
         between: Vec<conversations_contract::Between>,
         page: PageRequest,
     },
+    #[ask(Reply::LinkSaid(::store::said::Said))]
+    #[tool_query(description = "What was said in the NOW of the task a link [n] names, every line it ever held, newest first and a page at a time, each with who wrote it, when and its step's number; nothing for a task that does not exist. Its story in plain words, without the steps between.", example = crate::examples::link_said)]
+    LinkSaid(::store::said::LinkSaid),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -525,6 +528,7 @@ pub enum Reply {
     LinkProgress(::store::progress::Progresses),
     AccountsOf(PageResponse<(TaskId, Vec<AccountNumber>)>),
     Linking(PageRows<Open<conversations_contract::Linking>>),
+    LinkSaid(::store::said::Said),
 }
 
 #[test]
@@ -605,7 +609,8 @@ fn query_and_reply_variants_only_append() {
             "LinkProgress",
             "Finished",
             "ParticipantsOf",
-            "Linking"
+            "Linking",
+            "LinkSaid"
         ]
     );
     assert_eq!(
@@ -636,7 +641,8 @@ fn query_and_reply_variants_only_append() {
             "Stages",
             "LinkProgress",
             "AccountsOf",
-            "Linking"
+            "Linking",
+            "LinkSaid"
         ]
     );
 }

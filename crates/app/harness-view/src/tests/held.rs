@@ -1,17 +1,11 @@
-//! A conversation holds the frames its list draws and a page on each side, and a read result only
-//! while its frame is held: what scrolls far off is let go, and read again when it comes back.
+//! A conversation holds the frames its record draws and a page on each side, which are let go as they
+//! scroll far off and read again when they come back, and a read result only while its call is
+//! unfolded.
 use super::*;
 use view::methods::BlobGet;
 use view::wire::{Event, ListOffset, ListRequest, ListScroll, Node};
 
 const BLOB: BlobId = BlobId::Sha256([9; 32]);
-
-fn opened(cx: &mut TestAppContext) {
-    for key in ["agent-12", "agent-tab-conversations", "thread-7"] {
-        cx.simulate_click(key);
-        cx.run_until_parked();
-    }
-}
 
 fn noted(net: &mut Net, seqs: std::ops::RangeInclusive<u64>) {
     net.threads[0].frames = *seqs.end();
@@ -30,9 +24,9 @@ fn list_shows(
         scroll_handler: Some(scroll_handler),
         item_count,
         ..
-    } = *cx.node("thread-transcript")
+    } = *cx.node("record-steps")
     else {
-        panic!("the transcript is a list that hears where it stands");
+        panic!("the record is a list that hears where it stands");
     };
     cx.tick(vec![Event::ListRequest {
         handler: request_handler,
@@ -78,12 +72,12 @@ fn a_busy_conversation_lets_go_of_the_frames_scrolled_far_off_and_reads_them_aga
     let mut net = Net::default();
     noted(&mut net, 4..=300);
     let (mut cx, _) = seated(net, EDDY);
-    opened(&mut cx);
+    opens_the_conversation(&mut cx);
     assert!(cx.has_text("note 300"), "{:?}", cx.texts());
     assert_eq!(
-        frames_read_from(&cx, 278),
+        frames_read_from(&cx, 277),
         1,
-        "the first screenful, read once"
+        "the first screenful and the frame before it, read once"
     );
     list_shows(&mut cx, 0..24, 0..10);
     assert!(cx.has_text("note 5"), "{:?}", cx.texts());
@@ -91,14 +85,14 @@ fn a_busy_conversation_lets_go_of_the_frames_scrolled_far_off_and_reads_them_aga
     list_shows(&mut cx, 277..301, 290..300);
     assert!(cx.has_text("note 300"), "{:?}", cx.texts());
     assert_eq!(
-        frames_read_from(&cx, 278),
+        frames_read_from(&cx, 277),
         2,
         "the tail was let go while the top was on screen"
     );
 }
 
 #[test]
-fn a_read_result_is_let_go_with_its_frame_and_read_again_when_it_comes_back() {
+fn a_read_result_is_held_while_its_call_is_unfolded_and_read_again_as_it_is_opened_again() {
     let mut net = Net::default();
     let (_, read) = net
         .frames
@@ -112,15 +106,19 @@ fn a_read_result_is_let_go_with_its_frame_and_read_again_when_it_comes_back() {
         len: 80,
         at: 9_003,
     };
-    let (mut cx, shared) = seated(net, EDDY);
-    let changes = cx.host().stand::<harness::Harness>();
-    opened(&mut cx);
+    let (mut cx, _) = seated(net, EDDY);
+    opens_the_conversation(&mut cx);
+    assert_eq!(result_reads(&cx), 0, "nobody looks at it");
+    presses(&mut cx, &["step-2-1-press"]);
     assert_eq!(result_reads(&cx), 1, "{:?}", cx.texts());
-    noted(&mut shared.borrow_mut(), 4..=300);
-    changes.moved();
-    cx.run_until_parked();
-    assert!(cx.has_text("note 300"), "{:?}", cx.texts());
-    list_shows(&mut cx, 277..301, 290..300);
-    list_shows(&mut cx, 0..24, 0..10);
-    assert_eq!(result_reads(&cx), 2, "the result was let go with its frame");
+    list_shows(&mut cx, 0..4, 0..3);
+    assert_eq!(
+        result_reads(&cx),
+        1,
+        "it is held while its call is unfolded"
+    );
+    presses(&mut cx, &["step-2-1-press"]);
+    list_shows(&mut cx, 0..4, 0..3);
+    presses(&mut cx, &["step-2-1-press"]);
+    assert_eq!(result_reads(&cx), 2, "it was let go as its call was folded");
 }

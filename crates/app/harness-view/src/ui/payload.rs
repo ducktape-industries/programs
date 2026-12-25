@@ -8,6 +8,7 @@ use view::{Div, Stateful};
 
 const DETAIL: &str = "payload-detail";
 
+#[derive(Clone)]
 pub(crate) struct Opened {
     key: String,
     pressed: String,
@@ -19,6 +20,22 @@ pub(crate) struct Opened {
 }
 
 impl Opened {
+    pub(super) fn of(key: &str, title: &str, raw: &str, failed: bool) -> Opened {
+        Opened {
+            key: key.to_owned(),
+            pressed: Opened::row_of(key),
+            title: title.to_owned(),
+            raw: raw.to_owned(),
+            read: None,
+            failed,
+            raw_open: false,
+        }
+    }
+
+    pub(super) fn row_of(key: &str) -> String {
+        format!("payload-{key}")
+    }
+
     pub(crate) fn frame(frame: &harness_contract::Frame) -> Opened {
         let (read, failed) = match &frame.body {
             harness_contract::Body::Read { blob, .. } => (Some(*blob), false),
@@ -39,76 +56,18 @@ impl Opened {
     }
 }
 
-pub(super) enum Raw<'a> {
-    Text(&'a str),
-    Read(&'a str, harness_contract::BlobId),
-}
-
-pub(super) fn row(
-    key: String,
-    title: String,
-    raw: Raw,
-    failed: bool,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    let id = format!("payload-{key}");
-    let (raw, read) = match raw {
-        Raw::Text(text) => (text, None),
-        Raw::Read(text, blob) => (text, Some(blob)),
-    };
-    let held = raw.to_owned();
-    let label = title.clone();
-    let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, window, cx| {
+impl Agents {
+    pub(super) fn open_payload(
+        &mut self,
+        opened: Opened,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         window.focus("payload-close");
-        view.sheet = None;
-        view.payload = Some(Opened {
-            key: key.clone(),
-            pressed: format!("payload-{key}"),
-            title: title.clone(),
-            raw: held.clone(),
-            read,
-            failed,
-            raw_open: false,
-        });
+        self.sheet = None;
+        self.payload = Some(opened);
         cx.notify();
-    });
-    div()
-        .min_w_0()
-        .w_full()
-        .flex()
-        .flex_col()
-        .when(failed, |row| row.text_color(theme.danger))
-        .child(
-            div()
-                .id(id)
-                .role(Role::Button)
-                .focusable()
-                .cursor_pointer()
-                .min_h(ladder.hit)
-                .flex()
-                .items_center()
-                .gap(space::SM)
-                .w_full()
-                .min_w_0()
-                .whitespace_normal()
-                .on_click(open)
-                .consumes_click()
-                .map(|row| design::pressed_row(row, ladder))
-                .child(div().flex_1().min_w_0().child(label))
-                .child(design::chevron(ladder, theme).flex_none()),
-        )
-        .child(
-            div()
-                .min_w_0()
-                .w_full()
-                .text_type(ladder.caption)
-                .text_color(theme.muted)
-                .truncate()
-                .child(crate::words::first_line(raw)),
-        )
-        .into_any_element()
+    }
 }
 
 fn close(view: &mut Agents, window: &mut Window) {

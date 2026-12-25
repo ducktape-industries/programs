@@ -1,8 +1,8 @@
 # working-view
 
 What an agent is doing in a conversation, and beside which message: what every conversation view
-(chat-view, conversations-view, pages-view) shares to draw harness's `Marks`, and what a view that tells
-the work itself (harness-view, and conversations-view in a frame given `story`) draws harness's `Gists` with.
+(chat-view, conversations-view, pages-view) shares to draw harness's `Marks`, and what conversations-view, in a frame given `story`, draws harness's
+`Gists` with.
 
 - `spot`: where one agent's work stands in a pane. In the conversation's own list it stands
   beside the message it answers (its place's thread root) when the list draws that message, and
@@ -91,29 +91,24 @@ the work itself (harness-view, and conversations-view in a frame given `story`) 
   `Waits`, says where it is (`SaysWaits`), calls `follow_waits` with exactly the holds it draws,
   once what it draws has changed and never while it draws, hands `Waits::ticked` each head, and draws again when that says a time moved.
 
-- `story` (`src/story.rs`): what a conversation's work comes to, for a view that tells it. `Stories::fold`
-  takes harness's `Gists` as they are read, forward from `next`, and keeps what it has: a `Story` is one ask,
-  with any said before its turn ended, each `Step` its agent took, each `Post` it made and how many steps came
-  before it (`toward`), and the `links` of what it wrote. A post is the newest story's with an open ask that
-  is answered in a thread the post links from the top level, else at its own place; with none open there, the
-  newest story's of any ask, by the same two. harness says where an ask is answered and what a post links,
-  and by its rule one post closes every ask open at its place, whichever story it is told in. The steps since
-  the post before led to it, so they go with it. `answer` is what it said last for its asks, `answered` when they were, none while an answer is owed at a
-  place it has not posted at, and `took` runs to `over`, the moment a view names. A call that was refused is no
-  step and its post answers nobody, since the agent went on from it; the whole of it is on the full log. A
-  post names its message, so a view that already draws the message finds the steps that led to it.
-  `Stories::led` is for such a view: the steps between two moments the view names (a post or a time, to a post
-  or to now), in the order they were taken, whatever else the agent was asked or posted elsewhere on the way,
-  since only the view knows which messages are its own. `made` is what steps wrote, `are_over` whether each
-  has ended, and `Stories::end` ends in steps read earlier the calls a frame folded since says ended.
+- `story` (`src/story.rs`): what a conversation's agent did, for a view that tells it beside the messages it
+  posted. `Stories::fold` takes harness's `Gists` as they are read, forward from `next`, and keeps each `Step`
+  its agent took and each post it made, in the order of both. `Stories::led` is the story of one post: the
+  steps between two moments the view names (a post or a time, to a post or to now), whatever else the agent was
+  asked or posted elsewhere on the way, since only the view knows which messages are its own. A post is named
+  by its message, so a view that already draws the message finds the steps that led to it. A call that was
+  refused is no step and its post is none, since the agent went on from it; the whole of it is in the record.
+  `made` is what steps wrote, `are_over` whether each has ended, and `Stories::end` ends in steps read earlier
+  the calls a frame folded since says ended. `Did` is a kind of step and how often it was taken, which
+  harness-view counts by itself, over more frames than it folds.
 - `steps` (`src/steps.rs`): the pieces a story is drawn with, none of them with a face, a name or an answer:
   `under_way`, the last steps of an agent at work over the one it is at; `folded`, the one line a finished
-  story's steps fold into, which the view makes a press, and `said`, its words where a view tells how long
-  they took; `all`, the rows that line opens to; `log`, the row that leads on to the full log, a press too; and
-  `lasted`, how long it took in words. The ring round the face of an agent at work is the design crate's `rimmed`.
+  story's steps fold into, which the view makes a press, and `said`, its words with how long they took; `all`,
+  the rows that line opens to; and `log`, the row that leads on to the conversation's page, a press too. The ring
+  round the face of an agent at work is the design crate's `rimmed`.
 
 Tests (`src/tests.rs`) hold `spot`, `Doing`, `mark_key`, `work_link` and `Stood`, and
 `src/tests/waits.rs` each kind of wait in its words. `src/tests/widths.rs` lays a drawn line out at a phone's
 widths with taffy, the engine gpui lays out with, and holds that no word is drawn over another.
-`src/story.rs` holds how gists fold into stories, `src/steps/tests.rs` what each piece draws, and `src/asks.rs`
+`src/story.rs` holds how gists fold into steps and posts, `src/steps/tests.rs` what each piece draws, and `src/asks.rs`
 which ask a hand tells.

@@ -1,6 +1,6 @@
 //! Agents under a finger, in the kit's touch look: the desktop's screens as a stack of pages whose
-//! depth the screen fixes (`agents`, `agent`, `thread`, `create`, with `parts` they share);
-//! a page's writes open as a sheet from its title row, a frame's facts from a long press.
+//! depth the screen fixes (`agents`, `agent`, `conversation`, `create`, with `parts` they share);
+//! a page's writes open as a sheet from its title row.
 use view::design::{Ladder, Nav};
 use view::prelude::*;
 
@@ -9,9 +9,9 @@ use crate::{Agents, Screen};
 
 mod agent;
 mod agents;
+mod conversation;
 mod create;
 mod parts;
-mod thread;
 
 pub(crate) fn render(view: &Agents, ladder: &Ladder, cx: &mut Context<Agents>) -> AnyElement {
     let theme = *cx.global::<Theme>();
@@ -19,17 +19,16 @@ pub(crate) fn render(view: &Agents, ladder: &Ladder, cx: &mut Context<Agents>) -
         Screen::List => (agents::page(view, cx, &theme, ladder), None),
         Screen::Stats => (agents::stats(view, cx, &theme, ladder), None),
         Screen::Work => (agents::work(view, cx, &theme, ladder), None),
-        Screen::Subject => (agents::subject(cx, &theme, ladder), None),
         Screen::Agent(agent) => (
             agent::page(agent, cx, &theme, ladder),
             agent::sheet(view, agent, cx, &theme, ladder),
         ),
         Screen::Part(agent, part) => (agent::part(agent, part, cx, &theme, ladder), None),
-        Screen::Thread(id) => (
-            thread::page(id, cx, &theme, ladder),
-            thread::sheet(view, cx, &theme, ladder),
+        Screen::Subject | Screen::Thread(_) => (
+            conversation::page(cx, &theme, ladder),
+            conversation::sheet(view, cx, &theme, ladder),
         ),
-        Screen::Usage(id) => (thread::usage(id, cx, &theme, ladder), None),
+        Screen::Usage(_) => (conversation::usage(cx, &theme, ladder), None),
         Screen::Create => (create::page(view, cx, &theme, ladder), None),
         Screen::Team => (agents::team(view, cx, &theme, ladder), None),
     };

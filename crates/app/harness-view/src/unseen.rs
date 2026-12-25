@@ -1,11 +1,12 @@
 //! What is told of the Agents view as it happens, to one who does not see it: how a write goes and what
-//! the press that confirms one does, and the answer that lands on the conversation or on the piece of
-//! work that is open. Every step an agent takes is on the page to be read, and is never told.
-use harness_contract::{Body, Frame, Said as Spoken, Stop};
+//! the press that confirms one does, and what is said for a person on the conversation's page that is
+//! open. Every step an agent takes is on the page to be read, and is never told.
 use view::design::{self, Said};
+use working_view::Hold;
 
-use crate::read::Transcript;
+use crate::record::{How, Says};
 use crate::sends::Sent;
+use crate::ui::said::Text;
 use crate::words::{closes, removes, revokes};
 use crate::{Agents, Arm};
 
@@ -38,6 +39,34 @@ impl Agents {
         Some(Said::polite(done).numbered(self.done.number))
     }
 
+    pub(crate) fn tells_of_the_page(&self) -> Option<Said> {
+        let record = self.record();
+        let (lead, bearing) = record.lead()?;
+        let called = self.called();
+        let name = called.name(bearing.row.agent);
+        let is_on_the_reader = |hold: &Hold| self.me.is_some_and(|me| hold.is_on(me));
+        let came = match record.how(lead) {
+            How::Answered(answered) => Some((answered.at, format!("{name} answered"))),
+            How::Stopped => {
+                let failed = bearing.failed.as_ref();
+                failed.map(|failed| (failed.time, format!("{name} stopped on an error")))
+            }
+            How::Waits(hold, since) if is_on_the_reader(&hold) => {
+                Some((since, format!("{name} waits for your answer")))
+            }
+            How::Works | How::AsksAgain | How::Waits(..) | How::Rests => None,
+        };
+        let says = record.said_by(None).map(|(says, moment)| {
+            let (Says::Line(words) | Says::Answer(words)) = says;
+            let line = Text::of(&words, &record.labels, called.names).line(called.names);
+            (moment.map_or(0, |moment| moment.time), line)
+        });
+        let told = [came, says].into_iter().flatten();
+        let (times, words): (Vec<u64>, Vec<String>) = told.unzip();
+        let newest = times.into_iter().max()?;
+        Some(Said::polite(design::heard(words)).numbered(newest))
+    }
+
     fn asks(&self, arm: Arm) -> Option<String> {
         match arm {
             Arm::Remove(agent) => Some(removes(&self.agent_name(agent))),
@@ -46,26 +75,4 @@ impl Agents {
             Arm::Rename(_) | Arm::Suspend(_) | Arm::Resume(_) => None,
         }
     }
-}
-
-pub(crate) fn answered(shown: &Transcript, agent: &str) -> Option<Said> {
-    let mut newest = shown.frames.iter().rev();
-    let (frame, words) = newest.find_map(|frame| Some((frame, answer_of(frame)?)))?;
-    let words = design::heard([format!("{agent} answered"), words]);
-    Some(Said::polite(words).numbered(frame.seq))
-}
-
-fn answer_of(frame: &Frame) -> Option<String> {
-    let Body::Turn { said, stop, .. } = &frame.body else {
-        return None;
-    };
-    if *stop == Stop::ToolUse {
-        return None;
-    }
-    let words = said.iter().filter_map(|said| match said {
-        Spoken::Text(text) | Spoken::Cited { text, .. } => Some(text.as_str()),
-        _ => None,
-    });
-    let words = words.collect::<Vec<_>>().join(" ");
-    (!words.is_empty()).then_some(words)
 }

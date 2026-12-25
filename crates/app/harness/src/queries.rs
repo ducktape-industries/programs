@@ -6,10 +6,12 @@ use identity_contract::AccountNumber;
 use store::{PageRequest, PageResponse, PageRows};
 
 use crate::state::{
-    ALSO, BOUND, BY_AGENT, CALLS, FRAMES, HELD, LAST_TURNS, PLACES, TALLIES, THREADS, TOPICS,
-    WITHHELD,
+    ALSO, BOUND, BY_AGENT, CALL_ENDS, CALLS, FRAMES, HELD, LAST_TURNS, PLACES, TALLIES, THREADS,
+    TOPICS, WITHHELD,
 };
-use crate::{Body, BoundPlaces, CallRow, Conversation, Frame, Partial, ThreadRow, WithheldFrame};
+use crate::{
+    Body, BoundPlaces, CallRow, Conversation, Frame, Partial, ThreadRow, WhenNoted, WithheldFrame,
+};
 
 pub(crate) fn partial(ctx: &QueryCtx, thread: u64) -> Result<Option<Partial>, Error> {
     crate::replies::read(ctx, thread)
@@ -107,6 +109,17 @@ pub(crate) fn calls(
 
 pub(crate) fn call(ctx: &QueryCtx, thread: u64, call: String) -> Result<Option<CallRow>, Error> {
     CALLS.get(ctx, &(thread, call))
+}
+
+pub(crate) fn call_end(
+    ctx: &QueryCtx,
+    thread: u64,
+    call: String,
+) -> Result<WhenNoted<Option<Frame>>, Error> {
+    match CALL_ENDS.get(ctx, &(thread, call))? {
+        Some(said) => Ok(WhenNoted::Noted(FRAMES.get(ctx, &(thread, said))?)),
+        None => crate::moments::when_noted(ctx, thread, || Ok(None)),
+    }
 }
 
 pub(crate) fn thread_at(

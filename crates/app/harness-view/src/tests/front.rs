@@ -145,7 +145,7 @@ fn everything_that_stopped_is_told_whatever_day_it_stopped() {
     assert!(cx.has_text("The model refused the request (400)"));
     cx.simulate_click("Remind whoever pays late stopped");
     cx.run_until_parked();
-    assert!(cx.find("work-back").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("conversation-back").is_some(), "{:?}", cx.texts());
 }
 
 #[test]

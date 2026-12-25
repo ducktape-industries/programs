@@ -1,5 +1,6 @@
 //! What sets the views built on this crate apart: the page each opens on and the first tab of an
 //! agent. What they read and every other page is one.
+use crate::page::OnPage;
 use crate::usage::Tab;
 use crate::{Agents, Screen};
 
@@ -52,9 +53,10 @@ impl Look {
 impl Agents {
     pub fn wear(&mut self, look: Look) {
         self.look = look;
+        self.on_page = OnPage::of(look);
         self.screen = match (look, self.screen) {
             (Look::Work, Screen::List) => Screen::Work,
-            (Look::Log | Look::Activity, Screen::Work | Screen::Subject) => Screen::List,
+            (Look::Log | Look::Activity, Screen::Work) => Screen::List,
             (_, screen) => screen,
         };
     }

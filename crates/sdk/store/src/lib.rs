@@ -15,6 +15,7 @@ mod page;
 pub mod progress;
 mod reached;
 mod renamed;
+pub mod said;
 pub mod standings;
 mod starting;
 mod table;

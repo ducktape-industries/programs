@@ -1,16 +1,20 @@
-//! Agents: harness's agents and how each worked: what they work on (`work`), what each was asked
-//! and answered (`record`), a conversation (`talk`), an agent's setup, the first team (`team`).
-//! `read` reads, `ui` draws, `look` sets apart the views built on this.
+//! Agents: harness's agents and how each worked: what they work on (`work`), how far each
+//! conversation has come (`record`) and every step of one (`talk`), an agent's setup, the first team
+//! (`team`). `read` reads, `ui` draws, `look` sets apart the views built on this.
 mod context;
 mod create;
 mod day;
 mod detail;
+mod entries;
 mod forming;
 mod front;
+mod hours;
 mod lately;
 mod links;
 mod look;
+mod moments;
 mod offers;
+mod page;
 mod pieces;
 mod places;
 mod policies;
@@ -19,22 +23,27 @@ mod read;
 mod record;
 mod results;
 mod roll;
+mod run;
+mod said;
 mod sends;
 mod setup;
 mod shelves;
 mod slot;
+mod spoken;
 mod stats;
+mod steps;
 mod talk;
 mod team;
-mod timeline;
 mod tokens;
 mod told;
 mod turns;
 mod ui;
+mod unfolded;
 mod unseen;
 mod usage;
 mod waits;
 mod walked;
+mod way;
 mod words;
 mod work;
 
@@ -43,7 +52,7 @@ use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 use view::accounts::{Accounts, Names};
-use view::faces::{Faces, Wearer};
+use view::faces::Faces;
 use view::methods::ClipboardWrite;
 use view::prelude::*;
 
@@ -68,6 +77,10 @@ pub struct Agents {
     look: Look,
     #[serde(default)]
     subject: Option<String>,
+    #[serde(default)]
+    opened_from: Option<u64>,
+    #[serde(skip)]
+    on_page: page::OnPage,
     #[serde(skip)]
     roll: Told<Roll>,
     #[serde(skip)]
@@ -134,7 +147,6 @@ pub struct Agents {
     stats: Told<stats::State>,
     #[serde(skip)]
     offers: Told<Offers>,
-    /// The conversation open, made anew for each.
     #[serde(skip)]
     talk: Option<Entity<Talk>>,
     /// A frame of its context, on its way to being opened beside it.
@@ -169,6 +181,7 @@ pub struct Agents {
 }
 
 const THREAD_PLACE: &str = "thread/";
+const STEPS_PLACE: &str = "steps/";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Screen {
@@ -205,7 +218,6 @@ pub(crate) enum Part {
 pub(crate) enum Sheet {
     Agent,
     Thread,
-    Frame(u64),
 }
 
 impl Screen {
@@ -473,6 +485,8 @@ impl Agents {
         self.offers = Some(offers);
         self.roll = Some(roll);
         let detail = cx.new(|_| Detailed::of(rooms, tip));
+        cx.observe(&detail, |view, _, cx| view.settle_record(cx))
+            .detach();
         Self::pays_as_it_lands(&detail, cx);
         self.detail = Some(detail);
         self.begin_the_work(cx);
@@ -495,11 +509,13 @@ impl Agents {
         self.one_agents_work = None;
         let record = cx.new(|cx| record::State::at(tip, cx));
         cx.observe(&record, |view, _, cx| {
+            view.settle_people(cx);
             view.settle_given(cx);
             view.settle_waits(cx);
             view.settle_front(cx);
         })
         .detach();
+        Self::pays_as_it_lands(&record, cx);
         self.record = Some(record);
         let front = cx.new(|_| front::Front::default());
         cx.subscribe(&front, |view, _, wants, cx| view.front_wants(wants, cx))
@@ -638,15 +654,17 @@ impl Agents {
     }
 
     fn settle_talk(&mut self, cx: &mut Context<Self>) {
-        let opened = self.screen.thread();
+        let opened = self.conversation_drawn();
         let held = self.talk().map(|talk| talk.id);
         if held != opened {
             self.talk = opened.map(|thread| self.begin_talk(thread, cx));
         }
         let shows_usage = matches!(self.screen, Screen::Usage(_));
         let payload = self.payload.as_ref().and_then(|opened| opened.read);
+        let shows_the_record = self.on_page.tab == page::Tab::Record && !shows_usage;
         let beside = Beside {
-            context: shows_usage || self.open.contains(context::OPEN),
+            pick: shows_the_record.then_some(self.on_page.pick),
+            context: shows_usage,
             turns: shows_usage,
             payload,
         };
@@ -689,9 +707,7 @@ impl Agents {
         if screen.agent() != self.screen.agent() {
             self.setup_draft = SetupDraft::default();
         }
-        if screen != self.screen {
-            tell(&self.record, cx, record::State::turned);
-        }
+        self.opens_the_page(screen);
         if screen.thread() != self.screen.thread() {
             self.answers.rest();
             self.opening = None;
@@ -714,16 +730,22 @@ impl Agents {
             Screen::List | Screen::Agent(_) | Screen::Stats | Screen::Team | Screen::Work => {
                 Screen::List
             }
-            Screen::Subject => Screen::Work,
+            Screen::Subject => match (self.opened_from, self.look) {
+                (Some(agent), _) => Screen::Agent(agent),
+                (None, Look::Work) => Screen::Work,
+                (None, Look::Log | Look::Activity) => Screen::List,
+            },
             Screen::Create => match (self.draft.again, self.draft.created) {
                 (true, Some(agent)) => Screen::Agent(agent),
                 _ => Screen::List,
             },
             Screen::Thread(_) => {
-                let agent = self.transcript().map(|shown| shown.thread.agent);
+                let record = self.record();
+                let agent = record.lead().map(|(_, bearing)| bearing.row.agent);
                 agent.map_or(Screen::List, Screen::Agent)
             }
             Screen::Part(agent, _) => Screen::Agent(agent),
+            Screen::Usage(_) if self.subject.is_some() => Screen::Subject,
             Screen::Usage(thread) => Screen::Thread(thread),
         }
     }
@@ -739,13 +761,20 @@ impl Agents {
             self.arming = None;
             return cx.notify();
         }
-        let from = self.screen;
-        self.visits.replaces();
-        self.go(self.parent(), cx);
-        self.keys.owe(match from {
+        let turned = match self.screen {
             Screen::Create => walked::Turned::OutOfTheForm,
-            _ => walked::Turned::Back,
-        });
+            _ => self.turns_back(),
+        };
+        self.visits.replaces();
+        self.go_up(cx);
+        self.keys.owe(turned);
+    }
+
+    fn go_up(&mut self, cx: &mut Context<Self>) {
+        match self.reads_a_stretch() {
+            true => self.show_tab(page::Tab::Progress, cx),
+            false => self.go(self.parent(), cx),
+        }
     }
 
     pub(crate) fn enter(&mut self, screen: Screen, cx: &mut Context<Self>) {
@@ -755,13 +784,15 @@ impl Agents {
 
     pub(crate) fn show_parent(&mut self, cx: &mut Context<Self>) {
         self.visits.steps_under();
-        self.go(self.parent(), cx);
+        self.go_up(cx);
     }
 
     pub(crate) fn parent_name(&self) -> String {
         match self.parent() {
+            _ if self.reads_a_stretch() => "Progress".to_owned(),
             Screen::Agent(agent) => self.agent_name(agent),
             Screen::Work => "Work".to_owned(),
+            Screen::Subject | Screen::Thread(_) => "Conversation".to_owned(),
             _ => Self::NAME.to_owned(),
         }
     }
@@ -774,30 +805,43 @@ impl Agents {
     }
 
     pub(crate) fn depth(&self) -> usize {
+        let of_a_stretch = usize::from(self.on_page.is_of_a_stretch());
+        let of_an_agent = usize::from(self.opened_from.is_some());
         match self.screen {
             Screen::List | Screen::Stats | Screen::Work => 0,
-            Screen::Agent(_) | Screen::Team | Screen::Subject => 1,
+            Screen::Agent(_) | Screen::Team => 1,
+            Screen::Subject => 1 + of_an_agent + of_a_stretch,
             Screen::Create => match self.draft.again {
                 true => 2,
                 false => 1,
             },
-            Screen::Thread(_) | Screen::Part(..) => 2,
-            Screen::Usage(_) => 3,
+            Screen::Part(..) => 2,
+            Screen::Thread(_) => 2 + of_a_stretch,
+            Screen::Usage(_) if self.subject.is_some() => 2 + of_an_agent + of_a_stretch,
+            Screen::Usage(_) => 3 + of_a_stretch,
         }
     }
 
     fn place(&self) -> String {
-        match self.screen {
-            Screen::Thread(thread) | Screen::Usage(thread) => format!("{THREAD_PLACE}{thread}"),
+        let page = match (self.screen, &self.subject) {
+            (Screen::Usage(_), Some(subject)) => work::route(subject),
+            (Screen::Thread(thread) | Screen::Usage(thread), _) => {
+                format!("{THREAD_PLACE}{thread}")
+            }
             _ => self.route(),
+        };
+        match self.on_page.is_of_a_stretch() {
+            true => format!("{STEPS_PLACE}{page}"),
+            false => page,
         }
     }
 
     fn return_to(&mut self, place: Vec<u8>, cx: &mut Context<Self>) {
         self.visits.returned();
         let place = String::from_utf8(place).unwrap_or_default();
+        let place = place.strip_prefix(STEPS_PLACE).unwrap_or(&place);
         let thread = place.strip_prefix(THREAD_PLACE);
-        match (thread.and_then(|id| id.parse().ok()), place.as_str()) {
+        match (thread.and_then(|id| id.parse().ok()), place) {
             (Some(thread), _) => self.go(Screen::Thread(thread), cx),
             (None, "") => self.go(Screen::List, cx),
             (None, route) => self.open_route(route, cx),
@@ -841,7 +885,7 @@ impl Agents {
             Screen::Stats => stats::ROUTE.to_owned(),
             Screen::Work => work::ROUTE.to_owned(),
             Screen::Subject => match &self.subject {
-                Some(subject) => format!("{}/{subject}", work::ROUTE),
+                Some(subject) => work::route(subject),
                 None => work::ROUTE.to_owned(),
             },
             _ => String::new(),
@@ -1164,7 +1208,7 @@ impl Agents {
     /// Closes what the act was confirmed on, and leaves what was opened since.
     fn acted(&mut self, arm: Arm, sent: &Sent, problem: Option<String>, cx: &mut Context<Self>) {
         let (is_on_its_page, sheet) = match arm {
-            Arm::Close(thread) => (self.screen.thread() == Some(thread), Sheet::Thread),
+            Arm::Close(thread) => (self.conversation_read() == Some(thread), Sheet::Thread),
             Arm::Remove(agent)
             | Arm::Rename(agent)
             | Arm::Suspend(agent)
@@ -1181,22 +1225,6 @@ impl Agents {
         self.act_ended(sent, problem, cx);
         if is_gone && is_on_its_page {
             self.go(Screen::List, cx);
-        }
-    }
-
-    pub(crate) fn author_face(&self, body: &harness_contract::Body) -> Wearer {
-        let author = match body {
-            #[allow(deprecated)]
-            harness_contract::Body::Post { author, .. }
-            | harness_contract::Body::Light { author, .. } => Some(author),
-            harness_contract::Body::Heard { items } => {
-                items.first().map(|told| &told.envelope.author)
-            }
-            _ => None,
-        };
-        match author {
-            Some(author) => self.faces().by(author),
-            None => Wearer::program("harness"),
         }
     }
 
@@ -1223,16 +1251,9 @@ impl Agents {
             Screen::Team => team::TITLE.to_owned(),
             Screen::Stats => "Stats".to_owned(),
             Screen::Work => "Work".to_owned(),
-            Screen::Subject => self.subject_title(),
+            Screen::Subject => self.page_title(),
             Screen::Agent(agent) | Screen::Part(agent, _) => self.agent_name(agent),
-            Screen::Thread(id) | Screen::Usage(id) => match self.transcript() {
-                Some(shown) => format!(
-                    "{} · {}",
-                    self.agent_name(shown.thread.agent),
-                    words::conversation_label(&shown.thread, self.called())
-                ),
-                None => format!("Conversation {id}"),
-            },
+            Screen::Thread(_) | Screen::Usage(_) => self.page_title(),
         };
         cx.set_title(title);
     }

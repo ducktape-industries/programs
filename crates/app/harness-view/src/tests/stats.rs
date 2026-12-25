@@ -23,8 +23,10 @@ fn what_is_stopped_is_listed_where_there_is_no_page_of_work() {
     in_order(&cx, &["1 stopped", "Scout · #general", "The one request"]);
     assert!(!cx.has_text("Work says why"), "{:?}", cx.texts());
     press(&mut cx, "stats-failing-7");
+    press(&mut cx, "conversation-usage");
     assert!(cx.find("thread-failing").is_some(), "{:?}", cx.texts());
-    press(&mut cx, "thread-back");
+    press(&mut cx, "used-back");
+    press(&mut cx, "conversation-back");
     press(&mut cx, "agent-back");
     shared.borrow_mut().failing.clear();
     cx.host().stand::<harness::Harness>().moved();

@@ -446,3 +446,10 @@ pub(crate) fn link_progress() -> Query {
         page: first_page(),
     })
 }
+
+pub(crate) fn link_said() -> Query {
+    Query::LinkSaid(::store::said::LinkSaid {
+        path: vec!["1104".into()],
+        page: first_page(),
+    })
+}

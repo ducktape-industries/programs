@@ -845,10 +845,10 @@ fn label_of(facet: &UsageFacet, detail: Option<&Detail>, called: Called) -> Stri
         UsageFacet::Conversation { conversation } => detail
             .into_iter()
             .flat_map(|detail| &detail.threads)
-            .find(|(row, _)| row.id == *conversation)
+            .find(|row| row.id == *conversation)
             .map_or_else(
                 || format!("Conversation {conversation}"),
-                |(row, _)| conversation_label(row, called),
+                |row| conversation_label(row, called),
             ),
     }
 }

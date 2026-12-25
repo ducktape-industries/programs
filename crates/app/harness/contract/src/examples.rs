@@ -678,6 +678,28 @@ pub(crate) fn gists_between() -> Query {
     }
 }
 
+pub(crate) fn moments() -> Query {
+    Query::Moments {
+        thread: 11,
+        kinds: vec![crate::MomentKind::Asked, crate::MomentKind::Posted],
+        page: page(),
+    }
+}
+
+pub(crate) fn steps_at() -> Query {
+    Query::StepsAt {
+        thread: 11,
+        times: vec![1_798_071_000_000, 1_798_074_600_000],
+    }
+}
+
+pub(crate) fn call_end() -> Query {
+    Query::CallEnd {
+        thread: 144,
+        call: "toolu_01".into(),
+    }
+}
+
 pub(crate) fn askable() -> Query {
     Query::Askable {
         account: 15,

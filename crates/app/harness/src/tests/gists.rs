@@ -1,7 +1,7 @@
 use super::*;
 use crate::{Asked, Gist, GistPart, GistTold, Since, Stretch};
 
-fn kept(chain: &MockChain, thread: u64, bodies: Vec<Body>) {
+pub(super) fn kept(chain: &MockChain, thread: u64, bodies: Vec<Body>) {
     let exec = chain.host(PROGRAM).exec(chain.env(PROGRAM));
     let threads = crate::state::THREADS;
     let mut row = threads.get(&exec, &thread).unwrap().unwrap();
@@ -11,7 +11,7 @@ fn kept(chain: &MockChain, thread: u64, bodies: Vec<Body>) {
     threads.put(&exec, &thread, &row);
 }
 
-fn turn(said: Vec<Said>) -> Body {
+pub(super) fn turn(said: Vec<Said>) -> Body {
     Body::Turn {
         model: "m".into(),
         config: BlobId::Sha256([0; 32]),
@@ -21,7 +21,7 @@ fn turn(said: Vec<Said>) -> Body {
     }
 }
 
-fn uses(id: &str, name: &str, input: Value) -> Said {
+pub(super) fn uses(id: &str, name: &str, input: Value) -> Said {
     Said::ToolUse {
         id: id.into(),
         name: name.into(),
@@ -29,7 +29,7 @@ fn uses(id: &str, name: &str, input: Value) -> Said {
     }
 }
 
-fn back(call: &str, tool: &str, text: Value, failed: bool) -> Body {
+pub(super) fn back(call: &str, tool: &str, text: Value, failed: bool) -> Body {
     Body::Arrived {
         call: call.into(),
         tool: tool.into(),
@@ -53,14 +53,14 @@ pub(super) fn told(chain: &MockChain, thread: u64, from: u64) -> Vec<Vec<GistTol
     gists.into_iter().map(read).collect()
 }
 
-fn part(call: &str, nth: u32) -> GistPart {
+pub(super) fn part(call: &str, nth: u32) -> GistPart {
     GistPart {
         call: call.into(),
         nth,
     }
 }
 
-fn called(call: &str, nth: u32, doing: &str, kind: Option<ToolKind>) -> GistTold {
+pub(super) fn called(call: &str, nth: u32, doing: &str, kind: Option<ToolKind>) -> GistTold {
     GistTold::Called {
         part: part(call, nth),
         doing: doing.into(),
@@ -68,7 +68,7 @@ fn called(call: &str, nth: u32, doing: &str, kind: Option<ToolKind>) -> GistTold
     }
 }
 
-fn came_back(call: &str, links: &[&str]) -> GistTold {
+pub(super) fn came_back(call: &str, links: &[&str]) -> GistTold {
     GistTold::CameBack {
         call: call.into(),
         links: links.iter().map(|link| (*link).to_owned()).collect(),

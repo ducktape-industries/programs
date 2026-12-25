@@ -101,6 +101,7 @@ pub(crate) fn step(ctx: &ExecCtx, task: &mut TaskRow, at: Stamp, what: What) {
         what,
     };
     STEPS.put(ctx, &(task.id, task.steps), &row);
+    crate::nows::keep(ctx, &row);
     task.steps += 1;
     task.updated = at;
 }

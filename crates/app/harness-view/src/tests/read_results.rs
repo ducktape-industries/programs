@@ -1,11 +1,11 @@
-//! A read tool's result is the text of the blob harness kept it as: a call's box says it reads
-//! until that blob lands, then shows its text, read once, on the desktop and on a phone.
+//! A read tool's result is the text of the blob harness kept it as: it is read as its call is
+//! unfolded, stands to come until that blob lands and then shows its text, read once, in a window
+//! and on a phone.
 use super::*;
 use view::methods::BlobGet;
 
 const SAID: &str = "c41a90e2 payments: timeout 3s -> 0.8s\n9b20d1aa payments: retry once";
-const FIRST: &str = "c41a90e2 payments: timeout 3s -> 0.8s";
-const READING: &str = "Reading this result from the network";
+const TO_COME: &str = "step-2-1-back-loading";
 const BLOB: BlobId = BlobId::Sha256([7; 32]);
 
 fn named() -> String {
@@ -34,14 +34,17 @@ fn escaped(text: &str) -> Vec<u8> {
     quoted.as_bytes()[1..quoted.len() - 1].to_vec()
 }
 
-fn opens(cx: &mut TestAppContext) {
+fn reads(cx: &TestAppContext) -> usize {
+    let asked = cx.host().requests::<BlobGet>();
+    asked.iter().filter(|id| **id == named()).count()
+}
+
+fn unfolds(cx: &mut TestAppContext) {
     cx.host().never::<BlobGet>();
-    for key in ["agent-12", "agent-tab-conversations", "thread-7"] {
-        cx.simulate_click(key);
-        cx.run_until_parked();
-    }
-    assert!(cx.has_text(READING), "{:?}", cx.texts());
-    assert!(!cx.has_text(FIRST), "{:?}", cx.texts());
+    opens_the_conversation(cx);
+    assert_eq!(reads(cx), 0, "nobody looks at it");
+    presses(cx, &["step-2-1-press"]);
+    assert!(cx.find(TO_COME).is_some(), "{:?}", cx.texts());
 }
 
 fn lands(cx: &mut TestAppContext) {
@@ -50,54 +53,26 @@ fn lands(cx: &mut TestAppContext) {
         .handle::<BlobGet>(move |id| Ok((id == name).then(|| escaped(SAID))));
     cx.host().answer_held::<BlobGet>();
     cx.run_until_parked();
-    assert!(cx.has_text(FIRST), "{:?}", cx.texts());
-    assert!(!cx.has_text(READING), "{:?}", cx.texts());
-    let asked = cx.host().requests::<BlobGet>();
-    let reads = asked.iter().filter(|id| **id == named()).count();
-    assert_eq!(reads, 1, "the result's blob is read once: {asked:?}");
-}
-
-fn detail(cx: &mut TestAppContext) {
-    cx.simulate_click("payload-result-3");
-    cx.run_until_parked();
+    assert!(cx.has_text(SAID), "{:?}", cx.texts());
+    assert!(cx.find(TO_COME).is_none(), "{:?}", cx.texts());
+    assert_eq!(reads(cx), 1, "the result's blob is read once");
 }
 
 #[test]
-fn a_read_results_box_says_it_reads_until_its_blob_lands_then_shows_its_text() {
-    let (mut cx, _) = seated(kept_as_blob(), EDDY);
-    opens(&mut cx);
-    lands(&mut cx);
-    let label = format!("Result · {}", crate::words::size_words(SAID));
-    assert!(cx.has_text(&label), "{:?}", cx.texts());
-    detail(&mut cx);
-    assert!(cx.has_text(SAID), "{:?}", cx.texts());
-}
-
-#[test]
-fn a_read_results_detail_opened_while_it_reads_shows_its_text_once_the_blob_lands() {
-    let (mut cx, _) = seated(kept_as_blob(), EDDY);
-    opens(&mut cx);
-    detail(&mut cx);
-    assert!(cx.has_text(READING), "{:?}", cx.texts());
-    let name = named();
-    cx.host()
-        .handle::<BlobGet>(move |id| Ok((id == name).then(|| escaped(SAID))));
-    cx.host().answer_held::<BlobGet>();
-    cx.run_until_parked();
-    assert!(cx.has_text(SAID), "{:?}", cx.texts());
-    assert!(!cx.has_text(READING), "{:?}", cx.texts());
-}
-
-#[test]
-fn on_a_phone_a_read_results_box_shows_the_text_its_blob_holds() {
-    let (mut cx, _) = seated(kept_as_blob(), EDDY);
-    cx.simulate_touch(true);
-    cx.simulate_resize(390., 844.);
-    cx.run_until_parked();
-    opens(&mut cx);
-    lands(&mut cx);
-    detail(&mut cx);
-    assert!(cx.has_text(SAID), "{:?}", cx.texts());
+fn a_read_result_stands_to_come_until_its_blob_lands_then_shows_its_text() {
+    for phone in [false, true] {
+        let (mut cx, _) = seated(kept_as_blob(), EDDY);
+        if phone {
+            cx.simulate_touch(true);
+            cx.simulate_resize(390., 844.);
+            cx.run_until_parked();
+        }
+        unfolds(&mut cx);
+        lands(&mut cx);
+        presses(&mut cx, &["payload-step-2-1-back"]);
+        let whole = written(&cx, "payload-detail");
+        assert!(whole.iter().any(|said| said == SAID), "{whole:?}");
+    }
 }
 
 #[test]
@@ -106,10 +81,8 @@ fn a_result_whose_blob_could_not_be_read_says_why_and_is_asked_again_once_its_th
     let changes = cx.host().stand::<harness::Harness>();
     cx.host()
         .refuse::<BlobGet>("unavailable", "the read was dropped");
-    for key in ["agent-12", "agent-tab-conversations", "thread-7"] {
-        cx.simulate_click(key);
-        cx.run_until_parked();
-    }
+    opens_the_conversation(&mut cx);
+    presses(&mut cx, &["step-2-1-press"]);
     let why = "Could not read this result: the read was dropped";
     assert!(cx.has_text(why), "{:?}", cx.texts());
     assert!(
@@ -130,6 +103,6 @@ fn a_result_whose_blob_could_not_be_read_says_why_and_is_asked_again_once_its_th
     shared.borrow_mut().threads[0].last_time += 1;
     changes.moved();
     cx.run_until_parked();
-    assert!(cx.has_text(FIRST), "{:?}", cx.texts());
+    assert!(cx.has_text(SAID), "{:?}", cx.texts());
     assert!(!cx.has_text(why), "{:?}", cx.texts());
 }

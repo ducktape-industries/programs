@@ -2,12 +2,39 @@
 use super::*;
 use crate::state::{FRAMES, THREADS};
 use crate::transcript::{gather_page, hold_reads_page};
-use crate::{Body, Frame};
+use crate::{Asking, Body, Context, Frame, ThreadRow};
 use ::program::{BlobId, ExecCtx, HashKind, MockHost, Range};
 use std::collections::BTreeMap;
 use store::Map;
 
 type Kept = BTreeMap<(u64, u64), Frame>;
+
+fn row(id: u64) -> ThreadRow {
+    ThreadRow {
+        id,
+        agent: 12,
+        manager: 7,
+        place: String::new(),
+        title: String::new(),
+        opened: 1,
+        closed: false,
+        frames: 0,
+        last_input: 0,
+        seen: 0,
+        last_stop: None,
+        asking: Asking::Idle,
+        open_calls: 0,
+        held: 0,
+        sealed: 0,
+        base: 0,
+        tail_from: 0,
+        summary: None,
+        context: Context::Measured(0),
+        compact_before: None,
+        last_height: 1,
+        last_time: 1,
+    }
+}
 
 fn frame(seq: u64, letters: usize) -> Frame {
     Frame {
@@ -96,7 +123,9 @@ fn frames_are_gathered_into_runs_as_they_come_and_read_as_they_were_written() {
     let mut kept = Kept::new();
     for seq in 1..=200 {
         for thread in [7, 9] {
-            FRAMES.append(&ctx, thread, &of_every_size(seq)).unwrap();
+            FRAMES
+                .append(&ctx, &row(thread), &of_every_size(seq))
+                .unwrap();
             kept.insert((thread, seq), of_every_size(seq));
         }
     }
@@ -117,7 +146,7 @@ fn a_frame_written_again_after_it_was_gathered_reads_as_it_is_now() {
     let ctx = host.exec(MockHost::env(PROGRAM));
     let mut kept = Kept::new();
     for seq in 1..=100 {
-        FRAMES.append(&ctx, 7, &of_every_size(seq)).unwrap();
+        FRAMES.append(&ctx, &row(7), &of_every_size(seq)).unwrap();
         kept.insert((7, seq), of_every_size(seq));
     }
     for (seq, letters) in [(12, 1), (40, 2000)] {
@@ -126,7 +155,7 @@ fn a_frame_written_again_after_it_was_gathered_reads_as_it_is_now() {
     }
     reads_as(&ctx, &kept);
     for seq in 101..=200 {
-        FRAMES.append(&ctx, 7, &of_every_size(seq)).unwrap();
+        FRAMES.append(&ctx, &row(7), &of_every_size(seq)).unwrap();
         kept.insert((7, seq), of_every_size(seq));
     }
     reads_as(&ctx, &kept);
@@ -137,7 +166,7 @@ fn a_walk_back_opens_each_run_once() {
     let host = MockHost::default();
     let ctx = host.exec(MockHost::env(PROGRAM));
     for seq in 1..=200 {
-        FRAMES.append(&ctx, 7, &frame(seq, 3)).unwrap();
+        FRAMES.append(&ctx, &row(7), &frame(seq, 3)).unwrap();
     }
     let runs = rows(&host, "frame-run/") as u64;
     let opened = || host.borrow().work.blob_gets;
@@ -237,7 +266,7 @@ fn reads_an_earlier_build_left_on_their_bundles_are_held_by_their_frames_a_bound
                     read(seq, blob)
                 }
             };
-            FRAMES.append(&ctx, thread, &kept).unwrap();
+            FRAMES.append(&ctx, &row(thread), &kept).unwrap();
         }
     }
     let held = || {

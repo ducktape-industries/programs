@@ -1,3 +1,4 @@
+use super::conversation::{tells, tells_none};
 use super::*;
 
 fn capture() -> Vec<Frame> {
@@ -59,7 +60,7 @@ fn capture() -> Vec<Frame> {
 }
 
 #[test]
-fn desktop_and_touch_keep_interleaved_calls_and_human_input_in_order() {
+fn a_window_and_a_phone_keep_interleaved_calls_and_human_input_in_order() {
     for touch in [false, true] {
         let mut net = Net {
             frames: capture().into_iter().map(|frame| (7, frame)).collect(),
@@ -72,20 +73,13 @@ fn desktop_and_touch_keep_interleaved_calls_and_human_input_in_order() {
             cx.simulate_resize(390., 844.);
             cx.run_until_parked();
         }
-        for key in ["agent-12", "agent-tab-conversations", "thread-7"] {
-            cx.simulate_click(key);
-            cx.run_until_parked();
-        }
+        opens_the_conversation(&mut cx);
         let texts = cx.texts();
         let mut previous = None;
         for text in [
             "input-first",
-            "System · accepted · first",
             "input-second",
             "question-during-call?",
-            "arrival-first",
-            "failed-second",
-            "refusal-first",
             "notice-last",
         ] {
             let at = texts
@@ -99,28 +93,18 @@ fn desktop_and_touch_keep_interleaved_calls_and_human_input_in_order() {
             assert_eq!(texts.iter().filter(|word| *word == text).count(), 1);
             previous = Some(at);
         }
-        assert!(cx.has_text("User"));
-        assert!(cx.has_text("Assistant · asked for tool calls"));
-        assert!(cx.has_text("System · arrived · first"));
-        cx.simulate_click("payload-call-1-0");
-        cx.run_until_parked();
-        let detail = serde_json::to_string(cx.find("payload-detail").unwrap()).unwrap();
-        assert!(detail.contains("input-first"));
-        assert!(!detail.contains("input-second"));
-        assert!(!detail.contains("arrival-first"));
-        cx.simulate_click("payload-close");
-        cx.run_until_parked();
-        cx.simulate_click("payload-result-6");
-        cx.run_until_parked();
-        let detail = serde_json::to_string(cx.find("payload-detail").unwrap()).unwrap();
-        assert!(detail.contains("failed-second"));
-        assert!(!detail.contains("input-second"));
-        assert!(!detail.contains("arrival-first"));
-        assert!(cx.has_text("question-during-call?"));
-        cx.simulate_click("payload-close");
-        cx.run_until_parked();
+        tells(&cx, "step-3-0", &["probe", "Refused"]);
+        presses(&mut cx, &["step-1-0-press"]);
+        let first = ["Sent", "input-first", "Came back", "arrival-first"];
+        tells(&cx, "step-1-0", &first);
+        tells_none(&cx, "step-1-0", &["second"]);
+        presses(&mut cx, &["step-3-0-press", "payload-step-3-0-back"]);
+        tells(&cx, "payload-detail", &["Refused", "failed-second"]);
+        tells_none(&cx, "payload-detail", &["first", "input"]);
+        presses(&mut cx, &["payload-close"]);
+        tells(&cx, "step-1-0", &first);
         for seq in 1..=8 {
-            assert!(cx.find(&format!("entry-{seq}")).is_some());
+            assert!(cx.find(&format!("step-{seq}")).is_some());
         }
     }
 }

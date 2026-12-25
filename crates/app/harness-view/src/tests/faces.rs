@@ -44,11 +44,11 @@ fn an_accounts_picture_is_its_face_in_the_list_the_agent_and_the_conversation() 
     cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     assert!(pictured_at(&cx, "agent-head"), "{:?}", cx.texts());
-    cx.simulate_click("thread-7");
-    cx.run_until_parked();
-    assert!(!pictured_at(&cx, "entry-1"), "Recorded rows are plain logs");
-    assert!(!pictured_at(&cx, "entry-2"), "Recorded rows are plain logs");
-    read_once(&cx, &[SCOUT]);
+    presses(&mut cx, &["thread-7"]);
+    assert!(pictured_at(&cx, "step-1-0"), "Ada asked");
+    assert!(pictured_at(&cx, "step-2-0"), "Scout wrote");
+    assert!(!pictured_at(&cx, "step-2-1"), "a call wears its kind");
+    read_once(&cx, &[ADA, SCOUT]);
 }
 
 #[test]
@@ -74,10 +74,10 @@ fn on_a_phone_the_root_leads_with_the_readers_picture_and_waiting_input_with_its
     cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     assert!(pictured_at(&cx, "agent-head"), "{:?}", cx.texts());
-    cx.simulate_click("thread-7");
-    cx.run_until_parked();
+    presses(&mut cx, &["thread-7"]);
+    assert!(pictured_at(&cx, "step-2-0"), "{:?}", cx.texts());
+    opens_its_usage(&mut cx);
     assert!(pictured_at(&cx, "held-0"), "{:?}", cx.texts());
-    assert!(!pictured_at(&cx, "entry-2"), "Recorded rows are plain logs");
     read_once(&cx, &[EDDY, ADA, SCOUT]);
 }
 

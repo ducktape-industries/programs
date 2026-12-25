@@ -51,6 +51,10 @@ impl<T> Slot<T> {
         self.read.is_some() || self.refused.is_some()
     }
 
+    pub(crate) fn is_settled(&self) -> bool {
+        self.follows.is_some() || self.refused.is_some()
+    }
+
     pub(crate) fn stands(&self) -> bool {
         self.follows.is_some() && self.refused.is_none()
     }

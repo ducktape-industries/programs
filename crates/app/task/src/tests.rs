@@ -6,6 +6,7 @@ use subscriptions_contract::{Announcement, Op as Subscribing};
 
 use crate::*;
 
+mod story;
 mod two_writers;
 
 const ORTHORY: u64 = 15;

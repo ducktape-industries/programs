@@ -35,12 +35,7 @@ fn a_streaming_call_does_not_borrow_later_call_state() {
     net.calls.push(call(CallState::Showing));
     let (mut cx, shared) = seated(net, EDDY);
     let changes = cx.host().stand::<harness::Harness>();
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
-    cx.simulate_click("thread-7");
-    cx.run_until_parked();
+    opens_the_conversation(&mut cx);
     assert!(!cx.has_text("Showing"), "{:?}", cx.texts());
     assert!(!cx.has_text("Forming"), "{:?}", cx.texts());
     let steps = [
@@ -74,7 +69,7 @@ fn a_streaming_call_does_not_borrow_later_call_state() {
 }
 
 #[test]
-fn a_call_taken_back_says_when() {
+fn a_call_taken_back_says_so_as_it_is_unfolded() {
     let mut net = Net::default();
     net.calls.push(call(CallState::Voided { height: 8973 }));
     let tool_use = Said::ToolUse {
@@ -92,17 +87,11 @@ fn a_call_taken_back_says_when() {
     };
     said.push(tool_use);
     let (mut cx, _) = seated(net, EDDY);
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
-    cx.simulate_click("thread-7");
-    cx.run_until_parked();
-    assert!(!cx.has_text("Taken back"), "{:?}", cx.texts());
-    assert!(
-        cx.has_text("Tool call · chat_post · toolu_03"),
-        "{:?}",
-        cx.texts()
-    );
-    assert!(cx.find("call-toolu_03").is_none());
+    opens_the_conversation(&mut cx);
+    let row = written(&cx, "step-2-2");
+    assert!(row.contains(&"chat post".to_owned()), "{row:?}");
+    presses(&mut cx, &["step-2-2-press"]);
+    let row = written(&cx, "step-2-2");
+    let back = "Taken back before it ran".to_owned();
+    assert!(row.contains(&back), "{row:?}");
 }

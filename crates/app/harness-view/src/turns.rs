@@ -1,5 +1,5 @@
-//! The phone Usage screen's newest turns: the turns among the open conversation's last page of
-//! frames, read while the screen shows and again after each turn it takes.
+//! The newest turns of the conversation whose usage is shown: those among its last page of frames,
+//! read while that shows and again after each turn it takes.
 use harness_contract::{Body, Frame};
 use view::prelude::*;
 

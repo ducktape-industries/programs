@@ -37,10 +37,6 @@ fn now_of_the(agent: u64) -> harness::Query {
     harness::Query::AgentNow { agent }
 }
 
-fn is(query: &harness::Query) -> impl Fn(&harness::Query) -> bool + '_ {
-    move |one| one == query
-}
-
 #[test]
 fn a_turn_sends_its_conversation_alone() {
     let (mut cx, shared) = page_of_scout(Net::default(), "conversations");
@@ -52,7 +48,7 @@ fn a_turn_sends_its_conversation_alone() {
         "{sent:?}"
     );
     assert!(asked.is_empty(), "{asked:?}");
-    assert!(cx.has_text("“Payments are slow”"), "{:?}", cx.texts());
+    assert!(cx.has_text("Payments are slow"), "{:?}", cx.texts());
 
     (shared.borrow_mut().topics).push((9, "Paged at night".into()));
     let (sent, asked) = block(&mut cx);
@@ -71,7 +67,12 @@ fn a_conversation_that_opens_or_closes_moves_the_list_and_only_the_one_that_open
     let opened = thread(11, SCOUT, EDDY, "chat/deploys");
     shared.borrow_mut().threads.push(opened);
     let (_, asked) = block(&mut cx);
-    assert!(asked.iter().all(is(&named(11))), "{asked:?}");
+    let what_it_is_about = |one: &harness::Query| match one {
+        harness::Query::LinksOf { conversations, .. } => conversations == &[11],
+        _ => false,
+    };
+    let of_it = |one: &harness::Query| *one == named(11) || what_it_is_about(one);
+    assert!(asked.iter().all(of_it), "{asked:?}");
     assert!(cx.find("thread-11").is_some(), "{:?}", cx.texts());
     let theirs = thread(13, ATLAS, EDDY, "chat/deploys");
     shared.borrow_mut().threads.push(theirs);
@@ -94,7 +95,9 @@ fn the_conversations_more_shows_are_followed_as_the_first_ones_are() {
     let opened = (100..140).map(|id| thread(id, SCOUT, EDDY, "chat/general"));
     net.threads.extend(opened);
     let (mut cx, shared) = page_of_scout(net, "conversations");
+    let of = |cx: &TestAppContext| cx.interactivity("thread-139").aria.size_of_set;
     assert_eq!(listed_now(&cx), (120..140).rev().collect::<Vec<u64>>());
+    assert_eq!(of(&cx), None, "how many there are is not read yet");
     cx.simulate_click("agent-sessions-more");
     cx.run_until_parked();
     assert_eq!(listed_now(&cx), (100..140).rev().collect::<Vec<u64>>());
@@ -108,31 +111,34 @@ fn the_conversations_more_shows_are_followed_as_the_first_ones_are() {
     cx.run_until_parked();
     assert_eq!(listed_now(&cx).len(), 42, "{:?}", cx.texts());
     assert!(cx.find("agent-sessions-more").is_none());
+    assert!(of(&cx).is_some());
 }
 
 #[test]
 fn a_final_error_shows_on_every_screen_until_it_is_gone() {
-    let home = seated(Net::default(), EDDY);
-    let agent = page_of_scout(Net::default(), "conversations");
-    let mut open = page_of_scout(Net::default(), "conversations");
-    open.0.simulate_click("thread-7");
-    open.0.run_until_parked();
-    let screens = [
-        (home, "stats-failing-7"),
-        (agent, "thread-7-failing"),
-        (open, "thread-failing"),
+    let at_rest = || {
+        let mut net = Net::default();
+        net.threads[0].asking = Asking::Idle;
+        net
+    };
+    let home = seated(at_rest(), EDDY);
+    let agent = page_of_scout(at_rest(), "conversations");
+    let mut open = page_of_scout(at_rest(), "conversations");
+    presses(&mut open.0, &["thread-7", "conversation-usage"]);
+    type Tells = fn(&TestAppContext) -> bool;
+    let screens: [(_, &str, Tells); 3] = [
+        (home, "home", |cx| cx.find("stats-failing-7").is_some()),
+        (agent, "its agent", |cx| {
+            written(cx, "thread-7-state") == ["Failing"]
+        }),
+        (open, "its page", |cx| cx.find("thread-failing").is_some()),
     ];
-    for ((mut cx, shared), badge) in screens {
+    for ((mut cx, shared), screen, tells) in screens {
         for failing in [vec![super::failing::failing(7, 1)], Vec::new()] {
             let stands = !failing.is_empty();
             shared.borrow_mut().failing = failing;
             block(&mut cx);
-            assert_eq!(
-                cx.find(badge).is_some(),
-                stands,
-                "{badge}: {:?}",
-                cx.texts()
-            );
+            assert_eq!(tells(&cx), stands, "{screen}: {:?}", cx.texts());
         }
     }
 }

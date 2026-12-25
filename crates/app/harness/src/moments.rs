@@ -1,0 +1,223 @@
+//! The frames of a conversation a person follows it by, and how many steps it had taken by each time,
+//! noted as each frame is kept. What a moment says stays in its frame, told as `Gists` tells it.
+use std::collections::BTreeSet;
+
+use ::program::{Error, ExecCtx, QueryCtx, Range, invalid};
+use abi::open::Open;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use store::{Map, Set};
+
+use crate::gists::Toolbox;
+use crate::state::{CALL_ENDS, FRAMES, THREADS};
+use crate::{
+    Frame, GistTold, Moment, MomentKind, PageRequest, PageRows, StepsBy, ThreadRow, WhenNoted,
+};
+
+pub(crate) const WALK: &str = "moments and steps noted";
+
+pub(crate) const MOMENTS: Set<(u64, u8, u64, u64)> = Set::packed("moment/", "moments/");
+pub(crate) const STEPS: Map<(u64, u64), StepsBy> = Map::packed("steps-by/", "steps-bys/");
+pub(crate) const NOTED: Map<u64, Noted> = Map::new("noted/");
+
+/// The last frame of a conversation whose moments and steps are noted, and its steps up to it.
+#[derive(Clone, Copy, Debug, Default, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct Noted {
+    through: u64,
+    steps: u64,
+}
+
+type At = (u64, u64);
+
+const LATEST: At = (u64::MAX, u64::MAX);
+
+fn kind_of(told: &GistTold) -> Option<MomentKind> {
+    match told {
+        GistTold::Asked(_) => Some(MomentKind::Asked),
+        GistTold::Posted { .. } => Some(MomentKind::Posted),
+        GistTold::CameBack { links, .. } => (!links.is_empty()).then_some(MomentKind::Made),
+        GistTold::Refused { .. } => Some(MomentKind::Refused),
+        GistTold::Ended { text } => text.is_some().then_some(MomentKind::Ended),
+        GistTold::Called { .. } => None,
+    }
+}
+
+fn is_a_step(told: &GistTold) -> bool {
+    matches!(told, GistTold::Called { .. } | GistTold::Posted { .. })
+}
+
+pub(crate) fn kept(ctx: &ExecCtx, owner: &ThreadRow, frame: &Frame) -> Result<(), Error> {
+    let noted = NOTED.get(ctx, &owner.id)?.unwrap_or_default();
+    match frame.seq == noted.through + 1 {
+        true => note_each(ctx, owner, noted, [frame]),
+        false => ended(ctx, owner.id, frame),
+    }
+    Ok(())
+}
+
+pub(crate) fn copied(ctx: &ExecCtx, owner: &ThreadRow, frames: &[Frame]) {
+    note_each(ctx, owner, Noted::default(), frames);
+}
+
+fn note_each<'a>(
+    ctx: &ExecCtx,
+    owner: &ThreadRow,
+    noted: Noted,
+    frames: impl IntoIterator<Item = &'a Frame>,
+) {
+    let mut toolbox = Toolbox::of_agent(ctx, owner);
+    let noted = frames.into_iter().fold(noted, |noted, frame| {
+        ended(ctx, owner.id, frame);
+        note(ctx, &mut toolbox, noted, frame)
+    });
+    NOTED.put(ctx, &owner.id, &noted);
+}
+
+fn ended(ctx: &ExecCtx, thread: u64, frame: &Frame) {
+    if let Some(call) = frame.body.ends() {
+        CALL_ENDS.put(ctx, &(thread, call.to_owned()), &frame.seq);
+    }
+}
+
+fn note(ctx: &ExecCtx, toolbox: &mut Toolbox, noted: Noted, frame: &Frame) -> Noted {
+    let thread = toolbox.thread;
+    let told = toolbox.told(frame.body.clone());
+    for kind in told.iter().filter_map(kind_of) {
+        MOMENTS.insert(ctx, &(thread, kind as u8, frame.time, frame.seq));
+    }
+    let taken = told.iter().filter(|told| is_a_step(told)).count() as u64;
+    let steps = noted.steps + taken;
+    if taken > 0 {
+        let by = StepsBy {
+            steps,
+            frame: frame.seq,
+        };
+        STEPS.put(ctx, &(thread, frame.time), &by);
+    }
+    Noted {
+        through: frame.seq,
+        steps,
+    }
+}
+
+pub(crate) fn note_page(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let every = Range::prefix(THREADS.prefix());
+    let mut noted_from = after.or(every.end);
+    let older = Range::new(every.start, noted_from.clone()).reverse();
+    let threads = THREADS.scan(ctx, older.limit(limit))?;
+    let has_more = threads.len() as u64 == limit;
+    let mut left = limit;
+    for (id, row) in threads {
+        let noted = NOTED.get(ctx, &id)?.unwrap_or_default();
+        let every = FRAMES.prefix_of(&id);
+        let unnoted = Range::new(FRAMES.key(&(id, noted.through + 1)), every.end);
+        let frames = FRAMES.scan(ctx, unnoted.limit(left))?;
+        if !frames.is_empty() {
+            note_each(ctx, &row, noted, frames.iter().map(|(_, frame)| frame));
+        }
+        left -= frames.len() as u64;
+        if left == 0 {
+            return Ok(noted_from);
+        }
+        noted_from = Some(THREADS.key(&id));
+    }
+    Ok(noted_from.filter(|_| has_more))
+}
+
+pub(crate) fn when_noted<T>(
+    ctx: &QueryCtx,
+    thread: u64,
+    answer: impl FnOnce() -> Result<T, Error>,
+) -> Result<WhenNoted<T>, Error> {
+    let frames = THREADS.get(ctx, &thread)?.map_or(0, |row| row.frames);
+    let noted = NOTED.get(ctx, &thread)?.unwrap_or_default();
+    match noted.through < frames {
+        true => Ok(WhenNoted::NotYet),
+        false => Ok(WhenNoted::Noted(answer()?)),
+    }
+}
+
+fn steps_at(ctx: &QueryCtx, thread: u64, time: u64) -> Result<StepsBy, Error> {
+    let start = STEPS.prefix_of(&thread).start;
+    let past = STEPS.key(&(thread, time.saturating_add(1)));
+    let newest = Range::new(start, Some(past)).reverse().limit(1);
+    let row = STEPS.scan(ctx, newest)?.pop();
+    Ok(row.map_or_else(StepsBy::default, |(_, by)| by))
+}
+
+pub(crate) fn steps_at_each(
+    ctx: &QueryCtx,
+    thread: u64,
+    times: &[u64],
+) -> Result<Vec<Open<StepsBy>>, Error> {
+    let each = times.iter().map(|time| steps_at(ctx, thread, *time));
+    each.map(|by| by.map(|by| Open::of(&by))).collect()
+}
+
+fn newest(
+    ctx: &QueryCtx,
+    thread: u64,
+    kinds: &BTreeSet<MomentKind>,
+    past: At,
+    limit: u64,
+) -> Result<Vec<At>, Error> {
+    let mut found: BTreeSet<At> = BTreeSet::new();
+    for kind in kinds {
+        let kind = *kind as u8;
+        let start = MOMENTS.prefix_of(&(thread, kind)).start;
+        let end = MOMENTS.key(&(thread, kind, past.0, past.1));
+        let rows = Range::new(start, Some(end)).reverse().limit(limit);
+        let rows = MOMENTS.scan(ctx, rows)?.into_iter();
+        found.extend(rows.map(|(_, _, time, seq)| (time, seq)));
+    }
+    let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+    Ok(found.into_iter().rev().take(limit).collect())
+}
+
+pub(crate) fn moments(
+    ctx: &QueryCtx,
+    thread: u64,
+    kinds: &[MomentKind],
+    page: &PageRequest,
+) -> Result<PageRows<Open<Moment>>, Error> {
+    let listing = page.listing(ctx, PageRequest::scope_of(&(thread, kinds)))?;
+    let resumed: Option<At> = (listing.after().map(abi::decode).transpose())
+        .map_err(|_| invalid("a page cursor of Moments names a time and a frame"))?;
+    let kinds: BTreeSet<MomentKind> = match kinds {
+        [] => MomentKind::EVERY.into(),
+        kinds => kinds.iter().copied().collect(),
+    };
+    let ahead = listing.limit().saturating_add(1);
+    let mut found = newest(ctx, thread, &kinds, resumed.unwrap_or(LATEST), ahead)?;
+    let is_more = found.len() as u64 == ahead;
+    if is_more {
+        found.pop();
+    }
+    let next = found.last().filter(|_| is_more).map(abi::encode);
+    let mut toolbox = Toolbox::of(ctx, thread)?;
+    let mut moments = Vec::new();
+    for (time, seq) in found {
+        let Some(frame) = FRAMES.get(ctx, &(thread, seq))? else {
+            continue;
+        };
+        let refused = match kinds.contains(&MomentKind::Refused) {
+            true => toolbox.refused(&frame.body)?,
+            false => Vec::new(),
+        };
+        let mut told = toolbox.told_to_date(frame)?;
+        told.retain(|told| kind_of(told).is_some_and(|kind| kinds.contains(&kind)));
+        if told.is_empty() {
+            continue;
+        }
+        moments.push(Open::of(&Moment {
+            seq,
+            time,
+            told: told.iter().map(Open::of).collect(),
+            refused,
+        }));
+    }
+    Ok(listing.page(moments, next).into())
+}

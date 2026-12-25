@@ -1,3 +1,4 @@
+use super::conversation::tells;
 use super::*;
 use serde_json::json;
 
@@ -74,20 +75,12 @@ fn a_search_and_a_fetch_read_as_what_they_did_and_found() {
     net.frames.push((7, frame(4, turn)));
     net.threads[0].frames = 4;
     let (mut cx, _) = seated(net, EDDY);
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
-    cx.simulate_click("thread-7");
-    cx.run_until_parked();
-    for words in [
-        "Server tool call · web_search · srvtoolu_01",
-        "Server tool call · web_fetch · srvtoolu_02",
-        "Server tool result",
-        "A timeout under a second fails fast.",
-        "Sources: Timeouts",
-    ] {
-        assert!(cx.has_text(words), "{words}: {:?}", cx.texts());
-    }
-    assert!(cx.find("server-srvtoolu_01").is_none());
+    opens_the_conversation(&mut cx);
+    tells(&cx, "step-4-0", &["web search", "payments timeout"]);
+    tells(&cx, "step-4-1", &["web fetch", "blog.example.com/timeouts"]);
+    let wrote = "A timeout under a second fails fast. Sources: Timeouts";
+    tells(&cx, "step-4-2", &["Scout", wrote]);
+    presses(&mut cx, &["step-4-0-press"]);
+    let unfolded = ["Sent", "query", "payments timeout", "Came back", "Status"];
+    tells(&cx, "step-4-0", &unfolded);
 }

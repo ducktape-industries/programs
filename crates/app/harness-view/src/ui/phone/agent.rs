@@ -1,20 +1,19 @@
 //! One agent: who it is and what it is doing, where to talk to it, its conversations, and its
 //! setup as rows that each open a page of it (the model's edits the front matter); the writes on
 //! it open as a sheet from the title row, taking it back asking a second press there.
-use harness_contract::{AgentSetup, Place};
-use view::design::{Ladder, Presses, Rows, space};
+use harness_contract::AgentSetup;
+use view::design::{Ladder, space};
 use view::prelude::*;
 use view::{FontWeight, Memo, Stateful};
 
-use super::parts::{actions, badged, fact, glyph, notice, opening_row, opens, scroller, section};
-use crate::detail::Session;
+use super::parts::{actions, fact, glyph, notice, opening_row, scroller, section};
 use crate::policies::{CLAIM, CLAIM_HINT};
-use crate::read::{Card, Detail, room_of};
+use crate::read::{Card, Detail};
 use crate::setup::Press;
 use crate::ui::setup::editor;
+use crate::ui::ways::{self, Way};
 use crate::ui::{
-    agent_gone, agent_to_come, bound_badge, closed_badge, current_badge, is_said_by_its_day,
-    sessions_more, sessions_toggle, state_badge,
+    agent_gone, agent_to_come, is_said_by_its_day, sessions_more, sessions_toggle, state_badge,
 };
 use crate::usage::Tab;
 use crate::walked::List;
@@ -269,8 +268,16 @@ fn sessions(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
     let (theme, ladder) = (*theme, *ladder);
     cx.part(SESSIONS, move |view, _, cx| {
         let read = view.detail();
-        let sessions = read.sessions(view.called());
-        let rows = walked(view, sessions, cx, &theme, &ladder);
+        let ways: Vec<Way> = {
+            let record = view.record();
+            let sessions = read.sessions(view.called()).into_iter();
+            let ways = sessions.map(|row| Way::of_session(view, &record, &row));
+            ways.collect()
+        };
+        const LABEL: &str = "Conversations";
+        let goes_on = read.data.ready().is_some_and(|detail| detail.more);
+        let list = (List::Conversations, goes_on);
+        let rows = ways::listed(view, list, LABEL, ways, cx, &theme, &ladder);
         let listed = read.data.ready().map(|detail| {
             let head = section(
                 "agent-threads",
@@ -300,108 +307,6 @@ fn sessions(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
             .children(empty)
             .children(more)
     })
-}
-
-fn walked(
-    view: &Agents,
-    sessions: Vec<Session>,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<Stateful<view::Div>> {
-    if sessions.is_empty() {
-        return None;
-    }
-    let presses = sessions.iter().map(|row| {
-        let id = row.id;
-        let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-            view.enter(Screen::Thread(id), cx)
-        });
-        Presses::of(row.row_id()).press(open)
-    });
-    let presses = presses.collect();
-    let list = view.walks(List::Conversations, "Conversations", presses, cx);
-    let read = view.detail();
-    let goes_on = read.data.ready().is_some_and(|detail| detail.more);
-    let (list, made) = design::partly(list, goes_on);
-    let rows = sessions.into_iter().enumerate();
-    let rows: Vec<Memo> = rows
-        .map(|(at, row)| session(row, at, &made, cx, theme, ladder))
-        .collect();
-    Some(list.flex().flex_col().children(rows))
-}
-
-fn session(
-    row: Session,
-    at: usize,
-    made: &Rows,
-    cx: &Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Memo {
-    let (theme, ladder, made) = (*theme, *ladder, made.clone());
-    let lit = made.is_lit(at);
-    let shown = (row.clone(), made.kept(at));
-    cx.memo(row.row_id(), shown, move |_, _, _| {
-        let heard = row.heard();
-        let row = session_row(row, &theme, &ladder);
-        let row = row.when(lit, |row| row.bg(theme.surface));
-        made.option(at, row, false).aria_label(heard)
-    })
-}
-
-fn session_row(row: Session, theme: &Theme, ladder: &Ladder) -> Stateful<view::Div> {
-    let id = row.id;
-    let named = |part: &str| SharedString::from(format!("thread-{id}-{part}"));
-    let room = Place::of_key(&row.place).and_then(room_of);
-    let lead = match room.is_some_and(|room| !chat_contract::is_direct(&room)) {
-        true => "hash",
-        false => "message-square",
-    };
-    let title = div()
-        .flex()
-        .items_center()
-        .gap(space::SM)
-        .min_w_0()
-        .child(design::row_title(row.label.clone(), ladder, theme))
-        .when(row.is_current, |title| {
-            title.child(current_badge(named("current"), theme, ladder))
-        })
-        .when(row.is_bound, |title| {
-            title.child(bound_badge(named("bound"), theme, ladder))
-        })
-        .children(crate::ui::failing_badge(
-            named("failing"),
-            row.failing.as_ref(),
-            row.closed,
-            theme,
-            ladder,
-        ));
-    let model = row.model.clone().map(|model| {
-        design::row_caption(model, ladder, theme)
-            .id(named("model"))
-            .min_w_0()
-    });
-    let frames = row.frames.clone();
-    let (badge, words) = match row.closed {
-        true => (closed_badge(named("state"), theme, ladder), frames),
-        false => (
-            state_badge(named("state"), row.state, theme, ladder),
-            match &row.words {
-                Some(words) => format!("{words} · {frames}"),
-                None => frames,
-            },
-        ),
-    };
-    let words = row.topic.clone().unwrap_or(words);
-    opens(
-        row.row_id(),
-        glyph(lead, theme, ladder),
-        badged(title, Some(badge), Some(words), theme, ladder).children(model),
-        Some(row.ago.clone()),
-        theme,
-        ladder,
-    )
 }
 
 fn setup_rows(

@@ -403,7 +403,7 @@ impl Hours {
             .id("day-hours-and-axis")
             .flex()
             .flex_col()
-            .child(strip)
+            .child(div().h(rem(f64::from(sizes.high + LIFT))).child(strip))
             .child(axis)
     }
 
@@ -622,7 +622,7 @@ fn lines(
         let (about, conversation) = (line.about.clone(), line.conversation);
         let open = cx.listener(
             move |view: &mut Agents, _: &ClickEvent, _, cx| match view.look {
-                Look::Work => view.enter_work(about.key(), cx),
+                Look::Work => view.open_work_from_here(about.key(), cx),
                 Look::Log | Look::Activity => view.enter(Screen::Thread(conversation), cx),
             },
         );

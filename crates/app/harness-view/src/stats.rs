@@ -548,7 +548,7 @@ async fn placed(host: &Host, errors: Vec<FinalError>) -> Result<Vec<Failing>, Er
         .collect())
 }
 
-async fn goes_on(host: &Host, thread: u64) -> Result<bool, Error> {
+pub(crate) async fn goes_on(host: &Host, thread: u64) -> Result<bool, Error> {
     let wakes = host
         .query_all(|page| harness_contract::ask::WokenBy { thread, page })
         .await?;

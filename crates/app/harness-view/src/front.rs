@@ -457,7 +457,7 @@ impl Agents {
             wearer: self.faces().of(lead.agent),
             title,
             aside: ago.unwrap_or_default(),
-            words: says(self, shelf, row).words,
+            words: says(self, shelf, row),
         }
     }
 

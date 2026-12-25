@@ -1,15 +1,15 @@
 //! Every read the screens make: the roster (harness's cards, each agent's name, the rooms
-//! its conversations sit in), one agent in full (who writes, topics, tallies, bound
-//! conversations), one transcript as far as its list shows it, the models and services.
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+//! its conversations sit in), one agent in full (who writes, its conversations and their
+//! topics), one transcript as far as its list shows it, the models and services.
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::RangeInclusive;
 use std::rc::Rc;
 
 use abi::open::Open;
 use harness_contract::{
-    AgentNow, AgentSetup, Asking, BlobId, Body, Configured, ConversationModel, FinalError, Frame,
-    ListedSetup, Partial, Place, ProviderModel, SessionRow, SessionStatus, SessionsOf, Spoken,
-    Tally, ThreadRow, ToolInfo, UnderWay, UnderWayOf, Usage, WithheldFrame,
+    AgentNow, AgentSetup, Asking, BlobId, Body, Configured, FinalError, Frame, ListedSetup,
+    Partial, Place, ProviderModel, SessionRow, SessionStatus, SessionsOf, Spoken, Tally, ThreadRow,
+    ToolInfo, UnderWay, UnderWayOf, WithheldFrame,
 };
 use identity_contract::{Ownership, PageRequest};
 use ownership_contract::{Party, Writers};
@@ -389,14 +389,11 @@ pub(crate) struct Detail {
     pub config_writers: Option<Changing>,
     /// whether the reader may start its conversations, as harness answers
     pub may_start: bool,
-    /// newest first, each with what its turns used
-    pub threads: Vec<(ThreadRow, Usage)>,
+    pub threads: Vec<ThreadRow>,
     /// each conversation's topic, by its id, for those whose agent set one
     pub topics: HashMap<u64, String>,
-    pub bound: HashSet<u64>,
     pub tools: Vec<ToolInfo>,
     pub failing: HashMap<u64, FinalError>,
-    pub models: HashMap<u64, ConversationModel>,
     pub agent: u64,
     pub closed: bool,
     pub more: bool,
@@ -424,42 +421,17 @@ impl Shown {
 }
 
 impl Detail {
-    pub(crate) fn model(&self, thread: &ThreadRow) -> Option<&str> {
-        let kept = self
-            .models
-            .get(&thread.id)
-            .and_then(|row| row.kept.as_ref());
-        if let Some(kept) = kept {
-            return Some(&kept.model);
-        }
-        if thread.closed {
-            return None;
-        }
-        let (_, config) = self.setup.as_ref()?.configured.config()?;
-        Some(&config.model)
-    }
-
     fn lists(&mut self, rows: Vec<SessionRow>) {
         for row in rows {
             let session = row.session;
             let id = session.row.id;
-            if row.bound {
-                self.bound.insert(id);
-            }
             if let Some(error) = row.error {
                 self.failing.insert(id, error);
             }
             if let Some(topic) = session.topic {
                 self.topics.insert(id, topic);
             }
-            let model = ConversationModel {
-                thread: id,
-                kept: session.kept,
-                window: session.window,
-            };
-            self.models.insert(id, model);
-            let usage = session.tally.map(|tally| tally.usage);
-            self.threads.push((session.row, usage.unwrap_or_default()));
+            self.threads.push(session.row);
         }
     }
 }
@@ -531,10 +503,8 @@ pub(crate) async fn detail(host: Host, rooms: Rooms, shown: Shown) -> Result<Det
         may_start,
         threads: Vec::new(),
         topics: HashMap::new(),
-        bound: HashSet::new(),
         tools,
         failing: HashMap::new(),
-        models: HashMap::new(),
         agent,
         closed: shown.closed,
         more,

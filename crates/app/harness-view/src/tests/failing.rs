@@ -1,6 +1,6 @@
-//! A conversation whose inputs end in final errors wears a quiet Failing badge, on its row and in
-//! its header, on desktop and phone, from harness's `FinalErrors`; a closed one never does, and an
-//! answered turn takes it off. Its agent reads Stuck while one does; held input alone never says so.
+//! A conversation whose inputs end in final errors says it is failing, on its row and on the page of
+//! what it uses, in a window and on a phone, from harness's `FinalErrors`; a closed one never does, and
+//! an answered turn takes it off. Its agent reads Stuck while one does; held input alone never says so.
 use super::*;
 
 pub(super) fn failing(thread: u64, count: u64) -> harness::FinalError {
@@ -15,29 +15,32 @@ pub(super) fn failing(thread: u64, count: u64) -> harness::FinalError {
     }
 }
 
-#[test]
-fn a_conversation_in_final_errors_wears_a_failing_badge_on_its_row_and_its_header() {
-    let net = Net {
-        failing: vec![failing(7, 2), failing(3, 1)],
+fn at_rest(failing: Vec<harness::FinalError>) -> Net {
+    let mut net = Net {
+        failing,
         ..Net::default()
     };
+    net.threads[0].asking = Asking::Idle;
+    net
+}
+
+#[test]
+fn a_conversation_in_final_errors_says_so_on_its_row_and_on_the_page_of_what_it_uses() {
+    let net = at_rest(vec![failing(7, 2), failing(3, 1)]);
     let (mut cx, shared) = seated(net, EDDY);
     let changes = cx.host().stand::<harness::Harness>();
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
-    let badge = cx.interactivity("thread-7-failing");
-    assert_eq!(badge.role, Some(view::Role::Image));
-    assert!(
-        cx.find("thread-3-failing").is_none(),
-        "a closed conversation wears Closed alone"
+    presses(&mut cx, &["agent-12", "agent-tab-conversations"]);
+    assert_eq!(written(&cx, "thread-7-state"), ["Failing"]);
+    presses(&mut cx, &["agent-sessions-closed"]);
+    assert_eq!(
+        written(&cx, "thread-3-state"),
+        ["Closed"],
+        "a closed conversation says that alone"
     );
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
-    cx.simulate_click("thread-7");
-    cx.run_until_parked();
-    assert!(cx.find("thread-failing").is_some(), "{:?}", cx.texts());
+    opens_the_conversation_again(&mut cx);
+    opens_its_usage(&mut cx);
+    let badge = cx.interactivity("thread-failing");
+    assert_eq!(badge.role, Some(view::Role::Status));
 
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);
@@ -47,24 +50,26 @@ fn a_conversation_in_final_errors_wears_a_failing_badge_on_its_row_and_its_heade
     changes.moved();
     cx.run_until_parked();
     assert!(cx.find("thread-failing").is_none(), "{:?}", cx.texts());
-    cx.simulate_back();
-    cx.run_until_parked();
-    assert!(cx.find("thread-7-failing").is_none(), "{:?}", cx.texts());
+    for _ in ["its page", "its agent"] {
+        cx.simulate_back();
+        cx.run_until_parked();
+    }
+    assert_eq!(written(&cx, "thread-7-state"), ["At rest"]);
+}
+
+fn opens_the_conversation_again(cx: &mut TestAppContext) {
+    presses(cx, &["agent-sessions-open", "thread-7"]);
 }
 
 #[test]
-fn the_failing_badge_comes_on_when_a_final_error_is_written() {
-    let (mut cx, shared) = seated(Net::default(), EDDY);
-    let changes = cx.host().stand::<harness::Harness>();
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    cx.simulate_click("agent-tab-conversations");
-    cx.run_until_parked();
-    assert!(cx.find("thread-7-failing").is_none(), "{:?}", cx.texts());
+fn a_row_says_it_fails_as_a_final_error_is_written() {
+    let (mut cx, shared) = seated(at_rest(Vec::new()), EDDY);
+    presses(&mut cx, &["agent-12", "agent-tab-conversations"]);
+    assert_eq!(written(&cx, "thread-7-state"), ["At rest"]);
     shared.borrow_mut().failing.push(failing(7, 1));
-    changes.moved();
+    cx.host().stand::<harness::Harness>().moved();
     cx.run_until_parked();
-    assert!(cx.find("thread-7-failing").is_some(), "{:?}", cx.texts());
+    assert_eq!(written(&cx, "thread-7-state"), ["Failing"]);
 }
 
 #[test]

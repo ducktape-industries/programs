@@ -1,4 +1,4 @@
-//! Every table task keeps: tasks by number, each one's links, steps, brief, stages and participants,
+//! Every table task keeps: tasks by number, each one's links, steps, NOWs, brief, stages and people,
 //! the indexes its listings page over, how many each status holds, the messages linked, the open ones
 //! listening at each subscribed address, waits, each account's tasks as its panels read them, and what
 //! the programs its rows name became.
@@ -41,6 +41,7 @@ pub const SHELVES: Set<(AccountNumber, u8, u64, TaskId)> = Set::new("sh/");
 pub const SHELVED: Item<Option<Vec<u8>>> = Item::new("shelved");
 pub const STAGES: Map<TaskId, Stages> = Map::new("sg/");
 pub const FINISHED: Set<(AccountNumber, u64, TaskId)> = Set::new("f/");
+pub const NOWS: Set<(TaskId, u32)> = Set::new("sn/");
 pub const LINKING: Set<(Place, u64, TaskId, String)> = Set::new("lg/");
 pub const MESSAGES_LINKED: Map<(TaskId, String), (Place, u64)> = Map::new("lm/");
 
@@ -85,6 +86,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     SHELVED.table(),
     STAGES.table(),
     FINISHED.table(),
+    NOWS.table(),
     LINKING.table(),
     MESSAGES_LINKED.table(),
     NAMES.table(),

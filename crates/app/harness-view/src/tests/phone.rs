@@ -1,7 +1,7 @@
 //! Agents on a phone (`ui/phone/`): the root, an agent and its setup's pages, a conversation
-//! and its usage page, the sheets each page opens from its title row and an entry's facts from
-//! a long press, Back through all of it, and the sweep that holds every frame to the touch
-//! ladder at 360, 390 and 430. The fixtures are the desktop's (`super`): the same network.
+//! and its usage page, the sheets each page opens from its title row, Back through all of it, and
+//! the sweep that holds every frame to the touch ladder at 360, 390 and 430. The fixtures are the
+//! desktop's (`super`): the same network.
 use super::*;
 
 fn phone(net: Net, me: u64) -> (TestAppContext, Shared) {
@@ -17,11 +17,6 @@ fn tap(cx: &mut TestAppContext, taps: &[&str]) {
         cx.simulate_click(key);
         cx.run_until_parked();
     }
-}
-
-fn long_press(cx: &mut TestAppContext, key: &str) {
-    cx.simulate_aux_click(key);
-    cx.run_until_parked();
 }
 
 #[test]
@@ -80,8 +75,7 @@ fn an_agent_page_says_what_it_does_and_opens_each_part_of_its_setup() {
         "Send a DM",
         "Conversations",
         "#general · 7",
-        "Current",
-        "waiting for the model · 3 frames",
+        "Working now",
         "Setup",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
@@ -222,43 +216,18 @@ fn the_agent_sheet_renames_suspends_and_revokes_for_its_manager() {
 }
 
 #[test]
-fn a_conversation_hides_where_each_entry_is_and_a_long_press_opens_its_facts() {
+fn a_step_says_which_of_the_record_it_is_once_it_is_unfolded() {
     let (mut cx, _) = phone(Net::default(), EDDY);
-    tap(
-        &mut cx,
-        &["agent-12", "agent-tab-conversations", "thread-7"],
-    );
-    for text in [
-        "#general · 7",
-        "Scout · current conversation",
-        "Working",
-        "Waiting for the model",
-        "36%",
-        "Ada mentioned you in chat channel general:\nWhy is payments slow?",
-        "Tool call · forge_log · toolu_01",
-    ] {
+    opens_the_conversation(&mut cx);
+    for text in ["#general · 7", "Reading the deploy log first.", "forge log"] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
-    assert!(
-        !cx.has_text("#1 · block 9,001"),
-        "a finger reads it in the facts"
-    );
-    assert!(cx.find("meta-1").is_none());
-    cx.simulate_clicks("entry-1", 1);
-    cx.run_until_parked();
-    assert!(cx.find("frame-sheet").is_none(), "a tap reads on");
-    long_press(&mut cx, "entry-1");
-    for text in ["Entry 1", "Entry", "#1", "Block", "9,001"] {
-        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
-    }
-    tap(&mut cx, &["fact-0"]);
-    assert_eq!(cx.host().requests::<ClipboardWrite>(), ["#1"]);
-    cx.simulate_back();
-    cx.run_until_parked();
-    long_press(&mut cx, "entry-2");
-    for text in ["#2", "9,002", "Tool call · forge_log · toolu_01"] {
-        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
-    }
+    assert!(cx.find("step-1-0-meta").is_none(), "{:?}", cx.texts());
+    tap(&mut cx, &["step-1-0-press", "step-1-0-meta"]);
+    let which = "#1 · block 9,001 · timestamp 1760000001000";
+    assert_eq!(cx.host().requests::<ClipboardWrite>(), [which]);
+    tap(&mut cx, &["step-1-0-press"]);
+    assert!(cx.find("step-1-0-meta").is_none(), "{:?}", cx.texts());
 }
 
 #[test]
@@ -357,15 +326,15 @@ fn a_busy_conversation_on_a_phone_is_working_and_shows_what_waits() {
         },
     )];
     let (mut cx, _) = phone(net, EDDY);
-    tap(
-        &mut cx,
-        &["agent-12", "agent-tab-conversations", "thread-7"],
-    );
+    opens_the_conversation(&mut cx);
+    opens_its_usage(&mut cx);
     for text in [
         "Working",
         "Waiting for the model · 2 messages waiting",
-        "Waiting · follow when the turn ends",
+        "Waiting · they follow when the turn ends",
+        "Ada",
         "Is the rollback done?",
+        "and 1 more",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
@@ -439,8 +408,11 @@ fn sweep() {
             &["agent-tab-conversations", "thread-7", "thread-actions"],
         );
         cx.simulate_back();
-        long_press(cx, "entry-1");
+        tap(cx, &["step-1-0-press", "step-2-1-press"]);
+        tap(cx, &["payload-step-2-1-back"]);
         cx.simulate_back();
+        tap(cx, &["record-pick-messages", "record-pick-failed"]);
+        tap(cx, &["conversation-tab-progress"]);
         tap(cx, &["thread-actions", "thread-sheet-usage"]);
         cx.simulate_back();
         cx.simulate_back();
@@ -450,6 +422,23 @@ fn sweep() {
         cx.simulate_back();
         cx.run_until_parked();
         assert_eq!(cx.back_handler(), None);
+    });
+}
+
+#[test]
+fn work_under_way_and_all_it_unfolds_to_fit_a_finger() {
+    let opened = conversation::listed(conversation::under_way(), true);
+    let (mut cx, _) = opened;
+    view::testing::sweep(&mut cx, |cx| {
+        tap(cx, &[conversation::ITS_ROW]);
+        for press in ["moment-line-1-press", "moment-line-1-steps"] {
+            tap(cx, &[press]);
+        }
+        cx.simulate_back();
+        cx.run_until_parked();
+        tap(cx, &["moment-line-1-press"]);
+        cx.simulate_back();
+        cx.run_until_parked();
     });
 }
 

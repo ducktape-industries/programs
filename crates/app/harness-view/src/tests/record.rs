@@ -1,0 +1,306 @@
+//! Every step of a conversation as a person reads it on its page: each call on one row that unfolds
+//! to what was sent and what came back, the messages alone, what was refused alone, and nothing
+//! drawn of what says nothing.
+use super::conversation::{at, calls, holds, in_general, returns, says, tells, tells_none, turn};
+use super::*;
+
+const CALL: &str = "step-2-1";
+const RECORD: &str = "conversation-record";
+const LOG: &str = "c41a90e2 payments: timeout 3s -> 0.8s";
+const DAY: u64 = 24 * 60 * 60 * 1000;
+
+fn record_of(net: Net, phone: bool) -> (TestAppContext, Shared) {
+    let (mut cx, shared) = seated(net, EDDY);
+    if phone {
+        cx.simulate_touch(true);
+        cx.simulate_resize(390., 844.);
+        cx.run_until_parked();
+    }
+    opens_the_conversation(&mut cx);
+    (cx, shared)
+}
+
+fn of(frames: Vec<Frame>) -> Net {
+    let mut net = Net::default();
+    holds(&mut net, 7, frames);
+    net.threads[0].asking = Asking::Idle;
+    net
+}
+
+fn is_drawn(cx: &TestAppContext, keys: &[&str]) -> Vec<bool> {
+    keys.iter().map(|key| cx.find(key).is_some()).collect()
+}
+
+fn thought(text: &str) -> Said {
+    Said::Thinking {
+        text: text.into(),
+        signature: "sig".into(),
+    }
+}
+
+fn asked_and_told() -> Net {
+    let post = Said::ToolUse {
+        id: "toolu_post_4".into(),
+        name: "post".into(),
+        input: r#"{"room":"general","text":"The timeout moved."}"#.into(),
+    };
+    of(vec![
+        in_general(1, "Why is payments slow?"),
+        calls(2, "forge_log"),
+        returns(3, 2, "no such repository\nask forge_repos", true),
+        turn(4, vec![post], Stop::ToolUse),
+        returns(5, 4, "", false),
+        says(6, "Told them in #general."),
+    ])
+}
+
+#[test]
+fn a_call_stands_on_one_row_and_unfolds_to_what_was_sent_and_what_came_back() {
+    for phone in [true, false] {
+        let (mut cx, _) = record_of(Net::default(), phone);
+        let at_two = design::clock(post(2, "").time);
+        assert_eq!(written(&cx, CALL), ["forge log", &at_two, "20 payments"]);
+        assert!(!cx.has_text(LOG), "{:?}", cx.texts());
+        presses(&mut cx, &["step-2-1-press"]);
+        let unfolded = [
+            "forge log",
+            "Sent",
+            "limit",
+            "20",
+            "repo",
+            "payments",
+            "Came back",
+            LOG,
+        ];
+        tells(&cx, CALL, &unfolded);
+        presses(&mut cx, &["step-2-1-press"]);
+        assert!(!cx.has_text(LOG), "{:?}", cx.texts());
+        assert!(!cx.has_text("Came back"), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn what_was_sent_and_what_came_back_open_whole_and_leave_the_call_as_it_was() {
+    for phone in [true, false] {
+        let (mut cx, _) = record_of(Net::default(), phone);
+        presses(&mut cx, &["step-2-1-press", "payload-step-2-1-sent"]);
+        tells(
+            &cx,
+            "payload-detail",
+            &["Sent", "limit", "20", "repo", "payments"],
+        );
+        presses(&mut cx, &["payload-close", "payload-step-2-1-back"]);
+        tells(&cx, "payload-detail", &["Came back", LOG]);
+        presses(&mut cx, &["payload-close"]);
+        assert!(cx.find("payload-detail").is_none());
+        tells(&cx, CALL, &["Sent", "Came back", LOG]);
+    }
+}
+
+#[test]
+fn the_messages_stand_alone_with_who_said_each_and_where() {
+    for phone in [true, false] {
+        let (mut cx, _) = record_of(asked_and_told(), phone);
+        presses(&mut cx, &["record-pick-messages"]);
+        tells(
+            &cx,
+            RECORD,
+            &[
+                "Eddy",
+                "in #general",
+                "Why is payments slow?",
+                "Scout",
+                "in #general",
+                "The timeout moved.",
+                "Scout",
+                "Told them in #general.",
+            ],
+        );
+        tells_none(&cx, RECORD, &["forge log", "no such repository", "post"]);
+        presses(&mut cx, &["record-pick-all"]);
+        tells(&cx, RECORD, &["Why is payments slow?", "forge log", "post"]);
+    }
+}
+
+#[test]
+fn what_was_refused_stands_alone_with_why_and_unfolds_to_all_of_it() {
+    for phone in [true, false] {
+        let mut net = asked_and_told();
+        net.calls = vec![CallRow {
+            thread: 7,
+            id: "toolu_2".into(),
+            tool: "forge_log".into(),
+            input: r#"{"repo":"paymets"}"#.into(),
+            made: 9002,
+            state: CallState::Done {
+                height: 9003,
+                failed: true,
+            },
+        }];
+        let (mut cx, _) = record_of(net, phone);
+        tells(&cx, "step-2-0", &["forge log", "Refused"]);
+        presses(&mut cx, &["record-pick-failed"]);
+        assert_eq!(
+            is_drawn(&cx, &["step-1", "step-3-0", "step-4", "step-6"]),
+            [false, true, false, false]
+        );
+        tells(
+            &cx,
+            "step-3-0",
+            &["forge log", "Refused", "no such repository"],
+        );
+        tells_none(&cx, "step-3-0", &["ask forge_repos"]);
+        presses(&mut cx, &["step-3-0-press"]);
+        let unfolded = ["Sent", "repo", "paymets", "Refused", "ask forge_repos"];
+        tells(&cx, "step-3-0", &unfolded);
+    }
+}
+
+#[test]
+fn a_record_nothing_failed_in_and_one_nobody_wrote_in_say_so() {
+    let (mut cx, _) = record_of(Net::default(), true);
+    presses(&mut cx, &["record-pick-failed"]);
+    assert!(cx.has_text("Nothing failed"), "{:?}", cx.texts());
+
+    let net = of(vec![calls(1, "forge_log"), returns(2, 1, "", false)]);
+    let (mut cx, _) = record_of(net, true);
+    presses(&mut cx, &["record-pick-messages"]);
+    assert!(cx.has_text("No messages"), "{:?}", cx.texts());
+}
+
+#[test]
+fn each_call_of_a_gather_has_a_row_of_its_own_and_its_own_part_of_the_answer() {
+    let gather = Said::ToolUse {
+        id: "toolu_1".into(),
+        name: "gather".into(),
+        input: r#"{"calls":[
+            {"tool":"files_read","input":{"path":"/shared/ledger.md"}},
+            {"tool":"forge_log","input":{"repo":"payments"}}
+        ]}"#
+        .into(),
+    };
+    let answer = r#"{"results":[
+        {"tool":"files_read","failed":false,"text":"Due on the first."},
+        {"tool":"forge_log","failed":true,"text":"no such repository"}
+    ]}"#;
+    let net = of(vec![
+        turn(1, vec![gather], Stop::ToolUse),
+        returns(2, 1, answer, false),
+    ]);
+    let (mut cx, _) = record_of(net, true);
+    tells(&cx, "step-1-0", &["files read", "/shared/ledger.md"]);
+    tells(&cx, "step-1-1", &["forge log", "payments"]);
+    assert!(!cx.has_text("gather"), "{:?}", cx.texts());
+    presses(&mut cx, &["step-1-1-press"]);
+    tells(
+        &cx,
+        "step-1-1",
+        &["Sent", "payments", "Refused", "no such repository"],
+    );
+    tells_none(&cx, "step-1-0", &["Due on the first."]);
+    presses(&mut cx, &["step-1-0-press"]);
+    tells(&cx, "step-1-0", &["Sent", "Came back", "Due on the first."]);
+}
+
+#[test]
+fn a_call_that_has_not_come_back_says_so_until_it_does() {
+    let mut net = Net::default();
+    net.frames.pop();
+    net.threads[0].frames = 2;
+    net.calls[0].state = CallState::Writing;
+    let (mut cx, shared) = record_of(net, true);
+    presses(&mut cx, &["step-2-1-press"]);
+    assert!(cx.has_text("Has not come back yet"), "{:?}", cx.texts());
+    let came = Body::Result {
+        call: "toolu_01".into(),
+        tool: "forge_log".into(),
+        text: LOG.into(),
+        failed: false,
+    };
+    {
+        let mut net = shared.borrow_mut();
+        net.frames.push((7, frame(3, came)));
+        net.threads[0].frames = 3;
+    }
+    cx.host().stand::<harness::Harness>().moved();
+    cx.run_until_parked();
+    tells(&cx, CALL, &["Came back", LOG]);
+    assert!(!cx.has_text("Has not come back yet"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_thought_that_says_nothing_has_no_row() {
+    let net = of(vec![turn(
+        1,
+        vec![
+            thought(""),
+            thought("The log names the deploy."),
+            Said::Text("It was the deploy.".into()),
+        ],
+        Stop::EndTurn,
+    )]);
+    let (cx, _) = record_of(net, true);
+    tells(&cx, "step-1-0", &["Thinking", "The log names the deploy."]);
+    tells(&cx, "step-1-1", &["Scout", "It was the deploy."]);
+    assert!(cx.find("step-1-2").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_day_stands_over_its_first_step_in_all_of_the_record_and_in_the_messages() {
+    let mut yesterday = at(8, 12, post(1, "Send the invoices"));
+    yesterday.time -= DAY;
+    let mut its_step = at(8, 20, calls(2, "forge_log"));
+    its_step.time -= DAY;
+    let net = of(vec![
+        yesterday,
+        its_step,
+        at(8, 21, returns(3, 2, "", false)),
+        at(8, 40, says(4, "They are sent.")),
+    ]);
+    let (mut cx, _) = record_of(net, true);
+    let days = ["Yesterday", "Send the invoices", "Today", "They are sent."];
+    tells(&cx, RECORD, &days);
+    let said = |cx: &TestAppContext| {
+        let texts = cx.texts();
+        let days = texts.iter().filter(|text| days.contains(&text.as_str()));
+        days.count()
+    };
+    assert_eq!(said(&cx), days.len(), "each once: {:?}", cx.texts());
+    presses(&mut cx, &["record-pick-messages"]);
+    tells(&cx, RECORD, &days);
+    assert_eq!(said(&cx), days.len(), "each once: {:?}", cx.texts());
+}
+
+#[test]
+fn a_record_that_could_not_be_read_says_why_and_is_read_when_asked_again() {
+    let net = Net {
+        refuses: Some(|query| matches!(query, harness::Query::FramesFrom { .. })),
+        ..Net::default()
+    };
+    let (mut cx, shared) = record_of(net, true);
+    let why = "record-unread-refused";
+    assert!(cx.find(why).is_some(), "{:?}", cx.texts());
+    assert!(cx.has_text("Not read"), "{:?}", cx.texts());
+    shared.borrow_mut().refuses = None;
+    presses(&mut cx, &["record-unread-retry"]);
+    assert!(cx.find(why).is_none(), "{:?}", cx.texts());
+    tells(&cx, CALL, &["forge log", "20 payments"]);
+}
+
+#[test]
+fn a_step_taken_draws_no_row_that_stood_before_it() {
+    let (mut cx, shared) = record_of(Net::default(), true);
+    cx.memo_checks(false);
+    parts::drawn_until_parked(&mut cx);
+    {
+        let mut net = shared.borrow_mut();
+        net.frames.push((7, calls(4, "forge_read")));
+        net.threads[0].frames = 4;
+    }
+    cx.host().stand::<harness::Harness>().moved();
+    let drawn = parts::drawn_until_parked(&mut cx);
+    assert!(cx.has_text("forge read"), "{:?}", cx.texts());
+    let steps = drawn.iter().filter(|part| part.starts_with("step-"));
+    let steps: std::collections::BTreeSet<&str> = steps.map(String::as_str).collect();
+    assert_eq!(steps, ["step-4"].into());
+}

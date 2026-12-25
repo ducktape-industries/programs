@@ -7,7 +7,7 @@ use view::design::{Ladder, Orientation, Presses, Rows};
 use view::prelude::*;
 use view::{Div, Memo, Stateful};
 
-use super::parts::{badged, glyph, opening_row, opens, scroller, section};
+use super::parts::{badged, glyph, opening_row, opens, section};
 use crate::lately::Listed;
 use crate::read::{Card, Groups};
 use crate::roll::Roll;
@@ -71,21 +71,6 @@ pub(super) fn work(
     ];
     let names = ("agents-work-page", "Agents");
     super::first(names, "agents-work-list", body, view, cx, theme, ladder)
-}
-
-pub(super) fn subject(cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
-    const ID: &str = "agents-subject-page";
-    let (theme, ladder) = (*theme, *ladder);
-    let page = cx.part(ID, move |view, _, cx| {
-        let subject = crate::ui::subject::page(cx, &theme, &ladder);
-        let lead = view.subject_lead();
-        let agent = lead.map(|lead| view.agent_name(lead.agent));
-        let agent = agent.unwrap_or_else(|| "Work".to_owned());
-        super::page(ID, agent, view, cx, &theme, &ladder)
-            .child(scroller("agents-subject").child(subject))
-            .child(crate::ui::subject::write(cx, &theme, &ladder))
-    });
-    page.into_any_element()
 }
 
 type HomeTab = (Screen, &'static str, &'static str);

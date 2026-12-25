@@ -13,13 +13,13 @@ impl<To> Default for KeysOwed<To> {
     }
 }
 
-impl<To: Copy + 'static> KeysOwed<To> {
+impl<To: Clone + 'static> KeysOwed<To> {
     pub fn owe(&mut self, to: To) {
         self.0 = Some(to);
     }
 
     pub fn to(&self) -> Option<To> {
-        self.0
+        self.0.clone()
     }
 
     pub fn end(&mut self) {

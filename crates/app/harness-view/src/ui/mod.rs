@@ -1,8 +1,9 @@
 //! The screens, the desktop's here and the phone's in `phone/`: both draw with what this module
-//! holds (the badges, the folds, a pick, the front-matter editor in `setup`, `timeline`) and never
-//! with each other's; their words are `words`'. Colour says something: an agent's tint, a state.
+//! holds (badges, folds, a pick, `setup`'s editor, a `conversation`'s page) and never with each
+//! other's; their words are `words`'. Colour says something: an agent's tint, a state.
 mod agent;
 mod context;
+mod conversation;
 mod create;
 mod day;
 mod front;
@@ -11,13 +12,12 @@ pub(crate) mod model_pick;
 pub(crate) mod payload;
 pub(crate) mod phone;
 mod placeholders;
+pub(crate) mod said;
 mod setup;
 pub(crate) mod stats;
-pub(crate) mod subject;
 mod team;
-mod thread;
-mod timeline;
 pub(crate) mod tokens;
+mod ways;
 pub(crate) mod work;
 
 use harness_contract::Thinking;
@@ -46,7 +46,12 @@ impl Panes {
         Self {
             beside_the_list: matches!(
                 view.active_screen(),
-                Screen::Stats | Screen::Work | Screen::Subject | Screen::Agent(_)
+                Screen::Stats
+                    | Screen::Work
+                    | Screen::Subject
+                    | Screen::Thread(_)
+                    | Screen::Usage(_)
+                    | Screen::Agent(_)
             ),
             inset: space::BLOCK.to_pixels(cx.rem_size()),
         }
@@ -94,7 +99,20 @@ fn front_across<T: PartialEq + Clone + 'static>(
     })
 }
 
-fn split(list: AnyElement, side: AnyElement, docked: bool, theme: &Theme) -> AnyElement {
+fn fills(screen: Screen) -> bool {
+    matches!(
+        screen,
+        Screen::Subject | Screen::Thread(_) | Screen::Usage(_)
+    )
+}
+
+fn split(
+    list: AnyElement,
+    side: AnyElement,
+    is_filled: bool,
+    docked: bool,
+    theme: &Theme,
+) -> AnyElement {
     let panes = div().id("agents-panes").flex_1().min_h_0().flex();
     let list = div()
         .id("agents-list-pane")
@@ -108,7 +126,10 @@ fn split(list: AnyElement, side: AnyElement, docked: bool, theme: &Theme) -> Any
         .flex_1()
         .min_w_0()
         .min_h_0()
-        .overflow_y_scroll()
+        .map(|pane| match is_filled {
+            true => pane.flex().flex_col(),
+            false => pane.overflow_y_scroll(),
+        })
         .child(side);
     match docked {
         true => panes
@@ -140,11 +161,11 @@ pub(crate) fn render(view: &Agents, ladder: &Ladder, cx: &mut Context<Agents>) -
     let screen = match active {
         Screen::List | Screen::Stats => stats::page(view),
         Screen::Work => work::page(cx, &theme, ladder),
-        Screen::Subject => subject::page(cx, &theme, ladder),
+        Screen::Subject | Screen::Thread(_) => conversation::page(cx, &theme, ladder),
+        Screen::Usage(_) => conversation::used::page(cx, &theme, ladder).into_any_element(),
         Screen::Create => create::render(view, cx, &theme, ladder),
         Screen::Team => team::render(view, cx, &theme, ladder),
         Screen::Agent(agent) | Screen::Part(agent, _) => agent::render(agent, cx, &theme, ladder),
-        Screen::Thread(id) | Screen::Usage(id) => thread::render(id, cx, &theme, ladder),
     };
     let tabbed = home && view.look == Look::Work;
     let screen = match tabbed {
@@ -160,30 +181,34 @@ pub(crate) fn render(view: &Agents, ladder: &Ladder, cx: &mut Context<Agents>) -
     let screen = match panes {
         true => {
             let list = list::render(cx, &theme, ladder);
-            split(list, screen, docked, &theme)
+            split(list, screen, fills(active), docked, &theme)
         }
         false => screen,
     };
+    let stands_whole = fills(active) && !panes;
+    let scrolls = !panes && !stands_whole;
     let root = div()
         .id("agents")
         .relative()
         .size_full()
-        .when(!panes, |root| root.overflow_y_scroll())
+        .when(scrolls, |root| root.overflow_y_scroll())
         .flex()
         .flex_col()
         .gap(space::BLOCK)
-        .p(space::BLOCK)
+        .when(!stands_whole, |root| root.p(space::BLOCK))
         .bg(theme.background)
         .text_color(theme.foreground)
         .text_size(text::BODY)
         .children(
             view.notice
                 .clone()
-                .map(|notice| panel("agents-notice", theme.warning_soft, &theme).child(notice)),
+                .map(|notice| panel("agents-notice", theme.warning_soft, &theme).child(notice))
+                .map(|notice| notice.when(stands_whole, |notice| notice.m(space::BLOCK))),
         )
         .children(view.acting.as_ref().map(|sent| {
             let doing = sent.doing.clone();
             panel("agents-doing", theme.surface, &theme)
+                .when(stands_whole, |doing| doing.m(space::BLOCK))
                 .child(
                     div()
                         .flex()
@@ -360,16 +385,6 @@ pub(crate) fn current_badge(
 ) -> Stateful<Div> {
     design::badge(id, "Current", ladder, theme.agent, theme.agent_soft)
 }
-
-pub(crate) fn bound_badge(
-    id: impl Into<ElementId>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Stateful<Div> {
-    design::badge(id, "Bound", ladder, theme.agent, theme.agent_soft)
-}
-
-pub(crate) const BOUND_WORDS: &str = "Bound to a place: it hears only messages from there";
 
 pub(crate) fn closed_badge(
     id: impl Into<ElementId>,

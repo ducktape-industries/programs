@@ -42,6 +42,7 @@ mod listening;
 mod meter;
 mod model_change;
 mod models;
+mod moments;
 mod moved_pictures;
 mod network_context;
 mod network_list;

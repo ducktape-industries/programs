@@ -254,6 +254,23 @@ impl Program for Harness {
             Query::GistsBetween { stretches, page } => Ok(Reply::GistsBetween(
                 crate::gists::between(ctx, &stretches, &page)?,
             )),
+            Query::Moments {
+                thread,
+                kinds,
+                page,
+            } => {
+                let told = || crate::moments::moments(ctx, thread, &kinds, &page);
+                let told = crate::moments::when_noted(ctx, thread, told)?;
+                Ok(Reply::Moments(told))
+            }
+            Query::CallEnd { thread, call } => {
+                Ok(Reply::CallEnd(queries::call_end(ctx, thread, call)?))
+            }
+            Query::StepsAt { thread, times } => {
+                let steps = || crate::moments::steps_at_each(ctx, thread, &times);
+                let steps = crate::moments::when_noted(ctx, thread, steps)?;
+                Ok(Reply::StepsAt(steps))
+            }
             Query::Drafts { held } => Ok(Reply::Drafts(crate::public_activity::drafts(ctx, held)?)),
             Query::Marks { at, page } => Ok(Reply::Marks(crate::public_activity::marks(
                 ctx, &at, &page,
