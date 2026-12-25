@@ -75,14 +75,22 @@ pub(crate) fn side_fits(view: &Agents, width: Pixels, cx: &App) -> bool {
     cx.measure(move |pane| panes.side(pane) >= width)
 }
 
-fn front_across(touch: bool, cx: &App) -> f32 {
+/// What a front page takes from how far across it is, drawn again only where that moves.
+fn front_across<T: PartialEq + Clone + 'static>(
+    touch: bool,
+    cx: &App,
+    of: impl Fn(f32) -> T + 'static,
+) -> T {
     let panes = Panes {
         beside_the_list: true,
         inset: space::BLOCK.to_pixels(cx.rem_size()),
     };
-    cx.measure(move |pane| match touch {
-        true => f32::from(pane.width),
-        false => f32::from(panes.side(pane)),
+    cx.measure(move |pane| {
+        let across = match touch {
+            true => pane.width,
+            false => panes.side(pane),
+        };
+        of(f32::from(across))
     })
 }
 

@@ -5,7 +5,7 @@ use view::design::{Hand, Presses, Type, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Memo, Stateful, relative};
 use working_view::day::{Column, Day, day};
-use working_view::lists::Look;
+use working_view::lists::{Look, is_wide};
 
 use super::front::{BESIDE_THE_WORDS, look};
 use super::tokens::{against, amount, clock_of, day_name, dollars, short, when, worded};
@@ -492,7 +492,7 @@ impl State {
         Some(health)
     }
 
-    fn counted(&self, across: f32, look: &Look, cx: &mut Context<State>) -> Div {
+    fn counted(&self, apart: bool, look: &Look, cx: &mut Context<State>) -> Div {
         let Look {
             sizes,
             ladder,
@@ -519,7 +519,6 @@ impl State {
             let refused = design::refused("stats-prices", said, ladder, theme, again);
             div().px(rem(sizes.side)).child(refused)
         });
-        let apart = !sizes.touch && across >= APART_FROM;
         let shown = column()
             .gap(rem(14.))
             .child(self.total(used, look))
@@ -556,8 +555,10 @@ impl Render for State {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ladder = window.ladder();
         let theme = *cx.global::<Theme>();
-        let across = super::front_across(ladder.touch, cx);
-        let look = look(across, ladder, theme);
+        let (wide, apart) = super::front_across(ladder.touch, cx, move |across| {
+            (is_wide(across), !ladder.touch && across >= APART_FROM)
+        });
+        let look = look(wide, ladder, theme);
         let is_headed = !ladder.touch && !self.read.beside_work;
         let heading = is_headed.then(|| {
             let heading = design::heading("stats-title", "Stats", 1, &theme);
@@ -568,7 +569,7 @@ impl Render for State {
             false => rem(-BESIDE_THE_WORDS),
         };
         let controls = self.controls(&look, cx);
-        let counted = self.counted(across, &look, cx);
+        let counted = self.counted(apart, &look, cx);
         div()
             .id("stats")
             .flex()

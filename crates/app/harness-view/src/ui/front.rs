@@ -487,8 +487,8 @@ impl Front {
     }
 }
 
-pub(super) fn look(across: f32, ladder: Ladder, theme: Theme) -> Look {
-    let mut sizes = Sizes::of(&ladder, is_wide(across));
+pub(super) fn look(wide: bool, ladder: Ladder, theme: Theme) -> Look {
+    let mut sizes = Sizes::of(&ladder, wide);
     if !ladder.touch {
         sizes.side = BESIDE_THE_WORDS;
     }
@@ -502,8 +502,8 @@ pub(super) fn look(across: f32, ladder: Ladder, theme: Theme) -> Look {
 impl Render for Front {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ladder = window.ladder();
-        let across = super::front_across(ladder.touch, cx);
-        let look = look(across, ladder, *cx.global::<Theme>());
+        let across = super::front_across(ladder.touch, cx, |across| across);
+        let look = look(is_wide(across), ladder, *cx.global::<Theme>());
         let rems = Rems(across / f32::from(window.rem_size()));
         let stopped = self.stopped(&look, cx);
         let asked = self.asked(rems, &look, cx);

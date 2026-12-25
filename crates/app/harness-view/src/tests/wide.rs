@@ -105,13 +105,19 @@ fn restored_home_and_linked_details_keep_their_destinations() {
 }
 
 #[test]
-fn a_dragged_window_builds_nothing_until_its_panes_stack() {
+fn a_dragged_window_builds_only_where_its_layout_changes() {
     let mut cx = sized(TWELVE_HUNDRED);
     let renders = cx.renders();
-    for width in 900..1200 {
+    let mut built = Vec::new();
+    for width in (900..1200).rev() {
+        let before = cx.renders();
         cx.simulate_resize(width as f32, 900.);
+        if cx.renders() > before {
+            built.push(width);
+        }
     }
-    assert_eq!(cx.renders(), renders, "the list stays beside the stats");
+    let (under_the_agents, in_smaller_words) = (1115, 975);
+    assert_eq!(built, [under_the_agents, in_smaller_words]);
     cx.simulate_resize(NARROW.0, NARROW.1);
-    assert_eq!(cx.renders(), renders + 1, "the list goes under them");
+    assert_eq!(cx.renders(), renders + 3, "the list goes under the stats");
 }

@@ -231,10 +231,10 @@ fn the_list_asks_each_agent_once_and_a_write_asks_none() {
     let named = |room: &str| chat::Query::Names {
         ids: vec![room.into()],
     };
-    assert_eq!(
-        cx.host().requests::<Query<chat::Chat>>(),
-        [named("general"), named("deploys")]
-    );
+    let asked = cx.host().requests::<Query<chat::Chat>>();
+    let times = |room: &str| asked.iter().filter(|one| **one == named(room)).count();
+    let by_the_list_and_by_stats = [times("general"), times("deploys"), asked.len()];
+    assert_eq!(by_the_list_and_by_stats, [2, 1, 3], "{asked:?}");
     let (cold, cards) = (roster_reads(&cx), cards_read(&cx));
     shared.borrow_mut().threads[0].closed = true;
     changes.moved();

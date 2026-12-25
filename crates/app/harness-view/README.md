@@ -167,7 +167,9 @@ network had; a week is measured by the same hours a week earlier.
 The hours that are over never change, so they are asked apart from the hour under way, and a block
 brings that hour alone. What an opened agent's tokens went to is asked for the hours that are kept, not
 for each a hand goes over (`src/pieces.rs`): the work of several conversations at one thing is one line,
-a room is one, and what is about nothing is its conversation.
+a room is one, and what is about nothing is its conversation. Where each was opened never moves
+(`OpenedAt`), so a block sends none of it again, and only a line that nothing else names asks the `Topic`
+of its conversation.
 
 The estimated price is off until the reader asks, and then stays. It multiplies the hours' tokens by the
 prices harness keeps (`Prices`), each hour by the one that held then, and turns every amount on the page
@@ -271,7 +273,9 @@ the numbers in it and one question for each row drawn:
 ## What draws again
 
 Each thing a person sees is an entity that asks for itself, and the parts that read it are drawn again
-when it says it moved. An answer that moves no word on the screen is held and draws nothing.
+when it says it moved. An answer that moves no word on the screen is held and draws nothing. Stats
+takes from its width only what stands beside what (`ui::front_across`), so it draws nothing as a window is
+dragged until that changes.
 
 | Read | Entity | Drawn by |
 | --- | --- | --- |

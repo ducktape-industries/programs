@@ -354,7 +354,7 @@ pub(crate) struct Named {
     pub title: Option<String>,
     pub link: Option<String>,
     pub topic: Option<String>,
-    pub room: Option<String>,
+    room: Option<String>,
     closed_at: Option<u64>,
 }
 
@@ -569,10 +569,10 @@ async fn block(host: Host, conversations: Vec<u64>) -> Result<Seats, Error> {
 
 /// What a piece of work is named from: its lead, over or not, and where that is.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct ToName {
-    pub conversation: u64,
-    pub closed: bool,
-    pub place: Option<Place>,
+struct ToName {
+    conversation: u64,
+    closed: bool,
+    place: Option<Place>,
 }
 
 impl ToName {
@@ -611,7 +611,7 @@ async fn named(host: &Host, chain: &str, about: &About, work: &ToName) -> Result
     })
 }
 
-pub(crate) async fn names(
+async fn names(
     host: Host,
     chain: String,
     rooms: Rooms,

@@ -7,9 +7,10 @@ use view::accounts::Principal;
 use view::prelude::*;
 use working_view::asks::icon_of;
 
-use crate::read::Rooms;
+use crate::places::Opening;
+use crate::read::{RoomNames, Rooms, name_rooms, room_of};
 use crate::tokens::{Span, Sum, Unit, at_one_price};
-use crate::work::{About, Named, ToName, names};
+use crate::work::About;
 
 const PAGE: u64 = 500;
 
@@ -171,7 +172,7 @@ async fn places(host: &Host, conversations: Vec<u64>) -> Result<BTreeMap<u64, Pl
     if conversations.is_empty() {
         return Ok(BTreeMap::new());
     }
-    let placed = host.query_all(|page| harness_contract::ask::ThreadPlaces {
+    let placed = host.query_all(|page| harness_contract::ask::OpenedAt {
         conversations: conversations.clone(),
         page,
     });
@@ -192,7 +193,7 @@ struct Gathered {
 
 /// The two who speak in a direct room: what one of them says there is not another's to open.
 fn between(place: &Place) -> Option<(u64, u64)> {
-    chat_contract::dm_peers(&crate::read::room_of(place.clone())?)
+    chat_contract::dm_peers(&room_of(place.clone())?)
 }
 
 async fn spoken_with(host: &Host, agent: u64, place: &Place) -> Option<String> {
@@ -203,26 +204,56 @@ async fn spoken_with(host: &Host, agent: u64, place: &Place) -> Option<String> {
 }
 
 /// A room by its name or whom it is with, a thing by its own title, and what is neither by what it
-/// says it is about.
-async fn title(host: &Host, agent: u64, gathered: &Gathered, named: &Named) -> String {
-    if let Some(room) = &named.room {
-        return format!("#{room}");
+/// says it is about, which is asked of that one alone.
+async fn title(
+    host: &Host,
+    agent: u64,
+    gathered: &Gathered,
+    rooms: &RoomNames,
+    opening: Option<Opening>,
+) -> String {
+    let room = gathered.place.clone().and_then(room_of);
+    if let Some(name) = room.and_then(|room| rooms.get(&room)) {
+        return format!("#{name}");
     }
     if let Some(place) = &gathered.place
         && let Some(with) = spoken_with(host, agent, place).await
     {
         return with;
     }
-    if let Some(title) = named.title.clone() {
+    let is_said = |said: &String| !said.trim().is_empty();
+    if let Some(title) = opening.and_then(|opening| opening.title).filter(is_said) {
         return title;
     }
     let thread = gathered.lead;
     let topic = host.query(harness_contract::ask::Topic { thread }).await;
-    let topic = topic
-        .ok()
-        .flatten()
-        .filter(|topic| !topic.trim().is_empty());
+    let topic = topic.ok().flatten().filter(is_said);
     topic.unwrap_or_else(|| format!("Conversation {thread}"))
+}
+
+async fn piece(
+    host: &Host,
+    asked: &Asked,
+    rooms: &RoomNames,
+    about: About,
+    gathered: Gathered,
+) -> Piece {
+    let place = gathered.place.as_ref();
+    let opening = match place {
+        Some(place) => Opening::of(host, &place.whole()).await.ok().flatten(),
+        None => None,
+    };
+    let is_direct = place.and_then(between).is_some();
+    let opens = opening.as_ref().filter(|_| !is_direct);
+    let address = place.map(Place::address);
+    Piece {
+        key: about.key(),
+        icon: address.map_or("message-square", |at| icon_of(&at.resource.program)),
+        link: opens.and_then(|opening| opening.link(&asked.chain)),
+        title: title(host, asked.agent, &gathered, rooms, opening).await,
+        conversation: gathered.lead,
+        sum: gathered.sum,
+    }
 }
 
 pub(crate) async fn pieces(host: Host, rooms: Rooms, asked: Asked) -> Result<Pieces, Error> {
@@ -273,44 +304,16 @@ pub(crate) async fn pieces(host: Host, rooms: Rooms, asked: Asked) -> Result<Pie
     ranked.sort_by_key(|(_, all)| std::cmp::Reverse((all.sum.much(unit), all.sum.tokens())));
     let left = ranked.len().saturating_sub(asked.first);
     ranked.truncate(asked.first);
-    let works = ranked.iter().map(|(about, all)| {
-        let work = ToName {
-            conversation: all.lead,
-            closed: false,
-            place: all.place.clone(),
-        };
-        (about.clone(), work)
-    });
-    let called = names(
-        host.clone(),
-        asked.chain,
-        rooms,
-        works.collect(),
-        BTreeMap::new(),
-    )
-    .await?;
-    let named = ranked.into_iter().map(|(about, all)| {
-        let (host, called) = (&host, &called);
-        async move {
-            let named = called.get(&about).cloned().unwrap_or_default();
-            let place = all.place.as_ref().map(Place::address);
-            let icon = place.map_or("message-square", |at| icon_of(&at.resource.program));
-            let is_direct = all.place.as_ref().and_then(between).is_some();
-            Piece {
-                key: about.key(),
-                icon,
-                title: title(host, agent, &all, &named).await,
-                link: named.link.filter(|_| !is_direct),
-                conversation: all.lead,
-                sum: all.sum,
-            }
-        }
-    });
+    let placed = ranked.iter().filter_map(|(_, all)| all.place.clone());
+    let named = name_rooms(&host, &rooms, placed).await.unwrap_or_default();
+    let ranked = ranked.into_iter();
+    let ranked = ranked.map(|(about, all)| piece(&host, &asked, &named, about, all));
+    let named = futures::future::join_all(ranked).await;
     Ok(Pieces {
         agent,
         span,
         unit,
-        named: futures::future::join_all(named).await,
+        named,
         left,
     })
 }
