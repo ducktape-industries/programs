@@ -248,7 +248,7 @@ fn user_parts(blocks: &[UserBlock], names: &BTreeMap<String, String>) -> Vec<Val
     for block in blocks {
         match block {
             UserBlock::Text { text } if !text.is_empty() => rest.push(json!({ "text": text })),
-            UserBlock::Text { .. } | UserBlock::SealedImage { .. } => {}
+            UserBlock::Text { .. } | UserBlock::SealedImage { .. } | UserBlock::Tools { .. } => {}
             UserBlock::Image { media, data } => rest.push(inline(media, data)),
             UserBlock::Result {
                 call,

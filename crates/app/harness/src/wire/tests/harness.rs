@@ -300,7 +300,7 @@ fn a_turn_reaches_anthropic_through_the_adapter_as_anthropics_own_wire_writes_it
         thinking: Some(Thinking::High),
         server_tools: &[ServerTool::WebSearch],
         system: &system,
-        file_tools: &[],
+        tools: &crate::tools::offers(&[]),
         cache_key: "7",
     };
     let own: serde_json::Value =
@@ -319,7 +319,7 @@ fn a_failed_result_with_a_picture_answers_in_words_and_shows_the_picture_after_t
         thinking: None,
         server_tools: &[],
         system: &system,
-        file_tools: &[],
+        tools: &crate::tools::offers(&[]),
         cache_key: "7",
     };
     let (groups, looks) = failed_with_a_picture();
@@ -360,7 +360,7 @@ fn an_empty_text_goes_out_as_no_block_on_either_wire() {
         thinking: None,
         server_tools: &[],
         system: &system,
-        file_tools: &[],
+        tools: &crate::tools::offers(&[]),
         cache_key: "7",
     };
     let turn = Body::Turn {

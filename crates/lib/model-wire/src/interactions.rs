@@ -55,7 +55,7 @@ fn user_steps(blocks: &[UserBlock], names: &BTreeMap<String, String>) -> Vec<Val
     for block in blocks {
         match block {
             UserBlock::Text { text: written } if !written.is_empty() => said.push(text(written)),
-            UserBlock::Text { .. } | UserBlock::SealedImage { .. } => {}
+            UserBlock::Text { .. } | UserBlock::SealedImage { .. } | UserBlock::Tools { .. } => {}
             UserBlock::Image { media, data } => said.push(image(media, data)),
             UserBlock::Result {
                 call,

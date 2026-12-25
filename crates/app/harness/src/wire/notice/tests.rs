@@ -1,5 +1,7 @@
 use super::*;
-use crate::{CallSaid, ContextPiece, HarnessNotice, MissingEntry, Place, PromptHunk, RoomRules};
+use crate::{
+    CallSaid, ContextPiece, HarnessNotice, MissingEntry, Place, PromptHunk, RoomRules, ToolOffer,
+};
 use identity_contract::Standing;
 
 fn piece(section: &str, key: &str, text: &str) -> ContextPiece {
@@ -148,6 +150,22 @@ fn a_removed_line_is_told_as_no_longer_said() {
     assert_eq!(
         notice_words(&notice),
         format!("harness system-changed\n{SYSTEM_CHANGED}\n\nIt no longer says:\nOld.")
+    );
+}
+
+#[test]
+fn changed_tools_are_named_each_by_what_became_of_it() {
+    let notice = HarnessNotice::ToolsChanged {
+        defined: vec![ToolOffer {
+            name: "files_read".into(),
+            description: "Read it whole.".into(),
+            schema: "{}".into(),
+        }],
+        withdrawn: vec!["files_list".into()],
+    };
+    assert_eq!(
+        notice_words(&notice),
+        "harness tools-changed defined=files_read withdrawn=files_list"
     );
 }
 

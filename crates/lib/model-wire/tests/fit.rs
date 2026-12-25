@@ -2,7 +2,7 @@
 //! what each block becomes depends on who wrote it and who reads the call, by the lane rule's
 //! table, with nothing a reader can't take ever sent to it.
 use model_wire::{
-    Block, Lane, Message, Request, Shown, Target, Thinking, UserBlock, anthropic, codex, fit,
+    Block, Lane, Message, Request, Shown, Target, Thinking, Tool, UserBlock, anthropic, codex, fit,
 };
 use serde_json::{Value, json};
 
@@ -443,6 +443,48 @@ fn a_summarys_seal_goes_back_only_to_the_model_and_account_that_wrote_it() {
         let text = sent(lane, target);
         assert!(!text.contains("claude-compacted"), "{text}");
         assert!(text.contains("so far"), "{text}");
+    }
+}
+
+#[test]
+fn changed_tools_make_one_list_for_a_reader_that_takes_no_change_in_place() {
+    let tool = |name: &str, description: &str| Tool {
+        name: name.into(),
+        description: description.into(),
+        schema: json!({ "type": "object" }),
+    };
+    let heard = |blocks: Vec<UserBlock>| Message::User { blocks };
+    let hi = UserBlock::Text { text: "hi".into() };
+    let changed = |defined: Vec<Tool>, withdrawn: &[&str]| UserBlock::Tools {
+        defined,
+        withdrawn: withdrawn.iter().map(|name| (*name).to_owned()).collect(),
+    };
+    let first = changed(
+        vec![tool("read", "Read it whole."), tool("say", "Say.")],
+        &["list"],
+    );
+    let second = changed(vec![tool("list", "List again.")], &["say"]);
+    let asked = |model: &str| Request {
+        model: model.into(),
+        tools: vec![tool("list", "List."), tool("read", "Read.")],
+        messages: vec![
+            heard(vec![hi.clone(), first.clone()]),
+            heard(vec![second.clone()]),
+        ],
+        ..Request::default()
+    };
+    let (claude, gpt) = (asked(CLAUDE), asked(GPT));
+    assert_eq!(fit::fit(&claude, anthropic::PROVIDER), claude);
+    let older = asked("claude-sonnet-4-5");
+    for (asked, provider) in [(gpt, codex::PROVIDER), (older, anthropic::PROVIDER)] {
+        let fitted = fit::fit(&asked, provider);
+        let made = [tool("read", "Read it whole."), tool("list", "List again.")];
+        assert_eq!(fitted.tools, made, "{provider}");
+        assert_eq!(
+            fitted.messages,
+            [heard(vec![hi.clone()]), heard(Vec::new())]
+        );
+        assert_eq!(fit::fit(&fitted, provider), fitted);
     }
 }
 

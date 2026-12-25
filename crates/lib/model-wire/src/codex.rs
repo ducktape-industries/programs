@@ -283,7 +283,7 @@ fn user(input: &mut Vec<Value>, blocks: &[UserBlock]) {
         match block {
             UserBlock::Text { text } => content.push(input_text(text)),
             UserBlock::Image { media, data } => content.push(input_image(media, data)),
-            UserBlock::SealedImage { .. } => {}
+            UserBlock::SealedImage { .. } | UserBlock::Tools { .. } => {}
             UserBlock::Result {
                 call,
                 content: shown,

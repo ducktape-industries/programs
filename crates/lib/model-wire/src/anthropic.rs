@@ -9,7 +9,7 @@ use crate::budget::{Window, header};
 use crate::sign_in::{Entry, Keyed, Naming, Plan, Said, Way};
 use crate::{
     Block, Class, Event, Failure, Lane, Message, Model, Offered, Pictures, Reply, Request,
-    ServerTool, Shown, Stop, Summarized, Thinking, Usage, UserBlock,
+    ServerTool, Shown, Stop, Summarized, Thinking, Tool, Usage, UserBlock,
 };
 
 pub const PROVIDER: &str = "anthropic";
@@ -17,6 +17,14 @@ pub const MESSAGES: &str = "/v1/messages";
 pub const VERSION: &str = "2023-06-01";
 pub const LISTED: &str = "/v1/models?limit=1000";
 pub const COMPACTION_BETA: &str = "compact-2026-09-04";
+pub const TOOL_CHANGES_BETA: &str = "inline-tools-2026-09-15";
+const TOOL_CHANGES_NAMING: Naming = Naming {
+    prefix: "claude",
+    families: &["Opus", "Fable", "Mythos", "Sonnet", "Haiku"],
+    family_last: false,
+    dated: true,
+};
+const WITHOUT_TOOLS: &str = "Do not call tools; respond with the summary text only.";
 const BASE: &str = "https://api.anthropic.com";
 pub const NAMING: Naming = Naming {
     prefix: "claude",
@@ -83,13 +91,14 @@ pub fn model_path(name: &str) -> String {
     format!("/v1/models/{name}")
 }
 
-pub fn headers(request: &Request, ask: Ask) -> Vec<(String, String)> {
-    let mut headers = vec![
-        ("anthropic-version".to_owned(), VERSION.to_owned()),
-        ("content-type".to_owned(), "application/json".to_owned()),
-    ];
-    if ask == Ask::Summary || carries_compaction(request) {
-        headers.push(("anthropic-beta".to_owned(), COMPACTION_BETA.to_owned()));
+pub fn headers(request: &Request, compacts: bool) -> Vec<(String, String)> {
+    let mut headers = model_headers();
+    headers.push(("content-type".to_owned(), "application/json".to_owned()));
+    let compaction = compacts.then_some(COMPACTION_BETA);
+    let tool_changes = tells_tool_changes(request).then_some(TOOL_CHANGES_BETA);
+    let betas: Vec<&str> = compaction.into_iter().chain(tool_changes).collect();
+    if !betas.is_empty() {
+        headers.push(("anthropic-beta".to_owned(), betas.join(",")));
     }
     headers
 }
@@ -115,22 +124,26 @@ pub fn offered(body: &[u8]) -> Option<Vec<Offered>> {
     Some(offered.collect())
 }
 
-fn carries_compaction(request: &Request) -> bool {
-    request.messages.iter().any(|message| match message {
-        Message::Assistant { lane, blocks } => {
-            lane.provider == PROVIDER
-                && blocks.iter().any(|block| {
-                    matches!(
-                        block,
-                        Block::Summary {
-                            sealed: Some(_),
-                            ..
-                        }
-                    )
-                })
-        }
-        Message::User { .. } => false,
-    })
+pub fn takes_tool_changes(model: &str) -> bool {
+    let Some((family, version)) = crate::naming::release(&TOOL_CHANGES_NAMING, model) else {
+        return false;
+    };
+    let first: &[u64] = match family {
+        "Fable" | "Mythos" => &[5],
+        "Opus" => &[4, 8],
+        _ => &[5, 5],
+    };
+    version.as_slice() >= first
+}
+
+fn tells_tool_changes(request: &Request) -> bool {
+    let told = request.messages.iter().any(|message| match message {
+        Message::User { blocks } => blocks
+            .iter()
+            .any(|block| matches!(block, UserBlock::Tools { .. })),
+        Message::Assistant { .. } => false,
+    });
+    told && takes_tool_changes(&request.model)
 }
 
 fn cached() -> Value {
@@ -165,23 +178,41 @@ fn thought(body: &mut Map<String, Value>, thinking: Thinking) {
     body.insert("output_config".into(), json!({ "effort": effort }));
 }
 
+fn definition(tool: &Tool) -> Value {
+    json!({
+        "name": tool.name,
+        "description": tool.description,
+        "input_schema": tool.schema,
+        "eager_input_streaming": true,
+    })
+}
+
+fn tool_changes(message: &Message) -> Option<Value> {
+    let Message::User { blocks } = message else {
+        return None;
+    };
+    let mut content = Vec::new();
+    for block in blocks {
+        let UserBlock::Tools { defined, withdrawn } = block else {
+            continue;
+        };
+        content.extend(withdrawn.iter().map(|name| {
+            let tool = json!({ "type": "tool_reference", "name": name });
+            json!({ "type": "tool_removal", "tool": tool })
+        }));
+        content.extend(defined.iter().map(|tool| {
+            let tool = json!({ "type": "tool_definition", "definition": definition(tool) });
+            json!({ "type": "tool_addition", "tool": tool })
+        }));
+    }
+    (!content.is_empty()).then(|| json!({ "role": "system", "content": content }))
+}
+
 pub fn body(request: &Request, ask: Ask) -> Value {
     let request = &crate::fit::fit(request, PROVIDER);
-    let mut tools: Vec<Value> = request
-        .tools
-        .iter()
-        .map(|tool| {
-            json!({
-                "name": tool.name,
-                "description": tool.description,
-                "input_schema": tool.schema,
-                "eager_input_streaming": true,
-            })
-        })
-        .collect();
+    let mut tools: Vec<Value> = request.tools.iter().map(definition).collect();
     tools.extend(request.server_tools.iter().filter_map(server_definition));
     mark(tools.last_mut());
-    let denies_every_tool = ask == Ask::Summary && !tools.is_empty();
     let mut body = Map::new();
     body.insert("model".into(), json!(request.model));
     body.insert("max_tokens".into(), json!(request.max_tokens));
@@ -189,9 +220,6 @@ pub fn body(request: &Request, ask: Ask) -> Value {
         thought(&mut body, thinking);
     }
     body.insert("tools".into(), Value::Array(tools));
-    if denies_every_tool {
-        body.insert("tool_choice".into(), json!({ "type": "none" }));
-    }
     let mut system: Vec<Value> = request
         .system
         .iter()
@@ -210,16 +238,20 @@ pub fn body(request: &Request, ask: Ask) -> Value {
         .zip(&follows_a_deferral)
         .map(|(message, follows)| message_json(message, *follows))
         .collect();
-    if ask == Ask::Turn {
-        let last = messages.last_mut();
-        mark(last.and_then(|message| message["content"].as_array_mut()?.last_mut()));
-    }
+    let last = messages.last_mut();
+    mark(last.and_then(|message| message["content"].as_array_mut()?.last_mut()));
+    let changes = request.messages.iter().map(tool_changes);
+    let messages: Vec<Value> = messages
+        .into_iter()
+        .zip(changes)
+        .flat_map(|(message, changes)| std::iter::once(message).chain(changes))
+        .collect();
     body.insert("messages".into(), Value::Array(messages));
     body.insert("stream".into(), json!(true));
     if ask == Ask::Summary {
         let mut compaction = json!({"type":"summarize"});
         if let Some(instruction) = &request.compaction_instruction {
-            compaction["instructions"] = json!(instruction);
+            compaction["instructions"] = json!(format!("{instruction}\n\n{WITHOUT_TOOLS}"));
         }
         body.insert("compaction".into(), compaction);
     }
@@ -330,7 +362,7 @@ fn user_block(block: &UserBlock, follows_a_deferral: bool) -> Vec<Value> {
     match block {
         UserBlock::Text { text } => text_block(text).into_iter().collect(),
         UserBlock::Image { media, data } => vec![image(media, data)],
-        UserBlock::SealedImage { .. } => Vec::new(),
+        UserBlock::SealedImage { .. } | UserBlock::Tools { .. } => Vec::new(),
         UserBlock::Result {
             call,
             failed: true,
@@ -1069,7 +1101,11 @@ fn summary_read(asked: &str, value: &Value) -> Result<Summarized, Failure> {
         let message = format!(
             "the model did not summarize the thread: it stopped with {stopped}{provider_said}"
         );
-        return Err(Failure::new(Class::Refused, message));
+        let class = match stopped {
+            "tool_use" => Class::Dropped,
+            _ => Class::Refused,
+        };
+        return Err(Failure::new(class, message));
     }
     let block = &value["content"][0];
     let summarized = block["type"] == "compaction" && block["content"].is_string();
@@ -1079,11 +1115,13 @@ fn summary_read(asked: &str, value: &Value) -> Result<Summarized, Failure> {
             "the model answered no summary",
         ));
     };
-    let present: Map<String, Value> = fields
+    let mut present: Map<String, Value> = fields
         .iter()
         .filter(|(_, value)| !value.is_null())
         .map(|(key, value)| (key.clone(), value.clone()))
         .collect();
+    let tool_changes = present.remove("tool_changes");
+    let changes_no_tool = tool_changes.is_none_or(|changes| changes == json!([]));
     let tokens = value["usage"]["iterations"]
         .as_array()
         .into_iter()
@@ -1095,7 +1133,7 @@ fn summary_read(asked: &str, value: &Value) -> Result<Summarized, Failure> {
         model: value["model"].as_str().map(str::to_owned),
         usage: summary_usage(&value["usage"]),
         text: text_of(block, "content"),
-        sealed: Some(Value::Object(present).to_string()),
+        sealed: changes_no_tool.then(|| Value::Object(present).to_string()),
         lane: Lane::of(PROVIDER, asked),
         tokens,
     })
@@ -1131,27 +1169,27 @@ pub fn model(
 }
 
 pub fn summary_usage(value: &Value) -> Option<Usage> {
-    fn reported(value: &Value) -> Option<Usage> {
-        Some(Usage {
-            input: value["input_tokens"].as_u64()?,
-            output: value["output_tokens"].as_u64()?,
-            cache_read: value["cache_read_input_tokens"]
-                .as_u64()
-                .unwrap_or_default(),
-            cache_write: value["cache_creation_input_tokens"]
-                .as_u64()
-                .unwrap_or_default(),
-        })
-    }
-    if let Some(usage) = reported(value) {
-        return Some(usage);
-    }
-    let iterations = value["iterations"]
-        .as_array()
-        .filter(|items| !items.is_empty())?;
+    summed(&value["iterations"]).or_else(|| usage_of(value))
+}
+
+fn usage_of(value: &Value) -> Option<Usage> {
+    Some(Usage {
+        input: value["input_tokens"].as_u64()?,
+        output: value["output_tokens"].as_u64()?,
+        cache_read: value["cache_read_input_tokens"]
+            .as_u64()
+            .unwrap_or_default(),
+        cache_write: value["cache_creation_input_tokens"]
+            .as_u64()
+            .unwrap_or_default(),
+    })
+}
+
+fn summed(iterations: &Value) -> Option<Usage> {
+    let iterations = iterations.as_array().filter(|items| !items.is_empty())?;
     let mut usage = Usage::default();
     for iteration in iterations {
-        let part = reported(iteration)?;
+        let part = usage_of(iteration)?;
         usage.input = usage.input.checked_add(part.input)?;
         usage.output = usage.output.checked_add(part.output)?;
         usage.cache_read = usage.cache_read.checked_add(part.cache_read)?;

@@ -732,10 +732,15 @@ post, work it was given, that it has room for more) is kept while the files are 
 stands by then. A refusal after a wait undoes only what came after it, so a run that keeps such a row
 refuses nothing.
 Each turn harness records names the files snapshot it read. A conversation keeps the system blocks
-(opening files, prompt, manual, program list, tool-file notes) its first call after each summary
-sent, so its cached context stays valid: when they read differently at a later call, harness adds a post from the network
-naming the changed lines (each such post replaces the one before it), and the call after the
-next summary sends them as they read then; a conversation keeps the `model`, `max_tokens`, `thinking`,
+(opening files, prompt, manual, program list, tool-file notes) and the tools (harness's own and the tool
+files') its first call after each summary sent, so its cached context stays valid. When the blocks read
+differently at a later call, harness adds a post from the network naming the lines changed since the
+last such post (`src/kept_system.rs`); when the tools do, it adds the ones defined anew or differently
+and the names of the ones withdrawn since it last told (`src/kept_tools.rs`), beside an input alone,
+since a model takes a change after one: a turn that goes on from a server tool's use carries none, and
+the next input does. The call after the next summary sends both as they read then, and a tool change told
+before it goes no more. How a model is told is model-wire's (`fit`): in place where it takes that, else as
+one changed list. A conversation keeps the `model`, `max_tokens`, `thinking`,
 `compact_at` and `provider` of the first configuration harness could read
 for it (read as it opened, or, for one open since before harness kept them, at its next
 turn), so an edit to those reaches only
@@ -1115,7 +1120,8 @@ agent waited for as the waits went (`WaitsGone`, and `WaitOver` and `WakeOver` i
 before), a booked
 run's answer or refusal (`Ran`), a work conversation closed (`WorkClosed`), a room's rules
 (`Rules`), the network's context whole or what changed (`Context`, `ContextChanged`), the system
-prompt changed or read as sent again (`SystemChanged`, `SystemRestored`), a renewal (`Renewed`),
+prompt changed or read as sent again (`SystemChanged`, `SystemRestored`), the tools changed
+(`ToolsChanged`, which the model gets as the tools and no words), a renewal (`Renewed`),
 a model change asked (`ModelChange`), what a streamed tool call said or how its end was lost
 (`Call`), text another conversation of the same agent handed it (`Handed`), the messages a turn ended without answering (`Unanswered`), that a conversation given work rests with nothing left to wake it (`Resting`), that an agent it
 tagged is suspended or revoked and never heard it (`NotTaken`), that work it was given is no
@@ -1605,9 +1611,10 @@ pass, which `usage.iterations` reports under the compaction beta every turn send
 which the harness wire's reply carries as `context`), and when that count reaches the
 agent's `compact_at`, or the next answer would not fit, or the model says the request
 was too long, it has the model summarize the thread so far in its wire (Anthropic's
-compaction, its tools still defined and `tool_choice` none, so the model answers only the
-summary; Codex's with no tools) and sends that summary in place of the messages it covers; a summary frame
-names the wire that wrote it, and another wire is handed only its text. A conversation due to compact
+compaction of its turn's own request, tools and all, so it reads the context its turns cached;
+Codex's with no tools) and sends that summary in place of the messages it covers; a summary frame
+names the wire that wrote it, and another wire is handed only its text, as every reader is of one that
+covers a tool change, since the tools sent after it hold that change. A conversation due to compact
 folds into that summary, or, where none can be made, into a note. A summary asks for
 streamed delivery and is answered in one event, the completed summary, which harness
 commits after the stream ends successfully. A
@@ -1644,7 +1651,8 @@ watched stream, its place or being its agent's current conversation will wake, w
 of at least 100k tokens and no failed ask unresolved, books a check for the moment 5 minutes before its
 provider's cache expires after its last model call (Anthropic's `ttl: 1h`; OpenAI's 30-minute
 minimum lifetime); if it is still idle then, it compacts, so
-the wake that ends its wait caches the summary instead of rewriting the whole context. Any
+the summary reads the context from the cache, and the wake that ends the wait caches the summary
+instead of rewriting the whole context. Any
 input first runs a turn, which refreshes the cache, and the check moves to the new expiry. A
 compaction once due stays due until its summary lands, it gives up, the model changes or the
 conversation closes, so one whose call is withdrawn or lost, or whose request the model

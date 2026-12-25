@@ -60,6 +60,7 @@ struct Turn {
     max_tokens: u32,
     header: BlobId,
     system: crate::kept_system::Planned,
+    tools: crate::kept_tools::Planned,
 }
 
 pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Result<(), Error> {
@@ -683,7 +684,22 @@ fn foreign(ctx: &ExecCtx, thread: u64, frames: &[Frame], asked: &Asked) -> Resul
     Ok(found)
 }
 
-fn seal(ctx: &ExecCtx, thread: &mut ThreadRow, asked: &Asked) -> Result<Option<Vec<Group>>, Error> {
+fn newest_turn_awaits_server_result(frames: &[Frame]) -> bool {
+    frames
+        .iter()
+        .rev()
+        .find(|frame| frame.body.role() == Some(Role::Assistant))
+        .is_some_and(crate::pairing::awaits_server_result)
+}
+
+pub(crate) fn ends_with_an_input(ctx: &ExecCtx, thread: &ThreadRow) -> Result<bool, Error> {
+    let frames = tail(ctx, thread)?;
+    let newest = frames.iter().rev().find_map(|frame| frame.body.role());
+    Ok(newest == Some(Role::User) && !newest_turn_awaits_server_result(&frames))
+}
+
+fn seal(ctx: &ExecCtx, thread: &mut ThreadRow, turn: &Turn) -> Result<Option<Vec<Group>>, Error> {
+    let asked = &turn.asked;
     let wire = asked.wire;
     sealed_paired(ctx, thread)?;
     sealed_checked(ctx, thread);
@@ -701,14 +717,10 @@ fn seal(ctx: &ExecCtx, thread: &mut ThreadRow, asked: &Asked) -> Result<Option<V
             .map(crate::pairing::owed_by)
             .unwrap_or_default(),
     };
-    let unpaired = tail(ctx, thread)?;
+    let unpaired = turn.tools.still_told(tail(ctx, thread)?);
     let reads = read_marks(&unpaired);
     let receipts_by_call = crate::pairing::receipts_by_call(&unpaired);
-    let newest_turn_awaits_server_result = unpaired
-        .iter()
-        .rev()
-        .find(|frame| frame.body.role() == Some(Role::Assistant))
-        .is_some_and(crate::pairing::awaits_server_result);
+    let paused = newest_turn_awaits_server_result(&unpaired);
     let mut groups = grouped(crate::pairing::paired(owed, unpaired));
     let Some(last) = groups.len().checked_sub(1) else {
         return Ok(None);
@@ -716,7 +728,7 @@ fn seal(ctx: &ExecCtx, thread: &mut ThreadRow, asked: &Asked) -> Result<Option<V
     let newest_turn = groups
         .iter()
         .rposition(|(role, _)| *role == Role::Assistant);
-    let held_from = match newest_turn_awaits_server_result {
+    let held_from = match paused {
         true => newest_turn.unwrap_or(last),
         false => last,
     };
@@ -896,6 +908,7 @@ pub(crate) fn let_go(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
     crate::unsummarized::closed(ctx, thread.id);
     crate::idle_compaction::ended(ctx, thread.id);
     crate::kept_system::let_go(ctx, thread.id);
+    crate::kept_tools::let_go(ctx, thread.id);
     crate::conversations::carry_to_heir(ctx, thread.id)?;
     unseal(thread);
     crate::leaving::leave(ctx, thread.id)?;
@@ -925,7 +938,7 @@ fn reseal(ctx: &ExecCtx, thread: &mut ThreadRow, asked: &Asked) -> Result<(), Er
 
 fn turn_parts(ctx: &ExecCtx, thread: &mut ThreadRow, turn: &Turn) -> Result<Vec<BlobId>, Error> {
     let wire = turn.asked.wire;
-    let Some(held) = seal(ctx, thread, &turn.asked)? else {
+    let Some(held) = seal(ctx, thread, turn)? else {
         return Err(wrong_state(
             "a thread with nothing said asks no model: send a message before asking the model",
         ));
@@ -993,7 +1006,7 @@ fn summarize_parts(
     turn: &Turn,
 ) -> Result<Option<(u64, Vec<BlobId>)>, Error> {
     let wire = turn.asked.wire;
-    seal(ctx, thread, &turn.asked)?;
+    seal(ctx, thread, turn)?;
     let covered = answered_and_settled(ctx, thread)?;
     let Some(through) = last_covered(&covered) else {
         return Ok(None);
@@ -1436,6 +1449,7 @@ fn plan(
     let files = crate::tools::file::load(ctx, agent.number, roster.unwrap_or_default());
     system.extend(crate::tools::file::left_out(&files.problems));
     let system = crate::kept_system::planned(ctx, thread, system)?;
+    let tools = crate::kept_tools::planned(ctx, thread, crate::tools::offers(&files.tools))?;
     let cache_key = thread.id.to_string();
     let header = Header {
         name: &model.name,
@@ -1443,7 +1457,7 @@ fn plan(
         thinking: config.thinking,
         server_tools: &config.server_tools,
         system: &system.sent,
-        file_tools: &files.tools,
+        tools: &tools.sent,
         cache_key: &cache_key,
     };
     let header = put_on(ctx, thread.id, b"header", wire::header(asked.wire, &header))?;
@@ -1459,6 +1473,7 @@ fn plan(
         max_tokens: config.max_tokens,
         header,
         system,
+        tools,
     };
     let changing = crate::model_change::active(ctx, thread.id)?;
     let compacting_idle = crate::idle_compaction::due(ctx, thread.id);
@@ -1480,6 +1495,7 @@ fn plan(
 
 fn plan_turn(ctx: &ExecCtx, thread: &mut ThreadRow, turn: Turn) -> Result<Option<Step>, Error> {
     crate::kept_system::delivered(ctx, thread, &turn.system)?;
+    crate::kept_tools::delivered(ctx, thread, &turn.tools)?;
     let parts = turn_parts(ctx, thread, &turn)?;
     let upto = thread.frames;
     thread.asking = Asking::Asked { upto };
@@ -2111,7 +2127,9 @@ fn largest_input(ctx: &ExecCtx, thread: &ThreadRow) -> Result<Option<Frame>, Err
 }
 
 fn shrinks(body: &Body) -> bool {
-    !matches!(body, Body::Receipt { .. })
+    let is_whole_as_it_stands =
+        matches!(body, Body::Receipt { .. }) || crate::kept_tools::changes_tools(body);
+    !is_whole_as_it_stands
 }
 
 fn acknowledge(

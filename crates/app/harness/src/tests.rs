@@ -2354,12 +2354,18 @@ fn sent_messages(chain: &MockChain) -> Vec<Value> {
 }
 
 fn summarized(chain: &MockChain, summary: &str) {
+    let block =
+        json!({ "type": "compaction", "content": summary, "signature": "sig", "citations": null });
+    summarized_as(chain, block);
+}
+
+fn summarized_as(chain: &MockChain, block: Value) {
     let (request, head) = open_request(chain);
     assert_eq!(path(&head), model_wire::SUMMARY);
     let body = json!({
         "type": "message",
         "role": "assistant",
-        "content": [{ "type": "compaction", "content": summary, "signature": "sig", "citations": null }],
+        "content": [block],
         "stop_reason": "compaction",
         "usage": {
             "input_tokens": 0,

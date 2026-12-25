@@ -66,8 +66,13 @@ How the vocabulary grows, and what each side does with a word it was not built f
   eligibility to the service), and a `cache_key` the conversation's calls share
   (harness sends its conversation's number; the Codex surface sends it as the body's
   `prompt_cache_key` and as the `session-id`, `thread-id` and `x-client-request-id` headers, as
-  the Codex CLI does). A user message holds text, images and tool results; an image whose media
+  the Codex CLI does). A user message holds text, images, tool results and tool changes; an image whose media
   is `application/pdf` (`PDF`) is a PDF, which each adapter sends as its provider's document;
+  a tool change (`tools`) names the tools defined anew or differently (`defined`) and the ones taken
+  away (`withdrawn`) from that message on, while `tools` stays as first sent, so what a provider
+  cached of the conversation stays valid. Anthropic is told each change right after its message
+  (a `system` message of `tool_addition` and `tool_removal` blocks) where the model takes one
+  (`anthropic::takes_tool_changes`); for every other model and provider `fit` makes one list of them;
   an assistant message holds `Block`s and the
   `Lane` that wrote it: provider, model, and the egress service and account that answered.
 - `Model`: the provider, the context window, and the picture limits where the provider states them.
@@ -99,8 +104,10 @@ on summary requests and replaces the appended Codex instruction on
 `POST /summary` only. Missing keeps the existing default. On summary requests, blank values
 are refused by the adapter. Ordinary turns do not consume this field. Harness sends it only for summaries,
 outside the system prompt. `fit` preserves it. It is omitted from serialized requests when absent.
-An Anthropic summary request keeps the request's tools defined, since its messages carry their
-uses, and sets `tool_choice` none, so the model answers only the summary; a Codex summary
+An Anthropic summary request is its turn's request with `compaction` beside it, tools and cache marks
+included, so it reads the conversation from the cache its turns wrote. The model may therefore call a
+tool: the instructions end by asking it not to (Anthropic's own default says so itself), and a
+summary that stopped at a tool call is `dropped`, so harness asks again. A Codex summary
 carries no tools.
 
 A user message answering a turn whose server tool the API deferred (a `server_tool_use` with no
@@ -269,7 +276,9 @@ the call:
   different accounts, or none (a turn cut off before its answer named one); a use sent without its
   result is refused, on every ask. A use no result answers goes as it was only in the newest turn,
   where the API still runs it.
-- A sealed summary goes back to its own provider; any other reads its words.
+- A sealed summary goes back to its own provider; any other reads its words. One that covers a tool
+  change has no seal: Anthropic records the change in the block (`tool_changes`), under its signature, and
+  would put it over the `tools` sent beside it, so its own provider reads its words too.
 
 A request with an `unnamed` target comes from a harness that judged accounts itself, so its server
 tool's blocks and cited text go as harness sent them. Codex's encrypted reasoning, which that
@@ -285,8 +294,9 @@ an account that did not mint it.
 seal lane) and `usage` (the four reported billed token counts). Missing fields remain absent
 when an old summary is decoded and re-encoded. `tokens` remains the compacted context/output
 size used by compaction; consumers must not substitute it for billed input/cache usage.
-Anthropic summary usage uses complete reported aggregate input/output counts, or sums complete
-reported iterations when no aggregate is available. An incomplete compaction iteration is
+Anthropic summary usage sums complete reported iterations, since the aggregate leaves a compaction's
+own iteration out, and uses complete reported aggregate input/output counts where no complete iterations
+are reported. An incomplete compaction iteration is
 unavailable, not an all-zero usage record. Adapters completing a summary through an ordinary
 model turn preserve that reply's reported model and usage.
 `codex::Fold::reported_usage()` preserves whether the terminal provider object actually reported

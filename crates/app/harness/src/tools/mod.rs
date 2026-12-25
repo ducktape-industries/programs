@@ -498,6 +498,20 @@ pub(crate) fn untyped_read(tool: &str, input: &mut Value) {
     }
 }
 
+pub(crate) fn offers(files: &[file::Offered]) -> Vec<crate::ToolOffer> {
+    let native = CATALOG.iter().map(|entry| crate::ToolOffer {
+        name: entry.name.into(),
+        description: entry.description.into(),
+        schema: offered((entry.schema)(), entry.answer).to_string(),
+    });
+    let written = files.iter().map(|tool| crate::ToolOffer {
+        name: tool.name.clone(),
+        description: format!("{} ({})", tool.description, tool.source.words()),
+        schema: tool.schema.to_string(),
+    });
+    native.chain(written).collect()
+}
+
 pub(crate) fn infos() -> Vec<ToolInfo> {
     CATALOG
         .iter()

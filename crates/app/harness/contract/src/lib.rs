@@ -40,7 +40,9 @@ pub use let_go::Waited;
 pub use meter::MeterRow;
 pub use model_contract::Event;
 pub use network_context::ContextPiece;
-pub use notice::{CallSaid, HarnessNotice, MissingEntry, PromptHunk, RoomRules, UnansweredCall};
+pub use notice::{
+    CallSaid, HarnessNotice, MissingEntry, PromptHunk, RoomRules, ToolOffer, UnansweredCall,
+};
 pub use notifications_contract::Change;
 pub use op::Op;
 pub use owed::Owed;

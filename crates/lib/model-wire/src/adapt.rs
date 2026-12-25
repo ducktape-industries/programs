@@ -227,13 +227,8 @@ pub fn head(
     };
     let head = match (provider, ask) {
         (Provider::Anthropic, Ask::Turn | Ask::Summary) => {
-            let mut headers = anthropic::model_headers();
-            headers.push(("content-type".to_owned(), "application/json".to_owned()));
             let compacts = *ask == Ask::Summary || sealed;
-            if compacts {
-                let beta = anthropic::COMPACTION_BETA.to_owned();
-                headers.push(("anthropic-beta".to_owned(), beta));
-            }
+            let headers = anthropic::headers(request, compacts);
             posted(anthropic::MESSAGES, headers, true)
         }
         (Provider::Codex, Ask::Turn | Ask::Summary) => {

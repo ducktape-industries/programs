@@ -153,7 +153,7 @@ pub struct ImageMask {
     pub data: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Tool {
     pub name: String,
@@ -190,6 +190,8 @@ pub enum Message {
     Assistant { lane: Lane, blocks: Vec<Block> },
 }
 
+// `Tools` is what changed in the tools from this message on: the ones defined anew or differently,
+// and the names of the ones withdrawn; `Request.tools` stays as it was first sent
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum UserBlock {
@@ -210,6 +212,12 @@ pub enum UserBlock {
         blob: String,
         agent: u64,
         node: String,
+    },
+    Tools {
+        #[serde(default)]
+        defined: Vec<Tool>,
+        #[serde(default)]
+        withdrawn: Vec<String>,
     },
 }
 
@@ -384,11 +392,12 @@ impl Failure {
     }
 }
 
-// why a call failed: the stream broke or ended early (`dropped`), the provider refused or failed
-// it (`provider`), it was busy (`overloaded`), its answer could not be read (`wire`), the prompt
-// does not fit the model's window (`overflow`), the model refused its images (`pictures`), the
-// account is out of its limit until `reset`, in seconds since the epoch (`limited`), the limit
-// named in `limit` as its provider names it, or the words asked were turned down (`refused`): the
+// why a call failed: the stream broke or ended early, or a summary called a tool in place of its
+// words (`dropped`), the provider refused or failed it (`provider`), it was busy (`overloaded`),
+// its answer could not be read (`wire`), the prompt does not fit the model's window (`overflow`),
+// the model refused its images (`pictures`), the account is out of its limit until `reset`, in
+// seconds since the epoch (`limited`), the limit named in `limit` as its provider names it, or the
+// words asked were turned down (`refused`): the
 // provider names them as what it refuses, or the model finished with nothing of what was asked for,
 // so the same words asked again are answered the same
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

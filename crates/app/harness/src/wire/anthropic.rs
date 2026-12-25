@@ -11,18 +11,18 @@ use super::{Answered, Header, Reply, Summarized, Summary};
 use crate::pictures::{Look, Looks};
 
 use crate::{
-    Body, Flow, Forming, Frame, Partial, Role, Said, ServerTool, Stop, Thinking, Usage, tools,
+    Body, Flow, Forming, Frame, Partial, Role, Said, ServerTool, Stop, Thinking, ToolOffer, Usage,
+    tools,
 };
 
 pub(crate) const WEB_SEARCH: &str = "web_search_20250305";
 pub(crate) const WEB_FETCH: &str = "web_fetch_20250910";
 pub(crate) const CLOSE: &str = r#"],"stream":true}"#;
-pub(crate) const SUMMARIZE: &str =
-    r#"],"tool_choice":{"type":"none"},"compaction":{"type":"summarize"}}"#;
+pub(crate) const SUMMARIZE: &str = r#"],"compaction":{"type":"summarize"}}"#;
 
 pub(crate) fn summarize(instruction: &str) -> String {
     format!(
-        "],\"tool_choice\":{{\"type\":\"none\"}},\"compaction\":{}}}",
+        "],\"compaction\":{}}}",
         json!({"type":"summarize","instructions":instruction})
     )
 }
@@ -34,24 +34,14 @@ fn cached() -> Value {
     json!({ "type": "ephemeral", "ttl": "1h" })
 }
 
-fn definitions(files: &[tools::file::Offered]) -> Vec<Value> {
-    let native = tools::CATALOG.iter().map(|entry| {
-        json!({
-            "name": entry.name,
-            "description": entry.description,
-            "input_schema": crate::tools::offered((entry.schema)(), entry.answer),
-            "eager_input_streaming": true,
-        })
-    });
-    let written = files.iter().map(|tool| {
-        json!({
-            "name": tool.name,
-            "description": format!("{} ({})", tool.description, tool.source.words()),
-            "input_schema": tool.schema,
-            "eager_input_streaming": true,
-        })
-    });
-    native.chain(written).collect()
+fn definition(tool: &ToolOffer) -> Value {
+    let schema: Value = serde_json::from_str(&tool.schema).expect("a tool's schema is JSON");
+    json!({
+        "name": tool.name,
+        "description": tool.description,
+        "input_schema": schema,
+        "eager_input_streaming": true,
+    })
 }
 
 fn server_definition(tool: ServerTool) -> Value {
@@ -63,7 +53,7 @@ fn server_definition(tool: ServerTool) -> Value {
 }
 
 pub(crate) fn header(header: &Header) -> String {
-    let mut tools = definitions(header.file_tools);
+    let mut tools: Vec<Value> = header.tools.iter().map(definition).collect();
     tools.extend(header.server_tools.iter().copied().map(server_definition));
     if let Some(Value::Object(last)) = tools.last_mut() {
         last.insert("cache_control".into(), cached());

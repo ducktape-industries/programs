@@ -1,9 +1,9 @@
-//! What an assistant's earlier blocks become on their way to a model: a seal goes back only to what
-//! reads it (its model, its account, or both), reasoning is otherwise left out, and citations and a server
-//! tool's use with its result, in one turn or two, otherwise go as words. A call's id fits the target's pattern.
+//! What a request becomes on its way to a model: a seal goes back only to what reads it (its model, its
+//! account, or both), other reasoning is left out, citations and a server tool's use and result otherwise go
+//! as words, a call's id fits, and changed tools go where they changed to a model that takes that, else in `tools`.
 use std::collections::BTreeSet;
 
-use crate::{Block, Lane, Message, Request, Target, UserBlock, anthropic, codex, google};
+use crate::{Block, Lane, Message, Request, Target, Tool, UserBlock, anthropic, codex, google};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Scope {
@@ -52,6 +52,10 @@ impl Reader<'_> {
             Some(Scope::Account) => self.same_model(lane) && self.asks_the_account_of(lane),
             None => false,
         }
+    }
+
+    fn takes_tool_changes(&self) -> bool {
+        self.provider == anthropic::PROVIDER && anthropic::takes_tool_changes(self.model)
     }
 }
 
@@ -157,19 +161,42 @@ fn fitted(block: &Block, lane: &Lane, reader: &Reader, uses: &BTreeSet<String>) 
     }
 }
 
-fn user(block: &UserBlock, provider: &str) -> UserBlock {
+fn user(block: &UserBlock, reader: &Reader) -> Option<UserBlock> {
     match block {
         UserBlock::Result {
             call,
             failed,
             content,
-        } => UserBlock::Result {
-            call: tool_id(provider, call),
+        } => Some(UserBlock::Result {
+            call: tool_id(reader.provider, call),
             failed: *failed,
             content: content.clone(),
-        },
-        other => other.clone(),
+        }),
+        UserBlock::Tools { .. } if !reader.takes_tool_changes() => None,
+        other => Some(other.clone()),
     }
+}
+
+fn changed(request: &Request) -> Vec<Tool> {
+    let mut tools = request.tools.clone();
+    for message in &request.messages {
+        let Message::User { blocks } = message else {
+            continue;
+        };
+        for block in blocks {
+            let UserBlock::Tools { defined, withdrawn } = block else {
+                continue;
+            };
+            tools.retain(|tool| !withdrawn.contains(&tool.name));
+            for tool in defined {
+                match tools.iter_mut().find(|now| now.name == tool.name) {
+                    Some(now) => *now = tool.clone(),
+                    None => tools.push(tool.clone()),
+                }
+            }
+        }
+    }
+    tools
 }
 
 pub fn fit(request: &Request, provider: &str) -> Request {
@@ -184,7 +211,10 @@ pub fn fit(request: &Request, provider: &str) -> Request {
         .iter()
         .map(|message| match message {
             Message::User { blocks } => Message::User {
-                blocks: blocks.iter().map(|block| user(block, provider)).collect(),
+                blocks: blocks
+                    .iter()
+                    .filter_map(|block| user(block, &reader))
+                    .collect(),
             },
             Message::Assistant { lane, blocks } => Message::Assistant {
                 lane: lane.clone(),
@@ -195,12 +225,16 @@ pub fn fit(request: &Request, provider: &str) -> Request {
             },
         })
         .collect();
+    let tools = match reader.takes_tool_changes() {
+        true => request.tools.clone(),
+        false => changed(request),
+    };
     Request {
         model: request.model.clone(),
         max_tokens: request.max_tokens,
         thinking: request.thinking,
         system: request.system.clone(),
-        tools: request.tools.clone(),
+        tools,
         server_tools: request.server_tools.clone(),
         messages,
         target: request.target.clone(),

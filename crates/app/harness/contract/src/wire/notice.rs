@@ -183,6 +183,11 @@ fn parts(notice: &HarnessNotice) -> (Vec<String>, String) {
         HarnessNotice::WrittenDown { voices } => {
             (Vec::new(), format!("{WRITTEN_DOWN}\n{}", voices.join("\n")))
         }
+        HarnessNotice::ToolsChanged { defined, withdrawn } => {
+            let defined = defined.iter().map(|tool| format!("defined={}", tool.name));
+            let withdrawn = withdrawn.iter().map(|name| format!("withdrawn={name}"));
+            (defined.chain(withdrawn).collect(), String::new())
+        }
     }
 }
 
@@ -280,8 +285,8 @@ const TAKEN_BACK: &str = "The work this conversation was given there is no longe
 const ROOM_FOR_WORK: &str = "Fewer of your conversations are at work than your settings file keeps (keep_at_work). Start the next work you already have leave for and that can start now, as much of it as there is room for. If none can start, say so once to whoever gives you work, with what you would do next, and end your turn. You are told this once: again only after a conversation of yours opens or closes, or you hear someone's word here.";
 const CALL_REPLACED: &str = "Its result is lost: run it again if you still need it.";
 pub const CALL_MAY_RUN: &str = "This is not its result: what it ran may still be running there, so check before running it again.";
-pub const SYSTEM_CHANGED: &str = "Until the next summary these changes apply in place of the system prompt this conversation was sent, and replace any earlier list of them:";
-pub const SYSTEM_RESTORED: &str = "The system prompt reads again as the one this conversation was sent: any earlier list of changes to it no longer applies.";
+pub const SYSTEM_CHANGED: &str = "Until the next summary these changes apply to the system prompt this conversation was sent, on top of those told since the last summary:";
+pub const SYSTEM_RESTORED: &str = "The system prompt reads again as the one this conversation was sent: none of the changes told since the last summary applies any longer.";
 
 fn context_whole(pieces: &[ContextPiece], missing: &[MissingEntry]) -> String {
     let mut sections: Vec<&str> = Vec::new();

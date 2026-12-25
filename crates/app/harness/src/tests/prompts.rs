@@ -226,6 +226,52 @@ fn an_agents_own_write_to_its_prompt_lands_and_reaches_its_live_conversation_as_
 }
 
 #[test]
+fn a_second_edit_of_a_prompt_is_told_without_the_first_and_one_undone_reads_as_restored() {
+    let world = networked();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    let says = |system: &str| {
+        md(&Config {
+            system: system.into(),
+            ..scout()
+        })
+    };
+    let edits = [says("One.\nTwo."), says("One.\nThree."), md(&scout())];
+    for (at, edit) in (3..).zip(&edits) {
+        chain.at(at, 0);
+        model_says(
+            chain,
+            json!([{ "type": "text", "text": "Hi." }]),
+            "end_turn",
+        );
+        commit(chain, ADA, CONFIG, edit);
+        world.mention(&format!("e{at}"), "again");
+    }
+    let told: Vec<crate::HarnessNotice> = frames(chain, thread)
+        .into_iter()
+        .filter_map(|body| match body {
+            Body::Harness { notice } => Some(notice),
+            _ => None,
+        })
+        .filter(|notice| {
+            use crate::HarnessNotice::{SystemChanged, SystemRestored};
+            matches!(notice, SystemChanged { .. } | SystemRestored)
+        })
+        .collect();
+    let [_, second, last] = &told[..] else {
+        panic!("one notice an edit: {told:?}")
+    };
+    let hunk = crate::PromptHunk {
+        gone: vec!["Two.".into()],
+        added: vec!["Three.".into()],
+        after: None,
+    };
+    let hunks = vec![hunk];
+    assert_eq!(second, &crate::HarnessNotice::SystemChanged { hunks });
+    assert_eq!(last, &crate::HarnessNotice::SystemRestored);
+}
+
+#[test]
 fn a_write_list_naming_only_people_refuses_an_agents_write_to_the_doctrine() {
     let world = networked();
     let chain = &world.chain;

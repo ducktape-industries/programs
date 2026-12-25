@@ -1,6 +1,6 @@
 //! What harness itself tells a conversation, kept as the facts of each kind: work a call started
 //! ended, a wait or run over, a work conversation closed, a room's rules, the network's context, the
-//! system prompt, handed text, a tag no one took, work taken back, room for more work.
+//! system prompt, the tools, handed text, a tag no one took, work taken back, room for more work.
 use crate::{ContextPiece, ModelKept, Place, Spot, UnderWay};
 use ::program::Principal;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -99,6 +99,19 @@ pub enum HarnessNotice {
     },
     /// Voices of one message that were still being written down when the agent was asked: what each says.
     WrittenDown { voices: Vec<String> },
+    /// The tools changed after they were cached: these are defined anew or differently, and these withdrawn.
+    ToolsChanged {
+        defined: Vec<ToolOffer>,
+        withdrawn: Vec<String>,
+    },
+}
+
+/// A tool as a model is offered it, its schema as JSON text.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ToolOffer {
+    pub name: String,
+    pub description: String,
+    pub schema: String,
 }
 
 /// A message owed an answer where it was said: its line, who said it and where.
@@ -183,6 +196,7 @@ impl HarnessNotice {
             HarnessNotice::WaitsGone { .. } => "waits-gone",
             HarnessNotice::WorkEnded { .. } => "work-ended",
             HarnessNotice::WrittenDown { .. } => "written-down",
+            HarnessNotice::ToolsChanged { .. } => "tools-changed",
         }
     }
 

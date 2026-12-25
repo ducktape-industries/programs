@@ -336,7 +336,7 @@ fn a_changed_system_prompt_is_told_as_the_lines_that_changed() {
         "Three.".to_owned(),
         "Four.".to_owned(),
     ];
-    let told = crate::kept_system::changes(&sent, &fresh);
+    let told = crate::kept_system::changes(&sent, &fresh).expect("two lines changed");
     let lines =
         |lines: &[&str]| -> Vec<String> { lines.iter().map(|line| (*line).to_owned()).collect() };
     let hunks = vec![
@@ -357,8 +357,7 @@ fn a_changed_system_prompt_is_told_as_the_lines_that_changed() {
         crate::wire::notice::SYSTEM_CHANGED
     );
     assert_eq!(crate::wire::notice::notice_words(&told), expected);
-    let back = crate::kept_system::changes(&sent, &sent);
-    assert_eq!(back, crate::HarnessNotice::SystemRestored);
+    assert_eq!(crate::kept_system::changes(&sent, &sent), None);
 }
 
 fn askable(

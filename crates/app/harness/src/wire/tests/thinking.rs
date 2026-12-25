@@ -9,7 +9,7 @@ fn sent(thinking: Option<Thinking>) -> Value {
         thinking,
         server_tools: &[],
         system: &system,
-        file_tools: &[],
+        tools: &crate::tools::offers(&[]),
         cache_key: "7",
     };
     let mut text = super::header(Wire::AnthropicMessages, &header);

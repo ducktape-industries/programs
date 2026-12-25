@@ -3998,6 +3998,11 @@
               21,
               "WrittenDown",
               "HarnessNotice__WrittenDown"
+            ],
+            [
+              22,
+              "ToolsChanged",
+              "HarnessNotice__ToolsChanged"
             ]
           ]
         }
@@ -4319,6 +4324,25 @@
               [
                 "by",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HarnessNotice__ToolsChanged",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "defined",
+                "Vec<ToolOffer>"
+              ],
+              [
+                "withdrawn",
+                "Vec<String>"
               ]
             ]
           }
@@ -5071,6 +5095,25 @@
               [
                 "told",
                 "Option<Vec<String>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "KeptTools",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "summary",
+                "Option<u64>"
+              ],
+              [
+                "since",
+                "u64"
               ]
             ]
           }
@@ -18330,6 +18373,26 @@
                 "KeptSystem"
               ],
               [
+                "kept-tools/",
+                "KeptTools"
+              ],
+              [
+                "tools-sent-blob/",
+                "BlobId"
+              ],
+              [
+                "tools-sent/",
+                "Vec<ToolOffer>"
+              ],
+              [
+                "tools-told-blob/",
+                "BlobId"
+              ],
+              [
+                "tools-told/",
+                "Vec<ToolOffer>"
+              ],
+              [
                 "promise/",
                 "PromiseRow"
               ],
@@ -19444,6 +19507,29 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "ToolOffer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "description",
+                "String"
+              ],
+              [
+                "schema",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -22082,6 +22168,19 @@
       {
         "sequence": {
           "elements": "ToolInfo",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<ToolOffer>",
+      {
+        "sequence": {
+          "elements": "ToolOffer",
           "length_range": {
             "end": 4294967295,
             "start": 0

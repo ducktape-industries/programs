@@ -131,7 +131,7 @@ fn the_opening_files_stay_live_when_the_conversation_keeps_its_model() {
     assert_eq!(system(chain)[0], "First opening.");
     let gone = told(chain);
     assert!(
-        gone.contains("It no longer says:\\nFirst opening."),
+        gone.contains("It no longer says:\\nSecond opening."),
         "{gone}"
     );
 }

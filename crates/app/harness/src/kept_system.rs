@@ -52,8 +52,12 @@ pub(crate) fn planned(
             notice: None,
         });
     }
-    let notice = Some(changes(&kept.sent, &fresh));
-    let told = (fresh != kept.sent).then_some(fresh);
+    let restored = fresh == kept.sent;
+    let notice = match restored {
+        true => Some(HarnessNotice::SystemRestored),
+        false => changes(told, &fresh),
+    };
+    let told = (!restored).then_some(fresh);
     let kept = KeptSystem { told, ..kept };
     Ok(Planned {
         sent: kept.sent.clone(),
@@ -82,30 +86,27 @@ pub(crate) fn let_go(ctx: &ExecCtx, thread: u64) {
     KEPT.remove(ctx, &thread);
 }
 
-pub(crate) fn changes(sent: &[String], fresh: &[String]) -> HarnessNotice {
-    let sent = lines_of(sent);
+pub(crate) fn changes(told: &[String], fresh: &[String]) -> Option<HarnessNotice> {
+    let told = lines_of(told);
     let fresh = lines_of(fresh);
-    let lead = sent.iter().zip(&fresh).take_while(|(a, b)| a == b).count();
-    let tail = sent[lead..]
+    let lead = told.iter().zip(&fresh).take_while(|(a, b)| a == b).count();
+    let tail = told[lead..]
         .iter()
         .rev()
         .zip(fresh[lead..].iter().rev())
         .take_while(|(a, b)| a == b)
         .count();
-    let middle_sent = &sent[lead..sent.len() - tail];
+    let middle_told = &told[lead..told.len() - tail];
     let middle_fresh = &fresh[lead..fresh.len() - tail];
-    let hunks: Vec<Hunk> = hunks(middle_sent, middle_fresh)
+    let hunks: Vec<PromptHunk> = hunks(middle_told, middle_fresh)
         .into_iter()
         .map(|hunk| Hunk {
             gone: (hunk.gone.0 + lead, hunk.gone.1 + lead),
             added: (hunk.added.0 + lead, hunk.added.1 + lead),
         })
+        .map(|hunk| said(&told, &fresh, &hunk))
         .collect();
-    if hunks.is_empty() {
-        return HarnessNotice::SystemRestored;
-    }
-    let hunks = hunks.iter().map(|hunk| said(&sent, &fresh, hunk)).collect();
-    HarnessNotice::SystemChanged { hunks }
+    (!hunks.is_empty()).then_some(HarnessNotice::SystemChanged { hunks })
 }
 
 fn lines_of(blocks: &[String]) -> Vec<&str> {

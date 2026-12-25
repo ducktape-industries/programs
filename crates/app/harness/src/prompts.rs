@@ -155,7 +155,7 @@ async fn repass(
                 thinking: config.thinking,
                 server_tools: &[],
                 system: &system,
-                file_tools: &[],
+                tools: &crate::tools::offers(&[]),
                 cache_key: "revise",
             },
         );

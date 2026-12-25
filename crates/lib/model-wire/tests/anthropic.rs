@@ -1,6 +1,7 @@
 //! The Anthropic adapter against the streams harness's own Anthropic wire was recorded from: each
 //! folds into the reply harness reads today, a request goes out as harness writes it today, and what
 //! another model or provider sealed is left out or goes as its words.
+use model_wire::adapt::{self, Ask as Action, Credential, Provider};
 use model_wire::anthropic::{self, Ask, Fold, Gather};
 use model_wire::budget::Window;
 use model_wire::{
@@ -17,6 +18,7 @@ const SERVER_TOOLS: &str =
     include_str!("../../../app/harness/src/wire/fixtures/server_tools.jsonl");
 const CUT_OFF: &str = include_str!("../../../app/harness/src/wire/fixtures/cut_off.jsonl");
 const MODEL: &str = "claude-sonnet-4-5";
+const CHANGED_IN_PLACE: &str = "claude-opus-5-5";
 
 fn folded(fixture: &str) -> Vec<Event> {
     let mut fold = Fold::new(MODEL);
@@ -257,11 +259,87 @@ fn an_overflow_mid_reply_fails_as_overflow() {
 }
 
 #[test]
-fn a_summary_that_defines_no_tool_names_no_tool_choice() {
-    let mut bare = request(Vec::new());
-    bare.tools.clear();
-    let body = anthropic::body(&bare, Ask::Summary);
-    assert!(body.get("tool_choice").is_none(), "{body}");
+fn a_summary_asks_for_the_same_prompt_its_turn_cached() {
+    let asked = request(vec![assistant(lane(), said()), user()]);
+    let turn = anthropic::body(&asked, Ask::Turn);
+    let mut summary = anthropic::body(&asked, Ask::Summary);
+    let compaction = summary.as_object_mut().unwrap().remove("compaction");
+    assert_eq!(compaction, Some(json!({ "type": "summarize" })));
+    assert_eq!(summary, turn);
+}
+
+fn tool(name: &str, description: &str) -> Tool {
+    Tool {
+        name: name.into(),
+        description: description.into(),
+        schema: json!({ "type": "object" }),
+    }
+}
+
+#[test]
+fn changed_tools_are_told_after_the_message_they_came_with_and_the_first_list_stays() {
+    let mut told = user();
+    let Message::User { blocks } = &mut told else {
+        panic!("a user message");
+    };
+    blocks.push(UserBlock::Tools {
+        defined: vec![tool("files_read", "Read a file whole.")],
+        withdrawn: vec!["files_list".into()],
+    });
+    let mut plain = request(vec![user(), assistant(lane(), vec![text("ok")]), user()]);
+    plain.model = CHANGED_IN_PLACE.into();
+    let mut asked = plain.clone();
+    asked.messages[0] = told;
+    let spelled = |asked: &Request| {
+        let sent = adapt::spell(Provider::Anthropic, &Action::Turn, asked, Credential::Key);
+        let sent = sent.unwrap();
+        let named = |(name, value): (String, String)| (name == "anthropic-beta").then_some(value);
+        let beta = sent.head.headers.into_iter().find_map(named);
+        (beta, serde_json::from_slice::<Value>(&sent.body).unwrap())
+    };
+    let (beta, before) = spelled(&plain);
+    assert_eq!(beta, None);
+    let (beta, after) = spelled(&asked);
+    assert_eq!(beta.as_deref(), Some(anthropic::TOOL_CHANGES_BETA));
+    assert_eq!(after["tools"], before["tools"]);
+    let mut messages = after["messages"].as_array().unwrap().clone();
+    let changes = messages.remove(1);
+    assert_eq!(json!(messages), before["messages"]);
+    let definition = json!({
+        "name": "files_read",
+        "description": "Read a file whole.",
+        "input_schema": { "type": "object" },
+        "eager_input_streaming": true,
+    });
+    assert_eq!(
+        changes,
+        json!({
+            "role": "system",
+            "content": [
+                { "type": "tool_removal", "tool": { "type": "tool_reference", "name": "files_list" } },
+                { "type": "tool_addition", "tool": { "type": "tool_definition", "definition": definition } },
+            ],
+        })
+    );
+}
+
+#[test]
+fn a_model_takes_tool_changes_from_the_version_its_family_first_did() {
+    for (model, takes) in [
+        ("claude-opus-5-6", true),
+        ("claude-opus-4-8-20260701", true),
+        ("claude-opus-4-7", false),
+        ("claude-opus-4-20250514", false),
+        ("claude-fable-5-2", true),
+        ("claude-mythos-5", true),
+        ("claude-mythos-preview", false),
+        ("claude-sonnet-5-5", true),
+        ("claude-sonnet-5", false),
+        ("claude-haiku-4-5-20251001", false),
+        ("gpt-x", false),
+    ] {
+        assert_eq!(anthropic::takes_tool_changes(model), takes, "{model}");
+    }
 }
 
 fn request(messages: Vec<Message>) -> Request {
@@ -458,13 +536,11 @@ fn another_models_reasoning_is_left_out_and_another_providers_seals_go_as_words(
         "another model's reasoning never goes as words"
     );
     assert_eq!(body["compaction"], json!({ "type": "summarize" }));
-    assert_eq!(body["tool_choice"], json!({ "type": "none" }));
     assert_eq!(body["tools"][0]["name"], "files_read");
     assert_eq!(body["stream"], true);
 
     let openai = Lane::of("openai", "gpt-x");
     let body = anthropic::body(&request(vec![assistant(openai, said())]), Ask::Turn);
-    assert!(body.get("tool_choice").is_none());
     let content = body["messages"][0]["content"].as_array().unwrap().clone();
     let words: Vec<Value> = content
         .iter()
@@ -580,6 +656,42 @@ fn a_summary_carried_whole_in_its_block_start_reads_back_as_its_compaction() {
 }
 
 #[test]
+fn a_summary_that_records_tool_changes_goes_back_as_its_words_beside_the_tools_sent_after_it() {
+    let recorded = |changes: Value| {
+        let opened = json!({ "type": "compaction", "content": null, "tool_changes": null });
+        let grown = json!({
+            "type": "compaction_delta",
+            "content": "We did things.",
+            "signature": "sig",
+            "tool_changes": changes,
+        });
+        gathered(&summary_stream(opened, Some(grown), "compaction")).unwrap()
+    };
+    let old = json!({ "name": "files_read", "description": "Read.", "input_schema": {} });
+    let summary = recorded(json!([
+        { "type": "tool_removal", "tool": { "type": "tool_reference", "name": "files_list" } },
+        { "type": "tool_addition", "tool": { "type": "tool_definition", "definition": old } },
+    ]));
+    assert_eq!(summary.text, "We did things.");
+    let block = Block::Summary {
+        text: summary.text,
+        sealed: summary.sealed,
+    };
+    let mut asked = request(vec![assistant(summary.lane, vec![block]), user()]);
+    asked.tools = vec![tool("files_read", "Read a file whole.")];
+    let sent = adapt::spell(Provider::Anthropic, &Action::Turn, &asked, Credential::Key);
+    let sent = sent.unwrap();
+    let mut names = sent.head.headers.iter().map(|(name, _)| name.as_str());
+    assert!(names.all(|name| name != "anthropic-beta"));
+    let body: Value = serde_json::from_slice(&sent.body).unwrap();
+    let words = json!([{ "type": "text", "text": "We did things." }]);
+    assert_eq!(body["messages"][0]["content"], words);
+    assert_eq!(body["tools"][0]["description"], "Read a file whole.");
+    let sealed = json!({ "type": "compaction", "content": "We did things.", "signature": "sig" });
+    assert_eq!(recorded(json!([])).sealed, Some(sealed.to_string()));
+}
+
+#[test]
 fn a_summary_cut_off_errored_or_not_summarized_fails_with_its_class() {
     let opened = json!({ "type": "compaction", "content": "We did things." });
     let mut cut = summary_stream(opened, None, "compaction");
@@ -599,6 +711,8 @@ fn a_summary_cut_off_errored_or_not_summarized_fails_with_its_class() {
     }
     let answered = summary_stream(json!({ "type": "text", "text": "hi" }), None, "end_turn");
     assert_eq!(gathered(&answered).unwrap_err().class, Class::Refused);
+    let called = summary_stream(json!({ "type": "text", "text": "" }), None, "tool_use");
+    assert_eq!(gathered(&called).unwrap_err().class, Class::Dropped);
 }
 
 #[test]
@@ -649,25 +763,38 @@ fn a_turn_after_this_providers_compaction_asks_under_the_compaction_beta() {
         messages,
         ..Request::default()
     };
-    let beta = |request: &Request, ask: Ask| {
-        let headers = anthropic::headers(request, ask);
-        let found = headers
+    let beta = |request: &Request, ask: Action| {
+        let sent = adapt::spell(Provider::Anthropic, &ask, request, Credential::Key).unwrap();
+        let found = sent
+            .head
+            .headers
             .into_iter()
             .find(|(name, _)| name == "anthropic-beta");
         found.map(|(_, value)| value)
     };
     let beta_named = Some(anthropic::COMPACTION_BETA.to_owned());
     let fresh = request(vec![hi.clone()]);
-    assert_eq!(beta(&fresh, Ask::Turn), None);
-    assert_eq!(beta(&fresh, Ask::Summary), beta_named);
+    assert_eq!(beta(&fresh, Action::Turn), None);
+    assert_eq!(beta(&fresh, Action::Summary), beta_named);
     let summarized = request(vec![summary(anthropic::PROVIDER), hi.clone()]);
     let body = anthropic::body(&summarized, Ask::Turn);
     assert_eq!(body["messages"][0]["content"][0]["type"], "compaction");
-    assert_eq!(beta(&summarized, Ask::Turn), beta_named);
+    assert_eq!(beta(&summarized, Action::Turn), beta_named);
     let foreign = request(vec![summary("openai"), hi]);
     let body = anthropic::body(&foreign, Ask::Turn);
     assert_eq!(body["messages"][0]["content"][0]["type"], "text");
-    assert_eq!(beta(&foreign, Ask::Turn), None);
+    assert_eq!(beta(&foreign, Action::Turn), None);
+    let mut both = summarized;
+    both.model = CHANGED_IN_PLACE.into();
+    let withdrawn = vec!["files_list".into()];
+    both.messages.push(Message::User {
+        blocks: vec![UserBlock::Tools {
+            defined: Vec::new(),
+            withdrawn,
+        }],
+    });
+    let betas = [anthropic::COMPACTION_BETA, anthropic::TOOL_CHANGES_BETA].join(",");
+    assert_eq!(beta(&both, Action::Turn), Some(betas));
     assert_eq!(
         anthropic::model_headers(),
         [(
@@ -798,7 +925,6 @@ fn answered(failed: bool, content: Vec<Shown>) -> Message {
 }
 
 fn sent_turn(messages: Vec<Message>) -> Value {
-    use model_wire::adapt::{self, Ask as Action, Credential, Provider};
     let asked = request(messages);
     let sent = adapt::spell(Provider::Anthropic, &Action::Turn, &asked, Credential::Key);
     serde_json::from_slice(&sent.unwrap().body).unwrap()

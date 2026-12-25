@@ -5,7 +5,7 @@ use abi::role::halo::http::{Head, Method, Response};
 pub(crate) use harness_contract::{harness_model, json_head, summary_head};
 use std::collections::BTreeMap;
 
-use model_wire::{Block, Class, Event, Failure, Message, Shown, UserBlock};
+use model_wire::{Block, Class, Event, Failure, Message, Shown, Tool, UserBlock};
 
 use serde_json::{Map, Value, json};
 
@@ -13,7 +13,7 @@ use super::{Answered, Foreign, Header, Summarized, Summary};
 
 use crate::pictures::{Look, Looks};
 
-use crate::{Body, Flow, Forming, Frame, Partial, Role, Said, tools};
+use crate::{Body, Flow, Forming, Frame, HarnessNotice, Partial, Role, Said, ToolOffer, tools};
 
 pub(crate) type Lanes = BTreeMap<u64, model_wire::Lane>;
 
@@ -35,22 +35,16 @@ pub(crate) fn turn_head() -> Head {
     json_head(Method::Post, model_wire::TURN.into())
 }
 
+fn tool(offer: &ToolOffer) -> Tool {
+    Tool {
+        name: offer.name.clone(),
+        description: offer.description.clone(),
+        schema: serde_json::from_str(&offer.schema).expect("a tool's schema is JSON"),
+    }
+}
+
 pub(crate) fn header(header: &Header) -> String {
-    let native = tools::CATALOG.iter().map(|entry| {
-        json!({
-            "name": entry.name,
-            "description": entry.description,
-            "schema": crate::tools::offered((entry.schema)(), entry.answer),
-        })
-    });
-    let written = header.file_tools.iter().map(|tool| {
-        json!({
-            "name": tool.name,
-            "description": format!("{} ({})", tool.description, tool.source.words()),
-            "schema": tool.schema,
-        })
-    });
-    let tools: Vec<Value> = native.chain(written).collect();
+    let tools: Vec<Tool> = header.tools.iter().map(tool).collect();
     let server_tools: Vec<&str> = header.server_tools.iter().map(|tool| tool.word()).collect();
     let mut request = Map::new();
     request.insert("model".into(), json!(header.name));
@@ -59,7 +53,7 @@ pub(crate) fn header(header: &Header) -> String {
         request.insert("thinking".into(), json!(thinking.word()));
     }
     request.insert("system".into(), json!(header.system));
-    request.insert("tools".into(), Value::Array(tools));
+    request.insert("tools".into(), json!(tools));
     request.insert("server_tools".into(), json!(server_tools));
     request.insert("cache_key".into(), json!(header.cache_key));
     let mut text = Value::Object(request).to_string();
@@ -126,6 +120,12 @@ fn user_blocks(frame: &Frame, looks: &[Look]) -> Vec<UserBlock> {
             blocks.extend(shows().map(user_block));
             blocks
         }
+        Body::Harness {
+            notice: HarnessNotice::ToolsChanged { defined, withdrawn },
+        } => vec![UserBlock::Tools {
+            defined: defined.iter().map(tool).collect(),
+            withdrawn: withdrawn.clone(),
+        }],
         Body::Harness { notice } => {
             let text = super::notice::notice_at(notice, frame.time);
             let mut blocks = vec![UserBlock::Text { text }];

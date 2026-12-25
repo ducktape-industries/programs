@@ -33,20 +33,22 @@ fn summary_counts_use_reported_complete_usage_and_do_not_invent_missing_inputs()
 }
 
 #[test]
-fn complete_iterations_sum_actual_usage_once_and_aggregate_takes_precedence() {
+fn complete_iterations_are_what_a_summary_cost_and_stand_before_an_aggregate_that_leaves_them_out()
+{
     let iterations = json!({"iterations":[{"input_tokens":10,"output_tokens":2},{"input_tokens":4,"output_tokens":3,"cache_read_input_tokens":5}]});
-    assert_eq!(
-        anthropic::summary_usage(&iterations),
-        Some(Usage {
-            input: 14,
-            output: 5,
-            cache_read: 5,
-            cache_write: 0
-        })
-    );
+    let cost = Some(Usage {
+        input: 14,
+        output: 5,
+        cache_read: 5,
+        cache_write: 0,
+    });
+    assert_eq!(anthropic::summary_usage(&iterations), cost);
     let mut both = iterations;
+    both["input_tokens"] = json!(0);
+    both["output_tokens"] = json!(0);
+    assert_eq!(anthropic::summary_usage(&both), cost);
+    both["iterations"] = json!([{"type":"compaction","output_tokens":7}]);
     both["input_tokens"] = json!(99);
-    both["output_tokens"] = json!(8);
     assert_eq!(anthropic::summary_usage(&both).unwrap().input, 99);
 }
 

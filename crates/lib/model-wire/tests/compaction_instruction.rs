@@ -35,7 +35,10 @@ fn anthropic_summary_instruction_reaches_native_compaction_only() {
     let summary = model_wire::anthropic::body(&fitted, model_wire::anthropic::Ask::Summary);
     assert_eq!(
         summary["compaction"],
-        serde_json::json!({"type":"summarize","instructions":instruction})
+        serde_json::json!({
+            "type": "summarize",
+            "instructions": format!("{instruction}\n\nDo not call tools; respond with the summary text only."),
+        })
     );
     let turn = model_wire::anthropic::body(&fitted, model_wire::anthropic::Ask::Turn);
     assert!(turn.get("compaction").is_none());

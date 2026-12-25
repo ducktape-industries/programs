@@ -239,6 +239,29 @@ fn input_heard_while_a_turn_pauses_mid_fetch_waits_until_the_continuation_is_ans
     );
 }
 
+#[test]
+fn a_tool_changed_while_a_turn_pauses_mid_fetch_is_told_beside_the_next_input() {
+    use super::file_tools::{CHANNEL, CHANNEL_FILE, told};
+    let world = super::forge_tools::world();
+    let chain = &world.chain;
+    commit(chain, ADA, CONFIG, &md(&searcher()));
+    world.opened("m1", "fetch it", Some(WINDOW));
+    let (first, _) = told(chain);
+    commit(chain, ADA, CHANNEL_FILE, CHANNEL);
+    chain.at(3, 0);
+    let all = searched_and_fetched();
+    let blocks = all.as_array().unwrap();
+    model_says(chain, json!(blocks[3..4].to_vec()), "pause_turn");
+    assert_eq!(told(chain), (first.clone(), Vec::new()));
+    chain.at(4, 0);
+    model_says(chain, json!(blocks[4..].to_vec()), "end_turn");
+    world.mention("m2", "name a channel");
+    let (tools, changes) = told(chain);
+    assert_eq!(tools, first);
+    assert_eq!(changes.len(), 1, "{changes:?}");
+    assert_eq!(changes[0]["defined"][0]["name"], "channel_name");
+}
+
 fn continuation_refused(chain: &MockChain) {
     let (request, _) = open_request(chain);
     let refused = json!({

@@ -61,6 +61,18 @@ fn sent(chain: &MockChain) -> (Vec<Value>, String) {
     (tools, texts.join("\n"))
 }
 
+// the tools the model call open now carries, and each change of them its messages tell
+pub(super) fn told(chain: &MockChain) -> (Value, Vec<Value>) {
+    let (row, _) = open_request(chain);
+    let request = body(chain, &row);
+    let messages = request["messages"].as_array().unwrap();
+    let blocks = messages
+        .iter()
+        .filter_map(|message| message["blocks"].as_array());
+    let changes = blocks.flatten().filter(|block| block["kind"] == "tools");
+    (request["tools"].clone(), changes.cloned().collect())
+}
+
 fn agent_tools(world: &World) -> AgentTools {
     let asked = Query::AgentTools { agent: world.agent };
     let Reply::AgentTools(tools) = world.chain.query(PROGRAM, &asked).unwrap() else {
@@ -364,6 +376,124 @@ fn a_model_call_reads_no_tool_file_again_until_its_folder_changes() {
         description.starts_with("What a room is called."),
         "{description}"
     );
+}
+
+fn removed(chain: &MockChain, path: &str) {
+    let base = match chain.query(files::PROGRAM, &files::Query::Head).unwrap() {
+        files::Reply::Head(head) => head.map(|row| row.id),
+        other => panic!("{other:?}"),
+    };
+    let commit = files::Op::Commit {
+        base,
+        message: "remove".into(),
+        changes: vec![files::Change::Remove { path: path.into() }],
+    };
+    chain.submit(signed(ADA), files::PROGRAM, &commit).unwrap();
+}
+
+fn hi() -> Value {
+    json!([{ "type": "text", "text": "Hi." }])
+}
+
+const RENAMED: &str = "What a room is called.";
+
+fn edited() -> String {
+    CHANNEL.replace("A chat channel's name.", RENAMED)
+}
+
+fn describes(tools: &Value) -> Vec<&str> {
+    let tools = tools.as_array().unwrap();
+    named(tools, "channel_name")
+        .iter()
+        .map(|tool| tool["description"].as_str().unwrap())
+        .collect()
+}
+
+#[test]
+fn a_changed_tool_file_is_told_once_beside_an_input_and_the_first_tools_stay_until_a_summary() {
+    let world = tooled();
+    let chain = &world.chain;
+    commit(chain, ADA, CHANNEL_FILE, CHANNEL);
+    world.opened("m1", "name a channel", Some(WINDOW));
+    let (first, changes) = told(chain);
+    assert_eq!((describes(&first).len(), changes.len()), (1, 0));
+
+    chain.at(3, 0);
+    model_says(chain, hi(), "end_turn");
+    commit(chain, ADA, CHANNEL_FILE, &edited());
+    world.mention("m2", "again");
+    let (tools, one) = told(chain);
+    assert_eq!(tools, first);
+    let [edit] = &one[..] else {
+        panic!("one change: {one:?}")
+    };
+    assert_eq!(edit["defined"].as_array().unwrap().len(), 1, "{edit}");
+    assert!(
+        describes(&edit["defined"])[0].starts_with(RENAMED),
+        "{edit}"
+    );
+    assert_eq!(edit["withdrawn"], json!([]));
+
+    chain.at(4, 0);
+    model_says(chain, hi(), "end_turn");
+    world.mention("m3", "and again");
+    assert_eq!(told(chain), (first.clone(), one.clone()));
+
+    chain.at(5, 0);
+    model_says(chain, hi(), "end_turn");
+    removed(chain, CHANNEL_FILE);
+    world.mention("m4", "once more");
+    let withdrawn = json!({ "kind": "tools", "defined": [], "withdrawn": ["channel_name"] });
+    let both = [one, vec![withdrawn]].concat();
+    assert_eq!(told(chain), (first.clone(), both.clone()));
+
+    chain.at(6, 0);
+    model_says_after(chain, hi(), "end_turn", WINDOW - 1_000);
+    world.mention("m5", "a last time");
+    let (_, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::SUMMARY);
+    assert_eq!(told(chain), (first, both));
+
+    chain.at(7, 0);
+    let channel = json!({ "type": "tool_reference", "name": "channel_name" });
+    summarized_as(
+        chain,
+        json!({
+            "type": "compaction",
+            "content": "Ada named a channel.",
+            "signature": "sig",
+            "tool_changes": [{ "type": "tool_removal", "tool": channel }],
+        }),
+    );
+    let (request, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::TURN);
+    let (tools, changes) = told(chain);
+    assert_eq!((describes(&tools).len(), changes.len()), (0, 0));
+    let sent = provider_body(chain, &request);
+    let words = json!([{ "type": "text", "text": "Ada named a channel." }]);
+    assert_eq!(sent["messages"][0]["content"], words);
+}
+
+#[test]
+fn a_change_told_beside_an_input_a_summary_leaves_is_in_the_tools_sent_after_it() {
+    let world = tooled();
+    let chain = &world.chain;
+    commit(chain, ADA, CHANNEL_FILE, CHANNEL);
+    world.opened("m1", "name a channel", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(chain, hi(), "end_turn");
+    commit(chain, ADA, CHANNEL_FILE, &edited());
+    world.mention("m2", "again");
+    assert_eq!(told(chain).1.len(), 1);
+    chain.at(4, 0);
+    refused_as_too_long(chain);
+    chain.at(5, 0);
+    summarized(chain, "Ada named a channel.");
+    let (_, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::TURN);
+    let (tools, changes) = told(chain);
+    assert!(describes(&tools)[0].starts_with(RENAMED), "{tools}");
+    assert_eq!(changes, Vec::<Value>::new());
 }
 
 #[test]

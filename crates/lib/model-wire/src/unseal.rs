@@ -43,7 +43,7 @@ pub fn sealed(request: &Request) -> BTreeSet<String> {
                         }
                     }
                 }
-                UserBlock::Text { .. } | UserBlock::Image { .. } => {}
+                UserBlock::Text { .. } | UserBlock::Image { .. } | UserBlock::Tools { .. } => {}
             }
         }
     }
@@ -95,7 +95,7 @@ pub fn unseal(request: &mut Request, requester: &str, opened: &BTreeMap<String, 
                         }
                     }
                 }
-                UserBlock::Text { .. } | UserBlock::Image { .. } => {}
+                UserBlock::Text { .. } | UserBlock::Image { .. } | UserBlock::Tools { .. } => {}
             }
         }
     }
