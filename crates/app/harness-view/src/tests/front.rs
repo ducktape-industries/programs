@@ -323,8 +323,8 @@ fn the_press_that_opened_a_piece_of_work_has_the_keys_again_as_its_page_is_left(
         let (mut cx, _) = seated_wearing(receipts_failed(REFUSED), EDDY, by_work);
         stands_in_the_agents_beside_it(&mut cx);
         let back = pressed(&mut cx, opened_by);
-        assert_eq!(back.as_deref(), Some("work-back"), "{opened_by}");
-        let left = pressed(&mut cx, "work-back");
+        assert_eq!(back.as_deref(), Some("conversation-back"), "{opened_by}");
+        let left = pressed(&mut cx, "conversation-back");
         assert_eq!(left.as_deref(), Some(opened_by));
     }
 }
@@ -344,7 +344,7 @@ fn work_that_ended_meanwhile_gives_the_keys_to_the_first_press_of_the_page() {
     let (mut cx, net) = seated_wearing(working(), EDDY, by_work);
     pressed(&mut cx, "work-now-7");
     stops_being_at_work(&mut cx, &net);
-    let left = pressed(&mut cx, "work-back");
+    let left = pressed(&mut cx, "conversation-back");
     assert!(cx.find("work-now-7").is_none(), "{:?}", cx.texts());
     assert_eq!(left.as_deref(), Some("asks-told"));
 }
@@ -353,7 +353,7 @@ fn keys_as_who_is_at_work_is_read_late(acts: fn(&mut TestAppContext)) -> Option<
     let (mut cx, net) = seated_wearing(working(), EDDY, by_work);
     pressed(&mut cx, "work-now-7");
     net.borrow_mut().holds = Some(|query| matches!(query, harness::Query::AtWork { .. }));
-    pressed(&mut cx, "work-back");
+    pressed(&mut cx, "conversation-back");
     assert!(cx.find("work-now-7").is_none(), "{:?}", cx.texts());
     acts(&mut cx);
     net.borrow_mut().holds = None;

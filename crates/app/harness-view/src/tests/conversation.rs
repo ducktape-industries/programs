@@ -901,7 +901,7 @@ fn agents_at_one_work_stand_on_its_one_page_and_a_face_picks_whose_record_is_rea
 #[test]
 fn a_conversation_opened_from_the_list_of_all_is_its_page_alone() {
     let (mut cx, _) = listed(by_two(), false);
-    presses(&mut cx, &["agent-tab-conversations", "thread-42"]);
+    presses(&mut cx, &["agent-conversations", "thread-42"]);
     tells(
         &cx,
         PAGE,

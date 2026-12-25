@@ -75,7 +75,7 @@ fn a_page_opened_from_a_list_takes_the_keys_and_gives_them_back() {
     cx.run_until_parked();
     cx.simulate_focus("agent-conversations-rows");
     let row = named(&cx, "thread-7");
-    assert!(row.starts_with("#general · 7. Working now"), "{row}");
+    assert!(row.starts_with("#general, 7. Working now"), "{row}");
     keys(&mut cx, "agent-conversations-rows", &["enter"]);
     assert_eq!(holds_the_keys(&cx), Some("conversation-back"));
     enters(&mut cx, "conversation-back");

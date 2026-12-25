@@ -219,9 +219,13 @@ fn the_agent_sheet_renames_suspends_and_revokes_for_its_manager() {
 fn a_step_says_which_of_the_record_it_is_once_it_is_unfolded() {
     let (mut cx, _) = phone(Net::default(), EDDY);
     opens_the_conversation(&mut cx);
-    for text in ["#general · 7", "Reading the deploy log first.", "forge log"] {
+    for text in ["Reading the deploy log first.", "forge log"] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
+    assert_eq!(
+        cx.host().requests::<HostTitle>().last().map(String::as_str),
+        Some("#general · 7")
+    );
     assert!(cx.find("step-1-0-meta").is_none(), "{:?}", cx.texts());
     tap(&mut cx, &["step-1-0-press", "step-1-0-meta"]);
     let which = "#1 · block 9,001 · timestamp 1760000001000";

@@ -833,8 +833,12 @@ impl State {
     }
 
     fn follow_the_day(&mut self, cx: &mut Context<Self>) {
-        if design::day(self.now) != design::day(self.tip) {
-            self.now = self.tip;
+        if design::day(self.now) == design::day(self.tip) {
+            return;
+        }
+        self.now = self.tip;
+        let says_a_time = self.followed.keys().any(|id| self.bears(*id).is_some());
+        if says_a_time {
             cx.notify();
         }
     }

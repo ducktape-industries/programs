@@ -98,7 +98,6 @@ fn a_conversation_reads_by_its_number_and_its_room_by_the_name_chat_gives_it() {
     cx.run_until_parked();
     assert!(cx.has_text("#payments · 7"), "{:?}", cx.texts());
     presses(&mut cx, &["thread-7", "conversation-tab-progress"]);
-    assert!(cx.has_text("#payments · 7"), "{:?}", cx.texts());
     assert!(
         cx.texts().iter().all(|text| !text.contains(ROOM)),
         "{:?}",

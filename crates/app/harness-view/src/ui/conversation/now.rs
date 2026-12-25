@@ -191,7 +191,7 @@ impl Next {
                         .min_h(ladder.hit)
                         .text_type(sizes.small)
                         .text_color(theme.muted);
-                    design::pressed(fold, ladder)
+                    design::pressed_row(fold, ladder)
                         .role(Role::Button)
                         .aria_expanded(*is_unfolded)
                         .focusable()

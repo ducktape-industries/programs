@@ -12,8 +12,7 @@ const HEADED: usize = 2;
 const SAID: [f32; 4] = [0.9, 1., 0.94, 0.56];
 
 fn part(width: f32, role: design::Type, theme: &Theme) -> Div {
-    let slot = div().w(relative(width));
-    slot.child(placeholder::line(role, CAPTION * 4., theme.surface_raised))
+    placeholder::line(role, relative(width), theme.surface_raised)
 }
 
 fn row(faced: bool, theme: &Theme, ladder: &Ladder) -> Div {

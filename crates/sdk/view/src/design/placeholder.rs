@@ -3,7 +3,7 @@
 //! The patch that brings the data replaces them; the pulse is the host's, no state waits on time.
 use super::{Face, Type};
 use crate::prelude::*;
-use crate::{Div, Hsla, Pixels, Rems, Stateful, px};
+use crate::{Div, Hsla, Length, Pixels, Rems, Stateful, px};
 
 // gpui-kit's list loading row (`crates/component/src/list/loading.rs`): a title's bar 192 wide
 // over a caption's 256 wide, each no wider than its slot, and three such rows.
@@ -20,7 +20,8 @@ pub fn bar(fill: Hsla) -> Div {
 
 // A line of `role` words not read yet: a bar as tall as the role's letters, `width` wide and no
 // wider than its slot, centred on the line the words take where the role names one.
-pub fn line(role: Type, width: Pixels, fill: Hsla) -> Div {
+pub fn line(role: Type, width: impl Into<Length>, fill: Hsla) -> Div {
+    let width: Length = width.into();
     let leading = role.line.map_or(Rems(0.), |line| (line - role.size) / 2.);
     div()
         .w_full()

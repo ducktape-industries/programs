@@ -321,7 +321,7 @@ impl Table<'_> {
             .flex_col()
             .gap(space::XXS)
             .bg(theme.surface);
-        design::pressed(table, ladder)
+        design::pressed_row(table, ladder)
             .role(Role::Button)
             .aria_label(self.heard())
             .focusable()

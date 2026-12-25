@@ -301,7 +301,7 @@ impl Row {
         let id = self.id();
         let press = |press: Div| {
             let press = press.id(SharedString::from(format!("{id}-press")));
-            design::pressed(press.min_h(ladder.hit), ladder)
+            design::pressed_row(press.min_h(ladder.hit), ladder)
                 .role(Role::Button)
                 .aria_expanded(self.is_open)
                 .focusable()
@@ -404,7 +404,7 @@ impl Row {
                 .border_1()
                 .border_color(theme.border_strong)
                 .text_type(sizes.words);
-            let see = design::pressed(see, ladder)
+            let see = design::pressed_row(see, ladder)
                 .role(Role::Button)
                 .aria_label(label.clone())
                 .focusable()

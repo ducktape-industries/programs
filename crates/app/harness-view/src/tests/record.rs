@@ -274,7 +274,10 @@ fn a_day_stands_over_its_first_step_in_all_of_the_record_and_in_the_messages() {
 #[test]
 fn a_record_that_could_not_be_read_says_why_and_is_read_when_asked_again() {
     let net = Net {
-        refuses: Some(|query| matches!(query, harness::Query::FramesFrom { .. })),
+        refuses: Some(|query| match query {
+            harness::Query::FramesFrom { page, .. } => page.limit != Some(1),
+            _ => false,
+        }),
         ..Net::default()
     };
     let (mut cx, shared) = record_of(net, true);

@@ -110,7 +110,7 @@ pub(super) fn listed(
             .flex()
             .items_center()
             .text_color(theme.faint);
-        design::pressed(row, ladder)
+        design::pressed_row(row, ladder)
             .role(Role::Button)
             .focusable()
             .cursor_pointer()
