@@ -47,12 +47,21 @@ pub struct Read {
     pub sources: Vec<PolicyId>,
 }
 
-/// An item the policy governs, what it is, and the policy ownership links it to.
+/// An item the policy governs, what it is, the way under its program that opens it where one does,
+/// and the policy ownership links it to.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Under {
     pub through: PolicyId,
     pub linked: Linked,
     pub said: String,
+    pub way: Option<Vec<String>>,
+}
+
+impl Under {
+    pub(crate) fn link(&self, chain: &str) -> Option<String> {
+        let way: Vec<&str> = self.way.as_ref()?.iter().map(String::as_str).collect();
+        ducklink::mint(chain, &self.linked.program, &way)
+    }
 }
 
 // The page of one policy, reading what it shows for as long as it is kept.
@@ -193,6 +202,7 @@ async fn under(
             .map(|linked| Under {
                 through: policy,
                 said: called.label(&linked),
+                way: called.way(&linked),
                 linked,
             })
             .collect();
@@ -261,6 +271,7 @@ pub fn render(
     shown: &Entity<PolicyPage>,
     id: &str,
     chain: &str,
+    opened: impl Fn(&mut App) + Clone + 'static,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
@@ -288,7 +299,10 @@ pub fn render(
         ));
     match policy.switched_to {
         Some(to) => column.child(quiet(format!("Its items follow #{to} now."), theme)),
-        None => column.children(items(shown, &page, policy.id, id, ladder, theme)),
+        None => {
+            let under = (policy.id, &opened);
+            column.children(items(shown, &page, under, (id, chain), ladder, theme))
+        }
     }
 }
 
@@ -515,11 +529,44 @@ pub fn hint(under: &Under, shown: PolicyId) -> String {
     }
 }
 
+fn item(
+    under: &Under,
+    (policy, opened): (PolicyId, &(impl Fn(&mut App) + Clone + 'static)),
+    (id, chain): (&str, &str),
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let linked = &under.linked;
+    let key = format!("{id}/item/{}/{}", linked.program, hex(&linked.key));
+    let row = design::row(key, ladder, theme)
+        .min_h(ladder.row_tall)
+        .flex_none()
+        .child(design::row_words(
+            div().truncate().child(under.said.clone()),
+        ))
+        .child(caption(hint(under, policy), ladder, theme));
+    let Some(link) = under.link(chain) else {
+        return row;
+    };
+    let opened = opened.clone();
+    let open = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+        opened(cx);
+        cx.host().open_link(&link);
+    };
+    design::pressed(row, ladder)
+        .role(Role::Link)
+        .aria_label(under.said.clone())
+        .focusable()
+        .cursor_pointer()
+        .on_click(open)
+        .child(design::chevron(ladder, theme))
+}
+
 fn items(
     shown: &Entity<PolicyPage>,
     page: &PolicyPage,
-    policy: PolicyId,
-    id: &str,
+    (policy, opened): (PolicyId, &(impl Fn(&mut App) + Clone + 'static)),
+    (id, chain): (&str, &str),
     ladder: &Ladder,
     theme: &Theme,
 ) -> Vec<AnyElement> {
@@ -556,18 +603,7 @@ fn items(
     }
     let mut shown_rows: Vec<AnyElement> = rows
         .iter()
-        .map(|under| {
-            let linked = &under.linked;
-            let key = format!("{id}/item/{}/{}", linked.program, hex(&linked.key));
-            design::row(key, ladder, theme)
-                .min_h(ladder.row_tall)
-                .flex_none()
-                .child(design::row_words(
-                    div().truncate().child(under.said.clone()),
-                ))
-                .child(caption(hint(under, policy), ladder, theme))
-                .into_any_element()
-        })
+        .map(|under| item(under, (policy, opened), (id, chain), ladder, theme).into_any_element())
         .collect();
     let page = shown.clone();
     let more = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {

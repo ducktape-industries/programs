@@ -6,8 +6,12 @@ use store::KeyCodec;
 /// What stands in an item's key after its table's name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Keyed {
-    /// Its one name: a path, a repository, a service
-    Name,
+    /// A service's name, which opens nothing
+    Service,
+    /// A path from files' root
+    Path,
+    /// A repository's name
+    Repo,
     Account,
     /// A room's id, whose name chat keeps
     Room,
@@ -15,13 +19,14 @@ pub(crate) enum Keyed {
     Message,
     /// A repository and a change's number
     Change,
-    /// A repository, a change's number and a review's
+    /// A repository, a change's number and a review's, which its change shows
     Review,
 }
 
 /// What an item's key says it is: words of its own, or what the program that keeps it has words for.
 pub(crate) enum Said {
-    Words(String),
+    /// The words, and the way under its program that opens it, where it has one
+    Words(String, Option<Vec<String>>),
     Account(AccountNumber),
     Room(String),
     Message(String),
@@ -29,21 +34,35 @@ pub(crate) enum Said {
 
 impl Keyed {
     fn said(self, rest: &mut &[u8]) -> Option<Said> {
-        let words = match self {
-            Keyed::Name => String::decode_key(rest)?,
+        let the_change = |repo: &str, change: u64| Some(forge_contract::change_path(repo, change));
+        let (words, way) = match self {
+            Keyed::Service => (String::decode_key(rest)?, None),
+            Keyed::Path => {
+                let path = String::decode_key(rest)?;
+                let way = path.split('/').filter(|part| !part.is_empty());
+                let way = way.map(str::to_owned).collect();
+                (path, Some(way))
+            }
+            Keyed::Repo => {
+                let repo = String::decode_key(rest)?;
+                let way = forge_contract::repo_segments(&repo).into_iter();
+                let way = way.map(str::to_owned).collect();
+                (repo, Some(way))
+            }
             Keyed::Account => return AccountNumber::decode_key(rest).map(Said::Account),
             Keyed::Room => return String::decode_key(rest).map(Said::Room),
             Keyed::Message => return String::decode_key(rest).map(Said::Message),
             Keyed::Change => {
                 let (repo, change) = <(String, u64)>::decode_key(rest)?;
-                format!("{repo} #{change}")
+                (format!("{repo} #{change}"), the_change(&repo, change))
             }
             Keyed::Review => {
                 let (repo, change, review) = <(String, u64, u64)>::decode_key(rest)?;
-                format!("{repo} #{change}, review {review}")
+                let words = format!("{repo} #{change}, review {review}");
+                (words, the_change(&repo, change))
             }
         };
-        Some(Said::Words(words))
+        Some(Said::Words(words, way))
     }
 }
 
@@ -97,13 +116,13 @@ pub static KINDS: [Kind; 9] = [
         "forge.repo",
         FORGE,
         "Forge repositories",
-        ("k/", Keyed::Name),
+        ("k/", Keyed::Repo),
     ),
     of(
         "forge.settings",
         FORGE,
         "Forge repository settings",
-        ("f/", Keyed::Name),
+        ("f/", Keyed::Repo),
     ),
     of(
         "forge.change",
@@ -127,13 +146,13 @@ pub static KINDS: [Kind; 9] = [
         "egress.service",
         EGRESS,
         "Egress services",
-        ("service/", Keyed::Name),
+        ("service/", Keyed::Service),
     ),
     of(
         "files.path",
         FILES,
         "Files and folders",
-        ("guarded/", Keyed::Name),
+        ("guarded/", Keyed::Path),
     ),
 ];
 

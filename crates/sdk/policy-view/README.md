@@ -83,12 +83,16 @@ caller's one `op.bulk`.
   `Linked` at the old policy and needs both to share an owner, so the owner's
   `Policies` say it), none once it is switched away. It pages `Linked` of each
   of them in turn as Show more asks (a `Paged`, at the program's own page size).
-  `page::render(page, id, chain, ..)` draws its owner, its name, who can
+  `page::render(page, id, chain, opened, ..)` draws its owner, its name, who can
   edit (each account or group a link to its Members page,
   `duck://<chain>/identity/<n>` or `.../identity/group/<id>`), whether it is in
   use, retired or replaced (a link to `.../identity/policy/<id>`), and the items
   under it, each by what `called` says it is and its kind's words (its program's
-  id where no kind names it), one from a switched policy marked with it; a
+  id where no kind names it), one from a switched policy marked with it. An item is a link to
+  where its program shows it (`Called::way`: a path in Files, a repository or a change in Forge, a
+  room, a message where it was said, an agent), and does not press where nothing shows it: a
+  service, a room or a message that is gone, a message kept from the reader. A press runs `opened`
+  first, with which a sheet closes, since the item may open in the view under it; a
   switched policy's page says its items follow the one it was switched to. A policy
   a program names in its own settings (an egress route) links no item, and the empty
   list says so. A row's title keeps its width and its value wraps beside it, and what

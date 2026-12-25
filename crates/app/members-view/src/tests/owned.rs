@@ -252,6 +252,20 @@ fn a_switched_policy_sends_its_items_to_the_policy_it_was_switched_to() {
         cx.find("members-policy/more").is_none(),
         "every policy switched into it is read"
     );
+    let room = |id: &str| {
+        let key: String = (chat::owned_key(id).iter())
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        format!("members-policy/item/{}/{key}", chat::PROGRAM)
+    };
+    cx.simulate_click(&room(ROTA));
+    let opened = cx.host().visited(view::methods::LinkPlace::Here);
+    let [link] = opened.as_slice() else {
+        panic!("one press opens one room: {opened:?}")
+    };
+    assert!(link.ends_with(&format!("/chat/{ROTA}")), "{link}");
+    let gone = cx.interactivity(&room("old-rota"));
+    assert_eq!(gone.role, None, "a room that is gone opens nothing");
 }
 
 #[test]

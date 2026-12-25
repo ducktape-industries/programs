@@ -1,6 +1,7 @@
 //! What a folder shared with a group offers the group's members, and what it offers anyone else, as
 //! the real ownership program judges both.
 use ownership::{GroupId, Party, Writers};
+use view::methods::LinkPlace;
 
 use super::*;
 
@@ -112,4 +113,27 @@ fn a_folder_a_group_owns_is_its_members_to_hand_over_and_nobody_elses() {
             );
         }
     }
+}
+
+#[test]
+fn a_press_on_a_folder_the_policy_governs_opens_it_with_no_sheet_over_it() {
+    let net = seeded();
+    let group = a_rota(&net, vec![net.me()]);
+    shared_with(&net, group);
+    let mut cx = at_the_rota(&net);
+    press(&mut cx, "files-policy");
+    assert!(cx.find("files-policy/sheet").is_some(), "{:?}", cx.texts());
+    let key: String = (files::guard_key(ROTA).iter())
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    press(
+        &mut cx,
+        &format!("files-policy/item/{}/{key}", files::PROGRAM),
+    );
+    let opened = cx.host().visited(LinkPlace::Here);
+    let [link] = opened.as_slice() else {
+        panic!("one press opens one folder: {opened:?}")
+    };
+    assert!(link.ends_with("/files/shared/rota"), "{link}");
+    assert!(cx.find("files-policy/sheet").is_none(), "{:?}", cx.texts());
 }

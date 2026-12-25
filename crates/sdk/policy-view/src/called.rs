@@ -2,7 +2,7 @@
 //! account or a room, who wrote a message and its first line, and for the rest the key's own words.
 use std::collections::BTreeMap;
 
-use conversations_contract::{MsgRow, attributed::mentioned, first_line, with_names};
+use conversations_contract::{Address, MsgRow, attributed::mentioned, first_line, with_names};
 use futures::future::try_join_all;
 use identity_contract::AccountNumber;
 use ownership_contract::{Linked, Party};
@@ -42,7 +42,7 @@ pub(crate) async fn called(host: &Host, items: &[Linked]) -> Result<Called, Erro
             Some(Said::Account(number)) => accounts.push(number),
             Some(Said::Room(id)) => rooms.push(id),
             Some(Said::Message(id)) => messages.push(id),
-            Some(Said::Words(_)) | None => {}
+            Some(Said::Words(..)) | None => {}
         }
     }
     let (rooms, messages) = futures::try_join!(rooms_of(host, rooms), messages_of(host, messages))?;
@@ -96,7 +96,7 @@ fn said(linked: &Linked) -> Option<Said> {
 impl Called {
     pub(crate) fn label(&self, linked: &Linked) -> String {
         match said(linked) {
-            Some(Said::Words(words)) => words,
+            Some(Said::Words(words, _)) => words,
             Some(Said::Account(number)) => self.names.member(&Principal::Account(number)),
             Some(Said::Room(id)) => match self.rooms.get(&id) {
                 Some(name) => name.clone(),
@@ -108,6 +108,21 @@ impl Called {
                 None => NO_MESSAGE.to_owned(),
             },
             None => text_of(&linked.key),
+        }
+    }
+
+    pub(crate) fn way(&self, linked: &Linked) -> Option<Vec<String>> {
+        match said(linked)? {
+            Said::Words(_, way) => way,
+            Said::Account(number) => Some(vec![number.to_string()]),
+            Said::Room(id) => self.rooms.contains_key(&id).then(|| vec![id]),
+            Said::Message(id) => match self.messages.get(&id)? {
+                Message::Read(row) => {
+                    let at = Address::of_root_key(&row.root_key)?;
+                    Some(conversations_contract::link::path(&at, Some(row.seq)))
+                }
+                Message::Kept => None,
+            },
         }
     }
 

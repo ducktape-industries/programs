@@ -240,6 +240,8 @@ fn answered() -> Called {
         },
     ];
     let row = MsgRow {
+        root_key: conversations::Resource::new(chat::PROGRAM, chat::ROOM, ROOM).key(),
+        seq: 2423,
         blocks: vec![Block::Paragraph(asks)],
         ..MsgRow::by(Principal::Account(7))
     };
@@ -258,6 +260,7 @@ fn under((program, key): (&str, Vec<u8>), called: &Called) -> Under {
     Under {
         through: 3,
         said: called.label(&linked),
+        way: called.way(&linked),
         linked,
     }
 }
@@ -293,6 +296,55 @@ fn an_item_under_a_policy_is_called_what_it_is_and_not_by_its_key() {
     }
     let labels: BTreeSet<_> = KINDS.iter().map(|kind| kind.label.to_owned()).collect();
     assert_eq!(kinds, labels, "each kind says what one of its items is");
+}
+
+#[test]
+fn an_item_under_a_policy_opens_where_its_program_shows_it() {
+    let opens = |program, key| under((program, key), &answered()).link("testnet#0a1b2c3d");
+    let there = |path: String| {
+        Some(format!(
+            "duck://testnet-0a1b2c3d/@ducktape-industries/{path}"
+        ))
+    };
+    assert_eq!(
+        opens(files::PROGRAM, files::guard_key("/shared/rota")),
+        there("files/shared/rota".into())
+    );
+    let repo = there(format!("forge/{}", forge::repo_segments("core").join("/")));
+    assert_eq!(opens(forge::PROGRAM, forge::owned_repo_key("core")), repo);
+    assert_eq!(
+        opens(forge::PROGRAM, forge::owned_settings_key("core")),
+        repo
+    );
+    let change = there(format!(
+        "forge/{}",
+        forge::change_path("core", 12).join("/")
+    ));
+    assert_eq!(
+        opens(forge::PROGRAM, forge::owned_change_key("core", 12)),
+        change
+    );
+    let review = forge::tables::REVIEWS.key(&("core".to_owned(), 12_u64, 3_u64));
+    assert_eq!(opens(forge::PROGRAM, review), change);
+    assert_eq!(
+        opens(harness::PROGRAM, harness::owned_key(7)),
+        there("harness/7".into())
+    );
+    assert_eq!(
+        opens(chat::PROGRAM, chat::owned_key(ROOM)),
+        there(format!("chat/{ROOM}"))
+    );
+    assert_eq!(
+        opens(conversations::PROGRAM, conversations::owned_key(MESSAGE)),
+        there(format!(
+            "conversations/@ducktape-industries/chat/room/{ROOM}/2423"
+        ))
+    );
+    let service = egress::state::SERVICES.key(&"mail".to_owned());
+    assert_eq!(opens(egress::PROGRAM, service), None);
+    let gone = Called::default();
+    let room = under((chat::PROGRAM, chat::owned_key(ROOM)), &gone);
+    assert_eq!(room.link("testnet#0a1b2c3d"), None, "a room that is gone");
 }
 
 #[test]

@@ -727,7 +727,11 @@ impl Drawn<'_> {
     fn about(&self, page: Option<&Entity<PolicyPage>>) -> AnyElement {
         let (id, ladder, theme) = (self.id, self.ladder, self.theme);
         let body = match (page, self.shown.standing.failed()) {
-            (Some(page), _) => page::render(page, id, self.chain, ladder, theme).into_any_element(),
+            (Some(page), _) => {
+                let sheet = self.editing.clone();
+                let leaves = move |cx: &mut App| sheet.update(cx, Editing::close);
+                page::render(page, id, self.chain, leaves, ladder, theme).into_any_element()
+            }
             (None, Some(refusal)) => {
                 let retry = press(self.editing, Editing::read);
                 let (id, why) = (format!("{id}/about"), design::sentence(refusal));

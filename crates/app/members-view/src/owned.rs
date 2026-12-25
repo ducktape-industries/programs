@@ -457,7 +457,8 @@ pub(crate) fn policy_page_of(
 ) -> AnyElement {
     let title = policy.get().title();
     let title = title.unwrap_or_else(|| words::policy_title(id));
-    let shown = page::render(policy, "members-policy", &view.chain, ladder, theme);
+    let stays = |_: &mut App| {};
+    let shown = page::render(policy, "members-policy", &view.chain, stays, ladder, theme);
     let column = body("members-policy").child(shown);
     design::page(
         "members-policy-page",

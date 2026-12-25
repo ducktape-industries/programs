@@ -7740,6 +7740,7 @@ dependencies = [
  "egress",
  "files",
  "forge",
+ "forge-contract",
  "futures",
  "harness",
  "identity-contract",
