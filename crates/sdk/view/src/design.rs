@@ -23,6 +23,7 @@
 //! - a choice: [`strip`] of [`tab`]s, [`segmented`], [`switch`]
 //! - a state: [`empty_state`], [`refused`], [`quiet`], and work under way: [`spinner`], [`dots`],
 //!   [`gleams`], [`bar`], [`top_bar`]
+//! - a value a person takes elsewhere (a key, an address, a command): [`value_to_copy`]
 //! - a press answered for a moment: [`Button::result`], [`done_icon`], [`SheetRow::done`] and
 //!   [`done_line`], with [`Answers`] for which control was pressed
 //! - what moves: a row [`reorders`] or [`slides`], or comes in with [`appears_in_turn`] and
@@ -44,6 +45,7 @@ mod bump;
 mod carried;
 mod cells;
 mod chart;
+mod copied;
 mod counted;
 mod covered;
 mod curve;
@@ -116,6 +118,7 @@ pub use chart::{
     Chart, Series, Span, Stacks, chart, chart_to_come, column_at, nearest, plot, shade, stacked,
     time_at, trace,
 };
+pub use copied::{ValueToCopy, value_to_copy};
 pub use counted::counted;
 pub use covered::{Sent, covered};
 pub use disc::disc_button;
@@ -1556,7 +1559,9 @@ fn nothing_under(
 }
 
 /// A read that failed, said where its wait stood: the failed mark, the
-/// sentence and the way to try again, on one line. The screen is
+/// sentence and the way to try again, on one line. It fades in as it
+/// comes, so a read tried again and refused the same way is seen to have
+/// been tried (`Reread` gives the place to the wait meanwhile). The screen is
 /// `{name}-refused`, its control `{name}-retry`; under a finger it is the
 /// Expo kit's danger `Notice` (`Notice.tsx:70-77`).
 pub fn refused(
@@ -1593,6 +1598,7 @@ pub fn refused(
     };
     let line = div()
         .id(ElementId::Name(format!("{name}-refused").into()))
+        .motion(fades_in())
         .flex()
         .items_center()
         .gap(space::SM)

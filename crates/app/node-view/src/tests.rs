@@ -4,8 +4,8 @@ use super::*;
 use std::collections::BTreeSet;
 use valset::Valset;
 use view::methods::{
-    ChainHeads, ChainNetwork, ChainStatus, ChainStorage, ChainTraffic, Head, NetworkStatus,
-    NodeStatus, Peer, Query,
+    ChainHeads, ChainNetwork, ChainStatus, ChainStorage, ChainTraffic, ClipboardWrite, Head,
+    NetworkStatus, NodeStatus, Peer, Query,
 };
 use view::testing::{StreamSender, TestAppContext};
 
@@ -426,6 +426,27 @@ fn a_refusal_shows_its_sentence_and_retry_asks_again() {
     respond(&mut cx);
     click(&mut cx, "nodes-retry");
     assert!(shows(&cx, "10.0.0.1:4000"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_nodes_whole_key_and_its_address_are_copied_from_its_pane() {
+    let (mut cx, _heads) = ready();
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    for (row, key, address) in [
+        ("nodes-row-0", "abcd", "10.0.0.1:4000"),
+        ("nodes-row-1", "9c1e", "10.0.0.2:4000"),
+    ] {
+        click(&mut cx, row);
+        click(&mut cx, "nodes-pane-key");
+        assert_eq!(copied(&cx).as_deref(), Some(key));
+        assert!(cx.answers().iter().any(|(_, said)| *said == "Copied"));
+        click(&mut cx, "nodes-pane-address");
+        assert_eq!(copied(&cx).as_deref(), Some(address));
+    }
+}
+
+fn copied(cx: &TestAppContext) -> Option<String> {
+    cx.host().requests::<ClipboardWrite>().last().cloned()
 }
 
 #[test]

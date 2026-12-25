@@ -325,7 +325,17 @@ impl<T: PartialEq + Clone + 'static, V: 'static> Paged<T, V> {
         for page in &mut self.held {
             page.given = None;
         }
-        self.read(self.wanted(), cx);
+        let wanted = self.wanted();
+        self.answer_who_asked(cx);
+        self.read(wanted, cx);
+    }
+
+    fn answer_who_asked(&mut self, cx: &mut Context<V>) {
+        let is_refused = self.failed.is_some() | self.refused.is_some();
+        if cx.by_hand() & is_refused {
+            (self.failed, self.refused) = (None, None);
+            cx.notify();
+        }
     }
 
     pub fn rest(&mut self) {
@@ -572,7 +582,10 @@ mod tests {
     use crate::schema::tests::{host_with_plain, plain_section};
     use crate::testing::{FakeHost, TestAppContext};
     use crate::wire::Event;
-    use crate::{Context, Entity, IntoElement, ParentElement, Render, Styled, View, Window};
+    use crate::{
+        ClickEvent, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, Role,
+        StatefulInteractiveElement, Styled, View, Window,
+    };
     use serde::{Deserialize, Serialize};
     use std::cell::{Cell, RefCell};
     use std::collections::BTreeMap;
@@ -663,7 +676,14 @@ mod tests {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             let rows = self.listing();
             if let Some(refusal) = rows.failed() {
+                let again = cx.listener(|history: &mut History, _: &ClickEvent, _, cx| {
+                    history.listing().reread(cx);
+                });
                 return crate::div()
+                    .id("again")
+                    .role(Role::Button)
+                    .focusable()
+                    .on_click(again)
                     .child(refusal.message.clone())
                     .into_any_element();
             }
@@ -1186,6 +1206,22 @@ mod tests {
         rows(&view, |rows| {
             assert_eq!((rows.rows().len(), rows.count()), (64, 65));
         });
+    }
+
+    #[test]
+    fn a_refused_listing_a_person_asks_again_gives_way_to_its_read() {
+        let mut cx = TestAppContext::new();
+        cx.host()
+            .refuse::<Query<Numbers>>("not_found", "no such listing");
+        let view = cx.open::<History>();
+        cx.run_until_parked();
+        cx.host().never::<Query<Numbers>>();
+        reread(&mut cx, &view);
+        cx.tick(vec![]);
+        rows(&view, |rows| assert!(rows.failed().is_some()));
+        cx.simulate_click("again");
+        rows(&view, |rows| assert!(rows.is_loading()));
+        assert!(!cx.has_text("no such listing"), "{:?}", cx.texts());
     }
 
     #[test]

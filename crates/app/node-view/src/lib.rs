@@ -66,6 +66,8 @@ pub struct Nodes {
     pub(crate) stowed: Told<Stowed>,
     #[serde(skip)]
     pub(crate) here: bool,
+    #[serde(skip)]
+    pub(crate) answers: design::Answers,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,6 +102,7 @@ impl View for Nodes {
         Capability::Op,
         Capability::Host,
         Capability::Blob,
+        Capability::Clipboard,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
 

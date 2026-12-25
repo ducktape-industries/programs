@@ -280,8 +280,19 @@ impl<T> Reread<T> {
 }
 
 impl<T: PartialEq> Reread<T> {
-    fn landed_over(&mut self, failed: bool, result: Result<T, Error>) -> bool {
-        if !failed {
+    fn shows_its_read(&mut self) -> bool {
+        let Loadable::Failed(_) = self.shown else {
+            return false;
+        };
+        let Some(read) = self.out.take() else {
+            return false;
+        };
+        self.shown = Loadable::Loading(read);
+        true
+    }
+
+    fn landed_over(&mut self, failure_stands: bool, result: Result<T, Error>) -> bool {
+        if !failure_stands {
             return self.landed(result);
         }
         let moved = match (&self.shown, &result) {
@@ -448,7 +459,7 @@ impl<V: 'static> Context<'_, V> {
         let out = matches!(slot.shown, Loadable::Loading(_) | Loadable::Reloading(..));
         if out || slot.out.is_some() {
             slot.again = true;
-            return;
+            return self.answer_who_asked(view, &at, &shows);
         }
         slot.again = false;
         slot.hearing = None;
@@ -469,8 +480,8 @@ impl<V: 'static> Context<'_, V> {
                 }
                 settle(view, &*showing, cx, |view| {
                     let slot = land(view);
-                    slot.out = None;
-                    slot.landed_over(failed, result)
+                    let failure_stands = slot.out.take().is_some();
+                    slot.landed_over(failure_stands, result)
                 });
                 asks.landed();
                 let moved = asks.has_moved();
@@ -490,7 +501,7 @@ impl<V: 'static> Context<'_, V> {
         });
         if failed {
             at(view).out = Some(task);
-            return;
+            return self.answer_who_asked(view, &*at, &*shows);
         }
         settle(view, &*shows, self, |view| {
             let slot = at(view);
@@ -505,6 +516,17 @@ impl<V: 'static> Context<'_, V> {
             };
             nothing_stood
         });
+    }
+
+    fn answer_who_asked<T: PartialEq + 'static, S: PartialEq>(
+        &mut self,
+        view: &mut V,
+        at: &impl Fn(&mut V) -> &mut Reread<T>,
+        shows: &impl Fn(&V) -> Option<S>,
+    ) {
+        if self.by_hand() {
+            settle(view, shows, self, |view| at(view).shows_its_read());
+        }
     }
 
     pub fn stand<A, T>(
@@ -729,7 +751,8 @@ mod follow_tests {
     use crate::testing::{Probe, TestAppContext};
     use crate::wire::Event;
     use crate::{
-        Context, IntoElement, Loadable, ParentElement, Render, Reread, Task, View, Window,
+        ClickEvent, Context, InteractiveElement, IntoElement, Loadable, ParentElement, Render,
+        Reread, Role, StatefulInteractiveElement, Task, View, Window,
     };
     use serde::{Deserialize, Serialize};
     use std::{cell::Cell, rc::Rc};
@@ -1077,6 +1100,8 @@ mod follow_tests {
         landed: u32,
         #[serde(skip)]
         rests_as_it_lands: bool,
+        #[serde(skip)]
+        blanks_first: bool,
     }
     impl View for Recount {
         const NAME: &'static str = "Recount";
@@ -1102,11 +1127,24 @@ mod follow_tests {
         }
     }
     impl Render for Recount {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            crate::div().child(match self.value.ready() {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let shown = match self.value.ready() {
                 Some(value) => value.to_string(),
                 None => "…".to_owned(),
-            })
+            };
+            let again = cx.listener(|view: &mut Recount, _: &ClickEvent, _, cx| {
+                if view.blanks_first {
+                    *view.value = Loadable::Idle;
+                }
+                view.read(cx);
+            });
+            crate::div()
+                .id("again")
+                .role(Role::Button)
+                .aria_label("Count again")
+                .focusable()
+                .on_click(again)
+                .child(shown)
         }
     }
 
@@ -1265,6 +1303,32 @@ mod follow_tests {
         );
     }
 
+    // A person who asks a failed read again sees it read, and its answer comes to them as new, the
+    // same refusal too: a press never looks dead.
+    #[test]
+    fn a_failure_a_person_asks_again_gives_way_to_its_read() {
+        let mut cx = TestAppContext::new();
+        cx.host()
+            .refuse::<Query<Counter>>("unavailable", "the counter moved on");
+        let view = cx.open::<Recount>();
+        cx.run_until_parked();
+        cx.host().never::<Query<Counter>>();
+        cx.update(&view, |view, _, cx| view.read(cx));
+        cx.tick(vec![]);
+        view.read(|view| assert!(view.value.failed().is_some(), "{:?}", view.value));
+        cx.simulate_click("again");
+        view.read(|view| assert!(view.value.is_loading(), "{:?}", view.value));
+        cx.host()
+            .refuse::<Query<Counter>>("unavailable", "the counter moved on");
+        let view = cx.open::<Recount>();
+        cx.run_until_parked();
+        let renders = cx.renders();
+        cx.simulate_click("again");
+        cx.run_until_parked();
+        view.read(|view| assert!(view.value.failed().is_some(), "{:?}", view.value));
+        assert!(cx.renders() > renders, "the same refusal landed as new");
+    }
+
     // Blanking a failed slot cancels the read kept beside its failure: what that read was
     // asked for (another agent's detail, the last reader's roster) never lands over it.
     #[test]
@@ -1288,6 +1352,29 @@ mod follow_tests {
         cx.update(&view, |view, _, cx| view.read(cx));
         cx.tick(vec![]);
         view.read(|view| assert_eq!(view.value.ready(), Some(&6), "read anew: {:?}", view.value));
+    }
+
+    // A press that blanks a failed slot asks for something else there, a folder opened from one
+    // that could not be read: the old one's answer is not what it waits for.
+    #[test]
+    fn a_press_that_blanks_a_failed_slot_is_never_shown_the_old_read() {
+        let mut cx = TestAppContext::new();
+        cx.host()
+            .refuse::<Query<Counter>>("unavailable", "the counter moved on");
+        let view = cx.open::<Recount>();
+        cx.run_until_parked();
+        cx.host().never::<Query<Counter>>();
+        cx.update(&view, |view, _, cx| view.read(cx));
+        cx.tick(vec![]);
+        cx.update(&view, |view, _, _| view.blanks_first = true);
+        cx.simulate_click("again");
+        view.read(|view| assert!(view.value.is_idle(), "{:?}", view.value));
+        cx.host()
+            .refuse::<Query<Counter>>("unavailable", "the counter moved on");
+        cx.host().answer_held::<Query<Counter>>();
+        cx.host().never::<Query<Counter>>();
+        cx.run_until_parked();
+        view.read(|view| assert!(view.value.is_loading(), "read anew: {:?}", view.value));
     }
 
     // A view that only looks at its slot mutably (`ready_mut` on every head) leaves the read

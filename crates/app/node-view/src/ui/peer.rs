@@ -87,13 +87,19 @@ fn drawn(
     ];
     design::section(theme)
         .id("nodes-peer")
-        .child(head(view, node, ladder, theme))
+        .child(head(view, node, ladder, theme, cx))
         .child(design::figures(cells, ladder))
         .child(design::quiet(words::ELSEWHERE, theme).id("nodes-peer-elsewhere"))
         .children(motions(view, node, ladder, theme, cx))
 }
 
-pub(super) fn head(view: &Nodes, node: &Node, ladder: &Ladder, theme: &Theme) -> Div {
+pub(super) fn head(
+    view: &Nodes,
+    node: &Node,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &Context<Nodes>,
+) -> Div {
     let tip = view.tip();
     let cells = tip.cells(node);
     let this = tip.is_this(node);
@@ -117,7 +123,6 @@ pub(super) fn head(view: &Nodes, node: &Node, ladder: &Ladder, theme: &Theme) ->
         (false, true) => words::VALIDATOR.to_lowercase(),
         (false, false) => words::RESIDENT.to_lowercase(),
     });
-    caption.push(node.shown_address().to_owned());
     match (&cells.status, cells.signed) {
         (Status::Quiet { since: Some(since) }, _) => {
             caption.push(format!("last signed {}", design::grouped(*since)))
@@ -126,18 +131,32 @@ pub(super) fn head(view: &Nodes, node: &Node, ladder: &Ladder, theme: &Theme) ->
         _ => {}
     }
     caption.extend(view.operator(node));
-    design::status_line(
-        parts::title(
-            "nodes-pane-title",
-            design::row_title(design::short_hex(&abi::hex(&node.key)), ladder, theme)
-                .font_family(design::fonts::FAMILY_MONO),
-        ),
+    let key = abi::hex(&node.key);
+    let short = design::short_hex(&key);
+    let key = design::value_to_copy("nodes-pane-key", words::NODE_KEY, key, ladder, theme)
+        .shown(short)
+        .mono()
+        .copies(&view.answers, |view: &mut Nodes| &mut view.answers, cx);
+    let title = div()
+        .text_type(ladder.body)
+        .text_color(theme.foreground)
+        .child(key);
+    let line = design::status_line(
+        parts::title("nodes-pane-title", title),
         Some(status.into_any_element()),
         None,
         Some(caption.join(" · ").into()),
         ladder,
         theme,
-    )
+    );
+    let address =
+        node.address.as_deref().map(|address| {
+            let address =
+                design::value_to_copy("nodes-pane-address", "address", address, ladder, theme)
+                    .copies(&view.answers, |view: &mut Nodes| &mut view.answers, cx);
+            design::fact(words::ADDRESS, address, ladder, theme)
+        });
+    div().flex().flex_col().child(line).children(address)
 }
 
 pub(super) fn motions(

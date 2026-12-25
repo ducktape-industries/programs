@@ -44,7 +44,7 @@ fn summary(
 ) -> Stateful<Div> {
     let block = design::section(theme)
         .id("nodes-this")
-        .child(peer::head(view, node, ladder, theme));
+        .child(peer::head(view, node, ladder, theme, cx));
     let block = match &*view.storage().observed {
         Loadable::Ready(observed) | Loadable::Reloading(observed, _) => {
             block.child(design::figures(figures(observed, ladder, theme), ladder))
