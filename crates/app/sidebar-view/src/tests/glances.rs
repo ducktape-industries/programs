@@ -146,6 +146,18 @@ pub(super) fn apps_in(cx: &TestAppContext, part: &str) -> Vec<String> {
     apps
 }
 
+/// The share of its line each app on top takes, line by line.
+fn shares(cx: &TestAppContext) -> Vec<Vec<Option<view::Length>>> {
+    let top = cx.find("apps-recent").expect("the apps on top");
+    let share = |side: &Node| {
+        let style = side.style().expect("a side's style");
+        cx.styles()[style].size.width
+    };
+    (top.children().iter().skip(1))
+        .map(|line| line.children().iter().map(share).collect())
+        .collect()
+}
+
 fn times(cx: &TestAppContext, text: &str) -> usize {
     cx.texts().iter().filter(|shown| *shown == text).count()
 }
@@ -167,6 +179,8 @@ fn an_app_opened_from_resources_stands_on_top_with_what_it_says_and_nowhere_belo
     assert_eq!(apps_in(&cx, "apps"), ["forge"]);
     assert_eq!(times(&cx, "Chat"), 1, "{:?}", cx.texts());
     assert!(cx.has_text("2 wait on you"), "{:?}", cx.texts());
+    let whole = Some(view::Length::from(view::relative(1.)));
+    assert_eq!(shares(&cx), [[whole]], "one app leaves no hole beside it");
 
     tap(&mut cx, "app-forge");
     tap(&mut cx, "app-chat");
@@ -174,6 +188,8 @@ fn an_app_opened_from_resources_stands_on_top_with_what_it_says_and_nowhere_belo
     cx.run_until_parked();
     let places = apps_in(&cx, "apps-recent");
     assert_eq!(places, ["chat", "forge"], "an app opened again stays put");
+    let half = Some(view::Length::from(view::relative(0.5)));
+    assert_eq!(shares(&cx), [[half, half]]);
     assert!(cx.find("apps").is_none(), "nothing is left below");
 }
 

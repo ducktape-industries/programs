@@ -206,20 +206,16 @@ impl Sidebar {
             .child(head);
         for rows in recent.chunks(across) {
             let mut line = div().flex().border_b_1().border_color(theme.border);
-            for at in 0..across {
-                let cell = match rows.get(at) {
-                    Some(row) => self.app_cell(row, theme, ladder, cx).into_any_element(),
-                    None => div().into_any_element(),
-                };
+            for (at, row) in rows.iter().enumerate() {
                 let side = div()
-                    .w(relative(1. / across as f32))
+                    .w(relative(1. / rows.len() as f32))
                     .flex_none()
                     .flex()
                     .flex_col()
-                    .when(at + 1 < across, |side| {
+                    .when(at + 1 < rows.len(), |side| {
                         side.border_r_1().border_color(theme.border)
                     });
-                line = line.child(side.child(cell));
+                line = line.child(side.child(self.app_cell(row, theme, ladder, cx)));
             }
             section = section.child(line);
         }

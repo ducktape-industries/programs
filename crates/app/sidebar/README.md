@@ -642,8 +642,9 @@ app's dock.
   opened, are the apps last opened from here (`recent.rs`), four at most, each in the place it took: one
   opened again stays put, and a new one takes the place of the one opened longest ago, or of one no longer
   offered. An app opened from Desk or from a link does not count, since Desk keeps those already. They are
-  this device's own (`shape/recent`), and with none opened yet there is no such part. Each says in one line
-  what stands in it now (below), and shows the faces of up to three accounts that line counts.
+  this device's own (`shape/recent`), and with none opened yet there is no such part. Those in one line
+  share its width, so an app alone in a line fills it. Each says in one line what stands in it now
+  (below), and shows the faces of up to three accounts that line counts.
 - Under them stand the other apps by name, in columns read down, then each group the rail names, as one
   line that says what it holds and unfolds in place, kept on this device as a computer's is
   (`shape/node/`). A group whose every app is on top is not shown. Icons are grey: colour stands only
