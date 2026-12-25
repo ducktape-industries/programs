@@ -71,7 +71,7 @@ pub(crate) async fn link(ctx: &Ctx, link: LinkId) -> Result<(), Error> {
     hosted::follow(ctx, &ask).await
 }
 
-pub(crate) async fn moved(ctx: &Ctx, id: u32) -> Result<(), Error> {
+pub(crate) async fn moved(ctx: &Ctx, id: u32, height: u64) -> Result<(), Error> {
     match id {
         INTRODUCED => discovery::requested(ctx).await,
         LINKS => relay::links(ctx).await,
@@ -86,7 +86,7 @@ pub(crate) async fn moved(ctx: &Ctx, id: u32) -> Result<(), Error> {
         }
         HALO => relay::meet(ctx).await,
         id => match id.checked_sub(FIRST_LINK) {
-            Some(link) => relay::link(ctx, link.into()).await,
+            Some(link) => relay::link(ctx, link.into(), height).await,
             None => Ok(()),
         },
     }

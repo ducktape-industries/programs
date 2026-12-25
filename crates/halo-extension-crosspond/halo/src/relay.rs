@@ -1,6 +1,6 @@
 //! The near end: every link's relays and the coordinators they meet at kept on the lane, and for
-//! each link, one run at a time until it owes nothing, a letter of what the other end lacks
-//! (`letters`); a link without a peer confirms or joins. The proofs and ops those letters carry.
+//! each link, once what moved it is provable and one run at a time until it owes nothing, a letter of
+//! what the other end lacks (`letters`); a link without a peer confirms or joins. Their proofs and ops.
 use std::pin::Pin;
 
 use abi::prove::{Asked, Change, Changes, Found, Prove, Proved};
@@ -50,13 +50,13 @@ async fn every_link(ctx: &Ctx) -> Result<(), Error> {
     keep(ctx, &crosspond, &links).await
 }
 
-pub(crate) async fn link(ctx: &Ctx, link: LinkId) -> Result<(), Error> {
-    let relays = relays_of(ctx, link)?;
-    let is_reached_by_us = !relays.is_empty() && hosted::named(ctx).await?;
-    match is_reached_by_us {
-        true => alone(ctx, link, &relays).await,
-        false => Ok(()),
+pub(crate) async fn link(ctx: &Ctx, link: LinkId, height: u64) -> Result<(), Error> {
+    let is_reached_by_us = !relays_of(ctx, link)?.is_empty() && hosted::named(ctx).await?;
+    if !is_reached_by_us {
+        return Ok(());
     }
+    let _ = hosted::proves_from(ctx, height).await;
+    alone(ctx, link, &relays_of(ctx, link)?).await
 }
 
 pub(crate) type Run<'a> = Pin<Box<dyn Future<Output = Result<(), Error>> + 'a>>;

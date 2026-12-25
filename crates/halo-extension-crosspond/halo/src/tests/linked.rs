@@ -158,6 +158,7 @@ struct Side {
     chain: MockChain,
     log: Network,
     closed: State,
+    proven: u64,
     height: u64,
     blobs: BTreeMap<BlobId, Blob>,
     locks: BTreeMap<(Vec<u8>, Vec<u8>), usize>,
@@ -534,6 +535,7 @@ struct Rig {
     cut: BTreeSet<Vec<u8>>,
     pools: BTreeSet<usize>,
     proves_later: BTreeSet<usize>,
+    waits: BTreeSet<usize>,
     loses: BTreeSet<usize>,
     breaks: BTreeSet<usize>,
     wrote: Vec<(usize, Letter)>,
@@ -559,6 +561,7 @@ impl Rig {
             cut: BTreeSet::new(),
             pools: BTreeSet::new(),
             proves_later: BTreeSet::new(),
+            waits: BTreeSet::new(),
             loses: BTreeSet::new(),
             breaks: BTreeSet::new(),
             wrote: Vec::new(),
@@ -588,6 +591,7 @@ impl Rig {
             chain: seated(id),
             log,
             closed: State::new(),
+            proven: 0,
             height: 1,
             blobs: BTreeMap::new(),
             locks: BTreeMap::new(),
@@ -659,6 +663,7 @@ impl Rig {
         }
         side.log.close(opening, &writes).await;
         side.closed = now;
+        side.proven = opening - 1;
     }
 
     async fn head(&mut self, side: usize) {
@@ -905,6 +910,17 @@ impl Rig {
                 proved
                     .map(|proved| abi::encode(&proved))
                     .ok_or_else(|| program::wrong_state("nothing is closed yet"))
+            }
+            halo::PROVE_FROM if !self.waits.contains(&of) => Err(Error::new(
+                abi::reason::UNSUPPORTED,
+                "a placed program's host serves no prove.from",
+            )),
+            halo::PROVE_FROM => {
+                let floor: u64 = abi::decode(payload).unwrap();
+                if side.proven < floor {
+                    return None;
+                }
+                Ok(abi::encode(&side.proven))
             }
             halo::PROVE_CHANGES => Ok(abi::encode(&Changes {
                 changes: Vec::new(),
@@ -1934,6 +1950,40 @@ fn two_ends_that_name_no_address_each_write_on_whatever_the_other_has_yet_to_ans
             assert!(matches!(status, Some(Status::Done(Ok(_)))), "{status:?}");
         }
         rig.stays_silent().await;
+        rig.unrefused();
+    });
+}
+
+#[test]
+fn a_packet_crosses_once_the_block_after_its_own_is_final_with_no_head_between() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        rig.waits.insert(HERE);
+        rig.sides[HERE].post(LINK, "as soon as it is proven");
+        rig.head(HERE).await;
+        assert!(rig.sides[THERE].posts().is_empty());
+        let links_lock = |(_, name): &(Vec<u8>, Vec<u8>)| name.starts_with(b"relay/");
+        assert!(!rig.sides[HERE].locks.keys().any(links_lock));
+        let next = rig.sides[HERE].height + 1;
+        rig.close_at(HERE, next, 0).await;
+        rig.pump().await;
+        assert_eq!(rig.sides[THERE].posts(), ["as soon as it is proven"]);
+        rig.unrefused();
+    });
+}
+
+#[test]
+fn a_relay_whose_halo_cannot_wait_for_a_proof_writes_the_packet_at_the_next_head() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        rig.sides[HERE].post(LINK, "a head later");
+        rig.head(HERE).await;
+        let next = rig.sides[HERE].height + 1;
+        rig.close_at(HERE, next, 0).await;
+        rig.pump().await;
+        assert!(rig.sides[THERE].posts().is_empty());
+        rig.head(HERE).await;
+        assert_eq!(rig.sides[THERE].posts(), ["a head later"]);
         rig.unrefused();
     });
 }
