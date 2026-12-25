@@ -25,9 +25,10 @@ fn switched(servers: egress::Servers) -> Motion {
 }
 
 fn offers_http() -> Motion {
-    let op = halo::Op::Optional {
+    let op = halo::Op::ChangeOptional {
         program: egress::PROGRAM.into(),
-        grants: vec![Grant::Http],
+        add: vec![Grant::Http],
+        remove: Vec::new(),
     };
     role(abi::role::HALO, abi::encode(&op))
 }

@@ -65,6 +65,8 @@ pub struct Net {
     pub limits: Option<(Option<Limits>, Option<NextLimits>)>,
     pub preparing: Option<(u64, Option<NextPreparationMemory>)>,
     pub waiting: Vec<Open<Waiting>>,
+    /// Whether the network's valset can read a vote that names a block.
+    pub reads_a_block_in_a_vote: bool,
     pub scheduled: Vec<Pending>,
     pub core: Software,
     pub releases: Option<Releases>,
@@ -223,6 +225,7 @@ impl Default for Net {
             limits: Some((None, None)),
             preparing: Some((1 << 30, None)),
             waiting: Vec::new(),
+            reads_a_block_in_a_vote: true,
             scheduled: Vec::new(),
             core: Software {
                 nodes: vec![runs(Some(NEW_CORE), 2); 5],
@@ -786,6 +789,7 @@ pub fn open(net: Net) -> TestAppContext {
 pub fn on_chain(net: Net) -> (TestAppContext, Held) {
     let mut cx = TestAppContext::new();
     let (touch, route) = (net.touch, net.route.clone());
+    let reads_a_block = net.reads_a_block_in_a_vote;
     core_offers(&cx, net.core.offers.clone());
     let held = Rc::new(RefCell::new(net));
     let net = held.clone();
@@ -812,9 +816,10 @@ pub fn on_chain(net: Net) -> (TestAppContext, Held) {
     release_answers(&cx, held.clone());
     logo_answers(&cx);
     takes_submits(&cx, &held);
-    cx.host().handle::<ProgramDescribe>(|(program, op)| {
+    cx.host().handle::<ProgramDescribe>(move |(program, op)| {
         if program == valset::PROGRAM {
-            return Ok(Some(valset::describe(&abi::decode(&op).unwrap())));
+            let vote = || valset::describe(&abi::decode(&op).unwrap());
+            return Ok(reads_a_block.then(vote));
         }
         Ok((program == programs::PROGRAM).then(|| Description {
             title: "Files stays as it is".into(),
@@ -884,6 +889,7 @@ pub fn sent(cx: &TestAppContext) -> Vec<valset::Op> {
 
 pub fn told_release(cx: &TestAppContext) -> Vec<release::Op> {
     let told = cx.host().requests::<NamedSubmit>().into_iter();
+    let told = told.filter(|told| told.target == RELEASER);
     let ops = told.map(|told| abi::decode(&told.body).expect("a release op"));
     ops.collect()
 }

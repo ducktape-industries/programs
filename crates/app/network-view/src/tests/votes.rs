@@ -3,7 +3,7 @@
 use abi::open::Open;
 use programs::{Change, Pending, Programs};
 use valset::{Motion, Op, Setting as Voted, Valset, Waiting};
-use view::methods::{ChainHeads, Head, LinkPlace, ProgramDescribe};
+use view::methods::{ChainHeads, Head, LinkPlace};
 use view::testing::TestAppContext;
 
 use super::host::*;
@@ -79,11 +79,9 @@ fn a_valset_older_than_a_vote_that_names_a_block_is_sent_none_or_it_could_never_
     let motion = promotes();
     let mut cx = open(Net {
         waiting: vec![waits(&motion, vec![node_key(1)])],
+        reads_a_block_in_a_vote: false,
         ..Net::default()
     });
-    cx.host().handle::<ProgramDescribe>(|_| Ok(None));
-    cx.host().stand::<Valset>().moved();
-    cx.run_until_parked();
     press(&mut cx, &format!("vote-{}", id(&motion)));
     press(&mut cx, &format!("network-agree-{}", id(&motion)));
     assert_eq!(sent(&cx), [Op::Vote(motion)]);
