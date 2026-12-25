@@ -14,6 +14,10 @@ pub const PROGRAM: &str = "ducktape-industries/subscriptions";
 
 pub const ROLE: &str = "subscriptions";
 
+/// What this program's own screen, Now, says it shows, and so the name every link to it holds. The
+/// app looks for a window of it, open or closed, under this name alone.
+pub const NOW: &str = "now";
+
 pub fn seated(env: impl std::ops::Deref<Target = Env>) -> Option<ProgramId> {
     env.role(ROLE).ok().cloned()
 }

@@ -560,6 +560,9 @@ showing it, in any window, as a browser closes a tab; an app's row closes none, 
 no item may be one whose item is still asked. Clicking a row opens its link, which
 raises the window that already shows the item or opens one, and the window shows the item alone. An app's row
 opens the app's own view, and is the row in front while the pane in front shows that app and none of its items.
+The app itself opens by one link wherever it is pressed (`app_link`): the program's alone, or for Now, whose own
+screen says it shows `now`, with that name. The host keeps a closed window, and finds an open one, under what it said it
+showed, so an app opened by any other link starts again and waits for the network.
 
 Under the pointer, the row it is on shows its preview beside it, in the view's deferred layer,
 which the host draws over the whole window for the sidebar's slot: the card

@@ -547,8 +547,21 @@ impl Sidebar {
         self.link(program, &tail)
     }
 
+    /// The link a press on the app itself opens: by the name its own screen says it shows, so that it
+    /// is found as it was left. Where the app is only named, as Tidy names a row, its link is bare.
+    fn app_link(&self, program: &str) -> Option<String> {
+        let shown = match program {
+            subscriptions_contract::PROGRAM => subscriptions_contract::NOW,
+            _ => "",
+        };
+        self.listed_link(program, shown)
+    }
+
     fn item_link(&self, item: &OpenItem) -> Option<String> {
-        self.listed_link(&item.program, &item.item)
+        match item.is_an_app() {
+            true => self.app_link(&item.program),
+            false => self.listed_link(&item.program, &item.item),
+        }
     }
 
     fn pick_mode(&mut self, index: usize, cx: &mut Context<Self>) {

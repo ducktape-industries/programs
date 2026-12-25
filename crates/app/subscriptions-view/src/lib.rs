@@ -6,6 +6,7 @@ use futures::StreamExt as _;
 use futures::future::join_all;
 use newest_view::{Did, Place};
 use serde::{Deserialize, Serialize};
+use subscriptions_contract::NOW;
 use view::Paged;
 use view::accounts::Accounts;
 use view::host::Page;
@@ -22,7 +23,6 @@ mod walk;
 
 use hands::Hands;
 
-const SHOWING: &str = "now";
 const LINES: u64 = 4;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -85,7 +85,7 @@ impl View for Now {
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         cx.host().notify::<HostTitle>(Self::NAME.to_owned());
-        cx.host().notify::<HostShowing>(SHOWING.to_owned());
+        cx.host().notify::<HostShowing>(NOW.to_owned());
         self.reads(cx);
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => view.seated(session, cx),

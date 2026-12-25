@@ -17,6 +17,8 @@ view = { path = "../../sdk/view" }
 newest-view = { path = "../../sdk/newest-view" }
 # who works now, on what and with which tool
 working-view = { path = "../../sdk/working-view" }
+# the name a link to this screen holds
+subscriptions-contract = { path = "../subscriptions/contract" }
 harness-contract = { path = "../harness/contract" }
 # whether an account is an agent, which sleeps, or a person
 identity-contract = { path = "../../system/identity/contract" }

@@ -79,6 +79,26 @@ fn what_is_said_heads_the_ask_and_one_press_says_it_again() {
 }
 
 #[test]
+fn an_app_on_desk_is_named_to_the_agent_by_a_link_with_nothing_in_it() {
+    let program = subscriptions::PROGRAM;
+    let mut cx = desk_of_two(&Quickchat::default());
+    cx.host().stream::<WatchSlotRail>().send(SlotRail {
+        rows: vec![SlotRow {
+            program: program.into(),
+            label: "Now".into(),
+            ..SlotRow::default()
+        }],
+    });
+    cx.run_until_parked();
+    press(&mut cx, "mode-resources");
+    press(&mut cx, &format!("program-{program}-desk"));
+    tidy_with_chief(&mut cx);
+    let bare = ducklink::mint("testnet#0a1b2c3d", program, &[]).unwrap();
+    let (asked, within) = (asked(&cx), format!("{bare}/"));
+    assert!(asked.contains(&bare) & !asked.contains(&within), "{asked}");
+}
+
+#[test]
 fn the_arrows_walk_what_was_said_and_typing_or_escape_leaves_it() {
     let mut cx = desk_of_two(&Quickchat::default());
     tidy_with_chief(&mut cx);

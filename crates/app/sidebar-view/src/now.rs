@@ -142,7 +142,7 @@ impl Sidebar {
     fn now_alone(&self) -> Option<String> {
         let program = subscriptions_contract::PROGRAM;
         let has_a_screen = (self.slot.rail.rows.iter()).any(|row| row.program == program);
-        let alone = ducklink::mint(&self.reader.chain, program, &["now"])?;
+        let alone = self.app_link(program)?;
         has_a_screen.then_some(alone)
     }
 

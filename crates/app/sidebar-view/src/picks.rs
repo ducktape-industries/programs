@@ -3,6 +3,7 @@ use view::design;
 use view::prelude::*;
 
 use crate::menu::Target;
+use crate::model::names_an_app;
 use crate::resources::{self, Line};
 use crate::workspace::{self, Holder};
 use crate::{DESK, LIST, LOOK, Mode, Node, Sidebar, Spot};
@@ -63,10 +64,14 @@ impl Sidebar {
             }
             Spot::Folder(folder) => self.toggle_held(Holder::Folder(*folder), cx),
             Spot::Filed(address) => {
-                if let Some((program, item)) = workspace::resource(address) {
-                    self.read_notices(&program, &item);
+                let named = workspace::resource(address);
+                if let Some((program, item)) = &named {
+                    self.read_notices(program, item);
                 }
-                let link = ducklink::on_chain(&self.reader.chain, address);
+                let link = match named {
+                    Some((program, item)) if names_an_app(&item) => self.app_link(&program),
+                    _ => ducklink::on_chain(&self.reader.chain, address),
+                };
                 self.look(link, cx);
             }
             Spot::Held(holder) => self.stand_again(holder),
@@ -90,7 +95,7 @@ impl Sidebar {
 
     pub(crate) fn open_program(&mut self, program: &str, cx: &mut Context<Self>) {
         self.opened_from_resources(program, cx);
-        let link = self.link(program, &[]);
+        let link = self.app_link(program);
         self.open(link, cx);
     }
 

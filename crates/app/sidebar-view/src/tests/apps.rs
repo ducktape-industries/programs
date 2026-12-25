@@ -173,6 +173,43 @@ fn an_app_filed_in_workspace_has_the_rails_name_and_is_not_findable_or_asked_abo
 }
 
 #[test]
+fn now_opens_by_the_name_its_screen_shows_from_every_line_that_is_the_app_itself() {
+    let program = subscriptions::PROGRAM;
+    let named = ducklink::mint("testnet#0a1b2c3d", program, &["now"]).unwrap();
+    let address = ducklink::path(program, &[]).unwrap();
+    let tree = Tree::default();
+    tree.put(Parent::Top, filed(&address, Parent::Top));
+    let Workspace { mut cx, .. } = sharing(tree);
+    cx.host().stream::<WatchSlotRail>().send(SlotRail {
+        rows: vec![SlotRow {
+            program: program.into(),
+            label: "Now".into(),
+            ..SlotRow::default()
+        }],
+    });
+    cx.run_until_parked();
+    let mut opens = |line: &str, presses: &[&str]| {
+        let before = cx.host().visited(LinkPlace::Here).len();
+        for key in presses {
+            cx.simulate_click(key);
+            cx.run_until_parked();
+        }
+        let opened = cx.host().visited(LinkPlace::Here).split_off(before);
+        assert_eq!(opened, std::slice::from_ref(&named), "{line}");
+    };
+    opens("filed in Workspace", &[&format!("filed-{address}")]);
+    let line = format!("program-{program}");
+    opens("in Resources", &["mode-resources", &line]);
+    let (puts, row) = (format!("{line}-desk"), format!("row-{}", app_key(program)));
+    opens("on Desk", &[&puts, &row]);
+    right_press(&mut cx, &line);
+    cx.simulate_click("sidebar-menu/open");
+    cx.run_until_parked();
+    let opened = cx.host().visited(LinkPlace::Here);
+    assert_eq!(opened, vec![named; 4], "from the app's menu");
+}
+
+#[test]
 fn an_apps_row_is_called_as_the_rail_calls_it_and_keeps_its_name_off_the_rail() {
     let Workspace { mut cx, view, .. } = resources();
     let rail = cx.host().stream::<WatchSlotRail>();

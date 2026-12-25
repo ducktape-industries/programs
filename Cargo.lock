@@ -10299,6 +10299,7 @@ dependencies = [
  "scene-view",
  "serde",
  "subscriptions",
+ "subscriptions-contract",
  "view",
  "working-view",
 ]
