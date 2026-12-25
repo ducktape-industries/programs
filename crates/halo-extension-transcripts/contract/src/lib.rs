@@ -123,7 +123,7 @@ impl Default for Config {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Writes down what a recording says. Use it for the words of a voice message or any other recorded speech the network holds, and to see why one has none. A sound is named by the blobs its file's bytes are in, in order, so the same recording is written down once wherever it is posted, and its words are kept for every reader. The network does it itself: the node this program is placed on that holds the fewest sounds, of those whose slot takes the labels the params name, fetches the open speech model and the engine they name once, hears one sound at a time with them, and no sound leaves the network's own computers. The words are a machine's and may be wrong; a sound in which nobody speaks has none."
+    "Writes down what a recording says. Use it for the words of a voice message or any other recorded speech the network holds, and to see why one has none. A sound is named by the blobs its file's bytes are in, in order, so the same recording is written down once wherever it is posted, and its words are kept for every reader. The network does it itself: the node this program is placed on that holds the fewest sounds, and of equals the one it was placed on first, of those whose slot takes the labels the params name, fetches the open speech model and the engine they name once, hears one sound at a time with them, and no sound leaves the network's own computers. The words are a machine's and may be wrong; a sound in which nobody speaks has none."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]

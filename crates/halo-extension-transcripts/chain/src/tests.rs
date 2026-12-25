@@ -328,6 +328,15 @@ fn a_sound_goes_to_the_node_that_holds_the_fewest_of_those_whose_slot_takes_it()
 }
 
 #[test]
+fn of_nodes_that_hold_as_many_a_sound_goes_to_the_one_placed_first_whatever_its_key() {
+    for (first, then) in [(NODE, SPARE), (SPARE, NODE)] {
+        let chain = founded(&[first, then]);
+        is_told(&chain, 1);
+        assert_eq!((on(&chain, first), on(&chain, then)), (1, 0));
+    }
+}
+
+#[test]
 fn only_the_node_a_sound_is_on_says_what_became_of_it_and_only_once_it_is_over() {
     let chain = founded(&[NODE, SPARE]);
     is_told(&chain, 1);

@@ -1,7 +1,6 @@
-//! The transcripts extension's chain side: a sound nobody asked about before goes to the node that
-//! holds the fewest of those whose slot takes it, everyone who asks meanwhile waits for the same
-//! writing, and what that node says it says is kept and told to each of them. What kind of computer
-//! a node is, it says once, and that is kept while the program is placed there.
+//! The transcripts extension's chain side: a sound goes to the node that holds the fewest, of equals
+//! the one placed first, whoever asks meanwhile waits for the same writing, and what the node says it
+//! says is kept and told to each. A node says once what computer it is, kept while it is placed.
 #[cfg(test)]
 mod tests;
 
@@ -13,7 +12,7 @@ use ::program::{
     decoded, invalid, not_found, unauthorized, wrong_state,
 };
 use abi::open::Open;
-use abi::role::halo::{Capability, MAX_PAGE};
+use abi::role::halo::{Capability, MAX_PAGE, PlacementId};
 use awaits_contract::Resolve as _;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use contract::*;
@@ -199,7 +198,7 @@ fn begun(ctx: &ExecCtx, key: Key, sound: Vec<BlobId>) -> Result<Said, Error> {
 }
 
 fn freest(ctx: &QueryCtx, labels: &[String]) -> Result<Option<Vec<u8>>, Error> {
-    let mut freest: Option<(u64, Vec<u8>)> = None;
+    let mut freest: Option<((u64, PlacementId), Vec<u8>)> = None;
     let mut after = None;
     loop {
         let (placements, next) = halo_queue::slots(ctx, after, MAX_PAGE)?;
@@ -207,9 +206,9 @@ fn freest(ctx: &QueryCtx, labels: &[String]) -> Result<Option<Vec<u8>>, Error> {
             if !halo_queue::terms_of(ctx, placement.id)?.takes(labels, None) {
                 continue;
             }
-            let held = ON_NODE.count(ctx, &placement.node)?;
-            if freest.as_ref().is_none_or(|(fewest, _)| held < *fewest) {
-                freest = Some((held, placement.node));
+            let holds = (ON_NODE.count(ctx, &placement.node)?, placement.id);
+            if freest.as_ref().is_none_or(|(least, _)| holds < *least) {
+                freest = Some((holds, placement.node));
             }
         }
         match next {
