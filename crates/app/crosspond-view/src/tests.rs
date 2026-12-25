@@ -4,7 +4,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use super::*;
-use view::methods::{Head, Query};
+use view::methods::{ClipboardWrite, Head, Query};
 use view::testing::TestAppContext;
 
 const TIP: u64 = 4200;
@@ -291,6 +291,19 @@ fn a_queue_that_is_refused_leaves_the_link_and_its_receipts_shown() {
     assert!(has(&cx, "The queue did not read: no queue here"));
     assert!(has(&cx, "12,026"));
     assert!(has(&cx, "No receipt kept."));
+    serve(&cx, vec![stuck()], Rc::new(Cell::new(7)));
+    cx.simulate_click("crosspond-queue-retry");
+    cx.run_until_parked();
+    assert!(has(&cx, "6 owed"), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_open_links_network_is_copied_whole() {
+    let mut cx = owing(7);
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    cx.simulate_click("crosspond-network");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<ClipboardWrite>(), ["03".repeat(32)]);
 }
 
 fn holds_the_keys(cx: &TestAppContext, key: &str) -> bool {

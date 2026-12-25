@@ -1,12 +1,13 @@
 //! Slow blocks' processing as stacked phases on the History's block axis, and the selected
 //! block's timing, slowest transaction and slowest commit step beneath the charts.
 use view::design::{Ladder, Series, Span, Stacks};
+use view::methods::refusal::UNKNOWN_REQUEST;
 use view::methods::{SlowBlock, SlowBlocksPage};
 use view::prelude::*;
 
 use super::network::{ceiling, grid, millis, picking, scale};
-use crate::Nodes;
 use crate::health::{History, Series as Window, processing::phases};
+use crate::{Nodes, tell};
 
 pub(super) fn chart(
     health: &History,
@@ -83,19 +84,29 @@ pub(super) fn chart(
     Some(picking(health, "processing", chart, cx))
 }
 
-pub(super) fn details(selected: Option<u64>, window: &Window, theme: &Theme) -> AnyElement {
+fn unread(refusal: &Error, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> AnyElement {
+    let why = design::sentence(refusal);
+    let why = format!("Slow-block processing unavailable: {why}");
+    if refusal.code == UNKNOWN_REQUEST {
+        return design::quiet(why, theme).into_any_element();
+    }
+    let retry = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| {
+        tell(&view.history, cx, History::retry);
+    });
+    design::refused("nodes-processing", why, ladder, theme, retry).into_any_element()
+}
+
+pub(super) fn details(
+    selected: Option<u64>,
+    window: &Window,
+    answers: &design::Answers,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> AnyElement {
     let page = match &window.processing {
         Ok(page) => page,
-        Err(error) => {
-            return design::quiet(
-                format!(
-                    "Slow-block processing unavailable: {}",
-                    design::sentence(error)
-                ),
-                theme,
-            )
-            .into_any_element();
-        }
+        Err(refusal) => return unread(refusal, ladder, theme, cx),
     };
     div()
         .id("nodes-processing")
@@ -107,7 +118,7 @@ pub(super) fn details(selected: Option<u64>, window: &Window, theme: &Theme) -> 
             theme,
         ))
         .child(metadata(page, theme))
-        .child(inspector(selected, page, theme))
+        .child(inspector(selected, page, answers, ladder, theme, cx))
         .into_any_element()
 }
 
@@ -128,7 +139,14 @@ fn metadata(page: &SlowBlocksPage, theme: &Theme) -> AnyElement {
     .into_any_element()
 }
 
-fn inspector(selected: Option<u64>, page: &SlowBlocksPage, theme: &Theme) -> AnyElement {
+fn inspector(
+    selected: Option<u64>,
+    page: &SlowBlocksPage,
+    answers: &design::Answers,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &Context<Nodes>,
+) -> AnyElement {
     let block = selected.and_then(|height| page.blocks.iter().find(|block| block.height == height));
     let Some(block) = block else {
         return design::quiet(
@@ -194,21 +212,43 @@ fn inspector(selected: Option<u64>, page: &SlowBlocksPage, theme: &Theme) -> Any
             ),
             theme,
         ))
-        .child(slowest(block, theme))
+        .child(slowest(block, answers, ladder, theme, cx))
         .into_any_element()
 }
 
-fn slowest(block: &SlowBlock, theme: &Theme) -> AnyElement {
+fn slowest(
+    block: &SlowBlock,
+    answers: &design::Answers,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &Context<Nodes>,
+) -> AnyElement {
     let transaction =
         block
             .slowest
             .as_ref()
             .map_or("Slowest transaction unavailable".into(), |tx| {
                 format!(
-                    "Slowest transaction: {} · position {} · {} ms · {}",
-                    tx.program, tx.position, tx.ms, tx.tx
+                    "Slowest transaction: {} · position {} · {} ms",
+                    tx.program, tx.position, tx.ms
                 )
             });
+    let id = block.slowest.as_ref().map(|tx| {
+        let (id, what) = ("nodes-slowest-transaction", "transaction id");
+        design::value_to_copy(id, what, tx.tx.clone(), ladder, theme)
+            .shown(design::short_hex(&tx.tx))
+            .mono()
+            .copies(answers, |view: &mut Nodes| &mut view.answers, cx)
+    });
+    let transaction = div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap_x(design::space::SM)
+        .text_size(design::text::SECONDARY)
+        .text_color(theme.muted)
+        .child(transaction)
+        .children(id);
     let step =
         block
             .commit_step
@@ -225,7 +265,7 @@ fn slowest(block: &SlowBlock, theme: &Theme) -> AnyElement {
         .flex()
         .flex_col()
         .gap(design::space::XXS)
-        .child(design::quiet(transaction, theme))
+        .child(transaction)
         .child(design::quiet(step, theme))
         .into_any_element()
 }

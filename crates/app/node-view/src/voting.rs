@@ -92,6 +92,10 @@ impl Voting {
         !self.voices.is_empty()
     }
 
+    pub(crate) fn sends(&self) -> bool {
+        self.casting.is_some()
+    }
+
     pub(crate) fn pressable(&self) -> bool {
         self.casting.is_none() && self.motions.ready().is_some()
     }
@@ -152,7 +156,7 @@ impl Nodes {
         self.voting.hearing = Some(hearing);
     }
 
-    fn read_motions(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn read_motions(&mut self, cx: &mut Context<Self>) {
         if !self.voting.votes() {
             return;
         }

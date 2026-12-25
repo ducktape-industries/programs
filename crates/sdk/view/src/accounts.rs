@@ -433,8 +433,12 @@ impl Found {
         found: fn(&mut V) -> &mut Found,
         of: Of<V>,
     ) {
-        found(view).pages += 1;
+        let held = found(view);
+        if held.refused.is_none() {
+            held.pages += 1;
+        }
         ask_found(view, cx, found, of);
+        cx.notify();
     }
 
     pub fn close(&mut self) {
@@ -458,7 +462,7 @@ impl Found {
     }
 
     pub fn is_loading(&self) -> bool {
-        !self.landed && self.refused.is_none()
+        !self.landed && self.refused().is_none()
     }
 
     pub fn is_of(&self, starts: &str) -> bool {
@@ -469,8 +473,13 @@ impl Found {
         self.more
     }
 
+    pub fn further(&self) -> crate::design::Further<'_> {
+        let refused = self.refused.as_ref();
+        crate::design::Further::of(self.more | refused.is_some(), self.asking, refused)
+    }
+
     pub fn refused(&self) -> Option<&Error> {
-        self.refused.as_ref()
+        self.refused.as_ref().filter(|_| !self.asking)
     }
 }
 
@@ -501,7 +510,7 @@ fn ask_found<V: View>(
                 cx.log_refused("the accounts found by name", &refusal);
                 let found = found(view);
                 (found.faces, found.more) = (Vec::new(), false);
-                found.refused = Some(refusal);
+                (found.landed, found.refused) = (false, Some(refusal));
             }
         }
         cx.notify();
@@ -520,6 +529,7 @@ mod tests {
     use serde::{Deserialize, Serialize};
 
     use super::{Accounts, Found, KEPT, Open, Principal};
+    use crate::design::Further;
     use crate::host::Error;
     use crate::methods::{self, Capability, StoreGet};
     use crate::testing::TestAppContext;
@@ -776,6 +786,19 @@ mod tests {
         cx.host().refuse::<Identity>("refused", "No node answers.");
         look(&mut cx, &door, "ada");
         assert_eq!(found(&door), Vec::<u64>::new());
-        assert!(door.read(|door| door.found.refused().is_some()));
+        let refused = Error::new("refused", "No node answers.");
+        assert!(!door.read(|door| door.found.is_loading()));
+        door.read(|door| assert_eq!(door.found.further(), Further::Refused(&refused)));
+        serve(&cx, &people());
+        cx.update(&door, |door, _, cx| {
+            Found::show_more(door, cx, |door| &mut door.found, |door| &mut door.accounts);
+        });
+        cx.run_until_parked();
+        assert_eq!(
+            found(&door),
+            [1],
+            "the search refused is what is asked again"
+        );
+        door.read(|door| assert_eq!(door.found.further(), Further::Ended));
     }
 }

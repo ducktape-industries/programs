@@ -7,7 +7,7 @@ use view::design::Kind;
 use view::prelude::*;
 
 use super::vote::{self, Begins};
-use super::{On, fact, group, heading, quiet};
+use super::{Elsewhere, On, fact, group, heading, opens, quiet};
 use crate::setting::{Place, Setting};
 use crate::values::{self, Votable};
 use crate::{Busy, NetworkSettings};
@@ -285,11 +285,12 @@ pub fn sections(on: On, setting: Setting, cx: &mut Context<NetworkSettings>) -> 
     }
     let refuses = match values::votable(on.network, setting) {
         Votable::Yes => None,
-        Votable::AfterRules => Some(AFTER_RULES),
-        Votable::AfterValset => Some(AFTER_VALSET),
+        Votable::AfterRules => Some((AFTER_RULES, None)),
+        Votable::AfterValset => Some((AFTER_VALSET, opens(on, Elsewhere::Apps))),
     };
-    if let Some(why) = refuses {
+    if let Some((why, elsewhere)) = refuses {
         let body = group().child(about).child(quiet(why, on));
+        let body = body.children(elsewhere);
         return vec![body, vote::who_decides(on)];
     }
     if let Some((next, at)) = values::coming(on.network, setting) {

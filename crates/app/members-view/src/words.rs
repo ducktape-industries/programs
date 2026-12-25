@@ -67,16 +67,14 @@ pub(crate) fn matching(found: usize, goes_on: bool) -> String {
     }
 }
 
+pub(crate) const DEVICE_KEY: &str = "this device’s key";
+
 pub(crate) fn device_key(short: &str) -> String {
     format!("Key {}", design::spelled(short))
 }
 
 pub(crate) const STATUS_SAVED: &str = "Status saved";
 pub(crate) const STATUS_CLEARED: &str = "Status cleared";
-
-pub(crate) fn more(what: &str) -> String {
-    format!("More {what}")
-}
 
 pub(crate) fn account_title(number: u64) -> String {
     format!("Account {number}")

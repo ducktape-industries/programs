@@ -49,7 +49,7 @@ fn summary(
         Loadable::Ready(observed) | Loadable::Reloading(observed, _) => {
             block.child(design::figures(figures(observed, ladder, theme), ladder))
         }
-        Loadable::Failed(refusal) => block.child(unreported(refusal, theme)),
+        Loadable::Failed(refusal) => block.child(unreported(refusal, ladder, theme, cx)),
         _ => block.child(design::waiting(
             "nodes-storage-loading",
             words::READING_STORAGE,
@@ -59,12 +59,21 @@ fn summary(
     block.children(peer::motions(view, node, ladder, theme, cx))
 }
 
-fn unreported(refusal: &Error, theme: &Theme) -> Stateful<Div> {
-    let words = match refusal.code == UNKNOWN_REQUEST {
-        true => words::NO_STORAGE.to_owned(),
-        false => format!("Storage unavailable: {}", design::sentence(refusal)),
-    };
-    parts::unread("nodes-storage-unread", words, theme)
+fn unreported(
+    refusal: &Error,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Stateful<Div> {
+    if refusal.code == UNKNOWN_REQUEST {
+        let words = words::NO_STORAGE.to_owned();
+        return parts::unread("nodes-storage-unread", words, theme);
+    }
+    let why = format!("Storage unavailable: {}", design::sentence(refusal));
+    let retry = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| {
+        tell(&view.storage, cx, Storage::read);
+    });
+    design::refused("nodes-storage", why, ladder, theme, retry)
 }
 
 fn figures(observed: &Observed, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
@@ -424,11 +433,13 @@ fn network(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>
         Some(Err(refusal)) if refusal.code == UNKNOWN_REQUEST => {
             block.child(design::quiet(words::NO_TRAFFIC, theme))
         }
-        Some(Err(refusal)) => block.child(parts::unread(
-            "nodes-traffic-unread",
-            format!("Traffic unavailable: {}", design::sentence(refusal)),
-            theme,
-        )),
+        Some(Err(refusal)) => {
+            let why = format!("Traffic unavailable: {}", design::sentence(refusal));
+            let retry = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| {
+                tell(&view.traffic, cx, Traffic::retry);
+            });
+            block.child(design::refused("nodes-traffic", why, ladder, theme, retry))
+        }
         None => block.child(design::waiting(
             "nodes-traffic-loading",
             "Reading traffic",

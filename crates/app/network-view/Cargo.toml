@@ -28,6 +28,8 @@ valset-contract = { path = "../../system/valset/contract" }
 programs-contract = { path = "../../system/programs/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 halo-contract = { path = "../../system/halo/contract" }
+# the page an app is updated on
+updates-contract = { path = "../updates/contract" }
 egress-contract = { path = "../egress/contract" }
 # the networks updates come from
 release-contract = { path = "../release/contract" }

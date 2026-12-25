@@ -114,6 +114,9 @@ fn a_vote_that_names_another_source_says_so_before_it_is_joined() {
         assert_eq!(says(&cx, ask), why.is_some(), "{:?}", cx.texts());
         assert!(why.is_none_or(|why| says(&cx, why)), "{:?}", cx.texts());
         assert_eq!(says(&cx, check), names_a_check, "{:?}", cx.texts());
+        if names_a_check {
+            assert_eq!(copied(&mut cx, "network-core-check"), check);
+        }
         press(&mut cx, GO);
         assert_eq!(sent(&cx), [joined(motion)]);
     }
@@ -121,7 +124,7 @@ fn a_vote_that_names_another_source_says_so_before_it_is_joined() {
 
 #[test]
 fn a_valset_that_does_not_know_the_vote_is_updated_in_apps_first() {
-    let cx = shows(alone(Software {
+    let mut cx = shows(alone(Software {
         heard: false,
         ..Software::default()
     }));
@@ -132,6 +135,8 @@ fn a_valset_that_does_not_know_the_vote_is_updated_in_apps_first() {
         ],
     );
     has_none(&cx, &[GO]);
+    press(&mut cx, "network-to-apps");
+    assert!(visited(&cx).ends_with("ducktape-industries/updates"));
 }
 
 #[test]
@@ -458,7 +463,7 @@ fn a_vote_for_a_node_nobody_looked_at_has_its_command_in_place_of_agree() {
         (2, node_key(4), false),
         (2, node_key(1), true),
     ] {
-        let cx = shows(Net {
+        let mut cx = shows(Net {
             validators: 4,
             voices,
             waiting: vec![waits(&motion, vec![voter])],
@@ -466,6 +471,8 @@ fn a_vote_for_a_node_nobody_looked_at_has_its_command_in_place_of_agree() {
             ..hears_no_node(vec![7; 32])
         });
         reads(&cx, &["Also waiting for votes", &command]);
+        let line = format!("network-upgrade-{RUNNING}-193");
+        assert_eq!(copied(&mut cx, &line), command);
         has_none(&cx, &[GO, &agree]);
         assert_eq!(cx.find(&take_back).is_some(), may_take_back);
     }
@@ -477,10 +484,14 @@ fn a_node_or_a_network_that_cannot_say_leaves_the_rest_of_the_page() {
         offers: None,
         ..Software::default()
     });
-    let cx = shows(too_old);
+    let mut cx = shows(too_old);
     reads(&cx, &["Not checked", "By invite"]);
     assert!(says(&cx, "Update that first"), "{:?}", cx.texts());
     has_none(&cx, &[GO]);
+    core_offers(&cx, Software::default().offers);
+    press(&mut cx, "network-setting-retry");
+    has_none(&cx, &["network-setting-retry"]);
+    assert!(!says(&cx, "Update that first"), "{:?}", cx.texts());
 }
 
 fn newer(state: release::State) -> release::Arrival {

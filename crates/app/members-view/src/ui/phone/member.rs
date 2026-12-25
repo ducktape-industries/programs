@@ -16,7 +16,7 @@ use super::over_the_roster;
 use super::parts::{face_key, name_key, quiet, waiting, you};
 use crate::activity::{Recent, Signed};
 use crate::member::Member;
-use crate::ui::WORDS;
+use crate::ui::{WORDS, key_to_copy};
 use crate::{
     Device, Group, Members, Row, Told, explorer_account, explorer_block, name_or_number, opens,
     spoken, standing_badge, valset_badge, words,
@@ -52,7 +52,7 @@ pub(super) fn page(
             crate::trust::told(view, row, ladder, theme)
                 .map(|told| told.px(space::BLOCK).pb(space::LG)),
         )
-        .children(devices(view, row, ladder, theme));
+        .children(devices(view, row, cx, ladder, theme));
     body = body.children(manages(view, member, cx, ladder, theme));
     body = body.children(crate::owned::policies(
         view,
@@ -62,7 +62,7 @@ pub(super) fn page(
         theme,
     ));
     if !row.devices.is_empty() {
-        body = body.children(activity(&read.activity, ladder, theme));
+        body = body.children(activity(&read.activity, member, ladder, theme));
     }
     if row.group() == Group::Agents {
         let note = words::managed_where(row.harnessed);
@@ -227,7 +227,13 @@ fn actions(view: &Members, row: &Row, explorer: String, ladder: &Ladder, theme: 
         ))
 }
 
-fn devices(view: &Members, row: &Row, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
+fn devices(
+    view: &Members,
+    row: &Row,
+    cx: &Context<Members>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Vec<AnyElement> {
     let count = row.devices.len();
     let head = design::section_head("members-devices", words::DEVICES, ladder, theme)
         .child(count.to_string());
@@ -241,7 +247,7 @@ fn devices(view: &Members, row: &Row, ladder: &Ladder, theme: &Theme) -> Vec<Any
         ));
     }
     let rows = row.devices.iter().enumerate();
-    section.extend(rows.map(|(index, device)| device_row(view, index, device, ladder, theme)));
+    section.extend(rows.map(|(index, device)| device_row(view, index, device, cx, ladder, theme)));
     section
 }
 
@@ -249,13 +255,11 @@ fn device_row(
     view: &Members,
     index: usize,
     device: &Device,
+    cx: &Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let hex = device.hex();
-    let short = design::short_hex(&hex);
-    let said = words::device_key(&short);
-    let glyph = match hex == view.signer {
+    let glyph = match device.hex() == view.signer {
         true => "smartphone",
         false => "key-round",
     };
@@ -273,8 +277,10 @@ fn device_row(
         ))
         .child(
             design::row_words(design::one_line(div(), ladder).child(label)).child(
-                design::read_as(design::row_caption(short, ladder, theme).id("key"), said)
-                    .font_family(design::fonts::FAMILY_MONO),
+                div()
+                    .text_type(ladder.caption)
+                    .text_color(theme.muted)
+                    .child(key_to_copy(view, index, device, cx, ladder, theme)),
             ),
         )
         .child(added)
@@ -303,7 +309,7 @@ fn manages(
     }
     shown.extend(crate::owned::more(
         ("members-manages-more", "agents"),
-        managed.goes_on(),
+        managed.further(),
         member,
         crate::member::managed_slot,
         ladder,
@@ -343,7 +349,12 @@ fn managed_row(
     row.into_any_element()
 }
 
-fn activity(recent: &Loadable<Recent>, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
+fn activity(
+    recent: &Loadable<Recent>,
+    member: &Entity<Member>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Vec<AnyElement> {
     let head = design::section_head("members-activity", words::RECENT_ACTIVITY, ladder, theme);
     let body = match recent {
         Loadable::Idle | Loadable::Loading(_) => vec![waiting(
@@ -352,12 +363,11 @@ fn activity(recent: &Loadable<Recent>, ladder: &Ladder, theme: &Theme) -> Vec<An
             ladder,
             theme,
         )],
-        Loadable::Failed(refusal) => vec![quiet(
-            "members-activity-refused",
-            design::sentence(refusal),
-            ladder,
-            theme,
-        )],
+        Loadable::Failed(refusal) => {
+            let read = Member::read_activity;
+            let refused = crate::again("members-activity", refusal, (member, read), ladder, theme);
+            vec![refused.into_any_element()]
+        }
         Loadable::Ready(recent) | Loadable::Reloading(recent, _) if recent.items.is_empty() => {
             vec![quiet(
                 "members-no-activity",

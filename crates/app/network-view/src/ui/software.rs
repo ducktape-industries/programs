@@ -97,7 +97,7 @@ fn update(on: On, software: &Software, update: &ByVote, cx: &mut Context<Network
     let votes = is_voted.then(|| computers::votes(on, software, update));
     group()
         .child(quiet(does(software, update), on))
-        .children(source::another(on, software, update))
+        .children(source::another(on, software, update, cx))
         .children(votes)
         .children(bringing(on))
         .children(computers::cast(
@@ -110,7 +110,7 @@ fn update(on: On, software: &Software, update: &ByVote, cx: &mut Context<Network
 }
 
 pub fn sections(on: On, cx: &mut Context<NetworkSettings>) -> Vec<Div> {
-    let software = match waits_for(&on.view.software, on) {
+    let software = match waits_for(&on.view.software, on, NetworkSettings::read_software, cx) {
         Ok(software) => software,
         Err(waits) => return vec![waits],
     };

@@ -300,6 +300,16 @@ impl Secrets {
         cx.notify();
     }
 
+    fn leave_form(&mut self, cx: &mut Context<Self>) {
+        self.form = None;
+        cx.notify();
+    }
+
+    fn approvals(&self) -> Option<String> {
+        let chain = &self.reader.as_ref()?.chain;
+        ducklink::mint(chain, approvals_contract::PROGRAM, &[])
+    }
+
     fn settle_keys(&mut self, window: &mut Window, _: &mut Context<Self>) {
         let has_landed = match &self.open {
             Open::Secret(open) => self.out.is_none() & open.get().offers_a_new_value(),

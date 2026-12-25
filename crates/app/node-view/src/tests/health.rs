@@ -86,6 +86,10 @@ fn pointing_at_a_block_picks_it_on_every_chart() {
 fn a_history_window_stays_put_on_heads_and_can_return_to_the_latest_window() {
     let (mut cx, heads) = ready();
     assert!(shows(&cx, " now"));
+    assert!(
+        cx.find("nodes-history-newer").is_none(),
+        "nothing is newer than the latest"
+    );
     click(&mut cx, "nodes-history-older");
     assert_eq!(
         cx.host().requests::<ChainFacts>().last().unwrap().before,
@@ -142,7 +146,7 @@ fn a_missing_predecessor_is_unknown_not_zero_throughput() {
 }
 
 #[test]
-fn unavailable_history_is_explicit_and_refresh_retries_it() {
+fn unavailable_history_is_explicit_and_a_press_under_it_retries_it() {
     let mut cx = TestAppContext::new();
     node(&mut cx);
     cx.host()
@@ -151,8 +155,12 @@ fn unavailable_history_is_explicit_and_refresh_retries_it() {
     cx.open::<Nodes>();
     cx.run_until_parked();
     assert!(cx.has_text("History unavailable: History is not retained."));
+    assert!(
+        cx.find("nodes-health-refresh").is_none(),
+        "one press reads it again"
+    );
     cx.host().handle::<ChainFacts>(|page| Ok(facts(page)));
-    click(&mut cx, "nodes-health-refresh");
+    click(&mut cx, "nodes-history-retry");
     assert!(cx.find("nodes-health-detail").is_some());
     assert!(cx.host().requests::<view::methods::ClockTicks>().is_empty());
 }

@@ -180,7 +180,7 @@ fn row(shown: Shown, cx: &mut Context<NetworkSettings>) -> Div {
 }
 
 pub fn sections(on: On, cx: &mut Context<NetworkSettings>) -> Vec<Div> {
-    let following = match waits_for(&on.view.following, on) {
+    let following = match waits_for(&on.view.following, on, NetworkSettings::read_following, cx) {
         Ok(Some(following)) => following,
         Ok(None) => return vec![quiet(NONE, on)],
         Err(waits) => return vec![waits],

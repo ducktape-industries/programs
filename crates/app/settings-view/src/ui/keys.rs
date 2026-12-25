@@ -10,6 +10,7 @@ use crate::queries::{Key, Seat};
 use crate::words;
 
 const SHEET: &str = "settings/key-sheet";
+const COPY: &str = "settings/key-sheet/copy";
 
 pub(crate) fn rows(
     view: &Settings,
@@ -26,21 +27,33 @@ pub(crate) fn rows(
         .chain(others)
         .map(|(index, key)| {
             let label = words::key_label(key.label.as_deref(), index);
-            row(label, key, key.key == mine, true, cx, ladder, theme)
+            let is_this = key.key == mine;
+            let listed = Stands::Listed { is_this };
+            row(view, label, key, listed, cx, ladder, theme)
         })
         .collect()
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum Stands {
+    Alone,
+    Listed { is_this: bool },
+}
+
 pub(crate) fn row(
+    view: &Settings,
     label: String,
     key: &Key,
-    this: bool,
-    opens: bool,
+    stands: Stands,
     cx: &mut Context<Settings>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
     let hex = abi::hex(&key.key);
+    let (this, opens) = match stands {
+        Stands::Alone => (true, false),
+        Stands::Listed { is_this } => (is_this, true),
+    };
     let this_device = this.then(|| {
         design::badge(
             format!("settings/key/{hex}/this"),
@@ -77,14 +90,20 @@ pub(crate) fn row(
         .children(this_device)
         .children(pending)
         .children(validator);
-    let detailed = |details: String| {
-        design::row_caption(details, ladder, theme).id(format!("settings/key/{hex}/details"))
-    };
+    let id = format!("settings/key/{hex}/details");
     let details = match opens {
-        true => detailed(words::key_details(key)),
+        true => design::row_caption(words::key_details(key), ladder, theme).id(id),
         false => {
             let details = words::lone_key_details(key);
-            design::read_as(detailed(details.drawn), details.read)
+            let whole = format!("settings/key/{hex}/copy");
+            let whole = design::value_to_copy(whole, words::KEY, hex.clone(), ladder, theme)
+                .shown(details.drawn)
+                .heard(details.read);
+            div()
+                .id(id)
+                .text_type(ladder.caption)
+                .text_color(theme.muted)
+                .child(whole.copies(&view.answers, |view| &mut view.answers, cx))
         }
     };
     let lines = design::row_words(title).child(details);
@@ -150,6 +169,18 @@ pub(crate) fn sheet(
         .child(lettered("key", words::signs_with(key)))
         .children(this.then(|| lettered("fingerprint", words::fingerprint(&key.key))))
         .children(said.map(|said| line("said", said, theme.danger)));
+    let whole = hex.clone();
+    let copy = cx.listener(move |_: &mut Settings, _: &ClickEvent, _, cx| {
+        design::copies(
+            whole.clone(),
+            COPY,
+            |view: &mut Settings| &mut view.answers,
+            cx,
+        )
+    });
+    let copy = design::sheet_row(COPY, words::COPY_KEY, ladder, theme, copy)
+        .icon("copy")
+        .done(words::COPIED, view.answers.of(COPY, cx));
     let removed = key.key.clone();
     let pressed = cx
         .listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.remove_key(removed.clone(), cx));
@@ -177,6 +208,7 @@ pub(crate) fn sheet(
         .flex()
         .flex_col()
         .child(head)
+        .child(copy)
         .children(remove)
         .children(refused)
         .child(design::sheet_row(

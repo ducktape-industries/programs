@@ -4,7 +4,8 @@ use view::design::{Kind, Ladder, PickerChoice};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use super::{clicked, keys_follow, node_words, parts, told};
+use super::parts::{self, Elsewhere};
+use super::{Click, clicked, keys_follow, node_words, told};
 use crate::storages::{Page, Picked, field_id};
 use crate::{Nodes, words};
 
@@ -198,7 +199,8 @@ pub(super) fn render(
     if adds {
         if let Some(refusal) = offered.failed() {
             let why = design::sentence(refusal);
-            let why = parts::unread("nodes-storage-kinds-unread", why, theme);
+            let retry = clicked(cx, |view, cx| view.read_offered(cx));
+            let why = design::refused("nodes-storage-kinds", why, ladder, theme, retry);
             return section.child(why).child(cancel_alone(ladder, theme, cx));
         }
         if offered.ready().is_none() {
@@ -211,7 +213,12 @@ pub(super) fn render(
         if view.kinds().is_empty() {
             let none = words::NO_KIND.to_owned();
             let none = parts::unread("nodes-storage-no-kind", none, theme);
-            return section.child(none).child(cancel_alone(ladder, theme, cx));
+            let apps = parts::opens(view, Elsewhere::Apps, ladder, theme);
+            let cancel = cancel(ladder, theme, cx).into_any_element();
+            let verbs = apps.map(IntoElement::into_any_element).into_iter();
+            return section
+                .child(none)
+                .child(super::verbs(verbs.chain([cancel])));
         }
     }
     let mut parts: Vec<AnyElement> = Vec::new();
@@ -326,11 +333,14 @@ fn rule(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -
     parts
 }
 
-fn cancel_alone(ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Div {
+fn cancel(ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> design::Button<Click> {
     let press = clicked(cx, |view, cx| view.drop_draft(cx));
     let (id, label) = ("nodes-storage-cancel", words::CANCEL);
-    let cancel = super::button(id, label, Kind::Outline, press, ladder, theme);
-    super::verbs([cancel.into_any_element()])
+    super::button(id, label, Kind::Outline, press, ladder, theme)
+}
+
+fn cancel_alone(ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Div {
+    super::verbs([cancel(ladder, theme, cx).into_any_element()])
 }
 
 fn foot(view: &Nodes, adds: bool, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Div {
@@ -353,9 +363,6 @@ fn foot(view: &Nodes, adds: bool, ladder: &Ladder, theme: &Theme, cx: &mut Conte
     )
     .enabled(!(adds && refused))
     .busy(view.storages.draft.busy());
-    let press = clicked(cx, |view, cx| view.drop_draft(cx));
-    let (id, label) = ("nodes-storage-cancel", words::CANCEL);
-    let cancel = super::button(id, label, Kind::Outline, press, ladder, theme)
-        .enabled(!view.storages.draft.voting);
+    let cancel = cancel(ladder, theme, cx).enabled(!view.storages.draft.voting);
     super::verbs([send.into_any_element(), cancel.into_any_element()])
 }

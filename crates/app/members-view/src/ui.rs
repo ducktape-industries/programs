@@ -18,8 +18,8 @@ use crate::member::Member;
 use crate::owned::Owned;
 use crate::roster::{Instead, Line};
 use crate::{
-    Group, Members, Row, Told, explorer_account, explorer_tx, name_or_number, opens, refused,
-    spoken, standing_badge, valset_badge, words,
+    Device, Group, Members, Row, Told, explorer_account, explorer_tx, name_or_number, opens,
+    refused, spoken, standing_badge, valset_badge, words,
 };
 use view::design::Ladder;
 
@@ -289,8 +289,8 @@ fn line(
             let lit = view.selected() == Some(face.number) || cursor == Some(*place);
             member_row(view, face, lit, (items, *place), ladder, theme).into_any_element()
         }
-        Some(Line::More(group)) => list_more(*group, cx, ladder, theme),
-        Some(Line::FoundMore) => found_more(cx, ladder, theme),
+        Some(Line::More(group)) => list_more(view, *group, cx, ladder, theme),
+        Some(Line::FoundMore) => found_more(view, cx, ladder, theme),
         Some(Line::Foot) | None => div().into_any_element(),
     }
 }
@@ -316,6 +316,7 @@ fn group_head(group: Group, count: &str, is_under_another: bool, theme: &Theme) 
 }
 
 pub(crate) fn list_more(
+    view: &Members,
     group: Group,
     cx: &mut Context<Members>,
     ladder: &Ladder,
@@ -332,12 +333,22 @@ pub(crate) fn list_more(
             listed.more(cx);
         }
     });
-    crate::owned::more_button((id, &what), press, ladder, theme)
+    let listed = view.lists.get(group as usize);
+    let further = listed.map_or(design::Further::Ended, |listed| listed.further());
+    let more = design::show_more(further, (id, &what), ladder, theme, press);
+    more.map_or_else(|| div().into_any_element(), IntoElement::into_any_element)
 }
 
-pub(crate) fn found_more(cx: &mut Context<Members>, ladder: &Ladder, theme: &Theme) -> AnyElement {
+pub(crate) fn found_more(
+    view: &Members,
+    cx: &mut Context<Members>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
     let press = cx.listener(|view, _: &ClickEvent, _, cx| view.find_more(cx));
-    crate::owned::more_button(("members-found-more", FOUND), press, ladder, theme)
+    let names = ("members-found-more", FOUND);
+    let more = design::show_more(view.found.further(), names, ladder, theme, press);
+    more.map_or_else(|| div().into_any_element(), IntoElement::into_any_element)
 }
 
 fn member_row(
@@ -453,7 +464,7 @@ fn detail(
         .flex_col()
         .child(head(view, row, over, cx, theme, ladder))
         .child(crate::status::section(view, member, cx, ladder, theme))
-        .child(devices(row, ladder, theme));
+        .child(devices(view, row, cx, ladder, theme));
     detail = detail.children(manages(view, member, cx, theme, ladder));
     let (count, policies) = crate::owned::policy_rows(view, &read.policies, cx, ladder, theme);
     let policies = div().flex().flex_col().mx(-space::BLOCK).children(policies);
@@ -466,7 +477,7 @@ fn detail(
         theme,
     ));
     if !row.devices.is_empty() {
-        detail = detail.child(activity(&read.activity, theme, ladder));
+        detail = detail.child(activity(&read.activity, member, theme, ladder));
     }
     if row.group() == Group::Agents {
         detail = detail.child(
@@ -672,7 +683,13 @@ fn empty(text: &'static str, theme: &Theme) -> AnyElement {
     design::quiet(text, theme).into_any_element()
 }
 
-fn devices(row: &Row, ladder: &Ladder, theme: &Theme) -> impl IntoElement {
+fn devices(
+    view: &Members,
+    row: &Row,
+    cx: &Context<Members>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> impl IntoElement {
     let body = if row.devices.is_empty() {
         vec![empty(words::NO_DEVICES, theme)]
     } else {
@@ -681,7 +698,6 @@ fn devices(row: &Row, ladder: &Ladder, theme: &Theme) -> impl IntoElement {
             .enumerate()
             .map(|(index, device)| {
                 let label = device.title(index);
-                let hex = design::short_hex(&device.hex());
                 let row = design::table_row(
                     ElementId::named_usize("members-device", index),
                     ladder,
@@ -690,12 +706,10 @@ fn devices(row: &Row, ladder: &Ladder, theme: &Theme) -> impl IntoElement {
                 row.flex_wrap()
                     .child(design::cell(Column::Fixed(widths::COLUMN), label))
                     .child(
-                        design::read_as(
-                            design::mono(hex.clone()).id("key"),
-                            words::device_key(&hex),
-                        )
-                        .text_size(text::CAPTION)
-                        .text_color(theme.muted),
+                        div()
+                            .text_size(text::CAPTION)
+                            .text_color(theme.muted)
+                            .child(key_to_copy(view, index, device, cx, ladder, theme)),
                     )
                     .child(
                         div()
@@ -716,6 +730,25 @@ fn devices(row: &Row, ladder: &Ladder, theme: &Theme) -> impl IntoElement {
         ladder,
         theme,
     )
+}
+
+pub(crate) fn key_to_copy(
+    view: &Members,
+    index: usize,
+    device: &Device,
+    cx: &Context<Members>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Div {
+    let whole = device.hex();
+    let short = design::short_hex(&whole);
+    let heard = words::device_key(&short);
+    let id = format!("members-device-{index}-key");
+    design::value_to_copy(id, words::DEVICE_KEY, whole, ladder, theme)
+        .shown(short)
+        .heard(heard)
+        .mono()
+        .copies(&view.answers, |view| &mut view.answers, cx)
 }
 
 /// The agents a person manages; pressing one chooses it here.
@@ -777,7 +810,7 @@ fn manages(
     .collect();
     body.extend(crate::owned::more(
         ("members-manages-more", "agents"),
-        managed.goes_on(),
+        managed.further(),
         member,
         crate::member::managed_slot,
         ladder,
@@ -795,7 +828,12 @@ fn manages(
     Some(agents.into_any_element())
 }
 
-fn activity(recent: &Loadable<Recent>, theme: &Theme, ladder: &Ladder) -> impl IntoElement {
+fn activity(
+    recent: &Loadable<Recent>,
+    member: &Entity<Member>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> impl IntoElement {
     let body = match recent {
         Loadable::Idle | Loadable::Loading(_) => vec![
             div()
@@ -808,9 +846,15 @@ fn activity(recent: &Loadable<Recent>, theme: &Theme, ladder: &Ladder) -> impl I
                 .into_any_element(),
         ],
         Loadable::Failed(refusal) => vec![
-            design::announced(div().id("members-activity-refused"))
-                .child(design::quiet(design::sentence(refusal), theme))
-                .into_any_element(),
+            crate::again(
+                "members-activity",
+                refusal,
+                (member, Member::read_activity),
+                ladder,
+                theme,
+            )
+            .px_0()
+            .into_any_element(),
         ],
         Loadable::Ready(recent) | Loadable::Reloading(recent, _) if recent.items.is_empty() => {
             vec![

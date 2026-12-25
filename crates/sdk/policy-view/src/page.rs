@@ -8,7 +8,7 @@ use futures::future::try_join_all;
 use ownership_contract::{Linked, PageRequest, Party, Policy, PolicyId, Writers};
 use store::KeyCodec;
 use view::accounts::Names;
-use view::design::{Kind as ButtonKind, Ladder};
+use view::design::Ladder;
 use view::host::{Error, Page};
 use view::prelude::*;
 use view::{Div, Paged, Stateful};
@@ -24,7 +24,6 @@ pub(crate) const NONE_UNDER: &str = "No items are linked to it";
 pub(crate) const NAMED_ELSEWHERE: &str = "A program may still name this policy in its own settings, such as an egress route; ownership doesn't list those.";
 pub(crate) const READING: &str = "Reading the policy";
 pub(crate) const GONE: &str = "No policy has this number.";
-pub const MORE: &str = "Show more";
 const ANYONE: &str = "Anyone";
 
 // Which policy a page shows: one by its number, or whichever governs an item now.
@@ -90,6 +89,12 @@ impl PolicyPage {
             |page, cx| page.reread(cx),
             |page, cx| page.list_items(cx),
         );
+    }
+
+    fn reread_items(&mut self, cx: &mut Context<Self>) {
+        if let Some(items) = &mut self.items {
+            items.reread(cx);
+        }
     }
 
     fn list_items(&mut self, cx: &mut Context<Self>) {
@@ -292,7 +297,11 @@ pub fn render(
     let column = div().id(format!("{id}/policy")).flex().flex_col();
     let read = match &*page.read {
         Loadable::Ready(read) | Loadable::Reloading(read, _) => read,
-        Loadable::Failed(refusal) => return column.child(unread(id, refusal, theme)),
+        Loadable::Failed(refusal) => {
+            let id = format!("{id}/policy");
+            let failed = unread(id, refusal, (shown, PolicyPage::reread), ladder, theme);
+            return column.child(failed);
+        }
         Loadable::Idle | Loadable::Loading(_) => return column.child(quiet(READING, theme)),
     };
     let Some(policy) = &read.policy else {
@@ -312,9 +321,18 @@ pub fn render(
     }
 }
 
-fn unread(id: &str, refusal: &Error, theme: &Theme) -> Stateful<Div> {
-    let line = quiet(design::sentence(refusal), theme);
-    design::announced(line.id(format!("{id}/unread")))
+type Reads = fn(&mut PolicyPage, &mut Context<PolicyPage>);
+
+fn unread(
+    id: String,
+    refusal: &Error,
+    (shown, again): (&Entity<PolicyPage>, Reads),
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let shown = shown.clone();
+    let retry = move |_: &ClickEvent, _: &mut Window, cx: &mut App| shown.update(cx, again);
+    design::refused(&id, design::sentence(refusal), ladder, theme, retry)
 }
 
 fn quiet(text: impl Into<SharedString>, theme: &Theme) -> Div {
@@ -497,9 +515,19 @@ fn items(
     let Some(paged) = &page.items else {
         return vec![quiet(READING, theme).into_any_element()];
     };
-    let (rows, goes_on) = (paged.rows(), paged.goes_on());
+    let rows = paged.rows();
     if let Some(refusal) = paged.failed() {
-        return vec![unread(id, refusal, theme).into_any_element()];
+        let id = format!("{id}/items");
+        return vec![
+            unread(
+                id,
+                refusal,
+                (shown, PolicyPage::reread_items),
+                ladder,
+                theme,
+            )
+            .into_any_element(),
+        ];
     }
     if paged.is_loading() {
         return vec![quiet(READING, theme).into_any_element()];
@@ -530,26 +558,16 @@ fn items(
                 .into_any_element()
         })
         .collect();
-    if goes_on {
-        let page = shown.clone();
-        let more = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-            page.update(cx, |page, cx| {
-                if let Some(items) = &mut page.items {
-                    items.more(cx);
-                }
-            });
-        };
-        let button = design::button(format!("{id}/more"), MORE, ladder, theme, more)
-            .named(format!("{MORE} items"))
-            .kind(ButtonKind::Outline)
-            .small();
-        shown_rows.push(
-            div()
-                .px(design::space::BLOCK)
-                .py(design::space::XS)
-                .child(button)
-                .into_any_element(),
-        );
-    }
+    let page = shown.clone();
+    let more = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+        page.update(cx, |page, cx| {
+            if let Some(items) = &mut page.items {
+                items.more(cx);
+            }
+        });
+    };
+    let id = format!("{id}/more");
+    let more = design::show_more(paged.further(), (&id, "items"), ladder, theme, more);
+    shown_rows.extend(more.map(IntoElement::into_any_element));
     shown_rows
 }

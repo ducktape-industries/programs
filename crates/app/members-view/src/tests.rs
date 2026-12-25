@@ -497,6 +497,21 @@ fn a_refusal_shows_its_sentence_and_retry_asks_again() {
 }
 
 #[test]
+fn a_search_that_was_refused_is_asked_again_by_a_press() {
+    let (mut cx, _) = ready();
+    cx.host()
+        .refuse::<Query<Identity>>("unavailable", "identity is restarting");
+    cx.simulate_input("members-filter", "ed");
+    cx.run_until_parked();
+    assert!(cx.has_text("identity is restarting"), "{:?}", cx.texts());
+    respond(&mut cx);
+    cx.simulate_click("members-retry");
+    cx.run_until_parked();
+    assert!(cx.has_text("eddy"), "{:?}", cx.texts());
+    assert!(!cx.has_text("identity is restarting"));
+}
+
+#[test]
 fn a_live_bump_re_reads_and_a_snapshot_restores_the_choice() {
     let (mut cx, _) = ready();
     let feed = cx.host().stand::<Identity>();

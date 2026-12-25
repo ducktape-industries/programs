@@ -513,9 +513,17 @@ impl Settings {
     }
 
     pub(crate) fn set_standing(&mut self, op: Op, cx: &mut Context<Self>) {
+        if self.agent_standing.busy() {
+            return;
+        }
         let landed = words::standing_changed(&op);
         let from = self.sheet;
+        self.standing_sent = Some(op.clone());
         self.send(op, |v| &mut v.agent_standing, from, landed, |_, _| {}, cx);
+    }
+
+    pub(crate) fn is_setting(&self, op: &Op) -> bool {
+        self.agent_standing.busy() & (self.standing_sent.as_ref() == Some(op))
     }
 
     fn send(
@@ -630,6 +638,12 @@ impl Settings {
                 cx,
             )
         });
+    }
+
+    pub(crate) fn device_invites_again(&mut self, cx: &mut Context<Self>) {
+        if let Some(standing) = &mut self.device.standing {
+            standing.reread(cx);
+        }
     }
 
     pub(crate) fn more_device_invites(&mut self, cx: &mut Context<Self>) {

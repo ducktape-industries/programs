@@ -154,18 +154,9 @@ pub(crate) fn section(
     section = section.relative().child(read.results.told(cx));
     let status = match &*read.status {
         Loadable::Failed(error) => {
-            return section
-                .child(design::announced(
-                    design::quiet(design::sentence(error), theme).id("members-status-refused"),
-                ))
-                .child(design::button(
-                    "members-status-retry",
-                    "Retry status",
-                    ladder,
-                    theme,
-                    does(member, Member::read_status),
-                ))
-                .into_any_element();
+            let read = Member::read_status;
+            let refused = crate::again("members-status", error, (member, read), ladder, theme);
+            return section.child(refused.px_0()).into_any_element();
         }
         Loadable::Idle | Loadable::Loading(_) => {
             return section

@@ -9,6 +9,7 @@ use futures::FutureExt;
 use futures::future::LocalBoxFuture;
 
 use crate::asks::{Asks, Given, Reading};
+use crate::design::Further;
 use crate::host::{Error, Page};
 use crate::{AsyncApp, Context, Task, WeakEntity};
 
@@ -199,6 +200,13 @@ impl<T, V> Paged<T, V> {
     pub fn refused(&self) -> Option<&Error> {
         self.refused.as_ref().map(|(_, refusal)| refusal)
     }
+
+    pub fn further(&self) -> Further<'_> {
+        let refused = self.refused.as_ref();
+        let refused = refused.filter(|(pages, _)| *pages > self.held.len());
+        let refused = refused.map(|(_, refusal)| refusal);
+        Further::of(self.goes_on(), self.is_reading_more(), refused)
+    }
 }
 
 impl<T: PartialEq + Clone + 'static, V: 'static> Paged<T, V> {
@@ -317,7 +325,11 @@ impl<T: PartialEq + Clone + 'static, V: 'static> Paged<T, V> {
         if refused {
             return self.reread(cx);
         }
+        let was_on_its_way = self.is_reading_more();
         self.reach(0..self.count(), cx);
+        if self.is_reading_more() != was_on_its_way {
+            cx.notify();
+        }
     }
 
     pub fn reread(&mut self, cx: &mut Context<V>) {
@@ -576,7 +588,7 @@ async fn walk<T: PartialEq + Clone + 'static, V: 'static>(
 
 #[cfg(test)]
 mod tests {
-    use super::Paged;
+    use super::{Further, Paged};
     use crate::host::Page;
     use crate::methods::{self, Capability, Method, Program, Query};
     use crate::schema::tests::{host_with_plain, plain_section};
@@ -1256,6 +1268,40 @@ mod tests {
         rows(&view, |rows| {
             assert_eq!((rows.rows().len(), rows.count()), (128, 129));
             assert!(rows.refused().is_none());
+        });
+    }
+
+    #[test]
+    fn a_page_a_press_asks_for_says_it_reads_and_why_it_did_not_come() {
+        let mut cx = TestAppContext::new();
+        let listing = serve(&cx, 200);
+        let view = cx.open::<History>();
+        let more = |cx: &mut TestAppContext| {
+            cx.update(&view, |history, _, cx| history.listing().more(cx));
+            cx.run_until_parked();
+        };
+        rows(&view, |rows| assert_eq!(rows.further(), Further::Offered));
+        cx.host().never::<Query<Numbers>>();
+        more(&mut cx);
+        rows(&view, |rows| assert_eq!(rows.further(), Further::Reading));
+        let renders = cx.renders();
+        more(&mut cx);
+        assert_eq!(cx.renders(), renders, "the page asked for is on its way");
+        cx.host()
+            .refuse::<Query<Numbers>>("unreachable", "the link is down");
+        cx.host().answer_held::<Query<Numbers>>();
+        cx.run_until_parked();
+        let down = crate::host::Error::new("unreachable", "the link is down");
+        rows(&view, |rows| {
+            assert_eq!(rows.further(), Further::Refused(&down))
+        });
+        cx.host()
+            .handle::<Query<Numbers>>(move |after| listing.page(after));
+        more(&mut cx);
+        more(&mut cx);
+        more(&mut cx);
+        rows(&view, |rows| {
+            assert_eq!((rows.rows().len(), rows.further()), (200, Further::Ended))
         });
     }
 

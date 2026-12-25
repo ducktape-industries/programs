@@ -23,8 +23,10 @@ impl Logo {
             .child(self.results.told(cx));
         let error = self.shown.failed().or_else(|| self.access.failed());
         if let Some(error) = error {
-            let line = design::quiet(design::sentence(error), theme).id("profile-unread");
-            return page.child(design::announced(line));
+            let retry = cx.listener(|editor, _: &ClickEvent, _, cx| editor.read_again(cx));
+            let words = design::sentence(error);
+            let refused = design::refused("profile", words, ladder, theme, retry);
+            return page.child(refused.px_0());
         }
         let (Some(logo), Some(access)) = (self.shown.ready(), self.access.ready()) else {
             return page.child(design::waiting("profile-loading", "Reading", theme));

@@ -156,6 +156,24 @@ fn show_more_lists_the_next_page_and_keeps_the_keyboard_while_more_are_left() {
 }
 
 #[test]
+fn a_next_page_that_is_refused_says_why_in_the_place_of_its_press() {
+    for touch in [false, true] {
+        let mut cx = opened(by_pages(people(60)), touch);
+        cx.host()
+            .refuse::<Query<Identity>>("unavailable", "identity is restarting");
+        cx.simulate_click("members-people-more");
+        cx.run_until_parked();
+        assert!(cx.has_text("identity is restarting"), "touch {touch}");
+        assert!(cx.find("members-people-more").is_none(), "touch {touch}");
+        assert_eq!(rows(&cx), (1..=20).collect::<Vec<u64>>(), "touch {touch}");
+        cx.host().handle::<Query<Identity>>(by_pages(people(60)));
+        cx.simulate_click("members-people-more-retry");
+        cx.run_until_parked();
+        assert_eq!(rows(&cx), (1..=40).collect::<Vec<u64>>(), "touch {touch}");
+    }
+}
+
+#[test]
 fn an_account_that_moves_among_those_found_is_drawn_where_it_moved() {
     let mut cx = listing(3, false);
     cx.simulate_input("members-filter", "person");

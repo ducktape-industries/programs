@@ -163,20 +163,10 @@ fn blocked(
             .into_any_element();
         std::iter::once(row).chain(refused)
     }));
-    if more {
-        let show = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.more_blocked(cx));
-        let show = design::button(
-            "settings/blocked/more",
-            words::SHOW_MORE,
-            ladder,
-            theme,
-            show,
-        )
-        .named("Show more blocked accounts")
-        .small()
-        .busy(blocked.is_reading_more());
-        section.push(div().flex().p(space::BLOCK).child(show).into_any_element());
-    }
+    let show = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.more_blocked(cx));
+    let names = ("settings/blocked/more", "blocked accounts");
+    let more = design::show_more(blocked.further(), names, ladder, theme, show);
+    section.extend(more.map(IntoElement::into_any_element));
     section
 }
 

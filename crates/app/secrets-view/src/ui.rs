@@ -5,11 +5,12 @@ use view::prelude::*;
 use view::{AnyElement, Div, FontWeight, Rems, Stateful};
 
 use crate::mine::Mine;
-use crate::open::{Kept, Open, OpenSecret, PUT_NEW, Put};
+use crate::open::{COPY, Kept, Open, OpenSecret, PUT_NEW, Put};
 use crate::read::{AskedHere, Here, Waiting};
 use crate::{Making, Route, Secrets, words};
 
 const LIST: &str = "secrets-rows";
+const NEW: &str = "secret-new";
 const NEW_NAME: &str = "secret-new-name";
 const VALUE: &str = "secret-value";
 const LIST_W: Rems = design::widths::SIDE;
@@ -114,6 +115,28 @@ fn page_alone(
     design::page("secrets-page", title, nav, ladder, theme)
 }
 
+fn refused(
+    id: &str,
+    what: &str,
+    refusal: &Error,
+    retry: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let why = words::unread(what, &refusal.message);
+    design::refused(id, why, ladder, theme, retry)
+}
+
+type Press = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+fn asks<T: 'static>(
+    of: &Entity<T>,
+    read: fn(&mut T, &mut Context<T>),
+) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static + use<T> {
+    let of = of.clone();
+    move |_, _, cx| of.update(cx, read)
+}
+
 fn reading(theme: &Theme) -> AnyElement {
     div()
         .p(design::space::BLOCK)
@@ -132,7 +155,7 @@ fn body(
         design::empty_state(id, "lock", title.to_owned(), hint.to_owned(), ladder, theme)
             .into_any_element()
     };
-    let Some(mine) = &view.mine else {
+    let Some(owned) = &view.mine else {
         return match view.reader {
             Some(_) => empty(
                 "secrets-signed-out",
@@ -142,7 +165,7 @@ fn body(
             None => reading(theme),
         };
     };
-    let mine = mine.get();
+    let mine = owned.get();
     let listed = mine.listed.failed().is_none() && !mine.listed.is_loading();
     let list_stands_beside = listed & !alone;
     if let Open::Ask(open) = &view.open {
@@ -155,7 +178,11 @@ fn body(
                     .into_any_element(),
                 None => empty("ask-gone", words::NO_ASK, words::NO_ASK_HINT),
             },
-            (None, Some(refusal)) => empty("ask-unread", words::WAITING_UNREAD, &refusal.message),
+            (None, Some(refusal)) => {
+                let retry = asks(owned, Mine::read_waiting);
+                let unread = words::WAITING_UNREAD;
+                refused("ask", unread, refusal, retry, ladder, theme).into_any_element()
+            }
             (None, None) => reading(theme),
         };
         return match list_stands_beside {
@@ -164,7 +191,9 @@ fn body(
         };
     }
     if let Some(refusal) = mine.listed.failed() {
-        return empty("secrets-unread", words::UNREAD, &refusal.message);
+        let retry = asks(owned, Mine::read_listed);
+        let refused = refused("secrets", words::UNREAD, refusal, retry, ladder, theme);
+        return refused.into_any_element();
     }
     if mine.listed.is_loading() {
         return reading(theme);
@@ -179,11 +208,23 @@ fn body(
                         entity: open,
                         label: &row.label,
                         mine: &mine,
+                        owned,
                     };
                     detail_pane(view, &secret, alone, ladder, theme, cx).into_any_element()
                 }
                 (Some(None), _) => empty("secret-gone", words::NO_SECRET, words::NO_SECRET_HINT),
-                (None, Some(refusal)) => empty("secret-unread", words::UNREAD, &refusal.message),
+                (None, Some(refusal)) => {
+                    let retry = asks(open, OpenSecret::read_row);
+                    refused(
+                        "secret",
+                        words::SECRET_UNREAD,
+                        refusal,
+                        retry,
+                        ladder,
+                        theme,
+                    )
+                    .into_any_element()
+                }
                 (None, None) => reading(theme),
             }
         }
@@ -323,14 +364,27 @@ fn new_secret(view: &Secrets, ladder: &Ladder, theme: &Theme, cx: &mut Context<S
             }
         });
         return div().p(design::space::BLOCK).child(
-            design::button("secret-new", words::NEW, ladder, theme, start)
-                .kind(design::Kind::Outline),
+            design::button(NEW, words::NEW, ladder, theme, start).kind(design::Kind::Outline),
         );
     };
     let make = cx.listener(|view: &mut Secrets, pressed: &ClickEvent, _, cx| {
         view.make(is_by_keys(pressed), cx)
     });
     let submit = cx.listener(|view: &mut Secrets, _: &(), _, cx| view.make(true, cx));
+    let leave = cx.listener(|view: &mut Secrets, pressed: &ClickEvent, window, cx| {
+        view.leave_form(cx);
+        if is_by_keys(pressed) {
+            window.focus(NEW);
+        }
+    });
+    let busy = view.out.is_some();
+    let make = design::button("secret-make", words::MAKE, ladder, theme, make)
+        .kind(design::Kind::Primary)
+        .enabled(!name.text().trim().is_empty())
+        .busy(busy);
+    let leave = design::button("secret-new-cancel", words::CANCEL, ladder, theme, leave)
+        .kind(design::Kind::Quiet)
+        .enabled(!busy);
     div()
         .flex()
         .flex_col()
@@ -338,11 +392,7 @@ fn new_secret(view: &Secrets, ladder: &Ladder, theme: &Theme, cx: &mut Context<S
         .p(design::space::BLOCK)
         .child(field(NEW_NAME, name, words::NEW_NAME, ladder, theme))
         .child(field("secret-new-label", label, words::NEW_LABEL, ladder, theme).on_submit(submit))
-        .child(
-            design::button("secret-make", words::MAKE, ladder, theme, make)
-                .kind(design::Kind::Primary)
-                .busy(view.out.is_some()),
-        )
+        .child(verb(ladder).gap(design::space::XS).child(make).child(leave))
 }
 
 struct Shown<'a> {
@@ -350,6 +400,7 @@ struct Shown<'a> {
     entity: &'a Entity<OpenSecret>,
     label: &'a str,
     mine: &'a Mine,
+    owned: &'a Entity<Mine>,
 }
 
 fn detail_pane(
@@ -375,7 +426,9 @@ fn detail_pane(
         .child(design::quiet(secret.label.to_owned(), theme))
         .children(kept_badge(open, ladder, theme));
     if let Some(refusal) = open.value.failed() {
-        pane = pane.child(danger(words::unread(words::VALUE_UNREAD, &refusal.message)));
+        let retry = asks(secret.entity, OpenSecret::read_value);
+        let unread = words::VALUE_UNREAD;
+        pane = pane.child(refused("secret-value", unread, refusal, retry, ladder, theme).px_0());
     }
     let untaken = open.value.ready().and_then(|value| value.untaken.as_ref());
     pane = pane
@@ -389,10 +442,9 @@ fn detail_pane(
             .child(design::section_head("secret-waiting", words::WAITING, ladder, theme).px_0());
     }
     if let Some(refusal) = unread {
-        pane = pane.child(danger(words::unread(
-            words::WAITING_UNREAD,
-            &refusal.message,
-        )));
+        let retry = asks(secret.owned, Mine::read_waiting);
+        let unread = words::WAITING_UNREAD;
+        pane = pane.child(refused("secret-asks", unread, refusal, retry, ladder, theme).px_0());
     }
     for waiting in &waiting {
         pane = pane.child(ask_card(view, waiting, None, ladder, theme, cx));
@@ -464,6 +516,7 @@ fn value_box(
         .child(
             design::button("secret-put", words::PUT, ladder, theme, press)
                 .kind(design::Kind::Primary)
+                .enabled(!held.typed.text().is_empty())
                 .busy(busy),
         );
     if lost {
@@ -509,6 +562,11 @@ fn ask_card(
         .self_start()
     });
     let put = put.filter(|_| waiting.lost);
+    let approvals = view.approvals().map(|link| {
+        let open = move |_: &ClickEvent, _: &mut Window, cx: &mut App| cx.host().open_link(&link);
+        let id = SharedString::from(format!("ask-{}-approvals", waiting.id));
+        design::button(id, words::OPEN_APPROVALS, ladder, theme, open).kind(design::Kind::Outline)
+    });
     div()
         .flex()
         .flex_col()
@@ -521,6 +579,7 @@ fn ask_card(
         .children(lost)
         .children(put.map(|put| value_box(view, &waiting.name, put, true, ladder, theme, cx)))
         .child(design::quiet(words::ANSWER_IN_APPROVALS, theme))
+        .children(approvals.map(|approvals| verb(ladder).child(approvals)))
 }
 
 fn here_box(
@@ -532,11 +591,14 @@ fn here_box(
 ) -> Div {
     let here = &secret.mine.here;
     let Some(asked) = here.ready() else {
-        let words = match here.failed() {
-            Some(refusal) => words::unread(words::HERE_UNREAD, &refusal.message),
-            None => words::READING.to_owned(),
+        return match here.failed() {
+            Some(refusal) => {
+                let retry = asks(secret.owned, Mine::read_here);
+                let unread = words::HERE_UNREAD;
+                div().child(refused("secret-here", unread, refusal, retry, ladder, theme).px_0())
+            }
+            None => div().child(design::quiet(words::READING, theme)),
         };
-        return div().child(design::quiet(words, theme));
     };
     let busy = view.out.is_some();
     let name = &secret.open.name;
@@ -596,6 +658,7 @@ fn delivered(
     let shown = (secret.open.shown.as_ref())
         .filter(|(shown, _)| *shown == id)
         .map(|(_, value)| value.clone());
+    let is_shown = shown.is_some();
     let named = shown.clone().unwrap_or_else(|| words::MASKED.to_owned());
     let masked = shown.unwrap_or_else(|| "•••• •••• •••• ••••".to_owned());
     let value = div()
@@ -607,15 +670,22 @@ fn delivered(
         .border_color(theme.border)
         .bg(theme.surface)
         .child(design::mono(masked));
-    let verbs = [("show", words::SHOW, false), ("copy", words::COPY, true)];
-    let verbs_of = verbs.map(|(verb, said, copy)| {
+    let press = |copy: bool| -> Press {
         let (open, sealed) = (secret.entity.clone(), sealed.to_vec());
-        let press = cx.listener(move |_: &mut Secrets, _: &ClickEvent, _, cx| {
+        Box::new(move |_, _, cx| {
             open.update(cx, |open, cx| open.show(id, sealed.clone(), copy, cx));
-        });
-        let id = SharedString::from(format!("here-{id}-{verb}"));
-        design::button(id, said, ladder, theme, press).kind(design::Kind::Outline)
-    });
+        })
+    };
+    let named = |verb: &str| SharedString::from(format!("here-{id}-{verb}"));
+    let (says, shows): (_, Press) = match is_shown {
+        true => (words::HIDE, Box::new(asks(secret.entity, OpenSecret::hide))),
+        false => (words::SHOW, press(false)),
+    };
+    let show = design::button(named("show"), says, ladder, theme, shows);
+    let copied = secret.open.answers.of(COPY, cx);
+    let copy = design::button(named(COPY), words::COPY, ladder, theme, press(true))
+        .result(words::COPIED, copied);
+    let verbs_of = [show, copy].map(|verb| verb.kind(design::Kind::Outline));
     let verbs = div().id("here-verbs").flex().gap(design::space::XS);
     let verbs = verbs.children(verbs_of);
     [value, verbs]

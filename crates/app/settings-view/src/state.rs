@@ -40,6 +40,8 @@ pub struct Settings {
     #[serde(default)]
     pub(crate) key_sheet: Option<Vec<u8>>,
     pub(crate) agent_standing: Form,
+    #[serde(skip)]
+    pub(crate) standing_sent: Option<identity_contract::Op>,
     #[serde(default)]
     pub(crate) agent: AgentPick,
     pub(crate) answering: BTreeMap<u64, Answering>,

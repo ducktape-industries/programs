@@ -1,5 +1,5 @@
-//! The vote on the sheet, for a reader who votes: what a press about to enact asks first, and what
-//! the last vote did. `render` reads the state and changes nothing; presses land in `voting.rs`.
+//! The vote on the sheet, for a reader who votes: what a press about to enact asks first, that it is
+//! being sent, and what the last vote did. `render` reads the state and changes nothing; presses land in `voting.rs`.
 use view::design::Kind;
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
@@ -69,6 +69,16 @@ pub(crate) fn confirm(
                     .kind(Kind::Outline),
             ),
     )
+}
+
+pub(crate) fn sending(view: &Nodes, theme: &Theme) -> Option<Stateful<Div>> {
+    view.voting.sends().then(|| {
+        design::waiting("nodes-voting", words::VOTING, theme)
+            .flex_none()
+            .px(design::space::BLOCK)
+            .min_h(design::size::CONTROL)
+            .bg(theme.surface)
+    })
 }
 
 pub(crate) fn outcome(

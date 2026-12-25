@@ -6,7 +6,7 @@ use view::Div;
 use view::design::Kind;
 use view::prelude::*;
 
-use super::{On, around, code, fact, group, quiet, source};
+use super::{Elsewhere, On, around, fact, group, opens, quiet, source};
 use crate::by_vote::ByVote;
 use crate::core::{Core, Stands};
 use crate::software::Software;
@@ -115,7 +115,7 @@ fn press(
     };
     group()
         .children(warns)
-        .children(source::another(on, software, vote))
+        .children(source::another(on, software, vote, cx))
         .child(votes(on, software, vote))
         .children(cast(on, software, vote, (press_label(turning), kind), cx))
 }
@@ -164,20 +164,27 @@ pub fn cast(
     Some(div().flex().child(verb))
 }
 
-fn by_each(on: On, software: &Software, vote: &ByVote) -> Option<Div> {
+fn by_each(
+    on: On,
+    software: &Software,
+    vote: &ByVote,
+    cx: &Context<NetworkSettings>,
+) -> Option<Div> {
     let (Motion::Upgrade(change) | Motion::UpgradeVouched(change)) = software.motion(vote)? else {
         return None;
     };
-    Some(command(on, &change).child(votes(on, software, vote)))
+    Some(command(on, &change, cx).child(votes(on, software, vote)))
 }
 
-pub fn command(on: On, change: &Upgrade) -> Div {
+pub fn command(on: On, change: &Upgrade, cx: &Context<NetworkSettings>) -> Div {
     let (was, becomes) = (change.previous, change.next);
-    let command = format!(
+    let line = format!(
         "ducktape vote protocol upgrade --previous-version {} --previous-from {} --next-version {} --next-from {}",
         was.version, was.from, becomes.version, becomes.from
     );
-    group().child(code(&command)).child(quiet(RULES_BEGIN, on))
+    let id = format!("network-upgrade-{}-{}", becomes.version, becomes.from);
+    let line = super::command(on, id, line, cx);
+    group().child(line).child(quiet(RULES_BEGIN, on))
 }
 
 fn still_to_restart(turning: &Turning) -> Vec<String> {
@@ -207,12 +214,17 @@ pub fn section(on: On, software: &Software, cx: &mut Context<NetworkSettings>) -
     let behind = turning.and_then(|turning| named("Still to restart", &still_to_restart(turning)));
     let turns = turning.and_then(|turning| Some((turning, turning.press.as_ref()?)));
     let vote = turns.map(|(turning, vote)| press(on, software, turning, vote, cx));
-    let vote = vote.or_else(|| by_each(on, software, core.by_each.as_ref()?));
+    let vote = vote.or_else(|| by_each(on, software, core.by_each.as_ref()?, cx));
+    let waits_for_an_app = matches!(core.stands, Stands::AfterValset) & turning.is_none();
+    let apps = waits_for_an_app
+        .then(|| opens(on, Elsewhere::Apps))
+        .flatten();
     let has_something_to_say = !words.is_empty() || count.is_some();
     let words = words.into_iter().map(|words| quiet(words, on));
     has_something_to_say.then(|| {
         group()
             .children(words)
+            .children(apps)
             .children(count)
             .children(away)
             .children(behind)

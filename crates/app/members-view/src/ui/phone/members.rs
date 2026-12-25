@@ -250,8 +250,8 @@ fn line(
             };
             member_row(view, face, (items, place), ladder, theme).into_any_element()
         }
-        Some(Line::More(group)) => list_more(*group, cx, ladder, theme),
-        Some(Line::FoundMore) => found_more(cx, ladder, theme),
+        Some(Line::More(group)) => list_more(view, *group, cx, ladder, theme),
+        Some(Line::FoundMore) => found_more(view, cx, ladder, theme),
         Some(Line::Foot) => div().h(space::BLOCK).into_any_element(),
         None => div().into_any_element(),
     }

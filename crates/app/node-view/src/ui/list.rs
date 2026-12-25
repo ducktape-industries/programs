@@ -67,6 +67,7 @@ fn drawn(
         theme,
     ))
     .child(network_row(view, one_page, ladder, theme, cx))
+    .children(not_live(view, ladder, theme, cx))
     .children(members(view, one_page, ladder, theme, cx))
 }
 
@@ -233,26 +234,14 @@ fn network_row(
             theme,
         ))
     });
-    let said = (!answering).then(|| words::live_updates(tip.silent.as_ref()));
-    let pulse = words::pulse(answering);
-    let says = [Some(pulse.to_string()), Some(caption.join(", "))];
-    let says = says
-        .into_iter()
-        .chain([said.clone().map(|said| said.to_string())]);
-    let says: Vec<String> = says.flatten().collect();
-    let says = says.join(". ");
-    let silent = said.map(|said| {
-        design::row_caption(said, ladder, theme)
-            .whitespace_normal()
-            .into_any_element()
-    });
+    let says = format!("{}. {}", words::pulse(answering), caption.join(", "));
     row(
         "nodes-network".into(),
         "blocks",
         design::row_title(status.chain_id.clone(), ladder, theme).into_any_element(),
         design::status("nodes-pulse", words::pulse(answering), tone, theme).into_any_element(),
         caption.join(" · "),
-        silent.into_iter().chain(meter).collect(),
+        meter.into_iter().collect(),
         picked(view, one_page, &Pick::Network),
         Pick::Network,
         (status.chain_id.clone(), says),
@@ -261,6 +250,22 @@ fn network_row(
         cx,
     )
     .into_any_element()
+}
+
+fn not_live(
+    view: &Nodes,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Option<Stateful<Div>> {
+    let tip = view.tip();
+    let silent = tip
+        .silent
+        .as_ref()
+        .filter(|_| tip.status.ready().is_some())?;
+    let retry = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| view.retry(cx));
+    let why = words::live_updates(silent);
+    Some(design::refused("nodes-live", why, ladder, theme, retry))
 }
 
 fn members(

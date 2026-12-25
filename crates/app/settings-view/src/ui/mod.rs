@@ -332,7 +332,11 @@ pub(crate) fn device_invite(
     let standing = device.standing.as_ref().and_then(|standing| {
         if let Some(refusal) = standing.failed() {
             let said = design::sentence(refusal);
-            return Some(refusal_line("device-invites", &said, theme).into_any_element());
+            let retry =
+                cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.device_invites_again(cx));
+            let id = "settings/device-invites";
+            let refused = design::refused(id, said, ladder, theme, retry).px_0();
+            return Some(refused.into_any_element());
         }
         let shown = !standing.is_loading();
         shown.then(|| standing_invites(standing, device, cx, theme, ladder))
@@ -390,7 +394,8 @@ fn made_invite(
             )
             .kind(design::Kind::Outline)
             .turns(["Withdraw", "Withdrawing"])
-            .busy(device.out.is_some()),
+            .busy(device.withdraws(&made.invite.key))
+            .enabled(device.out.is_none() | device.withdraws(&made.invite.key)),
         );
     let title = |title: &'static str| {
         design::section_head("settings/device-invite/made-label", title, ladder, theme).px_0()
@@ -514,22 +519,26 @@ fn standing_invites(
                         .named(words::acts_on(verb, &invite))
                         .kind(design::Kind::Outline)
                         .turns(["Withdraw", "Withdrawing"])
-                        .busy(device.out.is_some()),
+                        .busy(device.withdraws(key))
+                        .enabled(device.out.is_none() | device.withdraws(key)),
                 )
         })
         .collect();
     let none = rows
         .is_empty()
         .then(|| secondary("settings/device-invites/none", STANDING_NONE, theme));
-    let more = standing.goes_on().then(|| {
-        let more = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.more_device_invites(cx));
-        design::button("settings/device-invites/more", "More", ladder, theme, more)
-            .named("More unused invites")
-            .kind(design::Kind::Outline)
-            .busy(standing.is_reading_more())
+    let more = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.more_device_invites(cx));
+    let names = ("settings/device-invites/more", "unused invites");
+    let more = design::show_more(standing.further(), names, ladder, theme, more);
+    let more = more.map(|more| more.px_0());
+    let is_said_there = matches!(standing.further(), design::Further::Refused(_));
+    let stale = standing.refused().filter(|_| !is_said_there).map(|why| {
+        let again = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| {
+            v.device_invites_again(cx);
+        });
+        let id = "settings/device-invites/kept";
+        design::refused(id, design::sentence(why), ladder, theme, again).px_0()
     });
-    let refused = standing.refused().map(design::sentence);
-    let refused = refused.map(|said| refusal_line("device-invites", &said, theme));
     let (label, title) = ("settings/device-invites/label", "Unused invites");
     column("settings/device-invites")
         .py(design::space::MD)
@@ -539,7 +548,7 @@ fn standing_invites(
         })
         .children(none)
         .children(rows)
-        .children(refused)
+        .children(stale)
         .children(more)
         .into_any_element()
 }

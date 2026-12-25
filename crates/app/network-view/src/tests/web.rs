@@ -144,9 +144,11 @@ fn an_egress_too_old_or_too_new_for_the_page_names_what_to_update() {
             states,
             ..Web::off()
         };
-        let cx = shows(web, Net::alone());
+        let mut cx = shows(web, Net::alone());
         reads(&cx, &[says]);
         has_none(&cx, &[GO]);
+        press(&mut cx, "network-to-apps");
+        assert!(visited(&cx).ends_with("ducktape-industries/updates"));
     }
 }
 

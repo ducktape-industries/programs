@@ -3,7 +3,7 @@ use logo_view::{Digest, LOGO};
 use profile_contract::{BlobId, Contract as Profile};
 use std::cell::Cell;
 use std::rc::Rc;
-use view::testing::{TestAppContext, TestNotifier};
+use view::testing::{FakeHost, TestAppContext, TestNotifier};
 
 fn entries(digest: Option<Digest>) -> profile::Reply {
     let entry = digest.map(|digest| profile::Entry {
@@ -72,9 +72,7 @@ fn applied() -> Submitted {
     }
 }
 
-fn opened(member: bool, supported: bool) -> TestAppContext {
-    let mut cx = TestAppContext::new();
-    let host = cx.host();
+fn profile_answers(host: &FakeHost, supported: bool) {
     host.handle::<Query<Profile>>(move |query| {
         Ok(match query {
             profile::Query::Kinds => profile::Reply::Kinds(if supported {
@@ -92,6 +90,21 @@ fn opened(member: bool, supported: bool) -> TestAppContext {
             other => panic!("{other:?}"),
         })
     });
+}
+
+fn on_the_network(chain: &str) -> Session {
+    Session {
+        connected: true,
+        chain_id: chain.into(),
+        account: Some(1),
+        ..Default::default()
+    }
+}
+
+fn opened(member: bool, supported: bool) -> TestAppContext {
+    let mut cx = TestAppContext::new();
+    let host = cx.host();
+    profile_answers(&host, supported);
     host.handle::<Query<ownership::Contract>>(move |query| {
         assert_eq!(
             query,
@@ -115,14 +128,26 @@ fn opened(member: bool, supported: bool) -> TestAppContext {
     let _ = host.stream::<Changes<ownership::Ownership>>();
     let _ = host.stream::<OpPut>();
     cx.open::<Editor>();
-    host.stream::<HostSession>().send(Session {
-        connected: true,
-        chain_id: "lab#12345678".into(),
-        account: Some(1),
-        ..Default::default()
-    });
+    host.stream::<HostSession>()
+        .send(on_the_network("lab#12345678"));
     cx.run_until_parked();
     cx
+}
+
+#[test]
+fn a_logo_that_was_refused_is_read_again_by_a_press() {
+    let mut cx = opened(true, true);
+    let host = cx.host();
+    host.refuse::<Query<Profile>>("unavailable", "The node could not be reached.");
+    host.stream::<HostSession>()
+        .send(on_the_network("den#12345678"));
+    cx.run_until_parked();
+    assert!(cx.has_text("The node could not be reached."));
+    assert!(cx.find("change").is_none());
+    profile_answers(&host, true);
+    cx.simulate_click("profile-retry");
+    cx.run_until_parked();
+    assert!(cx.find("change").is_some(), "{:?}", cx.texts());
 }
 
 #[test]

@@ -515,6 +515,13 @@ fn invites_made_elsewhere_are_listed_while_invites_is_open_and_more_adds_to_them
     standing.set(0x6c);
     identity_moves(&mut cx);
     assert!(cx.has_text("6c6c6c6c6c6c…") && cx.has_text("7b7b7b7b7b7b…"));
+    let why = "The node could not be reached.";
+    cx.host().refuse::<Query<Identity>>("unavailable", why);
+    identity_moves(&mut cx);
+    assert!(cx.has_text("6c6c6c6c6c6c…") && cx.has_text(why));
+    cx.host().never::<Query<Identity>>();
+    cx.simulate_click("settings/device-invites/kept-retry");
+    assert!(cx.has_text("6c6c6c6c6c6c…") && !cx.has_text(why));
 }
 
 #[test]
@@ -625,6 +632,15 @@ fn unregistered_key_keeps_its_standing() {
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
+}
+
+#[test]
+fn an_unregistered_keys_line_copies_the_whole_key() {
+    let mut cx = fixture("unregistered", false);
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    cx.simulate_click("settings/key/abcd/copy");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<ClipboardWrite>(), ["abcd"]);
 }
 
 #[test]

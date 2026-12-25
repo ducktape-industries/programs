@@ -4,7 +4,7 @@
 use ownership_contract::{Group, PageRequest, Party, Policy, PolicyId, ask};
 use policy_view::page::{self, PolicyPage};
 use view::accounts::Names;
-use view::design::{self, Kind, Ladder, space};
+use view::design::{self, Further, Ladder, space};
 use view::prelude::*;
 use view::{Div, Paged, Reading, Stateful};
 
@@ -71,14 +71,24 @@ impl OpenGroup {
             members: Paged::new(ask_members, members, cx),
             policies: Policies::of(Party::Group(id), cx),
         };
+        open.read_group(cx);
+        open
+    }
+
+    fn read_group(&mut self, cx: &mut Context<Self>) {
+        self.group = Reread::default();
+        let asked = ask::Group { id: self.id };
         cx.stand(
-            &mut open,
+            self,
             |open| &mut open.group,
-            ask::Group { id },
+            asked,
             |group| group,
             |_, _| {},
         );
-        open
+    }
+
+    fn read_members(&mut self, cx: &mut Context<Self>) {
+        self.members.reread(cx);
     }
 }
 
@@ -106,10 +116,12 @@ fn instead<T: 'static, V: 'static>(
     id: &'static str,
     listing: &Paged<T, V>,
     is_reading: &'static str,
+    retry: (&Entity<V>, crate::Reads<V>),
+    ladder: &Ladder,
     theme: &Theme,
 ) -> Option<AnyElement> {
     match listing.failed() {
-        Some(refusal) => Some(quiet(id, design::sentence(refusal), theme)),
+        Some(refusal) => Some(crate::again(id, refusal, retry, ladder, theme).into_any_element()),
         None => listing.is_loading().then(|| reading(id, is_reading, theme)),
     }
 }
@@ -120,8 +132,8 @@ fn count<T: 'static, V: 'static>(listing: &Paged<T, V>) -> String {
 }
 
 pub(crate) fn more<V: 'static, T: PartialEq + Clone + 'static>(
-    (id, what): (&'static str, &str),
-    goes_on: bool,
+    names: (&'static str, &str),
+    further: Further<'_>,
     listing: &Entity<V>,
     slot: fn(&mut V) -> Option<&mut Paged<T, V>>,
     ladder: &Ladder,
@@ -135,25 +147,8 @@ pub(crate) fn more<V: 'static, T: PartialEq + Clone + 'static>(
             }
         });
     };
-    goes_on.then(|| more_button((id, what), press, ladder, theme))
-}
-
-pub(crate) fn more_button(
-    (id, what): (&'static str, &str),
-    press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> AnyElement {
-    let button = design::button(id, page::MORE, ladder, theme, press)
-        .named(words::more(what))
-        .kind(Kind::Outline)
-        .small();
-    div()
-        .id(format!("{id}-row"))
-        .px(space::BLOCK)
-        .py(space::XS)
-        .child(button)
-        .into_any_element()
+    let more = design::show_more(further, names, ladder, theme, press);
+    more.map(IntoElement::into_any_element)
 }
 
 fn quiet(id: &'static str, text: impl Into<SharedString>, theme: &Theme) -> AnyElement {
@@ -183,7 +178,14 @@ pub(crate) fn policy_rows(
 ) -> (String, Vec<AnyElement>) {
     let read = policies.get();
     let id = "members-policies-reading";
-    if let Some(instead) = instead(id, &read.listed, words::READING_POLICIES, theme) {
+    if let Some(instead) = instead(
+        id,
+        &read.listed,
+        words::READING_POLICIES,
+        (policies, Policies::ask),
+        ladder,
+        theme,
+    ) {
         return (String::new(), vec![instead]);
     }
     if read.listed.rows().is_empty() {
@@ -200,7 +202,7 @@ pub(crate) fn policy_rows(
         .collect();
     rows.extend(more(
         ("members-policies-more", "policies"),
-        read.listed.goes_on(),
+        read.listed.further(),
         policies,
         listed,
         ladder,
@@ -309,7 +311,8 @@ pub(crate) fn group_page(
             quiet("members-no-group", words::NO_GROUP, theme)
         }
         Loadable::Failed(refusal) => {
-            quiet("members-group-reading", design::sentence(refusal), theme)
+            let read = OpenGroup::read_group;
+            crate::again("members-group", refusal, (open, read), ladder, theme).into_any_element()
         }
         Loadable::Idle | Loadable::Loading(_) => {
             reading("members-group-reading", words::READING_GROUP, theme)
@@ -393,7 +396,14 @@ fn member_rows(
 ) -> (String, Vec<AnyElement>) {
     let read = open.get();
     let id = "members-group-members-reading";
-    if let Some(instead) = instead(id, &read.members, words::READING_GROUP, theme) {
+    if let Some(instead) = instead(
+        id,
+        &read.members,
+        words::READING_GROUP,
+        (open, OpenGroup::read_members),
+        ladder,
+        theme,
+    ) {
         return (String::new(), vec![instead]);
     }
     if read.members.rows().is_empty() {
@@ -428,7 +438,7 @@ fn member_rows(
         .collect();
     rows.extend(more(
         ("members-group-members-more", "members"),
-        read.members.goes_on(),
+        read.members.further(),
         open,
         members,
         ladder,

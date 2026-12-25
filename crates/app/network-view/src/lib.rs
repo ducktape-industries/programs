@@ -105,6 +105,8 @@ pub struct NetworkSettings {
     said: Option<Said>,
     #[serde(skip)]
     results: design::Results,
+    #[serde(skip)]
+    answers: design::Answers,
 }
 
 impl View for NetworkSettings {
@@ -121,6 +123,7 @@ impl View for NetworkSettings {
         Capability::Blob,
         Capability::File,
         Capability::Link,
+        Capability::Clipboard,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 

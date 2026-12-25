@@ -1,7 +1,7 @@
 //! Slow-block observations share selection, keep absence unknown and survive delayed replies.
 use super::*;
 use view::methods::{
-    ChainSlowBlocks, SlowBlock, SlowBlocksAsk, SlowBlocksPage, SlowestTransaction,
+    ChainSlowBlocks, ClipboardWrite, SlowBlock, SlowBlocksAsk, SlowBlocksPage, SlowestTransaction,
 };
 
 fn measured(ask: SlowBlocksAsk) -> Result<SlowBlocksPage, Error> {
@@ -38,7 +38,7 @@ fn slow_block_phases_and_transaction_follow_the_shared_selection_on_phone() {
     let detail = texts_of(&cx, "nodes-processing-detail").join(" ");
     assert!(detail.contains("Block 4,200 · processing 2000 ms"));
     assert!(detail.contains("Committing: 1000 ms"));
-    assert!(detail.contains("harness · position 2 · 600 ms · abcdef"));
+    assert!(detail.contains("harness · position 2 · 600 ms abcdef"));
     assert!(cx.find("history-processing").is_some());
     assert_eq!(
         cx.host().requests::<ChainSlowBlocks>().last(),
@@ -48,6 +48,9 @@ fn slow_block_phases_and_transaction_follow_the_shared_selection_on_phone() {
             limit: 101,
         })
     );
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    click(&mut cx, "nodes-slowest-transaction");
+    assert_eq!(cx.host().requests::<ClipboardWrite>(), ["abcdef"]);
     click(&mut cx, "nodes-point-previous");
     assert!(cx.has_text("No retained processing measurement for the selected block."));
     cx.simulate_touch(true);
@@ -79,6 +82,21 @@ fn older_hosts_do_not_turn_unavailable_processing_into_zero() {
             .join(" ")
             .contains("Block 4,200 at")
     );
+}
+
+#[test]
+fn processing_that_was_refused_is_read_again_by_a_press() {
+    let (mut cx, _) = ready();
+    assert!(
+        cx.find("nodes-processing-retry").is_none(),
+        "a node that reports none answers no press"
+    );
+    cx.host()
+        .refuse::<ChainSlowBlocks>("unavailable", "The node could not be reached.");
+    click(&mut cx, "nodes-health-refresh");
+    cx.host().handle::<ChainSlowBlocks>(measured);
+    click(&mut cx, "nodes-processing-retry");
+    assert!(cx.find("nodes-processing-detail").is_some());
 }
 
 #[test]

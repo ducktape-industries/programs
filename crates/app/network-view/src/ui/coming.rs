@@ -13,7 +13,7 @@ pub const ONCE_READY: &str = "Once the network is ready for it";
 const TAKES_BACK: &str = "Until it lands, the validators can take it back.";
 
 pub fn sections(on: On, at: u64, program: &str, cx: &mut Context<NetworkSettings>) -> Vec<Div> {
-    let schedule = match waits_for(&on.view.schedule, on) {
+    let schedule = match waits_for(&on.view.schedule, on, NetworkSettings::read_schedule, cx) {
         Ok(schedule) => schedule,
         Err(waits) => return vec![waits],
     };

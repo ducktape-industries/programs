@@ -31,6 +31,7 @@ impl Tip {
 
     pub(crate) fn retry(&mut self, cx: &mut Context<Self>) {
         self.status = Reread::default();
+        self.silent = None;
         self.read(cx);
         cx.notify();
     }

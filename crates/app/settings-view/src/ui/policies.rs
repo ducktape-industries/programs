@@ -672,6 +672,10 @@ fn default(
         chosen.is_none(),
         name_of(holdings, holdings.inherited(scope)),
     ));
+    let saving = open.form.busy().then(|| {
+        let line = line("saving", words::SAVING, ladder, theme);
+        design::spinner_after(line, theme)
+    });
     let rows: Vec<_> = holdings
         .live()
         .map(|policy| {
@@ -697,6 +701,7 @@ fn default(
         ))
         .child(inherit)
         .children(rows)
+        .children(saving)
         .children(refused(&open.form, ladder, theme))
         .into_any_element()
 }

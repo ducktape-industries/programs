@@ -49,11 +49,12 @@ pub(crate) const NO_NETWORK: &str =
 pub(crate) const NOT_VOTING: &str =
     "This node isn't voting right now, so it can't see the validators' votes.";
 
-pub(crate) const WHOLE_NETWORK: &str = "What the whole network agrees on, like who may join and its software version, is in Settings, Networks, Network settings.";
+pub(crate) const WHOLE_NETWORK: &str = "What the whole network agrees on, like who may join and its software version, is in Network settings.";
 pub(crate) const ENACTS_NOW: &str =
     "Your vote reaches the quorum: this happens now, and a vote can't be taken back.";
 pub(crate) const VOTE_AND_ENACT: &str = "Vote and enact";
 pub(crate) const NOT_NOW: &str = "Not now";
+pub(crate) const VOTING: &str = "Sending your vote";
 pub(crate) const DISMISS: &str = "Dismiss";
 
 pub(crate) const READING_STORAGES: &str = "Reading where files are kept";
@@ -254,16 +255,8 @@ pub(crate) fn pulse(answering: bool) -> &'static str {
     }
 }
 
-pub(crate) fn live_updates(silent: Option<&Error>) -> String {
-    silent.map_or_else(
-        || "Node status unavailable. Refresh to reconnect.".into(),
-        |refusal| {
-            format!(
-                "Live updates unavailable: {}. Refresh to reconnect.",
-                design::sentence(refusal)
-            )
-        },
-    )
+pub(crate) fn live_updates(silent: &Error) -> String {
+    format!("Live updates unavailable: {}", design::sentence(silent))
 }
 
 pub(crate) fn path(row: &PeerObservation) -> String {

@@ -13,8 +13,12 @@ use crate::link::{OpenLink, OpenPacket};
 
 const QUEUE_SHOWN: usize = 4;
 
+fn hex(network: &NetworkId) -> String {
+    network.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 fn short(network: &NetworkId) -> String {
-    let hex: String = network.iter().map(|byte| format!("{byte:02x}")).collect();
+    let hex = hex(network);
     format!("{}…{}", &hex[..4], &hex[hex.len() - 4..])
 }
 
@@ -61,12 +65,29 @@ fn unread<T>(what: &str, slot: &Reread<T>) -> String {
     }
 }
 
-fn unread_line<T>(what: &'static str, slot: &Reread<T>, theme: &Theme) -> Stateful<Div> {
-    let line = said(unread(what, slot), theme).id(what);
+fn unread_line<T>(
+    (id, what): (&'static str, &'static str),
+    slot: &Reread<T>,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Links>,
+) -> Stateful<Div> {
+    let words = unread(what, slot);
     match slot.failed() {
-        Some(_) => design::announced(line),
-        None => line,
+        Some(_) => refused(id, words, ladder, theme, cx),
+        None => said(words, theme).pb(design::space::LG).id(id),
     }
+}
+
+fn refused(
+    id: &'static str,
+    words: String,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Links>,
+) -> Stateful<Div> {
+    let retry = cx.listener(|view: &mut Links, _: &ClickEvent, _, cx| view.read(cx));
+    design::refused(id, words, ladder, theme, retry)
 }
 
 pub(crate) fn packet_key(seq: u64) -> ElementId {
@@ -148,8 +169,7 @@ pub(crate) fn page(
     let refusal = view.links.as_ref().and_then(|links| links.failed());
     if let Some(refusal) = refusal {
         let words = format!("Crosspond did not read: {}", refusal.message);
-        let line = said(words, theme).id("crosspond-unread");
-        return root.child(block(theme).child(design::announced(line)));
+        return root.child(refused("crosspond", words, ladder, theme, cx));
     }
     let read = view.links.as_ref().filter(|links| !links.is_loading());
     let Some(links) = read else {
@@ -163,9 +183,9 @@ pub(crate) fn page(
     let open = open.get();
     let name = name_of(links, &open);
     root.child(listed)
-        .children(row_of(&open, ladder, theme))
+        .children(row_of(view, &open, ladder, theme, cx))
         .child(queue(&open, view.tip_time, ladder, theme, cx))
-        .child(receipts(&open, name, ladder, theme))
+        .child(receipts(&open, name, ladder, theme, cx))
         .child(ports)
 }
 
@@ -257,16 +277,44 @@ fn links_listed(
     )
 }
 
-fn row_of(open: &OpenLink, ladder: &Ladder, theme: &Theme) -> Vec<Div> {
+fn row_of(
+    view: &Links,
+    open: &OpenLink,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Links>,
+) -> Vec<Div> {
     let Some(row) = open.row.ready() else {
-        return vec![block(theme).child(unread_line("The link", &open.row, theme))];
+        let line = unread_line(("crosspond-row", "The link"), &open.row, ladder, theme, cx);
+        return vec![block(theme).child(line)];
     };
     let Some(link) = row else {
         return vec![block(theme).child(said("The link has no row.", theme))];
     };
     let refused = (link.refused.as_ref()).map(|refused| not_through(refused, ladder, theme));
     let figures = figures(open, link, ladder, theme);
-    std::iter::once(figures).chain(refused).collect()
+    let network = network(view, link, ladder, theme, cx);
+    [figures, network].into_iter().chain(refused).collect()
+}
+
+fn network(view: &Links, link: &Link, ladder: &Ladder, theme: &Theme, cx: &Context<Links>) -> Div {
+    let whole = hex(&link.network);
+    let id = design::value_to_copy(
+        "crosspond-network",
+        "the network’s id",
+        whole,
+        ladder,
+        theme,
+    )
+    .shown(short(&link.network))
+    .mono()
+    .copies(&view.answers, |view| &mut view.answers, cx);
+    div()
+        .px(design::space::BLOCK)
+        .py(design::space::SM)
+        .border_b_1()
+        .border_color(theme.border)
+        .child(design::fact("Network", id, ladder, theme))
 }
 
 fn figures(open: &OpenLink, link: &Link, ladder: &Ladder, theme: &Theme) -> Div {
@@ -346,8 +394,14 @@ fn queue(
 ) -> Div {
     let Some(owed) = open.owed.ready() else {
         let head = head("Queue", String::new(), ladder, theme);
-        let unread = unread_line("The queue", &open.owed, theme);
-        return section(head).child(unread.pb(design::space::LG));
+        let unread = unread_line(
+            ("crosspond-queue", "The queue"),
+            &open.owed,
+            ladder,
+            theme,
+            cx,
+        );
+        return section(head).child(unread);
     };
     let over = if owed.goes_on { "over " } else { "" };
     let aside = match open.oldest(now) {
@@ -430,12 +484,23 @@ fn queue(
     )
 }
 
-fn receipts(open: &OpenLink, from: String, ladder: &Ladder, theme: &Theme) -> Div {
+fn receipts(
+    open: &OpenLink,
+    from: String,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Links>,
+) -> Div {
     let aside = format!("packets taken from {from}");
     let mut receipts = section(head("Receipts", aside, ladder, theme));
     let Some(kept) = open.receipts.ready() else {
-        let unread = unread_line("The receipts", &open.receipts, theme);
-        return receipts.child(unread.pb(design::space::LG));
+        return receipts.child(unread_line(
+            ("crosspond-receipts", "The receipts"),
+            &open.receipts,
+            ladder,
+            theme,
+            cx,
+        ));
     };
     if kept.rows.is_empty() {
         receipts = receipts.child(none("No receipt kept.", theme));

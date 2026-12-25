@@ -98,6 +98,22 @@ fn a_member_lists_the_policies_they_own_and_a_retired_one_says_so() {
 }
 
 #[test]
+fn a_policy_that_was_refused_is_read_again_by_a_press() {
+    let (mut cx, _) = ready();
+    cx.host()
+        .refuse::<Query<Ownership>>("unavailable", "ownership is restarting");
+    cx.host()
+        .stream::<view::methods::HostRoute>()
+        .send("policy/30".into());
+    cx.run_until_parked();
+    assert!(cx.has_text("ownership is restarting"), "{:?}", cx.texts());
+    owned(&mut cx);
+    cx.simulate_click("members-policy/policy-retry");
+    cx.run_until_parked();
+    assert!(cx.has_text("channel/general"), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_switched_policy_sends_its_items_to_the_policy_it_was_switched_to() {
     let (mut cx, _) = ready();
     cx.host()

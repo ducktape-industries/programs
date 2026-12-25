@@ -213,11 +213,29 @@ fn a_reader_who_votes_gets_what_each_member_may_become() {
 
 #[test]
 fn what_the_whole_network_agrees_on_is_said_to_be_elsewhere() {
-    let cx = sheet(&THIS, 2, one_vote_for_the_resident());
+    let mut cx = sheet(&THIS, 2, one_vote_for_the_resident());
     assert!(cx.has_text(crate::words::WHOLE_NETWORK));
     for id in ["nodes-door-open", "nodes-door-close"] {
         assert!(cx.find(id).is_none(), "{id}");
     }
+    connected_to(&mut cx, "wasabi#725bcad1");
+    click(&mut cx, "nodes-to-network-settings");
+    let visits = cx.host().requests::<view::methods::LinkVisit>();
+    assert_eq!(visits.last().unwrap().link, "duck://wasabi-725bcad1/valset");
+}
+
+#[test]
+fn a_vote_on_its_way_says_so_until_it_is_answered() {
+    let mut cx = sheet(&THIS, 2, Vec::new());
+    click(&mut cx, "nodes-row-3");
+    cx.host().never::<Submit<Valset>>();
+    click(&mut cx, "nodes-promote");
+    assert!(cx.has_text(crate::words::VOTING));
+    cx.host()
+        .handle::<Submit<Valset>>(|_| Ok(view::testing::applied(abi::encode(&Voted::Enacted))));
+    cx.host().answer_held::<Submit<Valset>>();
+    cx.run_until_parked();
+    assert!(cx.has_text("Enacted") && !cx.has_text(crate::words::VOTING));
 }
 
 #[test]
@@ -285,6 +303,14 @@ fn no_press_votes_before_the_votes_are_read() {
     };
     assert_eq!(interactivity.aria.disabled, Some(true));
     assert!(interactivity.on_click.is_none());
+    let read = |query: &valset::Query| matches!(query, valset::Query::Waiting { .. });
+    let reads = |cx: &TestAppContext| {
+        let asked = cx.host().requests::<Query<Valset>>();
+        asked.iter().filter(|query| read(query)).count()
+    };
+    let before = reads(&cx);
+    click(&mut cx, "nodes-votes-retry");
+    assert_eq!(reads(&cx), before + 1);
 }
 
 fn respond_voter(cx: &mut TestAppContext) {

@@ -406,9 +406,12 @@ fn a_list_that_is_refused_and_a_secret_that_is_gone_say_so() {
         Query::Refs { .. } => Err(Error::new("unauthorized", "not yours to read")),
         query => answer(query),
     };
-    let cx = opened(hosting(refused), "");
-    assert!(cx.has_text(words::UNREAD), "{:?}", cx.texts());
-    assert!(cx.has_text("not yours to read"), "{:?}", cx.texts());
+    let mut cx = opened(hosting(refused), "");
+    let said = words::unread(words::UNREAD, "not yours to read");
+    assert!(cx.has_text(&said), "{:?}", cx.texts());
+    cx.host().handle::<Asked<secrets::Secrets>>(answer);
+    press(&mut cx, "secrets-retry");
+    assert!(cx.find("secret-github").is_some(), "{:?}", cx.texts());
     let gone = |query: Query| match query {
         Query::Ref { .. } => Ok(Reply::Ref(None)),
         query => answer(query),
@@ -645,10 +648,8 @@ fn a_value_on_this_device_is_hidden_from_a_reader_until_shown_and_its_copy_is_to
     assert_eq!(named(&cx).as_deref(), Some(words::MASKED));
     let place = "secret-did-told-github";
     by_key(&mut cx, "here-7-copy");
-    assert_eq!(
-        heard(&cx, place),
-        Some((Role::Status, words::COPIED.to_owned()))
-    );
+    assert_eq!(cx.host().requests::<ClipboardWrite>(), ["ghp_token"]);
+    assert_eq!(cx.answers(), [(1, words::COPIED)]);
     assert_eq!(focused(&cx), "here-7-copy");
     by_key(&mut cx, "here-7-show");
     assert_eq!(
@@ -656,6 +657,27 @@ fn a_value_on_this_device_is_hidden_from_a_reader_until_shown_and_its_copy_is_to
         Some((Role::Status, words::SHOWN.to_owned()))
     );
     assert_eq!(named(&cx).as_deref(), Some("ghp_token"));
+    assert!(cx.has_text(words::HIDE), "{:?}", cx.texts());
+    by_key(&mut cx, "here-7-show");
+    assert_eq!(named(&cx).as_deref(), Some(words::MASKED));
+}
+
+#[test]
+fn an_ask_opens_approvals_where_it_is_answered() {
+    let mut cx = routed("ask/7");
+    press(&mut cx, "ask-7-approvals");
+    let visits = cx.host().requests::<view::methods::LinkVisit>();
+    let link = &visits.last().expect("a link was opened").link;
+    assert!(link.ends_with("ducktape-industries/approvals"), "{link}");
+}
+
+#[test]
+fn a_new_secret_waits_for_its_name_and_can_be_left() {
+    let mut cx = routed("");
+    press(&mut cx, "secret-new");
+    press(&mut cx, "secret-new-cancel");
+    assert!(cx.find("secret-new-name").is_none(), "{:?}", cx.texts());
+    assert!(sent(&cx).is_empty());
 }
 
 #[test]

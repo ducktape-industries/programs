@@ -233,9 +233,11 @@ pub fn side(on: On, chosen: Option<&Place>, cx: &mut Context<NetworkSettings>) -
     if let Some(refusal) = on.view.schedule.failed() {
         let why = design::sentence(refusal);
         let unread = format!("The coming changes could not be read: {why}");
-        let padded = danger(unread, on).px(design::space::BLOCK);
-        let padded = padded.py(design::space::SM).id("network-coming-unread");
-        side = side.child(design::announced(padded));
+        let retry = cx.listener(|view: &mut NetworkSettings, _: &ClickEvent, _, cx| {
+            view.read_schedule(cx);
+        });
+        let refused = design::refused("network-coming", unread, on.ladder, on.theme, retry);
+        side = side.child(refused);
     }
     groups.retain(|(_, rows)| !rows.is_empty());
     side.child(rows_of(on, chosen, groups, cx))

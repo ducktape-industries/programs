@@ -28,6 +28,8 @@ pub struct Links {
     open: Option<Entity<OpenLink>>,
     #[serde(skip)]
     tip_time: Option<u64>,
+    #[serde(skip)]
+    answers: design::Answers,
 }
 
 impl View for Links {
@@ -41,6 +43,7 @@ impl View for Links {
         Capability::Program,
         Capability::Host,
         Capability::Clock,
+        Capability::Clipboard,
     ];
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {

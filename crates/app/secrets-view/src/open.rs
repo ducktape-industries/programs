@@ -1,12 +1,12 @@
 //! What is open: one secret, with its row, where its value stands, the box a new value is typed in and
 //! the value this device opened; or one ask, with a box of its own. Opening another drops it whole.
 use secrets_contract::{SecretRow, ValueStanding, ask};
-use view::methods::ClipboardWrite;
 use view::prelude::*;
 
 use crate::{act, words};
 
 pub(crate) const PUT_NEW: &str = "secret-put-new";
+pub(crate) const COPY: &str = "copy";
 
 #[derive(Default)]
 pub(crate) enum Open {
@@ -28,6 +28,7 @@ pub(crate) struct OpenAsk {
 }
 
 pub(crate) struct OpenSecret {
+    owner: u64,
     pub(crate) name: String,
     pub(crate) row: Reread<Option<SecretRow>>,
     pub(crate) value: Reread<ValueStanding>,
@@ -35,6 +36,7 @@ pub(crate) struct OpenSecret {
     pub(crate) shown: Option<(u64, String)>,
     pub(crate) unopened: Option<String>,
     pub(crate) did: Option<(u64, &'static str)>,
+    pub(crate) answers: design::Answers,
 }
 
 /// Where a secret's value stands with the vault.
@@ -78,27 +80,33 @@ impl OpenAsk {
 impl OpenSecret {
     pub(crate) fn open(owner: u64, name: String, cx: &mut Context<Self>) -> Self {
         let mut open = Self {
-            name: name.clone(),
+            owner,
+            name,
             row: Reread::default(),
             value: Reread::default(),
             put: cx.new(|_| Put::default()),
             shown: None,
             unopened: None,
             did: None,
+            answers: design::Answers::default(),
         };
-        let asked = ask::Ref {
-            owner,
-            name: name.clone(),
-        };
-        cx.stand(&mut open, |open| &mut open.row, asked, |row| row, |_, _| {});
-        cx.stand(
-            &mut open,
-            |open| &mut open.value,
-            ask::Value { owner, name },
-            |standing| standing,
-            |_, _| {},
-        );
+        open.read_row(cx);
+        open.read_value(cx);
         open
+    }
+
+    pub(crate) fn read_row(&mut self, cx: &mut Context<Self>) {
+        self.row = Reread::default();
+        let (owner, name) = (self.owner, self.name.clone());
+        let asked = ask::Ref { owner, name };
+        cx.stand(self, |open| &mut open.row, asked, |row| row, |_, _| {});
+    }
+
+    pub(crate) fn read_value(&mut self, cx: &mut Context<Self>) {
+        self.value = Reread::default();
+        let (owner, name) = (self.owner, self.name.clone());
+        let asked = ask::Value { owner, name };
+        cx.stand(self, |open| &mut open.value, asked, |held| held, |_, _| {});
     }
 
     pub(crate) fn kept(&self) -> Option<Kept> {
@@ -119,13 +127,12 @@ impl OpenSecret {
         let opening = act::open(cx.host(), sealed);
         cx.hear(opening, move |open, opened, cx| {
             open.unopened = None;
-            let times = open.did.map_or(1, |(times, _)| times + 1);
             match opened {
                 Ok(value) if copy => {
-                    cx.host().notify::<ClipboardWrite>(value);
-                    open.did = Some((times, words::COPIED));
+                    design::copies(value, COPY, |open: &mut Self| &mut open.answers, cx);
                 }
                 Ok(value) => {
+                    let times = open.did.map_or(1, |(times, _)| times + 1);
                     open.shown = Some((id, value));
                     open.did = Some((times, words::SHOWN));
                 }

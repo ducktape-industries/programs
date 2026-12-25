@@ -85,6 +85,7 @@ pub(crate) fn render(
         .relative()
         .child(view.storages.results.told(cx))
         .children(motions::confirm(view, cx, &theme, ladder))
+        .children(motions::sending(view, &theme))
         .children(
             outcome_here(view)
                 .then(|| motions::outcome(view, cx, &theme, ladder))

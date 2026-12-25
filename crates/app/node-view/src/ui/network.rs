@@ -5,6 +5,7 @@ use view::design::{Ladder, Series, Span};
 use view::prelude::*;
 use view::{Div, Stateful};
 
+use super::parts::Elsewhere;
 use super::{parts, processing, pulse, storages};
 use crate::health::{History, Sample, Series as Window};
 use crate::row::Status;
@@ -36,10 +37,12 @@ pub(super) fn render(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Cont
             theme,
         ))),
     };
+    let settings = parts::opens(view, Elsewhere::NetworkSettings, ladder, theme);
     div().child(
         pane.child(
             design::section(theme)
-                .child(design::quiet(words::WHOLE_NETWORK, theme).id("nodes-whole-network")),
+                .child(design::quiet(words::WHOLE_NETWORK, theme).id("nodes-whole-network"))
+                .children(settings.map(|open| div().flex().child(open.small()))),
         ),
     )
 }
@@ -253,12 +256,32 @@ fn throughput(history: &History) -> (String, String) {
 fn history(ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Memo {
     let (ladder, theme) = (*ladder, *theme);
     cx.part("nodes-health", move |view, _, cx| {
-        windowed(&view.history(), &ladder, &theme, cx)
+        windowed(&view.history(), &view.answers, &ladder, &theme, cx)
     })
+}
+
+type Step = (
+    &'static str,
+    &'static str,
+    fn(&mut History, &mut Context<History>),
+);
+
+fn steps(health: &History) -> Vec<Step> {
+    let has_older = health.range().is_some_and(|range| range.first > 0);
+    let older: Step = ("nodes-history-older", "Older", History::older);
+    let newer: Step = ("nodes-history-newer", "Newer", History::newer);
+    let latest: Step = ("nodes-history-live", "Latest", History::latest);
+    let steps = [
+        has_older.then_some(older),
+        (!health.is_live()).then_some(newer),
+        Some(latest),
+    ];
+    steps.into_iter().flatten().collect()
 }
 
 fn windowed(
     health: &History,
+    answers: &design::Answers,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Nodes>,
@@ -270,47 +293,41 @@ fn windowed(
             design::grouped(range.last)
         )
     });
-    let choices = [
-        ("nodes-history-older", "Older"),
-        ("nodes-history-newer", "Newer"),
-        ("nodes-history-live", "Latest"),
-    ]
-    .map(|(id, label)| (ElementId::from(id), SharedString::from(label)));
-    let pick = cx.processor(|view: &mut Nodes, index: usize, _window, cx| {
-        tell(&view.history, cx, |history, cx| match index {
-            0 => history.older(cx),
-            1 => history.newer(cx),
-            _ => history.latest(cx),
-        })
+    let steps = steps(health);
+    let last = steps.len() - 1;
+    let choices: Vec<(ElementId, SharedString)> = (steps.iter())
+        .map(|(id, label, _)| ((*id).into(), (*label).into()))
+        .collect();
+    let pick = cx.processor(move |view: &mut Nodes, index: usize, _window, cx| {
+        if let Some((_, _, step)) = steps.get(index) {
+            tell(&view.history, cx, step);
+        }
     });
-    let live = health.is_live().then_some(2);
+    let live = health.is_live().then_some(last);
+    let steps_to_take = (last > 0).then(|| {
+        let (id, label) = ("nodes-history", "History window");
+        design::segmented(id, label, ladder, theme, live, choices, pick)
+    });
+    let refresh = health.data.failed().is_none().then(|| {
+        design::button(
+            "nodes-health-refresh",
+            "Refresh",
+            ladder,
+            theme,
+            cx.listener(|view: &mut Nodes, _, _, cx| view.retry(cx)),
+        )
+        .named("Refresh history")
+        .kind(design::Kind::Quiet)
+        .small()
+    });
     let controls = div()
         .flex()
         .flex_wrap()
         .items_center()
         .gap(design::space::MD)
         .child(design::quiet(blocks, theme))
-        .child(design::segmented(
-            "nodes-history",
-            "History window",
-            ladder,
-            theme,
-            live,
-            choices,
-            pick,
-        ))
-        .child(
-            design::button(
-                "nodes-health-refresh",
-                "Refresh",
-                ladder,
-                theme,
-                cx.listener(|view: &mut Nodes, _, _, cx| view.retry(cx)),
-            )
-            .named("Refresh history")
-            .kind(design::Kind::Quiet)
-            .small(),
-        );
+        .children(steps_to_take)
+        .children(refresh);
     let block = design::section(theme)
         .id("nodes-health")
         .child(design::section_bar(
@@ -322,13 +339,15 @@ fn windowed(
         ));
     match &*health.data {
         Loadable::Ready(window) | Loadable::Reloading(window, _) => {
-            charts(health, window, block, ladder, theme, cx)
+            charts(health, answers, window, block, ladder, theme, cx)
         }
-        Loadable::Failed(refusal) => block.child(parts::unread(
-            "nodes-history-unread",
-            format!("History unavailable: {}", design::sentence(refusal)),
-            theme,
-        )),
+        Loadable::Failed(refusal) => {
+            let why = format!("History unavailable: {}", design::sentence(refusal));
+            let retry = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| {
+                tell(&view.history, cx, History::retry);
+            });
+            block.child(design::refused("nodes-history", why, ladder, theme, retry))
+        }
         _ => {
             let coming = [INTERVAL, COUNT, THROUGHPUT].map(|(id, title)| {
                 let id = format!("history-{id}");
@@ -342,6 +361,7 @@ fn windowed(
 
 fn charts(
     health: &History,
+    answers: &design::Answers,
     window: &Window,
     block: Stateful<Div>,
     ladder: &Ladder,
@@ -404,7 +424,14 @@ fn charts(
     placed(block, shown, cx)
         .child(design::quiet(words::CHART_NOTE, theme))
         .child(selected(health, points, ladder, theme, cx))
-        .child(processing::details(health.selected, window, theme))
+        .child(processing::details(
+            health.selected,
+            window,
+            answers,
+            ladder,
+            theme,
+            cx,
+        ))
 }
 
 fn placed(block: Stateful<Div>, shown: Vec<AnyElement>, cx: &mut Context<Nodes>) -> Stateful<Div> {

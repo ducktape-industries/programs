@@ -182,7 +182,8 @@ pub(super) fn motions(
     });
     let refused = view.voting.motions.failed().map(|refusal| {
         let why = format!("The votes can’t be read: {}", design::sentence(refusal));
-        design::quiet(why, theme).id("nodes-votes-refused")
+        let retry = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| view.read_motions(cx));
+        design::refused("nodes-votes", why, ladder, theme, retry)
     });
     Some(
         div()

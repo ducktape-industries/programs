@@ -52,6 +52,7 @@ mod curve;
 mod disc;
 mod faces;
 mod format;
+mod further;
 #[cfg(test)]
 mod gallery_tests;
 mod grows;
@@ -128,6 +129,7 @@ pub use format::{
     ago, ago_in_words, ago_spoken, byte_size, clock, date, day, first_day_of_its_year, grouped,
     initial, local, plural,
 };
+pub use further::{Further, show_more};
 pub use grows::{Corner, comes_after, drawn_out, drawn_out_ground, grown_ground, shuts};
 pub use heard::{Results, alerted, announced, read_as, spelled};
 pub use lines::{DRAWS, Ink, SPARK_STAGGER_MS, SPARKS, bent, spark, trail};

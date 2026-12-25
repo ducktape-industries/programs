@@ -36,6 +36,8 @@ fn settled(number: u64) -> ReportRow {
     }
 }
 
+const A_PAGE: usize = 2;
+
 fn operating(
     route: &str,
     touch: bool,
@@ -48,8 +50,13 @@ fn operating(
             cx.host()
                 .handle::<Ask<::conversations::Conversations>>(move |query| {
                     Ok(match query {
-                        conversations::Query::Reports { .. } => {
-                            conversations::Reply::Reports(page(reports.clone()))
+                        conversations::Query::Reports { page: asked } => {
+                            let from = asked.after.map_or(0, |after| usize::from(after[0]));
+                            let to = reports.len().min(from + A_PAGE);
+                            conversations::Reply::Reports(::chat::PageResponse {
+                                next: (to < reports.len()).then(|| vec![to as u8]),
+                                ..page(reports[from..to].to_vec())
+                            })
                         }
                         query => answering.answer(query),
                     })
@@ -147,6 +154,14 @@ fn a_reports_link_opens_that_one() {
         let shown = view.read(|chat| chat.reports.shown().map(|row| row.number));
         assert_eq!(shown, Some(1), "touch {touch}: {:?}", cx.texts());
     }
+}
+
+#[test]
+fn a_reports_link_reads_down_to_one_on_a_later_page() {
+    let reports = (1..=7).rev().map(|number| reported(number, 2));
+    let (cx, view, _) = operating(&link_of(1), false, reports.collect());
+    let shown = view.read(|chat| chat.reports.shown().map(|row| row.number));
+    assert_eq!(shown, Some(1), "{:?}", cx.texts());
 }
 
 #[test]

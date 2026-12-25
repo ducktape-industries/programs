@@ -23,9 +23,9 @@ use valset::{
 };
 use view::methods::catalog::{CoreBinary, CoreOffer, CorePlatform};
 use view::methods::{
-    BlobBody, BlobSection, ChainCore, ChainCoreSource, ChainStatus, ChainTx, Description,
-    HostRoute, HostSession, NamedQuery, NamedSubmit, NodeStatus, OpPut, ProgramDescribe, PutBlobs,
-    Putting, Sectioned, Session, Submit, refusal,
+    BlobBody, BlobSection, ChainCore, ChainCoreSource, ChainStatus, ChainTx, ClipboardWrite,
+    Description, HostRoute, HostSession, LinkVisit, NamedQuery, NamedSubmit, NodeStatus, OpPut,
+    ProgramDescribe, PutBlobs, Putting, Sectioned, Session, Submit, refusal,
 };
 use view::prelude::*;
 use view::testing::TestAppContext;
@@ -715,7 +715,7 @@ fn logo_answers(cx: &TestAppContext) {
         .handle::<Query<Ownership>>(|_| Ok(ownership::Reply::InGroup(true)));
 }
 
-fn core_offers(cx: &TestAppContext, offers: Option<CoreOffer>) {
+pub fn core_offers(cx: &TestAppContext, offers: Option<CoreOffer>) {
     match offers {
         Some(offers) => cx.host().handle::<ChainCore>(move |()| Ok(offers.clone())),
         None => cx
@@ -860,6 +860,18 @@ pub fn on_chain(net: Net) -> (TestAppContext, Held) {
 pub fn press(cx: &mut TestAppContext, id: &str) {
     cx.simulate_click(id);
     cx.run_until_parked();
+}
+
+pub fn copied(cx: &mut TestAppContext, id: &str) -> String {
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    press(cx, id);
+    let written = cx.host().requests::<ClipboardWrite>();
+    written.last().expect("something was copied").clone()
+}
+
+pub fn visited(cx: &TestAppContext) -> String {
+    let visits = cx.host().requests::<LinkVisit>();
+    visits.last().expect("a link was opened").link.clone()
 }
 
 pub fn enter(cx: &mut TestAppContext, id: &str, text: &str) {

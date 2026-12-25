@@ -73,6 +73,12 @@ impl Traffic {
         );
     }
 
+    pub(crate) fn retry(&mut self, cx: &mut Context<Self>) {
+        self.seen = Reread::default();
+        self.read(cx);
+        cx.notify();
+    }
+
     pub(crate) fn at_head(&mut self, cx: &mut Context<Self>) {
         if self.stands {
             self.read(cx);

@@ -6791,6 +6791,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "updates-contract",
  "valset",
  "valset-contract",
  "view",
@@ -6844,6 +6845,7 @@ dependencies = [
  "abi",
  "blobs-contract",
  "delivery",
+ "ducklink",
  "ed25519-dalek",
  "futures",
  "halo-contract",
@@ -6857,6 +6859,7 @@ dependencies = [
  "serde",
  "serde_json",
  "storage-words",
+ "updates-contract",
  "valset",
  "valset-contract",
  "view",
@@ -9256,7 +9259,9 @@ name = "secrets-view"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "approvals-contract",
  "delivery",
+ "ducklink",
  "ed25519-dalek",
  "identity",
  "secrets",

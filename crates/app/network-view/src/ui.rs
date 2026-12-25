@@ -52,8 +52,32 @@ fn quiet(words: impl Into<SharedString>, on: On) -> Div {
     design::quiet(words, on.theme)
 }
 
-fn code(id: &str) -> Div {
-    design::mono(id.to_owned()).whitespace_normal()
+fn command(
+    on: On,
+    id: impl Into<SharedString>,
+    line: impl Into<String>,
+    cx: &Context<NetworkSettings>,
+) -> Div {
+    design::value_to_copy(id, "this command", line, on.ladder, on.theme)
+        .mono()
+        .copies(&on.view.answers, |view| &mut view.answers, cx)
+}
+
+#[derive(Clone, Copy)]
+enum Elsewhere {
+    Apps,
+    Nodes,
+}
+
+fn opens(on: On, place: Elsewhere) -> Option<Div> {
+    let (id, label, program) = match place {
+        Elsewhere::Apps => ("network-to-apps", "Open Apps", updates_contract::PROGRAM),
+        Elsewhere::Nodes => ("network-to-the-nodes", "Open Nodes", halo_contract::PROGRAM),
+    };
+    let link = ducklink::mint(&on.view.chain, program, &[])?;
+    let open = move |_: &ClickEvent, _: &mut Window, cx: &mut App| cx.host().open_link(&link);
+    let open = design::button(id, label, on.ladder, on.theme, open).kind(design::Kind::Outline);
+    Some(div().flex().child(open))
 }
 
 fn heading(words: impl Into<SharedString>, on: On) -> Stateful<Div> {
@@ -79,16 +103,22 @@ fn reading() -> &'static str {
     "Reading"
 }
 
-fn unread(refusal: &Error, on: On) -> Div {
-    let why = design::sentence(refusal);
-    let unread = danger(format!("This could not be read: {why}"), on);
-    div().child(design::announced(unread.id("network-unread")))
-}
-
-fn waits_for<'a, T>(read: &'a Reread<T>, on: On) -> Result<&'a T, Div> {
+fn waits_for<'a, T>(
+    read: &'a Reread<T>,
+    on: On,
+    read_again: fn(&mut NetworkSettings, &mut Context<NetworkSettings>),
+    cx: &mut Context<NetworkSettings>,
+) -> Result<&'a T, Div> {
     match (read.ready(), read.failed()) {
         (Some(read), _) => Ok(read),
-        (None, Some(refusal)) => Err(unread(refusal, on)),
+        (None, Some(refusal)) => {
+            let retry = cx.listener(move |view: &mut NetworkSettings, _: &ClickEvent, _, cx| {
+                read_again(view, cx);
+            });
+            let why = format!("This could not be read: {}", design::sentence(refusal));
+            let refused = design::refused("network-setting", why, on.ladder, on.theme, retry);
+            Err(div().child(refused.px_0()))
+        }
         (None, None) => {
             let waiting = design::waiting("network-setting-reading", reading(), on.theme);
             Err(div().child(waiting))

@@ -1,6 +1,6 @@
 //! What a person who doesn't see the screen hears here, and where the keys stand after a press.
 use super::*;
-use view::methods::Submit;
+use view::methods::{ClipboardWrite, Submit};
 
 #[test]
 fn the_filter_says_how_many_it_leaves_as_it_is_typed() {
@@ -68,9 +68,50 @@ fn a_devices_key_is_read_in_letters() {
         cx.run_until_parked();
         assert!(cx.has_text("0102"), "{:?}", cx.texts());
         assert_eq!(
-            cx.interactivity("key").aria.value.as_deref(),
+            cx.interactivity("members-device-0-key")
+                .aria
+                .description
+                .as_deref(),
             Some("Key 0 1 0 2"),
             "touch {touch}"
         );
     }
+}
+
+#[test]
+fn a_devices_key_is_copied_whole() {
+    for touch in [false, true] {
+        let (mut cx, _) = ready();
+        if touch {
+            super::phone::on_a_phone(&mut cx);
+        }
+        cx.host().handle::<ProgramDescribe>(|_| Ok(None));
+        cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+        cx.simulate_click("members-row-7");
+        cx.run_until_parked();
+        cx.simulate_click("members-device-0-key");
+        cx.run_until_parked();
+        assert_eq!(cx.host().requests::<ClipboardWrite>(), ["0102"]);
+        assert_eq!(cx.answers(), [(1, "Copied")]);
+    }
+}
+
+#[test]
+fn a_status_that_was_refused_is_read_again_by_a_press() {
+    let (mut cx, _) = ready();
+    cx.host().handle::<Query<Identity>>(|query| match query {
+        identity::Query::Status { .. } => Err(Error::new("internal", "the node is busy")),
+        query => knows(everyone())(query),
+    });
+    cx.simulate_click("members-row-9");
+    cx.run_until_parked();
+    assert!(
+        cx.find("members-status-retry").is_some(),
+        "{:?}",
+        cx.texts()
+    );
+    cx.host().handle::<Query<Identity>>(knows(everyone()));
+    cx.simulate_click("members-status-retry");
+    cx.run_until_parked();
+    assert!(cx.has_text("No status set"), "{:?}", cx.texts());
 }

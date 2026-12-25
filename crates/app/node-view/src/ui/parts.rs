@@ -4,6 +4,7 @@ use view::design::{Column, Ladder, Tone, WidthClass};
 use view::prelude::*;
 use view::{Div, Stateful};
 
+use crate::Nodes;
 use crate::row::Status;
 
 /// What a cell of a table holds: words, or a node by the short form of its key.
@@ -114,6 +115,31 @@ pub(super) fn title(id: &'static str, title: Div) -> Stateful<Div> {
 
 pub(super) fn unread(id: &'static str, words: String, theme: &Theme) -> Stateful<Div> {
     design::announced(design::quiet(words, theme).id(id))
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Elsewhere {
+    Apps,
+    NetworkSettings,
+}
+
+pub(super) fn opens(
+    view: &Nodes,
+    place: Elsewhere,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Option<design::Button<impl Fn(&ClickEvent, &mut Window, &mut App) + use<>>> {
+    let (id, label, program) = match place {
+        Elsewhere::Apps => ("nodes-to-apps", "Open Apps", updates_contract::PROGRAM),
+        Elsewhere::NetworkSettings => (
+            "nodes-to-network-settings",
+            "Open Network settings",
+            valset_contract::PROGRAM,
+        ),
+    };
+    let link = ducklink::mint(view.chain.as_deref()?, program, &[])?;
+    let open = move |_: &ClickEvent, _: &mut Window, cx: &mut App| cx.host().open_link(&link);
+    Some(design::button(id, label, ladder, theme, open).kind(design::Kind::Outline))
 }
 
 const FIRST: f32 = 1.4;

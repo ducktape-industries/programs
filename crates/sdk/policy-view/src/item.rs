@@ -216,7 +216,13 @@ impl Held {
             Write::Landed => design::announced(words),
             Write::Nothing | Write::Sent { .. } | Write::Refused(_) => words,
         };
-        let row = row_telling(id, title, words, refused, ladder, theme);
+        let again = shown.standing.failed().map(|_| {
+            let (id, retry) = (format!("{id}/retry"), press(editing, Editing::read));
+            design::button(id, design::TRY_AGAIN, ladder, theme, retry)
+                .kind(ButtonKind::Outline)
+                .small()
+        });
+        let row = row_telling(id, title, words, refused, ladder, theme).children(again);
         if !(shown.owns() || shown.governed()) {
             return Some(row);
         }
@@ -738,9 +744,14 @@ struct Drawn<'a> {
 impl Drawn<'_> {
     fn about(&self, page: Option<&Entity<PolicyPage>>) -> AnyElement {
         let (id, ladder, theme) = (self.id, self.ladder, self.theme);
-        let body = match page {
-            Some(page) => page::render(page, id, self.chain, ladder, theme).into_any_element(),
-            None => div()
+        let body = match (page, self.shown.standing.failed()) {
+            (Some(page), _) => page::render(page, id, self.chain, ladder, theme).into_any_element(),
+            (None, Some(refusal)) => {
+                let retry = press(self.editing, Editing::read);
+                let (id, why) = (format!("{id}/about"), design::sentence(refusal));
+                design::refused(&id, why, ladder, theme, retry).into_any_element()
+            }
+            (None, None) => div()
                 .id(format!("{id}/about"))
                 .flex()
                 .flex_col()
@@ -790,9 +801,9 @@ impl Drawn<'_> {
                 self.relink_rows(holdings)
             }
             Loadable::Failed(refusal) => {
-                let said = line(design::sentence(refusal), theme.danger, ladder);
-                let said = said.id(format!("{}/relink/unread", self.id));
-                vec![design::announced(said).into_any_element()]
+                let retry = press(self.editing, Editing::read_holdings);
+                let (id, why) = (format!("{}/relink", self.id), design::sentence(refusal));
+                vec![design::refused(&id, why, ladder, theme, retry).into_any_element()]
             }
             Loadable::Idle | Loadable::Loading(_) => {
                 vec![line(POLICIES, theme.muted, ladder).into_any_element()]

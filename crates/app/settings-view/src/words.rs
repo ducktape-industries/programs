@@ -69,6 +69,9 @@ pub(crate) const UNREGISTERED: &str = "Unregistered key";
 pub(crate) const NO_ACCOUNT_YET: &str = "no account yet";
 pub(crate) const AGENT_KEY: &str = "a key of an agent";
 pub(crate) const KEYS: &str = "Keys";
+pub(crate) const KEY: &str = "this key";
+pub(crate) const COPY_KEY: &str = "Copy key";
+pub(crate) const COPIED: &str = "Copied";
 pub(crate) const VALIDATOR: &str = "Validator";
 pub(crate) const CREATE_ACCOUNT_TITLE: &str = "Create an account";
 pub(crate) const CREATE_ACCOUNT_WHY: &str =
@@ -429,7 +432,6 @@ pub(crate) const STANDING_WHY: &str =
     "Suspend stops it acting until you resume it. Revoke stops it for good.";
 
 pub(crate) const REPORTS: &str = "Reports";
-pub(crate) const SHOW_MORE: &str = "Show more";
 pub(crate) const BLOCKED_ACCOUNTS: &str = "Blocked accounts";
 pub(crate) const DELETE_ACCOUNT: &str = "Delete account";
 pub(crate) const WHAT_A_DELETE_LEAVES: &str =

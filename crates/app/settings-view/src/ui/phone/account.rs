@@ -189,10 +189,10 @@ fn seat_pane(
             ))
             .child(keys_head(1, ladder, theme))
             .child(crate::ui::keys::row(
+                view,
                 THIS_DEVICE.into(),
                 key,
-                true,
-                false,
+                crate::ui::keys::Stands::Alone,
                 cx,
                 ladder,
                 theme,
@@ -209,10 +209,10 @@ fn seat_pane(
             ))
             .child(keys_head(1, ladder, theme))
             .child(crate::ui::keys::row(
+                view,
                 THIS_DEVICE.into(),
                 &stopped.key,
-                true,
-                false,
+                crate::ui::keys::Stands::Alone,
                 cx,
                 ladder,
                 theme,

@@ -6,11 +6,12 @@ use view::design::{Kind, Ladder, Tone};
 use view::prelude::*;
 use view::{Div, Memo, Stateful};
 
-use super::parts;
-use crate::Nodes;
+use super::parts::{self, Elsewhere};
 use crate::storages::{self, Doing, Kept, Listed, Page};
+use crate::stowed::Stowed;
 use crate::voting::Asked;
 use crate::words::{self, bytes};
+use crate::{Nodes, tell};
 
 mod form;
 
@@ -181,7 +182,8 @@ fn stored(
         }
         Loadable::Failed(refusal) => {
             let why = design::sentence(refusal);
-            Some(section.child(parts::unread("nodes-storages-unread", why, theme)))
+            let retry = clicked(cx, |view, cx| view.read_storages(cx));
+            Some(section.child(design::refused("nodes-storages", why, ladder, theme, retry)))
         }
         Loadable::Idle | Loadable::Loading(_) => Some(section.child(design::waiting(
             "nodes-storages-loading",
@@ -208,8 +210,10 @@ fn none_yet(
     }
     let safe = kept.readers.is_empty();
     let first = (!safe).then(|| words::update_first(&kept.readers));
+    let apps = (!safe).then(|| parts::opens(view, Elsewhere::Apps, ladder, theme));
     section
         .children(first.map(|words| told(words, theme.warning, ladder)))
+        .children(apps.flatten().map(|open| verbs([open.into_any_element()])))
         .child(adds(
             (words::ADD_STORAGE, Kind::Primary, safe),
             ladder,
@@ -241,7 +245,7 @@ fn listed(
     let doing: Vec<Doing> = (kept.each.iter())
         .map(|listed| kept.doing(listed, stowed.stowage.ready()))
         .collect();
-    let mut section = section.children(amounts(view, kept, &doing, ladder, theme));
+    let mut section = section.children(amounts(view, kept, &doing, ladder, theme, cx));
     for (listed, doing) in kept.each.iter().zip(&doing) {
         section = section.child(row(view, kept, listed, doing, ladder, theme, cx));
     }
@@ -288,13 +292,19 @@ fn amounts(
     doing: &[Doing],
     ladder: &Ladder,
     theme: &Theme,
+    cx: &mut Context<Nodes>,
 ) -> Vec<AnyElement> {
     let stowed = view.stowed();
     let Some(stowage) = stowed.stowage.ready() else {
-        let unread = stowed.stowage.failed().map(design::sentence);
-        let id = "nodes-storages-amounts-unread";
-        let unread = unread.map(|why| parts::unread(id, why, theme).into_any_element());
-        return unread.into_iter().collect();
+        let unread = stowed.stowage.failed().map(|refusal| {
+            let why = design::sentence(refusal);
+            let retry = clicked(cx, |view, cx| tell(&view.stowed, cx, Stowed::read));
+            design::refused("nodes-storages-amounts", why, ladder, theme, retry)
+        });
+        return unread
+            .map(IntoElement::into_any_element)
+            .into_iter()
+            .collect();
     };
     let gives = doing.contains(&Doing::Giving);
     let (here, gone) = (stowage.here.bytes, stowage.gone.bytes);
@@ -529,11 +539,16 @@ fn one(
     let kind = kept.kind(&storage.program).to_owned();
     facts.push(fact(words::KIND.into(), kind));
     facts.push(design::fact(words::RUNS_ON, runs_on, ladder, theme));
-    facts.extend(
-        settings(listed)
-            .into_iter()
-            .map(|(label, value)| fact(label, value)),
-    );
+    let set = settings(listed).into_iter().enumerate();
+    facts.extend(set.map(|(index, (label, value))| {
+        let id = format!("nodes-storage-setting-{index}");
+        let value = design::value_to_copy(id, label.clone(), value, ladder, theme).copies(
+            &view.answers,
+            |view| &mut view.answers,
+            cx,
+        );
+        design::fact(label, value, ladder, theme)
+    }));
     let why = match &doing {
         Doing::Stopped(why) => {
             let other = stowage.and_then(|stowage| kept.stands_in(&storage.name, stowage));

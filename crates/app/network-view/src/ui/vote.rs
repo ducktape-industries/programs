@@ -5,7 +5,7 @@ use view::Div;
 use view::design::Kind;
 use view::prelude::*;
 
-use super::{On, computers, fact, group, heading, quiet};
+use super::{Elsewhere, On, computers, fact, group, heading, opens, quiet};
 use crate::values::{self, Change};
 use crate::votes::{self, Vote};
 use crate::words::{self, joined};
@@ -180,14 +180,16 @@ pub fn block(on: On, vote: &Vote, begins: Begins, cx: &mut Context<NetworkSettin
     };
     let what = what.child(fact("Agreed", agreed(on, &vote.voters), on));
     let Some(motion) = vote.motion.clone() else {
-        return what.child(quiet(TOO_OLD, on));
+        return what
+            .child(quiet(TOO_OLD, on))
+            .children(opens(on, Elsewhere::Apps));
     };
     let [has_all, has_any] = [vote.has_every_vote_of(voices), vote.has_a_vote_of(voices)];
     let what = what.child(quiet(happens(on, vote, begins), on));
     let vouched = votes::vouches(&motion);
     let still_to_run = vouched.filter(|_| on.network.votes_here() && !has_all);
     let to_run = still_to_run.map(|change| {
-        let command = computers::command(on, &change);
+        let command = computers::command(on, &change, cx);
         group().child(quiet(FOR_ITS_OWN_NODE, on)).child(command)
     });
     let offers_no_press = has_all || vouched.is_some();

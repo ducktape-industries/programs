@@ -32,7 +32,7 @@ impl Mine {
         mine
     }
 
-    fn read_waiting(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn read_waiting(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
             |mine| &mut mine.waiting,
@@ -41,13 +41,17 @@ impl Mine {
         );
     }
 
-    fn read_here(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn read_here(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
             |mine| &mut mine.here,
             |mine, reading| read::here(reading.host(), mine.owner, mine.signer.clone()),
             Self::read_here,
         );
+    }
+
+    pub(crate) fn read_listed(&mut self, cx: &mut Context<Self>) {
+        self.listed.reread(cx);
     }
 
     pub(crate) fn more(&mut self, cx: &mut Context<Self>) {

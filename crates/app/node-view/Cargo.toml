@@ -17,6 +17,8 @@ abi.workspace = true
 view = { path = "../../sdk/view" }
 identity-contract = { path = "../../system/identity/contract" }
 valset-contract = { path = "../../system/valset/contract" }
+ducklink.workspace = true
+updates-contract = { path = "../updates/contract" }
 vote-view = { path = "../../sdk/vote-view" }
 programs-contract = { path = "../../system/programs/contract" }
 halo-contract = { path = "../../system/halo/contract" }

@@ -27,10 +27,10 @@ pub(super) fn account(
                 ))
                 .child(group("settings/keys", words::KEYS, Some(1), theme))
                 .child(super::keys::row(
+                    view,
                     "Host key".into(),
                     key,
-                    true,
-                    false,
+                    super::keys::Stands::Alone,
                     cx,
                     ladder,
                     theme,
@@ -46,10 +46,10 @@ pub(super) fn account(
                 .child(who(&stopped.name, words::AGENT_KEY, wearer, None, theme))
                 .child(group("settings/keys", words::KEYS, Some(1), theme))
                 .child(super::keys::row(
+                    view,
                     "Host key".into(),
                     &stopped.key,
-                    true,
-                    false,
+                    super::keys::Stands::Alone,
                     cx,
                     ladder,
                     theme,
@@ -939,35 +939,41 @@ fn standing_section(
 ) -> Div {
     let number = agent.number;
     let (toggle, toggle_label, toggle_op) = agent.standing_toggle();
+    let revoke_op = identity_contract::Op::Revoke { account: number };
+    let (toggling, revoking) = (view.is_setting(&toggle_op), view.is_setting(&revoke_op));
     let toggled = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
         v.set_standing(toggle_op.clone(), cx)
     });
     let revoke = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
-        v.set_standing(identity_contract::Op::Revoke { account: number }, cx)
+        v.set_standing(revoke_op.clone(), cx)
     });
-    let busy = view.agent_standing.busy();
+    let rests = !view.agent_standing.busy();
     let buttons = div()
         .flex()
         .flex_wrap()
         .gap(design::space::SM)
-        .child(submit(
-            &format!("settings/agents/{number}/{toggle}"),
-            toggle_label,
-            words::WORKING,
-            busy,
-            design::Kind::Outline,
-            theme,
-            toggled,
-        ))
-        .child(submit(
-            &format!("settings/agents/{number}/revoke"),
-            words::REVOKE,
-            words::WORKING,
-            busy,
-            design::Kind::Danger,
-            theme,
-            revoke,
-        ));
+        .child(
+            submits(
+                &format!("settings/agents/{number}/{toggle}"),
+                [toggle_label, words::WORKING],
+                toggling,
+                design::Kind::Outline,
+                theme,
+                toggled,
+            )
+            .enabled(rests | toggling),
+        )
+        .child(
+            submits(
+                &format!("settings/agents/{number}/revoke"),
+                [words::REVOKE, words::WORKING],
+                revoking,
+                design::Kind::Danger,
+                theme,
+                revoke,
+            )
+            .enabled(rests | revoking),
+        );
     design::section(theme)
         .child(design::section_bar(
             design::row_title(words::STANDING, ladder, theme),

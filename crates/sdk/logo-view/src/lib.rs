@@ -94,6 +94,11 @@ impl Logo {
         cx.notify();
     }
 
+    fn read_again(&mut self, cx: &mut Context<Self>) {
+        self.read_shown(cx);
+        self.permissions(cx);
+    }
+
     fn read_shown(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,

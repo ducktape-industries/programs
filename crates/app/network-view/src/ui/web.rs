@@ -6,7 +6,7 @@ use view::design::Tone;
 use view::prelude::*;
 
 use super::vote::{self, Begins};
-use super::{On, fact, group, heading, quiet, waits_for};
+use super::{Elsewhere, On, fact, group, heading, opens, quiet, waits_for};
 use crate::NetworkSettings;
 use crate::votes::Vote;
 use crate::web::{State, Web};
@@ -107,13 +107,21 @@ fn turn(on: On, web: &Web, cx: &mut Context<NetworkSettings>) -> Option<Div> {
 }
 
 pub fn sections(on: On, cx: &mut Context<NetworkSettings>) -> Vec<Div> {
-    let web = match waits_for(&on.view.web, on) {
+    let web = match waits_for(&on.view.web, on, NetworkSettings::read_web, cx) {
         Ok(Some(web)) => web,
         Ok(None) => return vec![quiet(NONE, on)],
         Err(waits) => return vec![waits],
     };
     let through = web.is_on().then(|| quiet(THROUGH, on));
-    let top = group().child(quiet(means(web.state), on)).children(through);
+    let elsewhere = match web.state {
+        State::On | State::Off => None,
+        State::NeedsNode => opens(on, Elsewhere::Nodes),
+        State::NeedsUpdate | State::PageTooOld => opens(on, Elsewhere::Apps),
+    };
+    let top = group()
+        .child(quiet(means(web.state), on))
+        .children(elsewhere)
+        .children(through);
     let turn = match on.network.votes_here() {
         true => turn(on, web, cx),
         false => Some(vote::who_decides(on)),

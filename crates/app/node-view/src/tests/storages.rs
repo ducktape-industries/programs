@@ -17,7 +17,8 @@ use storage_words::{
 };
 use valset::{Motion, Op, Voted};
 use view::methods::{
-    BlobSection, Call, HostRandom, NamedChanges, NamedQuery, NamedSubmit, Submit, Submitted,
+    BlobSection, Call, ClipboardWrite, HostRandom, LinkVisit, NamedChanges, NamedQuery,
+    NamedSubmit, Submit, Submitted,
 };
 
 use super::voting::{connected_to, sheet_over, submitted};
@@ -381,11 +382,29 @@ fn a_program_that_would_lose_the_files_is_named_and_updated_before_a_storage_is_
         readers: vec!["ducktape-industries/harness".into()],
         ..empty()
     };
-    let (cx, _) = shown(reads);
+    let (mut cx, _) = shown(reads);
     let first = words::update_first(&["harness".into()]);
     assert!(first.starts_with("harness still reads") && cx.has_text(&first));
     let add = cx.interactivity("nodes-storage-add");
     assert!(add.aria.disabled == Some(true) && add.on_click.is_none());
+    connected_to(&mut cx, "wasabi#725bcad1");
+    click(&mut cx, "nodes-to-apps");
+    let visits = cx.host().requests::<LinkVisit>();
+    let apps = "duck://wasabi-725bcad1/@ducktape-industries/updates";
+    assert_eq!(visits.last().unwrap().link, apps);
+}
+
+#[test]
+fn storages_that_were_refused_are_read_again_by_a_press() {
+    let mut cx = TestAppContext::new();
+    node(&mut cx);
+    cx.host()
+        .refuse::<Query<Blobs>>("unavailable", "The node could not be reached.");
+    let (mut cx, _) = sheet_over(cx, &THIS, 1, Vec::new());
+    assert!(cx.has_text("The node could not be reached."));
+    blobs(&cx, &Rc::new(RefCell::new(empty())));
+    click(&mut cx, "nodes-storages-retry");
+    assert!(cx.has_text(words::NO_STORAGES));
 }
 
 #[test]
@@ -655,7 +674,10 @@ fn a_stopped_storage_says_why_and_its_owner_puts_it_right() {
     assert!(cx.has_text(words::STOPPED) && cx.has_text(REFUSED));
     click(&mut cx, "nodes-storage-r2");
     assert!(shows(&cx, "Older files do not open meanwhile."));
-    assert!(cx.has_text("https://r2.example.com"));
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    click(&mut cx, "nodes-storage-setting-0");
+    let copied = cx.host().requests::<ClipboardWrite>();
+    assert_eq!(copied, ["https://r2.example.com"]);
     click(&mut cx, "nodes-storage-change");
     assert!(
         cx.find("nodes-storage-kind").is_none(),

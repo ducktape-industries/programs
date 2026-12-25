@@ -58,6 +58,8 @@ pub struct Members {
     visits: view::Visits,
     #[serde(skip)]
     chat: view::Running,
+    #[serde(skip)]
+    answers: view::design::Answers,
     /// the phone's filter field is open in the title row, in the title's
     /// place
     filtering: bool,
@@ -111,6 +113,7 @@ impl Default for Members {
             list: None,
             moderation: trust::Moderation::default(),
             told: design::Told::default(),
+            answers: design::Answers::default(),
         }
     }
 }
@@ -284,6 +287,20 @@ fn refused(
     design::refused("members", design::sentence(refusal), ladder, theme, retry)
 }
 
+type Reads<V> = fn(&mut V, &mut Context<V>);
+
+fn again<V: 'static>(
+    id: &'static str,
+    refusal: &Error,
+    (of, read): (&Entity<V>, Reads<V>),
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let of = of.clone();
+    let retry = move |_: &ClickEvent, _: &mut Window, cx: &mut App| of.update(cx, read);
+    design::refused(id, design::sentence(refusal), ladder, theme, retry)
+}
+
 fn place_of(page: Page) -> String {
     match page {
         Page::Roster => String::new(),
@@ -348,6 +365,7 @@ impl View for Members {
         Capability::Op,
         Capability::Host,
         Capability::Link,
+        Capability::Clipboard,
         // each card's picture (`blob.get`)
         Capability::Blob,
     ];
@@ -419,6 +437,10 @@ impl Members {
 
     fn read(&mut self, cx: &mut Context<Self>) {
         self.read_lists(cx);
+        let search_was_refused = self.found.refused().is_some();
+        if search_was_refused {
+            self.find_more(cx);
+        }
         if let Some(member) = self.member() {
             member.update(cx, Member::ask);
         }
