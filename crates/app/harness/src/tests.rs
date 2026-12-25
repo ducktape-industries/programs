@@ -102,6 +102,7 @@ mod transcript;
 mod two_writers;
 mod under_way;
 mod usage_index;
+mod voices;
 mod waits_cleared;
 mod wakes;
 mod working;

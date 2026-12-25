@@ -1,0 +1,29 @@
+[package]
+name = "transcripts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# The transcripts extension's chain side: each sound handed to a node to be written down once, and
+# what it says kept for every reader.
+
+[dependencies]
+abi = { workspace = true }
+awaits-contract = { path = "../../system/awaits/contract" }
+borsh = { workspace = true }
+contract = { package = "halo-extension-transcripts-contract", path = "../contract" }
+describe = { path = "../../sdk/describe" }
+halo-queue = { path = "../../lib/halo-queue" }
+program = { path = "../../sdk/program" }
+programs-contract = { path = "../../system/programs/contract" }
+store = { path = "../../sdk/store" }
+
+[dev-dependencies]
+blob = { workspace = true }
+access = { path = "../../system/access" }
+awaits = { path = "../../system/awaits" }
+halo = { path = "../../system/halo" }
+identity = { path = "../../system/identity" }
+ownership = { path = "../../system/ownership" }
+programs = { path = "../../system/programs" }
+scheduler = { path = "../../system/scheduler" }

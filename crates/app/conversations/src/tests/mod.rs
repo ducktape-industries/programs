@@ -55,6 +55,7 @@ mod switches;
 mod tags;
 mod thread_links;
 mod unread;
+mod voices;
 mod worded;
 mod writers;
 
@@ -63,6 +64,7 @@ const BO: Principal = Principal::Account(2);
 const CY: Principal = Principal::Account(3);
 const FORGE: Principal = Principal::Account(900);
 const ROOM_PROGRAM: Principal = Principal::Account(904);
+const TRANSCRIPTS: Principal = Principal::Account(905);
 const GENERAL: &str = "general";
 
 fn program_of(who: &Principal) -> Option<&'static str> {
@@ -72,6 +74,7 @@ fn program_of(who: &Principal) -> Option<&'static str> {
         Principal::Account(902) => Some("bot"),
         Principal::Account(903) => Some("ducktape-industries/voice"),
         Principal::Account(904) => Some(ROOMS),
+        Principal::Account(905) => Some(transcripts_contract::PROGRAM),
         _ => None,
     }
 }
@@ -112,6 +115,7 @@ struct Talk {
     height: u64,
     openers: std::collections::BTreeMap<String, Principal>,
     announcing: bool,
+    transcribing: bool,
 }
 
 const SUBSCRIPTIONS: &str = "subscriptions";
@@ -156,7 +160,7 @@ fn roster() -> Vec<crate::Profile> {
         profile(number, kind)
     };
     let people = (1..=7).map(|number| profile(number, Kind::User));
-    let programs = [900, 901, 902, 903, 904].map(|number| {
+    let programs = [900, 901, 902, 903, 904, 905].map(|number| {
         let program = program_of(&Principal::Account(number)).unwrap();
         profile(number, Kind::System(program.into()))
     });
@@ -183,6 +187,7 @@ impl Default for Talk {
             height: 0,
             openers: Default::default(),
             announcing: false,
+            transcribing: false,
         };
         talk.ok(
             &ROOM_PROGRAM,
@@ -301,9 +306,17 @@ impl Talk {
 
     fn env(&self, origin: Origin, sender: Option<Principal>) -> Env {
         let notified = MockHost::roles_with(notifications_contract::ROLE, attribution::PROGRAM);
-        let roles = match self.announcing {
+        let announced = match self.announcing {
             true => MockHost::roles_and(notified, subscriptions_contract::ROLE, SUBSCRIPTIONS),
             false => notified,
+        };
+        let roles = match self.transcribing {
+            true => MockHost::roles_and(
+                announced,
+                transcripts_contract::ROLE,
+                transcripts_contract::PROGRAM,
+            ),
+            false => announced,
         };
         Env {
             height: self.height,

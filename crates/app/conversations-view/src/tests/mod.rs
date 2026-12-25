@@ -129,6 +129,7 @@ struct Talk {
     linking: Rc<RefCell<Vec<conversations::Linking>>>,
     asked_linking: Rc<RefCell<Vec<Vec<conversations::Between>>>>,
     attached: Rc<RefCell<Vec<conversations::AttachedIn>>>,
+    voices: Rc<RefCell<Vec<conversations::Voice>>>,
 }
 
 fn whole_rows(answered: &conversations::Reply) -> Vec<u64> {
@@ -163,6 +164,7 @@ impl Talk {
             linking: Rc::default(),
             asked_linking: Rc::default(),
             attached: Rc::default(),
+            voices: Rc::default(),
         }
     }
 
@@ -383,6 +385,11 @@ impl Talk {
                 Reply::Repliers(roots.into_iter().map(|root| (root, Vec::new())).collect())
             }
             Query::InTimelineAt { .. } => Reply::InTimeline(Vec::new()),
+            Query::Voices { seqs, .. } => {
+                let voices = self.voices.borrow();
+                let of = voices.iter().filter(|voice| seqs.contains(&voice.seq));
+                Reply::Voices(of.map(Open::of).collect())
+            }
             Query::Attached { .. } => Reply::Attached(None),
             Query::AttachedIn { page, .. } => {
                 let attached = self.attached.borrow();

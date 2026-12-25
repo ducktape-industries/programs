@@ -11,8 +11,8 @@ use identity_contract::AccountNumber;
 use store::{PageRequest, PageResponse, PageRows, Set};
 
 use crate::state::{
-    ASKED_IN, BY_AGENT, FINAL_ERRORS, LOOKING, MODEL_KEPT, OPEN_BY_AGENT, OPENED, RETRIES, Retry,
-    STREAMING, TALLIES, THREADS, TOPICS, WITH_OPEN_CALLS, newest_first,
+    ASKED_IN, BY_AGENT, FINAL_ERRORS, HEARING, LOOKING, MODEL_KEPT, OPEN_BY_AGENT, OPENED, RETRIES,
+    Retry, STREAMING, TALLIES, THREADS, TOPICS, WITH_OPEN_CALLS, newest_first,
 };
 use crate::threads::{ASKING, MOVED, asking_kept};
 
@@ -189,6 +189,7 @@ fn under_way(ctx: &QueryCtx, retried: fn(&Retry) -> bool) -> Result<Vec<ThreadRo
 fn between_two_asks(ctx: &QueryCtx, retried: fn(&Retry) -> bool) -> Result<BTreeSet<u64>, Error> {
     let mut going: BTreeSet<u64> = WITH_OPEN_CALLS.all(ctx)?.into_iter().collect();
     going.extend(LOOKING.all(ctx)?.into_iter().map(|(id, _)| id));
+    going.extend(HEARING.all(ctx)?.into_iter().map(|((id, _), _)| id));
     let retries = RETRIES.all(ctx)?.into_iter();
     let counted = retries.filter(|(_, retry)| retried(retry));
     going.extend(counted.map(|(id, _)| id));

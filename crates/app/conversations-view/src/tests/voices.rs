@@ -4,9 +4,12 @@ use super::kept_drafts::{hears_the_change, record};
 use super::seals::{elsewhere, lands};
 use super::*;
 use crate::voice::Stage;
+use conversations::{Op, Said};
 use files::{BlobId, Change as Changed, Content};
 use std::collections::BTreeMap;
-use view::methods::{BlobGet, HostMethods, HostShow, Hosted, OpPut, Picked, Place, Putting};
+use view::methods::{
+    BlobGet, ClipboardWrite, HostMethods, HostShow, Hosted, OpPut, Picked, Place, Putting,
+};
 use view::wire::{MicCommand, Node};
 use view::{MediaState, MediaStatus, Playback, Taken};
 
@@ -522,6 +525,14 @@ fn sound(name: &str, id: u8) -> conversations::message::Attachment {
 }
 
 fn opened_with_voices(touch: bool, level: Option<u32>) -> (TestAppContext, Entity<Conversation>) {
+    let (cx, view, _) = open_with_voices(touch, level);
+    (cx, view)
+}
+
+fn open_with_voices(
+    touch: bool,
+    level: Option<u32>,
+) -> (TestAppContext, Entity<Conversation>, Talk) {
     let kept = Kept::default();
     let talk = Talk::new();
     let voice = crate::voice::Voice {
@@ -537,7 +548,7 @@ fn opened_with_voices(touch: bool, level: Option<u32>) -> (TestAppContext, Entit
             ..row(u64::from(id), 8, "")
         });
     }
-    let (mut cx, view, _) = open_on(talk, move |cx| {
+    let (mut cx, view, talk) = open_on(talk, move |cx| {
         kept.serve(cx);
         if let Some(level) = level {
             cx.host().handle::<HostMethods>(move |()| {
@@ -551,7 +562,7 @@ fn opened_with_voices(touch: bool, level: Option<u32>) -> (TestAppContext, Entit
     });
     cx.simulate_touch(touch);
     cx.run_until_parked();
-    (cx, view)
+    (cx, view, talk)
 }
 
 fn plays_at(ms: u64) -> MediaState {
@@ -645,4 +656,102 @@ fn an_app_that_plays_no_placed_sound_shows_a_voice_as_the_file_it_is() {
     let (cx, _view) = opened_with_voices(false, Some(view::wire::SOUND_LEVEL - 1));
     assert!(cx.has_text(crate::voice::NAME), "{:?}", cx.texts());
     assert!(!keys(cx.root()).iter().any(|key| key.ends_with("/listen")));
+}
+
+const WORDS: &str = "Can you hear me?";
+
+fn becomes(cx: &mut TestAppContext, talk: &Talk, seq: u64, said: Option<Said>) {
+    let voice = conversations::Voice {
+        seq,
+        file: sound(crate::voice::NAME, seq as u8),
+        sound: vec![BlobId::Sha256(CHUNK)],
+        said: said.as_ref().map(Open::of),
+    };
+    let mut voices = talk.voices.borrow_mut();
+    voices.retain(|voice| voice.seq != seq);
+    voices.push(voice);
+    drop(voices);
+    moved(cx);
+}
+
+fn under(cx: &TestAppContext, post: &str, part: &str) -> String {
+    let disc = disc(cx, post);
+    let voice = disc.strip_suffix("/listen").expect("a voice's disc");
+    format!("{voice}/{part}")
+}
+
+#[test]
+fn what_became_of_a_voices_words_stands_under_it() {
+    for touch in [false, true] {
+        let (mut cx, _view, talk) = open_with_voices(touch, None);
+        assert!(!cx.has_text(words::WRITE_DOWN), "nothing here writes any");
+
+        becomes(&mut cx, &talk, 4, Some(Said::Writing));
+        assert!(cx.has_text(words::WRITING_DOWN), "{:?}", cx.texts());
+        let writing = under(&cx, "m4", "writing");
+        assert!(cx.interactivity(&writing).motion.is_none(), "it stood so");
+
+        becomes(&mut cx, &talk, 4, Some(Said::Words(WORDS.into())));
+        assert!(cx.has_text(WORDS), "{:?}", cx.texts());
+        assert!(!cx.has_text(words::WRITING_DOWN));
+        let said = under(&cx, "m4", "words");
+        assert!(cx.interactivity(&said).motion.is_some(), "they come in");
+        assert!(cx.find(&under(&cx, "m5", "words")).is_none());
+
+        becomes(&mut cx, &talk, 4, Some(Said::Nothing));
+        assert!(cx.has_text(words::NO_WORDS), "{:?}", cx.texts());
+
+        let why = Said::Unwritten("the computer that hears went away".into());
+        becomes(&mut cx, &talk, 4, Some(why));
+        assert!(cx.has_text(words::NOT_WRITTEN_DOWN), "{:?}", cx.texts());
+        assert!(cx.has_text(design::TRY_AGAIN));
+    }
+}
+
+#[test]
+fn a_press_has_a_voice_written_down_that_nobody_asked_for_or_that_failed() {
+    for touch in [false, true] {
+        let (mut cx, _view, talk) = open_with_voices(touch, None);
+        for said in [None, Some(Said::Unwritten("no computer".into()))] {
+            becomes(&mut cx, &talk, 5, said);
+            talk.posted.borrow_mut().clear();
+            cx.simulate_click(&under(&cx, "m5", "write-down"));
+            cx.run_until_parked();
+            let asked = Op::WriteDown {
+                resource: at().resource,
+                seq: 5,
+            };
+            assert!(talk.posted.borrow().contains(&asked));
+        }
+    }
+}
+
+#[test]
+fn a_voice_is_copied_and_found_by_its_words() {
+    let (mut cx, view, talk) = open_with_voices(false, None);
+    becomes(&mut cx, &talk, 4, Some(Said::Words(WORDS.into())));
+    for row in talk.rows.borrow_mut().iter_mut() {
+        if row.seq == 4 {
+            row.text = WORDS.into();
+        }
+    }
+    moved(&mut cx);
+    let shift = view::Modifiers {
+        shift: true,
+        ..Default::default()
+    };
+    cx.simulate_click("chat-message-m3");
+    cx.simulate_click_with("chat-message-m4", shift);
+    cx.run_until_parked();
+    cx.simulate_click("chat-selection-copy");
+    let copied = cx.host().requests::<ClipboardWrite>();
+    let copied = copied.last().expect("the range is copied");
+    assert!(copied.ends_with(WORDS), "{copied}");
+
+    cx.simulate_focus(&editor());
+    cx.simulate_key_down(&editor(), "ctrl-f");
+    cx.run_until_parked();
+    cx.simulate_input(crate::find::FIELD, "hear me");
+    cx.run_until_parked();
+    view.read(|chat| assert_eq!(chat.find_current(), Some(4)));
 }

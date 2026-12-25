@@ -352,6 +352,10 @@ pub(crate) const OPEN_SETTINGS: &str = "Open settings";
 pub(crate) const NOTHING_HEARD: &str = "Nothing was recorded.";
 pub(crate) const VOICE_FAILED: &str = "This sound can’t be played here.";
 pub(crate) const VOICE_LOST: &str = "The recording is gone. Record it again.";
+pub(crate) const WRITE_DOWN: &str = "Write down the words";
+pub(crate) const WRITING_DOWN: &str = "Writing down the words";
+pub(crate) const NO_WORDS: &str = "No words in it";
+pub(crate) const NOT_WRITTEN_DOWN: &str = "The words could not be written down.";
 
 pub(crate) fn lasted(ms: u64) -> String {
     let seconds = ms / 1000;

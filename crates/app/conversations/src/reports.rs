@@ -27,6 +27,10 @@ pub(crate) fn report(
         Some(seq) => Some(readable(ctx, by, &resource, seq)?),
         None => None,
     };
+    let text = match &about {
+        Some(row) => Some(crate::voices::text(ctx, row)?),
+        None => None,
+    };
     let newest = REPORTS.range(ctx, &PageRequest::first(1))?.items;
     let number = newest.first().map_or(0, |(_, report)| report.number) + 1;
     let row = ReportRow {
@@ -34,7 +38,7 @@ pub(crate) fn report(
         resource,
         seq,
         author: about.as_ref().map(|row| row.author.clone()),
-        text: said(about.map(|row| row.text)),
+        text: said(text),
         note: said(note),
         by,
         time: ctx.env().time,

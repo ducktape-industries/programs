@@ -118,6 +118,7 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::Report { resource, .. }
         | Op::React { resource, .. }
         | Op::Save { resource, .. }
+        | Op::WriteDown { resource, .. }
         | Op::Listen { resource, .. }
         | Op::SetNotices { resource, .. }
         | Op::Watch { resource, .. }
@@ -165,6 +166,7 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::RetireTurns { .. }
         | Op::IndexSeats { .. }
         | Op::CarryOn
+        | Op::Transcribed { .. }
         | Op::IndexThreadLinks { .. } => Ok(()),
     }
 }
@@ -195,6 +197,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::Busy { resource, .. }
         | Query::Holders { resource, .. }
         | Query::AttachedIn { resource, .. }
+        | Query::Voices { resource, .. }
         | Query::Clients { resource, .. }
         | Query::Repliers { resource, .. }
         | Query::InTimeline { resource, .. }
@@ -330,6 +333,7 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::SavedIn(_)
         | Reply::Attached(_)
         | Reply::AttachedIn(_)
+        | Reply::Voices(_)
         | Reply::Emojis(_)
         | Reply::LinkPreviews(_)
         | Reply::LinkPreview(_)

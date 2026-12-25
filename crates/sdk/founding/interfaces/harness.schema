@@ -625,6 +625,11 @@
               4,
               "Asking",
               "Among__Asking"
+            ],
+            [
+              5,
+              "Hearing",
+              "Among__Hearing"
             ]
           ]
         }
@@ -648,6 +653,14 @@
     ],
     [
       "Among__Calling",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Among__Hearing",
       {
         "struct": {
           "fields": "empty"
@@ -3918,6 +3931,11 @@
               20,
               "WorkEnded",
               "HarnessNotice__WorkEnded"
+            ],
+            [
+              21,
+              "WrittenDown",
+              "HarnessNotice__WrittenDown"
             ]
           ]
         }
@@ -4360,6 +4378,21 @@
       }
     ],
     [
+      "HarnessNotice__WrittenDown",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "voices",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Head",
       {
         "struct": {
@@ -4545,6 +4578,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Hearing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "newest",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -10672,6 +10724,11 @@
               2,
               "Sealed",
               "PictureSource__Sealed"
+            ],
+            [
+              3,
+              "Voice",
+              "PictureSource__Voice"
             ]
           ]
         }
@@ -10736,6 +10793,29 @@
               [
                 "node",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PictureSource__Voice",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "snapshot",
+                "BlobId"
+              ],
+              [
+                "sound",
+                "Vec<BlobId>"
               ]
             ]
           }
@@ -17343,6 +17423,10 @@
               [
                 "looking/",
                 "u64"
+              ],
+              [
+                "hearing/",
+                "Hearing"
               ],
               [
                 "file-copy/",

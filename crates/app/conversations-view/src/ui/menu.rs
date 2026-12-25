@@ -450,7 +450,7 @@ fn act(
 fn text_of(chat: &Conversation, pane: Pane, seq: u64) -> Option<String> {
     let messages = chat.messages(pane);
     let message = messages.iter().find(|message| message.seq == seq)?;
-    (!message.deleted && !message.body.is_empty()).then(|| message.body.clone())
+    (!message.deleted && !message.body.is_empty()).then(|| chat.text_of(message))
 }
 
 pub(super) fn delete_track(

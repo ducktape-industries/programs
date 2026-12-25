@@ -105,18 +105,17 @@ fn brief(
     path: &str,
     body: &str,
     source: &PromptSource,
-    message: &conversations_contract::MsgRow,
+    author: &Principal,
+    message: &str,
     reason: &str,
 ) -> String {
-    let author = match &message.author {
+    let author = match author {
         Principal::Account(number) => format!("account {number}"),
         Principal::Root => "the chain".to_owned(),
     };
     format!(
-        "Rewrite the prompt file {path} whole, by the rule in your instructions, for the reason below. You see none of the conversation that asked for it: the source message is quoted as it was written. Write it again from the top: fold what is new into the section it belongs to, and take out what it makes stale or repeats. Answer with the file's whole new text and nothing before it, then a line `{NOTE}`, then one paragraph saying what you changed and why.\n\nReason:\n{reason}\n\nSource message ({}/{} by {author}):\n{}\n\nThe file now:\n{body}",
-        source.channel,
-        source.seq,
-        crate::heard_text::heard_text(&message.blocks)
+        "Rewrite the prompt file {path} whole, by the rule in your instructions, for the reason below. You see none of the conversation that asked for it: the source message is quoted as it was written. Write it again from the top: fold what is new into the section it belongs to, and take out what it makes stale or repeats. Answer with the file's whole new text and nothing before it, then a line `{NOTE}`, then one paragraph saying what you changed and why.\n\nReason:\n{reason}\n\nSource message ({}/{} by {author}):\n{message}\n\nThe file now:\n{body}",
+        source.channel, source.seq,
     )
 }
 
@@ -339,7 +338,8 @@ pub(crate) async fn revise(
     let text = String::from_utf8(before.unwrap_or_default())
         .map_err(|_| invalid(format!("{path} is not text")))?;
     let (front, body) = split(&text);
-    let asked = brief(&path, body, &source, &message, &reason);
+    let said = crate::voices::text(ctx, by, &message)?;
+    let asked = brief(&path, body, &source, &message.author, &said, &reason);
     let line = format!("revise/{}/{}", ctx.env().height, by).into_bytes();
     let (new_body, note) = repass(ctx, &agent, rule, asked, &line).await?;
     let written = format!("{front}{new_body}");

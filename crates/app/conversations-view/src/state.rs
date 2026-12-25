@@ -512,6 +512,10 @@ pub struct Room {
     pub(crate) reactors: Reactors,
     #[serde(skip)]
     pub(crate) reactors_followed: Option<view::Standing>,
+    #[serde(skip)]
+    pub(crate) spoken: crate::spoken::Spoken,
+    #[serde(skip)]
+    pub(crate) voices_followed: Option<view::Standing>,
     #[serde(default)]
     pub(crate) reader: Option<u64>,
     #[serde(skip)]

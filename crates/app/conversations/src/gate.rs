@@ -86,6 +86,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::RetireTurns { .. }
         | Op::IndexSeats { .. }
         | Op::CarryOn
+        | Op::Transcribed { .. }
+        | Op::WriteDown { .. }
         | Op::IndexThreadLinks { .. } => Vec::new(),
     })
 }

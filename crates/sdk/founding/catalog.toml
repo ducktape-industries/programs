@@ -176,6 +176,12 @@ title = "Ranking"
 summary = "picks the relevant few out of many, for agents that search"
 
 [[programs]]
+id = "ducktape-industries/transcripts"
+title = "Voice to text"
+summary = "writes down what a voice message says"
+roles = ["transcripts"]
+
+[[programs]]
 id = "ducktape-industries/secrets"
 title = "Secrets"
 summary = "vault secrets and who may use them"

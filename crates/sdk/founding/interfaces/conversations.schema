@@ -2969,6 +2969,16 @@
               63,
               "RegisterLinking",
               "Op__RegisterLinking"
+            ],
+            [
+              64,
+              "Transcribed",
+              "Op__Transcribed"
+            ],
+            [
+              65,
+              "WriteDown",
+              "Op__WriteDown"
             ]
           ]
         }
@@ -4085,6 +4095,25 @@
       }
     ],
     [
+      "Op__Transcribed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "said",
+                "Open<Said>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Watch",
       {
         "struct": {
@@ -4127,6 +4156,25 @@
               [
                 "deliver",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__WriteDown",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "seq",
+                "u64"
               ]
             ]
           }
@@ -4212,7 +4260,33 @@
       }
     ],
     [
+      "Open<Said>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Speakers>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Voice>",
       {
         "sequence": {
           "elements": "u8",
@@ -4739,6 +4813,26 @@
               1,
               "Some",
               "Open<NoticeSaid>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Said>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Said>"
             ]
           ]
         }
@@ -6284,6 +6378,11 @@
               104,
               "AttachedIn",
               "Query__AttachedIn"
+            ],
+            [
+              105,
+              "Voices",
+              "Query__Voices"
             ]
           ]
         }
@@ -8072,6 +8171,25 @@
       }
     ],
     [
+      "Query__Voices",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "seqs",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Watching",
       {
         "struct": {
@@ -8767,6 +8885,11 @@
               90,
               "AttachedIn",
               "Reply__AttachedIn"
+            ],
+            [
+              91,
+              "Voices",
+              "Reply__Voices"
             ]
           ]
         }
@@ -9720,6 +9843,18 @@
       }
     ],
     [
+      "Reply__Voices",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Open<Voice>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Watching",
       {
         "struct": {
@@ -10187,6 +10322,76 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Said",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Writing",
+              "Said__Writing"
+            ],
+            [
+              1,
+              "Words",
+              "Said__Words"
+            ],
+            [
+              2,
+              "Nothing",
+              "Said__Nothing"
+            ],
+            [
+              3,
+              "Unwritten",
+              "Said__Unwritten"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Said__Nothing",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Said__Unwritten",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Said__Words",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Said__Writing",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -10812,6 +11017,10 @@
               [
                 "holding/",
                 "()"
+              ],
+              [
+                "voices/",
+                "Vec<BlobId>"
               ],
               [
                 "saved-at/",
@@ -11457,6 +11666,19 @@
       }
     ],
     [
+      "Vec<Open<Voice>>",
+      {
+        "sequence": {
+          "elements": "Open<Voice>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Option<KeptDraft>>",
       {
         "sequence": {
@@ -11817,6 +12039,33 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Voice",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "file",
+                "Attachment"
+              ],
+              [
+                "sound",
+                "Vec<BlobId>"
+              ],
+              [
+                "said",
+                "Option<Open<Said>>"
+              ]
+            ]
+          }
         }
       }
     ],

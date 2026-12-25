@@ -63,6 +63,7 @@ impl Conversation {
             self.follow_thread(root, cx);
         }
         self.follow_reactors(cx);
+        self.follow_voices(cx);
         self.follow_statuses(cx);
     }
 
@@ -72,6 +73,7 @@ impl Conversation {
         room.afar_followed = None;
         room.head_followed = None;
         room.reactors_followed = None;
+        room.voices_followed = None;
         room.access.rest();
         room.switches.rest();
         room.seal_followed = None;
@@ -200,7 +202,7 @@ impl Conversation {
 
     fn follow_reactors(&mut self, cx: &mut Context<Self>) {
         let Some(room) = &mut self.room else { return };
-        let seqs = room.reacted_seqs();
+        let seqs = room.seqs_where(|row| !row.reactions.is_empty());
         if seqs.is_empty() {
             room.reactors_followed = None;
             room.reactors.clear();

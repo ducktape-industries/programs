@@ -225,7 +225,7 @@ pub(crate) fn text(ctx: &QueryCtx, row: &MsgRow) -> Result<String, Error> {
         Some(notice) => Ok(notice.detail.clone()),
         None => Ok(crate::plain_text(&crate::naming_mentions(
             ctx,
-            &row.blocks,
+            &crate::voices::worded(ctx, &row.root_key, row.seq, &row.blocks)?,
         )?)),
     }
 }

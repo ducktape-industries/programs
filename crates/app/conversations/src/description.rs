@@ -287,6 +287,17 @@ pub fn describe(op: &Op) -> Description {
         Op::RegisterPlaceOf { .. } => ("Say where its objects are discussed", vec![]),
         Op::RegisterLinkPlace { .. } => ("Say which place its links name", vec![]),
         Op::RegisterLinking { .. } => ("Say which of its things link a message", vec![]),
+        Op::Transcribed { message_id, .. } => (
+            "Take in what a message's voice says",
+            vec![field("message", Value::text(message_id))],
+        ),
+        Op::WriteDown { resource, seq } => (
+            "Write down a message's voice",
+            vec![
+                resource_field(resource),
+                field("seq", Value::text(seq.to_string())),
+            ],
+        ),
         Op::Switch { switch, on } => (
             "Turn a conversation switch",
             vec![

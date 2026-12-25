@@ -8,7 +8,7 @@ use crate::schema::tests::listed;
 use crate::state::{EVERY_THREAD_SWEPT, OPEN_BY_AGENT, THREADS, TOPICS, newest_first};
 use crate::threads::{ASKING_KEPT, MOVED};
 
-fn bind(world: &World, channel: &str) -> u64 {
+pub(super) fn bind(world: &World, channel: &str) -> u64 {
     let room = chat::Op::CreateChannel {
         channel_id: channel.into(),
         name: channel.into(),

@@ -3,6 +3,7 @@
 //! which resource and seq its link names.
 use ::program::{Error, QueryCtx};
 pub(crate) use conversations_contract::this_chain;
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use crate::reader::Reader;
@@ -27,18 +28,21 @@ impl<'a> Quoting<'a> {
     }
 
     pub(crate) fn fill(&mut self, row: &mut MsgRow) -> Result<(), Error> {
+        let blocks = crate::voices::worded(self.ctx, &row.root_key, row.seq, &row.blocks)?;
         let mut said = Vec::new();
-        for block in crate::every_block(&row.blocks) {
+        for block in crate::every_block(&blocks) {
             let Block::Quote(spans) = block else {
                 continue;
             };
             said.push(self.reading(spans)?);
         }
-        if said.iter().all(Option::is_none) {
+        let quotes_none = said.iter().all(Option::is_none);
+        let reads_as_kept = quotes_none & matches!(blocks, Cow::Borrowed(_));
+        if reads_as_kept {
             return Ok(());
         }
         let mut said = said.into_iter();
-        row.text = crate::text::plain_text_quoting(&row.blocks, &mut |_| said.next().flatten());
+        row.text = crate::text::plain_text_quoting(&blocks, &mut |_| said.next().flatten());
         Ok(())
     }
 
@@ -90,7 +94,7 @@ impl<'a> Quoting<'a> {
                 .author(&row.author)
                 .to_string()
         });
-        let first = crate::previews::first_line(&row);
+        let first = crate::previews::first_line(&crate::voices::in_its_words(self.ctx, row)?);
         Ok(format!("Quoted message from {author} ({link}): {first}"))
     }
 }

@@ -279,7 +279,8 @@ how many it has (`opened-by-agent/`) and has open (`open-count/`), which ask the
 
 New harness code, at its first run, wakes each conversation whose turn, tool call or stream the
 code before it left under way (`cut_off.rs`): it goes through the model asks, the open streams, the
-conversations holding an open call (`with-open-calls/`) or being shown a picture, and those asking,
+conversations holding an open call (`with-open-calls/`), being shown a picture or waiting for a voice
+(`hearing/`), and those asking,
 twenty a run. What one run does not reach is noted in `picking-up` and goes on a page a block
 (`Op::PickUp`, harness's own scheduled run), so however many are under way no run grows with them.
 A page that is refused is read again one conversation at a time, and one that cannot be woken even so
@@ -310,6 +311,13 @@ A file's picture is read and scaled once, by a member off the block path (`$read
 Where that read trapped, as past the fuel one read may burn, the picture reads as words saying so and
 no block does the work again. Any other refusal of the read is about the member, which failed itself,
 or says that none read, and never about the picture: the block that shows it reads it then.
+A voice in a message is told to the model as its words, whichever model answers (`voices.rs`), read from
+the program seated at the `transcripts` role as the request is written, and said to be a machine's. A
+turn whose request would show a voice still being written down waits for it (`hearing/`), so an agent
+hears a voice once, with what it says. It waits no longer than until something newer asks: that is
+answered at once, the voice told as still being written down, and once it is over the conversation is
+told what it says (`WrittenDown`), which asks the agent again. One nobody speaks in, or that could not be
+written down, is told as that.
 The pictures harness kept before each named its source (a files path at a snapshot, or a sealed blob
 held for the conversation, as a workspace screenshot is, which harness never reads and the model
 node that answers opens; a screenshot kept unsealed before that reads as words, never shown) move to the rows that name it by
@@ -549,8 +557,9 @@ prompt changed or read as sent again (`SystemChanged`, `SystemRestored`), a rene
 a model change asked (`ModelChange`), what a streamed tool call said or how its end was lost
 (`Call`), text another conversation of the same agent handed it (`Handed`), the messages a turn ended without answering (`Unanswered`), that a conversation given work rests with nothing left to wake it (`Resting`), that an agent it
 tagged is suspended or revoked and never heard it (`NotTaken`), that work it was given is no
-longer its agent's (`TakenBack`), and that fewer of its agent's conversations are at work than the
-agent keeps (`RoomForWork`). `wire::notice` alone renders it: `harness <kind>` and the keys that have a value on one
+longer its agent's (`TakenBack`), that fewer of its agent's conversations are at work than the
+agent keeps (`RoomForWork`), and what a voice it was asked over says once it is written down
+(`WrittenDown`). `wire::notice` alone renders it: `harness <kind>` and the keys that have a value on one
 line, then what it carries; a notice too large for the model reads as `LeftOut` with its kind.
 It counts as heard input, as the posts it replaced did, and `Record` refuses it too. An agent opens a work conversation of its own with its `open_work` tool
 (`OpenWork { thread, place, handoff }`, sent as the agent from one of its conversations): it is
@@ -1319,7 +1328,7 @@ the turn itself says nothing.
 in the middle of a turn, by the one rule every reader here asks (`ThreadRow::rests`), and each whose turn is
 over while a call it made still streams (`streaming/`). A turn goes on while its model is asked
 (`asking-by-agent/`), while a call it made runs and the model is asked nothing (`with-open-calls/`), while a
-picture is shown to it (`looking/`) and where a busy model is asked again in the next block (`retry/`), so
+picture is shown to it (`looking/`) or a voice it was asked with is written down (`hearing/`) and where a busy model is asked again in the next block (`retry/`), so
 no step between two asks says that the work has ended. Each comes with the place it is bound to, its topic and the message that last asked
 its agent for something (`asked-in/`, kept as a conversation hears one: who wrote it, where it stands and its
 thread; a notice asks for nothing). A topic is an agent's note to itself, so

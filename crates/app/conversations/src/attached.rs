@@ -7,6 +7,7 @@ pub(crate) use conversations_contract::PUT_FOR;
 use std::collections::BTreeSet;
 use store::{PageRequest, PageResponse, Set};
 
+use crate::message::Attachment;
 use crate::reader::Reader;
 use crate::state::{ATTACHED, RootKey, newest_first, seq_key};
 use crate::{AttachedIn, Block, MsgRow};
@@ -15,13 +16,26 @@ pub const HOLDING: Set<(RootKey, u64)> = Set::new("holding/");
 
 type Named = (String, [u8; 32]);
 
+pub(crate) fn files(blocks: &[Block]) -> impl Iterator<Item = &Attachment> {
+    crate::every_block(blocks).filter_map(|block| match block {
+        Block::Attachment(file) => Some(file),
+        _ => None,
+    })
+}
+
 fn named(blocks: &[Block]) -> BTreeSet<Named> {
-    crate::every_block(blocks)
-        .filter_map(|block| match block {
-            Block::Attachment(file) => Some((file.path.clone(), file.snapshot)),
-            _ => None,
-        })
+    files(blocks)
+        .map(|file| (file.path.clone(), file.snapshot))
         .collect()
+}
+
+pub(crate) fn at(row: &MsgRow, file: &Attachment) -> (String, [u8; 32], RootKey, u64) {
+    (
+        file.path.clone(),
+        file.snapshot,
+        row.root_key.clone(),
+        row.seq,
+    )
 }
 
 fn line(root_key: &str, seq: u64, (path, snapshot): &Named) -> Vec<u8> {
@@ -44,7 +58,9 @@ pub(crate) fn rewrite(ctx: &ExecCtx, before: Option<&[Block]>, row: &MsgRow) -> 
     for file in was.difference(&now) {
         ctx.blob_release_lines(line(&row.root_key, row.seq, file));
         let (path, snapshot) = file.clone();
-        ATTACHED.remove(ctx, &(path, snapshot, row.root_key.clone(), row.seq));
+        let at = (path, snapshot, row.root_key.clone(), row.seq);
+        ATTACHED.remove(ctx, &at);
+        crate::voices::VOICES.remove(ctx, &at);
     }
     match (was.is_empty(), now.is_empty()) {
         (true, false) => HOLDING.insert(ctx, &holding(&row.root_key, row.seq)),
@@ -95,47 +111,53 @@ pub(crate) fn in_resource(
 }
 
 fn held_by(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<Open<AttachedIn>>, Error> {
-    let mut files = Vec::new();
-    for block in crate::every_block(&row.blocks) {
-        let Block::Attachment(file) = block else {
-            continue;
-        };
-        let line = (
-            file.path.clone(),
-            file.snapshot,
-            row.root_key.clone(),
-            row.seq,
-        );
-        let Some(object) = ATTACHED.get(ctx, &line)? else {
-            continue;
-        };
-        let held = spans_of(ctx, object)?;
-        if held.meta.contains_key(files_contract::sealed::WRAP) {
-            continue;
+    let mut held = Vec::new();
+    for file in files(&row.blocks) {
+        if let Some(spans) = held_file(ctx, row, file)? {
+            held.push(Open::from(AttachedIn {
+                seq: row.seq,
+                file: file.clone(),
+                chunks: chunks(spans),
+            }));
         }
-        files.push(Open::from(AttachedIn {
-            seq: row.seq,
-            file: file.clone(),
-            chunks: chunks(held),
-        }));
     }
-    Ok(files)
+    Ok(held)
+}
+
+pub(crate) fn held_file(
+    ctx: &QueryCtx,
+    row: &MsgRow,
+    file: &Attachment,
+) -> Result<Option<files_contract::Spans>, Error> {
+    let Some(object) = ATTACHED.get(ctx, &at(row, file))? else {
+        return Ok(None);
+    };
+    let held = spans_of(ctx, object)?;
+    Ok((!is_sealed(&held)).then_some(held))
+}
+
+fn is_sealed(held: &files_contract::Spans) -> bool {
+    held.meta.contains_key(files_contract::sealed::WRAP)
 }
 
 fn hold(ctx: &ExecCtx, root_key: &str, seq: u64, file: &Named) -> Result<(), Error> {
     let Some(object) = file_object(ctx, file) else {
         return Ok(());
     };
-    let chunks = chunks(spans_of(ctx, object)?);
+    let held = spans_of(ctx, object)?;
+    let (path, snapshot) = file.clone();
+    let at = (path, snapshot, root_key.to_owned(), seq);
+    if !is_sealed(&held) {
+        crate::voices::keep(ctx, &at, &held);
+    }
     ctx.blob_unread(files_contract::CHUNK);
     let line = line(root_key, seq, file);
-    for id in std::iter::once(object).chain(chunks) {
+    for id in std::iter::once(object).chain(chunks(held)) {
         let mut on = line.clone();
         on.extend_from_slice(id.digest());
         ctx.blob_hold_on(id, on)?;
     }
-    let (path, snapshot) = file.clone();
-    ATTACHED.put(ctx, &(path, snapshot, root_key.to_owned(), seq), &object);
+    ATTACHED.put(ctx, &at, &object);
     Ok(())
 }
 

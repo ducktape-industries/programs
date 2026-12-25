@@ -415,6 +415,14 @@ second and as it is held, and the bars fill from one to the next in steps, so a 
 frame a bar and one at rest none. An app that plays no placed sound (`Hosted::draws`)
 shows the file's row.
 
+What a voice says stands under it, whole however long, in muted text, since a machine wrote it down and
+may have misheard (`src/spoken.rs`): conversations' `Voices` is followed for the messages held that
+carry a sound, and no other room asks it. While the words are being written the line says so; a voice
+nobody speaks in says that; one that could not be written down offers another try, and one posted
+before the network wrote any down offers to have it done (`WriteDown`). Nothing stands under a voice
+on a network with no program at the `transcripts` role. Copying a message and finding in the room read
+a voice as its words.
+
 ## Fenced blocks that draw
 
 A message's `mermaid` block draws as its diagram and a `json-render` block as its screen

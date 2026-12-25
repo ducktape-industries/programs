@@ -1601,6 +1601,7 @@ impl Room {
             landed: self.landed,
             at_tail: self.at_tail,
             reactors: self.reactors,
+            spoken: self.spoken,
             closed: self.closed,
             ..Room::default()
         }
@@ -1888,11 +1889,11 @@ impl Room {
         .detach();
     }
 
-    pub(crate) fn reacted_seqs(&self) -> Vec<u64> {
+    pub(crate) fn seqs_where(&self, picks: fn(&MsgRow) -> bool) -> Vec<u64> {
         let filtered = self.filter.iter().flat_map(|filter| filter.pages.rows());
         let held = self.held();
-        let reacted = (held.rows().chain(filtered)).filter(|row| !row.reactions.is_empty());
-        let seqs: BTreeSet<u64> = reacted.map(|row| row.seq).collect();
+        let picked = (held.rows().chain(filtered)).filter(|row| picks(row));
+        let seqs: BTreeSet<u64> = picked.map(|row| row.seq).collect();
         seqs.into_iter().collect()
     }
 }

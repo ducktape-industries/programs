@@ -143,6 +143,7 @@ const OWN: &[Table] = &[
     EMOJIS.table(),
     ATTACHED.table(),
     crate::attached::HOLDING.table(),
+    crate::voices::VOICES.table(),
     SAVED_AT.table(),
     DRAFTS.table(),
     DRAFT_LAST.table(),
@@ -275,10 +276,16 @@ pub(crate) fn place_of(ctx: &QueryCtx, root_key: &str, seq: Seq) -> Result<RootK
 pub(crate) fn put_message(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
     let key = (row.root_key.clone(), row.seq);
     let before = MESSAGES.get(ctx, &key)?.map(|kept| kept.blocks);
+    let read_as = match &before {
+        Some(blocks) => {
+            Some(crate::voices::worded(ctx, &row.root_key, row.seq, blocks)?.into_owned())
+        }
+        None => None,
+    };
     crate::attached::rewrite(ctx, before.as_deref(), row)?;
     crate::thread_links::rewrite(ctx, before.as_deref(), row);
     crate::writers::rewrite(ctx, row);
-    crate::index::rewrite(ctx, before, row)?;
+    crate::index::rewrite(ctx, read_as, row)?;
     MESSAGES.put(ctx, &key, &Stored::from(row.clone()));
     if let Some((resource, anchor)) = crate::address::part_key(&row.root_key) {
         SEQ_PLACES.put(ctx, &(resource.to_owned(), row.seq), &anchor.to_owned());

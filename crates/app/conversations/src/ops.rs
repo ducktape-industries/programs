@@ -346,6 +346,7 @@ pub(crate) fn placed(
     }
     MESSAGE_IDS.put(ctx, &message_id, &(root_key.clone(), seq));
     HEADS.put(ctx, &crate::state::seq_key(&root_key), &seq);
+    crate::voices::ask(ctx, &row, &[])?;
     Ok(row)
 }
 
@@ -406,6 +407,7 @@ pub(crate) fn edit(
     };
     crate::attached::unfile(ctx, &old, &row)?;
     put_message(ctx, &row)?;
+    crate::voices::ask(ctx, &row, &old.blocks)?;
     touch_message_for_author_policy(ctx, &old)?;
     note(ctx, &row)?;
     report(ctx, sender, Some(&old), &row)?;

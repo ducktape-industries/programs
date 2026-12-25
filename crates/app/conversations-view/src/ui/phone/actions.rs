@@ -257,7 +257,7 @@ pub(super) fn cells(
             );
         }
         None if !message.deleted => {
-            let text = message.body.clone();
+            let text = chat.text_of(message);
             let copy = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
                 cx.notify();
                 chat.close_menu();

@@ -188,6 +188,15 @@ pub(super) fn sealed(named: &MockHost, file: &BlobId) {
     named.borrow_mut().state.insert(wrap_of(file), key);
 }
 
+fn length_of(file: &BlobId) -> Vec<u8> {
+    abi::encode(&(crate::SOUND_MS.to_owned(), *file))
+}
+
+pub(super) fn recorded(named: &MockHost, file: &BlobId) {
+    let length = abi::encode(&"2780".to_owned());
+    named.borrow_mut().state.insert(length_of(file), length);
+}
+
 fn spans(ctx: &QueryCtx, file: BlobId) -> files::Reply {
     let chunk = ctx.get(abi::encode(&file)).map(|chunk| files::Spans {
         size: 2,
@@ -198,6 +207,10 @@ fn spans(ctx: &QueryCtx, file: BlobId) -> files::Reply {
                     abi::decode(&key).unwrap(),
                 )
             })
+            .chain(
+                (ctx.get(length_of(&file)).into_iter())
+                    .map(|length| (crate::SOUND_MS.to_owned(), abi::decode(&length).unwrap())),
+            )
             .collect(),
         spans: vec![files::Span {
             blob: abi::decode(&chunk).unwrap(),

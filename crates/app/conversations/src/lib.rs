@@ -51,6 +51,7 @@ mod state;
 mod tests;
 mod thread_links;
 mod upgrade;
+mod voices;
 mod watchers;
 mod worded;
 mod writers;

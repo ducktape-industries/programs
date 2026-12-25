@@ -73,6 +73,7 @@ storage-bucket = { path = "../../halo-extension-storage-bucket/chain" }
 storage-folder = { path = "../../halo-extension-storage-folder/chain" }
 subscriptions = { path = "../../app/subscriptions" }
 task = { path = "../../app/task" }
+transcripts = { path = "../../halo-extension-transcripts/chain" }
 town = { path = "../../app/town" }
 updates = { path = "../../app/updates" }
 valset = { path = "../../system/valset" }

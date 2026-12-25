@@ -839,6 +839,28 @@ pub(crate) fn attached_in() -> Query {
     }
 }
 
+pub(crate) fn voices() -> Query {
+    Query::Voices {
+        resource: room(),
+        seqs: vec![42],
+    }
+}
+
+pub(crate) fn write_down() -> Op {
+    Op::WriteDown {
+        resource: room(),
+        seq: 42,
+    }
+}
+
+pub(crate) fn transcribed() -> Op {
+    let said = transcripts_contract::Said::Words("Shall we meet at three?".into());
+    Op::Transcribed {
+        message_id: "design-hello-1".into(),
+        said: said.into(),
+    }
+}
+
 pub(crate) fn emojis() -> Query {
     Query::Emojis { page: twenty() }
 }

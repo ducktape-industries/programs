@@ -94,6 +94,7 @@ mod under_way;
 mod unsummarized;
 mod upgrade;
 mod usage;
+mod voices;
 mod waits;
 mod wakes;
 mod watches;

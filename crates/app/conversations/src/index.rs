@@ -45,14 +45,26 @@ pub(crate) fn rewrite(
     before: Option<Vec<Block>>,
     row: &MsgRow,
 ) -> Result<(), Error> {
-    if before.as_deref() == Some(row.blocks.as_slice()) {
+    let now = crate::voices::worded(ctx, &row.root_key, row.seq, &row.blocks)?;
+    if before.as_deref() == Some(&*now) {
         return Ok(());
     }
     let at = place(row.time, row.seq, &row.root_key);
     let was = before
         .map(|blocks| entries(&at, &blocks))
         .unwrap_or_default();
-    let is = entries(&at, &row.blocks);
+    changed(ctx, was, entries(&at, &now));
+    Ok(())
+}
+
+pub(crate) fn reworded(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
+    let now = crate::voices::worded(ctx, &row.root_key, row.seq, &row.blocks)?;
+    let at = place(row.time, row.seq, &row.root_key);
+    changed(ctx, entries(&at, &row.blocks), entries(&at, &now));
+    Ok(())
+}
+
+fn changed(ctx: &ExecCtx, was: BTreeSet<Entry>, is: BTreeSet<Entry>) {
     for gone in was.difference(&is) {
         WORDS.remove(ctx, gone);
         ROOM_WORDS.remove(ctx, &in_room(gone));
@@ -61,7 +73,6 @@ pub(crate) fn rewrite(
     let here: Vec<_> = came.iter().copied().map(in_room).collect();
     WORDS.insert_all(ctx, came);
     ROOM_WORDS.insert_all(ctx, &here);
-    Ok(())
 }
 
 struct Scope {
@@ -180,7 +191,13 @@ pub(crate) fn joined(
             true => stored(ctx, &(channel.clone(), newest_first(*seq)))?,
             false => None,
         };
-        let row = row.map(|row| (plain_text(&row.blocks), row));
+        let row = row
+            .map(|kept| {
+                let seq = newest_first(*seq);
+                let blocks = crate::voices::worded(ctx, channel, seq, &kept.blocks)?;
+                Ok::<_, Error>((plain_text(&blocks), kept))
+            })
+            .transpose()?;
         let is_afforded = row.as_ref().is_none_or(|(text, _)| budget.affords(text));
         if !is_afforded {
             let next = Some(SearchAt { place, word });

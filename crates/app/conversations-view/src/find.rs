@@ -5,6 +5,7 @@ use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::ops::Range;
 
+use conversations_contract::{Block, MsgRow, every_block, plain_text};
 use view::find::{Find, Step};
 use view::prelude::*;
 use view::{ElementId, HighlightStyle, UnderlineStyle, Window};
@@ -39,8 +40,15 @@ pub(crate) struct Found {
 
 impl Found {
     pub(crate) fn of(chat: &Conversation, message: &ChatMessage, theme: &Theme) -> Self {
-        let holds_every = !message.deleted && chat.find_holds(message.seq);
-        let current = message.seq > 0 && chat.find_current() == Some(message.seq);
+        match message.deleted {
+            true => Self::default(),
+            false => Self::at(chat, message.seq, theme),
+        }
+    }
+
+    pub(crate) fn at(chat: &Conversation, seq: u64, theme: &Theme) -> Self {
+        let holds_every = chat.find_holds(seq);
+        let current = seq > 0 && chat.find_current() == Some(seq);
         let underline = UnderlineStyle {
             thickness: px(1.),
             color: Some(theme.warning),
@@ -95,6 +103,15 @@ impl Found {
             }
         }
         marked
+    }
+}
+
+/// A voice reads as its words in the text conversations answers a message with.
+fn text_of(row: &MsgRow) -> String {
+    let attaches = every_block(&row.blocks).any(|block| matches!(block, Block::Attachment(_)));
+    match attaches {
+        true => row.text.clone(),
+        false => plain_text(&row.blocks),
     }
 }
 
@@ -169,8 +186,7 @@ impl Conversation {
         for pane in self.panes() {
             for row in self.shown(pane).rows() {
                 if (row.seq > 0) & !row.deleted {
-                    let text = conversations_contract::plain_text(&row.blocks);
-                    loaded.entry(row.seq).or_insert(text);
+                    loaded.entry(row.seq).or_insert_with(|| text_of(row));
                 }
             }
         }
@@ -237,10 +253,7 @@ impl Conversation {
                     find.no_older_page = next.is_none();
                     find.next_page = next;
                     let hits = rows.iter().filter(|row| !row.deleted);
-                    for row in hits {
-                        let text = conversations_contract::plain_text(&row.blocks);
-                        find.met.insert(row.seq, text);
-                    }
+                    find.met.extend(hits.map(|row| (row.seq, text_of(row))));
                     chat.find_lay();
                     chat.find_step(true, cx);
                 }

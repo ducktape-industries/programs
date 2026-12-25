@@ -25,6 +25,7 @@ use crate::state::{
     SPLICES_CHECKED, THREADS, WITHHELD,
 };
 use crate::tallies;
+use crate::voices::{self, Unwritten};
 use crate::wire::{self, Answered, Foreign, Header, Lanes, Summarized, Summary};
 use crate::{
     Asking, Body, Configured, Context, Forming, Frame, PART, Partial, Role, Said, Sealed, Stop,
@@ -1078,6 +1079,7 @@ enum Step {
         wire: Wire,
         unshown: Vec<Unshown>,
     },
+    Hear(Vec<Unwritten>),
     Take(Vec<Unread>),
 }
 
@@ -1085,6 +1087,7 @@ enum Step {
 #[derive(Default)]
 struct Tried {
     pictures: pictures::Tried,
+    voices: BTreeSet<u64>,
     files: BTreeSet<(String, BlobId)>,
 }
 
@@ -1094,7 +1097,7 @@ impl Step {
             Step::Learn { asked, .. } | Step::Compact { asked, .. } | Step::Ask { asked, .. } => {
                 Some(asked)
             }
-            Step::Again(_) | Step::Look { .. } | Step::Take(_) => None,
+            Step::Again(_) | Step::Look { .. } | Step::Hear(_) | Step::Take(_) => None,
         }
     }
 }
@@ -1211,6 +1214,7 @@ async fn take_step(ctx: &Ctx, id: u64, step: Step) -> Result<Calls, Error> {
         Step::Ask { asked, upto, parts } => return ask(ctx, id, asked, upto, parts).await,
         Step::Again(failure) => resume::again(ctx, id, failure).await?,
         Step::Look { wire, unshown } => pictures::show(ctx, id, wire, unshown).await?,
+        Step::Hear(unwritten) => voices::hear(ctx, id, unwritten).await?,
         Step::Take(unread) => copies::take_for(ctx, id, unread).await?,
     }
     Ok(Vec::new())
@@ -1235,6 +1239,10 @@ async fn drive(
                 Step::Look { unshown, .. } => {
                     let looked = unshown.iter().map(|at| (at.seq, at.index));
                     tried.pictures.extend(looked);
+                }
+                Step::Hear(unwritten) => {
+                    let heard = unwritten.iter().map(|message| message.seq);
+                    tried.voices.extend(heard);
                 }
                 Step::Take(unread) => {
                     let taken = unread.iter().map(|one| (one.path.clone(), one.file));
@@ -1281,6 +1289,10 @@ fn claim(ctx: &ExecCtx, id: u64, tried: &Tried) -> Result<Option<Step>, Error> {
     if left_held {
         unhold(ctx, &mut thread)?;
         THREADS.put(ctx, &id, &thread);
+    }
+    let cut_off = voices::cut_off(ctx, id)?;
+    if !cut_off.is_empty() {
+        return Ok(Some(Step::Hear(cut_off)));
     }
     let changing = crate::model_change::active(ctx, id)?;
     let idle = !thread.closed && thread.asking == Asking::Idle;
@@ -1399,6 +1411,13 @@ fn plan(
     if !unshown.is_empty() {
         let wire = asked.wire;
         return Ok(Some(Step::Look { wire, unshown }));
+    }
+    let unwritten = voices::unwritten(ctx, thread, &tried.voices)?;
+    if !unwritten.is_empty() {
+        return Ok(Some(Step::Hear(unwritten)));
+    }
+    if voices::holds(ctx, thread)? {
+        return Ok(None);
     }
     let mut system = opening_files(ctx, snapshot, &pin.opens_with);
     system.extend(config.paragraphs());

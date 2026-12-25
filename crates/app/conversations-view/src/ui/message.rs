@@ -93,6 +93,7 @@ struct FileSeen {
     up: bool,
     host_shrinks_pictures: bool,
     voice: Option<crate::voice::Seen>,
+    spoken: Option<crate::spoken::Stands>,
 }
 
 impl Seen {
@@ -103,6 +104,7 @@ impl Seen {
         cx: &mut Context<Conversation>,
     ) -> Self {
         let seq = message.seq;
+        let holder = crate::copy_picture::holder(pane, message);
         let files = chat.files();
         let written = crate::markup::embedded_in(chat, &message.blocks, Some(&message.from));
         let made = crate::ui::story::made(chat, message);
@@ -155,6 +157,7 @@ impl Seen {
                         up: chat.picture_up().is_some_and(|up| up.shows(file)),
                         host_shrinks_pictures: files.host_shrinks_pictures,
                         voice: chat.voice_seen(file),
+                        spoken: holder.and_then(|holder| chat.spoken(file, holder, cx)),
                     }
                 })
                 .collect(),

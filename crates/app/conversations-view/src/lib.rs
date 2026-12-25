@@ -56,6 +56,7 @@ mod shortcuts;
 mod shown;
 mod sight;
 mod snippets;
+mod spoken;
 mod stamped;
 mod stands;
 mod state;

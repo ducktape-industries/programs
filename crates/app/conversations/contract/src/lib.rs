@@ -35,6 +35,7 @@ mod speakers;
 mod state;
 pub mod text;
 pub mod view;
+mod voices;
 
 pub use ::program::view_sign::VIEW_SIGN;
 pub use ::program::{AccountNumber, BlobId, NetworkId, Principal};
@@ -84,6 +85,7 @@ pub use store::{PageRequest, PageResponse, PageRows};
 pub use text::{
     around_matches, notice_text, plain_text, search_terms, sentences_holding, tag_ranges,
 };
+pub use voices::{SOUND_LEVELS, SOUND_MS, Said, Voice, in_words};
 
 pub const PROGRAM: &str = "ducktape-industries/conversations";
 
@@ -349,6 +351,13 @@ pub enum Op {
     KeepDrafts { drafts: Vec<DraftWrite> } = 62,
     #[tool_op(ends = at_once, description = "From a program, as itself: name the tags of the query that says which links the program keeps to the messages of a conversation and of the reply it answers, asked as Linking is (at, between, and a page) and answering what Linking answers (PageRows of Linking, each in an Open). The program names every link it keeps to a message LinkedAt finds in that conversation, with root the thread LinkedAt finds it in, or the message itself where it is in none; a link to a place and no message of it is not one. It answers from what it keeps and asks conversations nothing meanwhile, KeptAs included: conversations is answering then, the kernel refuses a question to it, and a program that asks one is left out. Linking brokers it.", example = examples::register_linking)]
     RegisterLinking { linking: Tags } = 63,
+    #[tool_op(ends = at_once, description = "From the program seated at transcripts alone: what became of a voice the message carries. conversations asks it for the words of each voice as its message is posted, and reads them from it; told here that they are written, it lets search find the message by them.", example = examples::transcribed)]
+    Transcribed {
+        message_id: String,
+        said: Open<transcripts_contract::Said>,
+    } = 64,
+    #[tool_op(ends = at_once, description = "Have the voices of a message you may read written down: one posted before this network wrote voices down, or one whose words could not be written. Every other voice is written down as its message is posted, with nothing asked. Voices answers what became of it.", example = examples::write_down)]
+    WriteDown { resource: Resource, seq: u64 } = 65,
 }
 
 #[derive(
@@ -875,6 +884,9 @@ pub enum Query {
         resource: Resource,
         page: PageRequest,
     } = 104,
+    #[ask(Reply::Voices(Vec<Open<Voice>>))]
+    #[tool_query(description = "What the voices these messages of a resource carry say (a voice is a recording its recorder sent as one, not any sound file): for each the seq of its message, its file, sound, the blobs its bytes are in, as transcripts names it, and said, what became of writing it down: its words, which a machine heard and may have wrong, nothing where nobody speaks in it, being written, or why it has none; null where nobody asked yet (WriteDown asks). None at all where the network has no program at transcripts, so writes no voice down. A message that carries a voice reads as its words in text everywhere else, and search finds it by them.", example = examples::voices)]
+    Voices { resource: Resource, seqs: Vec<u64> } = 105,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -977,6 +989,7 @@ pub enum Reply {
     KeptDrafts(Vec<Option<KeptDraft>>) = 88,
     Linking(PageRows<Open<Linking>>) = 89,
     AttachedIn(PageRows<Open<AttachedIn>>) = 90,
+    Voices(Vec<Open<Voice>>) = 91,
 }
 
 #[derive(
@@ -1427,6 +1440,8 @@ fn op_variants_only_append() {
             "SettleReport",
             "KeepDrafts",
             "RegisterLinking",
+            "Transcribed",
+            "WriteDown",
         ]
     );
 }

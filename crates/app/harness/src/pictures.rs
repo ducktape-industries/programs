@@ -45,12 +45,18 @@ pub enum PictureSource {
         agent: u64,
         node: Vec<u8>,
     } = 2,
+    Voice {
+        path: String,
+        snapshot: BlobId,
+        sound: Vec<BlobId>,
+    } = 3,
 }
 
 impl Picture {
-    fn label(&self) -> String {
+    pub(crate) fn label(&self) -> String {
         match &self.source {
-            PictureSource::File { path, snapshot } => {
+            PictureSource::File { path, snapshot }
+            | PictureSource::Voice { path, snapshot, .. } => {
                 let at = abi::hex(snapshot.digest());
                 format!("{} (files {path} at snapshot {at})", self.name)
             }
@@ -234,22 +240,19 @@ fn webp(bytes: &[u8]) -> Option<(u32, u32)> {
     }
 }
 
-pub(crate) fn of_message(blocks: &[conversations_contract::Block]) -> Vec<Picture> {
+pub(crate) fn of_message(
+    blocks: &[conversations_contract::Block],
+    voices: &[conversations_contract::Voice],
+) -> Vec<Picture> {
     conversations_contract::every_block(blocks)
         .filter_map(|block| match block {
-            conversations_contract::Block::Attachment(file)
-                if file.content_type.starts_with("image/") =>
-            {
-                Some(Picture {
+            conversations_contract::Block::Attachment(file) => {
+                sent_as(file, voices).map(|source| Picture {
                     name: file.name.clone(),
-                    source: PictureSource::File {
-                        path: file.path.clone(),
-                        snapshot: BlobId::Sha256(file.snapshot),
-                    },
+                    source,
                 })
             }
-            conversations_contract::Block::Attachment(_)
-            | conversations_contract::Block::Paragraph(_)
+            conversations_contract::Block::Paragraph(_)
             | conversations_contract::Block::Code { .. }
             | conversations_contract::Block::Quote(_)
             | conversations_contract::Block::Divider
@@ -258,6 +261,26 @@ pub(crate) fn of_message(blocks: &[conversations_contract::Block]) -> Vec<Pictur
             | conversations_contract::Block::Details { .. } => None,
         })
         .collect()
+}
+
+fn sent_as(
+    file: &conversations_contract::message::Attachment,
+    voices: &[conversations_contract::Voice],
+) -> Option<PictureSource> {
+    let path = file.path.clone();
+    let snapshot = BlobId::Sha256(file.snapshot);
+    let voice = voices.iter().find(|voice| voice.file == *file);
+    match voice {
+        Some(voice) => Some(PictureSource::Voice {
+            path,
+            snapshot,
+            sound: voice.sound.clone(),
+        }),
+        None => file
+            .content_type
+            .starts_with("image/")
+            .then_some(PictureSource::File { path, snapshot }),
+    }
 }
 
 pub(crate) fn keep(ctx: &ExecCtx, thread: u64, seq: u64, pictures: Vec<Picture>) {
@@ -343,7 +366,11 @@ fn source_line(thread: u64, blob: &BlobId) -> Vec<u8> {
 
 pub(crate) fn hide(ctx: &ExecCtx, thread: u64, why: &str) -> Result<bool, Error> {
     let held = PICTURES.scan(ctx, PICTURES.prefix_of(&thread))?;
-    let newest = held.into_iter().map(|((_, seq), _)| seq).max();
+    let is_image = |picture: &Picture| !matches!(picture.source, PictureSource::Voice { .. });
+    let newest = (held.into_iter())
+        .filter(|(_, pictures)| pictures.iter().any(is_image))
+        .map(|((_, seq), _)| seq)
+        .max();
     let before = HIDDEN.get(ctx, &thread)?.map_or(0, |hidden| hidden.through);
     let Some(through) = newest.filter(|seq| *seq > before) else {
         return Ok(false);
@@ -443,10 +470,7 @@ pub(crate) fn unshown(
         let parts = PICTURE_PARTS.get(ctx, &key)?.unwrap_or_default();
         let words = PICTURE_WORDS.get(ctx, &key)?.unwrap_or_default();
         for (index, picture) in (0u64..).zip(&pictures) {
-            if matches!(
-                picture.source,
-                PictureSource::Blob { .. } | PictureSource::Sealed { .. }
-            ) {
+            if !matches!(picture.source, PictureSource::File { .. }) {
                 continue;
             }
             let imaged = parts
@@ -729,6 +753,10 @@ fn kept_look(
     hidden: Option<&Hidden>,
     kept: &mut Vec<PicturePart>,
 ) -> Result<Look, Error> {
+    if let PictureSource::Voice { sound, .. } = &picture.source {
+        let said = crate::voices::said(ctx, sound);
+        return Ok(Look::Words(crate::voices::told(&picture.label(), said)));
+    }
     if let PictureSource::Blob { .. } = &picture.source {
         return Ok(Look::Words(format!(
             "{}: not shown, as it was taken before screenshots were sealed; take it again",
@@ -889,6 +917,7 @@ fn source(
         PictureSource::Sealed { .. } => {
             Err("it is sealed to the model nodes, which open it themselves".into())
         }
+        PictureSource::Voice { .. } => Err("it is a voice, which transcripts writes down".into()),
     }
 }
 

@@ -97,6 +97,8 @@ pub enum HarnessNotice {
         of: UnderWay,
         outcome: awaits_contract::WorkEnd,
     },
+    /// Voices of one message that were still being written down when the agent was asked: what each says.
+    WrittenDown { voices: Vec<String> },
 }
 
 /// A message owed an answer where it was said: its line, who said it and where.
@@ -180,6 +182,7 @@ impl HarnessNotice {
             HarnessNotice::RoomForWork { .. } => "room-for-work",
             HarnessNotice::WaitsGone { .. } => "waits-gone",
             HarnessNotice::WorkEnded { .. } => "work-ended",
+            HarnessNotice::WrittenDown { .. } => "written-down",
         }
     }
 

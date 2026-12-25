@@ -897,7 +897,7 @@ fn said_in(
         place: Place::at(&crate::rooms::room(&row), None)?.key(),
         heard_at: places.first().cloned(),
         envelope,
-        pictures: pictures::of_message(&row.blocks),
+        pictures: pictures::of_message(&row.blocks, &crate::voices::of(ctx, reader, &row)?),
         room: Some(crate::rooms::room(&row)),
     })
 }
@@ -923,7 +923,7 @@ fn named_by_notice(
         author: named.author.clone(),
         place: spot(ctx, reader, address.resource.clone(), Some(address)),
         seq: named.seq,
-        text: heard_text(&named.blocks),
+        text: crate::voices::text(ctx, reader, &named)?,
     }))
 }
 
@@ -1326,7 +1326,7 @@ fn dropped(
             agent.number,
             crate::rooms::room(&row),
             row.seq,
-            heard_text(&row.blocks)
+            crate::voices::text(ctx, agent.number, &row)?
         );
         resume::dropped(ctx, agent.manager, agent.number, seq, line);
         let manager = agent.manager;

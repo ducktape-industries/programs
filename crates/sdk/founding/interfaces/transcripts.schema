@@ -1,0 +1,756 @@
+{
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/transcripts>>",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "BlobId",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sha256",
+              "BlobId__Sha256"
+            ],
+            [
+              1,
+              "Sha1",
+              "BlobId__Sha1"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "BlobId__Sha1",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 20]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlobId__Sha256",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Config",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "labels",
+                "Vec<String>"
+              ],
+              [
+                "engines",
+                "Vec<Engine>"
+              ],
+              [
+                "model",
+                "Fetched"
+              ],
+              [
+                "hearing",
+                "Fetched"
+              ],
+              [
+                "context",
+                "u32"
+              ],
+              [
+                "seconds",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Engine",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "system",
+                "String"
+              ],
+              [
+                "folders",
+                "Vec<String>"
+              ],
+              [
+                "archive",
+                "Fetched"
+              ],
+              [
+                "program",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Fetched",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "url",
+                "String"
+              ],
+              [
+                "sha256",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Handed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "sound",
+                "Vec<BlobId>"
+              ],
+              [
+                "with",
+                "Config"
+              ],
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "since",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kept",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "On",
+              "Kept__On"
+            ],
+            [
+              1,
+              "Over",
+              "Kept__Over"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Kept__On",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Handed"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kept__Over",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Said"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Name",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "StoredAs",
+              "Name__StoredAs"
+            ],
+            [
+              1,
+              "Now",
+              "Name__Now"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Name__Now",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Name__StoredAs",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Write",
+              "Op__Write"
+            ],
+            [
+              1,
+              "Written",
+              "Op__Written"
+            ],
+            [
+              2,
+              "Lost",
+              "Op__Lost"
+            ],
+            [
+              3,
+              "Hear",
+              "Op__Hear"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__Hear",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__Lost",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Write",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "sound",
+                "Vec<BlobId>"
+              ],
+              [
+                "tell",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Written",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "[u8; 32]"
+              ],
+              [
+                "said",
+                "Open<Said>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Open<Said>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Option<Open<Said>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Said>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Said",
+              "Query__Said"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Said",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "sounds",
+                "Vec<Vec<BlobId>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Said",
+              "Reply__Said"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Said",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Option<Open<Said>>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Returns<Op>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "Write",
+                "Open<Said>"
+              ],
+              [
+                "Lost",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Said",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Writing",
+              "Said__Writing"
+            ],
+            [
+              1,
+              "Words",
+              "Said__Words"
+            ],
+            [
+              2,
+              "Nothing",
+              "Said__Nothing"
+            ],
+            [
+              3,
+              "Unwritten",
+              "Said__Unwritten"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Said__Nothing",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Said__Unwritten",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Said__Words",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Said__Writing",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/transcripts>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<ducktape-industries/transcripts>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tables<ducktape-industries/transcripts>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "sounds/",
+                "Kept"
+              ],
+              [
+                "on/",
+                "()"
+              ],
+              [
+                "held/",
+                "u64"
+              ],
+              [
+                "waiting/",
+                "()"
+              ],
+              [
+                "told/",
+                "()"
+              ],
+              [
+                "program-name/",
+                "Name"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Vec<BlobId>",
+      {
+        "sequence": {
+          "elements": "BlobId",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Engine>",
+      {
+        "sequence": {
+          "elements": "Engine",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Option<Open<Said>>>",
+      {
+        "sequence": {
+          "elements": "Option<Open<Said>>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<BlobId>>",
+      {
+        "sequence": {
+          "elements": "Vec<BlobId>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "[u8; 20]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 20,
+            "start": 20
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[u8; 32]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 32,
+            "start": 32
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

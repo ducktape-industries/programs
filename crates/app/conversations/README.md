@@ -386,12 +386,32 @@ its meta names that message. A file put for anything else, saved over since or g
 alone. The message's own change stands even where files refuses the removal (a write list over the
 folder), and the refusal is kept (below).
 
+## What a voice says
+
+A voice is an attachment whose recorder marked it as one, with its length in the file's own meta
+(`SOUND_MS`). As a message that carries one is posted, or edited to carry one, conversations asks the
+program seated at the `transcripts` role for its words (`voices.rs`), naming the sound by the blobs its
+bytes are in, which it notes under `voices/` beside the message. That program tells it `Transcribed`
+when it is over, and the search index then holds the words. Conversations keeps no copy of them: what
+a voice says is the transcripts program's, true of those bytes wherever they are posted.
+
+`Query::Voices { resource, seqs }` answers each voice those messages carry with what became of it:
+its words, nobody speaking in it, still being written down, or why it has no words. Wherever a message
+is read as text (`MsgRow::text`, a quote, a link's preview, a notice, a report, search) a voice reads
+as its words once there are some, and as its file's name until then. The message's blocks never
+change: a machine heard the words and may have misheard them, so the voice stays what was said.
+
+`WriteDown { resource, seq }` has the voices of one message written down, for whoever may read it: one
+posted before the network had a transcripts program, or one whose words could not be written. A
+network with no program at the role writes nothing down, and its voices read as their files' names. A
+sealed place's voices are never asked for, since no node could hear them.
+
 ## What another program refused
 
 A message stands though a program it asked something of refuses: the notifications program its
-report, or files the removal of a file the message names no more. `refused.rs` is where such an ask
-is sent and its answer read: a refusal is kept beside the message with the program, the files it
-was about (none for a report) and why, until the same ask is taken.
+report, files the removal of a file the message names no more, or the transcripts program a voice.
+`refused.rs` is where such an ask is sent and its answer read: a refusal is kept beside the message
+with the program, the files it was about (none for a report) and why, until the same ask is taken.
 `Query::Refused { message_id }` answers what is kept, to whoever may read the message, so its author
 learns that nobody was told or that a file is still there.
 

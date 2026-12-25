@@ -1,6 +1,6 @@
 //! A file a message carries, as both designs draw it: the picture itself, or a video's first picture
 //! where the host plays it (a press opens either whole, `Conversation::see`), a voice's card, else a
-//! row with its name, Save (`file.save`) and its size once read.
+//! row with its name, Save (`file.save`) and its size once read. What a voice says stands under it.
 pub(crate) mod gallery;
 mod ground;
 
@@ -71,6 +71,32 @@ pub(crate) fn standing(
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn view(
+    chat: &Conversation,
+    id: String,
+    file: &Attachment,
+    holder: Option<Holder>,
+    at: Place,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let words = crate::spoken::under(chat, &id, file, holder, cx, theme, ladder);
+    let file = itself(chat, id, file, holder, at, cx, theme, ladder);
+    let Some(words) = words else {
+        return file;
+    };
+    div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .gap(design::space::XS)
+        .child(file)
+        .child(words)
+        .into_any_element()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn itself(
     chat: &Conversation,
     id: String,
     file: &Attachment,

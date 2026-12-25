@@ -180,9 +180,13 @@ fn parts(notice: &HarnessNotice) -> (Vec<String>, String) {
             }
             (keys, carried)
         }
+        HarnessNotice::WrittenDown { voices } => {
+            (Vec::new(), format!("{WRITTEN_DOWN}\n{}", voices.join("\n")))
+        }
     }
 }
 
+const WRITTEN_DOWN: &str = "You were asked while this was still being written down, and it is over now. Answer what it says where it was sent, unless you have already.";
 const WAITS_GONE: &str = "wait_for is gone: a call that starts work now brings how it ended back to the conversation that made it, by itself. The waits this conversation still had are over and wake nobody. How each stands now:";
 
 fn went_word(went: WorkWent) -> &'static str {

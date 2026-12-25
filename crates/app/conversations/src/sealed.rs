@@ -51,6 +51,7 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         | Op::ChooseForMany { resource, .. }
         | Op::Follow { resource, .. }
         | Op::Save { resource, .. }
+        | Op::WriteDown { resource, .. }
         | Op::React {
             resource,
             on: false,
@@ -94,6 +95,7 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         | Op::RetireTurns { .. }
         | Op::IndexSeats { .. }
         | Op::CarryOn
+        | Op::Transcribed { .. }
         | Op::IndexThreadLinks { .. } => return None,
     };
     Some((resource, takes))

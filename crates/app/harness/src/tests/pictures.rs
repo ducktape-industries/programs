@@ -40,6 +40,15 @@ fn speckled(width: u32, height: u32) -> Vec<u8> {
 }
 
 fn put(chain: &MockChain, path: &str, bytes: &[u8]) -> BlobId {
+    put_with(chain, path, bytes, Default::default())
+}
+
+pub(super) fn put_with(
+    chain: &MockChain,
+    path: &str,
+    bytes: &[u8],
+    meta: std::collections::BTreeMap<String, String>,
+) -> BlobId {
     let base = match chain.query(files::PROGRAM, &files::Query::Head).unwrap() {
         files::Reply::Head(head) => head.map(|row| row.id),
         other => panic!("{other:?}"),
@@ -52,7 +61,7 @@ fn put(chain: &MockChain, path: &str, bytes: &[u8]) -> BlobId {
     let put = files::Change::Put {
         path: path.into(),
         exec: false,
-        meta: Default::default(),
+        meta,
         content: files::Content::Chunks { size, chunks },
     };
     let commit = files::Op::Commit {
@@ -63,7 +72,12 @@ fn put(chain: &MockChain, path: &str, bytes: &[u8]) -> BlobId {
     abi::decode(&chain.submit(signed(ADA), files::PROGRAM, &commit).unwrap()).unwrap()
 }
 
-fn attached(path: &str, at: BlobId, content_type: &str, size: usize) -> ::conversations::Block {
+pub(super) fn attached(
+    path: &str,
+    at: BlobId,
+    content_type: &str,
+    size: usize,
+) -> ::conversations::Block {
     let BlobId::Sha256(snapshot) = at else {
         panic!("files names a snapshot by sha256");
     };
@@ -88,7 +102,7 @@ fn let_go_of_its_root(chain: &MockChain, snapshot: BlobId) {
     chain.drop_blob(&root);
 }
 
-fn mentioned(world: &World, files: Vec<::conversations::Block>) -> u64 {
+pub(super) fn mentioned(world: &World, files: Vec<::conversations::Block>) -> u64 {
     let mut blocks = ::conversations::parse_message(&format!("<@{}> look at this", world.agent));
     blocks.extend(files);
     let op = ::conversations::Op::Post {
@@ -107,7 +121,7 @@ fn mentioned(world: &World, files: Vec<::conversations::Block>) -> u64 {
     thread
 }
 
-fn last_content(chain: &MockChain) -> Vec<Value> {
+pub(super) fn last_content(chain: &MockChain) -> Vec<Value> {
     let messages = sent_messages(chain);
     let last = messages.last().expect("a message is sent");
     last["content"].as_array().unwrap().clone()
@@ -120,7 +134,7 @@ fn images(content: &[Value]) -> Vec<&Value> {
         .collect()
 }
 
-fn texts(content: &[Value]) -> Vec<&str> {
+pub(super) fn texts(content: &[Value]) -> Vec<&str> {
     content
         .iter()
         .filter_map(|block| block["text"].as_str())
@@ -419,7 +433,7 @@ fn a_picture_is_read_and_scaled_off_the_block_path_before_the_request_that_first
     assert_eq!(image["source"]["media_type"], "image/jpeg");
 }
 
-fn said_again(world: &World, message: &str, at: u64) {
+pub(super) fn said_again(world: &World, message: &str, at: u64) {
     let blocks = ::conversations::parse_message(&format!("<@{}> and this", world.agent));
     let op = ::conversations::Op::Post {
         at: ::conversations::Address::in_thread(chat::room("general"), None),

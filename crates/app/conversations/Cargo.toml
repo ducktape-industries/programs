@@ -26,6 +26,8 @@ subscriptions-contract = { path = "../subscriptions/contract" }
 # the notifications role's interface: whom each message and reaction is reported for
 notifications-contract = { path = "../attribution/contract" }
 files-contract = { path = "../files/contract" }
+# the transcripts role's interface: what a voice says, asked as its message is posted
+transcripts-contract = { package = "halo-extension-transcripts-contract", path = "../../halo-extension-transcripts/contract" }
 describe = { path = "../../sdk/describe" }
 mls-check = { path = "../../lib/mls-check" }
 mls-groups = { path = "../../lib/mls-groups" }

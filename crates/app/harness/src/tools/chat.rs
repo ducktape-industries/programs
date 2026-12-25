@@ -18,7 +18,6 @@ use super::{
     LISTED, ReadTool, Run, Seat, Show, Tool, Undo, Write, cursor_schema, next, object, page,
     principal, unexpected,
 };
-use crate::heard_text::heard_text;
 use crate::schema::schema_of;
 
 fn ask(ctx: &QueryCtx, seat: &Seat, query: Query) -> Result<Reply, Error> {
@@ -48,30 +47,38 @@ fn channel(ctx: &QueryCtx, info: &ChannelInfo, member: bool) -> Value {
     })
 }
 
-fn message(ctx: &QueryCtx, row: &MsgRow) -> Value {
+fn message(ctx: &QueryCtx, seat: &Seat, row: &MsgRow) -> Result<Value, Error> {
     let reactions: Vec<Value> = row
         .reactions
         .iter()
         .map(|reaction| json!({ "emoji": reaction.emoji, "count": reaction.count }))
         .collect();
-    json!({
+    Ok(json!({
         "seq": row.seq,
         "author": principal(ctx, &row.author),
         "time": row.time,
-        "text": heard_text(&row.blocks),
+        "text": crate::voices::text(ctx, seat.agent, row)?,
         "reply_to": row.thread,
         "replies": row.reply_count,
         "reactions": reactions,
         "edited": row.edited,
         "deleted": row.deleted,
-    })
+    }))
 }
 
-fn messages(ctx: &QueryCtx, rows: &chat_contract::PageResponse<MsgRow>) -> Value {
-    json!({
-        "messages": rows.items.iter().map(|row| message(ctx, row)).collect::<Vec<_>>(),
+fn listed(ctx: &QueryCtx, seat: &Seat, rows: &[MsgRow]) -> Result<Vec<Value>, Error> {
+    rows.iter().map(|row| message(ctx, seat, row)).collect()
+}
+
+fn messages(
+    ctx: &QueryCtx,
+    seat: &Seat,
+    rows: &chat_contract::PageResponse<MsgRow>,
+) -> Result<Value, Error> {
+    Ok(json!({
+        "messages": listed(ctx, seat, &rows.items)?,
         "next": next(&rows.next),
-    })
+    }))
 }
 
 fn channel_schema() -> Value {
@@ -268,7 +275,9 @@ impl Tool for Messages {
             page,
         };
         match said(ctx, seat, asked)? {
-            conversations_contract::Reply::Roots(rows) => Ok(Run::Done(messages(ctx, &rows))),
+            conversations_contract::Reply::Roots(rows) => {
+                Ok(Run::Done(messages(ctx, seat, &rows)?))
+            }
             other => Err(unexpected(conversations_contract::PROGRAM, "Roots", &other)),
         }
     }
@@ -310,8 +319,8 @@ impl Tool for Thread {
         };
         match said(ctx, seat, asked)? {
             conversations_contract::Reply::Thread { root, replies } => Ok(Run::Done(json!({
-                "root": root.as_ref().map(|row| message(ctx, row)),
-                "replies": replies.items.iter().map(|row| message(ctx, row)).collect::<Vec<_>>(),
+                "root": root.as_ref().map(|row| message(ctx, seat, row)).transpose()?,
+                "replies": listed(ctx, seat, &replies.items)?,
                 "next": next(&replies.next),
             }))),
             other => Err(unexpected(
@@ -335,8 +344,14 @@ pub(crate) struct SearchArgs {
 const SEARCH_RESULT_BYTES: usize = 32_768;
 const SEARCH_SNIPPET_BYTES: usize = 4096;
 
-fn hit(ctx: &QueryCtx, row: &MsgRow, terms: &[String], around: Option<usize>) -> Value {
-    let text = heard_text(&row.blocks);
+fn hit(
+    ctx: &QueryCtx,
+    seat: &Seat,
+    row: &MsgRow,
+    terms: &[String],
+    around: Option<usize>,
+) -> Result<Value, Error> {
+    let text = crate::voices::text(ctx, seat.agent, row)?;
     let mut snippets = match around {
         Some(bytes) => conversations_contract::around_matches(&text, terms, bytes),
         None => conversations_contract::sentences_holding(&text, terms),
@@ -365,7 +380,7 @@ fn hit(ctx: &QueryCtx, row: &MsgRow, terms: &[String], around: Option<usize>) ->
             }
         }
     }
-    json!({
+    Ok(json!({
         "channel": crate::rooms::room(row),
         "seq": row.seq,
         "author": principal(ctx, &row.author),
@@ -373,7 +388,7 @@ fn hit(ctx: &QueryCtx, row: &MsgRow, terms: &[String], around: Option<usize>) ->
         "reply_to": row.thread,
         "snippets": snippets,
         "snippets_truncated": snippets_truncated,
-    })
+    }))
 }
 
 pub(crate) struct Search;
@@ -429,7 +444,7 @@ impl ReadTool for Search {
         let mut hits = Vec::new();
         let mut answer = json!({ "hits": [], "next": next(&rows.next) });
         for (at, row) in rows.items.iter().enumerate() {
-            hits.push(hit(ctx, row, &terms, args.around));
+            hits.push(hit(ctx, seat, row, &terms, args.around)?);
             let ends_the_page = at + 1 == rows.items.len();
             let resume = match ends_the_page {
                 true => rows.next.clone(),

@@ -568,7 +568,7 @@ impl Conversation {
             .messages(range.pane)
             .iter()
             .filter(|m| range.holds(range.pane, m.seq))
-            .map(|m| format!("{}: {}", m.author, m.body))
+            .map(|m| format!("{}: {}", m.author, self.text_of(m)))
             .collect();
         if lines.is_empty() {
             return;

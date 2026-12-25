@@ -23,6 +23,16 @@ fn a_wait_over_names_its_wait_then_what_its_wake_said() {
 }
 
 #[test]
+fn voices_written_down_after_the_agent_was_asked_say_what_each_says() {
+    let notice = HarnessNotice::WrittenDown {
+        voices: vec!["the first".into(), "the second".into()],
+    };
+    let said = notice_words(&notice);
+    assert!(said.starts_with("harness written-down\n"), "{said}");
+    assert!(said.ends_with("\nthe first\nthe second"), "{said}");
+}
+
+#[test]
 fn a_run_says_whether_its_target_answered_or_refused() {
     let ran = |failed| HarnessNotice::Ran {
         entry: 12,

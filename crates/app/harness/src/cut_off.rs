@@ -1,5 +1,5 @@
 //! What new harness code picks up. Its first run notes the block and wakes each conversation whose
-//! turn, call, stream or picture the old code left under way, as many as one page holds; the rest
+//! turn, call, stream, picture or voice the old code left under way, as many as one page holds; the rest
 //! follow a page a block (`Op::PickUp`), so however many are under way a run stays small.
 use std::collections::BTreeSet;
 
@@ -11,8 +11,8 @@ use store::{Batch, Item, LISTED};
 use crate::agents::thread;
 use crate::schema::code_of;
 use crate::state::{
-    CALLS, EVERY_THREAD_SWEPT, LOOKING, MODEL_ASKS, OPEN_BY_AGENT, RUNNING, STREAMING, THREADS,
-    WITH_OPEN_CALLS,
+    CALLS, EVERY_THREAD_SWEPT, HEARING, LOOKING, MODEL_ASKS, OPEN_BY_AGENT, RUNNING, STREAMING,
+    THREADS, WITH_OPEN_CALLS,
 };
 use crate::threads::{ASKING, ASKING_KEPT, asking_kept};
 use crate::{Asking, CallState, OwnRun, ThreadRow, own_runs};
@@ -26,6 +26,7 @@ pub enum Among {
     Calling,
     Looking,
     Asking,
+    Hearing,
 }
 
 impl Among {
@@ -34,7 +35,8 @@ impl Among {
             Among::Asked => Some(Among::Streaming),
             Among::Streaming => Some(Among::Calling),
             Among::Calling => Some(Among::Looking),
-            Among::Looking => Some(Among::Asking),
+            Among::Looking => Some(Among::Hearing),
+            Among::Hearing => Some(Among::Asking),
             Among::Asking => None,
         }
     }
@@ -185,6 +187,7 @@ fn candidates(
         Among::Streaming => ids(STREAMING.batch(ctx, after, limit)?, |(id, _)| id),
         Among::Calling => ids(WITH_OPEN_CALLS.batch(ctx, after, limit)?, |id| id),
         Among::Looking => ids(LOOKING.batch(ctx, after, limit)?, |id| id),
+        Among::Hearing => ids(HEARING.batch(ctx, after, limit)?, |(id, _)| id),
         Among::Asking => match (asking_kept(ctx)?, swept(ctx)?) {
             (true, _) => ids(ASKING.batch(ctx, after, limit)?, numbered),
             (false, true) => ids(OPEN_BY_AGENT.pairs().batch(ctx, after, limit)?, numbered),
@@ -219,7 +222,10 @@ fn cut_off(ctx: &ExecCtx, at: &PickingUp, id: u64) -> Result<bool, Error> {
         .is_empty();
     let unfinished = row.open_calls > 0;
     let looking = LOOKING.has(ctx, &id);
-    Ok(asked_before || listened || unfinished || looking)
+    let hearing = !HEARING
+        .scan(ctx, HEARING.prefix_of(&id).limit(1))?
+        .is_empty();
+    Ok(asked_before || listened || unfinished || looking || hearing)
 }
 
 fn recounted(ctx: &ExecCtx, row: &mut ThreadRow) -> Result<(), Error> {

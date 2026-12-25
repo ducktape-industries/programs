@@ -18,7 +18,12 @@ fn a_voice_reads_back_from_its_files_meta_as_it_was_kept() {
 fn a_file_that_does_not_say_its_whole_shape_is_no_voice() {
     let whole = BTreeMap::from(Voice::said(&heard(&[(100, 7)]), 100).meta());
     assert_eq!(Voice::in_meta(&BTreeMap::new()), None);
-    for (key, unread) in [(MS, "0"), (MS, "long"), (LEVELS, ""), (LEVELS, "loud")] {
+    for (key, unread) in [
+        (SOUND_MS, "0"),
+        (SOUND_MS, "long"),
+        (SOUND_LEVELS, ""),
+        (SOUND_LEVELS, "loud"),
+    ] {
         let mut meta = whole.clone();
         meta.insert(key.to_owned(), unread.to_owned());
         assert_eq!(Voice::in_meta(&meta), None, "{key}: {unread:?}");

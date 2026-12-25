@@ -37,6 +37,8 @@ activity-contract = { path = "../activity/contract" }
 notifications-contract = { path = "../attribution/contract" }
 chat-contract = { path = "../chat/contract" }
 conversations-contract = { path = "../conversations/contract" }
+# the transcripts role's interface: a voice's words, waited for before a request that shows them
+transcripts-contract = { package = "halo-extension-transcripts-contract", path = "../../halo-extension-transcripts/contract" }
 # every post, as conversations announces it at its own address
 subscriptions-contract = { path = "../subscriptions/contract" }
 # whether a post's `json-render` block reads, by the reading the conversations view draws it with
@@ -66,6 +68,8 @@ ownership = { path = "../../system/ownership" }
 access = { path = "../../system/access" }
 programs = { path = "../../system/programs" }
 activity = { path = "../activity" }
+# seated at the transcripts role in the tests of a voice an agent hears
+transcripts = { path = "../../halo-extension-transcripts/chain" }
 identity = { path = "../../system/identity" }
 chat = { path = "../chat" }
 conversations = { path = "../conversations" }

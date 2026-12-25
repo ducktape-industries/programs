@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use conversations_contract::message::Attachment;
+use conversations_contract::{SOUND_LEVELS, SOUND_MS};
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
 use view::{EntityMut, Level, MicHandle, Playback, Taken};
@@ -12,8 +13,6 @@ use crate::composer::{Attaching, Draft, Send, Target, Upload, attachments};
 use crate::{Conversation, words};
 
 pub(crate) const NAME: &str = "Voice message.ogg";
-const LEVELS: &str = "sound.levels";
-const MS: &str = "sound.ms";
 const LEVELS_KEPT: usize = 88;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,15 +60,15 @@ impl Voice {
     }
 
     pub(crate) fn in_meta(meta: &BTreeMap<String, String>) -> Option<Self> {
-        let ms = meta.get(MS)?.parse().ok().filter(|ms| *ms > 0)?;
-        let levels = design::unhex(meta.get(LEVELS)?)?;
+        let ms = meta.get(SOUND_MS)?.parse().ok().filter(|ms| *ms > 0)?;
+        let levels = design::unhex(meta.get(SOUND_LEVELS)?)?;
         (!levels.is_empty()).then_some(Self { levels, ms })
     }
 
     pub(crate) fn meta(&self) -> [(String, String); 2] {
         [
-            (MS.to_owned(), self.ms.to_string()),
-            (LEVELS.to_owned(), abi::hex(&self.levels)),
+            (SOUND_MS.to_owned(), self.ms.to_string()),
+            (SOUND_LEVELS.to_owned(), abi::hex(&self.levels)),
         ]
     }
 
