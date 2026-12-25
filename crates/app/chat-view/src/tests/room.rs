@@ -148,6 +148,11 @@ const MEMBERS_A_PAGE: u64 = 20;
 
 fn a_room_of(seats: u64) -> TestAppContext {
     let (cx, _) = opened();
+    seat_as_many(&cx, seats);
+    cx
+}
+
+fn seat_as_many(cx: &TestAppContext, seats: u64) {
     answer_both(&cx.host(), move |query| {
         Ok(match query {
             Asked::Chat(Query::Members { page: asked, .. }) => {
@@ -163,7 +168,6 @@ fn a_room_of(seats: u64) -> TestAppContext {
             query => chat_reply(query),
         })
     });
-    cx
 }
 
 fn members_asked(cx: &TestAppContext) -> usize {
@@ -173,17 +177,36 @@ fn members_asked(cx: &TestAppContext) -> usize {
     members.count()
 }
 
+/// The host says which lines it shows between one answer and the next, as it does on a device.
+fn asked_until_the_lines_in_sight_are_read(cx: &mut TestAppContext, seats: u64) -> usize {
+    let mut answered = 0;
+    loop {
+        let asked = members_asked(cx);
+        if asked == answered {
+            return asked;
+        }
+        answered = asked;
+        seat_as_many(cx, seats);
+        cx.host().answer_held::<Ask<::chat::Chat>>();
+        cx.host().never::<Ask<::chat::Chat>>();
+        cx.run_until_parked();
+        cx.simulate_viewport(MEMBERS_A_PAGE as usize);
+        cx.run_until_parked();
+    }
+}
+
 #[test]
 fn details_open_on_as_many_members_however_many_sit_in_the_room() {
     let opened_on = |seats| {
         let mut cx = a_room_of(seats);
         assert_eq!(members_asked(&cx), 0, "an open room lists nobody");
+        cx.host().never::<Ask<::chat::Chat>>();
         cx.simulate_click("chat-room-details");
         cx.run_until_parked();
-        members_asked(&cx)
+        asked_until_the_lines_in_sight_are_read(&mut cx, seats)
     };
     let (few, many) = (opened_on(200), opened_on(2_000));
-    assert!(few > 0);
+    assert!((1..200 / MEMBERS_A_PAGE as usize).contains(&few), "{few}");
     assert_eq!(few, many);
 }
 

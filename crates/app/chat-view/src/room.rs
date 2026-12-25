@@ -195,7 +195,7 @@ impl Chat {
     }
 
     fn channels_landed(&mut self, cx: &mut Context<Self>) {
-        self.laid.rooms_moved();
+        self.rooms_moved(cx);
         if let Some(refusal) = self.channels.refused().or(self.channels.failed()) {
             cx.log_refused("the channel list", refusal);
         }

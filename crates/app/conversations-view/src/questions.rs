@@ -149,10 +149,6 @@ impl Conversation {
             asked_for.as_mut().readable = false;
             return self.retry_read(Pane::Thread(root), cx);
         }
-        let lacks_newer = asked_for.get().has_newer && asked_for.get().replies.ready().is_some();
-        if lacks_newer & self.laid_out_whole(Pane::Thread(root)) {
-            return self.load_newer_replies(root, cx);
-        }
         let thread = asked_for.get();
         let Some(covers) = thread.unfollowed(spare) else {
             return;

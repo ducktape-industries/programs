@@ -1167,6 +1167,15 @@ impl Conversation {
         }
     }
 
+    /// The thread whose newer replies are asked for under its last row: one laid out whole has no
+    /// foot to scroll to.
+    pub(crate) fn goes_on_below(&self, pane: Pane) -> Option<u64> {
+        let root = pane.root()?;
+        let thread = self.room.as_ref()?.threads.get(root)?;
+        let goes_on = thread.has_newer & thread.newer.is_none();
+        (goes_on && self.laid_out_whole(pane)).then_some(root)
+    }
+
     pub(crate) fn reached_first(&mut self, pane: Pane, cx: &mut Context<Self>) {
         match pane {
             Pane::Timeline => self.load_older(cx),
@@ -1232,7 +1241,8 @@ impl Conversation {
             };
             thread.as_mut().newer = None;
             if thread.get().newest() == Some(newest) {
-                chat.newer_replies_read(&thread, read, cx);
+                let read = read.map(|page| thread.as_mut().reads_on(page));
+                chat.replies_moved(&thread, read, cx);
             }
         });
         thread.as_mut().newer = Some(read);
@@ -1256,25 +1266,6 @@ impl Conversation {
             chat.replies_moved(&thread, read, cx);
         });
         thread.as_mut().newer = Some(read);
-    }
-
-    fn newer_replies_read(
-        &mut self,
-        thread: &view::Entity<Thread>,
-        read: Result<Page<MsgRow>, Error>,
-        cx: &mut Context<Self>,
-    ) {
-        let pane = Pane::Thread(thread.get().root);
-        match read {
-            Err(refusal) if self.laid_out_whole(pane) => {
-                thread.as_mut().replies = Loadable::Failed(refusal);
-                cx.notify();
-            }
-            read => {
-                let read = read.map(|page| thread.as_mut().reads_on(page));
-                self.replies_moved(thread, read, cx);
-            }
-        }
     }
 
     fn replies_moved(

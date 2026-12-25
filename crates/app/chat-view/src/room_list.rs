@@ -120,7 +120,7 @@ impl Chat {
             false => self.folded.insert(folder),
         };
         if moved {
-            self.laid.order_moved();
+            self.order_moved(cx);
             self.save_folder(folder, cx);
         }
     }
@@ -181,7 +181,7 @@ impl Chat {
             asked,
             crate::queries::spoken_by_room,
             |chat, cx| {
-                chat.laid.order_moved();
+                chat.order_moved(cx);
                 if let Some(refusal) = chat.spoken.failed().or(chat.spoken.refused()) {
                     cx.log_refused("when each direct room was last spoken in", refusal);
                 }

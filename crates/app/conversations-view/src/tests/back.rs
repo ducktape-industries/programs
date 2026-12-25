@@ -116,7 +116,7 @@ fn a_link_to_a_reply_lands_on_it_in_the_thread_frame_without_the_room() {
     cx.host().stream::<HostRoute>().send(route);
     cx.run_until_parked();
     assert!(cx.has_text("first of two"));
-    assert_eq!(crossed(&talk), [2, 6]);
+    assert_eq!(crossed(&talk), [2, 2, 6], "each half names the root");
     view.read(|chat| {
         let room = chat.room.as_ref().expect("the room is open");
         assert_eq!(room.focused, Some((Pane::Thread(2), 6)));

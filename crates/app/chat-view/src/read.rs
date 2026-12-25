@@ -134,8 +134,7 @@ impl Chat {
                 unread => notices.insert(room, unread),
             };
         }
-        self.laid.rooms_moved();
-        cx.notify();
+        self.rooms_moved(cx);
     }
 
     fn places_landed(&mut self, places: ReadPlaces, cx: &mut Context<Self>) {

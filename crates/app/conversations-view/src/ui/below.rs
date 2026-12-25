@@ -254,7 +254,13 @@ fn in_flow(
         let row = super::message::row(chat, reply, pane, which, body, cx);
         let look = (theme, ladder);
         rows.push(crate::listing::edged(
-            chat, pane, at, &reply.id, row, cx, look,
+            chat,
+            pane,
+            (at, at + 1 == count),
+            &reply.id,
+            row,
+            cx,
+            look,
         ));
     }
     let rows = grid.w_full().flex().flex_col().children(rows);

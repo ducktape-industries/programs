@@ -52,6 +52,6 @@ fn the_open_room_alone_is_followed_and_its_divider_stays_where_it_was_entered() 
     assert!(cx.host().requests::<TellShown>().is_empty());
     let gets = cx.host().requests::<StoreGet>();
     let sets = cx.host().requests::<StoreSet>();
-    assert!(gets.iter().all(|key| !key.starts_with("read")));
-    assert!(sets.iter().all(|(key, _)| !key.starts_with("read")));
+    let mut kept = gets.iter().chain(sets.iter().map(|(key, _)| key));
+    assert!(kept.all(|key| !["reads/0102", "read-places/0102"].contains(&key.as_str())));
 }

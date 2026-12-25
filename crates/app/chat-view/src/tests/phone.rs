@@ -47,8 +47,7 @@ fn general_is(cx: &mut TestAppContext, view: &Entity<Chat>, change: impl FnOnce(
             .find(|info| info.channel.id == "general")
             .expect("general is listed");
         change(general);
-        chat.laid.rooms_moved();
-        cx.notify();
+        chat.rooms_moved(cx);
     });
     cx.run_until_parked();
 }

@@ -307,7 +307,8 @@ fn rows(
             };
             let place = crate::message::place_key(&message.id);
             let row = dust::in_its_place(place, row).into_any_element();
-            crate::listing::edged(chat, pane, original_indices[at], &message.id, row, cx, look)
+            let stands = (original_indices[at], at + 1 == messages.len());
+            crate::listing::edged(chat, pane, stands, &message.id, row, cx, look)
         }),
     )
     .map(|list| match pane {

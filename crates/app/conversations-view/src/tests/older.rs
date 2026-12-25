@@ -864,28 +864,94 @@ impl DeepInAThread {
     }
 
     fn replies_asked(&self) -> usize {
-        let asked = (self.reading.cx.host()).requests::<Ask<::conversations::Conversations>>();
-        let of_replies = |query: &&Query| {
-            let Query::Reread { read, .. } = query else {
-                return false;
-            };
-            use conversations::Rows;
-            matches!(read, Rows::Replies { .. } | Rows::RepliesFrom { .. })
-        };
-        asked.iter().filter(of_replies).count()
+        replies_asked(&self.reading.cx)
     }
 
     fn held(&self) -> Vec<u64> {
-        self.reading.view.read(|chat| {
-            let thread = chat.thread(1).expect("the thread is open");
-            let replies = thread.replies.ready().expect("its replies are read");
-            replies.iter().map(|row| row.seq).collect()
-        })
+        replies_held(&self.reading.view)
     }
 
     fn top(&self) -> Option<String> {
         let keys = keys(&self.reading.view, Pane::Thread(1));
         keys.get(self.reading.reader.laid.0).cloned()
+    }
+}
+
+fn replies_asked(cx: &TestAppContext) -> usize {
+    let asked = cx.host().requests::<Ask<::conversations::Conversations>>();
+    let of_replies = |query: &&Query| {
+        let Query::Reread { read, .. } = query else {
+            return false;
+        };
+        use conversations::Rows;
+        matches!(read, Rows::Replies { .. } | Rows::RepliesFrom { .. })
+    };
+    asked.iter().filter(of_replies).count()
+}
+
+fn replies_held(view: &Entity<Conversation>) -> Vec<u64> {
+    view.read(|chat| {
+        let thread = chat.thread(1).expect("the thread is open");
+        let replies = thread.replies.ready().expect("its replies are read");
+        replies.iter().map(|row| row.seq).collect()
+    })
+}
+
+#[test]
+fn a_thread_laid_out_whole_opens_around_an_old_reply_and_shows_newer_ones_as_asked() {
+    let newer = "chat-thread-1-show-newer";
+    let (a_person, a_program) = (8, 9);
+    let opened = |replies: u64, came_since_by: u64| {
+        let talk = talk_of(1, replies);
+        for reply in talk.replies.borrow_mut().iter_mut().skip(100) {
+            *reply = MsgRow {
+                thread: Some(1),
+                ..row(reply.seq, came_since_by, "a reply")
+            };
+        }
+        let (mut cx, view) = opened_at(&room(), &talk);
+        cx.run_until_parked();
+        let given = Given {
+            visit: 2,
+            ..Given::default()
+        };
+        cx.host()
+            .stream::<view::methods::FramingGiven>()
+            .send(view::methods::Framing {
+                given: conversations::frame::encode(&given),
+                hears: true,
+                layout: view::methods::FrameLayout::Flow,
+            });
+        let alone = crate::place::in_thread(&room().place_key(), Some(1));
+        routes(&mut cx, &alone, Some(100));
+        cx.simulate_viewport(1_000);
+        cx.run_until_parked();
+        (cx, view, talk)
+    };
+    let read = |(cx, view, _): &(TestAppContext, Entity<Conversation>, Talk)| {
+        (replies_held(view), replies_asked(cx))
+    };
+    for author in [a_person, a_program] {
+        let short = opened(400, author);
+        let (held, _) = read(&short);
+        assert!(held.contains(&99) & held.contains(&101));
+        assert!(!held.contains(&401), "the newest is not read for it");
+        assert_eq!(read(&opened(1_200, author)), read(&short));
+
+        let (mut cx, view, talk) = short;
+        let pane = Pane::Thread(1);
+        let folds = view.read(|chat| !chat.burst_projection(pane).groups.is_empty());
+        assert_eq!(folds, author == a_program);
+        let host = cx.host();
+        host.refuse::<Ask<::conversations::Conversations>>("unavailable", "no node answered");
+        cx.simulate_click(newer);
+        cx.run_until_parked();
+        assert_eq!(replies_held(&view), held, "a refused read takes no reply");
+        host.handle::<Ask<::conversations::Conversations>>(move |query| Ok(answers(&talk, query)));
+        cx.simulate_click(newer);
+        cx.run_until_parked();
+        let more = replies_held(&view);
+        assert!(more.starts_with(&held) & (more.len() > held.len()));
     }
 }
 

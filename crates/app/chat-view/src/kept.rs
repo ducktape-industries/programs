@@ -40,7 +40,7 @@ impl Sharing for Chat {
             self.folded = closed
                 .filter_map(|key| key.strip_prefix(CLOSED)?.parse().ok())
                 .collect();
-            self.laid.order_moved();
+            self.order_moved(cx);
         }
         if keys.iter().any(|key| key == THREADS_BELOW) {
             self.threads_open.open = match self.shared.value::<bool>(THREADS_BELOW) {

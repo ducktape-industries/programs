@@ -139,7 +139,7 @@ fn chat_settings_that_started_again_say_so_until_put_away_on_a_desktop_and_a_pho
 const MY_KEY: [u8; 32] = [7; 32];
 const AN_AGENT: u64 = 1_000;
 
-/// General is members-only, and these alone sit in it.
+/// The reader has general open, a members-only room where these alone sit.
 fn seated_in_general(
     accounts: Vec<u64>,
     more: impl FnOnce(&TestAppContext),
@@ -171,6 +171,8 @@ fn seated_in_general(
     });
     let view = cx.open::<Chat>();
     super::seat(&mut cx);
+    cx.simulate_click("chat-sidebar-channel-general");
+    cx.run_until_parked();
     (cx, view)
 }
 
@@ -220,6 +222,9 @@ fn with_my_device_live(cx: &TestAppContext) {
                     Some(face.into())
                 };
                 identity::Reply::Faces(accounts.into_iter().map(face).collect())
+            }
+            identity::Query::DeviceGroup { .. } => {
+                return Err(view::host::Error::new("wrong_state", "keeps no group"));
             }
             query => return known(&[], query),
         })

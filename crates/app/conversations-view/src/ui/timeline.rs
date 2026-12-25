@@ -454,6 +454,7 @@ fn rows(
         };
         let active = (active_id.as_ref() == Some(&message.id)).then_some(cell);
         let which = chat.which_of(pane, at, messages.len());
+        let stands = (original_indices[at], at + 1 == messages.len());
         if let Some(burst) = group.as_ref().filter(|burst| !burst.expanded) {
             let id = message.id.clone();
             let folded = words::program_burst(&burst.program, burst.count, burst.failures, false);
@@ -478,7 +479,7 @@ fn rows(
                 )
                 .into_any_element();
             let look = (&theme, &ladder);
-            return crate::listing::edged(chat, pane, original_indices[at], &id, row, cx, look);
+            return crate::listing::edged(chat, pane, stands, &id, row, cx, look);
         }
         let worn = crate::worn::worn(chat, pane, &message, cx);
         let heard = heard::line(chat, pane, &message, said_first);
@@ -520,7 +521,7 @@ fn rows(
         let look = (&theme, &ladder);
         let drawn = super::dust::in_its_place(crate::message::place_key(&id), drawn);
         let drawn = drawn.into_any_element();
-        crate::listing::edged(chat, pane, original_indices[at], &id, drawn, cx, look)
+        crate::listing::edged(chat, pane, stands, &id, drawn, cx, look)
     };
     let list = gpui_list(
         shape.id(),

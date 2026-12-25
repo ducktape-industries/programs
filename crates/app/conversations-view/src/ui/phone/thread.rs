@@ -65,7 +65,13 @@ pub(crate) fn replies(
         let heard = crate::heard::line(chat, pane, reply, Vec::new());
         let row = super::message::row(chat, reply, pane, (which, heard), &shared, cx, look);
         rows.push(crate::listing::edged(
-            chat, pane, at, &reply.id, row, cx, look,
+            chat,
+            pane,
+            (at, at + 1 == count),
+            &reply.id,
+            row,
+            cx,
+            look,
         ));
     }
     div()

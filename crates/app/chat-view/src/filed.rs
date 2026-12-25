@@ -118,7 +118,7 @@ impl Chat {
             hierarchy_contract::ask::Where { addresses },
             Placings::from_iter,
             |chat, cx| {
-                chat.laid.order_moved();
+                chat.order_moved(cx);
                 chat.settle_folders(cx);
             },
         );
@@ -142,7 +142,7 @@ impl Chat {
             |chat| &mut chat.top_positions,
             move |_, reading| positions(reading.host(), wanted),
             Self::read_top,
-            |chat, _| chat.laid.order_moved(),
+            Self::order_moved,
         );
     }
 
@@ -162,7 +162,7 @@ impl Chat {
                 move |chat| chat.folders.entry(folder).or_default(),
                 ask::Folder { folder },
                 |folder| folder,
-                |chat, _| chat.laid.order_moved(),
+                Self::order_moved,
             );
         }
     }

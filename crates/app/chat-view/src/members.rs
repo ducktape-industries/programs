@@ -100,9 +100,11 @@ fn seats_of(chat: &mut Chat) -> Option<&mut Seats> {
 
 impl Chat {
     pub(crate) fn settle_seats(&mut self, cx: &mut Context<Self>) {
-        let id = self.room_id();
-        let reads = !self.channels.rests() & crate::place::is_room(&id);
-        if !reads {
+        let room = self.room.as_ref().map(|room| room.id.clone());
+        let Some(id) = room.filter(|id| crate::place::is_room(id)) else {
+            return;
+        };
+        if self.channels.rests() {
             return;
         }
         let shows_how_many = cx.touch() & !chat_contract::is_direct(&id);

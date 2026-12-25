@@ -107,6 +107,8 @@ pub(crate) struct Laid {
     rooms: u64,
     asked: Option<u64>,
     has_order_moved: bool,
+    /// Whether rows may have moved while no list was drawn: those stand where they are at once.
+    is_behind: bool,
     came: RefCell<HashMap<String, usize>>,
     stood: RefCell<Stood>,
 }
@@ -123,6 +125,7 @@ impl Default for Laid {
             rooms: 0,
             asked: None,
             has_order_moved: false,
+            is_behind: true,
             came: RefCell::default(),
             stood: RefCell::default(),
         }
@@ -131,11 +134,11 @@ impl Default for Laid {
 
 impl Laid {
     /// Which rooms are listed moved, and with them what their order is asked of.
-    pub(crate) fn rooms_moved(&mut self) {
+    fn rooms_moved(&mut self) {
         self.rooms += 1;
     }
 
-    pub(crate) fn order_moved(&mut self) {
+    fn order_moved(&mut self) {
         self.has_order_moved = true;
     }
 
@@ -166,7 +169,7 @@ impl Laid {
     }
 
     fn lay(&mut self, now: Rows) {
-        if let Some(before) = &self.rows {
+        if let Some(before) = self.rows.as_ref().filter(|_| !self.is_behind) {
             let before: HashSet<&str> = before.rooms().collect();
             let new = now.rooms().filter(|room| !before.contains(room));
             let came: HashMap<String, usize> = new.map(str::to_owned).zip(0..).collect();
@@ -197,9 +200,22 @@ pub(crate) fn slides_as(row: &str, rests: view::motion::Motion) -> view::motion:
 }
 
 impl Chat {
+    pub(crate) fn rooms_moved(&mut self, cx: &mut Context<Self>) {
+        self.laid.rooms_moved();
+        cx.notify();
+    }
+
+    /// What orders the rows moved or landed. One that landed as it was is told too: the rows
+    /// waited for it.
+    pub(crate) fn order_moved(&mut self, cx: &mut Context<Self>) {
+        self.laid.order_moved();
+        cx.notify();
+    }
+
     pub(crate) fn settle_list(&mut self, cx: &mut Context<Self>) {
         let reads = self.reads_the_list() & self.channels.ready().is_some();
         if !reads {
+            self.laid.is_behind = true;
             return;
         }
         if self.laid.asked != Some(self.laid.rooms) {
@@ -209,11 +225,14 @@ impl Chat {
             self.ask_when_spoken(cx);
             self.ask_where_filed(cx);
         }
-        let moved = self.laid.has_order_moved | self.met_someone();
-        if moved & self.is_order_known() {
-            self.laid.unmet = self.unmet();
-            let rows = self.rows();
-            self.laid.lay(rows);
+        if self.is_order_known() {
+            let moved = self.laid.has_order_moved | self.met_someone();
+            if moved {
+                self.laid.unmet = self.unmet();
+                let rows = self.rows();
+                self.laid.lay(rows);
+            }
+            self.laid.is_behind = false;
         }
         #[cfg(test)]
         self.stands_as_laid();

@@ -81,8 +81,8 @@ list, carry a Show older replies control. A thread opened on one of its replies 
 reply, a screenful before it (`RepliesBetween`) and one after (`RepliesFrom`), and reads the newer
 ones as its reader goes down, so an old reply opens as fast in a thread of thousands. Until it is
 read to its newest it offers Latest and draws no reply that comes meanwhile, and the reader's own
-reply takes it there; replies laid out whole have no foot to scroll to, so those read on to the newest
-by themselves. A thread under its root has no edge to drag. Where a list stands is the
+reply takes it there; replies laid out whole have no foot to scroll to, so those carry a Show newer
+replies control under the last. A thread under its root has no edge to drag. Where a list stands is the
 page's then, so only the reader's own post (`Aim::Posted`) and a row the reader asked for (find, a
 burst) still ask the list to reveal it, which a host at wire level 63 carries out by scrolling the
 page. The reader's own post asks for the end of a timeline that follows its tail, so the host
