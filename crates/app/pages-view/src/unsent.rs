@@ -386,10 +386,7 @@ impl Pages {
             ticks.extend(told.into_iter().filter(stands));
             match heard {
                 Ok(heard) => {
-                    if let Some(caret) = heard.lands {
-                        in_hand.row = Some(caret.row);
-                        in_hand.words = Some(caret.row);
-                    }
+                    in_hand.follow(&heard);
                     drawn.push(heard);
                 }
                 Err(crate::sync::Gap) => {

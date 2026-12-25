@@ -207,6 +207,11 @@ impl Desk {
     }
 
     fn presses_at(&mut self, block: BlockId, at: usize, key: &str) {
+        self.puts_the_caret(block, at);
+        self.presses(block, key);
+    }
+
+    fn puts_the_caret(&mut self, block: BlockId, at: usize) {
         let Node::Field {
             on_change: Some(handler),
             ..
@@ -237,7 +242,6 @@ impl Desk {
         };
         self.cx.simulate_event(Event::Text { handler, change });
         self.cx.run_until_parked();
-        self.presses(block, key);
     }
 
     fn takes_out(&mut self, block: BlockId) {
@@ -365,6 +369,44 @@ fn backspace_joins_a_paragraph_with_what_someone_is_writing_in_it() {
             shows(net, desks, &["one two more words"]);
         },
     );
+}
+
+#[test]
+fn my_keys_go_where_my_words_went_however_far_i_hear_them_taken_at_once() {
+    let join = |block: BlockId| BlockEdit::Join {
+        block,
+        into: block - 1,
+    };
+    let net = Net::of(&["one ", "two ", "three"]);
+    let mut desks = Desk::both(&net);
+    let [ada, _] = &mut desks;
+    ada.cx.simulate_focus(&field_id(7));
+    ada.puts_the_caret(7, 2);
+    net.edits(BO, vec![join(7)]);
+    net.writes(6, 0, "and ");
+    net.edits(BO, vec![join(6)]);
+    ada.hears();
+    assert_eq!(ada.types_in(), Some(field_id(5).as_str()));
+    let caret = ada.reads(|doc| doc.row(5).map(|row| row.selection()));
+    let before = "one and two th".len();
+    assert_eq!(caret, Some(before..before));
+    settle(&net, &mut desks);
+    shows(&net, &mut desks, &["one and two three"]);
+}
+
+#[test]
+fn my_keys_go_to_no_block_that_left_as_i_heard_my_words_go_there() {
+    let net = Net::of(&["one", "two ", "three"]);
+    let mut desks = Desk::both(&net);
+    let [ada, _] = &mut desks;
+    ada.cx.simulate_focus(&field_id(7));
+    ada.puts_the_caret(7, 2);
+    net.edits(BO, vec![BlockEdit::Join { block: 7, into: 6 }]);
+    net.edits(BO, vec![BlockEdit::Remove { block: 6 }]);
+    ada.hears();
+    assert_eq!(ada.types_in(), None);
+    settle(&net, &mut desks);
+    shows(&net, &mut desks, &["one"]);
 }
 
 #[test]

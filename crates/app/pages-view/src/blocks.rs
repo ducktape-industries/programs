@@ -9,8 +9,8 @@ use pages_contract::{BlockId, Marked, Splice, Style, TITLE};
 use view::wire::{Mark, TextMark, TextRange, TextToken, WidgetCommand};
 
 use crate::block::{Block, Kind, Shape};
-use crate::doc::{Cell, Row, TableLine};
-use crate::hand::Hand;
+use crate::doc::{Cell, Drawn, Row, TableLine};
+use crate::hand::{self, Hand};
 use crate::inline::Inline;
 use crate::sync::{Tree, Want};
 
@@ -124,18 +124,33 @@ pub(crate) fn node_of(block: &Block) -> Node {
     node
 }
 
-/// What the writer has in hand, the row and in a table the line of it, and whether the host takes in
-/// what somebody else writes there as theirs.
+/// What the writer has in hand: the row and in a table the line of it, where in its words the caret
+/// was sent if the field has not said so yet, and whether the host takes in what somebody else writes
+/// there as theirs.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct InHand {
     pub(crate) row: Option<BlockId>,
     pub(crate) words: Option<BlockId>,
+    pub(crate) sent_to: Option<usize>,
     pub(crate) host_takes_in: bool,
 }
 
 impl InHand {
     pub(crate) fn holds(&self, id: BlockId) -> bool {
         [self.row, self.words].contains(&Some(id))
+    }
+
+    /// What is in hand for the event after the one just drawn, before any field answers.
+    pub(crate) fn follow(&mut self, drawn: &Drawn) {
+        if let Some(caret) = drawn.lands {
+            self.row = Some(caret.row);
+            self.words = Some(caret.row);
+            self.sent_to = Some(caret.at);
+            return;
+        }
+        let edits = self.row.and_then(|row| drawn.edits.get(&row));
+        let over = |at| hand::carried(at, edits.into_iter().flatten());
+        self.sent_to = self.sent_to.map(over);
     }
 }
 

@@ -46,6 +46,7 @@ impl Focus {
         InHand {
             row: self.row,
             words: self.words,
+            sent_to: None,
             host_takes_in,
         }
     }
@@ -86,16 +87,33 @@ impl Pages {
         if let Some(line) = line {
             self.open_page.listed.aim(line);
         }
-        let held = self.doc.as_ref().and_then(|doc| doc.row(row));
-        let has_field = held.is_some_and(|held| match place {
+        let doc = self.doc.as_ref();
+        let has_field = (doc.and_then(|doc| doc.row(row))).is_some_and(|held| match place {
             Place::Block(_) => held.block.kind.has_field(),
             Place::Cell(..) => held.block.kind.is_table(),
         });
-        match has_field {
+        let is_drawn = doc.is_some_and(|doc| doc.draws_a_field_of(place.words(), Some(row)));
+        match has_field & is_drawn {
             true => self.open_page.focus.types_in(row, block),
             false => self.open_page.focus = Focus::on(Some(row)),
         }
-        window.focus(ElementId::Name(place.field().into()));
+        if is_drawn {
+            window.focus(ElementId::Name(place.field().into()));
+        }
+    }
+
+    /// The keyboard goes on to `row`, where the words it was in went, as the page is next drawn: a
+    /// keyboard still on its way to the row before goes there instead.
+    pub(crate) fn focus_follows(&mut self, row: BlockId) {
+        let open = &mut self.open_page;
+        let sent = open
+            .pending_focus
+            .filter(|sent| open.focus.row == Some(*sent));
+        let types = open.focus.caret().is_some() | sent.is_some();
+        open.focus = Focus::on(Some(row));
+        if types {
+            open.pending_focus = Some(row);
+        }
     }
 
     pub(crate) fn focus_off(&mut self, id: impl Into<ElementId>, window: &mut Window) {

@@ -490,9 +490,7 @@ impl Pages {
         }
         self.open_page.pending.extend(drawn.asks);
         if let Some(caret) = drawn.lands {
-            let types = self.open_page.focus.caret().is_some();
-            self.open_page.focus = Focus::on(Some(caret.row));
-            self.open_page.pending_focus = types.then_some(caret.row);
+            self.focus_follows(caret.row);
         }
     }
 

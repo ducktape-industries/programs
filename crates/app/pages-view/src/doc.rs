@@ -412,9 +412,10 @@ impl Doc {
         let Some(landed) = landed else {
             return Drawn::default();
         };
-        let held = in_hand
-            .row
-            .and_then(|id| Some((id, self.row(id)?.selection().start)));
+        let held = in_hand.row.and_then(|id| {
+            let said = self.row(id)?.selection().start;
+            Some((id, in_hand.sent_to.unwrap_or(said)))
+        });
         let stood_in = held.and_then(|(id, _)| self.blocks_around(id));
         let was = blocks::shape(&self.rows);
         let rows = std::mem::take(&mut self.rows);
@@ -1237,6 +1238,7 @@ mod tests {
     const IN_HAND: InHand = InHand {
         row: Some(5),
         words: None,
+        sent_to: None,
         host_takes_in: true,
     };
 

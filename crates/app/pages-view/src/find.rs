@@ -27,10 +27,15 @@ impl Place {
         }
     }
 
-    pub(crate) fn field(self) -> String {
+    /// The block whose words the place is, a cell's own in a table.
+    pub(crate) fn words(self) -> u64 {
         match self {
-            Place::Block(block) | Place::Cell(_, block) => field_id(block),
+            Place::Block(block) | Place::Cell(_, block) => block,
         }
+    }
+
+    pub(crate) fn field(self) -> String {
+        field_id(self.words())
     }
 }
 
