@@ -49,9 +49,8 @@ pub fn render(
     .when(place_in_chat_s_pane, |pane| {
         pane.child(place_header(chat, room, theme, ladder))
     })
-    .children(names_unread(chat, theme))
+    .children(names_unread(chat, cx, theme, ladder))
     .children(notice(chat, cx, theme, ladder))
-    .children(confirmation(chat, cx, theme, ladder))
     .children(settings_started_again(chat, cx, theme, ladder))
     .children(super::widget::pinned(chat, cx, theme, ladder))
     .children(
@@ -113,8 +112,15 @@ pub(crate) fn strip(
     Some(strip.into_any_element())
 }
 
-fn names_unread(chat: &Chat, theme: &Theme) -> Option<impl IntoElement> {
+fn names_unread(
+    chat: &Chat,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<impl IntoElement> {
     let refusal = chat.accounts.refused()?;
+    let again = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.read_names_again(cx));
+    let unread = words::unreadable_names(&design::sentence(refusal));
     Some(
         div()
             .id("chat-names-unread")
@@ -123,7 +129,17 @@ fn names_unread(chat: &Chat, theme: &Theme) -> Option<impl IntoElement> {
             .p(design::space::SM)
             .bg(theme.warning_soft)
             .text_color(theme.warning)
-            .child(words::unreadable_names(&design::sentence(refusal))),
+            .flex()
+            .items_center()
+            .gap(design::space::SM)
+            .child(div().flex_1().min_w_0().child(unread))
+            .child(button(
+                "chat-names-again",
+                design::TRY_AGAIN,
+                ladder,
+                theme,
+                again,
+            )),
     )
 }
 
@@ -161,31 +177,6 @@ fn notice(
                 dismiss,
             )),
     )
-}
-
-fn confirmation(
-    chat: &Chat,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<AnyElement> {
-    if chat.confirmation.is_empty() {
-        return None;
-    }
-    let dismiss = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-        chat.confirmation.clear();
-        cx.notify();
-    });
-    let dismiss = design::icon_button(
-        "chat-room-confirmation-dismiss",
-        design::icon("x", ladder.icon),
-        words::DISMISS,
-        ladder,
-        theme,
-        dismiss,
-    );
-    let said = chat.confirmation.clone();
-    Some(quiet("chat-room-confirmation", said, dismiss, theme))
 }
 
 fn settings_started_again(
@@ -355,7 +346,7 @@ fn header(
             });
             button("chat-room-join", words::JOIN, ladder, theme, join).kind(design::Kind::Primary)
         }))
-        .children(chat.huddles.runs().then(|| {
+        .children(chat.offers_huddle(chat.huddles.room.as_ref()).then(|| {
             let open = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.open_huddle(None, cx));
             let label = crate::huddles::label(chat.huddles.room.as_ref());
             button("chat-room-huddle", label, ladder, theme, open)
@@ -528,16 +519,21 @@ fn hit_list(
             .into_any_element(),
     ];
     list.extend(hits.rows.iter().map(|row| hit(chat, row, cx, theme)));
-    if chat.search.has_more() {
-        let more = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-            cx.notify();
-            chat.search_more(cx)
-        });
-        list.push(
-            button("chat-search-more", words::MORE_RESULTS, ladder, theme, more).into_any_element(),
-        );
-    }
+    let more = more_hits(chat, cx, theme, ladder);
+    list.extend(more.map(IntoElement::into_any_element));
     list
+}
+
+/// The way to the next page of hits, under the ones shown.
+pub(super) fn more_hits(
+    chat: &Chat,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<Stateful<Div>> {
+    let press = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.search_more(cx));
+    let name = ("chat-search-more", "results");
+    design::show_more(chat.search.further(), name, ladder, theme, press)
 }
 
 fn hit(chat: &Chat, row: &MsgRow, cx: &mut Context<Chat>, theme: &Theme) -> AnyElement {

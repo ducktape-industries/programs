@@ -119,6 +119,24 @@ fn someone_signed_out_is_told_why_there_is_no_page_yet() {
     assert_eq!(cx.host().requests::<OpPut>().len(), 1);
 }
 
+#[test]
+fn a_page_that_was_refused_is_asked_for_again_with_a_press() {
+    let mut cx = TestAppContext::new();
+    prepare_host(&cx.host());
+    cx.host()
+        .refuse::<Query<blobs::Blobs>>("unavailable", "the node is catching up");
+    cx.open::<Town>();
+    cx.host().stream::<HostVisible>().send(true);
+    cx.host().stream::<HostSession>().send(session(98));
+    cx.run_until_parked();
+    assert!(cx.has_text("Town's page could not be opened: the node is catching up"));
+    prepare_host(&cx.host());
+    cx.simulate_click("town-page-retry");
+    cx.run_until_parked();
+    assert!(cx.find("town-page-refused").is_none());
+    assert!(cx.find("town-phaser").is_some());
+}
+
 /// Seat agents at chosen feet, as assemble_village seats the live roster.
 pub(super) fn residents_at(cx: &mut TestAppContext, town: &Entity<Town>, at: &[(u64, i32, i32)]) {
     cx.update(town, |this, _, cx| {

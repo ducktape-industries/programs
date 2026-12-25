@@ -1,7 +1,7 @@
 //! The lock by a sealed message, open while it is on its way and closed once the network holds it,
 //! and the card it opens: the message's words over the bytes, hash, block and keys the network has.
 use sha2::{Digest, Sha256};
-use view::design::Ladder;
+use view::design::{Ladder, ValueToCopy};
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
@@ -153,8 +153,8 @@ fn facts(
     });
     let held: Vec<AnyElement> = match &chat.proof.held {
         Loadable::Ready(held) | Loadable::Reloading(held, _) => {
-            let bytes = bytes(held, message.height, cx, theme, ladder);
-            let keys = keys(chat, held, theme, ladder);
+            let bytes = bytes(chat, held, message.height, cx, theme, ladder);
+            let keys = keys(chat, held, cx, theme, ladder);
             vec![bytes.into_any_element(), keys.into_any_element()]
         }
         Loadable::Failed(refusal) => {
@@ -201,6 +201,7 @@ fn remark(said: impl Into<SharedString>, theme: &Theme, ladder: &Ladder) -> Stat
 }
 
 fn bytes(
+    chat: &Conversation,
     held: &Held,
     height: u64,
     cx: &mut Context<Conversation>,
@@ -242,33 +243,43 @@ fn bytes(
         .text_decoration_1()
         .on_click(open)
         .child(design::grouped(height));
-    let hash = grouped(&Sha256::digest(bytes), 4);
+    let hash = Sha256::digest(bytes);
+    let hash = value("chat-proof-hash", "SHA-256", &hash, ladder, theme).shown(grouped(&hash, 4));
     section()
         .child(head)
         .child(plate)
         .child(fact(
             "SHA-256",
-            data(hash, ladder).id("chat-proof-hash"),
+            hash.copies(&chat.answers, |chat| &mut chat.answers, cx)
+                .text_type(ladder.caption),
             theme,
             ladder,
         ))
         .child(fact("Block", block, theme, ladder))
 }
 
-fn keys(chat: &Conversation, held: &Held, theme: &Theme, ladder: &Ladder) -> Div {
+fn keys(
+    chat: &Conversation,
+    held: &Held,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Div {
     let names = chat.names();
     let mut keys = held.keys.clone();
     keys.sort();
     let named = keys.iter().enumerate().map(|(at, (account, key))| {
         let is_first = at == 0 || keys[at - 1].0 != *account;
-        let name = is_first.then(|| names.author(&chat_contract::Principal::Account(*account)));
-        let whole = grouped(key, 2);
+        let whose = names.author(&chat_contract::Principal::Account(*account));
         let (head, tail) = (grouped(&key[..6], 2), grouped(&key[30..], 2));
-        let key = data(format!("{head} … {tail}"), ladder)
-            .id(format!("chat-proof-key-{at}"))
-            .role(Role::Label)
-            .aria_label(whole)
+        let id = format!("chat-proof-key-{at}");
+        let key = value(id, words::public_key_of(&whose), key, ladder, theme)
+            .shown(format!("{head} … {tail}"))
+            .heard(grouped(key, 2))
+            .copies(&chat.answers, |chat| &mut chat.answers, cx)
+            .text_type(ladder.caption)
             .flex_none();
+        let name = is_first.then_some(whose);
         div()
             .flex()
             .items_center()
@@ -297,6 +308,18 @@ fn fact(name: &'static str, value: impl IntoElement, theme: &Theme, ladder: &Lad
         .flex_none();
     let value = div().flex_1().min_w(px(0.)).child(value);
     div().flex().gap(design::space::MD).child(name).child(value)
+}
+
+/// Bytes a person compares elsewhere: read in groups, copied as the hex every tool takes.
+fn value<'a>(
+    id: impl Into<SharedString>,
+    what: impl Into<SharedString>,
+    bytes: &[u8],
+    ladder: &'a Ladder,
+    theme: &'a Theme,
+) -> ValueToCopy<'a> {
+    let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    design::value_to_copy(id, what, hex, ladder, theme).mono()
 }
 
 fn data(said: String, ladder: &Ladder) -> Div {

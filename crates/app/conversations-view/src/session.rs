@@ -127,6 +127,11 @@ impl Conversation {
         cx.notify();
     }
 
+    pub(crate) fn read_names_again(&mut self, cx: &mut Context<Self>) {
+        self.accounts.ask_again();
+        cx.notify();
+    }
+
     fn retry_refused(&mut self, cx: &mut Context<Self>) {
         self.accounts.ask_again();
         self.statuses.ask_again();

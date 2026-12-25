@@ -1,6 +1,6 @@
 //! What the phone's chat screens share (Expo `src/chat/parts.tsx`, and the
 //! kit pieces the SDK does not draw yet: `Notice`, `Quiet`, a small
-//! `Button` with an icon): the room's notice, a copy's confirmation and the note about chat's
+//! `Button` with an icon): the room's notice and the note about chat's
 //! settings. Reads the open room; writes only what their actions do (dismiss).
 use files_sealed::settings::Shared;
 use view::Rems;
@@ -128,8 +128,15 @@ pub(super) fn notice_action(
         .into_any_element()
 }
 
-pub(super) fn names_notice(chat: &Chat, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
+pub(super) fn names_notice(
+    chat: &Chat,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
     let refusal = chat.accounts.refused()?;
+    let again = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.read_names_again(cx));
+    let again = notice_action("chat-names-again", design::TRY_AGAIN, ladder, again);
     let words = words::unreadable_names(&design::sentence(refusal));
     Some(
         notice(
@@ -137,7 +144,7 @@ pub(super) fn names_notice(chat: &Chat, theme: &Theme, ladder: &Ladder) -> Optio
             NoticeKind::Warning,
             None,
             words,
-            None,
+            Some(again),
             theme,
             ladder,
         )
@@ -172,35 +179,6 @@ pub(super) fn room_notice(
         )
         .into_any_element(),
     )
-}
-
-pub(super) fn confirmation(
-    chat: &Chat,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<AnyElement> {
-    if chat.confirmation.is_empty() {
-        return None;
-    }
-    let dismiss = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-        chat.confirmation.clear();
-        cx.notify();
-    });
-    let dismiss = notice_action(
-        "chat-room-confirmation-dismiss",
-        words::DISMISS,
-        ladder,
-        dismiss,
-    );
-    let said = chat.confirmation.clone();
-    Some(dismissed(
-        "chat-room-confirmation",
-        said,
-        dismiss,
-        theme,
-        ladder,
-    ))
 }
 
 pub(super) fn settings_started_again(

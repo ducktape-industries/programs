@@ -323,7 +323,7 @@ fn the_files_here_are_offered_a_page_at_a_time_and_the_same_bytes_once() {
             kept.holds(&file.path, *bytes);
             lists(&talk, 4, &(file.clone(), *bytes));
         }
-        let (mut cx, view, _) = opened_on((talk, kept), touch);
+        let (mut cx, view, talk) = opened_on((talk, kept), touch);
         opens_the_picker(&mut cx, &under(&view, None));
         let offered = |cx: &TestAppContext| {
             let shown = |(file, _): &(Attachment, Bytes)| cx.find(&tile(file)).is_some();
@@ -337,7 +337,14 @@ fn the_files_here_are_offered_a_page_at_a_time_and_the_same_bytes_once() {
             first,
             "the older of two of the same bytes is not"
         );
+        cx.host().never::<Ask<::conversations::Conversations>>();
         clicks(&mut cx, MORE);
+        assert!(cx.interactivity(MORE).aria.busy, "the next page is coming");
+        cx.host()
+            .handle::<Ask<::conversations::Conversations>>(move |query| Ok(talk.answer(query)));
+        cx.host()
+            .answer_held::<Ask<::conversations::Conversations>>();
+        cx.run_until_parked();
         first[20] = true;
         assert_eq!(offered(&cx), first);
         assert!(cx.find(MORE).is_none());
@@ -520,7 +527,7 @@ fn a_conversation_with_no_files_says_so_and_one_not_read_is_read_again_by_a_pres
         assert!(!cx.has_text(words::NO_FILES_HERE));
         cx.host()
             .handle::<Ask<::conversations::Conversations>>(move |query| Ok(talk.answer(query)));
-        clicks(&mut cx, MORE);
+        clicks(&mut cx, "chat-attach-more-retry");
         assert!(cx.find(&tile(&tape.0)).is_some());
     }
 }

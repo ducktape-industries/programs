@@ -4,6 +4,7 @@ use identity_contract::Face;
 use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::accounts::Accounts;
+use view::design::Further;
 use view::methods::{FramingGiven, Hosted, Method, VoiceLendRoom};
 use view::prelude::*;
 use view::wire::NodeKind;
@@ -926,18 +927,23 @@ impl Huddle {
             picked: false,
             listing: false,
         };
+        let still_listing = || Row {
+            listing: true,
+            ..row(None, words::LISTING_PEOPLE.into())
+        };
         let read = self
             .invitable
             .as_ref()
             .filter(|people| !people.is_loading());
         let Some(people) = read else {
-            return vec![Row {
-                listing: true,
-                ..row(None, words::LISTING.into())
-            }];
+            return vec![still_listing()];
+        };
+        let again = |refusal: &view::host::Error| {
+            let again = row(Some(MORE_PEOPLE.into()), design::TRY_AGAIN.into());
+            [row(None, design::sentence(refusal)), again]
         };
         if let Some(refusal) = people.failed() {
-            return vec![row(None, refusal.message.clone())];
+            return again(refusal).into();
         }
         let me = self.session.account;
         let others = people.rows().iter();
@@ -945,8 +951,11 @@ impl Huddle {
         let mut rows: Vec<Row> = others
             .map(|person| row(Some(person.number.to_string()), person.name.clone()))
             .collect();
-        if people.goes_on() {
-            rows.push(row(Some(MORE_PEOPLE.into()), words::SHOW_MORE.into()));
+        match people.further() {
+            Further::Ended => {}
+            Further::Offered => rows.push(row(Some(MORE_PEOPLE.into()), words::SHOW_MORE.into())),
+            Further::Reading => rows.push(still_listing()),
+            Further::Refused(refusal) => rows.extend(again(refusal)),
         }
         if rows.is_empty() {
             rows.push(row(None, words::NO_ONE_TO_INVITE.into()));

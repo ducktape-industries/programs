@@ -360,7 +360,10 @@ fn what_is_written_as_a_conversation_closes_is_shown_to_be_copied() {
         assert!(cx.find("chat-room-write-refusal").is_some());
         assert!(cx.field_text(&format!("{draft}/editor")).is_none());
         assert!(cx.has_text("See you at noon"), "{:?}", cx.texts());
+        cx.host().handle::<ClipboardWrite>(|_| Ok(()));
         cx.simulate_click(&format!("{draft}/copy-written"));
+        cx.run_until_parked();
+        assert_eq!(cx.answers(), [(1, words::WRITTEN_COPIED)]);
         let copied = cx.host().requests::<ClipboardWrite>();
         assert_eq!(copied, ["See you at noon"]);
     }

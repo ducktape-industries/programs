@@ -32,6 +32,12 @@ impl Page {
 }
 
 impl Town {
+    /// Whether asking again can give another answer. Someone signed out is let in by signing in.
+    pub(crate) fn may_hold_page_again(&self) -> bool {
+        let is_refused = matches!(self.runtime.stay.page, Page::Refused(_));
+        is_refused & self.runtime.session.account.is_some()
+    }
+
     pub(crate) fn hold_page(&mut self, cx: &mut Context<Self>) {
         let session = &self.runtime.session;
         let settled = matches!(self.runtime.stay.page, Page::Asking { .. } | Page::Held);

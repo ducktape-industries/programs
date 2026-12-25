@@ -35,6 +35,13 @@ impl Chat {
         }
     }
 
+    /// Whether the reader may seat someone: any account does in a channel open to all, and in one
+    /// for members only whoever may change it.
+    pub(crate) fn may_add_members(&self) -> bool {
+        let is_open = (self.room_info()).is_some_and(|info| !info.channel.members_only());
+        self.holds_account() & (is_open | self.may_change_room())
+    }
+
     pub(crate) fn may_change_room(&self) -> bool {
         let read = self
             .room_item()

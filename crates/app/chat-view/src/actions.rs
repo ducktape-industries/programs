@@ -6,7 +6,7 @@ use view::prelude::*;
 
 use crate::channel_meta::Text;
 use crate::choices::Choice;
-use crate::{Chat, words};
+use crate::{Chat, Press, words};
 use std::collections::BTreeMap;
 
 impl Chat {
@@ -18,7 +18,8 @@ impl Chat {
         let unchanged = self
             .info(&channel_id)
             .is_some_and(|info| info.channel.name == name);
-        if name.is_empty() || unchanged {
+        let nothing_to_send = name.is_empty() | unchanged | self.is_on_its_way(Press::Rename);
+        if nothing_to_send {
             return;
         }
         let done = words::renamed(&name);
@@ -30,7 +31,9 @@ impl Chat {
                 details.name_draft.reset(typed);
             }
         };
-        self.submit_or(Op::RenameChannel { channel_id, name }, done, back, cx);
+        let from = (channel_id.clone(), Press::Rename);
+        let op = Op::RenameChannel { channel_id, name };
+        self.submit_from(Some(from), op, done, back, cx);
     }
 
     pub(crate) fn follow_room_name(&mut self, cx: &mut Context<Self>) {
@@ -58,14 +61,13 @@ impl Chat {
         if channel_id.is_empty() {
             return;
         }
-        self.submit(
-            Op::SetChannelArchived {
-                channel_id,
-                archived,
-            },
-            words::is_archived(archived),
-            cx,
-        );
+        let from = (channel_id.clone(), Press::Archive);
+        let op = Op::SetChannelArchived {
+            channel_id,
+            archived,
+        };
+        let done = words::is_archived(archived);
+        self.submit_from(Some(from), op, done, |_, _| {}, cx);
     }
 
     pub(crate) fn choose_notices(&mut self, choice: Choice, cx: &mut Context<Self>) {
@@ -187,12 +189,15 @@ impl Chat {
         Principal::parse(&typed)
     }
 
-    /// The member typed in the details pane joins the room.
+    /// The account number typed joins the room; a name typed is picked from those it finds.
     pub(crate) fn add_member(&mut self, cx: &mut Context<Self>) {
-        let Some(principal) = self.typed_member() else {
-            self.notice = "A member is an account number".into();
-            return cx.notify();
-        };
+        if let Some(principal) = self.typed_member() {
+            self.seat_member(principal, cx);
+        }
+    }
+
+    /// `principal` joins the room; what was typed to find them comes back if that is refused.
+    pub(crate) fn seat_member(&mut self, principal: Principal, cx: &mut Context<Self>) {
         let channel_id = self.room_id();
         let Some(details) = &mut self.details else {
             return;
@@ -208,17 +213,18 @@ impl Chat {
             }
         };
         let done = words::is_member(&self.names().spoken(&principal), true);
+        let from = (channel_id.clone(), Press::Member);
         let op = Op::SetMembership {
             channel_id,
             principal,
             member: true,
         };
-        self.submit_or(op, done, back, cx);
+        self.submit_from(Some(from), op, done, back, cx);
     }
 
     /// The phone's Add sheet, from Add or the field's return: an account
     /// number joins the room and the sheet closes; anything else leaves
-    /// the sheet open and does nothing (Expo `details.tsx`, `addTyped`).
+    /// the sheet open, where the people it finds stand under the field.
     pub(crate) fn add_typed(&mut self, cx: &mut Context<Self>) {
         if self.typed_member().is_none() {
             return;
@@ -235,26 +241,24 @@ impl Chat {
         self.close_details_sheet();
     }
 
-    pub(crate) fn set_member(
-        &mut self,
-        principal: Principal,
-        member: bool,
-        cx: &mut Context<Self>,
-    ) {
+    pub(crate) fn unseat_member(&mut self, principal: Principal, cx: &mut Context<Self>) {
         let channel_id = self.room_id();
-        if channel_id.is_empty() {
+        let nothing_to_send = channel_id.is_empty() | self.is_leaving(&principal);
+        if nothing_to_send {
             return;
         }
-        let done = words::is_member(&self.names().spoken(&principal), member);
-        self.submit(
-            Op::SetMembership {
-                channel_id,
-                principal,
-                member,
-            },
-            done,
-            cx,
-        );
+        let control = match principal {
+            Principal::Account(account) => Some(Press::Remove(account)),
+            Principal::Root => None,
+        };
+        let from = control.map(|control| (channel_id.clone(), control));
+        let done = words::is_member(&self.names().spoken(&principal), false);
+        let op = Op::SetMembership {
+            channel_id,
+            principal,
+            member: false,
+        };
+        self.submit_from(from, op, done, |_, _| {}, cx);
     }
 
     /// The open room's details close, or open with the reader's choices
@@ -279,15 +283,6 @@ impl Chat {
             }
         }
         cx.notify();
-    }
-
-    pub(crate) fn copy_text(&mut self, text: String, label: &str, cx: &mut Context<Self>) {
-        if !text.is_empty() {
-            cx.host().notify::<ClipboardWrite>(text);
-            self.confirmation = format!("Copied {label}");
-            self.telling.results.say(self.confirmation.clone());
-            cx.notify();
-        }
     }
 
     pub(crate) fn open_link(&mut self, link: String, cx: &mut Context<Self>) {
@@ -316,10 +311,37 @@ impl Chat {
         undo: impl FnOnce(&mut Chat, &mut Context<Chat>) + 'static,
         cx: &mut Context<Self>,
     ) {
+        self.submit_from(None, op, done, undo, cx);
+    }
+
+    /// Whether what this control sent about the open room is on its way.
+    pub(crate) fn is_on_its_way(&self, control: Press) -> bool {
+        self.pressed.contains(&(self.room_id(), control))
+    }
+
+    /// Whether `principal`'s removal from the open room is on its way.
+    pub(crate) fn is_leaving(&self, principal: &Principal) -> bool {
+        match principal {
+            Principal::Account(account) => self.is_on_its_way(Press::Remove(*account)),
+            Principal::Root => false,
+        }
+    }
+
+    /// Sends `op`, and while it is on its way the control it came from says so in that room.
+    fn submit_from<O: Write>(
+        &mut self,
+        from: Option<(String, Press)>,
+        op: O,
+        done: impl Into<SharedString>,
+        undo: impl FnOnce(&mut Chat, &mut Context<Chat>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
         let done = done.into();
         self.notice.clear();
+        self.pressed.extend(from.clone());
         let submit = cx.host().ask::<Submit<O::To>>(op);
-        cx.land(submit, |chat, result, cx| {
+        cx.land(submit, move |chat, result, cx| {
+            chat.pressed.retain(|press| Some(press) != from.as_ref());
             cx.notify();
             match design::failure(&result) {
                 None => chat.telling.results.say(done),

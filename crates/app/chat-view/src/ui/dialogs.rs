@@ -178,7 +178,14 @@ pub(crate) fn invites(
             .flex_wrap()
             .gap(design::space::XXS)
             .children(offers)
-            .children(more_people(chat, cx, theme, ladder))
+    });
+    let more = more_people(chat, cx, theme, ladder).filter(|_| !query.trim().is_empty());
+    let finds_nobody = chat.people.is_of(query.trim()) & !query.trim().is_empty();
+    let nobody = (finds_nobody & offered.is_none() & more.is_none()).then(|| {
+        div()
+            .text_size(design::text::SECONDARY)
+            .text_color(theme.muted)
+            .child(words::NO_ONE_MATCHES)
     });
     let matched = crate::heard::matched(chat, INVITE_FIELD, invited_or_found, cx);
     div()
@@ -191,10 +198,12 @@ pub(crate) fn invites(
         .children(chosen)
         .child(field)
         .children(offered)
+        .children(nobody)
+        .children(more)
         .into_any_element()
 }
 
-const OFFERS_TALLEST: f32 = 160.;
+pub(crate) const OFFERS_TALLEST: f32 = 160.;
 
 fn name_field(
     create: &ChannelCreate,
@@ -345,11 +354,9 @@ fn choices_list(
             words::DM_NEEDS_ACCOUNT.to_owned(),
         );
     }
-    if let Some(refusal) = chat.people.refused() {
-        return note(
-            "chat-dm-pick-unread",
-            words::unreadable_names(&design::sentence(refusal)),
-        );
+    if chat.people.refused().is_some() {
+        let refused = more_people(chat, cx, theme, ladder);
+        return div().children(refused).into_any_element();
     }
     if chat.people.is_loading() {
         return design::waiting("chat-dm-pick-loading", words::LOADING_PEOPLE, theme)
@@ -396,6 +403,7 @@ fn choices_list(
         .into_any_element()
 }
 
+/// What stands under the people a text finds: the way to more of them, or why they did not come.
 pub(crate) fn more_people(
     chat: &Chat,
     cx: &mut Context<Chat>,
@@ -403,11 +411,8 @@ pub(crate) fn more_people(
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     let press = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.show_more_people(cx));
-    let more = || {
-        design::button("chat-people-more", words::MORE_PEOPLE, ladder, theme, press)
-            .into_any_element()
-    };
-    chat.people.goes_on().then(more)
+    let (further, name) = (chat.people.further(), ("chat-people-more", "people"));
+    design::show_more(further, name, ladder, theme, press).map(IntoElement::into_any_element)
 }
 
 fn choice_row(

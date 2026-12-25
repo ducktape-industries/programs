@@ -25,6 +25,7 @@ fn focused(cx: &TestAppContext) -> Option<&str> {
 fn a_right_press_on_a_room_offers_it_its_link_and_its_details() {
     let (mut cx, view) = opened();
     home(&mut cx, &view);
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
     right_press(&mut cx, "chat-sidebar-channel-general");
     assert_eq!(
         cx.interactivity("chat-room-menu").role,
@@ -45,6 +46,7 @@ fn a_right_press_on_a_room_offers_it_its_link_and_its_details() {
     let link = crate::links::channel_link(&chain, "general", None);
     assert!(link.is_some());
     assert_eq!(cx.host().requests::<ClipboardWrite>().last(), link.as_ref());
+    assert_eq!(cx.answers(), [(1, words::LINK_COPIED)]);
     view.read(|chat| assert!(chat.room_menu.is_none()));
     assert_eq!(focused(&cx), Some("chat-sidebar-rooms-list"));
 

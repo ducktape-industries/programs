@@ -63,7 +63,7 @@ fn drawn(
     let listing = chat.listing(pane);
     let nothing = match &listing {
         Some(_) => None,
-        None => nothing_yet(chat, pane, theme, ladder),
+        None => nothing_yet(chat, pane, cx, theme, ladder),
     };
     if let Some(nothing) = nothing {
         let end = match super::strip::stands(chat) {
@@ -118,6 +118,7 @@ fn drawn(
 fn nothing_yet(
     chat: &Conversation,
     pane: Pane,
+    cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
@@ -138,11 +139,13 @@ fn nothing_yet(
         return Some(super::placeholders::messages(chat, pane, theme).into_any_element());
     }
     if let Some(refusal) = rows.and_then(Loadable::failed) {
-        return Some(
-            quiet(design::sentence(refusal), theme)
-                .p(design::space::LG)
-                .into_any_element(),
-        );
+        let retry = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
+            cx.notify();
+            chat.retry_read(pane, cx)
+        });
+        let why = design::sentence(refusal);
+        let refused = design::refused("chat-messages", why, ladder, theme, retry);
+        return Some(refused.into_any_element());
     }
     match pane {
         Pane::Thread(_) => Some(no_replies(theme).into_any_element()),

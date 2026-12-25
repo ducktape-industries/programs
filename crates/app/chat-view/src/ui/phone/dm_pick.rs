@@ -60,9 +60,9 @@ fn choices_list(
     if !chat.holds_account() {
         return note("chat-dm-pick-no-account", words::DM_NEEDS_ACCOUNT).into_any_element();
     }
-    if let Some(refusal) = chat.people.refused() {
-        let why = words::unreadable_names(&design::sentence(refusal));
-        return quiet("chat-dm-pick-unread", why, theme, ladder).into_any_element();
+    if chat.people.refused().is_some() {
+        let refused = crate::ui::dialogs::more_people(chat, cx, theme, ladder);
+        return div().children(refused).into_any_element();
     }
     if chat.people.is_loading() {
         return super::parts::waiting("chat-dm-pick-loading", words::LOADING_PEOPLE, theme, ladder)

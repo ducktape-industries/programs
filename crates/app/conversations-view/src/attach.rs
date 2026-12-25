@@ -233,8 +233,12 @@ impl Conversation {
     ) {
         let ask = cx.host().ask::<FilePick>(Pick { multiple: false });
         cx.land(ask, move |chat, answer, cx| {
-            let Ok(mut files) = answer else {
-                return;
+            let mut files = match answer {
+                Ok(files) => files,
+                Err(refusal) => {
+                    chat.notice = design::sentence(&refusal);
+                    return cx.notify();
+                }
             };
             let Some(picked) = files.pop() else {
                 return;
@@ -281,14 +285,17 @@ impl Conversation {
 
     pub(crate) fn pick_files(&mut self, target: Target, cx: &mut Context<Self>) {
         let ask = cx.host().ask::<FilePick>(Pick { multiple: true });
-        cx.spawn(async move |this, cx| {
-            let picked = ask.await;
-            let _ = this.update(cx, |chat, cx| match picked {
+        self.picks_for = Some(target.key());
+        let landed = cx.land(ask, move |chat, picked, cx| {
+            chat.picks_for = None;
+            match picked {
                 Ok(files) => chat.attach(&target, files, cx),
                 Err(refusal) => chat.say(&target, design::sentence(&refusal)),
-            });
-        })
-        .detach();
+            }
+            cx.notify();
+        });
+        landed.detach();
+        cx.notify();
     }
 
     pub(crate) fn paste(&mut self, target: Target, cx: &mut Context<Self>) {
@@ -815,10 +822,56 @@ impl Conversation {
         self.enlarged = enlarged;
     }
 
-    pub(crate) fn save_file(&mut self, file: &Attachment, cx: &mut Context<Self>) {
-        if let Some(saving) = self.saving(file, cx) {
-            saving.detach();
-        }
+    /// Asks the host where to save `file`: `control` answers once it is saved, and a refusal stands
+    /// where the person is looking, in the gallery or over the messages.
+    pub(crate) fn save_file(
+        &mut self,
+        file: &Attachment,
+        control: impl Into<SharedString>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(blobs) = self.files().chunks(file) else {
+            return;
+        };
+        self.unsaved_in_the_gallery(None, cx);
+        let (key, control) = ((file.path.clone(), file.snapshot), control.into());
+        let saved = cx.host().ask::<FileSave>(SaveFile {
+            name: file.name.clone(),
+            blobs,
+        });
+        let landed = cx.land(saved, move |chat, saved, cx| {
+            let opened = (chat.opening.as_ref()).is_some_and(|opening| opening.key == key);
+            if opened {
+                chat.opening = None;
+            }
+            match saved {
+                Ok(true) => chat.answers.give(control, cx),
+                Ok(false) => {}
+                Err(refusal) => {
+                    let why = design::sentence(&refusal);
+                    if !chat.unsaved_in_the_gallery(Some((key, why.clone())), cx) {
+                        chat.notice = why;
+                    }
+                }
+            }
+            cx.notify();
+        });
+        landed.detach();
+    }
+
+    fn unsaved_in_the_gallery(
+        &self,
+        unsaved: Option<(FileKey, String)>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(Enlarged::Gallery(gallery)) = &self.enlarged else {
+            return false;
+        };
+        gallery.update(cx, |gallery, cx| {
+            gallery.unsaved = unsaved;
+            cx.notify();
+        });
+        true
     }
 
     pub(crate) fn settle_opening(&mut self) {
@@ -834,42 +887,6 @@ impl Conversation {
 
     fn spot(&self) -> Spot {
         self.room.as_ref().map(|room| room.id.clone())
-    }
-
-    fn saving(&mut self, file: &Attachment, cx: &mut Context<Self>) -> Option<view::Task<()>> {
-        let key = (file.path.clone(), file.snapshot);
-        let blobs = self.files().chunks(file)?;
-        let save = SaveFile {
-            name: file.name.clone(),
-            blobs,
-        };
-        let name = file.name.clone();
-        let ask = cx.host().ask::<FileSave>(save);
-        let saving = cx.spawn(async move |this, cx| {
-            let answer = ask.await;
-            let _ = this.update(cx, |chat, cx| {
-                let opened = chat
-                    .opening
-                    .as_ref()
-                    .is_some_and(|opening| opening.key == key);
-                if opened {
-                    chat.opening = None;
-                }
-                match answer {
-                    Ok(true) => chat.telling.files.say(words::file_saved(&name)),
-                    Ok(false) => {}
-                    Err(refusal) => {
-                        let why = design::sentence(&refusal);
-                        if chat.enlarged.is_some() {
-                            chat.telling.files.say(why.clone());
-                        }
-                        chat.notice = why;
-                    }
-                }
-                cx.notify();
-            });
-        });
-        Some(saving)
     }
 
     pub(crate) fn enlarge_face(&mut self, account: u64, name: String, cx: &mut Context<Self>) {

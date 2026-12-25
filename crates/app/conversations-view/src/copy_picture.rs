@@ -134,17 +134,7 @@ impl Conversation {
             name: file.name,
             blobs,
         });
-        cx.spawn(async move |this, cx| {
-            let answer = ask.await;
-            let _ = this.update(cx, |chat, cx| {
-                match answer {
-                    Ok(()) => chat.confirmation = words::COPIED_IMAGE.into(),
-                    Err(refusal) => chat.notice = design::sentence(&refusal),
-                }
-                cx.notify();
-            });
-        })
-        .detach();
+        self.copying(ask, words::copied(words::IMAGE), cx);
     }
 }
 

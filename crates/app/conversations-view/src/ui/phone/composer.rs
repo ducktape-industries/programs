@@ -228,6 +228,11 @@ fn composed(
                 theme,
                 ladder,
             )
+        }))
+        .children(picks_here(chat, &key).then(|| {
+            design::waiting(format!("{key}/picked"), words::GETTING_PICKED, theme)
+                .px(design::space::MD)
+                .py(design::space::SM)
         }));
     let held = match chat.layout.narrow() {
         true => fitted(held.overflow_y_scroll(), |screen, style| {
@@ -256,6 +261,10 @@ fn composed(
                 .into_any_element()
         }
     }
+}
+
+fn picks_here(chat: &Conversation, key: &str) -> bool {
+    chat.picks_for.as_deref() == Some(key)
 }
 
 fn original(chat: &Conversation, pane: Pane) -> Option<String> {

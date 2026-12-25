@@ -133,7 +133,6 @@ pub(crate) const LOADING_ROOMS: &str = "Reading the rooms";
 pub(crate) const LOADING_CHANNELS: &str = "Reading the channels";
 pub(crate) const SEARCH_MESSAGES: &str = "Search messages";
 pub(crate) const SEARCHING: &str = "Searching";
-pub(crate) const MORE_RESULTS: &str = "More results";
 pub(crate) const AGENT: &str = "Agent";
 
 // someone answering in a room before they post: who, and what they say they are doing
@@ -142,9 +141,15 @@ pub(crate) const AGENT: &str = "Agent";
 
 pub(crate) const FIND_SOMEONE: &str = "Find a person or agent";
 pub(crate) const SEARCH_PEOPLE: &str = "Search by name or number";
+pub(crate) const OPEN_PROFILE: &str = "Open profile";
+
+pub(crate) fn profile_of(name: &str) -> String {
+    format!("Profile of {name}")
+}
+
 pub(crate) const NO_ONE_MATCHES: &str = "Nobody matches that name or number";
+pub(crate) const ALL_SIT_HERE: &str = "Everyone who matches is a member already";
 pub(crate) const LOADING_PEOPLE: &str = "Reading the people";
-pub(crate) const MORE_PEOPLE: &str = "Show more";
 pub(crate) const DM_NEEDS_ACCOUNT: &str = "Create an account to message someone";
 pub(crate) const CREATE_NEEDS_ACCOUNT: &str = "Create an account to create a channel";
 
@@ -248,7 +253,7 @@ pub(crate) const OPENING_DM: &str = "Opening the conversation";
 
 pub(crate) const COPY_LINK: &str = "Copy link";
 pub(crate) const ROOM_ACTIONS: &str = "Room actions";
-pub(crate) const ROOM_LINK: &str = "room link";
+pub(crate) const LINK_COPIED: &str = "Link copied";
 
 pub(crate) const MEMBERS: &str = "Members";
 pub(crate) const NO_MEMBERS: &str = "No members added. An open channel needs none.";
@@ -257,7 +262,7 @@ pub(crate) const ARCHIVE_CHANNEL: &str = "Archive channel";
 pub(crate) const UNARCHIVE_CHANNEL: &str = "Unarchive channel";
 pub(crate) const UNARCHIVE: &str = "Unarchive";
 pub(crate) const RENAME_CHANNEL: &str = "Rename channel";
-pub(crate) const ACCOUNT_NUMBER: &str = "Account number";
+pub(crate) const NAME_OR_NUMBER: &str = "Name or account number";
 pub(crate) const RULES: &str = "Agent instructions";
 pub(crate) const DESCRIPTION: &str = "Description";
 pub(crate) const NO_DESCRIPTION: &str = "No description";

@@ -40,7 +40,15 @@ use view::prelude::*;
 
 use crate::Conversation;
 use crate::words;
-use view::design::Ladder;
+use view::design::{Further, Ladder};
+
+/// What stands under a listing's rows, its first page refused among it.
+fn further<T, V>(listed: &view::Paged<T, V>) -> Further<'_> {
+    match listed.failed().or(listed.refused()) {
+        Some(refusal) => Further::Refused(refusal),
+        None => listed.further(),
+    }
+}
 
 impl Conversation {
     fn with_close(

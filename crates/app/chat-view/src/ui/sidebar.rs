@@ -41,10 +41,23 @@ pub fn render(
                     cx,
                 )),
         )
+        .children(link_copied(chat, cx))
         .child(match chat.search.query.is_empty() {
             true => rooms(chat, cx, theme, ladder).into_any_element(),
             false => super::room::search_results(chat, cx, theme, ladder).into_any_element(),
         })
+}
+
+/// What a room's menu answers with once it copied the room's link: the menu is closed by then.
+fn link_copied(chat: &Chat, cx: &App) -> Option<Stateful<Div>> {
+    let times = chat.answers.of(words::LINK_COPIED, cx)?;
+    let line = div()
+        .id("chat-sidebar-link-copied")
+        .px(design::space::MD)
+        .pb(design::space::SM)
+        .text_size(design::text::SECONDARY)
+        .child(words::LINK_COPIED);
+    Some(design::done_line(words::LINK_COPIED, times, line))
 }
 
 /// The message search field, and its clear button once it holds a search.
@@ -202,8 +215,13 @@ fn rooms_head(chat: &Chat, cx: &mut Context<Chat>, look: &Look) -> Vec<AnyElemen
     let mut lines = vec![inbox_row(chat, cx, theme, ladder), head.into_any_element()];
     match chat.channels.failed() {
         Some(refusal) => {
-            let said = quiet("chat-sidebar-failed", design::sentence(refusal), theme);
-            lines.push(said.into_any_element());
+            let retry = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+                cx.notify();
+                chat.load_channels(cx);
+            });
+            let why = design::sentence(refusal);
+            let refused = design::refused("chat-rooms", why, ladder, theme, retry);
+            lines.push(refused.into_any_element());
         }
         None if chat.laid.is_laid() => {}
         None => lines.push(super::placeholders::sidebar_rooms(theme).into_any_element()),
@@ -319,16 +337,6 @@ fn section_title(id: impl Into<ElementId>, label: &str, theme: &Theme) -> Statef
         .font_weight(theme.strong)
         .text_color(theme.sidebar_foreground)
         .child(div().flex_1().child(label.to_owned()))
-}
-
-fn quiet(id: impl Into<ElementId>, text: impl Into<String>, theme: &Theme) -> impl IntoElement {
-    div()
-        .id(id)
-        .px(design::space::XXS)
-        .py(design::space::XXS)
-        .text_size(design::text::CAPTION)
-        .text_color(theme.sidebar_muted)
-        .child(text.into())
 }
 
 /// Where a row stands in the list the arrows walk, and its place among the rows that just came.

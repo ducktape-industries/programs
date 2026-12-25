@@ -175,14 +175,26 @@ fn a_name_left_as_it_opened_undoes_no_rename() {
     hears(&mut cx);
     let name = cx.field_text("chat-details-name-input");
     assert_eq!(name.as_deref(), Some("Spring plans"));
-    press(&mut cx, "chat-details-rename-button");
+    let rename = |cx: &TestAppContext| cx.interactivity("chat-details-rename-button").aria.disabled;
+    assert_eq!(rename(&cx), Some(true), "it is called so already");
+    cx.simulate_submit("chat-details-name-input");
+    cx.run_until_parked();
     assert_eq!(room.borrow().channel.name, "Spring plans");
 
     cx.simulate_input("chat-details-name-input", "Summer plans");
+    assert_eq!(rename(&cx), Some(false));
     room.borrow_mut().channel.name = "Plans".into();
     hears(&mut cx);
     let name = cx.field_text("chat-details-name-input");
     assert_eq!(name.as_deref(), Some("Summer plans"));
+    let sent = takes(&cx);
+    cx.simulate_submit("chat-details-name-input");
+    cx.run_until_parked();
+    let sent = sent.borrow();
+    assert!(
+        matches!(sent.as_slice(), [Op::RenameChannel { name, .. }] if name == "Summer plans"),
+        "Enter renames: {sent:?}"
+    );
 }
 
 #[test]

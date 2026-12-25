@@ -351,7 +351,7 @@ fn pixels(units: i64) -> f32 {
 }
 impl Render for Town {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let scene = self.render_phaser(cx);
+        let scene = self.render_phaser(window, cx);
         if !window.touch() {
             return scene;
         }

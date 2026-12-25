@@ -8,9 +8,9 @@ use std::rc::Rc;
 use files_sealed::settings::{self, Declared, Kind, Values};
 use quickchat::{PageResponse, Query, QuickchatRow, Reply, Stamp, Title, Titler};
 use view::methods::{
-    AnswerList, AnswerTitles, HostRandom, HostRoute, HostSession, HostShowing, HostTitle, KeyState,
-    ListAsked, ListRow, Listing, Session, Submitted, TitleAnswer, TitleAsked, WatchKey,
-    WatchListAsks, WatchTitleAsks,
+    AnswerList, AnswerTitles, HostRandom, HostRoute, HostSession, HostShow, HostShowing, HostTitle,
+    KeyState, ListAsked, ListRow, Listing, Place, Session, Submitted, TitleAnswer, TitleAsked,
+    WatchKey, WatchListAsks, WatchTitleAsks,
 };
 use view::prelude::{Query as Asked, Submit};
 use view::testing::{TestAppContext, TestNotifier};
@@ -619,6 +619,10 @@ fn with_no_agent_to_ask_or_a_refused_list_nothing_is_sent() {
     let held: Held = Rc::new(RefCell::new(Vec::new()));
     let mut cx = routed_as(&held, "", &[], None);
     assert!(cx.has_text(words::NO_AGENTS), "{:?}", cx.texts());
+    assert!(cx.find("quickchat-agent").is_none());
+    cx.simulate_click("quickchat-agents-open");
+    let agents = "duck://example-0a1b2c3d/@ducktape-industries/harness";
+    assert_eq!(cx.host().visited(LinkPlace::Here), [agents]);
     cx.simulate_input("quickchat-draft", "hello");
     cx.simulate_submit("quickchat-draft");
     cx.run_until_parked();
@@ -1016,11 +1020,21 @@ fn with_no_account_here_the_list_and_the_composer_say_why() {
     for (state, says) in cases {
         key.send(state.clone());
         cx.run_until_parked();
+        let is_opened_there = matches!(
+            state,
+            KeyState::Locked | KeyState::Password | KeyState::Failed(_)
+        );
+        let way = cx.find("quickchat-account").is_some();
+        assert_eq!(way, is_opened_there, "{state:?}");
         for said in says {
             assert!(cx.has_text(said), "{state:?}: {:?}", cx.texts());
         }
         assert!(!cx.has_text(words::READING), "{state:?}: {:?}", cx.texts());
     }
+    key.send(KeyState::Locked);
+    cx.run_until_parked();
+    cx.simulate_click("quickchat-account");
+    assert_eq!(cx.host().requests::<HostShow>(), [Place::Account]);
 }
 
 fn seated(account: Option<u64>) -> Session {

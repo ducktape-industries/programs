@@ -6,7 +6,7 @@ use chat_contract::{MemberRow, PageRequest, Principal, ask};
 use view::Paged;
 use view::prelude::*;
 
-use crate::{Chat, DetailsSheet};
+use crate::{Chat, DetailsSheet, words};
 
 /// What stands under the details' head and over their foot, line by line: a member, or the one
 /// line that says why no more are listed.
@@ -94,6 +94,23 @@ impl Seats {
     }
 }
 
+/// Why the members could not be read, and Try again.
+pub(crate) fn unread(
+    refusal: &Error,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &design::Ladder,
+) -> AnyElement {
+    let retry = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+        if let Some(seats) = seats_of(chat) {
+            seats.members.more(cx);
+        }
+        cx.notify();
+    });
+    let why = design::sentence(refusal);
+    design::refused("chat-details-members", why, ladder, theme, retry).into_any_element()
+}
+
 fn seats_of(chat: &mut Chat) -> Option<&mut Seats> {
     chat.details.as_mut()?.seats.as_mut()
 }
@@ -137,11 +154,9 @@ impl Chat {
     }
 
     fn ask_who_sits_here(&mut self, id: String, cx: &mut Context<Self>) {
-        let adding = (self.details.as_ref()).filter(|it| it.sheet == Some(DetailsSheet::Add));
-        let Some(details) = adding else { return };
-        let found = self
-            .people
-            .finds(&details.member_draft.text(), self.names());
+        let adding = self.details.as_ref().and_then(|details| details.adding());
+        let Some(typed) = adding else { return };
+        let found = self.people.finds(&typed, self.names());
         let accounts: Vec<u64> = found.into_iter().map(|face| face.number).collect();
         if accounts.is_empty() {
             return;
@@ -169,7 +184,49 @@ impl Chat {
     }
 }
 
+/// Whom the typed text finds that may be seated here, and what is said in their place.
+pub(crate) struct Seatable {
+    pub(crate) accounts: Vec<u64>,
+    pub(crate) nobody: Option<&'static str>,
+}
+
+impl Chat {
+    pub(crate) fn seatable(&self, details: &crate::Details) -> Seatable {
+        let typed = details.member_draft.text();
+        let found = self.people.finds(&typed, self.names());
+        let is_answered = self.people.is_of(typed.trim()) & self.people.refused().is_none();
+        let are_all = is_answered & !self.people.goes_on();
+        let all_sit_here = found.iter().all(|face| details.sits_here(face.number));
+        let nobody = match found.is_empty() {
+            true => are_all.then_some(words::NO_ONE_MATCHES),
+            false => (are_all & all_sit_here).then_some(words::ALL_SIT_HERE),
+        };
+        let accounts = found.into_iter().map(|face| face.number);
+        let accounts = accounts.filter(|account| details.may_seat(*account));
+        Seatable {
+            accounts: accounts.collect(),
+            nobody,
+        }
+    }
+}
+
 impl crate::Details {
+    /// What is typed to find whom to add: the phone's sheet lists people before anything is typed,
+    /// the desktop's pane once something is.
+    pub(crate) fn adding(&self) -> Option<String> {
+        let typed = self.member_draft.text().trim().to_owned();
+        match self.sheet {
+            Some(DetailsSheet::Add) => Some(typed),
+            Some(DetailsSheet::Rename | DetailsSheet::Remove(_) | DetailsSheet::Notices(_)) => None,
+            None => Some(typed).filter(|typed| !typed.is_empty()),
+        }
+    }
+
+    pub(crate) fn sits_here(&self, account: u64) -> bool {
+        let sit_here = self.sit_here.ready();
+        sit_here.is_some_and(|sit_here| sit_here.get(&account) == Some(&true))
+    }
+
     pub(crate) fn may_seat(&self, account: u64) -> bool {
         match self.sit_here.ready() {
             Some(sit_here) => sit_here.get(&account) == Some(&false),

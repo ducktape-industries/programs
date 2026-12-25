@@ -180,7 +180,7 @@ fn hits(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> 
     }
 }
 
-// Messages and how many, newest first; a row per hit; More results under them while a page follows.
+// Messages and how many, newest first; a row per hit; Show more under them while a page follows.
 fn list(chat: &Chat, hits: &Hits, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> Div {
     let count = format!("{} · newest first", hits.rows.len());
     div()
@@ -192,24 +192,7 @@ fn list(chat: &Chat, hits: &Hits, cx: &mut Context<Chat>, theme: &Theme, ladder:
                 .iter()
                 .map(|row| hit(chat, row, cx, theme, ladder)),
         )
-        .when(chat.search.has_more(), |list| {
-            list.child(more(cx, theme, ladder))
-        })
-}
-
-// The way to the next page of hits, under the ones shown.
-fn more(cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> Div {
-    let more = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-        cx.notify();
-        chat.search_more(cx)
-    });
-    div().flex().p(design::space::BLOCK).child(design::button(
-        "chat-search-more",
-        words::MORE_RESULTS,
-        ladder,
-        theme,
-        more,
-    ))
+        .children(crate::ui::room::more_hits(chat, cx, theme, ladder))
 }
 
 fn hit(

@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-use view::design::{Results, Said, Told};
+use view::design::{Said, Told};
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -32,15 +32,13 @@ struct Answering {
     said: String,
 }
 
-/// What the room has told: a refusal, something done, names that could not be read, a video or a
-/// voice that did not play, and what became of a file.
+/// What the room has told: a refusal, names that could not be read, and a video or a voice that did
+/// not play.
 #[derive(Default)]
 pub(crate) struct RoomTelling {
     refused: Told,
-    done: Told,
     names: Told,
     unplayed: Told,
-    pub(crate) files: Results,
 }
 
 /// What a draft's field has told: a refusal, a message kept back, its files, how a voice is said.
@@ -250,7 +248,6 @@ pub(crate) fn told_of_the_room(chat: &Conversation, cx: &App) -> Vec<Stateful<Di
     let Some(room) = &chat.room else {
         return Vec::new();
     };
-    let done = Some(&chat.confirmation).filter(|said| !said.is_empty());
     let telling = &chat.telling;
     let tells = |told: &Told, what: &str, said| {
         told.tells(format!("chat-told-{what}-{}", room.id), said, cx)
@@ -261,7 +258,6 @@ pub(crate) fn told_of_the_room(chat: &Conversation, cx: &App) -> Vec<Stateful<Di
             "refused",
             refused_here(chat).map(Said::alert),
         ),
-        tells(&telling.done, "done", done.cloned().map(Said::polite)),
         tells(
             &telling.names,
             "names",
@@ -279,10 +275,7 @@ pub(crate) fn told_of_the_files(chat: &Conversation, cx: &App) -> Vec<Stateful<D
     let unplayed = chat.files().unplayed.clone();
     let unplayed = unplayed.map(|(number, why)| Said::alert(why).numbered(number));
     let telling = &chat.telling;
-    vec![
-        (telling.unplayed).tells_wherever("chat-told-unplayed", unplayed, cx),
-        telling.files.told_in("chat-told-files", cx),
-    ]
+    vec![(telling.unplayed).tells_wherever("chat-told-unplayed", unplayed, cx)]
 }
 
 pub(crate) fn told_of_the_draft(draft: &Draft, key: &str, cx: &App) -> Vec<Stateful<Div>> {

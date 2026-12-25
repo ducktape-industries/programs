@@ -56,21 +56,14 @@ pub(crate) fn view(
         theme,
         ladder,
     );
-    let saved = file.clone();
-    let save = design::icon_button(
-        format!("{id}/save"),
-        design::icon("download", ladder.icon),
-        words::SAVE,
-        ladder,
-        theme,
-        cx.listener(move |chat, _: &ClickEvent, _, cx| chat.save_file(&saved, cx)),
-    );
+    let save = super::attachment::save(chat, &id, file, words::SAVE.to_owned(), cx, theme, ladder);
     let whole = text.len() as u64 >= file.size;
     let said = match whole {
         true => words::snippet(lines, file.size),
         false => words::snippet_cut(lines, file.size),
     };
-    let named = design::beside(div())
+    let named = super::attachment::opens(chat, &id, file, &said, cx, theme);
+    let named = design::beside(named)
         .flex()
         .flex_col()
         .child(

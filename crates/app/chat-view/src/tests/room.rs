@@ -144,6 +144,88 @@ fn a_dms_details_show_its_two_people_and_nothing_to_reshape() {
     assert!(!cx.has_text("Remove"));
 }
 
+#[test]
+fn a_members_name_opens_their_profile_and_a_reader_is_offered_only_what_the_room_lets_them() {
+    let shaping = [
+        "chat-details-name-input",
+        "chat-details-rename-button",
+        "chat-details-archive",
+    ];
+    for owner in [7, 9] {
+        let (mut cx, view) = opened();
+        seating(&cx, &[7, 8]);
+        let close = a_policy(4, owner, "Close", ownership::Writers::Owner);
+        let general = chat::owned_key("general");
+        owned(&cx, general, owner, close.clone(), vec![close]);
+        cx.simulate_click("chat-room-details");
+        cx.run_until_parked();
+        for id in shaping {
+            assert_eq!(cx.find(id).is_some(), owner == 7, "{id} for {owner}'s room");
+        }
+        assert_eq!(cx.has_text("Remove"), owner == 7);
+        assert!(cx.find("chat-details-add-member").is_some(), "it is open");
+        cx.simulate_click("chat-details-member-name-<@8>");
+        cx.run_until_parked();
+        let chain = view.read(|chat| chat.session.chain_id.clone());
+        let profile = ducklink::mint(&chain, identity_contract::PROGRAM, &["8"]).unwrap();
+        let opened = cx.host().visited(view::methods::LinkPlace::Here);
+        assert_eq!(opened, [profile]);
+    }
+}
+
+#[test]
+fn rename_and_add_say_they_are_on_their_way_until_the_network_answers() {
+    let (mut cx, view) = opened();
+    seating(&cx, &[7]);
+    cx.simulate_click("chat-room-details");
+    cx.run_until_parked();
+    cx.host().never::<Submit<::chat::Chat>>();
+    cx.simulate_input("chat-details-name-input", "Lobby");
+    cx.simulate_click("chat-details-rename-button");
+    cx.simulate_input("chat-details-member-input", "10");
+    cx.simulate_click("chat-details-add-member");
+    cx.run_until_parked();
+    let is_busy = |cx: &TestAppContext, id: &str| cx.interactivity(id).aria.busy;
+    let pressed = ["chat-details-rename-button", "chat-details-add-member"];
+    for id in pressed {
+        assert!(is_busy(&cx, id), "{id}");
+    }
+    assert!(!is_busy(&cx, "chat-details-archive"), "nobody pressed it");
+    cx.host()
+        .handle::<Submit<::chat::Chat>>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.host().answer_held::<Submit<::chat::Chat>>();
+    cx.run_until_parked();
+    view.read(|chat| assert!(chat.pressed.is_empty()));
+}
+
+#[test]
+fn whom_to_add_is_found_by_name_and_picked() {
+    let (mut cx, _) = opened();
+    seating(&cx, &[7]);
+    cx.simulate_click("chat-room-details");
+    cx.run_until_parked();
+    assert!(cx.find("chat-details-people").is_none(), "nothing typed");
+    cx.simulate_input("chat-details-member-input", "ada");
+    cx.run_until_parked();
+    let add = cx.interactivity("chat-details-add-member");
+    assert_eq!(add.aria.disabled, Some(true), "a name is picked, not sent");
+    cx.simulate_click("chat-details-person-10");
+    cx.run_until_parked();
+    assert!(matches!(
+        cx.host().requests::<Submit<::chat::Chat>>().pop(),
+        Some(Op::SetMembership {
+            principal: Principal::Account(10),
+            member: true,
+            ..
+        })
+    ));
+    let typed = cx.field_text("chat-details-member-input");
+    assert_eq!(typed.as_deref(), Some(""));
+    cx.simulate_input("chat-details-member-input", "zed");
+    cx.run_until_parked();
+    assert!(cx.has_text(words::NO_ONE_MATCHES), "{:?}", cx.texts());
+}
+
 const MEMBERS_A_PAGE: u64 = 20;
 
 fn a_room_of(seats: u64) -> TestAppContext {

@@ -117,6 +117,8 @@ pub struct Voice {
     calls_the_picked: bool,
     #[serde(skip)]
     telling: heard::Telling,
+    #[serde(skip)]
+    copied: view::design::Answers,
 }
 
 impl View for Voice {
@@ -134,6 +136,7 @@ impl View for Voice {
         Capability::Microphone,
         Capability::Link,
         Capability::Chain,
+        Capability::Clipboard,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(300.);
 

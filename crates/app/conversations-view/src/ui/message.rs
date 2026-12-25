@@ -1785,11 +1785,16 @@ pub(crate) fn delivery(
         return Some(mark.into_any_element());
     }
     let post = pending_delivery(chat, message)?;
-    let (said, why) = match &post.stage {
-        Stage::Failed(why) => (words::NOT_SENT, words::not_sent(why)),
-        Stage::Lost => (words::NOT_CONFIRMED, words::MAY_BE_SENT.to_owned()),
+    let (said, why, whole) = match &post.stage {
+        Stage::Failed(why) => (words::NOT_SENT, why.as_str(), words::not_sent(why)),
+        Stage::Lost => (
+            words::NOT_CONFIRMED,
+            words::NEVER_TWICE,
+            words::MAY_BE_SENT.to_owned(),
+        ),
         _ => return None,
     };
+    let narrow = chat.layout.narrow();
     let button = |action: Control, label: String, name: &str| {
         let attempt = post.attempt();
         let id = format!("delivery-{}-{name}", message.id);
@@ -1818,14 +1823,30 @@ pub(crate) fn delivery(
     let state = div()
         .id(format!("delivery-{}-failed", message.id))
         .role(view::Role::Label)
-        .whitespace_nowrap()
-        .text_type(ladder.caption)
-        .text_color(theme.danger)
-        .child(said);
-    let state = crate::ui::accessory::hinted(state, why, theme);
-    let line = div()
+        .min_w_0()
         .flex()
-        .when(chat.layout.narrow(), |line| line.flex_wrap().justify_end())
+        .when(narrow, |state| state.flex_wrap())
+        .gap_x(design::space::XS)
+        .text_type(ladder.caption)
+        .child(
+            div()
+                .flex_none()
+                .whitespace_nowrap()
+                .text_color(theme.danger)
+                .child(said),
+        )
+        .child(
+            div()
+                .min_w_0()
+                .when(!narrow, |why| why.truncate())
+                .text_color(theme.muted)
+                .child(why.to_owned()),
+        );
+    let state = crate::ui::accessory::hinted(state, whole, theme);
+    let line = div()
+        .min_w_0()
+        .flex()
+        .when(narrow, |line| line.flex_wrap().justify_end())
         .items_center()
         .gap(design::space::XS)
         .child(state)

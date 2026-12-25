@@ -772,6 +772,61 @@ fn a_lone_videos_screen_opens_it_whole_while_its_card_stays_still_and_play_keeps
     assert_eq!(watched(&view), Some((CLIP.into(), Card, true)));
 }
 
+const CARD: &str = "chat-message-m4-block-0";
+
+fn notes() -> conversations::message::Attachment {
+    conversations::message::Attachment {
+        path: "/chat/general/m4/notes.pdf".into(),
+        name: "notes.pdf".into(),
+        content_type: "application/pdf".into(),
+        ..tape()
+    }
+}
+
+#[test]
+fn a_files_name_opens_it_beside_the_room_and_save_answers_on_its_own_button() {
+    use view::methods::{FileSave, LinkPlace};
+    let (mut cx, view, _) = opened_carrying(vec![notes()]);
+    cx.simulate_click(&format!("{CARD}/named"));
+    cx.run_until_parked();
+    let chain = view.read(|chat| chat.session.chain_id.clone());
+    let link = crate::links::file_link(&chain, &notes().path).expect("a link");
+    assert_eq!(cx.host().visited(LinkPlace::Beside), [link]);
+
+    let save = format!("{CARD}/save");
+    cx.host().handle::<FileSave>(|_| Ok(false));
+    cx.simulate_click(&save);
+    cx.run_until_parked();
+    assert_eq!(cx.answers(), [], "the person put the save dialog away");
+    cx.host().handle::<FileSave>(|_| Ok(true));
+    cx.simulate_click(&save);
+    cx.run_until_parked();
+    assert_eq!(cx.answers(), [(1, "Saved notes.pdf")]);
+}
+
+#[test]
+fn a_file_that_could_not_be_read_is_asked_for_again_with_a_press() {
+    let talk = Talk::new();
+    let mut held = rows();
+    held.push(MsgRow {
+        blocks: vec![conversations::Block::Attachment(notes())],
+        ..row(4, 8, "")
+    });
+    *talk.rows.borrow_mut() = held;
+    let (mut cx, _, _) = open_on(talk, |cx| {
+        files_host(cx);
+        cx.host()
+            .refuse::<Ask<files::Files>>("unavailable", "the node is catching up");
+    });
+    assert!(cx.has_text(words::FILE_FAILED), "{:?}", cx.texts());
+    assert!(cx.find(&format!("{CARD}/save")).is_none());
+    files_host(&mut cx);
+    cx.simulate_click(&format!("{CARD}/again"));
+    cx.run_until_parked();
+    assert!(!cx.has_text(words::FILE_FAILED), "{:?}", cx.texts());
+    assert!(cx.find(&format!("{CARD}/save")).is_some());
+}
+
 pub(super) fn on_a_phone(cx: &mut TestAppContext) {
     cx.simulate_touch(true);
     cx.simulate_resize(390., 640.);
@@ -984,12 +1039,17 @@ fn a_gallery_says_which_file_it_shows_how_large_it_is_and_what_was_saved() {
     cx.simulate_click("chat-gallery/save");
     cx.run_until_parked();
     says(&cx, "Saved other.png");
+    assert_eq!(cx.answers(), [(1, "Saved other.png")]);
     let refusal = Error::new("host_fault", "the disk is full");
     let why = view::design::sentence(&refusal);
     cx.host().handle::<FileSave>(move |_| Err(refusal.clone()));
     cx.simulate_click("chat-gallery/save");
     cx.run_until_parked();
     says(&cx, &why);
+    assert!(
+        cx.find("chat-gallery/unsaved").is_some(),
+        "over the picture, not behind it"
+    );
 }
 
 #[test]

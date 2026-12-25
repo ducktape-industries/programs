@@ -590,6 +590,8 @@ fn moved(cx: &mut TestAppContext) {
 
 fn configure(cx: &mut TestAppContext, talk: &Talk) {
     quiet_methods(cx);
+    cx.host()
+        .handle::<view::methods::ClipboardWrite>(|_| Ok(()));
     let answering = talk.clone();
     cx.host()
         .handle::<Ask<::conversations::Conversations>>(move |query| {

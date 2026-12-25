@@ -13,6 +13,7 @@ use view::{Div, Img, Stateful};
 use super::{button, full};
 use crate::attach::gallery::{InPlace, PicturePlace, opens_in_place};
 use crate::attach::{Enlarged, Picture, Place, Unread, Watching};
+use crate::composer::attachments::is_on_its_way;
 use crate::copy_picture::Holder;
 use crate::{Conversation, words};
 
@@ -28,7 +29,13 @@ fn drawn(picture: &Picture, (wide, high): (f32, f32), name: String, theme: Theme
         .h(px(high))
         .flex_none()
         .with_loading(move || div().size_full().bg(theme.surface).into_any_element())
-        .with_fallback(move || design::quiet(name.clone(), &theme).into_any_element())
+        .with_fallback(move || not_drawn(&name, &theme).size_full().into_any_element())
+}
+
+fn not_drawn(name: &str, theme: &Theme) -> Div {
+    design::quiet(words::not_drawn(name), theme)
+        .p(design::space::SM)
+        .overflow_hidden()
 }
 
 fn bounded(image: Img, (width, height): (u32, u32)) -> Img {
@@ -170,24 +177,31 @@ fn itself(
         return crate::ui::snippet::view(chat, id, file, text, cx, theme, ladder);
     }
     let saves = shown.is_some_and(|shown| shown.chunks.is_some());
-    let save = {
-        let file = file.clone();
-        cx.listener(move |chat, _: &ClickEvent, _, cx| chat.save_file(&file, cx))
-    };
-    let save = design::icon_button(
-        ElementId::Name(format!("{id}/save").into()),
-        design::icon("download", ladder.icon),
-        words::does_to(words::SAVE, &file.name),
-        ladder,
-        theme,
-        save,
-    )
-    .enabled(saves);
     let glyph = match view::file_preview::is_picture(&file.content_type, &file.name) {
         true => "image",
         false => "file",
     };
     let unread = files.unread(file);
+    let act = match unread {
+        Some(Unread::Failed) => {
+            let again = cx.listener(|chat, _: &ClickEvent, _, cx| {
+                (chat.files_held()).update(cx, |files, cx| files.retry(cx));
+            });
+            let again = button(
+                format!("{id}/again"),
+                words::TRY_AGAIN,
+                ladder,
+                theme,
+                again,
+            );
+            again.small().into_any_element()
+        }
+        Some(Unread::Absent | Unread::Reading) | None => {
+            let name = words::does_to(words::SAVE, &file.name);
+            let save = save(chat, &id, file, name, cx, theme, ladder);
+            save.enabled(saves).into_any_element()
+        }
+    };
     let preview = view::file_preview::of_type(
         &file.content_type,
         &file.name,
@@ -227,7 +241,11 @@ fn itself(
         (None, None) => None,
     };
     let narrow = chat.layout.narrow();
-    let named = div()
+    let named = match (shown, at) {
+        (Some(_), Place::Card) => opens(chat, &id, file, &said, cx, theme),
+        _ => div().id(ElementId::Name(format!("{id}/named").into())),
+    };
+    let named = named
         .min_w(px(0.))
         .flex()
         .flex_col()
@@ -262,8 +280,8 @@ fn itself(
             .child(named.w_full().flex_none())
             .child(lead)
             .child(div().flex_1())
-            .child(save),
-        false => row.child(lead).child(named.flex_1()).child(save),
+            .child(act),
+        false => row.child(lead).child(named.flex_1()).child(act),
     };
     match screen {
         Some(screen) => div()
@@ -276,6 +294,67 @@ fn itself(
             .into_any_element(),
         None => row.id(id).into_any_element(),
     }
+}
+
+/// The block of a file's name and the line under it, which opens the file beside the room once the
+/// network's files hold it.
+pub(crate) fn opens(
+    chat: &Conversation,
+    id: &str,
+    file: &Attachment,
+    said: &str,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let named = div().id(ElementId::Name(format!("{id}/named").into()));
+    let link = crate::links::file_link(&chat.session.chain_id, &file.path);
+    let Some(link) = link.filter(|_| !is_on_its_way(file)) else {
+        return named;
+    };
+    let open = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_in_pane(link.clone(), cx));
+    let raised = theme.surface_raised;
+    let named = named
+        .role(Role::Link)
+        .aria_label(format!("{}, {said}", words::open(&file.name)))
+        .focusable()
+        .cursor_pointer()
+        .hover(move |style| style.bg(raised))
+        .on_click(open)
+        .consumes_click()
+        .consumes_keys(["enter", "space"]);
+    design::focus_shown(named, theme, |named| named)
+}
+
+pub(crate) fn save(
+    chat: &Conversation,
+    id: &str,
+    file: &Attachment,
+    name: String,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> design::IconButton<impl Fn(&ClickEvent, &mut Window, &mut App) + 'static + use<>> {
+    let control = format!("{id}/save");
+    let saved = chat.answers.of(&control, cx);
+    let glyph = design::done_icon(
+        "download",
+        words::file_saved(&file.name),
+        saved,
+        ladder.icon,
+        theme,
+    );
+    let (kept, answers) = (file.clone(), control.clone());
+    let press = cx.listener(move |chat, _: &ClickEvent, _, cx| {
+        chat.save_file(&kept, answers.clone(), cx);
+    });
+    design::icon_button(
+        ElementId::Name(control.into()),
+        glyph,
+        name,
+        ladder,
+        theme,
+        press,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -6,9 +6,9 @@ use view::{Div, Stateful};
 
 use super::parts::{self, quiet, waiting};
 use crate::ChannelInfo;
-use crate::members::Line;
+use crate::members::{Line, Seatable};
 use crate::words;
-use crate::{Chat, Details, DetailsSheet, Room};
+use crate::{Chat, Details, DetailsSheet, Press, Room};
 use chat_contract::Principal;
 use view::FontWeight;
 use view::accounts::Names;
@@ -69,8 +69,7 @@ pub(super) fn screen(
         true => chat.room_name(&room.id),
         false => format!("#{}", info.channel.name),
     };
-    let over = (parts::room_notice(chat, cx, theme, ladder).into_iter())
-        .chain(parts::confirmation(chat, cx, theme, ladder));
+    let over = parts::room_notice(chat, cx, theme, ladder);
     page.caption(caption)
         .children(parts::band("chat-details-over", over, ladder))
         .children(body)
@@ -110,10 +109,7 @@ fn details_line(
         },
         Line::More => reading(),
         Line::Nobody => match (seats.failed(), seats.is_loading()) {
-            (Some(refusal), _) => {
-                let refused = design::sentence(refusal);
-                quiet("chat-details-members-refused", refused, theme, ladder).into_any_element()
-            }
+            (Some(refusal), _) => crate::members::unread(refusal, cx, theme, ladder),
             (None, true) => reading(),
             (None, false) => quiet("chat-details-no-members", words::NO_MEMBERS, theme, ladder)
                 .into_any_element(),
@@ -210,7 +206,7 @@ fn person(
         design::row("chat-details-profile", ladder, theme)
             .min_h(ladder.row_tall)
             .role(Role::Button)
-            .aria_label(format!("Profile of {name}"))
+            .aria_label(words::profile_of(&name))
             .focusable()
             .on_click(open)
             .child(design::lead(face))
@@ -256,7 +252,7 @@ fn add_row(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    if !chat.may_change_room() {
+    if !chat.may_add_members() {
         return None;
     }
     let add = cx.listener(|chat, _: &ClickEvent, _window, cx| {
@@ -271,7 +267,8 @@ fn add_row(
                 .text_type(ladder.body)
                 .text_color(theme.muted)
                 .child("Add a member…"),
-        );
+        )
+        .when(chat.is_on_its_way(Press::Member), |row| sending(row, theme));
     Some(row.into_any_element())
 }
 
@@ -293,6 +290,7 @@ fn member_row(
     let me = chat.me();
     let name = chat.names().member(&principal);
     let changes = chat.may_change_room();
+    let is_going = chat.is_leaving(&principal);
     let notes = [
         (principal == info.channel.owner).then_some("owner"),
         (Some(&principal) == me.as_ref()).then_some("you"),
@@ -307,9 +305,9 @@ fn member_row(
         true => spoken,
         false => format!("{spoken}, {}", notes.replace(" · ", ", ")),
     };
-    let removable = match &principal {
-        Principal::Account(account) if changes => Some(*account),
-        _ => None,
+    let account = match &principal {
+        Principal::Account(account) => Some(*account),
+        Principal::Root => None,
     };
     let id = member_id(&principal);
     let face = design::face(chat.faces().by(&principal), ladder.avatar, theme);
@@ -338,16 +336,21 @@ fn member_row(
                 theme.agent_soft,
             ))
         })
-        .when_some(removable, |row, account| {
+        .when_some(account, |row, account| {
             row.role(Role::Button)
                 .aria_label(heard)
                 .when(agent, |row| row.aria_description(words::AGENT))
                 .focusable()
                 .on_click(cx.listener(move |chat, _: &ClickEvent, _window, cx| {
-                    chat.open_details_sheet(DetailsSheet::Remove(account));
+                    match changes {
+                        true => chat.open_details_sheet(DetailsSheet::Remove(account)),
+                        false => chat.open_link(account.to_string(), cx),
+                    }
                     cx.notify();
                 }))
+                .child(design::chevron(ladder, theme))
         })
+        .when(is_going, |row| sending(row, theme))
         .into_any_element()
 }
 
@@ -393,6 +396,7 @@ fn owner_actions(
                 theme,
             )))
             .child(design::chevron(ladder, theme))
+            .when(chat.is_on_its_way(Press::Rename), |row| sending(row, theme))
             .into_any_element(),
         action_row("chat-details-archive", icon, theme, ladder)
             .min_h(ladder.row_tall)
@@ -401,6 +405,9 @@ fn owner_actions(
                 design::row_words(design::row_title(title, ladder, theme))
                     .child(design::row_caption(caption, ladder, theme)),
             )
+            .when(chat.is_on_its_way(Press::Archive), |row| {
+                sending(row, theme)
+            })
             .into_any_element(),
     ]
 }
@@ -462,6 +469,10 @@ fn leave_row(
     Some(row.into_any_element())
 }
 
+fn sending(row: Stateful<Div>, theme: &Theme) -> Stateful<Div> {
+    design::spinner_after(row.aria_busy(true), theme)
+}
+
 fn action_row(
     id: &'static str,
     icon: &'static str,
@@ -505,7 +516,7 @@ pub(super) fn sheet(
             let remove = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
                 chat.close_details_sheet();
                 cx.notify();
-                chat.set_member(Principal::Account(account), false, cx);
+                chat.unseat_member(Principal::Account(account), cx);
             });
             let row = design::sheet_row(
                 "chat-details-remove",
@@ -516,9 +527,22 @@ pub(super) fn sheet(
             )
             .icon("user-minus")
             .danger();
+            let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
+                chat.close_details_sheet();
+                chat.open_link(account.to_string(), cx);
+                cx.notify();
+            });
+            let profile = design::sheet_row(
+                "chat-details-open-profile",
+                words::OPEN_PROFILE,
+                ladder,
+                theme,
+                open,
+            )
+            .icon("user");
             (
                 names.spoken(&Principal::Account(account)),
-                vec![row.into_any_element()],
+                vec![profile.into_any_element(), row.into_any_element()],
             )
         }
     };
@@ -554,13 +578,10 @@ fn add_body(
     let input = Input::new(
         "chat-details-add/account",
         &details.member_draft,
-        words::ACCOUNT_NUMBER,
+        words::NAME_OR_NUMBER,
     )
-    .virtual_keyboard(VirtualKeyboard::Numeric)
     .on_submit(submit);
-    let field = design::field(input, ladder, theme)
-        .label(words::ACCOUNT_NUMBER)
-        .mono();
+    let field = design::field(input, ladder, theme).label(words::NAME_OR_NUMBER);
     let form = div()
         .flex()
         .flex_col()
@@ -569,33 +590,33 @@ fn add_body(
         .child(field)
         .child(
             design::button("chat-details-add/submit", "Add", ladder, theme, add)
-                .kind(design::Kind::Primary),
+                .kind(design::Kind::Primary)
+                .enabled(chat.typed_member().is_some()),
         );
     let more = crate::ui::dialogs::more_people(chat, cx, theme, ladder);
-    let found = chat.people.finds(&details.member_draft.text(), names);
-    let people = found
-        .into_iter()
-        .map(|face| face.number)
-        .filter(|account| details.may_seat(*account))
-        .map(|account| {
-            let pick = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
-                chat.close_details_sheet();
-                cx.notify();
-                chat.set_member(Principal::Account(account), true, cx);
-            });
-            let name = names.spoken(&Principal::Account(account));
-            design::sheet_row(
-                format!("chat-details-person-{account}"),
-                name,
-                ladder,
-                theme,
-                pick,
-            )
-            .hint(words::account(account))
-            .into_any_element()
+    let Seatable { accounts, nobody } = chat.seatable(details);
+    let nobody =
+        nobody.map(|said| quiet("chat-details-add/nobody", said, theme, ladder).into_any_element());
+    let people = accounts.into_iter().map(|account| {
+        let pick = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
+            cx.notify();
+            chat.seat_member(Principal::Account(account), cx);
+            chat.close_details_sheet();
         });
+        let name = names.spoken(&Principal::Account(account));
+        design::sheet_row(
+            format!("chat-details-person-{account}"),
+            name,
+            ladder,
+            theme,
+            pick,
+        )
+        .hint(words::account(account))
+        .into_any_element()
+    });
     std::iter::once(form.into_any_element())
         .chain(people)
+        .chain(nobody)
         .chain(more)
         .collect()
 }
@@ -631,7 +652,8 @@ fn rename_body(
                     theme,
                     rename,
                 )
-                .kind(design::Kind::Primary),
+                .kind(design::Kind::Primary)
+                .enabled(details.is_renamed()),
             )
             .into_any_element(),
     ]

@@ -493,7 +493,14 @@ fn a_reader_who_does_not_own_the_channel_has_no_owners_actions() {
         general.channel.owner = Principal::Account(9)
     });
     cx.simulate_click("Channel details");
-    assert!(!cx.has_text("Channel actions") && !cx.has_text("Add a member…"));
+    assert!(!cx.has_text("Channel actions") && !cx.has_text("Rename channel"));
+    assert!(cx.has_text("Add a member…"), "an open channel takes anyone");
+    cx.host().stream::<HostSession>().send(Session {
+        account: None,
+        ..session()
+    });
+    cx.run_until_parked();
+    assert!(!cx.has_text("Add a member…"), "with an account");
 }
 
 #[test]
@@ -510,8 +517,16 @@ fn the_owners_sheets_add_and_rename_and_back_closes_a_sheet_first() {
     assert!(cx.find("chat-details-sheet").is_none());
     assert!(cx.find("chat-details-page").is_some());
     cx.simulate_click("Add a member…");
+    cx.host().never::<Submit<::chat::Chat>>();
     cx.simulate_click("chat-details-person-10");
     cx.run_until_parked();
+    let adding = |cx: &TestAppContext| cx.interactivity("chat-details-add").aria.busy;
+    assert!(adding(&cx), "who was picked is on their way in");
+    cx.host()
+        .handle::<Submit<::chat::Chat>>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.host().answer_held::<Submit<::chat::Chat>>();
+    cx.run_until_parked();
+    assert!(!adding(&cx));
     assert!(matches!(
         chat_sent(&cx).pop(),
         Some(Op::SetMembership { member: true, .. })
@@ -556,7 +571,10 @@ fn a_number_that_is_no_account_leaves_the_add_sheet_open() {
     cx.simulate_click("Channel details");
     cx.simulate_click("Add a member…");
     cx.simulate_input("chat-details-add/account", "ada");
-    cx.simulate_click("chat-details-add/submit");
+    cx.run_until_parked();
+    let add = cx.interactivity("chat-details-add/submit");
+    assert_eq!(add.aria.disabled, Some(true));
+    cx.simulate_submit("chat-details-add/account");
     cx.run_until_parked();
     assert!(
         cx.find("chat-details-add/account").is_some(),
@@ -566,12 +584,59 @@ fn a_number_that_is_no_account_leaves_the_add_sheet_open() {
 }
 
 #[test]
+fn the_add_sheet_says_when_nobody_it_finds_can_be_added() {
+    let (mut cx, _) = in_general();
+    answer_both(&cx.host(), |query| {
+        Ok(match query {
+            Asked::Chat(Query::InRoom { accounts, .. }) => Answer::Chat(Reply::InRoom(accounts)),
+            query => chat_reply(query),
+        })
+    });
+    cx.simulate_click("Channel details");
+    cx.simulate_click("Add a member…");
+    for (typed, said) in [("ada", words::ALL_SIT_HERE), ("zed", words::NO_ONE_MATCHES)] {
+        cx.simulate_input("chat-details-add/account", typed);
+        cx.run_until_parked();
+        assert!(cx.has_text(said), "{typed}: {:?}", cx.texts());
+        assert!(cx.find("chat-details-person-10").is_none());
+    }
+    cx.host().handle::<Ask<Identity>>(|query| {
+        let mut reply = known(&roster(), query)?;
+        if let identity::Reply::Found(found) = &mut reply {
+            found.next = Some(b"two".to_vec());
+        }
+        Ok(reply)
+    });
+    cx.simulate_input("chat-details-add/account", "ada");
+    cx.run_until_parked();
+    assert!(cx.find("chat-people-more").is_some(), "{:?}", cx.texts());
+    assert!(!cx.has_text(words::ALL_SIT_HERE), "not everyone was read");
+    cx.host().never::<Ask<Identity>>();
+    cx.simulate_click("chat-people-more");
+    cx.run_until_parked();
+    assert!(cx.interactivity("chat-people-more").aria.busy);
+    cx.host()
+        .refuse::<Ask<Identity>>("unavailable", "no node answered");
+    cx.host().answer_held::<Ask<Identity>>();
+    cx.run_until_parked();
+    assert!(cx.find("chat-people-more-refused").is_some());
+    cx.host()
+        .handle::<Ask<Identity>>(|query| known(&roster(), query));
+    cx.simulate_click("chat-people-more-retry");
+    cx.run_until_parked();
+    assert!(cx.has_text(words::ALL_SIT_HERE), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_rename_to_the_name_it_has_sends_nothing() {
     let (mut cx, _) = in_general();
     cx.simulate_click("Channel details");
     cx.simulate_click("Rename channel");
     cx.simulate_input("chat-details-rename/name", "General");
-    cx.simulate_click("chat-details-rename/submit");
+    cx.run_until_parked();
+    let rename = cx.interactivity("chat-details-rename/submit");
+    assert_eq!(rename.aria.disabled, Some(true));
+    cx.simulate_submit("chat-details-rename/name");
     cx.run_until_parked();
     assert!(submitted(&cx).is_empty());
 }
@@ -600,12 +665,39 @@ fn the_owner_removes_a_member_from_their_sheet() {
     cx.run_until_parked();
     cx.simulate_click("chat-details-member-<@10>");
     assert!(cx.has_text("Remove from this channel"));
+    cx.host().never::<Submit<::chat::Chat>>();
     cx.simulate_click("chat-details-remove");
     cx.run_until_parked();
     assert!(matches!(
         chat_sent(&cx).pop(),
         Some(Op::SetMembership { member: false, .. })
     ));
+    assert!(cx.interactivity("chat-details-member-<@10>").aria.busy);
+}
+
+#[test]
+fn a_members_row_opens_their_profile_past_what_else_the_reader_may_do_to_them() {
+    for owner in [7, 9] {
+        let (mut cx, view) = in_general();
+        seating(&cx, &[10]);
+        let close = a_policy(4, owner, "Close", ownership::Writers::Owner);
+        let general = chat::owned_key("general");
+        owned(&cx, general, owner, close.clone(), vec![close]);
+        cx.simulate_click("Channel details");
+        cx.run_until_parked();
+        cx.simulate_click("chat-details-member-<@10>");
+        cx.run_until_parked();
+        assert_eq!(cx.find("chat-details-remove").is_some(), owner == 7);
+        if owner == 7 {
+            cx.simulate_click("chat-details-open-profile");
+            cx.run_until_parked();
+        }
+        assert!(cx.find("chat-details-sheet").is_none());
+        let chain = view.read(|chat| chat.session.chain_id.clone());
+        let profile = ducklink::mint(&chain, identity_contract::PROGRAM, &["10"]).unwrap();
+        let opened = cx.host().visited(view::methods::LinkPlace::Here);
+        assert_eq!(opened, [profile]);
+    }
 }
 
 #[test]
@@ -676,7 +768,8 @@ fn the_channels_owner_on_record_decides_not_the_owner_the_row_names() {
     cx.simulate_click("Channel details");
     cx.run_until_parked();
     assert!(cx.has_text("Only forge"), "{:?}", cx.texts());
-    assert!(!cx.has_text("Channel actions") && !cx.has_text("Add a member…"));
+    assert!(!cx.has_text("Channel actions") && !cx.has_text("Rename channel"));
+    assert!(cx.has_text("Add a member…"), "an open channel takes anyone");
 }
 
 // On the phone too, a typed table and heading draw as the shared ones.

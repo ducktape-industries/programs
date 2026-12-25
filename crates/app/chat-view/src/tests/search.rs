@@ -1,4 +1,4 @@
-//! Message search a screenful at a time: More results under the hits reads the page after the
+//! Message search a screenful at a time: Show more under the hits reads the page after the
 //! cursor the last page answered, on the desktop and on the phone, and goes once none follows.
 use super::phone::phone;
 use super::*;
@@ -49,6 +49,32 @@ fn more_results_on_the_desktop_reads_the_next_page_and_goes_at_the_last() {
     cx.run_until_parked();
     assert_eq!(shown(&cx), [3, 2, 1]);
     assert!(cx.find("chat-search-more").is_none(), "the last page");
+}
+
+#[test]
+fn more_results_say_they_are_coming_and_why_they_did_not() {
+    let (mut cx, view) = opened();
+    two_pages(&cx);
+    home(&mut cx, &view);
+    cx.simulate_input("chat-sidebar-search", "hello");
+    cx.simulate_submit("chat-sidebar-search");
+    cx.run_until_parked();
+    cx.host().never::<Ask<::conversations::Conversations>>();
+    cx.simulate_click("chat-search-more");
+    cx.run_until_parked();
+    assert!(cx.interactivity("chat-search-more").aria.busy);
+    cx.host()
+        .refuse::<Ask<::conversations::Conversations>>("unavailable", "no node answered");
+    cx.host()
+        .answer_held::<Ask<::conversations::Conversations>>();
+    cx.run_until_parked();
+    assert_eq!(shown(&cx), [3, 2], "what was found stays");
+    assert!(cx.find("chat-search-more-refused").is_some());
+    assert!(cx.has_text("no node answered"), "{:?}", cx.texts());
+    two_pages(&cx);
+    cx.simulate_click("chat-search-more-retry");
+    cx.run_until_parked();
+    assert_eq!(shown(&cx), [3, 2, 1]);
 }
 
 #[test]

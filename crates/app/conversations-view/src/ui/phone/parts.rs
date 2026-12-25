@@ -1,13 +1,14 @@
 //! What the phone's chat screens share (Expo `src/chat/parts.tsx`, and the
 //! kit pieces the SDK does not draw yet: `Notice`, `Quiet`, a small
-//! `Button` with an icon): the room's notice, a copy's
-//! confirmation and the write-gate strip. Reads the open room's notice and gate; writes
+//! `Button` with an icon): the room's notice
+//! and the write-gate strip. Reads the open room's notice and gate; writes
 //! only what their actions do (dismiss the notice, unarchive).
 use view::Rems;
 use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::Conversation;
+use crate::actions::COPIED;
 use crate::session::Gate;
 use crate::words;
 use view::FontWeight;
@@ -150,19 +151,36 @@ pub(super) fn small_button(
         )
 }
 
-pub(super) fn names_notice(
+/// What stands over the messages: names that were not read, what was refused, and for a moment what
+/// was copied.
+pub(super) fn above(
     chat: &Conversation,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Vec<AnyElement> {
+    let names = names_notice(chat, cx, theme, ladder);
+    let refused = room_notice(chat, cx, theme, ladder);
+    let copied = copied(chat, cx, theme, ladder);
+    names.into_iter().chain(refused).chain(copied).collect()
+}
+
+fn names_notice(
+    chat: &Conversation,
+    cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     let words = crate::heard::names_unread(chat)?;
+    let again = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.read_names_again(cx));
+    let again = notice_action("chat-names-again", words::TRY_AGAIN, ladder, again);
     Some(
         notice(
             "chat-names-unread",
             NoticeKind::Warning,
             None,
             words,
-            None,
+            Some(again),
             theme,
             ladder,
         )
@@ -170,7 +188,7 @@ pub(super) fn names_notice(
     )
 }
 
-pub(super) fn room_notice(
+fn room_notice(
     chat: &Conversation,
     cx: &mut Context<Conversation>,
     theme: &Theme,
@@ -199,38 +217,18 @@ pub(super) fn room_notice(
     )
 }
 
-pub(super) fn confirmation(
-    chat: &Conversation,
-    cx: &mut Context<Conversation>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<AnyElement> {
-    if chat.confirmation.is_empty() {
-        return None;
-    }
-    let dismiss = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-        chat.confirmation.clear();
-        cx.notify();
-    });
-    let dismiss = notice_action(
-        "chat-room-confirmation-dismiss",
-        words::DISMISS,
+fn copied(chat: &Conversation, cx: &App, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
+    let times = chat.answers.of(COPIED, cx)?;
+    let line = notice(
+        "chat-room-copied",
+        NoticeKind::Quiet,
+        None,
+        chat.copied.clone(),
+        None,
+        theme,
         ladder,
-        dismiss,
     );
-    Some(
-        notice(
-            "chat-room-confirmation",
-            NoticeKind::Quiet,
-            None,
-            chat.confirmation.clone(),
-            Some(dismiss),
-            theme,
-            ladder,
-        )
-        .motion(view::design::appears())
-        .into_any_element(),
-    )
+    Some(design::done_line(chat.copied.clone(), times, line).into_any_element())
 }
 
 pub(super) fn gate_strip(
@@ -247,18 +245,18 @@ pub(super) fn gate_strip(
         Gate::Locked | Gate::Failed => (NoticeKind::Quiet, Some("lock")),
         Gate::Opening => return div().into_any_element(),
     };
-    let unlock = (gate == Gate::Locked).then(|| {
-        let unlock = cx.listener(|_, _: &ClickEvent, _window, cx| {
+    let account = words::opens_account(gate).map(|said| {
+        let open = cx.listener(|_, _: &ClickEvent, _window, cx| {
             cx.host().notify::<HostShow>(Place::Account);
         });
-        notice_action("chat-room-unlock", words::UNLOCK, ladder, unlock)
+        notice_action("chat-room-unlock", said, ladder, open)
     });
     notice(
         "chat-room-write-refusal",
         kind,
         icon,
         words::gate(gate, failure),
-        unlock,
+        account,
         theme,
         ladder,
     )

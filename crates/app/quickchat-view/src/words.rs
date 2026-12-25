@@ -26,6 +26,7 @@ pub const CHOOSING: &str = "The agent new quickchats open with";
 pub const FIND: &str = "Find an agent";
 pub const NOBODY_NAMED: &str = "No agent by that name";
 pub const NO_AGENTS: &str = "No agent answers you here yet. Set one up in Agents.";
+pub const OPEN_AGENTS: &str = "Open Agents";
 pub const IN_DOUBT: &str =
     "Sent, but no answer came back. Send again to check: it won't open a second quickchat.";
 
@@ -74,6 +75,16 @@ pub fn not_asked(text: &str, why: &str) -> String {
 
 pub fn not_renamed(name: &str, why: &str) -> String {
     format!("Renaming to “{name}”: {why}")
+}
+
+/// What the way to Account is called where the key is opened there. A reader with no account has
+/// none: the host brings Account up only for one who has.
+pub(crate) fn opens_account(nobody: &crate::Nobody) -> Option<&'static str> {
+    match nobody {
+        crate::Nobody::NoAccount => None,
+        crate::Nobody::Locked => Some("Unlock"),
+        crate::Nobody::KeyFailed(_) => Some("Open Account"),
+    }
 }
 
 /// With nobody here: the list's title and its hint, and why nothing can be asked.

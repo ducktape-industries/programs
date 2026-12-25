@@ -209,6 +209,7 @@ fn shift_with_the_arrows_takes_messages_and_copy_copies_them() {
     cx.run_until_parked();
     let copied = cx.host().requests::<ClipboardWrite>();
     assert_eq!(copied, ["ada: hi there\neddy: a third"]);
+    assert_eq!(cx.answers(), [(1, "Copied 2 messages")]);
     cx.simulate_focus(LIST);
     cx.simulate_key_down(LIST, "up");
     cx.run_until_parked();

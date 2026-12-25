@@ -9,6 +9,7 @@ use view::Running;
 use view::methods::{LinkPlace, LinkVisit, Visit};
 use view::prelude::*;
 
+use crate::session::Gate;
 use crate::{Chat, words};
 
 #[derive(Default)]
@@ -25,6 +26,15 @@ pub(crate) struct Huddles {
 impl Huddles {
     pub(crate) fn runs(&self) -> bool {
         self.program.runs()
+    }
+}
+
+impl Chat {
+    /// Whether a place with the huddle `live` in it offers one: huddle starts a call only where the
+    /// reader may post, and one live there already is still offered.
+    pub(crate) fn offers_huddle(&self, live: Option<&Placed>) -> bool {
+        let is_shut = matches!(self.write_gate(), Some(Gate::Archived | Gate::NotMember));
+        self.huddles.runs() & (live.is_some() | !is_shut)
     }
 }
 

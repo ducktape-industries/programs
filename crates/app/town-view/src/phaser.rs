@@ -392,13 +392,22 @@ impl Town {
             _ => {}
         }
     }
-    pub(crate) fn render_phaser(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn away(&self, why: String, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        if !self.may_hold_page_again() {
+            let away = div().id("town-away").size_full().child(why);
+            return design::announced(away).into_any_element();
+        }
+        let again = cx.listener(|town: &mut Town, _: &ClickEvent, _, cx| {
+            town.hold_page(cx);
+            cx.notify();
+        });
+        let theme = cx.global::<Theme>();
+        design::refused("town-page", why, &window.ladder(), theme, again).into_any_element()
+    }
+    pub(crate) fn render_phaser(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let url = match self.runtime.stay.page.url(&self.runtime.session.chain_id) {
             Ok(url) => url,
-            Err(why) => {
-                let away = div().id("town-away").size_full().child(why);
-                return design::announced(away).into_any_element();
-            }
+            Err(why) => return self.away(why, window, cx),
         };
         web("town-phaser", url)
             .track(&self.runtime.phaser.handle)

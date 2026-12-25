@@ -364,7 +364,7 @@ impl Huddle {
 
     /// At call `id` by its link: in the call already, nothing; asked in,
     /// answered; not asked, at its door, out of any other call or door and
-    /// on the check; over or no such call, said on the check. The call is
+    /// on the check; over or no such call, said, and joined to nothing. The call is
     /// read first, so an end link right behind ([`Huddle::leave_call`])
     /// finds the arrival on its way and calls it off, as a later link does.
     fn arrive(&mut self, id: String, touch: bool, cx: &mut Context<Self>) {
@@ -386,10 +386,8 @@ impl Huddle {
                 Err(refusal) => return view.call_failed(&refusal.message, cx),
             };
             match call {
-                None => view.said_on_the_check(words::NO_SUCH_CALL.into(), cx),
-                Some(call) if call.ended.is_some() => {
-                    view.said_on_the_check(words::CALL_ENDED.into(), cx)
-                }
+                None => view.no_call_behind(words::NO_SUCH_CALL, cx),
+                Some(call) if call.ended.is_some() => view.no_call_behind(words::CALL_ENDED, cx),
                 Some(call) => view.arrive_known(id, call, me, touch, cx),
             }
         });
@@ -681,13 +679,16 @@ impl Huddle {
         cx.notify();
     }
 
-    /// `note` said on the check, out of the room.
-    fn said_on_the_check(&mut self, note: String, cx: &mut Context<Self>) {
-        if self.screen == Screen::Room {
-            self.leave(cx);
+    /// A link's call is not there to be joined: `why` is said in the call you are in or on the way
+    /// into, which goes on, else where calls are started and found.
+    fn no_call_behind(&mut self, why: &str, cx: &mut Context<Self>) {
+        if !self.on_a_call() {
+            match self.screen {
+                Screen::Room => self.leave(cx),
+                Screen::Check | Screen::Entry => self.leave_room(cx),
+            }
         }
-        self.say(note, About::Press);
-        cx.notify();
+        self.tell(why.to_owned(), About::Press, cx);
     }
 
     /// Ask to join: your knock at the door, waiting from now.

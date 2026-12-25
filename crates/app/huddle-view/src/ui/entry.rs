@@ -3,7 +3,7 @@ use crate::entry::Intent;
 use crate::{Huddle, Screen, words};
 use huddle_contract::{Listed, PublicRoom};
 use view::Paged;
-use view::design::{Kind, Ladder, Nav, PageHeader};
+use view::design::{Further, Kind, Ladder, Nav, PageHeader};
 use view::prelude::*;
 use view::{AnyElement, Div, Stateful};
 
@@ -189,6 +189,7 @@ fn standing(
     let line = match rooms {
         None => "Connect to browse public huddles.",
         Some(_) if loading => words::READING_ROOMS,
+        Some(rooms) if matches!(rooms.further(), Further::Refused(_)) => return None,
         Some(rooms) => match rooms.failed().or(rooms.refused()) {
             Some(refusal) => {
                 let again =
@@ -210,20 +211,25 @@ fn standing(
     })
 }
 
-fn more(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> Option<Div> {
-    let rooms = view.entry.rooms.as_ref();
+fn more(
+    view: &Huddle,
+    cx: &mut Context<Huddle>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Option<Stateful<Div>> {
     let next = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.more_public(cx));
-    rooms.is_some_and(Paged::goes_on).then(|| {
-        div().flex().p(design::space::BLOCK).child(
-            design::button("huddle-public-more", "Show more", ladder, theme, next)
-                .small()
-                .enabled(!reading(rooms)),
-        )
-    })
+    let further = view.entry.rooms.as_ref()?.further();
+    design::show_more(
+        further,
+        ("huddle-public-more", "huddles"),
+        ladder,
+        theme,
+        next,
+    )
 }
 
 fn reading(rooms: Option<&Paged<PublicRoom, Huddle>>) -> bool {
-    rooms.is_some_and(|rooms| rooms.is_loading() || rooms.is_reading_more())
+    rooms.is_some_and(Paged::is_loading)
 }
 
 fn invitations(

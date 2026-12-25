@@ -3,7 +3,7 @@
 use crate::{
     Conversation,
     attach::{
-        Enlarged, Opening, Picture, Place, Unread,
+        Enlarged, FileKey, Opening, Picture, Place, Unread,
         files::{Files, Landed},
     },
     composer::{Attaching, Target, attachments::on_its_way},
@@ -40,6 +40,8 @@ pub(crate) struct Gallery {
     soaking: Option<Soaking>,
     line: Option<ScrollHandle>,
     pub(crate) telling: design::Results,
+    /// The file that was last refused a place on this device, and why.
+    pub(crate) unsaved: Option<(FileKey, String)>,
 }
 
 /// The files a gallery's colours are read of, one at a time.
@@ -278,6 +280,7 @@ impl Gallery {
             soaking: None,
             line: None,
             telling: design::Results::default(),
+            unsaved: None,
         }
     }
 

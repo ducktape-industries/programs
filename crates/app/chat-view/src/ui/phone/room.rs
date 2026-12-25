@@ -63,7 +63,7 @@ pub(super) fn screen(
         theme,
     )
     .goes_on(super::name_key(&room.id));
-    let page = match chat.huddles.runs() {
+    let page = match chat.offers_huddle(chat.huddles.room.as_ref()) {
         true => page.trailing(huddle(chat, cx, theme, ladder)),
         false => page,
     };
@@ -96,10 +96,9 @@ pub(super) fn screen(
     });
     let sealed = crate::ui::room::seal_line(chat, theme)
         .map(|line| line.px(design::space::BLOCK).into_any_element());
-    let over = (parts::names_notice(chat, theme, ladder).into_iter())
+    let over = (parts::names_notice(chat, cx, theme, ladder).into_iter())
         .chain(live)
         .chain(parts::room_notice(chat, cx, theme, ladder))
-        .chain(parts::confirmation(chat, cx, theme, ladder))
         .chain(parts::settings_started_again(chat, cx, theme, ladder))
         .chain(line)
         .chain(sealed)

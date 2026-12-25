@@ -1,7 +1,7 @@
 //! The call screen: the rooms to call before a call; then the header with the call's state, the
 //! cost line, what a live call is at, one live timeline of every step, the debug events, and the
 //! bar of controls.
-use view::design::{Kind, Ladder, Nav, Tone};
+use view::design::{Further, Kind, Ladder, Nav, Tone};
 use view::methods::AudioKind;
 use view::prelude::*;
 use view::{Div, FontWeight, Input, Stateful, relative};
@@ -181,7 +181,8 @@ impl Voice {
                     .child(design::quiet(words, theme)),
             );
         }
-        list = list.children(unread);
+        let is_said_below = matches!(rooms.further(), Further::Refused(_));
+        list = list.children(unread.filter(|_| !is_said_below));
         for agent in rooms.rows() {
             let (room, name) = (agent.room.clone(), agent.name.clone());
             let chosen = room.clone();
@@ -200,12 +201,14 @@ impl Voice {
             list = list.child(row);
         }
         let press = cx.listener(|view: &mut Voice, _: &ClickEvent, _, cx| view.more_rooms(cx));
-        let more = || {
-            let button = design::button("voice-more-agents", "Show more", ladder, theme, press);
-            let button = button.kind(Kind::Outline).small();
-            div().p(design::space::BLOCK).child(button)
-        };
-        list.children(rooms.goes_on().then(more))
+        let name = ("voice-more-agents", "agents");
+        list.children(design::show_more(
+            rooms.further(),
+            name,
+            ladder,
+            theme,
+            press,
+        ))
     }
 
     fn unread_row(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Option<Div> {
@@ -514,30 +517,49 @@ impl Voice {
             .border_t_1()
             .border_color(theme.border);
         let ids = [
-            ("Session", call.and_then(|call| call.session.clone())),
-            ("OpenAI session", call.and_then(|call| call.live.clone())),
             (
+                "voice-debug-session",
+                "Session",
+                call.and_then(|call| call.session.clone()),
+            ),
+            (
+                "voice-debug-live",
+                "OpenAI session",
+                call.and_then(|call| call.live.clone()),
+            ),
+            (
+                "voice-debug-room",
                 "Room",
                 call.map_or(self.room.clone(), |call| Some(call.with.room.clone())),
             ),
-            ("Thread", call.and_then(|call| Some(call.root?.to_string()))),
+            (
+                "voice-debug-thread",
+                "Thread",
+                call.and_then(|call| Some(call.root?.to_string())),
+            ),
         ];
-        for (label, value) in ids {
+        for (id, label, value) in ids {
             let Some(value) = value else {
                 continue;
             };
             area = area.child(
                 div()
                     .flex()
+                    .items_center()
                     .gap(design::space::SM)
                     .text_type(ladder.caption)
                     .child(
                         div()
                             .w(design::widths::LABEL)
+                            .flex_none()
                             .text_color(theme.muted)
                             .child(label),
                     )
-                    .child(design::mono(value)),
+                    .child(
+                        design::value_to_copy(id, label, value, ladder, theme)
+                            .mono()
+                            .copies(&self.copied, |view: &mut Voice| &mut view.copied, cx),
+                    ),
             );
         }
         let Some(call) = call else {

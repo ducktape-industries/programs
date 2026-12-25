@@ -3,6 +3,7 @@
 use view::prelude::*;
 
 use super::timeline;
+use crate::actions::COPIED;
 use crate::composer::Target;
 use crate::session::Gate;
 use crate::ui::button;
@@ -37,7 +38,9 @@ pub fn render(
     }
     if let Some(root) = chat.alone() {
         let alone = super::below::alone(chat, room, root, false, cx, theme, ladder);
-        return pane.children(alone);
+        return pane
+            .children(above(chat, cx, theme, ladder))
+            .children(alone);
     }
     let fits = chat.list_fit(Pane::Timeline).fits();
     let over_the_timeline = !fits && !chat.linear() && chat.write_gate().is_none();
@@ -52,9 +55,7 @@ pub fn render(
         .flex()
         .flex_col()
         .children(super::find::bar(chat, cx, theme, ladder))
-        .children(names_unread(chat, theme))
-        .children(notice(chat, cx, theme, ladder))
-        .children(confirmation(chat, cx, theme, ladder));
+        .children(above(chat, cx, theme, ladder));
     let pane = pane
         .when(!chat.framed, |pane| {
             pane.child(place_header(chat, room, theme, ladder))
@@ -96,8 +97,28 @@ fn floating(
         .on_bounds(placed)
 }
 
-fn names_unread(chat: &Conversation, theme: &Theme) -> Option<impl IntoElement> {
+/// What stands over the messages: names that were not read, what was refused, and for a moment what
+/// was copied.
+fn above(
+    chat: &Conversation,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Vec<AnyElement> {
+    let names = names_unread(chat, cx, theme, ladder).map(IntoElement::into_any_element);
+    let notice = notice(chat, cx, theme, ladder).map(IntoElement::into_any_element);
+    let copied = copied(chat, cx, theme).map(IntoElement::into_any_element);
+    names.into_iter().chain(notice).chain(copied).collect()
+}
+
+fn names_unread(
+    chat: &Conversation,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<impl IntoElement> {
     let unread = crate::heard::names_unread(chat)?;
+    let again = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.read_names_again(cx));
     Some(
         div()
             .id("chat-names-unread")
@@ -106,7 +127,17 @@ fn names_unread(chat: &Conversation, theme: &Theme) -> Option<impl IntoElement> 
             .p(design::space::SM)
             .bg(theme.warning_soft)
             .text_color(theme.warning)
-            .child(unread),
+            .flex()
+            .items_center()
+            .gap(design::space::SM)
+            .child(div().flex_1().min_w_0().child(unread))
+            .child(button(
+                "chat-names-again",
+                words::TRY_AGAIN,
+                ladder,
+                theme,
+                again,
+            )),
     )
 }
 
@@ -146,45 +177,23 @@ fn notice(
     )
 }
 
-fn confirmation(
-    chat: &Conversation,
-    cx: &mut Context<Conversation>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<impl IntoElement> {
-    if chat.confirmation.is_empty() {
-        return None;
-    }
-    let dismiss = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-        chat.confirmation.clear();
-        cx.notify();
-    });
-    Some(
-        div()
-            .id("chat-room-confirmation")
-            .motion(view::design::appears())
-            .mx(design::space::MD)
-            .my(design::space::SM)
-            .px(design::space::SM)
-            .h(design::size::CONTROL)
-            .border_1()
-            .border_color(theme.border)
-            .bg(theme.surface)
-            .text_size(design::text::SECONDARY)
-            .text_color(theme.muted)
-            .flex()
-            .items_center()
-            .gap(design::space::SM)
-            .child(div().flex_1().child(chat.confirmation.clone()))
-            .child(design::icon_button(
-                "chat-room-confirmation-dismiss",
-                design::icon("x", ladder.icon),
-                words::DISMISS,
-                ladder,
-                theme,
-                dismiss,
-            )),
-    )
+fn copied(chat: &Conversation, cx: &App, theme: &Theme) -> Option<impl IntoElement> {
+    let times = chat.answers.of(COPIED, cx)?;
+    let line = div()
+        .id("chat-room-copied")
+        .mx(design::space::MD)
+        .my(design::space::SM)
+        .px(design::space::SM)
+        .h(design::size::CONTROL)
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.surface)
+        .text_size(design::text::SECONDARY)
+        .text_color(theme.muted)
+        .flex()
+        .items_center()
+        .child(chat.copied.clone());
+    Some(design::done_line(chat.copied.clone(), times, line))
 }
 
 fn foot(
@@ -299,11 +308,11 @@ pub fn write_gate(
         .items_center()
         .gap(design::space::SM)
         .child(div().flex_1().min_w_0().child(why));
-    if gate == Gate::Locked {
-        let unlock = cx.listener(|_, _: &ClickEvent, _window, cx| {
+    if let Some(said) = words::opens_account(gate) {
+        let open = cx.listener(|_, _: &ClickEvent, _window, cx| {
             cx.host().notify::<HostShow>(Place::Account);
         });
-        notice = notice.child(button(unlock_id, words::UNLOCK, ladder, theme, unlock));
+        notice = notice.child(button(unlock_id, said, ladder, theme, open));
     }
     notice.into_any_element()
 }
@@ -324,10 +333,12 @@ pub(super) fn over_what_is_written(
         return notice;
     };
     let copied = written.clone();
-    let copy = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
-        chat.copy_text(copied.clone(), words::WHAT_YOU_WROTE, cx);
-    });
     let copy_id = format!("{key}/copy-written");
+    let answer = chat.answers.of(&copy_id, cx);
+    let control = copy_id.clone();
+    let copy = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
+        chat.copy_code(copied.clone(), &control, cx);
+    });
     let written = div()
         .id(ElementId::Name(format!("{key}/written").into()))
         .mx(design::space::MD)
@@ -347,7 +358,9 @@ pub(super) fn over_what_is_written(
                 .overflow_y_scroll()
                 .child(written),
         )
-        .child(button(copy_id, words::COPY, ladder, theme, copy));
+        .child(
+            button(copy_id, words::COPY, ladder, theme, copy).result(words::WRITTEN_COPIED, answer),
+        );
     div()
         .flex_none()
         .child(notice)

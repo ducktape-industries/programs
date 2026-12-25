@@ -9,11 +9,11 @@ use huddle_contract::words::Fragment;
 use speech::{Ring, RingAnswer, Session as Row, Standing};
 use view::WeakEntity;
 use view::methods::{
-    AudioDevice, AudioDevices, AudioKind, ChainHeads, ChainTx, FrameAsking, FrameTell, Framing,
-    FramingGiven, Head, HostLog, HostRandom, LivePublishTrack, LiveSendObject, Located,
-    MicrophoneDevices, NamedChanges, OpAllow, OpFarewell, Outcome, Publishing, Receipt, Session,
-    Submitted, Tx, VoiceAcceptAnswer, VoiceConnect, VoiceFarewellEvent, VoiceItem, VoiceJoinRoom,
-    VoiceOutputRoute, VoiceSealOffer, VoiceSealed, VoiceSendEvent,
+    AudioDevice, AudioDevices, AudioKind, ChainHeads, ChainTx, ClipboardWrite, FrameAsking,
+    FrameTell, Framing, FramingGiven, Head, HostLog, HostRandom, LivePublishTrack, LiveSendObject,
+    Located, MicrophoneDevices, NamedChanges, OpAllow, OpFarewell, Outcome, Publishing, Receipt,
+    Session, Submitted, Tx, VoiceAcceptAnswer, VoiceConnect, VoiceFarewellEvent, VoiceItem,
+    VoiceJoinRoom, VoiceOutputRoute, VoiceSealOffer, VoiceSealed, VoiceSendEvent,
 };
 use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
@@ -455,7 +455,17 @@ fn with_no_route_the_view_offers_the_agents_the_person_has_a_direct_room_with_a_
         })
         .collect();
     assert_eq!(asked, [vec![30, 31], vec![AGENT]], "the reader's own rooms");
+    cx.host()
+        .refuse::<Asked<chat::Chat>>("unavailable", "the node is catching up");
     cx.simulate_click("voice-more-agents");
+    cx.run_until_parked();
+    assert!(cx.find("voice-more-agents-refused").is_some());
+    assert!(cx.find("voice-read-again").is_none(), "said once");
+    cx.host().handle::<Asked<chat::Chat>>(|query| {
+        let people: &[&str] = &["dm-18-30", "dm-18-31"];
+        Ok(direct_rooms(query, &[people, &[ROOM], &["dm-18-66"]]))
+    });
+    cx.simulate_click("voice-more-agents-retry");
     cx.run_until_parked();
     assert!(cx.has_text("agent 66"), "{:?}", cx.texts());
     assert!(cx.find("voice-more-agents").is_none());
@@ -861,6 +871,11 @@ fn debug_shows_each_event_that_crossed_and_the_session_ids() {
     for line in ["received session.usage.updated", "18.abcd", "sess_1"] {
         assert!(cx.has_text(line), "{line}: {:?}", cx.texts());
     }
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    cx.simulate_click("voice-debug-live");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<ClipboardWrite>(), ["sess_1"]);
+    assert_eq!(cx.answers(), [(1, "Copied")]);
 }
 
 #[test]

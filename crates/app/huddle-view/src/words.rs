@@ -47,6 +47,8 @@ pub(crate) const NONE_FOUND: &str = "None found";
 /// A device list the host has not answered yet.
 pub(crate) const LISTING: &str = "Looking for devices";
 
+pub(crate) const LISTING_PEOPLE: &str = "Looking for people";
+
 /// Your tile's and your chip's name.
 pub(crate) const YOU: &str = "You";
 

@@ -1,5 +1,5 @@
 //! Search: the rooms whose names hold it, from the rooms the view holds; and messages, a screenful
-//! a page, by `#tag` or by every word, More results reading the page after.
+//! a page, by `#tag` or by every word, Show more reading the page after.
 use crate::ChannelInfo;
 use view::prelude::*;
 
@@ -25,7 +25,7 @@ impl Chat {
         let (text, viewer) = (self.search.query.clone(), self.viewer());
         let host = cx.host();
         let screenful = screenful(cx);
-        self.search.paging = None;
+        (self.search.paging, self.search.refused) = (None, None);
         // the bar drawn over the hits while this read runs goes even when it answers the same
         cx.load_then(
             self,
@@ -64,14 +64,15 @@ impl Chat {
         let (text, viewer) = (self.search.query.clone(), self.viewer());
         let screenful = screenful(cx);
         let more = search_hits(cx.host(), text, None, viewer, Some(after), screenful);
+        self.search.refused = None;
+        cx.notify();
         self.search.paging = Some(cx.land(more, |chat, result, cx| {
             cx.notify();
             chat.search.paging = None;
             let (rows, next_after) = match result {
                 Ok(page) => page,
                 Err(refusal) => {
-                    chat.notice =
-                        format!("Couldn’t search further: {}", design::sentence(&refusal));
+                    chat.search.refused = Some(refusal);
                     return;
                 }
             };

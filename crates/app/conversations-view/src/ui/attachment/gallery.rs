@@ -175,7 +175,7 @@ fn image(
                 .absolute()
                 .left(px((-dx).max(0.)))
                 .top(px((-dy).max(0.)))
-                .child(design::quiet(label.clone(), &theme))
+                .child(super::not_drawn(&label, &theme))
                 .into_any_element()
         });
     div()
@@ -464,20 +464,25 @@ fn touch_head(
             .text_color(theme.muted)
             .child(words::of_files(at, files))
     });
-    let button = |id, glyph, name, press| {
-        design::icon_button(
-            id,
-            design::icon(glyph, ladder.icon),
-            name,
-            ladder,
-            theme,
-            press,
-        )
-    };
-    let save = saves(file, cx);
-    let close = closes(cx);
-    let save = button("chat-gallery/save", "download", words::SAVE, save).enabled(held);
-    let close = button("chat-gallery/close", "x", words::CLOSE_GALLERY, close);
+    let button =
+        |id, glyph, name, press| design::icon_button(id, glyph, name, ladder, theme, press);
+    let (saved, save) = (saved(chat, file, cx), saves(file, cx));
+    let said = words::file_saved(&file.name);
+    let glyph = design::done_icon("download", said, saved, ladder.icon, theme);
+    let save = button(
+        "chat-gallery/save",
+        glyph.into_any_element(),
+        words::SAVE,
+        save,
+    );
+    let save = save.enabled(held);
+    let glyph = design::icon("x", ladder.icon).into_any_element();
+    let close = button(
+        "chat-gallery/close",
+        glyph,
+        words::CLOSE_GALLERY,
+        closes(cx),
+    );
     let named = div()
         .min_w_0()
         .flex()
@@ -502,7 +507,32 @@ type Press = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 fn saves(file: &Attachment, cx: &mut Context<Conversation>) -> Press {
     let file = file.clone();
-    Box::new(cx.listener(move |chat, _: &ClickEvent, _, cx| chat.save_file(&file, cx)))
+    Box::new(cx.listener(move |chat, _: &ClickEvent, _, cx| {
+        chat.save_file(&file, save_of(&file), cx);
+    }))
+}
+
+fn save_of(file: &Attachment) -> String {
+    format!("chat-gallery/save/{}", file.path)
+}
+
+fn saved(chat: &Conversation, file: &Attachment, cx: &App) -> Option<u64> {
+    chat.answers.of(&save_of(file), cx)
+}
+
+fn unsaved(gallery: &Gallery, theme: &Theme, ladder: &Ladder) -> Option<impl IntoElement> {
+    let file = gallery.file();
+    let (_, why) = (gallery.unsaved.as_ref())
+        .filter(|((path, snapshot), _)| *path == file.path && *snapshot == file.snapshot)?;
+    let line = div()
+        .id("chat-gallery/unsaved")
+        .role(Role::Alert)
+        .aria_live(view::accesskit::Live::Assertive)
+        .aria_label(why.clone())
+        .text_type(ladder.secondary)
+        .text_color(theme.danger)
+        .child(why.clone());
+    Some(line)
 }
 
 fn closes(cx: &mut Context<Conversation>) -> Press {
@@ -561,6 +591,12 @@ pub(crate) fn whole(
     let whole = match touch {
         true => whole
             .child(touch_head(chat, gallery, cx, theme, ladder))
+            .children(unsaved(gallery, theme, ladder).map(|why| {
+                div()
+                    .px(design::space::BLOCK)
+                    .pb(design::space::SM)
+                    .child(why)
+            }))
             .child(
                 div()
                     .relative()
@@ -701,7 +737,7 @@ fn foot(
     bar()
         .flex_wrap()
         .children(zoom)
-        .child(div().flex_1())
+        .child(div().flex_1().children(unsaved(gallery, theme, ladder)))
         .child(
             super::button(
                 "chat-gallery/save",
@@ -710,7 +746,8 @@ fn foot(
                 theme,
                 saves(file, cx),
             )
-            .enabled(held),
+            .enabled(held)
+            .result(words::file_saved(&file.name), saved(chat, file, cx)),
         )
         .children(open)
 }

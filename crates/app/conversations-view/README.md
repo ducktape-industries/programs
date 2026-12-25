@@ -32,13 +32,14 @@ the moment it is picked, read from the device (`attach.rs`), under a cover whose
 up and closes into a check once files keeps it, and a press on it opens it whole (Viewing attached
 pictures and videos); any other file is a chip whose bar fills. One that
 failed shows its edge or its bar in red with the reason beside it. A failed post stays
-in the list and opens a run of its own (`mark_message_groups`), so the post after it opens another: beside its time it says Not sent, with the reason as its hint, and
+in the list and opens a run of its own (`mark_message_groups`), so the post after it opens another: beside its time it says Not sent and why, cut to
+the line on a desktop, where its hint holds the whole, and wrapped on a phone, and
 offers Send again (or Attach the file again) and Discard.
 Retry reuses the original post, and Discard removes only the local row. A missing upload must be
 picked again before retry. A post whose reply was lost is looked for by its id and its signature,
 and offers no retry while the chain may still take it. Once neither the program, the host nor the
-chain can say what became of it, it says Not confirmed and offers Send again and Discard as a
-failed post does: the retry carries the same message id, so the program refuses a second copy, and
+chain can say what became of it, it says Not confirmed, that sending again never posts it twice, and
+offers Send again and Discard as a failed post does: the retry carries the same message id, so the program refuses a second copy, and
 the row is still replaced if the first one turns up. An outstanding call and a prediction offer no
 retry.
 Embedded and sealed posts take the embedder’s outcome and fail in place the same way, one that
@@ -404,6 +405,25 @@ shows by itself. Only a match at the recorded snapshot is kept, never a sealed f
 when files has pruned that snapshot. The object and chunks still come from the host’s
 blob store, not a second copy. Reads belong to the individual attachments in the open
 window and drafts: one waiting for the network does not hold up any other.
+
+A file that is no picture is a card (`ui::attachment::view`) or, where its text is read, a snippet
+(`ui::snippet`): a press on its name opens it beside the room, once files holds it, and Save is
+answered by a check on that button itself (`Conversation::save_file` gives the answer to the control
+that asked). A read that failed puts Try again where Save stands, since there is nothing yet to save.
+A refused save stands in the open gallery, under the file it is about (`Gallery::unsaved`), else over
+the messages. A picture nothing here can draw says so in its place and that Save takes it elsewhere.
+
+Between a press that picks files and the files being on this device, a phone's composer says it is
+getting them (`Conversation::picks_for`): a photo may still have to come from the cloud. A desktop's
+own dialog says that itself.
+
+## What was copied
+
+A copy made from a menu, a selection or a link says so in a line over the messages, in a room and in a
+thread alone, once the clipboard has it (`Conversation::copying`), and the line goes by itself. One
+made with a button of its own (a code block, what stands written in a closed conversation, a hash or a
+key of an encrypted message) is answered on that button. Neither is a state: nothing is kept that says
+a press was once answered (the view crate's `design::Answers`).
 
 ## Viewing attached pictures and videos
 
@@ -914,7 +934,9 @@ The composer is drawn only where the reader may write (`Access`). A sealed conve
 conversations holds a sealed group for (`Group`) or seals to its peers (`Sealing`), shows "This
 conversation is sealed, and this view writes no sealed message."; a closed one "This conversation
 takes no new messages. It keeps its history.", with what stands written in the box under it and Copy
-beside it, since nothing more is sent from there. A room chat could seal but has not, a plain DM or
+beside it, since nothing more is sent from there. Where this device's key is what stands in the way,
+the line opens Account (`words::opens_account`); a reader with no account is told in words alone,
+since the host brings Account up only for one who has an account. A room chat could seal but has not, a plain DM or
 members-only room, takes posts as any other. A hold on the place is broken by whoever may write it.
 
 Reply in thread is offered only where the place's program takes thread replies: the view reads

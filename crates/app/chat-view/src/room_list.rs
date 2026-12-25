@@ -197,9 +197,7 @@ impl Chat {
             let text = create.invite_query.text().trim().to_owned();
             return Some(text).filter(|text| !text.is_empty());
         }
-        let details = self.details.as_ref()?;
-        let adding = details.sheet == Some(crate::state::DetailsSheet::Add);
-        adding.then(|| details.member_draft.text().trim().to_owned())
+        self.details.as_ref()?.adding()
     }
 
     pub(crate) fn look_for_people(&mut self, cx: &mut Context<Self>) {

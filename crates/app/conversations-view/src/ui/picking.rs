@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use conversations_contract::AttachedIn;
 use conversations_contract::message::Attachment;
-use view::design::Ladder;
+use view::design::{Further, Ladder};
 use view::prelude::*;
 use view::{Anchor, AnchoredPositionMode, Div, Edges, Point, Rems, Stateful, Toggled};
 
@@ -217,7 +217,7 @@ fn grid(
     let contents = picking.contents();
     let files = files(chat, picking, &contents, *fit, cx, theme, ladder);
     let listed = &picking.kept;
-    let refused = listed.failed().or(listed.refused());
+    let further = super::further(listed);
     let nothing = contents.is_empty() & !listed.goes_on() & !listed.is_loading();
     let said = |words: String| {
         div()
@@ -226,20 +226,16 @@ fn grid(
             .text_color(theme.muted)
             .child(words)
     };
-    let said = match refused {
-        Some(refusal) => Some(design::alerted(said(design::sentence(refusal)))),
-        None if listed.is_loading() => Some(
+    let said = match listed.is_loading() {
+        true => Some(
             design::waiting("chat-attach-said", words::OPENING, theme).text_type(ladder.secondary),
         ),
-        None => nothing.then(|| said(words::NO_FILES_HERE.to_owned())),
-    };
-    let label = match refused {
-        Some(_) => words::TRY_AGAIN,
-        None => words::SHOW_MORE,
+        false => {
+            (nothing & (further == Further::Ended)).then(|| said(words::NO_FILES_HERE.to_owned()))
+        }
     };
     let more = cx.listener(|chat, _: &ClickEvent, _, cx| chat.more_to_attach(cx));
-    let more = (listed.goes_on() | refused.is_some())
-        .then(|| design::button("chat-attach-more", label, ladder, theme, more));
+    let more = design::show_more(further, ("chat-attach-more", "files"), ladder, theme, more);
     div()
         .id("chat-attach-kept")
         .flex()

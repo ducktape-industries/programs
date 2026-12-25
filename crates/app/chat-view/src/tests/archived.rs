@@ -126,5 +126,9 @@ fn a_link_still_opens_an_archived_channel_read_only() {
     view.read(|chat| assert_eq!(chat.room.as_ref().unwrap().id, "old"));
     assert!(cx.find("chat-room-archived").is_some());
     assert!(cx.find("draft-old/editor").is_none(), "read-only");
+    assert!(
+        cx.find("chat-room-huddle").is_none(),
+        "huddle starts no call in an archived room"
+    );
     assert!(cx.find("chat-sidebar-channel-old").is_none());
 }

@@ -17,6 +17,9 @@ use std::rc::Rc;
 use view::stamped::Stamped;
 use view::{Paged, Reading};
 
+/// The answer a copy gives where the control it came from is gone by then, a menu's row.
+pub(crate) const COPIED: &str = "chat-copied";
+
 impl Conversation {
     // ---------- menus ----------
 
@@ -563,10 +566,29 @@ impl Conversation {
 
     pub(crate) fn copy_text(&mut self, text: String, label: &str, cx: &mut Context<Self>) {
         if !text.is_empty() {
-            cx.host().notify::<ClipboardWrite>(text);
-            self.confirmation = format!("Copied {label}");
-            cx.notify();
+            let written = cx.host().ask::<ClipboardWrite>(text);
+            self.copying(written, words::copied(label), cx);
         }
+    }
+
+    /// Says `said` over the messages for a moment once the clipboard holds it, or why it does not.
+    pub(crate) fn copying(
+        &mut self,
+        written: impl Future<Output = Result<(), Error>> + 'static,
+        said: String,
+        cx: &mut Context<Self>,
+    ) {
+        let landed = cx.land(written, move |chat, written, cx| {
+            match written {
+                Ok(()) => {
+                    chat.copied = said;
+                    chat.answers.give(COPIED, cx);
+                }
+                Err(refusal) => chat.notice = design::sentence(&refusal),
+            }
+            cx.notify();
+        });
+        landed.detach();
     }
 
     pub(crate) fn copy_code(&mut self, text: String, control: &str, cx: &mut Context<Self>) {

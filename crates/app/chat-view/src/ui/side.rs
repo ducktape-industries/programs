@@ -4,11 +4,11 @@
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use crate::members::Line;
+use crate::members::{Line, Seatable};
 use crate::ui::{button, empty_state};
-use crate::ui::{notices, room};
+use crate::ui::{dialogs, notices, room};
 use crate::words;
-use crate::{ChannelInfo, Chat, Details};
+use crate::{ChannelInfo, Chat, Details, Press};
 use chat_contract::Principal;
 use view::design::Ladder;
 
@@ -25,7 +25,8 @@ pub fn thread(
         cx.notify();
     });
     let shown = chat.thread_beside();
-    let huddle = shown.filter(|_| chat.huddles.runs()).map(|root| {
+    let offers = |root: &u64| chat.offers_huddle(chat.huddles.threads.get(root));
+    let huddle = shown.filter(offers).map(|root| {
         let open = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_huddle(Some(root), cx));
         let label = crate::huddles::label(chat.huddles.threads.get(&root));
         let named = words::in_this_thread(&label);
@@ -211,14 +212,17 @@ fn details_line(
             if !chat.names().listed(&principal) {
                 return div().into_any_element();
             }
-            member(chat, index, principal, !dm, cx, theme)
+            let removable = !dm & chat.may_change_room();
+            member(chat, index, principal, removable, cx, theme)
         }
         Line::More => said(words::READING_MEMBERS.to_owned()),
-        Line::Nobody => said(match (seats.failed(), seats.is_loading()) {
-            (Some(refusal), _) => design::sentence(refusal),
-            (None, true) => words::READING_MEMBERS.to_owned(),
-            (None, false) => words::NO_MEMBERS.to_owned(),
-        }),
+        Line::Nobody => match (seats.failed(), seats.is_loading()) {
+            (Some(refusal), _) => {
+                return crate::members::unread(refusal, cx, theme, ladder);
+            }
+            (None, true) => said(words::READING_MEMBERS.to_owned()),
+            (None, false) => said(words::NO_MEMBERS.to_owned()),
+        },
     };
     div()
         .w_full()
@@ -260,6 +264,13 @@ fn details_head(
         .gap(design::space::SM)
         .px(design::space::BLOCK)
         .pt(design::space::MD);
+    let changes = !dm & chat.may_change_room();
+    let named = changes.then(|| {
+        let named = name_section(chat, details, info.channel.archived, cx, theme, ladder);
+        design::section(theme).children(named)
+    });
+    let adder =
+        (!dm & chat.may_add_members()).then(|| member_adder(chat, details, cx, theme, ladder));
     let head = match dm {
         true => head
             .child(notices)
@@ -269,17 +280,11 @@ fn details_head(
             .children(crate::ui::channel_meta::sections(chat, cx, theme, ladder))
             .child(notices)
             .children(seal_section(chat, cx, theme, ladder))
-            .child(design::section(theme).children(name_section(
-                &details.name_draft,
-                info.channel.archived,
-                cx,
-                theme,
-                ladder,
-            )))
+            .children(named)
             .child(
                 over_members
                     .child(section(words::MEMBERS, theme))
-                    .children(member_adder(&details.member_draft, cx, theme, ladder)),
+                    .children(adder.into_iter().flatten()),
             ),
     };
     head.into_any_element()
@@ -394,13 +399,18 @@ fn details_header(
 }
 
 fn name_section(
-    draft: &TextField,
+    chat: &Chat,
+    details: &Details,
     archived: bool,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
     let rename = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+        cx.notify();
+        chat.rename(cx)
+    });
+    let submit = cx.listener(|chat, _: &(), _window, cx| {
         cx.notify();
         chat.rename(cx)
     });
@@ -414,7 +424,14 @@ fn name_section(
     };
     vec![
         section(words::NAME, theme).into_any_element(),
-        field("chat-details-name-input", draft, "Channel name", theme).into_any_element(),
+        field(
+            "chat-details-name-input",
+            &details.name_draft,
+            "Channel name",
+            theme,
+        )
+        .on_submit(submit)
+        .into_any_element(),
         button(
             "chat-details-rename-button",
             words::RENAME,
@@ -422,6 +439,8 @@ fn name_section(
             theme,
             rename,
         )
+        .enabled(details.is_renamed())
+        .busy(chat.is_on_its_way(Press::Rename))
         .into_any_element(),
         button(
             "chat-details-archive",
@@ -430,12 +449,14 @@ fn name_section(
             theme,
             archive,
         )
+        .busy(chat.is_on_its_way(Press::Archive))
         .into_any_element(),
     ]
 }
 
 fn member_adder(
-    draft: &TextField,
+    chat: &Chat,
+    details: &Details,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -444,22 +465,76 @@ fn member_adder(
         cx.notify();
         chat.add_member(cx);
     });
-    vec![
-        field("chat-details-member-input", draft, "Add member", theme).into_any_element(),
-        button(
-            "chat-details-add-member",
-            "Add member",
-            ladder,
-            theme,
-            add_member,
-        )
-        .into_any_element(),
+    let submit = cx.listener(|chat, _: &(), _window, cx| {
+        cx.notify();
+        chat.add_member(cx);
+    });
+    let input = field(
+        "chat-details-member-input",
+        &details.member_draft,
+        words::NAME_OR_NUMBER,
+        theme,
+    )
+    .placeholder(words::NAME_OR_NUMBER)
+    .on_submit(submit);
+    let found = (details.adding()).map(|_| found_people(chat, details, cx, theme, ladder));
+    let add = button(
+        "chat-details-add-member",
+        "Add member",
+        ladder,
+        theme,
+        add_member,
+    )
+    .enabled(chat.typed_member().is_some())
+    .busy(chat.is_on_its_way(Press::Member));
+    std::iter::once(input.into_any_element())
+        .chain(found.into_iter().flatten())
+        .chain([add.into_any_element()])
+        .collect()
+}
+
+/// Whom the typed text finds, a press seating one, and what is said when there is nobody to seat.
+fn found_people(
+    chat: &Chat,
+    details: &Details,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Vec<AnyElement> {
+    let Seatable { accounts, nobody } = chat.seatable(details);
+    let is_on_its_way = chat.is_on_its_way(Press::Member);
+    let mut offers = Vec::new();
+    for account in accounts {
+        let pick = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
+            cx.notify();
+            chat.seat_member(Principal::Account(account), cx);
+        });
+        let name = chat.names().spoken(&Principal::Account(account));
+        let id = format!("chat-details-person-{account}");
+        let offer = design::button(id, name, ladder, theme, pick).enabled(!is_on_its_way);
+        offers.push(offer.into_any_element());
+    }
+    let offered = (!offers.is_empty()).then(|| {
         div()
-            .text_size(design::text::CAPTION)
+            .id("chat-details-people")
+            .max_h(px(dialogs::OFFERS_TALLEST))
+            .overflow_y_scroll()
+            .flex()
+            .flex_wrap()
+            .gap(design::space::XXS)
+            .children(offers)
+            .into_any_element()
+    });
+    let nobody = nobody.map(|said| {
+        div()
+            .id("chat-details-nobody")
+            .text_size(design::text::SECONDARY)
             .text_color(theme.muted)
-            .child("Select a member below to remove it from this channel.")
-            .into_any_element(),
-    ]
+            .child(said)
+            .into_any_element()
+    });
+    let more = dialogs::more_people(chat, cx, theme, ladder);
+    offered.into_iter().chain(nobody).chain(more).collect()
 }
 
 fn section(name: &'static str, theme: &Theme) -> impl IntoElement {
@@ -479,11 +554,34 @@ fn member(
     theme: &Theme,
 ) -> Stateful<Div> {
     let names = chat.names();
-    let label = names.member(&principal);
-    let name = format!("Remove {}", names.spoken(&principal));
+    let spoken = names.spoken(&principal);
+    let label = div()
+        .id(format!(
+            "chat-details-member-name-{}",
+            mention_view::roster::mention_token(&principal)
+        ))
+        .child(names.member(&principal));
+    let label = match &principal {
+        Principal::Account(account) => {
+            let account = account.to_string();
+            let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
+                chat.open_link(account.clone(), cx);
+            });
+            label
+                .role(Role::Link)
+                .aria_label(words::profile_of(&spoken))
+                .focusable()
+                .cursor_pointer()
+                .hover(|name| name.text_decoration_1())
+                .on_click(open)
+        }
+        Principal::Root => label,
+    };
+    let name = format!("Remove {spoken}");
+    let is_going = chat.is_leaving(&principal);
     let remove = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
         cx.notify();
-        chat.set_member(principal.clone(), false, cx);
+        chat.unseat_member(principal.clone(), cx);
     });
     let remove = div()
         .id(ElementId::named_usize("chat-details-remove", index))
@@ -496,7 +594,10 @@ fn member(
         .aria_label(name)
         .focusable()
         .child("Remove")
-        .on_click(remove);
+        .on_click(remove)
+        .when(is_going, |remove| {
+            design::spinner_after(remove.aria_busy(true), theme)
+        });
     design::table_row(
         ElementId::named_usize("chat-details-member", index),
         &design::POINTER,

@@ -247,6 +247,16 @@ pub(crate) const NO_CONVERSATION: &str = "No conversation";
 
 pub(crate) const OPEN_A_CONVERSATION: &str = "Open a conversation's link to read it here.";
 
+/// What the way to Account is called where a gate is opened there. A reader with no account has none:
+/// the host brings Account up only for one who has.
+pub(crate) fn opens_account(gate: Gate) -> Option<&'static str> {
+    match gate {
+        Gate::Locked => Some(UNLOCK),
+        Gate::Failed => Some(OPEN_ACCOUNT),
+        Gate::Closed | Gate::Sealed | Gate::NoAccount | Gate::Opening => None,
+    }
+}
+
 pub(crate) fn gate(gate: Gate, failure: &str) -> String {
     let said = match gate {
         Gate::Closed => "This conversation takes no new messages. It keeps its history.",
@@ -283,7 +293,6 @@ pub(crate) const UNSENT: &str = "An earlier message wasn’t sent";
 pub(crate) const MESSAGE_ACTIONS: &str = "Message actions";
 pub(crate) const CLOSE_ACTIONS: &str = "Close message actions";
 pub(crate) const WHO_REACTED: &str = "Who reacted";
-pub(crate) const SHOW_MORE: &str = "Show more";
 
 pub(crate) fn who_chose(named: &[String], others: u64) -> String {
     let named = named.join(", ");
@@ -323,8 +332,13 @@ pub(crate) const DELETE_QUESTION: &str = "Delete this message?";
 pub(crate) const DELETE_LEAVES: &str = "It leaves the room for everyone.";
 pub(crate) const DELETE_ASKED: &str = "Delete this message? It leaves the room for everyone.";
 pub(crate) const MESSAGE_LINK: &str = "message link";
+
+pub(crate) fn copied(what: &str) -> String {
+    format!("Copied {what}")
+}
+
 pub(crate) const COPY: &str = "Copy";
-pub(crate) const WHAT_YOU_WROTE: &str = "what you wrote";
+pub(crate) const WRITTEN_COPIED: &str = "What you wrote is copied";
 pub(crate) const COPY_TEXT: &str = "Copy text";
 pub(crate) const COPY_QUOTE: &str = "Copy quote";
 pub(crate) const QUOTE: &str = "Quote";
@@ -332,7 +346,7 @@ pub(crate) const QUOTE_MESSAGE: &str = "Quote message";
 pub(crate) const EDIT: &str = "Edit";
 pub(crate) const MORE: &str = "More";
 pub(crate) const COPY_IMAGE: &str = "Copy image";
-pub(crate) const COPIED_IMAGE: &str = "Copied image";
+pub(crate) const IMAGE: &str = "image";
 pub(crate) const MESSAGE_TEXT: &str = "message text";
 pub(crate) const EMOJI_CATEGORIES: &str = "Emoji categories";
 pub(crate) const RECENT_EMOJI: &str = "Recent";
@@ -369,6 +383,7 @@ pub(crate) fn react_with(emoji: &str) -> String {
 }
 
 pub(crate) const UNLOCK: &str = "Unlock";
+pub(crate) const OPEN_ACCOUNT: &str = "Open Account";
 
 pub(crate) const ATTACH: &str = "Attach files";
 pub(crate) const FROM_THIS_DEVICE: &str = "From this device";
@@ -441,6 +456,9 @@ pub(crate) const OPEN_IN_FILES: &str = "Open in Files";
 pub(crate) const UPLOADING: &str = "Uploading";
 pub(crate) const PUT_CLOSED: &str = "The upload stopped before the network held the file";
 pub(crate) const NOT_THERE: &str = "The file isn’t there";
+/// Drawn while a pick is open, which covers it, and after that until the files are on this device: a
+/// photo may still have to come from the cloud.
+pub(crate) const GETTING_PICKED: &str = "Getting what you picked";
 pub(crate) const FILE_READING: &str = "Reading";
 pub(crate) const OPENING: &str = "Opening";
 pub(crate) const FILE_FAILED: &str = "Couldn’t read the file";
@@ -515,6 +533,10 @@ pub(crate) const ENCRYPTED_NOT_FOUND: &str = "Encrypted message not found.";
 pub(crate) const LOADING_ENCRYPTED: &str = "Loading encrypted message";
 pub(crate) const PUBLIC_KEYS: &str = "Public keys in this conversation";
 
+pub(crate) fn public_key_of(who: &str) -> String {
+    format!("public key of {who}")
+}
+
 pub(crate) fn wrote(author: &str) -> String {
     format!("{author} wrote")
 }
@@ -529,6 +551,7 @@ pub(crate) const NOT_SENT: &str = "Not sent";
 pub(crate) const NOT_CONFIRMED: &str = "Not confirmed";
 pub(crate) const MAY_BE_SENT: &str =
     "Nothing can say whether this post went out. Sending it again never posts it twice.";
+pub(crate) const NEVER_TWICE: &str = "Sending it again never posts it twice.";
 pub(crate) const SEND_AGAIN: &str = "Send again";
 pub(crate) const DISCARD: &str = "Discard";
 pub(crate) const PICK_AGAIN: &str = "Choose the file again.";
@@ -601,6 +624,10 @@ pub(crate) const FILE_SHOWN: &str = "File shown";
 
 pub(crate) fn zoomed(factor: f32) -> String {
     format!("Zoom {:.0}%", factor * 100.)
+}
+
+pub(crate) fn not_drawn(name: &str) -> String {
+    format!("{name} can't be shown here. Save it to open it elsewhere.")
 }
 
 pub(crate) fn file_saved(name: &str) -> String {

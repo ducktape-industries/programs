@@ -118,10 +118,11 @@ pub struct Chat {
     pub(crate) room_menu: Option<RoomMenu>,
     #[serde(skip)]
     pub(crate) notices_menu: Option<NoticesMenu>,
-    /// The line over the room saying a copy landed: not a refusal, so not
-    /// the `notice` banner.
     #[serde(skip)]
-    pub(crate) confirmation: String,
+    pub(crate) answers: design::Answers,
+    /// What the details' controls sent that the network has not answered yet, by its room.
+    #[serde(skip)]
+    pub(crate) pressed: BTreeSet<(String, Press)>,
     #[serde(skip)]
     pub(crate) telling: crate::heard::Telling,
     #[serde(skip)]
@@ -318,11 +319,15 @@ pub struct Search {
     pub(crate) hits: Loadable<Hits>,
     #[serde(skip)]
     pub(crate) paging: Option<view::Task<()>>,
+    /// Why the page after the hits did not come.
+    #[serde(skip)]
+    pub(crate) refused: Option<view::host::Error>,
 }
 
 impl Search {
-    pub(crate) fn has_more(&self) -> bool {
-        matches!(&self.hits, Loadable::Ready(hits) if hits.has_more)
+    pub(crate) fn further(&self) -> view::design::Further<'_> {
+        let goes_on = matches!(&self.hits, Loadable::Ready(hits) if hits.has_more);
+        view::design::Further::of(goes_on, self.paging.is_some(), self.refused.as_ref())
     }
 }
 
@@ -415,6 +420,20 @@ impl Details {
     pub(crate) fn is_name_untouched(&self) -> bool {
         self.name_draft.text().trim() == self.name_was
     }
+
+    /// Rename has something to send.
+    pub(crate) fn is_renamed(&self) -> bool {
+        !self.name_draft.is_blank() & !self.is_name_untouched()
+    }
+}
+
+/// A control of the details whose op may be on its way.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub(crate) enum Press {
+    Rename,
+    Archive,
+    Member,
+    Remove(u64),
 }
 
 /// A sheet over the details page (the Expo details screen's): add a

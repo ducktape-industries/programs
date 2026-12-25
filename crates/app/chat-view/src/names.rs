@@ -2,6 +2,7 @@
 //! agent. Who they are is read as they are drawn (`view::accounts`).
 use chat_contract::{Category, Kind, Principal};
 use view::accounts::Names;
+use view::prelude::*;
 
 /// Whether the roster says `principal` is an agent: its face wears the agent tint.
 pub fn agent(names: &Names, principal: &Principal) -> bool {
@@ -64,6 +65,11 @@ pub(crate) fn unnamed(peer: &Principal) -> String {
 impl crate::Chat {
     pub(crate) fn names(&self) -> &Names {
         self.accounts.names()
+    }
+
+    pub(crate) fn read_names_again(&mut self, cx: &mut Context<Self>) {
+        self.accounts.ask_again();
+        cx.notify();
     }
 
     pub(crate) fn faces(&self) -> &view::faces::Faces {

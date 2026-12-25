@@ -476,6 +476,13 @@ impl Quickchats {
         cx.notify();
     }
 
+    pub(crate) fn show_agents(&self, cx: &mut Context<Self>) {
+        let chain = self.chain.as_deref().unwrap_or_default();
+        if let Some(link) = ducklink::mint(chain, harness_contract::PROGRAM, &[]) {
+            cx.host().open_link(&link);
+        }
+    }
+
     fn talk_link(&self) -> Option<String> {
         let chain = self.chain.as_ref()?;
         let at = conversations_contract::Address {

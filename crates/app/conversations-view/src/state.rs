@@ -200,10 +200,12 @@ pub struct Conversation {
     pub(crate) picture_pressed_for_menu: Option<crate::attach::FileKey>,
     #[serde(skip)]
     pub(crate) menu_picture: Option<crate::attach::FileKey>,
-    /// The line over the room saying a copy landed: not a refusal, so not
-    /// the `notice` banner.
+    /// The draft whose files the person is picking on this device.
     #[serde(skip)]
-    pub(crate) confirmation: String,
+    pub(crate) picks_for: Option<String>,
+    /// What was last copied, in the words the line over the messages answers with.
+    #[serde(skip)]
+    pub(crate) copied: String,
     #[serde(skip)]
     pub(crate) answers: design::Answers,
     #[serde(skip)]

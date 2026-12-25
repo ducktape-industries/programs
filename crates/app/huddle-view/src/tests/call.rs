@@ -216,16 +216,8 @@ fn seated(me: u64, chain: MockHost, now: Rc<Cell<u64>>, touch: bool) -> Line {
             },
         })
     });
-    cx.host().handle::<Ask<identity::Identity>>(|query| {
-        let person = |number, name: &str| identity::Profile {
-            number,
-            name: name.into(),
-            kind: identity::Kind::User,
-        };
-        let people = [person(ME, "me"), person(ADA, "ada"), person(BO, "bo")];
-        let answer = identity::mock::found(&people.map(identity::Face::from), &query);
-        Ok(answer.unwrap_or_else(|| panic!("unexpected identity query: {query:?}")))
-    });
+    cx.host()
+        .handle::<Ask<identity::Identity>>(|query| Ok(who_is_who(query)));
     cx.host()
         .handle::<HostRandom>(|n| Ok(vec![0x18; n as usize]));
     cx.host()
@@ -577,6 +569,45 @@ fn an_end_link_leaves_its_call_and_no_other() {
         "browsing without capture"
     );
     assert_eq!(line.pieces().microphone, None, "no hot mic");
+}
+
+fn who_is_who(query: identity::Query) -> identity::Reply {
+    let person = |number, name: &str| identity::Profile {
+        number,
+        name: name.into(),
+        kind: identity::Kind::User,
+    };
+    let people = [person(ME, "me"), person(ADA, "ada"), person(BO, "bo")];
+    let answer = identity::mock::found(&people.map(identity::Face::from), &query);
+    answer.unwrap_or_else(|| panic!("unexpected identity query: {query:?}"))
+}
+
+#[test]
+fn the_people_to_invite_who_did_not_come_say_why_and_are_asked_for_again() {
+    let mut line = line(false);
+    line.cx.simulate_click("huddle-join");
+    line.cx.run_until_parked();
+    line.cx.host().never::<Ask<identity::Identity>>();
+    line.cx.simulate_click("huddle-invite");
+    line.cx.run_until_parked();
+    assert!(line.cx.has_text(crate::words::LISTING_PEOPLE));
+    line.cx
+        .host()
+        .refuse::<Ask<identity::Identity>>("unavailable", "no node answered");
+    line.cx.host().answer_held::<Ask<identity::Identity>>();
+    line.cx.run_until_parked();
+    assert!(
+        line.cx.has_text("no node answered"),
+        "{:?}",
+        line.cx.texts()
+    );
+    line.cx
+        .host()
+        .handle::<Ask<identity::Identity>>(|query| Ok(who_is_who(query)));
+    line.cx.simulate_click("huddle-menu-1");
+    line.cx.run_until_parked();
+    assert!(line.cx.has_text("bo"), "{:?}", line.cx.texts());
+    assert!(!line.cx.has_text("no node answered"));
 }
 
 /// Invite in a room with no call starts one, ringing whoever was picked,
@@ -1269,10 +1300,10 @@ fn a_ring_that_ran_out_is_no_card() {
     assert!(line.cx.find(&card).is_none(), "{:?}", line.cx.texts());
 }
 
-/// A link to a call its caller ended, or to no call, says so on the check
+/// A link to a call its caller ended, or to no call, says so where calls are started and found,
 /// and joins nothing.
 #[test]
-fn a_link_to_an_ended_or_unknown_call_says_so_on_the_check() {
+fn a_link_to_an_ended_or_unknown_call_says_so_where_calls_are_found() {
     let mut line = line(false);
     line.block(
         ADA,
@@ -1284,12 +1315,35 @@ fn a_link_to_an_ended_or_unknown_call_says_so_on_the_check() {
     line.block(ADA, Op::End { call: ADAS.into() });
     line.route.send(format!("call/{ADAS}"));
     line.cx.run_until_parked();
-    assert!(line.cx.find("huddle-join").is_some(), "on the check");
+    assert!(line.cx.find("huddle-join").is_none(), "nothing to join");
+    assert!(line.cx.find("huddle-create-public").is_some());
     assert!(line.cx.has_text("The call ended."), "{:?}", line.cx.texts());
     line.route.send("call/nowhere".into());
     line.cx.run_until_parked();
     assert!(line.cx.has_text("There is no such call."));
     assert!(line.sent.borrow().is_empty(), "{:?}", line.sent.borrow());
+}
+
+#[test]
+fn a_link_to_no_call_leaves_you_in_the_one_you_are_in() {
+    let mut line = line(false);
+    line.block(
+        ADA,
+        Op::Start {
+            call: ADAS.into(),
+            invited: vec![ME],
+        },
+    );
+    line.route.send(format!("call/{ADAS}"));
+    line.cx.run_until_parked();
+    let key = mic(&line);
+    line.tell(&key, up());
+    let sent = line.sent.borrow().len();
+    line.route.send("call/nowhere".into());
+    line.cx.run_until_parked();
+    assert!(line.cx.find("huddle-bar").is_some(), "still in Ada's call");
+    assert!(line.cx.has_text("There is no such call."));
+    assert_eq!(line.sent.borrow().len(), sent, "{:?}", line.sent.borrow());
 }
 
 #[test]
@@ -2107,6 +2161,22 @@ fn pending_public_start(line: &mut Line) -> crate::call::StartRequest {
 }
 
 #[test]
+fn a_link_to_no_call_leaves_the_one_you_are_starting_to_start() {
+    let mut line = line(false);
+    let start = pending_public_start(&mut line);
+    line.route.send("call/nowhere".into());
+    line.cx.run_until_parked();
+    line.cx.update(&line.view, |view, _, cx| {
+        view.start_minted(start, crate::call::Start::Public, Ok("mine".into()), cx);
+    });
+    line.cx.run_until_parked();
+    let id = line.cx.update(&line.view, |view, _, _| {
+        view.call.as_ref().map(|call| call.id.clone())
+    });
+    assert_eq!(id.as_deref(), Some("mine"));
+}
+
+#[test]
 fn an_obsolete_minted_id_cannot_submit_into_a_new_start() {
     let mut line = line(false);
     let old = pending_public_start(&mut line);
@@ -2192,12 +2262,6 @@ fn changing_principal_cancels_pending_start_without_using_the_new_signer() {
 
 #[test]
 fn empty_directory_pages_keep_the_cursor_through_a_failed_more() {
-    for again in ["huddle-public-more", "huddle-public-retry"] {
-        keeps_the_cursor(again);
-    }
-}
-
-fn keeps_the_cursor(again: &str) {
     let mut line = line(false);
     let seen = Rc::new(RefCell::new(Vec::new()));
     let (log, failing) = (seen.clone(), Rc::new(Cell::new(true)));
@@ -2244,9 +2308,10 @@ fn keeps_the_cursor(again: &str) {
     assert!(line.cx.find("huddle-public-more").is_some());
     line.cx.simulate_click("huddle-public-more");
     line.cx.run_until_parked();
-    assert!(line.cx.find("huddle-public-refused").is_some());
+    assert!(line.cx.find("huddle-public-more-refused").is_some());
+    assert!(line.cx.find("huddle-public-refused").is_none(), "said once");
     failing.set(false);
-    line.cx.simulate_click(again);
+    line.cx.simulate_click("huddle-public-more-retry");
     line.cx.run_until_parked();
     assert!(
         line.cx

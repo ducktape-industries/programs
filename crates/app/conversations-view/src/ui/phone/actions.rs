@@ -61,19 +61,21 @@ pub(super) fn reactors(
     let names = shown.rows().iter().map(|by| chat.names().author(by));
     let names = names.enumerate();
     let names = names.map(|(at, name)| row(format!("chat-reactors-{at}"), name));
-    let unread = shown.failed().or(shown.refused());
-    let unread =
-        unread.map(|refusal| row("chat-reactors-unread".into(), design::sentence(refusal)));
     let press = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.more_reactors(cx));
-    let more = (shown.goes_on())
-        .then(|| design::button("chat-reactors-more", words::SHOW_MORE, ladder, theme, press));
+    let further = crate::ui::further(shown);
+    let more = design::show_more(
+        further,
+        ("chat-reactors-more", "names"),
+        ladder,
+        theme,
+        press,
+    );
     let body = div()
         .id("chat-reactors")
         .flex()
         .flex_col()
         .child(head)
         .children(names)
-        .children(unread)
         .children(more);
     Some(
         design::sheet("chat-reactors-sheet", words::WHO_REACTED, ladder, theme)

@@ -6,6 +6,7 @@ use std::ops::Range;
 use quickchat_ask::Asking;
 use quickchat_contract::QuickchatRow;
 use view::design::{Nav, Page};
+use view::methods::{HostShow, Place};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful, relative};
 
@@ -150,7 +151,14 @@ impl Quickchats {
         let rows = match self.listing() {
             Listing::Nobody(nobody) => {
                 let [title, hint, _] = words::nobody(&nobody);
+                let account = words::opens_account(&nobody).map(|said| {
+                    let open = cx.listener(|_, _: &ClickEvent, _, cx| {
+                        cx.host().notify::<HostShow>(Place::Account);
+                    });
+                    design::button("quickchat-account", said, ladder, theme, open)
+                });
                 design::empty_state("nobody", "message-circle", title, hint, ladder, theme)
+                    .children(account)
                     .into_any_element()
             }
             Listing::Reading => div()
@@ -254,7 +262,9 @@ impl Quickchats {
             .kind(design::Kind::Primary)
             .enabled(chosen.is_some() | in_doubt)
             .busy(sending);
-        let chip = self.offered.is_read().then(|| {
+        let has_none = self.offered.is_nobody();
+        let has_choice = self.offered.is_read() & !has_none;
+        let chip = has_choice.then(|| {
             let toggle = cx.listener(|view: &mut Quickchats, _: &ClickEvent, window, cx| {
                 view.toggle_choosing(window, cx)
             });
@@ -275,9 +285,21 @@ impl Quickchats {
                 .child(send),
             false => field.children(chip).child(input).child(send),
         };
-        let choices = self.choosing.then(|| self.choices(ladder, theme, cx));
+        let choices = (self.choosing & has_choice).then(|| self.choices(ladder, theme, cx));
+        let agents = has_none.then(|| {
+            let open =
+                cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.show_agents(cx));
+            design::button(
+                "quickchat-agents-open",
+                words::OPEN_AGENTS,
+                ladder,
+                theme,
+                open,
+            )
+            .small()
+        });
         let said = self.composer_line(named.as_deref());
-        let said = said.filter(|(_, alarm)| *alarm | !ladder.narrow);
+        let said = said.filter(|(_, alarm)| *alarm | has_none | !ladder.narrow);
         let line = said.map(|(said, alarm)| {
             let line = div()
                 .id("quickchat-composer-said")
@@ -296,7 +318,15 @@ impl Quickchats {
             .gap(design::space::SM)
             .child(field)
             .children(choices)
-            .children(line)
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(design::space::SM)
+                    .children(line)
+                    .children(agents),
+            )
     }
 
     fn composer_line(&self, named: Option<&str>) -> Option<(String, bool)> {
@@ -348,11 +378,7 @@ impl Quickchats {
             Listed::Agents(agents) => agents,
         };
         if answering.is_empty() {
-            let nobody = match self.offered.is_nobody() {
-                true => words::NO_AGENTS,
-                false => words::NOBODY_NAMED,
-            };
-            return says(list, nobody.to_owned());
+            return says(list, words::NOBODY_NAMED.to_owned());
         }
         let buttons: Vec<_> = (answering.into_iter())
             .map(|agent| {

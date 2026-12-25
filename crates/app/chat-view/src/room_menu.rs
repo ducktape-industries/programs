@@ -91,7 +91,14 @@ impl Chat {
         }
         match item {
             RoomItem::Open => self.choose(room, cx),
-            RoomItem::CopyLink(link) => self.copy_text(link, words::ROOM_LINK, cx),
+            RoomItem::CopyLink(link) => {
+                design::copies(
+                    link,
+                    words::LINK_COPIED,
+                    |chat: &mut Chat| &mut chat.answers,
+                    cx,
+                );
+            }
             RoomItem::Details => {
                 self.choose(room, cx);
                 if self.details.is_none() {

@@ -31,6 +31,7 @@ pub(super) fn screen(
             .map(|thread| chat.frame_box(thread))
             .flex()
             .flex_col()
+            .children(parts::above(chat, cx, theme, ladder))
             .children(alone)
             .into_any_element();
     }
@@ -46,9 +47,7 @@ pub(super) fn screen(
         .map(|room| chat.frame_box(room))
         .flex()
         .flex_col()
-        .children(parts::names_notice(chat, theme, ladder))
-        .children(parts::room_notice(chat, cx, theme, ladder))
-        .children(parts::confirmation(chat, cx, theme, ladder))
+        .children(parts::above(chat, cx, theme, ladder))
         .child(timeline::list(Pane::Timeline, cx, theme, ladder))
         .children(under_way)
         .child(band)

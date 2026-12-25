@@ -309,12 +309,15 @@ fn radios(group: Group, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) 
                 ),
             )
             .child(design::radio(on, theme))
-            .aria_toggled(on.into())
-            .map(|row| match writes {
-                true => design::pressed(row.cursor_pointer(), ladder),
-                false => row.aria_disabled(true),
-            });
-        radios = radios.child(items.item(index, row, Role::RadioButton));
+            .aria_toggled(on.into());
+        let row = match writes {
+            true => {
+                let row = design::pressed(row.cursor_pointer(), ladder);
+                items.item(index, row, Role::RadioButton)
+            }
+            false => items.placed(index, row.aria_disabled(true), Role::RadioButton),
+        };
+        radios = radios.child(row);
     }
     radios
 }
