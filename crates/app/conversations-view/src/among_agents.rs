@@ -11,6 +11,7 @@ use view::accounts::Names;
 use view::prelude::*;
 
 use crate::Conversation;
+use crate::hosted::Hosted;
 use crate::message::{ChatMessage, agent};
 use crate::room::room_of;
 
@@ -57,6 +58,7 @@ impl Turns {
 
 pub(crate) fn are_among_agents(
     messages: &[ChatMessage],
+    hosted: &Hosted,
     names: &Names,
     may_follow_a_persons_words: bool,
 ) -> Vec<bool> {
@@ -71,12 +73,13 @@ pub(crate) fn are_among_agents(
         if names.program(&message.from).is_some() {
             return false;
         }
-        let named = mentioned(&message.blocks).map(Principal::Account);
-        let named: Vec<Principal> = named.collect();
+        let named = mentioned(&message.blocks);
         if !agent(names, &message.from) {
-            turns.a_person_speaks(named);
+            turns.a_person_speaks(named.map(Principal::Account).collect());
             return false;
         }
+        let said_to = named.chain(hosted.said_to(message.seq));
+        let named: Vec<Principal> = said_to.map(Principal::Account).collect();
         let next = named.iter().find(|named| agent(names, named));
         turns.an_agent_speaks(&message.from, next);
         match named.is_empty() {

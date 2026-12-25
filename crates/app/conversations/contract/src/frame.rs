@@ -339,6 +339,7 @@ pub struct Rows {
     pub next: Option<Vec<u8>>,
     pub reached: Option<u64>,
     pub time: Option<u64>,
+    pub said_to: Vec<(u64, u64)>,
 }
 
 impl BorshSerialize for Rows {
@@ -346,7 +347,8 @@ impl BorshSerialize for Rows {
         each(&self.items).serialize(writer)?;
         self.next.serialize(writer)?;
         self.reached.serialize(writer)?;
-        self.time.serialize(writer)
+        self.time.serialize(writer)?;
+        self.said_to.serialize(writer)
     }
 }
 
@@ -356,15 +358,16 @@ impl BorshDeserialize for Rows {
         let next = Option::<Vec<u8>>::deserialize_reader(reader)?;
         let mut rest = Vec::new();
         reader.read_to_end(&mut rest)?;
-        let (reached, time) = match decode::<(Option<u64>, Option<u64>)>(&rest) {
-            Some(told) => told,
-            None => (decode::<Option<u64>>(&rest).flatten(), None),
-        };
+        let mut rest = rest.as_slice();
+        let reached = Option::<u64>::deserialize(&mut rest).ok().flatten();
+        let time = Option::<u64>::deserialize(&mut rest).ok().flatten();
+        let said_to = Vec::<(u64, u64)>::deserialize(&mut rest).unwrap_or_default();
         Ok(Rows {
             items,
             next,
             reached,
             time,
+            said_to,
         })
     }
 }
@@ -658,6 +661,7 @@ mod tests {
             next: Some(vec![1]),
             reached: Some(4),
             time: Some(9),
+            said_to: vec![(41, 18)],
         };
         assert_eq!(decode::<Rows>(&encode(&rows)), Some(rows));
     }
@@ -669,6 +673,7 @@ mod tests {
             next: Some(vec![2]),
             reached: Some(5),
             time: Some(70),
+            said_to: vec![(41, 18)],
         };
         let before_reached = encode(&(Vec::<Vec<u8>>::new(), Some(vec![2u8])));
         assert_eq!(
@@ -676,6 +681,7 @@ mod tests {
             Some(Rows {
                 reached: None,
                 time: None,
+                said_to: Vec::new(),
                 ..rows.clone()
             })
         );
@@ -684,6 +690,20 @@ mod tests {
             decode::<Rows>(&before_time),
             Some(Rows {
                 time: None,
+                said_to: Vec::new(),
+                ..rows.clone()
+            })
+        );
+        let before_said_to = encode(&(
+            Vec::<Vec<u8>>::new(),
+            Some(vec![2u8]),
+            Some(5u64),
+            Some(70u64),
+        ));
+        assert_eq!(
+            decode::<Rows>(&before_said_to),
+            Some(Rows {
+                said_to: Vec::new(),
                 ..rows.clone()
             })
         );
@@ -693,6 +713,9 @@ mod tests {
         type BeforeTime = (Vec<Vec<u8>>, Option<Vec<u8>>, Option<u64>);
         let old = decode::<BeforeTime>(&encode(&rows));
         assert_eq!(old, Some((Vec::new(), Some(vec![2]), Some(5))));
+        type BeforeSaidTo = (Vec<Vec<u8>>, Option<Vec<u8>>, Option<u64>, Option<u64>);
+        let old = decode::<BeforeSaidTo>(&encode(&rows));
+        assert_eq!(old, Some((Vec::new(), Some(vec![2]), Some(5), Some(70))));
     }
 
     #[test]

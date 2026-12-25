@@ -60,6 +60,24 @@ fn the_flow_holds_each_now_and_review_and_begins_with_the_words_it_was_asked_in(
 }
 
 #[test]
+fn the_flow_is_told_whose_answer_a_message_of_it_waits_for() {
+    let mut cx = in_a_window("1111");
+    cx.host()
+        .handle::<Asked<::task::Task>>(|query| match query {
+            Query::NewestSteps { .. } => {
+                let question = "duck://example-0a1b2c3d/@ducktape-industries/task/1111/41";
+                let awaits = What::Awaits {
+                    link: question.into(),
+                    awaited: Some(18),
+                };
+                Ok(Reply::Steps(page(vec![step(3, awaits, 21, 92 * DAY)])))
+            }
+            query => answer(query, false),
+        });
+    assert_eq!(rows_asked(&mut cx, 1, None).said_to, [(41, 18)]);
+}
+
+#[test]
 fn a_task_asked_for_nowhere_that_can_be_read_begins_with_who_opened_it() {
     let mut cx = in_a_window("1188");
     let rows = rows_asked(&mut cx, 1, None);

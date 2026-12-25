@@ -74,7 +74,12 @@ fn runs(chat: &Conversation, pane: Pane, messages: &[ChatMessage]) -> Vec<(Folds
     let names = chat.names();
     let tells_words_alone = chat.said_alone && pane == Pane::Timeline;
     let among_agents = match tells_words_alone {
-        true => are_among_agents(messages, names, chat.may_hold_a_persons_words_above()),
+        true => are_among_agents(
+            messages,
+            &chat.hosted,
+            names,
+            chat.may_hold_a_persons_words_above(),
+        ),
         false => Vec::new(),
     };
     let folds = |at: usize| {

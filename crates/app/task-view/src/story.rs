@@ -1,6 +1,6 @@
 //! What the task itself puts in its flow: each NOW it had as the words of whoever set it, each review by
-//! someone other than its owner in a line, and at the very end the words it was asked for in. The
-//! rest of its steps are its record's to show.
+//! someone other than its owner in a line, and at the very end the words it was asked for in; and which
+//! messages there wait for whose answer. The rest of its steps are its record's to show.
 use ::task_contract::{Happened, Step, TaskRow, What};
 use conversations_contract::frame::{Piece, Row, Rows, RowsAsk};
 use conversations_contract::{MsgRow, Principal};
@@ -9,7 +9,7 @@ use view::renamed::Names;
 
 use crate::read::{read_asked, read_task, steps_down};
 use crate::rows::reviewed;
-use crate::words::change_named;
+use crate::words::{change_named, message_of_the_task};
 
 const STEPS_IN_A_PAGE: u64 = 100;
 const ASKED: &str = "asked";
@@ -79,8 +79,21 @@ fn opened(task: &TaskRow) -> Row {
     }
 }
 
+fn said_to(step: &Step, chain: &str) -> Option<(u64, u64)> {
+    let What::Awaits {
+        link,
+        awaited: Some(awaited),
+    } = &step.what
+    else {
+        return None;
+    };
+    let message = message_of_the_task(link, chain, step.task)?;
+    Some((message, *awaited))
+}
+
 pub(crate) async fn read(
     host: Host,
+    chain: Option<String>,
     task: u32,
     wanted: RowsAsk,
     asked_in_before: Option<Row>,
@@ -108,12 +121,16 @@ pub(crate) async fn read(
         began.as_ref().map(|row| row.time),
     ];
     let rows = steps.iter().filter_map(|step| row(step, owner));
+    let waits = steps
+        .iter()
+        .filter_map(|step| said_to(step, chain.as_deref()?));
     Ok(Page {
         rows: Rows {
             items: rows.chain(began).collect(),
             next,
             reached: oldest.map(|step| u64::from(step.seq)),
             time: time.into_iter().flatten().min(),
+            said_to: waits.collect(),
         },
         asked_in,
         reviewers: (steps.iter())
@@ -186,6 +203,27 @@ mod tests {
         ];
         for what in left {
             assert_eq!(row(&step(6, 21, what.clone()), Some(21)), None, "{what:?}");
+        }
+    }
+
+    #[test]
+    fn a_message_of_the_tasks_talk_that_waits_for_someone_is_said_to_them() {
+        const HERE: &str = "duck://duckpond-725bcad1/@ducktape-industries";
+        let waits_at = |place: &str, awaited: Option<u64>| {
+            let link = format!("{HERE}/{place}");
+            let awaits = step(7, 21, What::Awaits { link, awaited });
+            said_to(&awaits, "duckpond-725bcad1")
+        };
+        assert_eq!(waits_at("task/2060/41", Some(18)), Some((41, 18)));
+        let by_its_conversation = "conversations/%40ducktape-industries/task/task/2060/41";
+        assert_eq!(waits_at(by_its_conversation, Some(18)), Some((41, 18)));
+        for (place, awaited) in [
+            ("task/2060/41", None),
+            ("task/2060", Some(18)),
+            ("task/2061/41", Some(18)),
+            ("forge/programs/change/2783", Some(56)),
+        ] {
+            assert_eq!(waits_at(place, awaited), None, "{place}");
         }
     }
 }

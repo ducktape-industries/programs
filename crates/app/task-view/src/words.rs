@@ -118,14 +118,21 @@ pub fn task_linked(link: &str, chain: &str) -> Option<u32> {
     number.parse().ok().filter(|_| names_a_task)
 }
 
-pub(crate) fn is_within_the_task(link: &str, chain: &str, task: u32) -> bool {
-    let Some(link) = on_this_chain(link, chain) else {
-        return false;
-    };
+fn talked_in(link: &str, chain: &str) -> Option<(u32, Option<u64>)> {
+    let link = on_this_chain(link, chain)?;
     let tail: Vec<&str> = link.tail.iter().map(String::as_str).collect();
     let is_same = |one: &str, other: &str| Ok::<_, Infallible>(one == other);
-    let talked_in = ::task_contract::task_talked_in(&link.program, &tail, is_same);
-    talked_in == Ok(Some(task))
+    let Ok(talked_in) = ::task_contract::task_talked_in(&link.program, &tail, is_same);
+    talked_in
+}
+
+pub(crate) fn is_within_the_task(link: &str, chain: &str, task: u32) -> bool {
+    talked_in(link, chain).is_some_and(|(talked_in, _)| talked_in == task)
+}
+
+pub(crate) fn message_of_the_task(link: &str, chain: &str, task: u32) -> Option<u64> {
+    let (talked_in, message) = talked_in(link, chain)?;
+    message.filter(|_| talked_in == task)
 }
 
 #[cfg(test)]

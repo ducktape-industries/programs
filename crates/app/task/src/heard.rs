@@ -282,7 +282,8 @@ fn unbridge(ctx: &ExecCtx) -> Result<(), Error> {
 
 fn talked_in(ctx: &QueryCtx, program: &str, tail: &[String]) -> Result<Option<TaskId>, Error> {
     let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-    task_talked_in(program, &tail, |one, other| ctx.same_program(one, other))
+    let talked_in = task_talked_in(program, &tail, |one, other| ctx.same_program(one, other))?;
+    Ok(talked_in.map(|(task, _)| task))
 }
 
 fn own_room(ctx: &QueryCtx, address: &str) -> Result<Option<TaskId>, Error> {

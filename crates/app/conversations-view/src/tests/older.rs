@@ -1274,6 +1274,7 @@ fn supplied(count: u64, ask: &RowsAsk) -> Rows {
         next: (to > 0).then(|| conversations::frame::encode(&to)),
         reached: Some(to + 1),
         time: Some((to + 1) * APART),
+        ..Rows::default()
     }
 }
 

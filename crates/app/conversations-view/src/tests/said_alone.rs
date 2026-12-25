@@ -363,6 +363,10 @@ fn with_rows(cx: &mut TestAppContext, rows: Vec<(&str, u64)>) {
         items: rows.into_iter().map(said).collect(),
         ..Rows::default()
     };
+    supplied(cx, rows);
+}
+
+fn supplied(cx: &mut TestAppContext, rows: Rows) {
     super::frame::rows_answered(cx, rows);
     let given = encode(&Given {
         said_alone: true,
@@ -374,6 +378,29 @@ fn with_rows(cx: &mut TestAppContext, rows: Vec<(&str, u64)>) {
         ..Framing::default()
     });
     cx.run_until_parked();
+}
+
+#[test]
+fn a_question_that_names_nobody_stands_whole_once_the_embedder_says_it_was_put_to_a_person() {
+    let work = vec![
+        row(1, TECH, "it was the clock"),
+        row(2, TECH, "may it go live?"),
+        row(3, TECH, "read this"),
+        row(4, TECH, "what was built"),
+    ];
+    let (mut cx, view, _) = open_on(holding(work), with_agents);
+    framed(&mut cx, true);
+    assert_eq!(stands(&view), [1], "the embedder says of none of them");
+    supplied(
+        &mut cx,
+        Rows {
+            said_to: vec![(2, 7), (3, REVIEWER)],
+            ..Rows::default()
+        },
+    );
+    assert_eq!(stands(&view), [1, 2, 3], "a line on each side");
+    assert!(cx.has_text("may it go live?"), "{:?}", cx.texts());
+    assert!(!cx.has_text("read this"), "it was put to an agent");
 }
 
 #[test]

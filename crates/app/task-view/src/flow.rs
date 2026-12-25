@@ -127,7 +127,8 @@ impl Tasks {
         let read = cx.keep(
             move |view: &mut Tasks, reading| {
                 let asked_in = view.open.flow.asked_in.clone();
-                story::read(reading.host(), task, wanted.clone(), asked_in)
+                let chain = view.chain.clone();
+                story::read(reading.host(), chain, task, wanted.clone(), asked_in)
             },
             move |view, page, cx| view.rows_read(ask, page, cx),
         );

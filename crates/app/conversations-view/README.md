@@ -194,7 +194,8 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   room of notices alone is read as it is shown. The conversation itself keeps them, whoever hears it.
   What agents say to one another folds to one line a run (`among_agents.rs`, `bursts.rs`): their faces, whoever
   wrote in it or was named, and how many messages, and who saw the line has read them. An agent's message
-  that names a person stands whole, and so does one that names nobody while a person may be waiting on its
+  that names a person stands whole, one the embedder says was put to a person (`Rows::said_to`) as if it named
+  them, and so does one that names nobody while a person may be waiting on its
   author: one a person named, or one that took up a person's words that named nobody, whomever it asked for help
   since. Words of a person that name nobody are not for an agent whose turn another agent gave it since. Where
   older messages are not read yet, `Speakers` tells whether a person wrote among them; if one did, or that is
@@ -220,13 +221,15 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   A route that then names that room or thread alone, as the embedder's address does once it drops
   the landing, leaves the view where it stands.
 - `Given { rows }` and `ROWS` (`RowsAsk { since, after, limit }`, answered
-  `Rows { items, next, reached, time }`): an embedder that supplies rows of its own names their
+  `Rows { items, next, reached, time, said_to }`): an embedder that supplies rows of its own names their
   revision, and the view asks them in pages, newest first, each row whole under a key that stays
   its own. The embedder answers an ask with `limit` entries from `after` on, and where `since` is
   given it reads on until it has passed that block time. `reached` is the place of the oldest entry
   the page read in the embedder's order, larger newer, and `time` the block time down to which its
   rows are whole: that entry's, or a newer one where the embedder still leaves a row out that an
-  older entry may go on with. A page may give no row, or one newer than all it read. The view reads
+  older entry may go on with. A page may give no row, or one newer than all it read. `said_to` pairs a
+  message's seq with an account the entries read say it was put to, which its words may not name; what
+  any page said of a message holds as long as the rows do. The view reads
   as far down as the screen reaches and a screenful above, a page at a time, and in one ask (`since`)
   down to an older row it opens on. While its message list has no place for a row (a tag none of the
   posts has) it asks for none. On a new revision it reads again from the top until a page reaches the newest place it had

@@ -53,6 +53,7 @@ pub(crate) struct Hosted {
     asking: bool,
     refused: bool,
     pub(crate) unfolded: BTreeSet<String>,
+    said_to: BTreeSet<(u64, u64)>,
 }
 
 pub(crate) fn key(row: &Row) -> String {
@@ -110,6 +111,12 @@ impl Hosted {
         self.top = None;
         self.asking = false;
         self.refused = false;
+        self.said_to.clear();
+    }
+
+    pub(crate) fn said_to(&self, message: u64) -> impl Iterator<Item = u64> {
+        let of_the_message = self.said_to.range((message, 0)..=(message, u64::MAX));
+        of_the_message.map(|(_, account)| *account)
     }
 
     pub(crate) fn holds(&self, room: &str, list_key: &str) -> bool {
@@ -190,7 +197,9 @@ impl Hosted {
             next,
             reached,
             time,
+            said_to,
         } = answer;
+        self.said_to.extend(said_to);
         let met = reached.zip(self.mark).is_some_and(|(at, mark)| at <= mark);
         let whole_down_to = time.or(items.last().map(|row| row.time));
         self.take(asked, items);
@@ -348,7 +357,7 @@ mod tests {
             items: rows,
             next: next.map(|next| vec![next]),
             reached: next.map(u64::from),
-            time: None,
+            ..Rows::default()
         })
     }
 
