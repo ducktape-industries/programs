@@ -674,9 +674,17 @@ The `uniform_list` that draws it (through the view's `cx.processor`) hands it
 the rows it lowers (`show`), and the next page is asked for when they reach past the rows
 held, one read out at a time. The list has `count()` rows: the rows held and,
 while the listing goes on, one more that the view draws as loading. The pages
-held stand ("What changed"): when one's answer moves, the pages held are read
-again from the first (cursors do not outlive a write), the ones that did not
-move served as they are. A read refused keeps the rows held and `refused()`
+held stand ("What changed"): when one's answer moves, the pages held are walked
+again from the first, and only what is new is asked: where rows came or went the
+walk goes on to the next row a page held ended on, and from there with the pages
+held after it, once the first of them begins with the row that follows. One new
+row at the top asks one page, whether two pages are held or twenty. The list keeps
+the rows it was read to, so as the top grows its last pages go, and are read again
+when the list reaches them. That holds for a listing whose cursor names the last
+row it gave. Where a cursor counts rows (a repository's commits), each page then
+holds other rows and the node answers each again; where a write outruns a
+listing's cursors (forge's repositories by activity), the list asks every page
+again. A read refused keeps the rows held and `refused()`
 says why: it is asked again after its program's next block, as the list is
 scrolled to where it goes on, or by `reread`, a person's Retry. `failed()` is a
 refusal with no rows to keep. A button that asks for the next page calls

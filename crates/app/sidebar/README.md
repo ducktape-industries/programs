@@ -285,7 +285,9 @@ so again, and who tidies. The arrows go from the line into those three and Enter
 else the line. While the last tidy can be taken back, Undo of it stands there too, and Desk offers Tidy
 for that alone when there is nothing to ask: no unstarred row, or quickchat not running. The agent is the one the person picks there, among harness's `Askable` agents, kept in the
 shared field `desk/tidier` (an account number); with none kept, Tidy asks who first and goes on
-once one is picked, and no agent is assumed. Another place turned to, a tidy begun on another device or a
+once one is picked, and no agent is assumed. The choice lists the first page of `Askable`; where more
+answer the reader, a field over it finds them by name (`AskableNamed`, its first page), so what it asks
+stays the same however many agents there are. Those questions stand only while who tidies is asked. Another place turned to, a tidy begun on another device or a
 Desk left with nothing to ask and no tidy to take back closes it. Its sentences and those under Desk's head are in the
 app's language, English or Korean (`words.rs`).
 Tidy there sends quickchat's `Ask` from the person's account through `quickchat-ask`'s `send`, once,
@@ -577,7 +579,7 @@ The draw only reads, and lowers again only the rows of which something shown mov
   what a press on it does: it holds its own spot, never its place in the list, which moves under it.
 - `titles.rs`: the titles and the endings asked of each program, and the icons.
 - `menu.rs`: what is over the lines, a menu, a name being written or what Tidy asks, which `asking.rs`
-  holds and draws. `carried.rs` is what the pointer holds, `picks.rs` the row picked and what a press or a key does to it.
+  holds and draws. `offered.rs` is who may tidy, as harness answers it. `carried.rs` is what the pointer holds, `picks.rs` the row picked and what a press or a key does to it.
 - `read.rs`: each item pressed until what it holds is read. `involved.rs`: where each place was read.
 - `choices.rs`: settles what the app says the person chose (`slot.choices`, held in `slot.rs`) with
   the account's settings, as either is told and only once the seated reader's Desk is read. None of

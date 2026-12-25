@@ -66,6 +66,20 @@ impl Tongue {
         }
     }
 
+    pub(crate) fn find_an_agent(self) -> &'static str {
+        match self {
+            Tongue::English => "Find an agent",
+            Tongue::Korean => "에이전트 찾기",
+        }
+    }
+
+    pub(crate) fn nobody_named(self) -> &'static str {
+        match self {
+            Tongue::English => "No agent by that name",
+            Tongue::Korean => "그 이름의 에이전트가 없습니다",
+        }
+    }
+
     pub(crate) fn tidying(self, agent: &str) -> String {
         match self {
             Tongue::English => format!("{agent} is tidying"),

@@ -7,6 +7,7 @@ use view::wire;
 const LINE: &str = "desk-tidy-line";
 const WORDS: &str = "Releases only";
 const CHAT: &str = "desk-tidy-chat";
+const NAMED: &str = "desk-tidier-named";
 
 fn desk_of_two(quickchat: &Quickchat) -> TestAppContext {
     let mut cx = TestAppContext::new();
@@ -153,6 +154,119 @@ fn the_words_wait_for_who_tidies_and_the_group_the_answer_folds_is_shut_until_un
     press(&mut cx, "desk-tidy-undo");
     assert!(on_desk(&cx, "a") & on_desk(&cx, "b"));
     assert!(!cx.has_text("Later"), "{:?}", cx.texts());
+}
+
+fn answered_by(cx: &TestAppContext, count: u64) {
+    let agents: Vec<_> = (0..count)
+        .map(|at| harness::AskableAgent {
+            agent: 1_000 + at,
+            name: format!("agent {at}"),
+        })
+        .collect();
+    cx.host().handle::<Asked<harness::Harness>>(move |query| {
+        let (mut listed, page) = match query {
+            harness::Query::Askable { page, .. } => (agents.clone(), page),
+            harness::Query::AskableNamed { starts, page, .. } => {
+                let named = agents
+                    .iter()
+                    .filter(|agent| agent.name.starts_with(&starts));
+                (named.cloned().collect(), page)
+            }
+            other => panic!("Tidy asked harness {other:?}"),
+        };
+        assert_eq!(page.after, None, "a first page is all it asks");
+        let next = (listed.len() > 20).then(|| vec![1]);
+        listed.truncate(20);
+        Ok(harness::Reply::Askable(harness::PageResponse {
+            height: 1,
+            items: listed,
+            next,
+        }))
+    });
+}
+
+#[test]
+fn who_tidies_is_one_question_however_many_agents_answer_and_a_typed_name_finds_the_others() {
+    let harness_asked = |cx: &TestAppContext| {
+        let asked = cx.host().requests::<Asked<harness::Harness>>();
+        (
+            asked.len(),
+            cx.host().stand::<harness::Harness>().standing(),
+        )
+    };
+    for (count, is_found_by_name) in [(3, false), (20, false), (1_000, true)] {
+        let mut cx = desk_of_two(&Quickchat::default());
+        answered_by(&cx, count);
+        say(&mut cx, WORDS);
+        assert_eq!(harness_asked(&cx), (1, 1), "{count} agents");
+        assert!(cx.find("desk-tidier-1002").is_some(), "{:?}", cx.texts());
+        assert_eq!(cx.find(NAMED).is_some(), is_found_by_name, "{count} agents");
+        assert_eq!(focused(&cx), Some("desk-tidiers"));
+    }
+
+    let mut cx = desk_of_two(&Quickchat::default());
+    answered_by(&cx, 1_000);
+    say(&mut cx, WORDS);
+    cx.simulate_input(NAMED, "zz");
+    cx.run_until_parked();
+    assert!(cx.has_text("No agent by that name"), "{:?}", cx.texts());
+    cx.simulate_submit(NAMED);
+    cx.run_until_parked();
+    assert!(cx.find(NAMED).is_some(), "there is nobody to pick");
+    cx.simulate_input(NAMED, "agent 99");
+    cx.run_until_parked();
+    assert_eq!(harness_asked(&cx), (3, 2), "one question a name");
+    assert!(cx.find("desk-tidier-1000").is_none(), "{:?}", cx.texts());
+    cx.simulate_field_key(NAMED, "down");
+    cx.run_until_parked();
+    assert!(cx.interactivity("desk-tidier-1990").aria.active_descendant);
+    cx.simulate_submit(NAMED);
+    cx.run_until_parked();
+    assert!(cx.has_text("Agent 1990 is tidying"), "{:?}", cx.texts());
+    assert!(cx.has_text("· Releases only"), "{:?}", cx.texts());
+    assert_eq!(
+        harness_asked(&cx),
+        (3, 0),
+        "nothing stands once it is picked"
+    );
+}
+
+#[test]
+fn enter_picks_nobody_until_the_name_typed_last_is_answered() {
+    let mut cx = desk_of_two(&Quickchat::default());
+    answered_by(&cx, 1_000);
+    say(&mut cx, WORDS);
+    cx.simulate_input(NAMED, "agent 1");
+    cx.run_until_parked();
+    assert!(cx.find("desk-tidier-1001").is_some(), "{:?}", cx.texts());
+
+    cx.host().never::<Asked<harness::Harness>>();
+    cx.simulate_input(NAMED, "agent 99");
+    cx.run_until_parked();
+    let of_the_name_before = |cx: &TestAppContext| cx.find("desk-tidier-1001").is_some();
+    assert!(!of_the_name_before(&cx), "{:?}", cx.texts());
+    assert!(cx.has_text("Reading"), "{:?}", cx.texts());
+    cx.simulate_submit(NAMED);
+    cx.run_until_parked();
+    assert_eq!(asked(&cx), "[]", "no agent is asked to tidy");
+    answered_by(&cx, 1_000);
+    cx.host().answer_held::<Asked<harness::Harness>>();
+    cx.run_until_parked();
+    assert!(cx.find("desk-tidier-1099").is_some(), "{:?}", cx.texts());
+
+    cx.host()
+        .refuse::<Asked<harness::Harness>>("unreachable", "the link is down");
+    cx.simulate_input(NAMED, "agent 5");
+    cx.run_until_parked();
+    assert!(
+        cx.find("desk-tidiers-refused").is_some(),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(cx.find("desk-tidier-1099").is_none());
+    answered_by(&cx, 1_000);
+    press(&mut cx, "desk-tidiers-retry");
+    assert!(cx.find("desk-tidier-1005").is_some(), "{:?}", cx.texts());
 }
 
 #[test]

@@ -16,9 +16,9 @@ use view::prelude::*;
 use view::{Running, Task};
 
 use crate::Sidebar;
-use crate::asking::Ask;
 use crate::groups::group_name;
 use crate::model::{OPEN, OpenItem, Rows, Writes};
+use crate::offered::Offered;
 use crate::sharing::ROW;
 use crate::words::Tongue;
 use notifications_contract::Filed;
@@ -438,9 +438,7 @@ struct Awaited {
 pub(crate) struct Tidy {
     pub(crate) quickchat: Running,
     pub(crate) refused: Option<(u64, String)>,
-    agents: Option<Vec<harness_contract::AskableAgent>>,
-    pub(crate) agents_refused: Option<String>,
-    reading_agents: Option<Task<()>>,
+    pub(crate) offered: Offered,
     asking: Option<Task<()>>,
     reading: Option<(Awaited, Task<()>)>,
     pub(crate) in_doubt: bool,
@@ -488,15 +486,6 @@ impl Sidebar {
     pub(crate) fn agent_name(&self, agent: u64) -> String {
         let name = self.accounts.faces().name(agent);
         name.map_or_else(|| format!("Agent {agent}"), str::to_owned)
-    }
-
-    pub(crate) fn tidiers(&self) -> &[harness_contract::AskableAgent] {
-        self.tidy.agents.as_deref().unwrap_or_default()
-    }
-
-    pub(crate) fn waits_for_its_tidiers(&self) -> bool {
-        let none_read = self.tidy.agents.is_none() & self.tidy.agents_refused.is_none();
-        self.tidy.reading_agents.is_some() | (none_read & self.whose.account().is_some())
     }
 
     pub(crate) fn asks_for_a_tidy(&self) -> bool {
@@ -553,48 +542,6 @@ impl Sidebar {
             self.tidy.reading = None;
             self.tidy.in_doubt = false;
         }
-    }
-
-    pub(crate) fn read_tidiers_shown(&mut self, cx: &mut Context<Self>) {
-        let shows = self.over.asking().is_some_and(Ask::picks_who);
-        let is_out = self.tidy.reading_agents.is_some();
-        if shows & !is_out & self.waits_for_its_tidiers() {
-            self.read_tidiers(cx);
-        }
-    }
-
-    pub(crate) fn read_tidiers(&mut self, cx: &mut Context<Self>) {
-        let Some(account) = self.reader.account else {
-            return;
-        };
-        let host = cx.host();
-        let read = async move {
-            let mut agents = Vec::new();
-            let mut after = None;
-            loop {
-                let page = harness_contract::PageRequest { after, limit: None };
-                let read = host
-                    .query(harness_contract::ask::Askable { account, page })
-                    .await?;
-                agents.extend(read.items);
-                match read.next {
-                    Some(next) => after = Some(next),
-                    None => return Ok::<_, Error>(agents),
-                }
-            }
-        };
-        self.tidy.reading_agents = Some(cx.land(read, |view, read, cx| {
-            view.tidy.reading_agents = None;
-            view.tidy.agents_refused = None;
-            match read {
-                Ok(agents) => view.tidy.agents = Some(agents),
-                Err(refusal) => {
-                    cx.log_refused("the agents that may tidy Desk", &refusal);
-                    view.tidy.agents_refused = Some(design::sentence(&refusal));
-                }
-            }
-            cx.notify();
-        }));
     }
 
     pub(crate) fn start_tidying(

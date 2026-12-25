@@ -15,6 +15,7 @@ mod notes;
 mod notices;
 mod notifier;
 mod now;
+mod offered;
 mod phone;
 mod picks;
 mod read;
@@ -331,7 +332,7 @@ impl Sidebar {
         self.once_moved(Step::Titles, Self::ask_titles, cx);
         self.follow_notices(cx);
         self.read_tidy(cx);
-        self.read_tidiers_shown(cx);
+        self.follow_tidiers(cx);
         self.walk_pressed(cx);
         self.once_moved(Step::Findable, Self::offer_findable, cx);
         self.once_moved(Step::Panes, Self::offer_trails, cx);

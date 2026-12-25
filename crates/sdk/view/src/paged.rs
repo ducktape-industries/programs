@@ -20,10 +20,12 @@ type Told<V> = Box<dyn FnOnce(&mut V, &mut Context<V>)>;
 
 /// A cursored listing held a page at a time in a slot of the view `V` that shows it, which `at`
 /// finds: it reads into that slot, notifies the view when its rows move, and replacing or
-/// dropping the slot cancels the read on its way. Each page held stands on the node: when one
-/// moves it is read again, and the pages after it only where it now ends on another row. A
-/// `stale` cursor reads the listing again from its first page; any other refusal takes the rows'
-/// place only while none are held.
+/// dropping the slot cancels the read on its way. Each page held stands on the node, and is asked
+/// again by no write above it: where rows came or went, the walk reads what is new up to the next
+/// row a page held ended on, and goes on with the pages held after that one, so one new row at
+/// the top asks one page however many are held, in a listing whose cursor names a row. As the top grows, the end goes, back to the rows
+/// the list was read to. A `stale` cursor reads the listing again from its first page; any other
+/// refusal takes the rows' place only while none are held.
 pub struct Paged<T, V> {
     ask: Ask<T>,
     at: At<T, V>,
@@ -33,6 +35,8 @@ pub struct Paged<T, V> {
     rows: Vec<T>,
     held: Vec<Held>,
     next: Option<Vec<u8>>,
+    /// The rows held when the list last read on.
+    depth: usize,
     reading: Option<(usize, Task<()>)>,
     hearing: Option<Task<()>>,
     failed: Option<Error>,
@@ -54,6 +58,74 @@ struct Walked<T> {
     rows: Vec<T>,
     held: Vec<Held>,
     next: Option<Vec<u8>>,
+}
+
+/// How far a walk goes: past `pages` of the `held` pages there were, or to `depth` rows.
+struct Until {
+    pages: usize,
+    held: usize,
+    depth: usize,
+}
+
+/// Where a page read has the last row of a page held: how many of those are then passed, where
+/// that row ends, and the cursor that asked the held page after it.
+struct Met {
+    passed: usize,
+    end: usize,
+    next: Option<Vec<u8>>,
+}
+
+/// What a page had past the row a held one ends on. The held page after it begins with these rows,
+/// or the walk takes them back and goes on with the cursor their own page gave.
+struct Cut<T> {
+    rows: Vec<T>,
+    next: Option<Vec<u8>>,
+    passed: usize,
+}
+
+impl<T: PartialEq> Cut<T> {
+    fn goes_on_in(&self, page: &Result<Page<T>, Error>) -> bool {
+        let first = page.as_ref().ok().and_then(|(rows, _)| rows.first());
+        first.is_some() && first == self.rows.first()
+    }
+}
+
+impl<T> Walked<T> {
+    fn new() -> Self {
+        Walked {
+            rows: Vec::new(),
+            held: Vec::new(),
+            next: None,
+        }
+    }
+
+    fn take(&mut self, after: Option<Vec<u8>>, (rows, next): Page<T>) {
+        self.rows.extend(rows);
+        let end = self.rows.len();
+        self.held.push(Held { after, end });
+        self.next = next;
+    }
+
+    fn cut(&mut self, met: Met, passed: usize) -> Cut<T> {
+        let rows = self.rows.split_off(met.end);
+        if let Some(page) = self.held.last_mut() {
+            page.end = met.end;
+        }
+        let next = std::mem::replace(&mut self.next, met.next);
+        Cut { rows, next, passed }
+    }
+
+    fn take_back(&mut self, cut: Cut<T>) {
+        self.rows.extend(cut.rows);
+        if let Some(page) = self.held.last_mut() {
+            page.end = self.rows.len();
+        }
+        self.next = cut.next;
+    }
+
+    fn is_over(&self, passed: usize, until: &Until) -> bool {
+        self.next.is_none() | (passed >= until.pages) | (self.rows.len() >= until.depth)
+    }
 }
 
 impl<T, V> Paged<T, V> {
@@ -143,6 +215,7 @@ impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
             rows: Vec::new(),
             held: Vec::new(),
             next: None,
+            depth: 1,
             reading: None,
             hearing: None,
             failed: None,
@@ -208,6 +281,7 @@ impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
                         let end = paged.rows.len();
                         paged.held.push(Held { after, end });
                         paged.next = next;
+                        paged.depth = end.max(1);
                     }
                     Err(refusal) if refusal.code == ::error::code::STALE => {
                         return paged.walk(paged.held.len() + 1, true, cx);
@@ -269,8 +343,18 @@ impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
         self.asks.begin();
         self.hearing = None;
         let (ask, at, asks) = (self.ask.clone(), self.at.clone(), self.asks.clone());
+        let reads_on = pages > self.held.len();
+        let until = Until {
+            pages,
+            held: if anew { 0 } else { self.held.len() },
+            depth: if reads_on {
+                self.rows.len() + 1
+            } else {
+                self.depth
+            },
+        };
         let task = cx.spawn(async move |view, cx| {
-            let walked = walk(&view, cx, &at, &ask, &asks.reading(), (pages, anew)).await;
+            let walked = walk(&view, cx, &at, &ask, &asks.reading(), until).await;
             let _ = view.update(cx, |view, cx| {
                 let Some(paged) = at(view) else { return };
                 let was_read = walked.is_ok();
@@ -305,6 +389,9 @@ impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
                 let first = self.held.is_empty();
                 let moved =
                     first || goes_on_moved || self.failed.is_some() || self.rows != walked.rows;
+                if wanted > self.held.len() {
+                    self.depth = walked.rows.len().max(1);
+                }
                 (self.rows, self.held, self.next) = (walked.rows, walked.held, walked.next);
                 self.failed = None;
                 if self.refused.take().is_some() {
@@ -315,7 +402,7 @@ impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
             Err(refusal) => self.was_refused(wanted, refusal, cx),
         };
         if self.asks.has_moved() {
-            self.read(wanted, cx);
+            self.read(self.wanted(), cx);
             return moved;
         }
         let (heard, at) = (self.asks.moved(), self.at.clone());
@@ -346,17 +433,28 @@ impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
         moved
     }
 
-    fn cursor_after(&self, index: usize, last: Option<&T>) -> Option<Vec<u8>> {
-        let page = self.held.get(index)?;
-        let ends_on = page.end.checked_sub(1).and_then(|at| self.rows.get(at));
-        let same_end = ends_on.is_some() && ends_on == last;
-        if !same_end {
-            return None;
-        }
-        match self.held.get(index + 1) {
-            Some(page) => page.after.clone(),
-            None => self.next.clone(),
-        }
+    /// The page read ends `rows` from `start` on: where it has the last row of one of the pages
+    /// `held`, the first where it ends on that very row, else the farthest.
+    fn meets(&self, held: Range<usize>, rows: &[T], start: usize) -> Option<Met> {
+        let last_of = |index: usize| {
+            let page = self.held.get(index)?;
+            self.rows.get(page.end.checked_sub(1)?)
+        };
+        let first = held.clone().next()?;
+        let (index, end) = match last_of(first) == rows.last() {
+            true => (first, rows.len()),
+            false => held.rev().find_map(|index| {
+                let last = last_of(index)?;
+                let at = rows[start..].iter().rposition(|row| row == last)?;
+                Some((index, start + at + 1))
+            })?,
+        };
+        let after = self.held.get(index + 1);
+        Some(Met {
+            passed: index + 1,
+            end,
+            next: after.and_then(|page| page.after.clone()),
+        })
     }
 }
 
@@ -374,40 +472,51 @@ async fn walk<T: PartialEq + 'static, V: 'static>(
     at: &At<T, V>,
     ask: &Ask<T>,
     reading: &Reading,
-    (pages, mut anew): (usize, bool),
+    mut until: Until,
 ) -> Result<Walked<T>, Error> {
-    let mut walked = Walked {
-        rows: Vec::new(),
-        held: Vec::new(),
-        next: None,
-    };
+    let mut walked = Walked::new();
     let mut after: Option<Vec<u8>> = None;
+    let mut cut: Option<Cut<T>> = None;
+    let mut passed = 0;
     loop {
         let page = ask(reading, after.clone()).await;
         let stale = page
             .as_ref()
             .is_err_and(|refusal| refusal.code == ::error::code::STALE);
-        let started_over = after.is_some() && stale;
-        if started_over {
-            (walked.rows, walked.held, after) = (Vec::new(), Vec::new(), None);
-            anew = true;
-            continue;
+        let elsewhere = cut.take().filter(|cut| !cut.goes_on_in(&page));
+        if let Some(cut) = elsewhere {
+            passed = cut.passed;
+            walked.take_back(cut);
+            if stale {
+                (until.held, passed) = (0, walked.held.len());
+            }
+        } else {
+            let started_over = after.is_some() && stale;
+            if started_over {
+                (walked, after, passed) = (Walked::new(), None, 0);
+                until.held = 0;
+                continue;
+            }
+            let start = walked.rows.len();
+            walked.take(after.clone(), page?);
+            let met = view.update(cx, |view, _| {
+                let held = passed..until.held;
+                at(view).and_then(|paged| paged.meets(held, &walked.rows, start))
+            });
+            let before = passed;
+            match met.ok().flatten() {
+                None => passed += usize::from(passed >= until.held),
+                Some(met) => {
+                    passed = met.passed;
+                    let has_more = met.end < walked.rows.len();
+                    let goes_on_elsewhere = (passed < until.held) & (met.next != after);
+                    if has_more & goes_on_elsewhere & !walked.is_over(passed, &until) {
+                        cut = Some(walked.cut(met, before));
+                    }
+                }
+            }
         }
-        let (rows, next) = page?;
-        walked.rows.extend(rows);
-        walked.held.push(Held {
-            after,
-            end: walked.rows.len(),
-        });
-        let index = walked.held.len() - 1;
-        let last = walked.rows.last();
-        let kept = view.update(cx, |view, _| {
-            let paged = at(view).filter(|_| !anew);
-            paged.and_then(|paged| paged.cursor_after(index, last))
-        });
-        walked.next = next.map(|next| kept.ok().flatten().unwrap_or(next));
-        let done = walked.held.len() >= pages || walked.next.is_none();
-        if done {
+        if walked.is_over(passed, &until) {
             return Ok(walked);
         }
         after = walked.next.clone();
@@ -423,7 +532,8 @@ mod tests {
     use crate::wire::Event;
     use crate::{Context, Entity, IntoElement, ParentElement, Render, Styled, View, Window};
     use serde::{Deserialize, Serialize};
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
+    use std::collections::BTreeMap;
     use std::ops::Range;
     use std::rc::Rc;
 
@@ -505,6 +615,10 @@ mod tests {
     }
     const PER_PAGE: u64 = 64;
 
+    fn outrun() -> crate::host::Error {
+        crate::host::Error::new(::error::code::STALE, "the listing changed; restart it")
+    }
+
     fn serve(cx: &TestAppContext, len: u64) -> Listing {
         let listing = Listing {
             len: Rc::new(Cell::new(len)),
@@ -524,12 +638,7 @@ mod tests {
                 Some([version, offset @ ..]) if *version == self.version.get() => {
                     u64::from_be_bytes(offset.try_into().unwrap())
                 }
-                Some(_) => {
-                    return Err(crate::host::Error::new(
-                        ::error::code::STALE,
-                        "the listing changed; restart it",
-                    ));
-                }
+                Some(_) => return Err(outrun()),
             };
             let end = (start + PER_PAGE).min(self.len.get());
             let next = (end < self.len.get()).then(|| {
@@ -652,6 +761,227 @@ mod tests {
         });
         assert_eq!(cx.renders(), renders + 1, "the rows that moved, once");
         assert_eq!(moved(&view), told + 1, "told the view once");
+    }
+
+    /// What a listing's cursor holds beside its place: nothing, the rows before it in place of the
+    /// last row's own, or the writes it was made after, which the next write outruns.
+    #[derive(Clone, Copy, PartialEq)]
+    enum Cursors {
+        NameARow,
+        CountRows,
+        PinWrites,
+    }
+
+    /// A listing newest first: each row under the place it is listed at, the highest first.
+    #[derive(Clone)]
+    struct Newest {
+        rows: Rc<RefCell<BTreeMap<u64, u64>>>,
+        writes: Rc<Cell<u64>>,
+        cursors: Cursors,
+    }
+
+    impl Newest {
+        fn pin(&self) -> u64 {
+            match self.cursors {
+                Cursors::PinWrites => self.writes.get(),
+                Cursors::NameARow | Cursors::CountRows => 0,
+            }
+        }
+
+        fn page(&self, after: Option<Vec<u8>>) -> Result<Page<u64>, crate::host::Error> {
+            let number = |bytes: &[u8]| u64::from_be_bytes(bytes.try_into().unwrap());
+            let after = after.map(|cursor| (number(&cursor[..8]), number(&cursor[8..])));
+            if after.is_some_and(|(pin, _)| pin != self.pin()) {
+                return Err(outrun());
+            }
+            let at = after.map(|(_, at)| at);
+            let (skipped, below) = match self.cursors {
+                Cursors::CountRows => (at.unwrap_or(0), u64::MAX),
+                Cursors::NameARow | Cursors::PinWrites => (0, at.unwrap_or(u64::MAX)),
+            };
+            let rows = self.rows.borrow();
+            let newest = rows.iter().rev().map(|(place, row)| (*place, *row));
+            let mut left = newest
+                .filter(|(place, _)| *place < below)
+                .skip(skipped as usize)
+                .peekable();
+            let page: Vec<_> = left.by_ref().take(PER_PAGE as usize).collect();
+            let next = left.peek().and(page.last()).map(|(place, _)| {
+                let at = match self.cursors {
+                    Cursors::CountRows => skipped + PER_PAGE,
+                    Cursors::NameARow | Cursors::PinWrites => *place,
+                };
+                [self.pin(), at].map(u64::to_be_bytes).concat()
+            });
+            Ok((page.into_iter().map(|(_, row)| row).collect(), next))
+        }
+
+        fn add(&self, row: u64) {
+            let mut rows = self.rows.borrow_mut();
+            let top = rows.keys().next_back().map_or(0, |place| place + 1);
+            rows.insert(top, row);
+            self.writes.set(self.writes.get() + 1);
+        }
+
+        fn remove(&self, row: u64) {
+            self.rows.borrow_mut().retain(|_, held| *held != row);
+            self.writes.set(self.writes.get() + 1);
+        }
+    }
+
+    struct Read {
+        cx: TestAppContext,
+        listing: Newest,
+        view: Entity<History>,
+    }
+
+    impl Read {
+        /// A listing of 10,000 rows, its newest the highest, read `pages` pages far.
+        fn to(pages: usize, cursors: Cursors) -> Read {
+            let mut cx = TestAppContext::new();
+            let rows = (0..10_000).map(|row| (row, row)).collect();
+            let listing = Newest {
+                rows: Rc::new(RefCell::new(rows)),
+                writes: Rc::default(),
+                cursors,
+            };
+            let served = listing.clone();
+            cx.host()
+                .handle::<Query<Numbers>>(move |after| served.page(after));
+            let view = cx.open::<History>();
+            for held in 1..pages {
+                let end = held * PER_PAGE as usize;
+                cx.simulate_range("history", end - 14..end);
+            }
+            let read = Read { cx, listing, view };
+            assert_eq!(read.asked(), pages);
+            assert_eq!(read.held(), pages * PER_PAGE as usize);
+            read
+        }
+
+        fn asked(&self) -> usize {
+            self.cx.host().requests::<Query<Numbers>>().len()
+        }
+
+        fn held(&self) -> usize {
+            rows(&self.view, |rows| rows.rows().len())
+        }
+
+        /// How many pages the write made the list ask, which then shows what the listing holds.
+        fn asks_after(&mut self, write: impl FnOnce(&Newest)) -> usize {
+            let before = self.asked();
+            write(&self.listing);
+            self.cx.host().stand::<Numbers>().moved();
+            self.cx.run_until_parked();
+            let newest: Vec<u64> = {
+                let rows = self.listing.rows.borrow();
+                rows.values().rev().copied().collect()
+            };
+            rows(&self.view, |rows| {
+                assert_eq!(rows.rows(), &newest[..rows.rows().len()]);
+                assert!(rows.goes_on() && rows.refused().is_none());
+            });
+            self.asked() - before
+        }
+    }
+
+    #[test]
+    fn a_new_row_at_the_top_asks_one_page_however_far_the_list_was_read() {
+        for (pages, asks) in [(1, 0), (2, 1), (20, 1)] {
+            let mut read = Read::to(pages, Cursors::NameARow);
+            for row in 10_000..10_003 {
+                let asked = read.asks_after(|listing| listing.add(row));
+                assert_eq!(asked, asks, "{pages} pages held, row {row}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_list_left_open_as_its_top_grows_keeps_the_rows_it_was_read_to() {
+        let mut read = Read::to(3, Cursors::NameARow);
+        let (depth, page) = (read.held(), PER_PAGE as usize);
+        for row in 10_000..10_200 {
+            let asked = read.asks_after(|listing| listing.add(row));
+            let held = read.held();
+            assert_eq!(asked, 1, "row {row}");
+            assert!((depth..depth + page).contains(&held), "{held} rows held");
+        }
+        let end = read.held();
+        read.cx.simulate_range("history", end - 14..end);
+        assert!(read.held() > end, "scrolled to its end, it reads on");
+    }
+
+    #[test]
+    fn a_row_that_leaves_or_climbs_asks_only_the_pages_it_touches() {
+        let page = PER_PAGE as usize;
+        let ends_the_fifth = 10_000 - 5 * PER_PAGE;
+        let mut read = Read::to(20, Cursors::NameARow);
+        let left = read.asks_after(|listing| listing.remove(ends_the_fifth + 9));
+        assert_eq!(
+            (left, read.held()),
+            (0, 20 * page - 1),
+            "a row within a page"
+        );
+        let mut read = Read::to(20, Cursors::NameARow);
+        let left = read.asks_after(|listing| listing.remove(ends_the_fifth));
+        assert_eq!(
+            (left, read.held()),
+            (1, 20 * page - 1),
+            "the row a page ends on"
+        );
+        let mut read = Read::to(20, Cursors::NameARow);
+        let climbed = read.asks_after(|listing| {
+            listing.remove(ends_the_fifth);
+            listing.add(ends_the_fifth);
+        });
+        assert_eq!(
+            (climbed, read.held()),
+            (2, 20 * page),
+            "it climbs to the top"
+        );
+        let mut read = Read::to(20, Cursors::NameARow);
+        let grown = read.asks_after(|listing| (10_000..10_100).for_each(|row| listing.add(row)));
+        assert_eq!(grown, 2, "more rows than a page holds");
+        assert!((20 * page..21 * page).contains(&read.held()));
+    }
+
+    #[test]
+    fn a_page_of_rows_that_comes_or_leaves_whole_is_neither_doubled_nor_skipped() {
+        let page = PER_PAGE as usize;
+        let come = 10_000..10_000 + PER_PAGE;
+        for cursors in [Cursors::NameARow, Cursors::CountRows, Cursors::PinWrites] {
+            for pages in [3, 20] {
+                let mut read = Read::to(pages, cursors);
+                read.asks_after(|listing| come.clone().for_each(|row| listing.add(row)));
+                assert_eq!(read.held(), pages * page);
+                read.asks_after(|listing| come.clone().for_each(|row| listing.remove(row)));
+                assert_eq!(
+                    read.held(),
+                    (pages - 1) * page,
+                    "its end stays where it was"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_listing_whose_cursor_counts_rows_asks_nothing_new_and_shows_every_row_once() {
+        let ends_the_fifth = 10_000 - 5 * PER_PAGE;
+        let mut read = Read::to(20, Cursors::CountRows);
+        assert_eq!(read.asks_after(|listing| listing.add(10_000)), 0);
+        assert_eq!(read.held(), 20 * PER_PAGE as usize);
+        read.asks_after(|listing| listing.remove(ends_the_fifth + 9));
+        read.asks_after(|listing| listing.remove(ends_the_fifth));
+        read.asks_after(|listing| (10_001..10_101).for_each(|row| listing.add(row)));
+    }
+
+    #[test]
+    fn a_listing_whose_cursors_a_write_outruns_asks_each_page_once() {
+        let mut read = Read::to(20, Cursors::PinWrites);
+        for row in 10_000..10_003 {
+            assert_eq!(read.asks_after(|listing| listing.add(row)), 19);
+        }
+        assert_eq!(read.held(), 20 * PER_PAGE as usize);
     }
 
     #[test]

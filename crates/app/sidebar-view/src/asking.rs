@@ -10,6 +10,7 @@ use view::wire::{
 use view::{Div, Edges, Point, Stateful};
 
 use crate::menu::Over;
+use crate::offered::Listed;
 use crate::render::pressable;
 use crate::tidy::sentence;
 use crate::words::Tongue;
@@ -23,18 +24,26 @@ const WHO: &str = "desk-tidy-who";
 const GO: &str = "desk-tidy-go";
 const UNDO: &str = "desk-tidy-undo-kept";
 const TIDIERS: &str = "desk-tidiers";
+const FINDER: &str = "desk-tidier-named";
 
-/// The line being written, the choice under it the arrows are on, and whether who tidies is asked.
+/// The line being written, the choice under it the arrows are on, and whether who tidies is asked,
+/// with the name typed for them.
 #[derive(Default)]
 pub(crate) struct Ask {
     line: TextField,
     on: Option<usize>,
     picking: Option<Then>,
+    finder: TextField,
 }
 
 impl Ask {
     pub(crate) fn picks_who(&self) -> bool {
         self.picking.is_some()
+    }
+
+    pub(crate) fn named(&self) -> Option<String> {
+        self.picking.as_ref()?;
+        Some(self.finder.text().trim().to_owned())
     }
 }
 
@@ -189,12 +198,41 @@ impl Sidebar {
     }
 
     fn ask_who(&mut self, then: Then, window: &mut Window, cx: &mut Context<Self>) {
-        self.read_tidiers(cx);
         if let Some(ask) = self.over.asking_mut() {
             (ask.on, ask.picking) = (None, Some(then));
+            ask.finder = TextField::default();
         }
-        self.focus_the_ask(TIDIERS, window);
+        let first = match self.finds_tidiers() {
+            true => FINDER,
+            false => TIDIERS,
+        };
+        self.focus_the_ask(first, window);
         cx.notify();
+    }
+
+    /// The agent of those listed that Enter picks: the one the arrows are on, else the one who
+    /// tidies now, else the first.
+    fn tidier_lit(&self, ask: &Ask) -> usize {
+        let agents = self.tidiers();
+        let picked = (agents.iter()).position(|agent| Some(agent.agent) == self.tidier());
+        let last = agents.len().saturating_sub(1);
+        ask.on.or(picked).unwrap_or(0).min(last)
+    }
+
+    fn step_among_tidiers(&mut self, down: bool, cx: &mut Context<Self>) {
+        let Some(ask) = self.over.asking() else {
+            return;
+        };
+        let (at, count) = (self.tidier_lit(ask), self.tidiers().len());
+        self.stand_on(stepped(Some(at), down, count).or(Some(at)), cx);
+    }
+
+    fn pick_the_lit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let shows_none_lit = self.phone.held | self.tidiers().is_empty();
+        let lit = self.over.asking().map(|ask| self.tidier_lit(ask));
+        if let Some(at) = lit.filter(|_| !shows_none_lit) {
+            self.who_picked(at, window, cx);
+        }
     }
 
     fn who_picked(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -246,8 +284,18 @@ impl Sidebar {
         let frame = match (ask.picks_who(), self.asks_for_a_tidy()) {
             (true, _) => {
                 let tallest = self.page(ladder, cx);
+                let finder = self.finder(ask, tongue, cx).map(|finder| {
+                    (finder.w_full().min_h(ladder.control).px(space::LG))
+                        .bg(theme.background)
+                        .text_color(theme.foreground)
+                        .text_type(ladder.body)
+                });
                 let who = self.who(ask, tongue, ladder, theme, cx);
-                frame.child(who.py(space::XXS).max_h(tallest).overflow_y_scroll())
+                let who = who.max_h(tallest).overflow_y_scroll();
+                match finder {
+                    Some(finder) => frame.child(finder).child(section(who)),
+                    None => frame.child(who.py(space::XXS)),
+                }
             }
             (false, false) => frame.children(undo),
             (false, true) => {
@@ -285,12 +333,20 @@ impl Sidebar {
         let ask = self.over.asking()?;
         let out = cx.listener(|view, _: &(), window, cx| view.step_out_of_the_ask(window, cx));
         let body = div().flex().flex_col();
+        let boxed = |field: Input| {
+            div()
+                .px(space::BLOCK)
+                .pt(space::XXS)
+                .pb(space::SM)
+                .child(design::field(field, ladder, theme))
+        };
         if ask.picks_who() {
             let head = design::sheet_title("desk-tidiers-head", tongue.who(), ladder, theme);
+            let finder = self.finder(ask, tongue, cx).map(boxed);
             let who = self.who(ask, tongue, ladder, theme, cx);
             let sheet = design::sheet("desk-tidiers-sheet", tongue.who(), ladder, theme)
                 .on_dismiss(out)
-                .child(body.child(head).child(who));
+                .child(body.child(head).children(finder).child(who));
             return Some(sheet.into_any_element());
         }
         let undo = self.undo_kept(tongue, ladder, theme, cx);
@@ -300,12 +356,7 @@ impl Sidebar {
                 .child(body.pb(space::BLOCK).children(undo));
             return Some(sheet.into_any_element());
         }
-        let line = design::field(self.line(ask, tongue, cx), ladder, theme);
-        let line = div()
-            .px(space::BLOCK)
-            .pt(space::XXS)
-            .pb(space::SM)
-            .child(line);
+        let line = boxed(self.line(ask, tongue, cx));
         let edge = || {
             div()
                 .mx(space::BLOCK)
@@ -371,6 +422,34 @@ impl Sidebar {
             .on_key(keys)
             .on_change(typed)
             .on_submit(go)
+    }
+
+    fn finder(&self, ask: &Ask, tongue: Tongue, cx: &mut Context<Self>) -> Option<Input> {
+        if !self.finds_tidiers() {
+            return None;
+        }
+        let pick = cx.listener(|view, _: &(), window, cx| view.pick_the_lit(window, cx));
+        let typed = cx.listener(|view, _: &TextChange, _, cx| {
+            view.stand_on(None, cx);
+            cx.notify();
+        });
+        let keys = cx.listener(|view, event: &KeyDownEvent, window, cx| {
+            match event.keystroke.key.as_str() {
+                "up" => view.step_among_tidiers(false, cx),
+                "down" => view.step_among_tidiers(true, cx),
+                "escape" => view.step_out_of_the_ask(window, cx),
+                _ => {}
+            }
+        });
+        let finder = Input::new(FINDER, &ask.finder, tongue.find_an_agent())
+            .walks(TIDIERS)
+            .placeholder(tongue.find_an_agent())
+            .input_action(TextInputAction::Search)
+            .claims([Named::ArrowUp, Named::ArrowDown, Named::Escape].map(claimed))
+            .on_key(keys)
+            .on_change(typed)
+            .on_submit(pick);
+        Some(finder)
     }
 
     fn said(
@@ -454,9 +533,7 @@ impl Sidebar {
         let nobody = agents
             .is_empty()
             .then(|| self.nobody_to_ask(tongue, ladder, theme, cx));
-        let picked = (agents.iter()).position(|agent| Some(agent.agent) == self.tidier());
-        let last = agents.len().saturating_sub(1);
-        let on = ask.on.or(picked).unwrap_or(0).min(last);
+        let (on, picked) = (self.tidier_lit(ask), self.tidier());
         let size = match ladder.touch {
             true => ladder.avatar,
             false => ladder.avatar_inline,
@@ -471,7 +548,7 @@ impl Sidebar {
         let rows = agents.iter().enumerate().map(|(at, agent)| {
             let face = design::face(self.accounts.faces().of(agent.agent), size, theme);
             let is_on = !ladder.touch & (at == on);
-            let is_picked = picked == Some(at);
+            let is_picked = picked == Some(agent.agent);
             let check = is_picked.then(|| {
                 design::icon("check", ladder.icon_row)
                     .flex_none()
@@ -502,17 +579,15 @@ impl Sidebar {
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let says = match (self.waits_for_its_tidiers(), &self.tidy.agents_refused) {
-            (true, _) => tongue.reading(),
-            (false, Some(why)) => {
-                let again = cx.listener(|view, _: &ClickEvent, _, cx| {
-                    view.read_tidiers(cx);
-                    cx.notify();
-                });
-                return design::refused(TIDIERS, why.clone(), ladder, theme, again)
-                    .into_any_element();
+        let says = match self.listed_tidiers() {
+            Listed::Reading => tongue.reading(),
+            Listed::Refused(refused) => {
+                let again = cx.listener(|view, _: &ClickEvent, _, cx| view.read_tidiers_again(cx));
+                let why = design::sentence(refused);
+                return design::refused(TIDIERS, why, ladder, theme, again).into_any_element();
             }
-            (false, None) => tongue.nobody_to_ask(),
+            Listed::Agents(_) if self.named_tidier().is_some() => tongue.nobody_named(),
+            Listed::Agents(_) => tongue.nobody_to_ask(),
         };
         design::row("desk-tidiers-none", ladder, theme)
             .border_b_0()
