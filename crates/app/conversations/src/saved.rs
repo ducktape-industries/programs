@@ -54,7 +54,7 @@ pub(crate) fn saved(
             });
         }
     }
-    let items = crate::blocked::shown(ctx, reader, items, |saved| &saved.message)?;
+    let items = crate::blocked::shown(ctx, reader, items, |saved| &mut saved.message)?;
     Ok(PageResponse {
         height: listed.height,
         items,

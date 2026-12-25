@@ -1,9 +1,10 @@
-//! A press on a row reads every notice its item holds and every involved place lit under it: each
-//! conversation is told read through its own newest message (`host.shown`), every thread included.
-//! A notice linking elsewhere is the item's pane's to read; the centre's next unread resumes.
-use std::collections::BTreeSet;
+//! A press on a row reads every notice and involved place its item holds: each conversation is told
+//! read through its newest message (`host.shown`), threads included. A notice linking elsewhere is
+//! the item's pane's to read, and one of a message not listed yet waits until it is.
+use std::collections::BTreeMap;
 
 use conversations_contract::Address;
+use futures::future::try_join_all;
 use view::Task;
 use view::methods::{ReadPlace, SlotItem, SlotOldestUnread, SlotUnreadItem, TellShown};
 use view::prelude::*;
@@ -24,17 +25,19 @@ impl Unread {
 }
 
 /// An item pressed that still holds something unread: what its last walk began with, so another
-/// begins only once that moved, and the walk under way.
+/// begins only once that moved, the walk under way, and the conversation it waits for.
 #[derive(Default)]
 pub(crate) struct Pressed {
     walked: Option<Unread>,
     walking: Option<Task<()>>,
+    awaiting: Option<Task<()>>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 enum Walked {
     Read,
-    Waiting,
+    /// for the item's pane to read the rest, or for a conversation to list one of these
+    Waiting(Vec<(Address, u64)>),
 }
 
 impl Sidebar {
@@ -57,6 +60,7 @@ impl Sidebar {
                 continue;
             }
             pressed.walked = Some(held.clone());
+            pressed.awaiting = None;
             let host = cx.host();
             let walk = async move { read_through(&host, held).await };
             pressed.walking =
@@ -70,68 +74,118 @@ impl Sidebar {
         walked: Result<Walked, Error>,
         cx: &mut Context<Self>,
     ) {
-        let waits = match walked {
-            Ok(walked) => walked == Walked::Waiting,
+        let awaiting = match walked {
+            Ok(Walked::Waiting(ahead)) => {
+                let is_ahead = !ahead.is_empty();
+                is_ahead.then(|| Self::await_listed(key.clone(), ahead, cx))
+            }
+            Ok(Walked::Read) => {
+                self.pressed.remove(key);
+                return cx.notify();
+            }
             Err(refused) => {
                 cx.log_refused("reading the pressed item's notices", &refused);
-                false
+                self.pressed.remove(key);
+                return cx.notify();
             }
         };
-        if !waits {
-            self.pressed.remove(key);
-        } else if let Some(pressed) = self.pressed.get_mut(key) {
+        if let Some(pressed) = self.pressed.get_mut(key) {
             pressed.walking = None;
+            pressed.awaiting = awaiting;
         }
         cx.notify();
+    }
+
+    fn await_listed(
+        key: (String, String),
+        ahead: Vec<(Address, u64)>,
+        cx: &mut Context<Self>,
+    ) -> Task<()> {
+        let asked = ahead.clone();
+        cx.keep(
+            move |_, reading| {
+                let (host, asked) = (reading.host(), asked.clone());
+                async move { try_join_all(asked.iter().map(|(at, _)| head_of(&host, at))).await }
+            },
+            move |view, heads, cx| {
+                let heads = match heads {
+                    Ok(heads) => heads,
+                    Err(refused) => {
+                        let asked = "whether the messages pressed notices name are listed";
+                        return cx.log_refused(asked, &refused);
+                    }
+                };
+                let mut each = heads.iter().zip(&ahead);
+                let one_is_listed = each.any(|(head, (_, seq))| *head >= Some(*seq));
+                if !one_is_listed {
+                    return;
+                }
+                if let Some(pressed) = view.pressed.get_mut(&key) {
+                    pressed.walked = None;
+                }
+                cx.notify();
+            },
+        )
     }
 }
 
 async fn read_through(host: &Host, held: Unread) -> Result<Walked, Error> {
-    let mut told = BTreeSet::new();
-    let mut walked = Walked::Read;
+    let mut told: BTreeMap<String, u64> = BTreeMap::new();
+    let (mut elsewhere, mut ahead) = (false, Vec::new());
     for row in held.rows {
         let item = SlotItem {
             program: row.program,
             item: row.item,
         };
         while let Some(link) = host.ask::<SlotOldestUnread>(item.clone()).await? {
-            let Some(at) = conversation_of(&link) else {
-                walked = Walked::Waiting;
+            let Some((at, seq)) = message_of(&link) else {
+                elsewhere = true;
                 break;
             };
-            let place = conversations_contract::link::path(&at, None).join("/");
-            if !told.insert(place.clone()) {
+            let place = place_of(&at);
+            let read_before = told.get(&place).copied();
+            let head = match read_before {
+                Some(head) => head,
+                None => read_to_the_newest(host, &at).await?,
+            };
+            told.insert(place, head);
+            if seq > head {
+                ahead.push((at, seq));
                 break;
             }
-            let Some(head) = head_of(host, &at).await? else {
+            if read_before.is_some() {
                 break;
-            };
-            let read = ReadPlace {
-                conversation: place,
-                read_to: head,
-                threads: Vec::new(),
-                since: head,
-            };
-            host.ask::<TellShown>(read).await?;
+            }
         }
     }
     for at in held.places {
-        let place = conversations_contract::link::path(&at, None).join("/");
-        if !told.insert(place.clone()) {
-            continue;
+        if !told.contains_key(&place_of(&at)) {
+            read_to_the_newest(host, &at).await?;
         }
-        let Some(head) = head_of(host, &at).await? else {
-            continue;
-        };
-        let read = ReadPlace {
-            conversation: place,
-            read_to: head,
-            threads: Vec::new(),
-            since: head,
-        };
-        host.ask::<TellShown>(read).await?;
     }
-    Ok(walked)
+    let waits = elsewhere | !ahead.is_empty();
+    Ok(match waits {
+        true => Walked::Waiting(ahead),
+        false => Walked::Read,
+    })
+}
+
+async fn read_to_the_newest(host: &Host, at: &Address) -> Result<u64, Error> {
+    let Some(head) = head_of(host, at).await? else {
+        return Ok(0);
+    };
+    let read = ReadPlace {
+        conversation: place_of(at),
+        read_to: head,
+        threads: Vec::new(),
+        since: head,
+    };
+    host.ask::<TellShown>(read).await?;
+    Ok(head)
+}
+
+fn place_of(at: &Address) -> String {
+    conversations_contract::link::path(at, None).join("/")
 }
 
 async fn head_of(host: &Host, at: &Address) -> Result<Option<u64>, Error> {
@@ -151,12 +205,12 @@ async fn head_of(host: &Host, at: &Address) -> Result<Option<u64>, Error> {
     Ok(heads.items.into_iter().next().map(|part| part.head))
 }
 
-fn conversation_of(link: &str) -> Option<Address> {
+fn message_of(link: &str) -> Option<(Address, u64)> {
     let link = ducklink::Link::parse(link).ok()?;
     if link.program != conversations_contract::PROGRAM {
         return None;
     }
     let tail: Vec<&str> = link.tail.iter().map(String::as_str).collect();
     let (at, seq) = conversations_contract::link::of(&tail)?;
-    seq.map(|_| at)
+    seq.map(|seq| (at, seq))
 }

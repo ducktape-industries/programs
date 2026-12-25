@@ -65,6 +65,8 @@ impl Program for Conversations {
     const FLUSHES: &'static [&'static str] = &[
         "Post",
         "PostText",
+        "PostMls",
+        "PostAccountMls",
         "Notify",
         "Edit",
         "Delete",
@@ -399,7 +401,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             if let Some(row) = &row {
                 reader.room(ctx, &row.root_key)?;
             }
-            let row = crate::blocked::shown_row(ctx, reader, row)?;
+            let row = crate::blocked::shown_by_id(ctx, reader, row)?;
             (Reply::Message(row), vec![])
         }
         Query::Refused { message_id } => {
@@ -415,7 +417,9 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         Query::ThreadAttention { resource, author } => {
             let root_key = key(&resource)?;
             reader.room(ctx, &root_key)?;
-            (Reply::Attention(attention(ctx, &root_key, author)?), vec![])
+            let row =
+                crate::carried::read(ctx, &root_key, |ctx| attention(ctx, &root_key, author))?;
+            (Reply::Attention(row), vec![])
         }
         Query::Roots { at, viewer, page } => {
             let (root_key, anchor) = place(&at)?;
@@ -767,10 +771,10 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         Query::Parts { resource, page } => {
             let root_key = key(&resource)?;
             reader.room(ctx, &root_key)?;
-            (
-                Reply::Parts(crate::queries::parts(ctx, &root_key, &page)?),
-                vec![],
-            )
+            let heads = crate::carried::read(ctx, &root_key, |ctx| {
+                crate::queries::parts(ctx, &root_key, &page)
+            })?;
+            (Reply::Parts(heads), vec![])
         }
         Query::PartHeads {
             resource,
@@ -779,13 +783,15 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         } => {
             let root_key = key(&resource)?;
             reader.room(ctx, &root_key)?;
-            let heads = crate::queries::part_heads(ctx, &root_key, &parts, &page)?;
+            let heads = crate::carried::read(ctx, &root_key, |ctx| {
+                crate::queries::part_heads(ctx, &root_key, &parts, &page)
+            })?;
             (Reply::Parts(heads), vec![])
         }
         Query::Heads { resources } => {
             let mut heads = Vec::new();
             for resource in resources {
-                if let Some(head) = crate::state::HEADS.get(ctx, &key(&resource)?)? {
+                if let Some(head) = crate::carried::head(ctx, &key(&resource)?)? {
                     heads.push((resource, head));
                 }
             }
@@ -795,7 +801,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             let mut spoken = Vec::new();
             for resource in resources {
                 let root_key = key(&resource)?;
-                let Some(head) = crate::state::HEADS.get(ctx, &root_key)? else {
+                let Some(head) = crate::carried::head(ctx, &root_key)? else {
                     continue;
                 };
                 if let Some(row) = crate::state::stored(ctx, &(root_key, head))? {
@@ -809,7 +815,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             let mut newest = Vec::new();
             for resource in resources {
                 let root_key = key(&resource)?;
-                let Some(head) = crate::state::HEADS.get(ctx, &root_key)? else {
+                let Some(head) = crate::carried::head(ctx, &root_key)? else {
                     continue;
                 };
                 let written = crate::state::stored(ctx, &(root_key, head))?;
@@ -828,7 +834,9 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
                 let lit = match (me, readable) {
                     (Some(me), true) => {
                         let blocker = blocker.as_mut();
-                        crate::involved::unread(ctx, me, blocker, &root_key, &position)?
+                        crate::carried::read(ctx, &root_key, |ctx| {
+                            crate::involved::unread(ctx, me, blocker, &root_key, &position)
+                        })?
                     }
                     _ => false,
                 };
@@ -973,7 +981,9 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             let (root_key, thread) = place(&at)?;
             reader.room(ctx, &root_key)?;
             let thread = crate::state::rooted(ctx, &root_key, thread)?;
-            let speakers = crate::spoken::speakers(ctx, (&root_key, thread), &page)?;
+            let speakers = crate::carried::read(ctx, &root_key, |ctx| {
+                crate::spoken::speakers(ctx, (&root_key, thread), &page)
+            })?;
             (Reply::Speakers(speakers.into()), vec![])
         }
         Query::Started {
@@ -989,7 +999,9 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
                     "Started reads a place's top level or a part's; Speakers reads a thread",
                 ));
             }
-            let started = crate::started::between(ctx, &root_key, (after, before), limit)?;
+            let started = crate::carried::read(ctx, &root_key, |ctx| {
+                crate::started::between(ctx, &root_key, (after, before), limit)
+            })?;
             (Reply::Started(started), vec![])
         }
         Query::Linking { at, between, page } => {
@@ -1111,10 +1123,10 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         } => {
             let root_key = key(&resource)?;
             reader.room(ctx, &root_key)?;
-            (
-                Reply::MlsSealed(crate::sealed::mls_sealed(ctx, &root_key, after, limit)?),
-                vec![],
-            )
+            let rows = crate::carried::read(ctx, &root_key, |ctx| {
+                crate::sealed::mls_sealed(ctx, &root_key, after, limit)
+            })?;
+            (Reply::MlsSealed(rows), vec![])
         }
         Query::Reports { page } => (
             Reply::Reports(crate::reports::reports(ctx, reader, &page)?),

@@ -1691,14 +1691,17 @@ pub(crate) fn in_flight(
     theme: &Theme,
 ) -> Option<Stateful<view::Div>> {
     let post = pending_delivery(chat, message).filter(|_| !message.sealed)?;
-    let said = on_its_way(&post.stage)?;
+    let said = on_its_way(&post)?;
     let id = format!("delivery-{}-sending", message.id);
     Some(design::dots(id, said, theme))
 }
 
-pub(crate) fn on_its_way(stage: &crate::delivery::Stage) -> Option<&'static str> {
+pub(crate) fn on_its_way(post: &crate::composer::Waiting) -> Option<&'static str> {
     use crate::delivery::Stage;
-    match stage {
+    if post.counts_as_sent() {
+        return None;
+    }
+    match &post.stage {
         Stage::Registered | Stage::Failed(_) | Stage::Lost => None,
         Stage::Uploading | Stage::Replacing => Some(words::ATTACHING),
         Stage::Unknown(_) => Some(words::CHECKING),

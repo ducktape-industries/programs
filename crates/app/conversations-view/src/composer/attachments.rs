@@ -57,6 +57,8 @@ pub struct Waiting {
     pub is_failure_told: bool,
     #[serde(skip)]
     pub naming: bool,
+    #[serde(skip)]
+    pub network_holds_it: bool,
 }
 
 /// A file a message has, to be attached again: the chunks its bytes are in, and its voice.

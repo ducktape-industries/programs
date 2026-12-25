@@ -61,6 +61,13 @@ impl Frame {
 /// A query's context: the env and the reads. It has no write methods.
 pub struct QueryCtx {
     frame: Rc<Frame>,
+    as_of: AsOf,
+}
+
+#[derive(Clone, Copy)]
+enum AsOf {
+    ThisFrame,
+    TheLastBlock,
 }
 
 /// An execute's (or init's) context: every read of [`QueryCtx`] and the
@@ -129,6 +136,7 @@ impl QueryCtx {
                 env,
                 reads_for: Cell::new(None),
             }),
+            as_of: AsOf::ThisFrame,
         }
     }
 }
@@ -162,6 +170,7 @@ impl QueryCtx {
                 host,
                 in_op,
             }),
+            as_of: AsOf::ThisFrame,
         }
     }
 }
@@ -206,6 +215,9 @@ impl QueryCtx {
     /// so far included. Keys are this program's alone; another program's
     /// state is read by [`query`](QueryCtx::query)ing it.
     pub fn get(&self, key: impl AsRef<[u8]>) -> Option<Vec<u8>> {
+        if let AsOf::TheLastBlock = self.as_of {
+            return self.committed_get(key);
+        }
         match self.host(ask!(HostOp::Get(key.as_ref().to_vec()))) {
             HostReply::Value(value) => value,
             other => protocol("value", other),
@@ -215,9 +227,19 @@ impl QueryCtx {
     /// The entries `range` admits, in its order, as this frame sees them.
     /// `store`'s tables build the range (`prefix_of`, `below`, a page).
     pub fn scan(&self, range: Range) -> Vec<Entry> {
+        if let AsOf::TheLastBlock = self.as_of {
+            return self.committed_scan(range);
+        }
         match self.host(ask!(HostOp::Scan(range.into()))) {
             HostReply::Entries(entries) => entries,
             other => protocol("entries", other),
+        }
+    }
+
+    pub fn as_committed(&self) -> QueryCtx {
+        QueryCtx {
+            frame: self.frame.clone(),
+            as_of: AsOf::TheLastBlock,
         }
     }
 
@@ -686,6 +708,22 @@ mod tests {
 
     use super::*;
     use crate::{MessageId, MockHost};
+
+    #[test]
+    fn as_committed_reads_what_the_last_block_left_and_not_what_was_written_since() {
+        let host = MockHost::default();
+        let ctx = host.exec(MockHost::env("forge"));
+        ctx.set("a", "landed");
+        host.predicting();
+        ctx.set("a", "predicted");
+        ctx.set("b", "predicted");
+        let every = || Range::new("a", None);
+        let committed = ctx.as_committed();
+        assert_eq!(ctx.get("a").as_deref(), Some(&b"predicted"[..]));
+        assert_eq!(ctx.scan(every()).len(), 2);
+        assert_eq!(committed.get("a").as_deref(), Some(&b"landed"[..]));
+        assert_eq!(committed.scan(every()).len(), 1);
+    }
 
     #[test]
     fn emit_hands_the_host_the_message_and_names_it_in_this_frame() {

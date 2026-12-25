@@ -24,7 +24,10 @@ that continues its author's run, where an embedder's own delivery mark sits. In 
 lock stands there instead (`ui/proof.rs`): open while the post is under way, dropping shut
 (`design::closing_lock`) with "Sent · Encrypted" once the network has it, until a newer message
 follows. Its words stay grey
-(`design::unconfirmed`) until the network has them. A picture stands in the composer as itself from
+(`design::unconfirmed`) until the network has them. A sealed post is listed only once a block
+carries it, so the view asks for one an embedder is posting by its id (`settle_deliveries`): while
+the network answers it, the post counts as sent (`Waiting::counts_as_sent`), and its row takes the
+pending one's place as it lands. A picture stands in the composer as itself from
 the moment it is picked, read from the device (`attach.rs`), under a cover whose ring fills as it goes
 up and closes into a check once files keeps it, and a press on it opens it whole (Viewing attached
 pictures and videos); any other file is a chip whose bar fills. One that
@@ -38,7 +41,8 @@ chain can say what became of it, it says Not confirmed and offers Send again and
 failed post does: the retry carries the same message id, so the program refuses a second copy, and
 the row is still replaced if the first one turns up. An outstanding call and a prediction offer no
 retry.
-Embedded and sealed posts take the embedder’s outcome and fail in place the same way. An own
+Embedded and sealed posts take the embedder’s outcome and fail in place the same way, one that
+already counted as sent included. An own
 sealed post keeps its words as its row lands: they are held as the embedder's answer for it. Edits keep
 their own draft, and a refused edit offers Restore in its composer.
 

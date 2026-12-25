@@ -48,6 +48,7 @@ pub struct Touch {
 #[derive(Default)]
 pub struct MockState {
     pub state: BTreeMap<Vec<u8>, Vec<u8>>,
+    pub committed_before_the_prediction: Option<BTreeMap<Vec<u8>, Vec<u8>>>,
     // each key a run set or deleted, with whether it held a value the first time and the kind a
     // write claimed it as: what the kernel tells the ownership role (a `MockChain` clears it
     // before each run)
@@ -357,6 +358,15 @@ impl MockHost {
         QueryCtx::over(self.clone(), env)
     }
 
+    pub fn predicting(&self) {
+        let mut mock = self.borrow_mut();
+        mock.committed_before_the_prediction = Some(mock.state.clone());
+    }
+
+    pub fn carried(&self) {
+        self.borrow_mut().committed_before_the_prediction = None;
+    }
+
     pub fn borrow(&self) -> Ref<'_, MockState> {
         self.0.borrow()
     }
@@ -527,12 +537,21 @@ impl MockHost {
         let in_custody = self.kept_by_a_bundle(env, in_op, &op);
         let mut mock = self.borrow_mut();
         match op {
-            HostOp::Get(key) | HostOp::CommittedGet(key) => {
+            HostOp::Get(key) => {
                 mock.work.gets += 1;
                 HostReply::Value(mock.state.get(&key).cloned())
             }
-            HostOp::Scan(scan) | HostOp::CommittedScan(scan) => {
-                let entries = mock.scan_state(&scan.into());
+            HostOp::CommittedGet(key) => {
+                mock.work.gets += 1;
+                HostReply::Value(mock.committed().get(&key).cloned())
+            }
+            HostOp::Scan(scan) => {
+                let entries = scanned(&mock.state, &scan.into());
+                mock.work.scanned += entries.len() as u64;
+                HostReply::Entries(entries)
+            }
+            HostOp::CommittedScan(scan) => {
+                let entries = scanned(mock.committed(), &scan.into());
                 mock.work.scanned += entries.len() as u64;
                 HostReply::Entries(entries)
             }
@@ -896,25 +915,27 @@ impl MockState {
         }
     }
 
-    fn scan_state(&self, range: &Range) -> Vec<Entry> {
-        let admitted =
-            self.state
-                .iter()
-                .filter(|(key, _)| range.admits(key))
-                .map(|(key, value)| Entry {
-                    key: key.clone(),
-                    value: value.clone(),
-                });
-        let ordered: Vec<Entry> = if range.order == Order::Descending {
-            admitted.rev().collect()
-        } else {
-            admitted.collect()
-        };
-        let taken_before_the_limit_is_checked = range.limit.map(|limit| limit.max(1) as usize);
-        match taken_before_the_limit_is_checked {
-            Some(entries) => ordered.into_iter().take(entries).collect(),
-            None => ordered,
-        }
+    fn committed(&self) -> &BTreeMap<Vec<u8>, Vec<u8>> {
+        (self.committed_before_the_prediction.as_ref()).unwrap_or(&self.state)
+    }
+}
+
+fn scanned(state: &BTreeMap<Vec<u8>, Vec<u8>>, range: &Range) -> Vec<Entry> {
+    let admitted = (state.iter())
+        .filter(|(key, _)| range.admits(key))
+        .map(|(key, value)| Entry {
+            key: key.clone(),
+            value: value.clone(),
+        });
+    let ordered: Vec<Entry> = if range.order == Order::Descending {
+        admitted.rev().collect()
+    } else {
+        admitted.collect()
+    };
+    let taken_before_the_limit_is_checked = range.limit.map(|limit| limit.max(1) as usize);
+    match taken_before_the_limit_is_checked {
+        Some(entries) => ordered.into_iter().take(entries).collect(),
+        None => ordered,
     }
 }
 

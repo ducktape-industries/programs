@@ -64,6 +64,7 @@ pub struct ChatMessage {
     pub(crate) post: Option<std::rc::Rc<harness_contract::PostDetails>>,
     pub joined: bool,
     pub failed: bool,
+    pub is_sent: bool,
     pub unlisted: Option<Unlisted>,
     /// The network holds it sealed, or it is on its way there sealed.
     pub sealed: bool,
@@ -129,7 +130,7 @@ pub fn system_line(program: &str, namespace: &str, code: &str, channel: &str) ->
 
 impl ChatMessage {
     pub(crate) fn unconfirmed(&self) -> bool {
-        self.pending && self.unlisted.is_none()
+        self.pending && !self.is_sent && self.unlisted.is_none()
     }
 
     pub(crate) fn is_told_as_written(&self) -> bool {
@@ -249,6 +250,7 @@ pub fn chat_message(
         post: None,
         joined: is_joined,
         failed: false,
+        is_sent: false,
         unlisted: None,
         sealed: false,
         just_sealed: false,

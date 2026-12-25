@@ -1,7 +1,6 @@
 //! What a reader who blocks someone (identity's `Block`) is not shown: a row by an author they
-//! block stays for every other reader and is left out of theirs, wherever a query answers rows. A
-//! page answers what it read, so one may hold fewer rows than asked, or none, and still go on. An
-//! answer with no row to judge asks identity nothing.
+//! block is left out of their answers and stays in everyone else's. A page answers what it read, so
+//! one may hold fewer rows than asked, or none, and still go on.
 use std::collections::BTreeMap;
 
 use ::program::{Error, QueryCtx};
@@ -61,7 +60,17 @@ pub(crate) fn shown<T>(
     ctx: &QueryCtx,
     reader: &Reader,
     items: Vec<T>,
-    row: impl Fn(&T) -> &MsgRow,
+    row: impl Fn(&mut T) -> &mut MsgRow,
+) -> Result<Vec<T>, Error> {
+    let listed = crate::carried::listed(ctx, items, &row)?;
+    unblocked(ctx, reader, listed, row)
+}
+
+fn unblocked<T>(
+    ctx: &QueryCtx,
+    reader: &Reader,
+    mut items: Vec<T>,
+    row: impl Fn(&mut T) -> &mut MsgRow,
 ) -> Result<Vec<T>, Error> {
     if items.is_empty() {
         return Ok(items);
@@ -69,11 +78,11 @@ pub(crate) fn shown<T>(
     let Some(mut blocker) = Blocker::of(ctx, reader)? else {
         return Ok(items);
     };
-    let author = |item: &T| row(item).author.account();
-    blocker.judge(ctx, items.iter().filter_map(author))?;
+    let author = |item: &mut T| row(item).author.account();
+    blocker.judge(ctx, items.iter_mut().filter_map(author))?;
     let mut shown = Vec::with_capacity(items.len());
-    for item in items {
-        if !blocker.blocks(ctx, author(&item))? {
+    for mut item in items {
+        if !blocker.blocks(ctx, author(&mut item))? {
             shown.push(item);
         }
     }
@@ -86,6 +95,15 @@ pub(crate) fn shown_row(
     row: Option<MsgRow>,
 ) -> Result<Option<MsgRow>, Error> {
     Ok(shown(ctx, reader, row.into_iter().collect(), |row| row)?.pop())
+}
+
+pub(crate) fn shown_by_id(
+    ctx: &QueryCtx,
+    reader: &Reader,
+    row: Option<MsgRow>,
+) -> Result<Option<MsgRow>, Error> {
+    let row = crate::carried::by_id(ctx, row)?;
+    Ok(unblocked(ctx, reader, row.into_iter().collect(), |row| row)?.pop())
 }
 
 pub(crate) fn shown_page(
@@ -118,7 +136,9 @@ pub(crate) fn threads_shown(
     };
     for (last, row) in answered {
         let thread = (row.root_key.as_str(), Some(row.seq));
-        let newest = crate::spoken::newest_shown(ctx, Some(&mut blocker), thread, last)?;
+        let newest = crate::carried::read(ctx, &row.root_key, |ctx| {
+            crate::spoken::newest_shown(ctx, Some(&mut blocker), thread, last)
+        })?;
         row.last_reply_seq = newest.map(|newest| newest.seq);
     }
     Ok(())

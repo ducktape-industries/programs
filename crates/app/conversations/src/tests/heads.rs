@@ -32,6 +32,25 @@ fn heads_answer_each_conversations_newest_seq_and_skip_the_silent() {
 }
 
 #[test]
+fn a_plain_message_is_the_newest_and_listed_from_the_nodes_prediction() {
+    let mut talk = Talk::with_room(Posting::Anyone);
+    talk.post(&ADA, "m1", "first", None);
+    talk.store.predicting();
+    talk.post(&ADA, "m2", "second", None);
+    assert_eq!(heads(&talk, &[GENERAL]), vec![(room(GENERAL), 2)]);
+    let asked = Query::Roots {
+        at: super::at(GENERAL, None),
+        viewer: vec![],
+        page: super::PageRequest::every(),
+    };
+    let Reply::Roots(page) = talk.ask(asked) else {
+        panic!("Roots answers roots");
+    };
+    let seqs: Vec<u64> = page.items.into_iter().map(|row| row.seq).collect();
+    assert_eq!(seqs, [2, 1]);
+}
+
+#[test]
 fn spoken_at_answers_when_each_conversations_newest_message_was_said() {
     let mut talk = Talk::with_room(Posting::Anyone);
     talk.open_room("quiet", Posting::Anyone);

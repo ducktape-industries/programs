@@ -114,6 +114,7 @@ struct Talk {
     rows: Rc<RefCell<Vec<MsgRow>>>,
     access: Rc<RefCell<Option<Access>>>,
     replies: Rc<RefCell<Vec<MsgRow>>>,
+    held_unlisted: Rc<RefCell<Vec<MsgRow>>>,
     sealing: Rc<RefCell<Vec<conversations::Resource>>>,
     seal_unread: Rc<std::cell::Cell<bool>>,
     posted: Rc<RefCell<Vec<conversations::Op>>>,
@@ -148,6 +149,7 @@ impl Talk {
             rows: Rc::new(RefCell::new(rows())),
             access: Rc::new(RefCell::new(Some(Access::OPEN))),
             replies: Rc::default(),
+            held_unlisted: Rc::default(),
             sealing: Rc::default(),
             seal_unread: Rc::default(),
             posted: Rc::default(),
@@ -255,6 +257,7 @@ impl Talk {
                     .borrow()
                     .iter()
                     .chain(self.replies.borrow().iter())
+                    .chain(self.held_unlisted.borrow().iter())
                     .find(|row| row.message_id == message_id)
                     .cloned(),
             ),

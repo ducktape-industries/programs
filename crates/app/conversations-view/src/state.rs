@@ -88,7 +88,7 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) due: Option<u64>,
     #[serde(skip)]
-    pub(crate) unsure: BTreeMap<String, view::Standing>,
+    pub(crate) by_id: BTreeMap<String, view::Standing>,
     /// the banner over the room: the last refusal, until the reader moves on
     pub(crate) notice: String,
     pub(crate) layout: Layout,

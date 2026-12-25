@@ -146,6 +146,15 @@ message's group and epoch. It decrypts nothing.
 
 ## Reading
 
+A sealed post is listed once a block carries it, in every read but `MessageById`, which answers it from
+the node's prediction as it answers a plain one (`src/carried.rs` in conversations). Its readers keep
+its words, the message key they used and how far they have read by its seq, and a predicted seq can
+change when the block lands. Its sender asks for it by its id, so the post counts as sent without
+waiting for the block. Every answer a reader keeps its place by moves with the block too: what is
+unread, the newest message, and a root's newest reply and how many it has. Only the notice comes with
+the prediction. A press on one may open the conversation a moment before the message is listed, and a
+press on a sidebar row that holds one reads it once the conversation lists it.
+
 `MlsSealed { resource, after, limit }` answers the room's MLS posts past seq `after`, in seq
 order with thread replies among them, each with its author, message id and epoch. `Commits {
 resource, from, limit }` answers the commits from an epoch on, and `Welcome { resource, epoch
@@ -163,7 +172,8 @@ In conversations-view `chat::SEALED` is never shown for a post the device may ye
 is listed once its embedder answered it, with its words, or with the view's own "🔒 This message
 doesn't open on this device" where the answer is none; such a row is asked for again each time the
 seal is read again. An own post shows its words from the press, and a lock where a post in an open room
-shows dots: open while it is on its way, closed with "Sent · Encrypted" once the network holds it.
+shows dots: open while it is on its way, closed with "Sent · Encrypted" once the network holds it, which
+`MessageById` answers before the post is listed.
 What the network holds of any sealed post is shown from the lock and from the message's menu: the
 first bytes of `MlsRow::message` and its length, its SHA-256, its block, and the MLS signature keys
 of `Group`'s leaves by account.

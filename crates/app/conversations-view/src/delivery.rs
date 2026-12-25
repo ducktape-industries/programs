@@ -83,6 +83,18 @@ impl Waiting {
         matches!(self.stage, Stage::Failed(_) | Stage::Lost)
     }
 
+    pub fn counts_as_sent(&self) -> bool {
+        match self.stage {
+            Stage::Registered => true,
+            Stage::Embedded => self.network_holds_it,
+            _ => false,
+        }
+    }
+
+    fn is_asked_for_by_its_id(&self) -> bool {
+        self.stage == Stage::Embedded || self.unsettled().is_some()
+    }
+
     fn unsettled(&self) -> Option<Option<LastFrame>> {
         match self.stage {
             Stage::Unknown(frame) => Some(frame),
@@ -395,6 +407,7 @@ impl Conversation {
             here: true,
             is_taken_up: false,
             is_failure_told: false,
+            network_holds_it: false,
         };
         draft.to_channel = false;
         let row = delivery.projection();
@@ -712,6 +725,7 @@ impl Conversation {
                 post.number += 1;
                 post.checking = false;
                 post.is_taken_up = false;
+                post.network_holds_it = false;
                 post.stage = Stage::Uploading;
                 let target = post.target.clone();
                 drop(draft);
@@ -772,22 +786,50 @@ impl Conversation {
     }
 
     pub(crate) fn settle_deliveries(&mut self, cx: &mut Context<Self>) {
-        let mut unsure = std::collections::BTreeSet::new();
+        let mut asked_for = std::collections::BTreeSet::new();
         for draft in self.drafts.values() {
             let posts = draft.waiting.iter();
-            let here = posts.filter(|post| post.here && post.unsettled().is_some());
-            unsure.extend(here.filter_map(|post| post.message_id.clone()));
+            let here = posts.filter(|post| post.here && post.is_asked_for_by_its_id());
+            asked_for.extend(here.filter_map(|post| post.message_id.clone()));
         }
-        self.unsure.retain(|message, _| unsure.contains(message));
-        for message_id in unsure {
-            if self.unsure.contains_key(&message_id) {
+        self.by_id.retain(|message, _| asked_for.contains(message));
+        for message_id in asked_for {
+            if self.by_id.contains_key(&message_id) {
                 continue;
             }
             let asked = conversations_contract::ask::MessageById {
                 message_id: message_id.clone(),
             };
-            let watched = cx.watch(asked, |chat, _, cx| chat.check_deliveries(cx));
-            self.unsure.insert(message_id, watched);
+            let of = message_id.clone();
+            let watched = cx.watch(asked, move |chat, answer, cx| {
+                if let Ok(row) = answer {
+                    chat.network_holds(&of, row.as_ref(), cx);
+                }
+                chat.check_deliveries(cx);
+            });
+            self.by_id.insert(message_id, watched);
+        }
+    }
+
+    fn network_holds(&mut self, message_id: &str, row: Option<&MsgRow>, cx: &mut Context<Self>) {
+        let mut has_moved = false;
+        for (_, draft) in self.drafts.entities() {
+            let moves = |post: &Waiting| {
+                let holds_it = row.is_some_and(|row| post.matches(row));
+                let is_it = post.message_id.as_deref() == Some(message_id);
+                is_it && post.network_holds_it != holds_it
+            };
+            if !draft.get().waiting.iter().any(moves) {
+                continue;
+            }
+            let mut draft = draft.as_mut();
+            for post in draft.waiting.iter_mut().filter(|post| moves(post)) {
+                post.network_holds_it = !post.network_holds_it;
+            }
+            has_moved = true;
+        }
+        if has_moved {
+            self.project(cx);
         }
     }
 

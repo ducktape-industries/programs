@@ -345,10 +345,11 @@ impl Conversation {
             message.post = post.cloned();
             let led = labelled.then(|| self.led(row)).flatten();
             message.led = led.map(Rc::new);
-            let delivery = message
-                .pending
-                .then(|| self.delivery_for(&message.id, message.thread));
-            message.failed = (delivery.flatten()).is_some_and(|post| post.stopped());
+            let delivery = (message.pending)
+                .then(|| self.delivery_for(&message.id, message.thread))
+                .flatten();
+            message.failed = delivery.as_ref().is_some_and(|post| post.stopped());
+            message.is_sent = delivery.is_some_and(|post| post.counts_as_sent());
         }
         for (message, sealed) in messages.iter_mut().zip(sealed) {
             message.sealed = sealed;

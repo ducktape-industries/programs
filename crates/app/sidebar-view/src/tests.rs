@@ -2803,6 +2803,67 @@ fn a_press_waits_past_a_task_notice_and_reads_a_block_through_its_part_head() {
 }
 
 #[test]
+fn a_press_on_a_notice_of_a_message_not_listed_yet_reads_it_once_it_is() {
+    use conversations::Conversations;
+    use std::cell::Cell;
+    use view::methods::{ReadPlace, SlotItem, SlotOldestUnread, TellShown, WatchSlotUnread};
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    shared(&cx, &tree);
+    let _node = cx.host().stand::<Hierarchy>();
+    let centre = cx.host().stream::<WatchSlotUnread>();
+    cx.host().never::<Asked<Programs>>();
+    let path = ["@ducktape-industries", "chat", "room", "notes", "10"];
+    let program = "ducktape-industries/conversations";
+    let tenth = ducklink::mint("testnet#0a1b2c3d", program, &path).expect("a message's link");
+    let (listed, read) = (Rc::new(Cell::new(9)), Rc::new(Cell::new(0)));
+    let read_so_far = read.clone();
+    cx.host().handle::<SlotOldestUnread>(move |_: SlotItem| {
+        let is_unread = read_so_far.get() < 10;
+        Ok(is_unread.then(|| tenth.clone()))
+    });
+    cx.host().handle::<TellShown>(move |place: ReadPlace| {
+        read.set(place.read_to);
+        Ok(())
+    });
+    let newest = listed.clone();
+    cx.host()
+        .handle::<Asked<Conversations>>(move |query| match query {
+            conversations::Query::Newest { resources } => {
+                let heads = resources
+                    .into_iter()
+                    .map(|resource| (resource, newest.get(), false));
+                Ok(conversations::Reply::Newest(heads.collect()))
+            }
+            _ => Err(view::host::Error::new(
+                view::methods::refusal::UNKNOWN_REQUEST,
+                "not asked here",
+            )),
+        });
+    let _view = cx.open::<Sidebar>();
+    cx.run_until_parked();
+    centre.send(unread(&[("chat", "notes", 1)]));
+    cx.run_until_parked();
+    let told = |cx: &TestAppContext| {
+        let told = cx.host().requests::<TellShown>();
+        told.iter().map(|place| place.read_to).collect::<Vec<_>>()
+    };
+
+    cx.simulate_click("filed-chat/notes");
+    cx.run_until_parked();
+    assert_eq!(told(&cx), [9], "read as far as the room lists");
+    cx.host().landed();
+    cx.run_until_parked();
+    assert_eq!(told(&cx), [9], "another block brings nothing new");
+
+    listed.set(10);
+    cx.host().landed();
+    cx.run_until_parked();
+    assert_eq!(told(&cx), [9, 10], "the press goes on once it is listed");
+}
+
+#[test]
 fn pressing_an_unlit_row_reads_nothing() {
     use view::methods::{SlotOldestUnread, TellShown};
     let mut cx = TestAppContext::new();

@@ -207,9 +207,13 @@ fn older_sealed_messages_are_read_no_further_until_the_oldest_held_is_open() {
 }
 
 fn own_sent(cx: &mut TestAppContext, view: &Entity<Conversation>) -> String {
-    let field = |name: &str| format!("draft-{}/{name}", place());
-    cx.simulate_input(&field("editor"), SAID);
-    cx.simulate_click(&field("send"));
+    let send = format!("draft-{}/send", place());
+    own_sent_by(cx, view, &send)
+}
+
+fn own_sent_by(cx: &mut TestAppContext, view: &Entity<Conversation>, send: &str) -> String {
+    cx.simulate_input(&format!("draft-{}/editor", place()), SAID);
+    cx.simulate_click(send);
     cx.run_until_parked();
     let messages = view.read(|chat| chat.messages(Pane::Timeline));
     messages.last().expect("the post is drawn").id.clone()
@@ -242,6 +246,54 @@ fn a_post_wears_an_open_lock_on_its_way_and_a_closed_one_once_held_until_another
     assert!(cx.has_text(&words_of(4)), "{:?}", cx.texts());
     assert!(!cx.has_text(words::SENT_ENCRYPTED));
     assert!(cx.find(&lock).is_none());
+}
+
+#[test]
+fn a_sealed_post_counts_as_sent_while_the_network_holds_it_though_nothing_lists_it_yet() {
+    for touch in [false, true] {
+        let (mut cx, view, talk) = on_a(touch, sealed_talk(), opens);
+        cx.host().never::<FrameAsk>();
+        let send = match touch {
+            true => "send".to_owned(),
+            false => format!("draft-{}/send", place()),
+        };
+        let id = own_sent_by(&mut cx, &view, &send);
+        let reads_as_sent = |cx: &TestAppContext| {
+            let messages = view.read(|chat| chat.messages(Pane::Timeline));
+            let post = messages.iter().find(|message| message.id == id);
+            let is_grey = post.expect("the post is drawn").unconfirmed();
+            let is_locked = cx.has_text(words::SENT_ENCRYPTED);
+            assert_eq!(is_locked, !is_grey, "the lock and the words say one thing");
+            assert!(cx.has_text(SAID), "{:?}", cx.texts());
+            is_locked
+        };
+        assert!(!reads_as_sent(&cx));
+        let held = MsgRow {
+            message_id: id.clone(),
+            ..sealed(3, 7)
+        };
+        *talk.held_unlisted.borrow_mut() = vec![held];
+        moved(&mut cx);
+        assert!(reads_as_sent(&cx), "before the embedder answered");
+        let held = std::mem::take(&mut *talk.held_unlisted.borrow_mut());
+        moved(&mut cx);
+        assert!(!reads_as_sent(&cx), "the node took it back");
+        *talk.held_unlisted.borrow_mut() = held;
+        moved(&mut cx);
+        assert!(reads_as_sent(&cx));
+        cx.host()
+            .handle::<FrameAsk>(|asking| match asking.kind.as_str() {
+                POST => {
+                    let refused = Posted::Refused("The conversation is archived".into());
+                    Ok(borsh::to_vec(&refused).expect("an answer encodes"))
+                }
+                _ => Err(view::host::Error::new("unsupported", "not asked here")),
+            });
+        cx.host().answer_held::<FrameAsk>();
+        cx.run_until_parked();
+        assert!(!reads_as_sent(&cx));
+        assert!(cx.has_text(words::NOT_SENT), "{:?}", cx.texts());
+    }
 }
 
 #[test]

@@ -213,7 +213,8 @@ its own place. A message ahead of a part in
 an anchor is refused. `Parts` pages a resource's parts that hold a message, each with its anchor,
 how many messages show in its timeline and its newest seq, replies counted.
 `Heads` answers each asked resource's newest seq, replies counted, and `Newest` the same with
-whether the asking reader wrote that message. Neither is a timeline-only head or an unread
+whether the asking reader wrote that message. In a sealed conversation every answer that says how far
+it goes is as the last block has it (Reading, below). Neither is a timeline-only head or an unread
 count: a reply can move the head without moving the timeline. `PartHeads { resource, parts, page }` answers the rows `Parts` does for the parts
 given, by anchor, in the order asked, leaving out one that holds no message: what a reader holding
 `Parts` asks for the parts it wants read again.
@@ -607,7 +608,9 @@ or the newest message of a discussion it takes part in. As each message lands, e
 part in its discussion (`discussion.rs`: it wrote there or was mentioned there) keeps that
 discussion's newest message from someone else (`involved.rs`), newest first per place, so the
 answer reads only what lies past the position's `since`. A place the reader may not read answers
-false. Who is told of a message stays `attributed.rs`'s; this is what a reader dots.
+false. A sealed place is judged by what the last block has, as `Newest` is, so a place that lights is
+read by reading to its newest. Who is told of a message stays `attributed.rs`'s; this is what a reader
+dots.
 
 ## Who hears a room
 
@@ -766,7 +769,7 @@ A direct room between two people, or a members-only room of people, can be seale
 
 **Posting.** `PostMls { at, message_id, message, in_timeline }` posts a PrivateMessage at the group's current epoch, from a device holding a leaf of the group. It's refused "commit first" while the room is Behind, so nothing is sealed to a group that still holds a gone device.
 
-**Reading.** Every existing read shows a sealed post as one paragraph, `conversations::SEALED` ("🔒 Sealed message"), so an older reader sees that line. Its notice carries no line of it: it says who wrote and why it reached the one it is for. `MlsSealed { resource, after, limit }` answers the MLS posts past a seq, in seq order, each with its author, message id and epoch. A room sealed before MLS keeps its wraps and ciphertext: `Sealed { resource, seqs }`, `Wraps { resource, devices }` and `Sealing { resources }` answer them, and a device holding its X25519 key opens them as before. `TextSearch` and `TagSearch` leave sealed rooms out, history from before the seal included. Deleting a sealed post drops its ciphertext.
+**Reading.** A sealed post is listed once a block carries it: its readers keep its words, its MLS message key and how far they have read by its seq, which only a block fixes. So whatever a reader keeps or compares that place with is as the last block has it: the rows listed, a root's `reply_count` and `last_reply_seq`, `Heads`, `Newest`, `SpokenAt`, `Parts`, `PartHeads`, `Unread`, `Speakers`, `Started`, `ThreadAttention` and `MlsSealed`. `MessageById` answers the post from the node's prediction, so its sender hears it is there at once (`src/carried.rs`). Every existing read shows a sealed post as one paragraph, `conversations::SEALED` ("🔒 Sealed message"), so an older reader sees that line. Its notice carries no line of it: it says who wrote and why it reached the one it is for. `MlsSealed { resource, after, limit }` answers the MLS posts past a seq, in seq order, each with its author, message id and epoch. A room sealed before MLS keeps its wraps and ciphertext: `Sealed { resource, seqs }`, `Wraps { resource, devices }` and `Sealing { resources }` answer them, and a device holding its X25519 key opens them as before. `TextSearch` and `TagSearch` leave sealed rooms out, history from before the seal included. Deleting a sealed post drops its ciphertext.
 
 What came before the seal stays plaintext in every block anyone kept.
 

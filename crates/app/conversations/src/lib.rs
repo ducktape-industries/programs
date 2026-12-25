@@ -4,6 +4,7 @@
 mod attached;
 pub mod attributed;
 mod blocked;
+mod carried;
 mod custom_emoji;
 mod description;
 mod discussion;

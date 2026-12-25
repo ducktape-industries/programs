@@ -73,7 +73,9 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   `host.shown` with `since` and `read_to` at it), every thread included, until none is left in a
   conversation not yet told. A notice linked to no conversation is read as the pressed item's pane
   comes to the front; that changes the centre's unread, and the press goes on from there until
-  nothing the item holds is unread. An involved place is told read through its own newest message the same way. The press reads; it
+  nothing the item holds is unread. A notice can also come before its conversation lists the message it
+  names (a sealed one no block carries yet): the press reads as far as the conversation goes and goes
+  on once it lists that message. An involved place is told read through its own newest message the same way. The press reads; it
   does not close or move any pane.
 - `slot.rail`: the programs the app offers, with their labels, groups, unread badges and faces (the
   icon and tint each one's view manifest names).

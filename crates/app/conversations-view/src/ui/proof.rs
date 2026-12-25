@@ -5,7 +5,6 @@ use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
-use crate::delivery::Stage;
 use crate::message::ChatMessage;
 use crate::proof::Held;
 use crate::ui::message::pending_delivery;
@@ -32,10 +31,10 @@ pub(crate) fn lock(chat: &Conversation, message: &ChatMessage) -> Option<Lock> {
         return Some(sent);
     }
     let post = pending_delivery(chat, message).filter(|_| message.sealed)?;
-    if post.stage == Stage::Registered {
+    if post.counts_as_sent() {
         return Some(sent);
     }
-    crate::ui::message::on_its_way(&post.stage).map(|said| Lock {
+    crate::ui::message::on_its_way(&post).map(|said| Lock {
         said,
         is_closed: false,
         opens: false,

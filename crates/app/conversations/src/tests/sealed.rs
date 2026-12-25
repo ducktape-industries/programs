@@ -520,6 +520,140 @@ fn a_sealed_conversation_cannot_be_opened_and_goes_on_taking_posts_and_commits()
 }
 
 #[test]
+fn a_sealed_message_is_answered_by_its_id_from_the_prediction_and_listed_once_a_block_carries_it() {
+    let (mut chat, registry) = dm();
+    let mut ada = sealed_team(&mut chat, &registry);
+    say(&mut chat, &mut ada, "first");
+    chat.store.predicting();
+    say(&mut chat, &mut ada, "second");
+    let by_id = |chat: &Talk, id: &str| {
+        let message_id = id.into();
+        let Reply::Message(row) = chat.ask(Query::MessageById { message_id }) else {
+            panic!("MessageById answers a message");
+        };
+        row.map(|row| row.seq)
+    };
+    let listed = |chat: &Talk| {
+        let rows = timeline(chat).into_iter().map(|row| row.seq);
+        let sealed = mls_posts(chat, TEAM, 0).into_iter().map(|row| row.seq);
+        (rows.collect::<Vec<_>>(), sealed.collect::<Vec<_>>())
+    };
+    let newest = |chat: &Talk| {
+        let resources = vec![room(TEAM)];
+        let Reply::Heads(heads) = chat.ask(Query::Heads { resources }) else {
+            panic!("Heads answers heads");
+        };
+        heads.into_iter().map(|(_, seq)| seq).collect::<Vec<_>>()
+    };
+    let (first, second) = (seq_of(&chat, "first"), seq_of(&chat, "second"));
+    assert_eq!(by_id(&chat, "second"), Some(second));
+    assert_eq!(listed(&chat), (vec![first], vec![first]));
+    assert_eq!(newest(&chat), [first], "nobody reads up to a place unsure");
+
+    chat.store.carried();
+    assert_eq!(listed(&chat), (vec![second, first], vec![first, second]));
+    assert_eq!(newest(&chat), [second]);
+}
+
+fn timeline(chat: &Talk) -> Vec<crate::MsgRow> {
+    let asked = Query::Roots {
+        at: at(TEAM, None),
+        viewer: vec![],
+        page: PageRequest::every(),
+    };
+    let Reply::Roots(page) = chat.ask(asked) else {
+        panic!("Roots answers roots");
+    };
+    page.items
+}
+
+#[test]
+fn a_predicted_sealed_reply_moves_neither_the_count_nor_the_newest_reply_of_its_root() {
+    let (mut chat, registry) = dm();
+    let mut ada = sealed_team(&mut chat, &registry);
+    say(&mut chat, &mut ada, "root");
+    let root = seq_of(&chat, "root");
+    chat.store.predicting();
+    let reply = Op::PostMls {
+        at: at(TEAM, Some(root)),
+        message_id: "reply".into(),
+        message: ada.say("reply"),
+        in_timeline: false,
+    };
+    chat.from(&ADA, &ada.key.clone(), reply).unwrap();
+    let answers = |chat: &Talk| {
+        let message_id = "root".into();
+        let Reply::Message(Some(by_id)) = chat.ask(Query::MessageById { message_id }) else {
+            panic!("the root is there");
+        };
+        let asked = Query::Thread {
+            resource: room(TEAM),
+            root_seq: root,
+            viewer: vec![],
+            page: PageRequest::every(),
+        };
+        let Reply::Thread { root, replies } = chat.ask(asked) else {
+            panic!("Thread answers a thread");
+        };
+        let mut rows = timeline(chat);
+        rows.extend([by_id, root.expect("the root is there")]);
+        let answered = rows
+            .iter()
+            .map(|row| (row.reply_count, row.last_reply_seq))
+            .collect::<Vec<_>>();
+        (answered, replies.items.len())
+    };
+    assert_eq!(answers(&chat), (vec![(0, None); 3], 0));
+
+    chat.store.carried();
+    let reply = seq_of(&chat, "reply");
+    assert_eq!(answers(&chat), (vec![(1, Some(reply)); 3], 1));
+}
+
+#[test]
+fn a_predicted_sealed_message_lights_nothing_and_an_older_one_unread_still_does() {
+    let (mut chat, registry) = dm();
+    let mut ada = sealed_team(&mut chat, &registry);
+    say(&mut chat, &mut ada, "first");
+    let first = seq_of(&chat, "first");
+    chat.store.predicting();
+    say(&mut chat, &mut ada, "second");
+    let unread_past = |chat: &Talk, seq| {
+        let asked = Query::Unread {
+            places: vec![(at(TEAM, None), crate::ReadPosition::at(seq))],
+        };
+        let Reply::Unread(lit) = super::blocked::ask_as(chat, &BO, asked) else {
+            panic!("Unread answers one bool a place");
+        };
+        lit[0]
+    };
+    assert!(unread_past(&chat, first - 1), "the one a block carries");
+    assert!(!unread_past(&chat, first), "no block carries the second");
+
+    chat.store.carried();
+    assert!(unread_past(&chat, first));
+}
+
+#[test]
+fn a_sealed_message_is_not_listed_at_a_place_a_block_gave_to_another() {
+    let (mut chat, registry) = dm();
+    let mut ada = sealed_team(&mut chat, &registry);
+    say(&mut chat, &mut ada, "first");
+    let before = chat.store.borrow().state.clone();
+    say(&mut chat, &mut ada, "landed");
+    let landed_at = seq_of(&chat, "landed");
+    let block = std::mem::replace(&mut chat.store.borrow_mut().state, before);
+    say(&mut chat, &mut ada, "predicted");
+    assert_eq!(seq_of(&chat, "predicted"), landed_at);
+    chat.store.borrow_mut().committed_before_the_prediction = Some(block);
+    let listed: Vec<String> = timeline(&chat)
+        .into_iter()
+        .map(|row| row.message_id)
+        .collect();
+    assert_eq!(listed, ["first"]);
+}
+
+#[test]
 fn an_unsealed_conversation_opens_and_closes_and_opens_again() {
     let (mut chat, _) = dm();
     chat.open_room(TEAM, Posting::Asked);
