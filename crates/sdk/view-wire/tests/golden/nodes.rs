@@ -998,6 +998,12 @@ fn full_nodes() -> Vec<Node> {
                     range: TextRange { start: 0, end: 3 },
                     mark: view_wire::Mark::Found { current: true },
                 },
+                view_wire::TextMark {
+                    range: TextRange { start: 0, end: 3 },
+                    mark: view_wire::Mark::CodeBlock {
+                        language: "rust".into(),
+                    },
+                },
             ]),
             language: Some("rust".into()),
             drawn_tokens: Box::new(["<@1>".into()]),

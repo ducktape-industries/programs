@@ -120,6 +120,7 @@ fn a_frame_round_trips() {
                 preedit: Some(TextRange::from(1..2)),
                 tokens: Default::default(),
                 marks: Default::default(),
+                by: Default::default(),
             },
         },
         Event::Select {

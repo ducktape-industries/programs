@@ -22,7 +22,7 @@ fn style_of(mark: &Mark) -> Option<Style> {
         Mark::Code => Some(Style::Code),
         Mark::Strikethrough => Some(Style::Strikethrough),
         Mark::Link(url) => Some(Style::Link(url.clone())),
-        Mark::Comment { .. } | Mark::Found { .. } => None,
+        Mark::Comment { .. } | Mark::Found { .. } | Mark::CodeBlock { .. } => None,
     }
 }
 

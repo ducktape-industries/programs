@@ -131,6 +131,7 @@ impl HostField {
         revision: &mut u64,
         edit: Option<wire::Edit>,
         cursor: wire::TextRange,
+        by: wire::ChangedBy,
     ) -> wire::TextChange {
         *revision += 1;
         self.cursor = cursor;
@@ -145,6 +146,7 @@ impl HostField {
             preedit: None,
             tokens: self.tokens.clone(),
             marks: Some(marks.cloned().collect()),
+            by: Some(by),
         }
     }
 }
@@ -501,7 +503,12 @@ impl TestAppContext {
                 }
                 Some(held) => {
                     if let Some(handler) = on_change.filter(|_| held.text != frame.text) {
-                        let change = frame.change(&mut self.text_revision, None, cursor);
+                        let change = frame.change(
+                            &mut self.text_revision,
+                            None,
+                            cursor,
+                            wire::ChangedBy::View,
+                        );
                         told.push(Event::Text { handler, change });
                     }
                     frame
@@ -1107,7 +1114,7 @@ impl TestAppContext {
         }
         held.marks = wire::carry_marks(&held.marks, edit);
         let caret = wire::TextRange::caret(text.len());
-        let change = held.change(&mut self.text_revision, edit, caret);
+        let change = held.change(&mut self.text_revision, edit, caret, wire::ChangedBy::Hand);
         let event = Event::Text { handler, change };
         self.run(vec![event]);
     }
@@ -1198,7 +1205,7 @@ impl TestAppContext {
             if is_silent {
                 continue;
             }
-            let change = held.change(&mut self.text_revision, edit, caret);
+            let change = held.change(&mut self.text_revision, edit, caret, wire::ChangedBy::View);
             events.push(Event::Text {
                 handler: *handler,
                 change,
@@ -1220,7 +1227,7 @@ impl TestAppContext {
             start: 0,
             end: held.text.len() as u32,
         };
-        let change = held.change(&mut self.text_revision, None, all);
+        let change = held.change(&mut self.text_revision, None, all, wire::ChangedBy::Hand);
         Some(Event::Text {
             handler: *handler,
             change,

@@ -327,6 +327,10 @@ pub enum Mark {
     /// Words a find matched, or the ones a field open beside them asks about: drawn by the host,
     /// never reported back, stronger on the current one.
     Found { current: bool },
+    /// Lines of code: the host draws one box round every line the range touches, its ends included, so
+    /// that the lines markup stands on belong to it, and colours the range as `language` (none when
+    /// empty).
+    CodeBlock { language: String },
 }
 
 impl Mark {
@@ -568,6 +572,10 @@ impl KeyClaim {
 /// cursor or the preedit moved, and when the change is the adopt of
 /// `generation`: a new document in the field, not an edit of the old one,
 /// so nothing the view holds in the new document's bytes moves with it.
+///
+/// `by` is who made it, which two texts cannot say either: an undo of a
+/// deletion reads as the typing of what was deleted. It is `None` from a
+/// host below [`crate::CODE_BLOCK_LEVEL`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TextChange {
     pub generation: u64,
@@ -579,6 +587,19 @@ pub struct TextChange {
     pub tokens: Vec<TextToken>,
     #[serde(default)]
     pub marks: Option<Vec<TextMark>>,
+    #[serde(default)]
+    pub by: Option<ChangedBy>,
+}
+
+/// Who changed a field: the writer's `Hand` (what they typed, composed,
+/// pasted, cut or dropped, and where they put the caret), the `History` an
+/// undo or a redo replays, or the `View`, by a [`crate::WidgetCommand`] or
+/// a new document.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ChangedBy {
+    Hand,
+    History,
+    View,
 }
 
 pub fn validate_field(

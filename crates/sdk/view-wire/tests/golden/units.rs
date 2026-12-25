@@ -27,6 +27,7 @@ pub struct Units {
     border_style: Vec<gpui::BorderStyle>,
     canvas_line_cap: Vec<CanvasLineCap>,
     canvas_line_join: Vec<CanvasLineJoin>,
+    changed_by: Vec<view_wire::ChangedBy>,
     color_space: Vec<gpui::ColorSpace>,
     cursor: Vec<mouse::Cursor>,
     cursor_style: Vec<gpui::CursorStyle>,

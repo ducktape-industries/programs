@@ -2,6 +2,7 @@
 //! refusal's notice, the Restore banner and the toolbar. Every press and key goes through
 //! [`Draft::handle`], which asks the host for the edits.
 
+use super::code;
 use super::draft::{Draft, MentionChoice, matching_choices};
 use crate::attach::gallery::{InPlace, PicturePlace, opens_in_place, pictured};
 use crate::words;
@@ -73,7 +74,15 @@ impl Draft {
     ) -> Outcome {
         let tag = match event {
             Event::Changed(change) => {
-                self.changed(&change);
+                if let Some(asked) = self.changed(&change) {
+                    let editor = format!("{key}/editor");
+                    let code::Rewrite {
+                        range,
+                        text,
+                        cursor,
+                    } = asked;
+                    window.dispatch(self.field.replace(editor, range, text, None, cursor));
+                }
                 return match self.drawn_as == Some(self.drawn(key)) {
                     true => Outcome::Unchanged,
                     false => Outcome::Updated,
@@ -345,6 +354,11 @@ pub(crate) fn editor<V: 'static>(
         .caret_only()
         .placeholder(placeholder)
         .read_only(!editable)
+        .autocorrect(!draft.writes_code())
+        .autocapitalize(match draft.writes_code() {
+            true => Autocapitalize::None,
+            false => Autocapitalize::Sentences,
+        })
         .on_change(
             cx.listener(move |view, change: &wire::TextChange, window, cx| {
                 changed(view, Event::Changed(change.clone()), window, cx);

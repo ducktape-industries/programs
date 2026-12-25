@@ -1,6 +1,6 @@
 //! A message's blocks as the markdown a person types them in, which `parse_message` reads back.
 //! What is not typed, its files and its citations' sources, is left out.
-use super::{Block, Mark, Span};
+use super::{Block, Mark, Span, fence_for};
 use crate::Principal;
 
 pub fn typed_text(blocks: &[Block]) -> String {
@@ -11,7 +11,11 @@ pub fn typed_text(blocks: &[Block]) -> String {
             Block::Paragraph(spans) => typed_spans(spans),
             Block::Quote(spans) => format!("> {}", typed_spans(spans)),
             Block::Code { lang, text } => {
-                format!("```{}\n{text}\n```", lang.clone().unwrap_or_default())
+                let fence = fence_for(text);
+                format!(
+                    "{fence}{}\n{text}\n{fence}",
+                    lang.as_deref().unwrap_or_default()
+                )
             }
             Block::Divider => "---".to_owned(),
             Block::Details { summary, blocks } => format!(

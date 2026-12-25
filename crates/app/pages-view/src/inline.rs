@@ -22,7 +22,10 @@ impl Inline {
     }
 
     pub(crate) fn is_markdown(mark: &Mark) -> bool {
-        !matches!(mark, Mark::Comment { .. } | Mark::Found { .. })
+        !matches!(
+            mark,
+            Mark::Comment { .. } | Mark::Found { .. } | Mark::CodeBlock { .. }
+        )
     }
 
     pub(crate) fn typing_in(&self, at: usize) -> bool {
@@ -294,7 +297,9 @@ fn look_of(mark: &Mark, theme: &Theme) -> HighlightStyle {
             }),
             ..Default::default()
         },
-        Mark::Code | Mark::Comment { .. } | Mark::Found { .. } => HighlightStyle::default(),
+        Mark::Code | Mark::CodeBlock { .. } | Mark::Comment { .. } | Mark::Found { .. } => {
+            HighlightStyle::default()
+        }
     }
 }
 
@@ -311,6 +316,7 @@ fn rank(mark: &Mark) -> u8 {
         Mark::Code => 4,
         Mark::Comment { .. } => 5,
         Mark::Found { .. } => 6,
+        Mark::CodeBlock { .. } => 7,
     }
 }
 

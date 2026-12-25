@@ -243,6 +243,7 @@ impl Desk {
             preedit: None,
             tokens: field.tokens(),
             marks: None,
+            by: None,
         };
         self.cx.simulate_event(Event::Text { handler, change });
         self.cx.run_until_parked();

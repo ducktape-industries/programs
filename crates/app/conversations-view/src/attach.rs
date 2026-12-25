@@ -323,7 +323,9 @@ impl Conversation {
         release_all(&pasted.files, cx);
         let key = target.key();
         let blocks = conversations_contract::parse_message(pasted.text.trim());
-        let pasted_quote = matches!(target, Target::Post { .. }) && blocks.len() == 1;
+        let writes_code = (self.drafts.get(&key)).is_some_and(|draft| draft.writes_code());
+        let may_quote = matches!(target, Target::Post { .. }) && !writes_code;
+        let pasted_quote = may_quote && blocks.len() == 1;
         let quoted = pasted_quote
             .then(|| {
                 let chain = &self.session.chain_id;

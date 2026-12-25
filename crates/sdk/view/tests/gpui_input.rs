@@ -121,6 +121,7 @@ fn input_lowers_typed_identity_style_and_frame_owned_callbacks() {
             preedit: None,
             tokens: Default::default(),
             marks: Default::default(),
+            by: None,
         },
     });
     first_form.read(|form| assert_eq!(form.value.text(), "stale"));

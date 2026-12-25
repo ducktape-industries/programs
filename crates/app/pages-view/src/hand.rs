@@ -525,6 +525,7 @@ mod tests {
                 preedit: None,
                 tokens: Vec::new(),
                 marks: Some(Vec::new()),
+                by: None,
             };
             self.field.apply(&change);
             self.hand().changed(&change).1

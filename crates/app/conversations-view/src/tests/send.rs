@@ -71,6 +71,7 @@ fn send_reaches_the_current_draft_even_from_the_frame_before_typing() {
                     preedit: Some(("ㅁㄴㄷㄹㅁㅈ".len()..body.len()).into()),
                     tokens: Vec::new(),
                     marks: None,
+                    by: None,
                 },
             };
             let press = Event::Click {

@@ -3,8 +3,8 @@
 //! text, its undo and its clipboard; the draft follows it and asks for
 //! edits.
 
-use super::{Attaching, Outcome, Target, preview};
-use conversations_contract::message::{Attachment, Markup};
+use super::{Attaching, Outcome, Target, code, preview};
+use conversations_contract::message::{Attachment, Markup, MarkupKind, markup};
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
 use view::methods::{Call, HeldEnd, Submitted};
@@ -132,6 +132,12 @@ pub struct Draft {
     pub box_focus: Option<view::FocusHandle>,
     #[serde(skip)]
     pub telling: crate::heard::DraftTelling,
+    // the field as the host last told it, which the field itself has left when a change is heard
+    #[serde(skip)]
+    pub told: Option<code::Told>,
+    // whether the host draws code with lines of its own as one box
+    #[serde(skip)]
+    pub boxes_code: bool,
 }
 
 /// The part of a draft its composer draws, but for the text the host shows.
@@ -146,6 +152,7 @@ pub struct Drawn {
     menu_dismissed: bool,
     looks_restyled: u64,
     selects: bool,
+    writes_code: bool,
     formats: Vec<&'static str>,
     tokens: Vec<String>,
 }
@@ -155,7 +162,6 @@ fn markers(tag: &str) -> Option<(&'static str, &'static str, usize)> {
         "bold" => Some(("**", "**", 0)),
         "italic" => Some(("*", "*", 0)),
         "code" => Some(("`", "`", 0)),
-        "code-block" => Some(("```\n", "\n```", 0)),
         "link" => Some(("[", "]()", 1)),
         "quote" => Some(("> ", "", 0)),
         _ => None,
@@ -168,15 +174,51 @@ fn unwrap_run(
     run: &Markup,
     selection: Range<usize>,
 ) -> Vec<wire::WidgetCommand> {
-    let opening = (run.markers.first().cloned()).unwrap_or(run.span.start..run.span.start);
-    let content_end = (run.markers.get(1)).map_or(run.span.end, |closing| closing.start);
+    let edges = match &run.kind {
+        MarkupKind::CodeBlock { code, .. } => {
+            vec![run.span.start..code.start, code.end..run.span.end]
+        }
+        _ => run.markers.clone(),
+    };
+    let opening = (edges.first().cloned()).unwrap_or(run.span.start..run.span.start);
+    let content_end = (edges.get(1)).map_or(run.span.end, |closing| closing.start);
     let caret = selection.end.clamp(opening.end, content_end) - opening.len();
-    (run.markers.iter().rev())
+    (edges.iter().rev())
         .map(|marker| {
             let is_opening = marker.start == opening.start;
             let cursor = if is_opening { caret } else { marker.start };
             field.replace(target.clone(), marker.clone(), String::new(), None, cursor)
         })
+        .collect()
+}
+
+// The two pieces round some code, put in one after the other so that a mention between them stays one span, the caret
+// at the end of the code.
+fn boxed(
+    field: &TextField,
+    target: ElementId,
+    [(start, opens), (end, closes)]: [(usize, String); 2],
+) -> Vec<wire::WidgetCommand> {
+    let under = start + opens.len();
+    if start == end {
+        return vec![field.replace(target, start..end, opens + &closes, None, under)];
+    }
+    vec![
+        field.replace(target.clone(), start..start, opens, None, under),
+        field.replace(target, end..end, closes, None, end),
+    ]
+}
+
+fn code_in(text: &str) -> Vec<Range<usize>> {
+    let is_code = |kind: &MarkupKind| {
+        matches!(
+            kind,
+            MarkupKind::Code | MarkupKind::CodeLine | MarkupKind::CodeBlock { .. }
+        )
+    };
+    (markup(text).into_iter())
+        .filter(|run| is_code(&run.kind))
+        .map(|run| run.span)
         .collect()
 }
 
@@ -227,10 +269,13 @@ impl Draft {
         let mut tokens = Vec::new();
         let mut remaining = body.as_str();
         let opens = |rest: &str| ["<@", "[#"].iter().filter_map(|open| rest.find(open)).min();
+        let code = code_in(&body);
         while let Some(start) = opens(remaining) {
             text.push_str(&remaining[..start]);
             remaining = &remaining[start..];
-            let Some(len) = token_len(remaining) else {
+            let at = body.len() - remaining.len();
+            let is_code = code.iter().any(|code| code.contains(&at));
+            let Some(len) = token_len(remaining).filter(|_| !is_code) else {
                 text.push_str(&remaining[..2]);
                 remaining = &remaining[2..];
                 continue;
@@ -255,17 +300,44 @@ impl Draft {
 
     pub(crate) fn says(&mut self, text: String, tokens: Vec<wire::TextToken>) {
         self.field.reset_with_tokens(text, tokens);
+        self.told = Some(self.tells());
         self.restyle();
         self.cleared.clear();
         self.highlight.restart();
         self.menu_dismissed = false;
     }
 
+    fn tells(&self) -> code::Told {
+        code::Told::new(self.field.text(), self.field.selection())
+    }
+
+    /// What it is before the host says a word on it: as it stands.
+    pub(crate) fn begins(&mut self, boxes_code: bool) {
+        let told = self.tells();
+        self.told.get_or_insert(told);
+        self.boxes_code(boxes_code);
+    }
+
+    pub(crate) fn boxes_code(&mut self, boxes_code: bool) {
+        if self.boxes_code != boxes_code {
+            self.boxes_code = boxes_code;
+            self.restyle();
+        }
+    }
+
     /// The text with every mention as its token, less what a send asked the
-    /// host to clear.
+    /// host to clear. A mention in code is what it reads as.
     pub fn body(&self) -> String {
         let text = self.field.text();
-        let tokens = self.field.tokens();
+        let mut tokens = self.field.tokens();
+        if !tokens.is_empty() {
+            let code = code_in(&text);
+            tokens.retain(|token| {
+                !code
+                    .iter()
+                    .any(|code| code.contains(&(token.range.start as usize)))
+            });
+        }
         let mut body = String::new();
         let mut at = 0;
         let end = wire::TextRange::caret(text.len());
@@ -296,6 +368,7 @@ impl Draft {
             menu_dismissed: self.menu_dismissed,
             looks_restyled: self.looks_restyled,
             selects: !self.field.selection().is_empty(),
+            writes_code: self.writes_code(),
             formats: self.formats(),
             tokens: self.token_ids(),
         }
@@ -320,7 +393,7 @@ impl Draft {
     }
 
     fn restyle(&mut self) {
-        let look = preview::look(&self.field.text(), &self.field.tokens());
+        let look = preview::look(&self.field.text(), &self.field.tokens(), self.boxes_code);
         let carried = (look.marks == self.field.marks()) & (look.conceal == self.field.conceal());
         if carried {
             return;
@@ -339,9 +412,13 @@ impl Draft {
     /// document `seed` has since left is nothing here, and the adopt of the
     /// seeded one carries no edit: what a send spoke for in its bytes stays
     /// where it is.
-    pub fn changed(&mut self, change: &wire::TextChange) {
+    ///
+    /// Answers what finishes the change where the writer's own hand broke the
+    /// edge of code: an undo stands as it reads, and so does what the view asked
+    /// for, which was finished before it was asked.
+    pub(super) fn changed(&mut self, change: &wire::TextChange) -> Option<code::Rewrite> {
         if !self.field.apply(change) {
-            return;
+            return None;
         }
         self.restyle();
         if let Some(edit) = change.edit {
@@ -352,6 +429,17 @@ impl Draft {
                 .iter()
                 .flat_map(|piece| edit.cut(*piece))
                 .collect();
+        }
+        let now = self.tells();
+        let told = self.told.replace(now.clone()).unwrap_or_default();
+        let is_settled = change.preedit.is_none() & self.cleared.is_empty();
+        if !(is_settled & now.selection.is_empty()) {
+            return None;
+        }
+        match change.by {
+            Some(wire::ChangedBy::Hand) => code::finishes(&told, &now),
+            Some(wire::ChangedBy::History | wire::ChangedBy::View) => None,
+            None => code::closes(&told, &now),
         }
     }
 
@@ -381,18 +469,24 @@ impl Draft {
         if text.is_empty() {
             return None;
         }
-        let range = self.field.selection();
-        let caret = range.start + text.len();
+        let put = code::puts_in(&self.field.text(), self.field.selection(), &text);
         let target = ElementId::Name(target.to_owned().into());
-        Some(self.field.replace(target, range, text, None, caret))
+        Some(
+            self.field
+                .replace(target, put.range, put.text, None, put.cursor),
+        )
     }
 
-    // What the query asks for: the sigil typed, and the name so far.
+    // What the query asks for: the sigil typed, and the name so far. Code names nobody.
     pub(crate) fn query(&self) -> Option<(Range<usize>, String)> {
         match self.menu_dismissed {
             true => None,
-            false => mention_view::query(&self.field),
+            false => mention_view::query(&self.field).filter(|_| !self.writes_code()),
         }
+    }
+
+    pub(crate) fn writes_code(&self) -> bool {
+        code::is_code(&self.field.text(), self.field.selection().start)
     }
 
     pub(crate) fn typed(&self) -> Option<(char, String)> {
@@ -417,7 +511,9 @@ impl Draft {
 
     /// The keys the composer hears instead of the engine: Enter to send (a
     /// finger's Return is the keyboard's newline) or to pick a mention, the
-    /// arrows and Escape while the menu is open, and the formatting chords.
+    /// command key's Enter to send from inside code, where Enter alone breaks
+    /// the line, the arrows and Escape while the menu is open, and the
+    /// formatting chords.
     pub(super) fn claims(&self, choices: &[MentionChoice], touch: bool) -> Vec<wire::KeyClaim> {
         let bare = |key| wire::KeyClaim {
             key: Key::Named(key),
@@ -439,6 +535,12 @@ impl Draft {
         }
         if menu_open {
             claims.extend([Named::ArrowUp, Named::ArrowDown, Named::Escape].map(bare));
+        }
+        if self.writes_code() {
+            claims.push(wire::KeyClaim {
+                command: true,
+                ..bare(Named::Enter)
+            });
         }
         claims.extend(
             [
@@ -463,6 +565,10 @@ impl Draft {
             .map_or(0, |at| at + 1);
         let sent = (self.cleared.iter())
             .any(|piece| piece.range().end > line && piece.range().start <= range.start);
+        let is_codes = self.cleared.is_empty() && code::enter(&text, range.clone()).is_some();
+        if is_codes {
+            return "code-enter";
+        }
         match numbered(&text, range.start).filter(|_| range.is_empty() && !sent) {
             Some((_, _, _, words)) if words == range.start => "list-end",
             Some(_) => "list-next",
@@ -487,6 +593,7 @@ impl Draft {
                 (Key::Character(key), false) if key == "v" => Some("paste".into()),
                 (Key::Character(key), true) if key == "c" => Some("code-block".into()),
                 (Key::Character(key), true) if key == "9" => Some("quote".into()),
+                (Key::Named(Named::Enter), false) => Some("send".into()),
                 _ => None,
             };
         }
@@ -496,8 +603,10 @@ impl Draft {
                 Some((matches, selected)) if matches.get(selected).is_some() => {
                     Some("mention".into())
                 }
-                _ if repeat | touch => None,
-                _ => Some(self.on_enter().into()),
+                _ if touch => None,
+                _ => Some(self.on_enter())
+                    .filter(|tag| !repeat | (*tag == "code-enter"))
+                    .map(Into::into),
             },
             // the arrows and Escape are claimed only while the menu is open;
             // one from a frame before it shut is the engine's to have had
@@ -573,7 +682,12 @@ impl Draft {
                 let clear = field.replace_all(target, "");
                 return (vec![clear], Outcome::Action("send".into()));
             }
-            "list-next" | "list-end" if self.on_enter() != tag => Vec::new(),
+            "code-enter" | "list-next" | "list-end" if self.on_enter() != tag => Vec::new(),
+            "code-enter" => (code::enter(&field.text(), field.selection()).into_iter())
+                .map(|asked| {
+                    field.replace(target.clone(), asked.range, asked.text, None, asked.cursor)
+                })
+                .collect(),
             "list-next" | "list-end" => {
                 let range = field.selection();
                 let text = field.text();
@@ -635,6 +749,14 @@ impl Draft {
                 }
                 None => Vec::new(),
             },
+            "code-block" => {
+                let (text, range) = (field.text(), field.selection());
+                let pressed = preview::pressed_run(&text, range.clone(), tag);
+                match pressed {
+                    Some(run) => unwrap_run(field, &target, &run, range),
+                    None => boxed(field, target, code::wraps(&text, range)),
+                }
+            }
             _ => match (markers(tag), tag.strip_prefix("mention:")) {
                 (Some((open, close, caret_back)), _) => {
                     let range = field.selection();
@@ -743,8 +865,10 @@ impl Draft {
         *self = Draft {
             field,
             box_focus,
+            boxes_code: self.boxes_code,
             ..said
         };
+        self.told = Some(self.tells());
         self.restyle();
         self.adopt_in_flight();
     }
@@ -859,6 +983,7 @@ pub(super) mod host {
             preedit: None,
             tokens: field.tokens(),
             marks: Some(field.marks()),
+            by: Some(wire::ChangedBy::Hand),
         });
         assert!(taken, "a word on the field's own document");
     }
@@ -1015,6 +1140,7 @@ mod tests {
             preedit: None,
             tokens,
             marks: Some(Vec::new()),
+            by: Some(wire::ChangedBy::Hand),
         }
     }
 
@@ -1050,6 +1176,81 @@ mod tests {
             replaces(&italic),
             [(4..4, "*", None, 5), (8..8, "*", None, 9)]
         );
+    }
+
+    #[test]
+    fn a_selection_is_boxed_as_code_and_the_same_press_takes_its_lines_of_ticks_away() {
+        let mut draft = Draft::from_body("a\nls\npwd\nb", &[]);
+        host::selects(&draft.field, 2..8);
+        let (boxed, _) = draft.act("code", "c/editor", &[]);
+        assert_eq!(
+            replaces(&boxed),
+            [(2..2, "```\n", None, 6), (8..8, "\n```", None, 8)]
+        );
+        let mut draft = Draft::from_body("a\n```sh\nls\npwd\n```\nb", &[]);
+        host::selects(&draft.field, 8..14);
+        let (words, _) = draft.act("code", "c/editor", &[]);
+        assert_eq!(
+            replaces(&words),
+            [(14..18, "", None, 14), (2..8, "", None, 8)]
+        );
+        let mut draft = Draft::from_body("", &[]);
+        let (empty, _) = draft.act("code-block", "c/editor", &[]);
+        assert_eq!(replaces(&empty), [(0..0, "```\n\n```", None, 4)]);
+    }
+
+    #[test]
+    fn the_writers_own_edit_is_finished_and_an_undo_stands_as_it_reads() {
+        use wire::ChangedBy::{Hand, History, View};
+        let is_finished = |was: (&str, usize), now: (&str, usize), by| {
+            let mut draft = Draft::from_body(was.0, &[]);
+            let generation = draft.field.generation();
+            let mut tells = |revision, (text, at): (&str, usize), by| {
+                draft.changed(&wire::TextChange {
+                    cursor: wire::TextRange::caret(at),
+                    by,
+                    ..change(generation, revision, None, text, Vec::new())
+                })
+            };
+            tells(1, was, Some(View));
+            tells(2, now, by).is_some()
+        };
+        let (whole, joined) = (("```\nls\n```", 4), ("```ls\n```", 3));
+        assert!(is_finished(whole, joined, Some(Hand)));
+        assert!(
+            !is_finished(joined, whole, Some(History)),
+            "Backspace undone"
+        );
+        let (opening, opened) = (("```ls", 3), ("```\nls", 4));
+        assert!(is_finished(opening, opened, Some(Hand)));
+        assert!(
+            !is_finished(opened, opening, Some(History)),
+            "Return undone"
+        );
+        assert!(!is_finished(opening, opened, Some(View)));
+        assert!(!is_finished(opening, opened, None), "it may be an undo");
+        let (closing, closed) = (("```\nls\n``\n```", 9), ("```\nls\n```\n```", 10));
+        assert!(is_finished(closing, closed, None), "no undo reads as this");
+    }
+
+    #[test]
+    fn a_mention_in_code_is_what_it_reads_as() {
+        let written = "ask <@7>\n```\nask <@7>\n```\n`<@7>`";
+        let draft = Draft::from_body(written, &roster());
+        assert_eq!(draft.field.text(), "ask @Ada\n```\nask <@7>\n```\n`<@7>`");
+        assert_eq!(draft.field.tokens().len(), 1);
+        assert_eq!(draft.body(), written);
+
+        let mut boxed = Draft::from_body("<@7>", &roster());
+        let [ada] = boxed.field.tokens().try_into().expect("one mention");
+        let ada = wire::TextToken {
+            range: wire::TextRange::from(4..8),
+            ..ada
+        };
+        let generation = boxed.field.generation();
+        let text = "```\n@Ada\n```";
+        boxed.changed(&change(generation, 1, None, text, vec![ada]));
+        assert_eq!(boxed.body(), text);
     }
 
     #[test]

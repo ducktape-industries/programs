@@ -1699,6 +1699,7 @@ mod tests {
             preedit: None,
             tokens: Vec::new(),
             marks: None,
+            by: None,
         }
     }
 
@@ -2095,6 +2096,7 @@ mod tests {
             preedit: None,
             tokens: Vec::new(),
             marks: None,
+            by: None,
         };
         assert!(page.changed(id, &change).0);
         let ranges: Vec<(u32, u32)> = page.rows[0]

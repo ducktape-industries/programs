@@ -373,6 +373,7 @@ mod tests {
             preedit: None,
             tokens: vec![span.clone()],
             marks: Some(Vec::new()),
+            by: None,
         };
         let current = field.generation();
         assert!(field.apply(&change(current, 7, "say word now")));
@@ -426,6 +427,7 @@ mod tests {
             preedit: None,
             tokens: Default::default(),
             marks: Default::default(),
+            by: None,
         }));
         assert_eq!(field.text(), "one two");
         field.reset("three");

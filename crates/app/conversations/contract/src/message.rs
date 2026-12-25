@@ -3,9 +3,12 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
 use crate::Principal;
+use fence::CodeLines;
 
+mod fence;
 mod markup;
 mod typed;
+pub use fence::{closes_code, code_left_open, code_opening, fence_for};
 pub use markup::{Markup, MarkupKind, markup};
 pub use typed::typed_text;
 
@@ -393,13 +396,18 @@ fn parse_lines(lines: &[&str]) -> Vec<Block> {
     while index < lines.len() {
         let line = lines[index];
         let trimmed = line.trim();
-        let opens_fence = trimmed.starts_with("```");
+        let code = CodeLines::at(lines, index);
         let opens_details = details_opening(trimmed).is_some();
         let is_divider = trimmed == "---" || trimmed == "***";
         let is_quote = trimmed.starts_with('>');
         let is_blank = trimmed.is_empty();
-        if opens_fence {
-            index = push_code_block(lines, index, trimmed, &mut blocks);
+        if let Some(code) = code {
+            let lang = &line[code.lang.clone()];
+            blocks.push(Block::Code {
+                lang: (!lang.is_empty()).then(|| lang.to_owned()),
+                text: code.text(lines),
+            });
+            index = code.end;
         } else if opens_details {
             index = push_details_block(lines, index, &mut blocks);
         } else if is_divider {
@@ -438,13 +446,14 @@ struct Folding<'a> {
     summary: Option<Vec<Span>>,
     lines: Vec<&'a str>,
     depth: usize,
-    in_code: bool,
+    in_code: Option<usize>,
 }
 
 impl<'a> Folding<'a> {
     fn take(&mut self, line: &'a str) -> bool {
         let nothing_folded_yet = self.lines.iter().all(|line| line.trim().is_empty());
-        let summary_may_open = self.summary.is_none() && nothing_folded_yet && !self.in_code;
+        let summary_may_open =
+            self.summary.is_none() && nothing_folded_yet && self.in_code.is_none();
         let summary = summary_may_open
             .then(|| summary_opening(line.trim()))
             .flatten();
@@ -456,12 +465,12 @@ impl<'a> Folding<'a> {
             None => line,
         };
         let trimmed = line.trim();
-        if self.in_code {
-            self.in_code = trimmed != "```";
+        if let Some(ticks) = self.in_code {
+            self.in_code = (!closes_code(line, ticks)).then_some(ticks);
             self.lines.push(line);
             return false;
         }
-        self.in_code = trimmed.starts_with("```");
+        self.in_code = code_opening(line).map(|(ticks, _)| ticks.len());
         if details_opening(trimmed).is_some() {
             self.depth += 1;
         }
@@ -484,7 +493,7 @@ fn push_details_block(lines: &[&str], start: usize, blocks: &mut Vec<Block>) -> 
         summary: None,
         lines: Vec::new(),
         depth: 1,
-        in_code: false,
+        in_code: None,
     };
     let opened = details_opening(lines[start].trim()).unwrap_or_default();
     let mut closed = folding.take(opened);
@@ -503,22 +512,6 @@ fn push_details_block(lines: &[&str], start: usize, blocks: &mut Vec<Block>) -> 
     index
 }
 
-fn push_code_block(lines: &[&str], start: usize, opener: &str, blocks: &mut Vec<Block>) -> usize {
-    let lang = opener.trim_start_matches('`').trim().to_string();
-    let mut index = start + 1;
-    let mut code = Vec::new();
-    while index < lines.len() && lines[index].trim() != "```" {
-        code.push(lines[index]);
-        index += 1;
-    }
-    let closed = index < lines.len();
-    blocks.push(Block::Code {
-        lang: (!lang.is_empty()).then_some(lang),
-        text: code.join("\n"),
-    });
-    if closed { index + 1 } else { index }
-}
-
 fn push_quote_block(lines: &[&str], start: usize, blocks: &mut Vec<Block>) -> usize {
     let mut index = start;
     while index < lines.len() && lines[index].trim().starts_with('>') {
@@ -535,7 +528,7 @@ fn push_paragraph_block(lines: &[&str], start: usize, blocks: &mut Vec<Block>) -
         let trimmed = lines[index].trim();
         let breaks = trimmed.is_empty()
             || trimmed.starts_with('>')
-            || trimmed.starts_with("```")
+            || CodeLines::at(lines, index).is_some()
             || details_opening(trimmed).is_some()
             || trimmed == "---"
             || trimmed == "***";

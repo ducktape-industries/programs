@@ -871,6 +871,10 @@ CanvasStroke struct
   join: TypeName("CanvasLineJoin")
   dash: Seq(F32)
   dash_offset: U32
+ChangedBy enum
+  0 Hand: Unit
+  1 History: Unit
+  2 View: Unit
 Click enum
   0 Mouse struct
     down: TypeName("ButtonEvent")
@@ -1361,6 +1365,8 @@ Mark enum
     chosen: Bool
   6 Found struct
     current: Bool
+  7 CodeBlock struct
+    language: Str
 MediaState struct
   status: TypeName("MediaStatus")
   device: Str
@@ -2067,6 +2073,7 @@ TextChange struct
   preedit: Option(TypeName("TextRange"))
   tokens: Seq(TypeName("TextToken"))
   marks: Option(Seq(TypeName("TextMark")))
+  by: Option(TypeName("ChangedBy"))
 TextConceal struct
   span: TypeName("TextRange")
   hidden: Seq(TypeName("TextHidden"))

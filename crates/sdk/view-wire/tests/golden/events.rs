@@ -228,6 +228,7 @@ pub fn every_event() -> Vec<Event> {
                     range: TextRange { start: 0, end: 2 },
                     mark: view_wire::Mark::Comment { chosen: true },
                 }]),
+                by: Some(view_wire::ChangedBy::Hand),
             },
         },
         Event::Theme {

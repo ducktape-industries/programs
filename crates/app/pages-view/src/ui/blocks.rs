@@ -2127,6 +2127,7 @@ mod row_tests {
                 range: view::wire::TextRange { start: 4, end: 17 },
                 mark: view::wire::Mark::Link("https://x.y/a".into()),
             }]),
+            by: None,
         }
     }
 

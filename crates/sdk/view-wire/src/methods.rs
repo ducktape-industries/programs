@@ -1888,6 +1888,10 @@ impl Hosted {
         self.level >= crate::FOUND_MARK_LEVEL
     }
 
+    pub fn draws_code_blocks(&self) -> bool {
+        self.level >= crate::CODE_BLOCK_LEVEL
+    }
+
     pub fn takes_in(&self) -> bool {
         self.level >= crate::TAKE_IN_LEVEL
     }

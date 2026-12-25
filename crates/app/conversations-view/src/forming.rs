@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use abi::open::Open;
+use conversations_contract::message::code_left_open;
 use conversations_contract::{Block, MsgRow, Principal, Span, parse_message};
 use harness_contract::{ActivityState, Draft, DraftHeld, Place};
 use view::prelude::*;
@@ -13,7 +14,6 @@ use crate::room::room_of;
 use crate::{Conversation, Pane, Room};
 use view::stamped::Stamped;
 
-const FENCE: &str = "```";
 const MARKS: [(&str, &str); 3] = [("`", "`"), ("**", "**"), ("<@", ">")];
 
 /// An answer under way, its row's seq 0 until it is posted.
@@ -245,14 +245,12 @@ fn words(spans: &[Span]) -> usize {
 }
 
 fn settled(text: &str) -> &str {
-    let in_code = text
-        .lines()
-        .filter(|line| line.trim().starts_with(FENCE))
-        .count()
-        % 2
-        == 1;
-    if in_code {
-        return text;
+    if let Some(opens) = code_left_open(text) {
+        let code = text[opens..].split_once('\n').map_or("", |(_, code)| code);
+        return match code.trim().is_empty() {
+            true => &text[..opens],
+            false => text,
+        };
     }
     let mut at = text.rfind('\n').map_or(0, |end| end + 1);
     while let Some((opens, closes)) = next_mark(&text[at..]) {
@@ -306,6 +304,10 @@ mod tests {
         assert_eq!(settled("rows[0] is"), "rows[0] is");
         assert_eq!(settled("a **line\nand the next"), "a **line\nand the next");
         assert_eq!(settled("```\nlet a = `b"), "```\nlet a = `b");
+        assert_eq!(settled("so:\n```rust"), "so:\n");
+        assert_eq!(settled("so:\n```rust\n"), "so:\n");
+        assert_eq!(settled("````\n```\n`b"), "````\n```\n`b");
+        assert_eq!(settled("```ls```\nrun `it"), "```ls```\nrun ");
     }
 
     fn draft(from: u64, text: &str) -> Draft {

@@ -792,6 +792,16 @@ A find's match is `Mark::Found { current }` (wire level 62): the host draws it
 over the words, the current one stronger, and never reports it back in a
 `TextChange`, since it is the view's find and not the text's own. A view sends
 it only to a host at level 62 or above (`Hosted::draws_found_marks`).
+Lines of code in a field of words are `Mark::CodeBlock { language }` (wire level 105,
+`CODE_BLOCK_LEVEL`): the host draws one box round every line the range touches, its ends
+included, and colours the range as `language`, by a fence's name, or leaves it plain when that is
+empty. A range from the end of the fence that opens the code to the start of the one that closes it
+so takes both fences' lines into the box, and an empty block is a box too. A host below that level
+does not know the mark, so a view sends it a `Code` over the code instead
+(`Hosted::draws_code_blocks`). From that level a `TextChange` also says who made it (`by`, a
+`ChangedBy`): the writer's hand, the history an undo or a redo replays, or the view itself. Two texts
+do not say it, since an undone deletion reads as typing, so a view that goes on from what the writer
+did (closes a block he opened) does so only on `Hand`. It is `None` from a host below that level.
 
 A view edits a field's text with one of two `host.widget` commands, each read at a `revision` of the
 document `generation` and carried by the host over what was typed since. `WidgetCommand::Replace` is

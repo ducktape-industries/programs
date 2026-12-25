@@ -1,5 +1,6 @@
 //! Where a message's markdown lies in its source: each formatted run, the markup in it and
 //! what it makes, read by the rules `parse_message` reads it with.
+use super::fence::CodeLines;
 use super::{bare_link_char_count, code_span_at, fenced, labelled_link_at, mention_at};
 use std::ops::Range;
 
@@ -17,33 +18,35 @@ pub enum MarkupKind {
     Code,
     Link(String),
     Quote,
-    CodeBlock,
+    /// One line of code, closed on its own line.
+    CodeLine,
+    /// Lines of code: where its language and its code stand, either empty where there is none.
+    CodeBlock {
+        lang: Range<usize>,
+        code: Range<usize>,
+    },
     Divider,
 }
 
 pub fn markup(source: &str) -> Vec<Markup> {
     let mut found = Vec::new();
-    let mut lines = lines_of(source);
-    while let Some((start, line)) = lines.next() {
+    let starts: Vec<usize> = (std::iter::once(0))
+        .chain(source.match_indices('\n').map(|(at, _)| at + 1))
+        .collect();
+    let lines: Vec<&str> = source.split('\n').collect();
+    let mut index = 0;
+    while let Some(line) = lines.get(index).copied() {
+        let start = starts[index];
         let trimmed = line.trim();
         let lead = line.len() - line.trim_start().len();
         let whole = start..start + line.len();
-        if trimmed.starts_with("```") {
-            let mut markers = vec![whole.clone()];
-            let mut end = whole.end;
-            for (at, next) in lines.by_ref() {
-                end = at + next.len();
-                if next.trim() == "```" {
-                    markers.push(at..end);
-                    break;
-                }
-            }
-            found.push(Markup {
-                span: whole.start..end,
-                markers,
-                kind: MarkupKind::CodeBlock,
-            });
-        } else if (trimmed == "---") | (trimmed == "***") {
+        if let Some(code) = CodeLines::at(&lines, index) {
+            found.push(code_markup(&code, index, &lines, &starts));
+            index = code.end;
+            continue;
+        }
+        index += 1;
+        if (trimmed == "---") | (trimmed == "***") {
             let rule = start + lead..start + lead + trimmed.len();
             found.push(Markup {
                 span: whole,
@@ -67,13 +70,42 @@ pub fn markup(source: &str) -> Vec<Markup> {
     found
 }
 
-fn lines_of(source: &str) -> impl Iterator<Item = (usize, &str)> {
-    let mut at = 0;
-    source.split('\n').map(move |line| {
-        let start = at;
-        at += line.len() + 1;
-        (start, line)
-    })
+fn code_markup(code: &CodeLines, index: usize, lines: &[&str], starts: &[usize]) -> Markup {
+    let start = starts[index];
+    let line_at = |index: usize| starts[index]..starts[index] + lines[index].len();
+    let opener = line_at(index);
+    let span = start..line_at(code.end - 1).end;
+    let beside = start + code.beside.start..start + code.beside.end;
+    if code.closes_beside {
+        return Markup {
+            span,
+            markers: vec![opener.start..beside.start, beside.end..opener.end],
+            kind: MarkupKind::CodeLine,
+        };
+    }
+    let lang = start + code.lang.start..start + code.lang.end;
+    let words = match (lang.is_empty(), beside.is_empty()) {
+        (true, true) => opener.end,
+        (true, false) => beside.start,
+        (false, _) => lang.start,
+    };
+    let from = match beside.is_empty() {
+        true => starts[code.body.start],
+        false => beside.start,
+    };
+    let to = match code.body.is_empty() {
+        true => from.max(beside.end),
+        false => line_at(code.body.end - 1).end,
+    };
+    let closer = (code.body.end..code.end).map(line_at);
+    Markup {
+        span,
+        markers: std::iter::once(opener.start..words).chain(closer).collect(),
+        kind: MarkupKind::CodeBlock {
+            lang,
+            code: from..to,
+        },
+    }
 }
 
 fn inline(text: &str, base: usize, found: &mut Vec<Markup>) {
@@ -154,6 +186,10 @@ mod tests {
         }
     }
 
+    fn block(lang: Range<usize>, code: Range<usize>) -> MarkupKind {
+        MarkupKind::CodeBlock { lang, code }
+    }
+
     fn marked(span: Range<usize>, marker: Range<usize>, kind: MarkupKind) -> Markup {
         Markup {
             span,
@@ -204,13 +240,33 @@ mod tests {
                 marked(0..7, 0..2, MarkupKind::Quote),
                 run(4..7, &[4..5, 6..7], MarkupKind::Italic),
                 marked(8..11, 8..11, MarkupKind::Divider),
-                run(12..25, &[12..19, 22..25], MarkupKind::CodeBlock),
+                run(12..25, &[12..15, 22..25], block(15..19, 20..21)),
             ]
         );
         assert_eq!(
             markup("```\n**x**"),
-            [marked(0..9, 0..3, MarkupKind::CodeBlock)]
+            [marked(0..9, 0..3, block(3..3, 4..9))]
         );
+    }
+
+    #[test]
+    fn code_names_where_its_language_and_its_code_stand_and_one_line_of_it_neither() {
+        assert_eq!(
+            markup("```ls -la```\n*a*"),
+            [
+                run(0..12, &[0..3, 9..12], MarkupKind::CodeLine),
+                run(13..16, &[13..14, 15..16], MarkupKind::Italic),
+            ]
+        );
+        assert_eq!(
+            markup("```ls -la\npwd\n```"),
+            [run(0..17, &[0..3, 14..17], block(3..3, 3..13))]
+        );
+        assert_eq!(
+            markup("```\n```"),
+            [run(0..7, &[0..3, 4..7], block(3..3, 4..4))]
+        );
+        assert_eq!(markup("```rust"), []);
     }
 
     #[test]

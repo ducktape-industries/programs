@@ -30,7 +30,8 @@
 //! sets (`codec/write.rs`). A host that reads a frame from an untrusted
 //! module runs [`sanitize`] first.
 
-pub const WIRE_LEVEL: u32 = 104;
+pub const WIRE_LEVEL: u32 = 105;
+pub const CODE_BLOCK_LEVEL: u32 = 105;
 pub const FOCUS_WITHIN_LEVEL: u32 = 104;
 pub const TAKE_IN_LEVEL: u32 = 103;
 pub const DRAWN_LEVEL: u32 = 100;
@@ -66,9 +67,9 @@ pub use sanitization::SanitizeReport;
 
 pub mod text;
 pub use text::{
-    CHIP, Edge, EdgeClaim, Edit, KeyClaim, Mark, TakenEdit, TextChange, TextConceal, TextHidden,
-    TextMark, TextRange, TextToken, carry_conceal, carry_marks, changed_span, put_in, rebase,
-    rebase_taken, validate_conceal, validate_edge_claims, validate_field, validate_marks,
+    CHIP, ChangedBy, Edge, EdgeClaim, Edit, KeyClaim, Mark, TakenEdit, TextChange, TextConceal,
+    TextHidden, TextMark, TextRange, TextToken, carry_conceal, carry_marks, changed_span, put_in,
+    rebase, rebase_taken, validate_conceal, validate_edge_claims, validate_field, validate_marks,
 };
 
 mod image;

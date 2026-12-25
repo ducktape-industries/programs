@@ -821,6 +821,32 @@ until it has landed, so an upload that broke goes again without saying it twice.
 offered in a sealed place, which takes no files, or in an app that records none
 (`Hosted::records_takes`).
 
+**Code in the draft is drawn as it will be sent, and one line of it is not several.** What code is, the
+conversations contract says once (`message/fence.rs`), for the parse of a message and for the marks of a
+draft alike (`parse_message`, `markup`): ticks closed on their own line are one line of code, and leave
+what is under them words; ticks alone, or with a language's name, open a block of lines, which as many
+ticks alone on a line close. Ticks with nothing after them are still words. In the field a block is one
+box where the host draws one (`Mark::CodeBlock`, `Hosted::draws_code_blocks`), its ticks hidden but on the
+line the caret stands on, and its first line reads as its language. `composer/code.rs` says what a key
+does at its edges:
+
+- Enter on the ticks opens the block and closes it under the caret, so no words below are taken in; in
+  the block it goes to the next line, with that line's indent, and on the last of two blank lines leaves
+  it; the command key's Enter sends from inside. After one line of code Enter sends.
+- A phone's Return, Shift+Enter, and the writer's own closing ticks change the text first; what breaks a
+  block's edge is then finished as Enter would have made it. Only what the host says his own hand did is
+  (`TextChange.by`): an undo stands as it reads. A host that does not say it has his closing ticks
+  finished and nothing else.
+- Backspace at the start of the code takes both lines of ticks away and leaves the code as words; whatever
+  else is deleted across an edge of the block, its ticks stay on lines of their own. The caret a key or a
+  press put on the closing line goes on from it, and words written there go under it.
+- The lines under an edit stay what they were, words or code. Ticks put into a block lengthen its own, and
+  end it only at the end of its last line; a block whose opening ticks are broken loses the closing ones
+  too; code left open over words, or over another block, is closed where the edit ended. Ticks typed over
+  words alone stay open, for the writer to close under them.
+- A block pasted beside words stands on lines of its own.
+- No name is offered in code, a mention there is what it reads as, and a phone's keyboard corrects nothing.
+
 **A mention in the draft is a pill** with the face of whom it names (`ui/pill.rs`), where the app
 draws a field's tokens (`Hosted::draws_field_tokens`); elsewhere it stays the text it is. The one just
 picked turns into it from the name as it was typed, and one read back with its draft stands.

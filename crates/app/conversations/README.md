@@ -145,6 +145,14 @@ parsed in conversations from `text` by `parse_message`, the composer's own markd
 paragraph, `<@N>` a mention). A writer with text in hand, an agent or a script, sends it as it is;
 the posted message is the one `Post` with `parse_message(text)` makes.
 
+Three ticks or more open code, and as many or more close it, so code may hold shorter ones. Closed on
+the line they open, with nothing beside them, they are one line of code; with words beside them they
+are code in a sentence. Otherwise the code is the lines under them, up to a line of closing ticks or
+the text's end: one word after the opening ticks is the language, and more than one are the code's
+first line. Ticks with nothing after them are words. `src/message/fence.rs` in the contract alone reads
+these edges, for `parse_message` and for `markup`, which a composer draws the draft by, so a message is
+written as it will be sent.
+
 ## Editing
 
 A message may be edited from two devices at once, or by its author and an account they list. The chain

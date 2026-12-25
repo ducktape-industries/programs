@@ -1047,3 +1047,85 @@ fn one_box_holds_field_and_controls_and_lights_while_focus_is_inside_it() {
         "the host draws no ring of its own inside the box"
     );
 }
+
+fn stands(view: &Entity<ComposerView>) -> (String, usize) {
+    view.read(|view| (view.draft.field.text(), view.draft.field.selection().start))
+}
+
+fn sent(view: &Entity<ComposerView>) -> usize {
+    view.read(|view| {
+        (view.events.iter())
+            .filter(|event| *event == "outcome:send")
+            .count()
+    })
+}
+
+#[test]
+fn enter_on_ticks_opens_a_block_goes_on_in_it_and_sends_only_once_it_is_left() {
+    let mut cx = TestAppContext::new();
+    let view = cx.open::<ComposerView>();
+    cx.simulate_input("c/editor", "```rust");
+    cx.simulate_field_key("c/editor", "enter");
+    assert_eq!(stands(&view), ("```rust\n\n```".into(), 8));
+    cx.simulate_field_key("c/editor", "enter");
+    assert_eq!(stands(&view), ("```rust\n\n\n```".into(), 9));
+    cx.simulate_field_key("c/editor", "enter");
+    assert_eq!(stands(&view), ("```rust\n\n```\n".into(), 13));
+    assert_eq!(sent(&view), 0, "Enter in code breaks its line");
+    cx.simulate_field_key("c/editor", "enter");
+    assert_eq!(sent(&view), 1);
+
+    let mut cx = TestAppContext::new();
+    let view = cx.open::<ComposerView>();
+    cx.simulate_input("c/editor", "```ls -la```");
+    cx.simulate_field_key("c/editor", "enter");
+    assert_eq!(sent(&view), 1, "one line of code is written whole");
+}
+
+#[test]
+fn a_return_the_keyboard_made_opens_the_block_as_enter_does() {
+    let mut cx = TestAppContext::new();
+    let view = cx.open::<ComposerView>();
+    cx.simulate_input("c/editor", "```rust");
+    cx.simulate_input("c/editor", "```rust\n");
+    assert_eq!(stands(&view), ("```rust\n\n```".into(), 8));
+    let field = wire::ElementIdWire::Name("c/editor".into());
+    let asked = replaces(&cx);
+    let asked: Vec<_> = (asked.into_iter())
+        .map(|(target, _, range, text, token)| (target, range, text, token))
+        .collect();
+    assert_eq!(asked, [(field, 8..8, "\n```".into(), None)]);
+}
+
+#[test]
+fn in_code_the_command_keys_enter_sends_and_the_keyboard_corrects_nothing() {
+    let corrects = |draft: &Draft| {
+        let root = lowered(draft, "c", &[]);
+        let wire::Node::Field { options, .. } = field_node(&root) else {
+            unreachable!()
+        };
+        options.text_input.autocorrect
+    };
+    let commands = wire::KeyClaim {
+        command: true,
+        ..bare(Named::Enter)
+    };
+    let code = caret("```\nls\n```", 6);
+    assert!(claimed(&code).contains(&commands));
+    let tag = code.key_tag(&key("cmd-enter"), false, &[], false);
+    assert_eq!(tag.as_deref(), Some("send"));
+    let held = code.key_tag(&key("enter"), true, &[], false);
+    assert_eq!(held.as_deref(), Some("code-enter"));
+    assert!(!corrects(&code) & !corrects(&caret("```rust", 7)));
+    let words = caret("```\nls\n```\nwords", 12);
+    assert!(!claimed(&words).contains(&commands));
+    assert!(corrects(&words));
+}
+
+#[test]
+fn a_name_is_offered_in_words_and_not_in_code() {
+    assert!(caret("see @A", 6).query().is_some());
+    for (code, at) in [("```\n@A\n```", 6), ("`@A`", 3), ("```ls\n#A", 8)] {
+        assert_eq!(caret(code, at).query(), None, "{code:?}");
+    }
+}

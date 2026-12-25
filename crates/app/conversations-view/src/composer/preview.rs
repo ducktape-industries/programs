@@ -14,10 +14,11 @@ pub(crate) struct Look {
     pub(crate) conceal: Vec<TextConceal>,
 }
 
-pub(crate) fn look(text: &str, tokens: &[TextToken]) -> Look {
+/// `boxes`: whether the host draws code with lines of its own as one box.
+pub(crate) fn look(text: &str, tokens: &[TextToken], boxes: bool) -> Look {
     let mut look = Look::default();
     for run in markup(text) {
-        look.marks.extend(mark_of(&run));
+        look.marks.extend(mark_of(text, &run, boxes));
         let over_a_token = run.markers.iter().any(|marker| {
             (tokens.iter()).any(|token| {
                 (marker.start < token.range.end as usize)
@@ -27,36 +28,84 @@ pub(crate) fn look(text: &str, tokens: &[TextToken]) -> Look {
         if run.markers.is_empty() | over_a_token {
             continue;
         }
-        let shown = match run.kind {
-            MarkupKind::Quote => QUOTE_BAR,
-            MarkupKind::Divider => DIVIDER,
-            _ => "",
-        };
-        look.conceal.push(TextConceal {
-            span: run.span.clone().into(),
-            hidden: (run.markers.iter())
-                .map(|marker| TextHidden {
-                    range: marker.clone().into(),
-                    shown: shown.into(),
-                })
-                .collect(),
-        });
+        look.conceal.extend(conceals(text, run));
     }
     look
 }
 
-fn mark_of(run: &Markup) -> Option<TextMark> {
+fn conceals(text: &str, run: Markup) -> Vec<TextConceal> {
+    let shown = match run.kind {
+        MarkupKind::CodeBlock { lang, .. } => return conceals_each_edge(text, &run.markers, lang),
+        MarkupKind::Quote => QUOTE_BAR,
+        MarkupKind::Divider => DIVIDER,
+        _ => "",
+    };
+    let hidden = run.markers.into_iter().map(|marker| TextHidden {
+        range: marker.into(),
+        shown: shown.into(),
+    });
+    vec![TextConceal {
+        span: run.span.into(),
+        hidden: hidden.collect(),
+    }]
+}
+
+// The caret shows the ticks of the line it stands on alone, so code reads as code while it is written; the opening
+// line without them is its language.
+fn conceals_each_edge(
+    text: &str,
+    markers: &[Range<usize>],
+    lang: Range<usize>,
+) -> Vec<TextConceal> {
+    let conceals = |line: Range<usize>, hidden: Range<usize>, shown: &str| TextConceal {
+        span: line.into(),
+        hidden: vec![TextHidden {
+            range: hidden.into(),
+            shown: shown.into(),
+        }],
+    };
+    let line_from = |at: usize| at..text[at..].find('\n').map_or(text.len(), |len| at + len);
+    let mut each = Vec::new();
+    if let Some(ticks) = markers.first() {
+        let hidden = ticks.start..ticks.end.max(lang.end);
+        each.push(conceals(line_from(ticks.start), hidden, &text[lang]));
+    }
+    if let Some(closer) = markers.get(1) {
+        each.push(conceals(closer.clone(), closer.clone(), ""));
+    }
+    each
+}
+
+fn mark_of(text: &str, run: &Markup, boxes: bool) -> Option<TextMark> {
     let (range, mark) = match &run.kind {
         MarkupKind::Bold => (run.span.clone(), Mark::Strong),
         MarkupKind::Italic => (run.span.clone(), Mark::Emphasis),
         MarkupKind::Code => (run.span.clone(), Mark::Code),
         MarkupKind::Link(target) => (run.span.clone(), Mark::Link(target.clone())),
-        MarkupKind::CodeBlock => {
-            let body_start = run.markers.first()?.end + 1;
-            let body_end =
-                (run.markers.get(1)).map_or(run.span.end, |closer| closer.start.saturating_sub(1));
-            (body_start..body_end, Mark::Code)
+        MarkupKind::CodeLine => {
+            let [opens, closes] = run.markers.as_slice() else {
+                return None;
+            };
+            let language = String::new();
+            let mark = if boxes {
+                Mark::CodeBlock { language }
+            } else {
+                Mark::Code
+            };
+            (opens.end..closes.start, mark)
         }
+        // from the end of the opening line, so that an empty block is a box too
+        MarkupKind::CodeBlock { lang, code } if boxes => {
+            let is_under_its_ticks = text[run.span.start..code.start].ends_with('\n');
+            let start = code.start - usize::from(is_under_its_ticks);
+            let end = run
+                .markers
+                .get(1)
+                .map_or(run.span.end, |closer| closer.start);
+            let language = text[lang.clone()].to_owned();
+            (start..end, Mark::CodeBlock { language })
+        }
+        MarkupKind::CodeBlock { code, .. } => (code.clone(), Mark::Code),
         MarkupKind::Quote | MarkupKind::Divider => return None,
     };
     (range.start < range.end).then(|| TextMark {
@@ -90,7 +139,7 @@ fn format_of(kind: &MarkupKind) -> Option<&'static str> {
     match kind {
         MarkupKind::Bold => Some("bold"),
         MarkupKind::Italic => Some("italic"),
-        MarkupKind::Code | MarkupKind::CodeBlock => Some("code"),
+        MarkupKind::Code | MarkupKind::CodeLine | MarkupKind::CodeBlock { .. } => Some("code"),
         MarkupKind::Link(_) => Some("link"),
         MarkupKind::Quote => Some("quote"),
         MarkupKind::Divider => None,
@@ -115,7 +164,7 @@ mod tests {
 
     #[test]
     fn a_bold_run_is_marked_whole_and_hides_its_stars() {
-        let look = look("a **b** c", &[]);
+        let look = look("a **b** c", &[], false);
         assert_eq!(
             look.marks,
             [TextMark {
@@ -134,7 +183,7 @@ mod tests {
 
     #[test]
     fn a_quote_shows_a_bar_a_divider_a_rule_and_a_code_block_marks_its_body() {
-        let look = look("> q\n---\n```\nx\n```", &[]);
+        let look = look("> q\n---\n```\nx\n```", &[], false);
         assert_eq!(
             look.marks,
             [TextMark {
@@ -154,10 +203,66 @@ mod tests {
                     hidden: vec![hidden(4, 7, DIVIDER)],
                 },
                 TextConceal {
-                    span: range(8, 17),
-                    hidden: vec![hidden(8, 11, ""), hidden(14, 17, "")],
+                    span: range(8, 11),
+                    hidden: vec![hidden(8, 11, "")],
+                },
+                TextConceal {
+                    span: range(14, 17),
+                    hidden: vec![hidden(14, 17, "")],
                 },
             ]
+        );
+    }
+
+    #[test]
+    fn code_hides_its_ticks_a_line_at_a_time_and_its_opening_line_reads_its_language() {
+        let block = look("```rust\nx\n```", &[], false);
+        assert_eq!(
+            block.conceal,
+            [
+                TextConceal {
+                    span: range(0, 7),
+                    hidden: vec![hidden(0, 7, "rust")],
+                },
+                TextConceal {
+                    span: range(10, 13),
+                    hidden: vec![hidden(10, 13, "")],
+                },
+            ]
+        );
+        let line = look("```ls```", &[], false);
+        assert_eq!(
+            line.conceal,
+            [TextConceal {
+                span: range(0, 8),
+                hidden: vec![hidden(0, 3, ""), hidden(5, 8, "")],
+            }]
+        );
+        assert_eq!(line.marks[0].range, range(3, 5));
+        assert_eq!(
+            look("```rust", &[], false),
+            Look::default(),
+            "ticks alone are words"
+        );
+    }
+
+    #[test]
+    fn code_with_lines_of_its_own_is_one_box_where_the_host_draws_them_an_empty_one_too() {
+        let boxes = |text: &str| -> Vec<(Range<usize>, Mark)> {
+            (look(text, &[], true).marks.into_iter())
+                .map(|mark| (mark.range.range(), mark.mark))
+                .collect()
+        };
+        let boxed = |language: &str| Mark::CodeBlock {
+            language: language.into(),
+        };
+        assert_eq!(boxes("```rust\nx\n```\ny"), [(7..10, boxed("rust"))]);
+        assert_eq!(boxes("```\n\n```"), [(3..5, boxed(""))]);
+        assert_eq!(boxes("```\n```"), [(3..4, boxed(""))]);
+        assert_eq!(boxes("```ls -la\npwd"), [(3..13, boxed(""))]);
+        assert_eq!(
+            boxes("a\n```ls```\nb `c`"),
+            [(5..7, boxed("")), (13..16, Mark::Code)]
         );
     }
 
@@ -167,12 +272,12 @@ mod tests {
             range: range(0, 4),
             id: "<@7>".into(),
         };
-        assert_eq!(look("`@a`", &[token]).conceal, []);
+        assert_eq!(look("`@a`", &[token], false).conceal, []);
         let beside = TextToken {
             range: range(1, 6),
             id: "<@7>".into(),
         };
-        assert_eq!(look("_@eddy_", &[beside]).conceal.len(), 1);
+        assert_eq!(look("_@eddy_", &[beside], false).conceal.len(), 1);
     }
 
     #[test]

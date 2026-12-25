@@ -4,6 +4,7 @@
 //! `binding`.
 pub(crate) mod attachments;
 mod binding;
+mod code;
 mod draft;
 mod preview;
 
