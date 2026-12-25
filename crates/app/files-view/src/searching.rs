@@ -6,7 +6,7 @@ use files_contract::{Layout, SealedState};
 use files_sealed::asking::{
     self, Answer, Asking, Found as Page, HITS, LANE, PURPOSE, QUERY, Request,
 };
-use view::design::Ladder;
+use view::design::{Further, Ladder};
 use view::methods::{CallLane, KeySign, LaneCall, Signing};
 use view::prelude::Role as Aria;
 use view::prelude::*;
@@ -27,7 +27,7 @@ pub(crate) struct Searching {
 struct Found {
     folder: String,
     asked: String,
-    hits: Option<Result<Searched, String>>,
+    hits: Option<Result<Searched, Error>>,
     out: Option<Task<()>>,
 }
 
@@ -36,7 +36,7 @@ struct Searched {
     hits: Vec<Hit>,
     on_node: bool,
     next: Option<Vec<String>>,
-    refused: Option<String>,
+    refused: Option<Error>,
 }
 
 fn refused(sentence: impl Into<String>) -> Error {
@@ -201,7 +201,6 @@ impl Searching {
             return;
         };
         found.out = None;
-        let answer = answer.map_err(|refusal| design::sentence(&refusal));
         found.hits = Some(match (found.hits.take(), answer) {
             (Some(Ok(mut before)), Ok(more)) => {
                 before.hits.extend(more.hits);
@@ -268,9 +267,9 @@ pub(crate) fn found_said(view: &Files) -> Option<String> {
     let searching = view.searching.as_ref()?.get();
     let found = searching.found.as_ref()?;
     match found.hits.as_ref()? {
-        Err(refusal) => Some(refusal.clone()),
+        Err(refusal) => Some(design::sentence(refusal)),
         Ok(searched) => Some(match &searched.refused {
-            Some(refusal) => refusal.clone(),
+            Some(refusal) => design::sentence(refusal),
             None => counted(found, searched),
         }),
     }
@@ -296,7 +295,7 @@ fn found_rows(
             return design::waiting("files/found/state", words::SEARCHING, theme)
                 .into_any_element();
         }
-        Some(Err(refusal)) => return said("files/found/state", refusal.clone(), theme),
+        Some(Err(refusal)) => return said("files/found/state", design::sentence(refusal), theme),
         Some(Ok(searched)) if searched.hits.is_empty() => {
             return said("files/found/state", counted(found, searched), theme);
         }
@@ -306,22 +305,18 @@ fn found_rows(
     let rows = (hits.iter().enumerate()).map(|(n, hit)| hit_row(found, n, hit, cx, ladder, theme));
     let rows: Vec<_> = rows.collect();
     let count = counted(found, searched);
-    let refusal = searched.refused.clone();
-    let refusal = refusal.map(|why| said("files/found/refused", why, theme));
-    let more = searched.next.is_some().then(|| {
-        let pressed = searching.clone();
-        let press = cx.listener(move |_: &mut Files, _: &ClickEvent, _, cx| {
-            pressed.update(cx, Searching::more);
-        });
-        let more = design::button("files-found-more", words::MORE, ladder, theme, press);
-        div().flex().p(design::space::BLOCK).child(more.small())
+    let goes_on = searched.next.is_some();
+    let further = Further::of(goes_on, found.out.is_some(), searched.refused.as_ref());
+    let pressed = searching.clone();
+    let press = cx.listener(move |_: &mut Files, _: &ClickEvent, _, cx| {
+        pressed.update(cx, Searching::more);
     });
+    let more = design::show_more(further, ("files-found-more", "files"), ladder, theme, press);
     div()
         .flex()
         .flex_col()
         .child(said("files/found/state", count, theme))
         .children(rows)
-        .children(refusal)
         .children(more)
         .into_any_element()
 }

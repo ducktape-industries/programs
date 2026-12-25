@@ -281,11 +281,12 @@ impl<T> Reread<T> {
 
 impl<T: PartialEq> Reread<T> {
     fn shows_its_read(&mut self) -> bool {
+        let a_refusal_stood = self.refused.take().is_some();
         let Loadable::Failed(_) = self.shown else {
-            return false;
+            return a_refusal_stood;
         };
         let Some(read) = self.out.take() else {
-            return false;
+            return a_refusal_stood;
         };
         self.shown = Loadable::Loading(read);
         true
@@ -515,6 +516,7 @@ impl<V: 'static> Context<'_, V> {
             };
             nothing_stood
         });
+        self.answer_who_asked(view, &*at, &*shows);
     }
 
     fn answer_who_asked<T: PartialEq + 'static, S: PartialEq>(
@@ -1263,6 +1265,32 @@ mod follow_tests {
             assert_eq!(view.value.ready(), Some(&6));
             assert!(view.value.refused().is_none());
         });
+    }
+
+    #[test]
+    fn a_refusal_over_a_value_gives_way_to_the_read_a_person_asks_for() {
+        let mut cx = TestAppContext::new();
+        cx.host().handle::<Query<Counter>>(|()| Ok(5));
+        let view = cx.open::<Recount>();
+        cx.run_until_parked();
+        cx.host()
+            .refuse::<Query<Counter>>("unreachable", "error sending request");
+        cx.host().stand::<Counter>().moved();
+        cx.run_until_parked();
+        let is_refused = || view.read(|view| view.value.refused().is_some());
+        assert!(is_refused());
+        let renders = cx.renders();
+        cx.update(&view, |view, _, cx| view.read(cx));
+        cx.run_until_parked();
+        assert_eq!(cx.renders(), renders, "the same refusal again drew nothing");
+        cx.simulate_click("again");
+        cx.run_until_parked();
+        assert!(is_refused());
+        assert!(cx.renders() > renders, "the same refusal landed as new");
+        cx.host().never::<Query<Counter>>();
+        cx.simulate_click("again");
+        assert!(!is_refused(), "it is read again");
+        view.read(|view| assert_eq!(view.value.ready(), Some(&5)));
     }
 
     // A read refused on every block keeps its failure on screen while it is read again: the

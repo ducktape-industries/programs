@@ -432,7 +432,9 @@ names when git sees no change there, and prints its code id
 `program` blob, never the file's own sha256). `parts` (`crates/sdk/parts`) is a
 dev-dependency of the crate, and its workspace's `[profile.release]` is this one's. `--fast` leaves
 out fat LTO and wasm-opt, as the `fast` profile does here, for a check of the packing whose code never
-ships.
+ships. `crates/sdk/pack` itself is built in a folder of the target directory named after the checkout
+it stands in: cargo tells a checkout's crates apart by their path within it, so in one folder for all, those
+of the SDK pinned before would stand for this one's.
 
 `make dev`'s view gate requires `wasm-tools` and Python 3; view releases also need [Binaryen wasm-opt 132](https://github.com/WebAssembly/binaryen/releases/tag/version_132).
 `make wasm-views` builds, optimizes, and checks the exact view ABI, printing

@@ -531,8 +531,7 @@ fn standing_invites(
     let names = ("settings/device-invites/more", "unused invites");
     let more = design::show_more(standing.further(), names, ladder, theme, more);
     let more = more.map(|more| more.px_0());
-    let is_said_there = matches!(standing.further(), design::Further::Refused(_));
-    let stale = standing.refused().filter(|_| !is_said_there).map(|why| {
+    let stale = standing.stale().map(|why| {
         let again = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| {
             v.device_invites_again(cx);
         });

@@ -9,7 +9,7 @@ use pages_contract::{
     RunHead, Shape, Version,
 };
 use view::Paged;
-use view::design;
+use view::design::{self, Further};
 use view::host::Ended;
 use view::methods::{Submit, Submitted};
 use view::prelude::*;
@@ -146,6 +146,10 @@ impl History {
 
     pub(crate) fn versions(&self) -> &[Version] {
         read(&self.versions)
+    }
+
+    pub(crate) fn further(&self) -> Further<'_> {
+        self.runs.as_ref().map_or(Further::Ended, Paged::further)
     }
 
     pub(crate) fn opened_run(&self) -> Option<u64> {

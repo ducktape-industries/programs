@@ -131,6 +131,7 @@ if [ -n "${REPO:-}" ]; then
     fi
 fi
 echo "source: $source"
+this_checkouts_pack=$target/pack-of-$(basename "$sdk")
 # shellcheck disable=SC2086
-$CARGO run --locked -q --manifest-path "$sdk/Cargo.toml" --target-dir "$target/native" \
+$CARGO run --locked -q --manifest-path "$sdk/Cargo.toml" --target-dir "$this_checkouts_pack" \
     -p pack --bin pack -- "$@" "$built" "$program" "$out"

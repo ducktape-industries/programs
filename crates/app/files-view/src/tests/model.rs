@@ -31,6 +31,7 @@ fn folder(path: &str, guard: Option<Guard>) -> Folder {
         path: path.into(),
         base: None,
         entries: Default::default(),
+        pages: 1,
         goes_on: false,
         guard,
         sealed: None,

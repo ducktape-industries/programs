@@ -11,7 +11,7 @@ use view::Paged;
 
 pub(super) fn history(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
     let shown = view.history.as_ref();
-    let refusal = shown.and_then(Paged::refused);
+    let refusal = shown.and_then(Paged::stale);
     let again = refusal.map(|why| refused("files-history", why, cx, k));
     let body = match shown.filter(|history| !history.is_loading()) {
         None => waiting("files-history-reading", words::READING_HISTORY, k),
@@ -37,10 +37,7 @@ fn listed(view: &Files, history: &Paged<SnapshotRow, Files>, cx: Cx, k: &Kit) ->
         )
         .into_any_element();
     }
-    let older = history.goes_on().then(|| {
-        let press = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.older_snapshots(cx));
-        design::button("files-older", words::OLDER, &k.ladder, &k.theme, press)
-    });
+    let older = crate::ui::history::older(history, cx, k);
     let (list, made) = view.snapshots_list(history.rows(), cx);
     let rows = view::keyed(history.rows(), |snapshot| {
         format!("files/snapshot/{}", snapshot.seq)

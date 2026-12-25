@@ -12,16 +12,14 @@ pub(super) fn folder(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     let body = match view.folder_at(path) {
         Some(folder) => {
             let writable = view.reader.writes(&folder.children());
-            let refusal = view.folder.refused();
+            let refusal = view.stale_folder(folder);
             let again = refusal.map(|why| refused("files-folder", why, cx, k));
             let shut = folder.sealed.as_ref().is_some_and(|seal| seal.shut());
             let listed = match shut {
                 true => view.entries_list(path, &[], cx).0.into_any_element(),
                 false => entries(view, folder, writable, cx, k),
             };
-            let (_, goes_on) = view.rows_of(folder);
-            let more =
-                goes_on.then(|| crate::ui::folder::more("files-more", Files::more_entries, cx, k));
+            let more = crate::ui::folder::more_entries(view, folder, cx, k);
             div()
                 .flex()
                 .flex_col()

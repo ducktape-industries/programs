@@ -202,10 +202,16 @@ impl<T, V> Paged<T, V> {
     }
 
     pub fn further(&self) -> Further<'_> {
-        let refused = self.refused.as_ref();
-        let refused = refused.filter(|(pages, _)| *pages > self.held.len());
-        let refused = refused.map(|(_, refusal)| refusal);
+        let refused = self.refused().filter(|_| self.is_refused_further());
         Further::of(self.goes_on(), self.is_reading_more(), refused)
+    }
+
+    pub fn stale(&self) -> Option<&Error> {
+        self.refused().filter(|_| !self.is_refused_further())
+    }
+
+    fn is_refused_further(&self) -> bool {
+        (self.refused.as_ref()).is_some_and(|(pages, _)| *pages > self.held.len())
     }
 }
 
@@ -1296,7 +1302,11 @@ mod tests {
         cx.run_until_parked();
         let down = crate::host::Error::new("unreachable", "the link is down");
         rows(&view, |rows| {
-            assert_eq!(rows.further(), Further::Refused(&down))
+            assert_eq!(rows.further(), Further::Refused(&down));
+            assert!(
+                rows.stale().is_none(),
+                "the rows held are as they were read"
+            );
         });
         cx.host()
             .handle::<Query<Numbers>>(move |after| listing.page(after));

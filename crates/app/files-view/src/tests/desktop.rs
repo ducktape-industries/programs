@@ -255,6 +255,40 @@ fn a_folder_shows_its_folders_first_and_goes_on_past_its_first_page() {
 }
 
 #[test]
+fn the_rest_of_a_folder_says_below_its_rows_that_it_is_read_and_why_it_did_not_come() {
+    let net = seeded();
+    let dev = net.me();
+    let files = (0..crate::state::FOLDER_PAGE)
+        .map(|n| put(&net, &format!("/home/dev/a{n:03}.txt"), b"one"))
+        .collect();
+    commit(&net, dev, "Fill my home", files);
+    let mut cx = desktop(&net);
+    open_home(&mut cx);
+    holds_reads(&cx);
+    cx.simulate_click("files-more");
+    cx.run_until_parked();
+    assert!(cx.interactivity("files-more").aria.busy);
+    cx.host()
+        .refuse::<Ask<files::Files>>("unavailable", "the node is away");
+    cx.host().answer_held::<Ask<files::Files>>();
+    cx.run_until_parked();
+    assert!(shows(&cx, "node is away"), "{:?}", cx.texts());
+    assert!(cx.find("files-folder-refused").is_none(), "it is said once");
+    cx.simulate_click("files-more-retry");
+    cx.run_until_parked();
+    assert!(shows(&cx, "node is away"), "it is refused again");
+    assert!(cx.find("files-more-retry").is_some());
+    assert!(cx.find("files/entry/a000.txt").is_some());
+    holds_reads(&cx);
+    cx.simulate_click("files-more-retry");
+    cx.run_until_parked();
+    assert!(cx.interactivity("files-more").aria.busy);
+    answers_held_reads(&mut cx, &net);
+    assert!(cx.find("files/entry/notes.txt").is_some());
+    assert!(cx.find("files-more").is_none(), "nothing is past it");
+}
+
+#[test]
 fn a_snapshot_lists_what_it_changed() {
     let net = seeded();
     let mut cx = desktop(&net);

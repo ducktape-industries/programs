@@ -86,10 +86,11 @@ fn drawn(view: &Pages, row: Row, next: Option<Row>, cx: Cx, k: &Kit) -> AnyEleme
         }
         Row::More => {
             let more = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.more_runs(cx));
-            let more =
-                design::button("pages-history-more", words::MORE, &k.ladder, &theme, more).small();
-            let row = div().flex().flex_col().child(more).into_any_element();
-            ("pages-history-rows-more".to_owned(), Some(row))
+            let further = view.open_page.history.further();
+            let names = ("pages-history-more", "edits");
+            let row = design::show_more(further, names, &k.ladder, &theme, more);
+            let row = row.map(|row| row.px_0().into_any_element());
+            ("pages-history-rows-more".to_owned(), row)
         }
         Row::Nothing => {
             let row = div()

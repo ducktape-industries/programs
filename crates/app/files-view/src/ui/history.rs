@@ -35,7 +35,7 @@ pub(super) fn history(view: &Files, marked: Option<BlobId>, cx: Cx, k: &Kit) -> 
         Ok(history) => history,
         Err(waiting) => return waiting,
     };
-    let refusal = history.refused();
+    let refusal = history.stale();
     let again = refusal.map(|why| refused("files-history", why, cx, k));
     div()
         .id("files-history")
@@ -64,7 +64,7 @@ fn snapshots(
         )
         .into_any_element();
     }
-    let older = history.goes_on().then(|| older(cx, k));
+    let older = older(history, cx, k);
     let (list, made) = view.snapshots_list(history.rows(), cx);
     let rows = snapshot_ids(history.rows()).enumerate();
     let rows = rows.map(|(at, (id, snapshot))| {
@@ -89,9 +89,10 @@ pub(super) fn more_changes(cx: Cx, k: &Kit) -> AnyElement {
     super::folder::more("files-more-changes", Files::more_changes, cx, k)
 }
 
-pub(super) fn older(cx: Cx, k: &Kit) -> AnyElement {
+pub(super) fn older(history: &Paged<SnapshotRow, Files>, cx: Cx, k: &Kit) -> Option<Stateful<Div>> {
     let press = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.older_snapshots(cx));
-    design::button("files-older", words::OLDER, &k.ladder, &k.theme, press).into_any_element()
+    let names = ("files-older", "snapshots");
+    design::show_more(history.further(), names, &k.ladder, &k.theme, press)
 }
 
 pub(super) fn snapshot_ids(

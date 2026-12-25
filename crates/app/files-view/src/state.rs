@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::accounts::Accounts;
 use view::borsh_bytes;
-use view::design::Pages;
+use view::design::{Further, Pages};
 use view::file_preview::{Preview, Shows};
 use view::prelude::*;
 
@@ -180,6 +180,7 @@ pub struct Folder {
     pub base: Option<BlobId>,
     /// folders first, then files and links, each by name
     pub entries: Arc<Vec<EntryRow>>,
+    pub pages: usize,
     pub goes_on: bool,
     /// who writes the folder itself; `None` for `/`, which no change names
     pub guard: Option<Guard>,
@@ -595,6 +596,22 @@ impl Files {
         let rows = first_of(all, self.listed.1 * FOLDER_PAGE as usize);
         let goes_on = folder.goes_on | (rows.len() < all.len());
         (rows, goes_on & !all.is_empty())
+    }
+
+    pub(crate) fn awaits_rows(&self, folder: &Folder) -> bool {
+        folder.goes_on & (folder.pages < self.listed.1)
+    }
+
+    pub(crate) fn further_in(&self, folder: &Folder) -> Further<'_> {
+        let (_, goes_on) = self.rows_of(folder);
+        let awaits = self.awaits_rows(folder);
+        let refused = self.folder.refused().filter(|_| awaits);
+        let is_reading = matches!(*self.folder, Loadable::Reloading(..)) & refused.is_none();
+        Further::of(goes_on, awaits & is_reading, refused)
+    }
+
+    pub(crate) fn stale_folder(&self, folder: &Folder) -> Option<&Error> {
+        self.folder.refused().filter(|_| !self.awaits_rows(folder))
     }
 
     pub(crate) fn changes_of<'a>(&self, snapshot: &'a Snapshot) -> (&'a [DiffEntry], bool) {

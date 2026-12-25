@@ -132,37 +132,20 @@ pub(crate) fn hits(view: &Pages, id: String, mine: bool, cx: Cx, k: &Kit) -> Any
     if found.is_empty() {
         return quiet(words::NO_PAGES_MATCH.to_owned()).into_any_element();
     }
-    let refused = (hits.refused.as_ref()).map(|refusal| quiet(design::sentence(refusal)));
-    let reading = matches!(hits.found, Loadable::Reloading(..)).then(searching);
     let terms = ::words::search_terms(&view.hits.asked);
     let rows: Vec<AnyElement> = (found.iter())
         .map(|hit| hit_row(view, hit, &terms, cx, k))
         .collect();
-    let more = hits.more.is_some().then(|| {
-        let reads_on =
-            cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.more_hits(mine, cx));
-        div()
-            .id(ElementId::Name(format!("{id}-more").into()))
-            .min_h(k.ladder.row)
-            .flex()
-            .items_center()
-            .px(space::BLOCK)
-            .text_color(theme.muted)
-            .text_size(design::text::SECONDARY)
-            .child(words::MORE_FOUND)
-            .role(Role::Button)
-            .focusable()
-            .cursor_pointer()
-            .hover(move |style| style.bg(theme.surface))
-            .on_click(reads_on)
-    });
+    let reads_on =
+        cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.more_hits(mine, cx));
+    let more = format!("{id}-more");
+    let names = (more.as_str(), "results");
+    let more = design::show_more(hits.further(), names, &k.ladder, &theme, reads_on);
     div()
         .id(ElementId::Name(id.into()))
         .flex()
         .flex_col()
         .children(rows)
-        .children(reading)
-        .children(refused)
         .children(more)
         .into_any_element()
 }

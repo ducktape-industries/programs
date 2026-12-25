@@ -62,9 +62,8 @@ fn listed(view: &Files, path: &str, listing: Listing, cx: Cx, k: &Kit) -> AnyEle
             .writes
             .then(|| crate::sealing::seal_button(view, path, cx, &k.ladder, &k.theme))
             .flatten();
-        let refusal = view.folder.refused();
+        let refusal = view.stale_folder(folder);
         let again = refusal.map(|why| refused("files-folder", why, cx, k));
-        let (_, goes_on) = view.rows_of(folder);
         return page
             .children(badge)
             .children(stands)
@@ -74,7 +73,7 @@ fn listed(view: &Files, path: &str, listing: Listing, cx: Cx, k: &Kit) -> AnyEle
             .children(policy)
             .children(again)
             .child(entries(view, folder, &listing, cx, k))
-            .children(goes_on.then(|| more("files-more", Files::more_entries, cx, k)))
+            .children(more_entries(view, folder, cx, k))
             .into_any_element();
     }
     let waiting = match view.folder.failed() {
@@ -122,6 +121,17 @@ fn entries(view: &Files, folder: &Folder, listing: &Listing, cx: Cx, k: &Kit) ->
         .border_color(k.theme.border)
         .children(listing.columns.then(|| heads(k)))
         .children(rows)
+}
+
+pub(super) fn more_entries(
+    view: &Files,
+    folder: &Folder,
+    cx: Cx,
+    k: &Kit,
+) -> Option<Stateful<Div>> {
+    let press = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.more_entries(cx));
+    let names = ("files-more", "files and folders");
+    design::show_more(view.further_in(folder), names, &k.ladder, &k.theme, press)
 }
 
 pub(super) fn more(

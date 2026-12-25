@@ -4,6 +4,7 @@
 use std::ops::Range;
 
 use pages_contract::{BlockId, Hit, PageId, PageRequest, PageResponse, Place};
+use view::design::Further;
 use view::prelude::*;
 
 use crate::edit::Target;
@@ -18,6 +19,15 @@ pub(crate) struct Hits {
 }
 
 impl Hits {
+    pub(crate) fn further(&self) -> Further<'_> {
+        let is_reading = matches!(self.found, Loadable::Reloading(..));
+        Further::of(
+            self.more.is_some() | is_reading,
+            is_reading,
+            self.refused.as_ref(),
+        )
+    }
+
     fn landed(&mut self, asked: Option<Vec<u8>>, answer: Result<PageResponse<Hit>, Error>) {
         let mut shown = match self.found.take() {
             Loadable::Ready(hits) | Loadable::Reloading(hits, _) => hits,
@@ -363,13 +373,13 @@ mod tests {
         });
         cx.run_until_parked();
         down.store(true, Ordering::SeqCst);
-        cx.update(&pages, |view, _, cx| view.more_hits(false, cx));
+        cx.simulate_click("pages-shared-hits-more");
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (vec![2], true));
         let says_why = |cx: &TestAppContext| cx.texts().iter().any(|text| text.contains("is down"));
         assert!(says_why(&cx), "{:?}", cx.texts());
         down.store(false, Ordering::SeqCst);
-        cx.update(&pages, |view, _, cx| view.more_hits(false, cx));
+        cx.simulate_click("pages-shared-hits-more-retry");
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (vec![2, 1], false));
         down.store(true, Ordering::SeqCst);

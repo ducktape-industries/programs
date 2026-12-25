@@ -102,8 +102,12 @@ impl Files {
     }
 
     pub(crate) fn more_entries(&mut self, cx: &mut Context<Self>) {
-        self.listed.1 += 1;
-        if self.folder.ready().is_some_and(|folder| folder.goes_on) {
+        let Some(folder) = self.folder.ready() else {
+            return;
+        };
+        let (goes_on, awaits) = (folder.goes_on, self.awaits_rows(folder));
+        self.listed.1 += usize::from(!awaits);
+        if goes_on {
             self.reread_folder(cx);
         }
         cx.notify();

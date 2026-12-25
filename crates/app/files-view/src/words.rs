@@ -81,7 +81,6 @@ pub const EMPTY_WRITABLE: &str = "Make a folder or a text file here, or upload f
 pub const EMPTY_READ_ONLY: &str = "Its writers have put nothing here.";
 pub const NO_SNAPSHOTS: &str = "No snapshot yet";
 pub const NO_SNAPSHOTS_DETAIL: &str = "The first commit to files makes one.";
-pub const OLDER: &str = "Show older snapshots";
 pub const MORE: &str = "Show more";
 pub const NO_SUCH_SNAPSHOT: &str =
     "Files names no such snapshot: choose a snapshot from the history list";

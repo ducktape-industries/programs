@@ -434,16 +434,9 @@ impl Canvas {
                     made.option(at, row, false)
                 });
                 let rows: Vec<Stateful<Div>> = rows.collect();
-                let more = shelf.goes_on().then(|| {
-                    let press =
-                        cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| view.more(cx));
-                    let button =
-                        design::button("canvas/more", "More canvases", &ladder, &theme, press);
-                    div()
-                        .px(design::space::BLOCK)
-                        .py(design::space::MD)
-                        .child(button.small())
-                });
+                let press = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| view.more(cx));
+                let names = ("canvas/more", "canvases");
+                let more = design::show_more(shelf.further(), names, &ladder, &theme, press);
                 div()
                     .flex()
                     .flex_col()

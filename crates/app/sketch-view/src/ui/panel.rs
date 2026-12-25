@@ -515,7 +515,7 @@ impl Sketches {
         if history.through == 0 {
             pane = pane.child("No changes yet");
         }
-        if let Some(refused) = changes.failed().or(changes.refused()) {
+        if let Some(refused) = changes.failed().or(changes.stale()) {
             let again = k.button("retry-changes", "Retry", true, cx, |v, cx| {
                 if let Some(history) = v.editor.panel.history() {
                     history.changes.reread(cx);
@@ -523,19 +523,16 @@ impl Sketches {
             });
             return pane.child(refused.message.clone()).child(again);
         }
-        if changes.goes_on() {
-            pane = pane.child(k.button(
-                "more-changes",
-                "Older changes",
-                !changes.is_reading_more(),
-                cx,
-                |v, cx| {
-                    if let Some(history) = v.editor.panel.history() {
-                        history.changes.more(cx);
-                    }
-                },
-            ));
-        }
-        pane
+        let more = k.more(
+            changes.further(),
+            ("more-changes", "changes"),
+            cx,
+            |v, cx| {
+                if let Some(history) = v.editor.panel.history() {
+                    history.changes.more(cx);
+                }
+            },
+        );
+        pane.children(more)
     }
 }

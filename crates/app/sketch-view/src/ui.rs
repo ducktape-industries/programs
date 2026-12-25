@@ -1,7 +1,7 @@
 //! The board fills the view and its controls float over it where tldraw keeps them. The same paper
 //! is framed in Pages and in a window; only the explicit inline editor takes input.
 use crate::{drawing::ink, gesture::TOOLS, *};
-use design::{Nav, WidthClass, space, widths};
+use design::{Further, Nav, WidthClass, space, widths};
 use sketch_contract::Color;
 use view::{Div, Stateful};
 
@@ -34,6 +34,18 @@ impl Kit {
             .enabled(enabled)
             .small()
             .into_any_element()
+    }
+    fn more(
+        &self,
+        further: Further<'_>,
+        names: (&str, &str),
+        cx: Cx,
+        act: impl Fn(&mut Sketches, Cx) + 'static,
+    ) -> Option<Stateful<Div>> {
+        let tap = cx.listener(move |v: &mut Sketches, pressed: &ClickEvent, w, cx| {
+            v.presses(pressed, w, cx, &act)
+        });
+        design::show_more(further, names, &self.l, &self.t, tap).map(|more| more.px_0())
     }
     fn copies(&self, enabled: bool, answer: Option<u64>, cx: Cx) -> AnyElement {
         let tap = cx.listener(|v: &mut Sketches, pressed: &ClickEvent, w, cx| {
@@ -411,7 +423,7 @@ impl Sketches {
             let again = k.button("retry-seed", "Retry", true, cx, |v, cx| v.seed(cx));
             pane = pane.child(refused.message.clone()).child(again);
         }
-        if let Some(refused) = mine.and_then(|mine| mine.failed().or(mine.refused())) {
+        if let Some(refused) = mine.and_then(|mine| mine.failed().or(mine.stale())) {
             let again = k.button("retry", "Retry", true, cx, |v, cx| v.list(cx));
             pane = pane.child(refused.message.clone()).child(again);
         }
@@ -443,20 +455,13 @@ impl Sketches {
             let none = design::quiet("You have made no board yet.", &k.t);
             pane = pane.child(none.id("boards-none"));
         }
-        if let Some(mine) = mine.filter(|mine| mine.goes_on()) {
-            pane = pane.child(k.button(
-                "more-boards",
-                "More boards",
-                !mine.is_reading_more(),
-                cx,
-                |v, cx| {
-                    if let Some(mine) = &mut v.mine {
-                        mine.more(cx);
-                    }
-                },
-            ));
-        }
-        pane
+        let further = mine.map_or(Further::Ended, Paged::further);
+        let more = k.more(further, ("more-boards", "boards"), cx, |v, cx| {
+            if let Some(mine) = &mut v.mine {
+                mine.more(cx);
+            }
+        });
+        pane.children(more)
     }
     fn actions(&self, k: &Kit, cx: Cx) -> Div {
         let e = &self.editor;
