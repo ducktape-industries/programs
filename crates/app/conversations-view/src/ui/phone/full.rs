@@ -1,6 +1,6 @@
 //! A phone's messages where words take the whole width (`Given::full_width`): the reader's own words
-//! in a soft box at the right with their time beside it, anyone else's from edge to edge under a small
-//! face and a name. What a name no longer says opens from it, or from a long press.
+//! in a soft box at the right with their time beside it, anyone else's from edge to edge under a face
+//! and a name. What a name no longer says opens from it.
 use conversations_contract::frame::Slot;
 use view::design::{Ladder, space};
 use view::prelude::*;
@@ -146,7 +146,7 @@ fn byline(
     let name = div()
         .min_w(px(0.))
         .truncate()
-        .text_type(ladder.small)
+        .text_type(ladder.body)
         .font_weight(FontWeight::MEDIUM)
         .child(message.author.clone());
     let who = div()
@@ -167,7 +167,7 @@ fn byline(
         div()
             .id(format!("chat-message-{}-time", message.id))
             .text_type(ladder.caption)
-            .map(|said| design::on_baseline(said, ladder.caption.size, ladder.small.size))
+            .map(|said| design::on_baseline(said, ladder.caption.size, ladder.body.size))
             .text_color(theme.muted)
             .whitespace_nowrap()
             .child(design::clock(time))

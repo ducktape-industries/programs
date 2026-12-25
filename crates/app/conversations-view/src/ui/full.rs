@@ -1,6 +1,7 @@
 //! Words at their whole width (`Given::full_width`), under a finger and a pointer alike: the reader's
 //! own words alone have a ground, at the right with their time at its left; anyone else's stand bare
-//! under a small face and a name, a figure between two rules, and what opens in a line.
+//! under a face and a name, a figure between two rules, and what opens in a line. Two that stand
+//! bare one under the other are parted by a line from edge to edge.
 use chat_contract::Principal;
 use fence_view::Stance;
 use view::design::{Face, Ladder, space};
@@ -9,18 +10,48 @@ use view::{Div, Hsla, Rems, Stateful};
 
 use super::message;
 use crate::markup::{Drawn, Part};
-use crate::message::ChatMessage;
+use crate::message::{ChatMessage, Lay, Parting};
 use crate::{Conversation, Pane};
 
 pub(super) const ASIDE: Rems = design::rem(40.);
-pub(super) const FACE: Face = Face::of(design::height::AVATAR_SM as f32);
+pub(super) const FACE: Face = Face::of(design::height::AVATAR_LG as f32);
 pub(crate) const COLUMN: Rems = design::rem(768.);
-pub(super) const TURN: Rems = Rems(space::MD.0 * 2.);
+pub(super) const TURN: Rems = space::BLOCK;
 
 pub(crate) fn is_own(chat: &Conversation, message: &ChatMessage) -> bool {
-    let is_mine = chat.me().is_some_and(|me| me == message.from);
-    let is_said = message.system.is_none() && !message.joined;
-    chat.full_width && is_mine && is_said
+    chat.full_width && message.is_said_by(chat.me().as_ref())
+}
+
+impl Conversation {
+    pub(crate) fn laid_out(&self, pane: Pane) -> Lay {
+        if !self.full_width {
+            return Lay::BesideFaces;
+        }
+        let has_older = self.room.as_ref().is_some_and(|room| match pane {
+            Pane::Timeline => room.has_older,
+            Pane::Thread(root) => (room.threads.get(root)).is_some_and(|thread| thread.has_older),
+        });
+        Lay::WholeWidth {
+            reader: self.me(),
+            root: pane.root(),
+            has_older,
+        }
+    }
+}
+
+pub(super) fn parting(message: &ChatMessage, theme: &Theme) -> Option<AnyElement> {
+    let part = "parting";
+    let parting = div().id(format!("chat-message-{}-{part}", message.id));
+    let parting = match message.parting {
+        Parting::Nothing => return None,
+        Parting::Space => parting.w_full().h(space::SM),
+        Parting::Line => (parting.w_full().h(space::BLOCK))
+            .border_b_1()
+            .border_color(theme.border_strong),
+    };
+    let none = (Rems(0.), Rems(0.));
+    let took = message.took.head;
+    Some(message::taken(took, (&message.id, part), none, parting))
 }
 
 pub(super) fn edge(chat: &Conversation, pane: Pane) -> Rems {

@@ -267,6 +267,7 @@ impl Conversation {
         let names = self.names();
         let boundary = (pane == Pane::Timeline).then_some(self.reads.boundary);
         let restarts: &[u64] = self.room.as_ref().map_or(&[], |room| &room.restarts);
+        let lay = self.laid_out(pane);
         let zone = zone();
         let rooms = &self.rooms_shown;
         let stored = &self.stored;
@@ -283,6 +284,7 @@ impl Conversation {
                 && folded.held_above == held_above
                 && folded.boundary == boundary
                 && folded.restarts == *restarts
+                && folded.lay == lay
                 && folded.zone == zone
                 && folded.locks == locks
                 && folded.names == *names
@@ -359,7 +361,7 @@ impl Conversation {
         if let (Some(row), Some(message)) = (rows.last(), messages.last_mut()) {
             message.just_sealed = message.sealed && locks.stands_by(row);
         }
-        mark_message_groups(&mut messages, boundary, restarts);
+        mark_message_groups(&mut messages, boundary, restarts, &lay);
         rows.drain(..context);
         messages.drain(..context);
         if let Some(was) = &drawn.folded {
@@ -390,6 +392,7 @@ impl Conversation {
             origin_titles,
             boundary,
             restarts: restarts.to_vec(),
+            lay,
             zone,
             locks,
             messages: messages.clone(),

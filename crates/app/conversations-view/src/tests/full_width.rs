@@ -27,7 +27,10 @@ pub(super) fn drawn(
 ) -> (TestAppContext, Entity<Conversation>) {
     let (mut cx, view, _) = open_on(talk, |cx| {
         prepare(cx);
-        roster(cx, vec![person(7, "eddy"), ada_the_agent()]);
+        roster(
+            cx,
+            vec![person(7, "eddy"), ada_the_agent(), person(9, "bo")],
+        );
         cx.host()
             .handle::<BlobGet>(|_| Ok(Some(b"\x89PNG\r\n\x1a\nada".to_vec())));
         cx.host().handle::<LinkVisit>(|_| Ok(()));
@@ -124,14 +127,15 @@ fn what_a_message_takes_from_a_deleted_one_opens_as_that_ones_place_closes() {
     let on: [(Opened, &str); 2] = [(phone, "row"), (desk, "body")];
     let cases = on
         .into_iter()
-        .flat_map(|on| [(7, true, on), (8, false, on)]);
+        .flat_map(|on| [(7, true, on), (9, false, on)]);
     for (author, own, (open, spaced)) in cases {
         let works = Works::default();
         let talk = Talk::new();
         let rows = [
-            row(1, author, "first"),
-            row(2, author, "and on"),
+            row(1, 8, "the update is out"),
+            row(2, author, "first"),
             row(3, author, "and on"),
+            row(4, author, "and on"),
         ];
         talk.rows.replace(rows.into());
         let (mut cx, _view) = open(talk.clone(), works);
@@ -139,15 +143,107 @@ fn what_a_message_takes_from_a_deleted_one_opens_as_that_ones_place_closes() {
             let spaced = format!("chat-message-{message}-{spaced}");
             cx.style(&spaced).padding.top
         };
-        let went_on = top(&cx, "m2");
-        assert_ne!(top(&cx, "m1"), went_on);
+        let went_on = top(&cx, "m3");
+        assert_ne!(top(&cx, "m2"), went_on);
 
-        talk.rows.borrow_mut()[0].deleted = true;
+        talk.rows.borrow_mut()[1].deleted = true;
         moved(&mut cx);
-        assert!(stands(&cx, "m2", "head-taken"), "{author}");
-        assert!(!stands(&cx, "m3", "head-taken"), "{author}");
-        assert_eq!(stands(&cx, "m2", "author"), !own, "{author}");
-        assert_eq!(top(&cx, "m2"), went_on, "its words stay where they were");
+        for taken in ["parting-taken", "head-taken"] {
+            assert!(stands(&cx, "m3", taken), "{author} {taken}");
+            assert!(!stands(&cx, "m4", taken), "{author} {taken}");
+        }
+        assert_eq!(stands(&cx, "m3", "author"), !own, "{author}");
+        assert_eq!(top(&cx, "m3"), went_on, "its words stay where they were");
+    }
+}
+
+fn parting(cx: &TestAppContext, message: &str) -> Option<bool> {
+    let key = format!("chat-message-{message}-parting");
+    cx.find(&key)?;
+    let style = cx.style(&key);
+    assert_eq!(style.size.width, Some(view::relative(1.).into()));
+    Some(style.border_widths.bottom.is_some())
+}
+
+#[test]
+fn a_line_as_wide_as_the_list_stands_between_two_bare_messages_and_space_beside_the_readers_own() {
+    let on: [Opened; 2] = [
+        |talk, works| drawn(true, page_wide(), talk, |cx| works.serve(cx)),
+        |talk, works| at_a_desk(true, talk, |cx| works.serve(cx)),
+    ];
+    for open in on {
+        let talk = Talk::new();
+        talk.rows.replace(vec![
+            row(1, 8, "the update is out"),
+            row(2, 8, "and what it holds"),
+            row(3, 7, "thanks"),
+            row(4, 8, "anything else?"),
+        ]);
+        let (mut cx, _view) = open(talk, Works::default());
+        let messages = ["m1", "m2", "m3", "m4"];
+        assert_eq!(
+            messages.map(|message| parting(&cx, message)),
+            [None, Some(true), Some(false), Some(false)]
+        );
+        assert!(stands(&cx, "m2", "author"), "a post of its own");
+
+        framed(&mut cx, &Given::default());
+        assert_eq!(messages.map(|message| parting(&cx, message)), [None; 4]);
+        assert!(!stands(&cx, "m2", "avatar"), "it goes on under m1's name");
+    }
+}
+
+#[test]
+fn the_first_drawn_has_its_line_before_the_page_above_it_lands() {
+    for touch in [true, false] {
+        let talk = Talk::new();
+        (talk.rows).replace((1..=3).map(|seq| row(seq, 8, "an answer")).collect());
+        let works = Works::default();
+        let (mut cx, view) = drawn(true, page_wide(), talk, |cx| works.serve(cx));
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        for (has_older, first) in [(true, "m2"), (false, "m1")] {
+            cx.update(&view, |chat, _, cx| {
+                let room = chat.room.as_mut().expect("the room it reads");
+                room.has_older = has_older;
+                cx.notify();
+            });
+            cx.run_until_parked();
+            let rows = ["m1", "m2", "m3"].map(|message| stands(&cx, message, "author"));
+            assert_eq!(rows, [first == "m1", true, true]);
+            assert_eq!(parting(&cx, "m2"), Some(true), "first is {first}");
+        }
+        assert_eq!(parting(&cx, "m1"), None, "nothing is over it");
+    }
+}
+
+#[test]
+fn no_line_stands_where_a_day_or_a_threads_count_of_replies_parts_two_already() {
+    for touch in [true, false] {
+        let talk = Talk::new();
+        talk.rows.replace(vec![
+            row(1, 8, "yesterday's"),
+            MsgRow {
+                time: NOW,
+                ..row(2, 8, "today's")
+            },
+        ]);
+        let reply = |seq| MsgRow {
+            thread: Some(2),
+            ..row(seq, 8, "a reply")
+        };
+        talk.replies.replace(vec![reply(5), reply(6)]);
+        let works = Works::default();
+        let (mut cx, _view) = drawn(true, page_wide(), talk, |cx| works.serve(cx));
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        assert!(cx.find("chat-day-m2").is_some());
+        assert_eq!(parting(&cx, "m2"), None);
+
+        cx.host().stream::<HostRoute>().send(a_whole_page_thread(2));
+        cx.run_until_parked();
+        assert_eq!(parting(&cx, "m5"), None);
+        assert_eq!(parting(&cx, "m6"), Some(true));
     }
 }
 
@@ -449,10 +545,10 @@ fn written_from_a_task(message: &str) -> PostDetails {
 }
 
 #[test]
-fn where_a_post_was_written_opens_from_its_name_or_from_a_press_held_on_one_without() {
+fn where_a_post_was_written_opens_from_its_name() {
     let talk = Talk::new();
     talk.rows
-        .replace(vec![row(1, 8, "the first"), row(2, 8, "and on")]);
+        .replace(vec![row(1, 8, "the first"), row(2, 8, "the next")]);
     let (mut cx, _view) = drawn(true, page_wide(), talk, |cx| {
         cx.host()
             .handle::<Ask<harness::Harness>>(|asked| match asked {
@@ -471,29 +567,16 @@ fn where_a_post_was_written_opens_from_its_name_or_from_a_press_held_on_one_with
     let on_the_line = |cx: &TestAppContext| (cx.texts().iter()).any(|text| text.contains("1952"));
     assert!(!on_the_line(&cx), "{:?}", cx.texts());
 
-    cx.simulate_click("chat-message-m1-author");
-    cx.run_until_parked();
-    let about = says(&cx, "chat-message-m1-about");
-    assert!(
-        about.iter().any(|said| said.contains("task 1952")),
-        "{about:?}"
-    );
-    assert!(about.iter().any(|said| said.contains("C12")), "{about:?}");
-    cx.simulate_dismiss("chat-card-sheet");
-    cx.run_until_parked();
-
-    assert!(!stands(&cx, "m2", "author"), "it goes on under m1's name");
-    cx.simulate_aux_click("chat-message-m2-row");
-    cx.run_until_parked();
-    lifted::laid(&mut cx);
-    assert!(!stands(&cx, "m2", "about"), "it is one of the rest");
-    cx.simulate_click("chat-actions-more");
-    cx.run_until_parked();
-    let about = says(&cx, "chat-message-m2-about");
-    assert!(
-        about.iter().any(|said| said.contains("task 1952")),
-        "{about:?}"
-    );
+    for message in ["m1", "m2"] {
+        cx.simulate_click(&format!("chat-message-{message}-author"));
+        cx.run_until_parked();
+        let about = says(&cx, &format!("chat-message-{message}-about"));
+        for part in ["task 1952", "C12"] {
+            assert!(about.iter().any(|said| said.contains(part)), "{about:?}");
+        }
+        cx.simulate_dismiss("chat-card-sheet");
+        cx.run_until_parked();
+    }
 }
 
 fn off(ground: view::Hsla, laid: view::Hsla) -> f32 {

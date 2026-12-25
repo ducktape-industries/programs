@@ -474,13 +474,22 @@ the hover's actions, the arrows' cells and an author's status stay as they were:
   in a soft box at the right with their time at its left, under no face and no name, and what they hand
   over stands outside it, so no box holds another: a card, a table and code as wide as the pane, a
   picture and a file at the right, as wide as they are (`full::own`). Anyone else's run from edge to
-  edge under one line: a small face, the name and the time.
-- A post that goes on its author's run has no such line. Its marks (the dots, the lock, an embedder's
-  own) stand in the right margin, or beside the box of the reader's own, so nothing below them moves.
+  edge under one line: a face, the name at the words' size, and the time.
+- A line as wide as the pane, or as the column on a desktop, parts two messages that both stand bare,
+  since neither has a ground to end at. It is stronger than a figure's rules, which stop at the words'
+  width. The reader's own part by their ground, so over and under them there is space alone, and no line
+  stands where a day, an unread mark, a conversation started again or a thread's count of replies already
+  does. What parts a message is worked out with the runs (`mark_message_groups`), and the draw adds
+  nothing to it (`full::parting`). There the one over the first drawn is known, or, where it is not read
+  yet, taken for a bare one, so the first has its line before the page above lands and stays where it is.
+- An agent's post always has its name, since it is an answer of its own. A person types in bursts and a
+  program tells events, so a post of theirs that is a single paragraph or notice goes on under the name
+  over another such one, as the reader's own go on under theirs. Its marks (the dots, the lock, an
+  embedder's own) then stand in the right margin, or beside the box of the reader's own, so nothing
+  below them moves.
 - On a phone, where a post was written from, and what debug mode says of it, stand on no line of the
-  message. They open with the card a press on its name opens, and a post without a name shows them under
-  More of the actions a held press opens (`post_debug::about`). A message held lifts as it stands here,
-  the reader's own in its box (`message::still`, and Holding a message below).
+  message. They open with the card a press on its name opens (`post_debug::about`). A message held lifts
+  as it stands here, the reader's own in its box (`message::still`, and Holding a message below).
 - What a piece is says how it is set (`markup::Part`). A figure stands between two rules as wide as the
   words and with nothing round it, as print sets one: a table, its columns sharing that width by their
   longest words (`markdown::ruled`), code, which names a file and no language, and a screen or a diagram

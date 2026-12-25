@@ -419,6 +419,11 @@ fn rows(
         let day = new_day(&messages, at, chat.today);
         let unread = unread == Some(message.seq);
         let edge = full::edge_or(chat, pane, design::space::MD);
+        let marks = marks(&message, day, unread, edge, &theme);
+        let over = match marks.is_empty() {
+            true => full::parting(&message, &theme).into_iter().collect(),
+            false => marks,
+        };
         let active = (active_id.as_ref() == Some(&message.id)).then_some(cell);
         let set = (at + 1, messages.len());
         if let Some(burst) = group.as_ref().filter(|burst| !burst.expanded) {
@@ -432,7 +437,7 @@ fn rows(
                 .w_full()
                 .flex()
                 .flex_col()
-                .children(marks(&message, day, unread, edge, &theme))
+                .children(over)
                 .child(
                     design::item(
                         div().id(format!("chat-message-{id}")).child(row),
@@ -475,7 +480,7 @@ fn rows(
             Some(thread) => super::below::wrap(&id, row, thread),
             None => row,
         };
-        let drawn = marked(row, marks(&shown, day, unread, edge, &theme));
+        let drawn = marked(row, over);
         let drawn = match group {
             Some(burst) => super::bursts::row(pane, burst, Some(drawn), cx, &theme, &ladder),
             None => drawn,

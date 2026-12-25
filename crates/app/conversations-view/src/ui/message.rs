@@ -1330,7 +1330,7 @@ fn header(
         .flex()
         .items_center()
         .gap(design::space::XXS)
-        .children(face)
+        .children(face.map(|face| div().mr(design::space::XXS).child(face)))
         .child(author);
     if let Some(origin) = crate::origins::draw(message, theme, ladder) {
         header = header.child(origin);

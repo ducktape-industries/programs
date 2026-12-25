@@ -8,7 +8,7 @@ use super::message;
 use super::parts::{self, HAIRLINE, quiet, waiting};
 use crate::listing::{Listing, Stands, stands_at};
 use crate::message::{ChatMessage, new_day};
-use crate::ui::dust;
+use crate::ui::{dust, full};
 use crate::words;
 use crate::{Conversation, Pane};
 use view::design::Ladder;
@@ -269,6 +269,10 @@ fn rows(
                 Pane::Timeline => marks(chat, &messages, at, unread, &theme, &ladder),
                 Pane::Thread(_) => Vec::new(),
             };
+            let over = match marks.is_empty() {
+                true => full::parting(message, &theme).into_iter().collect(),
+                false => marks,
+            };
             let count =
                 (pane.root() == Some(message.seq)).then(|| replies(message, &theme, &ladder));
             let set = (at + 1, messages.len());
@@ -290,13 +294,13 @@ fn rows(
                 }
                 None => original(),
             };
-            let row = match marks.is_empty() && count.is_none() {
+            let row = match over.is_empty() && count.is_none() {
                 true => row,
                 false => div()
                     .w_full()
                     .flex()
                     .flex_col()
-                    .children(marks)
+                    .children(over)
                     .child(row)
                     .children(count)
                     .into_any_element(),

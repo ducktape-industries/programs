@@ -394,6 +394,7 @@ pub struct Folded {
     pub(crate) origin_titles: crate::origins::PlaceTitles,
     pub(crate) boundary: Option<u64>,
     pub(crate) restarts: Vec<u64>,
+    pub(crate) lay: crate::message::Lay,
     pub(crate) zone: u64,
     pub(crate) locks: crate::sealed::Locks,
     pub(crate) messages: Rc<[ChatMessage]>,

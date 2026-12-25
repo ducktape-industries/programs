@@ -45,6 +45,8 @@ pub struct ChatMessage {
     /// The first row posted since its sealed conversation started again, so that is said above it
     /// ([`mark_message_groups`]).
     pub starts_again: bool,
+    /// What stands over it at the whole width ([`mark_message_groups`]).
+    pub parting: Parting,
     pub took: Took,
     /// the author is an agent
     pub agent: bool,
@@ -236,6 +238,7 @@ pub fn chat_message(
         newest_face: false,
         opens_day: time.is_some(),
         starts_again: false,
+        parting: Parting::default(),
         took: Took::default(),
         agent: agent(names, &row.author),
         badge: names.badge(&row.author),
@@ -369,9 +372,16 @@ pub fn day_label(time: u64, today: Option<u64>) -> String {
 /// another of an agent's conversations, and a quiet longer than [`GROUP_GAP_MS`]
 /// always break a run, as does the start of a sealed conversation anew: each of `restarts` is the
 /// seq of the newest message before one.
+/// Laid at the whole width, one that stands bare opens a run too, unless it goes on from the one
+/// above ([`ChatMessage::goes_on`]), and `lay` says what parts the two.
 /// A served row whose day differs from the served row above it (or that has
 /// none above) opens its day; pending rows carry no time and open nothing.
-pub fn mark_message_groups(messages: &mut [ChatMessage], boundary: Option<u64>, restarts: &[u64]) {
+pub fn mark_message_groups(
+    messages: &mut [ChatMessage],
+    boundary: Option<u64>,
+    restarts: &[u64],
+    lay: &Lay,
+) {
     let unread = unread_seq(messages, boundary);
     let mut last_day = None;
     let mut newest_faces: HashMap<AccountNumber, usize> = HashMap::new();
@@ -385,8 +395,8 @@ pub fn mark_message_groups(messages: &mut [ChatMessage], boundary: Option<u64>, 
             let between = messages[i].seq..this.seq;
             restarts.iter().any(|newest| between.contains(newest))
         });
-        let opens = index.checked_sub(1).is_none_or(|i| {
-            let above = &messages[i];
+        let above = index.checked_sub(1).map(|i| &messages[i]);
+        let opens = above.is_none_or(|above| {
             this.deleted
                 || above.deleted
                 || this.failed
@@ -397,20 +407,78 @@ pub fn mark_message_groups(messages: &mut [ChatMessage], boundary: Option<u64>, 
                 || opens_day
                 || starts_again
                 || this.led.is_some()
+                || (lay.leaves_bare(this) && !this.goes_on(above))
                 || this
                     .time
                     .zip(above.time)
                     .is_some_and(|(now, then)| now.saturating_sub(then) > GROUP_GAP_MS)
         });
+        let parting = opens.then(|| lay.parts(above, this));
         let agent = this.from.account().filter(|_| this.agent && opens);
         let older = agent.and_then(|agent| newest_faces.insert(agent, index));
         messages[index].show_author = opens;
         messages[index].opens_day = opens_day;
+        messages[index].parting = parting.unwrap_or_default();
         messages[index].newest_face = agent.is_some();
         if let Some(older) = older {
             messages[older].newest_face = false;
         }
         messages[index].starts_again = starts_again;
+    }
+}
+
+/// How a pane lays its messages out: each beside its face, or at its whole width, the reader's own
+/// in a box and anyone else's bare. `root` is the thread's, where the pane is one, and `has_older`
+/// says that messages over the ones it holds are not read yet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Lay {
+    BesideFaces,
+    WholeWidth {
+        reader: Option<Principal>,
+        root: Option<u64>,
+        has_older: bool,
+    },
+}
+
+/// What stands over a message laid at the whole width, to part it from the one above.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Parting {
+    #[default]
+    Nothing,
+    Space,
+    Line,
+}
+
+impl Lay {
+    fn leaves_bare(&self, message: &ChatMessage) -> bool {
+        match self {
+            Lay::BesideFaces => false,
+            Lay::WholeWidth { reader, .. } => !message.is_said_by(reader.as_ref()),
+        }
+    }
+
+    /// A thread's root ends in its count of replies, so nothing parts the first from it. Where older
+    /// ones are not read yet, the one over the first is taken for a bare one, as most are, so that it
+    /// stays where it is as they land.
+    fn parts(&self, above: Option<&ChatMessage>, message: &ChatMessage) -> Parting {
+        let Lay::WholeWidth {
+            root, has_older, ..
+        } = self
+        else {
+            return Parting::Nothing;
+        };
+        let above = above.filter(|above| *root != Some(above.seq));
+        let is_the_root = *root == Some(message.seq);
+        let is_the_first = above.is_none() && !has_older;
+        if is_the_root || is_the_first {
+            return Parting::Nothing;
+        }
+        let both_bare =
+            self.leaves_bare(message) && above.is_none_or(|above| self.leaves_bare(above));
+        match both_bare {
+            true => Parting::Line,
+            false => Parting::Space,
+        }
     }
 }
 
@@ -433,7 +501,27 @@ impl ChatMessage {
             again: was.took.again || (self.starts_again && !was.starts_again),
             unread: was.took.unread || line_moved_here,
         };
+        if !self.show_author {
+            self.parting = was.parting;
+        }
         self.show_author |= was.show_author;
+    }
+
+    /// Words of the reader's own, which stand in a box at the whole width.
+    pub(crate) fn is_said_by(&self, reader: Option<&Principal>) -> bool {
+        let is_mine = reader == Some(&self.from);
+        let is_said = self.system.is_none() && !self.joined;
+        is_mine && is_said
+    }
+
+    /// A person types in bursts and a program tells events, so one of a single piece goes on under
+    /// the name above it; an agent's post is an answer of its own.
+    fn goes_on(&self, above: &ChatMessage) -> bool {
+        let is_one_piece = |message: &ChatMessage| {
+            let blocks = message.blocks.as_slice();
+            matches!(blocks, [Block::Paragraph(_) | Block::Notice(_)]) || message.system.is_some()
+        };
+        !self.agent && is_one_piece(above) && is_one_piece(self)
     }
 
     pub(crate) fn stands_headed(&self) -> bool {
@@ -1051,11 +1139,11 @@ mod tests {
             at(3, 2 * minute),
             at(4, 3 * minute + GROUP_GAP_MS),
         ];
-        mark_message_groups(&mut messages, Some(2), &[]);
+        mark_message_groups(&mut messages, Some(2), &[], &Lay::BesideFaces);
         let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
         assert_eq!(heads, [true, false, true, true]);
 
-        mark_message_groups(&mut messages, None, &[]);
+        mark_message_groups(&mut messages, None, &[], &Lay::BesideFaces);
         let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
         assert_eq!(heads, [true, false, false, true]);
     }
@@ -1071,10 +1159,10 @@ mod tests {
         let newest = |messages: &[ChatMessage]| -> Vec<bool> {
             messages.iter().map(|m| m.newest_face).collect()
         };
-        mark_message_groups(&mut messages, None, &[]);
+        mark_message_groups(&mut messages, None, &[], &Lay::BesideFaces);
         assert_eq!(newest(&messages), [false, false, true, false]);
         messages.extend([said(5, false), said(6, true)]);
-        mark_message_groups(&mut messages, None, &[]);
+        mark_message_groups(&mut messages, None, &[], &Lay::BesideFaces);
         assert_eq!(newest(&messages), [false, false, false, false, false, true]);
     }
 
@@ -1085,20 +1173,20 @@ mod tests {
             let marks = messages.iter().map(|m| (m.starts_again, m.show_author));
             marks.collect()
         };
-        mark_message_groups(&mut messages, None, &[3, 7, 9]);
+        mark_message_groups(&mut messages, None, &[3, 7, 9], &Lay::BesideFaces);
         let marks = marked(&messages);
         assert_eq!(
             marks,
             [(false, true), (false, false), (true, true), (false, false)]
         );
-        mark_message_groups(&mut messages, None, &[8]);
+        mark_message_groups(&mut messages, None, &[8], &Lay::BesideFaces);
         assert_eq!(marked(&messages), marks);
     }
 
     #[test]
     fn only_acceptance_gives_a_message_its_time() {
         let mut messages = [at(1, 0), at(0, DAY_MS)];
-        mark_message_groups(&mut messages, None, &[]);
+        mark_message_groups(&mut messages, None, &[], &Lay::BesideFaces);
         assert_eq!(messages[0].time, Some(0));
         assert_eq!(messages[1].time, None);
         assert!(messages[0].opens_day);
@@ -1109,19 +1197,91 @@ mod tests {
     #[test]
     fn a_pending_row_runs_on_under_its_authors_served_row() {
         let mut messages = vec![at(1, 1_790_264_527_000), at(0, 0)];
-        mark_message_groups(&mut messages, None, &[]);
+        mark_message_groups(&mut messages, None, &[], &Lay::BesideFaces);
         let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
         assert_eq!(heads, [true, false]);
     }
 
     #[test]
+    fn at_the_whole_width_an_agents_posts_open_each_with_a_line_and_a_persons_short_ones_go_on() {
+        let said = |seq, from, pieces| ChatMessage {
+            from: Principal::Account(from),
+            agent: from == 8,
+            blocks: vec![Block::paragraph("hi"); pieces],
+            ..at(seq, DAY_MS)
+        };
+        let mut messages = [
+            said(1, 8, 1),
+            said(2, 8, 1),
+            said(3, 9, 1),
+            said(4, 9, 1),
+            said(5, 9, 2),
+            said(6, 9, 1),
+            said(7, 7, 1),
+            said(8, 7, 2),
+            said(9, 8, 1),
+        ];
+        let mut marked = |lay: &Lay| {
+            mark_message_groups(&mut messages, None, &[], lay);
+            let marks = messages.iter().map(|m| (m.show_author, m.parting));
+            marks.collect::<Vec<_>>()
+        };
+        let reader = Some(Principal::Account(7));
+        assert_eq!(
+            marked(&Lay::WholeWidth {
+                reader,
+                root: None,
+                has_older: false
+            }),
+            [
+                (true, Parting::Nothing),
+                (true, Parting::Line),
+                (true, Parting::Line),
+                (false, Parting::Nothing),
+                (true, Parting::Line),
+                (true, Parting::Line),
+                (true, Parting::Space),
+                (false, Parting::Nothing),
+                (true, Parting::Space),
+            ]
+        );
+        let opens = [true, false, true, false, false, false, true, false, true];
+        assert_eq!(
+            marked(&Lay::BesideFaces),
+            opens.map(|opens| (opens, Parting::Nothing))
+        );
+    }
+
+    #[test]
+    fn the_first_is_parted_from_older_ones_not_read_yet_and_from_a_threads_root_by_its_count() {
+        let parted = |root, has_older| {
+            let answer = |seq| ChatMessage {
+                agent: true,
+                ..at(seq, DAY_MS)
+            };
+            let mut messages = [answer(1), answer(2)];
+            let lay = Lay::WholeWidth {
+                reader: None,
+                root,
+                has_older,
+            };
+            mark_message_groups(&mut messages, None, &[], &lay);
+            messages.map(|message| message.parting)
+        };
+        assert_eq!(parted(None, false), [Parting::Nothing, Parting::Line]);
+        assert_eq!(parted(None, true), [Parting::Line, Parting::Line]);
+        assert_eq!(parted(Some(1), false), [Parting::Nothing; 2]);
+        assert_eq!(parted(Some(1), true), [Parting::Nothing, Parting::Line]);
+    }
+
+    #[test]
     fn a_failed_post_opens_a_run_and_the_post_after_it_opens_another() {
         let mut messages = vec![at(1, 1_790_264_527_000), at(0, 0), at(0, 0)];
-        mark_message_groups(&mut messages, None, &[]);
+        mark_message_groups(&mut messages, None, &[], &Lay::BesideFaces);
         let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
         assert_eq!(heads, [true, false, false]);
         messages[1].failed = true;
-        mark_message_groups(&mut messages, None, &[]);
+        mark_message_groups(&mut messages, None, &[], &Lay::BesideFaces);
         let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
         assert_eq!(heads, [true, true, true]);
     }

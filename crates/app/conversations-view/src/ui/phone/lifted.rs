@@ -38,7 +38,6 @@ pub(crate) struct Lift {
     message: Option<Pixels>,
     frame: Option<Bounds<Pixels>>,
     layer: Option<Point<Pixels>>,
-    origin: Option<Pixels>,
     line: Option<Pixels>,
     pictures: Option<Pixels>,
     dragged: Option<Point<Pixels>>,
@@ -390,21 +389,13 @@ fn card(
     let unfolded = (chat.menu.as_ref()).is_some_and(|menu| menu.mode == Mode::More);
     let reacts = chat.offered(pane, message.seq).react;
     let more = actions::more(chat, message, pane, cx, theme, ladder);
-    let origin = origin(chat, message, cx, theme, ladder);
-    let origin_tall = (origin.is_some())
-        .then_some(chat.lift.origin)
-        .flatten()
-        .map_or(0., f32::from);
     let pixels = |size: Rems| chat.layout.pixels(size);
     let around = Around {
         above: if reacts { pixels(ladder.row) } else { 0. },
         below: pixels(ladder.sheet_row),
         more: match unfolded {
             true => {
-                pixels(ABOUT)
-                    + origin_tall
-                    + pixels(ladder.sheet_row) * more.len() as f32
-                    + f32::from(HAIRLINE)
+                pixels(ABOUT) + pixels(ladder.sheet_row) * more.len() as f32 + f32::from(HAIRLINE)
             }
             false => 0.,
         },
@@ -473,7 +464,6 @@ fn card(
                 .max_h(px(stands.more) - HAIRLINE)
                 .overflow_y_scroll()
                 .child(about)
-                .children(origin)
                 .children(more);
             list.border_t_1().border_color(theme.border).child(rest)
         });
@@ -505,30 +495,6 @@ fn goes_on(theme: &Theme) -> Stateful<Div> {
         .bottom_0()
         .h(GOES_ON)
         .bg(linear_gradient(180., clear, covered))
-}
-
-fn origin(
-    chat: &Conversation,
-    message: &ChatMessage,
-    cx: &mut Context<Conversation>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<Stateful<Div>> {
-    let has_no_name_to_press = chat.full_width && !message.show_author;
-    if !has_no_name_to_press {
-        return None;
-    }
-    let about = crate::post_debug::about(chat, message, theme, ladder)?;
-    let heard = cx.listener(|chat, bounds: &Bounds<Pixels>, _, cx| {
-        chat.lift.origin = Some(bounds.size.height);
-        cx.notify();
-    });
-    let tall = sensor("chat-lifted-origin-tall", div().size_full())
-        .absolute()
-        .inset_0()
-        .on_bounds(heard);
-    let origin = div().id("chat-lifted-origin").relative().flex_none();
-    Some(origin.child(about).child(tall))
 }
 
 fn from(pose: Pose, timing: Timing) -> Option<Enter> {
