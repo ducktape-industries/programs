@@ -173,18 +173,16 @@ mod tests {
         own || node.children().iter().any(repeats)
     }
 
-    fn furthest_out(node: &wire::Node, styles: &wire::Styles) -> f32 {
-        let inset = node.style().map(|id| styles[id].inset.clone());
-        let sides = inset.map(|inset| [inset.top, inset.right, inset.bottom, inset.left]);
-        let own = sides
-            .into_iter()
-            .flatten()
-            .filter_map(crate::testing::drawn_px);
-        let held = node
-            .children()
-            .iter()
-            .map(|held| furthest_out(held, styles));
-        own.map(|inset| -inset).chain(held).fold(0., f32::max)
+    fn furthest_out(rimmed: &wire::Node, styles: &wire::Styles) -> f32 {
+        let laid_round_the_face = rimmed.children().iter().filter_map(wire::Node::style);
+        let insets = laid_round_the_face.flat_map(|id| {
+            let inset = &styles[id].inset;
+            [inset.top, inset.right, inset.bottom, inset.left]
+        });
+        let past_the_face = insets
+            .filter_map(crate::testing::drawn_px)
+            .map(|inset| -inset);
+        past_the_face.fold(0., f32::max)
     }
 
     #[test]
