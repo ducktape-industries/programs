@@ -9,6 +9,8 @@ harness-contract = { path = "contract" }
 egress-contract = { path = "../egress/contract" }
 crosspond-contract = { path = "../../system/crosspond/contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
+# the end of every op an agent sends is asked of awaits
+awaits-contract = { path = "../../system/awaits/contract" }
 programs-contract = { path = "../../system/programs/contract" }
 valset-contract = { path = "../../system/valset/contract" }
 identity-contract = { path = "../../system/identity/contract" }
@@ -42,7 +44,6 @@ json-render-spec = { path = "../../sdk/json-render-spec" }
 ducklink = { workspace = true }
 files-contract = { path = "../files/contract" }
 forge-contract = { path = "../forge/contract" }
-wake-contract = { path = "../wake/contract" }
 # files_diff's unified patch
 gitcore = { workspace = true }
 # line ranges, outlines, Rust items and literal search as tools read them
@@ -70,7 +71,6 @@ chat = { path = "../chat" }
 conversations = { path = "../conversations" }
 files = { path = "../files" }
 forge = { path = "../forge" }
-wake = { path = "../wake" }
 sha2 = { workspace = true }
 # the program the tests seat at the notifications role
 attribution = { path = "../attribution" }

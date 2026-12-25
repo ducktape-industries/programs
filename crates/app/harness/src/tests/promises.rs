@@ -101,7 +101,7 @@ fn old_promise_ops_and_queries_are_vacant_while_surviving_tags_stay_put() {
 }
 
 #[test]
-fn retirement_cancels_indexed_callbacks_but_preserves_bookings_and_event_waits() {
+fn retirement_cancels_indexed_callbacks_but_preserves_bookings() {
     let world = schemed();
     let chain = &world.chain;
     let thread = world.opened("m1", "ordinary wake", Some(WINDOW));
@@ -112,17 +112,13 @@ fn retirement_cancels_indexed_callbacks_but_preserves_bookings_and_event_waits()
     turn(
         &world,
         3,
-        &[
-            (
-                "book",
-                "schedule_run",
-                json!({ "height": 40, "program": ::conversations::PROGRAM, "op": post }),
-            ),
-            ("wait", "wait_for", json!({ "event": { "height": 50 } })),
-        ],
+        &[(
+            "book",
+            "schedule_run",
+            json!({ "height": 40, "program": ::conversations::PROGRAM, "op": post }),
+        )],
     );
     let booking = answered(chain, thread, "book")["entry"].as_u64().unwrap();
-    let wait = answered(chain, thread, "wait")["wait"].as_u64().unwrap();
     seed(chain, 1, world.agent, world.ada, thread);
     let mut callback = vec![37];
     callback.extend(1u64.to_le_bytes());
@@ -168,10 +164,6 @@ fn retirement_cancels_indexed_callbacks_but_preserves_bookings_and_event_waits()
         panic!("ordinary booking remains")
     };
     assert_eq!(row.ran, None);
-    let Reply::Wait(Some(row)) = chain.query(PROGRAM, &Query::Wait { wait }).unwrap() else {
-        panic!("ordinary wait remains")
-    };
-    assert_eq!(row.ended, None);
     chain.at(41, 0);
     let Reply::Booking(Some(row)) = chain
         .query(PROGRAM, &Query::Booking { entry: booking })
@@ -181,10 +173,6 @@ fn retirement_cancels_indexed_callbacks_but_preserves_bookings_and_event_waits()
     };
     assert!(row.ran.is_some());
     chain.at(51, 0);
-    let Reply::Wait(Some(row)) = chain.query(PROGRAM, &Query::Wait { wait }).unwrap() else {
-        panic!("ordinary wait fires")
-    };
-    assert!(row.ended.is_some());
     chain.at(4000, 0);
     assert!(
         !chain

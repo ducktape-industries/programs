@@ -7,6 +7,7 @@ use ::program::{
     AccountNumber, Error, ExecCtx, MessageId, Outcome, ProgramId, QueryCtx, Reply as Wanted,
     invalid, is_name, not_found, unauthorized, unexpected_reply, wrong_state,
 };
+use awaits_contract::{Ending, Ends as _, Unhindered, WorkWent};
 use borsh::BorshDeserialize;
 use crosspond_contract::{Carried, Carrying, Delivery, LinkId};
 use notifications_contract::{
@@ -24,8 +25,8 @@ use subscriptions_contract::Announcement;
 use valset_contract::{Adopted, web};
 
 use crate::state::{
-    ANSWERS, ARRIVALS, AUTO, Brought, CAUGHT_UP_TO, FOLLOWS, HEARD, HEARS, HELD_FOR, LANDS, LATEST,
-    NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES, PENDING, PUBLISHED, Pending, SENT_TO, SOURCES,
+    ANSWERS, ARRIVALS, AUTO, Brought, CAUGHT_UP_TO, FOLLOWS, GOING, HEARD, HEARS, HELD_FOR, LANDS,
+    LATEST, NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES, PENDING, PUBLISHED, Pending, SENT_TO, SOURCES,
     SUBSCRIBERS, TOLD_GO, WAITING, Waiting,
 };
 use crate::{
@@ -513,6 +514,7 @@ pub(crate) fn follow(ctx: &ExecCtx, following: Subscribing) -> Result<(), Error>
     };
     keep_follow(ctx, &follow)?;
     tell_what_waits(ctx, link, &channel)?;
+    Unhindered(ctx).ending(Ending::later(&(link, channel.clone()), None))?;
     ask(
         ctx,
         link,
@@ -599,7 +601,13 @@ pub(crate) fn answered(
     match (&follow.state, answer) {
         (Following::Asking | Following::Following, Ok(Answer::Following)) => {
             follow.state = Following::Following;
-            keep_follow(ctx, &follow)
+            keep_follow(ctx, &follow)?;
+            follow_ended(
+                ctx,
+                &follow,
+                WorkWent::Done,
+                "answered: it follows".to_owned(),
+            )
         }
         (_, Ok(other)) => refuse_follow(ctx, follow, format!("it answered {other:?} out of turn")),
         (_, Err(why)) => refuse_follow(ctx, follow, why),
@@ -607,19 +615,33 @@ pub(crate) fn answered(
 }
 
 fn refuse_follow(ctx: &ExecCtx, mut follow: Follow, why: String) -> Result<(), Error> {
+    let refused = format!("refused: {why}");
     follow.state = Following::Refused { why };
-    keep_follow(ctx, &follow)
+    keep_follow(ctx, &follow)?;
+    follow_ended(ctx, &follow, WorkWent::Failed, refused)
+}
+
+fn follow_ended(ctx: &ExecCtx, follow: &Follow, went: WorkWent, how: String) -> Result<(), Error> {
+    let Follow { link, channel, .. } = follow;
+    let outcome = awaits_contract::WorkEnd {
+        went,
+        said: format!("following {channel} over link {link} was {how}"),
+        link: None,
+        data: None,
+    };
+    Unhindered(ctx).end(&(*link, channel.clone()), outcome)
 }
 
 pub(crate) fn unfollow(ctx: &ExecCtx, link: LinkId, channel: String) -> Result<(), Error> {
     release_holder(ctx, "stops following a channel")?;
     let key = (link, channel.clone());
-    if FOLLOWS.get(ctx, &key)?.is_none() {
+    let Some(follow) = FOLLOWS.get(ctx, &key)? else {
         return Err(not_found(format!(
             "this network follows no {channel} over link {link}"
         )));
-    }
+    };
     FOLLOWS.remove(ctx, &key);
+    follow_ended(ctx, &follow, WorkWent::Withdrawn, "taken back".to_owned())?;
     keep_automatic(ctx, &key, false)?;
     tell_what_waits(ctx, link, &channel)?;
     if !open(ctx, link)? {
@@ -1627,6 +1649,7 @@ fn holds_release(ctx: &QueryCtx, account: Option<AccountNumber>) -> Result<bool,
 pub(crate) fn go(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
     let arrived = arrival(ctx, n)?;
     may_answer(ctx, &arrived, "applies an arrived release")?;
+    GOING.ending(&Unhindered(ctx), &[n], None)?;
     if let State::Review { over, .. } = arrived.state {
         let standing = standing_of(ctx, &arrived.released.what, where_a_set_lands(ctx))?;
         return apply(ctx, standing.as_ref(), arrived, Some(over));
@@ -1668,6 +1691,7 @@ fn waits_for_go(ctx: &QueryCtx, arrived: &Arrival) -> Result<bool, Error> {
 
 pub(crate) fn go_latest(ctx: &ExecCtx, after: Option<String>) -> Result<(), Error> {
     let (newest, more) = newest_after(ctx, after)?;
+    let mut started = Vec::new();
     for n in newest {
         let arrived = arrival(ctx, n)?;
         if !waits_for_go(ctx, &arrived)? {
@@ -1677,9 +1701,44 @@ pub(crate) fn go_latest(ctx: &ExecCtx, after: Option<String>) -> Result<(), Erro
         if !answers {
             continue;
         }
+        started.push(arrived);
+    }
+    let going: Vec<u64> = started.iter().map(|arrived| arrived.n).collect();
+    GOING.ending(&Unhindered(ctx), &going, None)?;
+    for arrived in started {
         start(ctx, arrived)?;
     }
     ctx.set_return_data(abi::encode(&more));
+    Ok(())
+}
+
+fn over(ctx: &ExecCtx, arrived: &Arrival) -> Result<(), Error> {
+    let went = match &arrived.state {
+        State::Landed => WorkWent::Done,
+        State::SetRefused { .. } | State::NotLanded { .. } | State::Failed { .. } => {
+            WorkWent::Failed
+        }
+        State::Withdrawn | State::Superseded => WorkWent::Withdrawn,
+        State::Announced
+        | State::Requesting
+        | State::Held
+        | State::Scheduled { .. }
+        | State::ReadyToSet
+        | State::Review { .. } => return Ok(()),
+    };
+    let of = of_what(&arrived.released.what);
+    let said = match (&arrived.state, reads(arrived)) {
+        (_, Some((_, stands))) => format!("the new release of {of}: {stands}"),
+        (State::Withdrawn, None) => format!("fetching the new release of {of} was called off"),
+        (_, None) => format!("a newer release of {of} took the place of this one"),
+    };
+    let outcome = awaits_contract::WorkEnd {
+        went,
+        said,
+        link: None,
+        data: None,
+    };
+    GOING.over(&Unhindered(ctx), &arrived.n, outcome)?;
     Ok(())
 }
 
@@ -1757,6 +1816,7 @@ fn move_to(ctx: &ExecCtx, arrived: &mut Arrival, state: State) -> Result<(), Err
         strength,
     };
     tell(ctx, told)?;
+    over(ctx, arrived)?;
     count_waiting(ctx, arrived)
 }
 
@@ -1890,13 +1950,17 @@ fn arrival_words(ctx: &QueryCtx, id: &str) -> Result<Option<(String, String)>, E
     Ok(arrived.as_ref().and_then(reads))
 }
 
-fn reads(arrived: &Arrival) -> Option<(String, String)> {
-    let what = match &arrived.released.what {
+fn of_what(what: &What) -> String {
+    match what {
         What::Program { name, .. } => name.clone(),
         What::View { name, .. } => format!("{name}'s view"),
         What::Core { .. } => "the network's core".to_owned(),
         What::Web { .. } => "the web app".to_owned(),
-    };
+    }
+}
+
+fn reads(arrived: &Arrival) -> Option<(String, String)> {
+    let what = of_what(&arrived.released.what);
     let by_vote = is_the_votes(&arrived.released.what);
     let stands = match &arrived.state {
         State::Announced => "It waits for your go, and is fetched once you give it".to_owned(),

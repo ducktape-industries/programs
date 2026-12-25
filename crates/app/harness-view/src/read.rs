@@ -9,7 +9,7 @@ use access_contract::Writers;
 use harness_contract::{
     AgentSetup, Asking, BlobId, Body, Configured, ConversationModel, FinalError, Frame, Partial,
     Place, ProviderModel, SessionRow, SessionStatus, SessionsOf, Spoken, Tally, ThreadRow,
-    ToolInfo, Usage, WaitFor, WaitRow, WaitsNotOver, WithheldFrame,
+    ToolInfo, UnderWay, UnderWayOf, Usage, WithheldFrame,
 };
 use identity_contract::{Ownership, PageRequest};
 use policy_view::link;
@@ -94,7 +94,7 @@ pub(crate) struct Card {
     pub asking: Vec<Spoken>,
     pub failing: Vec<Failing>,
     pub serving: Option<usize>,
-    pub waits: WaitsNotOver,
+    pub under_way: UnderWayOf,
     // "suspended" or "revoked", for an agent that is
     pub note: Option<&'static str>,
 }
@@ -180,13 +180,6 @@ pub(crate) fn room_of(place: Place) -> Option<String> {
     }
 }
 
-pub(crate) fn waited_at(event: &WaitFor) -> Option<Place> {
-    match event {
-        WaitFor::Message { channel, .. } => Place::at(channel, None).ok(),
-        _ => None,
-    }
-}
-
 pub(crate) async fn name_rooms(
     host: &Host,
     rooms: &Rooms,
@@ -249,11 +242,11 @@ pub(crate) async fn model_ready(host: Host) -> Result<bool, Error> {
 }
 
 pub(crate) async fn card(host: Host, rooms: Rooms, agent: u64) -> Result<Option<Card>, Error> {
-    let (setup, doing, opened, waits) = futures::try_join!(
+    let (setup, doing, opened, under_way) = futures::try_join!(
         host.query(harness_contract::ask::Card { agent }),
         host.query(harness_contract::ask::Conversing { agent }),
         host.query(harness_contract::ask::ConversationsOpened { agent }),
-        host.query(harness_contract::ask::WaitsNotOver { agent }),
+        host.query(harness_contract::ask::UnderWayOf { agent }),
     )?;
     let Some(setup) = setup else {
         return Ok(None);
@@ -270,9 +263,7 @@ pub(crate) async fn card(host: Host, rooms: Rooms, agent: u64) -> Result<Option<
     let asking: Vec<Spoken> = asking.into_iter().flatten().collect();
     let spoken = newest.iter().chain(&asking);
     let spoken = spoken.filter_map(|said| Place::of_key(&said.thread.place));
-    let waited = waits.newest.as_ref();
-    let waited = waited.and_then(|newest| waited_at(&newest.event));
-    name_rooms(&host, &rooms, spoken.chain(waited)).await?;
+    name_rooms(&host, &rooms, spoken).await?;
     Ok(Some(Card {
         name: String::new(),
         note: None,
@@ -283,7 +274,7 @@ pub(crate) async fn card(host: Host, rooms: Rooms, agent: u64) -> Result<Option<
         last_time: doing.last_time,
         newest,
         asking,
-        waits,
+        under_way,
         setup,
     }))
 }
@@ -557,9 +548,7 @@ pub(crate) struct Transcript {
     pub topic: Option<String>,
     pub tally: Tally,
     pub waits: Option<Vec<Wait>>,
-    // the window its general input waits out before a turn, while one is open
-    // what its agent waits for (`wait_for`), each until it is over
-    pub armed: Vec<WaitRow>,
+    pub under_way: Vec<UnderWay>,
     pub opening: Option<Opening>,
     pub failing: Option<FinalError>,
 }
@@ -628,7 +617,7 @@ impl Transcript {
             topic: parts.topic,
             tally: parts.tally,
             waits: None,
-            armed: parts.armed,
+            under_way: parts.under_way,
             opening: parts.opening,
             failing: parts.failing,
         }
@@ -645,7 +634,7 @@ impl Transcript {
         self.setup = parts.setup;
         self.topic = parts.topic;
         self.tally = parts.tally;
-        self.armed = parts.armed;
+        self.under_way = parts.under_way;
         self.opening = parts.opening;
         self.failing = parts.failing;
     }
@@ -683,7 +672,7 @@ pub(crate) struct Parts {
     pub setup: Option<AgentSetup>,
     pub topic: Option<String>,
     pub tally: Tally,
-    pub armed: Vec<WaitRow>,
+    pub under_way: Vec<UnderWay>,
     pub failing: Option<FinalError>,
 }
 
@@ -699,7 +688,7 @@ pub(crate) async fn parts(
     else {
         return Ok(None);
     };
-    let (first, _, held, withheld, topic, tally, setup, armed, failing) = futures::try_join!(
+    let (first, _, held, withheld, topic, tally, setup, under_way, failing) = futures::try_join!(
         opened_at(&once, id),
         name_rooms(&host, &rooms, Place::of_key(&thread.place)),
         held(&host, id),
@@ -707,13 +696,10 @@ pub(crate) async fn parts(
         topic(&host, id),
         tally(&host, id),
         setup_of(&host, id),
-        armed(&host, id),
+        under_way(&host, id),
         host.query(harness_contract::ask::FinalError { thread: id }),
     )?;
-    let waited = armed.iter().filter_map(|row| waited_at(&row.event));
-    let named = name_rooms(&host, &rooms, waited);
-    let (named, opening) = futures::join!(named, Opening::of_thread(&host, &thread));
-    named?;
+    let opening = Opening::of_thread(&host, &thread).await;
     Ok(Some(Parts {
         thread,
         opening,
@@ -723,7 +709,7 @@ pub(crate) async fn parts(
         setup,
         topic,
         tally,
-        armed,
+        under_way,
         failing,
     }))
 }
@@ -744,9 +730,8 @@ async fn withheld(host: &Host, thread: u64) -> Result<Vec<WithheldFrame>, Error>
     .await
 }
 
-// the waits `thread`'s agent armed there that are not over
-async fn armed(host: &Host, thread: u64) -> Result<Vec<WaitRow>, Error> {
-    host.query_all(|after| harness_contract::ask::Armed {
+async fn under_way(host: &Host, thread: u64) -> Result<Vec<UnderWay>, Error> {
+    host.query_all(|after| harness_contract::ask::UnderWay {
         thread,
         page: page(after),
     })

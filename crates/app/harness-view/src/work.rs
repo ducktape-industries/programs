@@ -12,13 +12,14 @@ use working_view::Hold;
 
 use crate::day;
 use crate::places::Opening;
-use crate::read::{Card, Rooms, Roster, name_rooms, page, room_of, waited_at};
+use crate::read::{Card, Rooms, Roster, name_rooms, page, room_of};
 use crate::record::Given;
 use crate::shelves::{Shelves, Top, Work, leave};
 use crate::slot::Slot;
 use crate::tokens::{HOUR, Range, window};
 use crate::told::{Told, tell};
 use crate::usage::{DAY, Tab};
+use crate::waits::hold_of;
 use crate::{Agents, Look, Screen};
 
 pub(crate) const ROUTE: &str = "work";
@@ -436,7 +437,7 @@ async fn moved_in(host: Host, hours: Hours) -> Result<Moved, Error> {
     Ok(moved)
 }
 
-async fn block(host: Host, rooms: Rooms, conversations: Vec<u64>) -> Result<Seats, Error> {
+async fn block(host: Host, conversations: Vec<u64>) -> Result<Seats, Error> {
     let places = host.query_all(|after| harness_contract::ask::ThreadPlaces {
         conversations: conversations.clone(),
         page: page(after),
@@ -446,8 +447,6 @@ async fn block(host: Host, rooms: Rooms, conversations: Vec<u64>) -> Result<Seat
         page: page(after),
     });
     let (places, open) = futures::try_join!(places, open)?;
-    let waited = open.iter().filter_map(|row| row.waiting.as_ref());
-    name_rooms(&host, &rooms, waited.filter_map(waited_at)).await?;
     let open = open.into_iter();
     let mut open: BTreeMap<u64, BoundConversation> =
         open.map(|row| (row.conversation, row)).collect();
@@ -542,19 +541,24 @@ fn holds_a_person(hold: &Hold, names: &Names) -> bool {
     accounts.any(|account| is_a_person(account, names))
 }
 
-pub(crate) fn waits_for_a_person(card: &Card, names: &Names, chain: &str) -> bool {
-    let newest = card.waits.newest.as_ref();
-    newest.is_some_and(|wait| holds_a_person(&Hold::of(&wait.event, chain), names))
+pub(crate) fn waits_for_a_person(card: &Card, names: &Names, whose_move: &Standings) -> bool {
+    let newest = card.under_way.newest.as_ref();
+    let link = newest.and_then(|work| work.about.as_deref());
+    let standing = link.and_then(|link| whose_move.answer(link));
+    standing.is_some_and(|standing| match &standing.stage {
+        Stage::Waiting { on } => holds_a_person(&Hold::by(on), names),
+        Stage::Unstarted { .. } | Stage::UnderWay | Stage::Over { .. } => false,
+    })
 }
 
 /// How a conversation of the agent rests before it is over, by its card alone.
-pub(crate) fn resting(card: &Card, conversation: u64, chain: &str) -> Option<Stands> {
+pub(crate) fn resting(card: &Card, conversation: u64) -> Option<Stands> {
     let mut failing = card.failing.iter().map(|failing| &failing.error);
     let failing = failing.find(|error| error.thread == conversation);
-    let newest = card.waits.newest.as_ref();
-    let held = newest.filter(|wait| wait.thread == conversation);
+    let newest = card.under_way.newest.as_ref();
+    let held = newest.filter(|work| work.conversation == Some(conversation));
     let failing = failing.map(|error| Stands::Failing(error.text.clone()));
-    failing.or_else(|| held.map(|wait| Stands::Held(Hold::of(&wait.event, chain))))
+    failing.or_else(|| held.map(|work| Stands::Held(hold_of(work))))
 }
 
 pub(crate) fn shelf(stands: &Stands, names: &Names) -> Shelf {
@@ -1113,9 +1117,7 @@ impl State {
             }
             let conversations: Vec<u64> = block.moved.keys().copied().collect();
             block.seats.follows = Some(cx.keep(
-                move |work: &mut Self, reading| {
-                    self::block(reading.host(), work.rooms.clone(), conversations.clone())
-                },
+                move |_: &mut Self, reading| self::block(reading.host(), conversations.clone()),
                 move |work, read, cx| {
                     if work.block_landed(at, read) {
                         cx.emit(Landed);

@@ -9,6 +9,7 @@ abi = { workspace = true }
 borsh = { workspace = true }
 forge-contract = { path = "../../forge/contract" }
 program = { path = "../../../sdk/program" }
+scheduler-contract = { path = "../../../system/scheduler/contract" }
 store = { path = "../../../sdk/store" }
 
 [dev-dependencies]

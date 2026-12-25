@@ -24,6 +24,7 @@ impl Program for Connect {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const ENDS: &'static str = Op::ENDS;
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {

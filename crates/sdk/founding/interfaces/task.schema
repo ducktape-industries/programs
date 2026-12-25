@@ -1215,6 +1215,11 @@
               29,
               "ReachNamedStage",
               "Op__ReachNamedStage"
+            ],
+            [
+              30,
+              "AwaitAlso",
+              "Op__AwaitAlso"
             ]
           ]
         }
@@ -1253,6 +1258,29 @@
     ],
     [
       "Op__Await",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "link",
+                "String"
+              ],
+              [
+                "awaited",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AwaitAlso",
       {
         "struct": {
           "fields": {
@@ -4808,12 +4836,20 @@
                 "Wait"
               ],
               [
+                "wm/",
+                "Wait"
+              ],
+              [
                 "wa/",
                 "()"
               ],
               [
                 "wt/",
                 "(u32, bool)"
+              ],
+              [
+                "we/",
+                "Vec<String>"
               ],
               [
                 "sh/",

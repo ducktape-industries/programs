@@ -52,35 +52,35 @@ pub fn chunk_lengths(size: u64, chunks: usize) -> Vec<u64> {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "Make one snapshot of changes: Put (a file's chunks, each a 1 MiB blob of kind chunk put through the node's blob upload first, the last shorter), Mkdir, Remove, Move, Symlink. With base the snapshot you read, it is refused as stale if a path it touches changed since; with base null it only creates, refused if anything is at a path it touches. Each path is written where the policy of its nearest guard, on it or a folder above it, admits you (Guard), by anyone where there is none, and where a program fills the access role only as its write list there admits you too. SetOwnership is retired. Refused whole when a Put brings a new file larger than the network's limit (FileLimit), naming the file. Returns the new snapshot's id.", returns = BlobId, example = examples::commit)]
+    #[tool_op(ends = at_once, description = "Make one snapshot of changes: Put (a file's chunks, each a 1 MiB blob of kind chunk put through the node's blob upload first, the last shorter), Mkdir, Remove, Move, Symlink. With base the snapshot you read, it is refused as stale if a path it touches changed since; with base null it only creates, refused if anything is at a path it touches. Each path is written where the policy of its nearest guard, on it or a folder above it, admits you (Guard), by anyone where there is none, and where a program fills the access role only as its write list there admits you too. SetOwnership is retired. Refused whole when a Put brings a new file larger than the network's limit (FileLimit), naming the file. Returns the new snapshot's id.", returns = BlobId, example = examples::commit)]
     Commit {
         base: Option<BlobId>,
         message: String,
         changes: Vec<Change>,
     } = 1,
-    #[tool_op(description = "From a program only: drop the watch it kept from before. files tells no watcher: each commit is announced at the subscriptions role, at the duck:// path of every path it names. A non-empty deliver is refused.", example = examples::watch)]
+    #[tool_op(ends = at_once, description = "From a program only: drop the watch it kept from before. files tells no watcher: each commit is announced at the subscriptions role, at the duck:// path of every path it names. A non-empty deliver is refused.", example = examples::watch)]
     Watch { deliver: Vec<u8> } = 4,
-    #[tool_op(description = "Guard a path: from then on the ownership program's policy for it decides who writes it and everything beneath it that keeps no guard of its own. Its owner alone guards it: the account that made it, for a namespace root's folders the account or program files' params name. The guard starts on the owner's default policy for files.path; change it with ownership Relink.", example = examples::guard)]
+    #[tool_op(ends = at_once, description = "Guard a path: from then on the ownership program's policy for it decides who writes it and everything beneath it that keeps no guard of its own. Its owner alone guards it: the account that made it, for a namespace root's folders the account or program files' params name. The guard starts on the owner's default policy for files.path; change it with ownership Relink.", example = examples::guard)]
     Guard { path: String },
-    #[tool_op(description = "Drop a path's guard, so the guard above it decides again, else anyone. Whom the guard's policy admits.", example = examples::unguard)]
+    #[tool_op(ends = at_once, description = "Drop a path's guard, so the guard above it decides again, else anyone. Whom the guard's policy admits.", example = examples::unguard)]
     Unguard { path: String },
-    #[tool_op(description = "One-time backfill of owners for files' guarded paths (files.path: each write list the access program keeps for files, and each file beneath a chat message), a page at a time; returns the key to resume after, or null when done.", returns = Option<Vec<u8>>, example = examples::adopt)]
+    #[tool_op(ends = at_once, description = "One-time backfill of owners for files' guarded paths (files.path: each write list the access program keeps for files, and each file beneath a chat message), a page at a time; returns the key to resume after, or null when done.", returns = Option<Vec<u8>>, example = examples::adopt)]
     AdoptOwners {
         kind: String,
         after: Option<Vec<u8>>,
         limit: u64,
     },
-    #[tool_op(description = "From files itself only: drop the guards a move carried away from their old paths, once ownership moved their records.", example = examples::vacate)]
+    #[tool_op(ends = at_once, description = "From files itself only: drop the guards a move carried away from their old paths, once ownership moved their records.", example = examples::vacate)]
     Vacate { paths: Vec<String> },
-    #[tool_op(description = "Hold one folder of the head on its lines: the first folder after `after` in path order (the root and the snapshot when null), its tree and each file object and chunk in it, put again with the same bytes, then book the next call a block later. A one-time step for objects put before files held them on lines, which an upgrade walks by itself where no such walk has ended yet; open to anyone at the root, and past it only to files' own booked next call. The call that finds no folder left commits the walk's end, as the network, to /<root>/hold-head in the root files' params give the program (depth 1 or more, which the chain alone writes), naming the height it ended at; a second chain holds nothing new and commits its own end. A file whose object or a chunk the network no longer holds is held as far as it reads and listed by Lost, and the chain goes on past it. Returns the folder it held, or null once none is left.", returns = Option<String>, example = examples::hold_head)]
+    #[tool_op(ends = at_once, description = "Hold one folder of the head on its lines: the first folder after `after` in path order (the root and the snapshot when null), its tree and each file object and chunk in it, put again with the same bytes, then book the next call a block later. A one-time step for objects put before files held them on lines, which an upgrade walks by itself where no such walk has ended yet; open to anyone at the root, and past it only to files' own booked next call. The call that finds no folder left commits the walk's end, as the network, to /<root>/hold-head in the root files' params give the program (depth 1 or more, which the chain alone writes), naming the height it ended at; a second chain holds nothing new and commits its own end. A file whose object or a chunk the network no longer holds is held as far as it reads and listed by Lost, and the chain goes on past it. Returns the folder it held, or null once none is left.", returns = Option<String>, example = examples::hold_head)]
     HoldHead { after: Option<String> },
-    #[tool_op(description = "Refused: files follows each program rename as the programs role lands it, so there is nothing to migrate.", example = examples::migrate)]
+    #[tool_op(ends = at_once, description = "Refused: files follows each program rename as the programs role lands it, so there is nothing to migrate.", example = examples::migrate)]
     Migrate {
         height: u64,
         first: Option<::program::ProgramId>,
         last: Option<::program::ProgramId>,
     },
-    #[tool_op(description = "Seal an empty folder that keeps a guard of its own, for good: its readers are the people of its read and recover policies (ownership policies: their owner and listed accounts, a group's members; none may let anyone in or name a program), who keep its files' keys in an MLS group. The device whose key signs this frame, a reader's with a live files entry in identity, becomes leaf 0 at epoch 0; the other readers count as seated, so the folder takes no write until a CommitFolder adds their devices. The folder's write policy decides who seals it, as it decides who writes it; audit names who reads the fetch records. No sealed folder may be above or below it.", example = examples::seal_folder)]
+    #[tool_op(ends = at_once, description = "Seal an empty folder that keeps a guard of its own, for good: its readers are the people of its read and recover policies (ownership policies: their owner and listed accounts, a group's members; none may let anyone in or name a program), who keep its files' keys in an MLS group. The device whose key signs this frame, a reader's with a live files entry in identity, becomes leaf 0 at epoch 0; the other readers count as seated, so the folder takes no write until a CommitFolder adds their devices. The folder's write policy decides who seals it, as it decides who writes it; audit names who reads the fetch records. No sealed folder may be above or below it.", example = examples::seal_folder)]
     SealFolder {
         path: String,
         read: u64,
@@ -88,23 +88,23 @@ pub enum Op {
         audit: u64,
         layout: Layout,
     },
-    #[tool_op(description = "Publish one-time MLS KeyPackages, and optionally a last-resort one that replaces the device's last, for the device whose key signs this frame: a person's key, or a Node-kind device's of any account, holding a live files entry in identity; a Node device joins only company folders. Each is an RFC 9420 KeyPackage of cipher suite 1 whose leaf signature key is that entry's MLS key and whose basic credential is mls_groups::credential(chain id, account). An add takes a one-time one up; it takes the last-resort one only once none is left.", example = examples::publish_key_packages)]
+    #[tool_op(ends = at_once, description = "Publish one-time MLS KeyPackages, and optionally a last-resort one that replaces the device's last, for the device whose key signs this frame: a person's key, or a Node-kind device's of any account, holding a live files entry in identity; a Node device joins only company folders. Each is an RFC 9420 KeyPackage of cipher suite 1 whose leaf signature key is that entry's MLS key and whose basic credential is mls_groups::credential(chain id, account). An add takes a one-time one up; it takes the last-resort one only once none is left.", example = examples::publish_key_packages)]
     PublishKeyPackages {
         key_packages: Vec<Vec<u8>>,
         last_resort: Option<Vec<u8>>,
     },
-    #[tool_op(description = "Move a sealed folder's group to its next epoch: commit is an RFC 9420 PublicMessage commit at the current epoch from the leaf of the device whose key signs this frame, adds and removes by value only; each add a KeyPackage a reader's device published here, used up. After it every leaf is a reader's live device, and every device with KeyPackages of a reader that held no leaf before it is a leaf. welcome is the Welcome for the devices it adds; chain is the key of the epoch it leaves, sealed under the one it opens, which a newcomer reads history by. It clears the folder's Behind.", example = examples::commit_folder)]
+    #[tool_op(ends = at_once, description = "Move a sealed folder's group to its next epoch: commit is an RFC 9420 PublicMessage commit at the current epoch from the leaf of the device whose key signs this frame, adds and removes by value only; each add a KeyPackage a reader's device published here, used up. After it every leaf is a reader's live device, and every device with KeyPackages of a reader that held no leaf before it is a leaf. welcome is the Welcome for the devices it adds; chain is the key of the epoch it leaves, sealed under the one it opens, which a newcomer reads history by. It clears the folder's Behind.", example = examples::commit_folder)]
     CommitFolder {
         path: String,
         commit: Vec<u8>,
         welcome: Option<Vec<u8>>,
         chain: Vec<u8>,
     },
-    #[tool_op(description = "Does nothing and returns false. A sealed folder's group keeps identity's Departed counts of its accounts from its last commit and reads them again at each write, so no removal log is swept. Kept for clients that still send it.", returns = bool, example = examples::sweep)]
+    #[tool_op(ends = at_once, description = "Does nothing and returns false. A sealed folder's group keeps identity's Departed counts of its accounts from its last commit and reads them again at each write, so no removal log is swept. Kept for clients that still send it.", returns = bool, example = examples::sweep)]
     Sweep { limit: u32 },
-    #[tool_op(description = "Ask to be added to a sealed folder's group again, from a device holding a leaf there that cannot follow it: the folder takes no write until a commit removes that leaf and adds the device again.", example = examples::rejoin)]
+    #[tool_op(ends = at_once, description = "Ask to be added to a sealed folder's group again, from a device holding a leaf there that cannot follow it: the folder takes no write until a commit removes that leaf and adds the device again.", example = examples::rejoin)]
     Rejoin { path: String },
-    #[tool_op(description = "Commit under a sealed folder, as Commit does, from a device holding a leaf of its group at epoch, its current one. Every path is below the folder and each name below it is a 64-hex name id; no symlinks; each Put's meta carries sealed-epoch (epoch) and sealed-wrap (its key wrapped under that epoch's folder key). Refused 'commit first' while the folder is Behind and 'sweep first' while files has not swept identity's removal log to its head. Returns the new snapshot's id.", returns = BlobId, example = examples::sealed_commit)]
+    #[tool_op(ends = at_once, description = "Commit under a sealed folder, as Commit does, from a device holding a leaf of its group at epoch, its current one. Every path is below the folder and each name below it is a 64-hex name id; no symlinks; each Put's meta carries sealed-epoch (epoch) and sealed-wrap (its key wrapped under that epoch's folder key). Refused 'commit first' while the folder is Behind and 'sweep first' while files has not swept identity's removal log to its head. Returns the new snapshot's id.", returns = BlobId, example = examples::sealed_commit)]
     SealedCommit {
         folder: String,
         epoch: u64,
@@ -112,31 +112,31 @@ pub enum Op {
         message: String,
         changes: Vec<Change>,
     },
-    #[tool_op(description = "Fill the extension index FindByExtension reads with the head files that predate it, limit steps a call, then book the next call a block later until the walk is done: first the head's folders in path order, each step indexing the files directly in one folder (a move into a folder the walk has passed takes it back there), then the commits files recorded before the walk began, oldest first, each step dating every indexed file at or beneath a path that commit added to that commit. Anyone may; every commit keeps the index itself, and an upgrade walks it by itself. Returns whether the walk goes on.", returns = bool, example = examples::index_extensions)]
+    #[tool_op(ends = at_once, description = "Fill the extension index FindByExtension reads with the head files that predate it, limit steps a call, then book the next call a block later until the walk is done: first the head's folders in path order, each step indexing the files directly in one folder (a move into a folder the walk has passed takes it back there), then the commits files recorded before the walk began, oldest first, each step dating every indexed file at or beneath a path that commit added to that commit. Anyone may; every commit keeps the index itself, and an upgrade walks it by itself. Returns whether the walk goes on.", returns = bool, example = examples::index_extensions)]
     IndexExtensions { limit: u32 },
-    #[tool_op(description = "Create, guard and seal your account's own personal folder at a free writable path: the one PersonalOf finds, and ProgramPersonalOf names as program files. Returns its snapshot id. Its signing device establishes the first folder key's verification key and proves possession. Existing MLS folders are unchanged.", returns = BlobId, example = examples::seal_personal)]
+    #[tool_op(ends = at_once, description = "Create, guard and seal your account's own personal folder at a free writable path: the one PersonalOf finds, and ProgramPersonalOf names as program files. Returns its snapshot id. Its signing device establishes the first folder key's verification key and proves possession. Existing MLS folders are unchanged.", returns = BlobId, example = examples::seal_personal)]
     SealPersonal {
         path: String,
         key: delivery::FolderKey,
     },
-    #[tool_op(description = "As a device of the account, request the current folder key with a one-use typed receiving key. Replaces the same device's previous pending request.", example = examples::request_folder_key)]
+    #[tool_op(ends = later, description = "As a device of the account, request the current folder key with a one-use typed receiving key. Replaces the same device's previous pending request. Its end comes once a holder delivers the key, or as the request is replaced or the folder has another key.", example = examples::request_folder_key)]
     RequestFolderKey {
         path: String,
         epoch: u64,
         recipient: delivery::Recipient,
     },
-    #[tool_op(description = "As a registered holder of the current folder key, deliver sealed replies for a batch of still-current requests. Every recipient counts as a holder immediately.", example = examples::deliver_folder_keys)]
+    #[tool_op(ends = at_once, description = "As a registered holder of the current folder key, deliver sealed replies for a batch of still-current requests. Every recipient counts as a holder immediately.", example = examples::deliver_folder_keys)]
     DeliverFolderKeys {
         path: String,
         epoch: u64,
         answers: Vec<delivery::Grant>,
     },
-    #[tool_op(description = "As a remaining registered holder, prove possession and replace a personal folder's key, sealing the preceding key for future readers.", example = examples::rotate_folder_key)]
+    #[tool_op(ends = at_once, description = "As a remaining registered holder, prove possession and replace a personal folder's key, sealing the preceding key for future readers.", example = examples::rotate_folder_key)]
     RotateFolderKey {
         path: String,
         change: delivery::Rotation,
     },
-    #[tool_op(description = "As a holder of this epoch, publish one ordered batch of sealed Put changes to immediate children of this personal folder. Initial imports skip every name previously written or deleted. Returns the last applied batch sequence for this registration, unchanged on replay.", returns = u64, example = examples::publish_personal)]
+    #[tool_op(ends = at_once, description = "As a holder of this epoch, publish one ordered batch of sealed Put changes to immediate children of this personal folder. Initial imports skip every name previously written or deleted. Returns the last applied batch sequence for this registration, unchanged on replay.", returns = u64, example = examples::publish_personal)]
     PublishPersonal {
         path: String,
         epoch: u64,
@@ -144,27 +144,27 @@ pub enum Op {
         mode: WriteMode,
         changes: Vec<Change>,
     },
-    #[tool_op(description = "Create, guard and seal your account's personal folder for one program at a free writable path. program is the name that program's views keep their settings under; an account has one folder per program, and program files is its own folder (SealPersonal). Returns its snapshot id. Its signing device establishes the first folder key's verification key and proves possession. Existing MLS folders are unchanged.", returns = BlobId, example = examples::seal_program_personal)]
+    #[tool_op(ends = at_once, description = "Create, guard and seal your account's personal folder for one program at a free writable path. program is the name that program's views keep their settings under; an account has one folder per program, and program files is its own folder (SealPersonal). Returns its snapshot id. Its signing device establishes the first folder key's verification key and proves possession. Existing MLS folders are unchanged.", returns = BlobId, example = examples::seal_program_personal)]
     SealProgramPersonal {
         path: String,
         program: String,
         key: delivery::FolderKey,
     },
-    #[tool_op(description = "Set the most bytes a new file holds on this network, or lift the limit with null; a founding sets none. From then on a commit that puts a larger file, sealed or not, is refused whole, naming the file's path, its size and the limit. A larger file already here stays: it reads, moves, and may be put again at its path with the same bytes. The validators' vote or an account holding files' name (programs Owner). FileLimit answers it.", example = examples::set_file_limit)]
+    #[tool_op(ends = at_once, description = "Set the most bytes a new file holds on this network, or lift the limit with null; a founding sets none. From then on a commit that puts a larger file, sealed or not, is refused whole, naming the file's path, its size and the limit. A larger file already here stays: it reads, moves, and may be put again at its path with the same bytes. The validators' vote or an account holding files' name (programs Owner). FileLimit answers it.", example = examples::set_file_limit)]
     SetFileLimit { bytes: Option<u64> },
-    #[tool_op(description = "Anyone opens the halo lane a company folder's node answers a search on (`<files>/search`), unless halo lists it already. files opens it as a network founds or adds it, and a node that places files sends this as it loads where halo lists none.", example = examples::open_lanes)]
+    #[tool_op(ends = at_once, description = "Anyone opens the halo lane a company folder's node answers a search on (`<files>/search`), unless halo lists it already. files opens it as a network founds or adds it, and a node that places files sends this as it loads where halo lists none.", example = examples::open_lanes)]
     OpenLanes,
-    #[tool_op(description = "Let go of what commits took out of the tree. A file or folder a commit removes, replaces or moves away leaves its path at once; the blobs it held there are let go 64 of its lines a commit, and the rest 64 a call of this, which files books for itself a block later until none is left. So what a removal costs a block does not grow with what the folder held, and its bytes leave the network over the blocks after. Anyone may, though nobody needs to: it goes on by itself, and a call by hand does one more page and starts it again where a booked call was refused. Returns whether any is left.", returns = bool, example = examples::sweep_removed)]
+    #[tool_op(ends = at_once, description = "Let go of what commits took out of the tree. A file or folder a commit removes, replaces or moves away leaves its path at once; the blobs it held there are let go 64 of its lines a commit, and the rest 64 a call of this, which files books for itself a block later until none is left. So what a removal costs a block does not grow with what the folder held, and its bytes leave the network over the blocks after. Anyone may, though nobody needs to: it goes on by itself, and a call by hand does one more page and starts it again where a booked call was refused. Returns whether any is left.", returns = bool, example = examples::sweep_removed)]
     SweepRemoved,
-    #[tool_op(description = "Close a sealed folder: it goes with everything under it, its key records and its group, for good. A personal folder is its account's to close, any other whoever may remove its path. key names the seal being closed, so one sealed since stays: a personal folder's current verifier (PersonalFolder), a group folder's group id (Sealed). Nothing sealed under a key is read without it, so when no device holds a personal folder's key any more (FolderHolders), or no device is left in a folder's group, this is how the place is used again: seal another after it. Returns the new snapshot's id.", returns = BlobId, example = examples::close_sealed)]
+    #[tool_op(ends = at_once, description = "Close a sealed folder: it goes with everything under it, its key records and its group, for good. A personal folder is its account's to close, any other whoever may remove its path. key names the seal being closed, so one sealed since stays: a personal folder's current verifier (PersonalFolder), a group folder's group id (Sealed). Nothing sealed under a key is read without it, so when no device holds a personal folder's key any more (FolderHolders), or no device is left in a folder's group, this is how the place is used again: seal another after it. Returns the new snapshot's id.", returns = BlobId, example = examples::close_sealed)]
     CloseSealed { path: String, key: Vec<u8> },
-    #[tool_op(description = "Start another folder in place of a sealed group folder no reader's device opens any more, and keep that one whole: to, a free path, is made, guarded and sealed with the same read, recover and audit policies and layout, and FolderBeside names it from then on. Every file and key record of the folder at path stays where it is, and opens again if a device that holds its key comes back; CloseSealed is what deletes them. key names the seal this is done for, the folder's group id (Sealed). Whom the folder's write policy admits, from a reader's device, which becomes leaf 0 of to's group as SealFolder has it; to belongs to them and starts on their default policy, so set who writes it in the same frame (ownership Relink). Refused while the folder started before it is still sealed, so of two people who ask at once one starts it. Returns the new snapshot's id.", returns = BlobId, example = examples::seal_folder_beside)]
+    #[tool_op(ends = at_once, description = "Start another folder in place of a sealed group folder no reader's device opens any more, and keep that one whole: to, a free path, is made, guarded and sealed with the same read, recover and audit policies and layout, and FolderBeside names it from then on. Every file and key record of the folder at path stays where it is, and opens again if a device that holds its key comes back; CloseSealed is what deletes them. key names the seal this is done for, the folder's group id (Sealed). Whom the folder's write policy admits, from a reader's device, which becomes leaf 0 of to's group as SealFolder has it; to belongs to them and starts on their default policy, so set who writes it in the same frame (ownership Relink). Refused while the folder started before it is still sealed, so of two people who ask at once one starts it. Returns the new snapshot's id.", returns = BlobId, example = examples::seal_folder_beside)]
     SealFolderBeside {
         path: String,
         key: Vec<u8>,
         to: String,
     },
-    #[tool_op(description = "Start another personal folder in place of your account's one at path, and keep that one whole: to, a free path, is created, guarded and sealed as SealProgramPersonal does it, under first, for the same program, so PersonalOf and ProgramPersonalOf answer it from then on, and PersonalBefore answers the one at path. Its files and key records stay where they are: a device that still holds its key opens, writes and hands it over as before; CloseSealed is what deletes it. key names the seal this is done for, the folder's current verifier (PersonalFolder). Refused once another was started in its place, so of two devices that ask at once one starts it. Returns the new snapshot's id.", returns = BlobId, example = examples::seal_personal_beside)]
+    #[tool_op(ends = at_once, description = "Start another personal folder in place of your account's one at path, and keep that one whole: to, a free path, is created, guarded and sealed as SealProgramPersonal does it, under first, for the same program, so PersonalOf and ProgramPersonalOf answer it from then on, and PersonalBefore answers the one at path. Its files and key records stay where they are: a device that still holds its key opens, writes and hands it over as before; CloseSealed is what deletes it. key names the seal this is done for, the folder's current verifier (PersonalFolder). Refused once another was started in its place, so of two devices that ask at once one starts it. Returns the new snapshot's id.", returns = BlobId, example = examples::seal_personal_beside)]
     SealPersonalBeside {
         path: String,
         key: Vec<u8>,
@@ -172,6 +172,7 @@ pub enum Op {
         first: delivery::FolderKey,
     },
     #[tool_op(
+        ends = at_once,
         description = "The next page of what files' rows from earlier builds need. An upgrade starts it and files books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
     )]
     CarryOn,

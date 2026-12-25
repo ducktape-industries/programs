@@ -1,6 +1,7 @@
 //! The rules: who may call each op, and what each op checks and writes.
 pub(crate) mod carriage;
 pub(crate) mod closing;
+pub(crate) mod ends;
 pub(crate) mod given;
 pub(crate) mod introduction;
 pub(crate) mod later;
@@ -643,6 +644,7 @@ fn changed(ctx: &ExecCtx, to: LinkId, seq: u64, status: Status) {
 
 fn over(ctx: &ExecCtx, to: LinkId, packet: &Packet, status: Status) -> Result<(), Error> {
     let seq = packet.seq;
+    ends::over(ctx, to, packet, &status)?;
     changed(ctx, to, seq, status);
     let sender = (to, packet.from);
     SENT.insert(ctx, &(to, packet.from, seq));
@@ -666,7 +668,19 @@ pub(crate) struct Sending {
 
 pub(crate) async fn send(ctx: &Ctx, sending: Sending) -> Result<(), Error> {
     let account = ctx.sender_account()?;
-    commit(ctx, sending, account, None).await
+    sent(ctx, sending, account, None).await
+}
+
+async fn sent(
+    ctx: &Ctx,
+    sending: Sending,
+    account: AccountNumber,
+    via: Option<String>,
+) -> Result<(), Error> {
+    let to = sending.to;
+    let seq = commit(ctx, sending, account, via).await?;
+    ctx.set_return_data(abi::encode(&seq));
+    ends::starts(ctx, &ends::Work::Packet(to, seq))
 }
 
 pub(crate) async fn send_for(
@@ -684,7 +698,7 @@ pub(crate) async fn send_for(
         )));
     }
     let via = Some(sending.port.clone());
-    commit(ctx, sending, account, via).await
+    sent(ctx, sending, account, via).await
 }
 
 async fn commit(
@@ -692,7 +706,7 @@ async fn commit(
     sending: Sending,
     from: AccountNumber,
     via: Option<String>,
-) -> Result<(), Error> {
+) -> Result<u64, Error> {
     let Sending {
         to,
         port,
@@ -751,8 +765,7 @@ async fn commit(
         )
     })?;
     put_link(ctx, to, &row)?;
-    ctx.set_return_data(abi::encode(&seq));
-    Ok(())
+    Ok(seq)
 }
 
 fn tell(ctx: &ExecCtx, packet: &Packet, result: Result<Vec<u8>, Refusal>) -> Result<(), Error> {
@@ -1126,6 +1139,7 @@ fn take(
     let to_crosspond_itself = packet.port == abi::role::CROSSPOND;
     if to_crosspond_itself {
         given::refresh(ctx, id, people)?;
+        ends::heard(ctx, id, &packet)?;
         return settled(Ok(Vec::new()));
     }
     if !carriage::open_to(ctx, id, &packet.port)? {
@@ -1196,8 +1210,12 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
         }
     };
     let (port, op, running) = match step {
-        Step::Issuing { port, op } => (port.clone(), op, Step::RunningAt { port }),
+        Step::Issuing { port, op } => match ends::come_later(ctx, &port) {
+            true => (port, op, Step::Called),
+            false => (port.clone(), op, Step::RunningAt { port }),
+        },
         Step::IssuingFor { port, op } => (port.clone(), op, Step::RunningFor { port }),
+        Step::Called => return Ok(()),
         Step::Running | Step::RunningFor { .. } | Step::RunningAt { .. } => {
             return settled(Ok(output.clone()));
         }
@@ -1212,7 +1230,20 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
             format!("no program fills the {port} role on this network"),
         )));
     };
-    let ran = ctx.emit_raw_as(account, target, op, Wanted::Wanted);
+    let ran = match running {
+        Step::Called => {
+            let run = crate::Op::Run {
+                link: key.0,
+                seq: key.1,
+                packet,
+                account,
+                port,
+                op,
+            };
+            ctx.emit(ctx.env().program.clone(), &run, Wanted::Wanted)
+        }
+        _ => ctx.emit_raw_as(account, target, op, Wanted::Wanted),
+    };
     let parked = Parked {
         key,
         packet,

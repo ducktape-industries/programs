@@ -15,7 +15,7 @@ use crate::state::{
     BRIEFS, BY_STATUS, COUNTS, FILING, FINISHED, INVOLVED, LINK_KINDS, LINKED_AT, LINKS, NEWEST,
     NEWEST_BY_STATUS, NEXT, PARTICIPANTS, STEPS, TASKS, WAITS,
 };
-use crate::waits::{unmark, waits_on};
+use crate::waits::{unmark, unmark_on, waits_on, waits_so_already};
 use crate::{
     AccountNumber, BriefRow, Candidate, PageRequest, PageResponse, Params, Stamp, Status, Step,
     TaskId, TaskRow, Wait, WaitState, What,
@@ -331,11 +331,11 @@ pub(crate) fn set_status_at(
         _ => {}
     }
     let unwaited = match status {
-        Status::Waiting => None,
+        Status::Waiting => Vec::new(),
         _ => unmark(ctx, id)?,
     };
-    if let Some(wait) = &unwaited {
-        step(ctx, &mut task, at, What::Unawaited(wait.link.clone()));
+    for wait in unwaited {
+        step(ctx, &mut task, at, What::Unawaited(wait.link));
     }
     let what = What::Status(status);
     step(ctx, &mut task, at, what.clone());
@@ -470,14 +470,9 @@ pub(crate) fn unlink(ctx: &ExecCtx, id: TaskId, link: String) -> Result<(), Erro
     if !task.status.is_finished() {
         unhear_link(ctx, id, &link)?;
     }
-    let waited_on = WAITS.get(ctx, &id)?.is_some_and(|wait| wait.link == link);
-    let unwaited = match waited_on {
-        true => unmark(ctx, id)?,
-        false => None,
-    };
     let at = stamp(ctx)?;
-    if let Some(wait) = &unwaited {
-        step(ctx, &mut task, at, What::Unawaited(wait.link.clone()));
+    for wait in unmark_on(ctx, id, std::slice::from_ref(&link))? {
+        step(ctx, &mut task, at, What::Unawaited(wait.link));
     }
     let what = What::Unlinked(link);
     step(ctx, &mut task, at, what.clone());
@@ -490,6 +485,7 @@ pub(crate) fn await_on(
     id: TaskId,
     to: String,
     awaited: Option<AccountNumber>,
+    beside: bool,
 ) -> Result<(), Error> {
     let linked = address(to)?;
     let task = stored(ctx, id)?;
@@ -509,25 +505,20 @@ pub(crate) fn await_on(
             "{linked} is over since task {id} linked it ({ended}): nothing is left to wait on there"
         )));
     }
-    let waits_so_already = WAITS.get(ctx, &id)?.is_some_and(|wait| {
-        let on_the_same = wait.link == linked && wait.awaited == awaited;
-        on_the_same && wait.state == WaitState::Waiting
-    });
-    if waits_so_already {
+    if waits_so_already(ctx, id, (&linked, awaited), beside)? {
         return Ok(());
     }
     link(ctx, id, linked.clone())?;
     let at = stamp(ctx)?;
     set_status_at(ctx, id, Status::Waiting, at)?;
     let mut task = stored(ctx, id)?;
-    unmark(ctx, id)?;
     let wait = Wait {
         link: linked.clone(),
         awaited,
         state: WaitState::Waiting,
         at,
     };
-    waits_on(ctx, id, &wait);
+    waits_on(ctx, id, wait, beside)?;
     let what = What::Awaits {
         link: linked,
         awaited,

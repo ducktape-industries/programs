@@ -21,3 +21,4 @@ node = { workspace = true }
 program = { path = "../../sdk/program" }
 state = { workspace = true }
 store = { path = "../../sdk/store" }
+tempfile = { workspace = true }

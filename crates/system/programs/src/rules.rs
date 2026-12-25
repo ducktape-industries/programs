@@ -11,13 +11,14 @@ use ::program::{
 };
 use abi::kernel::programs::{Ask, Place, Waiting};
 use abi::version::Version;
+use awaits_contract::{Ending, Ends as _, Unhindered, WorkEnd};
 use store::{Item, KeyCodec, LISTED, Map, PageRequest, PageResponse, Renamed, Set};
 
 use crate::{
     Asked, Built, Carried, Change, ChangeEnded, CodeSection, Entry, Founding, Genesis, Holder,
     Landed, NOTICE, Op, Pending, Preparation, Provenance, Running, Scheduled, Section,
-    SectionLayout, Sectioned, Source, Standing, Unlanded, View, Why, as_handed, held_code, holds,
-    role_bound, settled,
+    SectionLayout, Sectioned, Source, Standing, Unlanded, View, Why, address_of, as_handed,
+    held_code, holds, role_bound, settled,
 };
 use crate::{announced, held};
 use programs_contract::tables::{PROGRAMS, ROLES};
@@ -846,7 +847,13 @@ pub(crate) fn schedule_over(
             named(expected)
         )));
     }
-    schedule(ctx, scheduled)
+    let at = (scheduled.height, name.to_owned());
+    schedule(ctx, scheduled)?;
+    let ending = match SCHEDULE.has(ctx, &at) {
+        true => Ending::later(&at, address_of(&ctx.env().program, &at.1)),
+        false => Ending::Now,
+    };
+    Unhindered(ctx).ending(ending)
 }
 
 fn in_blocks(ctx: &QueryCtx, blocks: u64) -> Result<u64, Error> {
@@ -1052,6 +1059,7 @@ fn ended(
     };
     if let Some(change) = change {
         announced::ended(ctx, change, scheduled_by, &ended);
+        Unhindered(ctx).end(at, came_to(ctx, change, &ended.unlanded))?;
     }
     let Some((hears, told)) = told else {
         return Ok(());
@@ -1062,6 +1070,36 @@ fn ended(
     let payload = [told, abi::encode(&ended)].concat();
     run_apart(ctx, runs.program, payload);
     Ok(())
+}
+
+fn came_to(ctx: &QueryCtx, change: &Change, unlanded: &Option<Why>) -> WorkEnd {
+    let name = change.program();
+    let height = ctx.env().height;
+    let outcome = match unlanded {
+        None => WorkEnd::done(match change {
+            Change::Set(_) | Change::Publish { .. } => {
+                format!("{name} runs the new code since block {height}")
+            }
+            Change::SetView(_) => format!("{name} shows its new view since block {height}"),
+            Change::Remove(_) | Change::RemoveView(_) => {
+                format!("{name} is gone since block {height}")
+            }
+            Change::SetHook(_) => format!("{name} is a hook since block {height}"),
+            Change::RemoveHook(_) => format!("{name} is no hook since block {height}"),
+            Change::Rename { to, .. } => format!("{name} is {to} since block {height}"),
+        }),
+        Some(Why::Refused(refusal)) => {
+            WorkEnd::failed(format!("{name} did not change: {}", refusal.sentence))
+        }
+        Some(Why::Cancelled { .. }) => {
+            WorkEnd::withdrawn(format!("the change of {name} was cancelled"))
+        }
+        Some(Why::Overruled) => WorkEnd::withdrawn(format!(
+            "the change of {name} was overruled by the validators' vote"
+        )),
+    };
+    let runs_as = change.lands().unwrap_or(name);
+    outcome.at(address_of(&ctx.env().program, runs_as))
 }
 
 pub(crate) fn cancel(ctx: &ExecCtx, height: u64, program: ProgramId) -> Result<(), Error> {

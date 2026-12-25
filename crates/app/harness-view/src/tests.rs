@@ -1,4 +1,3 @@
-mod armed;
 mod blocks;
 mod busy;
 mod compact_at;
@@ -30,6 +29,7 @@ mod subject;
 mod team;
 mod thinking;
 mod tokens;
+mod under_way;
 mod waits;
 mod wide;
 mod work;
@@ -444,8 +444,8 @@ struct Net {
     runs_no_model: bool,
     model_runs_as: &'static str,
     harness_runs_as: &'static str,
-    // the open thread's armed waits
-    armed: Vec<harness::WaitRow>,
+    under_way: Vec<harness::UnderWay>,
+    owed: fn(program: &str, number: &str) -> Option<u64>,
     // configuration files by path where one is not its setup's configuration as `write` puts it
     files: Vec<(String, String)>,
     failing: Vec<harness::FinalError>,
@@ -600,7 +600,8 @@ impl Default for Net {
             bound: Vec::new(),
             pending: vec![turn_request(41, 7, 9001)],
             queued: Vec::new(),
-            armed: Vec::new(),
+            under_way: Vec::new(),
+            owed: |_, _| None,
             files: Vec::new(),
             failing: Vec::new(),
             kept: Vec::new(),
@@ -727,16 +728,37 @@ fn seated_after(quit: &TestAppContext, net: Net, me: u64) -> TestAppContext {
     seated_in(cx, net, me, open).0
 }
 
-fn forge_labels_its_changes(cx: &TestAppContext) {
+fn standings(net: &Net, program: &str, paths: Vec<Vec<String>>) -> ::store::standings::Standings {
+    use ::store::standings::{On, Stage, Standing};
+    let stands = |path: Vec<String>| {
+        let account = path.last().and_then(|number| (net.owed)(program, number));
+        let standing = account.map(|account| Standing {
+            stage: Stage::Waiting {
+                on: On::Account(account),
+            },
+            since: NOW,
+        });
+        (path, standing)
+    };
+    page(paths.into_iter().map(stands).collect())
+}
+
+fn forge_labels_its_changes(cx: &TestAppContext, net: &Shared) {
     cx.host().handle::<BlobSection>(|_| {
         let interface = program::schema::interface::<forge::Forge>();
         Ok(Some(Sectioned {
             section: Some(abi::encode(&interface)),
         }))
     });
-    cx.host().handle::<NamedQuery>(|call: Call| {
-        let Ok(forge::Query::LinkPreviews(ask)) = abi::decode(&call.body) else {
-            panic!("forge is asked only what its links are called");
+    let net = net.clone();
+    cx.host().handle::<NamedQuery>(move |call: Call| {
+        let ask = match abi::decode(&call.body).expect("a forge query") {
+            forge::Query::LinkPreviews(ask) => ask,
+            forge::Query::LinkStandings(ask) => {
+                let stand = standings(&net.borrow(), forge::PROGRAM, ask.paths);
+                return Ok(abi::encode(&forge::Reply::LinkStandings(stand)));
+            }
+            other => panic!("forge is asked only of its links: {other:?}"),
         };
         let labelled = |path: Vec<String>| {
             let label = format!("{} #{} · Refund once · open", path[0], path[2]);
@@ -1072,36 +1094,20 @@ fn seated_in(
                 let opened = net.threads.iter().filter(|row| row.agent == agent);
                 harness::Reply::ConversationsOpened(opened.count() as u64)
             }
-            harness::Query::Waits { agent, .. } => harness::Reply::Waits(page(
-                net.armed
-                    .iter()
-                    .filter(|row| row.agent == agent)
-                    .cloned()
-                    .collect(),
-            )),
-            harness::Query::WaitsNotOver { agent } => {
-                let open: Vec<&harness::WaitRow> = net
-                    .armed
-                    .iter()
-                    .filter(|row| row.agent == agent && row.ended.is_none())
-                    .collect();
-                harness::Reply::WaitsNotOver(harness::WaitsNotOver {
-                    count: open.len() as u64,
-                    newest: open
-                        .iter()
-                        .max_by_key(|row| row.id)
-                        .map(|row| (*row).clone()),
+            harness::Query::UnderWayOf { agent } => {
+                let of_the_agent = net.under_way.iter().filter(|row| row.agent == agent);
+                harness::Reply::UnderWayOf(harness::UnderWayOf {
+                    count: of_the_agent.clone().count() as u64,
+                    newest: of_the_agent.max_by_key(|row| row.ticket).cloned(),
                 })
             }
-            harness::Query::Armed { thread, .. } => harness::Reply::Waits(page(
-                net.armed
+            harness::Query::UnderWay { thread, .. } => harness::Reply::UnderWay(page(
+                net.under_way
                     .iter()
-                    .filter(|row| row.thread == thread)
-                    .filter(|row| row.ended.is_none())
+                    .filter(|row| row.conversation == Some(thread))
                     .cloned()
                     .collect(),
             )),
-            harness::Query::Wait { .. } => harness::Reply::Wait(None),
             harness::Query::LastTurn { .. } => harness::Reply::LastTurn(None),
             harness::Query::ModelChange { .. } => harness::Reply::ModelChange(None),
             harness::Query::WokenBy { .. } => harness::Reply::WokenBy(rows(Vec::new())),
@@ -1156,10 +1162,13 @@ fn seated_in(
                     last_time: row.last_time,
                     kept: None,
                     waiting: net
-                        .armed
+                        .under_way
                         .iter()
-                        .find(|wait| wait.thread == row.id)
-                        .map(|wait| wait.event.clone()),
+                        .find(|work| work.conversation == Some(row.id))
+                        .map(|work| harness::WaitFor::Work {
+                            program: work.program.clone(),
+                            about: work.about.clone(),
+                        }),
                 });
                 harness::Reply::BoundHere(page(standing.collect()))
             }
@@ -1476,8 +1485,8 @@ fn seated_in(
     });
     work::answers_places(&cx);
     match net.borrow().runs_task {
-        true => subject::task_answers(&cx),
-        false => forge_labels_its_changes(&cx),
+        true => subject::task_answers(&cx, &net),
+        false => forge_labels_its_changes(&cx, &net),
     }
     cx.host().handle::<ChainStatus>(|()| {
         Ok(NodeStatus {

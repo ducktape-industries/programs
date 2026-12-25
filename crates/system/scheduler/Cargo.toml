@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 scheduler-contract = { path = "contract" }
 abi = { workspace = true }
+awaits-contract = { path = "../awaits/contract" }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 # an upgrade brings the rows earlier builds kept to what this one reads

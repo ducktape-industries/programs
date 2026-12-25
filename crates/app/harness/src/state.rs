@@ -15,7 +15,7 @@ use crate::threads::Threads;
 
 use crate::{
     Body, Booking, CallRow, Extension, FinalError, Gateway, Partial, Place, ProviderModel, Sealed,
-    SealedAnswer, Tally, WaitRow, Window,
+    SealedAnswer, Tally, Window,
 };
 
 pub(crate) const POST_ORIGINS: Map<String, (u64, String)> = Map::new("post-origin/");
@@ -124,7 +124,7 @@ pub const COUNT: Item<u64> = Item::new("count");
 pub const WATCHES: crate::recode::Watches = crate::recode::Watches::new("watched/");
 pub const CUT_WATCHES: Map<u64, Shrunk<WatchHead>> = Map::new("watch/");
 pub const WATCH_COUNT: Item<u64> = Item::new("watch-count");
-pub const WAITS: Map<u64, WaitRow> = Map::new("wait/");
+pub const WAITS: Map<u64, crate::waits::WaitRow> = Map::new("wait/");
 pub const WAITING: Set<(AccountNumber, u64)> = Set::new("waiting/");
 pub const ARMED: Set<(u64, u64)> = Set::new("armed/");
 pub const NOT_OVER: Counted<AccountNumber, u64> = Counted::new("not-over/", "not-over-count/");
@@ -309,6 +309,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     CARRIED_COUNT.table(),
     CARRIED_ASKS.table(),
     POST_ORIGINS.table(),
+    crate::spoke_last::SPOKE_LAST.table(),
     POST_TURNS.table(),
     POST_TURNS.packs_table(),
     POST_THINKING.table(),
@@ -421,6 +422,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     AWAITED.table(),
     crate::let_go::CALL_ASKS.table(),
     crate::let_go::RUN_ASKS.table(),
+    crate::under_way::SENT.table(),
+    crate::under_way::UNDER_WAY.table(),
     STREAMING.table(),
     RUNNING.table(),
     EVERY_THREAD_SWEPT.table(),
@@ -535,6 +538,9 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     RELAYING.table(),
     SEEDED.table(),
     WATCHED.table(),
+    crate::under_way::UNDER_WAY_IN.table(),
+    crate::under_way::UNDER_WAY_OF.pairs_table(),
+    crate::under_way::UNDER_WAY_OF.counts_table(),
     crate::owed::RECORDS_AT.table(),
     crate::owed::RECORDS_BY.table(),
     crate::owed::RECORDS_UNHEARD.table(),

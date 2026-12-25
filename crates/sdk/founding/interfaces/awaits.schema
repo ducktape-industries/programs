@@ -8,6 +8,29 @@
       }
     ],
     [
+      "(u64, String, BringTo)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "String",
+            "BringTo"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, Vec<(u64, String, BringTo)>)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Vec<(u64, String, BringTo)>"
+          ]
+        }
+      }
+    ],
+    [
       "(u64, Vec<u64>)",
       {
         "tuple": {
@@ -15,6 +38,240 @@
             "u64",
             "Vec<u64>"
           ]
+        }
+      }
+    ],
+    [
+      "(u64, u32)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "u32"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, u64, u32)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "u64",
+            "u32"
+          ]
+        }
+      }
+    ],
+    [
+      "AwaitedCall",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "ticket",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BringTo",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Me",
+              "BringTo__Me"
+            ],
+            [
+              1,
+              "Work",
+              "BringTo__Work"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "BringTo__Me",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BringTo__Work",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CallCame",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Answer",
+              "CallCame__Answer"
+            ],
+            [
+              1,
+              "End",
+              "CallCame__End"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "CallCame__Answer",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Result<Vec<u8>, Refusal>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CallCame__End",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "WorkEnd"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Ended",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "came",
+                "CallCame"
+              ],
+              [
+                "heard",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "EndsLater",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "end",
+                "u64"
+              ],
+              [
+                "work",
+                "Vec<u8>"
+              ],
+              [
+                "about",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HeldCall",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ticket",
+                "u64"
+              ],
+              [
+                "caller",
+                "String"
+              ],
+              [
+                "target",
+                "String"
+              ],
+              [
+                "opened",
+                "u64"
+              ],
+              [
+                "parked",
+                "bool"
+              ],
+              [
+                "later",
+                "Option<EndsLater>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Holder",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "number",
+                "u32"
+              ],
+              [
+                "by",
+                "String"
+              ],
+              [
+                "to",
+                "BringTo"
+              ],
+              [
+                "refused",
+                "Option<Refusal>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -82,8 +339,108 @@
               4,
               "Stopped",
               "Op__Stopped"
+            ],
+            [
+              5,
+              "Hold",
+              "Op__Hold"
+            ],
+            [
+              6,
+              "Later",
+              "Op__Later"
+            ],
+            [
+              7,
+              "End",
+              "Op__End"
+            ],
+            [
+              8,
+              "Bring",
+              "Op__Bring"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__Bring",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "end",
+                "u64"
+              ],
+              [
+                "after",
+                "Option<(u64, u32)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__End",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "work",
+                "Vec<u8>"
+              ],
+              [
+                "outcome",
+                "WorkEnd"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Hold",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "AwaitedCall"
+              ],
+              [
+                "to",
+                "BringTo"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Later",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ticket",
+                "u64"
+              ],
+              [
+                "work",
+                "Vec<u8>"
+              ],
+              [
+                "about",
+                "Option<String>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -145,6 +502,106 @@
       }
     ],
     [
+      "Option<(u64, u32)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(u64, u32)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<EndsLater>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "EndsLater"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<HeldCall>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "HeldCall"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Refusal>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Refusal"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<TicketRow>",
       {
         "enum": {
@@ -159,6 +616,46 @@
               1,
               "Some",
               "TicketRow"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u32>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u32"
             ]
           ]
         }
@@ -199,8 +696,89 @@
               1,
               "Owed",
               "Query__Owed"
+            ],
+            [
+              2,
+              "Held",
+              "Query__Held"
+            ],
+            [
+              3,
+              "HeldFrom",
+              "Query__HeldFrom"
+            ],
+            [
+              4,
+              "Holders",
+              "Query__Holders"
+            ],
+            [
+              5,
+              "Waited",
+              "Query__Waited"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Held",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ticket",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__HeldFrom",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "target",
+                "String"
+              ],
+              [
+                "after",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Holders",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ticket",
+                "u64"
+              ],
+              [
+                "after",
+                "Option<u32>"
+              ],
+              [
+                "limit",
+                "u32"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -243,6 +821,25 @@
       }
     ],
     [
+      "Query__Waited",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "target",
+                "String"
+              ],
+              [
+                "work",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Refusal",
       {
         "struct": {
@@ -276,8 +873,64 @@
               1,
               "Tickets",
               "Reply__Tickets"
+            ],
+            [
+              2,
+              "Held",
+              "Reply__Held"
+            ],
+            [
+              3,
+              "HeldList",
+              "Reply__HeldList"
+            ],
+            [
+              4,
+              "Holders",
+              "Reply__Holders"
+            ],
+            [
+              5,
+              "Waited",
+              "Reply__Waited"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Held",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<HeldCall>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__HeldList",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<HeldCall>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Holders",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Holder>"
+            ]
+          }
         }
       }
     ],
@@ -300,6 +953,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<TicketRow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Waited",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "bool"
             ]
           }
         }
@@ -408,6 +1073,46 @@
               [
                 "program-name/",
                 "Name"
+              ],
+              [
+                "fresh/",
+                "(u64, Vec<(u64, String, BringTo)>)"
+              ],
+              [
+                "held/",
+                "HeldCall"
+              ],
+              [
+                "held-from/",
+                "()"
+              ],
+              [
+                "caller-gone/",
+                "()"
+              ],
+              [
+                "holder/",
+                "Holder"
+              ],
+              [
+                "work/",
+                "u64"
+              ],
+              [
+                "ends/",
+                "()"
+              ],
+              [
+                "ended/",
+                "Ended"
+              ],
+              [
+                "bringing/",
+                "(u64, u64, u32)"
+              ],
+              [
+                "next-end",
+                "u64"
               ]
             ]
           }
@@ -442,6 +1147,45 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Vec<(u64, String, BringTo)>",
+      {
+        "sequence": {
+          "elements": "(u64, String, BringTo)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<HeldCall>",
+      {
+        "sequence": {
+          "elements": "HeldCall",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Holder>",
+      {
+        "sequence": {
+          "elements": "Holder",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],
@@ -482,6 +1226,88 @@
           },
           "length_width": 4
         }
+      }
+    ],
+    [
+      "WorkEnd",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "went",
+                "WorkWent"
+              ],
+              [
+                "said",
+                "String"
+              ],
+              [
+                "link",
+                "Option<String>"
+              ],
+              [
+                "data",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WorkWent",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Done",
+              "WorkWent__Done"
+            ],
+            [
+              1,
+              "Failed",
+              "WorkWent__Failed"
+            ],
+            [
+              2,
+              "Withdrawn",
+              "WorkWent__Withdrawn"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "WorkWent__Done",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WorkWent__Failed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WorkWent__Withdrawn",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
       }
     ],
     [

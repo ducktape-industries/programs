@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 scheduler-contract = { path = "../../../system/scheduler/contract" }
 identity-contract = { path = "../../../system/identity/contract" }
+awaits-contract = { path = "../../../system/awaits/contract" }
 workspace = { package = "halo-extension-workspace-contract", path = "../../../halo-extension-workspace/contract" }
 rank = { package = "halo-extension-rank-contract", path = "../../../halo-extension-rank/contract" }
 model-contract = { package = "halo-extension-model-contract", path = "../../../halo-extension-model/contract" }

@@ -22,6 +22,7 @@ impl Program for Halo {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const ENDS: &'static str = crate::tools::ENDS;
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
     const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
 

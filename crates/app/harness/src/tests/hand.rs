@@ -1,8 +1,8 @@
 //! `Hand`: an agent's open conversation hands text to another of its own, which hears it as a
 //! harness notice naming the sender and wakes with it; a closed one's heir takes it, and the
 //! answers the call names in owed move with it.
+use super::places::{channel, opened_at};
 use super::schedule::{refused, schemed, succeeded};
-use super::wait::{channel, opened_at};
 use super::*;
 
 fn hand(from: u64, to: u64, text: &str) -> Value {

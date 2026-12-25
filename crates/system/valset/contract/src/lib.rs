@@ -34,6 +34,13 @@ pub enum Op {
     },
     /// Takes back the votes the signer cast for the motion.
     Unvote(Motion),
+    /// A passed `Role` motion's op on its way to the role's program, in a run of valset's own.
+    Carry {
+        role: String,
+        op: Vec<u8>,
+    },
+    /// Ends each open motion that can no longer pass, in a run valset booked.
+    Lapse,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -413,7 +420,9 @@ fn op_variants_only_append() {
             "ClearHalo",
             "Declare",
             "WithdrawInvite",
-            "Unvote"
+            "Unvote",
+            "Carry",
+            "Lapse"
         ]
     );
 }

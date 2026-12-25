@@ -3,6 +3,7 @@
 //! the clear; the vault, this program's halo code, keeps them (README.md).
 mod asks;
 mod chosen;
+mod ends;
 mod following;
 pub mod lane;
 mod noticed;

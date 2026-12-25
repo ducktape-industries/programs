@@ -1,6 +1,6 @@
 //! Every table the program keeps, named in its interface with the row it holds.
 
-use crate::state::{DUE, ENTRIES, LAST_RUN, NAMES, NEXT, START, TIMED, TIMES, TOLD};
+use crate::state::{CALLED, DUE, ENTRIES, LAST_RUN, NAMES, NEXT, START, TIMED, TIMES, TOLD};
 use ::program::schema::Table;
 
 pub(crate) const TABLES: &[Table] = &[
@@ -10,6 +10,7 @@ pub(crate) const TABLES: &[Table] = &[
     TIMES.table(),
     NEXT.table(),
     TOLD.table(),
+    CALLED.table(),
     LAST_RUN.table(),
     START.table(),
     NAMES.table(),

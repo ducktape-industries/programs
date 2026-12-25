@@ -262,18 +262,18 @@ fn child_refusal_and_execution_failure_do_not_skip_other_outcomes() {
 }
 
 #[test]
-fn a_gather_of_waits_alone_rests_as_a_wait_does_and_a_refused_or_detached_one_asks() {
+fn a_gather_of_starts_alone_rests_as_one_does_and_a_detached_one_asks() {
     for nested in [false, true] {
-        for (height, detach, asks) in [(50, false, 0), (50, true, 1), (2, false, 1)] {
-            let world = super::schedule::schemed();
+        for (detach, asks) in [(false, 0), (true, 1)] {
+            let world = super::service_tools::local(super::schedule::schemed());
             let chain = &world.chain;
-            let thread = world.opened("m1", "gather a wait", Some(WINDOW));
-            let wait = |detach: bool| json!({"tool":"wait_for","input":{"event":{"height":height},"detach":detach}});
-            let waits = json!([wait(false), wait(detach)]);
+            let thread = world.opened("m1", "gather two builds", Some(WINDOW));
+            let start = |detach: bool| json!({"tool":"bash","input":{"command":"cargo test","detach":detach}});
+            let starts = json!([start(false), start(detach)]);
             let calls = if nested {
-                json!([{"tool":"gather","input":{"calls":waits}}])
+                json!([{"tool":"gather","input":{"calls":starts}}])
             } else {
-                waits
+                starts
             };
             chain.at(3, 0);
             model_says(chain, json!([gather(calls)]), "tool_use");
@@ -290,11 +290,7 @@ fn a_gather_of_waits_alone_rests_as_a_wait_does_and_a_refused_or_detached_one_as
             chain.at(7, 0);
             let gathered = results(chain, thread);
             assert!(gathered.get("ends_turn").is_none(), "{gathered}");
-            assert_eq!(
-                called(chain).len(),
-                asks,
-                "height {height} detach {detach} nested {nested}"
-            );
+            assert_eq!(called(chain).len(), asks, "detach {detach} nested {nested}");
         }
     }
 }
@@ -526,17 +522,17 @@ fn a_failed_aggregate_read_keeps_each_completed_outcome_and_its_read_reference()
 }
 
 #[test]
-fn a_blob_backed_nested_wait_answers_with_every_result_of_its_gather() {
-    let world = super::schedule::schemed();
+fn a_blob_backed_nested_start_answers_with_every_result_of_its_gather() {
+    let world = super::service_tools::local(super::schedule::schemed());
     let chain = &world.chain;
     super::read_tools::stacked(chain, 3);
-    let thread = world.opened("m1", "gather a read and wait", Some(WINDOW));
+    let thread = world.opened("m1", "gather a read and a build", Some(WINDOW));
     chain.at(3, 0);
     model_says(
         chain,
         json!([gather(json!([
             {"tool":"files_grep","input":{"prefix":"/shared/stack/","pattern":"needle"}},
-            {"tool":"gather","input":{"calls":[{"tool":"wait_for","input":{"event":{"height":50}}}]}}
+            {"tool":"gather","input":{"calls":[{"tool":"bash","input":{"command":"cargo test"}}]}}
         ]))]),
         "tool_use",
     );
@@ -581,5 +577,5 @@ fn a_blob_backed_nested_wait_answers_with_every_result_of_its_gather() {
     assert!(request.parts().iter().any(|part| part == &blob));
     let text = read_text(chain, &blob);
     assert!(text.contains("needle.txt"));
-    assert!(text.contains("wait_for"));
+    assert!(text.contains("bash"));
 }

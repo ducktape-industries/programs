@@ -33,6 +33,8 @@ fn waiting(answered: bool) -> Vec<TaskRow> {
         .to_vec()
 }
 
+const KEVIN: u64 = 99;
+
 fn waits() -> Vec<(u32, ::task::Wait)> {
     let wait = |link: &str, awaited, state, hours: u64| ::task::Wait {
         link: link.into(),
@@ -42,8 +44,10 @@ fn waits() -> Vec<(u32, ::task::Wait)> {
     };
     vec![
         (ASKS_EDDY, wait(ROOM, Some(EDDY), WaitState::Waiting, 2)),
+        (ASKS_EDDY, wait(CHANGE, None, WaitState::Waiting, 1)),
         (1702, wait(CHANGE, None, WaitState::Waiting, 6)),
         (1638, wait(OTHER_TASK, None, WaitState::Waiting, 5)),
+        (1638, wait(ROOM, Some(KEVIN), WaitState::Waiting, 4)),
         (1601, wait(OTHER_TASK, None, WaitState::Unwoken, 3)),
     ]
 }
@@ -65,7 +69,8 @@ fn hosting(answered: Arc<AtomicBool>) -> TestAppContext {
             Query::Numbered { tasks, .. } => picked(&|row| tasks.contains(&row.id)),
             Query::AwaitedBy { account, .. } => picked(&|row| {
                 let asks_eddy = row.id == ASKS_EDDY && account == EDDY;
-                asks_eddy && !answered
+                let asks_kevin = row.id == 1638 && account == KEVIN;
+                asks_kevin || (asks_eddy && !answered)
             }),
             Query::Waits { tasks, .. } => {
                 let held = waits().into_iter().filter(|(id, _)| tasks.contains(id));
@@ -122,6 +127,15 @@ fn the_tasks_waiting_on_the_readers_answer_lead_the_list_and_open_where_to_answe
         assert_eq!(cx.host().visited(LinkPlace::Beside), [ROOM]);
         assert!(!shows_task(&cx), "the place opens, not the task");
     }
+}
+
+#[test]
+fn a_task_waiting_on_two_things_shows_the_first_and_opens_to_a_reader_the_one_they_end() {
+    let mut cx = seen_by(Some(KEVIN), false);
+    has(&cx, &["Waiting on you", "· T-1624"]);
+    cx.simulate_click("yours-1638");
+    cx.run_until_parked();
+    assert_eq!(cx.host().visited(LinkPlace::Beside), [ROOM]);
 }
 
 #[test]
@@ -191,9 +205,23 @@ fn a_waiting_task_says_under_its_title_what_holds_it_and_a_press_opens_it() {
             let mut cx = seen_by(None, touch);
             open_task(&mut cx, *task);
             has(&cx, lines);
-            cx.simulate_click("task-wait");
+            cx.simulate_click("task-wait-0");
             cx.run_until_parked();
             assert_eq!(cx.host().visited(LinkPlace::Beside), [*link]);
+        }
+    }
+}
+
+#[test]
+fn an_opened_task_lists_all_it_waits_on_and_each_line_opens_its_own() {
+    for touch in [false, true] {
+        for (line, link) in [("task-wait-0", OTHER_TASK), ("task-wait-1", ROOM)] {
+            let mut cx = seen_by(None, touch);
+            open_task(&mut cx, 1638);
+            has(&cx, &["T-1624", "5h", ROOM_NAMED, "4h"]);
+            cx.simulate_click(line);
+            cx.run_until_parked();
+            assert_eq!(cx.host().visited(LinkPlace::Beside), [link]);
         }
     }
 }
@@ -204,7 +232,7 @@ fn a_waiting_task_that_names_nothing_says_so_and_opens_nothing() {
         let mut cx = seen_by(None, touch);
         open_task(&mut cx, 1590);
         has(&cx, &["Stopped", "Nothing says what this task waits on."]);
-        assert!(!cx.interactivity("task-wait").focusable);
+        assert!(!cx.interactivity("task-wait-0").focusable);
     }
 }
 
@@ -220,7 +248,7 @@ fn the_block_that_ends_a_wait_takes_its_task_out_of_the_section() {
     cx.host().stand::<::task::Task>().moved();
     cx.run_until_parked();
     lacks(&cx, &["Waiting on you", ANSWER, "eddy’s answer in"]);
-    assert!(cx.find("task-wait").is_none());
+    assert!(cx.find("task-wait-0").is_none());
     has(&cx, &["T-1720 · Payment words"]);
 }
 

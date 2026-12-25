@@ -232,7 +232,7 @@ fn a_call_refused_whole_names_no_part() {
 
 /// The words a turn of these says it ended on, `None` where it goes on.
 fn ended(said: Vec<Said>) -> Option<Option<String>> {
-    let world = world();
+    let world = super::service_tools::local(world());
     let chain = &world.chain;
     let thread = world.opened("m1", "go", Some(WINDOW));
     let from = frames(chain, thread).len() as u64 + 1;
@@ -254,9 +254,9 @@ fn a_turn_ends_where_nothing_it_called_brings_an_answer_back() {
             json!({ "at": room_at("general"), "text": "Done." }),
         )
     };
-    let wait = |detach: bool| {
-        let input = json!({ "event": { "in": 5 }, "detach": detach });
-        uses("w", "wait_for", input)
+    let start = |detach: bool| {
+        let input = json!({ "command": "cargo test", "detach": detach });
+        uses("w", "bash", input)
     };
     let gather = |calls: Value| uses("g", "gather", json!({ "calls": calls }));
     let topic = || uses("t", "thread_topic", json!({ "topic": "reading" }));
@@ -265,10 +265,10 @@ fn a_turn_ends_where_nothing_it_called_brings_an_answer_back() {
     let ends = [
         vec![words(), post()],
         vec![post(), topic()],
-        vec![post(), wait(false)],
-        vec![topic(), wait(false)],
+        vec![post(), start(false)],
+        vec![topic(), start(false)],
         vec![gather(
-            json!([{ "tool": "wait_for", "input": { "event": { "in": 5 } } }]),
+            json!([{ "tool": "bash", "input": { "command": "cargo test" } }]),
         )],
     ];
     for said in ends {
@@ -277,9 +277,9 @@ fn a_turn_ends_where_nothing_it_called_brings_an_answer_back() {
     let goes_on = [
         vec![topic()],
         vec![post(), read()],
-        vec![post(), wait(true)],
+        vec![post(), start(true)],
         vec![gather(json!([
-            { "tool": "wait_for", "input": { "event": { "in": 5 } } },
+            { "tool": "bash", "input": { "command": "cargo test" } },
             { "tool": "files_read", "input": { "path": "/a" } },
         ]))],
         vec![gather(json!([]))],

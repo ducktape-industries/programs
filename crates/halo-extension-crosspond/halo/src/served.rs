@@ -360,6 +360,8 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::DiscoveryFailed { .. }
         | Op::Discovered { .. }
         | Op::SendAbout { .. }
+        | Op::Run { .. }
+        | Op::Ended { .. }
         | Op::Spoken { .. }
         | Op::Offer { .. }
         | Op::Withdraw { .. }

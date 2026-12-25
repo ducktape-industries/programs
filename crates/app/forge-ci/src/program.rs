@@ -15,6 +15,7 @@ impl Program for ForgeCi {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const ENDS: &'static str = Op::ENDS;
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const TABLES: &'static [::program::schema::Table] = state::TABLES;
@@ -61,8 +62,15 @@ impl Awaiting for ForgeCi {
                 log,
                 outputs,
             } => offers::report(&ctx, check, ended, summary, log, outputs),
-            Op::Heard(event) => events::heard(&ctx, event).await,
-            Op::Act { event } => events::act(&ctx, event).await,
+            Op::Heard(event) => events::happened(&ctx, vec![event]).await,
+            Op::Happened { events } => events::happened(&ctx, events).await,
+            Op::Act { event } => events::act(&ctx, None, event).await,
+            Op::ActFor { ask, event } => events::act(&ctx, Some(ask), event).await,
+            Op::NotActed {
+                ask,
+                event,
+                refused,
+            } => events::not_acted(&ctx, ask, &event, &refused),
             Op::Make { event } => events::make(&ctx, &event),
             Op::Hand { check } => offers::hand(&ctx, check).await,
             Op::Withdraw { repo } => enrolment::withdraw(&ctx, &repo),

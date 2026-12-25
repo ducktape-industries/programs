@@ -103,6 +103,14 @@ pub(crate) fn await_on() -> Op {
     }
 }
 
+pub(crate) fn await_also() -> Op {
+    Op::AwaitAlso {
+        task: 1638,
+        link: "duck://example-0a1b2c3d/@ducktape-industries/forge/programs/change/2400".into(),
+        awaited: None,
+    }
+}
+
 pub(crate) fn waits() -> Query {
     Query::Waits {
         tasks: vec![1638],

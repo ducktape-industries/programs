@@ -30,6 +30,7 @@ impl Program for Task {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const ENDS: &'static str = Op::ENDS;
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
@@ -243,7 +244,12 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
             task,
             link,
             awaited,
-        } => await_on(ctx, task, link, awaited),
+        } => await_on(ctx, task, link, awaited, false),
+        Op::AwaitAlso {
+            task,
+            link,
+            awaited,
+        } => await_on(ctx, task, link, awaited, true),
         Op::Announced(activity) => announced(ctx, activity),
         Op::SetStages { task, stages, at } => set_stages(ctx, task, stages, at),
         Op::ReachStage { task, at } => reach_stage(ctx, task, at),

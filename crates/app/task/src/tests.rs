@@ -1230,6 +1230,7 @@ fn newest_steps_page_back_from_the_latest_and_end_at_the_first() {
 }
 
 const CHANGE: &str = "duck://net-725bcad1/forge/programs/change/1500";
+const OTHER_CHANGE: &str = "duck://net-725bcad1/forge/programs/change/1501";
 const REVIEWER: u64 = 56;
 
 fn from_program(host: &MockHost, program: &str, op: Op) -> Result<(), Error> {
@@ -1378,6 +1379,27 @@ fn await_on(host: &MockHost, id: TaskId, link: &str, awaited: Option<u64>) -> Re
         awaited,
     };
     send(host, TECH, op)
+}
+
+fn await_also(host: &MockHost, id: TaskId, link: &str, awaited: Option<u64>) {
+    let op = Op::AwaitAlso {
+        task: id,
+        link: link.into(),
+        awaited,
+    };
+    send(host, TECH, op).unwrap();
+}
+
+fn waited_on(host: &MockHost, id: TaskId) -> Vec<(String, WaitState)> {
+    let asked = Query::Waits {
+        tasks: vec![id],
+        page: page(),
+    };
+    let Reply::Waits(listed) = ask(host, asked) else {
+        panic!("waits");
+    };
+    let read = |(_, wait): (TaskId, Wait)| (wait.link, wait.state);
+    listed.items.into_iter().map(read).collect()
 }
 
 fn wait_state(host: &MockHost, id: TaskId) -> Option<WaitState> {
@@ -1983,6 +2005,70 @@ fn a_tell_harness_refuses_leaves_the_wait_unwoken_with_a_step_saying_why() {
     host.take_emitted();
     announce(&host, merged(REVIEWER)).unwrap();
     assert!(woke(&host).0.is_empty(), "an unwoken wait is told once");
+}
+
+#[test]
+fn each_of_a_tasks_waits_ends_by_itself_and_the_last_one_makes_it_active() {
+    let host = host_numbered_from(1104);
+    let id = open_linking(&host, CHANGE);
+    await_on(&host, id, CHANGE, None).unwrap();
+    await_also(&host, id, MESSAGE, Some(ORTHORY));
+    let standing = |link: &str| (link.to_owned(), WaitState::Waiting);
+    assert_eq!(waited_on(&host, id), [standing(CHANGE), standing(MESSAGE)]);
+    let awaiting = || Query::AwaitedBy {
+        account: ORTHORY,
+        page: page(),
+    };
+    assert_eq!(ids(ask(&host, awaiting())), [id]);
+    host.take_emitted();
+    announce(&host, merged(REVIEWER)).unwrap();
+    let told = host.take_emitted().into_iter().find_map(|emitted| {
+        match abi::decode(&emitted.message.payload) {
+            Ok(harness::Op::Tell { text, .. }) => Some(text),
+            _ => None,
+        }
+    });
+    let told = told.expect("the owner is told");
+    let left = format!("which ended its wait there; it still waits on {MESSAGE}");
+    assert!(told.ends_with(&left), "{told}");
+    answer_tell(&host, Outcome::Applied { output: vec![] });
+    assert_eq!(waited_on(&host, id), [standing(MESSAGE)]);
+    assert_eq!(task(&host, id).status, Status::Waiting);
+    assert_eq!(last(&host, id), What::Unawaited(CHANGE.into()));
+    let unlink = Op::Unlink {
+        task: id,
+        link: MESSAGE.into(),
+    };
+    await_also(&host, id, OTHER_CHANGE, None);
+    send(&host, TECH, unlink).unwrap();
+    assert_eq!(waited_on(&host, id), [standing(OTHER_CHANGE)]);
+    assert!(ids(ask(&host, awaiting())).is_empty());
+    await_on(&host, id, MESSAGE, None).unwrap();
+    assert_eq!(waited_on(&host, id), [standing(MESSAGE)]);
+    let active = Op::SetStatus {
+        task: id,
+        status: Status::Active,
+    };
+    await_also(&host, id, OTHER_CHANGE, None);
+    send(&host, TECH, active).unwrap();
+    assert_eq!(waited_on(&host, id), []);
+}
+
+#[test]
+fn a_wait_nobody_could_be_told_of_stands_last_and_goes_as_another_is_made() {
+    let host = host_numbered_from(1104);
+    let id = open_linking(&host, CHANGE);
+    await_on(&host, id, CHANGE, None).unwrap();
+    await_also(&host, id, MESSAGE, None);
+    announce(&host, merged(REVIEWER)).unwrap();
+    let refused = ::program::invalid("no conversation of agent 21 takes task 1104");
+    answer_tell(&host, Outcome::Rejected(refused));
+    let unwoken = (CHANGE.to_owned(), WaitState::Unwoken);
+    let standing = (MESSAGE.to_owned(), WaitState::Waiting);
+    assert_eq!(waited_on(&host, id), [standing.clone(), unwoken]);
+    await_also(&host, id, OTHER_CHANGE, None);
+    let other = (OTHER_CHANGE.to_owned(), WaitState::Waiting);
+    assert_eq!(waited_on(&host, id), [standing, other]);
 }
 
 #[test]

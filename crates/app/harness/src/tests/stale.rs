@@ -260,33 +260,6 @@ fn heard_messages_refuse_a_post_only_by_burying_its_thread() {
     }
 }
 
-#[test]
-fn a_message_a_wait_heard_after_the_read_does_not_refuse_a_post() {
-    let world = super::schedule::schemed();
-    let chain = &world.chain;
-    let thread = world.opened("m1", "wake me when Bo writes here", Some(WINDOW));
-    let wanted = json!({ "event": { "message": { "channel": "general", "from": world.bo } } });
-    super::schedule::turn(&world, 3, &[("w1", "wait_for", wanted)]);
-    chain.at(6, 0);
-    world.mention("m2", "and one more thing");
-    world.post(BO, "general", "b1", "Bo is here");
-    let woke = held(chain, thread)
-        .into_iter()
-        .any(|body| body.heard_input() && body.text().ends_with("Bo is here"));
-    assert!(woke, "the wake reached the conversation after its read");
-    chain.at(7, 0);
-    let first = json!({ "at": room_at("general"), "text": "first" });
-    model_says(
-        chain,
-        json!([tool_use("toolu_p", "post", first)]),
-        "tool_use",
-    );
-    chain.at(8, 0);
-    let_call_run(chain, "toolu_p");
-    let (text, failed) = result_of(chain, thread, "toolu_p");
-    assert!(!failed, "{text}");
-}
-
 fn notified(world: &World, id: &str) {
     let op = ::conversations::Op::Notify {
         at: ::conversations::Address::in_thread(chat::room("general"), None),
@@ -345,28 +318,4 @@ fn a_notice_heard_from_its_place_after_the_read_leaves_a_post_to_land() {
         .any(|body| body.text().contains("pod n1 failed — exit code 1"));
     assert!(heard, "the notice reached the conversation after its read");
     lands(&world, thread, 3);
-}
-
-#[test]
-fn a_notice_a_wait_heard_after_the_read_leaves_a_post_into_its_place_to_land() {
-    let world = super::schedule::schemed();
-    let chain = &world.chain;
-    let thread = world.opened("m1", "wake me when Bo's pod ends", Some(WINDOW));
-    let wanted = json!({ "event": { "message": { "channel": "general", "from": world.bo } } });
-    super::schedule::turn(&world, 3, &[("w1", "wait_for", wanted)]);
-    chain.at(6, 0);
-    world.mention("m2", "and one more thing");
-    notified(&world, "n1");
-    let woke = held(chain, thread)
-        .into_iter()
-        .any(|body| body.heard_input() && body.text().contains("pod n1 failed"));
-    assert!(woke, "the notice ended the wait after the read");
-    chain.at(7, 0);
-    let first = json!({ "at": room_at("general"), "text": "first" });
-    model_says(
-        chain,
-        json!([tool_use("toolu_p", "post", first)]),
-        "tool_use",
-    );
-    lands(&world, thread, 7);
 }

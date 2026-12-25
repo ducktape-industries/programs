@@ -1,6 +1,6 @@
-//! The program: the account the host resolved, then every op and every
-//! query, each handed to its function (`ops.rs`, `changes.rs`,
-//! `queries.rs`, `reads.rs`, `change_queries.rs`).
+//! The program: the account the host resolved, then every op and every query, each handed to its
+//! function (`ops.rs`, `changes.rs`, `queries.rs`, `reads.rs`, `change_queries.rs`). What a listener
+//! refused to hear undoes nothing.
 
 use ::program::requires::Requires;
 use ::program::tools::Tools;
@@ -35,6 +35,7 @@ impl Program for Forge {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const ENDS: &'static str = Op::ENDS;
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
     const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
 
@@ -69,20 +70,7 @@ impl Program for Forge {
         crate::upgrade::upgraded(ctx)
     }
 
-    fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
-        crate::ci::answered(ctx, id, outcome)
-    }
-
-    /// Runs one op as the account the host resolved
-    /// ([`ExecCtx::sender_account`]): a signed frame's key's account, a
-    /// program's own, or the agent a program runs and sends it for (as
-    /// harness does); never the chain itself, and never a key that holds no
-    /// account. Every op names its repository; an accepted one marks it
-    /// active.
-    fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
-        if let Some(output) = ran(ctx, op)? {
-            ctx.set_return_data(output);
-        }
+    fn reply(_ctx: &ExecCtx, _id: &MessageId, _outcome: &Outcome) -> Result<(), Error> {
         Ok(())
     }
 
@@ -385,28 +373,32 @@ impl Program for Forge {
 }
 
 impl Awaiting for Forge {
+    /// Runs one op as the account the host resolved
+    /// ([`ExecCtx::sender_account`]): a signed frame's key's account, a
+    /// program's own, or the agent a program runs and sends it for (as
+    /// harness does); never the chain itself, and never a key that holds no
+    /// account. Every op names its repository; an accepted one marks it
+    /// active. What it made happen is told to CI before it answers.
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
-        match op {
-            Op::MergeAsk { ref repo, n, .. } => {
-                let repo = repo.clone();
-                match ran(&ctx, op)? {
-                    Some(stands) => {
-                        ctx.set_return_data(stands);
-                        Ok(())
-                    }
-                    None => crate::line::entered(&ctx, &repo, n).await,
-                }
-            }
+        let ends = crate::ends::of(&op);
+        let answer = match op {
             Op::Tool(ref tool) => {
                 ctx.sender_account()?;
                 crate::ops::writable(&ctx, &op)?;
-                let said = crate::tool::run(&ctx, tool.clone()).await?;
-                ctx.set_return_data(abi::encode(&said));
-                Ok(())
+                said(crate::tool::run(&ctx, tool.clone()).await?)
             }
-            op => <Forge as Program>::execute(&ctx, op),
+            op => ran(&ctx, op)?,
+        };
+        let became = crate::ends::told(&ctx, ends, answer.is_some()).await?;
+        if let Some(output) = became.and_then(said).or(answer) {
+            ctx.set_return_data(output);
         }
+        Ok(())
     }
+}
+
+fn said(answer: impl borsh::BorshSerialize) -> Option<Vec<u8>> {
+    Some(abi::encode(&answer))
 }
 
 pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
@@ -419,10 +411,9 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
         if let Some(repo) = &governed {
             crate::state::kept(ctx, repo, changes_settings)?;
         }
-        return Ok(reply.map(|reply| abi::encode(&reply)));
+        return Ok(reply.and_then(said));
     }
-    let mut pushed = None;
-    let reply = match op {
+    let answer = match op {
         Op::RequireReview { repo, required } => {
             load_repo(ctx, &repo)?;
             if required {
@@ -461,10 +452,7 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             repo,
             request,
             pack,
-        } => push(ctx, &repo, &request, pack).map(|report| {
-            pushed = Some(report);
-            None
-        }),
+        } => push(ctx, &repo, &request, pack).map(Some),
         Op::Merge {
             repo,
             into,
@@ -482,7 +470,7 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
                 result,
                 change,
             };
-            merge_heads(ctx, actor, &repo, merge).map(Some)
+            merge_heads(ctx, actor, &repo, merge).map(said)
         }
         Op::ChangeOpen {
             repo,
@@ -499,7 +487,7 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
                 body,
                 reviewers,
             };
-            open(ctx, actor, &repo, draft).map(Some)
+            open(ctx, actor, &repo, draft).map(said)
         }
         Op::ChangeEdit {
             repo,
@@ -513,11 +501,11 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
                 body,
                 reviewers,
             };
-            edit(ctx, &repo, n, fields).map(Some)
+            edit(ctx, &repo, n, fields).map(said)
         }
-        Op::ChangeClose { repo, n } => close(ctx, actor, &repo, n).map(Some),
+        Op::ChangeClose { repo, n } => close(ctx, actor, &repo, n).map(said),
         Op::ReviewSubmit { repo, n, review } => {
-            submit_review(ctx, actor, &repo, n, review).map(Some)
+            submit_review(ctx, actor, &repo, n, review).map(said)
         }
         Op::Stage { repo, pack } => stage(ctx, actor, &repo, pack).map(|()| None),
         Op::Receive {
@@ -525,15 +513,8 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             pack,
             shallow,
             refs,
-        } => receive(ctx, actor, &repo, pack, &shallow, &refs).map(|received| {
-            ctx.set_return_data(abi::encode(&received));
-            None
-        }),
-        Op::Unstage { repo } => {
-            let more = crate::collect::given_up(ctx, actor, repo)?;
-            ctx.set_return_data(abi::encode(&more));
-            Ok(None)
-        }
+        } => receive(ctx, actor, &repo, pack, &shallow, &refs).map(said),
+        Op::Unstage { repo } => crate::collect::given_up(ctx, actor, repo).map(said),
         Op::SquashMerge {
             repo,
             into,
@@ -551,7 +532,7 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
                 message,
                 change,
             };
-            squash(ctx, actor, &repo, request).map(Some)
+            squash(ctx, actor, &repo, request).map(said)
         }
         Op::Rebase {
             repo,
@@ -564,9 +545,9 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
                 onto,
                 expected_head,
             };
-            rebase(ctx, actor, &repo, request).map(Some)
+            rebase(ctx, actor, &repo, request).map(said)
         }
-        Op::ChangeRepoint { repo, n, from } => repoint(ctx, &repo, n, from).map(Some),
+        Op::ChangeRepoint { repo, n, from } => repoint(ctx, &repo, n, from).map(said),
         Op::DeleteBranch {
             repo,
             branch,
@@ -598,7 +579,7 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             ));
         }
         Op::AdoptOwners { kind, after, limit } => {
-            crate::adopt::adopt_owners(ctx, &kind, after, limit).map(|()| None)
+            crate::adopt::adopt_owners(ctx, &kind, after, limit)
         }
         Op::Discuss => {
             crate::conversation::discuss(ctx);
@@ -613,19 +594,11 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             payload,
             at,
         } => crate::watchers::dispatch(ctx, actor, &repo, event_type, payload, &at).map(|()| None),
-        Op::Unreached { step } => crate::collect::unreached(ctx, step).map(|()| None),
+        Op::Unreached { step } => crate::collect::unreached(ctx, step).map(said),
         Op::SetFileLimit { bytes } => crate::file_limit::set(ctx, bytes).map(|()| None),
         Op::CarryOn => crate::upgrade::carry_on(ctx).map(|()| None),
-        Op::TellReviews { after, limit } => {
-            crate::told::tell_reviews(ctx, after, limit).map(|next| {
-                ctx.set_return_data(abi::encode(&next));
-                None
-            })
-        }
-        Op::IndexRepos { limit } => crate::listing::index_repos(ctx, limit).map(|done| {
-            ctx.set_return_data(abi::encode(&done));
-            None
-        }),
+        Op::TellReviews { after, limit } => crate::told::tell_reviews(ctx, after, limit).map(said),
+        Op::IndexRepos { limit } => crate::listing::index_repos(ctx, limit).map(said),
         Op::Transferred { event } => crate::listing::heard(ctx, event).map(|()| None),
         Op::Retarget {
             repo,
@@ -633,25 +606,19 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             into,
             after,
             limit,
-        } => crate::changes::retarget(ctx, &repo, &from, &into, after, limit).map(|next| {
-            ctx.set_return_data(abi::encode(&next));
-            None
-        }),
+        } => crate::changes::retarget(ctx, &repo, &from, &into, after, limit).map(said),
         Op::Prune {
             repo,
             prefix,
             after,
             limit,
-        } => crate::ops::prune(ctx, &repo, &prefix, after, limit).map(|next| {
-            ctx.set_return_data(abi::encode(&next));
-            None
-        }),
+        } => crate::ops::prune(ctx, &repo, &prefix, after, limit).map(said),
         Op::MergeAsk {
             repo,
             n,
             expected_from,
         } => crate::line::enter(ctx, actor, &repo, n, &expected_from).map(|()| None),
-        Op::MergeLeave { repo, n } => crate::line::leave(ctx, actor, &repo, n).map(Some),
+        Op::MergeLeave { repo, n } => crate::line::leave(ctx, actor, &repo, n).map(said),
         Op::MergeStage { repo, into } => crate::line::stage(ctx, &repo, &into).map(|()| None),
         Op::Tool(_) => Err(::program::invalid(
             "a tool may await files, so forge runs it in its awaiting execute",
@@ -661,11 +628,9 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             into,
             refused,
         } => crate::line::booked_step_refused(ctx, &repo, &into, &refused).map(|()| None),
-        Op::LetChecksGo { after, limit } => crate::let_checks_go::let_checks_go(ctx, after, limit)
-            .map(|next| {
-                ctx.set_return_data(abi::encode(&next));
-                None
-            }),
+        Op::LetChecksGo { after, limit } => {
+            crate::let_checks_go::let_checks_go(ctx, after, limit).map(said)
+        }
     }?;
     if let Some(repo) = &governed {
         crate::state::kept(ctx, repo, changes_settings)?;
@@ -673,5 +638,5 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
     if let Some(repo) = repo {
         touch(ctx, &repo, ctx.env().height)?;
     }
-    Ok(pushed.or_else(|| reply.map(|reply| abi::encode(&reply))))
+    Ok(answer)
 }

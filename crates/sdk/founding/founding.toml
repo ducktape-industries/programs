@@ -135,10 +135,6 @@ code = "subscriptions.wasm"
 roles = ["subscriptions"]
 
 [[programs]]
-id = "ducktape-industries/wake"
-code = "wake.wasm"
-
-[[programs]]
 id = "ducktape-industries/harness"
 code = "harness.wasm"
 

@@ -268,12 +268,16 @@ dependencies = [
  "abi",
  "approvals-contract",
  "attribution",
+ "awaits",
+ "awaits-contract",
+ "borsh",
  "describe",
  "ducklink",
  "identity-contract",
  "moves",
  "notifications-contract",
  "program",
+ "scheduler",
  "scheduler-contract",
  "store",
  "valset-contract",
@@ -284,6 +288,7 @@ name = "approvals-contract"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "awaits-contract",
  "borsh",
  "notifications-contract",
  "program",
@@ -794,6 +799,7 @@ dependencies = [
  "borsh",
  "describe",
  "program",
+ "store",
 ]
 
 [[package]]
@@ -1001,6 +1007,7 @@ name = "blobs"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "awaits-contract",
  "blob",
  "blobs-contract",
  "describe",
@@ -2274,6 +2281,7 @@ dependencies = [
  "abi",
  "access",
  "attribution",
+ "awaits",
  "borsh",
  "borsh-json",
  "canvas-files",
@@ -2648,6 +2656,7 @@ dependencies = [
  "abi",
  "approvals-contract",
  "awaits",
+ "awaits-contract",
  "borsh",
  "commonware-codec",
  "commonware-cryptography",
@@ -2657,6 +2666,7 @@ dependencies = [
  "crosspond-contract",
  "crosspond-rig",
  "describe",
+ "ducklink",
  "halo-contract",
  "identity",
  "identity-contract",
@@ -2680,6 +2690,7 @@ name = "crosspond-contract"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "awaits-contract",
  "borsh",
  "identity-contract",
  "program",
@@ -2719,6 +2730,7 @@ dependencies = [
  "program",
  "state",
  "store",
+ "tempfile",
 ]
 
 [[package]]
@@ -3490,6 +3502,7 @@ dependencies = [
  "abi",
  "access",
  "access-contract",
+ "awaits-contract",
  "borsh",
  "conformance",
  "describe",
@@ -3756,6 +3769,7 @@ dependencies = [
  "describe",
  "forge-contract",
  "program",
+ "scheduler-contract",
  "store",
 ]
 
@@ -3818,9 +3832,11 @@ name = "forge-sync"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "awaits-contract",
  "borsh",
  "crosspond-contract",
  "describe",
+ "ducklink",
  "forge-contract",
  "forge-sync-contract",
  "forge-sync-protocol",
@@ -3986,7 +4002,6 @@ dependencies = [
  "town",
  "updates",
  "valset",
- "wake",
  "wasm-encoder 0.251.0",
  "wasmparser 0.251.0",
  "workspace",
@@ -4372,6 +4387,7 @@ name = "halo"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "awaits",
  "borsh",
  "describe",
  "halo-contract",
@@ -4753,6 +4769,7 @@ dependencies = [
  "activity-contract",
  "attribution",
  "awaits",
+ "awaits-contract",
  "base64 0.22.1",
  "blob",
  "blobs",
@@ -4808,8 +4825,6 @@ dependencies = [
  "toml 1.1.6+spec-1.1.0",
  "valset",
  "valset-contract",
- "wake",
- "wake-contract",
  "workspace",
 ]
 
@@ -4818,6 +4833,7 @@ name = "harness-contract"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "awaits-contract",
  "blob",
  "borsh",
  "chat",
@@ -5228,6 +5244,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "attribution",
+ "awaits-contract",
  "borsh",
  "chat",
  "chat-contract",
@@ -6585,6 +6602,7 @@ dependencies = [
  "abi",
  "access",
  "awaits",
+ "awaits-contract",
  "blob",
  "borsh",
  "describe",
@@ -8432,6 +8450,7 @@ dependencies = [
  "abi",
  "access",
  "awaits",
+ "awaits-contract",
  "blob",
  "borsh",
  "describe",
@@ -8594,6 +8613,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "awaits",
+ "awaits-contract",
  "borsh",
  "crosspond",
  "crosspond-contract",
@@ -8717,6 +8737,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access",
+ "awaits",
  "base64 0.22.1",
  "blobs",
  "borsh",
@@ -8951,6 +8972,7 @@ name = "scheduler"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "awaits-contract",
  "borsh",
  "describe",
  "moves",
@@ -9099,6 +9121,7 @@ dependencies = [
  "approvals",
  "approvals-contract",
  "attribution",
+ "awaits-contract",
  "borsh",
  "conversations",
  "conversations-contract",
@@ -9770,6 +9793,7 @@ dependencies = [
  "access",
  "attribution",
  "awaits",
+ "awaits-contract",
  "borsh",
  "conformance",
  "conversations",
@@ -10035,6 +10059,7 @@ name = "storage-kind"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "awaits-contract",
  "blob",
  "blobs-contract",
  "borsh",
@@ -11058,6 +11083,8 @@ dependencies = [
  "abi",
  "approvals",
  "approvals-contract",
+ "awaits",
+ "awaits-contract",
  "borsh",
  "describe",
  "ducklink",
@@ -11065,6 +11092,7 @@ dependencies = [
  "identity-contract",
  "program",
  "programs",
+ "scheduler",
  "scheduler-contract",
  "store",
  "subscriptions-contract",
@@ -11213,75 +11241,6 @@ dependencies = [
  "abi",
  "valset-contract",
  "view",
-]
-
-[[package]]
-name = "wake"
-version = "0.1.0"
-dependencies = [
- "abi",
- "access",
- "attribution",
- "awaits",
- "borsh",
- "chat",
- "chat-contract",
- "conversations",
- "conversations-contract",
- "describe",
- "ducklink",
- "egress",
- "egress-contract",
- "files",
- "files-contract",
- "forge",
- "forge-contract",
- "identity",
- "moves",
- "notifications-contract",
- "program",
- "programs",
- "programs-contract",
- "scheduler",
- "scheduler-contract",
- "store",
- "subscriptions",
- "subscriptions-contract",
- "valset",
- "valset-contract",
- "wake-contract",
-]
-
-[[package]]
-name = "wake-contract"
-version = "0.1.0"
-dependencies = [
- "abi",
- "borsh",
- "conversations-contract",
- "describe",
- "egress-contract",
- "files-contract",
- "forge-contract",
- "program",
- "store",
- "subscriptions-contract",
-]
-
-[[package]]
-name = "wake-describe"
-version = "0.1.0"
-dependencies = [
- "describe",
- "wake",
-]
-
-[[package]]
-name = "wake-program"
-version = "0.1.0"
-dependencies = [
- "program",
- "wake",
 ]
 
 [[package]]

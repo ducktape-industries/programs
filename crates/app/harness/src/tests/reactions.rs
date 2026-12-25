@@ -1,6 +1,5 @@
-//! A reaction on the agent's own message reaches it only as the wake of a message wait it ends;
-//! otherwise nothing of it is delivered, and one taken back is never heard.
-use super::schedule::{answered, schemed, turn};
+//! A reaction on the agent's own message is told to it nowhere, whether it rests or a turn of it runs,
+//! and one taken back is never heard.
 use super::*;
 
 const ASKED: &str = "shall I ship it?";
@@ -65,15 +64,8 @@ fn posting() -> Value {
     json!({ "at": room_at("general"), "text": ASKED })
 }
 
-fn reacted(world: &World, seq: u64) -> String {
-    format!(
-        "from=Ada/{} why=reaction:👍 at=\"general\" post=ducktape-industries/chat:room:general seq={seq}\n{ASKED}",
-        world.ada
-    )
-}
-
 #[test]
-fn a_reaction_on_the_agents_message_reaches_no_conversation_that_waits_for_none() {
+fn a_reaction_on_the_agents_message_reaches_no_conversation() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "ask Ada", Some(WINDOW));
@@ -156,30 +148,4 @@ fn a_reaction_heard_while_a_turn_runs_is_not_held_and_asks_nothing_after() {
     let (request, _) = open_request(chain);
     let sent = provider_body(chain, &request)["messages"].to_string();
     assert!(!sent.contains("reacted 👍 to your message"), "{sent}");
-}
-
-#[test]
-fn a_reaction_ends_a_wait_for_a_message_addressed_to_the_agent_and_wakes_it() {
-    let world = schemed();
-    let chain = &world.chain;
-    let thread = world.opened("m1", "ask Ada", Some(WINDOW));
-    let wait = json!({ "event": { "message": { "channel": "general", "mentions_me": true } } });
-    turn(
-        &world,
-        3,
-        &[("p1", "post", posting()), ("w1", "wait_for", wait)],
-    );
-    let wait = answered(chain, thread, "w1")["wait"].as_u64().unwrap();
-    assert!(called(chain).is_empty(), "the wait's answer asks nothing");
-    chain.at(5, 0);
-    let seq = own_post(&world);
-    react(&world, ADA, seq, true);
-    assert_eq!(called(chain).len(), 1, "the reaction ends the wait");
-    let over = format!("heard wait={wait} {}", reacted(&world, seq));
-    let woke = frames(chain, thread)
-        .into_iter()
-        .chain(held(chain, thread))
-        .any(|body| body.heard_input() && body.text().starts_with(&over));
-    assert!(woke, "{:?}", frames(chain, thread));
-    assert!(light(chain, thread).is_empty(), "heard once, as the wake");
 }

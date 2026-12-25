@@ -25,7 +25,7 @@ struct Bell;
 #[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema, program::Described)]
 #[tool_about("A bell anyone rings.")]
 enum Op {
-    #[tool_op(description = "Ring the bell.")]
+    #[tool_op(ends = at_once, description = "Ring the bell.")]
     Ring,
 }
 
@@ -41,6 +41,7 @@ impl Program for Bell {
     type Op = Op;
     type Query = Query;
     type Reply = u64;
+    const ENDS: &'static str = Op::ENDS;
     const TABLES: &'static [Table] = &[];
 
     fn tools() -> Tools {

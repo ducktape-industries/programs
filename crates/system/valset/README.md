@@ -49,6 +49,19 @@ than `Runs::BYTES`, core's limit beside the shape, so no member decides how much
 It writes whenever that differs from the row, and the row leaves with the member. `Running`
 pages through every member's, so whether a voted core reached them all is one read.
 
+## How a vote ends
+
+A vote counted leaves the motion open, so the call that cast it ends when the motion does: enacted,
+left with no vote, its member gone, or no longer able to pass, which valset looks at after each
+protocol decision and at the block a motion's own activation closes (`Lapse`, booked by valset alone).
+
+A passed `Role` motion's op goes out in a run of valset's own (`Carry`, valset alone), by a call, so
+the last vote answers `Enacted` at once and takes no part in what the op does. `Decision` answers
+`Sent`, then `Applied` or `Refused`. The program in the approvals role is told so that whoever asked
+for the vote hears it: `Decided` where the op's answer is its end, `Voted { came: GoesOn(call) }`
+where its work goes on, so that request ends with the work, and `Voted { came: Dropped }` where the
+motion can no longer pass.
+
 ## Protocol decisions
 
 The same validators and managers vote with `Vote` for the execution protocol.

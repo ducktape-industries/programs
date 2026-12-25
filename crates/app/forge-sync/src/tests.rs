@@ -29,6 +29,7 @@ const OTHER_REPO: &str = "core";
 const MAIN: &str = "refs/heads/main";
 const CROSSPOND: &str = "crosspond";
 const FORGE: &str = "ducktape-industries/forge";
+const AWAITS: &str = "awaits";
 const NODE: [u8; 32] = [5; 32];
 const OTHER_NODE: [u8; 32] = [6; 32];
 const FIRST: BlobId = BlobId::Sha256([7; 32]);
@@ -317,6 +318,7 @@ struct Sent {
     crosspond: Vec<(u64, crosspond_contract::Op)>,
     forge: Vec<(u64, forge_contract::Op)>,
     booked: usize,
+    ended: Vec<awaits_contract::WorkEnd>,
     watched: Vec<crate::LinkId>,
 }
 
@@ -326,6 +328,7 @@ fn sent(host: &MockHost) -> Sent {
         forge: Vec::new(),
         booked: 0,
         watched: Vec::new(),
+        ended: Vec::new(),
     };
     for (seq, emitted) in (0..).zip(host.take_emitted()) {
         let payload = &emitted.message.payload;
@@ -339,6 +342,10 @@ fn sent(host: &MockHost) -> Sent {
                 op => sent.crosspond.push((seq, op)),
             },
             FORGE => sent.forge.push((seq, decoded(payload).unwrap())),
+            AWAITS => match decoded(payload).unwrap() {
+                awaits_contract::Op::End { outcome, .. } => sent.ended.push(outcome),
+                op => panic!("{op:?}"),
+            },
             _ => sent.booked += 1,
         }
     }
@@ -926,7 +933,10 @@ fn a_sync_stops_between_two_runs_and_its_stages_go_however_the_next_one_ends() {
     let moved = [MAIN, "refs/heads/old", "refs/tags/v1"];
     received(&host, last.seq, &moved, None);
     assert_eq!(mirror(&host).state, Syncing::Idle);
-    assert_eq!(sent(&host).booked, 1, "what the first one left goes on");
+    let done = sent(&host);
+    assert_eq!(done.booked, 1, "what the first one left goes on");
+    assert_eq!(done.ended.len(), 1);
+    assert_eq!(done.ended[0].went, awaits_contract::WorkWent::Done);
     run(&host, signed(STRANGER), unstage_op()).unwrap();
     assert!(gives_up_stages(&sent(&host).forge[0].1));
 }

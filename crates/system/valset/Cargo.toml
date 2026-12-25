@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 valset-contract = { path = "contract" }
 approvals-contract = { path = "../../app/approvals/contract" }
+awaits-contract = { path = "../awaits/contract" }
 identity-contract = { path = "../identity/contract" }
 abi = { workspace = true }
 describe = { path = "../../sdk/describe" }
@@ -20,5 +21,7 @@ subscriptions-contract = { path = "../../app/subscriptions/contract" }
 [dev-dependencies]
 # the programs a Role motion sends to, run beside it
 approvals = { path = "../../app/approvals" }
+awaits = { path = "../awaits" }
+scheduler = { path = "../scheduler" }
 programs = { path = "../programs" }
 halo = { path = "../halo" }

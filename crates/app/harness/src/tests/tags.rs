@@ -3,7 +3,7 @@ use borsh::schema::Definition;
 
 use super::*;
 
-const LIVE_OPS: [(&str, i64); 19] = [
+const LIVE_OPS: [(&str, i64); 17] = [
     ("Close", 0),
     ("Attributed", 1),
     ("Streamed", 4),
@@ -17,15 +17,13 @@ const LIVE_OPS: [(&str, i64); 19] = [
     ("Report", 12),
     ("Watch", 14),
     ("Heard", 15),
-    ("Wait", 18),
-    ("Unwait", 19),
     ("ClaimConversations", 24),
     ("AdoptOwners", 25),
     ("AdoptTallies", 31),
     ("HoldSealed", 33),
 ];
 
-const LIVE_QUERIES: [(&str, i64); 29] = [
+const LIVE_QUERIES: [(&str, i64); 26] = [
     ("Agent", 0),
     ("Thread", 1),
     ("Threads", 2),
@@ -43,9 +41,6 @@ const LIVE_QUERIES: [(&str, i64); 29] = [
     ("Call", 16),
     ("Bookings", 17),
     ("Booking", 18),
-    ("Waits", 22),
-    ("Wait", 23),
-    ("Armed", 24),
     ("Card", 25),
     ("Route", 27),
     ("Routes", 28),
@@ -57,7 +52,7 @@ const LIVE_QUERIES: [(&str, i64); 29] = [
     ("Conversations", 37),
 ];
 
-const LIVE_REPLIES: [(&str, i64); 24] = [
+const LIVE_REPLIES: [(&str, i64); 22] = [
     ("Agent", 0),
     ("Thread", 1),
     ("Threads", 2),
@@ -72,8 +67,6 @@ const LIVE_REPLIES: [(&str, i64); 24] = [
     ("Call", 13),
     ("Bookings", 14),
     ("Booking", 15),
-    ("Waits", 19),
-    ("Wait", 20),
     ("Route", 22),
     ("Routes", 23),
     ("Answerers", 24),
@@ -232,8 +225,10 @@ const POD_EVENT_TAG: u8 = 22;
 const FORGED_TAG: u8 = 23;
 const FILED_TAG: u8 = 28;
 const MOVE_WAITS_TAG: u8 = 32;
+const WAIT_TAG: u8 = 18;
+const UNWAIT_TAG: u8 = 19;
 
-fn retired_wait_ops(chain: &MockChain) -> [Vec<u8>; 6] {
+fn retired_wait_ops(chain: &MockChain) -> [Vec<u8>; 8] {
     commit(chain, ADA, "/shared/a.md", "a");
     let files::Reply::Head(Some(head)) = chain.query(files::PROGRAM, &files::Query::Head).unwrap()
     else {
@@ -256,11 +251,19 @@ fn retired_wait_ops(chain: &MockChain) -> [Vec<u8>; 6] {
         tagged(FORGED_TAG, &[encoded(&closed)]),
         tagged(FILED_TAG, &[encoded(&head)]),
         tagged(MOVE_WAITS_TAG, &[encoded(&None::<Vec<u8>>), encoded(&1u64)]),
+        tagged(
+            WAIT_TAG,
+            &[
+                encoded(&1u64),
+                encoded(&crate::WaitFor::Height { height: 9 }),
+            ],
+        ),
+        tagged(UNWAIT_TAG, &[encoded(&1u64)]),
     ]
 }
 
 #[test]
-fn a_retired_wait_watcher_op_tag_is_refused_as_no_op() {
+fn a_retired_wait_op_tag_is_refused_as_no_op() {
     let world = world();
     for bytes in retired_wait_ops(&world.chain) {
         let refused = match world.chain.submit_raw(signed(ADA), harness(), &bytes) {
@@ -290,7 +293,6 @@ fn result_window_tags_stay_retired_without_shifting_wakes() {
             ("Calls", 2),
             ("Flight", 3),
             ("Retry", 4),
-            ("Wait", 6),
             ("Stream", 7),
             ("Booking", 8),
             ("RetryAfter", 9),
@@ -299,5 +301,5 @@ fn result_window_tags_stay_retired_without_shifting_wakes() {
     assert!(abi::decode::<Reply>(&tagged(17, &[encoded(&0_u8)])).is_err());
     assert!(abi::decode::<Wake>(&tagged(5, &[encoded(&100_u64)])).is_err());
     assert!(abi::decode::<Wake>(&tagged(10, &[encoded(&100_u64)])).is_err());
-    assert_eq!(encoded(&Wake::Wait { wait: 7 })[0], 6);
+    assert!(abi::decode::<Wake>(&tagged(6, &[encoded(&7_u64)])).is_err());
 }

@@ -22,6 +22,7 @@ use ::program::{
 use abi::role::halo::{Capability as Grant, MAX_PAGE};
 pub use attempts::{ASSIGNMENTS, Assignment, AttemptState};
 use attempts::{UNREACHED, UNSENT};
+use awaits_contract::Several;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use contract::*;
 pub use lapses::{ACCESS, LAPSES, Lapse};
@@ -94,6 +95,7 @@ pub const VERIFIED: Set<Key> = Set::new("verified/");
 pub const ON_NODE: Set<(Vec<u8>, Key)> = Set::new("on/");
 pub const SEALED: Map<Key, Vec<u8>> = Map::new("sealed/");
 pub const WAITING: Set<(Vec<u8>, Key)> = Set::new("waiting/");
+const CHECKED_FOR: Several = Several::new("added-by/", "added/");
 const LIMITS: Map<Key, u64> = Map::new("limited/");
 const REASONS: Map<Key, Limit> = Map::new("limit-reason/");
 const WINDOWS: Map<Key, Window> = Map::new("window/");
@@ -171,6 +173,8 @@ const OWN: &[Table] = &[
     ON_NODE.table(),
     SEALED.table(),
     WAITING.table(),
+    CHECKED_FOR.left.table(),
+    CHECKED_FOR.waited.table(),
     LIMITS.table(),
     WINDOWS.table(),
     USED.table(),
@@ -209,6 +213,7 @@ impl Program for Model {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const ENDS: &'static str = Op::ENDS;
 
     const REQUIRES: Requires = Requires {
         programs: &[],
@@ -610,6 +615,7 @@ fn register(
     let sender = ctx.sender_account()?;
     let mut orders = BTreeMap::new();
     let mut results = Vec::new();
+    let mut added = Vec::new();
     for account in accounts {
         let provider = match account_provider(&account) {
             Ok(provider) => provider,
@@ -639,6 +645,8 @@ fn register(
                 continue;
             }
             Some(kept) => {
+                let before = registered(&key, number(ctx, &key)?);
+                unchecked(ctx, &before, "added again")?;
                 CHECKS.remove(ctx, &(kept.node.clone(), key.clone()));
                 ON_NODE.remove(ctx, &(kept.node.clone(), key.clone()));
                 WAITING.remove(ctx, &(kept.node, key.clone()));
@@ -681,13 +689,35 @@ fn register(
         USAGE.remove(ctx, &key);
         VERIFIED.remove(ctx, &key);
         EVIDENCE.remove(ctx, &key);
-        status::added(ctx, &key, existing)?;
+        added.push(status::added(ctx, &key, existing)?);
         results.push(Registration::Added);
     }
     for (provider, order) in orders {
         put_order(ctx, provider, &order);
     }
+    CHECKED_FOR.ending(ctx, &added, None)?;
     Ok(results)
+}
+
+fn unchecked(ctx: &ExecCtx, account: &Registered, how: &str) -> Result<(), Error> {
+    let Registered { provider, name, .. } = account;
+    let said = format!("{provider} account {name} was {how} before its node said it ready");
+    let outcome = awaits_contract::WorkEnd::withdrawn(said);
+    CHECKED_FOR.over(ctx, account, outcome)?;
+    Ok(())
+}
+
+fn never_checked(ctx: &ExecCtx, node: &Vec<u8>) -> Result<bool, Error> {
+    let mut waited_for = false;
+    for (_, key) in WAITING.scan(ctx, WAITING.prefix_of(node))? {
+        let account = registered(&key, number(ctx, &key)?);
+        let said = format!(
+            "{} account {} was not checked: its node holds model's placement no more",
+            key.0, key.1
+        );
+        waited_for |= CHECKED_FOR.over(ctx, &account, awaits_contract::WorkEnd::failed(said))?;
+    }
+    Ok(waited_for)
 }
 
 fn rejection(allow_failure: bool, error: Error) -> Result<Registration, Error> {
@@ -717,6 +747,8 @@ fn remove(ctx: &ExecCtx, key: Key) -> Result<(), Error> {
             key.0, key.1, kept.owner
         )));
     }
+    let before = registered(&key, number(ctx, &key)?);
+    unchecked(ctx, &before, "removed")?;
     ACCOUNTS.remove(ctx, &key);
     RENEWALS.remove(ctx, &key);
     LAPSES.remove(ctx, &key);
@@ -825,6 +857,14 @@ fn became(
     SEALED.remove(ctx, &key);
     WAITING.remove(ctx, &(kept.node.clone(), key.clone()));
     let first_ready = !matches!(kept.state, State::Ready) || EVIDENCE.get(ctx, &key)?.is_none();
+    let Registered { provider, name, .. } = &account;
+    let outcome = match &state {
+        State::Failed(why) => {
+            awaits_contract::WorkEnd::failed(format!("{provider} account {name} failed: {why}"))
+        }
+        _ => awaits_contract::WorkEnd::done(format!("{provider} account {name} is ready")),
+    };
+    CHECKED_FOR.over(ctx, &account, outcome)?;
     kept.state = state;
     ACCOUNTS.put(ctx, &key, &kept);
     if kept.state != State::Ready {
@@ -1582,13 +1622,14 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
             "node {hex} still holds model's placement: its calls end by what it sends"
         )));
     }
+    let unchecked = never_checked(ctx, &node)?;
     let page = PageRequest {
         after: None,
         limit: Some(limit.clamp(1, u64::from(MAX_PAGE))),
     };
     let calls = halo_queue::pending_calls(ctx, &node, &page)?;
     let left = calls.next.is_some();
-    let mut ended = !calls.items.is_empty();
+    let mut ended = unchecked || !calls.items.is_empty();
     for call in calls.items {
         halo_queue::untimed(ctx, call.id).await?;
         attempts::interrupted(ctx, call.id)?;

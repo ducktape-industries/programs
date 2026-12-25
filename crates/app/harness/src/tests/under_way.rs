@@ -1,0 +1,408 @@
+//! Work an op starts that goes on after its answer: a yard lays down ships, and how each ends comes
+//! to the conversation that sent the op, whatever became of it meanwhile, as one message.
+use ::program::schema::{SECTION, interface};
+use ::program::{ExecCtx, Program, QueryCtx, Ticket, invalid};
+use awaits_contract::{Ending, Ends as _, Resolve as _, WorkEnd};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use store::standings::{On, Stage, Standing};
+
+use super::places::{channel, opened_at, renewed};
+use super::schedule::{answered, turn};
+use super::*;
+use crate::UnderWay;
+use crate::schema::tests::module;
+
+const YARD: &str = "acme/yard";
+const OWED: store::Map<String, Ticket> = store::Map::new("owed/");
+
+#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(super) enum YardOp {
+    Lay { ship: String },
+    LayOwed { ship: String },
+    Answer { ship: String },
+    Launch { ship: String },
+    Scrap { ship: String },
+    Refuse,
+}
+
+#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(super) enum YardQuery {
+    LinkStandings(store::standings::LinkStandings),
+}
+
+#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(super) enum YardReply {
+    LinkStandings(store::standings::Standings),
+}
+
+pub(super) struct Yard;
+
+impl Program for Yard {
+    const NAME: &'static str = YARD;
+    const ENDS: &'static str = "Lay later\nLayOwed later\nLaunch at_once\n";
+    type Op = YardOp;
+    type Query = YardQuery;
+    type Reply = YardReply;
+    const TABLES: &'static [::program::schema::Table] = &[OWED.table()];
+
+    fn execute(ctx: &ExecCtx, op: YardOp) -> Result<(), Error> {
+        let building = |ship: &String| Ending::later(ship, ducklink::path(YARD, &["ship", ship]));
+        match op {
+            YardOp::Lay { ship } => ctx.ending(building(&ship)),
+            YardOp::LayOwed { ship } => {
+                let ticket = ctx.defer()?;
+                OWED.put(ctx, &ship, &ticket);
+                ctx.ending(building(&ship))
+            }
+            YardOp::Answer { ship } => {
+                let ticket = OWED.get(ctx, &ship)?.unwrap();
+                ctx.resolve(ticket, Ok(Vec::new())).map(drop)
+            }
+            YardOp::Launch { ship } => {
+                let launched = WorkEnd::done(format!("{ship} is launched"));
+                ctx.end(
+                    &ship,
+                    launched.at(format!("duck://example-0a1b2c3d/{YARD}/{ship}")),
+                )
+            }
+            YardOp::Scrap { ship } => ctx.end(&ship, WorkEnd::failed(format!("{ship} sank"))),
+            YardOp::Refuse => Err(invalid("the yard is shut")),
+        }
+    }
+
+    fn query(ctx: &QueryCtx, query: YardQuery) -> Result<YardReply, Error> {
+        let YardQuery::LinkStandings(ask) = query;
+        let page = store::standings::answer(ctx, ask, |path| {
+            let on = match path.first().map(String::as_str) {
+                Some("waits-on-a-link") => On::Link("duck://example-0a1b2c3d/dock".into()),
+                Some("waits-on-one") => On::Account(7),
+                _ => return Ok(None),
+            };
+            let stage = Stage::Waiting { on };
+            Ok(Some(Standing { stage, since: 1 }))
+        })?;
+        Ok(YardReply::LinkStandings(page))
+    }
+}
+
+pub(super) fn yard_code() -> Vec<u8> {
+    let schema = borsh::to_vec(&interface::<Yard>()).unwrap();
+    let ends = <Yard as Program>::ENDS.as_bytes();
+    module(&[(SECTION, &schema), (::program::ends::SECTION, ends)])
+}
+
+pub(super) fn yard() -> World {
+    let mut world = super::schedule::schemed_beside(vec![(YARD, yard_code())]);
+    world.chain.seat::<Yard>(YARD);
+    world
+}
+
+pub(super) fn lay(ship: &str) -> Value {
+    json!({ "program": YARD, "op": { "lay": { "ship": ship } } })
+}
+
+pub(super) fn launch(world: &World, ship: &str) {
+    let op = YardOp::Launch { ship: ship.into() };
+    world.chain.submit(signed(ADA), YARD, &op).unwrap();
+}
+
+pub(super) fn rests(world: &World, at: u64) {
+    world.chain.at(at, 0);
+    let words = json!([{ "type": "text", "text": "Seen." }]);
+    model_says(&world.chain, words, "end_turn");
+    assert!(called(&world.chain).is_empty(), "nothing asks the model");
+}
+
+fn ends(chain: &MockChain, thread: u64) -> Vec<String> {
+    frames(chain, thread)
+        .into_iter()
+        .chain(held(chain, thread))
+        .map(|body| body.text())
+        .filter(|text| text.starts_with("harness work-ended "))
+        .collect()
+}
+
+fn under_way(chain: &MockChain, thread: u64) -> Vec<UnderWay> {
+    let page = PageRequest::every();
+    let asked = Query::UnderWay { thread, page };
+    let Reply::UnderWay(page) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("harness answers the work under way")
+    };
+    page.items
+}
+
+fn stands(chain: &MockChain, thread: u64) -> crate::BoundConversation {
+    let asked = Query::StandingOf {
+        conversations: vec![thread],
+        page: PageRequest::every(),
+    };
+    let Reply::BoundHere(page) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("harness answers how a conversation stands")
+    };
+    let [row] = page.items.try_into().unwrap();
+    row
+}
+
+fn of_the_agent(world: &World) -> (u64, Option<Ticket>) {
+    let agent = world.agent;
+    let Reply::UnderWayOf(of) = world
+        .chain
+        .query(PROGRAM, &Query::UnderWayOf { agent })
+        .unwrap()
+    else {
+        panic!("harness answers what an agent's calls started")
+    };
+    (of.count, of.newest.map(|row| row.ticket))
+}
+
+#[test]
+fn an_end_comes_once_to_the_conversation_that_sent_the_op_and_wakes_it() {
+    let world = yard();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "build the Ark", Some(WINDOW));
+    turn(&world, 3, &[("y1", "network_call", lay("Ark"))]);
+    let said = answered(chain, thread, "y1");
+    assert_eq!(said["ok"], json!(true));
+    let goes_on = said["under_way"].as_str().unwrap();
+    assert!(goes_on.contains("@acme/yard/ship/Ark"), "{goes_on}");
+    let [row] = under_way(chain, thread).try_into().unwrap();
+    assert_eq!(row.program, YARD);
+    let about = row.about.as_deref().unwrap();
+    assert!(about.ends_with("@acme/yard/ship/Ark"), "{about}");
+    let waits = harness_contract::WaitFor::Work {
+        program: YARD.into(),
+        about: row.about.clone(),
+    };
+    assert_eq!(stands(chain, thread).waiting, Some(waits));
+    assert_eq!(of_the_agent(&world), (1, Some(row.ticket)));
+    let wakes = super::wakes::wakes_of(chain, thread);
+    let by_the_yard =
+        |wake: &Wake| matches!(wake, Wake::UnderWay { ticket, .. } if *ticket == row.ticket);
+    assert!(wakes.iter().any(by_the_yard), "{wakes:?}");
+
+    rests(&world, 5);
+    launch(&world, "Ark");
+    chain.at(6, 0);
+    chain.at(7, 0);
+    let [end] = ends(chain, thread).try_into().unwrap();
+    let head = end.lines().next().unwrap();
+    for said in [
+        "program=acme/yard",
+        "tool=network_call",
+        "call=y1",
+        "@acme/yard/ship/Ark",
+        "done",
+    ] {
+        assert!(head.contains(said), "{said}: {head}");
+    }
+    assert!(end.contains("Ark is launched"), "{end}");
+    assert!(
+        end.contains("duck://example-0a1b2c3d/acme/yard/Ark"),
+        "{end}"
+    );
+    assert_eq!(called(chain).len(), 1, "the end wakes it");
+    assert!(under_way(chain, thread).is_empty());
+    assert_eq!(stands(chain, thread).waiting, None);
+    assert_eq!(of_the_agent(&world), (0, None));
+
+    rests(&world, 8);
+    launch(&world, "Ark");
+    chain.at(9, 0);
+    chain.at(10, 0);
+    assert_eq!(ends(chain, thread).len(), 1, "an end is told once");
+}
+
+#[test]
+fn a_refused_op_starts_nothing_and_a_failed_end_says_why() {
+    let world = yard();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "build", Some(WINDOW));
+    let refuse = json!({ "program": YARD, "op": "refuse" });
+    turn(&world, 3, &[("y1", "network_call", refuse)]);
+    assert!(result_of(chain, thread, "y1").1);
+    assert!(under_way(chain, thread).is_empty());
+    turn(&world, 5, &[("y2", "network_call", lay("Raft"))]);
+    assert_eq!(under_way(chain, thread).len(), 1);
+    rests(&world, 7);
+    let sinks = YardOp::Scrap {
+        ship: "Raft".into(),
+    };
+    chain.submit(signed(ADA), YARD, &sinks).unwrap();
+    chain.at(8, 0);
+    chain.at(9, 0);
+    let [end] = ends(chain, thread).try_into().unwrap();
+    assert!(end.lines().next().unwrap().contains("failed"), "{end}");
+    assert!(end.contains("Raft sank"), "{end}");
+}
+
+#[test]
+fn the_op_of_a_command_answers_the_command_and_its_end_comes_to_the_conversation() {
+    let world = yard();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "build", Some(WINDOW));
+    rests(&world, 3);
+    let op = Op::Carried {
+        thread,
+        call: "b1".into(),
+        carried: ::workspace::Carried {
+            call: 9,
+            agent: world.agent,
+            program: YARD.into(),
+            request: ::workspace::CarriedRequest::Op(r#"{"lay":{"ship":"Ark"}}"#.into()),
+            ask: "00".into(),
+        },
+    };
+    let from = Origin::Program(::workspace::PROGRAM.into());
+    let said = chain.submit(from, PROGRAM, &op).unwrap();
+    let ::workspace::CarriedAnswer::Answered(said) = abi::decode(&said).unwrap() else {
+        panic!("the op of the command is refused")
+    };
+    assert!(!said.contains("goes on"), "a script reads it: {said}");
+    assert_eq!(under_way(chain, thread).len(), 1);
+    assert!(called(chain).is_empty(), "the command hears the answer");
+
+    launch(&world, "Ark");
+    chain.at(4, 0);
+    chain.at(5, 0);
+    let [end] = ends(chain, thread).try_into().unwrap();
+    assert!(end.contains("Ark is launched"), "{end}");
+    assert_eq!(called(chain).len(), 1, "the end wakes it");
+}
+
+#[test]
+fn an_end_follows_its_conversation_to_the_one_that_took_its_place() {
+    let world = yard();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "build", Some(WINDOW));
+    turn(&world, 3, &[("y1", "network_call", lay("Ark"))]);
+    rests(&world, 5);
+    let heir = renewed(&world);
+    assert_eq!(under_way(chain, heir).len(), 1);
+    assert!(under_way(chain, thread).is_empty());
+    launch(&world, "Ark");
+    chain.at(6, 0);
+    chain.at(7, 0);
+    assert_eq!(ends(chain, heir).len(), 1);
+    assert!(ends(chain, thread).is_empty());
+}
+
+#[test]
+fn an_end_whose_conversation_closed_with_none_in_its_place_reaches_the_main_one() {
+    let world = yard();
+    let chain = &world.chain;
+    let main = world.opened("m1", "hello", Some(WINDOW));
+    rests(&world, 3);
+    channel(&world, "ops");
+    let ops = opened_at(&world, "ops");
+    let ask = format!("<@{}> build", world.agent);
+    world.post(ADA, "ops", "o1", &ask);
+    turn(&world, 4, &[("y1", "network_call", lay("Ark"))]);
+    rests(&world, 6);
+    assert_eq!(under_way(chain, ops).len(), 1);
+    let close = Op::Close { thread: ops };
+    chain.submit(signed(ADA), PROGRAM, &close).unwrap();
+    launch(&world, "Ark");
+    chain.at(7, 0);
+    chain.at(8, 0);
+    assert_eq!(ends(chain, main).len(), 1);
+    assert!(ends(chain, ops).is_empty());
+}
+
+#[test]
+fn an_answer_that_comes_after_harness_changed_its_code_is_the_calls_and_its_end_follows() {
+    let world = yard();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "build", Some(WINDOW));
+    let owed = json!({ "program": YARD, "op": { "lay_owed": { "ship": "Ark" } } });
+    turn(&world, 3, &[("y1", "network_call", owed)]);
+    assert_eq!(thread_row(chain, thread).open_calls, 1);
+    chain.at(5, 0);
+    chain.cancel_parked(PROGRAM);
+    let resume = Op::Resume { thread };
+    chain.submit(signed(ADA), PROGRAM, &resume).unwrap();
+    chain.at(6, 0);
+    assert_eq!(
+        thread_row(chain, thread).open_calls,
+        1,
+        "its answer still comes"
+    );
+    let answer = YardOp::Answer { ship: "Ark".into() };
+    chain.submit(signed(ADA), YARD, &answer).unwrap();
+    chain.at(7, 0);
+    chain.at(8, 0);
+    assert_eq!(thread_row(chain, thread).open_calls, 0);
+    let said = answered(chain, thread, "y1");
+    assert!(
+        said["under_way"]
+            .as_str()
+            .unwrap()
+            .contains("@acme/yard/ship/Ark")
+    );
+    assert_eq!(under_way(chain, thread).len(), 1);
+    launch(&world, "Ark");
+    chain.at(9, 0);
+    chain.at(10, 0);
+    assert_eq!(ends(chain, thread).len(), 1);
+}
+
+#[test]
+fn a_booked_op_tells_its_end_after_it_ran() {
+    let world = yard();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "build later", Some(WINDOW));
+    let mut book = lay("Ark");
+    book["height"] = json!(10);
+    turn(&world, 3, &[("b1", "schedule_run", book)]);
+    let entry = answered(chain, thread, "b1")["entry"].as_u64().unwrap();
+    rests(&world, 5);
+    chain.at(10, 0);
+    chain.at(11, 0);
+    assert_eq!(under_way(chain, thread).len(), 1);
+    rests(&world, 12);
+    launch(&world, "Ark");
+    chain.at(13, 0);
+    chain.at(14, 0);
+    let [end] = ends(chain, thread).try_into().unwrap();
+    let run = format!("run={entry}");
+    assert!(end.lines().next().unwrap().contains(&run), "{end}");
+}
+
+#[test]
+fn network_schema_says_when_an_ops_work_is_over() {
+    let world = yard();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "how does the yard work", Some(WINDOW));
+    let of_op = |op: &str| json!({ "program": YARD, "op": op });
+    let calls = [
+        ("s1", "network_schema", json!({ "program": YARD })),
+        ("s2", "network_schema", of_op("lay")),
+        ("s3", "network_schema", of_op("launch")),
+        ("s4", "network_schema", of_op("refuse")),
+    ];
+    turn(&world, 3, &calls);
+    let index = answered(chain, thread, "s1");
+    assert_eq!(index["end_later"], json!(["lay", "lay_owed"]));
+    assert_eq!(answered(chain, thread, "s2")["ends"], json!("later"));
+    assert_eq!(answered(chain, thread, "s3")["ends"], json!("at_once"));
+    assert_eq!(answered(chain, thread, "s4").get("ends"), None);
+}
+
+#[test]
+fn work_its_program_says_another_holds_calls_for_no_word_that_it_rests() {
+    let world = yard();
+    let chain = &world.chain;
+    let host = chain.host(&harness());
+    let ctx = host.query(chain.env(harness()));
+    let held = |id: &str, agent: AccountNumber| {
+        let resource = ::conversations_contract::Resource::new(YARD, "ship", id);
+        let place = Place::Resource {
+            resource,
+            root: None,
+        };
+        crate::given::held_by_another(&ctx, agent, &place.key())
+    };
+    assert!(held("waits-on-a-link", 7));
+    assert!(held("waits-on-one", 8));
+    assert!(!held("waits-on-one", 7), "its own move");
+    assert!(!held("adrift", 7));
+}

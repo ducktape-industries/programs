@@ -410,12 +410,10 @@ fn a_summary_after_a_tool_result_that_no_answer_came_for_waits_for_retry_which_a
     );
     world.mention("m3", "write it down");
     chain.at(5, 0);
-    let wait = tool_use(
-        "w1",
-        "wait_for",
-        json!({ "event": { "height": 100_000 }, "detach": true }),
-    );
-    model_says_after(chain, json!([wait]), "tool_use", WINDOW);
+    let listen = json!({ "listen": { "resource": chat::room("general"), "listening": true } });
+    let write = json!({ "program": ::conversations::PROGRAM, "op": listen });
+    let writes = tool_use("w1", "network_call", write);
+    model_says_after(chain, json!([writes]), "tool_use", WINDOW);
     chain.at(6, 0);
     let_call_run(chain, "w1");
     assert!(matches!(

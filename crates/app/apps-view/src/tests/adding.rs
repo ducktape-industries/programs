@@ -51,7 +51,7 @@ fn catalog() -> Vec<Offered> {
         offered("sessions", &[], &["sessions"], false),
         offered("ducktape-industries/town", &["sessions"], &[], false),
         offered("explorer", &[], &[], true),
-        offered("ducktape-industries/wake", &[], &[], false),
+        offered("ducktape-industries/rank", &[], &[], false),
     ]
 }
 
@@ -225,7 +225,7 @@ fn node(cx: &TestAppContext, voices: bool, namespace: Option<Holder>) {
 #[derive(Clone, Default)]
 struct Hosting {
     chat: Option<Vec<Capability>>,
-    wake: Option<Vec<Capability>>,
+    rank: Option<Vec<Capability>>,
     takes: Vec<Capability>,
     chain_places: bool,
     slot: Option<Vec<u64>>,
@@ -251,7 +251,7 @@ fn hosting(cx: &TestAppContext, hosting: Hosting) {
     let row = move |program: &str| {
         let grants = match program {
             "chat" => hosting.chat.clone()?,
-            "ducktape-industries/wake" => hosting.wake.clone()?,
+            "ducktape-industries/rank" => hosting.rank.clone()?,
             _ => return None,
         };
         Some(halo::Grants {
@@ -454,12 +454,12 @@ fn states_calling_out_and_the_screen(cx: &TestAppContext) {
     });
 }
 
-fn voted_to_add_wake(on: Hosting) -> Vec<valset::Op> {
+fn voted_to_add_rank(on: Hosting) -> Vec<valset::Op> {
     let mut cx = opened_where(true, Some(Holder::Account(21)), false, |cx| {
         hosting(cx, on);
         states_calling_out_and_the_screen(cx);
     });
-    cx.simulate_click("app-ducktape-industries/wake");
+    cx.simulate_click("app-ducktape-industries/rank");
     cx.run_until_parked();
     cx.simulate_click("apps-add");
     cx.run_until_parked();
@@ -524,13 +524,13 @@ fn an_app_that_runs_is_allowed_from_here_what_its_code_states_and_the_network_la
 
 #[test]
 fn an_app_added_is_first_voted_each_row_its_code_states_that_the_network_lacks() {
-    let voted = rows_voted("ducktape-industries/wake");
-    assert_eq!(voted_to_add_wake(Hosting::default()), voted);
+    let voted = rows_voted("ducktape-industries/rank");
+    assert_eq!(voted_to_add_rank(Hosting::default()), voted);
     let granted = Hosting {
-        wake: Some(CALLS_OUT.to_vec()),
+        rank: Some(CALLS_OUT.to_vec()),
         ..Hosting::default()
     };
-    assert_eq!(voted_to_add_wake(granted), voted[1..]);
+    assert_eq!(voted_to_add_rank(granted), voted[1..]);
 }
 
 fn passed_vote() -> Located {
@@ -616,10 +616,10 @@ fn added_by_name(namespace: Option<Holder>, app: &str) -> Vec<programs::Op> {
 
 #[test]
 fn a_free_name_in_a_namespace_is_set_by_the_reader_and_a_new_bare_name_waits_for_founding() {
-    let wake = offered("ducktape-industries/wake", &[], &[], false);
+    let rank = offered("ducktape-industries/rank", &[], &[], false);
     assert_eq!(
-        added_by_name(None, "ducktape-industries/wake"),
-        vec![op(change(&wake, &[]).unwrap(), Way::Held)]
+        added_by_name(None, "ducktape-industries/rank"),
+        vec![op(change(&rank, &[]).unwrap(), Way::Held)]
     );
     let mut cx = opened(true, None, false);
     cx.simulate_click("app-explorer");
@@ -632,7 +632,7 @@ fn a_free_name_in_a_namespace_is_set_by_the_reader_and_a_new_bare_name_waits_for
 fn a_name_held_by_a_key_with_no_account_is_the_votes_whomever_the_key_acts_as() {
     let held_by_a_key = |voices| {
         let mut cx = opened(voices, Some(Holder::Key(vec![5; 32])), false);
-        cx.simulate_click("app-ducktape-industries/wake");
+        cx.simulate_click("app-ducktape-industries/rank");
         cx.run_until_parked();
         cx
     };
@@ -777,7 +777,7 @@ fn why_an_add_was_refused_waits_for_its_account_and_is_never_told_to_another() {
 #[test]
 fn a_reader_who_holds_neither_name_nor_vote_reads_whose_it_is_to_add() {
     let mut cx = opened(false, Some(Holder::Account(99)), false);
-    cx.simulate_click("app-ducktape-industries/wake");
+    cx.simulate_click("app-ducktape-industries/rank");
     cx.run_until_parked();
     assert!(cx.has_text("Not you"), "{:?}", cx.texts());
     assert!(cx.find("apps-add").is_none(), "{:?}", cx.texts());
@@ -810,16 +810,16 @@ fn an_app_whose_need_runs_by_another_name_waits_until_both_names_are_the_same() 
 fn a_phone_opens_an_app_on_its_own_page_and_comes_back() {
     let mut cx = opened(true, Some(Holder::Account(21)), true);
     assert!(cx.find("apps-detail").is_none(), "{:?}", cx.texts());
-    cx.simulate_click("app-ducktape-industries/wake");
+    cx.simulate_click("app-ducktape-industries/rank");
     cx.run_until_parked();
     assert!(cx.find("apps-detail").is_some(), "{:?}", cx.texts());
-    assert!(cx.has_text("Add wake"), "{:?}", cx.texts());
+    assert!(cx.has_text("Add rank"), "{:?}", cx.texts());
 }
 
 #[test]
 fn an_app_that_is_added_says_when_it_starts_and_is_taken_back_until_then() {
     let mut cx = opened(true, Some(Holder::Account(21)), false);
-    cx.simulate_click("app-ducktape-industries/wake");
+    cx.simulate_click("app-ducktape-industries/rank");
     cx.run_until_parked();
     cx.simulate_click("apps-add");
     cx.run_until_parked();
@@ -831,28 +831,28 @@ fn an_app_that_is_added_says_when_it_starts_and_is_taken_back_until_then() {
     cx.run_until_parked();
     let cancel = Op::Cancel {
         height: HEIGHT + NOTICE,
-        program: "ducktape-industries/wake".into(),
+        program: "ducktape-industries/rank".into(),
     };
     let sent = cx.host().requests::<Submit<Programs>>();
     assert_eq!(sent.last(), Some(&cancel));
     assert_eq!(sent.len(), 2);
     assert!(cx.find("apps-take-back").is_none(), "{:?}", cx.texts());
-    assert!(cx.has_text("Add wake"), "{:?}", cx.texts());
+    assert!(cx.has_text("Add rank"), "{:?}", cx.texts());
 }
 
 #[test]
 fn an_app_whose_block_has_come_waits_to_start_and_is_not_added_again() {
-    let wake = offered("ducktape-industries/wake", &[], &[], false);
+    let rank = offered("ducktape-industries/rank", &[], &[], false);
     let waiting = Waiting::new(RefCell::new(vec![Pending {
         height: HEIGHT,
-        change: change(&wake, &[]).unwrap(),
+        change: change(&rank, &[]).unwrap(),
         by: Some(21),
     }]));
     let me = Some(Holder::Account(21));
     let mut cx = opened_where(true, me.clone(), false, |cx| {
         programs_answer(cx, me, waiting);
     });
-    cx.simulate_click("app-ducktape-industries/wake");
+    cx.simulate_click("app-ducktape-industries/rank");
     cx.run_until_parked();
     for line in ["Adding", "Starts once the network is ready for it"] {
         assert!(cx.has_text(line), "{line}: {:?}", cx.texts());

@@ -1,0 +1,241 @@
+//! How a passed op's own end reaches whoever asked the validators for it: valset beside approvals,
+//! awaits, a program that asks and one the vote sends to.
+use ::program::{Awaiting, Cause, Ctx, ExecCtx, MockChain, Program, QueryCtx};
+use awaits::{AwaitedCall, CallBrought, CallCame, Ending, Ends as _, WorkEnd};
+use borsh::{BorshDeserialize, BorshSerialize};
+use store::Item;
+
+use super::*;
+
+const ASKER: &str = "asker";
+const YARD: &str = "yard";
+const SIGNER: u64 = 15;
+const HEARD: Item<Vec<WorkEnd>> = Item::new("heard");
+
+#[derive(Clone, Debug, BorshSerialize, BorshDeserialize)]
+enum Asked {
+    Ask(approvals::Op),
+    Came(CallBrought),
+}
+
+struct Asker;
+
+impl Program for Asker {
+    const NAME: &'static str = ASKER;
+    type Op = Asked;
+    type Query = ();
+    type Reply = Vec<WorkEnd>;
+
+    fn query(ctx: &QueryCtx, (): ()) -> Result<Vec<WorkEnd>, Error> {
+        Ok(HEARD.get(ctx)?.unwrap_or_default())
+    }
+}
+
+impl Awaiting for Asker {
+    async fn execute(ctx: Ctx, asked: Asked) -> Result<(), Error> {
+        let op = match asked {
+            Asked::Ask(op) => op,
+            Asked::Came(brought) => {
+                let CallCame::End(end) = brought.came else {
+                    panic!("the run that asked is over: only the end is brought");
+                };
+                let mut heard = HEARD.get(&ctx)?.unwrap_or_default();
+                heard.push(end);
+                HEARD.put(&ctx, &heard);
+                return Ok(());
+            }
+        };
+        let mut call = ctx.call_raw(approvals::PROGRAM, abi::encode(&op));
+        let sent = AwaitedCall {
+            program: approvals::PROGRAM.into(),
+            ticket: call.ticket()?,
+        };
+        ctx.hold(sent, CallBrought::to_op(Asked::Came))?;
+        ctx.set_return_data(call.await?);
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, BorshSerialize, BorshDeserialize)]
+enum Work {
+    AtOnce,
+    Refused,
+    Begun,
+    Over(WorkEnd),
+}
+
+struct Yard;
+
+impl Program for Yard {
+    const NAME: &'static str = YARD;
+    type Op = Work;
+    type Query = ();
+    type Reply = ();
+
+    fn execute(ctx: &ExecCtx, work: Work) -> Result<(), Error> {
+        match work {
+            Work::AtOnce => Ok(()),
+            Work::Refused => Err(Error::new(code::NOT_FOUND, "no such work")),
+            Work::Begun => ctx.ending(Ending::later(&YARD, None)),
+            Work::Over(end) => ctx.end(&YARD, end),
+        }
+    }
+
+    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+fn network() -> MockChain {
+    let roles = MockHost::roles_and(
+        MockHost::roles_with(YARD, YARD),
+        abi::role::APPROVALS,
+        approvals::PROGRAM,
+    );
+    let mut chain = MockChain::founded(roles);
+    chain.seat_awaiting::<Valset>(crate::PROGRAM);
+    chain.seat::<approvals::Approvals>(approvals::PROGRAM);
+    chain.seat::<awaits::Awaits>(awaits::PROGRAM);
+    chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
+    chain.seat_awaiting::<Asker>(ASKER);
+    chain.seat::<Yard>(YARD);
+    for (program, account) in [
+        (crate::PROGRAM, 900),
+        (approvals::PROGRAM, 901),
+        (ASKER, 902),
+    ] {
+        chain.register(program, account);
+    }
+    chain.hold(key(SIGNER as u8), SIGNER);
+    identity_contract::mock::answer_identity(&chain);
+    let genesis = Genesis {
+        validators: [1, 2].map(member).to_vec(),
+        member_cap: 8,
+        queries: valset_contract::QueryPolicy::Signed,
+    };
+    chain.init(crate::PROGRAM, &genesis).unwrap();
+    chain
+}
+
+fn motion(work: &Work) -> Motion {
+    Motion::Role {
+        role: YARD.into(),
+        op: abi::encode(work),
+    }
+}
+
+fn votes(chain: &MockChain, voter: u8, op: &Op) {
+    let signed = Origin::Signed(key(voter));
+    chain.submit(signed, crate::PROGRAM, op).unwrap();
+}
+
+fn heard(chain: &MockChain) -> Vec<WorkEnd> {
+    let height = chain.env(ASKER).height;
+    chain.at(height + 4, 0);
+    chain.query(ASKER, &()).unwrap()
+}
+
+fn asked(work: &Work) -> MockChain {
+    let chain = network();
+    let ask = approvals::Op::AskFrom {
+        target: approvals::Target::Vote {
+            role: YARD.into(),
+            op: abi::encode(work),
+        },
+        why: "the yard is wanted".into(),
+        signers: vec![SIGNER],
+        from: "duck://example-0a1b2c3d/@ducktape-industries/task/7".into(),
+    };
+    let signed = || Origin::Signed(key(SIGNER as u8));
+    chain.submit(signed(), ASKER, &Asked::Ask(ask)).unwrap();
+    votes(&chain, 1, &Op::Vote(motion(work)));
+    let ran = approvals::Op::Ran { n: 1 };
+    chain.submit(signed(), approvals::PROGRAM, &ran).unwrap();
+    assert_eq!(heard(&chain), [], "the vote is still open");
+    chain
+}
+
+fn became(chain: &MockChain, work: &Work) -> Option<Outcome> {
+    let motion = motion(work);
+    match chain.query(crate::PROGRAM, &Query::Decision { motion }) {
+        Ok(Reply::Decision(decision)) => decision.map(|decision| decision.outcome),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn whoever_asked_for_a_vote_hears_what_its_op_came_to() {
+    let refusal = "the vote passed and its op was refused: no such work";
+    let refused = Outcome::Refused {
+        code: code::NOT_FOUND.into(),
+        why: "no such work".into(),
+    };
+    for (work, outcome, end) in [
+        (
+            Work::AtOnce,
+            Outcome::Applied,
+            WorkEnd::done("the vote passed and its op applied"),
+        ),
+        (Work::Refused, refused, WorkEnd::failed(refusal)),
+    ] {
+        let chain = asked(&work);
+        votes(&chain, 2, &Op::Vote(motion(&work)));
+        assert_eq!(became(&chain, &work), Some(outcome));
+        let request = ducklink::path(approvals::PROGRAM, &["1"]);
+        assert_eq!(heard(&chain), [end.at(request)]);
+    }
+}
+
+#[test]
+fn a_passed_op_whose_work_goes_on_ends_the_request_with_the_works_own_end() {
+    let chain = asked(&Work::Begun);
+    votes(&chain, 2, &Op::Vote(motion(&Work::Begun)));
+    assert_eq!(became(&chain, &Work::Begun), Some(Outcome::Applied));
+    assert_eq!(heard(&chain), [], "the yard is still at it");
+    let built = WorkEnd::done("the yard is built").at("@yard/1".to_owned());
+    let over = Work::Over(built.clone());
+    chain.submit(Origin::Signed(key(9)), YARD, &over).unwrap();
+    assert_eq!(heard(&chain), [built]);
+}
+
+#[test]
+fn a_motion_nobody_votes_for_any_more_ends_the_request_its_signers_answered() {
+    let chain = asked(&Work::AtOnce);
+    votes(&chain, 1, &Op::Unvote(motion(&Work::AtOnce)));
+    let came = heard(&chain);
+    assert_eq!(came.len(), 1);
+    assert_eq!(came[0].went, awaits::WorkWent::Failed);
+}
+
+#[test]
+fn nobody_else_sends_a_passed_op_on() {
+    let chain = network();
+    for op in [
+        Op::Carry {
+            role: YARD.into(),
+            op: abi::encode(&Work::AtOnce),
+        },
+        Op::Lapse,
+    ] {
+        let forged = chain.submit(Origin::Signed(key(1)), crate::PROGRAM, &op);
+        assert_eq!(forged.unwrap_err().code, code::UNAUTHORIZED);
+    }
+}
+
+#[test]
+fn a_vote_that_passes_an_op_says_its_work_goes_on_before_the_op_is_sent() {
+    let store = found(&[1], 8).unwrap();
+    let called = Env {
+        cause: Cause::Call { ticket: 7 },
+        roles: MockHost::roles_with(YARD, YARD),
+        ..env(Origin::Signed(key(1)))
+    };
+    let vote = Op::Vote(motion(&Work::AtOnce));
+    <Valset as Program>::execute(&store.exec(called), vote).unwrap();
+    let sent: Vec<String> = store
+        .take_emissions()
+        .into_iter()
+        .map(|message| message.target)
+        .collect();
+    assert_eq!(sent, [awaits::PROGRAM, crate::PROGRAM]);
+}

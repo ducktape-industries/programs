@@ -92,19 +92,19 @@ impl Program for Checks {
     type Reply = Vec<forge::Watched>;
 
     fn execute(ctx: &ExecCtx, op: forge_ci_contract::Op) -> Result<(), Error> {
-        let forge_ci_contract::Op::Heard(event) = op else {
+        let forge_ci_contract::Op::Happened { events: told } = op else {
             return Ok(());
         };
         let refused = REFUSED_CHANGE.get(ctx)?;
-        let of_it = matches!(event, forge::Watched::Staged { n, .. } if Some(n) == refused);
-        if of_it {
+        let of_it = |event: &forge::Watched| matches!(event, forge::Watched::Staged { n, .. } if Some(*n) == refused);
+        if told.iter().any(of_it) {
             return Err(program::wrong_state("it runs no checks here"));
         }
         if REFUSES_ALL.get(ctx)?.unwrap_or(false) {
             return Err(program::wrong_state("it is broken\nand says more"));
         }
         let mut events = EVENTS.get(ctx)?.unwrap_or_default();
-        events.push(event);
+        events.extend(told);
         EVENTS.put(ctx, &events);
         Ok(())
     }
@@ -151,6 +151,7 @@ impl MemorySandbox {
         let access = chain.seat::<access::Access>("access");
         let runner = chain.seat::<Runner>(RUNNER);
         chain.seat::<Checks>(CHECKS);
+        chain.seat::<awaits::Awaits>(awaits::PROGRAM);
         chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
         for (key, account) in super::HOLDERS {
             chain.hold(key, account);

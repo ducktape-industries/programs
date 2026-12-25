@@ -33,8 +33,10 @@ pub const WITHDRAWING: Item<Option<Vec<u8>>> = Item::new("withdrawing");
 pub const LISTENED: Set<(String, TaskId, String)> = Set::new("kl/");
 pub const CLOSED: Map<(TaskId, String), String> = Map::new("ks/");
 pub const WAITS: Map<TaskId, Wait> = Map::new("w/");
+pub const MORE_WAITS: Map<(TaskId, u64), Wait> = Map::new("wm/");
 pub const AWAITED: Set<(AccountNumber, TaskId)> = Set::new("wa/");
 pub const TELLING: Map<u64, (TaskId, bool)> = Map::new("wt/");
+pub const TOLD_OF: Map<u64, Vec<String>> = Map::new("we/");
 pub const SHELVES: Set<(AccountNumber, u8, u64, TaskId)> = Set::new("sh/");
 pub const SHELVED: Item<Option<Vec<u8>>> = Item::new("shelved");
 pub const STAGES: Map<TaskId, Stages> = Map::new("sg/");
@@ -75,8 +77,10 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     LISTENED.table(),
     CLOSED.table(),
     WAITS.table(),
+    MORE_WAITS.table(),
     AWAITED.table(),
     TELLING.table(),
+    TOLD_OF.table(),
     SHELVES.table(),
     SHELVED.table(),
     STAGES.table(),

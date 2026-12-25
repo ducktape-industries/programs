@@ -9,6 +9,9 @@ use ::program::{
     invalid, not_found, stale, unauthorized, wrong_state,
 };
 
+use awaits_contract::WorkEnd;
+
+use super::ends::{Work, ends, starts};
 use super::{not_yet, open_link, open_or_untold, peer_of, proving_root, put_link};
 use crate::hosts;
 use crate::light;
@@ -351,7 +354,7 @@ pub(crate) fn request(ctx: &ExecCtx, requesting: Requesting) -> Result<(), Error
     UNCLAIMED.insert(ctx, &request);
     ASKED.insert(ctx, &(link, request));
     ctx.set_return_data(abi::encode(&request));
-    Ok(())
+    starts(ctx, &Work::Request(request))
 }
 
 pub(crate) fn claim(ctx: &ExecCtx, request: u64) -> Result<(), Error> {
@@ -460,15 +463,13 @@ pub(crate) fn received(ctx: &ExecCtx, request: u64) -> Result<(), Error> {
             taken.blob
         )));
     }
-    ended(ctx, request, taken, Carrying::Received);
-    Ok(())
+    ended(ctx, request, taken, Carrying::Received)
 }
 
 pub(crate) fn failed(ctx: &ExecCtx, request: u64, why: String) -> Result<(), Error> {
     let key = our_halo(ctx)?;
     let taken = claimed_by(ctx, request, &key)?;
-    ended(ctx, request, taken, Carrying::Failed { why });
-    Ok(())
+    ended(ctx, request, taken, Carrying::Failed { why })
 }
 
 pub(crate) fn cancel(ctx: &ExecCtx, request: u64) -> Result<(), Error> {
@@ -483,7 +484,7 @@ pub(crate) fn cancel(ctx: &ExecCtx, request: u64) -> Result<(), Error> {
     }
     match taken.state {
         Carrying::Open | Carrying::Claimed { .. } => {
-            ended(ctx, request, taken, Carrying::Cancelled);
+            ended(ctx, request, taken, Carrying::Cancelled)?;
         }
         _ => CARRIAGES.remove(ctx, &request),
     }
@@ -498,7 +499,7 @@ pub(crate) fn left(ctx: &ExecCtx, before: &[Relay], after: &[Relay]) -> Result<(
         for (key, request) in CLAIMS.scan(ctx, CLAIMS.prefix_of(&halo.key))? {
             let taken = claimed_by(ctx, request, &key)?;
             let why = "the halo that claimed it speaks for this network no more".to_owned();
-            ended(ctx, request, taken, Carrying::Failed { why });
+            ended(ctx, request, taken, Carrying::Failed { why })?;
         }
     }
     Ok(())
@@ -520,11 +521,17 @@ pub(super) fn index_asked(ctx: &ExecCtx) -> Result<(), Error> {
 pub(super) fn closed(ctx: &ExecCtx, request: u64, name: &str) -> Result<(), Error> {
     let taken = carriage(ctx, request)?;
     let why = format!("link {} to {name} closed", taken.link);
-    ended(ctx, request, taken, Carrying::Failed { why });
-    Ok(())
+    ended(ctx, request, taken, Carrying::Failed { why })
 }
 
-fn ended(ctx: &ExecCtx, request: u64, mut taken: Carriage, state: Carrying) {
+fn ended(ctx: &ExecCtx, request: u64, mut taken: Carriage, state: Carrying) -> Result<(), Error> {
+    let outcome = match &state {
+        Carrying::Open | Carrying::Claimed { .. } => return Ok(()),
+        Carrying::Received => WorkEnd::done(format!("the blob asked for as {request} came")),
+        Carrying::Failed { why } => WorkEnd::failed(why.clone()),
+        Carrying::Cancelled => WorkEnd::withdrawn(format!("request {request} was cancelled")),
+    };
+    ends(ctx, &Work::Request(request), outcome)?;
     if let Carrying::Claimed { key } = &taken.state {
         CLAIMS.remove(ctx, &(key.clone(), request));
         WRITTEN_AT.remove(ctx, &CARRIAGES.key(&request));
@@ -534,7 +541,7 @@ fn ended(ctx: &ExecCtx, request: u64, mut taken: Carriage, state: Carrying) {
     taken.state = state.clone();
     CARRIAGES.put(ctx, &request, &taken);
     let Some(told) = taken.told else {
-        return;
+        return Ok(());
     };
     let carried = Carried {
         request,
@@ -544,6 +551,7 @@ fn ended(ctx: &ExecCtx, request: u64, mut taken: Carriage, state: Carrying) {
     let op = [told, abi::encode(&carried)].concat();
     let news = ctx.emit_raw(taken.program, op, Wanted::Wanted);
     TELLING.put(ctx, &(news.program, news.seq), &request);
+    Ok(())
 }
 
 pub(super) fn answered(

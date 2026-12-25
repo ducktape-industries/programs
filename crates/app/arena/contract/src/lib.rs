@@ -23,6 +23,7 @@ pub const CADENCE: Declared = Declared {
 )]
 pub enum Op {
     #[tool_op(
+        ends = at_once,
         description = "Open the public pulse court. Opening again keeps the game in progress."
     )]
     Open,

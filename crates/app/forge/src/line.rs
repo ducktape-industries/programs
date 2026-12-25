@@ -6,6 +6,7 @@ use ::program::{
     wrong_state,
 };
 use abi::open::Open;
+use awaits_contract::WorkWent;
 use identity_contract::CallsAccount as _;
 use scheduler_contract::{RunRefused, When};
 use store::Listing;
@@ -332,11 +333,10 @@ pub(crate) async fn entered(ctx: &Ctx, repo: &str, n: u64) -> Result<(), Error> 
             step_refused(ctx, &line, &refused.message)?;
         }
     }
-    ctx.set_return_data(abi::encode(&became(ctx, repo, n)?));
     Ok(())
 }
 
-fn became(ctx: &QueryCtx, repo: &str, n: u64) -> Result<OpReply, Error> {
+pub(crate) fn became(ctx: &QueryCtx, repo: &str, n: u64) -> Result<OpReply, Error> {
     let height = ctx.env().height;
     if let Some(left) = last_left(ctx, repo, n)? {
         return Ok(OpReply::Left {
@@ -370,7 +370,7 @@ pub(crate) fn leave(
         Some(account) => ctx.called(account)?,
         None => ctx.env().program.clone(),
     };
-    left(
+    given_up(
         ctx,
         repo,
         n,
@@ -382,7 +382,15 @@ pub(crate) fn leave(
     })
 }
 
+pub(crate) fn given_up(ctx: &ExecCtx, repo: &str, n: u64, why: &str) -> Result<bool, Error> {
+    left_as(ctx, repo, n, why, WorkWent::Withdrawn)
+}
+
 pub(crate) fn left(ctx: &ExecCtx, repo: &str, n: u64, reason: &str) -> Result<bool, Error> {
+    left_as(ctx, repo, n, reason, WorkWent::Failed)
+}
+
+fn left_as(ctx: &ExecCtx, repo: &str, n: u64, reason: &str, went: WorkWent) -> Result<bool, Error> {
     let place = (repo.to_owned(), n);
     let Some((into, seq)) = MERGE_PLACE.get(ctx, &place)? else {
         return Ok(false);
@@ -405,6 +413,8 @@ pub(crate) fn left(ctx: &ExecCtx, repo: &str, n: u64, reason: &str) -> Result<bo
         reason: reason.to_owned(),
     };
     crate::watchers::tell(ctx, &event)?;
+    let said = format!("{repo} change {n} left its merge line: {reason}");
+    crate::ends::merge_ended(ctx, repo, n, went, said)?;
     Ok(true)
 }
 
@@ -521,7 +531,7 @@ pub(crate) fn tell_ci_what_waits_for_it(ctx: &ExecCtx) -> Result<(), Error> {
             continue;
         };
         if crate::checks::waits_for_ci(ctx, &repo, &staged.commit)? {
-            crate::ci::tell(ctx, &staged_event(&repo, &into, staged));
+            crate::ci::tell(ctx, &staged_event(&repo, &into, staged))?;
         }
     }
     Ok(())

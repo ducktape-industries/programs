@@ -1,7 +1,7 @@
-//! What harness itself tells a conversation, kept as the facts of each kind: a wait or run over, a
-//! work conversation closed, a room's rules, the network's context, the system prompt, handed text,
-//! a tag no one took, work taken back, room for more work.
-use crate::{ContextPiece, ModelKept, Place, Spot};
+//! What harness itself tells a conversation, kept as the facts of each kind: work a call started
+//! ended, a wait or run over, a work conversation closed, a room's rules, the network's context, the
+//! system prompt, handed text, a tag no one took, work taken back, room for more work.
+use crate::{ContextPiece, ModelKept, Place, Spot, UnderWay};
 use ::program::Principal;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::{AccountNumber, Standing};
@@ -90,6 +90,13 @@ pub enum HarnessNotice {
     },
     /// Fewer of the agent's conversations are at work than the number its settings file keeps.
     RoomForWork { at_work: u64, keep: u64 },
+    /// Waits this conversation kept are over: how each thing they were for stands.
+    WaitsGone { left: Vec<String> },
+    /// Work a call of this agent started came to its end, in the words of the program that did it.
+    WorkEnded {
+        of: UnderWay,
+        outcome: awaits_contract::WorkEnd,
+    },
 }
 
 /// A message owed an answer where it was said: its line, who said it and where.
@@ -171,6 +178,8 @@ impl HarnessNotice {
             HarnessNotice::NotTaken { .. } => "not-taken",
             HarnessNotice::TakenBack { .. } => "taken-back",
             HarnessNotice::RoomForWork { .. } => "room-for-work",
+            HarnessNotice::WaitsGone { .. } => "waits-gone",
+            HarnessNotice::WorkEnded { .. } => "work-ended",
         }
     }
 

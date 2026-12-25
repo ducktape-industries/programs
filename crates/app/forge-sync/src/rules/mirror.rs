@@ -7,6 +7,7 @@ use ::program::{
     Error, ExecCtx, MessageId, Outcome, QueryCtx, Reply as Wanted, already_exists, code, not_found,
     unexpected_reply, wrong_state,
 };
+use awaits_contract::{Ending, Ends as _, WorkEnd};
 use crosspond_contract::{Carried, Carrying, Delivery, LinkId};
 use forge_contract::{PackFrom, Received, RefMove, Repo, hash_of};
 use forge_sync_protocol::{Answer, Code, PAGE, Ref, asks_whole_packs};
@@ -125,6 +126,11 @@ pub(crate) fn end(ctx: &ExecCtx, local: String) -> Result<(), Error> {
     programs_contract::by_the_vote_or_the_names_holder(ctx, "ends a mirror")?;
     let row = mirror_of(ctx, &local)?;
     stopped(ctx, &row)?;
+    sync_ended(
+        ctx,
+        &row,
+        WorkEnd::withdrawn(format!("mirror {local} was ended")),
+    )?;
     MIRRORS.remove(ctx, &local);
     let held = match local_repo(ctx, &local) {
         Ok(held) => held,
@@ -247,6 +253,10 @@ fn start(ctx: &ExecCtx, row: Mirror) -> Result<(), Error> {
             ),
         ));
     }
+    let local = &row.local;
+    let restarted = format!("mirror {local}'s sync was stopped for a newer one");
+    sync_ended(ctx, &row, WorkEnd::withdrawn(restarted))?;
+    ctx.ending(Ending::later(local, mirror_link(ctx, local)?))?;
     let asked = next_ask(ctx)?;
     let op = forge_sync_protocol::Op::Repo {
         repo: row.repo.clone(),
@@ -429,15 +439,35 @@ fn moved(ctx: &ExecCtx, mut row: Mirror, state: Syncing) -> Result<(), Error> {
     Ok(())
 }
 
+fn sync_ended(ctx: &ExecCtx, row: &Mirror, ended: WorkEnd) -> Result<(), Error> {
+    ctx.end(&row.local, ended.at(mirror_link(ctx, &row.local)?))
+}
+
+fn mirror_link(ctx: &QueryCtx, local: &str) -> Result<Option<String>, Error> {
+    let forge = role(ctx, forge_contract::ROLE)?;
+    Ok(ducklink::path(&forge, &[local]))
+}
+
 fn failed(ctx: &ExecCtx, row: Mirror, why: String) -> Result<(), Error> {
     stages_given_up(ctx, &row)?;
     cleared(ctx, &row)?;
+    let local = &row.local;
+    sync_ended(
+        ctx,
+        &row,
+        WorkEnd::failed(format!("mirror {local} did not sync: {why}")),
+    )?;
     moved(ctx, row, Syncing::Failed { why })
 }
 
 fn done(ctx: &ExecCtx, mut row: Mirror) -> Result<(), Error> {
     cleared(ctx, &row)?;
     earlier_stages_given_up(ctx, &row.local)?;
+    let Mirror {
+        local, link, repo, ..
+    } = &row;
+    let in_step = format!("mirror {local} is in step with {repo} of the network over link {link}");
+    sync_ended(ctx, &row, WorkEnd::done(in_step))?;
     row.synced = Some(ctx.env().height);
     moved(ctx, row, Syncing::Idle)
 }

@@ -1,4 +1,4 @@
-//! Forge owns the labels for links to its changes and to the checks on its commits.
+//! Forge owns the labels for links to its changes, its commits and the checks on them.
 use ::program::preview::{Preview, PreviewBody};
 use ::program::{Error, QueryCtx};
 
@@ -13,6 +13,10 @@ pub(crate) fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, E
         let known = crate::state::REPOS.has(ctx, &check.repo);
         let (repo, commit) = (&check.repo, short(&check.commit));
         return Ok(known.then(|| format!("{repo} {commit} · {}", check.context)));
+    }
+    if let Some((repo, commit)) = crate::commit_link(path) {
+        let known = crate::state::REPOS.has(ctx, &repo);
+        return Ok(known.then(|| format!("{repo} {}", short(&commit))));
     }
     let Some((repo, n)) = crate::change_link(path) else {
         return Ok(None);
@@ -36,9 +40,10 @@ pub(crate) fn preview(
 ) -> Result<Option<Preview>, Error> {
     let Some(link) = crate::code_link(path) else {
         let labelled = label(ctx, path)?;
-        let caption = match crate::check_link(path) {
-            Some(_) => "Forge check",
-            None => "Forge change",
+        let caption = match (crate::check_link(path), crate::commit_link(path)) {
+            (Some(_), _) => "Forge check",
+            (None, Some(_)) => "Forge commit",
+            (None, None) => "Forge change",
         };
         return Ok(labelled.map(|title| Preview {
             title,

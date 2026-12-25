@@ -5,6 +5,11 @@ use abi::session::{Declared, Event, Input, Log, Session, Tick};
 use abi::{BlobId, Root};
 use sessions_contract::{Op, Query};
 
+pub const ENDS: &str = "\
+    Declare at_once\nClaim at_once\nCommit at_once\nRelease at_once\nSettle at_once\n\
+    Unsigned at_once\nLift at_once\nFail at_once\nChecked at_once\n\
+    CarryOn at_once\n";
+
 pub(crate) struct Ops;
 
 pub(crate) struct Queries;

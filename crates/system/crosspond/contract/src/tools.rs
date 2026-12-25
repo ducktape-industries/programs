@@ -3,10 +3,29 @@
 use ::program::schema::{Return, returns};
 use ::program::tools::{Described, Tool, example};
 
+use awaits_contract::{CallBrought, CallCame, WorkEnd};
+
 use crate::{
     Acked, CertificateKind, Door, Header, Holder, LinkId, NetworkId, Op, Query, READS_CARDS, Relay,
     StandingRow, StateProof, Way,
 };
+
+pub const ENDS: &str = "\
+    Open at_once\nRepin at_once\nClose at_once\nPort at_once\nSend later\n\
+    SendFor later\nHeader at_once\nDeliverProven at_once\nHold at_once\n\
+    Acked at_once\nRelays at_once\nJoin at_once\nHalos at_once\nDoor at_once\n\
+    Confirm at_once\nGenesis at_once\nLink at_once\nIntroduce at_once\nConnect later\n\
+    DiscoveryFailed at_once\nDiscovered at_once\nSendAbout later\nRows at_once\n\
+    ServeRows at_once\nCarryOn at_once\nDeliverCarded at_once\nPeerReads at_once\n\
+    DeliverPictures at_once\nSpoken at_once\nHeard at_once\nOffer at_once\n\
+    Withdraw at_once\nRequest later\nClaim at_once\nServe at_once\nReceived at_once\n\
+    Failed at_once\nCancel at_once\nSaid at_once\nUnspoken at_once\nPeriod at_once\n\
+    Meet at_once\nMeets at_once\nReported at_once\nWritten at_once\nLetters at_once\n\
+    Learn at_once\nRecorded at_once\nUnrecorded at_once\nStands at_once\nStand at_once\n\
+    Stuck at_once\nClosed at_once\nEnd at_once\nTold at_once\nLater at_once\n\
+    Settle at_once\nWatch at_once\nBringCard at_once\nBringCards at_once\n\
+    Run at_once\nEnded at_once\n\
+    Wrote at_once\n";
 
 pub struct Ops;
 
@@ -130,7 +149,7 @@ impl Described for Ops {
             ),
             op(
                 "Send",
-                "Send op, the borsh of an op of the program bound to port on the other end of link to, as the sending account: it runs there as the account that network issues this account over that link, unless deadline (unix ms) passes first. Any account, as itself; refused not_yet on a link not confirmed yet, capacity for a packet larger than the link takes. Returns the packet's sequence number, which Status follows.",
+                "Send op, the borsh of an op of the program bound to port on the other end of link to, as the sending account: it runs there as the account that network issues this account over that link, unless deadline (unix ms) passes first. Any account, as itself; refused not_yet on a link not confirmed yet, capacity for a packet larger than the link takes. Returns the packet's sequence number, which Status follows. It ends with what the op came to there: its answer or refusal, the end the program there says later where the answer is not one and both networks carry ends, or the link closing first.",
                 Op::Send {
                     to: LINK,
                     port: "chat".into(),
@@ -140,7 +159,7 @@ impl Described for Ops {
             ),
             op(
                 "SendFor",
-                "Send as Send does, for one of the accounts of the program bound to the port role here; the packet names that role as via. told, when given, is the start of an op of that program: once the packet's ack lands, or a Close of its link ends it, crosspond sends it there with the borsh of a Delivery { to, seq, result } appended. That program alone. Returns the packet's sequence number.",
+                "Send as Send does, for one of the accounts of the program bound to the port role here; the packet names that role as via. told, when given, is the start of an op of that program: once the packet's ack lands, or a Close of its link ends it, crosspond sends it there with the borsh of a Delivery { to, seq, result } appended. That program alone. Returns the packet's sequence number, and ends as Send does.",
                 Op::SendFor {
                     to: LINK,
                     port: "chat".into(),
@@ -274,7 +293,7 @@ impl Described for Ops {
             ),
             op(
                 "Connect",
-                "Ask for the offered network's proved relay list. Only the introduction's asker, after the signer ran that asker's approvals vote for this program's HTTP grant and the grant holds. Give that request's number. No manual Link follows.",
+                "Ask for the offered network's proved relay list. Only the introduction's asker, after the signer ran that asker's approvals vote for this program's HTTP grant and the grant holds. Give that request's number. No manual Link follows. It ends once this network is linked with that one, or with why the attempt failed.",
                 Op::Connect { approval: 3 },
             ),
             op(
@@ -306,7 +325,7 @@ impl Described for Ops {
             ),
             op(
                 "SendAbout",
-                "Send as SendFor does, carrying the cards (name, picture, what the account is, when its card changed) of the sending account and then of each account of about, in that order, as many as one relay frame to that network takes beside the packet; accounts of other networks are skipped. The cards are committed beside every packet; they ride to a network whose crosspond proved it reads them (PeerReads), and to any other the packet goes as SendFor sends it. The program bound to the port role alone. Returns the packet's sequence number.",
+                "Send as SendFor does, carrying the cards (name, picture, what the account is, when its card changed) of the sending account and then of each account of about, in that order, as many as one relay frame to that network takes beside the packet; accounts of other networks are skipped. The cards are committed beside every packet; they ride to a network whose crosspond proved it reads them (PeerReads), and to any other the packet goes as SendFor sends it. The program bound to the port role alone. Returns the packet's sequence number, and ends as Send does.",
                 Op::SendAbout {
                     to: LINK,
                     port: "chat".into(),
@@ -416,7 +435,7 @@ impl Described for Ops {
             ),
             op(
                 "Request",
-                "Ask a link's network for a blob it offered for a protocol role, by its id and length, and answer the request's number. One halo of this network claims it, fetches the bytes once and ends it Received once blobs holds them, or Failed; told, when given, is the asking program's own op prefix it is sent with a Carried when it ends, and the request's row goes once it applies that; without told, or when it refuses, the row stays until Cancel. Only the program bound to the role.",
+                "Ask a link's network for a blob it offered for a protocol role, by its id and length, and answer the request's number. One halo of this network claims it, fetches the bytes once and ends it Received once blobs holds them, or Failed; told, when given, is the asking program's own op prefix it is sent with a Carried when it ends, and the request's row goes once it applies that; without told, or when it refuses, the row stays until Cancel. It ends as the bytes come or cannot. Only the program bound to the role.",
                 Op::Request {
                     link: LINK,
                     port: "crosspond/release".into(),
@@ -631,7 +650,7 @@ impl Described for Ops {
             ),
             op(
                 "Later",
-                "Say, while a packet runs in this program, that its outcome comes after the run: message is the message number of the run's own cause, the message crosspond handed the packet over in. The packet then settles, and the other network hears what became of it, only with the Settle that names the same number, however many blocks later; the packets after it go on. A run that fails settles with its refusal as any does. Only the program filling the packet's port, in that run.",
+                "Say, while a packet runs in this program as a message of crosspond's, that its outcome comes after the run (a packet to a protocol role, or one the program filling the same role sent there; any other runs as a call, which its program defers itself): message is the message number of the run's own cause, the message crosspond handed the packet over in. The packet then settles, and the other network hears what became of it, only with the Settle that names the same number, however many blocks later; the packets after it go on. A run that fails settles with its refusal as any does. Only the program filling the packet's port, in that run.",
                 Op::Later { message: 41 },
             ),
             op(
@@ -665,6 +684,34 @@ impl Described for Ops {
                 Op::BringCards {
                     link: LINK,
                     after: None,
+                },
+            ),
+            op(
+                "Run",
+                "Run a packet to a role that speaks no protocol, sent by an account of the other network and not by the program filling that role there: call its op as the account issued here, ask for the call's end, and settle the packet with its answer, once the other end took the word that the end comes later where it does. crosspond sends it to itself.",
+                Op::Run {
+                    link: LINK,
+                    seq: 41,
+                    packet: [7; 32],
+                    account: 18,
+                    port: "ducktape-industries/task".into(),
+                    op: Vec::new(),
+                },
+            ),
+            op(
+                "Ended",
+                "What came of a packet's op after the packet's own run: its end, which goes to the other network in a packet to its crosspond, or its answer where the run was cut short, which settles the packet. The awaits program alone.",
+                Op::Ended {
+                    link: LINK,
+                    seq: 41,
+                    packet: [7; 32],
+                    brought: CallBrought {
+                        call: awaits_contract::AwaitedCall {
+                            program: "ducktape-industries/task".into(),
+                            ticket: 96,
+                        },
+                        came: CallCame::End(WorkEnd::done("change 12 merged into main")),
+                    },
                 },
             ),
             op(

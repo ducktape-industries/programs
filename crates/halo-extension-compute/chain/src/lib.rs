@@ -76,6 +76,7 @@ impl Program for Compute {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const ENDS: &'static str = Op::ENDS;
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
@@ -212,9 +213,10 @@ impl Awaiting for Compute {
             Op::Requeue { id, why } => requeue(&ctx, id, why).await,
             Op::Lost { node, limit } => {
                 let lost = lost(&ctx, node.clone(), limit).await?;
-                ctx.set_return_data(abi::encode(&lost));
                 let left = lost == LostRuns::Back { left: true };
-                halo_queue::lost_on(&ctx, left, &Op::Lost { node, limit }).await
+                halo_queue::lost_on(&ctx, left, &Op::Lost { node, limit }).await?;
+                ctx.set_return_data(abi::encode(&lost));
+                Ok(())
             }
             Op::Hear => {
                 let lost = Op::Lost {

@@ -28,6 +28,12 @@ answer it. Shapes: `../contract`; the placed code: `../halo`.
 Every query is answered for anyone. None answers a credential: `Sealed` answers an account as it was
 sealed.
 
+## How a call ends
+
+`Add`, `AddMany` and `Register` answer as the account is kept, and end once its node checked it: ready,
+failed with why, removed before it was, or on a node that left before it said anything. `AddMany`
+ends once every account it added has.
+
 ## A sealed account
 
 What `Add`, `AddMany` and `Register` carry as `sealed` is an age file to the node's ed25519 key

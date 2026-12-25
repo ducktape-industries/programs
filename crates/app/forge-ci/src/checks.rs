@@ -1,5 +1,7 @@
 //! Checks: one attempt of one job each, from queued to how it ended, what that lets go on in its
 //! run, and the status forge is told, which says it to whoever reads the commit.
+use std::collections::BTreeSet;
+
 use ::program::{Error, ExecCtx, QueryCtx, Reply, code, wrong_state};
 use forge_ci_contract::{Need, State};
 use forge_contract::CheckState;
@@ -8,7 +10,7 @@ use crate::state::{
     CHECKS, CHECKS_AT_COMMIT, CHECKS_GOING, CHECKS_OF_RUN, CheckRow, Job, LAST_CHECK, RUNS_WAITING,
     RunRow, load_check, load_run, next, of_run,
 };
-use crate::{forge, keeps, lines, offers, red};
+use crate::{asks, forge, keeps, lines, offers, red};
 
 const WAITS_FOR_THE_RUN_BEFORE: &str = "waits for the run of this file before it to end";
 
@@ -162,7 +164,7 @@ pub(crate) fn finish(ctx: &ExecCtx, check: CheckRow, ending: Ending) -> Result<(
         };
         red::tell(ctx, &run, red)?;
     }
-    Ok(())
+    asks::run_moved(ctx, run.id)
 }
 
 pub(crate) fn go(ctx: &ExecCtx, run: &RunRow) -> Result<(), Error> {
@@ -268,7 +270,7 @@ pub(crate) fn rerun(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         other.job == check.job && other.attempt > check.attempt && other.state.going()
     });
     if runs_again_already {
-        return Ok(());
+        return asks::begin_with(ctx, &run.repo, &run.commit, &run.event, &[run.id]);
     }
     if check.state == State::Waiting {
         return Err(wrong_state(format!(
@@ -282,7 +284,9 @@ pub(crate) fn rerun(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         )));
     }
     again(ctx, &run, &checks, &check)?;
-    lines::next_goes(ctx, &run)
+    lines::next_goes(ctx, &run)?;
+    asks::run_moved(ctx, run.id)?;
+    asks::begin_with(ctx, &run.repo, &run.commit, &run.event, &[run.id])
 }
 
 fn again(ctx: &ExecCtx, run: &RunRow, checks: &[CheckRow], check: &CheckRow) -> Result<(), Error> {
@@ -323,15 +327,20 @@ pub(crate) fn supersede(
             close(ctx, run, check, Ending::superseded(why, by))?;
         }
     }
-    Ok(())
+    asks::run_moved(ctx, run.id)
 }
 
 pub(crate) fn end_repository(ctx: &ExecCtx, repo: &str, why: &str) -> Result<(), Error> {
+    let mut ended = BTreeSet::new();
     for (_, id) in CHECKS_GOING.scan(ctx, CHECKS_GOING.prefix_of(&repo.to_owned()))? {
         let check = load_check(ctx, id)?;
         let run = load_run(ctx, check.run)?;
         RUNS_WAITING.remove(ctx, &run.id);
         close(ctx, &run, check, Ending::superseded(why, None))?;
+        ended.insert(run.id);
+    }
+    for run in ended {
+        asks::run_moved(ctx, run)?;
     }
     Ok(())
 }

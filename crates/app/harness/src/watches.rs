@@ -124,7 +124,8 @@ pub(crate) async fn watch(ctx: Ctx, watch: u64) -> Result<(), Error> {
     let started = ctx.env().time;
     let answered = ctx.call_raw_as(row.agent, target, op).await;
     if let Streamed::Egress(request) = &row.request {
-        crate::usage::egress::called(&ctx, row.thread, &row.call, request, started, &answered)?;
+        let heard = answered.as_deref();
+        crate::usage::egress::called(&ctx, row.thread, &row.call, request, started, heard)?;
     }
     let said = unheard(answered, row.request.place());
     ended(&ctx, watch, &row, said).await

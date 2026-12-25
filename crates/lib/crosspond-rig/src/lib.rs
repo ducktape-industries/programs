@@ -16,7 +16,8 @@ use commonware_cryptography::{Digestible as _, Hasher as _, Sha256, Signer as _,
 use commonware_runtime::{Supervisor as _, deterministic};
 use commonware_utils::ordered::Set;
 use node::{Block, Settled};
-use state::{Commitment, OpProof, RowAt, Slot};
+use state::{Commitment, OpProof, RowAt, Rows, Slot, Storage};
+use tempfile::TempDir;
 
 pub mod halo;
 
@@ -82,6 +83,26 @@ pub fn certificate(
     finalization.encode().to_vec()
 }
 
+/// Where a network's logs keep the index each takes its blocks by.
+pub struct Kept {
+    rows: Storage,
+    _dir: TempDir,
+}
+
+impl Kept {
+    pub fn made() -> Kept {
+        let dir = tempfile::tempdir().expect("a folder of its own is made");
+        let rows = Storage::open(dir.path()).expect("a new store opens");
+        Kept { rows, _dir: dir }
+    }
+
+    pub async fn log(&self, context: Context, name: &str) -> Commitment<Context> {
+        let rows = Rows::of(&self.rows, name);
+        let opened = Commitment::reopen(context, name, rows).await;
+        opened.expect("a new log opens").0
+    }
+}
+
 struct Closed {
     height: u64,
     header: Header,
@@ -94,6 +115,7 @@ pub struct Network {
     epoch_length: u64,
     network: Commitment<Context>,
     crosspond: Commitment<Context>,
+    _kept: Kept,
     closed: Option<Closed>,
 }
 
@@ -104,18 +126,20 @@ impl Network {
         validators: &[u64],
         epoch_length: u64,
     ) -> Network {
+        let kept = Kept::made();
         let log = async |label: &'static str| {
-            let kept = format!("{name}-{label}");
-            Commitment::open(context.child(label), &kept)
-                .await
-                .expect("a new log opens")
+            let name = format!("{name}-{label}");
+            kept.log(context.child(label), &name).await
         };
+        let network = log("network").await;
+        let crosspond = log("crosspond").await;
         Network {
             name: name.to_owned(),
             validators: validators.to_vec(),
             epoch_length,
-            network: log("network").await,
-            crosspond: log("crosspond").await,
+            network,
+            crosspond,
+            _kept: kept,
             closed: None,
         }
     }

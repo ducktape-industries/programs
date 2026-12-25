@@ -149,7 +149,7 @@ pub enum Registration {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "Add an account to a node model is placed on, or add one you added again, which replaces it and moves it to that node: its name, the base it calls (api.anthropic.com is anthropic; api.openai.com and chatgpt.com are openai; generativelanguage.googleapis.com is google), its kind, and the account itself (credential included) sealed to the node's key: an age file to that ed25519 key of the borsh of this program's id and the account's JSON bytes, `name` and `base` as here, `auth` (`\"none\"`, `{\"key\": {\"header\": .., \"value\": ..}}` or a login's `{\"grant\": ..}`, of the kind named) and, where every call carries more, `headers` as [name, value] pairs. model's sign-in lane makes it from a key or a plan's sign-in and answers it sealed. A name another account added is refused. It joins the one pool once the node takes it; a replaced account takes no call until then, and calls that no account can take wait for one.", example = crate::examples::add)]
+    #[tool_op(ends = later, description = "Add an account to a node model is placed on, or add one you added again, which replaces it and moves it to that node: its name, the base it calls (api.anthropic.com is anthropic; api.openai.com and chatgpt.com are openai; generativelanguage.googleapis.com is google), its kind, and the account itself (credential included) sealed to the node's key: an age file to that ed25519 key of the borsh of this program's id and the account's JSON bytes, `name` and `base` as here, `auth` (`\"none\"`, `{\"key\": {\"header\": .., \"value\": ..}}` or a login's `{\"grant\": ..}`, of the kind named) and, where every call carries more, `headers` as [name, value] pairs. model's sign-in lane makes it from a key or a plan's sign-in and answers it sealed. A name another account added is refused. It joins the one pool once the node takes it; a replaced account takes no call until then, and calls that no account can take wait for one. Its end is the node's word: ready, or failed and why.", example = crate::examples::add)]
     Add {
         node: Vec<u8>,
         name: String,
@@ -157,15 +157,15 @@ pub enum Op {
         kind: Kind,
         sealed: Vec<u8>,
     },
-    #[tool_op(description = "Remove an account: the account that added it alone. The node drops its credential.", example = crate::examples::remove)]
+    #[tool_op(ends = at_once, description = "Remove an account: the account that added it alone. The node drops its credential.", example = crate::examples::remove)]
     Remove { provider: String, name: String },
-    #[tool_op(description = "The node an account is on, with its own key, says what became of it: ready once it took the sealed account, failed when the sealed account did not open, each with its reason; an account its provider refuses lapses by Refused instead.", example = crate::examples::account)]
+    #[tool_op(ends = at_once, description = "The node an account is on, with its own key, says what became of it: ready once it took the sealed account, failed when the sealed account did not open, each with its reason; an account its provider refuses lapses by Refused instead.", example = crate::examples::account)]
     Account {
         provider: String,
         name: String,
         state: State,
     } = 3,
-    #[tool_op(description = "A calling program asks a provider: an account it prefers, which model ignores and keeps only for the wire, the harness wire's head and body parts, how the answer is delivered, and a wait model no longer reads. The ask goes to the provider as the caller wrote it, with nothing about the pool's accounts added. The call answers with the provider's answer, or with how its node, its requester or halo ended it.", example = crate::examples::request)]
+    #[tool_op(ends = at_once, description = "A calling program asks a provider: an account it prefers, which model ignores and keeps only for the wire, the harness wire's head and body parts, how the answer is delivered, and a wait model no longer reads. The ask goes to the provider as the caller wrote it, with nothing about the pool's accounts added. The call answers with the provider's answer, or with how its node, its requester or halo ended it.", example = crate::examples::request)]
     Request {
         provider: String,
         prefer: Option<String>,
@@ -174,54 +174,54 @@ pub enum Op {
         delivery: Delivery,
         wait: Option<u64>,
     },
-    #[tool_op(description = "The node a call names answers it whole, or fails it.", example = crate::examples::answer)]
+    #[tool_op(ends = at_once, description = "The node a call names answers it whole, or fails it.", example = crate::examples::answer)]
     Answer { id: u64, answer: Answer },
-    #[tool_op(description = "The node a call names sends its events, delivered to harness in order.", example = crate::examples::events)]
+    #[tool_op(ends = at_once, description = "The node a call names sends its events, delivered to harness in order.", example = crate::examples::events)]
     Events(Vec<Event>),
-    #[tool_op(description = "The node a call names ends its stream after so many events, whole or cut short.", example = crate::examples::end)]
+    #[tool_op(ends = at_once, description = "The node a call names ends its stream after so many events, whole or cut short.", example = crate::examples::end)]
     End { id: u64, events: u64, end: End },
-    #[tool_op(description = "The node a call names says the provider limited its account until a time in unix milliseconds, the reset the provider named (with none, until the account is added again): model passes that account over until then, until a usage reading begun later shows room in the window it was limited by, or until its provider answers one of its calls with a 2xx, a call it is given only when no unlimited account is ready and its limit ends soonest, and gives this call to another unlimited ready account, keeps it waiting for one while an account is being checked, or fails it when none is.", example = crate::examples::limited)]
+    #[tool_op(ends = at_once, description = "The node a call names says the provider limited its account until a time in unix milliseconds, the reset the provider named (with none, until the account is added again): model passes that account over until then, until a usage reading begun later shows room in the window it was limited by, or until its provider answers one of its calls with a 2xx, a call it is given only when no unlimited account is ready and its limit ends soonest, and gives this call to another unlimited ready account, keeps it waiting for one while an account is being checked, or fails it when none is.", example = crate::examples::limited)]
     Limited { id: u64, until: Option<u64> },
-    #[tool_op(description = "model's own run that a call asked before calls waited with no expiry booked: the call goes on waiting for its node, now with no expiry. Anyone sending it does the same.", example = crate::examples::expire)]
+    #[tool_op(ends = at_once, description = "model's own run that a call asked before calls waited with no expiry booked: the call goes on waiting for its node, now with no expiry. Anyone sending it does the same.", example = crate::examples::expire)]
     Expire { id: u64 },
-    #[tool_op(description = "The node a call names says the provider refused the call's account itself (its credential, its sign-in or its organization), in the provider's words: model marks the account lapsed until it is added again and gives the call to another unlimited ready account, keeps it waiting for one while an account is being checked, or fails it when none is.", example = crate::examples::refused)]
+    #[tool_op(ends = at_once, description = "The node a call names says the provider refused the call's account itself (its credential, its sign-in or its organization), in the provider's words: model marks the account lapsed until it is added again and gives the call to another unlimited ready account, keeps it waiting for one while an account is being checked, or fails it when none is.", example = crate::examples::refused)]
     Refused { id: u64, why: String },
-    #[tool_op(description = "Retired and refused: model passes no node over, so no node says it serves again.", example = crate::examples::serving)]
+    #[tool_op(ends = at_once, description = "Retired and refused: model passes no node over, so no node says it serves again.", example = crate::examples::serving)]
     Serving,
-    #[tool_op(description = "Anyone moves up to limit accounts kept before the one network pool into it: each goes under the provider its base calls, keeps its node, credential and limit, and names its adder (its node's owner where none was named); the room its page has left lets go of the switches and last picks the pool no longer reads. Run it again until it says none are left.", example = crate::examples::migrate)]
+    #[tool_op(ends = at_once, description = "Anyone moves up to limit accounts kept before the one network pool into it: each goes under the provider its base calls, keeps its node, credential and limit, and names its adder (its node's owner where none was named); the room its page has left lets go of the switches and last picks the pool no longer reads. Run it again until it says none are left.", example = crate::examples::migrate)]
     Migrate { limit: u64 },
-    #[tool_op(description = "Anyone asks the nodes model is placed on to read each held account's usage from its provider, independently of the read-only account status.", example = crate::examples::ask_usage)]
+    #[tool_op(ends = at_once, description = "Anyone asks the nodes model is placed on to read each held account's usage from its provider, independently of the read-only account status.", example = crate::examples::ask_usage)]
     AskUsage,
-    #[tool_op(description = "A node model is placed on gives, with its own key, each of its accounts' usage as the provider answered it (each window's share in millionths and its reset in unix milliseconds, 0 for none) or why it could not read it, with when it read; model keeps the newest for each account on that node. A full account-wide window limits that account through its reset even before a call is refused.", example = crate::examples::usage)]
+    #[tool_op(ends = at_once, description = "A node model is placed on gives, with its own key, each of its accounts' usage as the provider answered it (each window's share in millionths and its reset in unix milliseconds, 0 for none) or why it could not read it, with when it read; model keeps the newest for each account on that node. A full account-wide window limits that account through its reset even before a call is refused.", example = crate::examples::usage)]
     Usage(Vec<Used>),
-    #[tool_op(description = "The program that asked a call ends it, as it no longer wants it, naming it by the delivery it asked for: each of its open calls delivered so answers it withdrawn, and what their nodes send for them later is dropped. A program that may want to end a call it is answered whole asks it with Named; one asked with Whole is named by nothing.", example = crate::examples::withdraw)]
+    #[tool_op(ends = at_once, description = "The program that asked a call ends it, as it no longer wants it, naming it by the delivery it asked for: each of its open calls delivered so answers it withdrawn, and what their nodes send for them later is dropped. A program that may want to end a call it is answered whole asks it with Named; one asked with Whole is named by nothing.", example = crate::examples::withdraw)]
     Withdraw { delivery: Delivery },
-    #[tool_op(description = "Anyone, for a node halo says holds model's placement no more: up to limit of the calls still named to it go to another unlimited ready account (or wait for one while an account is being checked), or, once one sent events or with none ready, end lost by their node. Refused while the node holds the placement, whose calls end by what it sends. It also does, for every provider, what Unroutable does once the node left, whether or not a call is still named to it.", example = crate::examples::lost)]
+    #[tool_op(ends = at_once, description = "Anyone, for a node halo says holds model's placement no more: up to limit of the calls still named to it go to another unlimited ready account (or wait for one while an account is being checked), or, once one sent events or with none ready, end lost by their node. Refused while the node holds the placement, whose calls end by what it sends. It also does, for every provider, what Unroutable does once the node left, whether or not a call is still named to it.", example = crate::examples::lost)]
     Lost { node: Vec<u8>, limit: u64 },
-    #[tool_op(description = "Give a node model is placed on the secret of the opener key, sealed to that node's key: another node model is placed on sends it with its own key, or the node's owner does. Refused unless key is the opener key now; the node keeps the secret only if it is that key's. While no node model runs on holds an opener key and the validators' vote names none, a node model is placed on gives itself one it drew, which is the opener key from then on.", example = crate::examples::opener)]
+    #[tool_op(ends = at_once, description = "Give a node model is placed on the secret of the opener key, sealed to that node's key: another node model is placed on sends it with its own key, or the node's owner does. Refused unless key is the opener key now; the node keeps the secret only if it is that key's. While no node model runs on holds an opener key and the validators' vote names none, a node model is placed on gives itself one it drew, which is the opener key from then on.", example = crate::examples::opener)]
     Opener {
         node: Vec<u8>,
         key: [u8; 32],
         sealed: Vec<u8>,
     },
-    #[tool_op(description = "Move an account to a place in its provider's order, 0 the first: a member of the owners group (Owners) alone, refused while none is named. model asks a provider's accounts in that order, each added at its end and keeping its place when added again; a place past the end is the end. model itself moves an account that cannot answer (limited, out of its usage window, lapsed, failed, or on a node that runs model no more) to the end once another behind it can, and it waits its turn there after it can answer again, so one moved ahead before then goes back to the end; a login whose renewal is under way keeps its place.", example = crate::examples::order)]
+    #[tool_op(ends = at_once, description = "Move an account to a place in its provider's order, 0 the first: a member of the owners group (Owners) alone, refused while none is named. model asks a provider's accounts in that order, each added at its end and keeping its place when added again; a place past the end is the end. model itself moves an account that cannot answer (limited, out of its usage window, lapsed, failed, or on a node that runs model no more) to the end once another behind it can, and it waits its turn there after it can answer again, so one moved ahead before then goes back to the end; a login whose renewal is under way keeps its place.", example = crate::examples::order)]
     Order {
         provider: String,
         name: String,
         at: u64,
     },
-    #[tool_op(description = "Refused: the group that owns the network is ownership's one fact (its NameOwners, the validators' vote), and model asks it.", example = crate::examples::set_owners)]
+    #[tool_op(ends = at_once, description = "Refused: the group that owns the network is ownership's one fact (its NameOwners, the validators' vote), and model asks it.", example = crate::examples::set_owners)]
     SetOwners { group: u64 },
-    #[tool_op(description = "The program that asked a call waits on it again from this run, naming it by the delivery it asked for: the call answers this op as it would have answered Request, however it ends, and a run that waited on it before is answered that it was rejoined. Refused when no open call, or more than one, is delivered so. A call answered whole is named only when it was asked with Named; one asked with Whole is named by nothing.", example = crate::examples::rejoin)]
+    #[tool_op(ends = at_once, description = "The program that asked a call waits on it again from this run, naming it by the delivery it asked for: the call answers this op as it would have answered Request, however it ends, and a run that waited on it before is answered that it was rejoined. Refused when no open call, or more than one, is delivered so. A call answered whole is named only when it was asked with Named; one asked with Whole is named by nothing.", example = crate::examples::rejoin)]
     Rejoin { delivery: Delivery },
-    #[tool_op(description = "Add sealed accounts on one node in order. Returns one result per input: added, kept (you already own this provider and name, nothing replaced), or rejected with the reason if that entry allows failure. A rejection without allow_failure refuses the whole request. Use Add to replace an account.", returns = Vec<Registration>, example = crate::examples::add_many)]
+    #[tool_op(ends = later, description = "Add sealed accounts on one node in order. Returns one result per input: added, kept (you already own this provider and name, nothing replaced), or rejected with the reason if that entry allows failure. A rejection without allow_failure refuses the whole request. Use Add to replace an account. It ends once the node said of each account added whether it is ready.", returns = Vec<Registration>, example = crate::examples::add_many)]
     AddMany {
         node: Vec<u8>,
         accounts: Vec<Addition>,
     },
-    #[tool_op(description = "Anyone moves, a page at a time, the calls of a provider that wait on chain: each is assigned to the node of the account that may take it now (for a call an account gave back, an unlimited ready account other than that one). A call an account gave back is failed once no unlimited ready account but that one is left; every other call waits while its provider has an account registered, whatever its state, and is failed once none is. It books itself for the next block while more remain. Every op that changes an account, a usage reading or an attempt's end does the same, and so does Lost.", example = crate::examples::unroutable)]
+    #[tool_op(ends = at_once, description = "Anyone moves, a page at a time, the calls of a provider that wait on chain: each is assigned to the node of the account that may take it now (for a call an account gave back, an unlimited ready account other than that one). A call an account gave back is failed once no unlimited ready account but that one is left; every other call waits while its provider has an account registered, whatever its state, and is failed once none is. It books itself for the next block while more remain. Every op that changes an account, a usage reading or an attempt's end does the same, and so does Lost.", example = crate::examples::unroutable)]
     Unroutable { provider: String },
-    #[tool_op(description = "Add a new account with a public display name, without replacing an existing login. The name the device sealed stays the account's key. Never include a login address in the public label.", example = crate::examples::register)]
+    #[tool_op(ends = later, description = "Add a new account with a public display name, without replacing an existing login. The name the device sealed stays the account's key. Never include a login address in the public label. Its end is the node's word: ready, or failed and why.", example = crate::examples::register)]
     Register {
         node: Vec<u8>,
         name: String,
@@ -230,15 +230,15 @@ pub enum Op {
         sealed: Vec<u8>,
         label: String,
     },
-    #[tool_op(description = "Change the public display name of a registration you added. An empty label shows its original name. Does not replace the login or change the account order, limits or usage.", example = crate::examples::label)]
+    #[tool_op(ends = at_once, description = "Change the public display name of a registration you added. An empty label shows its original name. Does not replace the login or change the account order, limits or usage.", example = crate::examples::label)]
     Label { account: Registered, label: String },
-    #[tool_op(description = "The holding node reports up to one halo page of registrations it opened and checked against the declared provider, name and credential kind, ready or failed. A replaced registration is ignored.", example = crate::examples::checked)]
+    #[tool_op(ends = at_once, description = "The holding node reports up to one halo page of registrations it opened and checked against the declared provider, name and credential kind, ready or failed. A replaced registration is ignored.", example = crate::examples::checked)]
     Checked(Vec<(Registered, State)>),
-    #[tool_op(description = "The assigned node delivers one attempt's events (up to a halo page) or outcome, including what it learned about the account. Only this attempt can finish the call, and only the same registration can receive its evidence. Refused lapses the account until it is added again. RefusedAccess names the access of a login the provider refused by when it ends: while the login is being renewed, or once its node holds a later access, the call waits or goes on and the renewal decides, else the login lapses until its node holds a later one. Unsent says nothing was sent as this account, and why: the call goes to another ready account that has not said so of it, and fails with the reason when none is left; gone says the node holds the account no more, which fails it until it is added again.", example = crate::examples::report)]
+    #[tool_op(ends = at_once, description = "The assigned node delivers one attempt's events (up to a halo page) or outcome, including what it learned about the account. Only this attempt can finish the call, and only the same registration can receive its evidence. Refused lapses the account until it is added again. RefusedAccess names the access of a login the provider refused by when it ends: while the login is being renewed, or once its node holds a later access, the call waits or goes on and the renewal decides, else the login lapses until its node holds a later one. Unsent says nothing was sent as this account, and why: the call goes to another ready account that has not said so of it, and fails with the reason when none is left; gone says the node holds the account no more, which fails it until it is added again.", example = crate::examples::report)]
     Report { attempt: Attempt, report: Report },
-    #[tool_op(description = "A holding node returns up to one halo page of the readings model asked for, with each registration and revision as assigned. Earlier readings do not replace later evidence.", example = crate::examples::measured)]
+    #[tool_op(ends = at_once, description = "A holding node returns up to one halo page of the readings model asked for, with each registration and revision as assigned. Earlier readings do not replace later evidence.", example = crate::examples::measured)]
     Measured(Vec<Measurement>),
-    #[tool_op(description = "A calling program asks a provider for a call that requires a specific account capability (such as image generation): model routes the call only to accounts of that provider whose credential kind supports the capability, keeping the same queue and delivery rules as Request.", example = crate::examples::request_for)]
+    #[tool_op(ends = at_once, description = "A calling program asks a provider for a call that requires a specific account capability (such as image generation): model routes the call only to accounts of that provider whose credential kind supports the capability, keeping the same queue and delivery rules as Request.", example = crate::examples::request_for)]
     RequestFor {
         provider: String,
         capability: Capability,
@@ -246,23 +246,24 @@ pub enum Op {
         body: Vec<BlobId>,
         delivery: Delivery,
     },
-    #[tool_op(description = "Anyone opens model's own halo lanes that halo does not list yet (`<model>/login`, which tells a registrant its login, and `<model>/sign-in`, where a node makes an account from a key or a plan sign-in's code), each at class client. A lane already listed is left as it is. model opens them as a network founds or adds it, and a node that places model sends this as it loads where halo lacks one.", example = crate::examples::open_lanes)]
+    #[tool_op(ends = at_once, description = "Anyone opens model's own halo lanes that halo does not list yet (`<model>/login`, which tells a registrant its login, and `<model>/sign-in`, where a node makes an account from a key or a plan sign-in's code), each at class client. A lane already listed is left as it is. model opens them as a network founds or adds it, and a node that places model sends this as it loads where halo lacks one.", example = crate::examples::open_lanes)]
     OpenLanes,
-    #[tool_op(description = "Anyone: model names Lost to halo as the op it hears each node that stops running it by. model's placed code sends it when it loads and halo names no such op for model yet.", example = crate::examples::hear)]
+    #[tool_op(ends = at_once, description = "Anyone: model names Lost to halo as the op it hears each node that stops running it by. model's placed code sends it when it loads and halo names no such op for model yet.", example = crate::examples::hear)]
     Hear,
-    #[tool_op(description = "Retired, and changes nothing: a node says Holds, which names the access it holds as well as when it renews it.", example = crate::examples::renews)]
+    #[tool_op(ends = at_once, description = "Retired, and changes nothing: a node says Holds, which names the access it holds as well as when it renews it.", example = crate::examples::renews)]
     Renews { account: Registered, at: u64 },
-    #[tool_op(description = "This program's own scheduled run alone, which Holds books: ask the login's node to check it, which renews its access and reads its usage.", example = crate::examples::renew)]
+    #[tool_op(ends = at_once, description = "This program's own scheduled run alone, which Holds books: ask the login's node to check it, which renews its access and reads its usage.", example = crate::examples::renew)]
     Renew { account: Registered, at: u64 },
-    #[tool_op(description = "The node a login is on, with its own key, says its provider refused to renew it, and why: the account lapses at once, until it is added again, and the calls that wait go to another account. A replaced registration is ignored.", example = crate::examples::lapsed)]
+    #[tool_op(ends = at_once, description = "The node a login is on, with its own key, says its provider refused to renew it, and why: the account lapses at once, until it is added again, and the calls that wait go to another account. A replaced registration is ignored.", example = crate::examples::lapsed)]
     Lapsed { account: Registered, why: String },
-    #[tool_op(description = "The node a login is on, with its own key, says which access of that login it holds, by when it ends, and when it is to renew it (both ms since the epoch): model asks it to check the login in the first block past that moment, so no node watches blocks for it. A login that lapsed because its provider refused an earlier access is ready again. Said again, the later word stands. A replaced registration, or an account that lapsed until it is added again, is ignored.", example = crate::examples::holds)]
+    #[tool_op(ends = at_once, description = "The node a login is on, with its own key, says which access of that login it holds, by when it ends, and when it is to renew it (both ms since the epoch): model asks it to check the login in the first block past that moment, so no node watches blocks for it. A login that lapsed because its provider refused an earlier access is ready again. Said again, the later word stands. A replaced registration, or an account that lapsed until it is added again, is ignored.", example = crate::examples::holds)]
     Holds {
         account: Registered,
         ends: u64,
         renews_at: u64,
     },
     #[tool_op(
+        ends = at_once,
         description = "The next page of what model's rows from earlier builds need. An upgrade starts it and model books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
     )]
     CarryOn,

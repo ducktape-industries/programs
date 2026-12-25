@@ -99,7 +99,7 @@ fn title_row(
         )
         .opened(shown)
     });
-    let (word, tone) = waits::stands(task.status, task.wait.as_ref());
+    let (word, tone) = waits::stands(task.status, task.waits.first());
     let said = format!("{word}. {action}");
     let unfold = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.toggle_preamble(cx));
     let status = div()
@@ -475,10 +475,10 @@ pub(crate) fn task_page(
             .id("task-head")
             .flex_none()
     });
-    let waiting = view.open.waited.is_some().then(|| task.clone());
+    let waiting = (!view.open.waited.is_empty()).then(|| task.clone());
     let waits = waiting.map(|task| {
-        cx.part("task-wait", move |view, _, cx| {
-            waits::line(view, &task, &ladder, &theme, cx)
+        cx.part("task-waits", move |view, _, cx| {
+            waits::lines(view, &task, &ladder, &theme, cx)
         })
     });
     let staged = stages::has_a_line(view, &task).then(|| task.clone());

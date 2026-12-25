@@ -2,7 +2,7 @@
 //! tool call, the command under it or the booked run that sent it, so the program holding it
 //! withdraws it by that name; an answer nothing outside the network holds is waited on no more.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub(crate) use harness_contract::Waited;
+pub(crate) use harness_contract::{Waited, Waiter};
 
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, code, not_found};
 use egress_contract as egress;
@@ -24,43 +24,26 @@ pub(crate) enum Holder {
     Workspace,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize)]
-pub(crate) enum Waiter {
-    Call { thread: u64, call: String, at: u64 },
-    Run { entry: u64 },
-}
-
 pub(crate) const OWN: u64 = 0;
 
 pub(crate) const CALL_ASKS: Map<(u64, String, u64), Holder> = Map::new("call-asks/");
 pub(crate) const RUN_ASKS: Map<u64, Holder> = Map::new("run-asks/");
 
-impl Waiter {
-    pub fn call(thread: u64, call: &str, at: u64) -> Waiter {
-        let call = call.to_owned();
-        Waiter::Call { thread, call, at }
-    }
-
-    pub fn name(&self) -> Vec<u8> {
-        abi::encode(self)
-    }
-
-    pub fn asks(&self, ctx: &ExecCtx, holder: Holder) {
-        match self {
-            Waiter::Call { thread, call, at } => {
-                CALL_ASKS.put(ctx, &(*thread, call.clone(), *at), &holder);
-            }
-            Waiter::Run { entry } => RUN_ASKS.put(ctx, entry, &holder),
+pub(crate) fn asks(ctx: &ExecCtx, waiter: &Waiter, holder: Holder) {
+    match waiter {
+        Waiter::Call { thread, call, at } => {
+            CALL_ASKS.put(ctx, &(*thread, call.clone(), *at), &holder);
         }
+        Waiter::Run { entry } => RUN_ASKS.put(ctx, entry, &holder),
     }
+}
 
-    pub fn asks_no_more(&self, ctx: &ExecCtx) {
-        match self {
-            Waiter::Call { thread, call, at } => {
-                CALL_ASKS.remove(ctx, &(*thread, call.clone(), *at));
-            }
-            Waiter::Run { entry } => RUN_ASKS.remove(ctx, entry),
+pub(crate) fn asks_no_more(ctx: &ExecCtx, waiter: &Waiter) {
+    match waiter {
+        Waiter::Call { thread, call, at } => {
+            CALL_ASKS.remove(ctx, &(*thread, call.clone(), *at));
         }
+        Waiter::Run { entry } => RUN_ASKS.remove(ctx, entry),
     }
 }
 
@@ -154,7 +137,7 @@ pub(crate) async fn asks_of(ctx: &Ctx, thread: u64, call: &str) -> Result<bool, 
     for ((_, _, at), holder) in CALL_ASKS.scan(ctx, of_call)? {
         let waiter = Waiter::call(thread, call, at);
         withdraw(ctx, holder, waiter.name()).await?;
-        waiter.asks_no_more(ctx);
+        asks_no_more(ctx, &waiter);
         its_own |= at == OWN;
     }
     Ok(its_own)
@@ -228,11 +211,12 @@ async fn ended(ctx: &Ctx, id: u64, call: &str) -> Result<bool, Error> {
         return Ok(false);
     }
     AWAITED.remove(ctx, &key);
+    crate::under_way::unsent(ctx, &Waiter::call(id, call, OWN));
     let by = sender_words(ctx);
     let why = format!(
         "{by} let this call go by LetGo, so harness waits for its answer no more. What it sent may have run or may still run: check before sending it again"
     );
-    crate::calls::lost(ctx, id, call, why).await?;
+    crate::calls::closed(ctx, id, call, Err(why)).await?;
     converse(ctx, id).await;
     Ok(true)
 }
@@ -249,6 +233,6 @@ async fn run_let_go(ctx: &Ctx, entry: u64) -> Result<(), Error> {
     };
     let waiter = Waiter::Run { entry };
     withdraw(ctx, holder, waiter.name()).await?;
-    waiter.asks_no_more(ctx);
+    asks_no_more(ctx, &waiter);
     Ok(())
 }

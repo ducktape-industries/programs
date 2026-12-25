@@ -5,29 +5,27 @@ use super::*;
 const BLOCK_MS: u64 = 30_000;
 const MINUTE: u64 = 60_000;
 
-fn waiting_with(world: &World, context: u64) -> u64 {
+fn resting_with(world: &World, context: u64) -> u64 {
     let thread = world.opened("m1", "wake me much later", Some(WINDOW));
-    rests_on_a_wait(&world.chain, thread, 3, context);
+    comes_to_rest(&world.chain, thread, 3, context);
     thread
 }
 
-fn waiting_after_an_answer(world: &World, context: u64) -> u64 {
+fn resting_after_an_answer(world: &World, context: u64) -> u64 {
     let chain = &world.chain;
     let thread = world.opened("m0", "hello", Some(WINDOW));
     chain.at(3, 3 * BLOCK_MS);
     let hi = json!([{ "type": "text", "text": "Hi." }]);
     model_says(chain, hi, "end_turn");
     world.mention("m1", "wake me much later");
-    rests_on_a_wait(chain, thread, 4, context);
+    comes_to_rest(chain, thread, 4, context);
     thread
 }
 
-fn rests_on_a_wait(chain: &MockChain, thread: u64, at: u64, context: u64) {
+fn comes_to_rest(chain: &MockChain, thread: u64, at: u64, context: u64) {
     chain.at(at, at * BLOCK_MS);
-    let wait = tool_use("w1", "wait_for", json!({ "event": { "height": 100_000 } }));
-    model_says_after(chain, json!([wait]), "tool_use", context);
-    chain.at(at + 1, (at + 1) * BLOCK_MS);
-    let_call_run(chain, "w1");
+    let seen = json!([{ "type": "text", "text": "Nothing to do yet." }]);
+    model_says_after(chain, seen, "end_turn", context);
     chain.at(at + 2, (at + 2) * BLOCK_MS);
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
     assert!(called(chain).is_empty());
@@ -50,7 +48,7 @@ fn compacted(chain: &MockChain, thread: u64) -> bool {
 fn an_idle_conversation_with_a_large_context_compacts_just_before_its_cache_expires() {
     let world = schemed();
     let chain = &world.chain;
-    let thread = waiting_with(&world, 150_000);
+    let thread = resting_with(&world, 150_000);
     let asked = first_ask(chain, 5, 200).expect("it compacts within the hour");
     let asked_at = asked * BLOCK_MS;
     assert!(asked_at >= 55 * MINUTE, "not before 55 minutes: {asked_at}");
@@ -78,7 +76,7 @@ fn an_idle_conversation_with_a_large_context_compacts_just_before_its_cache_expi
 fn an_idle_conversation_with_a_small_context_is_left_as_it_is() {
     let world = schemed();
     let chain = &world.chain;
-    let thread = waiting_with(&world, 50_000);
+    let thread = resting_with(&world, 50_000);
     assert_eq!(first_ask(chain, 5, 400), None);
     assert!(!compacted(chain, thread));
 }
@@ -87,7 +85,7 @@ fn an_idle_conversation_with_a_small_context_is_left_as_it_is() {
 fn input_before_the_cache_expires_moves_the_compaction_to_the_new_expiry() {
     let world = schemed();
     let chain = &world.chain;
-    let thread = waiting_with(&world, 150_000);
+    let thread = resting_with(&world, 150_000);
     assert_eq!(first_ask(chain, 5, 80), None);
     let input_at = 80 * BLOCK_MS;
     world.mention("m2", "still there?");
@@ -109,7 +107,7 @@ fn input_before_the_cache_expires_moves_the_compaction_to_the_new_expiry() {
 fn a_due_compaction_its_suspended_agent_cannot_run_books_nothing_more() {
     let world = schemed();
     let chain = &world.chain;
-    let thread = waiting_with(&world, 150_000);
+    let thread = resting_with(&world, 150_000);
     let suspend = identity::Op::Suspend {
         account: world.agent,
     };
@@ -122,7 +120,7 @@ fn a_due_compaction_its_suspended_agent_cannot_run_books_nothing_more() {
 }
 
 #[test]
-fn an_idle_current_conversation_with_no_wait_compacts_then_sends_the_prompt_as_it_reads_now() {
+fn an_idle_current_conversation_compacts_then_sends_the_prompt_as_it_reads_now() {
     let world = schemed();
     let chain = &world.chain;
     let thread = world.opened("m1", "hello", Some(WINDOW));
@@ -153,7 +151,7 @@ fn an_idle_current_conversation_with_no_wait_compacts_then_sends_the_prompt_as_i
 #[test]
 fn a_failed_idle_compaction_waits_for_retry_which_compacts_again() {
     let world = schemed();
-    let thread = waiting_with(&world, 150_000);
+    let thread = resting_with(&world, 150_000);
     fails_then_compacts_by_retry(&world, thread);
 }
 
@@ -225,7 +223,7 @@ fn a_lost_idle_compaction_of_an_agent_that_manages_itself_asks_its_summary_again
     let world = schemed();
     let chain = &world.chain;
     manages_itself(&world);
-    let thread = waiting_with(&world, 150_000);
+    let thread = resting_with(&world, 150_000);
     let asked = first_ask(chain, 5, 200).expect("it compacts within the hour");
     let (request, _) = open_request(chain);
     chain.at(asked + 1, (asked + 1) * BLOCK_MS);
@@ -248,7 +246,7 @@ fn a_failed_idle_compaction_of_an_agent_that_manages_itself_wakes_nothing() {
     let world = schemed();
     let chain = &world.chain;
     manages_itself(&world);
-    let thread = waiting_with(&world, 150_000);
+    let thread = resting_with(&world, 150_000);
     let asked = first_ask(chain, 5, 200).expect("it compacts within the hour");
     let (request, head) = open_request(chain);
     assert_eq!(path(&head), model_wire::SUMMARY);
@@ -275,7 +273,7 @@ fn withdrawals_told(chain: &MockChain, thread: u64) -> usize {
 fn a_withdrawn_idle_compaction_is_asked_again_at_once() {
     let world = schemed();
     let chain = &world.chain;
-    let thread = waiting_with(&world, 150_000);
+    let thread = resting_with(&world, 150_000);
     let asked = first_ask(chain, 5, 200).expect("it compacts within the hour");
     let (request, _) = open_request(chain);
     chain.at(asked + 1, (asked + 1) * BLOCK_MS);
@@ -300,7 +298,7 @@ fn a_withdrawn_idle_compaction_is_asked_again_at_once() {
 fn a_withdrawn_idle_compaction_is_asked_once_more_ahead_of_the_input_held_meanwhile() {
     let world = schemed();
     let chain = &world.chain;
-    let thread = waiting_with(&world, 150_000);
+    let thread = resting_with(&world, 150_000);
     let asked = first_ask(chain, 5, 200).expect("it compacts within the hour");
     chain.at(asked + 1, (asked + 1) * BLOCK_MS);
     world.mention("m2", "still there?");
@@ -321,7 +319,7 @@ fn a_withdrawn_idle_compaction_is_asked_once_more_ahead_of_the_input_held_meanwh
 fn a_lost_idle_compaction_is_asked_again_at_the_block_its_notice_names() {
     let world = schemed();
     let chain = &world.chain;
-    let thread = waiting_with(&world, 150_000);
+    let thread = resting_with(&world, 150_000);
     let asked = first_ask(chain, 5, 200).expect("it compacts within the hour");
     let (request, _) = open_request(chain);
     chain.at(asked + 1, (asked + 1) * BLOCK_MS);
@@ -345,7 +343,7 @@ fn a_lost_idle_compaction_is_asked_again_at_the_block_its_notice_names() {
 fn a_conversation_whose_turn_gave_up_is_left_uncompacted_and_retry_asks_its_input_again() {
     let world = schemed();
     let chain = &world.chain;
-    let thread = waiting_with(&world, 150_000);
+    let thread = resting_with(&world, 150_000);
     world.mention("m2", "still there?");
     chain.at(6, 6 * BLOCK_MS);
     let (request, head) = open_request(chain);
@@ -388,7 +386,7 @@ fn refused_until_nothing_is_left_to_cover(chain: &MockChain, thread: u64, from: 
 fn an_idle_compaction_refused_as_too_long_covers_less_until_it_gives_up_and_retry_asks_it_whole() {
     let world = schemed();
     let chain = &world.chain;
-    let thread = waiting_after_an_answer(&world, 150_000);
+    let thread = resting_after_an_answer(&world, 150_000);
     let asked = first_ask(chain, 6, 200).expect("it compacts within the hour");
     let covered = refused_until_nothing_is_left_to_cover(chain, thread, asked);
     assert!(covered.len() > 1, "it is asked again: {covered:?}");
@@ -416,7 +414,7 @@ fn an_idle_compaction_refused_as_too_long_covers_less_until_it_gives_up_and_retr
 fn the_input_held_behind_an_idle_compaction_with_nothing_left_to_cover_is_asked() {
     let world = schemed();
     let chain = &world.chain;
-    let thread = waiting_after_an_answer(&world, 150_000);
+    let thread = resting_after_an_answer(&world, 150_000);
     let asked = first_ask(chain, 6, 200).expect("it compacts within the hour");
     chain.at(asked + 1, (asked + 1) * BLOCK_MS);
     world.mention("m2", "still there?");
@@ -431,7 +429,7 @@ fn the_input_held_behind_an_idle_compaction_with_nothing_left_to_cover_is_asked(
 fn the_input_held_behind_an_idle_compaction_that_fails_is_asked_uncompacted() {
     let world = schemed();
     let chain = &world.chain;
-    let thread = waiting_with(&world, 150_000);
+    let thread = resting_with(&world, 150_000);
     let asked = first_ask(chain, 5, 200).expect("it compacts within the hour");
     let (request, _) = open_request(chain);
     chain.at(asked + 1, (asked + 1) * BLOCK_MS);
@@ -455,7 +453,7 @@ fn the_input_held_behind_an_idle_compaction_that_fails_is_asked_uncompacted() {
 fn an_idle_compaction_too_large_for_the_service_is_asked_again_with_its_largest_input_left_out() {
     let world = schemed();
     let chain = &world.chain;
-    let thread = waiting_with(&world, 150_000);
+    let thread = resting_with(&world, 150_000);
     let asked = first_ask(chain, 5, 200).expect("it compacts within the hour");
     let (request, _) = open_request(chain);
     chain.at(asked + 1, (asked + 1) * BLOCK_MS);

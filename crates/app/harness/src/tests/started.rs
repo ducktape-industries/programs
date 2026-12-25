@@ -1,5 +1,5 @@
-//! A call that answers only that it started (a stream, a wait) asks the model nothing: its turn
-//! rests until a note, an end, a wait's event or a message arrives, unless the call was detached
+//! A call that answers only that it started (a stream) asks the model nothing: its turn rests until a
+//! note, an end or a message arrives, unless the call was detached
 //! or another call of the turn brings a result back.
 use abi::open::{Later, Open};
 
@@ -176,24 +176,6 @@ fn a_start_that_lands_before_its_reply_is_recorded_rests_the_same_way() {
 }
 
 #[test]
-fn a_wait_rests_its_turn_and_a_refused_one_asks() {
-    for mode in MODES {
-        for (height, rests) in [(50, true), (2, false)] {
-            let world = configured(super::schedule::schemed(), mode);
-            let chain = &world.chain;
-            let thread = world.opened("m1", "wake me", Some(WINDOW));
-            let wait = json!({ "event": { "height": height } });
-            turn(chain, 3, &[("w1", "wait_for", wait)]);
-            assert_eq!(result_of(chain, thread, "w1").1, !rests);
-            match rests {
-                true => assert_rests(chain, thread),
-                false => assert_eq!(called(chain).len(), 1, "the refusal asks"),
-            }
-        }
-    }
-}
-
-#[test]
 fn a_stream_that_could_not_be_sent_wakes_the_turn_that_rests_on_it() {
     let unbound: ::program::Roles = ::program::MockHost::roles()
         .iter()
@@ -354,12 +336,16 @@ fn an_agent_works_on_while_a_command_its_turn_left_runs_and_is_said_to_do_that()
 }
 
 #[test]
-fn an_agent_that_waits_for_an_event_is_not_at_work() {
-    let world = super::schedule::schemed();
+fn an_agent_whose_work_is_under_way_elsewhere_is_not_at_work() {
+    let world = super::under_way::yard();
     let chain = &world.chain;
     let thread = world.opened("m1", "wake me", Some(WINDOW));
-    let wait = json!({ "event": { "height": 50 } });
-    turn(chain, 3, &[("w1", "wait_for", wait)]);
+    turn(
+        chain,
+        3,
+        &[("w1", "network_call", super::under_way::lay("Ark"))],
+    );
+    super::under_way::rests(&world, 5);
     assert_rests(chain, thread);
     assert!(works(chain).is_empty());
 }

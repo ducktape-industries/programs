@@ -210,54 +210,54 @@ pub struct Route {
     "How a network's notices and calls reach a phone or browser whose app is closed. Read Routed when someone asks why their phone stays quiet: null means this network has no push yet, and SetRoute gives it one, by the validators' vote or the holder of this program's name. It holds the network's route (the key of the node that sends, and the app publisher's relay, trusted over a crosspond link or here) and each device's sealed enrollment, and its placement on the sending node wakes one device of an account for each notice the notifications role rings or alerts, and again when that notice is over. Where another of the account's devices is up, an alert waits a minute for its person to see it there first, and goes to no phone if they did. A device also raises a card of one thing (a task, a call) to its lock screen, and the placement moves it as that thing's program announces that it moved on, until it is over. Neither the relay nor the chain reads what a notice or a card says."
 )]
 pub enum Op {
-    #[tool_op(description = "Refused: SetRoute selects the sender, with the relay's web key beside its address, and only a phone that reads today's letters enrolls with it.", returns = Update, example = set_example)]
+    #[tool_op(ends = at_once, description = "Refused: SetRoute selects the sender, with the relay's web key beside its address, and only a phone that reads today's letters enrolls with it.", returns = Update, example = set_example)]
     SetSender { route: Option<Route> },
-    #[tool_op(description = "Only a verified peer push role, delivered through crosspond, can set or revoke its sending key.", example = delegated_example)]
+    #[tool_op(ends = at_once, description = "Only a verified peer push role, delivered through crosspond, can set or revoke its sending key.", example = delegated_example)]
     Delegated { key: Option<Key> },
-    #[tool_op(description = "Refused: Enroll registers a device that reads today's letters.", example = register_example)]
+    #[tool_op(ends = at_once, description = "Refused: Enroll registers a device that reads today's letters.", example = register_example)]
     Register { sender: Key, sealed: Vec<u8> },
-    #[tool_op(description = "The device signing this frame removes its own registration and every card it raised.", example = unregister_example)]
+    #[tool_op(ends = at_once, description = "The device signing this frame removes its own registration and every card it raised.", example = unregister_example)]
     Unregister,
-    #[tool_op(description = "SendBatch with the body in a blob the network holds already, as senders built before SendBatch hand it. Only a frame signed by the route's sending key.", example = send_example)]
+    #[tool_op(ends = at_once, description = "SendBatch with the body in a blob the network holds already, as senders built before SendBatch hand it. Only a frame signed by the route's sending key.", example = send_example)]
     Send {
         signed: Signed,
         body: BlobId,
         wakes: Vec<Retired>,
     },
-    #[tool_op(description = "Give this network its push sender, so notices reach phones and browsers: the validators' vote or the holder of this program's name sets the route. key is the node key of the node this program is placed on, which signs every batch. relay is the app publisher's relay: at where it is reached (its https URL, asked through egress's http, or the name of an egress service on this network whose base is that URL), key the key devices seal their provider tokens to, web the key a browser subscribes with (null where it reaches no browser). link is the crosspond link to the network that keeps the sending keys this relay trusts, or null where this network keeps them itself; a network that already sends through a relay answers its relay in Routed, so read it from the network you link to; an at that is a name there is that network's own, and its URL is the base its egress answers in Endpoint. Null clears the route and stops push here. Returns the status of any revocation and the crosspond sequence of a new grant, not delivery receipts.", returns = Update, example = set_route_example)]
+    #[tool_op(ends = at_once, description = "Give this network its push sender, so notices reach phones and browsers: the validators' vote or the holder of this program's name sets the route. key is the node key of the node this program is placed on, which signs every batch. relay is the app publisher's relay: at where it is reached (its https URL, asked through egress's http, or the name of an egress service on this network whose base is that URL), key the key devices seal their provider tokens to, web the key a browser subscribes with (null where it reaches no browser). link is the crosspond link to the network that keeps the sending keys this relay trusts, or null where this network keeps them itself; a network that already sends through a relay answers its relay in Routed, so read it from the network you link to; an at that is a name there is that network's own, and its URL is the base its egress answers in Endpoint. Null clears the route and stops push here. Returns the status of any revocation and the crosspond sequence of a new grant, not delivery receipts.", returns = Update, example = set_route_example)]
     SetRoute { route: Option<Routed> },
-    #[tool_op(description = "A device key signs its own fresh enrollment, sealed to this network's sender: how to wake it, and the key its letters are sealed to. The seal replaces its previous one.", example = enroll_example)]
+    #[tool_op(ends = at_once, description = "A device key signs its own fresh enrollment, sealed to this network's sender: how to wake it, and the key its letters are sealed to. The seal replaces its previous one.", example = enroll_example)]
     Enroll {
         sender: Key,
         sealed: Sealed<Open<Enrollment>>,
     },
-    #[tool_op(description = "A device key puts a card of the thing at address (a duck:// path without the network, like @ducktape-industries/task/1961) on its own lock screen: asks is how that thing's program is asked its progress, the tags its link_progress query and that query's reply open with (network_encode shows the first byte of the query), and sealed is the card's enrollment, sealed to this network's sender. From here the card moves each time the program announces at address, and goes once the thing is over, or once nothing can be sent to it any more. Raising it again replaces its seal. Refused where the program answers no progress that anyone may read, or answers that it is over.", example = raise_example)]
+    #[tool_op(ends = at_once, description = "A device key puts a card of the thing at address (a duck:// path without the network, like @ducktape-industries/task/1961) on its own lock screen: asks is how that thing's program is asked its progress, the tags its link_progress query and that query's reply open with (network_encode shows the first byte of the query), and sealed is the card's enrollment, sealed to this network's sender. From here the card moves each time the program announces at address, and goes once the thing is over, or once nothing can be sent to it any more. Raising it again replaces its seal. Refused where the program answers no progress that anyone may read, or answers that it is over.", example = raise_example)]
     RaiseCard {
         address: String,
         asks: ProgressAsk,
         sender: Key,
         sealed: Sealed<Open<Enrollment>>,
     },
-    #[tool_op(description = "The device signing this frame took down its card of address, as Cards answers it: nothing is sent to it any more.", example = lower_example)]
+    #[tool_op(ends = at_once, description = "The device signing this frame took down its card of address, as Cards answers it: nothing is sent to it any more.", example = lower_example)]
     LowerCard { address: String },
-    #[tool_op(description = "From the program at the subscriptions role: something happened at an address a card shows, so the sender moves the cards of that address. Not for people or agents.", example = announced_example)]
+    #[tool_op(ends = at_once, description = "From the program at the subscriptions role: something happened at an address a card shows, so the sender moves the cards of that address. Not for people or agents.", example = announced_example)]
     Announced(Announcement),
-    #[tool_op(description = "The sending node names the cards it can send nothing to: raised to another sender or by a key whose membership moved since, or under a seal that does not open or a key nothing seals to. Each is dropped, unless it was raised again since, and its device raises it anew when it sees it gone. Only a frame signed by the route's sending key.", example = drop_example)]
+    #[tool_op(ends = at_once, description = "The sending node names the cards it can send nothing to: raised to another sender or by a key whose membership moved since, or under a seal that does not open or a key nothing seals to. Each is dropped, unless it was raised again since, and its device raises it anew when it sees it gone. Only a frame signed by the route's sending key.", example = drop_example)]
     DropCards { cards: Vec<Retired> },
-    #[tool_op(description = "The sending node names the devices whose enrollment it cannot read: sealed in a shape an older app wrote, to another key, or as another device's. Each is dropped, unless it enrolled again since, and its app enrolls it anew when it sees it gone. Only a frame signed by the route's sending key.", example = drop_devices_example)]
+    #[tool_op(ends = at_once, description = "The sending node names the devices whose enrollment it cannot read: sealed in a shape an older app wrote, to another key, or as another device's. Each is dropped, unless it enrolled again since, and its app enrolls it anew when it sees it gone. Only a frame signed by the route's sending key.", example = drop_devices_example)]
     DropDevices { devices: Vec<Retired> },
-    #[tool_op(description = "A device key says which notices its person saw on it: the numbers of their changes at the notifications role, as a Saw sealed to this network's sender, which reads a page of them (100) from one op and passes over the rest. One that still waits goes to no phone, and one that went is taken down there. It is kept until the sender took it in. Ask SeenTo first: where that answers null nothing is kept, since no other device of the account is woken.", example = seen_example)]
+    #[tool_op(ends = at_once, description = "A device key says which notices its person saw on it: the numbers of their changes at the notifications role, as a Saw sealed to this network's sender, which reads a page of them (100) from one op and passes over the rest. One that still waits goes to no phone, and one that went is taken down there. It is kept until the sender took it in. Ask SeenTo first: where that answers null nothing is kept, since no other device of the account is woken.", example = seen_example)]
     Seen {
         sender: Key,
         sealed: Sealed<Open<Saw>>,
     },
-    #[tool_op(description = "The sending node took in what these devices said was seen, so it is kept no more. Only a frame signed by the route's sending key.", example = drop_seen_example)]
+    #[tool_op(ends = at_once, description = "The sending node took in what these devices said was seen, so it is kept no more. Only a frame signed by the route's sending key.", example = drop_seen_example)]
     DropSeen { seen: Vec<SeenAt> },
-    #[tool_op(description = "The sending node keeps back alerts to accounts another of whose devices is up: a minute on, this program's own scheduled run says with Waited that each account's alerts up to a change waited long enough. Only a frame signed by the route's sending key.", example = wait_example)]
+    #[tool_op(ends = at_once, description = "The sending node keeps back alerts to accounts another of whose devices is up: a minute on, this program's own scheduled run says with Waited that each account's alerts up to a change waited long enough. Only a frame signed by the route's sending key.", example = wait_example)]
     Wait { waits: Vec<Waiting> },
-    #[tool_op(description = "What Wait booked: these alerts waited long enough, so the sender sends the ones nobody saw. This program's own scheduled run alone.", example = waited_example)]
+    #[tool_op(ends = at_once, description = "What Wait booked: these alerts waited long enough, so the sender sends the ones nobody saw. This program's own scheduled run alone.", example = waited_example)]
     Waited { waits: Vec<Waiting> },
-    #[tool_op(description = "The sending node hands the relay a batch: its signed header, the body itself (the wakes, encoded, as the header's digest binds them) and, in the body's order, the registration each wake was built from. Push posts the body through egress to the route's relay with the header in `push-batch` and removes each registration or card whose wake the relay's receipt calls gone, unless it was replaced since. Only a frame signed by the route's sending key.", example = send_batch_example)]
+    #[tool_op(ends = at_once, description = "The sending node hands the relay a batch: its signed header, the body itself (the wakes, encoded, as the header's digest binds them) and, in the body's order, the registration each wake was built from. Push posts the body through egress to the route's relay with the header in `push-batch` and removes each registration or card whose wake the relay's receipt calls gone, unless it was replaced since. Only a frame signed by the route's sending key.", example = send_batch_example)]
     SendBatch {
         signed: Signed,
         body: Vec<u8>,

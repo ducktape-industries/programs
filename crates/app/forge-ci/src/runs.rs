@@ -7,13 +7,12 @@ use forge_ci_contract::runner::{From, Input};
 use forge_ci_contract::{Event, State};
 use forge_contract::{CheckState, Watched};
 
-use crate::checks;
 use crate::state::{
     Beside, CHECKS_AT_COMMIT, Cached, Job, LAST_RUN, Place, RUNS, RUNS_OF_EVENT, RUNS_WAITING,
     RunRow, load_check, load_run, next, of_run,
 };
 use crate::workflow::{Named, Planned, StartedRun, WORKFLOWS, Workflow, parse, starts_on};
-use crate::{forge, lines, own_account, red};
+use crate::{asks, checks, forge, lines, own_account, red};
 
 const DISPATCH_PAYLOAD: &str = "DISPATCH_PAYLOAD";
 
@@ -94,10 +93,11 @@ struct Asked {
     workflow: Result<Workflow, String>,
 }
 
-pub(crate) fn start(ctx: &ExecCtx, started: &Started) -> Result<(), Error> {
+pub(crate) fn start(ctx: &ExecCtx, started: &Started) -> Result<Vec<u64>, Error> {
     let standing = lines::standing(ctx, &started.repo, &started.event)?;
     let triggered = triggered_and_going(ctx, started)?;
     let mut newest = Vec::new();
+    let mut answers = Vec::new();
     for Asked {
         file,
         contexts,
@@ -107,21 +107,32 @@ pub(crate) fn start(ctx: &ExecCtx, started: &Started) -> Result<(), Error> {
         let parsed = match workflow {
             Ok(parsed) => parsed,
             Err(why) => {
-                broken(ctx, started, &file, contexts, None, why)?;
+                answers.push(broken(ctx, started, &file, contexts, None, why)?);
                 continue;
             }
         };
         match pinned(ctx, started, &parsed) {
-            Ok(jobs) => {
-                let goes_already = answering(ctx, started, &triggered, &file, &jobs)?.is_some();
-                if !goes_already {
-                    newest.push(run_of(ctx, started, &standing, &file, &parsed, jobs)?);
-                }
+            Ok(jobs) => match answering(ctx, started, &triggered, &file, &jobs)? {
+                Some(goes_already) => answers.push(goes_already.id),
+                None => newest.push(run_of(ctx, started, &standing, &file, &parsed, jobs)?),
+            },
+            Err(why) => {
+                answers.push(broken(ctx, started, &file, contexts, Some(&parsed), why)?);
             }
-            Err(why) => broken(ctx, started, &file, contexts, Some(&parsed), why)?,
         }
     }
-    lines::give_way(ctx, standing, &newest, started)
+    lines::give_way(ctx, standing, &newest, started)?;
+    answers.extend(newest.iter().map(|run| run.id));
+    Ok(answers)
+}
+
+pub(crate) fn starts_some(
+    ctx: &QueryCtx,
+    started: &Started,
+    into: Option<&str>,
+) -> Result<bool, Error> {
+    let files = forge::workflows_of(ctx, &started.repo, &started.commit, into)?;
+    Ok(files.iter().any(|file| file.starts_on(&started.event)))
 }
 
 fn triggered_and_going(ctx: &QueryCtx, started: &Started) -> Result<Vec<RunRow>, Error> {
@@ -258,7 +269,7 @@ fn holding(file: &str, parsed: Workflow, wanted: &[String]) -> Result<Workflow, 
     }
 }
 
-pub(crate) fn unstarted(ctx: &ExecCtx, started: &Started, why: &str) -> Result<(), Error> {
+pub(crate) fn unstarted(ctx: &ExecCtx, started: &Started, why: &str) -> Result<Vec<u64>, Error> {
     let asked: Vec<(Vec<String>, String)> = match started.event {
         Event::Merge { .. } => wanted(ctx, &started.repo)?
             .into_iter()
@@ -266,10 +277,10 @@ pub(crate) fn unstarted(ctx: &ExecCtx, started: &Started, why: &str) -> Result<(
             .collect(),
         _ => vec![(vec![WORKFLOWS.to_owned()], WORKFLOWS.to_owned())],
     };
-    for (contexts, file) in asked {
-        broken(ctx, started, &file, contexts, None, why.to_owned())?;
-    }
-    Ok(())
+    asked
+        .into_iter()
+        .map(|(contexts, file)| broken(ctx, started, &file, contexts, None, why.to_owned()))
+        .collect()
 }
 
 fn broken(
@@ -279,7 +290,7 @@ fn broken(
     contexts: Vec<String>,
     parsed: Option<&Workflow>,
     why: String,
-) -> Result<(), Error> {
+) -> Result<u64, Error> {
     let run = stored(ctx, started, file, parsed, Vec::new(), Some(why.clone()))?;
     for context in contexts {
         checks::say(ctx, &run, context, CheckState::Errored, None)?;
@@ -293,7 +304,8 @@ fn broken(
         id: format!("run-{}", run.id),
         group: format!("run {}", run.id),
     };
-    red::tell(ctx, &run, red)
+    red::tell(ctx, &run, red)?;
+    Ok(run.id)
 }
 
 fn stored(
@@ -462,7 +474,8 @@ pub(crate) fn trigger(ctx: &ExecCtx, repo: &str, commit: &str) -> Result<(), Err
         }
     }
     let started = Started::new(repo, &commit, Event::Trigger, Some(Principal::Account(by)));
-    start(ctx, &started)
+    let runs = start(ctx, &started)?;
+    asks::begin_with(ctx, repo, &commit, &Event::Trigger, &runs)
 }
 
 pub(crate) fn short(commit: &str) -> &str {

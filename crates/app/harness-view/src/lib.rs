@@ -72,6 +72,9 @@ pub struct Agents {
     day: Told<day::State>,
     #[serde(skip)]
     waits: working_view::Waits,
+    /// Whose move it is at the newest work each listed agent's calls started.
+    #[serde(skip)]
+    whose_move: view::labels::Standings,
     #[serde(skip)]
     record: Told<record::State>,
     #[serde(skip)]
@@ -290,7 +293,9 @@ impl Agents {
                 let called = from == Some(State::Idle);
                 (Some(rim), Some(design::Stirs::AtWork { called }))
             }
-            State::Idle if work::waits_for_a_person(card, self.accounts.names(), &self.chain) => {
+            State::Idle
+                if work::waits_for_a_person(card, self.accounts.names(), &self.whose_move) =>
+            {
                 (Some(design::Rim::AsksAPerson), Some(design::Stirs::Asking))
             }
             State::Idle => match moved.filter(|moved| moved.from == State::Working) {

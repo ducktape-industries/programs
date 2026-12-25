@@ -1014,8 +1014,37 @@
               7,
               "Unvote",
               "Op__Unvote"
+            ],
+            [
+              8,
+              "Carry",
+              "Op__Carry"
+            ],
+            [
+              9,
+              "Lapse",
+              "Op__Lapse"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__Carry",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "role",
+                "String"
+              ],
+              [
+                "op",
+                "Vec<u8>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1062,6 +1091,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__Lapse",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

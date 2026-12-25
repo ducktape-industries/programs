@@ -71,6 +71,14 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::Vote(motion) => voted("Vote", motion),
         Op::Unvote(motion) => voted("Take back the vote", motion),
+        Op::Carry { role, op } => {
+            let motion = Motion::Role {
+                role: role.clone(),
+                op: op.clone(),
+            };
+            voted("Send on what passed", &motion)
+        }
+        Op::Lapse => ("End what can no longer pass".into(), vec![]),
     };
     describe::Description { title, fields }
 }

@@ -2,13 +2,14 @@
 //! is said of a change whose workflow files never ran: forge-ci is off, or missed them, and `start`
 //! runs them. `arrived` is what it asks forge a block later, when the forge it came with runs.
 use ::program::{Ctx, Error, ExecCtx, Principal, QueryCtx, unauthorized, wrong_state};
+use awaits_contract::{Ending, Ends as _};
 use forge_ci_contract::{Enrolment, Event, Unstarted};
 use forge_contract::{Change, ChangeState, Right, Watched};
 use scheduler_contract::next_block;
 
 use crate::forge::Heads;
 use crate::state::{ENROLLED, LAST_RUN};
-use crate::{checks, events, forge};
+use crate::{asks, checks, events, forge};
 
 fn whoever_may_turn_it(ctx: &ExecCtx, repo: &str) -> Result<u64, Error> {
     let by = ctx.sender_account()?;
@@ -38,7 +39,10 @@ pub(crate) async fn enroll(ctx: &Ctx, repo: String, change: Option<u64>) -> Resu
     }
     let started = match change.filter(|_| !was_on) {
         Some(n) => start_change(ctx, repo, n, by).await?,
-        None => 0,
+        None => {
+            ctx.ending(Ending::Now)?;
+            0
+        }
     };
     ctx.set_return_data(abi::encode(&started));
     Ok(())
@@ -61,18 +65,20 @@ pub(crate) async fn start(ctx: &Ctx, repo: String, change: u64) -> Result<(), Er
 async fn start_change(ctx: &Ctx, repo: String, n: u64, by: u64) -> Result<u64, Error> {
     let (change, heads) = forge::change(ctx, &repo, n)?;
     let Some(head) = heads.source.filter(|_| is_open(&change)) else {
+        ctx.ending(Ending::Now)?;
         return Ok(0);
     };
     let before = LAST_RUN.get(ctx)?.unwrap_or_default();
     let opened = Watched::Opened {
-        repo,
+        repo: repo.clone(),
         n,
         from: change.from,
         into: change.into,
-        head,
+        head: head.clone(),
         by: Principal::Account(by),
     };
-    events::made(ctx, opened).await?;
+    let runs = events::made(ctx, opened).await?;
+    asks::begin_with(ctx, &repo, &head, &Event::Opened { n }, &runs)?;
     Ok(LAST_RUN.get(ctx)?.unwrap_or_default() - before)
 }
 

@@ -4,7 +4,6 @@
 use super::*;
 use ::store::PageResponse;
 use ::store::progress::{Progress, StageMark};
-use ::store::standings::{On, Stage, Standing};
 
 const INVOICES: u64 = 42;
 const ITS_ROW: &str = "work-ducktape-industries/task task 42";
@@ -64,6 +63,10 @@ fn told(frames: Vec<Frame>) -> Net {
         ..interval_usage::sample()
     }];
     net.runs_task = true;
+    net.owed = |program, _| match program {
+        forge::PROGRAM => Some(ADA),
+        _ => Some(EDDY),
+    };
     net
 }
 
@@ -87,7 +90,8 @@ fn paged<T>(items: Vec<T>) -> PageResponse<T> {
 }
 
 /// task and forge answer what their links are asked.
-pub(super) fn task_answers(cx: &TestAppContext) {
+pub(super) fn task_answers(cx: &TestAppContext, net: &Shared) {
+    let net = net.clone();
     cx.host().handle::<BlobSection>(|ask| {
         let interface = match ask.id.contains(&abi::hex(&TASK_CODE)) {
             true => program::schema::interface::<task::Task>(),
@@ -97,13 +101,7 @@ pub(super) fn task_answers(cx: &TestAppContext) {
             section: Some(abi::encode(&interface)),
         }))
     });
-    cx.host().handle::<NamedQuery>(|call: Call| {
-        let waits = |path: Vec<String>, on: u64| {
-            let on = On::Account(on);
-            let since = NOW;
-            let stage = Stage::Waiting { on };
-            (path, Some(Standing { stage, since }))
-        };
+    cx.host().handle::<NamedQuery>(move |call: Call| {
         let labelled = |path: Vec<String>, label: &str| (path, Some(label.to_owned()));
         if call.target == forge::PROGRAM {
             return Ok(match abi::decode(&call.body).expect("a forge query") {
@@ -113,9 +111,8 @@ pub(super) fn task_answers(cx: &TestAppContext) {
                     abi::encode(&forge::Reply::LinkPreviews(paged(labels.collect())))
                 }
                 forge::Query::LinkStandings(ask) => {
-                    let paths = ask.paths.into_iter();
-                    let stand = paths.map(|path| waits(path, ADA));
-                    abi::encode(&forge::Reply::LinkStandings(paged(stand.collect())))
+                    let stand = standings(&net.borrow(), forge::PROGRAM, ask.paths);
+                    abi::encode(&forge::Reply::LinkStandings(stand))
                 }
                 other => panic!("forge is asked of its links: {other:?}"),
             });
@@ -127,9 +124,8 @@ pub(super) fn task_answers(cx: &TestAppContext) {
                 abi::encode(&task::Reply::LinkPreviews(paged(labels.collect())))
             }
             task::Query::LinkStandings(ask) => {
-                let paths = ask.paths.into_iter();
-                let stand = paths.map(|path| waits(path, EDDY));
-                abi::encode(&task::Reply::LinkStandings(paged(stand.collect())))
+                let stand = standings(&net.borrow(), task::PROGRAM, ask.paths);
+                abi::encode(&task::Reply::LinkStandings(stand))
             }
             task::Query::LinkProgress(ask) => {
                 let stage = |name: &str| StageMark {
@@ -347,11 +343,7 @@ fn work_that_waits_says_for_what_and_is_answered_once_it_is() {
     ];
     for phone in [true, false] {
         let mut net = told(frames.clone());
-        let a_change = harness::WaitFor::Change {
-            repo: "payments".into(),
-            n: 12,
-        };
-        net.armed = vec![work::waiting_for(1, INVOICES, SCOUT, a_change)];
+        net.under_way = vec![work::goes_on(1, INVOICES, SCOUT, 12)];
         let (mut cx, shared) = opened_waiting(net, phone);
         in_order(
             &cx,
@@ -368,7 +360,7 @@ fn work_that_waits_says_for_what_and_is_answered_once_it_is() {
         draws_none(&cx, &["Finished", "Answered"]);
         {
             let mut net = shared.borrow_mut();
-            net.armed.clear();
+            net.under_way.clear();
             let row = net.threads.iter_mut().find(|row| row.id == INVOICES);
             row.expect("the invoices' conversation").frames = 5;
             net.frames.push((INVOICES, says(5, "They go out.")));
@@ -391,11 +383,7 @@ fn an_ask_that_still_waits_says_so_though_a_later_one_was_answered() {
         work::posts(6, "Ten."),
     ];
     let mut net = told(frames);
-    let a_change = harness::WaitFor::Change {
-        repo: "payments".into(),
-        n: 12,
-    };
-    net.armed = vec![work::waiting_for(1, INVOICES, SCOUT, a_change)];
+    net.under_way = vec![work::goes_on(1, INVOICES, SCOUT, 12)];
     let (mut cx, _) = opened_waiting(net, true);
     in_order(
         &cx,

@@ -130,6 +130,11 @@ fn seated() -> MemorySandbox {
     sandbox
 }
 
+fn applied(ctx: program::ExecCtx, op: &Op) {
+    let step = program::awaiting::start::<Forge>(ctx, &abi::encode(op));
+    assert!(matches!(step, program::awaiting::Step::Done(Ok(()))));
+}
+
 fn without_the_chain(sandbox: &MemorySandbox, op: Op) -> Vec<u8> {
     let (owner, account) = HOLDERS[0];
     let env = Env {
@@ -137,7 +142,7 @@ fn without_the_chain(sandbox: &MemorySandbox, op: Op) -> Vec<u8> {
         ..MockHost::env(forge::PROGRAM)
     };
     let ctx = sandbox.forge.exec(env.signed(owner, Some(account)));
-    <Forge as Program>::execute(&ctx, op).unwrap();
+    applied(ctx, &op);
     sandbox.forge.take_emissions();
     sandbox.forge.take_output()
 }
@@ -629,7 +634,7 @@ fn a_repository_held_as_deltas_is_cloned_and_compared_once_an_upgrade_linked_it(
             break;
         }
         within_a_default_run(&sandbox, Pieces::Full, || {
-            <Forge as Program>::execute(&sandbox.exec(height), Op::CarryOn).unwrap()
+            applied(sandbox.exec(height), &Op::CarryOn)
         });
     }
     assert!(grown.named().all(linked), "each commit and tag has its row");

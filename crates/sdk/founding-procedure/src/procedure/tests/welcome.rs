@@ -112,7 +112,12 @@ impl Welcome {
                     Self::Posting | Self::PostedWhileWorking => {
                         vec![harness::Wake::Calls { open: 1 }]
                     }
-                    Self::Waiting => vec![harness::Wake::Wait { wait: 1 }],
+                    Self::Waiting => vec![harness::Wake::UnderWay {
+                        ticket: 1,
+                        program: "ducktape-industries/forge".into(),
+                        about: None,
+                        since: 2,
+                    }],
                     Self::Booked => vec![harness::Wake::Booking { entry: 2 }],
                     Self::Streaming => vec![harness::Wake::Stream { watch: 3 }],
                     _ => Vec::new(),

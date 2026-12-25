@@ -443,6 +443,30 @@ fn a_device_that_changed_its_signing_key_replaces_the_folder_key_it_still_holds(
 }
 
 #[test]
+fn a_device_that_asked_for_a_folders_key_hears_what_became_of_it() {
+    use awaits_contract::{Op as Told, WorkWent};
+    let devices = Devices::new();
+    let ends = || -> Vec<WorkWent> {
+        let sent = devices.host.take_emissions().into_iter();
+        let told = sent.filter(|message| message.target == MockHost::role(abi::role::AWAITS));
+        let read = told.map(|message| match abi::decode(&message.payload).unwrap() {
+            Told::End { outcome, .. } => outcome.went,
+            other => panic!("{other:?}"),
+        });
+        read.collect()
+    };
+    devices.request(Kem::MlKem768);
+    assert_eq!(ends(), []);
+    let answer = devices.request(Kem::MlKem768);
+    assert_eq!(ends(), [WorkWent::Withdrawn], "it asked again");
+    devices.run(LAPTOP, answer).unwrap();
+    assert_eq!(ends(), [WorkWent::Done]);
+    devices.request(Kem::MlKem768);
+    devices.run(LAPTOP, rotate(1)).unwrap();
+    assert_eq!(ends(), [WorkWent::Withdrawn], "the folder has another key");
+}
+
+#[test]
 fn a_key_delivered_before_a_folder_was_closed_admits_no_device_to_the_one_founded_after_it() {
     let devices = Devices::new();
     let answer = devices.request(Kem::MlKem768);

@@ -86,15 +86,15 @@ fn tool_projection_has_names_and_outcomes_without_inputs() {
 
 #[test]
 fn waiting_is_real_and_close_clears_the_display() {
-    let world = super::schedule::schemed();
+    let world = super::under_way::yard();
     bind(&world);
     let thread = world.opened("waiting", "wait", Some(WINDOW));
     super::schedule::turn(
         &world,
         3,
-        &[("wait", "wait_for", json!({"event": {"height": 100}}))],
+        &[("wait", "network_call", super::under_way::lay("Ark"))],
     );
-    world.chain.at(5, 0);
+    super::under_way::rests(&world, 5);
     assert_eq!(shown(&world.chain)[0].state, ActivityState::Waiting);
     assert!(shown(&world.chain)[0].tools.items.is_empty());
     let Reply::ActivityTools(tools) = world
@@ -609,21 +609,20 @@ fn bound_conversation_does_not_publish_in_an_incidentally_touched_room() {
 }
 
 #[test]
-fn settled_wait_tools_do_not_reappear_when_the_wait_wakes() {
-    let world = super::schedule::schemed();
+fn settled_tools_do_not_reappear_when_the_end_of_their_work_wakes() {
+    let world = super::under_way::yard();
     bind(&world);
     let thread = world.opened("wait-wake", "wait", Some(WINDOW));
     super::schedule::turn(
         &world,
         3,
-        &[("wait", "wait_for", json!({"event":{"height":100}}))],
+        &[("wait", "network_call", super::under_way::lay("Ark"))],
     );
-    world.chain.at(5, 0);
-    world.chain.at(100, 0);
-    world
-        .chain
-        .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
-        .unwrap();
+    super::under_way::rests(&world, 5);
+    super::under_way::launch(&world, "Ark");
+    world.chain.at(6, 0);
+    world.chain.at(7, 0);
+    assert_ne!(thread_row(&world.chain, thread).asking, Asking::Idle);
     let Reply::ActivityTools(tools) = world
         .chain
         .query(
@@ -724,7 +723,7 @@ fn reviewer750_thread_bound_sidepost_preserves_own_activity() {
 
 #[test]
 fn reviewer750_wait_batch_retains_still_running_tools() {
-    let world = super::woken::waking();
+    let world = super::under_way::yard();
     bind(&world);
     let thread = world.opened("wait-batch", "work", Some(WINDOW));
     world.chain.at(3, 0);
@@ -732,7 +731,7 @@ fn reviewer750_wait_batch_retains_still_running_tools() {
         &world.chain,
         json!([
             {"type":"tool_use","id":"read","name":"chat_channels","input":{}},
-            {"type":"tool_use","id":"wait","name":"wait_for","input":{"event":{"height":100}}}
+            {"type":"tool_use","id":"wait","name":"network_call","input":super::under_way::lay("Ark")}
         ]),
         "tool_use",
     );
@@ -759,15 +758,15 @@ fn reviewer750_wait_batch_retains_still_running_tools() {
 
 #[test]
 fn reviewer750_legacy_wait_tools_do_not_revive_on_wake() {
-    let world = super::woken::waking();
+    let world = super::under_way::yard();
     bind(&world);
     let thread = world.opened("legacy-wait", "wait", Some(WINDOW));
     super::schedule::turn(
         &world,
         3,
-        &[("wait", "wait_for", json!({"event":{"height":100}}))],
+        &[("wait", "network_call", super::under_way::lay("Ark"))],
     );
-    world.chain.at(5, 0);
+    super::under_way::rests(&world, 5);
     world.chain.at(99, 0);
     let host = world.chain.host(PROGRAM);
     let ctx = host.exec(world.chain.env(PROGRAM));
@@ -790,6 +789,8 @@ fn reviewer750_legacy_wait_tools_do_not_revive_on_wake() {
         tools().items.is_empty(),
         "legacy tools must be hidden while waiting"
     );
+    super::under_way::launch(&world, "Ark");
+    world.chain.at(100, 0);
     world.chain.at(101, 0);
     assert_ne!(
         thread_row(&world.chain, thread).asking,
@@ -927,15 +928,15 @@ fn current_tool_slice_skips_completed_prefix_and_keeps_outcome_query() {
 
 #[test]
 fn activity_continuation_reaches_preparing_thread_after_waiting_channel() {
-    let world = super::schedule::schemed();
+    let world = super::under_way::yard();
     bind(&world);
     let first = world.opened("overlap", "first", Some(WINDOW));
     super::schedule::turn(
         &world,
         3,
-        &[("wait", "wait_for", json!({"event": {"height": 100}}))],
+        &[("wait", "network_call", super::under_way::lay("Ark"))],
     );
-    world.chain.at(5, 0);
+    super::under_way::rests(&world, 5);
     let second: u64 = abi::decode(
         &world
             .chain
@@ -1187,8 +1188,8 @@ fn successful_post_tracks_same_turn_then_clears_before_next_turn() {
 }
 
 #[test]
-fn failed_post_never_attaches_and_wait_clears_a_successful_post() {
-    let world = super::schedule::schemed();
+fn failed_post_never_attaches_and_work_under_way_clears_a_successful_post() {
+    let world = super::under_way::yard();
     bind(&world);
     let thread = world.opened("input", "hello", Some(WINDOW));
     super::schedule::turn(
@@ -1206,10 +1207,10 @@ fn failed_post_never_attaches_and_wait_clears_a_successful_post() {
                 "post",
                 json!({"at":room_at("general"),"text":"working"}),
             ),
-            ("wait", "wait_for", json!({"event":{"height":100}})),
+            ("wait", "network_call", super::under_way::lay("Ark")),
         ],
     );
-    world.chain.at(7, 0);
+    super::under_way::rests(&world, 7);
     assert!(
         posted_work(&world.chain)
             .items
@@ -1483,16 +1484,18 @@ fn held_private_input_cannot_retarget_or_keep_public_tool_activity() {
 }
 
 #[test]
-fn canonical_scheduled_wake_keeps_its_public_origin() {
-    let world = super::schedule::schemed();
+fn a_canonical_conversation_an_end_wakes_keeps_its_public_origin() {
+    let world = super::under_way::yard();
     let thread = world.opened("canonical-wake", "resume this task", Some(WINDOW));
     super::schedule::turn(
         &world,
         3,
-        &[("wait", "wait_for", json!({"event":{"height":10}}))],
+        &[("wait", "network_call", super::under_way::lay("Ark"))],
     );
-    world.chain.at(5, 0);
+    super::under_way::rests(&world, 5);
     assert!(posted_work(&world.chain).items.is_empty());
+    super::under_way::launch(&world, "Ark");
+    world.chain.at(10, 0);
     world.chain.at(11, 0);
     assert_ne!(thread_row(&world.chain, thread).asking, Asking::Idle);
     assert_eq!(
@@ -1502,79 +1505,15 @@ fn canonical_scheduled_wake_keeps_its_public_origin() {
 }
 
 #[test]
-fn canonical_public_notice_ending_a_wait_uses_its_actual_pane() {
-    for in_thread in [false, true] {
-        let world = super::schedule::schemed();
-        let thread = world.opened("canonical-notice", "wait here", Some(WINDOW));
-        super::schedule::turn(
-            &world,
-            3,
-            &[(
-                "wait",
-                "wait_for",
-                json!({"event":{"message":{"channel":"general"}}}),
-            )],
-        );
-        world.chain.at(5, 0);
-        let ::conversations::Reply::Message(Some(root)) = world
-            .chain
-            .query(
-                ::conversations::PROGRAM,
-                &::conversations::Query::MessageById {
-                    message_id: "canonical-notice".into(),
-                },
-            )
-            .unwrap()
-        else {
-            panic!()
-        };
-        let pane = in_thread.then_some(root.seq);
-        world.chain.at(6, 0);
-        world
-            .chain
-            .submit(
-                signed(BO),
-                ::conversations::PROGRAM,
-                &::conversations::Op::Notify {
-                    at: ::conversations::Address::in_thread(chat::room("general"), pane),
-                    message_id: "ended-notice".into(),
-                    notice: ::conversations::Notice {
-                        kind: "pod".into(),
-                        group: "activity".into(),
-                        subject: "work".into(),
-                        link: None,
-                        status: ::conversations::message::Status::Failed,
-                        detail: "ended".into(),
-                        concerns: vec![world.agent],
-                    },
-                    by: None,
-                    text: None,
-                },
-            )
-            .unwrap();
-        assert_ne!(thread_row(&world.chain, thread).asking, Asking::Idle);
-        assert_eq!(
-            work_in(&world.chain, "general", pane).items[0]
-                .activity
-                .conversation,
-            thread
-        );
-        if in_thread {
-            assert!(posted_work(&world.chain).items.is_empty());
-        }
-    }
-}
-
-#[test]
 fn a_held_lifecycle_wake_cannot_restore_public_scope_after_private_input() {
-    let world = super::schedule::schemed();
+    let world = super::under_way::yard();
     let thread = world.opened("held-wake", "public task", Some(WINDOW));
     super::schedule::turn(
         &world,
         3,
-        &[("wait", "wait_for", json!({"event":{"height":10}}))],
+        &[("wait", "network_call", super::under_way::lay("Ark"))],
     );
-    world.chain.at(5, 0);
+    super::under_way::rests(&world, 5);
     world.post(
         ADA,
         "general",
@@ -1595,7 +1534,9 @@ fn a_held_lifecycle_wake_cannot_restore_public_scope_after_private_input() {
     let room = chat::dm_channel_id(world.ada, world.agent);
     world.chain.at(6, 0);
     world.post(ADA, &room, "held-private-wake", "private task");
-    world.chain.at(11, 0);
+    super::under_way::launch(&world, "Ark");
+    world.chain.at(7, 0);
+    world.chain.at(8, 0);
     assert_eq!(
         posted_work(&world.chain).items[0].activity.conversation,
         thread
@@ -1698,14 +1639,14 @@ fn kind_of(calls: serde_json::Value) -> Option<ToolKind> {
 }
 
 #[test]
-fn a_turn_says_what_kind_of_act_its_last_call_is_and_a_wait_is_none() {
+fn a_turn_says_what_kind_of_act_its_last_call_is_and_a_gathers_is_none() {
     let reads = json!({"type":"tool_use","id":"a","name":"chat_channels","input":{}});
     let topic =
         json!({"type":"tool_use","id":"b","name":"thread_topic","input":{"topic":"Reading"}});
-    let waits = json!({"type":"tool_use","id":"c","name":"wait_for","input":{"event":{"in":5}}});
+    let gathers = json!({"type":"tool_use","id":"c","name":"gather","input":{"calls":[]}});
     assert_eq!(kind_of(json!([reads])), Some(ToolKind::Looks));
     assert_eq!(kind_of(json!([reads, topic])), Some(ToolKind::Writes));
-    assert_eq!(kind_of(json!([topic, waits])), None);
+    assert_eq!(kind_of(json!([topic, gathers])), None);
 }
 
 #[test]

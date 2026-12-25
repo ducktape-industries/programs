@@ -1,8 +1,8 @@
 //! A thread five newer posts were started since a person last wrote in it takes no post of an agent:
 //! its answer lands at the top level with the thread's link, which settles what it owed there and
 //! hands the turn back to where the thread is heard; a page's block goes by the same rule.
+use super::places::{channel, opened_at};
 use super::schedule::{answered, refused, schemed, succeeded, turn};
-use super::wait::{channel, opened_at};
 use super::*;
 use crate::buried::NEWER_POSTS;
 

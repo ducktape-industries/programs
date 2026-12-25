@@ -1,7 +1,10 @@
-//! The waits the screens say, and what their words need (`working_view::Waits`): each agent's newest,
-//! those of the opened conversation, and what holds each drawn piece of work.
+//! What the screens say agents wait for, and what its words need (`working_view::Waits`): the newest
+//! work each agent's calls started, that of the opened conversation, and what holds each drawn piece of
+//! work.
 use harness_contract::Place;
+use harness_contract::UnderWay;
 use store::standings::Standing;
+use view::labels::Standings;
 use view::prelude::*;
 use working_view::{Hold, Line, Names, SaysWaits, Stood, Turns, Waits};
 
@@ -20,6 +23,18 @@ impl Agents {
         let holds = self.drawn_holds();
         let chain = self.chain.clone();
         working_view::follow_waits(self, &chain, holds, cx);
+        let links = self.newest_links();
+        let limit = links.len() as u64;
+        let of: fn(&mut Self) -> &mut Standings = |view| &mut view.whose_move;
+        self.whose_move.show(&chain, links, limit, cx, of);
+    }
+
+    fn newest_links(&self) -> Vec<String> {
+        let roll = self.roll();
+        let cards = roll.roster.ready().into_iter().flat_map(Roster::cards);
+        cards
+            .filter_map(|card| card.under_way.newest.as_ref()?.about.clone())
+            .collect()
     }
 
     fn drawn_holds(&self) -> Vec<Hold> {
@@ -27,12 +42,10 @@ impl Agents {
         let roster = roll.roster.ready().into_iter();
         let newest = roster
             .flat_map(Roster::cards)
-            .filter_map(|card| card.waits.newest.as_ref());
+            .filter_map(|card| card.under_way.newest.as_ref());
         let opened = self.transcript();
-        let armed = opened.iter().flat_map(|shown| &shown.armed);
-        let of_agents = newest
-            .chain(armed)
-            .map(|row| Hold::of(&row.event, &self.chain));
+        let under_way = opened.iter().flat_map(|shown| &shown.under_way);
+        let of_agents = newest.chain(under_way).map(hold_of);
         let day = self.day();
         let of_the_day = day.rows().filter_map(|row| row.stands.hold());
         (of_agents.chain(self.work().held().cloned()))
@@ -40,6 +53,10 @@ impl Agents {
             .chain(self.record().holds())
             .collect()
     }
+}
+
+pub(crate) fn hold_of(work: &UnderWay) -> Hold {
+    Hold::of_work(&work.program, work.about.as_deref())
 }
 
 fn named<R>(agent: u64, called: Called, waits: &Waits, say: impl FnOnce(&mut Names) -> R) -> R {
@@ -67,10 +84,9 @@ pub(crate) fn made_stands(standing: &Standing, agent: u64, view: &Agents) -> Opt
 }
 
 pub(crate) fn newest_words(card: &Card, called: Called, waits: &Waits) -> Option<String> {
-    let newest = card.waits.newest.as_ref()?;
-    let hold = Hold::of(&newest.event, waits.chain());
-    let held = held_by(&hold, card.setup.agent, called, waits);
-    Some(match card.waits.count.saturating_sub(1) {
+    let newest = card.under_way.newest.as_ref()?;
+    let held = held_by(&hold_of(newest), card.setup.agent, called, waits);
+    Some(match card.under_way.count.saturating_sub(1) {
         0 => format!("waits {held}"),
         more => {
             let more = design::plural(more, "more wait", "more waits");
@@ -79,16 +95,13 @@ pub(crate) fn newest_words(card: &Card, called: Called, waits: &Waits) -> Option
     })
 }
 
-pub(crate) fn armed_words(shown: &Transcript, called: Called, waits: &Waits) -> Option<String> {
-    let waits_for_nothing = shown.thread.closed || shown.armed.is_empty();
+pub(crate) fn under_way_words(shown: &Transcript, called: Called, waits: &Waits) -> Option<String> {
+    let waits_for_nothing = shown.thread.closed || shown.under_way.is_empty();
     if waits_for_nothing {
         return None;
     }
-    let each: Vec<String> = (shown.armed.iter())
-        .map(|row| {
-            let hold = Hold::of(&row.event, waits.chain());
-            held_by(&hold, row.agent, called, waits)
-        })
+    let each: Vec<String> = (shown.under_way.iter())
+        .map(|work| held_by(&hold_of(work), work.agent, called, waits))
         .collect();
     Some(format!("Waits {}", each.join(" · ")))
 }

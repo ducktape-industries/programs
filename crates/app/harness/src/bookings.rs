@@ -157,25 +157,42 @@ pub(crate) async fn run_booked(ctx: &Ctx) -> Result<(), Error> {
     let sent = match may_be_sent {
         Ok(()) => {
             let (target, payload) = (booking.target.clone(), booking.payload.clone());
-            let waiter = crate::let_go::Waiter::Run { entry };
+            let waiter = crate::Waiter::Run { entry };
             crate::calls::sent_for(ctx, booking.agent, &waiter, target, payload).await
         }
         Err(refused) => Err(refused),
     };
-    let height = ctx.env().height;
-    let ran = match sent {
-        Ok(output) => Ran {
-            height,
-            failed: false,
-            text: answered(ctx, &booking.target, &booking.payload, &output).to_string(),
-        },
-        Err(error) => Ran {
-            height,
-            failed: true,
-            text: refusal(&error),
-        },
+    let said = match sent {
+        Ok(sent) => {
+            let answer = answered(ctx, &booking.target, &booking.payload, &sent.output);
+            Ok(crate::under_way::followed(
+                answer.to_string(),
+                &sent.started,
+            ))
+        }
+        Err(error) => Err(refusal(&error)),
+    };
+    did(ctx, entry, said).await
+}
+
+async fn did(ctx: &Ctx, entry: u64, said: Result<String, String>) -> Result<(), Error> {
+    let ran = Ran {
+        height: ctx.env().height,
+        failed: said.is_err(),
+        text: said.unwrap_or_else(|why| why),
     };
     ended(ctx, kept(ctx, entry)?, ran).await
+}
+
+pub(crate) async fn answered_late(
+    ctx: &Ctx,
+    entry: u64,
+    said: Result<String, String>,
+) -> Result<(), Error> {
+    match BOOKINGS.get(ctx, &entry)? {
+        Some(booking) if booking.ran.is_none() => did(ctx, entry, said).await,
+        Some(_) | None => Ok(()),
+    }
 }
 
 pub(crate) async fn refused(ctx: &Ctx, entry: u64, why: String) -> Result<(), Error> {
@@ -226,7 +243,10 @@ pub(crate) fn reach(
     Ok(match named {
         Some(closed) if closed.closed => match heir(ctx, closed.id)? {
             Some(taken_by) => Reach::Row(taken_by),
-            None => Reach::Closed(closed),
+            None => match current(ctx, agent)? {
+                Some(main) => Reach::Row(main),
+                None => Reach::Closed(closed),
+            },
         },
         Some(open) => Reach::Row(open),
         None => current(ctx, agent)?.map_or(Reach::Nowhere, Reach::Row),

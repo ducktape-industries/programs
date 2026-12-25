@@ -1,6 +1,7 @@
 //! ci: the checks of forge repositories. It hears what happens in the repositories it is turned on
 //! for, starts their workflow files, hands each job to a runner and tells forge how each check
 //! stands. The README lists the modules.
+mod asks;
 mod checks;
 mod description;
 mod enrolment;

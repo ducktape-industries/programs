@@ -16,7 +16,7 @@ pub(crate) fn adopt_owners(
     kind: &str,
     after: Option<Vec<u8>>,
     limit: u64,
-) -> Result<(), Error> {
+) -> Result<Option<Vec<u8>>, Error> {
     let at = after.as_deref();
     if !by_itself(ctx)? {
         let next = match kind {
@@ -25,14 +25,13 @@ pub(crate) fn adopt_owners(
             "forge.repo" => REPOS.batch(ctx, at, limit)?.next,
             other => return Err(invalid(format!("forge keeps no owned kind {other}"))),
         };
-        ctx.set_return_data(abi::encode(&next));
         let again = Op::AdoptOwners {
             kind: kind.to_owned(),
             after,
             limit,
         };
         ctx.emit(PROGRAM, &again, Reply::None);
-        return Ok(());
+        return Ok(Some(abi::encode(&next)));
     }
     let today = |key: &str| writers_of(ctx, PROGRAM, key, |at| resource(ctx, at));
     let mut items = Vec::new();
@@ -90,12 +89,13 @@ pub(crate) fn adopt_owners(
     };
     adopt(ctx, items)?;
     let Some(after) = next else {
-        return Ok(());
+        return Ok(None);
     };
     let again = Op::AdoptOwners {
         kind: kind.to_owned(),
         after: Some(after),
         limit,
     };
-    again_next_block(ctx, &again)
+    again_next_block(ctx, &again)?;
+    Ok(None)
 }

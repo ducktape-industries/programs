@@ -1,6 +1,6 @@
-//! What a waiting task waits on, said alike on its row, beside its title and in a line under it: an
-//! account's answer somewhere, another thing, or nothing, which reads as stopped. The tasks waiting
-//! on the reader's own answer lead the list, each opening the place to answer in.
+//! What a waiting task waits on, said alike on its row, beside its title and in the lines under it,
+//! one for each: an account's answer somewhere, another thing, or nothing, which reads as stopped.
+//! The tasks waiting on the reader's own answer lead the list, each opening the place to answer in.
 use view::design::{Ladder, Tone};
 use view::labels::Labels;
 use view::prelude::*;
@@ -51,10 +51,14 @@ impl List {
 }
 
 impl Head {
-    /// Since when a waiting task waits: on what it names, or as it is once nothing is named.
-    pub(crate) fn waits_since(&self) -> Option<u64> {
-        let since = (self.wait.as_ref()).map_or(self.updated, |wait| wait.since);
-        (self.status == Word::Waiting).then_some(since)
+    pub(crate) fn waits_since(&self) -> Vec<u64> {
+        if self.status != Word::Waiting {
+            return Vec::new();
+        }
+        match self.waits.is_empty() {
+            true => vec![self.updated],
+            false => self.waits.iter().map(|wait| wait.since).collect(),
+        }
     }
 }
 
@@ -183,15 +187,38 @@ fn yours_row(line: &Line, ladder: &Ladder, theme: &Theme, cx: &mut Context<List>
         .on_click(open)
 }
 
-pub(crate) fn line(
+pub(crate) fn lines(
     view: &Tasks,
     task: &Head,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Tasks>,
+) -> Stateful<Div> {
+    let lines: Vec<AnyElement> = (0..view.open.waited.len())
+        .map(|at| line(view, task, at, ladder, theme, cx))
+        .collect();
+    div()
+        .id("task-waits")
+        .flex()
+        .flex_col()
+        .flex_none()
+        .border_b_1()
+        .border_color(theme.border)
+        .bg(theme.surface)
+        .children(lines)
+}
+
+fn line(
+    view: &Tasks,
+    task: &Head,
+    at: usize,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Tasks>,
 ) -> AnyElement {
-    let (word, tone) = stands(task.status, task.wait.as_ref());
-    let (word, told) = match &task.wait {
+    let wait = task.waits.get(at);
+    let (word, tone) = stands(task.status, wait);
+    let (word, told) = match wait {
         None => {
             let nothing = "Nothing says what this task waits on.";
             (word, Some(nothing.to_owned()))
@@ -208,7 +235,7 @@ pub(crate) fn line(
         }
     };
     let told = told.map(|told| div().min_w(px(0.)).text_color(theme.muted).child(told));
-    let link = task.wait.as_ref().map(|wait| wait.link.clone());
+    let link = wait.map(|wait| wait.link.clone());
     let place = (link.as_deref()).map(|link| place(link, view.chain.as_deref(), &view.open.labels));
     let shown = (place.clone()).map(|place| div().min_w(px(0.)).truncate().child(place));
     let words = div()
@@ -218,11 +245,16 @@ pub(crate) fn line(
         .items_center()
         .gap(design::space::SM)
         .min_w(px(0.))
-        .child(design::status("task-wait-state", word, tone, theme))
+        .child(design::status(
+            format!("task-wait-state-{at}"),
+            word,
+            tone,
+            theme,
+        ))
         .children(told)
         .children(shown);
     let line = div()
-        .id("task-wait")
+        .id(format!("task-wait-{at}"))
         .flex_none()
         .min_h(ladder.hit)
         .flex()
@@ -230,12 +262,9 @@ pub(crate) fn line(
         .gap(design::space::SM)
         .px(design::space::BLOCK)
         .py(design::space::SM)
-        .border_b_1()
-        .border_color(theme.border)
-        .bg(theme.surface)
         .text_type(ladder.secondary)
         .child(words)
-        .children(view.open.waited.clone());
+        .children(view.open.waited.get(at).cloned());
     let (Some(link), Some(place)) = (link, place) else {
         return line.into_any_element();
     };

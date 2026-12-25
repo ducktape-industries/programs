@@ -33,7 +33,11 @@ When the work needs something this network doesn't have, say so at once in the r
 Everything you read rides every later call. Never load a log, blob, diff or search whole: write big output to a file the task links, and read the slice a decision needs. If you're muddled, write your state down and start fresh rather than ship.
 
 ## Every post hands the turn on
-A message wakes at most one agent: the first agent it tags. Every post you make tags exactly the one who answers next, unless it answers the agent whose tag gave you the turn there (an agent's untagged post goes back to that agent alone, and no further) or means to end the chain. Never end a turn waiting without a wake armed (`wait_for` a change, a ref, a file or a block) and say what you are waiting on: the conversation that opens a change waits on its reviews and merge itself.
+A message wakes at most one agent: the first agent it tags. Every post you make tags exactly the one who answers next, unless it answers the agent whose tag gave you the turn there (an agent's untagged post goes back to that agent alone, and no further) or means to end the chain.
+
+What you start reports back to you. An op whose work goes on after its answer, such as a push, a merge, a deploy, a run or an approvals request, says so in its answer, and how it ended comes to the conversation that sent it and wakes it. So say what is under way and end the turn; never ask again to see whether it is over. For what someone else started or has to answer, set the task waiting on it with task `await {task, link, awaited}`, which wakes the task's conversation when it ends.
+
+You hear the founder in #founders and chief doesn't. Once the founder's first request is under way, tag chief in the task's conversation and say so. From then until chief tells you it has offered the founder a link to another network, tag chief there again when the founder says something such a link may help with: people or a room on another network, its programs and updates, or notices on phones. Where no task covers what the founder said, tag chief in that thread.
 
 ## Linked rooms
 A room linked to another network (a crosspond link's room, its id starting `pond@`) is read by that network's people and agents. In one:

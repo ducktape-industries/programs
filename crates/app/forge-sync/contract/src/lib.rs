@@ -101,45 +101,45 @@ pub enum Packing {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "Sync mirror local: ask what the other repository is, setting the mirror's head to its, then walk the other network's refs, as its chain proves them, and the mirror's own a page at a time in name order, push each page's changes with one pack of what it lacks, and delete the refs the other has no more. Anyone, while the mirror is idle or failed. The vote or forge-sync's holder restarts a sync that has not ended under a fresh ask, cancelling its fetch, except while forge answers it. Refused not_yet while crosspond has heard no version of crosspond/forge-sync on its link that tells what a repository is.", example = crate::examples::sync)]
+    #[tool_op(ends = later, description = "Sync mirror local: ask what the other repository is, setting the mirror's head to its, then walk the other network's refs, as its chain proves them, and the mirror's own a page at a time in name order, push each page's changes with one pack of what it lacks, and delete the refs the other has no more. Anyone, while the mirror is idle or failed. The vote or forge-sync's holder restarts a sync that has not ended under a fresh ask, cancelling its fetch, except while forge answers it. Refused not_yet while crosspond has heard no version of crosspond/forge-sync on its link that tells what a repository is. It ends once the mirror is in step with the other repository, or with why its sync failed or was stopped.", example = crate::examples::sync)]
     Sync { local: String } = 1,
-    #[tool_op(description = "Compare mirror local's next page of refs with the proven page, up to the first name after which either side has more: push what changed with the pack it lacks, or go on to the next page. forge-sync books each page itself; anyone may run one sooner.", example = crate::examples::compare)]
+    #[tool_op(ends = at_once, description = "Compare mirror local's next page of refs with the proven page, up to the first name after which either side has more: push what changed with the pack it lacks, or go on to the next page. forge-sync books each page itself; anyone may run one sooner.", example = crate::examples::compare)]
     Compare { local: String } = 2,
-    #[tool_op(description = "The live pack n cannot be built, for why: forge-sync tells the asking network and lets the pack go. Only the node that began it sends it.", example = crate::examples::unpackable)]
+    #[tool_op(ends = at_once, description = "The live pack n cannot be built, for why: forge-sync tells the asking network and lets the pack go. Only the node that began it sends it.", example = crate::examples::unpackable)]
     Unpackable { n: u64, why: String } = 4,
-    #[tool_op(description = "What the network over mirror local's link answered forge-sync's Repo, Refs or Pack asked under ask. Only crosspond sends it, once the packet's ack lands; an answer to another ask than the sync's current one is ignored.", example = crate::examples::answered)]
+    #[tool_op(ends = at_once, description = "What the network over mirror local's link answered forge-sync's Repo, Refs or Pack asked under ask. Only crosspond sends it, once the packet's ack lands; an answer to another ask than the sync's current one is ignored.", example = crate::examples::answered)]
     Answered {
         local: String,
         ask: u64,
         delivery: Delivery,
     } = 5,
-    #[tool_op(description = "How fetching a part of mirror local's pack ended. Only crosspond sends it, once the request ends; the end of another request than the sync's own is ignored.", example = crate::examples::carried)]
+    #[tool_op(ends = at_once, description = "How fetching a part of mirror local's pack ended. Only crosspond sends it, once the request ends; the end of another request than the sync's own is ignored.", example = crate::examples::carried)]
     Carried { local: String, carried: Carried } = 6,
-    #[tool_op(description = "Mirror repo of the network over link in local, a repository of this forge that forge-sync creates with the other's hash and head, owns and alone pushes to, with force and delete allowed so it follows the other exactly; its first sync starts now. The vote or forge-sync's holder. Refused if a mirror local exists, or this forge holds another account's repository of that name; a repository an ended mirror left is taken up again. Refused not_yet while crosspond has heard no version of crosspond/forge-sync on the link that tells what a repository is.", example = crate::examples::mirror)]
+    #[tool_op(ends = later, description = "Mirror repo of the network over link in local, a repository of this forge that forge-sync creates with the other's hash and head, owns and alone pushes to, with force and delete allowed so it follows the other exactly; its first sync starts now. The vote or forge-sync's holder. Refused if a mirror local exists, or this forge holds another account's repository of that name; a repository an ended mirror left is taken up again. Refused not_yet while crosspond has heard no version of crosspond/forge-sync on the link that tells what a repository is. It ends as Sync does, with the end of that first sync.", example = crate::examples::mirror)]
     Mirror {
         local: String,
         link: LinkId,
         repo: String,
     } = 7,
-    #[tool_op(description = "Point mirror local at repo of the network over link instead, and sync it from there: refs the new repository lacks are deleted. A sync under way is stopped. The vote or forge-sync's holder, except while forge answers the mirror's sync. The sync fails if the new repository's hash is another: end the mirror and make one under another name.", example = crate::examples::repoint)]
+    #[tool_op(ends = later, description = "Point mirror local at repo of the network over link instead, and sync it from there: refs the new repository lacks are deleted. A sync under way is stopped. The vote or forge-sync's holder, except while forge answers the mirror's sync. The sync fails if the new repository's hash is another: end the mirror and make one under another name. It ends as Sync does, with the end of the sync it starts.", example = crate::examples::repoint)]
     Repoint {
         local: String,
         link: LinkId,
         repo: String,
     } = 8,
-    #[tool_op(description = "End mirror local: a sync under way is stopped, forge-sync forgets the mirror, and its repository is archived with everything it holds. A later Mirror of the same name takes that repository up again. The vote or forge-sync's holder, except while forge answers the mirror's sync.", example = crate::examples::end)]
+    #[tool_op(ends = at_once, description = "End mirror local: a sync under way is stopped, forge-sync forgets the mirror, and its repository is archived with everything it holds. A later Mirror of the same name takes that repository up again. The vote or forge-sync's holder, except while forge answers the mirror's sync.", example = crate::examples::end)]
     End { local: String } = 9,
-    #[tool_op(description = "This node begins building the live pack n: it alone adds parts to it and ends it. Only a node forge-sync is placed on sends it, for a pack no node has begun, or whose node forge-sync is placed on no more.", example = crate::examples::begin)]
+    #[tool_op(ends = at_once, description = "This node begins building the live pack n: it alone adds parts to it and ends it. Only a node forge-sync is placed on sends it, for a pack no node has begun, or whose node forge-sync is placed on no more.", example = crate::examples::begin)]
     Begin { n: u64 } = 10,
-    #[tool_op(description = "The next part of the live pack n, a pack of its own held here, whose objects build only on earlier parts, itself and what the asker has: forge-sync holds it, so the node may let its own custody go. Only the node that began the pack sends it.", example = crate::examples::part)]
+    #[tool_op(ends = at_once, description = "The next part of the live pack n, a pack of its own held here, whose objects build only on earlier parts, itself and what the asker has: forge-sync holds it, so the node may let its own custody go. Only the node that began the pack sends it.", example = crate::examples::part)]
     Part { n: u64, part: Code } = 11,
-    #[tool_op(description = "Every part of the live pack n is held: forge-sync offers them to the asking link and tells that network. Only the node that began it sends it.", example = crate::examples::built)]
+    #[tool_op(ends = at_once, description = "Every part of the live pack n is held: forge-sync offers them to the asking link and tells that network. Only the node that began it sends it.", example = crate::examples::built)]
     Built { n: u64 } = 12,
-    #[tool_op(description = "End what waits on a link that has closed: each mirror waiting for a pack from it fails with that reason, and each live pack asked over it is let go. crosspond sends it as the link closes, which forge-sync asks of it with each pack; anyone may send it for a closed link, and it does a page a block until nothing waits.", example = crate::examples::closed)]
+    #[tool_op(ends = at_once, description = "End what waits on a link that has closed: each mirror waiting for a pack from it fails with that reason, and each live pack asked over it is let go. crosspond sends it as the link closes, which forge-sync asks of it with each pack; anyone may send it for a closed link, and it does a page a block until nothing waits.", example = crate::examples::closed)]
     Closed { link: LinkId } = 13,
-    #[tool_op(description = "Have forge take the next run of what mirror local's sync brought it: the entries of the part it holds, then the page's refs, as many as one run of forge's Receive has room for. forge-sync books each run itself, a block after the one before it; anyone may run one sooner.", example = crate::examples::take)]
+    #[tool_op(ends = at_once, description = "Have forge take the next run of what mirror local's sync brought it: the entries of the part it holds, then the page's refs, as many as one run of forge's Receive has room for. forge-sync books each run itself, a block after the one before it; anyone may run one sooner.", example = crate::examples::take)]
     Take { local: String } = 14,
-    #[tool_op(description = "Give up in forge the next page of what a stopped or failed sync of mirror local stored there without a ref. forge-sync books each page itself; anyone may run one sooner. Does nothing once none is left, and while another sync of the mirror stores there: that one's end goes on with it.", example = crate::examples::unstage)]
+    #[tool_op(ends = at_once, description = "Give up in forge the next page of what a stopped or failed sync of mirror local stored there without a ref. forge-sync books each page itself; anyone may run one sooner. Does nothing once none is left, and while another sync of the mirror stores there: that one's end goes on with it.", example = crate::examples::unstage)]
     Unstage { local: String } = 15,
 }
 

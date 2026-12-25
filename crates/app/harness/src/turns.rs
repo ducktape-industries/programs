@@ -413,7 +413,7 @@ async fn call_model(
                 &execution,
                 &request_,
                 started,
-                &answer,
+                answer.as_deref(),
             )
             .map_err(|error| Failure::unreached(&error))?;
         }
@@ -2255,8 +2255,13 @@ fn record(
                 }
             }
             None => match place(ctx, thread, &call, &tool, &input, (turn_frame, index))? {
-                Placed::Refused(body) => {
-                    append(ctx, thread, body)?;
+                Placed::Refused { problem } => {
+                    let refused = Body::Refused {
+                        call,
+                        tool,
+                        problem,
+                    };
+                    append(ctx, thread, refused)?;
                     recorded = Recorded::Due;
                 }
                 Placed::Relaying => {

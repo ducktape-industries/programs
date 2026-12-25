@@ -75,5 +75,4 @@ task = { path = "../../app/task" }
 town = { path = "../../app/town" }
 updates = { path = "../../app/updates" }
 valset = { path = "../../system/valset" }
-wake = { path = "../../app/wake" }
 workspace = { path = "../../halo-extension-workspace/chain" }

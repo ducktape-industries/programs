@@ -30,6 +30,17 @@
       }
     ],
     [
+      "(WorkWent, String)",
+      {
+        "tuple": {
+          "elements": [
+            "WorkWent",
+            "String"
+          ]
+        }
+      }
+    ],
+    [
       "Access",
       {
         "struct": {
@@ -362,6 +373,25 @@
               [
                 "path",
                 "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Left",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "pieces",
+                "u64"
+              ],
+              [
+                "over",
+                "Vec<(WorkWent, String)>"
               ]
             ]
           }
@@ -3071,6 +3101,14 @@
                 "Ask"
               ],
               [
+                "asked-by/",
+                "Left"
+              ],
+              [
+                "asked/",
+                "()"
+              ],
+              [
                 "out/",
                 "()"
               ],
@@ -3163,6 +3201,19 @@
       {
         "sequence": {
           "elements": "(Vec<String>, Option<String>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(WorkWent, String)>",
+      {
+        "sequence": {
+          "elements": "(WorkWent, String)",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -3370,6 +3421,55 @@
     ],
     [
       "Which__Ringing",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WorkWent",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Done",
+              "WorkWent__Done"
+            ],
+            [
+              1,
+              "Failed",
+              "WorkWent__Failed"
+            ],
+            [
+              2,
+              "Withdrawn",
+              "WorkWent__Withdrawn"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "WorkWent__Done",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WorkWent__Failed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WorkWent__Withdrawn",
       {
         "struct": {
           "fields": "empty"

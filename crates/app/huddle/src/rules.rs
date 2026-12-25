@@ -11,7 +11,9 @@ use ::program::{
 use identity_contract::Moderation as _;
 
 use crate::heard::announce_progress;
-use crate::state::{ASKS, CALLS, DEVICES, HERE, KNOCKS, MINE, OUT, PLACES, PUBLIC, spot};
+use awaits_contract::WorkEnd;
+
+use crate::state::{ANSWERS, ASKS, CALLS, DEVICES, HERE, KNOCKS, MINE, OUT, PLACES, PUBLIC, spot};
 use crate::{
     Answer, Ask, Asking, Call, Invitee, KNOCK_MS, Knock, Knocker, LET_IN_MS, MAX_CALL_ID,
     MAX_PEOPLE, Op, Place, RING_MS, Standing, seat,
@@ -24,6 +26,17 @@ pub(crate) fn start(
     invited: Vec<u64>,
     now: u64,
 ) -> Result<(), Error> {
+    let rung = started(ctx, me, id.clone(), invited, now)?;
+    ends_once_answered(ctx, &id, &rung)
+}
+
+fn started(
+    ctx: &ExecCtx,
+    me: u64,
+    id: String,
+    invited: Vec<u64>,
+    now: u64,
+) -> Result<Vec<u64>, Error> {
     valid_id(&id)?;
     if CALLS.has(ctx, &id) {
         return Err(already_exists(format!("there is a call {id} already")));
@@ -39,11 +52,19 @@ pub(crate) fn start(
     let rung = ask_in(ctx, &id, &mut call, reached(ctx, me, invited)?, now)?;
     CALLS.put(ctx, &id, &call);
     sit(ctx, &id, &call, me)?;
-    for account in rung {
+    for account in rung.iter().copied() {
         expect(ctx, &id, &call, account);
         ask(ctx, &id, account, Asking::Ring)?;
     }
-    Ok(())
+    Ok(rung)
+}
+
+fn ends_once_answered(ctx: &ExecCtx, id: &str, asked: &[u64]) -> Result<(), Error> {
+    let asked: Vec<(String, u64)> = (asked.iter())
+        .map(|account| (id.to_owned(), *account))
+        .collect();
+    let call = ducklink::path(&ctx.env().program, &["call", id]);
+    ANSWERS.ending(ctx, &asked, call)
 }
 
 fn reached(ctx: &QueryCtx, me: u64, accounts: Vec<u64>) -> Result<Vec<u64>, Error> {
@@ -65,7 +86,7 @@ pub(crate) fn start_public(
         let title = title.trim();
         (!title.is_empty()).then(|| title.to_owned())
     });
-    start(ctx, me, id.clone(), Vec::new(), now)?;
+    started(ctx, me, id.clone(), Vec::new(), now)?;
     PUBLIC.put(ctx, &id, &title);
     Ok(())
 }
@@ -90,9 +111,10 @@ pub(crate) fn start_in(
             return Err(already_exists(format!("call {held} is live there already")));
         }
     }
-    start(ctx, me, id.clone(), invited, now)?;
+    let rung = started(ctx, me, id.clone(), invited, now)?;
     PLACES.put(ctx, &id, &place);
     HERE.put(ctx, &spot(&place), &id);
+    ends_once_answered(ctx, &id, &rung)?;
     crate::heard::hear(ctx, &place.channel)
 }
 
@@ -107,6 +129,7 @@ pub(crate) fn invite(
     in_the_call(&call, me, "asks people into it")?;
     not_ended(&call, &id)?;
     let asked = ask_in(ctx, &id, &mut call, reached(ctx, me, accounts)?, now)?;
+    ends_once_answered(ctx, &id, &asked)?;
     if asked.is_empty() {
         return Ok(());
     }
@@ -144,7 +167,7 @@ pub(crate) fn join(
     }
     sit(ctx, &id, &call, me)?;
     speak_through(ctx, &id, me, node, entering)?;
-    ask_ends(ctx, &id, me);
+    ask_ends(ctx, &id, me, WorkEnd::done(format!("account {me} joined")))?;
     tell_door(ctx, &id, &call)?;
     // in: the knock that let them in has done its work
     KNOCKS.remove(ctx, &(id, me));
@@ -164,7 +187,8 @@ pub(crate) fn leave(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), 
         if knock.answer == Some(Answer::Admitted) {
             decline(ctx, me, id.clone())?;
         }
-        ask_ends(ctx, &id, me);
+        let gone = format!("account {me} took their knock back");
+        ask_ends(ctx, &id, me, WorkEnd::withdrawn(gone))?;
         KNOCKS.remove(ctx, &(id, me));
         return Ok(());
     }
@@ -207,7 +231,8 @@ pub(crate) fn take_out(
     call.declined.retain(|declined| *declined != account);
     OUT.insert(ctx, &(id.clone(), account));
     KNOCKS.remove(ctx, &(id.clone(), account));
-    ask_ends(ctx, &id, account);
+    let out = format!("the caller took account {account} out of the call");
+    ask_ends(ctx, &id, account, WorkEnd::withdrawn(out))?;
     go(ctx, &id, &mut call, &[account], now)
 }
 
@@ -257,8 +282,8 @@ pub(crate) fn decline(ctx: &ExecCtx, me: u64, id: String) -> Result<(), Error> {
     }
     CALLS.put(ctx, &id, &call);
     stand(ctx, &id, &call, me);
-    ask_ends(ctx, &id, me);
-    Ok(())
+    let declined = format!("account {me} declined");
+    ask_ends(ctx, &id, me, WorkEnd::failed(declined))
 }
 
 pub(crate) fn end(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), Error> {
@@ -297,7 +322,8 @@ pub(crate) fn knock(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), 
             answer: None,
         },
     );
-    ask(ctx, &id, me, Asking::Knock)
+    ask(ctx, &id, me, Asking::Knock)?;
+    ends_once_answered(ctx, &id, &[me])
 }
 
 pub(crate) fn admit(
@@ -315,7 +341,10 @@ pub(crate) fn admit(
     knock.answer = Some(Answer::Admitted);
     CALLS.put(ctx, &id, &call);
     expect(ctx, &id, &call, account);
-    KNOCKS.put(ctx, &(id.clone(), account), &knock);
+    let knocked = (id.clone(), account);
+    KNOCKS.put(ctx, &knocked, &knock);
+    let let_in = format!("account {me} let account {account} in: they join the call to be in it");
+    ANSWERS.over(ctx, &knocked, WorkEnd::done(let_in))?;
     ask(ctx, &id, account, Asking::LetIn)
 }
 
@@ -326,8 +355,8 @@ pub(crate) fn turn_away(ctx: &ExecCtx, me: u64, id: String, account: u64) -> Res
     let mut knock = knocking(ctx, &id, account)?;
     knock.answer = Some(Answer::TurnedAway);
     KNOCKS.put(ctx, &(id.clone(), account), &knock);
-    ask_ends(ctx, &id, account);
-    Ok(())
+    let turned = format!("account {me} turned account {account} away");
+    ask_ends(ctx, &id, account, WorkEnd::failed(turned))
 }
 
 pub(crate) fn run_out(ctx: &ExecCtx, id: String, account: u64, booked: Ask) -> Result<(), Error> {
@@ -343,10 +372,15 @@ pub(crate) fn run_out(ctx: &ExecCtx, id: String, account: u64, booked: Ask) -> R
     let asked_then = ASKS
         .get(ctx, &(id.clone(), account))?
         .is_some_and(|ask| ask == booked);
-    if asked_then {
-        ask_ends(ctx, &id, account);
+    if !asked_then {
+        return Ok(());
     }
-    Ok(())
+    let nobody = match booked.asking {
+        Asking::Ring => format!("account {account} did not answer"),
+        Asking::Knock => format!("nobody in the call answered account {account}'s knock"),
+        Asking::LetIn => format!("account {account} was let in and did not join"),
+    };
+    ask_ends(ctx, &id, account, WorkEnd::failed(nobody))
 }
 
 pub(crate) fn migrate(ctx: &ExecCtx) -> Result<(), Error> {
@@ -548,7 +582,8 @@ fn close(ctx: &ExecCtx, id: &str, call: &mut Call, now: u64) -> Result<(), Error
         KNOCKS.remove(ctx, &(id.to_owned(), knocker.account));
     }
     for ((_, account), _) in ASKS.scan(ctx, ASKS.prefix_of(&id.to_owned()))? {
-        ask_ends(ctx, id, account);
+        let first = format!("the call ended before account {account} was in it");
+        ask_ends(ctx, id, account, WorkEnd::withdrawn(first))?;
     }
     for out in OUT.scan(ctx, OUT.prefix_of(&id.to_owned()))? {
         OUT.remove(ctx, &out);
@@ -663,12 +698,15 @@ fn ask(ctx: &ExecCtx, id: &str, account: u64, asking: Asking) -> Result<(), Erro
     }
 }
 
-fn ask_ends(ctx: &ExecCtx, id: &str, account: u64) {
+fn ask_ends(ctx: &ExecCtx, id: &str, account: u64, how: WorkEnd) -> Result<(), Error> {
     let key = (id.to_owned(), account);
-    if ASKS.has(ctx, &key) {
-        ASKS.remove(ctx, &key);
-        crate::told::ended(ctx, id, account);
+    if !ASKS.has(ctx, &key) {
+        return Ok(());
     }
+    ASKS.remove(ctx, &key);
+    crate::told::ended(ctx, id, account);
+    ANSWERS.over(ctx, &key, how)?;
+    Ok(())
 }
 
 pub(crate) fn asking(ctx: &QueryCtx, id: &str, account: u64) -> Result<Option<Asking>, Error> {

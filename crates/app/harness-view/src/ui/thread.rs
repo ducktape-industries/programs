@@ -10,7 +10,7 @@ use super::{
     thread_to_come, timeline, toggler,
 };
 use crate::read::Transcript;
-use crate::waits::armed_words;
+use crate::waits::under_way_words;
 use crate::words::{
     Called, closes, context_short, context_words, conversation_label, first_line, held_author,
     held_rest, mentions, opened_words, quoted, status, usage_words, waiting_words,
@@ -273,8 +273,8 @@ fn strip(
                 .when(lost, |words| words.text_color(theme.warning))
         }))
         .children(
-            armed_words(shown, view.called(), &view.waits)
-                .map(|words| caption(words, theme).id("thread-armed").pb(space::XS)),
+            under_way_words(shown, view.called(), &view.waits)
+                .map(|words| caption(words, theme).id("thread-under-way").pb(space::XS)),
         )
         .when(usage_open, |strip| {
             strip.child(

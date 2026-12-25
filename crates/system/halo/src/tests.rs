@@ -27,7 +27,8 @@ fn founding(name: &str, cap: Class, pinned: bool) -> Founded {
 
 fn chain() -> MockChain {
     let mut chain = MockChain::default();
-    chain.seat::<Valset>(valset::PROGRAM);
+    chain.seat_awaiting::<Valset>(valset::PROGRAM);
+    chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<Halo>(PROGRAM);
     chain.seat::<Roster>(programs_contract::PROGRAM);
     let validators = VALIDATORS

@@ -232,11 +232,27 @@ pub fn start<A: Awaiting>(exec: ExecCtx, payload: &[u8]) -> Step {
         exec,
         answers: answers.clone(),
     };
-    let root = Box::pin(<A as Awaiting>::execute(ctx, op));
+    let root = root::<A>(ctx, op);
     poll(Suspended {
         root,
         frame,
         answers,
+    })
+}
+
+#[cfg(target_arch = "wasm32")]
+fn root<A: Awaiting>(ctx: Ctx, op: A::Op) -> Root {
+    Box::pin(<A as Awaiting>::execute(ctx, op))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn root<A: Awaiting>(ctx: Ctx, op: A::Op) -> Root {
+    let named = crate::ends::variant(&op);
+    let frame = ctx.exec.frame().clone();
+    Box::pin(async move {
+        <A as Awaiting>::execute(ctx, op).await?;
+        crate::ends::hold::<A>(&named, &frame);
+        Ok(())
     })
 }
 
@@ -330,6 +346,7 @@ pub mod exports {
 macro_rules! export_awaiting {
     ($program:ty) => {
         $crate::export_answers!($program);
+        $crate::export_ends!($program);
 
         #[cfg(target_arch = "wasm32")]
         #[unsafe(no_mangle)]

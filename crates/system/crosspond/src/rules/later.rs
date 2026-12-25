@@ -11,7 +11,8 @@ fn run_by_sender(ctx: &QueryCtx, message: u64) -> Result<Parked, Error> {
     let parked = REPLIES.get(ctx, &(env.program.clone(), message))?;
     let running = parked.as_ref().and_then(|parked| match &parked.step {
         Step::RunningFor { port } | Step::RunningAt { port } => env.roles.get(port),
-        Step::Issuing { .. } | Step::IssuingFor { .. } | Step::Running => None,
+        Step::Issuing { .. } | Step::IssuingFor { .. } => None,
+        Step::Running | Step::Called => None,
     });
     let (Some(parked), Some(program)) = (&parked, running) else {
         return Err(not_found(format!(

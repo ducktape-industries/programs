@@ -1,5 +1,5 @@
 //! How a message reached an agent harness runs, as the agent reads it: tagged, said to it directly,
-//! a notice, a reaction, a call to the room's agents, or a person's untagged word that gave it the
+//! a notice, a call to the room's agents, or a person's untagged word that gave it the
 //! turn (turn.rs decides who takes the turn; this names how).
 use ::program::Principal;
 use conversations_contract::{Block, Mark, MsgRow};
@@ -10,20 +10,9 @@ pub(crate) enum Heard {
     Mention,
     Direct,
     Thread,
-    Waited,
     Notice,
-    Reaction,
     Agents,
     Turn,
-}
-
-impl Heard {
-    pub(crate) fn said_to_the_agent(self) -> bool {
-        matches!(
-            self,
-            Heard::Mention | Heard::Direct | Heard::Notice | Heard::Agents
-        )
-    }
 }
 
 pub(crate) fn taken(row: &MsgRow, agent: AccountNumber) -> Heard {

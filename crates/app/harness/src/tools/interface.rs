@@ -1,9 +1,10 @@
 //! Tools over any program of the network by the schema and tools sections its code carries, in
 //! `borsh_json::discover`'s words: the programs that run, a program's index, one op or query
 //! unfolded with an example to edit, a query asked and its reply read back, and an op sent.
+use ::program::ends::When;
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, code, invalid};
 use borsh_json::discover::{self, Ask, Refusal, Side};
-use borsh_json::unread;
+use borsh_json::{spelled, unread};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -11,7 +12,9 @@ use super::{ReadTool, Reading, Run, Seat, Tool, Write};
 
 use crate::calls::refusal;
 use crate::codec::{Fault, spoken};
-use crate::schema::{Interface, code_of, guide_in, running, schema_in, schema_of, told_in};
+use crate::schema::{
+    Interface, code_of, ends_in, guide_in, running, schema_in, schema_of, told_in,
+};
 
 fn refused(fault: Fault) -> Error {
     invalid(fault.to_string())
@@ -78,15 +81,34 @@ impl Tool for Schema {
                 discover::guide_section(&program, guide_in(ctx, code)?.as_deref(), &heading)
             }
             Ask::Whole(_) => discover::whole(&program, &schema_in(ctx, &program, code)?),
-            Ask::Index(_) => Ok(discover::index(
-                &program,
-                &schema_in(ctx, &program, code)?,
-                &told_in(ctx, &program, code)?,
-            )),
+            Ask::Index(_) => {
+                let mut index = discover::index(
+                    &program,
+                    &schema_in(ctx, &program, code)?,
+                    &told_in(ctx, &program, code)?,
+                );
+                let later = ends_in(ctx, &program, code)?
+                    .into_iter()
+                    .filter(|(_, when)| *when == When::Later);
+                let later: Vec<String> = later.map(|(op, _)| spelled(&op)).collect();
+                if !later.is_empty() {
+                    index["end_later"] = json!(later);
+                }
+                Ok(index)
+            }
             Ask::Op(_, op) => {
                 let interface = schema_in(ctx, &program, code)?;
                 let told = told_in(ctx, &program, code)?;
-                discover::unfold(&program, &interface, &told, Side::Op, &op)
+                let ends = ends_in(ctx, &program, code)?;
+                discover::unfold(&program, &interface, &told, Side::Op, &op).map(|mut unfolded| {
+                    let when = ends
+                        .iter()
+                        .find(|(variant, _)| unfolded["op"] == spelled(variant));
+                    if let Some((_, when)) = when {
+                        unfolded["ends"] = json!(when.word());
+                    }
+                    unfolded
+                })
             }
             Ask::Query(_, query) => {
                 let interface = schema_in(ctx, &program, code)?;
@@ -142,9 +164,29 @@ pub(crate) fn read_as(
     query: &Value,
 ) -> Result<Value, Error> {
     let interface = schema_of(ctx, &program)?;
-    let asked = interface.encode_query(&spoken(query)).map_err(refused)?;
-    let answer = crate::reading::raw_for(ctx, agent, program, asked)?;
+    let answer = asked_in(ctx, agent, &interface, &program, query)?;
     Ok(discover::replied(&interface, &answer))
+}
+
+fn asked_in(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    interface: &Interface,
+    program: &str,
+    query: &Value,
+) -> Result<Vec<u8>, Error> {
+    let asked = interface.encode_query(&spoken(query)).map_err(refused)?;
+    crate::reading::raw_for(ctx, agent, program.to_owned(), asked)
+}
+
+pub(crate) fn asked_as(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    program: &str,
+    query: &Value,
+) -> Result<Vec<u8>, Error> {
+    let interface = schema_of(ctx, program)?;
+    asked_in(ctx, agent, &interface, program, query)
 }
 
 pub(crate) fn queried(ctx: &QueryCtx, tool: &str, input: &str) -> Option<QueryArgs> {

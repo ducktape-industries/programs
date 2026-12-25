@@ -126,6 +126,7 @@ pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
         | Op::SetLinkKind { task, .. }
         | Op::Hand { task, .. }
         | Op::Await { task, .. }
+        | Op::AwaitAlso { task, .. }
         | Op::SetStages { task, .. }
         | Op::WriteStages { task, .. }
         | Op::ReachStage { task, .. }

@@ -177,6 +177,20 @@ fn each_kind_of_wait_is_said_in_words_a_person_reads() {
             a_change.into(),
         ),
         (
+            WaitFor::Work {
+                program: forge::PROGRAM.into(),
+                about: ducklink::mint(CHAIN, forge::PROGRAM, &["programs", "change", "2024"]),
+            },
+            a_change.into(),
+        ),
+        (
+            WaitFor::Work {
+                program: forge::PROGRAM.into(),
+                about: None,
+            },
+            "on forge".into(),
+        ),
+        (
             WaitFor::Ref {
                 repo: programs(),
                 reference: "refs/heads/main".into(),

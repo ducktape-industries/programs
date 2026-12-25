@@ -30,7 +30,11 @@ pub(crate) fn spoken(ctx: &QueryCtx, role: &str) -> Result<Option<Vec<Version>>,
     SPOKEN.get(ctx, &role.to_owned())
 }
 
-fn section_of_role(ctx: &QueryCtx, role: &str, name: &str) -> Result<Option<Vec<u8>>, Error> {
+pub(crate) fn section_of_role(
+    ctx: &QueryCtx,
+    role: &str,
+    name: &str,
+) -> Result<Option<Vec<u8>>, Error> {
     use programs_contract::{Query, Reply};
     let env = ctx.env();
     let Some(program) = env.roles.get(role).cloned() else {

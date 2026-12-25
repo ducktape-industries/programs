@@ -8,7 +8,7 @@ use super::agent::confirm_card;
 use super::parts::{actions, fact, notice, scroller};
 use crate::read::Transcript;
 use crate::ui::{closed_badge, meter, state_badge, thread_to_come, timeline};
-use crate::waits::armed_words;
+use crate::waits::under_way_words;
 use crate::words::{
     all_tokens, closes, context_words, conversation_label, first_line, full, held_author,
     held_rest, mentions, no_node_words, quoted, snapshot_words, status, usage_words, waiting_words,
@@ -147,8 +147,8 @@ fn summary(
         )
         .when(details, |page| {
             page.children(
-                armed_words(shown, view.called(), &view.waits)
-                    .map(|words| notice("thread-armed", words, false, theme, ladder)),
+                under_way_words(shown, view.called(), &view.waits)
+                    .map(|words| notice("thread-under-way", words, false, theme, ladder)),
             )
         })
         .children(stopped.map(|words| notice("thread-no-node", words, true, theme, ladder)))

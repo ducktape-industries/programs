@@ -4,6 +4,7 @@ use std::marker::PhantomData;
 
 use abi::open::Open;
 use abi::role::halo::{Capability, Class};
+use awaits_contract::{Ending, Ends as _, WorkEnd};
 use blob::contract::storage::{Label, REASON, Storage};
 use blob::contract::{Op as Blobs, Query as BlobsQuery, Reply as BlobsReply};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -36,6 +37,7 @@ impl<K: Kind> Program for Keeps<K> {
     type Query = Query;
     type Reply = Reply;
     const TABLES: &'static [Table] = TABLES;
+    const ENDS: &'static str = Op::ENDS;
     const ANSWERS: Option<Answers<Query, Reply>> = Some(Query::ANSWERS);
     const REQUIRES: Requires = Requires {
         programs: &[],
@@ -162,6 +164,7 @@ fn set<K: Kind>(
 ) -> Result<(), Error> {
     let by = owned(ctx, &node)?;
     let before = PLACES.get(ctx, &node)?;
+    untried(ctx, &node, before.as_ref(), "newer settings came")?;
     let label = before.as_ref().and_then(|kept| kept.label);
     let kept = before.map(|kept| kept.settings).unwrap_or_default();
     let settings = filled(&K::form(), kept, settings)?;
@@ -177,7 +180,17 @@ fn set<K: Kind>(
             state,
         },
     );
-    Ok(())
+    ctx.ending(Ending::later(&node, None))
+}
+
+fn untried(ctx: &ExecCtx, node: &[u8], kept: Option<&Kept>, came: &str) -> Result<(), Error> {
+    match kept.map(|kept| &kept.state) {
+        Some(State::Untried) => {
+            let said = format!("{came} before the node tried the settings");
+            ctx.end(&node, WorkEnd::withdrawn(said))
+        }
+        Some(State::Works | State::Fails(_)) | None => Ok(()),
+    }
 }
 
 fn dropped(ctx: &ExecCtx, node: Vec<u8>) -> Result<(), Error> {
@@ -195,6 +208,7 @@ fn dropped(ctx: &ExecCtx, node: Vec<u8>) -> Result<(), Error> {
             storage.name
         )));
     }
+    untried(ctx, &node, Some(&kept), "the place was dropped")?;
     PLACES.remove(ctx, &node);
     Ok(())
 }
@@ -248,11 +262,17 @@ fn tried(
     if elsewhere {
         return Err(invalid("these settings lead to another place than before"));
     }
-    let state = match why {
-        Some(why) => State::Fails(why),
-        None if label.is_some() => State::Works,
+    let (state, end) = match why {
+        Some(why) => {
+            let said = format!("the place does not work: {why}");
+            (State::Fails(why), WorkEnd::failed(said))
+        }
+        None if label.is_some() => (State::Works, WorkEnd::done("the place works")),
         None => return Err(invalid("a place that works has a label")),
     };
+    if kept.state == State::Untried {
+        ctx.end(&node, end)?;
+    }
     let label = kept.label.or(label);
     PLACES.put(
         ctx,
@@ -322,3 +342,6 @@ pub fn describe(op: &Op) -> describe::Description {
     };
     describe::Description { title, fields }
 }
+
+#[cfg(test)]
+mod tests;

@@ -118,7 +118,7 @@ pub(crate) fn bounded(ctx: &QueryCtx, limit: u64) -> Result<u64, Error> {
     Ok(limit.min(load_bounds(ctx)?.push_walk))
 }
 
-pub(crate) fn unreached(ctx: &ExecCtx, step: UnreachedStep) -> Result<(), Error> {
+pub(crate) fn unreached(ctx: &ExecCtx, step: UnreachedStep) -> Result<Unreached, Error> {
     placed_node(ctx)?;
     let mut state = UNREACHED.get(ctx)?.unwrap_or_default();
     match step {
@@ -138,8 +138,7 @@ pub(crate) fn unreached(ctx: &ExecCtx, step: UnreachedStep) -> Result<(), Error>
         }
     }
     UNREACHED.put(ctx, &state);
-    ctx.set_return_data(abi::encode(&state));
-    Ok(())
+    Ok(state)
 }
 
 fn placed_node(ctx: &ExecCtx) -> Result<(), Error> {

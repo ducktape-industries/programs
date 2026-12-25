@@ -33,19 +33,27 @@ pub(super) fn spent_in(agent: u64, conversation: u64) -> harness::UsageRecord {
     }
 }
 
-pub(super) fn waiting_for(
-    id: u64,
-    thread: u64,
+pub(super) fn goes_on(
+    ticket: u64,
+    conversation: u64,
     agent: u64,
-    event: harness::WaitFor,
-) -> harness::WaitRow {
-    harness::WaitRow {
-        id,
+    change: u64,
+) -> harness::UnderWay {
+    let change = change.to_string();
+    let path = ["payments", "change", change.as_str()];
+    harness::UnderWay {
+        ticket,
+        program: forge::PROGRAM.into(),
+        waiter: harness::Waiter::Call {
+            thread: conversation,
+            call: format!("toolu_{ticket}"),
+            at: 0,
+        },
         agent,
-        thread,
-        made: 9000,
-        event,
-        ended: None,
+        conversation: Some(conversation),
+        tool: Some("forge_merge".into()),
+        about: ducklink::mint("garage#0a1b2c3d", forge::PROGRAM, &path),
+        since: 9000,
     }
 }
 
@@ -101,19 +109,12 @@ pub(super) fn working() -> Net {
         spent_in(SCOUT, INVOICES),
         spent_in(ATLAS, RECEIPTS),
     ];
-    let eddys_answer = harness::WaitFor::Message {
-        channel: "general".into(),
-        from: Some(EDDY),
-        mentions_me: false,
+    net.under_way = vec![goes_on(2, RECEIPTS, ATLAS, 12)];
+    net.runs_task = true;
+    net.owed = |program, number| match (program, number) {
+        (task::PROGRAM, "41") => Some(EDDY),
+        _ => None,
     };
-    let a_change = harness::WaitFor::Change {
-        repo: "payments".into(),
-        n: 12,
-    };
-    net.armed = vec![
-        waiting_for(1, LEDGER, ATLAS, eddys_answer),
-        waiting_for(2, RECEIPTS, ATLAS, a_change),
-    ];
     net.topics = vec![(7, "Finding why payments is slow".into())];
     net
 }
@@ -163,7 +164,7 @@ fn holds_each_shelf(cx: &TestAppContext) {
             "Waiting on a person",
             "Only waits an agent recorded.",
             "Move the ledger to the new store",
-            "Atlas · Waiting on Eddy’s answer in #general",
+            "Atlas · Waiting on Eddy",
             "Working now",
             ASKED_OF_PAYMENTS,
             "Scout · #general",
@@ -189,7 +190,7 @@ fn everyones_work_opens_first_what_needs_a_person_above_and_what_waits_folded() 
         &cx,
         &[
             "Keep receipts for seven years",
-            "Atlas · Waiting on payments #12 · Refund once · open",
+            "Atlas · Waiting on payments #12 · Refund once",
         ],
     );
 }
@@ -369,18 +370,18 @@ fn a_block_of_conversations_that_is_refused_holds_back_no_other() {
     net.usage.push(spent_in(SCOUT, FAR));
     let (mut cx, shared) = seated_wearing(net, EDDY, by_work);
     let node = cx.host().stand::<harness::Harness>();
-    assert!(cx.find("work-held").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("work-waiting-more").is_some(), "{:?}", cx.texts());
     {
         let mut net = shared.borrow_mut();
         net.refuses = Some(|query| match query {
             harness::Query::StandingOf { conversations, .. } => conversations.contains(&FAR),
             _ => false,
         });
-        net.armed.clear();
+        net.under_way.clear();
     }
     node.moved();
     cx.run_until_parked();
-    assert!(cx.find("work-held").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("work-waiting-more").is_none(), "{:?}", cx.texts());
 }
 
 #[test]
@@ -482,29 +483,13 @@ fn a_name_that_was_refused_is_read_again_and_its_work_stands_meanwhile() {
 #[test]
 fn a_wait_on_an_agent_harness_does_not_run_is_not_a_wait_on_a_person() {
     let mut net = working();
-    net.armed[0].event = harness::WaitFor::Message {
-        channel: "general".into(),
-        from: Some(PAGER),
-        mentions_me: false,
+    net.owed = |program, number| match (program, number) {
+        (task::PROGRAM, "41") => Some(PAGER),
+        _ => None,
     };
     let cx = dressed(net, by_work);
     assert!(!cx.has_text("Waiting on a person"), "{:?}", cx.texts());
     assert!(cx.has_text("Waiting on something else"));
-}
-
-#[test]
-fn a_room_that_only_a_wait_names_is_called_by_its_title() {
-    const ROOM: &str = "channel-18df5a416a71b5fa-1792250406982472";
-    let mut net = working();
-    net.rooms.push((ROOM.to_owned(), "payroll".to_owned()));
-    net.armed[0].event = harness::WaitFor::Message {
-        channel: ROOM.into(),
-        from: Some(EDDY),
-        mentions_me: false,
-    };
-    let cx = dressed(net, by_work);
-    let held = "Atlas · Waiting on Eddy’s answer in #payroll";
-    assert!(cx.has_text(held), "{:?}", cx.texts());
 }
 
 fn scout_came_to_the_ledger_last(net: &mut Net) {
@@ -519,8 +504,15 @@ fn scout_came_to_the_ledger_last(net: &mut Net) {
 fn a_row_names_the_agent_that_waits_and_not_the_newest_at_that_work() {
     let mut net = working();
     scout_came_to_the_ledger_last(&mut net);
-    let cx = dressed(net, by_work);
-    holds_each_shelf(&cx);
+    net.under_way = vec![goes_on(1, LEDGER, ATLAS, 13)];
+    net.owed = |_, _| None;
+    let mut cx = dressed(net, by_work);
+    cx.simulate_click("work-waiting-more");
+    cx.run_until_parked();
+    in_order(
+        &cx,
+        &["Move the ledger to the new store", "Atlas · Waiting on"],
+    );
 }
 
 #[test]
@@ -537,7 +529,8 @@ fn a_row_names_the_agent_that_stopped_and_not_the_newest_at_that_work() {
 fn work_no_agent_waits_in_is_named_by_the_newest_at_it() {
     let mut net = working();
     scout_came_to_the_ledger_last(&mut net);
-    net.armed.clear();
+    net.under_way.clear();
+    net.owed = |_, _| None;
     let cx = dressed(net, by_work);
     in_order(
         &cx,
@@ -621,7 +614,8 @@ fn an_agent_sleeps_while_it_has_no_work_and_starts_awake_as_it_is_called() {
     const ASKS: (usize, bool) = (1, false);
     for touch in [false, true] {
         let mut net = working();
-        net.armed.truncate(1);
+        net.under_way = vec![goes_on(1, LEDGER, ATLAS, 13)];
+        net.owed = |program, _| (program == forge::PROGRAM).then_some(EDDY);
         let (mut cx, shared) = seated_wearing(net, EDDY, by_asks);
         let node = cx.host().stand::<harness::Harness>();
         cx.simulate_touch(touch);

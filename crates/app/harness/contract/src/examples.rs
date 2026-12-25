@@ -179,23 +179,6 @@ pub(crate) fn retry() -> Op {
     Op::Retry { thread: 144 }
 }
 
-pub(crate) fn wait_since() -> Op {
-    Op::WaitSince {
-        thread: 144,
-        event: crate::WaitFor::Ref {
-            repo: "programs".into(),
-            reference: "refs/heads/main".into(),
-        },
-        seen: crate::Seen::Ref {
-            commit: Some("ab".repeat(20)),
-        },
-    }
-}
-
-pub(crate) fn unwait() -> Op {
-    Op::Unwait { wait: 42 }
-}
-
 pub(crate) fn claim() -> Op {
     Op::ClaimConversations { agent: 21 }
 }
@@ -313,24 +296,6 @@ pub(crate) fn bookings() -> Query {
 
 pub(crate) fn booking() -> Query {
     Query::Booking { entry: 7 }
-}
-
-pub(crate) fn waits() -> Query {
-    Query::Waits {
-        agent: 21,
-        page: page(),
-    }
-}
-
-pub(crate) fn wait() -> Query {
-    Query::Wait { wait: 42 }
-}
-
-pub(crate) fn armed() -> Query {
-    Query::Armed {
-        thread: 144,
-        page: page(),
-    }
 }
 
 pub(crate) fn card() -> Query {
@@ -521,10 +486,6 @@ pub(crate) fn retire_promises() -> Op {
     }
 }
 
-pub(crate) fn retire_waits() -> Op {
-    Op::RetireWaits { ids: vec![22903] }
-}
-
 pub(crate) fn thread_card() -> Query {
     Query::ThreadCard { thread: 144 }
 }
@@ -597,6 +558,17 @@ pub(crate) fn working_turns() -> Query {
     Query::WorkingTurns {
         conversations: vec![11],
     }
+}
+
+pub(crate) fn under_way() -> Query {
+    Query::UnderWay {
+        thread: 144,
+        page: page(),
+    }
+}
+
+pub(crate) fn under_way_of() -> Query {
+    Query::UnderWayOf { agent: 21 }
 }
 
 pub(crate) fn at_work() -> Query {

@@ -136,6 +136,9 @@ among an account's 32 newest calls or answer every knock kept, where the newer
 ones go a page at a time or answer what stands now. RunOut is this program's
 own scheduled run alone.
 
+The call of an op that asks (Start, StartIn, Invite, Knock) ends once each one it asked joined,
+declined, was let in or turned away, did not answer in time or can no longer, and says so of each.
+
 ## Who holds a place
 
 A call has MAX_PEOPLE places. One is held by each account in `joined` and by

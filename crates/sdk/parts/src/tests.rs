@@ -25,14 +25,15 @@ mod examples {
 #[tool_about("Polls anyone opens and closes.")]
 enum PollOp {
     #[tool_op(
+        ends = at_once,
         description = "Open a poll with its choices.",
         returns = u64,
         example = examples::open
     )]
     Open { id: String, choices: Vec<String> },
-    #[tool_op(description = "Close a poll by number.", example = PollOp::Close(3))]
+    #[tool_op(ends = at_once, description = "Close a poll by number.", example = PollOp::Close(3))]
     Close(u64),
-    #[tool_op(description = "Vote.", example = examples::shut)]
+    #[tool_op(ends = at_once, description = "Vote.", example = examples::shut)]
     Vote,
 }
 
@@ -57,6 +58,7 @@ impl Program for Poll {
     type Op = PollOp;
     type Query = PollQuery;
     type Reply = PollReply;
+    const ENDS: &'static str = PollOp::ENDS;
     const TABLES: &'static [program::schema::Table] = &[];
 
     fn query(_: &QueryCtx, _: PollQuery) -> Result<PollReply, Error> {
@@ -137,4 +139,29 @@ fn a_query_returns_the_reply_variant_its_ask_names() {
         reply,
         json!({ "returns": { "poll": { "option": "u64" } }, "types": {} })
     );
+}
+
+#[test]
+fn a_program_is_not_packed_while_an_op_of_it_does_not_say_when_its_work_is_over() {
+    struct Mute;
+
+    impl Program for Mute {
+        const NAME: &'static str = "mute";
+        type Op = PollOp;
+        type Query = PollQuery;
+        type Reply = PollReply;
+        const ENDS: &'static str = "Open at_once\nClose later";
+        const TABLES: &'static [program::schema::Table] = &[];
+
+        fn query(_: &QueryCtx, _: PollQuery) -> Result<PollReply, Error> {
+            Ok(PollReply::Poll(None))
+        }
+
+        fn tools() -> Tools {
+            Tools::of::<PollOp, PollQuery>()
+        }
+    }
+
+    let why = crate::of::<Mute>("").unwrap_err();
+    assert!(why.ends_with(": Vote"), "{why}");
 }

@@ -10,13 +10,13 @@ use ::program::{
 use ::state::{Commitment, Slot};
 use abi::role;
 use abi::{ProgramRoot, Root};
-use awaits::Resolve as _;
+use awaits::{Ends as _, Resolve as _};
 use borsh::{BorshDeserialize, BorshSerialize};
 use commonware_codec::Encode as _;
 use commonware_cryptography::{Hasher as _, Sha256};
 use commonware_runtime::{Runner as _, Supervisor as _, deterministic};
 pub(super) use crosspond_rig::seat_keys;
-use crosspond_rig::{certificate, halo as rig};
+use crosspond_rig::{Kept, certificate, halo as rig};
 use halo_contract as halo;
 use node::{Block, Settled as Sealed};
 use store::Item;
@@ -31,6 +31,7 @@ mod close;
 mod delegation;
 mod deliver;
 mod described;
+mod ends;
 mod followed;
 mod founding;
 mod genesis;
@@ -113,6 +114,8 @@ pub(super) enum Note {
     Later(String),
     Settle(u64, Result<Vec<u8>, abi::Refusal>),
     Carried(crate::Carried),
+    Goes(String),
+    Over(String),
 }
 
 pub(super) type Posts = Vec<(Option<Principal>, String)>;
@@ -148,6 +151,16 @@ impl Program for Board {
                 let settle = Op::Settle { message, result };
                 ctx.emit(PROGRAM, &settle, ::program::Reply::None);
                 return Ok(());
+            }
+            Note::Goes(text) => {
+                let at = "@example/board/12".to_owned();
+                ctx.ending(awaits::Ending::later(&text, at))?;
+                text
+            }
+            Note::Over(text) => {
+                let at = "@example/board/12".to_owned();
+                let over = awaits::WorkEnd::done(format!("{text} is over")).at(at);
+                return ctx.end(&text, over);
             }
             Note::Delegate => {
                 let link = delegated_from(ctx, PUSH)?;
@@ -537,12 +550,11 @@ async fn proof_of(
 
 pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
     deterministic::Runner::default().start(|context| async move {
-        let mut network = Commitment::open(context.child("network"), "there-network")
-            .await
-            .unwrap();
-        let mut crosspond = Commitment::open(context.child("crosspond"), "there-crosspond")
-            .await
-            .unwrap();
+        let kept = Kept::made();
+        let mut network = kept.log(context.child("network"), "there-network").await;
+        let mut crosspond = kept
+            .log(context.child("crosspond"), "there-crosspond")
+            .await;
         let mut built = Vec::new();
         let mut opened_row = abi::encode(&opened_here(None));
         for (number, epoch) in (1u64..).zip(epochs) {

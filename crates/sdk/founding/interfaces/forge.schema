@@ -10606,8 +10606,8 @@
                 "u64"
               ],
               [
-                "telling-ci/",
-                "ToldCi"
+                "untold-ci",
+                "Vec<Watched>"
               ],
               [
                 "ci-by-commit/",
@@ -10669,29 +10669,6 @@
           "fields": {
             "unnamed_fields": [
               "String"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "ToldCi",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "repo",
-                "String"
-              ],
-              [
-                "commit",
-                "String"
-              ],
-              [
-                "into",
-                "Option<Vec<u8>>"
-              ]
             ]
           }
         }
@@ -11743,6 +11720,19 @@
       }
     ],
     [
+      "Vec<Watched>",
+      {
+        "sequence": {
+          "elements": "Watched",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<u64>",
       {
         "sequence": {
@@ -11838,6 +11828,380 @@
               [
                 "trees",
                 "Vec<PendingTree>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Moved",
+              "Watched__Moved"
+            ],
+            [
+              1,
+              "Opened",
+              "Watched__Opened"
+            ],
+            [
+              3,
+              "Closed",
+              "Watched__Closed"
+            ],
+            [
+              4,
+              "Merged",
+              "Watched__Merged"
+            ],
+            [
+              5,
+              "Reviewed",
+              "Watched__Reviewed"
+            ],
+            [
+              7,
+              "Dispatched",
+              "Watched__Dispatched"
+            ],
+            [
+              8,
+              "Status",
+              "Watched__Status"
+            ],
+            [
+              9,
+              "Edited",
+              "Watched__Edited"
+            ],
+            [
+              10,
+              "Head",
+              "Watched__Head"
+            ],
+            [
+              11,
+              "Staged",
+              "Watched__Staged"
+            ],
+            [
+              12,
+              "Left",
+              "Watched__Left"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Watched__Closed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "by",
+                "Principal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched__Dispatched",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "event_type",
+                "String"
+              ],
+              [
+                "payload",
+                "Vec<u8>"
+              ],
+              [
+                "commit",
+                "String"
+              ],
+              [
+                "by",
+                "Principal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched__Edited",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "asked",
+                "Vec<Principal>"
+              ],
+              [
+                "by",
+                "Option<Principal>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched__Head",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "head",
+                "String"
+              ],
+              [
+                "by",
+                "Option<Principal>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched__Left",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "into",
+                "Vec<u8>"
+              ],
+              [
+                "reason",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched__Merged",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "oid",
+                "String"
+              ],
+              [
+                "by",
+                "Principal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched__Moved",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "reference",
+                "Vec<u8>"
+              ],
+              [
+                "old",
+                "Option<String>"
+              ],
+              [
+                "new",
+                "Option<String>"
+              ],
+              [
+                "by",
+                "Option<Principal>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched__Opened",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "from",
+                "Revision"
+              ],
+              [
+                "into",
+                "Vec<u8>"
+              ],
+              [
+                "head",
+                "String"
+              ],
+              [
+                "by",
+                "Principal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched__Reviewed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "verdict",
+                "Verdict"
+              ],
+              [
+                "by",
+                "Principal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched__Staged",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "into",
+                "Vec<u8>"
+              ],
+              [
+                "commit",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched__Status",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "commit",
+                "String"
+              ],
+              [
+                "status",
+                "CommitStatus"
               ]
             ]
           }

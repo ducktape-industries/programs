@@ -10,9 +10,11 @@ pub use abi::carrier::crosspond::{Link, LinkId};
 pub use abi::chain::{
     BLOCK_ENVELOPE, BORSH_LENGTH, BORSH_TAG, BORSH_U64, FRAME_ENVELOPE, PROGRAM_ID,
 };
+use abi::open::Open;
 pub use abi::prove::{CertificateKind, Header, LONGEST_OP_PROOF, StateProof};
 pub use abi::role::halo::{Coordinator, Coordinators};
 use abi::{BLOCK_BYTES, BlobId, Refusal};
+use awaits_contract::{CallBrought, WorkEnd};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use identity_contract::{AccountNumber, Crossing, HomeCard};
 pub use rows::{BEFORE_ROWS, People, Place, ROW_FIELDS, ROWS_HEAD, Row, Rows, people_key};
@@ -644,6 +646,33 @@ pub enum Op {
         after: Option<AccountNumber>,
     } = 61,
     CarryOn = 62,
+    Run {
+        link: LinkId,
+        seq: u64,
+        packet: [u8; 32],
+        account: AccountNumber,
+        port: String,
+        op: Vec<u8>,
+    } = 63,
+    Ended {
+        link: LinkId,
+        seq: u64,
+        packet: [u8; 32],
+        brought: CallBrought,
+    } = 64,
+}
+
+/// What one network's crosspond says to the other's of a packet the other sent it, by the packet's
+/// number: the op of a packet to the crosspond role that names that role as its `via`. A network whose
+/// crosspond knows no such word takes the packet and passes it over.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Word {
+    /// Its answer, which comes next, is not its end.
+    GoesOn { seq: u64 } = 0,
+    /// How it ended; `link` is a whole duck:// link, and `data` stays on the network it ended on.
+    Ended { seq: u64, outcome: Open<WorkEnd> } = 1,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

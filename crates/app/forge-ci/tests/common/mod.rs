@@ -19,8 +19,11 @@ use program::{ExecCtx, MockHost, Program, QueryCtx};
 
 pub use gitcore::Oid;
 
+mod asker;
 mod machine;
 mod rooms;
+pub use asker::{ASKER, Ask, Asker, Sent};
+pub use awaits_contract::{WorkEnd, WorkWent};
 pub use machine::{MACHINE, MACHINE_ACCOUNT, Told as ToldMachine, runner};
 pub use rooms::{Red, Rooms};
 
@@ -247,6 +250,7 @@ impl World {
         chain.seat::<Roster>("programs");
         chain.seat::<Rooms>(conversations_contract::PROGRAM);
         chain.seat_awaiting::<machine::Machine>(MACHINE);
+        chain.seat_awaiting::<Asker>(ASKER);
         for (key, account) in [OWNER, WRITER, STRANGER, MAC] {
             chain.hold(key, account);
         }
@@ -363,6 +367,33 @@ impl World {
     }
 
     pub fn agent(&self, account: u64) -> u64 {
+        self.agent_of(account, "agents")
+    }
+
+    pub fn asks<O: borsh::BorshSerialize>(&self, program: &str, op: &O) -> Result<Vec<u8>, Error> {
+        let answer = self.asks_unsettled(program, op);
+        self.settle();
+        answer
+    }
+
+    pub fn asks_unsettled<O: borsh::BorshSerialize>(
+        &self,
+        program: &str,
+        op: &O,
+    ) -> Result<Vec<u8>, Error> {
+        let ask = Ask::Send {
+            agent: self.agent_of(WRITER.1, ASKER),
+            program: program.into(),
+            op: abi::encode(op),
+        };
+        self.unsettled(OWNER.0, ASKER, &ask)
+    }
+
+    pub fn sent(&self) -> Vec<Sent> {
+        self.chain.query(ASKER, &()).unwrap()
+    }
+
+    fn agent_of(&self, account: u64, runs_in: &str) -> u64 {
         use identity_contract::{Category, Kind, Profile, Script, Standing};
         self.chain.profile(Profile {
             number: account,
@@ -372,7 +403,7 @@ impl World {
                 category: Category::Agent,
                 standing: Standing::Active,
                 script: Some(Script {
-                    calls: "agents".into(),
+                    calls: runs_in.into(),
                     config: String::new(),
                 }),
             },

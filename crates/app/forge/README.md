@@ -522,8 +522,7 @@ first; `MergeTested { repo, into, page }` reads the depth and what each place is
 the change is in its line, `Merged` when it landed at once (no status is required), `Left` with the
 reason when it is out already (its squash conflicts, say). `MergeLeft { repo, n }` answers why, from
 which target's line and at what height an open change last left, until it is asked again or its
-source moves: a reader that came after `Left` was told reads it there, as wake does when a wake is
-armed.
+source moves: a reader that came after `Left` was told reads it there.
 Nothing times a staged change out.
 
 An author opens with `reviewers` naming who should review; Forge sends those
@@ -889,14 +888,30 @@ refused: a rename leaves nothing to migrate.
 | `Staged { n, into, commit }` | the squash of change `n`, one of the first in `into`'s merge line, stands as `commit` on `into`'s head or on the squash in front of it |
 | `Left { n, into, reason }` | change `n` left its merge line without landing |
 
+### What whoever made a call hears later
+
+An op answers at once, and some start work that goes on. A program that called forge and asked awaits
+for the end of its call (awaits' README; harness asks it for every agent) hears it once
+(`src/ends.rs`):
+
+| Op | Its end |
+|---|---|
+| `MergeAsk` | the change merged, or left its line, and why; its answer where it did either at once |
+| `Push`, `Receive`, `ChangeOpen`, `ChangeRepoint`, `Merge`, `SquashMerge`, `Rebase`, `Dispatch`, `Tool` | what came of the checks it started, as the program in the role `ci` says it; its answer where that program starts none |
+
+forge holds its own call to the `ci` program for whoever called forge, and only then, so a push a
+person signs costs awaits nothing. Every other op's answer is its end.
+
 ### What a CI program uses
 
 forge holds no run and no check. The program that does fills the role `ci`, whatever its name (this
 suite's is `crates/app/forge-ci`), and needs four things of forge:
 
-- **What happened**: forge calls that program with `forge_ci_contract::Op::Heard` and each event but
-  `Status`, as it happens (`src/ci.rs`). Its refusal undoes nothing of forge's, so no fault of it
-  refuses a push, and is not lost: forge puts an `Errored` status of its own, `ci refused this commit:
+- **What happened**: at the end of each op forge calls that program with
+  `forge_ci_contract::Op::Happened` and every event of the op but `Status` (`src/ci.rs`); a staged
+  squash goes in a call of its own, since a refusal of it is about it alone. Its refusal undoes
+  nothing of forge's, so no fault of it refuses a push, and is not lost: forge puts an `Errored`
+  status of its own, `ci refused this commit:
   <why>`, on the commit it told of, and where the commit is a staged squash that waits for that
   program's word, which will not come now, takes the change out of the line with the same words,
   once it is the front.

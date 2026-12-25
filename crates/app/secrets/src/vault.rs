@@ -2,8 +2,10 @@
 //! the vault, and the ops that move a value in, across a handoff, or out, each moving every open
 //! ask of its secret along. Each value has a number, so a late word about one never moves another.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized};
+use awaits_contract::{Ending, Ends as _, WorkEnd};
 use halo_contract::{Placement, Query as Halo, Reply as Halos};
 
+use crate::ends::Work;
 use crate::following::value_moved;
 use crate::rules::stored;
 use crate::state::{
@@ -116,9 +118,12 @@ fn unwait(ctx: &ExecCtx, name: &Name) -> Result<Option<(Stored, u64)>, Error> {
     Ok(Some((kept, value)))
 }
 
-fn forgo(ctx: &ExecCtx, name: &Name) -> Result<(), Error> {
+fn forgo(ctx: &ExecCtx, name: &Name, why: WorkEnd) -> Result<(), Error> {
     match unwait(ctx, name)? {
-        Some((kept, value)) if value != UNNUMBERED => delete(ctx, name, &kept.node, value),
+        Some((kept, value)) if value != UNNUMBERED => {
+            ctx.end(&Work::Value(value), why)?;
+            delete(ctx, name, &kept.node, value)
+        }
         _ => Ok(()),
     }
 }
@@ -130,9 +135,12 @@ pub(crate) fn store(ctx: &ExecCtx, name: Name, node: Key, sealed: Vec<u8>) -> Re
             "a value is sealed to the vault's node: the one the Vault query answers",
         ));
     }
-    forgo(ctx, &name)?;
+    let replaced = format!("a newer value of {} took the place of this one", name.1);
+    forgo(ctx, &name, WorkEnd::withdrawn(replaced))?;
     let value = NEXT_VALUE.get(ctx)?.unwrap_or(UNNUMBERED + 1);
     NEXT_VALUE.put(ctx, &(value + 1));
+    let about = crate::secret_path(name.0, &name.1);
+    ctx.ending(Ending::later(&Work::Value(value), about))?;
     STORED_VALUE.put(ctx, &name, &value);
     STORED_FOR.insert(ctx, &(node.clone(), name.0, name.1.clone()));
     HOLDERS.insert(ctx, &node);
@@ -173,6 +181,8 @@ fn taken(ctx: &ExecCtx, node: &Key, name: &Name, value: u64) -> Result<(), Error
         waiting(ctx, name)?.is_some_and(|(kept, waits)| (&kept.node, waits) == (node, value));
     if sealed_here {
         unwait(ctx, name)?;
+        let held = format!("the vault holds the new value of {}", name.1);
+        ctx.end(&Work::Value(value), WorkEnd::done(held))?;
         return hold(ctx, name, node, value);
     }
     match holds(ctx, name, node, value)? {
@@ -233,6 +243,8 @@ pub(crate) fn untaken(ctx: &ExecCtx, values: Vec<Untaken>) -> Result<(), Error> 
             .is_some_and(|(kept, waits)| (&kept.node, waits) == (&node, value.value));
         if sealed_here {
             unwait(ctx, &name)?;
+            let refused = format!("the vault could not take the value of {}: {why}", name.1);
+            ctx.end(&Work::Value(value.value), WorkEnd::failed(refused))?;
             UNTAKEN.put(ctx, &name, &why);
         }
     }
@@ -254,7 +266,11 @@ pub(crate) fn unplaced(ctx: &ExecCtx, node: Key, secrets: Vec<SecretRef>) -> Res
             .get(ctx, &name)?
             .is_some_and(|kept| kept.node == node);
         if awaited {
-            forgo(ctx, &name)?;
+            let left = format!(
+                "the vault did not take the value of {}: {VAULT_LEFT}",
+                name.1
+            );
+            forgo(ctx, &name, WorkEnd::failed(left))?;
             UNTAKEN.put(ctx, &name, &VAULT_LEFT.to_owned());
         }
     }
@@ -293,7 +309,8 @@ pub(crate) fn unplaced_holders(
 
 pub(crate) fn release(ctx: &ExecCtx, name: &Name) -> Result<(), Error> {
     unhold(ctx, name)?;
-    forgo(ctx, name)?;
+    let removed = format!("the secret {} was removed", name.1);
+    forgo(ctx, name, WorkEnd::withdrawn(removed))?;
     UNTAKEN.remove(ctx, name);
     Ok(())
 }

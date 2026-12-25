@@ -24,11 +24,13 @@ identity-contract = { path = "../../system/identity/contract" }
 programs-contract = { path = "../../system/programs/contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 
+# how whoever asked for checks hears of their end
+awaits-contract = { path = "../../system/awaits/contract" }
+
 [dev-dependencies]
 forge = { path = "../forge" }
 gitcore = { workspace = true }
 access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }
-awaits-contract = { path = "../../system/awaits/contract" }
 ownership = { path = "../../system/ownership" }
 scheduler = { path = "../../system/scheduler" }

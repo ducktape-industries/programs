@@ -30,6 +30,29 @@
       }
     ],
     [
+      "AskRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "of",
+                "String"
+              ],
+              [
+                "link",
+                "Option<String>"
+              ],
+              [
+                "to_act_on",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Beside",
       {
         "struct": {
@@ -1016,6 +1039,21 @@
               10,
               "Start",
               "Op__Start"
+            ],
+            [
+              11,
+              "Happened",
+              "Op__Happened"
+            ],
+            [
+              12,
+              "ActFor",
+              "Op__ActFor"
+            ],
+            [
+              13,
+              "NotActed",
+              "Op__NotActed"
             ]
           ]
         }
@@ -1027,6 +1065,25 @@
         "struct": {
           "fields": {
             "named_fields": [
+              [
+                "event",
+                "Watched"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ActFor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ask",
+                "u64"
+              ],
               [
                 "event",
                 "Watched"
@@ -1090,6 +1147,21 @@
       }
     ],
     [
+      "Op__Happened",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "events",
+                "Vec<Watched>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Heard",
       {
         "struct": {
@@ -1110,6 +1182,29 @@
               [
                 "event",
                 "Watched"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__NotActed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ask",
+                "u64"
+              ],
+              [
+                "event",
+                "Watched"
+              ],
+              [
+                "refused",
+                "RunRefused"
               ]
             ]
           }
@@ -1956,6 +2051,25 @@
       }
     ],
     [
+      "Refusal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reason",
+                "String"
+              ],
+              [
+                "sentence",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -2129,6 +2243,10 @@
                 "u64"
               ],
               [
+                "Make",
+                "Vec<u64>"
+              ],
+              [
                 "Start",
                 "u64"
               ]
@@ -2230,6 +2348,25 @@
               [
                 "jobs",
                 "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RunRefused",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "entry",
+                "u64"
+              ],
+              [
+                "refusal",
+                "Refusal"
               ]
             ]
           }
@@ -2504,6 +2641,22 @@
                 "()"
               ],
               [
+                "last-ask",
+                "u64"
+              ],
+              [
+                "asks/",
+                "AskRow"
+              ],
+              [
+                "runs-of-ask/",
+                "()"
+              ],
+              [
+                "asks-of-run/",
+                "()"
+              ],
+              [
                 "by-event/",
                 "()"
               ],
@@ -2747,6 +2900,19 @@
       {
         "sequence": {
           "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Watched>",
+      {
+        "sequence": {
+          "elements": "Watched",
           "length_range": {
             "end": 4294967295,
             "start": 0

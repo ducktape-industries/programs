@@ -176,87 +176,88 @@ pub struct AskEntry {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "Make a secret of yours, a Value. Access names the ownership policy reading it follows (null: you alone). Nothing signs with a secret or injects one, so a Key kind and a sign or inject policy are refused. Its row is claimed as yours (kind secrets.secret), and who may write its value in the vault is that row's own ownership policy. A blank name, or one you already hold, is refused.", example = crate::examples::create)]
+    #[tool_op(ends = at_once, description = "Make a secret of yours, a Value. Access names the ownership policy reading it follows (null: you alone). Nothing signs with a secret or injects one, so a Key kind and a sign or inject policy are refused. Its row is claimed as yours (kind secrets.secret), and who may write its value in the vault is that row's own ownership policy. A blank name, or one you already hold, is refused.", example = crate::examples::create)]
     Create {
         name: String,
         kind: SecretKind,
         label: String,
         access: Access,
     } = 0,
-    #[tool_op(description = "Set which ownership policy reading one of your secrets follows (null: you alone). A sign or inject policy is refused, since nothing uses either. Writes nothing when it is unchanged.", example = crate::examples::set_access)]
+    #[tool_op(ends = at_once, description = "Set which ownership policy reading one of your secrets follows (null: you alone). A sign or inject policy is refused, since nothing uses either. Writes nothing when it is unchanged.", example = crate::examples::set_access)]
     SetAccess { name: String, access: Access } = 1,
-    #[tool_op(description = "Rename the label people see for one of your secrets.", example = crate::examples::relabel)]
+    #[tool_op(ends = at_once, description = "Rename the label people see for one of your secrets.", example = crate::examples::relabel)]
     Relabel { name: String, label: String } = 2,
-    #[tool_op(description = "Drop one of your secrets: its ref, every offer of it, its asks and the vault's hold of it. The vault then deletes the value it keeps. Its asks and offers go a page a block, and until the last is gone no secret of yours takes the name again.", example = crate::examples::remove)]
+    #[tool_op(ends = at_once, description = "Drop one of your secrets: its ref, every offer of it, its asks and the vault's hold of it. The vault then deletes the value it keeps. Its asks and offers go a page a block, and until the last is gone no secret of yours takes the name again.", example = crate::examples::remove)]
     Remove { name: String } = 3,
-    #[tool_op(description = "Tell accounts that one of your secrets is shared with them, so it lists in their Offered. It grants nothing: access is the policies alone.", example = crate::examples::offer)]
+    #[tool_op(ends = at_once, description = "Tell accounts that one of your secrets is shared with them, so it lists in their Offered. It grants nothing: access is the policies alone.", example = crate::examples::offer)]
     Offer {
         name: String,
         accounts: Vec<AccountNumber>,
     } = 4,
-    #[tool_op(description = "Take back offers of one of your secrets from accounts.", example = crate::examples::withdraw)]
+    #[tool_op(ends = at_once, description = "Take back offers of one of your secrets from accounts.", example = crate::examples::withdraw)]
     Withdraw {
         name: String,
         accounts: Vec<AccountNumber>,
     } = 5,
-    #[tool_op(description = "Leave one of your secrets' value, sealed to the vault's node key (the node Vault answers), for the vault to take. The value takes the next number, and Value says whether the vault holds it, has yet to take it or could not take it. The sealed value stays on chain only until then.", example = crate::examples::store)]
+    #[tool_op(ends = later, description = "Leave one of your secrets' value, sealed to the vault's node key (the node Vault answers), for the vault to take. The value takes the next number, and Value says whether the vault holds it, has yet to take it or could not take it. The sealed value stays on chain only until then. It ends as the vault says it holds the value, or cannot take it and why.", example = crate::examples::store)]
     Store {
         name: String,
         node: Vec<u8>,
         sealed: Vec<u8>,
     } = 7,
-    #[tool_op(description = "HeldValues for values stored before values had numbers: a numbered value stays as it is.", example = crate::examples::held)]
+    #[tool_op(ends = at_once, description = "HeldValues for values stored before values had numbers: a numbered value stays as it is.", example = crate::examples::held)]
     Held {
         secrets: Vec<SecretRef>,
         from: Option<Vec<u8>>,
     } = 8,
-    #[tool_op(description = "LostValues for values stored before values had numbers: a numbered value stays as it is.", example = crate::examples::dropped)]
+    #[tool_op(ends = at_once, description = "LostValues for values stored before values had numbers: a numbered value stays as it is.", example = crate::examples::dropped)]
     Dropped { secrets: Vec<SecretRef> } = 9,
-    #[tool_op(description = "Ask for a secret's value, signed by a person's device as its own account: to names the X25519 key the answer is sealed to, and why is deliver. The judge refuses it with why (a secret its owner has not made, an account the read policy does not admit, a network whose approvals role no program fills), or sets it waiting for the value or for the owner, whom approvals asks to approve or decline it as a choice.", example = crate::examples::ask)]
+    #[tool_op(ends = later, description = "Ask for a secret's value, signed by a person's device as its own account: to names the X25519 key the answer is sealed to, and why is deliver. The judge refuses it with why (a secret its owner has not made, an account the read policy does not admit, a network whose approvals role no program fills), or sets it waiting for the value or for the owner, whom approvals asks to approve or decline it as a choice. It ends with the value sealed to the device, or with why none comes.", example = crate::examples::ask)]
     Ask {
         owner: AccountNumber,
         name: String,
         to: To,
         why: For,
     } = 10,
-    #[tool_op(description = "The secret's owner admits one ask that waits: the op their approvals choice sends, which settles that choice. One approved already stays as it is; one declined is refused, since its asker reads that it was.", example = crate::examples::approve)]
+    #[tool_op(ends = at_once, description = "The secret's owner admits one ask that waits: the op their approvals choice sends, which settles that choice. One approved already stays as it is; one declined is refused, since its asker reads that it was.", example = crate::examples::approve)]
     Approve { id: u64 } = 11,
-    #[tool_op(description = "The secret's owner declines one ask that waits, which settles its approvals choice: its asker then closes it. One declined already stays as it is; one approved is refused, so a late no from another device never undoes a yes. Close takes an approval back.", example = crate::examples::decline)]
+    #[tool_op(ends = at_once, description = "The secret's owner declines one ask that waits, which settles its approvals choice: its asker then closes it. One declined already stays as it is; one approved is refused, so a late no from another device never undoes a yes. Close takes an approval back.", example = crate::examples::decline)]
     Decline { id: u64 } = 12,
-    #[tool_op(description = "The node holding the value answers an admitted delivery with the value sealed to the device. Signed by that node alone.", example = crate::examples::answer)]
+    #[tool_op(ends = at_once, description = "The node holding the value answers an admitted delivery with the value sealed to the device. Signed by that node alone.", example = crate::examples::answer)]
     Answer { id: u64, sealed: Vec<u8> } = 13,
-    #[tool_op(description = "Take an ask away: the key that asked closes its own once it took the answer or stopped asking, and the secret's owner closes any ask for it, such as one of a device that is gone. One closed already stays gone.", example = crate::examples::close)]
+    #[tool_op(ends = at_once, description = "Take an ask away: the key that asked closes its own once it took the answer or stopped asking, and the secret's owner closes any ask for it, such as one of a device that is gone. One closed already stays gone.", example = crate::examples::close)]
     Close { id: u64 } = 14,
-    #[tool_op(description = "Register secrets' label hook with conversations, so an ask waiting for its owner reaches them as a notice that opens it, and open the halo lane one vault hands its values to the next on (`<secrets>/vault`) unless halo lists it already. Anyone. secrets does both as a network founds or adds it, and a node that places secrets sends this as it loads where halo lists no such lane.", example = crate::examples::register)]
+    #[tool_op(ends = at_once, description = "Register secrets' label hook with conversations, so an ask waiting for its owner reaches them as a notice that opens it, and open the halo lane one vault hands its values to the next on (`<secrets>/vault`) unless halo lists it already. Anyone. secrets does both as a network founds or adds it, and a node that places secrets sends this as it loads where halo lists no such lane.", example = crate::examples::register)]
     Register = 15,
-    #[tool_op(description = "The values a node held are gone once halo places no secrets slot on it: anyone sends a page of the secrets HeldBy or Waiting lists for it. Each one it still holds is no longer held, so every open ask of it waits for its owner to put it in again, and one sealed to it reads as untaken. Refused while halo places a secrets slot on the node.", example = crate::examples::unplaced)]
+    #[tool_op(ends = at_once, description = "The values a node held are gone once halo places no secrets slot on it: anyone sends a page of the secrets HeldBy or Waiting lists for it. Each one it still holds is no longer held, so every open ask of it waits for its owner to put it in again, and one sealed to it reads as untaken. Refused while halo places a secrets slot on the node.", example = crate::examples::unplaced)]
     Unplaced {
         node: Vec<u8>,
         secrets: Vec<SecretRef>,
     } = 16,
-    #[tool_op(description = "Ask the owner of each ask that waited before secrets asked choices, through approvals, and withdraw the notice it kept: a walk over every ask in number order, page.limit asks a call. An ask of a secret its owner never made is dropped. Answers the cursor to pass as page.after for the next call, null once every ask is walked. Anyone: an ask already asked is passed over, so walking again changes nothing.", returns = Option<Vec<u8>>, example = crate::examples::index_choices)]
+    #[tool_op(ends = at_once, description = "Ask the owner of each ask that waited before secrets asked choices, through approvals, and withdraw the notice it kept: a walk over every ask in number order, page.limit asks a call. An ask of a secret its owner never made is dropped. Answers the cursor to pass as page.after for the next call, null once every ask is walked. Anyone: an ask already asked is passed over, so walking again changes nothing.", returns = Option<Vec<u8>>, example = crate::examples::index_choices)]
     IndexChoices { page: PageRequest } = 17,
-    #[tool_op(description = "A node running a secrets slot says it holds these values: ones sealed to it by Store (from null), or ones handed over by the node that held them (from that node, taken by the vault's node). Each is settled by itself: a value replaced or removed meanwhile changes nothing and is listed for that node to delete.", example = crate::examples::held_values)]
+    #[tool_op(ends = at_once, description = "A node running a secrets slot says it holds these values: ones sealed to it by Store (from null), or ones handed over by the node that held them (from that node, taken by the vault's node). Each is settled by itself: a value replaced or removed meanwhile changes nothing and is listed for that node to delete.", example = crate::examples::held_values)]
     HeldValues {
         values: Vec<ValueRef>,
         from: Option<Vec<u8>>,
     } = 18,
-    #[tool_op(description = "The node holding these values says they are gone from it; each secret then waits for its owner to put a value in again. One it does not hold is passed over.", example = crate::examples::lost_values)]
+    #[tool_op(ends = at_once, description = "The node holding these values says they are gone from it; each secret then waits for its owner to put a value in again. One it does not hold is passed over.", example = crate::examples::lost_values)]
     LostValues { values: Vec<ValueRef> } = 19,
-    #[tool_op(description = "The node these values are sealed to says it cannot take them, with why, which Value then answers until the owner puts a value in again. One that no longer waits for it is passed over.", example = crate::examples::untaken_values)]
+    #[tool_op(ends = at_once, description = "The node these values are sealed to says it cannot take them, with why, which Value then answers until the owner puts a value in again. One that no longer waits for it is passed over.", example = crate::examples::untaken_values)]
     UntakenValues { values: Vec<Untaken> } = 20,
-    #[tool_op(description = "The node holding the value cannot answer an admitted ask: it ends as failed, with why. Signed by that node alone.", example = crate::examples::unanswerable)]
+    #[tool_op(ends = at_once, description = "The node holding the value cannot answer an admitted ask: it ends as failed, with why. Signed by that node alone.", example = crate::examples::unanswerable)]
     Unanswerable { id: u64, why: String } = 21,
-    #[tool_op(description = "These values are gone from a node that Deleting listed them for. Signed by that node while halo places a secrets slot on it, by anyone once halo does not.", example = crate::examples::deleted)]
+    #[tool_op(ends = at_once, description = "These values are gone from a node that Deleting listed them for. Signed by that node while halo places a secrets slot on it, by anyone once halo does not.", example = crate::examples::deleted)]
     Deleted {
         node: Vec<u8>,
         values: Vec<ValueRef>,
     } = 22,
     #[tool_op(
+        ends = at_once,
         description = "The next page of what secrets' rows from earlier builds need. An upgrade starts it and secrets books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
     )]
     CarryOn = 23,
-    #[tool_op(description = "The next page of a secret's asks and offers follow what became of it: its value was held again or lost, or it was removed. secrets books each page itself, so nobody has to send it; it changes nothing once all have followed. Anyone.", example = crate::examples::follow)]
+    #[tool_op(ends = at_once, description = "The next page of a secret's asks and offers follow what became of it: its value was held again or lost, or it was removed. secrets books each page itself, so nobody has to send it; it changes nothing once all have followed. Anyone.", example = crate::examples::follow)]
     Follow { owner: AccountNumber, name: String } = 24,
 }
 

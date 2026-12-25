@@ -2,7 +2,7 @@
 //! as one comes to rest and fewer are, and again only after a conversation of the agent opens or
 //! closes or the one told hears someone's word.
 use super::accounts::{limited_as, says_as, turns_open};
-use super::wait::{channel, opened_at};
+use super::places::{channel, opened_at};
 use super::*;
 use crate::{KeptAtWork, ToldOfRoom};
 

@@ -1,7 +1,7 @@
 //! Every table forge keeps, declared once with the rows it holds: what a view follows and reads.
 use crate::{
     Bounds, Change, CommitStatus, MergeLeft, MergeTested, MergeWaiting, ObjectKind, Principal,
-    Repo, Review, StagedMerge, Unreached,
+    Repo, Review, StagedMerge, Unreached, Watched,
 };
 use ::program::{BlobId, ProgramId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -108,16 +108,7 @@ pub const MERGE_TESTED: Map<(String, Vec<u8>, u64), MergeTested> = Map::new("mer
 pub const MERGE_STAGED: Map<(String, Vec<u8>), StagedMerge> = Map::new("merge-staged/");
 pub const MERGE_BY_COMMIT: Map<(String, String), Vec<u8>> = Map::new("merge-commit/");
 pub const MERGE_ASKS: Item<u64> = Item::new("merge-asks");
-pub const TELLING_CI: Map<u64, ToldCi> = Map::new("telling-ci/");
-
-/// A commit the program in the role `ci` is told of, by the message that tells it; `into` is the
-/// branch whose merge line staged it.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
-pub struct ToldCi {
-    pub repo: String,
-    pub commit: String,
-    pub into: Option<Vec<u8>>,
-}
+pub const UNTOLD_CI: Item<Vec<Watched>> = Item::new("untold-ci");
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
 pub struct RepoIndex {

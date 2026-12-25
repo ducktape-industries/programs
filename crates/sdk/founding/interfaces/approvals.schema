@@ -229,6 +229,25 @@
       }
     ],
     [
+      "AwaitedCall",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "ticket",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "LinkAction",
       {
         "struct": {
@@ -1153,6 +1172,11 @@
               10,
               "AskFrom",
               "Op__AskFrom"
+            ],
+            [
+              11,
+              "Voted",
+              "Op__Voted"
             ]
           ]
         }
@@ -1316,6 +1340,29 @@
               [
                 "approved",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Voted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "role",
+                "String"
+              ],
+              [
+                "op",
+                "Vec<u8>"
+              ],
+              [
+                "came",
+                "VoteCame"
               ]
             ]
           }
@@ -2947,6 +2994,57 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "VoteCame",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "GoesOn",
+              "VoteCame__GoesOn"
+            ],
+            [
+              1,
+              "Dropped",
+              "VoteCame__Dropped"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "VoteCame__Dropped",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "String"
+              ],
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "VoteCame__GoesOn",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "AwaitedCall"
+            ]
+          }
         }
       }
     ],

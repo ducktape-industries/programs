@@ -20,6 +20,7 @@ program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+awaits = { path = "../awaits" }
 identity = { path = "../identity" }
 valset = { path = "../valset" }
 ownership = { path = "../ownership" }

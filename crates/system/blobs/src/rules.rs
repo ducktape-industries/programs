@@ -9,6 +9,7 @@ use ::program::{
 };
 use abi::stowed::HeldAs;
 use abi::{AccountNumber, BlobId};
+use awaits_contract::{Ending, Ends as _, Unhindered, WorkEnd};
 use blob::contract::storage::{
     COPIES, SAID, STANDINGS, STORAGES, STOWING, Standing, Storage, Stowing,
 };
@@ -104,7 +105,7 @@ pub(crate) fn put(ctx: &ExecCtx, blobs: Vec<Entry>) -> Result<(), Error> {
     ctx.put(bundle_key(n), &bundle);
     ctx.put(NEXT, &(n + 1));
     ctx.set_return_data(abi::encode(&n));
-    Ok(())
+    Unhindered(ctx).ending(Ending::later(&n, None))
 }
 
 fn named_as_put(ctx: &QueryCtx, entry: &Entry) -> Result<(), Error> {
@@ -155,7 +156,10 @@ pub(crate) fn receipt(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
     };
     ctx.put(bundle_key(n), &bundle);
     note_held(ctx, n, &bundle);
-    Ok(())
+    match reached {
+        true => Unhindered(ctx).end(&n, WorkEnd::done(format!("bundle {n} is held"))),
+        false => Ok(()),
+    }
 }
 
 fn note_held(ctx: &ExecCtx, n: u64, bundle: &Bundle) {
@@ -204,7 +208,7 @@ pub(crate) fn taken(ctx: &ExecCtx, blobs: Vec<BlobId>) -> Result<(), Error> {
         }
         ctx.blob_release(blob);
         for (n, put) in custody {
-            unname(ctx, n, put, |entry| entry.id == blob);
+            unname(ctx, n, put, |entry| entry.id == blob)?;
         }
         taken += 1;
     }
@@ -275,7 +279,7 @@ pub(crate) fn release(ctx: &ExecCtx, from: u64, to: u64, kind: String) -> Result
                 released += 1;
             }
         }
-        unname(ctx, n, put, |entry| entry.kind == kind);
+        unname(ctx, n, put, |entry| entry.kind == kind)?;
     }
     ctx.set_return_data(abi::encode(&Released { released, next }));
     Ok(())
@@ -305,7 +309,12 @@ pub(crate) fn index_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     })
 }
 
-fn unname(ctx: &ExecCtx, n: u64, mut put: Bundle, ended: impl Fn(&Entry) -> bool) {
+fn unname(
+    ctx: &ExecCtx,
+    n: u64,
+    mut put: Bundle,
+    ended: impl Fn(&Entry) -> bool,
+) -> Result<(), Error> {
     let named = put.blobs.len();
     for entry in put.blobs.iter().filter(|entry| ended(entry)) {
         ctx.delete(claim_key(put.putter, &entry.id, n));
@@ -314,13 +323,20 @@ fn unname(ctx: &ExecCtx, n: u64, mut put: Bundle, ended: impl Fn(&Entry) -> bool
     put.blobs.retain(|entry| !ended(entry));
     let unchanged = put.blobs.len() == named;
     if unchanged {
-        return;
+        return Ok(());
     }
-    if put.blobs.is_empty() {
-        ctx.delete(bundle_key(n));
-        ctx.delete(putter_key(put.putter, n));
-    } else {
+    if !put.blobs.is_empty() {
         ctx.put(bundle_key(n), &put);
+        return Ok(());
+    }
+    ctx.delete(bundle_key(n));
+    ctx.delete(putter_key(put.putter, n));
+    match put.custody {
+        Custody::Held { .. } => Ok(()),
+        Custody::Receipted(_) => {
+            let let_go = format!("its putter let bundle {n} go before it was held");
+            Unhindered(ctx).end(&n, WorkEnd::withdrawn(let_go))
+        }
     }
 }
 

@@ -93,6 +93,9 @@ land: the request then stays open though the op ran.
   whose program runs.
 - `Decided { role, op, refused }`: the program that fills the `validators` role, as a message it
   emits. It closes a page of requests a call and books itself for the rest.
+- `Voted { role, op, came }`: the same program. `GoesOn(call)` is `Decided` for an op whose work goes
+  on: each request then ends with that call. `Dropped { why }` says the motion can no longer pass,
+  and ends the requests every signer already answered.
 - `Settle { key, by, approved }`: only a program, as a message it emits, for a `by` among the
   signers of its open choice `key` still to answer; with no open choice `key`, nothing and Ok.
 - `WithdrawChoice { key }`: only a program, as a message it emits; with no open choice `key`,
@@ -107,6 +110,12 @@ land: the request then stays open though the op ran.
   nothing.
 
 ## What it tells
+
+A request asked by a call, as an agent's is, ends that call: with the answers once it closes on them,
+as taken back where it is withdrawn, and for a vote with what the vote came to, however long after
+its signers cast it. What ends the call is not told again by notice (awaits' `Waited` says whether a
+call waits); an asker that signed its own `Ask` has only the notice, and what comes before the end, a
+vote's signers having answered, is a notice to both.
 
 Each request is reported to whichever program fills the `notifications` role (attribution,
 where a founding seats it; none, and no one is told) as the object `approval/<n>`, at the

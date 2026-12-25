@@ -25,7 +25,7 @@ pub fn registered(key: &Key, number: Option<u64>) -> Registered {
     }
 }
 
-pub(super) fn added(ctx: &ExecCtx, key: &Key, existing: Existing<'_>) -> Result<(), Error> {
+pub(super) fn added(ctx: &ExecCtx, key: &Key, existing: Existing<'_>) -> Result<Registered, Error> {
     let next = LAST_NUMBER
         .get(ctx)?
         .unwrap_or_default()
@@ -43,7 +43,7 @@ pub(super) fn added(ctx: &ExecCtx, key: &Key, existing: Existing<'_>) -> Result<
     if let Existing::Reject(label) = existing {
         named(ctx, key, label);
     }
-    Ok(())
+    Ok(registered(key, Some(next)))
 }
 
 fn named(ctx: &ExecCtx, key: &Key, label: &str) {

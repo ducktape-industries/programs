@@ -82,6 +82,7 @@ impl World {
         let mut chain = MockChain::default();
         let files = chain.seat::<Files>(files::PROGRAM);
         files.borrow_mut().verifier = Some(Box::new(|_, _, _, _, _| true));
+        chain.seat::<awaits::Awaits>(awaits::PROGRAM);
         chain.seat::<attribution::Attribution>(NOTICES);
         chain.seat::<conversations::Conversations>(conversations::PROGRAM);
         chain.seat::<access::Access>(access::PROGRAM);

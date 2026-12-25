@@ -13,7 +13,6 @@ pub(crate) mod prefix;
 mod schedule;
 mod service;
 mod thread;
-mod wait;
 
 // where a post call posts and its text so far, once its input says where, for the agent's draft
 pub(crate) fn posting(tool: &str, input: &str) -> Option<(crate::Place, String)> {
@@ -123,7 +122,6 @@ pub(crate) trait Tool {
         true => Some(ToolKind::Writes),
         false => Some(ToolKind::Looks),
     };
-    /// A call by which an agent keeps its own topic, waits or bookings, and no step of its work.
     const OWN_AFFAIR: bool = false;
     const READS_FORMING_INPUT: bool = false;
     const ANSWER: Answer = Answer::Result;
@@ -300,9 +298,6 @@ pub(crate) const CATALOG: &[Entry] = &[
     entry::<schedule::Book>(),
     entry::<schedule::List>(),
     entry::<schedule::Cancel>(),
-    entry::<wait::For>(),
-    entry::<wait::List>(),
-    entry::<wait::Cancel>(),
 ];
 
 pub(crate) fn find(name: &str) -> Option<&'static Entry> {

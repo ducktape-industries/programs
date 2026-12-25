@@ -330,7 +330,11 @@ struct ToolDescription {
     description: String,
     returns: Option<Type>,
     example: Option<Tokens>,
+    ends: Option<&'static str>,
 }
+
+const ENDS: &str = "say when this op's work is over: `ends = at_once` where its answer is the end, \
+                    or `ends = later` where work goes on after it";
 
 fn told(attr: &Attribute, op: bool) -> syn::Result<ToolDescription> {
     let mut told = ToolDescription::default();
@@ -341,6 +345,15 @@ fn told(attr: &Attribute, op: bool) -> syn::Result<ToolDescription> {
             told.returns = Some(meta.value()?.parse::<Type>()?);
         } else if meta.path.is_ident("returns") {
             return Err(meta.error("a query returns its `Reply` variant: `#[ask(..)]` names it"));
+        } else if meta.path.is_ident("ends") && op {
+            let when = meta.value()?.parse::<Ident>()?;
+            told.ends = Some(match when.to_string().as_str() {
+                "at_once" => "at_once",
+                "later" => "later",
+                _ => return Err(Error::new_spanned(when, ENDS)),
+            });
+        } else if meta.path.is_ident("ends") {
+            return Err(meta.error("a query is over with its reply"));
         } else if meta.path.is_ident("example") {
             let made = match meta.value()?.parse::<Expr>()? {
                 Expr::Path(path) => quote!(#path()),
@@ -348,10 +361,16 @@ fn told(attr: &Attribute, op: bool) -> syn::Result<ToolDescription> {
             };
             told.example = Some(made);
         } else {
-            return Err(meta.error("a tool tells `description`, `returns` (an op's) and `example`"));
+            return Err(meta.error(
+                "a tool tells `description`, `returns` and `ends` (an op's) and `example`",
+            ));
         }
         Ok(())
     })?;
+    let unsaid = op && told.ends.is_none();
+    if unsaid {
+        return Err(Error::new_spanned(attr, ENDS));
+    }
     Ok(told)
 }
 
@@ -422,6 +441,7 @@ fn described(input: &DeriveInput) -> syn::Result<Tokens> {
     let mut kind: Option<bool> = None;
     let mut listed = Vec::new();
     let mut returns = Vec::new();
+    let mut ends = String::new();
     for variant in &data.variants {
         let is_tool = |attr: &&Attribute| {
             attr.path().is_ident("tool_op") || attr.path().is_ident("tool_query")
@@ -461,6 +481,9 @@ fn described(input: &DeriveInput) -> syn::Result<Tokens> {
         };
         let variant = variant.ident.to_string();
         let description = &told.description;
+        if let Some(when) = told.ends {
+            ends.push_str(&format!("{variant} {when}\n"));
+        }
         let example = match &told.example {
             Some(made) => quote! {
                 ::core::option::Option::Some(::program::tools::example::<#name>(#made))
@@ -481,7 +504,16 @@ fn described(input: &DeriveInput) -> syn::Result<Tokens> {
         });
     }
     let (generics, types, bounds) = input.generics.split_for_impl();
+    let ends = (kind == Some(true)).then(|| {
+        quote! {
+            impl #generics #name #types #bounds {
+                pub const ENDS: &'static str = #ends;
+            }
+        }
+    });
     Ok(quote! {
+        #ends
+
         impl #generics ::program::tools::Described for #name #types #bounds {
             const ABOUT: &'static str = #about;
             const RETURNS: &'static [::program::schema::Return] = &[#(#returns),*];

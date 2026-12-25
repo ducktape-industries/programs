@@ -137,6 +137,7 @@ pub(crate) fn end(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
             ctx.emit_raw(program.clone(), told, Wanted::Wanted);
         }
     }
+    most = most.max(super::ends::closed(ctx, id, &row.name, page)?);
     let more = most as u64 == page;
     match more {
         true => super::given::book(ctx, &Op::End { link: id }),

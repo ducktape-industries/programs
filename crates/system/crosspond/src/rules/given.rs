@@ -1,9 +1,10 @@
 //! Which accounts of this network each link was given a card of: noted as a packet carries it, with
 //! when the newest one the other end took changed here once that packet's ack says it was taken; and
 //! the packets to crosspond itself that bring a link the cards that changed since.
-use ::program::{Ctx, Error, ExecCtx, QueryCtx, Reply as Wanted, not_found, unexpected_reply};
+use ::program::{Ctx, Error, ExecCtx, QueryCtx, Reply as Wanted};
 use abi::{AccountNumber, role};
 
+use super::ends::own_account;
 use super::{Sending, commit, crossing, pictured};
 use crate::state::{GIVEN, GIVEN_TO, LINKS, PEER_READS};
 use crate::{LinkId, MAX_PAGE, Op, People, READS_CARDS, READS_CHANGES};
@@ -148,7 +149,7 @@ async fn bring(ctx: &Ctx, link: LinkId, accounts: Vec<AccountNumber>) -> Result<
         told: None,
         about,
     };
-    commit(ctx, to_itself_there, itself, None).await
+    commit(ctx, to_itself_there, itself, None).await.map(drop)
 }
 
 fn behind(
@@ -167,20 +168,6 @@ fn behind(
         }
     }
     Ok(behind)
-}
-
-fn own_account(ctx: &QueryCtx) -> Result<AccountNumber, Error> {
-    use identity_contract::{Query, Reply};
-    let env = ctx.env();
-    let identity = env.role(role::IDENTITY)?.clone();
-    let asked = Query::OfProgram {
-        program: env.program.clone(),
-    };
-    match ctx.query::<Query, Reply>(&identity, &asked)? {
-        Reply::Number(Some(account)) => Ok(account),
-        Reply::Number(None) => Err(not_found("crosspond holds no account of its own")),
-        other => Err(unexpected_reply(&identity, "OfProgram", &other)),
-    }
 }
 
 pub(super) fn book(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {

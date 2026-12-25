@@ -507,7 +507,7 @@ pub(crate) fn relay() -> Op {
 pub(crate) fn migrate() -> Op {
     Op::Migrate {
         height: 300_000,
-        first: Some("ducktape-industries/wake".into()),
+        first: Some("ducktape-industries/task".into()),
         last: None,
     }
 }

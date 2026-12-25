@@ -70,20 +70,35 @@ fn row(task: TaskRow, wait: Option<Wait>, people: Vec<u64>) -> Row {
     }
 }
 
-async fn waits(host: &Host, tasks: &[TaskRow]) -> Result<HashMap<u32, Wait>, Error> {
+async fn every_wait(host: &Host, tasks: &[TaskRow]) -> Result<Vec<(u32, Wait)>, Error> {
     let waiting: Vec<u32> = (tasks.iter())
         .filter(|task| task.status == Status::Waiting)
         .map(|task| task.id)
         .collect();
     if waiting.is_empty() {
-        return Ok(HashMap::new());
+        return Ok(Vec::new());
     }
     let every = host.query_all(|cursor| ::task_contract::ask::Waits {
         tasks: waiting.clone(),
         page: after(cursor),
     });
-    let held = every.await?.into_iter();
-    Ok(held.map(|(task, wait)| (task, wait.into())).collect())
+    let read = every.await?.into_iter();
+    Ok(read.map(|(task, wait)| (task, wait.into())).collect())
+}
+
+async fn waits(
+    host: &Host,
+    tasks: &[TaskRow],
+    reader: Option<u64>,
+) -> Result<HashMap<u32, Wait>, Error> {
+    let mut shown: HashMap<u32, Wait> = HashMap::new();
+    for (task, wait) in every_wait(host, tasks).await? {
+        let theirs = reader.is_some() && wait.awaited == reader;
+        if theirs || !shown.contains_key(&task) {
+            shown.insert(task, wait);
+        }
+    }
+    Ok(shown)
 }
 
 async fn people(host: &Host, tasks: &[TaskRow]) -> Result<HashMap<u32, Vec<u64>>, Error> {
@@ -123,7 +138,7 @@ pub(crate) async fn yours_page(
             page: after(cursor),
         })
         .await?;
-    let waits = waits(&host, &found.items).await?;
+    let waits = waits(&host, &found.items, Some(account)).await?;
     Ok((rows(found.items, waits, HashMap::new()), found.next))
 }
 
@@ -138,7 +153,10 @@ pub(crate) async fn status_page(
             page: after(cursor),
         })
         .await?;
-    let (waits, people) = futures::join!(waits(&host, &found.items), people(&host, &found.items));
+    let (waits, people) = futures::join!(
+        waits(&host, &found.items, None),
+        people(&host, &found.items)
+    );
     Ok((rows(found.items, waits?, people?), found.next))
 }
 
@@ -258,7 +276,7 @@ pub(crate) async fn read_head(host: Host, task: u32) -> Result<Option<Head>, Err
     let Some(row) = host.query(::task_contract::ask::Task { task }).await? else {
         return Ok(None);
     };
-    let wait = waits(&host, std::slice::from_ref(&row)).await?;
+    let waits = every_wait(&host, std::slice::from_ref(&row)).await?;
     let way = host.query(::task_contract::ask::Stages { task }).await?;
     let way = way.and_then(|way| way.read()).unwrap_or_default();
     Ok(Some(Head {
@@ -275,7 +293,7 @@ pub(crate) async fn read_head(host: Host, task: u32) -> Result<Option<Head>, Err
             time: row.created.time,
         },
         updated: row.updated.time,
-        wait: wait.into_values().next(),
+        waits: waits.into_iter().map(|(_, wait)| wait).collect(),
         stage: way.at,
         share: way.share(),
         stages: way.all.into_iter().map(StageRow::from).collect(),

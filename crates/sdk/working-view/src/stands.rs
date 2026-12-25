@@ -84,8 +84,16 @@ impl Hold {
                 Some(check) => format!("the check {check} in {repo}"),
                 None => format!("the checks in {repo}"),
             },
+            WaitFor::Work { program, about } => return Hold::of_work(program, about.as_deref()),
         };
         Hold::Words(words)
+    }
+
+    pub fn of_work(program: &str, about: Option<&str>) -> Hold {
+        match about {
+            Some(link) => Hold::Link(link.to_owned()),
+            None => Hold::Words(program.rsplit('/').next().unwrap_or(program).to_owned()),
+        }
     }
 
     pub fn by(on: &On) -> Hold {

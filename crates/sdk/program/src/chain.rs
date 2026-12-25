@@ -1302,6 +1302,12 @@ impl MockChain {
             let Some(instance) = suspended.take() else {
                 return self.finish(&env, start, outcome, deferred);
             };
+            let answered_too_early = outcome.as_ref().is_ok_and(|answer| !answer.is_empty());
+            assert!(
+                !answered_too_early,
+                "{} sets its answer and then waits, which loses it: set_return_data comes after the last await",
+                env.program
+            );
             self.place(&env, calls, &mut ready, &mut open, depth);
             let kept = || {
                 let frame = start.frame?;

@@ -1,8 +1,9 @@
 //! Everything release keeps: what this network published and who follows it, and what it follows,
 //! where each subject takes its releases from and the last number it heard there, each arrived release,
-//! the ones told go, the ones waiting to land, what waits for whom, and the notes by code.
+//! the ones told go, the calls that said go and wait for what comes of it, the ones waiting to land, what waits for whom, and the notes by code.
 use std::collections::BTreeSet;
 
+use awaits_contract::Several;
 use store::{Item, Map, Set};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -24,6 +25,7 @@ pub const NEXT_ARRIVAL: Item<u64> = Item::new("next_arrival");
 pub const ARRIVALS: Map<u64, Arrival> = Map::new("arrivals/");
 pub const LATEST: Map<String, u64> = Map::new("latest/");
 pub const TOLD_GO: Set<u64> = Set::new("told_go/");
+pub const GOING: Several = Several::new("going/", "going_with/");
 pub const AUTO: Set<(LinkId, String)> = Set::new("auto/");
 pub const WAITING: Map<(LinkId, String), Waiting> = Map::new("waiting/");
 pub const HELD_FOR: Set<(ProgramId, u64)> = Set::new("held_for/");

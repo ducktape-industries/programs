@@ -8,8 +8,8 @@ source's jobs.
 
 forge-ci, forge and whoever runs the checks know each other by contract alone:
 
-- **forge** tells the program in the role `ci` what happened (`Heard`, its `Watched` events) and takes
-  statuses. Which statuses a merge requires, and what a merge line does with them, is forge's.
+- **forge** tells the program in the role `ci` what happened (`Happened`, its `Watched` events) and
+  takes statuses. Which statuses a merge requires, and what a merge line does with them, is forge's.
 - **forge-ci** decides what an event starts and ends, keeps each run and check as one row, and is
   the one place that says why a check ended.
 - **a runner** takes a check and says how it ended, by `forge_ci_contract::runner`: the program
@@ -21,6 +21,7 @@ Shapes: `contract/`. Code, in reading order:
 - `enrolment.rs`: which repositories forge-ci acts in; `forge.rs`: what it reads of forge
 - `workflow.rs`: a workflow file; `runs.rs` starts one, `lines.rs` says when an older one gives way,
   `checks.rs` is each job's life
+- `asks.rs`: the call that made something happen, and its end once every check it started ended
 - `offers.rs`: a check handed to its runner and back; `keeps.rs`: the outputs it holds
 - `red.rs`: who is told of a red push; `state.rs`: the rows; `queries.rs`: its answers
 
@@ -63,17 +64,34 @@ program in that role shows what that one answers.
 
 ## A fault here never reaches a push
 
-forge tells forge-ci inside the write that moved the ref, in a message whose refusal undoes nothing
-of forge's. forge-ci does two things there: it checks that the repository is turned on and books its
-own step for the next block (`Heard`), so a push pays for no more. In that block `Act` calls `Make`,
-which starts and ends runs. Where `Make` is refused, everything it wrote is undone and `Act` writes
-a run whose `error` says why, with an `Errored` status on the commit. A status forge does not take,
-and a notice a conversation does not take, undo nothing.
+forge tells forge-ci in the op that moved the ref, by one call at that op's end (`Happened`, all its
+events) whose refusal undoes nothing of forge's. forge-ci does two things there: it checks that the
+repository is turned on and books its own step for each event for the next block (`ActFor`, `Act`
+where no call waits for the end), so a push pays for no more. In that block the step calls `Make`,
+which starts and ends runs. Where `Make` is refused, everything it wrote is undone and the step
+writes a run whose `error` says why, with an `Errored` status on the commit. Where the step itself is
+refused whole, `NotActed` says so to the call that waits. A status forge does not take, and a notice
+a conversation does not take, undo nothing.
 
-Where `Heard` itself is refused, by a fault of forge-ci or because forge-ci could not book its step,
-forge-ci can write nothing, so forge says it (`forge/src/ci.rs`): an `Errored` status of its own on
-the commit, with the refusal in its context, and the change whose squash it was leaves its merge
+Where `Happened` itself is refused, by a fault of forge-ci or because forge-ci could not book its
+step, forge-ci can write nothing, so forge says it (`forge/src/ci.rs`): an `Errored` status of its own
+on the commit, with the refusal in its context, and the change whose squash it was leaves its merge
 line with the same words once it is the front.
+
+`Heard`, one event in a message, is how a forge from before `Happened` tells it, and does the same.
+
+## Whoever set checks going hears their end
+
+A push, an opened change, a dispatch, a `Trigger`, a `Rerun`, a `Start` or an `Enroll` with a change
+answers at once, and its end comes later (awaits' README): once every run it started is over, in one
+sentence that counts its checks and names each that failed, or says that none ran. It is Failed where
+one failed and Withdrawn where none did and something newer replaced one. forge holds the call it makes
+here for whoever called it, so an agent that pushed hears its checks end as the end of its own push.
+A push that starts nothing ends with its answer, and a trigger or a check run again that finds its
+run still going ends with that run.
+
+`asks.rs` keeps one numbered ask for each such call: the events not acted on yet and the runs not
+over yet. What a person signs has no call to end, so nothing is kept for it.
 
 One event forge-ci refuses on purpose: a squash staged (`Staged`) in a repository that requires
 statuses of forge-ci and is not turned on, whose change would otherwise wait for a status nobody
@@ -237,6 +255,8 @@ so.
 
 ## Who hears of a red check
 
+Whoever's call started it hears it as that call's end (above). Beside that:
+
 A red check or run of a push, or a run that could not start, is told in the conversation of the
 change whose merge made the commit on that branch (`src/red.rs`): one notice of kind `check` that
 tags the change's author, so an agent that wrote it hears it as its turn. It names the commit, the
@@ -253,8 +273,8 @@ tagging no one, so it hands no agent its turn.
 | `Enroll`, `Withdraw` | an account that may change the repository's settings in forge |
 | `Trigger`, `Rerun`, `Start` | an account that may push to the repository, where forge-ci is on |
 | `Claim`, `Report` | the accounts a check's job names, or the program it was offered to; once claimed, the claimant |
-| `Heard` | the program in the forge role |
-| `Act`, `Make`, `Hand` | forge-ci itself |
+| `Heard`, `Happened` | the program in the forge role |
+| `Act`, `ActFor`, `NotActed`, `Make`, `Hand` | forge-ci itself |
 
 Queries answer anyone: `Checks { repo, commit }`, `Check`, `Run`, `Runs { repo, event }`, `Offered`,
 `Offer`, `Enrolled`, `Repos`, `Unstarted`. Lists come a page at a time, oldest first.

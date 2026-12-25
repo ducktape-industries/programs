@@ -7,6 +7,7 @@ use ::program::Principal;
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use forge_contract::Watched;
+use scheduler_contract::RunRefused;
 pub use store::{PageRequest, PageResponse};
 
 use runner::{CheckOffer, CheckOutput, Ended, Runner};
@@ -41,15 +42,15 @@ pub struct Params {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "Turn a repository's workflows on here. Whoever may change the repository's settings in forge. change, an open change of it, starts at its head as Start starts it; every other change starts with its next push, or with Start. Sent where they are on already it starts nothing, and whoever turned them on first stays named. Returns how many runs that started.", returns = u64, example = crate::examples::enroll)]
+    #[tool_op(ends = later, description = "Turn a repository's workflows on here. Whoever may change the repository's settings in forge. change, an open change of it, starts at its head as Start starts it; every other change starts with its next push, or with Start. Sent where they are on already it starts nothing, and whoever turned them on first stays named. Returns how many runs that started, and ends when their checks have.", returns = u64, example = crate::examples::enroll)]
     Enroll { repo: String, change: Option<u64> } = 0,
-    #[tool_op(description = "Run the workflows that take a trigger at a commit (a full id, or a branch for its newest commit), beside what already ran there; a workflow whose triggered run still goes there starts no second one. Whoever may push to the repository; refused where the repository is not turned on, and at a commit a merge line is checking, whose own checks decide it.", example = crate::examples::trigger)]
+    #[tool_op(ends = later, description = "Run the workflows that take a trigger at a commit (a full id, or a branch for its newest commit), beside what already ran there; a workflow whose triggered run still goes there starts no second one. Whoever may push to the repository; refused where the repository is not turned on, and at a commit a merge line is checking, whose own checks decide it. Ends when the checks it asks for have, or says that none run.", example = crate::examples::trigger)]
     Trigger { repo: String, commit: String } = 1,
-    #[tool_op(description = "Run one check again, as a new attempt of its job in the same run: one that ended, one that runs, or one no runner has claimed yet, whose own attempt is taken back. A check whose newer attempt still goes starts no other: name that attempt to take it back. Whoever may push to the repository; refused where a newer run took that one's place, and while the check waits for a job or a run before it. Start starts a whole change.", example = crate::examples::rerun)]
+    #[tool_op(ends = later, description = "Run one check again, as a new attempt of its job in the same run: one that ended, one that runs, or one no runner has claimed yet, whose own attempt is taken back. A check whose newer attempt still goes starts no other: name that attempt to take it back. Whoever may push to the repository; refused where a newer run took that one's place, and while the check waits for a job or a run before it. Start starts a whole change. Ends when every check of that run has.", example = crate::examples::rerun)]
     Rerun { check: u64 } = 2,
-    #[tool_op(description = "A runner takes a queued check: an account its job names, or the program it was offered to. at is where it runs, as a duck:// path, like @ducktape-industries/compute/run/1, if it has one.", example = crate::examples::claim)]
+    #[tool_op(ends = at_once, description = "A runner takes a queued check: an account its job names, or the program it was offered to. at is where it runs, as a duck:// path, like @ducktape-industries/compute/run/1, if it has one.", example = crate::examples::claim)]
     Claim { check: u64, at: Option<String> } = 3,
-    #[tool_op(description = "The runner that claimed a check says how it ended, with a line on why, its log (a files path or an address) and the files it produced, each a blob forge-ci then holds. A runner may end a check it was offered and never claimed only as Errored or Superseded.", example = crate::examples::report)]
+    #[tool_op(ends = at_once, description = "The runner that claimed a check says how it ended, with a line on why, its log (a files path or an address) and the files it produced, each a blob forge-ci then holds. A runner may end a check it was offered and never claimed only as Errored or Superseded.", example = crate::examples::report)]
     Report {
         check: u64,
         ended: Ended,
@@ -57,18 +58,28 @@ pub enum Op {
         log: Option<String>,
         outputs: Vec<CheckOutput>,
     } = 4,
-    #[tool_op(description = "The program in the forge role tells the program in the ci role what happened in a repository, in the block it happened. A refusal undoes nothing there: forge puts an errored status with the refusal on the commit it told of, and takes a change out of its merge line where forge-ci refuses the squash it was staged as.", example = crate::examples::heard)]
+    #[tool_op(ends = later, description = "The program in the forge role tells the program in the ci role of one event in a repository, in the block it happened, as Happened tells of several. A refusal undoes nothing there: forge puts an errored status with the refusal on the commit it told of, and takes a change out of its merge line where forge-ci refuses the squash it was staged as.", example = crate::examples::heard)]
     Heard(Watched) = 5,
-    #[tool_op(description = "forge-ci's own scheduled run alone: act on what forge told it a block before, and where that is refused, write a run that says why.", example = crate::examples::act)]
+    #[tool_op(ends = at_once, description = "forge-ci's own scheduled run alone: act on an event forge told it a block before, whose end nobody hears, and where that is refused, write a run that says why.", example = crate::examples::act)]
     Act { event: Watched } = 6,
-    #[tool_op(description = "forge-ci alone: start and end what an event starts and ends.", example = crate::examples::make)]
+    #[tool_op(ends = at_once, description = "forge-ci alone: start and end what an event starts and ends. Returns the runs that answer it.", returns = Vec<u64>, example = crate::examples::make)]
     Make { event: Watched } = 7,
-    #[tool_op(description = "forge-ci alone: offer a ready check to its runner, by listing it for the accounts its job names or by calling the program forge-ci's params name, and end the check where nobody can be asked to run it or that program lets it go without a report.", example = crate::examples::hand)]
+    #[tool_op(ends = at_once, description = "forge-ci alone: offer a ready check to its runner, by listing it for the accounts its job names or by calling the program forge-ci's params name, and end the check where nobody can be asked to run it or that program lets it go without a report.", example = crate::examples::hand)]
     Hand { check: u64 } = 8,
-    #[tool_op(description = "Turn a repository's workflows off here, which ends the checks still going there. Whoever may change the repository's settings in forge.", example = crate::examples::withdraw)]
+    #[tool_op(ends = at_once, description = "Turn a repository's workflows off here, which ends the checks still going there. Whoever may change the repository's settings in forge.", example = crate::examples::withdraw)]
     Withdraw { repo: String } = 9,
-    #[tool_op(description = "Start an open change's checks at its head, as opening it does: for one whose checks never ran, because forge-ci refused the news of it, was off then or came later. What runs or passed there already stands. Whoever may push to the repository; refused where the repository is not turned on. Returns how many runs it started.", returns = u64, example = crate::examples::start)]
+    #[tool_op(ends = later, description = "Start an open change's checks at its head, as opening it does: for one whose checks never ran, because forge-ci refused the news of it, was off then or came later. What runs or passed there already stands. Whoever may push to the repository; refused where the repository is not turned on. Returns how many runs it started, and ends when their checks have, or says that none run.", returns = u64, example = crate::examples::start)]
     Start { repo: String, change: u64 } = 10,
+    #[tool_op(ends = later, description = "The program in the forge role tells the program in the ci role what one op of its own made happen, every event at once, in the block it happened. forge-ci acts on each a block later. It ends when every check they start has ended, or says that none run where a change was opened or a dispatch sent; a push that starts no workflow file ends with this answer, and so does a squash staged in a merge line, whose end is the line's. A refusal undoes nothing there: forge puts an errored status with the refusal on each commit it told of, and takes a change out of its merge line where forge-ci refuses the squash it was staged as.", example = crate::examples::happened)]
+    Happened { events: Vec<Watched> } = 11,
+    #[tool_op(ends = at_once, description = "forge-ci's own scheduled run alone: act on an event that somebody asked for the checks of, a block after it was told, and where that is refused, write a run that says why. ask is the number forge-ci gave whoever asked.", example = crate::examples::act_for)]
+    ActFor { ask: u64, event: Watched } = 12,
+    #[tool_op(ends = at_once, description = "The scheduler alone: forge-ci's run that was to act on an event was refused, so a run says why and ask ends without that event's checks.", example = crate::examples::not_acted)]
+    NotActed {
+        ask: u64,
+        event: Watched,
+        refused: RunRefused,
+    } = 13,
 }
 
 #[derive(

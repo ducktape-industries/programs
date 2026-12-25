@@ -12,6 +12,7 @@ use crate::{
     Standing, seat,
 };
 
+mod ends;
 mod heard;
 mod lists;
 mod places;
@@ -34,6 +35,8 @@ struct Line {
     now: u64,
     /// Each booked run and the moment, in milliseconds, it is due.
     booked: RefCell<Vec<(u64, Vec<u8>)>>,
+    /// What huddle told awaits of the calls it takes, in order.
+    said: RefCell<Vec<awaits_contract::Op>>,
 }
 
 impl Default for Line {
@@ -44,6 +47,7 @@ impl Default for Line {
             store,
             now: 0,
             booked: RefCell::default(),
+            said: RefCell::default(),
         }
     }
 }
@@ -65,10 +69,15 @@ impl Line {
 
     fn book(&self) {
         for message in self.store.take_emissions() {
+            if message.target == MockHost::role(::program::abi::role::AWAITS) {
+                let said = abi::decode(&message.payload).expect("an op of awaits");
+                self.said.borrow_mut().push(said);
+                continue;
+            }
             let Ok(scheduler_contract::Op::ScheduleAt { time, payload, .. }) =
                 abi::decode(&message.payload)
             else {
-                panic!("huddle emits only the bookings of its run-outs");
+                panic!("huddle emits only the bookings of its run-outs and what it tells awaits");
             };
             self.booked.borrow_mut().push((time, payload));
         }
@@ -112,9 +121,17 @@ impl Line {
 
     #[track_caller]
     fn send_from(&mut self, device: u64, who: u64, op: Op) -> Result<(), Error> {
+        self.send_as(Cause::Direct, device, who, op)
+    }
+
+    #[track_caller]
+    fn send_as(&mut self, cause: Cause, device: u64, who: u64, op: Op) -> Result<(), Error> {
         self.run_due();
         let key = [who.to_be_bytes(), device.to_be_bytes()].concat();
-        let signed = self.env().signed(key, Some(who));
+        let signed = Env {
+            cause,
+            ..self.env().signed(key, Some(who))
+        };
         let ctx = self.store.exec(signed);
         let sent = self.store.attempt(|| Huddle::execute(&ctx, op));
         self.book();

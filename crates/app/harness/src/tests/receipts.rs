@@ -172,30 +172,6 @@ fn another_reply_can_start_calls_while_an_earlier_result_is_still_pending() {
 }
 
 #[test]
-fn a_wait_for_answers_its_call_and_rests_its_turn_until_it_wakes_it() {
-    let world = super::schedule::schemed();
-    let chain = &world.chain;
-    let thread = world.opened("m1", "wake at block ten", Some(WINDOW));
-    chain.at(3, 0);
-    model_says(
-        chain,
-        json!([tool_use("w1", "wait_for", json!({"event":{"height":10}}))]),
-        "tool_use",
-    );
-    chain.at(4, 0);
-    let_call_run(chain, "w1");
-    let (text, failed) = result_of(chain, thread, "w1");
-    assert!(!failed, "{text}");
-    assert_eq!(open_calls(chain, thread), 0);
-    assert!(called(chain).is_empty(), "its answer asks nothing");
-    chain.at(5, 0);
-    assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
-
-    chain.at(11, 0);
-    assert_eq!(called(chain).len(), 1, "the wait wakes it at its block");
-}
-
-#[test]
 fn ordinary_results_resume_immediately_and_hold_only_behind_a_model_reply() {
     let world = super::schedule::schemed();
     let chain = &world.chain;

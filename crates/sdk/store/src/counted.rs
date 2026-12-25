@@ -23,6 +23,10 @@ impl<O: KeyCodec, I: KeyCodec> Counted<O, I> {
         &self.pairs
     }
 
+    pub const fn counts(&self) -> &Map<O, u64> {
+        &self.counts
+    }
+
     pub const fn counts_table(&self) -> Table {
         self.counts.table()
     }

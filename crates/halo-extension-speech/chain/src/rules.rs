@@ -5,6 +5,7 @@ use ::program::{
     unauthorized, unexpected_reply, wrong_state,
 };
 use abi::role::halo::MAX_PAGE;
+use awaits_contract::{Ending, Ends as _, WorkEnd};
 use halo_queue::Delivery;
 use scheduler_contract::Schedule as _;
 use serde_json::{Map as Object, Value, json};
@@ -278,8 +279,9 @@ pub(crate) async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Err
     for id in ids {
         halo_queue::lose_left(ctx, &node, id).await?;
     }
+    halo_queue::lost_on(ctx, left, &Op::Lost { node, limit }).await?;
     ctx.set_return_data(abi::encode(&left));
-    halo_queue::lost_on(ctx, left, &Op::Lost { node, limit }).await
+    Ok(())
 }
 
 pub(crate) fn hear(ctx: &ExecCtx) -> Result<(), Error> {
@@ -340,6 +342,15 @@ fn ended(ctx: &Ctx, id: String, mut ring: Ring, answer: RingAnswer) -> Result<()
         )));
     }
     RUNG.remove(ctx, &(ring.to, ring.at, id.clone()));
+    let to = ring.to;
+    let how = match &answer {
+        RingAnswer::Session(session) => {
+            WorkEnd::done(format!("account {to} answered: session {session}"))
+        }
+        RingAnswer::Declined => WorkEnd::failed(format!("account {to} declined")),
+        RingAnswer::RanOut => WorkEnd::failed(format!("account {to} did not answer")),
+    };
+    ctx.end(&id, how)?;
     ring.answer = Some(answer);
     RINGS.put(ctx, &id, &ring);
     crate::told::ended(ctx, &id)
@@ -376,6 +387,8 @@ pub(crate) async fn ring(
         )));
     }
     let at = ctx.env().height;
+    let own = ctx.env().program.clone();
+    ctx.ending(Ending::later(&id, ducklink::path(&own, &[&room, &id])))?;
     let ring = Ring {
         by,
         to,
@@ -387,7 +400,6 @@ pub(crate) async fn ring(
     RINGS.put(&ctx, &id, &ring);
     RUNG.insert(&ctx, &(to, at, id.clone()));
     crate::told::rings(&ctx, &id, by, to)?;
-    let own = ctx.env().program.clone();
     let until = ctx.env().time.saturating_add(RING_MS);
     ctx.schedule_at(until, own, &Op::Expire { ring: id })
         .await?;

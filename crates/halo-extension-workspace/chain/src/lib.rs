@@ -44,6 +44,7 @@ impl Program for Workspace {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const ENDS: &'static str = Op::ENDS;
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
@@ -227,18 +228,20 @@ impl Awaiting for Workspace {
                     settled(&ctx, held)?;
                 }
                 let left = left | stopping_nowhere(&ctx, &node, limit)?;
-                ctx.set_return_data(abi::encode(&left));
                 let goes_on = match left {
                     true => Op::Lost { node, limit },
                     false => Op::Unroutable { after: None, limit },
                 };
-                halo_queue::lost_on(&ctx, true, &goes_on).await
+                halo_queue::lost_on(&ctx, true, &goes_on).await?;
+                ctx.set_return_data(abi::encode(&left));
+                Ok(())
             }
             Op::Unroutable { after, limit } => {
                 let after = unroutable(&ctx, after, limit).await?;
-                ctx.set_return_data(abi::encode(&after));
                 let goes_on = Op::Unroutable { after, limit };
-                halo_queue::lost_on(&ctx, after.is_some(), &goes_on).await
+                halo_queue::lost_on(&ctx, after.is_some(), &goes_on).await?;
+                ctx.set_return_data(abi::encode(&after));
+                Ok(())
             }
             Op::Hear => {
                 let lost = Op::Lost {

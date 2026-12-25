@@ -216,6 +216,13 @@ stateDiagram-v2
 - Only crosspond knows whether a request has ended, so an arrival that ends while one is
   unanswered sends `Cancel` and takes a refusal for a request that ended already.
 
+## How a call ends
+
+`Go` and `GoLatest` answer as the Sets are scheduled, and end once every release they moved landed,
+was refused, or was taken back or replaced. One a person must still Set (`ReadyToSet`, `Review`) is
+not over: the Set that lands it ends it. `Follow` ends as the other network answers that it is
+followed, or refuses, or as the follow is taken back.
+
 ## Who may call each op
 
 - `Publish`: the validators' vote, or for a program or view the account holding its name

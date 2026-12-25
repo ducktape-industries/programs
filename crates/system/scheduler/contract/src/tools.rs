@@ -6,6 +6,10 @@ use ::program::tools::{Described, Tool, example};
 
 use crate::{Op, Query, When};
 
+pub const ENDS: &str = "\
+    Schedule later\nCancel at_once\nMigrate at_once\nIndex at_once\n\
+    ScheduleAt later\nScheduleTold later\nCarryOn at_once\n";
+
 pub struct Ops;
 
 pub struct Queries;
@@ -38,7 +42,7 @@ impl Described for Ops {
         vec![
             told(
                 "Schedule",
-                "From a program, as itself: run payload as an op of program target at the end of block height, which comes after this one. Returns the entry's id.",
+                "From a program, as itself: run payload as an op of program target at the end of block height, which comes after this one. Returns the entry's id; the end says whether the run went through, was refused or was cancelled, not what it went on to start.",
                 Op::Schedule {
                     height: 300_000,
                     target: "ducktape-industries/chat".into(),
@@ -70,7 +74,7 @@ impl Described for Ops {
             ),
             told(
                 "ScheduleAt",
-                "From a program, as itself: run payload as an op of program target at the end of the first block after this one whose time (milliseconds since the epoch) is time or later, however many blocks that takes; its entry's height is the first block it could run in. Returns the entry's id.",
+                "From a program, as itself: run payload as an op of program target at the end of the first block after this one whose time (milliseconds since the epoch) is time or later, however many blocks that takes; its entry's height is the first block it could run in. Returns the entry's id, and ends as Schedule does.",
                 Op::ScheduleAt {
                     time: 1_798_000_000_000,
                     target: "ducktape-industries/chat".into(),
@@ -80,7 +84,7 @@ impl Described for Ops {
             ),
             told(
                 "ScheduleTold",
-                "From a program, as itself: schedule a run as Schedule does for when's height, or as ScheduleAt does for its time, and hear of it when it is refused, whatever the reason (the target's own refusal, a trap, no fuel left). The scheduler then sends the program that scheduled it told followed by RunRefused { entry, refusal }, right after the run, so told is the start of an op of its own; a refusal of that message is dropped. A run that applied sends nothing: what it did speaks for it. What is refused is the run up to its first wait: a run that pauses on another program's answer has applied, and what follows the pause is not told. Returns the entry's id.",
+                "From a program, as itself: schedule a run as Schedule does for when's height, or as ScheduleAt does for its time, and hear of it when it is refused, whatever the reason (the target's own refusal, a trap, no fuel left). The scheduler then sends the program that scheduled it told followed by RunRefused { entry, refusal }, right after the run, so told is the start of an op of its own; a refusal of that message is dropped. A run that applied sends nothing: what it did speaks for it. What is refused is the run up to its first wait: a run that pauses on another program's answer has applied, and what follows the pause is not told. Returns the entry's id, and ends as Schedule does.",
                 Op::ScheduleTold {
                     when: When::Height(300_000),
                     target: "ducktape-industries/chat".into(),

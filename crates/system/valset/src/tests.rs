@@ -14,6 +14,7 @@ use crate::{
     Pending, Query, QueryPolicy, Reply, Role, Valset, Voted, Waiting,
 };
 
+mod ends;
 mod founding;
 mod protocol;
 mod settings;
@@ -126,7 +127,8 @@ fn votes_heard(store: &MockHost, voter: u8, height: u64, motion: Motion) -> Resu
 
 fn told_apart(store: &MockHost) -> Vec<(String, Vec<u8>)> {
     let sent = store.take_emissions().into_iter();
-    let told = sent.map(|message| {
+    let apart = sent.filter(|message| message.target != MockHost::role(abi::role::AWAITS));
+    let told = apart.map(|message| {
         assert_eq!(message.target, MockHost::role(abi::role::SCHEDULER));
         assert!(message.reply, "the scheduler's refusal undoes no vote");
         match abi::decode(&message.payload).unwrap() {
@@ -548,11 +550,7 @@ fn a_role_motion_sends_its_op_to_the_role_once_enacted_and_takes_its_refusal() {
     vote(&store, 1, motion.clone()).unwrap();
     assert!(store.take_emissions().is_empty());
     assert_eq!(vote(&store, 2, motion).unwrap(), Voted::Enacted);
-    let sent = store.take_emissions();
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0].target, MockHost::role(abi::role::PROGRAMS));
-    assert_eq!(sent[0].payload, op);
-    assert!(sent[0].reply);
+    assert_eq!(carried(&store), (abi::role::PROGRAMS.to_owned(), op));
     let ctx = store.exec(env(Origin::Program(MockHost::role(abi::role::PROGRAMS))));
     let refused = ::program::Outcome::Rejected(Error::new(code::NOT_FOUND, "no such change"));
     let id = ::program::MessageId {
@@ -561,6 +559,16 @@ fn a_role_motion_sends_its_op_to_the_role_once_enacted_and_takes_its_refusal() {
     };
     assert_eq!(Valset::reply(&ctx, &id, &refused), Ok(()));
     assert!(motions(&store, 3).1.is_empty());
+}
+
+fn carried(store: &MockHost) -> (String, Vec<u8>) {
+    let [sent] = store.take_emissions().try_into().unwrap();
+    assert_eq!(sent.target, crate::PROGRAM);
+    assert!(sent.reply);
+    match abi::decode(&sent.payload).unwrap() {
+        Op::Carry { role, op } => (role, op),
+        other => panic!("{other:?}"),
+    }
 }
 
 fn decision(store: &MockHost, motion: &Motion) -> Option<Outcome> {
@@ -584,43 +592,37 @@ fn answered(store: &MockHost, seq: u64, outcome: ::program::Outcome) {
 }
 
 #[test]
-fn what_became_of_a_passed_role_motion_is_recorded_and_told_to_approvals() {
+fn a_passed_role_motion_whose_run_is_refused_is_recorded_and_told_to_approvals() {
     let store = founded();
-    let role = |op: u8| Motion::Role {
+    let motion = Motion::Role {
         role: abi::role::PROGRAMS.into(),
-        op: vec![op],
+        op: vec![1],
     };
     let refused = ::program::Outcome::Rejected(Error::new(code::NOT_FOUND, "no such change"));
-    let applied = ::program::Outcome::Applied { output: vec![] };
-    let refusal = Outcome::Refused {
+    let became = Outcome::Refused {
         code: code::NOT_FOUND.into(),
         why: "no such change".into(),
     };
-    for (op, answer, became, told) in [
-        (1, refused, refusal, Some("no such change".to_owned())),
-        (2, applied, Outcome::Applied, None),
-    ] {
-        assert_eq!(decision(&store, &role(op)), None);
-        pass(&store, &[1, 2], role(op));
-        assert_eq!(decision(&store, &role(op)), Some(Outcome::Sent));
-        store.take_emissions();
-        answered(&store, 0, answer);
-        assert_eq!(decision(&store, &role(op)), Some(became.clone()));
-        let [(target, payload)] = told_apart(&store).try_into().unwrap();
-        assert_eq!(target, approvals::PROGRAM);
-        assert_eq!(
-            abi::decode::<approvals::Op>(&payload).unwrap(),
-            approvals::Op::Decided {
-                role: abi::role::PROGRAMS.into(),
-                op: vec![op],
-                refused: told,
-            }
-        );
-        let ignores_it = ::program::Outcome::Rejected(Error::new(code::INVALID_INPUT, "unknown"));
-        answered(&store, 0, ignores_it);
-        assert_eq!(decision(&store, &role(op)), Some(became));
-        assert!(store.take_emissions().is_empty());
-    }
+    assert_eq!(decision(&store, &motion), None);
+    pass(&store, &[1, 2], motion.clone());
+    assert_eq!(decision(&store, &motion), Some(Outcome::Sent));
+    store.take_emissions();
+    answered(&store, 0, refused);
+    assert_eq!(decision(&store, &motion), Some(became.clone()));
+    let [(target, payload)] = told_apart(&store).try_into().unwrap();
+    assert_eq!(target, approvals::PROGRAM);
+    assert_eq!(
+        abi::decode::<approvals::Op>(&payload).unwrap(),
+        approvals::Op::Decided {
+            role: abi::role::PROGRAMS.into(),
+            op: vec![1],
+            refused: Some("no such change".into()),
+        }
+    );
+    let ignores_it = ::program::Outcome::Rejected(Error::new(code::INVALID_INPUT, "unknown"));
+    answered(&store, 0, ignores_it);
+    assert_eq!(decision(&store, &motion), Some(became));
+    assert!(store.take_emissions().is_empty());
 }
 
 #[test]
@@ -701,11 +703,7 @@ fn a_halo_role_motion_sends_its_op_to_the_halo_once_enacted() {
     vote(&store, 1, motion.clone()).unwrap();
     assert!(store.take_emissions().is_empty());
     assert_eq!(vote(&store, 2, motion).unwrap(), Voted::Enacted);
-    let sent = store.take_emissions();
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0].target, MockHost::role(abi::role::HALO));
-    assert_eq!(sent[0].payload, op);
-    assert!(sent[0].reply);
+    assert_eq!(carried(&store), (abi::role::HALO.to_owned(), op));
 }
 
 #[test]

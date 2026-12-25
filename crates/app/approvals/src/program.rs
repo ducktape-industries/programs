@@ -5,8 +5,8 @@ use ::program::{Error, ExecCtx, Program, QueryCtx};
 
 use crate::rules::{
     actions, approval, approve, ask, ask_from, asked, came_from, decided, decline, history,
-    index_history, label, preview, ran, settle, stands, status, waiting, waiting_for, withdraw,
-    withdraw_choice, words,
+    index_history, label, preview, ran, settle, stands, status, voted, waiting, waiting_for,
+    withdraw, withdraw_choice, words,
 };
 use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, FROM, MOVED, NAMES, NEXT, VOTES, WAITING};
 use crate::{Op, PROGRAM, Query, Reply};
@@ -18,6 +18,7 @@ impl Program for Approvals {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const ENDS: &'static str = Op::ENDS;
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
@@ -79,7 +80,8 @@ impl Program for Approvals {
             Op::IndexHistory { page } => index_history(ctx, &page),
             Op::Settle { key, by, approved } => settle(ctx, key, by, approved),
             Op::WithdrawChoice { key } => withdraw_choice(ctx, key),
-            Op::Decided { role, op, refused } => decided(ctx, role, op, refused),
+            Op::Decided { role, op, refused } => decided(ctx, role, op, refused, None),
+            Op::Voted { role, op, came } => voted(ctx, role, op, came),
         }
     }
 

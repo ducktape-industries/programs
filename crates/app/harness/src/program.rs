@@ -9,10 +9,7 @@ use crate::agents::{attributed, card, close, setup};
 use crate::bookings::{book, run_booked, unbook};
 use crate::conversations::{fork_thread, new_thread, open_thread};
 use crate::streams::streamed;
-use crate::waits::{unwait, wait};
-use crate::{
-    Op, PROGRAM, Query, Reply, attributed_as, bookings, queries, resume, tallies, tools, waits,
-};
+use crate::{Op, PROGRAM, Query, Reply, attributed_as, bookings, queries, resume, tallies, tools};
 
 pub struct Harness;
 
@@ -31,6 +28,7 @@ impl Program for Harness {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const ENDS: &'static str = Op::ENDS;
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
@@ -38,7 +36,6 @@ impl Program for Harness {
             chat_contract::PROGRAM,
             conversations_contract::PROGRAM,
             files_contract::PROGRAM,
-            wake_contract::PROGRAM,
             model_contract::PROGRAM,
         ],
         roles: &[
@@ -317,10 +314,12 @@ impl Program for Harness {
                 Ok(Reply::Bookings(bookings::bookings(ctx, agent, &page)?))
             }
             Query::Booking { entry } => Ok(Reply::Booking(bookings::booking(ctx, entry)?)),
-            Query::Waits { agent, page } => Ok(Reply::Waits(waits::waits(ctx, agent, &page)?)),
-            Query::Wait { wait } => Ok(Reply::Wait(waits::wait_row(ctx, wait)?)),
-            Query::Armed { thread, page } => Ok(Reply::Waits(waits::armed(ctx, thread, &page)?)),
-            Query::WaitsNotOver { agent } => Ok(Reply::WaitsNotOver(waits::not_over(ctx, agent)?)),
+            Query::UnderWay { thread, page } => Ok(Reply::UnderWay(crate::under_way::under_way(
+                ctx, thread, &page,
+            )?)),
+            Query::UnderWayOf { agent } => Ok(Reply::UnderWayOf(crate::under_way::under_way_of(
+                ctx, agent,
+            )?)),
             Query::LinkPreviews(ask) => {
                 Ok(Reply::LinkPreviews(crate::labels::link_previews(ctx, ask)?))
             }
@@ -450,7 +449,6 @@ impl Awaiting for Harness {
             Op::IndexUsage { limit } => crate::usage::index(&ctx, limit).await,
             Op::FillUsageHours { limit } => crate::usage::hours::fill(&ctx, limit).await,
             Op::FillUsageStats { limit } => crate::usage::stats::fill(&ctx, limit).await,
-            Op::FillWaitsNotOver { limit } => crate::waits::fill_not_over(&ctx, limit).await,
             Op::IndexChannels { limit } => crate::channels::index(&ctx, limit).await,
             Op::StoreTranscripts { after, limit } => {
                 crate::payloads::store_transcripts(&ctx, after, limit)
@@ -565,14 +563,6 @@ impl Awaiting for Harness {
             Op::Report { manager } => resume::report(ctx, manager).await,
             Op::Watch { watch } => crate::watches::watch(ctx, watch).await,
             Op::Heard { watch, event } => crate::watches::heard(&ctx, watch, event).await,
-            Op::Wait { thread, event } => wait(&ctx, thread, event, None).await,
-            Op::WaitSince {
-                thread,
-                event,
-                seen,
-            } => wait(&ctx, thread, event, Some(seen)).await,
-            Op::Unwait { wait } => unwait(&ctx, wait).await,
-            Op::LookBack { wait, seen } => waits::look_further_back(&ctx, wait, seen).await,
             Op::ClaimConversations { agent } => crate::conversations::claim(&ctx, agent),
             Op::AdoptOwners { kind, after, limit } => {
                 crate::adopt::adopt_owners(&ctx, &kind, after, limit)
@@ -591,11 +581,15 @@ impl Awaiting for Harness {
             }
             Op::PickUp { since } => crate::cut_off::pick_up(&ctx, since).await,
             Op::LetGoClosed => crate::leaving::let_go_closed(&ctx),
+            Op::Brought {
+                waiter,
+                agent,
+                brought,
+            } => crate::under_way::brought(&ctx, waiter, agent, brought).await,
             Op::Unran { run, refused } => crate::own_runs::refused(&ctx, run, refused).await,
             Op::RunCall { thread, call, made } => {
                 crate::calls::run_booked_call(&ctx, thread, call, made).await
             }
-            Op::RetireWaits { ids } => waits::retire_unreadable(&ctx, ids),
             Op::Bind { thread, place } => crate::conversations::bind(&ctx, thread, place),
             Op::BindFor {
                 account,

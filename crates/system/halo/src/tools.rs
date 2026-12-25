@@ -5,6 +5,13 @@ use ::program::tools::{Described, Tool, example};
 
 use crate::{Capability, Class, Coordinator, Grants, Op, Query, Terms};
 
+pub const ENDS: &str = "\
+    Open at_once\nSet at_once\nClose at_once\nRegister at_once\nLeave at_once\n\
+    Unplace at_once\nClaim at_once\nPlaceOn at_once\nPlacers at_once\nTerms at_once\n\
+    Migrate at_once\nOptional at_once\nGrants at_once\nAllow at_once\nAttach at_once\n\
+    PlacersOf at_once\nUnlist at_once\nCoordinators at_once\nHears at_once\n\
+    Lacks at_once\nCarryOn at_once\nFollow at_once\n";
+
 pub(crate) struct Ops;
 
 pub(crate) struct Queries;

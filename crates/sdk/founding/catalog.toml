@@ -161,11 +161,6 @@ title = "Subscriptions"
 summary = "hands every program subscribed to an address what its own program announces there"
 
 [[programs]]
-id = "ducktape-industries/wake"
-title = "Wake"
-summary = "wakes an account on an event"
-
-[[programs]]
 id = "ducktape-industries/harness"
 title = "Agents"
 summary = "runs agents and their turns"

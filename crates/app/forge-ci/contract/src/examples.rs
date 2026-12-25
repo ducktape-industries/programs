@@ -81,6 +81,30 @@ pub fn make() -> Op {
     Op::Make { event: push() }
 }
 
+pub fn happened() -> Op {
+    Op::Happened {
+        events: vec![push()],
+    }
+}
+
+pub fn act_for() -> Op {
+    Op::ActFor {
+        ask: 1,
+        event: push(),
+    }
+}
+
+pub fn not_acted() -> Op {
+    Op::NotActed {
+        ask: 1,
+        event: push(),
+        refused: scheduler_contract::RunRefused {
+            entry: 7,
+            refusal: abi::Refusal::new("trap", "out of fuel"),
+        },
+    }
+}
+
 pub fn hand() -> Op {
     Op::Hand { check: 1 }
 }

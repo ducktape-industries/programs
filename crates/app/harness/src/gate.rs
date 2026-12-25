@@ -250,10 +250,6 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Report { .. }
         | Op::Watch { .. }
         | Op::Heard { .. }
-        | Op::Wait { .. }
-        | Op::WaitSince { .. }
-        | Op::Unwait { .. }
-        | Op::LookBack { .. }
         | Op::ClaimConversations { .. }
         | Op::AdoptOwners { .. }
         | Op::ListModels { .. }
@@ -271,7 +267,6 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::IndexUsage { .. }
         | Op::FillUsageHours { .. }
         | Op::FillUsageStats { .. }
-        | Op::FillWaitsNotOver { .. }
         | Op::OpenWork { .. }
         | Op::Hand { .. }
         | Op::Carried { .. }
@@ -294,7 +289,6 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::RetirePromises { .. }
         | Op::Sweep
         | Op::RunCall { .. }
-        | Op::RetireWaits { .. }
         | Op::RecodeComputeWatches { .. }
         | Op::MovePictures { .. }
         | Op::MoveQueued { .. }
@@ -307,6 +301,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Unran { .. }
         | Op::PickUp { .. }
         | Op::LetGoClosed
+        | Op::Brought { .. }
         | Op::BindFor { .. } => Vec::new(),
     })
 }

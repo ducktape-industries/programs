@@ -335,6 +335,29 @@ fn the_same_wait_twice_is_one_wait_and_one_that_woke_no_one_is_taken_up_again() 
 }
 
 #[test]
+fn a_wait_added_twice_is_added_once_and_awaiting_one_of_two_leaves_that_one() {
+    let host = host_numbered_from(1104);
+    open_linking(&host, MESSAGE);
+    in_block(&host, 80, TECH, wait_on(MESSAGE, Some(ORTHORY))).unwrap();
+    let also = || Op::AwaitAlso {
+        task: 1104,
+        link: CHANGE.into(),
+        awaited: None,
+    };
+    in_block(&host, 80, TECH, also()).unwrap();
+    let both = [MESSAGE, CHANGE].map(|link| (link.to_owned(), WaitState::Waiting));
+    assert_eq!(waited_on(&host, 1104), both);
+    let stood = task(&host, 1104);
+    in_block(&host, 81, REVIEWER, also()).unwrap();
+    assert_eq!(
+        (task(&host, 1104), waited_on(&host, 1104)),
+        (stood, both.to_vec())
+    );
+    in_block(&host, 82, ORTHORY, wait_on(CHANGE, None)).unwrap();
+    assert_eq!(waited_on(&host, 1104), both[1..]);
+}
+
+#[test]
 fn unlinking_what_a_task_waits_on_ends_the_wait_and_says_so() {
     let host = host_numbered_from(1104);
     open_linking(&host, CHANGE);

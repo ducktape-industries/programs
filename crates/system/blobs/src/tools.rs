@@ -8,6 +8,10 @@ use abi::stowed::Unstowed;
 use crate::storage::{Label, Page, Storage};
 use crate::{Entry, Op, Query};
 
+pub const ENDS: &str = "\
+    Put later\nReceipt at_once\nTaken at_once\nRelease at_once\nIndex at_once\nList at_once\n\
+    Unlist at_once\nCopies at_once\nStow at_once\nStand at_once\nOffer at_once\n";
+
 pub(crate) struct Ops;
 
 pub(crate) struct Queries;
@@ -46,7 +50,7 @@ impl Described for Ops {
         vec![
             op(
                 "Put",
-                "Put a bundle of one or more blobs, each by id, framed length and kind (one word, such as program or chunk), as the sender. The framed length counts what the id is the hash of: the header (the kind, a space, the content's length in decimal, a zero byte) and then the content, so 5 bytes of kind part are 12. An agent's blob_put answers entry, which names all three and goes here as it is. No validator receipts a blob named by another length, so its bundle is never held. Returns the bundle's number; its custody starts receipted by no one.",
+                "Put a bundle of one or more blobs, each by id, framed length and kind (one word, such as program or chunk), as the sender. The framed length counts what the id is the hash of: the header (the kind, a space, the content's length in decimal, a zero byte) and then the content, so 5 bytes of kind part are 12. An agent's blob_put answers entry, which names all three and goes here as it is. No validator receipts a blob named by another length, so its bundle is never held. Returns the bundle's number; its custody starts receipted by no one. Its end comes once a quorum of the validators holds the bundle, or its putter lets it go before.",
                 Op::Put {
                     blobs: vec![Entry {
                         id: blob(),

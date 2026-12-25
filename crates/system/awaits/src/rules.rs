@@ -8,6 +8,8 @@ use program::{Error, ExecCtx, ProgramId, QueryCtx, Range, unauthorized, wrong_st
 use std::collections::BTreeSet;
 use store::{LISTED, Map, Renamed, Set};
 
+use crate::held;
+
 pub(crate) const TICKETS: Map<Ticket, TicketRow> = Map::new("t/");
 pub(crate) const BY_FRAME: Set<(FrameId, Ticket)> = Set::new("f/");
 pub(crate) const OWED: Set<(ProgramId, Ticket)> = Set::new("o/");
@@ -59,6 +61,7 @@ pub(crate) fn park(
             opened,
         };
         open(ctx, &row)?;
+        held::parked(ctx, &row)?;
     }
     let mut waiting = BY_FRAME.prefix_of(&frame);
     waiting.limit = Some(1);
@@ -71,9 +74,13 @@ pub(crate) fn park(
 
 pub(crate) fn resolve(ctx: &ExecCtx, ticket: Ticket, answer: Answer) -> Result<(), Error> {
     let Some(row) = self::ticket(ctx, ticket)? else {
-        return match ctx.env().sending_program() {
-            Ok(program) => remember_unopened(ctx, program, ticket),
-            Err(_) => Ok(()),
+        let Ok(program) = ctx.env().sending_program() else {
+            return Ok(());
+        };
+        let brought = held::answered_after_its_run(ctx, &program, ticket, answer)?;
+        return match brought {
+            true => Ok(()),
+            false => remember_unopened(ctx, program, ticket),
         };
     };
     let by_target = ctx.sent_by(&row.target).is_ok();
@@ -83,6 +90,7 @@ pub(crate) fn resolve(ctx: &ExecCtx, ticket: Ticket, answer: Answer) -> Result<(
             row.target
         )));
     }
+    held::answered(ctx, &row, &answer)?;
     hand(ctx, row, answer)
 }
 
@@ -123,13 +131,20 @@ pub(crate) fn stopped(ctx: &ExecCtx, program: ProgramId) -> Result<(), Error> {
             more = true;
             continue;
         }
-        let refusal = wrong_state(format!("{program} stopped while it owed this answer"));
-        hand(ctx, row, Err(refusal_from(refusal)))?;
+        let answer = never_answered(&program);
+        held::answered(ctx, &row, &answer)?;
+        hand(ctx, row, answer)?;
     }
+    more |= held::stopped(ctx, &program)?;
     match more {
         true => refuse_the_rest(ctx, program),
         false => Ok(()),
     }
+}
+
+pub(crate) fn never_answered(program: &ProgramId) -> Answer {
+    let refusal = wrong_state(format!("{program} stopped while it owed this answer"));
+    Err(refusal_from(refusal))
 }
 
 fn refuse_the_rest(ctx: &ExecCtx, program: ProgramId) -> Result<(), Error> {
@@ -143,7 +158,7 @@ fn refuse_the_rest(ctx: &ExecCtx, program: ProgramId) -> Result<(), Error> {
     Ok(())
 }
 
-fn runs(ctx: &QueryCtx, program: &ProgramId) -> Result<bool, Error> {
+pub(crate) fn runs(ctx: &QueryCtx, program: &ProgramId) -> Result<bool, Error> {
     let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
     let asked = programs_contract::Query::Program(program.clone());
     match ctx.query(programs, &asked)? {
@@ -159,6 +174,7 @@ pub(crate) fn close(ctx: &ExecCtx, frame: FrameId) -> Result<(), Error> {
     for (_, ticket) in BY_FRAME.scan(ctx, BY_FRAME.prefix_of(&frame))? {
         if let Some(row) = TICKETS.get(ctx, &ticket)? {
             shut(ctx, &row)?;
+            held::caller_gone(ctx, &row)?;
         }
     }
     Ok(())

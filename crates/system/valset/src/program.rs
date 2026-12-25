@@ -1,13 +1,13 @@
 //! The program: every op and every query, each handed to its rule.
 
 use ::program::tools::Tools;
-use ::program::{Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx};
+use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx};
 use abi::{carrier, kernel};
 
 use crate::rules::{
-    MEMBERS, Moving, RUNS, account_of, answered, block_time, decision, execute, halo_cleared,
-    member_cap, memberships, preparation_memory, query_policy, runs, settings, speaking, speaks,
-    spending, validators, voices, waiting,
+    MEMBERS, Moving, RUNS, account_of, answered, block_time, carry, decision, execute,
+    halo_cleared, lapsed, member_cap, memberships, not_its_own, preparation_memory, query_policy,
+    runs, settings, speaking, speaks, spending, validators, voices, waiting,
 };
 use crate::{
     Membership, NextBlockTime, NextLimits, NextPreparationMemory, Op, PROGRAM, Query, Reply,
@@ -21,6 +21,7 @@ impl Program for Valset {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const ENDS: &'static str = crate::tools::ENDS;
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
     const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
 
@@ -40,9 +41,6 @@ impl Program for Valset {
         execute(ctx, op)
     }
 
-    /// What the role's program did with a passed `Role` motion's op: recorded and told to
-    /// approvals. A refusal is taken, not passed on, so the vote stands; approvals' own answer
-    /// belongs to no motion and changes nothing.
     fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
         answered(ctx, id.seq, outcome)
     }
@@ -180,5 +178,17 @@ impl Program for Valset {
             Query::Core { version } => Reply::Core(crate::protocol::CORES.get(ctx, &version)?),
             Query::Web => Reply::Web(crate::web::WEB.get(ctx)?),
         })
+    }
+}
+
+impl Awaiting for Valset {
+    async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
+        let from_itself = ctx.sent_by_program(&ctx.env().program)?;
+        match op {
+            Op::Carry { role, op } if from_itself => carry(&ctx, role, op).await,
+            Op::Lapse if from_itself => lapsed(&ctx),
+            Op::Carry { .. } | Op::Lapse => Err(not_its_own()),
+            op => execute(&ctx, op),
+        }
     }
 }

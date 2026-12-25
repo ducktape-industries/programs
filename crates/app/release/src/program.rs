@@ -8,9 +8,9 @@ use release_protocol::{Answer, ReleasePeer, Released};
 
 use crate::rules::{self, Publishing, Subscribing};
 use crate::state::{
-    ANSWERS, ARRIVALS, AUTO, CAUGHT_UP_TO, FOLLOWS, HEARD, HEARS, HELD_FOR, LANDS, LATEST, NEWEST,
-    NEXT_ARRIVAL, NEXT_IN, NOTES, PENDING, PUBLISHED, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO,
-    WAITING,
+    ANSWERS, ARRIVALS, AUTO, CAUGHT_UP_TO, FOLLOWS, GOING, HEARD, HEARS, HELD_FOR, LANDS, LATEST,
+    NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES, PENDING, PUBLISHED, SENT_TO, SOURCES, SUBSCRIBERS,
+    TOLD_GO, WAITING,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -46,6 +46,7 @@ impl Program for Release {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const ENDS: &'static str = Op::ENDS;
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
@@ -75,6 +76,8 @@ impl Program for Release {
         NOTES.table(),
         PENDING.table(),
         TOLD_GO.table(),
+        GOING.left.table(),
+        GOING.waited.table(),
         AUTO.table(),
         WAITING.table(),
         HELD_FOR.table(),

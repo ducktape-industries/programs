@@ -1,14 +1,17 @@
 //! Work a program gave an agent (`Give`): the conversation that hears its place carries it until the
 //! program closes it there or takes it back (`TakeBack`), and a turn there that ends with nothing left
-//! to wake it is told so once, and again only after the conversation hears something new.
+//! to wake it is told so once, unless the program says the work is held by something else, and again
+//! only after the conversation hears something new.
 use ::program::{Error, ExecCtx, QueryCtx, unauthorized};
 use identity_contract::AccountNumber;
+use serde_json::json;
+use store::standings::{On, QUERY, Stage, Standings};
 use store::{Map, Set};
 
 use crate::agents::thread;
 use crate::state::THREADS;
 use crate::turns::say;
-use crate::{Body, HarnessNotice, Op, Place, ThreadRow, Wake};
+use crate::{Body, HarnessNotice, Op, Place, ThreadRow};
 
 pub(crate) const GIVEN: Set<(u64, String)> = Set::new("given/");
 pub(crate) const GIVEN_AT: Set<(String, u64)> = Set::new("given-at/");
@@ -141,16 +144,7 @@ fn nothing_wakes(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
     if crate::failures::unresolved(ctx, row)? {
         return Ok(false);
     }
-    for wake in crate::wakes::wakes(ctx, row.id)? {
-        let on_a_file = match wake {
-            Wake::Wait { wait } => crate::waits::on_a_file(ctx, wait)?,
-            _ => false,
-        };
-        if !on_a_file {
-            return Ok(false);
-        }
-    }
-    Ok(!crate::waits::waits_for_a_message(ctx, row.agent, row.id)?)
+    Ok(crate::wakes::wakes(ctx, row.id)?.is_empty())
 }
 
 fn still_given(ctx: &ExecCtx, row: &ThreadRow) -> Result<Vec<String>, Error> {
@@ -159,10 +153,40 @@ fn still_given(ctx: &ExecCtx, row: &ThreadRow) -> Result<Vec<String>, Error> {
         let places = std::slice::from_ref(&place);
         let heard = crate::conversations::heard_at(ctx, row.agent, places)?;
         let heard_here = heard.is_some_and(|(found, _, _)| found.id == row.id);
-        match heard_here {
-            true => given.push(place),
-            false => let_go(ctx, row.id, place),
+        if !heard_here {
+            let_go(ctx, row.id, place);
+            continue;
+        }
+        if !held_by_another(ctx, row.agent, &place) {
+            given.push(place);
         }
     }
     Ok(given)
+}
+
+pub(crate) fn held_by_another(ctx: &QueryCtx, agent: AccountNumber, place: &str) -> bool {
+    let on = match held_by(ctx, agent, place) {
+        Some(Stage::Waiting { on }) => on,
+        Some(Stage::Unstarted { .. } | Stage::UnderWay | Stage::Over { .. }) | None => {
+            return false;
+        }
+    };
+    match on {
+        On::Account(account) => account != agent,
+        On::Accounts(accounts) => !accounts.contains(&agent),
+        On::Words(_) | On::Link(_) => true,
+    }
+}
+
+fn held_by(ctx: &QueryCtx, agent: AccountNumber, place: &str) -> Option<Stage> {
+    let Some(Place::Resource { resource, .. }) = Place::of_key(place) else {
+        return None;
+    };
+    let path: Vec<&str> = resource.id.split('/').collect();
+    let asked = json!({ QUERY: { "paths": [path], "page": { "limit": 1 } } });
+    let answer = crate::tools::interface::asked_as(ctx, agent, &resource.program, &asked).ok()?;
+    let (_, standings) = answer.split_first()?;
+    let page: Standings = abi::decode(standings).ok()?;
+    let (_, standing) = page.items.into_iter().next()?;
+    Some(standing?.stage)
 }

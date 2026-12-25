@@ -9,7 +9,7 @@ use scheduler_contract::When;
 
 use crate::agents::{configured, harnessed_agent, running, thread};
 use crate::bookings::note;
-use crate::calls::{lost, refusal};
+use crate::calls::{closed, refusal};
 use crate::conversations::conversation;
 use crate::routes;
 use crate::schema::code_of;
@@ -19,10 +19,11 @@ use crate::state::{
     Streamed, THREADS, WATCHES,
 };
 use crate::turns::{append, conclude, converse, give_up, say, settle};
+use crate::under_way::Standing;
 use crate::wire;
 use crate::{
-    Asking, Body, CallSaid, Flow, HarnessNotice, Op, OwnRun, Partial, ThreadRow, deliveries,
-    metadata_as, own_runs,
+    Asking, Body, CallSaid, Flow, HarnessNotice, Op, OwnRun, Partial, ThreadRow, Waiter,
+    deliveries, metadata_as, own_runs,
 };
 
 pub(crate) const AUTOMATIC_RETRIES: u32 = 3;
@@ -200,17 +201,30 @@ async fn lost_writes(ctx: &Ctx, id: u64) -> Result<(), Error> {
     }
     let code = code_of(ctx, &ctx.env().program).ok();
     let mut failed = 0usize;
+    let mut undecided = false;
     for ((_, call), awaited) in open {
         let Some(why) = lost_why(&awaited, code) else {
             continue;
         };
+        match crate::under_way::standing(ctx, id, &call)? {
+            Standing::Comes => continue,
+            Standing::Undecided => {
+                undecided = true;
+                continue;
+            }
+            Standing::Lost => {}
+        }
         AWAITED.remove(ctx, &(id, call.clone()));
         let text = format!(
             "{why}, so its answer was lost. It may have run: check, and run it again if it is still needed"
         );
-        if lost(ctx, id, &call, text).await? {
+        crate::under_way::unsent(ctx, &Waiter::call(id, &call, crate::let_go::OWN));
+        if closed(ctx, id, &call, Err(text)).await? {
             failed += 1;
         }
+    }
+    if undecided {
+        own_runs::book_next(ctx, OwnRun::Wake { thread: id }).await?;
     }
     if failed == 0 {
         return Ok(());

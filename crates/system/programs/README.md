@@ -142,9 +142,13 @@ follows a name asks this and never pages `Scheduled` for it.
 
 As a change is scheduled and as it ends, landed or not, programs announces it once at the
 subscriptions role, at the address of each name the change moves (`address_of`, such as
-`programs/program/ducktape-industries/wake`; a rename moves two): as kind `scheduled` with the
+`programs/program/ducktape-industries/rank`; a rename moves two): as kind `scheduled` with the
 change's `Pending` as its event, and as kind `ended` with `ChangeEnded { height, program, unlanded }`.
 So a program that follows a name subscribes there and hears of every change to it, whoever made it.
+A call that schedules a change ends once that change landed, was refused as it landed or was taken
+back, with one sentence that says which, at the address of the name it changes
+(`awaits_contract::Ends`).
+
 `ScheduleTold` (deprecated) is `ScheduleOverIn` for one program about its own change, answered with
 the height: when the change ends the program that sent it hears `told`, the start of an op of its
 own, followed by the same `ChangeEnded`. A change's height is the first block it can land in, so
@@ -286,6 +290,17 @@ as its `returns`, a name that is no variant of `Op` fails it, and `network_call`
 reads such an op's output back as JSON. An op left out (or one whose output
 is no one borsh type) answers its bytes as hex.
 
+**Each op says whether its answer is its end.** An op can be done with only once its own run is over
+or long after: a merge is in line, a ring rings, a deploy is scheduled. Whoever calls it has to know
+which, or it waits for something that will not come. So every op's declaration says
+`ends = at_once` (the answer is the end) or `ends = later` (it may go on, and its caller hears how it
+ended), and the compiler refuses a `#[tool_op]` that says neither. The derive lists them as
+`Op::ENDS`, which `impl Program` repeats as `const ENDS`; a `Described` written by hand writes the
+lines itself, `"Vote later\n"`, one an op. They are the wasm's `ducktape.ends` section, `parts::of`
+refuses a program with an op they leave out, and `network_schema` answers them. An op that says
+`later` calls `ctx.ending(..)` on every path that returns `Ok` (§6), and a native test of one that
+forgets panics.
+
 **Each op and query says what it does, to an agent.** `#[derive(program::Described)]`
 on `Op` and on `Query` lists every variant, in order, with what its one
 attribute tells: never a `///` comment.
@@ -295,6 +310,7 @@ attribute tells: never a `///` comment.
 #[tool_about("Polls anyone opens and closes.")]
 pub enum Op {
     #[tool_op(
+        ends = at_once,
         description = "Open a poll with its choices. Anyone may.",
         returns = u64,
         example = examples::open
@@ -1146,6 +1162,27 @@ stream ended. Request expiry uses the exported `egress::EXPIRED`
 `wrong_state`, so callers can distinguish a service failure from expiry or a
 cut without parsing prose. A service no node can answer is refused at once.
 HTTP error statuses remain HTTP responses.
+
+**Work that outlives its op ends once, and its caller hears it.** An op that starts work it does not
+finish answers what it knows now, and says two things to awaits (`awaits_contract::Ends`, on every
+`ExecCtx`):
+
+```rust
+// in the op: the work goes on under a name of this program's own, at an address others can open
+ctx.ending(Ending::later(&n, ducklink::path(&ctx.env().program, &[&n.to_string()])))
+
+// wherever that work ends, whatever ended it: once, in one sentence any reader can show
+ctx.end(&n, WorkEnd::failed(format!("delivery {n} came back: nobody was home")))
+```
+
+awaits brings the end to whoever asked for it, and drops it where nobody did, so the program never
+asks who waits. Every way the work can stop needs its `end`: done, failed, taken back, replaced by a
+newer one, its subject removed. Say `Ending::Now` on a path whose answer is the end after all. An op
+that sets several pieces of work going, each of which others may wait for, keeps them in
+`awaits_contract::Several`. An op that hands its caller's wish on by a call of its own ends as that
+call does (`ctx.ending_with`). To hear the end of a call it makes, a program holds it before it
+awaits it: `ctx.hold(AwaitedCall { program, ticket }, CallBrought::to_op(|brought| Op::Came { brought }))`.
+awaits' README has the whole of it.
 
 **A read off the block path.** A query whose cost grows with what it reads
 (a grep over a tree, a whole file) is asked of the kernel instead of run in

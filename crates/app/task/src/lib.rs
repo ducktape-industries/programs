@@ -138,6 +138,10 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Make task {task} wait on a link"),
             vec![field("link", Value::text(link.clone()))],
         ),
+        Op::AwaitAlso { task, link, .. } => (
+            format!("Make task {task} wait on one more link"),
+            vec![field("link", Value::text(link.clone()))],
+        ),
         Op::Announced(activity) => (
             format!("Hear activity {}", activity.n),
             vec![field("activity", Value::count(activity.n))],

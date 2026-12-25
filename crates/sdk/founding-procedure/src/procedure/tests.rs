@@ -457,6 +457,7 @@ impl Fake {
                     let mut owed = chain.owed.iter();
                     awaits::Reply::Ticket(owed.find(|row| row.ticket == ticket).cloned())
                 }
+                other => panic!("unexpected awaits query {other:?}"),
             }),
             "crosspond" => abi::encode(&match decoded::<crosspond::Query>(query) {
                 crosspond::Query::Halos => crosspond::Reply::Halos(chain.halos.clone()),

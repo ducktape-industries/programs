@@ -11,6 +11,7 @@ publish = false
 [dependencies]
 abi = { workspace = true }
 access = { path = "../../system/access" }
+awaits = { path = "../../system/awaits" }
 base64 = { workspace = true }
 blobs = { path = "../../system/blobs" }
 borsh = { workspace = true }

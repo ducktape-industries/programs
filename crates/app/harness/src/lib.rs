@@ -75,6 +75,7 @@ mod rooms;
 mod routes;
 mod schema;
 mod sessions;
+mod spoke_last;
 mod state;
 mod streams;
 mod summaries;
@@ -88,6 +89,7 @@ mod transcript;
 mod turn;
 mod turns;
 mod unbooked;
+mod under_way;
 mod unsummarized;
 mod upgrade;
 mod usage;
@@ -95,7 +97,6 @@ mod waits;
 mod wakes;
 mod watches;
 mod wire;
-mod woken;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use gate::{agent_key, conversation_key, kept_key, thread_key};
@@ -239,17 +240,6 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Event {} of watched call {watch}'s stream", event.seq),
             vec![field("data", Value::count(event.data.len() as u64))],
         ),
-        Op::Wait { thread, event } | Op::WaitSince { thread, event, .. } => (
-            format!(
-                "Wake conversation {thread} when it is time for {}",
-                waits::what(event)
-            ),
-            vec![field("thread", Value::count(*thread))],
-        ),
-        Op::Unwait { wait } => (
-            format!("Cancel wait {wait}"),
-            vec![field("wait", Value::count(*wait))],
-        ),
         Op::ClaimConversations { agent } => (
             format!("Claim who starts agent {agent}'s conversations"),
             vec![field("agent", Value::count(*agent))],
@@ -294,10 +284,6 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("thread", Value::count(*thread)),
                 field("call", Value::text(call.as_str())),
             ],
-        ),
-        Op::RetireWaits { ids } => (
-            format!("Remove {} wait rows that no longer read", ids.len()),
-            vec![field("ids", Value::count(ids.len() as u64))],
         ),
         Op::StoreTranscripts { limit, .. } => (
             format!("Store at most {limit} transcript payloads as blobs"),
@@ -518,10 +504,6 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("by", Value::count(*by)),
             ],
         ),
-        Op::LookBack { wait, seen } => (
-            format!("Look back for wait {wait}"),
-            vec![field("seen", Value::count(*seen))],
-        ),
         Op::PickUp { since } => (
             "Wake what an update cut off".to_owned(),
             vec![field("since", Value::count(*since))],
@@ -529,6 +511,13 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::LetGoClosed => (
             "Let go of what closed conversations held".to_owned(),
             Vec::new(),
+        ),
+        Op::Brought { brought, .. } => (
+            format!(
+                "What came of call {} to {}",
+                brought.call.ticket, brought.call.program
+            ),
+            vec![field("program", Value::text(&brought.call.program))],
         ),
         Op::Unran { refused, .. } => (
             format!("Harness's own run {} was refused", refused.entry),
@@ -547,10 +536,6 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("agent", Value::count(*agent)),
                 field("by", Value::count(*by)),
             ],
-        ),
-        Op::FillWaitsNotOver { limit } => (
-            "Fill the waits not over".to_owned(),
-            vec![field("limit", Value::count(*limit))],
         ),
         Op::SetExtensions { extensions } => (
             format!("Tell {} programs of each recorded frame", extensions.len()),

@@ -64,20 +64,20 @@ impl QuickchatRow {
     "The quickest way for a person to talk with one agent, with no room to set up. Quickchats: a light conversation between one person and one agent, opened at once with no room to name. Each quickchat's row holds who opened it, its agent and its title, which one asked with a first message takes from that message's first line; its messages are its conversation at quickchat/<n>, which those two alone read and write, with no threads. An agent answering in a quickchat names it with retitle after its first answer, and renames it only when the topic has clearly changed; once the person renames it, only the person does."
 )]
 pub enum Op {
-    #[tool_op(description = "Open a quickchat with an agent: the sender opens it and follows its conversation, it takes the next number, and harness binds a conversation of the agent's there, or, for an agent that keeps one conversation, that one hears it. harness's refusal (an account that is no agent) refuses the open. Returns its number. Any account.", returns = u64, example = crate::examples::open)]
+    #[tool_op(ends = at_once, description = "Open a quickchat with an agent: the sender opens it and follows its conversation, it takes the next number, and harness binds a conversation of the agent's there, or, for an agent that keeps one conversation, that one hears it. harness's refusal (an account that is no agent) refuses the open. Returns its number. Any account.", returns = u64, example = crate::examples::open)]
     Open { agent: AccountNumber },
-    #[tool_op(description = "Name a quickchat. Its opener and its agent alone; a blank title is refused, and so is the agent's once the opener has named it. Writes nothing when unchanged.", example = crate::examples::retitle)]
+    #[tool_op(ends = at_once, description = "Name a quickchat. Its opener and its agent alone; a blank title is refused, and so is the agent's once the opener has named it. Writes nothing when unchanged.", example = crate::examples::retitle)]
     Retitle {
         quickchat: QuickchatId,
         title: String,
     },
-    #[tool_op(description = "Open a quickchat with an agent and post its first message, in one op: it opens as open does, titled with the first line of that message's text, then conversations posts blocks as the sender under message_id, and a refusal of either (an account that is no agent, a message id already taken) refuses the whole. Returns its number. Any account.", returns = u64, example = crate::examples::ask)]
+    #[tool_op(ends = at_once, description = "Open a quickchat with an agent and post its first message, in one op: it opens as open does, titled with the first line of that message's text, then conversations posts blocks as the sender under message_id, and a refusal of either (an account that is no agent, a message id already taken) refuses the whole. Returns its number. Any account.", returns = u64, example = crate::examples::ask)]
     Ask {
         agent: AccountNumber,
         message_id: String,
         blocks: Vec<conversations_contract::Block>,
     },
-    #[tool_op(description = "Send conversations quickchat's registrations again, as init does: its hooks, its hearing (each quickchat's agent hears it whole) and threads off. init runs only when the program is first admitted, so a Set whose code registers something new is followed by one Register. Anyone.", example = crate::examples::register)]
+    #[tool_op(ends = at_once, description = "Send conversations quickchat's registrations again, as init does: its hooks, its hearing (each quickchat's agent hears it whole) and threads off. init runs only when the program is first admitted, so a Set whose code registers something new is followed by one Register. Anyone.", example = crate::examples::register)]
     Register,
 }
 

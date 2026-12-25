@@ -8,6 +8,12 @@ use crate::{
     Servers, StreamEnd, http,
 };
 
+pub const ENDS: &str = "\
+    Register at_once\nAssign at_once\nServers at_once\nEndpoint at_once\n\
+    Request at_once\nRequestInjecting at_once\nAnswer at_once\nEvents at_once\n\
+    EndStream at_once\nExpire at_once\nRejoin at_once\nWithdraw at_once\nLost at_once\n\
+    Hear at_once\nCarryOn at_once\nUnregister at_once\nMigrate at_once\n";
+
 pub struct Ops;
 
 fn key() -> Vec<u8> {

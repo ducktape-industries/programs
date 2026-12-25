@@ -1,11 +1,12 @@
 //! Each op and query of approvals: who may ask, record a run, decline, settle or withdraw a request,
-//! what each answer tells the asker through the notifications role, and what a request's link shows and
-//! offers.
+//! what each answer tells the asker (the last one as the end of the call it asked by, any other
+//! through the notifications role), and what a request's link shows and offers.
 use ::program::preview::PreviewBody;
 use ::program::{
     Error, ExecCtx, Origin, QueryCtx, corrupt, invalid, not_found, unauthorized, wrong_state,
 };
 use ::store::standings::{On, Stage, Standing};
+use awaits_contract::{BringTo, Ending, Ends as _, WorkEnd};
 use identity_contract::CallsAccount as _;
 use notifications_contract::{
     Actor, Change, Object, Reason, Relation, Report, Strength, Words, WordsAsk, for_the_seat,
@@ -15,7 +16,7 @@ use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, FROM, MOVED, NAMES, NEXT
 use crate::{
     APPROVE, AccountNumber, Answer, Answered, AnsweredRequest, Approval, DECLINE, LinkAction,
     LinkOp, LinkStatus, OBJECT, Op, OpenRequest, PageRequest, PageResponse, Preview, ProgramId,
-    ProgramOp, State, Target, Tone, as_one, headline,
+    ProgramOp, State, Target, Tone, VoteCame, as_one, headline,
 };
 
 pub(crate) fn ask(
@@ -102,9 +103,33 @@ fn open(
         CHOICES.put(ctx, &held, &n);
     }
     wait_for_the_vote(ctx, &approval);
-    keep(ctx, &approval, asker)?;
+    keep(ctx, &approval, asker, Told::Itself)?;
     ctx.set_return_data(abi::encode(&n));
+    ctx.ending(Ending::later(&n, address(ctx, n)))?;
     Ok(n)
+}
+
+fn address(ctx: &QueryCtx, n: u64) -> Option<String> {
+    ducklink::path(&ctx.env().program, &[&n.to_string()])
+}
+
+fn end(ctx: &ExecCtx, approval: &Approval, actor: AccountNumber) -> Result<(), Error> {
+    let declined = |answer: &Answer| answer.answered == Answered::Declined;
+    let came = outcome_of(approval);
+    let outcome = match &approval.state {
+        State::Open | State::Withdrawn => WorkEnd::withdrawn("the request was withdrawn"),
+        State::Decided { refused: Some(_) } => WorkEnd::failed(came.unwrap_or_default()),
+        State::Closed if approval.answers.iter().any(declined) => {
+            WorkEnd::failed(came.unwrap_or_default())
+        }
+        State::Decided { refused: None } | State::Closed => WorkEnd::done(came.unwrap_or_default()),
+    };
+    let told = match ctx.awaited(&approval.n)? {
+        true => Told::ItsCall,
+        false => Told::Itself,
+    };
+    ctx.end(&approval.n, outcome.at(address(ctx, approval.n)))?;
+    keep(ctx, approval, actor, told)
 }
 
 pub(crate) fn approve(n: u64) -> Result<(), Error> {
@@ -141,7 +166,7 @@ pub(crate) fn withdraw(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
     approval.state = State::Withdrawn;
     stop_waiting(ctx, &approval)?;
     forget_the_vote(ctx, &approval);
-    keep(ctx, &approval, sender)
+    end(ctx, &approval, sender)
 }
 
 pub(crate) fn settle(
@@ -172,7 +197,53 @@ pub(crate) fn withdraw_choice(ctx: &ExecCtx, key: String) -> Result<(), Error> {
     };
     approval.state = State::Withdrawn;
     stop_waiting(ctx, &approval)?;
-    keep(ctx, &approval, ctx.sender_account()?)
+    end(ctx, &approval, ctx.sender_account()?)
+}
+
+fn from_the_vote(ctx: &ExecCtx) -> Result<(), Error> {
+    let from_the_validators = ctx.sent_by_program(ctx.env().role(abi::role::VALIDATORS)?)?;
+    let from_itself = ctx.sent_by_program(&ctx.env().program)?;
+    let may_say_so = from_the_validators || from_itself;
+    if !may_say_so {
+        return Err(unauthorized(
+            "only the program that counts the validators' votes says what came of one",
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn voted(ctx: &ExecCtx, role: String, op: Vec<u8>, came: VoteCame) -> Result<(), Error> {
+    match came {
+        VoteCame::GoesOn(call) => decided(ctx, role, op, None, Some(call)),
+        VoteCame::Dropped { why, after } => dropped(ctx, role, op, why, after),
+    }
+}
+
+fn dropped(
+    ctx: &ExecCtx,
+    role: String,
+    op: Vec<u8>,
+    why: String,
+    after: Option<Vec<u8>>,
+) -> Result<(), Error> {
+    from_the_vote(ctx)?;
+    let target = Target::Vote { role, op };
+    let page = PageRequest { after, limit: None };
+    let asked = VOTES.range_of(ctx, &vote_key(ctx, &target), &page)?;
+    for (_, n) in &asked.items {
+        if found(ctx, *n)?.state == State::Closed {
+            let outcome = WorkEnd::failed(why.clone());
+            ctx.end(n, outcome.at(address(ctx, *n)))?;
+        }
+    }
+    match (asked.next, target) {
+        (Some(after), Target::Vote { role, op }) => {
+            let after = Some(after);
+            let came = VoteCame::Dropped { why, after };
+            decide_the_rest(ctx, Op::Voted { role, op, came })
+        }
+        _ => Ok(()),
+    }
 }
 
 pub(crate) fn decided(
@@ -180,15 +251,13 @@ pub(crate) fn decided(
     role: String,
     op: Vec<u8>,
     refused: Option<String>,
+    goes_on: Option<awaits_contract::AwaitedCall>,
 ) -> Result<(), Error> {
-    let from_the_validators = ctx.sent_by_program(ctx.env().role(abi::role::VALIDATORS)?)?;
-    let from_itself = ctx.sent_by_program(&ctx.env().program)?;
-    let may_say_so = from_the_validators || from_itself;
-    if !may_say_so {
-        return Err(unauthorized(
-            "only the program that counts the validators' votes says one passed",
-        ));
-    }
+    from_the_vote(ctx)?;
+    let goes_on = match goes_on {
+        Some(call) => ctx.ends_later(call.ticket)?.map(|_| call),
+        None => None,
+    };
     let target = Target::Vote { role, op };
     let open = VOTES.range_of(ctx, &vote_key(ctx, &target), &PageRequest::default())?;
     let actor = ctx.sender_account()?;
@@ -199,11 +268,25 @@ pub(crate) fn decided(
         };
         stop_waiting(ctx, &approval)?;
         forget_the_vote(ctx, &approval);
-        keep(ctx, &approval, actor)?;
+        match &goes_on {
+            Some(call) => {
+                ctx.hold(call.clone(), BringTo::Work(abi::encode(n)))?;
+                keep(ctx, &approval, actor, Told::Itself)?;
+            }
+            None => end(ctx, &approval, actor)?,
+        }
     }
     match (open.next, target) {
         (Some(_), Target::Vote { role, op }) => {
-            decide_the_rest(ctx, Op::Decided { role, op, refused })
+            let rest = match goes_on {
+                Some(call) => Op::Voted {
+                    role,
+                    op,
+                    came: VoteCame::GoesOn(call),
+                },
+                None => Op::Decided { role, op, refused },
+            };
+            decide_the_rest(ctx, rest)
         }
         _ => Ok(()),
     }
@@ -616,14 +699,22 @@ fn answer(
         (_, Target::Choice { .. }) => true,
         (_, Target::Vote { .. }) => every_signer_answered,
     };
+    let declined = |answer: &Answer| answer.answered == Answered::Declined;
+    let waits_for_the_vote = match approval.target {
+        Target::Vote { .. } => !approval.answers.iter().any(declined),
+        _ => false,
+    };
     match closes {
         true => {
             approval.state = State::Closed;
             stop_waiting(ctx, approval)?;
+            if !waits_for_the_vote {
+                return end(ctx, approval, by);
+            }
         }
         false => WAITING.remove(ctx, &(by, approval.n)),
     }
-    keep(ctx, approval, by)
+    keep(ctx, approval, by, Told::Itself)
 }
 
 fn newest_answer_first(by: AccountNumber, height: u64, n: u64) -> (AccountNumber, u64, u64) {
@@ -665,7 +756,16 @@ fn stop_waiting(ctx: &ExecCtx, approval: &Approval) -> Result<(), Error> {
     Ok(())
 }
 
-fn keep(ctx: &ExecCtx, approval: &Approval, actor: AccountNumber) -> Result<(), Error> {
+/// Who tells the asker how its request ended.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Told {
+    /// The end of the call it asked with.
+    ItsCall,
+    /// The request's own notice.
+    Itself,
+}
+
+fn keep(ctx: &ExecCtx, approval: &Approval, actor: AccountNumber, told: Told) -> Result<(), Error> {
     let before = APPROVALS.get(ctx, &approval.n)?;
     APPROVALS.put(ctx, &approval.n, approval);
     MOVED.put(ctx, &approval.n, &ctx.env().time);
@@ -688,7 +788,10 @@ fn keep(ctx: &ExecCtx, approval: &Approval, actor: AccountNumber) -> Result<(), 
         |change| crate::Query::Words { change },
         &crate::Reply::Words(None),
     )?;
-    let now = relations(ctx, approval);
+    let mut now = relations(ctx, approval);
+    if told == Told::ItsCall {
+        now.retain(|related| related.reason != Reason::Result);
+    }
     let latest = revision(approval);
     let mut reports = Vec::new();
     if told_another_outcome(before.as_ref(), approval) {

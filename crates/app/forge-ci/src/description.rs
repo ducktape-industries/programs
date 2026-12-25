@@ -48,6 +48,18 @@ pub fn describe(op: &Op) -> Description {
             format!("Start and end checks for {}", said(event)),
             Vec::new(),
         ),
+        Op::Happened { events } => (
+            format!(
+                "Hear {}",
+                events.iter().map(said).collect::<Vec<_>>().join(", ")
+            ),
+            Vec::new(),
+        ),
+        Op::ActFor { event, .. } => (format!("Act on {}", said(event)), Vec::new()),
+        Op::NotActed { event, refused, .. } => (
+            format!("Say that {} was not acted on", said(event)),
+            vec![field("why", Value::Text(refused.refusal.sentence.clone()))],
+        ),
         Op::Hand { check } => (format!("Hand check {check} to its runner"), of(*check)),
     };
     Description { title, fields }

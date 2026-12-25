@@ -1,5 +1,5 @@
+use super::places::{channel, opened_at};
 use super::schedule::{refused, schemed, succeeded, turn};
-use super::wait::{channel, opened_at};
 use super::*;
 
 fn room(channel: &str) -> Place {

@@ -31,6 +31,9 @@ After a page lands, or when it changed nothing, the sync goes on from `to`: to t
 
 A sync waits on the other network, which may never answer. The vote or forge-sync's holder may send `Sync` again, or `Repoint` or `End`, in any state but `Making`, and `Staging` or `Landing` while a run is asked of forge, which answers by the next block. Each drops the ask it waited on, cancels the crosspond request it holds (or the one crosspond numbers later), clears a page of what the sync kept, tells the other network `LetGo` if a pack was asked, and gives up in forge the objects it had stored there without a ref. forge drops a page of them at a time, and `Unstage`, booked page by page, asks for the next. While another sync of the mirror stores there, it waits for that one's end, since forge keeps no more than who stored an object, not for which sync. Late answers and request ends for the old sync are ignored by their numbers. No timer decides this. A failed sync lets its pack and its stages go the same way, the pack unless the other network dropped it itself. None of this depends on the other side: `LetGo` is said only over an open link whose heard version carries it, and crosspond may refuse a `Cancel` of a request that ended already without holding the op back. A step that must ask the other network, and cannot over its link now, fails the sync with that reason.
 
+`Mirror`, `Repoint` and `Sync` answer as a sync starts and end as it does: in step, failed with why, or
+stopped for a newer one or by the mirror's end.
+
 ## A pack, on the forge being mirrored
 
 `Repo` answers a repository's hash and head, and `Refs` answers forge's `RefsAfter` a page at a time, its `after` and `next` being ref names.

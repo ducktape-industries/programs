@@ -1,3 +1,5 @@
+const COMMIT_KIND: &str = "commit";
+
 /// A check on a commit: `<repo>/commit/<commit>/check/<context>`, where forge announces its end.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CheckLink {
@@ -43,12 +45,28 @@ pub fn change_path(repo: &str, n: u64) -> Vec<String> {
         .collect()
 }
 
+pub fn commit_link(tail: &[String]) -> Option<(String, String)> {
+    let (repo, rest) = crate::repo_in(tail)?;
+    let [kind, commit] = rest else {
+        return None;
+    };
+    (kind == COMMIT_KIND && names_a_commit(commit)).then(|| (repo, commit.clone()))
+}
+
+pub fn commit_path(repo: &str, commit: &str) -> Vec<String> {
+    crate::repo_segments(repo)
+        .into_iter()
+        .chain([COMMIT_KIND, commit])
+        .map(str::to_owned)
+        .collect()
+}
+
 pub fn check_link(tail: &[String]) -> Option<CheckLink> {
     let (repo, rest) = crate::repo_in(tail)?;
     let [kind, commit, checked, context @ ..] = rest else {
         return None;
     };
-    let names_a_check = kind == "commit" && checked == "check" && !context.is_empty();
+    let names_a_check = kind == COMMIT_KIND && checked == "check" && !context.is_empty();
     (names_a_check && names_a_commit(commit)).then(|| CheckLink {
         repo,
         commit: commit.clone(),

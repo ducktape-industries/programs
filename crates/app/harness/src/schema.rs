@@ -4,6 +4,9 @@
 #[cfg(test)]
 pub(crate) mod tests;
 
+use std::collections::BTreeMap;
+
+use ::program::ends::{self, When};
 use ::program::schema::SECTION;
 use ::program::{BlobId, Ctx, Error, ExecCtx, QueryCtx, code, is_id, section, tools};
 pub(crate) use borsh_json::Interface;
@@ -106,6 +109,17 @@ pub(crate) fn told_in(ctx: &dyn Keeps, program: &str, code: BlobId) -> Result<De
             format!("program {program}'s code: {unreadable}"),
         )
     })
+}
+
+pub(crate) fn ends_in(
+    ctx: &dyn Keeps,
+    program: &str,
+    code: BlobId,
+) -> Result<BTreeMap<String, When>, Error> {
+    match kept_section(ctx, program, code, ends::SECTION)? {
+        Some(section) => ends::read(&section),
+        None => Ok(BTreeMap::new()),
+    }
 }
 
 pub(crate) fn code_of(ctx: &QueryCtx, program: &str) -> Result<BlobId, Error> {

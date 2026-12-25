@@ -1,6 +1,7 @@
 //! The tables, beside the live grant rows (`live/<call>/<account>`) and the
 //! rows of nodes (`live-nodes/<call>/<account>`) the rules write through
 //! `::program::live`.
+use awaits_contract::Several;
 use store::{Map, Set};
 
 use crate::{Ask, Call, Knock, Place};
@@ -32,6 +33,8 @@ pub const HERE: Map<(String, Option<u64>), String> = Map::new("here/");
 
 pub const ASKS: Map<(String, u64), Ask> = Map::new("ask/");
 
+pub const ANSWERS: Several = Several::new("asked-by/", "asked/");
+
 pub const OUT: Set<(String, u64)> = Set::new("out/");
 
 pub const DEVICES: Map<(String, u64), Vec<Vec<u8>>> = Map::new("devices/");
@@ -48,6 +51,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     PLACES.table(),
     HERE.table(),
     ASKS.table(),
+    ANSWERS.left.table(),
+    ANSWERS.waited.table(),
     OUT.table(),
     DEVICES.table(),
 ];

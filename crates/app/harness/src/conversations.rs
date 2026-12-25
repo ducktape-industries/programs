@@ -260,7 +260,7 @@ pub(crate) fn open(
 fn took_over(ctx: &ExecCtx, from: u64, to: u64) -> Result<(), Error> {
     HEIRS.put(ctx, &from, &to);
     crate::given::carried(ctx, from, to)?;
-    crate::waits::carried(ctx, from, to)
+    crate::under_way::carried(ctx, from, to)
 }
 
 pub(crate) fn heir(ctx: &QueryCtx, id: u64) -> Result<Option<ThreadRow>, Error> {
@@ -280,7 +280,7 @@ pub(crate) fn carry_to_heir(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         return Ok(());
     };
     crate::given::carried(ctx, id, taken_by.id)?;
-    crate::waits::carried(ctx, id, taken_by.id)
+    crate::under_way::carried(ctx, id, taken_by.id)
 }
 
 pub(crate) fn retire(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
@@ -982,18 +982,6 @@ fn written_in(
         return Ok(None);
     };
     match op {
-        crate::Op::Wait {
-            event: crate::WaitFor::Message { channel, .. },
-            ..
-        }
-        | crate::Op::WaitSince {
-            event: crate::WaitFor::Message { channel, .. },
-            ..
-        } => Ok(Some((
-            crate::place_names::room(ctx, &channel)?,
-            None,
-            false,
-        ))),
         crate::Op::Book {
             target, payload, ..
         } if ctx.same_program(&target, conversations_contract::PROGRAM)? => {

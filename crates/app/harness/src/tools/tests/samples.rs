@@ -287,31 +287,5 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
         ),
         ("schedule_list", vec![json!({}), json!({ "cursor": null })]),
         ("schedule_cancel", vec![json!({ "entry": 82013 })]),
-        (
-            "wait_for",
-            vec![
-                json!({ "event": { "height": 106505 } }),
-                json!({ "event": { "in": 60 } }),
-                json!({ "event": { "message": { "channel": "j-051", "from": 17, "mentions_me": true } } }),
-                json!({ "event": { "message": { "channel": "j-051" } } }),
-                json!({ "event": { "message": { "channel": "j-051", "seen": 412 } } }),
-                json!({ "event": { "change": { "repo": "programs", "n": 88, "seen": { "source": "ab".repeat(20), "review": 2 } } } }),
-                json!({ "event": { "change": { "repo": "programs", "n": 88, "seen": { "source": null, "review": 0 } } } }),
-                json!({ "event": { "change": { "repo": "programs", "n": 88, "until": "merged" } } }),
-                json!({ "event": { "ref": { "repo": "programs", "ref": "refs/heads/dev", "seen": "ab".repeat(20) } } }),
-                json!({ "event": { "ref": { "repo": "programs", "ref": "refs/heads/dev", "seen": null } } }),
-                json!({ "event": { "file": { "path": "/shared/tools/warm-pod", "seen": "cd".repeat(32) } } }),
-            ],
-        ),
-        (
-            "wait_list",
-            vec![
-                json!({}),
-                json!({ "cursor": null }),
-                json!({ "all": true, "cursor": null }),
-                json!({ "all": true, "limit": 7 }),
-            ],
-        ),
-        ("wait_cancel", vec![json!({ "wait": 3 })]),
     ]
 }

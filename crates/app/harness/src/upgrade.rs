@@ -50,10 +50,6 @@ pub(crate) const MOVES: &[Move] = &[
         page: |ctx, _| Ok(moves::more(crate::channels::fill_open_page(ctx, 64)?)),
     },
     Move {
-        name: "waits not over",
-        page: |ctx, _| Ok(moves::more(crate::waits::fill_not_over_page(ctx, 64)?)),
-    },
-    Move {
         name: "tallies",
         page: |ctx, after| crate::tallies::adopt_page(ctx, after, 100),
     },
@@ -90,8 +86,8 @@ pub(crate) const MOVES: &[Move] = &[
         },
     },
     Move {
-        name: "waits that no longer read",
-        page: |ctx, after| crate::waits::retire_unreadable_page(ctx, after, 64),
+        name: "waits cleared",
+        page: |ctx, _| Ok(moves::more(crate::waits::cleared_page(ctx, 64)?)),
     },
     Move {
         name: "resumed lines withdrawn",

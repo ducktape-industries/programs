@@ -1,4 +1,5 @@
-//! The program: every op and every query, each handed to its rule.
+//! The program: every op and every query, each handed to its rule. What a listener refused to hear
+//! undoes nothing.
 
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
@@ -15,6 +16,7 @@ impl Program for Scheduler {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const ENDS: &'static str = crate::tools::ENDS;
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
     const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
 
@@ -61,7 +63,6 @@ impl Program for Scheduler {
         }
     }
 
-    // The only message sent tells a program its run was refused, which stands whoever refuses to hear it.
     fn reply(_: &ExecCtx, _: &MessageId, _: &Outcome) -> Result<(), Error> {
         Ok(())
     }

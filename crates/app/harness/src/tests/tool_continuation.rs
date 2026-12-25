@@ -357,7 +357,7 @@ fn a_whole_stream_a_switch_cut_off_records_its_calls_and_waits_for_their_results
 }
 
 #[test]
-fn cut_off_writes_finish_failed_once_and_do_not_orphan_the_sync_wait() {
+fn a_write_new_code_cut_off_is_answered_once_by_its_own_answer() {
     use crate::schema::tests::{code_with, listed, module};
     use ::program::schema::interface;
     let mut world = world();
@@ -391,15 +391,18 @@ fn cut_off_writes_finish_failed_once_and_do_not_orphan_the_sync_wait() {
     chain
         .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
         .unwrap();
-    assert_eq!(thread_row(chain, thread).open_calls, 0);
-    assert!(result_of(chain, thread, "pending").1);
-    assert!(sent(chain).contains("It may have run"));
     chain.at(6, 0);
+    assert_waiting(chain, thread, 1);
     answer(
         chain,
         &request,
         Answer::Output(response(200, json!({"pods":[]}))),
     );
+    chain.at(7, 0);
+    chain.at(8, 0);
+    assert_eq!(thread_row(chain, thread).open_calls, 0);
+    let (text, failed) = result_of(chain, thread, "pending");
+    assert!(!failed && text.contains("pods"), "{text}");
     let results = frames(chain, thread)
         .into_iter()
         .chain(held(chain, thread))
@@ -574,7 +577,6 @@ fn the_model_is_told_to_end_its_turn_beside_a_call_still_running() {
     world.opened("m1", "list both", Some(WINDOW));
     chain.at(3, 0);
     let ends = "end the turn with no call";
-    assert!(described(chain, "wait_for").contains(ends));
     let (request, _) = open_request(chain);
     let system = provider_body(chain, &request)["system"].to_string();
     assert!(system.contains(ends), "{system}");

@@ -6,7 +6,8 @@ use scheduler_contract::When;
 use store::{Map, Set};
 
 use crate::agents::thread;
-use crate::state::{ARMED, ASKED, CURRENT, STREAMING};
+use crate::state::{ASKED, CURRENT, STREAMING};
+use crate::under_way::UNDER_WAY_IN;
 use crate::usage::STARTS;
 use crate::{Asking, Context, OwnRun, ThreadRow};
 
@@ -122,7 +123,9 @@ fn idle_for(ctx: &QueryCtx, row: &ThreadRow) -> Result<Option<u64>, Error> {
     let lifetime = ASKED
         .get(ctx, &row.id)?
         .and_then(|lane| cache_lifetime(&lane.provider));
-    let a_wait_is_armed = !ARMED.scan(ctx, ARMED.prefix_of(&row.id))?.is_empty();
+    let work_is_under_way = !UNDER_WAY_IN
+        .scan(ctx, UNDER_WAY_IN.prefix_of(&row.id).limit(1))?
+        .is_empty();
     let a_stream_is_watched = !STREAMING
         .scan(ctx, STREAMING.prefix_of(&row.id))?
         .is_empty();
@@ -132,7 +135,7 @@ fn idle_for(ctx: &QueryCtx, row: &ThreadRow) -> Result<Option<u64>, Error> {
     let failing = crate::failures::unresolved(ctx, row)?;
     let quiet = open && at_rest && no_call_running && nothing_unseen && nothing_held;
     let woken_later =
-        a_wait_is_armed || a_stream_is_watched || bound_to_a_place || the_agents_current;
+        work_is_under_way || a_stream_is_watched || bound_to_a_place || the_agents_current;
     let compacts = quiet && large && woken_later && !changing_model && !failing;
     Ok(lifetime.filter(|_| compacts))
 }

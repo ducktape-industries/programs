@@ -10,6 +10,8 @@ forge-contract = { path = "contract" }
 forge-ci-contract = { path = "../forge-ci/contract" }
 programs-contract = { path = "../../system/programs/contract" }
 identity-contract = { path = "../../system/identity/contract" }
+# when the work an op started is over
+awaits-contract = { path = "../../system/awaits/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
 abi = { workspace = true }
 describe = { path = "../../sdk/describe" }
@@ -50,7 +52,6 @@ access = { path = "../../system/access" }
 # seated at the notifications role in tests: a review request read back as the notice it is
 attribution = { path = "../attribution" }
 awaits = { path = "../../system/awaits" }
-awaits-contract = { path = "../../system/awaits/contract" }
 scheduler = { path = "../../system/scheduler" }
 sha2 = { version = "0.10", default-features = false }
 # what a node charges a run for its reads: the prices `tests/default_limits.rs` counts by

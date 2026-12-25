@@ -10,6 +10,7 @@ license.workspace = true
 [dependencies]
 identity-contract = { path = "../../system/identity/contract" }
 abi = { workspace = true }
+awaits-contract = { path = "../../system/awaits/contract" }
 borsh = { workspace = true }
 contract = { package = "halo-extension-rank-contract", path = "../contract" }
 describe = { path = "../../sdk/describe" }

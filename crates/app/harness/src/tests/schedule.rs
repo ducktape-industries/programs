@@ -12,17 +12,21 @@ pub(super) fn schemed() -> World {
 }
 
 fn schemed_with(files_code: Vec<u8>) -> World {
-    seated_with(PROGRAM, files_code)
+    seated_with(PROGRAM, files_code, Vec::new())
+}
+
+pub(super) fn schemed_beside(others: Vec<(&'static str, Vec<u8>)>) -> World {
+    seated_with(PROGRAM, code_with(&interface::<files::Files>()), others)
 }
 
 pub(super) fn schemed_as(id: &str) -> World {
-    seated_with(id, code_with(&interface::<files::Files>()))
+    seated_with(id, code_with(&interface::<files::Files>()), Vec::new())
 }
 
-fn seated_with(id: &str, files_code: Vec<u8>) -> World {
+fn seated_with(id: &str, files_code: Vec<u8>, others: Vec<(&'static str, Vec<u8>)>) -> World {
     let mut world = world_as(id);
     world.chain.seat::<Programs>(programs::PROGRAM);
-    let codes = [
+    let mut codes = vec![
         (chat::PROGRAM, code_with(&interface::<chat::Chat>())),
         (
             ::conversations::PROGRAM,
@@ -43,6 +47,7 @@ fn seated_with(id: &str, files_code: Vec<u8>) -> World {
         (forge::PROGRAM, code_with(&interface::<forge::Forge>())),
         ("valset", module(&[])),
     ];
+    codes.extend(others);
     listed(&world.chain, &codes);
     world
 }
@@ -715,7 +720,7 @@ fn a_booked_run_reports_to_the_conversation_new_thread_started_in_place_of_the_o
     );
     let entry = entry_of(chain, thread, "b1");
     said(chain, 5, "Booked.");
-    let heir = super::wait::renewed(&world);
+    let heir = super::places::renewed(&world);
     assert!(thread_row(chain, thread).closed);
     let pending = Wake::Booking { entry };
     assert!(super::wakes::wakes_of(chain, heir).contains(&pending));
@@ -749,8 +754,8 @@ fn a_booked_run_reports_past_a_closed_heir_to_the_conversation_open_now() {
     );
     let entry = entry_of(chain, first, "b1");
     said(chain, 5, "Booked.");
-    let second = super::wait::renewed(&world);
-    let third = super::wait::renewed(&world);
+    let second = super::places::renewed(&world);
+    let third = super::places::renewed(&world);
     assert!(
         thread_row(chain, second).closed,
         "the second closes once its turn ends"

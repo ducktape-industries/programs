@@ -1,8 +1,9 @@
 //! Every post on the network, as conversations tells harness: the facts turn.rs decides whose move
 //! it passes from, read here, with the place's last answerer and the agent that handed each agent
 //! its turn there until that agent's answer there is over, kept here; an agent whose tag no one can
-//! take is told. agents.rs delivers the move and ends the waits the post matches.
+//! take is told. agents.rs delivers the move.
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 
 use ::program::{
     Ctx, Error, ExecCtx, Principal, QueryCtx, invalid, unauthorized, unexpected_reply,
@@ -77,14 +78,9 @@ pub(crate) async fn announced(ctx: Ctx, activity: Announcement) -> Result<(), Er
         return Ok(());
     };
     let room = crate::rooms::room(&row);
-    let mut hearers: Vec<AccountNumber> = takers.iter().map(|taker| taker.account).collect();
     let told = not_taken.iter().map(|told| told.tagger);
-    let waiters = crate::waits::waiting_in(&ctx, &room)?;
-    for hearer in told.chain(waiters.into_iter().map(|(waiter, _)| waiter)) {
-        if !hearers.contains(&hearer) {
-            hearers.push(hearer);
-        }
-    }
+    let taking = takers.iter().map(|taker| taker.account);
+    let hearers: BTreeSet<AccountNumber> = taking.chain(told).collect();
     if !hearers.is_empty() {
         crate::copies::before_hearing(&ctx, hearers, Some(&room)).await?;
     }

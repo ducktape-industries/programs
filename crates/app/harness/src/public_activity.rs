@@ -1,8 +1,8 @@
 //! Public chat activity is a projection of the conversation's existing lifecycle.
 use crate::state::{
     ACTIVITY_CALLS, ACTIVITY_CHANNELS, ACTIVITY_ICONS, ACTIVITY_KINDS, ACTIVITY_PLACES,
-    ACTIVITY_STREAMS, ACTIVITY_TURNS, ARMED, CALL_POSITIONS, CALLS, FINAL_ERRORS, POST_PLACES,
-    RETRIES, STREAMING, THREADS,
+    ACTIVITY_STREAMS, ACTIVITY_TURNS, CALL_POSITIONS, CALLS, FINAL_ERRORS, POST_PLACES, RETRIES,
+    STREAMING, THREADS,
 };
 pub(crate) use harness_contract::{
     Activity, ActivityState, ActivityTool, Draft, DraftHeld, Mark, PostedWork, ToolKind, TurnNow,
@@ -438,12 +438,15 @@ fn part_of(place: &Place) -> Option<String> {
 
 fn waiting(ctx: &QueryCtx, conversation: u64) -> Result<bool, Error> {
     let first = PageRequest::first(1);
-    let on_an_event = !ARMED.range_of(ctx, &conversation, &first)?.items.is_empty();
+    let on_work_under_way = !crate::under_way::UNDER_WAY_IN
+        .range_of(ctx, &conversation, &first)?
+        .items
+        .is_empty();
     let on_a_stream = !STREAMING
         .range_of(ctx, &conversation, &first)?
         .items
         .is_empty();
-    Ok(on_an_event || on_a_stream)
+    Ok(on_work_under_way || on_a_stream)
 }
 
 pub(crate) fn settled(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {

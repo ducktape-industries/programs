@@ -14,6 +14,10 @@ pub(crate) const RUNS: Map<u64, RunRow> = Map::new("runs/");
 pub(crate) const CHECKS: Map<u64, CheckRow> = Map::new("checks/");
 pub(crate) const CHECKS_AT_COMMIT: Set<(String, String, u64)> = Set::new("at-commit/");
 pub(crate) const CHECKS_OF_RUN: Set<(u64, u64)> = Set::new("of-run/");
+pub(crate) const LAST_ASK: Item<u64> = Item::new("last-ask");
+pub(crate) const ASKS: Map<u64, AskRow> = Map::new("asks/");
+pub(crate) const RUNS_OF_ASK: Set<(u64, u64)> = Set::new("runs-of-ask/");
+pub(crate) const ASKS_OF_RUN: Set<(u64, u64)> = Set::new("asks-of-run/");
 pub(crate) const RUNS_OF_EVENT: Set<(String, Vec<u8>, u64)> = Set::new("by-event/");
 pub(crate) const RUNS_ON_LINE: Set<(String, Vec<u8>, u64)> = Set::new("lines/");
 pub(crate) const RUNS_WAITING: Set<u64> = Set::new("waits/");
@@ -33,6 +37,10 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     CHECKS.table(),
     CHECKS_AT_COMMIT.table(),
     CHECKS_OF_RUN.table(),
+    LAST_ASK.table(),
+    ASKS.table(),
+    RUNS_OF_ASK.table(),
+    ASKS_OF_RUN.table(),
     RUNS_OF_EVENT.table(),
     RUNS_ON_LINE.table(),
     RUNS_WAITING.table(),
@@ -62,6 +70,15 @@ pub(crate) struct RunRow {
     pub(crate) goes_on: bool,
     pub(crate) cache: Option<Cached>,
     pub(crate) jobs: Vec<Job>,
+}
+
+/// A call that asked for checks: what they are of, in words and as an address, and how many of the
+/// events it brought are still to be acted on.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct AskRow {
+    pub(crate) of: String,
+    pub(crate) link: Option<String>,
+    pub(crate) to_act_on: u64,
 }
 
 /// A conversation, by its resource.

@@ -2,7 +2,10 @@
 //! own account, and the ask is refused, waits for the value, or waits for its owner's choice.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized};
 
+use awaits_contract::{Ending, Ends as _};
+
 use crate::chosen;
+use crate::ends::{Work, ask_ended, ask_taken_away};
 use crate::following::{PAGE, outlived};
 use crate::state::{
     ASK_KEY, ASKS, ASKS_OF_SECRET, CHOSEN, HELD, Key, NEXT_ASK, Name, OFFERS_OF_SECRET,
@@ -64,7 +67,7 @@ pub(crate) fn put_ask(ctx: &ExecCtx, id: u64, row: &AskRow) -> Result<(), Error>
     };
     ASKS.put(ctx, &(row.key.clone(), id), &row);
     note_open(ctx, id, &row);
-    Ok(())
+    ask_ended(ctx, id, &row)
 }
 
 fn is_open(state: &AskState) -> bool {
@@ -107,6 +110,8 @@ pub(crate) fn ask(ctx: &ExecCtx, name: Name, to: To, why: For) -> Result<(), Err
     chosen::seated(ctx)?;
     let id = NEXT_ASK.get(ctx)?.unwrap_or_default();
     NEXT_ASK.put(ctx, &(id + 1));
+    let about = crate::secret_path(name.0, &name.1);
+    ctx.ending(Ending::later(&Work::Ask(id), about))?;
     ASKS_OF_SECRET.insert(ctx, &(name.0, name.1.clone(), id));
     ASK_KEY.put(ctx, &id, &key);
     let row = AskRow {
@@ -129,6 +134,7 @@ fn forget(ctx: &ExecCtx, id: u64, row: &AskRow) -> Result<(), Error> {
     OPEN_ASKS.remove(ctx, &(row.owner, row.name.clone(), id));
     ASK_KEY.remove(ctx, &id);
     ASKS.remove(ctx, &(row.key.clone(), id));
+    ask_taken_away(ctx, id, row)?;
     chosen::withdraw(ctx, id, row)
 }
 

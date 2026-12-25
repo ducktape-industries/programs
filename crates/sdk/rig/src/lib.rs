@@ -7,7 +7,7 @@
 //! hand-writing replies.
 //!
 //! The chain is founded with the boot set seated (`identity`, `valset`,
-//! `programs`, the owner's kept system-program exception) and a dev
+//! `programs`, `awaits`, the owner's kept system-program exception) and a dev
 //! key holding an account through identity's own `Create`; identity checks
 //! a consent's signature as a node does ([`agent`](Network::agent),
 //! [`move_key`](Network::move_key)); every
@@ -39,7 +39,9 @@ use std::rc::Rc;
 use borsh::{BorshDeserialize, BorshSerialize};
 use commonware_cryptography::{Signer as _, ed25519};
 use program::abi;
-use program::{AccountNumber, ExecCtx, MockChain, MockHost, Origin, Program, ProgramId, hook};
+use program::{
+    AccountNumber, Awaiting, ExecCtx, MockChain, MockHost, Origin, Program, ProgramId, hook,
+};
 use programs::{Entry, Genesis as Roster, Stored};
 use valset_contract::{Genesis as Validators, Member};
 use view_wire::methods::{self, Method};
@@ -168,7 +170,8 @@ impl Network {
         })));
         let identity = net.seat::<identity::Identity>(identity::PROGRAM);
         identity.borrow_mut().verifier = Some(Box::new(verify));
-        net.seat::<valset::Valset>(valset::PROGRAM);
+        net.seat::<awaits::Awaits>(awaits::PROGRAM);
+        net.seat_awaiting::<valset::Valset>(valset::PROGRAM);
         net.seat::<programs::Programs>(programs::PROGRAM);
         net.seat::<blobs::Blobs>(blobs::PROGRAM);
         net.seat::<access::Access>(access::PROGRAM);
@@ -198,8 +201,17 @@ impl Network {
     /// Seats `M` as `program` and gives it its account, as admission does;
     /// its host is returned for a seed to read or write directly.
     pub fn seat<M: Program>(&self, program: &str) -> MockHost {
+        let host = self.0.borrow_mut().chain.seat::<M>(program);
+        self.admits(program, host)
+    }
+
+    pub fn seat_awaiting<M: Awaiting>(&self, program: &str) -> MockHost {
+        let host = self.0.borrow_mut().chain.seat_awaiting::<M>(program);
+        self.admits(program, host)
+    }
+
+    fn admits(&self, program: &str, host: MockHost) -> MockHost {
         let mut state = self.0.borrow_mut();
-        let host = state.chain.seat::<M>(program);
         state.seats.push((program.to_owned(), host.clone()));
         state
             .chain

@@ -179,7 +179,7 @@ fn a_bound_conversations_sourceless_input_keeps_the_message_it_answers() {
 fn a_message_a_busy_conversation_holds_shows_held_where_it_was_said_until_it_is_read() {
     let world = world();
     let chain = &world.chain;
-    super::wait::channel(&world, "ops");
+    super::places::channel(&world, "ops");
     let thread = world.opened("m1", "hello", Some(WINDOW));
     let said = format!("<@{}> and this too", world.agent);
     world.post(ADA, "ops", "o1", &said);

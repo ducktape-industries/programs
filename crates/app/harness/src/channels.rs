@@ -7,7 +7,7 @@ pub(crate) use harness_contract::{BoundConversation, InChannel, ThreadPlace};
 use scheduler_contract::Schedule as _;
 use store::{Item, KeyCodec as _, Map, PageRequest, PageResponse, Set};
 
-use crate::state::{ALSO, ARMED, FRAMES, INHERITED_THROUGH, MODEL_KEPT, TALLIES, THREADS, WAITS};
+use crate::state::{ALSO, FRAMES, INHERITED_THROUGH, MODEL_KEPT, TALLIES, THREADS};
 
 use crate::{Frame, Place, Tally, ThreadRow, Usage};
 
@@ -109,11 +109,6 @@ fn open_row(ctx: &QueryCtx, conversation: u64) -> Result<ThreadRow, Error> {
 
 fn standing(ctx: &QueryCtx, row: ThreadRow) -> Result<BoundConversation, Error> {
     let conversation = row.id;
-    let first_armed = ARMED.scan(ctx, ARMED.prefix_of(&conversation).limit(1))?;
-    let waiting = match first_armed.first() {
-        Some((_, wait)) => WAITS.get(ctx, wait)?.map(|wait| wait.event),
-        None => None,
-    };
     Ok(BoundConversation {
         conversation,
         agent: row.agent,
@@ -121,7 +116,7 @@ fn standing(ctx: &QueryCtx, row: ThreadRow) -> Result<BoundConversation, Error> 
         opened: row.opened,
         last_time: row.last_time,
         kept: MODEL_KEPT.get(ctx, &conversation)?,
-        waiting,
+        waiting: crate::under_way::waited(ctx, conversation)?,
     })
 }
 

@@ -35,6 +35,8 @@ pub trait Program {
         None
     }
 
+    const ENDS: &'static str = "";
+
     const FLUSHES: &'static [&'static str] = &[];
 
     const CROSSPOND: Option<crate::crosspond::Entry> = None;
@@ -194,12 +196,25 @@ pub fn execute<M: Program>(ctx: &ExecCtx, payload: &[u8]) -> Result<(), Error> {
         return (entry.run)(ctx, from, payload);
     }
     match decoded::<M::Op>(&env.program, "Op", payload) {
-        Ok(op) => M::execute(ctx, op),
+        Ok(op) => run::<M>(ctx, op),
         Err(error) => match crate::system::ask(&env, payload)? {
             Some(ask) => M::kernel(ctx, ask),
             None => Err(error),
         },
     }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn run<M: Program>(ctx: &ExecCtx, op: M::Op) -> Result<(), Error> {
+    M::execute(ctx, op)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn run<M: Program>(ctx: &ExecCtx, op: M::Op) -> Result<(), Error> {
+    let named = crate::ends::variant(&op);
+    M::execute(ctx, op)?;
+    crate::ends::hold::<M>(&named, ctx.frame());
+    Ok(())
 }
 
 pub fn hook<M: Program>(ctx: &ExecCtx, record: Record) -> Result<(), Error> {
@@ -364,6 +379,7 @@ pub mod exports {
 macro_rules! export {
     ($program:ty) => {
         $crate::export_answers!($program);
+        $crate::export_ends!($program);
 
         #[cfg(target_arch = "wasm32")]
         #[unsafe(no_mangle)]

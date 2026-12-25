@@ -1,14 +1,16 @@
-//! What forge tells forge-ci, in two steps: forge's own write only books the event for the next
-//! block, so a push pays for no more; in that block a call of its own acts on it, undone where it
-//! is refused, with a run that says why. Being off stops what starts, never what ends.
+//! What forge tells forge-ci, in two steps: forge's own write books each event for the next block
+//! and reads no more than whether a push starts anything, which its caller is told; in that block a
+//! call of its own acts on it, undone where it is refused, with a run that says why. Being off stops
+//! what starts, never what ends.
 use ::program::{Cause, Ctx, Error, ExecCtx, QueryCtx, unauthorized, wrong_state};
+use awaits_contract::{Ending, Ends as _};
 use forge_ci_contract::{Event, Op};
 use forge_contract::Watched;
-use scheduler_contract::Schedule as _;
+use scheduler_contract::{RunRefused, Schedule as _, When};
 
 use crate::runs::Started;
 use crate::state::{BOOKED, CHANGE_LANDED_AS, ENROLLED};
-use crate::{forge, keeps, lines, runs};
+use crate::{asks, forge, keeps, lines, runs};
 
 fn acts_on(ctx: &QueryCtx, event: &Watched) -> Result<bool, Error> {
     if let Some(started) = Started::of(event) {
@@ -40,15 +42,72 @@ fn may_start(ctx: &QueryCtx, started: &Started) -> Result<bool, Error> {
     }
 }
 
-pub(crate) async fn heard(ctx: &Ctx, event: Watched) -> Result<(), Error> {
+pub(crate) async fn happened(ctx: &Ctx, events: Vec<Watched>) -> Result<(), Error> {
     ctx.sent_by(&forge::program(ctx)?)?;
-    if !acts_on(ctx, &event)? {
-        return Ok(());
+    let mut asked = Vec::new();
+    let mut others = Vec::new();
+    for event in events {
+        if !acts_on(ctx, &event)? {
+            continue;
+        }
+        match is_asked_for(ctx, &event) {
+            true => asked.push(event),
+            false => others.push(event),
+        }
     }
+    let starting: Vec<Started> = asked.iter().filter_map(Started::of).collect();
+    let ask = match starting.is_empty() {
+        true => {
+            ctx.ending(Ending::Now)?;
+            None
+        }
+        false => Some(asks::begin(ctx, &starting)?),
+    };
+    for event in others {
+        book(ctx, None, event).await?;
+    }
+    for event in asked {
+        book(ctx, ask, event).await?;
+    }
+    Ok(())
+}
+
+fn is_asked_for(ctx: &QueryCtx, event: &Watched) -> bool {
+    match event {
+        Watched::Opened { .. } | Watched::Dispatched { .. } => true,
+        Watched::Moved { .. } | Watched::Head { .. } => starts_some(ctx, event).unwrap_or(true),
+        _ => false,
+    }
+}
+
+fn starts_some(ctx: &QueryCtx, event: &Watched) -> Result<bool, Error> {
+    let Some(started) = Started::of(event) else {
+        return Ok(false);
+    };
+    let into = match event {
+        Watched::Head { repo, n, .. } => forge::change(ctx, repo, *n)?.1.target,
+        _ => None,
+    };
+    runs::starts_some(ctx, &started, into.as_deref())
+}
+
+async fn book(ctx: &Ctx, ask: Option<u64>, event: Watched) -> Result<(), Error> {
     let me = ctx.env().program.clone();
     let next_block = ctx.env().height + 1;
     let started = Started::of(&event);
-    ctx.schedule(next_block, me, &Op::Act { event }).await?;
+    match ask {
+        None => ctx.schedule(next_block, me, &Op::Act { event }).await?,
+        Some(ask) => {
+            let told = RunRefused::told_as(|refused| Op::NotActed {
+                ask,
+                event: event.clone(),
+                refused,
+            });
+            let act = Op::ActFor { ask, event };
+            let when = When::Height(next_block);
+            ctx.schedule_told(when, me, &act, told).await?
+        }
+    };
     if let Some(Started { repo, commit, .. }) = started {
         BOOKED.put(ctx, &(repo, commit), &next_block);
     }
@@ -68,26 +127,50 @@ pub(crate) fn from_itself(ctx: &QueryCtx) -> Result<(), Error> {
     }
 }
 
-pub(crate) async fn act(ctx: &Ctx, event: Watched) -> Result<(), Error> {
+fn no_longer_booked(ctx: &ExecCtx, event: &Watched) {
+    if let Some(Started { repo, commit, .. }) = Started::of(event) {
+        BOOKED.remove(ctx, &(repo, commit));
+    }
+}
+
+pub(crate) async fn act(ctx: &Ctx, ask: Option<u64>, event: Watched) -> Result<(), Error> {
     from_itself(ctx)?;
     if !matches!(ctx.env().cause, Cause::Scheduled { .. }) {
         return Err(unauthorized(
             "forge-ci acts on an event in its own scheduled run",
         ));
     }
-    if let Some(Started { repo, commit, .. }) = Started::of(&event) {
-        BOOKED.remove(ctx, &(repo, commit));
+    no_longer_booked(ctx, &event);
+    let runs = made(ctx, event).await?;
+    match ask {
+        Some(ask) => asks::acted(ctx, ask, &runs),
+        None => Ok(()),
     }
-    made(ctx, event).await
 }
 
-pub(crate) async fn made(ctx: &Ctx, event: Watched) -> Result<(), Error> {
+pub(crate) fn not_acted(
+    ctx: &ExecCtx,
+    ask: u64,
+    event: &Watched,
+    refused: &RunRefused,
+) -> Result<(), Error> {
+    let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
+    ctx.sent_by(&scheduler)?;
+    no_longer_booked(ctx, event);
+    let runs = match Started::of(event) {
+        Some(started) => runs::unstarted(ctx, &started, &refused.refusal.sentence)?,
+        None => Vec::new(),
+    };
+    asks::acted(ctx, ask, &runs)
+}
+
+pub(crate) async fn made(ctx: &Ctx, event: Watched) -> Result<Vec<u64>, Error> {
     let make = Op::Make {
         event: event.clone(),
     };
     let me = ctx.env().program.clone();
-    match ctx.call_raw(me, abi::encode(&make)).await {
-        Ok(_) => Ok(()),
+    match ctx.call(me, &make).await {
+        Ok(runs) => Ok(runs),
         Err(refused) => match Started::of(&event) {
             Some(started) => runs::unstarted(ctx, &started, &refused.message),
             None => Err(refused),
@@ -97,12 +180,19 @@ pub(crate) async fn made(ctx: &Ctx, event: Watched) -> Result<(), Error> {
 
 pub(crate) fn make(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
     from_itself(ctx)?;
-    if !acts_on(ctx, event)? {
-        return Ok(());
-    }
-    if let Some(started) = Started::of(event) {
-        return start(ctx, started, event);
-    }
+    let runs = match (acts_on(ctx, event)?, Started::of(event)) {
+        (false, _) => Vec::new(),
+        (true, Some(started)) => start(ctx, started, event)?,
+        (true, None) => {
+            end(ctx, event)?;
+            Vec::new()
+        }
+    };
+    ctx.set_return_data(abi::encode(&runs));
+    Ok(())
+}
+
+fn end(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
     match event {
         Watched::Left {
             repo, n, reason, ..
@@ -129,7 +219,7 @@ fn change_ended(ctx: &ExecCtx, repo: &str, n: u64, why: &str) -> Result<(), Erro
     keeps::change_ended(ctx, repo, n)
 }
 
-fn start(ctx: &ExecCtx, mut started: Started, event: &Watched) -> Result<(), Error> {
+fn start(ctx: &ExecCtx, mut started: Started, event: &Watched) -> Result<Vec<u64>, Error> {
     let repo = &started.repo;
     let commit = &started.commit;
     started.target = match event {
@@ -143,7 +233,7 @@ fn start(ctx: &ExecCtx, mut started: Started, event: &Watched) -> Result<(), Err
         }
         Watched::Staged { n, into, .. } => {
             if !forge::is_staged(ctx, repo, into, commit)? {
-                return Ok(());
+                return Ok(Vec::new());
             }
             forge::target_of(ctx, repo, *n, commit)?
         }

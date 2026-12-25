@@ -9,6 +9,7 @@ license.workspace = true
 # place a `Bodies` reaches.
 [dependencies]
 abi = { workspace = true }
+awaits-contract = { path = "../../system/awaits/contract" }
 blob = { workspace = true }
 blobs-contract = { path = "../../system/blobs/contract" }
 borsh = { workspace = true }

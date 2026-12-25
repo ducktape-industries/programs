@@ -161,39 +161,39 @@ impl TokenView {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "From a node that places connect only: a person asks, from the door's page, to connect a product as a new agent account or one they manage that connect already runs. The redirect URI must be one the client registered, or one its metadata document names. A loopback redirect URI matches on any port (RFC 8252 7.3). Asks the user through approvals to run approve or decline, naming the client's verified host and the confirm code the page shows. A request never changes once made, so either names exactly what its card says: the very same asking sent again answers the request it made while that waits and is refused once it is approved, and one that differs in anything is a request of its own. The node must be one the user owns, as halo says. Returns the request's number.", returns = u64, example = crate::examples::request)]
+    #[tool_op(ends = at_once, description = "From a node that places connect only: a person asks, from the door's page, to connect a product as a new agent account or one they manage that connect already runs. The redirect URI must be one the client registered, or one its metadata document names. A loopback redirect URI matches on any port (RFC 8252 7.3). Asks the user through approvals to run approve or decline, naming the client's verified host and the confirm code the page shows. A request never changes once made, so either names exactly what its card says: the very same asking sent again answers the request it made while that waits and is refused once it is approved, and one that differs in anything is a request of its own. The node must be one the user owns, as halo says. Returns the request's number.", returns = u64, example = crate::examples::request)]
     Request(Asking) = 1,
-    #[tool_op(description = "The request's user only, from the approvals card: approve connection request id. A new agent is made with connect as its script and handed to the user as its manager; where the user by then manages one active agent of that name that connect runs, the request goes on as it, and where they manage several it is refused. An existing one must be the user's own with connect as its script. Returns the agent account.", returns = AccountNumber, example = crate::examples::approve)]
+    #[tool_op(ends = at_once, description = "The request's user only, from the approvals card: approve connection request id. A new agent is made with connect as its script and handed to the user as its manager; where the user by then manages one active agent of that name that connect runs, the request goes on as it, and where they manage several it is refused. An existing one must be the user's own with connect as its script. Returns the agent account.", returns = AccountNumber, example = crate::examples::approve)]
     Approve { id: u64 } = 2,
-    #[tool_op(description = "From the node that took the request only: trade an approved request's code for an access and a refresh token, by their SHA-256 hashes. The code's hash, client and redirect URI must be the request's, and the PKCE verifier must hash to its challenge (base64url of the verifier's SHA-256); a code is used once, since the request goes with it, and one approved before a disconnect is void.", example = crate::examples::issue)]
+    #[tool_op(ends = at_once, description = "From the node that took the request only: trade an approved request's code for an access and a refresh token, by their SHA-256 hashes. The code's hash, client and redirect URI must be the request's, and the PKCE verifier must hash to its challenge (base64url of the verifier's SHA-256); a code is used once, since the request goes with it, and one approved before a disconnect is void.", example = crate::examples::issue)]
     Issue(Issuing) = 3,
-    #[tool_op(description = "From the node that took the connection's request only: swap a live refresh token's pair for a new access and refresh token, by their hashes; the client must be the one it was issued to.", example = crate::examples::refresh)]
+    #[tool_op(ends = at_once, description = "From the node that took the connection's request only: swap a live refresh token's pair for a new access and refresh token, by their hashes; the client must be the one it was issued to.", example = crate::examples::refresh)]
     Refresh {
         refresh: Vec<u8>,
         client: String,
         access: Vec<u8>,
         new_refresh: Vec<u8>,
     } = 4,
-    #[tool_op(description = "From the node that took the connection's request only: send payload to target as the account a live access token (by its hash, live while that node's owner manages the account) connects, for the resource it was issued to. Its output is the target's own.", example = crate::examples::act)]
+    #[tool_op(ends = at_once, description = "From the node that took the connection's request only: send payload to target as the account a live access token (by its hash, live while that node's owner manages the account) connects, for the resource it was issued to. Its output is the target's own.", example = crate::examples::act)]
     Act {
         token: Vec<u8>,
         resource: String,
         target: String,
         payload: Vec<u8>,
     } = 5,
-    #[tool_op(description = "The account's manager, as identity says at this block: disconnect an agent account, voiding every token and unused code issued for it and, while connect runs the account, taking away every reader key identity holds for it, whoever added it; the account and its script stay, so connecting again reuses it.", example = crate::examples::disconnect)]
+    #[tool_op(ends = at_once, description = "The account's manager, as identity says at this block: disconnect an agent account, voiding every token and unused code issued for it and, while connect runs the account, taking away every reader key identity holds for it, whoever added it; the account and its script stay, so connecting again reuses it.", example = crate::examples::disconnect)]
     Disconnect { account: AccountNumber } = 6,
-    #[tool_op(description = "From the node that took the connection's request only: revoke a token by its hash, with the other token of its pair; a token no longer held is revoked already.", example = crate::examples::revoke)]
+    #[tool_op(ends = at_once, description = "From the node that took the connection's request only: revoke a token by its hash, with the other token of its pair; a token no longer held is revoked already.", example = crate::examples::revoke)]
     Revoke { token: Vec<u8> } = 7,
-    #[tool_op(description = "From the node that took the connection's request only: make key, the door's own Ed25519 key for the account a live access token (by its hash) connects, a reader key of that account (identity AddReaderKey, as the account), so the door's queries read as the account and never as the node. A key identity already reads as the account changes nothing; one it reads as another account is refused.", example = crate::examples::reader)]
+    #[tool_op(ends = at_once, description = "From the node that took the connection's request only: make key, the door's own Ed25519 key for the account a live access token (by its hash) connects, a reader key of that account (identity AddReaderKey, as the account), so the door's queries read as the account and never as the node. A key identity already reads as the account changes nothing; one it reads as another account is refused.", example = crate::examples::reader)]
     Reader {
         token: Vec<u8>,
         resource: String,
         key: Vec<u8>,
     } = 8,
-    #[tool_op(description = "Anyone opens the halo lane connect's door answers on (`<connect>/mcp`), unless halo lists it already. connect opens it as a network founds or adds it, and a node that places connect sends this as it loads where halo lists none.", example = crate::examples::open_lanes)]
+    #[tool_op(ends = at_once, description = "Anyone opens the halo lane connect's door answers on (`<connect>/mcp`), unless halo lists it already. connect opens it as a network founds or adds it, and a node that places connect sends this as it loads where halo lists none.", example = crate::examples::open_lanes)]
     OpenLanes = 9,
-    #[tool_op(description = "The request's user only, from the approvals card: decline connection request id, which drops it. The product is told access was denied when the person comes back to the door's page.", example = crate::examples::decline)]
+    #[tool_op(ends = at_once, description = "The request's user only, from the approvals card: decline connection request id, which drops it. The product is told access was denied when the person comes back to the door's page.", example = crate::examples::decline)]
     Decline { id: u64 } = 10,
 }
 

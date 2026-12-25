@@ -24,6 +24,8 @@ pub(crate) struct Frame {
     env: RefCell<Rc<Env>>,
     reads_for: Cell<Option<AccountNumber>>,
     #[cfg(not(target_arch = "wasm32"))]
+    ending: Cell<Option<crate::ends::When>>,
+    #[cfg(not(target_arch = "wasm32"))]
     host: crate::MockHost,
     #[cfg(not(target_arch = "wasm32"))]
     in_op: bool,
@@ -40,6 +42,11 @@ impl Frame {
 
     pub(crate) fn read_for(&self, account: AccountNumber) {
         self.reads_for.set(Some(account));
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn ending(&self) -> Option<crate::ends::When> {
+        self.ending.get()
     }
 
     pub(crate) fn host(&self, ask: Ask) -> HostReply {
@@ -151,6 +158,7 @@ impl QueryCtx {
             frame: Rc::new(Frame {
                 env,
                 reads_for: Cell::new(None),
+                ending: Cell::new(None),
                 host,
                 in_op,
             }),
@@ -632,9 +640,17 @@ impl ExecCtx {
         self.done(ask!(HostOp::Event(payload.into())))
     }
 
-    /// The execute's return value (the last one set wins).
+    /// The execute's return value (the last one set wins). An op that waits sets it after its last
+    /// await: what it set before one is lost, and `MockChain` panics there.
     pub fn set_return_data(&self, bytes: impl Into<Vec<u8>>) {
         self.done(ask!(HostOp::Output(bytes.into())))
+    }
+
+    pub fn note_ending(&self, when: crate::ends::When) {
+        #[cfg(target_arch = "wasm32")]
+        let _ = when;
+        #[cfg(not(target_arch = "wasm32"))]
+        self.frame().ending.set(Some(when));
     }
 
     pub fn defer(&self) -> Result<Ticket, Error> {

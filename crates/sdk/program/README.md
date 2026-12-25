@@ -17,7 +17,8 @@ program that fills each role, as the programs role answers), the `Env` origin ch
 (`signer`, `sending_program`, `sent_by`) and `authority` (a message from the program
 bound to the validators role), `export!`, `Awaiting` and `export_awaiting!` (an `async
 fn execute(ctx: Ctx, op)` whose `ctx.call(target, &op).await` waits, parked between
-blocks when it must, for the target's answer; `Call::ticket` starts that same call and
+blocks when it must, for the target's answer, and which sets its own answer after its last
+wait, since what it set before one is lost; `Call::ticket` starts that same call and
 returns its ticket so its caller can release a ticket-scoped reply line;
 `ctx.carry_raw_as(account, target, payload)` carries an op of an account the program runs,
 whose target sees that account as its sender and no program as its origin), `ctx.schedule(height, target, &op)` and

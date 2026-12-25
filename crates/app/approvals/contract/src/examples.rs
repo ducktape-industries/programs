@@ -168,3 +168,14 @@ pub(crate) fn words() -> Query {
         })),
     }
 }
+
+pub(crate) fn voted() -> Op {
+    Op::Voted {
+        role: "programs".into(),
+        op: vec![0],
+        came: crate::VoteCame::GoesOn(awaits_contract::AwaitedCall {
+            program: "programs".into(),
+            ticket: 81,
+        }),
+    }
+}

@@ -15,7 +15,7 @@ use gitcore::{
 fn main() {
     rig::run("forge", |net| {
         net.seat::<chat::Chat>(chat::PROGRAM);
-        net.seat::<forge::Forge>(forge::PROGRAM);
+        net.seat_awaiting::<forge::Forge>(forge::PROGRAM);
         net.seat::<access::Access>(access::PROGRAM);
         net.init(forge::PROGRAM, &founding::forge_bounds())?;
         let ada = net.person("ada");

@@ -8,7 +8,8 @@ use store::{PageRequest, PageRows};
 
 use crate::agents::thread;
 use crate::bookings::{Reach, reach};
-use crate::state::{ARMED, BOOKINGS, FLIGHTS, MODEL_ASKS, RETRIES, STREAMING};
+use crate::state::{BOOKINGS, FLIGHTS, MODEL_ASKS, RETRIES, STREAMING};
+use crate::under_way::{UNDER_WAY, UNDER_WAY_IN};
 use crate::{Asking, Place, ThreadRow, Wake};
 
 pub(crate) fn wakes(ctx: &QueryCtx, id: u64) -> Result<Vec<Wake>, Error> {
@@ -36,8 +37,15 @@ pub(crate) fn wakes(ctx: &QueryCtx, id: u64) -> Result<Vec<Wake>, Error> {
             None => Wake::Retry { at: retry.at },
         });
     }
-    for (_, wait) in ARMED.scan(ctx, ARMED.prefix_of(&id))? {
-        wakes.push(Wake::Wait { wait });
+    for (_, ticket) in UNDER_WAY_IN.scan(ctx, UNDER_WAY_IN.prefix_of(&id))? {
+        if let Some(under_way) = UNDER_WAY.get(ctx, &ticket)? {
+            wakes.push(Wake::UnderWay {
+                ticket,
+                program: under_way.program,
+                about: under_way.about,
+                since: under_way.since,
+            });
+        }
     }
     for ((_, watch), _) in STREAMING.scan(ctx, STREAMING.prefix_of(&id))? {
         wakes.push(Wake::Stream { watch });

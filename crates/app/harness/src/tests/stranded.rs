@@ -137,6 +137,13 @@ body = { command = "$command" }
 stream = true
 "#;
 
+fn sent_unheld(chain: &MockChain, thread: u64, call: &str) {
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let sent = (thread, call.to_owned(), crate::let_go::OWN);
+    assert!(crate::under_way::SENT.has(&ctx, &sent));
+    crate::under_way::SENT.remove(&ctx, &sent);
+}
+
 fn tooled() -> World {
     let world = listed_world();
     for (name, text) in [("run", RUN), ("stream", STREAM)] {
@@ -162,6 +169,7 @@ fn an_exec_an_update_cut_off_fails_once_a_resume_comes_and_is_not_run_again() {
     chain.at(5, 0);
     assert!(called(chain).is_empty(), "the receipt asks nothing");
     updated(chain, 6);
+    sent_unheld(chain, thread, "x1");
     chain.cancel_parked(PROGRAM);
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
 
@@ -199,6 +207,7 @@ fn an_answer_after_its_call_was_reported_lost_is_a_notice_and_no_second_result()
     turn(chain, 3, "x1", "run", input);
     let request = pods_request(chain);
     updated(chain, 6);
+    sent_unheld(chain, thread, "x1");
     chain
         .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
         .unwrap();
@@ -700,6 +709,7 @@ fn an_acked_exec_an_update_cut_off_arrives_failed_as_new_input_and_is_not_run_ag
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
 
     updated(chain, 6);
+    sent_unheld(chain, thread, "x1");
     chain.cancel_parked(PROGRAM);
     chain
         .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
@@ -742,6 +752,7 @@ fn exhaustion_allows_resume_to_recover_a_cut_off_tool_without_asking_the_model()
     assert!(called(chain).is_empty());
     chain.cancel_parked(PROGRAM);
     updated(chain, height + 1);
+    sent_unheld(chain, thread, "n1");
     chain
         .submit(signed(BO), PROGRAM, &Op::Resume { thread })
         .unwrap();
@@ -805,6 +816,36 @@ fn letting_a_gather_go_ends_each_of_its_calls_that_waits() {
 }
 
 #[test]
+fn a_gather_an_update_cut_off_still_gets_each_of_its_answers_and_sends_nothing_again() {
+    let world = listed_world();
+    let chain = &world.chain;
+    let thread = gathering_two(&world);
+    let requests = assigned(chain, PODS);
+    assert_eq!(requests.len(), 2);
+    updated(chain, 7);
+    chain.cancel_parked(PROGRAM);
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
+        .unwrap();
+    chain.at(8, 0);
+    assert_eq!(results(chain, thread, "g"), 0);
+    for request in requests {
+        let listed = response(200, json!({ "pods": [] }));
+        answer(chain, &request, Answer::Output(listed));
+    }
+    chain.at(9, 0);
+    chain.at(10, 0);
+    let (text, failed) = result_of(chain, thread, "g");
+    assert!(!failed, "{text}");
+    let output: Value = serde_json::from_str(&text).unwrap();
+    for result in output["results"].as_array().unwrap() {
+        assert_eq!(result["failed"], false, "{result}");
+    }
+    assert_eq!(results(chain, thread, "g"), 1);
+    assert!(assigned(chain, PODS).is_empty());
+}
+
+#[test]
 fn gathered_lost_writes_complete_one_parent_without_replaying_children() {
     let world = listed_world();
     let chain = &world.chain;
@@ -813,6 +854,8 @@ fn gathered_lost_writes_complete_one_parent_without_replaying_children() {
     let requests = assigned(chain, PODS);
     assert_eq!(requests.len(), 2);
     updated(chain, 7);
+    sent_unheld(chain, thread, "g-gather-0");
+    sent_unheld(chain, thread, "g-gather-1");
     chain.cancel_parked(PROGRAM);
     chain
         .submit(signed(ADA), PROGRAM, &Op::Resume { thread })

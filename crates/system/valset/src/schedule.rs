@@ -1,7 +1,9 @@
 //! Installing the first protocol and extending it by the validators' existing vote.
 use std::collections::BTreeMap;
 
-use ::program::{Error, ExecCtx, QueryCtx, decoded, invalid, is_name, not_found, wrong_state};
+use ::program::{
+    Error, ExecCtx, QueryCtx, Reply, decoded, invalid, is_name, not_found, wrong_state,
+};
 use abi::version::Version;
 use store::Item;
 use valset_contract::Adopted;
@@ -11,7 +13,7 @@ use valset_contract::protocol::{
 };
 
 use crate::announced::announce;
-use crate::{CoreUpdate, Genesis, Motion, Open, PROGRAM, Runs, rules};
+use crate::{CoreUpdate, Genesis, Motion, Op, Open, PROGRAM, Runs, rules};
 
 /// Set while a `CoreUpdate` is the last decision, so that no `Core` left open replaces its binaries.
 pub(crate) const UPDATED: Item<bool> = Item::new("protocol/updated");
@@ -342,5 +344,21 @@ fn hold(ctx: &ExecCtx, core: Core) -> Result<(), Error> {
         }
     }
     CORES.put(ctx, &core.version, &core);
+    Ok(())
+}
+
+pub(crate) fn lapses(ctx: &ExecCtx, motion: &Motion) -> Result<(), Error> {
+    let height = match motion {
+        Motion::Upgrade(upgrade) => upgrade.next.from,
+        Motion::ImportProtocol(proposal) => proposal.requested,
+        _ => return Ok(()),
+    };
+    let lapse = scheduler_contract::Op::Schedule {
+        height,
+        target: ctx.env().program.clone(),
+        payload: abi::encode(&Op::Lapse),
+    };
+    let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
+    ctx.emit(scheduler, &lapse, Reply::Wanted);
     Ok(())
 }

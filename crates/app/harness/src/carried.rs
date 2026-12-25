@@ -189,9 +189,28 @@ async fn sent(
     };
     let writes = vec![write];
     let chunks = crate::taken::chunks(ctx, &writes)?;
-    let output = written(ctx, carried.agent, thread, call, at, writes).await?;
+    let wrote = written(ctx, carried.agent, thread, call, at, writes).await?;
     crate::taken::end_custody(ctx, carried.agent, chunks).await?;
-    Ok(answered(ctx, &carried.program, &payload, &output))
+    Ok(answered(ctx, &carried.program, &payload, &wrote.output))
+}
+
+pub(crate) fn answered_late(
+    ctx: &ExecCtx,
+    thread: u64,
+    call: String,
+    at: u64,
+    said: Result<String, String>,
+) -> Result<(), Error> {
+    let key = (thread, call, at.saturating_sub(OWN + 1));
+    let Some(mut row) = CARRIED.get(ctx, &key)? else {
+        return Ok(());
+    };
+    row.answer = Some(match said {
+        Ok(value) => CarriedAnswer::Answered(value),
+        Err(why) => CarriedAnswer::Refused(why),
+    });
+    CARRIED.put(ctx, &key, &row);
+    Ok(())
 }
 
 fn keeps_no_one(ctx: &QueryCtx, program: &str) -> Result<(), Error> {

@@ -14,6 +14,7 @@ pub const PROGRAM: &str = "ducktape-industries/tally";
 #[tool_about("One count anyone adds to, kept per account and in total.")]
 pub enum Op {
     #[tool_op(
+        ends = at_once,
         description = "Add to the count as your own account. Any account may. Returns the new total.",
         returns = u64,
         example = examples::add

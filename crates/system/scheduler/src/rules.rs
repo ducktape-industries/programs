@@ -3,12 +3,13 @@
 //! whose block was missed is due until it does, and a waiting one's programs are read as they run now.
 use abi::kernel::scheduler as kernel;
 use abi::{Outcome, Receipt, Refusal, reason};
+use awaits_contract::{self as awaits, Ending, Ends as _, Unhindered};
 use program::{
     Error, ExecCtx, ProgramId, QueryCtx, Range, Reply as Wanted, invalid, not_found, unauthorized,
     wrong_state,
 };
 
-use crate::state::{DUE, ENTRIES, LAST_RUN, NAMES, NEXT, START, Start, TIMED, TIMES, TOLD};
+use crate::state::{CALLED, DUE, ENTRIES, LAST_RUN, NAMES, NEXT, START, Start, TIMED, TIMES, TOLD};
 use crate::{Entry, EntryId, Reply, RunRefused, When};
 
 const SWEPT_AT_ONCE: u64 = 4;
@@ -167,7 +168,20 @@ fn kept_new(
     NEXT.put(ctx, &(id + 1));
     ENTRIES.put(ctx, &id, &entry);
     ctx.set_return_data(abi::encode(&id));
+    let is_a_call = Unhindered(ctx).called_as().is_some();
+    if is_a_call {
+        CALLED.insert(ctx, &id);
+    }
+    Unhindered(ctx).ending(Ending::later(&id, None))?;
     Ok(id)
+}
+
+fn over(ctx: &ExecCtx, id: EntryId, outcome: awaits::WorkEnd) -> Result<(), Error> {
+    if !CALLED.has(ctx, &id) {
+        return Ok(());
+    }
+    CALLED.remove(ctx, &id);
+    Unhindered(ctx).end(&id, outcome)
 }
 
 fn when(ctx: &QueryCtx, entry: &Entry) -> Result<When, Error> {
@@ -200,7 +214,8 @@ pub(crate) fn cancel(ctx: &ExecCtx, id: EntryId) -> Result<(), Error> {
     ENTRIES.remove(ctx, &id);
     TOLD.remove(ctx, &id);
     undue(ctx, &entry)?;
-    Ok(())
+    let cancelled = format!("the run booked as entry {id} was cancelled");
+    over(ctx, id, awaits::WorkEnd::withdrawn(cancelled))
 }
 
 pub(crate) fn ran(ctx: &ExecCtx, id: EntryId, receipt: Receipt) -> Result<(), Error> {
@@ -223,6 +238,14 @@ fn ended(ctx: &ExecCtx, mut entry: Entry, receipt: Receipt) -> Result<(), Error>
         let heard = [told, abi::encode(&refused)].concat();
         ctx.emit_raw(entry.scheduler.clone(), heard, Wanted::Wanted);
     }
+    let of = format!("the run of {} booked as entry {}", entry.target, entry.id);
+    let came = match &receipt.outcome {
+        Outcome::Applied { .. } => awaits::WorkEnd::done(format!("{of} went through")),
+        Outcome::Rejected(refusal) => {
+            awaits::WorkEnd::failed(format!("{of} was refused: {}", refusal.sentence))
+        }
+    };
+    over(ctx, entry.id, came)?;
     let applied = matches!(receipt.outcome, Outcome::Applied { .. });
     if applied {
         ENTRIES.remove(ctx, &entry.id);

@@ -5,14 +5,16 @@ use std::collections::BTreeMap;
 
 use ::program::kernel::error_from;
 use ::program::{
-    AccountNumber, Error, ExecCtx, Principal, QueryCtx, Reply, Scheme, capacity, code, corrupt,
-    decoded, invalid, not_found, unauthorized, unexpected_reply, wrong_state,
+    AccountNumber, Ctx, Error, ExecCtx, Principal, QueryCtx, Reply, Scheme, capacity, code,
+    corrupt, decoded, invalid, not_found, unauthorized, unexpected_reply, wrong_state,
 };
 use abi::kernel::validators::{
     BLOCK_TIME_MS, LIMITS, Limits, MAX_MEMBERS, PREPARATION_BYTES, PREPARATION_MEMORY,
 };
 use abi::open::Open;
 use abi::version::Version;
+use approvals_contract::VoteCame;
+use awaits_contract::{AwaitedCall, BringTo, Ending, Ends as _, Unhindered, WorkEnd};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::{self as identity, Kind, Standing};
 use scheduler_contract::run_apart;
@@ -118,7 +120,12 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         Op::ClearHalo => clear_halo(ctx, signer),
         Op::Declare { speaks } => declare(ctx, signer, speaks),
         Op::WithdrawInvite { nonce } => withdraw_invite(ctx, &signer, &nonce),
+        Op::Carry { .. } | Op::Lapse => Err(not_its_own()),
     }
+}
+
+pub(crate) fn not_its_own() -> Error {
+    unauthorized("valset alone sends a passed op on, and says when a vote can no longer pass")
 }
 
 pub(crate) fn memberships(ctx: &QueryCtx) -> Result<Vec<Membership>, Error> {
@@ -306,7 +313,7 @@ fn leave(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
     let held = member(ctx, &key)?;
     unseatable(ctx, &held)?;
     let seated = validators(ctx)?.len();
-    remove(ctx, key);
+    remove(ctx, key)?;
     recount(ctx, seated)
 }
 
@@ -324,12 +331,21 @@ fn vote(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion) -> Result<(), Error> {
     }
     let needed = quorum(validators.len());
     let passed = voters.len() >= needed;
+    let work = named(ctx, &motion);
     if !passed {
+        if !VOTES.has(ctx, &record) {
+            crate::schedule::lapses(ctx, &motion)?;
+        }
         VOTES.put(ctx, &record, &voters);
         counted(ctx, &voters, needed);
-        return Ok(());
+        return Unhindered(ctx).ending(Ending::later(&work, None));
     }
     VOTES.remove(ctx, &record);
+    let ending = match motion {
+        Motion::Role { .. } => Ending::later(&work, None),
+        _ => Ending::Now,
+    };
+    Unhindered(ctx).ending(ending)?;
     enact(ctx, motion)?;
     recount(ctx, validators.len())?;
     ctx.set_return_data(abi::encode(&Voted::Enacted));
@@ -349,7 +365,7 @@ fn unvote(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion) -> Result<(), Error> {
         ));
     }
     left.retain(|voter| validators.contains(voter));
-    keep_votes(ctx, &record, &left);
+    keep_votes(ctx, &motion, &left)?;
     counted(ctx, &left, quorum(validators.len()));
     Ok(())
 }
@@ -373,11 +389,42 @@ fn counted(ctx: &ExecCtx, voters: &[Vec<u8>], needed: usize) {
     ctx.set_return_data(abi::encode(&counted));
 }
 
-fn keep_votes(ctx: &ExecCtx, record: &Vec<u8>, voters: &Vec<Vec<u8>>) {
+fn keep_votes(ctx: &ExecCtx, motion: &Motion, voters: &Vec<Vec<u8>>) -> Result<(), Error> {
+    let gone = WorkEnd::withdrawn("no validator votes for the motion any more");
     match voters.is_empty() {
-        true => VOTES.remove(ctx, record),
-        false => VOTES.put(ctx, record, voters),
+        true => dropped(ctx, motion, gone),
+        false => {
+            VOTES.put(ctx, &abi::encode(motion), voters);
+            Ok(())
+        }
     }
+}
+
+fn dropped(ctx: &ExecCtx, motion: &Motion, end: WorkEnd) -> Result<(), Error> {
+    let record = abi::encode(motion);
+    if !VOTES.has(ctx, &record) {
+        return Ok(());
+    }
+    VOTES.remove(ctx, &record);
+    tell_approvals(ctx, motion, |role, op| {
+        let why = end.said.clone();
+        let came = VoteCame::Dropped { why, after: None };
+        approvals_contract::Op::Voted { role, op, came }
+    });
+    Unhindered(ctx).end(&named(ctx, motion), end)
+}
+
+pub(crate) fn lapsed(ctx: &ExecCtx) -> Result<(), Error> {
+    let schedule = crate::schedule::Schedule::read(ctx)?;
+    let env = ctx.env();
+    for (record, _) in VOTES.all(ctx)? {
+        let motion = motion_of(&record)?;
+        if let Err(refusal) = schedule.permits(&env.chain_id, env.height, &motion) {
+            let why = format!("the motion can no longer pass: {}", refusal.message);
+            dropped(ctx, &motion, WorkEnd::failed(why))?;
+        }
+    }
+    Ok(())
 }
 
 fn recount(ctx: &ExecCtx, seated: usize) -> Result<(), Error> {
@@ -399,14 +446,14 @@ fn passed_by_those_left(ctx: &ExecCtx) -> Result<Option<Motion>, Error> {
     for (record, cast) in VOTES.all(ctx)? {
         let mut voters = cast.clone();
         voters.retain(|voter| validators.contains(voter));
+        let motion = motion_of(&record)?;
         if voters.len() != cast.len() {
-            keep_votes(ctx, &record, &voters);
+            keep_votes(ctx, &motion, &voters)?;
         }
         let stays_open = passed.is_some() || voters.len() < needed;
         if stays_open {
             continue;
         }
-        let motion = motion_of(&record)?;
         passed = admissible(ctx, &motion).is_ok().then_some(motion);
     }
     Ok(passed)
@@ -417,11 +464,64 @@ fn motion_of(record: &[u8]) -> Result<Motion, Error> {
 }
 
 fn sent(ctx: &ExecCtx, role: String, op: Vec<u8>) -> Result<(), Error> {
-    let program = ctx.env().role(&role)?.clone();
-    let message = ctx.emit_raw(program, op.clone(), Reply::Wanted);
+    ctx.env().role(&role)?;
+    let carry = Op::Carry {
+        role: role.clone(),
+        op: op.clone(),
+    };
+    let message = ctx.emit(&ctx.env().program, &carry, Reply::Wanted);
     let motion = Motion::Role { role, op };
     decide(ctx, &motion, Outcome::Sent);
     SENT.put(ctx, &message.seq, &motion);
+    Ok(())
+}
+
+pub(crate) async fn carry(ctx: &Ctx, role: String, op: Vec<u8>) -> Result<(), Error> {
+    let program = ctx.env().role(&role)?.clone();
+    let mut call = ctx.call_raw(program.clone(), op.clone());
+    let ticket = call.ticket()?;
+    let motion = Motion::Role { role, op };
+    let work = named(ctx, &motion);
+    let sent = AwaitedCall { program, ticket };
+    Unhindered(ctx).hold(sent.clone(), BringTo::Work(abi::encode(&work)))?;
+    if let Err(refusal) = call.await {
+        return refused(ctx, motion, &refusal);
+    }
+    decide(ctx, &motion, Outcome::Applied);
+    let goes_on = matches!(ctx.ends_later(ticket), Ok(Some(_)));
+    if !goes_on {
+        Unhindered(ctx).end(
+            &work,
+            WorkEnd::done("the motion passed, and its op applied"),
+        )?;
+    }
+    tell_approvals(ctx, &motion, |role, op| match goes_on {
+        true => approvals_contract::Op::Voted {
+            role,
+            op,
+            came: VoteCame::GoesOn(sent),
+        },
+        false => approvals_contract::Op::Decided {
+            role,
+            op,
+            refused: None,
+        },
+    });
+    Ok(())
+}
+
+fn refused(ctx: &ExecCtx, motion: Motion, refusal: &Error) -> Result<(), Error> {
+    let why = refusal.message.clone();
+    let code = refusal.code.clone();
+    let said = format!("the motion passed, and its op was refused: {why}");
+    Unhindered(ctx).end(&named(ctx, &motion), WorkEnd::failed(said))?;
+    let refused = Some(why.clone());
+    decide(ctx, &motion, Outcome::Refused { code, why });
+    tell_approvals(ctx, &motion, |role, op| approvals_contract::Op::Decided {
+        role,
+        op,
+        refused,
+    });
     Ok(())
 }
 
@@ -434,46 +534,37 @@ pub(crate) fn answered(
         return Ok(());
     };
     SENT.remove(ctx, &message);
-    let (outcome, refused) = match answer {
-        ::program::Outcome::Applied { .. } => (Outcome::Applied, None),
-        ::program::Outcome::Rejected(refusal) => {
-            let code = refusal.code.clone();
-            let why = refusal.message.clone();
-            let refused = Some(why.clone());
-            (Outcome::Refused { code, why }, refused)
-        }
-    };
-    decide(ctx, &motion, outcome);
-    tell_approvals(ctx, motion, refused);
-    Ok(())
+    match answer {
+        ::program::Outcome::Applied { .. } => Ok(()),
+        ::program::Outcome::Rejected(refusal) => refused(ctx, motion, refusal),
+    }
 }
 
 fn decide(ctx: &ExecCtx, motion: &Motion, outcome: Outcome) {
     let height = ctx.env().height;
-    DECIDED.put(
-        ctx,
-        &decided_key(ctx, motion),
-        &Decision { height, outcome },
-    );
+    DECIDED.put(ctx, &named(ctx, motion), &Decision { height, outcome });
 }
 
-fn decided_key(ctx: &QueryCtx, motion: &Motion) -> Vec<u8> {
+fn named(ctx: &QueryCtx, motion: &Motion) -> Vec<u8> {
     ctx.sha256(abi::encode(motion)).to_vec()
 }
 
 pub(crate) fn decision(ctx: &QueryCtx, motion: &Motion) -> Result<Option<Decision>, Error> {
-    DECIDED.get(ctx, &decided_key(ctx, motion))
+    DECIDED.get(ctx, &named(ctx, motion))
 }
 
-fn tell_approvals(ctx: &ExecCtx, motion: Motion, refused: Option<String>) {
+fn tell_approvals(
+    ctx: &ExecCtx,
+    motion: &Motion,
+    told: impl FnOnce(String, Vec<u8>) -> approvals_contract::Op,
+) {
     let Motion::Role { role, op } = motion else {
         return;
     };
     let Ok(seat) = ctx.env().role(abi::role::APPROVALS).cloned() else {
         return;
     };
-    let decided = approvals_contract::Op::Decided { role, op, refused };
-    run_apart(ctx, seat, abi::encode(&decided));
+    run_apart(ctx, seat, abi::encode(&told(role.clone(), op.clone())));
 }
 
 pub(crate) fn voices(
@@ -615,13 +706,19 @@ fn scheduled(ctx: &QueryCtx, motion: &Motion) -> Result<(), Error> {
 }
 
 fn enact(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
+    let work = named(ctx, &motion);
+    if let Motion::Role { role, op } = motion {
+        return sent(ctx, role, op);
+    }
+    put_in_force(ctx, motion)?;
+    Unhindered(ctx).end(&work, WorkEnd::done("the motion passed and was enacted"))
+}
+
+fn put_in_force(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
     match motion {
         Motion::Promote { key } => reseat(ctx, key, Role::Validator),
         Motion::Demote { key } => reseat(ctx, key, Role::Resident),
-        Motion::Remove { key } => {
-            remove(ctx, key);
-            Ok(())
-        }
+        Motion::Remove { key } => remove(ctx, key),
         Motion::Door { open } => {
             DOOR.put(ctx, &open);
             Ok(())
@@ -629,14 +726,20 @@ fn enact(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
         Motion::Role { role, op } => sent(ctx, role, op),
         Motion::ImportProtocol(proposal) => {
             crate::schedule::import(ctx, proposal);
-            Ok(())
+            lapsed(ctx)
         }
-        Motion::Upgrade(change) => crate::schedule::adopt(ctx, change),
+        Motion::Upgrade(change) => {
+            crate::schedule::adopt(ctx, change)?;
+            lapsed(ctx)
+        }
         Motion::Queries { policy } => {
             QUERIES.put(ctx, &policy);
             Ok(())
         }
-        Motion::Core(core) => crate::schedule::choose(ctx, core),
+        Motion::Core(core) => {
+            crate::schedule::choose(ctx, core)?;
+            lapsed(ctx)
+        }
         Motion::Web { archive } => crate::serving::adopt(ctx, archive),
         Motion::Setting(setting) => {
             let from = next_epoch(ctx, read_from(&setting))?;
@@ -652,7 +755,10 @@ fn enact(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
             }
             Ok(())
         }
-        Motion::CoreUpdate(update) => crate::schedule::update(ctx, &update),
+        Motion::CoreUpdate(update) => {
+            crate::schedule::update(ctx, &update)?;
+            lapsed(ctx)
+        }
     }
 }
 
@@ -736,18 +842,20 @@ fn reseat(ctx: &ExecCtx, key: Vec<u8>, role: Role) -> Result<(), Error> {
     Ok(())
 }
 
-fn remove(ctx: &ExecCtx, key: Vec<u8>) {
+fn remove(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
     for motion in [
         Motion::Promote { key: key.clone() },
         Motion::Demote { key: key.clone() },
         Motion::Remove { key: key.clone() },
     ] {
-        VOTES.remove(ctx, &abi::encode(&motion));
+        let gone = WorkEnd::withdrawn("the member the motion names is gone");
+        dropped(ctx, &motion, gone)?;
     }
     HALOLESS.remove(ctx, &key);
     SPEAKS.remove(ctx, &key);
     RUNS.remove(ctx, &key);
     MEMBERS.remove(ctx, &key);
+    Ok(())
 }
 
 fn room(ctx: &QueryCtx) -> Result<(), Error> {

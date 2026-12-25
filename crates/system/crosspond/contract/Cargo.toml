@@ -9,3 +9,4 @@ program = { path = "../../../sdk/program" }
 identity-contract = { path = "../../identity/contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
+awaits-contract = { path = "../../awaits/contract" }

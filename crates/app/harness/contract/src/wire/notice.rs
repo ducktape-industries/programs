@@ -2,8 +2,9 @@
 //! the first line, each left out when it has no value, then what it carries.
 use crate::{
     CallSaid, ContextPiece, HarnessNotice, MissingEntry, ModelKept, Place, PromptHunk, RoomRules,
-    UnansweredCall,
+    UnansweredCall, Waiter,
 };
+use awaits_contract::WorkWent;
 use identity_contract::Standing;
 
 pub fn notice_words(notice: &HarnessNotice) -> String {
@@ -155,6 +156,40 @@ fn parts(notice: &HarnessNotice) -> (Vec<String>, String) {
             vec![format!("at-work={at_work}"), format!("keep={keep}")],
             ROOM_FOR_WORK.to_owned(),
         ),
+        HarnessNotice::WaitsGone { left } => {
+            let mut said = WAITS_GONE.to_owned();
+            for one in left {
+                said.push_str("\n- ");
+                said.push_str(one);
+            }
+            (Vec::new(), said)
+        }
+        HarnessNotice::WorkEnded { of, outcome } => {
+            let mut keys = vec![format!("program={}", of.program)];
+            keys.extend(of.tool.iter().map(|tool| format!("tool={tool}")));
+            keys.push(match &of.waiter {
+                Waiter::Call { call, .. } => format!("call={call}"),
+                Waiter::Run { entry } => format!("run={entry}"),
+            });
+            keys.extend(of.about.iter().map(|about| format!("about={about}")));
+            keys.push(went_word(outcome.went).to_owned());
+            let mut carried = outcome.said.clone();
+            if let Some(link) = &outcome.link {
+                carried.push('\n');
+                carried.push_str(link);
+            }
+            (keys, carried)
+        }
+    }
+}
+
+const WAITS_GONE: &str = "wait_for is gone: a call that starts work now brings how it ended back to the conversation that made it, by itself. The waits this conversation still had are over and wake nobody. How each stands now:";
+
+fn went_word(went: WorkWent) -> &'static str {
+    match went {
+        WorkWent::Done => "done",
+        WorkWent::Failed => "failed",
+        WorkWent::Withdrawn => "withdrawn",
     }
 }
 

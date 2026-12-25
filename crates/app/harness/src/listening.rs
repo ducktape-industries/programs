@@ -1,6 +1,6 @@
 //! What an agent hears of each chat room is its choice there, in chat: its `listen` seeds
-//! each room it names once with every message (`j-*` every open room whose id starts `j-`), and its
-//! message waits watch a room (`Op::Watch`) without moving that choice.
+//! each room it names once with every message (`j-*` every open room whose id starts `j-`), and a
+//! watch it kept on a room (`Op::Watch`) ends without moving that choice.
 use ::program::{Error, ExecCtx, QueryCtx, unexpected_reply};
 use identity_contract::AccountNumber;
 use store::PageRequest;

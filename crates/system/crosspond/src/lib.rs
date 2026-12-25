@@ -514,6 +514,13 @@ pub fn describe(op: &Op) -> describe::Description {
             "Bring linked networks an account's new card".to_owned(),
             vec![field("account", Value::Account(*account))],
         ),
+        Op::Run {
+            link: id, account, ..
+        } => (
+            "Run a linked network's packet".to_owned(),
+            vec![link(id), field("account", Value::Account(*account))],
+        ),
+        Op::Ended { link: id, .. } => ("Bring a linked network an end".to_owned(), vec![link(id)]),
         Op::BringCards { link: id, .. } => (
             "Bring a linked network the cards that changed".to_owned(),
             vec![link(id)],

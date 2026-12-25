@@ -60,14 +60,6 @@ pub(crate) fn op(ctx: &QueryCtx, mut op: crate::Op) -> Result<crate::Op, Error> 
         | crate::Op::TakeBack { resource, .. }
         | crate::Op::Tell { resource, .. } => *resource = self::resource(ctx, resource.clone())?,
         crate::Op::Answered { at, .. } => *at = address(ctx, at.clone())?,
-        crate::Op::Wait {
-            event: crate::WaitFor::Message { channel, .. },
-            ..
-        }
-        | crate::Op::WaitSince {
-            event: crate::WaitFor::Message { channel, .. },
-            ..
-        } => *channel = room(ctx, channel)?,
         _ => {}
     }
     Ok(op)
@@ -78,11 +70,6 @@ pub(crate) fn place_key(ctx: &QueryCtx, key: &str) -> Result<String, Error> {
         Some(named) => Ok(place(ctx, named)?.key()),
         None => Ok(key.to_owned()),
     }
-}
-
-pub(crate) fn room(ctx: &QueryCtx, room: &str) -> Result<String, Error> {
-    let at = address(ctx, crate::rooms::address_of(room)?)?;
-    Ok(crate::rooms::of(&at))
 }
 
 pub(crate) fn root_key(ctx: &QueryCtx, key: &str) -> Result<String, Error> {

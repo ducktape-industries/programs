@@ -5,6 +5,7 @@ use ::program::{
     wrong_state,
 };
 use abi::open::Open;
+use awaits_contract::{Ending, Ends as _, WorkEnd};
 use identity_contract::{Query, Reply};
 
 use crate::delivery::{
@@ -115,6 +116,7 @@ pub(super) fn forget(ctx: &ExecCtx, path: &str, state: &Personal) -> Result<(), 
         }
     }
     for (asked, _) in REQUESTS.scan(ctx, REQUESTS.prefix_of(&folder))? {
+        ctx.end(&asked, WorkEnd::withdrawn("the folder is gone"))?;
         REQUESTS.remove(ctx, &asked);
     }
     for (given, _) in GRANTS.scan(ctx, GRANTS.prefix_of(&folder))? {
@@ -342,8 +344,11 @@ pub(crate) fn request(
         device,
         recipient,
     };
+    if REQUESTS.has(ctx, &id) {
+        ctx.end(&id, WorkEnd::withdrawn("the device asked again"))?;
+    }
     REQUESTS.put(ctx, &id, &pending);
-    Ok(())
+    ctx.ending(Ending::later(&id, None))
 }
 
 pub(crate) fn deliver(
@@ -376,6 +381,7 @@ pub(crate) fn deliver(
             return Err(invalid("no wrapped folder key"));
         }
         REQUESTS.remove(ctx, &id);
+        ctx.end(&id, WorkEnd::done("a holder delivered the folder's key"))?;
         GRANTS.put(ctx, &id, &grant);
     }
     Ok(())
@@ -394,6 +400,9 @@ pub(crate) fn rotate(ctx: &ExecCtx, path: String, change: Rotation) -> Result<()
     let statement = change.statement(&ctx.env().chain_id, &path, &state, &device);
     verified(ctx, &state.verifier, statement.clone(), change.proof)?;
     verified(ctx, &change.verifier, statement, change.next_proof)?;
+    for (asked, _) in REQUESTS.scan(ctx, REQUESTS.prefix_of(&(path.clone(), state.epoch)))? {
+        ctx.end(&asked, WorkEnd::withdrawn("the folder has another key now"))?;
+    }
     state.epoch += 1;
     state.verifier = change.verifier;
     CHAIN.put(ctx, &(path.clone(), state.epoch), &change.chain);

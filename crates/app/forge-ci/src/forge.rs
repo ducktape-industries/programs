@@ -17,6 +17,11 @@ pub(crate) fn program(ctx: &QueryCtx) -> Result<ProgramId, Error> {
     Ok(ctx.env().role(forge_contract::ROLE)?.clone())
 }
 
+pub(crate) fn link(ctx: &QueryCtx, tail: &[String]) -> Result<Option<String>, Error> {
+    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+    Ok(ducklink::path(&program(ctx)?, &tail))
+}
+
 fn ask(ctx: &QueryCtx, query: &Query) -> Result<Reply, Error> {
     ctx.query::<Query, Reply>(program(ctx)?, query)
 }

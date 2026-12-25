@@ -9,6 +9,7 @@ use crate::{
     Query, Reply, State, Target, Tone,
 };
 
+mod ends;
 mod history;
 mod origins;
 mod several;
@@ -39,6 +40,7 @@ fn chain() -> MockChain {
     let mut chain = MockChain::founded(roles);
     chain.seat::<Approvals>(PROGRAM);
     chain.seat::<Attribution>(attribution::PROGRAM);
+    chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.register(PROGRAM, 900);
     chain.register(attribution::PROGRAM, 902);
     chain.register("probe", PROBE);
@@ -485,6 +487,7 @@ fn op_variants_only_append() {
             "Decided",
             "CarryOn",
             "AskFrom",
+            "Voted",
         ]
     );
 }

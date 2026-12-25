@@ -57,7 +57,6 @@ harness: place keys
 harness: sealed parts on lines
 harness: conversations by channel
 harness: open conversations by place
-harness: waits not over
 harness: tallies
 harness: usage windows by provider let go
 harness: usage
@@ -66,7 +65,7 @@ harness: usage stats
 harness: promises retired
 harness: routes retired
 harness: notice queue retired
-harness: waits that no longer read
+harness: waits cleared
 harness: resumed lines withdrawn
 harness: when each agent last moved
 harness: frames in runs

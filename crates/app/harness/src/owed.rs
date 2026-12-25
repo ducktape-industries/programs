@@ -20,10 +20,9 @@ use crate::agents::{places_of, running, sender_words, thread};
 use crate::conversations::route;
 use crate::notice::UnansweredCall;
 use crate::state::{PLACES, THREADS};
-
 use crate::tools::Write;
 use crate::turns::say;
-use crate::{Body, Closed, Envelope, HarnessNotice, HeardInput, Op, Place, ThreadRow, Via, Wake};
+use crate::{Body, Closed, Envelope, HarnessNotice, HeardInput, Op, Place, ThreadRow, Via};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Record {
@@ -578,16 +577,7 @@ fn turn_ended(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
 }
 
 fn moves(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
-    for wake in crate::wakes::wakes(ctx, row.id)? {
-        let height_only = match wake {
-            Wake::Wait { wait } => crate::waits::height_only(ctx, wait)?,
-            _ => false,
-        };
-        if !height_only {
-            return Ok(true);
-        }
-    }
-    crate::waits::waits_for_a_message(ctx, row.agent, row.id)
+    Ok(!crate::wakes::wakes(ctx, row.id)?.is_empty())
 }
 
 pub(crate) async fn rested(ctx: &Ctx, id: u64) -> Result<(), Error> {

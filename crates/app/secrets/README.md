@@ -46,6 +46,11 @@ The vault's code is `crates/halo-extension-secrets/halo`, which builds this prog
 - **A node halo no longer places** can say nothing, so its unplacing by the placers is the one fact that its values are gone: on every change of halo's secrets slots, including the seed when it is placed, the current vault pages `Unplaced` and sends `Unplaced { node, secrets }` for each page of `Values` and `Waiting` of each such node and `Deleted` for each page of its `Deleting`. A node that is down but still placed keeps its values until a placer unplaces it.
 - **A run that ended refused.** The halo hands it back: `Unfinished` after a load follows everything again, and `Unanswered` carries the rows that run was handed, which the vault takes up as it does new ones.
 
+## How a call ends
+
+`Store` ends as the vault holds the value or cannot take it, or as another replaced it or its secret
+was removed. `Ask` ends as its answer is there, it was declined, it cannot be answered or it is closed.
+
 ## Permissions
 
 `Access { read, sign, inject }` names an ownership policy id for each, or null for the owner alone. `read` is the value itself, delivered to a device once the owner approves the ask: a caller is admitted when ownership's policy admits them (its owner, or a listed party, or anyone).

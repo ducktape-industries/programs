@@ -49,7 +49,7 @@ and its conversations root key; a `/` place that names no conversations place is
 Every place is keyed under the name conversations keeps its program's conversations under
 (conversations `KeptAs`), not the name the program runs under now, save chat, keyed by its
 contract's id (`chat_contract::PROGRAM`): `place_names` turns each place a conversations reply, an op or a
-tool write names into that name where it enters harness, so a binding, an owed answer or a wait
+tool write names into that name where it enters harness, so a binding or an owed answer
 made before a program's rename still matches what is heard after it. A change to how
 `place_names` spells a key moves the rows kept under the old spelling in the same change:
 `RespellPlaceKeys { limit }` (anyone) moves each part's last answerer, the places agents answer
@@ -117,7 +117,8 @@ until then `ChannelTallies` answers its tally null.
 it was opened bound to, or none for one opened unbound (an agent's canonical inbox).
 `BoundHere { at, page }` answers the open conversations bound to one place, a chat room or any
 resource's conversation (a task's, say), and how each stands: its agent, what it is asking, the
-block it opened at, its last activity's time, the model it keeps and the first wait armed on it.
+block it opened at, its last activity's time, the model it keeps and what it waits for: the newest work
+of its calls that goes on after its first answer (`WaitFor::Work`).
 It reads `open-at/`, which a binding adds to beside `by-channel/` and a close takes out of (by
 `open-room/`, the places each open conversation is listed at), so its first page holds open
 conversations however many closed before. `FillOpenPlaces { limit }` (anyone) adds the open
@@ -233,7 +234,7 @@ If an active source request pauses after acceptance, its continuation finishes o
 source model before preparation proceeds.
 Ordinary tools keep running once, with their original IDs and results returning here;
 existing sync/async continuation semantics still apply. Room binding, authority,
-transcript, waits and scheduled work do not move or reset.
+transcript, work under way and scheduled work do not move or reset.
 
 `Query::ModelChange { thread }` reads the latest request, its requester and block, and
 pending/prepared/applied/failed outcome. Preparation resolves the destination window.
@@ -468,8 +469,7 @@ at a room's top level the agent bound there first, else the listener that answer
 the first to listen, else the agent that answered there last; in a thread the agent that answered
 it last, else the one bound there; then the places around it, nearest first; then the agent the
 place's program says hears it whole (a direct room's agent peer, a quickchat's agent). A notice passes the turn as its
-text tags; its concerns only say whom it concerns. Each agent with a message wait on the channel
-has the wait ended by a post there. A relation from outside chat that another account made wakes
+text tags; its concerns only say whom it concerns. A relation from outside chat that another account made wakes
 the agent through attribution: a `Mention` (a mention in a page's notes) as a mention, and a
 `Result` (the outcome of a request it asked, such as an approval's answer) as a notice; a
 relation a program makes as itself, or another reason, wakes no one. `@channel`, `@all` and `@here` tag no one. An
@@ -509,18 +509,21 @@ A place is a chat channel, a thread there, or any other resource's conversation
 conversation at a part of one, such as a page's block (`Place::Part { at, root }`, `at` the
 part's address); a chat room named as a resource is its channel. A room's key is chat's place
 for its address (`chat_contract::place`): a channel's id, or `/` and the place's root key, so a part is
-heard, read and answered at that part. What an agent hears (a message, a reaction to its own message, the message a notice
+heard, read and answered at that part. What an agent hears (a message, the message a notice
 names, or another program relating it to one of its objects) is kept as `Body::Heard`, a typed
 envelope read when it is heard: who (`from=<name>/<account>`), the client it was signed from,
-why (`why=mention`, `direct`, `thread`, `listen`, `watch`, `waited`, `notice`,
-`reaction:<emoji>`, `agents` or `turn`), where, by the label the place's program gives
+why (`why=mention`, `direct`, `thread`, `listen`, `watch`, `notice`, `agents` or `turn`; `waited`
+and `reaction:<emoji>` stand in frames from when agents armed waits, and a reaction is told to no
+one now), where, by the label the place's program gives
 (conversations `Label`, `at="<title>"`), the address to post at
 (`post=<program>:<kind>:<id>`, each part `/<kind>:<id>`; an object with no conversation has
 `link=` or `of=` instead), its seq and thread, `owed=<id>` where it owes the message an answer, and `threads=off` where the place's program
 takes no thread replies (conversations `Switches`). `wire::heard` alone renders it: one line of
 the keys that have a value, then what was said. `Record` refuses it, since harness reads it
 itself. What harness itself tells a conversation is kept as `Body::Harness { notice }`, the
-facts of each kind of `HarnessNotice`: a wait or a wake over (`WaitOver`, `WakeOver`), a booked
+facts of each kind of `HarnessNotice`: how work one of its ops started ended (`WorkEnded`), what an
+agent waited for as the waits went (`WaitsGone`, and `WaitOver` and `WakeOver` in frames from
+before), a booked
 run's answer or refusal (`Ran`), a work conversation closed (`WorkClosed`), a room's rules
 (`Rules`), the network's context whole or what changed (`Context`, `ContextChanged`), the system
 prompt changed or read as sent again (`SystemChanged`, `SystemRestored`), a renewal (`Renewed`),
@@ -569,26 +572,24 @@ the chunks it names held by files, so harness then sends blobs `Taken` for them 
 (`src/taken.rs`): the bundle `ducktape blob put` made for them ends there. What else a command puts
 stays until its putter ends it with blobs `Taken` or `Release`. Each op is kept, with what it answered or why it was refused, under that
 tool call (`Carried` query), and the answer goes back to the command.
-Each message reaches one conversation of the agent. One said to it (its turn, a tag, a notice)
-goes to the conversation bound to its place where there is one, and ends a message wait of
-that conversation alone: a wait another conversation keeps there stays. Elsewhere, and for a
-message the agent only watches, one that ends a message wait reaches the waiting conversation
-alone, as its wake, and no other conversation is told it; else it goes to the canonical one.
+Each message reaches one conversation of the agent. An answer in a thread goes to the conversation
+that wrote there last (`spoke-last/`, `src/spoke_last.rs`), while it or its heir is open: it alone knows
+what it asked. A conversation opened for that very thread, and a review asked for, come before it. Else
+a message goes to the conversation bound to its place where there is one, else to the canonical one.
 Its places run from
 the most specific (a thread, then its channel or part, then the whole resource of a part),
 and at each a conversation bound to the place itself comes before one bound to a resource
 that covers it (`Covers`, below).
 `Covers { resource, place, covered }`, sent by the program the resource names as itself,
 says whether a resource covers a place (task, for each place an open task's links name):
-a conversation bound to the resource whole hears the place as above and posts, reacts and
-waits there as at its own, even where another conversation of its agent is bound to it. It
+a conversation bound to the resource whole hears the place as above and posts and reacts
+there as at its own, even where another conversation of its agent is bound to it. It
 writes the state it is sent, so a repeat changes nothing. A message heard through coverage
 and a notice whose `link` names that message reach the conversation once, whichever comes
 first: the second of the pair is not told, and the message heard again (an edit that relates
 it anew) is told as before.
-A conversation bound to a place posts, reacts, listens and waits for messages there alone:
-a tool call of it that writes such a chat op (directly or booked with `Book`), or a message
-wait, for another channel is
+A conversation bound to a place posts, reacts and listens there alone:
+a tool call of it that writes such a chat op (directly or booked with `Book`) for another channel is
 refused naming its places (a change room it opened counts as its own). It also posts, edits
 and deletes messages (no more) in each part of a resource it is bound to whole, in each place
 a resource it is bound to covers, and in each channel its agent's front matter lists in
@@ -603,7 +604,7 @@ never refused either. A forge review of a change (`ReviewSubmit`, directly or bo
 place's: any of its conversations submits it, whichever is bound to the change's room.
 `Renew { thread }` closes a bound conversation, or the current conversation of an agent
 that keeps a single conversation (below), and opens its heir at the same place in one op (a current conversation's heir becomes current) (the agent, its manager, or whom its claimed conversations row's policy lists, as
-for `Close`, since the heir starts a model turn): the heir takes over its waits and
+for `Close`, since the heir starts a model turn): the heir takes over its work under way and
 unanswered messages and starts its turn with a post naming the one it renews. A
 conversation that is neither, or closed already, is refused and stays as it is, so a
 renew never leaves its place without a conversation.
@@ -626,7 +627,7 @@ every place it is bound to, and it answers each input where
 it came from. It is refused while the agent has another conversation open there. A
 conversation that hears the place already is left as it is: one bound to no place (the
 canonical one hears every place no other conversation is bound to), or the one
-conversation of a single_conversation agent. It takes over the waits of the closed
+conversation of a single_conversation agent. It takes over the work under way of the closed
 conversation last bound there, as an `OpenThread` there would. `BindFor { account, thread, place }`
 is `Bind` sent by the program the place belongs to, as itself (task, as a task update hands
 the task to a conversation), for the account that sent it that op: harness judges `account`
@@ -806,7 +807,7 @@ separate. A restarted parent suppresses the batch result and prevents children t
 have not started from running; already-issued writes keep their ordinary lost-answer
 semantics. Ordinary calls no longer open a timed or one-block result window. The old
 `Settle`/`Settling` wire tags are retired; no timing window, booking or compatibility route remains.
-A `wait_for` is a call like any other, nested or not: it answers that it started. A gather whose
+A streamed call is a call like any other, nested or not: it answers that it started. A gather whose
 every child only started has itself only started; one that holds a result, a read, a failure or a
 start its call asked with `detach: true` is a result, which asks once the whole gather is in.
 
@@ -820,7 +821,7 @@ rather than rerunning child tools or silently discarding successful siblings.
  Chat reads harness's sanitized `Activity` projection for the chat input's place and
 any forming public `post` destination. Rows are identified by conversation, not
 agent, and report preparing, answering, tools, waiting, retrying or stopped from the
-existing loop, call, retry and wait state. Only a public `post` contributes answer
+existing loop, call, retry and under-way state. Only a public `post` contributes answer
 text; model text, thinking, tool arguments and results are not included. `Activity`
 and `ActivityTools` are available to anyone, like other harness queries.
 Within a permanent binding, a heard notice supplies its display destination;
@@ -838,13 +839,13 @@ much as any other. Input with no place cannot establish this origin, and
 consuming input from a different place clears the active origin rather than moving its work. Incidental reactions
 and tool destinations never grant visibility in another room. Lifecycle continuations
 retain only the origin active when consumed; a held wake cannot revive an origin that
-later input has cleared. Message waits carry their exact input pane, including notices.
+later input has cleared.
 A settled
-turn discards its projected tool history, including when an armed wait remains.
+turn discards its projected tool history, including while work it started goes on.
 An unread tool-result continuation is still the same turn, including while gathering
 its next model request; its destination and tool outcomes remain visible.
 
-A settled turn clears its activity row, while actual waiting (an armed wait or an open stream),
+A settled turn clears its activity row, while actual waiting (work under way or an open stream),
 scheduled retry and terminal failure remain visible until the owning lifecycle changes. A reply that starts over (`seq` back at 0) takes
 back what its calls showed or posted (the message is deleted, the reaction removed), and
 says so in a notice; a call that had not run yet never runs, and a call of another tool
@@ -922,12 +923,13 @@ for after it. A call whose result is in before the next model
 request is answered in place by that result, with no acknowledgement; a call still open is
 acknowledged and its result follows as a separate input. The acknowledgement only pairs the
 call in the transcript: in neither mode does it ask the model by itself. Neither does the answer
-of a call that only started something: a stream that opened, or a wait that is armed. It enters the
+of a call that only started something: a stream that opened. It enters the
 transcript in its call's place, and the turn rests until something with news in it arrives: a note
-of the stream, its end, the wait's event, another call's result, a message, a handed text. Nothing
-that arrives is held back for a stream or a wait still open, in `sync` too: the answer that it
-started ends the call. A stream that did not open and a wait that was refused answer with their
-failure, which is a result and asks. `calls.rs` marks an answer that only says so (`STARTED`)
+of the stream, its end, another call's result, a message, a handed text. Nothing
+that arrives is held back for a stream still open, in `sync` too: the answer that it
+started ends the call. A stream that did not open answers with its failure, which is a result and
+asks. So does the first answer of an op whose work goes on: it says what the op did, and that how it
+ends comes by itself. `calls.rs` marks an answer that only says so (`STARTED`)
 until it enters the transcript, where `turns.rs`'s `append`, the one place that makes the model
 due, reads the mark. A stream counts as listened to from the block it is registered in, so a
 conversation resting on one is never told that nothing is left to wake it; one that cannot be sent
@@ -937,7 +939,7 @@ wait; under `async` no call waits for another, so it changes nothing there. On a
 starts something it asks the model again as soon as that has started, for an agent that goes on
 with other work beside it. A nil tool (`post`, `chat_react`,
 `thread_topic`, `files_remove`, `files_move`, `files_set_list`, `forge_change_comment`,
-`forge_change_close`, `schedule_cancel`, `wait_cancel`, or a tool file with
+`forge_change_close`, `schedule_cancel`, or a tool file with
 `answer = "nil"`) is answered at once with a fixed text in both modes, never holds the wait,
 and says nothing more unless it fails; its failure arrives as an input. A nil tool's fixed
 answer is input like any result, so a turn of nil tools alone asks the model again at once,
@@ -987,7 +989,7 @@ in: the cut reads which server tool uses a request keeps from `pairing`, which a
 request. A read tool's result answers its call as any result does. A thread due to compact with nothing settled since its last summary says so
 once in a notice and compacts at the next settled input. Anthropic caches every
 breakpoint for an hour (`ttl: 1h`), so a wait shorter than that wakes on a warm cache. A
-conversation that ends a pass idle (no turn, open call, unseen or held input) that a wait, a
+conversation that ends a pass idle (no turn, open call, unseen or held input) that work under way, a
 watched stream, its place or being its agent's current conversation will wake, with a context
 of at least 100k tokens and no failed ask unresolved, books a check for the moment 5 minutes before its
 provider's cache expires after its last model call (Anthropic's `ttl: 1h`; OpenAI's 30-minute
@@ -1010,7 +1012,7 @@ line, its frame, line number and offsets) and `thread_read` (a frame, whole or a
 range), so neither a left-out input nor what a summary or a note covers is lost to it. A failed
 model call is told to the thread as a notice and not repeated until new input arrives.
 `Query::Wakes { thread }` lists what will wake a conversation again (an unseen input harness
-will ask the model with, a turn, open tool calls, a model call in flight, a retry, an explicit gather, an armed wait,
+will ask the model with, a turn, open tool calls, a model call in flight, a retry, an explicit gather, work under way,
 a streamed tool call, a booked run); none means nothing will. `WokenBy { thread, page }` answers the
 same a page at a time, as `HeldInputs` and `WithheldFrames` do what `Held` and `Withheld` answer whole:
 those three stay for readers from before the pages. A compute run or a workspace
@@ -1022,45 +1024,40 @@ so its end reaches the call however it comes, and one workspace no longer holds 
 stream whose listening run a harness update cut off is still heard through its events; once
 egress no longer holds its stream (checked on new code's first run and at the stream's
 deadline, never by the deadline alone), harness ends it with a notice that its end went
-unheard and how to read its result. A wait (`wait_for`, `Op::Wait`) keeps its own number and row
-(`Query::Wait`, `Waits` and `Armed` read it, and `Wakes` lists it, as it lists a tag that handed
-the turn to an agent whose answer comes back to this conversation). `wait_list` lists
-this conversation's open waits, or with `all` the agent's waits across conversations,
-ended ones included. Both views are oldest first, take `limit` (20 if omitted), and
-answer `next` to pass as `cursor` for the following page. For every event
-but a chat message harness arms it as a wake for the conversation (wake's `WakeMarked`, sent as
-the agent with the conversation as its listener and the wait's number as its mark, and `Unwait`
-sends `Cancel`): a height, a pod's end, a forge change (its source
-moving, a review filed on it, its close, its merge or its leaving a merge queue; `until`
-waits only for its close, merge or leaving a merge queue, never a push or a review; a leaving
-before the wait that the conversation was not told of ends it at once) or
-ref, a check on a forge commit ending (`status`: the next status forge records on that commit that
-is not `Pending`, in one context or any; refused once every check it names has ended), or a files
-path. **Whom a wake is for and how it ended are wake's rows, asked for as its end is heard and as a wait is
-read; harness keeps which wake backs a wait, and never watches its agents' ops for one.** The wake's
-end, heard through attribution, ends the wait as a
-`WaitOver` notice (`harness wait-over wait=N`) in the conversation that armed it, even when it ends inside its own
-arming; a wake cancelled by any path, which wake tells its account, drops the wait it backed. A wait armed
-before wakes took marks is found by its `wake-wait/` row, which nothing writes any more. What a wait is for can move
-between the agent's last read of it and the arming, so `Op::WaitSince` names that read as `seen`
-(a ref's commit, a change's source commit and newest review read, a path's files snapshot,
-a channel's newest seq read) and ends at once if it moved since: wake judges all but the
-message, which harness judges over the channel's later messages as it would have judged each
-post, a page a block (`Op::LookBack`), so neither a long channel nor an old `seen` holds a
-block; a post it matches meanwhile may end it before an older one is read. `wait_for` takes `seen` for every event with no end of its own to be refused for, and
-requires it for all of them but a message, so a new event of that kind needs a `seen` too. A chat message wait
-stays harness's, a filter on what harness already hears from chat; the message that ends it
-reaches the conversation as its heard input, marked `wait=N`. harness watches
-nothing else for a wait itself: the ops its own watchers sent, and the one that moved their
-waits onto wakes, are retired, each tag kept so no later op takes it. A conversation that takes a closed one's
-place is its heir: for a canonical one, the next canonical (`NewThread`, `ForkThread`, or the
-fresh one an input opens after a `Close`); for a bound one, the one `Renew` opens there, else
-the next `OpenThread` or `Bind` at its place.
-A wait, a wake or a booked run's report for a conversation that has closed reaches its heir,
-whose `Armed` lists the waits it took over. `Wakes` lists a pending booked run under the
-open conversation its report will reach, following closed predecessors through their heirs,
-not under the closed predecessors. With no heir the report is a notice on the closed one,
-never delivered to another.
+unheard and how to read its result.
+
+**Every op an agent sends reports back by itself.** A program answers a call once, and says at that
+answer whether the work goes on (awaits' `Later`); it says how the work ended with one `End`. Before
+harness sends an agent's op, from a tool call, a command under one or a booked run, it asks awaits to
+bring that call's end (`Hold`) to `Op::Brought`, whose `Waiter` names what sent it (`src/under_way.rs`).
+Harness reads neither the program nor the op, so work of a program written tomorrow reports back with
+no change here. A first answer that is the end is the call's result, and nothing follows it. One after
+which the work goes on is answered with `under_way`, which says so, and is kept as a row of the
+conversation (`under-way/`, `under-way-in/`; `Query::UnderWay`, `UnderWayOf` an agent, and `Wakes` lists it) until its end
+comes as one `WorkEnded` notice: the work's own `duck://` address, whether it is done, failed or
+withdrawn, and the program's one sentence. The op of a command is answered to the command alone, whose
+script reads that answer, so its end is all the conversation hears of it. Harness polls and rereads
+nothing: which calls are open is awaits' to know, and what the work is, its program's.
+
+Harness's own code changes under calls still out. A call whose run went with the old code
+(`resume.rs`) is asked of awaits once: one awaits still holds is answered in place when its answer
+comes, as `CallCame::Answer` of the same op, and one it holds no more is told lost. What reports to a
+conversation that has closed reaches its heir, which takes over what is under way as it opens. A
+conversation that takes a closed one's place is its heir: for a canonical one, the next canonical
+(`NewThread`, `ForkThread`, or the fresh one an input opens after a `Close`); for a bound one, the one
+`Renew` opens there, else the next `OpenThread` or `Bind` at its place. With no heir an end or a booked
+run's report goes to the agent's current conversation, and is a notice on the closed one only where
+the agent has none open. `Wakes` lists a pending booked run under the open conversation its report
+will reach, following closed predecessors through their heirs, not under them.
+
+An agent waits for nothing by asking harness: there is no op, tool or row for it. What someone else
+started is waited for by the program that keeps the agent's work (task `Await`), and work due at a
+block is an op booked for it (`Book`). Until this, agents armed waits, each kept here and most backed
+by an alarm in wake. The upgrade walk `waits cleared` (`src/waits.rs`) tells each open conversation that
+had some once, in one `WaitsGone` notice, how each thing it waited for stands now or that it is no
+longer watched, and removes every row of them. wake went with them: what a network that still runs it
+tells of an alarm wakes no conversation.
+
 An agent's late word goes where people look (`buried.rs`). A thread, or a part of a resource such as a
 page's block, is buried once `NEWER_POSTS` (5) posts were started at the resource's top level since a
 person last wrote there, or since it opened where none did; automatic notices, replies and deleted
@@ -1079,8 +1076,7 @@ agent's signs elsewhere (`connect`, or `ducktape` in a shell).
 A message that passes an agent its turn is owed an answer where it was said, and harness records
 it (`records/`): one record for the agent, held by the conversation that heard it. A notice, a
 sealed place or one that takes no posts holds none, since the agent could never answer there.
-harness shows the record's id as the conversation hears the message (`heard owed=N …`, with
-`wait=W` when it ends a wait). Any post of the agent answers by where it is: in the message's
+harness shows the record's id as the conversation hears the message (`heard owed=N …`). Any post of the agent answers by where it is: in the message's
 thread (the one a top-level message opens included), or at the room's top level for a message said
 there, it closes every record of the agent at that place up to that post; a place with no threads
 is answered in place. A post at the top level that links a buried thread answers there too (above).
@@ -1092,16 +1088,17 @@ pages an agent's open records. `OpenWork` bound to a place moves the opener's re
 the work conversation, and a `Hand` sent with records named in `owed` moves them to the
 conversation it hands to; each answers them from then on. When a conversation's turn ends (nothing asking, no call open,
 nothing due, no failure unresolved, not closed or external) with a record it holds still open and
-nothing to move it again (no wake but a wait for a height, and no message wait), harness tells the
+nothing to move it again (no wake), harness tells the
 conversation once (`harness unanswered`, each record by its id, who and where), which starts a
 turn; when it ends that way again, harness posts an `ended-unanswered` notice as the agent where
 the message was said, tells the manager once in the manager report, and lets the record go. A conversation that carries
-given work and whose turn ends the same way with nothing to wake it again (no wake but a wait on a
-files path, which nothing has to write, and no message wait; a tag that handed the turn to an agent
+given work and whose turn ends the same way with nothing to wake it again (no wake; a tag that handed the turn to an agent
 that still acts, whose answer comes back here, is a wake, `Wake::Handed`, read from `handed-by/`) is told once (`harness resting`, each
-place it was given by `given=`), which starts a turn: it takes the work's next step, waits on the
-event of whoever owns it, or finishes it. It is told again only after it hears something new (a
-post, a heard input, or a notice of harness's other than this one); a record still owed is asked
+place it was given by `given=`), which starts a turn: it takes the work's next step, says what the
+work waits on, or finishes it. Whether a piece of work waits on someone or something else is its own
+program's to say, so harness first asks each program that gave it (the shared `link_standings`
+query its interface names) and tells nothing where one answers that it waits. It is told again only
+after it hears something new (a post, a heard input, or a notice of harness's other than this one); a record still owed is asked
 first. harness reads this in a message it sends itself as the turn ends (`Rested { thread }`, from
 harness alone), so the posts the turn made, and the turn each one handed on, are heard first. A
 record whose message is gone, or was said where the agent no longer reads (a page since filed in a
@@ -1166,16 +1163,8 @@ are unchanged, so pre-existing serialized callbacks cannot execute or rebook. `R
 (anyone) removes at most `limit` legacy ids after `after`, cancelling only scheduler entries indexed
 by those ids and deleting their records and debtor/asker indexes. It returns the last removed id
 when more remain, otherwise null; continue from that cursor. Retirement makes no kept/dropped claim
-about the underlying work. Ordinary booked runs, event waits, note delivery and
+about the underlying work. Ordinary booked runs, note delivery and
 per-agent summary directives are unchanged.
-
-`RetireWaits { ids }` (anyone) removes each named wait whose stored row this code can no longer
-read, as one written with a wait event since dropped, with its agent's (`waits`, `not-over`), thread's (`armed`)
-and wake's index entries, and answers the ids it removed. A row that still reads stays as it is.
-An upgrade walks every wait by itself.
-An agent's waits not over are kept by agent in `not-over/`, beside each conversation's (`armed`),
-written and removed with them: `WaitsNotOver { agent }` answers how many and the newest of them,
-which the Agents list draws, while `Waits` keeps answering every wait, open and ended.
 
 `EndReadCustody { from, to }` (the validators' vote, or an account holding the name harness runs
 under) has blobs let go of the reads harness was answered, in its own bundles numbered `from` up to
@@ -1188,8 +1177,6 @@ keep its answer readable.
 `LinkPreviews` answers the `link_previews` contract (`store::labels`) for harness's own links: an
 agent's link (`<agent>`, `create/<agent>`, `<agent>/<tab>`) reads as its account's name, and a
 conversation's (`<agent>/<place>`) as its topic, else its title, else its agent's name.
-`FillWaitsNotOver { limit }` (anyone) adds the waits armed before that set began, walking at most
-`limit` of `waiting/` a block and booking itself until done; an ended wait is never added.
 Each table harness keeps is named in its `TABLES`, so schema-diff marks a variant dropped from any
 kept row's type `!` before code that drops it ships.
 
@@ -1277,7 +1264,7 @@ something (`Writes`) and one for all that run work on a computer (`Runs`). The k
 the tool sends and never named by its file, so a tool file a network writes tomorrow has one without
 saying it: a tool file's is the strongest of its steps (a query or a `GET` looks, an op or any other
 request writes, a workspace or compute step runs), a built-in tool's its `KIND`, which follows `WRITES`
-unless the tool says otherwise, and `gather` and the waits have none. It also answers the icon the tool
+unless the tool says otherwise, and `gather` has none. It also answers the icon the tool
 says for itself, by its Lucide 1.x file name: a built-in tool's `ICON`, which every one must
 say, or a tool file's `icon`, and none for a file that says none, so most calls, which only read, do not
 all look alike; a reader draws the kind where there is no icon. Nothing checks the name, and one Lucide
@@ -1294,7 +1281,7 @@ over while a call it made still streams (`streaming/`). A turn goes on while its
 picture is shown to it (`looking/`) and where a busy model is asked again in the next block (`retry/`), so
 no step between two asks says that the work has ended. Each comes with the place it is bound to, its topic and the message that last asked
 its agent for something (`asked-in/`, kept as a conversation hears one: who wrote it, where it stands and its
-thread; a notice, a reaction and what ended a wait ask for nothing). A topic is an agent's note to itself, so
+thread; a notice asks for nothing). A topic is an agent's note to itself, so
 a reader names work that is bound to no named thing by the words that gave it. One that only waits for an
 event, or for a time at which its model is asked again, is not at work. It names no step of a turn, so it moves only as work begins, ends, is
 asked for or is named anew; `TurnsNow` for the conversations it names says what each is doing. A reader that shows who
@@ -1319,7 +1306,7 @@ and which conversation was told and when.
 `TurnsNow` gives it, a `gather` as the calls it holds, what it posted and where, where a turn ended and
 the words it ended on, which calls came back or were refused, and the duck:// links a call that writes
 answered, which is what the work has made so far. No tool input, no result and no private text crosses,
-and what the agent does for its own affairs (its topic, waits and bookings) is left out, so a reader can
+and what the agent does for its own affairs (its topic and bookings) is left out, so a reader can
 go back over a long piece of work to the ask that began it. The words are the tools' of today, whenever
 the call was made.
 
@@ -1399,9 +1386,8 @@ beside it.
   fetch it. `async` asks the model again as soon as a result or a message arrives, while other
   calls may still be outstanding. It is the intended way to work: it keeps a model free while
   long calls run. A model asked with nothing to do before the calls still open answer ends its
-  turn with no call, and each answer wakes it as it comes; a `wait_for` on a block count beside
-  them only adds a turn with nothing learned, so the manual and that tool's description say to end
-  the turn. Start the long call (a build, a wait) and the turn rests, free for messages,
+  turn with no call, and each answer wakes it as it comes; so the manual says to end
+  the turn. Start the long call (a build) and the turn rests, free for messages,
   until its news arrives; make the calls of other work in the same turn, or give the long call
   `detach: true` to be asked again as soon as it has started.
   `sync` waits until every outstanding tool call has a terminal result, except calls made with
@@ -1410,7 +1396,7 @@ beside it.
   it, a call still open reading as above. It suits an agent whose work is one tight loop of calls,
   like a builder writing code. In both, a
   result call's acknowledgement alone never asks the model, nor does the answer that a stream
-  opened or a wait is armed, a turn made only of nil calls (none
+  opened, a turn made only of nil calls (none
   of them a `post`) is asked again with their fixed answers, and tools still run concurrently.
 - `opens_with` (a list of files paths; default empty): files whose trimmed text opens each model
   call's system prompt, one block per file in list order, read at the configuration's snapshot.

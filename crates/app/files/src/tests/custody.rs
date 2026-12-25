@@ -189,6 +189,7 @@ fn a_program_s_op_is_refused_what_a_file_holds_once_a_storage_does_and_a_query_r
     let mut chain = ::program::MockChain::default();
     chain.seat::<Files>(PROGRAM);
     chain.seat::<Files>("reader");
+    chain.seat::<access::Access>("access");
     chain.seat::<Roster>(programs::PROGRAM);
     chain.hold(b"ada", 1);
     chain.profile(profile(1, "ada"));

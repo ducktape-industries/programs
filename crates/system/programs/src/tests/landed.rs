@@ -165,6 +165,44 @@ fn where_the_kernel_does_not_tell_a_change_books_the_fold_at_its_height() {
     assert_eq!(booked, [(MockHost::role(abi::role::SCHEDULER), fold)]);
 }
 
+fn told_awaits(store: &MockHost) -> Vec<awaits_contract::Op> {
+    let sent = store.take_emissions().into_iter();
+    let told = sent.filter(|message| message.target == MockHost::role(abi::role::AWAITS));
+    let read = told.map(|message| {
+        assert!(message.reply, "awaits' refusal undoes no change");
+        abi::decode(&message.payload).unwrap()
+    });
+    read.collect()
+}
+
+fn ends(store: &MockHost) -> Vec<(awaits_contract::WorkWent, Option<String>)> {
+    let told = told_awaits(store).into_iter();
+    let ends = told.filter_map(|op| match op {
+        awaits_contract::Op::End { outcome, .. } => Some((outcome.went, outcome.link)),
+        _ => None,
+    });
+    ends.collect()
+}
+
+#[test]
+fn a_change_ends_its_schedulers_call_as_it_lands_is_refused_or_is_cancelled() {
+    use awaits_contract::WorkWent;
+    let (store, code) = founded();
+    let at = crate::address_of(crate::PROGRAM, APP);
+    schedule(&store, 10, Change::Set(entry(APP, code))).unwrap();
+    assert_eq!(ends(&store), []);
+    tell(&store, 10, all_landed());
+    assert_eq!(ends(&store), [(WorkWent::Done, at.clone())]);
+    schedule(&store, 20, Change::Remove(APP.into())).unwrap();
+    store.take_emissions();
+    tell(&store, 20, refusing(APP, "it stays"));
+    assert_eq!(ends(&store), [(WorkWent::Failed, at.clone())]);
+    schedule(&store, 30, Change::Remove(APP.into())).unwrap();
+    store.take_emissions();
+    cancel(&store, 30, APP).unwrap();
+    assert_eq!(ends(&store), [(WorkWent::Withdrawn, at)]);
+}
+
 #[test]
 fn a_removal_that_landed_tells_awaits_what_stopped() {
     let (store, code) = founded();
@@ -173,20 +211,15 @@ fn a_removal_that_landed_tells_awaits_what_stopped() {
     store.take_emissions();
     tell(&store, 10, all_landed());
     tell(&store, 20, refusing(APP, "it stays"));
-    assert!(store.take_emissions().is_empty());
-    schedule(&store, 30, Change::Remove(APP.into())).unwrap();
-    store.take_emissions();
-    tell(&store, 30, all_landed());
-    let told = store.take_emissions();
-    let [message] = told.as_slice() else {
-        panic!("the removal told {told:?}");
-    };
     let stopped = awaits_contract::Op::Stopped {
         program: APP.into(),
     };
-    assert_eq!(message.target, MockHost::role(abi::role::AWAITS));
-    assert_eq!(message.payload, abi::encode(&stopped));
-    assert!(message.reply);
+    assert!(!told_awaits(&store).contains(&stopped));
+    schedule(&store, 30, Change::Remove(APP.into())).unwrap();
+    store.take_emissions();
+    tell(&store, 30, all_landed());
+    let told = told_awaits(&store).into_iter();
+    assert_eq!(told.filter(|op| *op == stopped).count(), 1);
     let id = MessageId {
         program: crate::PROGRAM.into(),
         seq: 0,
@@ -451,7 +484,8 @@ fn with_a_listener(env: Env) -> Env {
 
 fn told_apart(store: &MockHost) -> Vec<(String, Vec<u8>)> {
     let sent = store.take_emissions().into_iter();
-    let told = sent.map(|message| {
+    let apart = sent.filter(|message| message.target != MockHost::role(abi::role::AWAITS));
+    let told = apart.map(|message| {
         assert_eq!(message.target, MockHost::role(abi::role::SCHEDULER));
         assert!(message.reply, "the scheduler's refusal undoes nothing");
         match abi::decode(&message.payload).unwrap() {

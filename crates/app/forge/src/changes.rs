@@ -1,6 +1,7 @@
 //! The change ops: open, edit, close, review and merge. Acceptance reads
 //! refs and records, and the commit a merge lands or a rebase rewrites.
 
+use awaits_contract::WorkWent;
 use identity_contract::{CallsAccount as _, RequireAccount as _};
 use std::collections::BTreeSet;
 
@@ -160,7 +161,7 @@ pub(crate) fn close(
         by: actor.clone(),
     };
     crate::watchers::tell(ctx, &closed)?;
-    crate::line::left(ctx, repo, n, "it was closed")?;
+    crate::line::given_up(ctx, repo, n, "it was closed")?;
     Ok(OpReply::Change {
         height: env.height,
         n,
@@ -403,6 +404,8 @@ pub(crate) fn merged(
         by: actor.clone(),
     };
     crate::watchers::tell(ctx, &merged)?;
+    let said = format!("{repo} change {} merged as {}", change.n, result.to_hex());
+    crate::ends::merge_ended(ctx, repo, change.n, WorkWent::Done, said)?;
     crate::line::left(ctx, repo, change.n, "it merged outside the line")?;
     delete_merged_source(ctx, repo, &change)
 }

@@ -55,8 +55,6 @@ fn a_place_named_by_its_programs_name_now_is_keyed_by_the_name_its_conversations
         at.root_key()
     };
     assert_eq!(root_key(&ctx, &part(NOW)).unwrap(), part(KEPT));
-    let room = |program: &str| crate::rooms::of(&Address::of(change(program)));
-    assert_eq!(super::room(&ctx, &room(NOW)).unwrap(), room(KEPT));
 }
 
 #[test]

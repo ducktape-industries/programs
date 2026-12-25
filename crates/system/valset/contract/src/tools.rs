@@ -5,6 +5,10 @@ use ::program::tools::{Described, Tool, example};
 
 use crate::{Motion, Op, PageRequest, Query, Voted};
 
+pub const ENDS: &str = "\
+    Enroll at_once\nLeave at_once\nVote later\nSetHalo at_once\nClearHalo at_once\n\
+    Declare at_once\nWithdrawInvite at_once\nUnvote at_once\nCarry at_once\nLapse at_once\n";
+
 pub struct Ops;
 
 const KEY: [u8; 32] = [7; 32];
@@ -41,7 +45,7 @@ impl Described for Ops {
             ),
             told(
                 "Vote",
-                "Use it for any change only the validators together may make, such as upgrading a system program (a Role op to programs) or admitting a member; where the validators are people, ask each of them through approvals: a Role op as a vote target, any other motion (Promote, Demote, Remove, Door, ...) as an op target naming valset with this Vote encoded. Vote for a motion, as a validator's node key or as the account that manages the active program account a validator's node key sits on (each validator it manages votes). A motion passes once more than two thirds of the seated validators voted for it (n - (n - 1) / 3 of n), and is enacted at once: Promote a resident, Demote or Remove a member but never the last validator, open or close the Door, set which Queries the network answers (Signed or Open; a motion naming the current policy is refused), import a ledger's protocol history once, choose a later protocol and its activation block with Upgrade, move every node and halo to a new core with CoreUpdate (previous, the number the Decisions query answers now, and each platform's node and halo binary, every one held here at its length; it is refused, and its votes are void, once any later decision passed; the protocol version stays as it is, until an Upgrade begins a newer one that core executes), name binaries for the latest adopted protocol version alone with Core, refused while a CoreUpdate is the latest decision, put up the web app every node serves under /app with Web (its archive held here as a blob of kind web; the one it replaces stays held, so a vote for that one goes back), move a Setting (Limits: the fuel one frame may spend, one for each instruction it runs and about one for each nanosecond a node works for it, the memory_bytes one run may hold and the block_fuel one block may spend, all three at once, or null to run without limits, never below what a vote itself needs to run; BlockTime: the milliseconds between blocks; PreparationMemory: the bytes a validator's node may use to prepare one new code; these three in force from the first block of the next epoch; MemberCap: the most members the network admits, 1 to 1024, at once; each refused while the protocol this epoch ends on does not enforce it, and for what already stands), or send a Role's program op as the vote. Answers how it stands: counted with votes and needed, or enacted. For a Role op enacted means it was sent: the role's program may still have refused it, so read Decision with the same motion for what became of it. A vote stays until the motion passes, Unvote takes it back or its validator loses its seat.",
+                "Use it for any change only the validators together may make, such as upgrading a system program (a Role op to programs) or admitting a member; where the validators are people, ask each of them through approvals: a Role op as a vote target, any other motion (Promote, Demote, Remove, Door, ...) as an op target naming valset with this Vote encoded. Vote for a motion, as a validator's node key or as the account that manages the active program account a validator's node key sits on (each validator it manages votes). A motion passes once more than two thirds of the seated validators voted for it (n - (n - 1) / 3 of n), and is enacted at once: Promote a resident, Demote or Remove a member but never the last validator, open or close the Door, set which Queries the network answers (Signed or Open; a motion naming the current policy is refused), import a ledger's protocol history once, choose a later protocol and its activation block with Upgrade, move every node and halo to a new core with CoreUpdate (previous, the number the Decisions query answers now, and each platform's node and halo binary, every one held here at its length; it is refused, and its votes are void, once any later decision passed; the protocol version stays as it is, until an Upgrade begins a newer one that core executes), name binaries for the latest adopted protocol version alone with Core, refused while a CoreUpdate is the latest decision, put up the web app every node serves under /app with Web (its archive held here as a blob of kind web; the one it replaces stays held, so a vote for that one goes back), move a Setting (Limits: the fuel one frame may spend, one for each instruction it runs and about one for each nanosecond a node works for it, the memory_bytes one run may hold and the block_fuel one block may spend, all three at once, or null to run without limits, never below what a vote itself needs to run; BlockTime: the milliseconds between blocks; PreparationMemory: the bytes a validator's node may use to prepare one new code; these three in force from the first block of the next epoch; MemberCap: the most members the network admits, 1 to 1024, at once; each refused while the protocol this epoch ends on does not enforce it, and for what already stands), or send a Role's program op as the vote. Answers how it stands: counted with votes and needed, or enacted. For a Role op enacted means it was sent: what became of it is the vote's end, and Decision answers it for the same motion. A vote stays until the motion passes, Unvote takes it back, its validator loses its seat or a later decision leaves the motion no way to pass. The vote's end comes to its caller when the motion passes, with what its op came to in the role's program, or when it can't pass any more, with why.",
                 Op::Vote(Motion::Door { open: true }),
             ),
             told(
@@ -72,6 +76,19 @@ impl Described for Ops {
                 "Unvote",
                 "Take back what you voted for a motion that has not passed: as a validator's node key its own vote, as the account that manages validators' accounts each vote cast for them. A motion no validator votes for any more is gone. Refused where none of those votes stands. Answers counted, with the votes left and needed.",
                 Op::Unvote(Motion::Door { open: true }),
+            ),
+            told(
+                "Carry",
+                "valset's own: the run a passed Role motion's op goes out to the role's program in. Refused from anyone else.",
+                Op::Carry {
+                    role: "programs".into(),
+                    op: vec![0],
+                },
+            ),
+            told(
+                "Lapse",
+                "valset's own, booked for the block a protocol motion begins at: each open motion that can no longer pass ends. Refused from anyone else.",
+                Op::Lapse,
             ),
         ]
     }

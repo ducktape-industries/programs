@@ -27,8 +27,8 @@ pub(crate) struct OpenTask {
     pub(crate) steps: Steps,
     /// The message the route names, until the conversation says it is there.
     pub(crate) landing: Option<u64>,
-    /// How long the task has waited on what it waits on.
-    pub(crate) waited: Option<Entity<Age>>,
+    /// How long the task has waited on each thing it waits on, one a line under its title.
+    pub(crate) waited: Vec<Entity<Age>>,
 }
 
 impl OpenTask {
@@ -129,7 +129,7 @@ impl Tasks {
             return;
         };
         let linked = self.open.links.iter().flat_map(|links| links.rows());
-        let waited = (self.open.head()).and_then(|task| task.wait.as_ref());
+        let waited = self.open.head().into_iter().flat_map(|task| &task.waits);
         let shown: Vec<String> = (linked.map(|(link, _)| link))
             .chain(waited.map(|wait| &wait.link))
             .cloned()
@@ -139,10 +139,13 @@ impl Tasks {
         });
     }
 
-    pub(crate) fn age_the_wait(&mut self, cx: &mut Context<Self>) {
-        let held = self.open.waited.take();
-        let since = self.open.head().and_then(|task| task.waits_since());
-        self.open.waited = since.map(|since| age::told(held, since, self.now.unwrap_or(since), cx));
+    pub(crate) fn age_the_waits(&mut self, cx: &mut Context<Self>) {
+        let mut held = std::mem::take(&mut self.open.waited).into_iter();
+        let since = self.open.head().map(|task| task.waits_since());
+        let now = self.now;
+        self.open.waited = (since.unwrap_or_default().into_iter())
+            .map(|since| age::told(held.next(), since, now.unwrap_or(since), cx))
+            .collect();
     }
 
     pub(crate) fn toggle_card(&mut self, link: &str, cx: &mut Context<Self>) {

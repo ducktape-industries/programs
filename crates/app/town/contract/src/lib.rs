@@ -27,6 +27,7 @@ pub const ROOM: &str = "field";
 )]
 pub enum Op {
     #[tool_op(
+        ends = at_once,
         description = "Prepare the fixed Town room's live grants and session declaration. Idempotent; changes no player position."
     )]
     Prepare,

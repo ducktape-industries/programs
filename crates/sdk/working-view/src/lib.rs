@@ -35,7 +35,7 @@ pub enum Doing {
     },
     /// Writing a post.
     Writing,
-    /// Waiting for an event it set a wait for.
+    /// Waiting for work one of its calls started.
     Waiting,
     /// Asking its model again after a failed ask.
     Retrying,

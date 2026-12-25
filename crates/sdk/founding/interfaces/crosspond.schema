@@ -264,6 +264,25 @@
       }
     ],
     [
+      "AwaitedCall",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "ticket",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "BTreeMap<String, Vec<u64>>",
       {
         "sequence": {
@@ -371,6 +390,69 @@
           "fields": {
             "unnamed_fields": [
               "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CallBrought",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "AwaitedCall"
+              ],
+              [
+                "came",
+                "CallCame"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CallCame",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Answer",
+              "CallCame__Answer"
+            ],
+            [
+              1,
+              "End",
+              "CallCame__End"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "CallCame__Answer",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Result<Vec<u8>, Refusal>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CallCame__End",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "WorkEnd"
             ]
           }
         }
@@ -1585,6 +1667,16 @@
               62,
               "CarryOn",
               "Op__CarryOn"
+            ],
+            [
+              63,
+              "Run",
+              "Op__Run"
+            ],
+            [
+              64,
+              "Ended",
+              "Op__Ended"
             ]
           ]
         }
@@ -1920,6 +2012,33 @@
               [
                 "link",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Ended",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "packet",
+                "[u8; 32]"
+              ],
+              [
+                "brought",
+                "CallBrought"
               ]
             ]
           }
@@ -2511,6 +2630,41 @@
               [
                 "rows",
                 "Rows"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Run",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "packet",
+                "[u8; 32]"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "port",
+                "String"
+              ],
+              [
+                "op",
+                "Vec<u8>"
               ]
             ]
           }
@@ -5646,8 +5800,21 @@
               4,
               "RunningAt",
               "Step__RunningAt"
+            ],
+            [
+              5,
+              "Called",
+              "Step__Called"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Step__Called",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -5994,6 +6161,18 @@
                 "()"
               ],
               [
+                "called/",
+                "()"
+              ],
+              [
+                "goes-on/",
+                "()"
+              ],
+              [
+                "unanswered/",
+                "Unanswered"
+              ],
+              [
                 "named",
                 "Vec<Relay>"
               ],
@@ -6157,6 +6336,29 @@
               [
                 "validators",
                 "Vec<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Unanswered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "packet",
+                "[u8; 32]"
+              ],
+              [
+                "answer",
+                "Vec<u8>"
               ]
             ]
           }
@@ -6579,6 +6781,82 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "WorkEnd",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "went",
+                "WorkWent"
+              ],
+              [
+                "said",
+                "String"
+              ],
+              [
+                "link",
+                "Option<String>"
+              ],
+              [
+                "data",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WorkWent",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Done",
+              "WorkWent__Done"
+            ],
+            [
+              1,
+              "Failed",
+              "WorkWent__Failed"
+            ],
+            [
+              2,
+              "Withdrawn",
+              "WorkWent__Withdrawn"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "WorkWent__Done",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WorkWent__Failed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WorkWent__Withdrawn",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

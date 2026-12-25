@@ -647,8 +647,9 @@ pub(crate) async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Err
     for id in ids {
         halo_queue::lose_left(ctx, &node, id).await?;
     }
+    halo_queue::lost_on(ctx, left, &Op::Lost { node, limit }).await?;
     ctx.set_return_data(abi::encode(&left));
-    halo_queue::lost_on(ctx, left, &Op::Lost { node, limit }).await
+    Ok(())
 }
 
 pub(crate) fn hear(ctx: &ExecCtx) -> Result<(), Error> {

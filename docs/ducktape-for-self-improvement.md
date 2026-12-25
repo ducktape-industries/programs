@@ -237,7 +237,7 @@ The workspace's own files are what make its bytes the SDK's bytes. If you bring 
 What each part of the program is:
 
 - **The interface.** `Op`, `Query` and `Reply` are borsh enums that derive `BorshSchema`. `#[derive(program::Ask)]` with `#[ask(Reply::Total(u64))]` on a query names its reply, which the SDK holds the program to (`const ANSWERS`), so a view asks `tally_contract::ask::Total` and gets a `u64`. A view lets the question stand and hears each answer that moved; the program declares nothing for it. ([the programs guide](../crates/system/programs/README.md) §2)
-- **What it tells an agent.** `#[derive(program::Described)]`: `#[tool_about]` on each enum, and `#[tool_op]` or `#[tool_query]` on each variant, with a description, a `returns` type and an example. `network_schema` reads these back. ([the programs guide](../crates/system/programs/README.md) §2)
+- **What it tells an agent.** `#[derive(program::Described)]`: `#[tool_about]` on each enum, and `#[tool_op]` or `#[tool_query]` on each variant, with whether its answer is its end (`ends = at_once`, or `later` where work goes on that its caller hears the end of), a description, a `returns` type and an example. `network_schema` reads these back. ([the programs guide](../crates/system/programs/README.md) §2)
 - **State.** `Item` and `Map` from `store`, each one prefix in the program's own key space, and every one of them named in `TABLES` with its row type. That list is how an update that would misread old rows is caught before it lands, so a test fails on a key no table names, and a program that names none says `&[]`. ([the programs guide](../crates/system/programs/README.md) §3)
 - **What it calls.** `program::calls!()` reads the crate's `Cargo.toml`: each `<name>-contract` crate it links is a program it speaks to, with the interface it was built against. A network that takes your update checks those against what it runs. To call another program, link its contract, and never its code. If your own contract crate links one, your program links it too, and the build tells you which.
 - **What it cannot run without.** `Program::REQUIRES` names what yours needs on a network before its first block, a role where it reaches one (`roles`) and a program by id only where it calls that one (`programs`), and what its node code is granted there if it has any. A founding, and Apps when a person adds your program, read it from your code. tally needs nothing, so it says nothing. ([the programs guide](../crates/system/programs/README.md) §2)
@@ -417,11 +417,12 @@ An update is where a program meets rows, clients and other programs that were th
  }
 --- a/tally/contract/src/lib.rs
 +++ b/tally/contract/src/lib.rs
-@@ -23,6 +23,12 @@
+@@ -24,6 +24,13 @@
          example = examples::add
      )]
      Add { by: u64 },
 +    #[tool_op(
++        ends = at_once,
 +        description = "Take back what your own account added. Refused past what it added. Returns the new total.",
 +        returns = u64,
 +        example = examples::take
@@ -629,6 +630,7 @@ ducktape op programs '{"schedule_over_in": {"expected": .., "blocks": 60, "chang
 - A change refused `wrong_state` means someone else's deploy got there first or is waiting. Read what's there before anything else.
 - A blob you put isn't code the network may run until the blobs role holds it.
 - A new id with no `<owner>/` is refused.
+- An `Op` whose work goes on after its answer says `ends = later` and ends that work once, on every way it can stop. ([awaits](../crates/system/awaits/README.md))
 - An `Op` appended by an update needs its entry in `RETURNS` too, when it returns something: the contract takes it from `#[tool_op(returns = ..)]`, and a contract that says otherwise than its program fails the pack.
 - A view whose SDK pin is older than a reply it reads can't decode it.
 - A field added to an existing variant changes its bytes. That's a new variant.

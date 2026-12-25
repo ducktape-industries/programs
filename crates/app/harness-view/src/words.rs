@@ -205,7 +205,7 @@ fn drawn(card: &Card, now: u64) -> impl PartialEq + '_ {
         asking,
         failing,
         serving,
-        waits,
+        under_way,
         note,
     } = card;
     let moved = last_time.map(|then| design::ago(now, then));
@@ -214,7 +214,7 @@ fn drawn(card: &Card, now: u64) -> impl PartialEq + '_ {
         asking.iter().map(drawn_of).collect::<Vec<_>>(),
     );
     let counts = (open, closed, serving);
-    (name, note, setup, counts, moved, spoken, failing, waits)
+    (name, note, setup, counts, moved, spoken, failing, under_way)
 }
 
 /// Whether every screen draws an agent the same by either card.

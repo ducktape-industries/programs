@@ -91,7 +91,8 @@ A ring rings 45 seconds (`RING_MS`, Huddle's ring, the same on a network of
 any block speed), until the person answers it by
 opening a session that names it or declines it. `Ring` books the program's own
 `Expire` for that moment, which marks a ring still unanswered as run out, so
-every end of a ring is a write a follower sees. `Ringing { account, page }`
+every end of a ring is a write a follower sees. The call that rang ends there too, with how it was
+answered: a session, declined, or no answer. `Ringing { account, page }`
 answers the rings still ringing for an account, oldest first, a page at a time
 (`next` resumes), from an index that holds only ringing rings. `LinkPreviews { paths, page }`
 answers the link_previews contract (`store::labels`): a ring's link (`[room, ring]`) reads as its

@@ -946,6 +946,25 @@
       }
     ],
     [
+      "AwaitedCall",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "ticket",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Binding",
       {
         "struct": {
@@ -1566,6 +1585,69 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "CallBrought",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "AwaitedCall"
+              ],
+              [
+                "came",
+                "CallCame"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CallCame",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Answer",
+              "CallCame__Answer"
+            ],
+            [
+              1,
+              "End",
+              "CallCame__End"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "CallCame__Answer",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Result<Vec<u8>, Refusal>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CallCame__End",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "WorkEnd"
+            ]
+          }
         }
       }
     ],
@@ -3790,6 +3872,16 @@
               18,
               "RoomForWork",
               "HarnessNotice__RoomForWork"
+            ],
+            [
+              19,
+              "WaitsGone",
+              "HarnessNotice__WaitsGone"
+            ],
+            [
+              20,
+              "WorkEnded",
+              "HarnessNotice__WorkEnded"
             ]
           ]
         }
@@ -4152,6 +4244,21 @@
       }
     ],
     [
+      "HarnessNotice__WaitsGone",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "left",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "HarnessNotice__WakeOver",
       {
         "struct": {
@@ -4191,6 +4298,25 @@
               [
                 "topic",
                 "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HarnessNotice__WorkEnded",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "of",
+                "UnderWay"
+              ],
+              [
+                "outcome",
+                "WorkEnd"
               ]
             ]
           }
@@ -5662,16 +5788,6 @@
               "Op__Heard"
             ],
             [
-              18,
-              "Wait",
-              "Op__Wait"
-            ],
-            [
-              19,
-              "Unwait",
-              "Op__Unwait"
-            ],
-            [
               24,
               "ClaimConversations",
               "Op__ClaimConversations"
@@ -5735,11 +5851,6 @@
               46,
               "RunCall",
               "Op__RunCall"
-            ],
-            [
-              47,
-              "RetireWaits",
-              "Op__RetireWaits"
             ],
             [
               48,
@@ -5820,11 +5931,6 @@
               66,
               "Restore",
               "Op__Restore"
-            ],
-            [
-              67,
-              "FillWaitsNotOver",
-              "Op__FillWaitsNotOver"
             ],
             [
               68,
@@ -5952,16 +6058,6 @@
               "Op__FillOpenPlaces"
             ],
             [
-              95,
-              "WaitSince",
-              "Op__WaitSince"
-            ],
-            [
-              96,
-              "LookBack",
-              "Op__LookBack"
-            ],
-            [
               97,
               "LetGo",
               "Op__LetGo"
@@ -6005,6 +6101,11 @@
               105,
               "LetGoClosed",
               "Op__LetGoClosed"
+            ],
+            [
+              106,
+              "Brought",
+              "Op__Brought"
             ]
           ]
         }
@@ -6215,6 +6316,29 @@
               [
                 "thread",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Brought",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "waiter",
+                "Waiter"
+              ],
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "brought",
+                "CallBrought"
               ]
             ]
           }
@@ -6458,21 +6582,6 @@
       }
     ],
     [
-      "Op__FillWaitsNotOver",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__ForkThread",
       {
         "struct": {
@@ -6622,25 +6731,6 @@
               [
                 "provider",
                 "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__LookBack",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "wait",
-                "u64"
-              ],
-              [
-                "seen",
-                "u64"
               ]
             ]
           }
@@ -7047,21 +7137,6 @@
       }
     ],
     [
-      "Op__RetireWaits",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "ids",
-                "Vec<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Retry",
       {
         "struct": {
@@ -7364,63 +7439,6 @@
               [
                 "refused",
                 "RunRefused"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Unwait",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "wait",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Wait",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "thread",
-                "u64"
-              ],
-              [
-                "event",
-                "WaitFor"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__WaitSince",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "thread",
-                "u64"
-              ],
-              [
-                "event",
-                "WaitFor"
-              ],
-              [
-                "seen",
-                "Seen"
               ]
             ]
           }
@@ -8436,6 +8454,26 @@
       }
     ],
     [
+      "Option<UnderWay>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "UnderWay"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Usage>",
       {
         "enum": {
@@ -8530,26 +8568,6 @@
               1,
               "Some",
               "WaitFor"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<WaitRow>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "WaitRow"
             ]
           ]
         }
@@ -10014,6 +10032,29 @@
       }
     ],
     [
+      "PageResponse<UnderWay>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<UnderWay>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<UsageEgress>",
       {
         "struct": {
@@ -10095,29 +10136,6 @@
               [
                 "items",
                 "Vec<UsageStatRow>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PageResponse<WaitRow>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<WaitRow>"
               ],
               [
                 "next",
@@ -11215,21 +11233,6 @@
               "Query__Booking"
             ],
             [
-              22,
-              "Waits",
-              "Query__Waits"
-            ],
-            [
-              23,
-              "Wait",
-              "Query__Wait"
-            ],
-            [
-              24,
-              "Armed",
-              "Query__Armed"
-            ],
-            [
               25,
               "Card",
               "Query__Card"
@@ -11430,11 +11433,6 @@
               "Query__Inherited"
             ],
             [
-              76,
-              "WaitsNotOver",
-              "Query__WaitsNotOver"
-            ],
-            [
               77,
               "LinkPreviews",
               "Query__LinkPreviews"
@@ -11628,6 +11626,16 @@
               115,
               "KeptAtWork",
               "Query__KeptAtWork"
+            ],
+            [
+              116,
+              "UnderWay",
+              "Query__UnderWay"
+            ],
+            [
+              117,
+              "UnderWayOf",
+              "Query__UnderWayOf"
             ]
           ]
         }
@@ -11752,25 +11760,6 @@
     ],
     [
       "Query__Answerers",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "thread",
-                "u64"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Armed",
       {
         "struct": {
           "fields": {
@@ -13042,6 +13031,40 @@
       }
     ],
     [
+      "Query__UnderWay",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__UnderWayOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Usage",
       {
         "struct": {
@@ -13286,55 +13309,6 @@
               [
                 "page",
                 "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Wait",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "wait",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Waits",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "agent",
-                "u64"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__WaitsNotOver",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "agent",
-                "u64"
               ]
             ]
           }
@@ -13855,16 +13829,6 @@
               "Reply__Booking"
             ],
             [
-              19,
-              "Waits",
-              "Reply__Waits"
-            ],
-            [
-              20,
-              "Wait",
-              "Reply__Wait"
-            ],
-            [
               22,
               "Route",
               "Reply__Route"
@@ -14028,11 +13992,6 @@
               62,
               "Inherited",
               "Reply__Inherited"
-            ],
-            [
-              64,
-              "WaitsNotOver",
-              "Reply__WaitsNotOver"
             ],
             [
               65,
@@ -14203,6 +14162,16 @@
               98,
               "KeptAtWork",
               "Reply__KeptAtWork"
+            ],
+            [
+              99,
+              "UnderWay",
+              "Reply__UnderWay"
+            ],
+            [
+              100,
+              "UnderWayOf",
+              "Reply__UnderWayOf"
             ]
           ]
         }
@@ -15001,6 +14970,30 @@
       }
     ],
     [
+      "Reply__UnderWay",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<UnderWay>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__UnderWayOf",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "UnderWayOf"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Usage",
       {
         "struct": {
@@ -15091,42 +15084,6 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<ThreadHour>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Wait",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Option<WaitRow>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Waits",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<WaitRow>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__WaitsNotOver",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "WaitsNotOver"
             ]
           }
         }
@@ -15392,6 +15349,26 @@
       }
     ],
     [
+      "Result<Vec<u8>, Refusal>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              1,
+              "Ok",
+              "Vec<u8>"
+            ],
+            [
+              0,
+              "Err",
+              "Refusal"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Retry",
       {
         "struct": {
@@ -15445,10 +15422,6 @@
                 "u64"
               ],
               [
-                "Wait",
-                "u64"
-              ],
-              [
                 "AdoptOwners",
                 "Option<Vec<u8>>"
               ],
@@ -15467,10 +15440,6 @@
               [
                 "StoreTranscripts",
                 "Option<Vec<u8>>"
-              ],
-              [
-                "RetireWaits",
-                "Vec<u64>"
               ],
               [
                 "OpenExternal",
@@ -15515,10 +15484,6 @@
               [
                 "DrainOwed",
                 "Option<Vec<u8>>"
-              ],
-              [
-                "WaitSince",
-                "u64"
               ]
             ]
           }
@@ -15953,93 +15918,22 @@
       }
     ],
     [
-      "Seen",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Ref",
-              "Seen__Ref"
-            ],
-            [
-              1,
-              "Change",
-              "Seen__Change"
-            ],
-            [
-              2,
-              "File",
-              "Seen__File"
-            ],
-            [
-              3,
-              "Message",
-              "Seen__Message"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Seen__Change",
+      "Sent",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "source",
-                "Option<String>"
+                "ticket",
+                "u64"
               ],
               [
-                "review",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Seen__File",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
+                "program",
+                "String"
+              ],
               [
-                "snapshot",
-                "BlobId"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Seen__Message",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "seq",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Seen__Ref",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "commit",
-                "Option<String>"
+                "op",
+                "Vec<u8>"
               ]
             ]
           }
@@ -16939,6 +16833,10 @@
                 "(u64, String)"
               ],
               [
+                "spoke-last/",
+                "u64"
+              ],
+              [
                 "post-turn/",
                 "PostTurn"
               ],
@@ -17385,6 +17283,14 @@
               [
                 "run-asks/",
                 "Holder"
+              ],
+              [
+                "sent/",
+                "Sent"
+              ],
+              [
+                "under-way/",
+                "UnderWay"
               ],
               [
                 "streaming/",
@@ -17841,6 +17747,18 @@
               [
                 "wait-watched/",
                 "()"
+              ],
+              [
+                "under-way-in/",
+                "()"
+              ],
+              [
+                "under-way-of/",
+                "()"
+              ],
+              [
+                "under-way-of-count/",
+                "u64"
               ],
               [
                 "records-at/",
@@ -19185,6 +19103,68 @@
               [
                 "seq",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UnderWay",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ticket",
+                "u64"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "waiter",
+                "Waiter"
+              ],
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "conversation",
+                "Option<u64>"
+              ],
+              [
+                "tool",
+                "Option<String>"
+              ],
+              [
+                "about",
+                "Option<String>"
+              ],
+              [
+                "since",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UnderWayOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "count",
+                "u64"
+              ],
+              [
+                "newest",
+                "Option<UnderWay>"
               ]
             ]
           }
@@ -21040,6 +21020,19 @@
       }
     ],
     [
+      "Vec<UnderWay>",
+      {
+        "sequence": {
+          "elements": "UnderWay",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<UsageEgress>",
       {
         "sequence": {
@@ -21135,19 +21128,6 @@
       {
         "sequence": {
           "elements": "Vec<String>",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<WaitRow>",
-      {
-        "sequence": {
-          "elements": "WaitRow",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -21383,6 +21363,11 @@
               7,
               "Status",
               "WaitFor__Status"
+            ],
+            [
+              8,
+              "Work",
+              "WaitFor__Work"
             ]
           ]
         }
@@ -21541,6 +21526,25 @@
       }
     ],
     [
+      "WaitFor__Work",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "about",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "WaitRow",
       {
         "struct": {
@@ -21650,18 +21654,57 @@
       }
     ],
     [
-      "WaitsNotOver",
+      "Waiter",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Call",
+              "Waiter__Call"
+            ],
+            [
+              1,
+              "Run",
+              "Waiter__Run"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Waiter__Call",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "count",
+                "thread",
                 "u64"
               ],
               [
-                "newest",
-                "Option<WaitRow>"
+                "call",
+                "String"
+              ],
+              [
+                "at",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Waiter__Run",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "entry",
+                "u64"
               ]
             ]
           }
@@ -21700,11 +21743,6 @@
               "Wake__Retry"
             ],
             [
-              6,
-              "Wait",
-              "Wake__Wait"
-            ],
-            [
               7,
               "Stream",
               "Wake__Stream"
@@ -21723,6 +21761,11 @@
               10,
               "Handed",
               "Wake__Handed"
+            ],
+            [
+              11,
+              "UnderWay",
+              "Wake__UnderWay"
             ]
           ]
         }
@@ -21847,25 +21890,37 @@
       }
     ],
     [
-      "Wake__Unseen",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Wake__Wait",
+      "Wake__UnderWay",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "wait",
+                "ticket",
+                "u64"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "about",
+                "Option<String>"
+              ],
+              [
+                "since",
                 "u64"
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Wake__Unseen",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -22037,6 +22092,33 @@
       }
     ],
     [
+      "WorkEnd",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "went",
+                "WorkWent"
+              ],
+              [
+                "said",
+                "String"
+              ],
+              [
+                "link",
+                "Option<String>"
+              ],
+              [
+                "data",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "WorkNow",
       {
         "struct": {
@@ -22064,6 +22146,55 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "WorkWent",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Done",
+              "WorkWent__Done"
+            ],
+            [
+              1,
+              "Failed",
+              "WorkWent__Failed"
+            ],
+            [
+              2,
+              "Withdrawn",
+              "WorkWent__Withdrawn"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "WorkWent__Done",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WorkWent__Failed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WorkWent__Withdrawn",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

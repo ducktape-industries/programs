@@ -12,6 +12,7 @@ use crate::queries::{
     spoken, status, takes, to, trust_period, waiting,
 };
 use crate::rules::carriage::Requesting;
+use crate::rules::ends::Ran;
 use crate::rules::{
     Opening, Sending, confirm, deliver_pictures, door, halos, hold, init, join, open, open_offered,
     period as set_period, port, relays as set_relays, repin, replied, send, send_for, take_genesis,
@@ -27,6 +28,7 @@ impl Program for Crosspond {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const ENDS: &'static str = crate::tools::ENDS;
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
     const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
 
@@ -398,6 +400,26 @@ impl Awaiting for Crosspond {
             Op::Told { link, newest } => crate::rules::carriage::told(&ctx, link, newest),
             Op::Later { message } => crate::rules::later::later(&ctx, message),
             Op::Settle { message, result } => crate::rules::later::answer(&ctx, message, result),
+            Op::Run {
+                link,
+                seq,
+                packet,
+                account,
+                port,
+                op,
+            } => {
+                let ran = Ran { link, seq, packet };
+                crate::rules::ends::run(&ctx, ran, account, port, op).await
+            }
+            Op::Ended {
+                link,
+                seq,
+                packet,
+                brought,
+            } => {
+                let ran = Ran { link, seq, packet };
+                crate::rules::ends::ended(&ctx, ran, brought).await
+            }
             Op::BringCard { account, after } => {
                 crate::rules::given::bring_card(&ctx, account, after).await
             }

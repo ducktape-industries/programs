@@ -1077,7 +1077,7 @@ fn a_mention_heard_while_a_reaction_shows_reaches_its_conversation_once() {
 #[test]
 fn a_draft_shown_and_then_posted_lands_once_though_a_message_reached_its_place_after_the_read() {
     let world = world();
-    let bound = super::super::wait::opened_at(&world, "general");
+    let bound = super::super::places::opened_at(&world, "general");
     let chain = &world.chain;
     let (thread, request) = asked(&world);
     assert_eq!(thread, bound);

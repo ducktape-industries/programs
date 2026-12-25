@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 approvals-contract = { path = "contract" }
+awaits-contract = { path = "../../system/awaits/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 abi = { workspace = true }
 describe = { path = "../../sdk/describe" }
@@ -22,5 +23,9 @@ store = { path = "../../sdk/store" }
 valset-contract = { path = "../../system/valset/contract" }
 
 [dev-dependencies]
+# the program that brings an asker's call its end
+awaits = { path = "../../system/awaits" }
+borsh = { workspace = true }
+scheduler = { path = "../../system/scheduler" }
 # the program the tests seat at the notifications role
 attribution = { path = "../attribution" }

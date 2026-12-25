@@ -64,6 +64,7 @@ mod pairing;
 mod passed;
 mod payloads;
 mod pictures;
+mod places;
 mod post_facts;
 mod promises;
 mod prompts;
@@ -77,7 +78,6 @@ mod refusals;
 mod resting;
 mod results;
 mod resume;
-mod retire_waits;
 mod retry_limit;
 mod room_for_work;
 mod routes;
@@ -99,14 +99,10 @@ mod taken;
 mod thinking;
 mod tool_continuation;
 mod transcript;
+mod under_way;
 mod usage_index;
-mod wait;
-mod wait_file;
-mod wait_forge;
-mod wait_list;
-mod wait_wake;
+mod waits_cleared;
 mod wakes;
-mod woken;
 mod working;
 mod workspace;
 
@@ -483,7 +479,6 @@ fn world_seating(id: &str, roles: ::program::Roles) -> World {
         chain.seat::<attribution::Attribution>(notices);
     }
     chain.seat_awaiting::<Harness>(id);
-    chain.seat_awaiting::<wake::Wake>(wake::PROGRAM);
     chain.seat::<files::Files>(files::PROGRAM);
     chain.seat::<chat::Chat>(chat::PROGRAM);
     chain.seat::<::conversations::Conversations>(::conversations::PROGRAM);
@@ -500,7 +495,6 @@ fn world_seating(id: &str, roles: ::program::Roles) -> World {
         files::PROGRAM,
         chat::PROGRAM,
         ::conversations::PROGRAM,
-        wake::PROGRAM,
         ::subscriptions::PROGRAM,
     ] {
         let register = abi::kernel::identity::Ask::RegisterProgram {

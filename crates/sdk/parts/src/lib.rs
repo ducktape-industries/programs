@@ -10,6 +10,7 @@ use borsh::schema::BorshSchemaContainer;
 use borsh_json::tools;
 use program::Program;
 use program::crosspond::{self, Records, Spoken};
+use program::ends;
 use program::requires;
 use program::schema;
 
@@ -47,6 +48,7 @@ where
     P::Query: borsh::BorshSchema,
     P::Reply: borsh::BorshSchema,
 {
+    ends::<P>()?;
     let (schema, tools) = tools::sections_of(&schema::interface::<P>(), &P::tools())?;
     let written = PARTS.map(|part| {
         let bytes = match part {
@@ -112,6 +114,19 @@ fn calls<P: Program>() -> Result<schema::Calls, String> {
             P::NAME
         )
     })
+}
+
+fn ends<P: Program>() -> Result<(), String> {
+    let unsaid = ends::unsaid(&P::tools(), P::ENDS).map_err(|error| error.message)?;
+    match unsaid.as_slice() {
+        [] => Ok(()),
+        unsaid => Err(format!(
+            "{} does not say when these ops' work is over (`ends = at_once` or `ends = later` beside \
+             the description, and `const ENDS: &'static str = Op::ENDS` in the program): {}",
+            P::NAME,
+            unsaid.join(", ")
+        )),
+    }
 }
 
 fn guide(home: &Path) -> Result<String, String> {

@@ -107,12 +107,11 @@ pub(crate) async fn run(
                 accepted.push(child.clone());
                 None
             }
-            Placed::Refused(Body::Refused { problem, .. }) => Some(ChildOutcome {
+            Placed::Refused { problem } => Some(ChildOutcome {
                 text: problem,
                 read: None,
                 failed: true,
             }),
-            Placed::Refused(_) => unreachable!(),
         };
         group.children.push(Child {
             call: child,

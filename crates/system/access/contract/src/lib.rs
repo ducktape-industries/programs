@@ -68,36 +68,37 @@ pub const PROGRAM: &str = "access";
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "Say a key's write list whole (Owner: its owner alone; Listed: its owner and the accounts and programs listed; Anyone), or clear it with null. It takes the place of whatever list stands, so it undoes what someone else changed since you read it: Amend sends only who comes and who goes. The key's owner, or the program itself for its own keys. Each listed account and program must exist.", example = examples::set)]
+    #[tool_op(ends = at_once, description = "Say a key's write list whole (Owner: its owner alone; Listed: its owner and the accounts and programs listed; Anyone), or clear it with null. It takes the place of whatever list stands, so it undoes what someone else changed since you read it: Amend sends only who comes and who goes. The key's owner, or the program itself for its own keys. Each listed account and program must exist.", example = examples::set)]
     Set {
         program: ProgramId,
         key: String,
         list: Option<Ownership>,
     } = 1,
-    #[tool_op(description = "The program alone: move every list at and below from to the same place under to, as when a path is renamed.", example = examples::moved)]
+    #[tool_op(ends = at_once, description = "The program alone: move every list at and below from to the same place under to, as when a path is renamed.", example = examples::moved)]
     Move {
         program: ProgramId,
         from: String,
         to: String,
     },
-    #[tool_op(description = "Refused: access follows each program rename as the programs role lands it. A renamed program's lists are found under every id it had, and each program a list names is read as the id it runs under now, so there is nothing to migrate.", example = examples::migrate)]
+    #[tool_op(ends = at_once, description = "Refused: access follows each program rename as the programs role lands it. A renamed program's lists are found under every id it had, and each program a list names is read as the id it runs under now, so there is nothing to migrate.", example = examples::migrate)]
     Migrate {
         height: u64,
         first: Option<(ProgramId, String)>,
         last: Option<(ProgramId, String)>,
     },
-    #[tool_op(description = "Does nothing and returns true: a program's rename needs no index of the lists that name it. Anyone.", returns = bool, example = examples::index)]
+    #[tool_op(ends = at_once, description = "Does nothing and returns true: a program's rename needs no index of the lists that name it. Anyone.", returns = bool, example = examples::index)]
     Index { limit: u64 },
-    #[tool_op(description = "The validators' vote alone: set who reads a program or view, by its name, as an ownership policy that admits its readers (Admits: its owner and the parties it lists), or clear it with null so anyone reads it. A policy that does not exist admits no one. A node answers a listed name's queries, changes and roster entry only to a reader its policy admits, and blocks, transactions and proofs only to a reader every list admits.", example = examples::set_readers)]
+    #[tool_op(ends = at_once, description = "The validators' vote alone: set who reads a program or view, by its name, as an ownership policy that admits its readers (Admits: its owner and the parties it lists), or clear it with null so anyone reads it. A policy that does not exist admits no one. A node answers a listed name's queries, changes and roster entry only to a reader its policy admits, and blocks, transactions and proofs only to a reader every list admits.", example = examples::set_readers)]
     SetReaders {
         program: ProgramId,
         policy: Option<PolicyId>,
     },
     #[tool_op(
+        ends = at_once,
         description = "The next page of what access' rows from earlier builds need. An upgrade starts it and access books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
     )]
     CarryOn,
-    #[tool_op(description = "Let parties write a key, or stop letting them, by what is to change: whoever the list that decides it names now (the key's own, else the nearest above it, else its default), less remove, plus add, becomes the key's own list, so nothing you read earlier is sent back. With nobody left on it the owner alone writes. A key anyone writes stays so: Set narrows it. Where nothing changes, nothing is written. The key's owner, or the program itself for its own keys. Each party named must exist.", example = examples::amend)]
+    #[tool_op(ends = at_once, description = "Let parties write a key, or stop letting them, by what is to change: whoever the list that decides it names now (the key's own, else the nearest above it, else its default), less remove, plus add, becomes the key's own list, so nothing you read earlier is sent back. With nobody left on it the owner alone writes. A key anyone writes stays so: Set narrows it. Where nothing changes, nothing is written. The key's owner, or the program itself for its own keys. Each party named must exist.", example = examples::amend)]
     Amend {
         program: ProgramId,
         key: String,

@@ -17,11 +17,11 @@ pub const PROGRAM: &str = "ducktape-industries/sketch";
     "A shared whiteboard for drawings, diagrams and annotations, for when an idea is easier drawn than written. Sketch: a board of objects, strokes and anchored connections. Use objects to inspect a selection and its ends under the guards from the question, then edit with those guards, not a new baseline. Report the resulting board/change/number link. Never replace the drawing. Reverse a requested action by its specific change number."
 )]
 pub enum Op {
-    #[tool_op(description="Create a board, open to everyone on this network. Use a new request name per account and operation. Any account.",returns=Receipt,example=crate::examples::create)]
+    #[tool_op(ends = at_once, description="Create a board, open to everyone on this network. Use a new request name per account and operation. Any account.",returns=Receipt,example=crate::examples::create)]
     Create { request: String, title: String },
-    #[tool_op(description="One atomic gesture. Add named shapes with area, or line/arrow with start and end. New refers to a name in this edit. Stroke points are relative to the area. Set checks the fields it writes; specify guards for the other fields you used. Since is the board change seen, not a global lock. Stale means inspect the conflict, not overwrite. Any account.",returns=Receipt,example=crate::examples::edit)]
+    #[tool_op(ends = at_once, description="One atomic gesture. Add named shapes with area, or line/arrow with start and end. New refers to a name in this edit. Stroke points are relative to the area. Set checks the fields it writes; specify guards for the other fields you used. Since is the board change seen, not a global lock. Stale means inspect the conflict, not overwrite. Any account.",returns=Receipt,example=crate::examples::edit)]
     Edit { request: String, edit: Edit },
-    #[tool_op(description="Undo this account's latest or specific active change, or redo the top undone change. A later conflicting write refuses the whole action. Any account, own actions only.",returns=Receipt,example=crate::examples::reverse)]
+    #[tool_op(ends = at_once, description="Undo this account's latest or specific active change, or redo the top undone change. A later conflicting write refuses the whole action. Any account, own actions only.",returns=Receipt,example=crate::examples::reverse)]
     Reverse {
         request: String,
         board: u64,

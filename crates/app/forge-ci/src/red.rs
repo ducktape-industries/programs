@@ -117,7 +117,7 @@ pub(crate) fn passed(ctx: &ExecCtx, run: &RunRow, check: &CheckRow) -> Result<()
     Ok(())
 }
 
-fn log_link(log: &str) -> Option<String> {
+pub(crate) fn log_link(log: &str) -> Option<String> {
     if log.contains("://") {
         return Some(log.to_owned());
     }

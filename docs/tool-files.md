@@ -3,8 +3,9 @@
 A call whose result is in before the next model call is answered by it in place. One still running
 is acknowledged, and its result arrives later as an input of its own, so the agent can keep working
 meanwhile. A result asks the model again as the agent's `tool_continuation` says
-(`crates/app/harness/README.md`). An answer that only says something started, a stream that opened
-or a `wait_for` that is armed, does not: the turn rests until news of it arrives.
+(`crates/app/harness/README.md`). An answer that only says a stream opened does not: the turn rests until news
+of it arrives. An op whose work goes on after its answer (`ends = later` in its program) says so
+beside that answer, and how it ends arrives as a message of its own.
 
 A tool file is a TOML file in files that harness offers an agent as a tool. Nothing is compiled or
 deployed per tool: writing the file is the whole of it, and the agent has the tool on its next model

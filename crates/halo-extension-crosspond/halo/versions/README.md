@@ -37,3 +37,4 @@ is left out of the letter, and the run that owed it ends naming it.
 `007` is `006` with `Op::BringCard` and `Op::BringCards`, which a network runs only for itself and no
 letter carries: a link whose ends both know only `006` loses nothing by it.
 `008` is `007` with `Op::CarryOn`, which a network runs only for itself too.
+`009` is `008` with `Op::Run` and `Op::Ended`, which a network's crosspond sends only itself.

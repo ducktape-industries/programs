@@ -154,7 +154,8 @@ pub struct Head {
     pub steps: u32,
     pub opened: Said,
     pub updated: u64,
-    pub wait: Option<Wait>,
+    /// Everything it waits on, the first first.
+    pub waits: Vec<Wait>,
     pub stages: Vec<StageRow>,
     /// The stage under way, counted from 0: past the last once all are behind it.
     pub stage: u32,
@@ -298,7 +299,7 @@ impl Tasks {
         if a_wait_moved && sessions_shown {
             cx.notify();
         }
-        if let Some(waited) = &self.open.waited {
+        for waited in &self.open.waited {
             waited.update(cx, |age, cx| age.reach(tip.time, cx));
         }
         self.list().update(cx, |list, cx| list.ticked(tip.time, cx));
@@ -393,7 +394,7 @@ impl Tasks {
         self.say_where(cx);
         self.tell_the_list(cx);
         self.show_linked(cx);
-        self.age_the_wait(cx);
+        self.age_the_waits(cx);
         sessions::follow(self, cx);
     }
 

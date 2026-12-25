@@ -65,6 +65,7 @@ programs-contract = { path = "../../system/programs/contract" }
 [dev-dependencies]
 access = { path = "../../system/access" }
 attribution = { path = "../attribution" }
+awaits = { path = "../../system/awaits" }
 files = { path = "../files" }
 identity = { path = "../../system/identity" }
 harness = { path = "../harness" }

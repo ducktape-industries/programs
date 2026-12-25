@@ -78,21 +78,21 @@ pub enum Bytes {
     "How the network presents itself to any app, its logo and bio; read or change them here. A network's own profile: named entries (logo, an image blob; bio, a text) that every ducktape network answers the same way, so any app reads any network's logo. It also tells the networks linked to this one its logo and keeps theirs (LinkedLogos). The members of the network's owners group write it; anyone reads it. Its shapes only ever grow: a new kind of information is a new name, never a new shape."
 )]
 pub enum Op {
-    #[tool_op(description = "Refused: the group that owns the network is ownership's one fact (its NameOwners, the validators' vote), and the profile asks it.", example = crate::examples::set_owners)]
+    #[tool_op(ends = at_once, description = "Refused: the group that owns the network is ownership's one fact (its NameOwners, the validators' vote), and the profile asks it.", example = crate::examples::set_owners)]
     SetOwners { group: GroupId },
-    #[tool_op(description = "Set one entry: a name the profile takes (kinds lists them) and a value of its kind. A blob value names a blob the network holds, which the profile then holds on that entry's line, letting go of the one it replaces; its id is a sha256 one, the only kind a linked network can ask for. A member of the owners group alone; a name the profile does not take, a value of another kind, a blob by a sha1 id and a blob the network does not hold are refused. Of two that set it the later stands; one that names the value it holds writes nothing.", example = crate::examples::set)]
+    #[tool_op(ends = at_once, description = "Set one entry: a name the profile takes (kinds lists them) and a value of its kind. A blob value names a blob the network holds, which the profile then holds on that entry's line, letting go of the one it replaces; its id is a sha256 one, the only kind a linked network can ask for. A member of the owners group alone; a name the profile does not take, a value of another kind, a blob by a sha1 id and a blob the network does not hold are refused. Of two that set it the later stands; one that names the value it holds writes nothing.", example = crate::examples::set)]
     Set { name: String, value: Value },
-    #[tool_op(description = "Clear one entry, letting go of its blob. A member of the owners group alone; a name the profile does not take is refused, and an entry with no value writes nothing.", example = crate::examples::clear)]
+    #[tool_op(ends = at_once, description = "Clear one entry, letting go of its blob. A member of the owners group alone; a name the profile does not take is refused, and an entry with no value writes nothing.", example = crate::examples::clear)]
     Clear { name: String },
-    #[tool_op(description = "Exchange with the linked networks crosspond takes this role from (its Takes: a link a Port names for crosspond/profile, or one that joined while the door did): tells each the logo shown here, whose answer brings the logo shown there, and asks again for a picture that did not come. Anyone sends it, once a link's other end speaks the role crosspond/profile; one send from either end serves both, and a later change of either logo is told by itself. A network that has the logo already is told nothing. Works a page of links after after, booking the next page itself. Returns the page's links whose other end has proved no version of the protocol yet, which were told nothing: send it again once crosspond Hears names one.", returns = Vec<LinkId>, example = crate::examples::exchange)]
+    #[tool_op(ends = at_once, description = "Exchange with the linked networks crosspond takes this role from (its Takes: a link a Port names for crosspond/profile, or one that joined while the door did): tells each the logo shown here, whose answer brings the logo shown there, and asks again for a picture that did not come. Anyone sends it, once a link's other end speaks the role crosspond/profile; one send from either end serves both, and a later change of either logo is told by itself. A network that has the logo already is told nothing. Works a page of links after after, booking the next page itself. Returns the page's links whose other end has proved no version of the protocol yet, which were told nothing: send it again once crosspond Hears names one.", returns = Vec<LinkId>, example = crate::examples::exchange)]
     Exchange { after: Option<LinkId> },
-    #[tool_op(description = "What the network over link answered to this one's logo at revision: its own logo, or why it took none. Only crosspond sends it, once the packet's ack lands or the packet can no longer be delivered.", example = crate::examples::answered)]
+    #[tool_op(ends = at_once, description = "What the network over link answered to this one's logo at revision: its own logo, or why it took none. Only crosspond sends it, once the packet's ack lands or the packet can no longer be delivered.", example = crate::examples::answered)]
     Answered {
         link: LinkId,
         revision: u64,
         delivery: Delivery,
     },
-    #[tool_op(description = "How fetching the picture of the logo the network over link told at revision ended. Only crosspond sends it, once the request ends.", example = crate::examples::carried)]
+    #[tool_op(ends = at_once, description = "How fetching the picture of the logo the network over link told at revision ended. Only crosspond sends it, once the request ends.", example = crate::examples::carried)]
     Carried {
         link: LinkId,
         revision: u64,

@@ -18,7 +18,8 @@
 //! over each link, since when this end's standing holds where it was said anew and which links said
 //! theirs again, the requests each link still owes an end, the links closed here with those whose
 //! other end has not said it closed too, the programs to tell when a link closes, the height each
-//! row a link waits for was written at, and the halos the holder named, of which this network's own
+//! row a link waits for was written at, the work a caller waits for the end of, the packets sent whose
+//! op goes on after its answer, the answers held until a sender's network knows that, and the halos the holder named, of which this network's own
 //! halos are those that run crosspond.
 use abi::open::Open;
 use abi::{BlobId, Refusal};
@@ -75,11 +76,31 @@ pub(crate) type Taken = Option<Result<Vec<u8>, Refusal>>;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
 pub(crate) enum Step {
-    Issuing { port: String, op: Vec<u8> },
+    Issuing {
+        port: String,
+        op: Vec<u8>,
+    },
     Running,
-    IssuingFor { port: String, op: Vec<u8> },
-    RunningFor { port: String },
-    RunningAt { port: String },
+    IssuingFor {
+        port: String,
+        op: Vec<u8>,
+    },
+    RunningFor {
+        port: String,
+    },
+    RunningAt {
+        port: String,
+    },
+    /// Run by a call of crosspond's own, which settles the packet itself.
+    Called,
+}
+
+/// A packet's answer held until its sender's network took the word that its end is yet to come.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
+pub(crate) struct Unanswered {
+    pub(crate) seq: u64,
+    pub(crate) packet: [u8; 32],
+    pub(crate) answer: Vec<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
@@ -110,6 +131,9 @@ pub(crate) const PORTS: Map<String, Vec<LinkId>> = Map::new("ports/");
 pub(crate) const RELAYS: Map<LinkId, Vec<Relay>> = Map::new("relays/");
 pub(crate) const REPLIES: Map<(String, u64), Parked> = Map::new("replies/");
 pub(crate) const LATER: Set<u64> = Set::new("later/");
+pub(crate) const CALLED: Set<Vec<u8>> = Set::new("called/");
+pub(crate) const GOES_ON: Set<(LinkId, u64)> = Set::new("goes-on/");
+pub(crate) const UNANSWERED: Map<(LinkId, u64), Unanswered> = Map::new("unanswered/");
 pub(crate) const TOLD: Map<(LinkId, u64), Vec<u8>> = Map::new("tells/");
 pub(crate) const OPENED: Map<LinkId, Opened> = Map::new("opened/");
 pub(crate) const JOINED: Map<LinkId, Vec<String>> = Map::new("joined-roles/");

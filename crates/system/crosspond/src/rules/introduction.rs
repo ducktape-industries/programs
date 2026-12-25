@@ -6,6 +6,9 @@ use ::program::{
 use approvals_contract::{Answered, Target};
 use halo_contract as halo;
 
+use awaits_contract::WorkEnd;
+
+use super::ends::{Work, ends, starts};
 use crate::admit::named;
 use crate::light;
 use crate::state::{INTRODUCTION, OFFERED, TO};
@@ -126,6 +129,10 @@ pub(crate) fn connect(ctx: &ExecCtx, approval: u64) -> Result<(), Error> {
             .checked_add(1)
             .ok_or_else(|| wrong_state("discovery attempt numbers exhausted"))?,
     };
+    let link = Work::Connection(intro.invitation.network);
+    let newer = "the introduction was asked for again";
+    ends(ctx, &link, WorkEnd::withdrawn(newer))?;
+    starts(ctx, &link)?;
     intro.discovery = Discovery::Requested(Attempt { approval, number });
     INTRODUCTION.put(ctx, &intro);
     Ok(())
@@ -146,6 +153,8 @@ fn answering(ctx: &QueryCtx, attempt: Attempt) -> Result<Introduction, Error> {
 
 pub(crate) fn failed(ctx: &ExecCtx, attempt: Attempt, why: String) -> Result<(), Error> {
     let mut intro = answering(ctx, attempt)?;
+    let link = Work::Connection(intro.invitation.network);
+    ends(ctx, &link, WorkEnd::failed(why.clone()))?;
     intro.discovery = Discovery::Failed { attempt, why };
     INTRODUCTION.put(ctx, &intro);
     Ok(())
@@ -181,5 +190,6 @@ pub(super) fn finish(ctx: &ExecCtx, network: NetworkId) -> Result<(), Error> {
     {
         ctx.delete(INTRODUCTION.key());
     }
-    Ok(())
+    let linked = WorkEnd::done("this network is linked with the one it was introduced to");
+    ends(ctx, &Work::Connection(network), linked)
 }

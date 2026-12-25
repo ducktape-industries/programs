@@ -152,7 +152,7 @@ pub fn name_at(address: &str) -> Option<String> {
 
 #[test]
 fn a_name_is_read_back_from_its_address_alone() {
-    for name in ["notes", "ducktape-industries/wake"] {
+    for name in ["notes", "ducktape-industries/rank"] {
         for programs in ["programs", "acme/roster"] {
             let address = address_of(programs, name).unwrap();
             assert_eq!(ducklink::program_of(&address).as_deref(), Some(programs));
@@ -299,36 +299,36 @@ pub mod op {
     #[borsh(use_discriminant = true)]
     #[repr(u8)]
     pub enum Op {
-        #[tool_op(description = "Take back the change scheduled for program at height, before it lands: an account's change by the name's holder, the vote's by the vote.", example = crate::examples::cancel)]
+        #[tool_op(ends = at_once, description = "Take back the change scheduled for program at height, before it lands: an account's change by the name's holder, the vote's by the vote.", example = crate::examples::cancel)]
         Cancel { height: u64, program: ProgramId } = 1,
-        #[tool_op(description = "Use it to let someone else deploy under a program name. Hand a name on: to an account, to several accounts any of which acts as its holder, or to the validators' vote. Its holder or the vote.", example = crate::examples::own)]
+        #[tool_op(ends = at_once, description = "Use it to let someone else deploy under a program name. Hand a name on: to an account, to several accounts any of which acts as its holder, or to the validators' vote. Its holder or the vote.", example = crate::examples::own)]
         Own { program: ProgramId, holder: Holder },
-        #[tool_op(description = "Schedule a change for a later height, refused unless expected names what is under its name both just before its height and once every change already waiting for that name has landed: a code, or null for nothing. New code lands over that alone: if the change that was to bring it does not land, this one ends in Unlanded too. The change: Set or Remove a program (a Set's code a held blob of kind program), SetView or RemoveView a view with no program behind it, Rename a program or view to a new owner/name id with its state, account, roles, hook and holder; SetHook, RemoveHook and a Publish that declares roles are the validators' vote's. Code lands at its height or, on a network that has new code prepared first, once enough validators signed that they prepared it (Preparations), and until then the old code runs. An account's change lands at least 60 blocks after the block that carries it, only for a name it holds or a free one, which it then holds (a new id is owner/name, never under the kernel's owner kernel/, and no two ids write the same with / as -); of a program that fills a role an account only Sets the code, and only the vote removes, renames or publishes it. A deploy's rollback code is its expected, so two deploys of one program never both land.", example = crate::examples::schedule_over)]
+        #[tool_op(ends = later, description = "Schedule a change for a later height, refused unless expected names what is under its name both just before its height and once every change already waiting for that name has landed: a code, or null for nothing. New code lands over that alone: if the change that was to bring it does not land, this one ends in Unlanded too. The change: Set or Remove a program (a Set's code a held blob of kind program), SetView or RemoveView a view with no program behind it, Rename a program or view to a new owner/name id with its state, account, roles, hook and holder; SetHook, RemoveHook and a Publish that declares roles are the validators' vote's. Code lands at its height or, on a network that has new code prepared first, once enough validators signed that they prepared it (Preparations), and until then the old code runs. An account's change lands at least 60 blocks after the block that carries it, only for a name it holds or a free one, which it then holds (a new id is owner/name, never under the kernel's owner kernel/, and no two ids write the same with / as -); of a program that fills a role an account only Sets the code, and only the vote removes, renames or publishes it. A deploy's rollback code is its expected, so two deploys of one program never both land.", example = crate::examples::schedule_over)]
         ScheduleOver {
             scheduled: Scheduled,
             expected: Option<abi::BlobId>,
         },
-        #[tool_op(description = "Use it to deploy a new program or upgrade one, under a name you hold. Schedule a change as ScheduleOver does, at the block that lies blocks after the one carrying this op, so its height can't go stale while the op waits to land: an account's change needs blocks of at least 60 and is refused naming that floor below it, the vote's at least 1.", example = crate::examples::schedule_over_in)]
+        #[tool_op(ends = later, description = "Use it to deploy a new program or upgrade one, under a name you hold. Schedule a change as ScheduleOver does, at the block that lies blocks after the one carrying this op, so its height can't go stale while the op waits to land: an account's change needs blocks of at least 60 and is refused naming that floor below it, the vote's at least 1. Its end comes when the change lands, or with why it did not.", example = crate::examples::schedule_over_in)]
         ScheduleOverIn {
             blocks: u64,
             change: Change,
             expected: Option<abi::BlobId>,
         },
-        #[tool_op(description = "Take in every change that has landed by now, so Landed lists it. On a network whose kernel tells programs what it did with each change there is nothing left to take in; on an older one programs books one with the scheduler at the height of each change it schedules. Anyone.", example = crate::examples::fold)]
+        #[tool_op(ends = at_once, description = "Take in every change that has landed by now, so Landed lists it. On a network whose kernel tells programs what it did with each change there is nothing left to take in; on an older one programs books one with the scheduler at the height of each change it schedules. Anyone.", example = crate::examples::fold)]
         Fold,
-        #[tool_op(description = "Use it to give a person, a team or an agent the right to make new program names under a namespace. Hand a namespace on: who alone makes a new name under namespace/ (an account, several accounts, an ownership group, the account a key acts as, or the validators' vote), and holds each name it makes there. Its holder or the vote; a namespace nobody holds, the vote alone.", example = crate::examples::own_namespace)]
+        #[tool_op(ends = at_once, description = "Use it to give a person, a team or an agent the right to make new program names under a namespace. Hand a namespace on: who alone makes a new name under namespace/ (an account, several accounts, an ownership group, the account a key acts as, or the validators' vote), and holds each name it makes there. Its holder or the vote; a namespace nobody holds, the vote alone.", example = crate::examples::own_namespace)]
         OwnNamespace { namespace: String, holder: Holder },
         #[deprecated(
             note = "schedule with ScheduleOverIn and subscribe at the subscriptions role to the name (address_of), where programs announces how each change to it ends, whoever scheduled it"
         )]
-        #[tool_op(description = "Schedule a change as ScheduleOverIn does and hear how it ends: from a program, whose own op told begins. Once the change lands, is refused by the kernel, is cancelled or is overruled by the vote, programs sends that program told followed by ChangeEnded { height, program, unlanded }, in a run of its own in the block after; a refusal of it is dropped, and Landed and Unlanded keep the answer.", returns = u64)]
+        #[tool_op(ends = later, description = "Schedule a change as ScheduleOverIn does and hear how it ends: from a program, whose own op told begins. Once the change lands, is refused by the kernel, is cancelled or is overruled by the vote, programs sends that program told followed by ChangeEnded { height, program, unlanded }, in a run of its own in the block after; a refusal of it is dropped, and Landed and Unlanded keep the answer.", returns = u64)]
         ScheduleTold {
             blocks: u64,
             change: Change,
             expected: Option<abi::BlobId>,
             told: Vec<u8>,
         },
-        #[tool_op(description = "Let account put new code under every name that runs, whoever holds it, now and for each name added later: a Set of a running program or a SetView of a listed view that changes its code alone, at least 60 blocks ahead. It adds, removes, renames and hands on nothing, the name's holder still cancels its change, and a program that sends as other accounts stays the vote's alone. For a program that installs a followed network's updates by itself (release): while account may, only the vote changes the program that acts as it, whoever holds that name, save by such an update. may true sent by account itself asks for it, and by the validators' vote lets it, refused while account does not ask, so a vote that passes late lets nobody in, and while a change an account made to that program waits; may false takes it back: the vote, or account itself, which also ends its asking.", example = crate::examples::let_update)]
+        #[tool_op(ends = at_once, description = "Let account put new code under every name that runs, whoever holds it, now and for each name added later: a Set of a running program or a SetView of a listed view that changes its code alone, at least 60 blocks ahead. It adds, removes, renames and hands on nothing, the name's holder still cancels its change, and a program that sends as other accounts stays the vote's alone. For a program that installs a followed network's updates by itself (release): while account may, only the vote changes the program that acts as it, whoever holds that name, save by such an update. may true sent by account itself asks for it, and by the validators' vote lets it, refused while account does not ask, so a vote that passes late lets nobody in, and while a change an account made to that program waits; may false takes it back: the vote, or account itself, which also ends its asking.", example = crate::examples::let_update)]
         LetUpdate { account: AccountNumber, may: bool },
     }
 }

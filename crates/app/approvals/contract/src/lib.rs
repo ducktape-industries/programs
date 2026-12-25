@@ -5,6 +5,7 @@ mod examples;
 use ::abi::bulk;
 pub use ::program::preview::{LinkAction, LinkOp, LinkStatus, Preview, Tone};
 pub use ::program::{AccountNumber, ProgramId};
+use awaits_contract::AwaitedCall;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use store::{PageRequest, PageResponse, PageRows};
 
@@ -167,47 +168,63 @@ pub struct OpenRequest {
     "How you get a person to do what only their signature can do. When an op needs an account you don't act as (a person's own file, key or name, a deploy under a name someone else holds, a validators' vote), ask it here with ask_from: the signer reads what it changes and why, opens what it came from with one press, sees the exact op in their app and approves it with one tap, and you hear ran or declined. Post the request's link in a message that mentions them. Several ops that belong together go in one request, approved once and kept all or none, so never ask the same person many requests in a row where one says it. Approval requests: an account suggests one exact op, or several run as one, kept as they were asked, for named people to run themselves; a signer runs it from the link and records it with ran, or declines it, and each request keeps every answer. A program asks a choice for a person's yes or no on something of its own: two of its own ops, of which the person sends one, and it settles the request as that op applies. approvals sends no op. Its links are duck://<network>/@ducktape-industries/approvals/<n>."
 )]
 pub enum Op {
-    #[tool_op(description = "From a program, for a person's yes or no on something of its own: target is {choice: {program, key, approve, decline}}, as program itself, for two of its own ops, of which a signer sends one and the program settles it; one open choice per key. why says what is asked. Refused for any other target: ask_from asks those, with what they came from. Returns the request's number.", returns = u64, example = crate::examples::ask)]
+    #[tool_op(ends = later, description = "From a program, for a person's yes or no on something of its own: target is {choice: {program, key, approve, decline}}, as program itself, for two of its own ops, of which a signer sends one and the program settles it; one open choice per key. why says what is asked. Refused for any other target: ask_from asks those, with what they came from. Returns the request's number. Ends when a signer has answered it or the program that asked settled or withdrew it.", returns = u64, example = crate::examples::ask)]
     Ask {
         target: Target,
         why: String,
         signers: Vec<AccountNumber>,
     },
-    #[tool_op(description = "Retired, always refused: approvals sends no op. A signer runs the request's op themself and records it with ran.", example = crate::examples::approve)]
+    #[tool_op(ends = at_once, description = "Retired, always refused: approvals sends no op. A signer runs the request's op themself and records it with ran.", example = crate::examples::approve)]
     Approve { n: u64 },
-    #[tool_op(description = "Decline request n: only a signer who has not answered, while it is open. It closes a request for an op or several. Refused for a choice, which its program settles.", example = crate::examples::decline)]
+    #[tool_op(ends = at_once, description = "Decline request n: only a signer who has not answered, while it is open. It closes a request for an op or several. Refused for a choice, which its program settles.", example = crate::examples::decline)]
     Decline { n: u64 },
-    #[tool_op(description = "Take back request n while it is open: its asker only. Answers already given stay.", example = crate::examples::withdraw)]
+    #[tool_op(ends = at_once, description = "Take back request n while it is open: its asker only. Answers already given stay.", example = crate::examples::withdraw)]
     Withdraw { n: u64 },
-    #[tool_op(description = "Record that you ran request n's op and it applied: only a signer who has not answered, while it is open. Refused for a choice, which its program settles. approvals does not see the op itself, so the asker checks the signer's frame. The first answer closes a request for an op or several; a vote closes once every signer answered or it passes, and one it passed by still takes its signers' ran.", example = crate::examples::ran)]
+    #[tool_op(ends = at_once, description = "Record that you ran request n's op and it applied: only a signer who has not answered, while it is open. Refused for a choice, which its program settles. approvals does not see the op itself, so the asker checks the signer's frame. The first answer closes a request for an op or several; a vote closes once every signer answered or it passes, and one it passed by still takes its signers' ran.", example = crate::examples::ran)]
     Ran { n: u64 },
-    #[tool_op(description = "List what earlier versions of approvals did not: under each account the answers it gave, which History reads, and each open vote request under its op, by which it closes once the vote passes: a walk over every request in number order, page.limit requests a call (20 when null). Answers the cursor to pass as page.after for the next call, null once every request is walked. Anyone: it writes only what the requests already say, and walking again changes nothing.", returns = Option<Vec<u8>>, example = crate::examples::index_history)]
+    #[tool_op(ends = at_once, description = "List what earlier versions of approvals did not: under each account the answers it gave, which History reads, and each open vote request under its op, by which it closes once the vote passes: a walk over every request in number order, page.limit requests a call (20 when null). Answers the cursor to pass as page.after for the next call, null once every request is walked. Anyone: it writes only what the requests already say, and walking again changes nothing.", returns = Option<Vec<u8>>, example = crate::examples::index_history)]
     IndexHistory { page: PageRequest },
-    #[tool_op(description = "From the program that asked choice key, in the frame where a signer's own approve or decline op applied to it: record by's answer (approved, or declined), which closes the request. Refused from any other sender, or for a by who is no signer still to answer it. A key with no open choice is already settled: nothing is written and it answers Ok.", example = crate::examples::settle)]
+    #[tool_op(ends = at_once, description = "From the program that asked choice key, in the frame where a signer's own approve or decline op applied to it: record by's answer (approved, or declined), which closes the request. Refused from any other sender, or for a by who is no signer still to answer it. A key with no open choice is already settled: nothing is written and it answers Ok.", example = crate::examples::settle)]
     Settle {
         key: String,
         by: AccountNumber,
         approved: bool,
     },
-    #[tool_op(description = "From the program that asked choice key: take it back while it is open, as withdraw does for an asker. Refused from any sender but a program. A key with no open choice is already taken back: nothing is written and it answers Ok.", example = crate::examples::withdraw_choice)]
+    #[tool_op(ends = at_once, description = "From the program that asked choice key: take it back while it is open, as withdraw does for an asker. Refused from any sender but a program. A key with no open choice is already taken back: nothing is written and it answers Ok.", example = crate::examples::withdraw_choice)]
     WithdrawChoice { key: String },
-    #[tool_op(description = "From the program that fills the validators role, once a vote passed and the role's program answered its op: every open request for that vote closes as decided, and its asker hears whether the op applied or why it was refused. Refused from any other sender. It closes a page of requests and books itself for the rest in the next block.", example = crate::examples::decided)]
+    #[tool_op(ends = at_once, description = "From the program that fills the validators role, once a vote passed and the role's program answered its op: every open request for that vote closes as decided, and its asker hears whether the op applied or why it was refused. Refused from any other sender. It closes a page of requests and books itself for the rest in the next block.", example = crate::examples::decided)]
     Decided {
         role: String,
         op: Vec<u8>,
         refused: Option<String>,
     },
     #[tool_op(
+        ends = at_once,
         description = "The next page of what approvals' rows from earlier builds need. An upgrade starts it and approvals books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
     )]
     CarryOn,
-    #[tool_op(description = "Use it whenever an op needs someone else's signature, instead of asking them to send it by hand. Suggest one op, or several as one, for signers to run themselves: target is {op: {program, payload}} for an op of a program, {ops: [{program, payload}, ..]} for several ops of any programs that a signer approves once, run in order and kept all or none (each is an op a signer sends and that finishes in its own block: one that waits on another program's answer, such as an egress request or a compute run, makes the whole refused when it is sent, so ask it alone), or {vote: {role, op}} for an op of a role's program through the validators' vote, each signer casting their own. why is all a signer knows of your work, so write it for someone who has seen none of it, in their language, in plain words with no ids: its first line, the request's headline everywhere, says what changes once they approve; the lines under it say why it is needed, what happens if they don't approve, and whether it can be undone and how. from is the duck:// link of the message, task or page this came from, the person's own message where someone asked for it: it stands on the request and one press opens it. Any account; refused for a from that is no duck:// link to something in a program, for an op of approvals itself, for ops naming none, or for no signers. Returns the request's number.", returns = u64, example = crate::examples::ask_from)]
+    #[tool_op(ends = later, description = "Use it whenever an op needs someone else's signature, instead of asking them to send it by hand. Suggest one op, or several as one, for signers to run themselves: target is {op: {program, payload}} for an op of a program, {ops: [{program, payload}, ..]} for several ops of any programs that a signer approves once, run in order and kept all or none (each is an op a signer sends and that finishes in its own block: one that waits on another program's answer, such as an egress request or a compute run, makes the whole refused when it is sent, so ask it alone), or {vote: {role, op}} for an op of a role's program through the validators' vote, each signer casting their own. why is all a signer knows of your work, so write it for someone who has seen none of it, in their language, in plain words with no ids: its first line, the request's headline everywhere, says what changes once they approve; the lines under it say why it is needed, what happens if they don't approve, and whether it can be undone and how. from is the duck:// link of the message, task or page this came from, the person's own message where someone asked for it: it stands on the request and one press opens it. Any account; refused for a from that is no duck:// link to something in a program, for an op of approvals itself, for ops naming none, or for no signers. Returns the request's number. Ends when the request is over, and says how: what the signers did, how the vote it was for came out, or that it was withdrawn.", returns = u64, example = crate::examples::ask_from)]
     AskFrom {
         target: Target,
         why: String,
         signers: Vec<AccountNumber>,
         from: String,
     },
+    #[tool_op(ends = at_once, description = "From the program that fills the validators role, of a vote whose end is not Decided: its op applied and goes on (goes_on, the call it was sent as), so every open request for that vote closes as decided and its asker's call ends as that one does; or the motion is gone with no vote passed (dropped, with why), so each request every signer had already answered ends there. Refused from any other sender. It takes a page of requests and books itself for the rest in the next block.", example = crate::examples::voted)]
+    Voted {
+        role: String,
+        op: Vec<u8>,
+        came: VoteCame,
+    },
+}
+
+/// What came of a vote that is not decided by its op's answer.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum VoteCame {
+    /// It passed, and the op it sent as this call goes on.
+    GoesOn(AwaitedCall),
+    /// The motion is gone with no vote passed; `after` is the last request told so.
+    Dropped { why: String, after: Option<Vec<u8>> },
 }
 
 #[derive(

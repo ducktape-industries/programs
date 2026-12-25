@@ -1,5 +1,5 @@
 //! A conversation given work that ends its turn with nothing left to wake it is told so once, and
-//! again only after it hears something new; a wait on an event, or work never given, tells nothing.
+//! again only after it hears something new; work under way, or work never given, tells nothing.
 //! Work its program takes back is told once, and its conversation then rests untold.
 use super::*;
 
@@ -55,22 +55,6 @@ fn told_resting(chain: &MockChain, thread: u64) -> usize {
             )
         })
         .count()
-}
-
-fn head(chain: &MockChain) -> String {
-    match chain.query(files::PROGRAM, &files::Query::Head).unwrap() {
-        files::Reply::Head(Some(row)) => abi::hex(row.id.digest()),
-        other => panic!("{other:?}"),
-    }
-}
-
-fn waits(chain: &MockChain, event: Value) {
-    chain.at(3, 0);
-    let wait = tool_use("w1", "wait_for", json!({ "event": event }));
-    model_says(chain, json!([wait]), "tool_use");
-    chain.at(4, 0);
-    let_call_run(chain, "w1");
-    chain.at(5, 0);
 }
 
 #[test]
@@ -249,23 +233,15 @@ fn work_an_agent_gives_up_itself_is_taken_back_untold() {
 }
 
 #[test]
-fn a_given_conversation_waiting_for_an_event_is_told_nothing() {
-    let world = world();
+fn a_given_conversation_whose_work_is_under_way_is_told_nothing() {
+    let world = super::under_way::yard();
     let chain = &world.chain;
     let thread = given(&world, "j-a");
-    waits(chain, json!({ "in": 50 }));
+    let laid = super::under_way::lay("Ark");
+    super::schedule::turn(&world, 3, &[("y1", "network_call", laid)]);
+    super::under_way::rests(&world, 5);
     assert_eq!(told_resting(chain, thread), 0);
     assert!(called(chain).is_empty());
-}
-
-#[test]
-fn a_given_conversation_waiting_only_on_a_file_is_told_it_rests() {
-    let world = world();
-    let chain = &world.chain;
-    let thread = given(&world, "j-a");
-    let log = json!({ "path": "/shared/jobs/x/log", "seen": head(chain) });
-    waits(chain, json!({ "file": log }));
-    assert_eq!(told_resting(chain, thread), 1);
 }
 
 #[test]

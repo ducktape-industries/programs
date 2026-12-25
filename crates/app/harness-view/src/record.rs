@@ -713,7 +713,7 @@ impl Agents {
         let Some((card, newest)) = spoken else {
             return (recorded, BTreeMap::new());
         };
-        let rests = resting(card, newest, &self.chain);
+        let rests = resting(card, newest);
         let rests = rests.map(|stands| (newest, stands)).into_iter().collect();
         (vec![newest], rests)
     }

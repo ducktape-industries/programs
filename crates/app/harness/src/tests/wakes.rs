@@ -1,5 +1,5 @@
 //! What will wake a conversation again: its turn while it runs, nothing once the turn ended with
-//! nothing armed, and the wait it armed until the wait is over.
+//! nothing under way, and the work it started until its end is told.
 use super::schedule::{answered, schemed, turn};
 use super::*;
 
@@ -11,8 +11,9 @@ pub(super) fn wakes_of(chain: &MockChain, thread: u64) -> Vec<Wake> {
 }
 
 #[test]
-fn a_conversation_wakes_for_its_turn_and_its_wait_and_for_nothing_once_both_are_over() {
-    let world = schemed();
+fn a_conversation_wakes_for_its_turn_and_the_work_under_way_for_it_and_for_nothing_once_both_are_over()
+ {
+    let world = super::under_way::yard();
     let chain = &world.chain;
     let thread = world.opened("m1", "hello", Some(WINDOW));
     let asking = wakes_of(chain, thread);
@@ -25,22 +26,25 @@ fn a_conversation_wakes_for_its_turn_and_its_wait_and_for_nothing_once_both_are_
     assert!(idle.is_empty(), "nothing will wake it: {idle:?}");
 
     chain.at(5, 0);
-    world.mention("m2", "wake me at block 20");
-    let wanted = json!({ "event": { "height": 20 } });
-    turn(&world, 6, &[("w1", "wait_for", wanted)]);
-    let wait = answered(chain, thread, "w1")["wait"].as_u64().unwrap();
-    assert_eq!(wakes_of(chain, thread), [Wake::Wait { wait }]);
+    world.mention("m2", "build the Ark");
+    let laid = super::under_way::lay("Ark");
+    turn(&world, 6, &[("w1", "network_call", laid)]);
+    super::under_way::rests(&world, 8);
+    let wakes = wakes_of(chain, thread);
+    assert!(matches!(&wakes[..], [Wake::UnderWay { .. }]), "{wakes:?}");
     let page = PageRequest::first(1);
     let paged = Query::WokenBy { thread, page };
     let Reply::WokenBy(paged) = chain.query(PROGRAM, &paged).unwrap() else {
         panic!("what wakes it answers as a page")
     };
-    assert_eq!((paged.items, paged.next), (vec![Wake::Wait { wait }], None));
+    assert_eq!((paged.items, paged.next), (wakes.clone(), None));
 
+    super::under_way::launch(&world, "Ark");
+    chain.at(20, 0);
     chain.at(21, 0);
     let woken = wakes_of(chain, thread);
     assert!(woken.contains(&Wake::Turn), "{woken:?}");
-    assert!(!woken.contains(&Wake::Wait { wait }), "{woken:?}");
+    assert!(!woken.contains(&wakes[0]), "{woken:?}");
     chain.at(22, 0);
     model_says(chain, said, "end_turn");
     let idle = wakes_of(chain, thread);

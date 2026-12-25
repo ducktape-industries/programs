@@ -15,6 +15,7 @@ use ::program::{
 };
 use abi::open::{Later, Open};
 use abi::role::halo::{Capability, MAX_PAGE};
+use awaits_contract::{Ending, Ends as _};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use contract::*;
 use identity_contract::AccountNumber;
@@ -65,6 +66,7 @@ impl Program for Rank {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const ENDS: &'static str = Op::ENDS;
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
@@ -395,7 +397,9 @@ fn add(ctx: &ExecCtx, node: Vec<u8>, name: String, service: Open<Service>) -> Re
         ON_NODE.remove(ctx, &(kept.node.clone(), name.clone()));
         WAITING.remove(ctx, &(kept.node.clone(), name.clone()));
         unreadied(ctx, &kept.node, &name)?;
+        ctx.end(&name, withdrawn(&name, "added again"))?;
     }
+    ctx.ending(Ending::later(&name, None))?;
     let kept = Kept {
         node: node.clone(),
         url,
@@ -424,13 +428,28 @@ fn remove(ctx: &ExecCtx, name: String) -> Result<(), Error> {
     POOL.remove(ctx, &name);
     ON_NODE.remove(ctx, &(kept.node.clone(), name.clone()));
     WAITING.remove(ctx, &(kept.node.clone(), name.clone()));
-    unreadied(ctx, &kept.node, &name)
+    unreadied(ctx, &kept.node, &name)?;
+    ctx.end(&name, withdrawn(&name, "removed"))
+}
+
+fn withdrawn(name: &str, how: &str) -> awaits_contract::WorkEnd {
+    let said = format!("ranker {name} was {how} before its node said it ready");
+    awaits_contract::WorkEnd::withdrawn(said)
 }
 
 fn settled(ctx: &ExecCtx, name: &String, mut kept: Kept, state: State) -> Result<(), Error> {
-    match state {
-        State::Ready => readied(ctx, &kept.node, name),
-        State::Waiting | State::Failed(_) => unreadied(ctx, &kept.node, name)?,
+    match &state {
+        State::Ready => {
+            readied(ctx, &kept.node, name);
+            let ready = format!("ranker {name} is ready");
+            ctx.end(name, awaits_contract::WorkEnd::done(ready))?;
+        }
+        State::Failed(why) => {
+            unreadied(ctx, &kept.node, name)?;
+            let failed = format!("ranker {name} failed: {why}");
+            ctx.end(name, awaits_contract::WorkEnd::failed(failed))?;
+        }
+        State::Waiting => unreadied(ctx, &kept.node, name)?,
     }
     kept.state = state;
     POOL.put(ctx, name, &kept);
@@ -509,7 +528,18 @@ async fn refused(ctx: &Ctx, id: u64, why: String) -> Result<(), Error> {
     Ok(())
 }
 
+fn never_checked(ctx: &ExecCtx, node: &Vec<u8>) -> Result<(), Error> {
+    for (_, name) in WAITING.scan(ctx, WAITING.prefix_of(node))? {
+        let said = format!("ranker {name} was not checked: its node runs rank no more");
+        ctx.end(&name, awaits_contract::WorkEnd::failed(said))?;
+    }
+    Ok(())
+}
+
 async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
+    if halo_queue::placed_on(ctx, &node)?.is_none() {
+        never_checked(ctx, &node)?;
+    }
     let (ids, left) = halo_queue::left_by(ctx, &node, limit)?;
     for id in ids {
         let row =
@@ -531,8 +561,9 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
             }
         }
     }
+    halo_queue::lost_on(ctx, left, &Op::Lost { node, limit }).await?;
     ctx.set_return_data(abi::encode(&left));
-    halo_queue::lost_on(ctx, left, &Op::Lost { node, limit }).await
+    Ok(())
 }
 
 fn hear(ctx: &ExecCtx) -> Result<(), Error> {

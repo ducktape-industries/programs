@@ -21,7 +21,7 @@ crate.
 
 ## Places
 
-Wherever a conversation's place is shown (its title, an agent's line, a wait, a failure), it is read
+Wherever a conversation's place is shown (its title, an agent's line, a failure), it is read
 with `harness_contract::Place` and worded by `words::place_label`: a room by the name chat gives it, a
 direct room by its peer, any other resource as conversations' `view::called` calls it (`task 1952`, or
 `page` where its id is a number nobody counted). A place's key and `Place::words`, which agents read,
@@ -43,14 +43,17 @@ names nothing here. Work with no title is drawn all the same, by the place it is
 conversation's number. A row speaks for one conversation, its lead: the one
 that stopped, is asking or waits, when that is what the row says, else the newest. The name, the face
 and the side of a direct room are the lead's. How a resource stands is its
-program's to say, through its link's standing. A piece of work waits on a person when harness's own
-record, or its program's standing, names an account identity says is a user. A question an agent
-only asked in words is recorded nowhere, so the page says it lists recorded waits alone, and a shelf
+program's to say, through its link's standing. A piece of work waits on a person when its program's
+standing names an account identity says is a user, as a task does that names whom it waits for. A
+question an agent only asked in words is recorded nowhere, so the page says it lists recorded waits
+alone, and a shelf
 with nothing in it is not drawn.
 
-What an agent waits for, on its row, on its open conversation's strip and on a piece of work, is worded by
-`working-view`'s `Hold` (`src/waits.rs`), as the cards in chat word it. The place of a message it waits
-for is called as every place here is, by `words::place_label`.
+What an agent waits for is the work its calls started that goes on (`UnderWay` of a conversation,
+`UnderWayOf` an agent, the `waiting` of `StandingOf`): the newest on its row with how many more there
+are, all of it on its open conversation's strip, and on a piece of work. It is worded by
+`working-view`'s `Hold` (`src/waits.rs`), as the cards in chat word it: by what its own program calls
+the thing, or by that program's name where it named no address for it.
 
 `src/record.rs` keeps what the newest conversations of a screen were asked and what came of it. harness
 says each frame in words a person reads (`Gists`), and `working-view`'s `Stories` fold them, one story an
@@ -100,7 +103,8 @@ shelves again. The head above an agent's Work is one line, since its day says th
 has no head there, offers the ways to the agent in its sheet.
 
 A face in the list of agents says what its agent is at: thinking, running something, waiting on
-a person, or just finished while the reader watched (`design::rimmed`), and the picture it wears says
+a person (the newest work it started is a person's to move, as that work's program says), or just
+finished while the reader watched (`design::rimmed`), and the picture it wears says
 the same (`design::stirring`): asleep with no work, awake as it is called, at work, asking while a
 person owes it an answer, glad as it finishes and then asleep, stuck where its work failed or no node
 answers it. One that is not set up wears its plain face.
@@ -151,7 +155,7 @@ named here. An answer that moves crosses whole, so what moves alone is asked alo
 the numbers in it and one question for each row drawn:
 
 - The list asks `Agents`, then each agent's `Card`, `Conversing`, `ConversationsOpened` and
-  `WaitsNotOver`, and `SessionRows` for each conversation the row names, and one `UsageSums` for the
+  `UnderWayOf`, and `SessionRows` for each conversation the row names, and one `UsageSums` for the
   lines of every row. Each agent is a read of its own (`src/roll.rs`), so the one that moved is the one
   read again. Whether a node serves it is model's to say (`Ready` of its provider), asked once a
   provider. The agents' names are read with the list, which is grouped and noted by them.

@@ -73,25 +73,25 @@ pub struct Place {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "The owner of a node sets the place this program keeps bodies in there: every field Form names, a secret one sealed to the node's key. A field left out keeps what it was set to before. The placement tries the place and says its label or why it does not work; settings changed later must lead to the same place, and no settings at all try it again.", example = crate::examples::set)]
+    #[tool_op(ends = later, description = "The owner of a node sets the place this program keeps bodies in there: every field Form names, a secret one sealed to the node's key. A field left out keeps what it was set to before. The placement tries the place and says its label or why it does not work; settings changed later must lead to the same place, and no settings at all try it again. Ends when the placement has tried them, or when newer settings or a drop take their place first.", example = crate::examples::set)]
     Set {
         node: Vec<u8>,
         settings: Vec<(String, Setting)>,
     } = 0,
-    #[tool_op(description = "The owner of a node drops its place's settings and label. What the place has stays there. Refused while the network's list has it, which is the validators' to change first.", example = crate::examples::drop_place)]
+    #[tool_op(ends = at_once, description = "The owner of a node drops its place's settings and label. What the place has stays there. Refused while the network's list has it, which is the validators' to change first.", example = crate::examples::drop_place)]
     Drop { node: Vec<u8> } = 1,
-    #[tool_op(description = "A node's placement says what it found with the settings of this sha256: the label written in the place, or why it does not work.", example = crate::examples::tried)]
+    #[tool_op(ends = at_once, description = "A node's placement says what it found with the settings of this sha256: the label written in the place, or why it does not work.", example = crate::examples::tried)]
     Tried {
         settings: [u8; 32],
         label: Option<Label>,
         why: Option<String>,
     } = 2,
-    #[tool_op(description = "A node's placement says why it stopped, or null as it starts working; the program carries it to blobs. Only the node the network lists this label on.", example = crate::examples::stand)]
+    #[tool_op(ends = at_once, description = "A node's placement says why it stopped, or null as it starts working; the program carries it to blobs. Only the node the network lists this label on.", example = crate::examples::stand)]
     Stand {
         label: Label,
         stopped: Option<String>,
     } = 3,
-    #[tool_op(description = "Anyone: opens this program's lane on halo and offers its kind of storage on blobs, as a network that publishes it gets by itself.", example = crate::examples::offer)]
+    #[tool_op(ends = at_once, description = "Anyone: opens this program's lane on halo and offers its kind of storage on blobs, as a network that publishes it gets by itself.", example = crate::examples::offer)]
     Offer = 4,
 }
 

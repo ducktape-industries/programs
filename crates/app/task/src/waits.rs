@@ -1,20 +1,24 @@
-//! A waiting task's one wait: the link it waits on and the account whose own act there ends it.
-//! An activity settling that link, or that account's act there, ends it; either way an agent owner
-//! is told through harness Tell, and the task is active again once harness takes it (`replied`).
+//! A waiting task's waits: the links it waits on, each with the account whose own act there ends it.
+//! An activity settling one of them, or its account's act there, ends that wait; either way an agent
+//! owner is told through harness Tell, and the task is active again once its last wait is over.
 use ::program::{AccountNumber, Error, ExecCtx, MessageId, Outcome, QueryCtx, Reply as Wanted};
 use subscriptions_contract::Announcement;
 
 use crate::discussed::{is_agent, resource};
 use crate::rules::{set_status_at, step, stored};
-use crate::state::{AWAITED, TASKS, TELLING, WAITS};
+use crate::state::{AWAITED, MORE_WAITS, TASKS, TELLING, TOLD_OF, WAITS};
 use crate::{
     Happened, PageRequest, PageResponse, Stamp, Status, TaskId, TaskRow, Wait, WaitState, What,
 };
 
+/// Whom an activity wakes, and the links of the waits it ends.
 pub(crate) enum Woken {
     Nothing,
-    Ends,
-    Tells { agent: AccountNumber, waited: bool },
+    Ends(Vec<String>),
+    Tells {
+        agent: AccountNumber,
+        ended: Vec<String>,
+    },
 }
 
 impl Woken {
@@ -23,35 +27,61 @@ impl Woken {
     }
 }
 
+pub(crate) fn all(ctx: &QueryCtx, id: TaskId) -> Result<Vec<Wait>, Error> {
+    let first = WAITS.get(ctx, &id)?;
+    let more = MORE_WAITS.scan(ctx, MORE_WAITS.prefix_of(&id))?;
+    let more = more.into_iter().map(|(_, wait)| wait);
+    Ok(first.into_iter().chain(more).collect())
+}
+
+fn keep(ctx: &ExecCtx, id: TaskId, mut waits: Vec<Wait>) -> Result<(), Error> {
+    for account in all(ctx, id)?.into_iter().filter_map(|wait| wait.awaited) {
+        AWAITED.remove(ctx, &(account, id));
+    }
+    for (place, _) in MORE_WAITS.scan(ctx, MORE_WAITS.prefix_of(&id))? {
+        MORE_WAITS.remove(ctx, &place);
+    }
+    WAITS.remove(ctx, &id);
+    waits.sort_by_key(|wait| wait.state == WaitState::Unwoken);
+    for (place, wait) in waits.iter().enumerate() {
+        match place {
+            0 => WAITS.put(ctx, &id, wait),
+            _ => MORE_WAITS.put(ctx, &(id, place as u64), wait),
+        }
+        let awaited = wait.awaited.filter(|_| wait.state != WaitState::Unwoken);
+        if let Some(account) = awaited {
+            AWAITED.insert(ctx, &(account, id));
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn woken(
     ctx: &QueryCtx,
     task: &TaskRow,
     activity: &Announcement,
     direct: &[String],
 ) -> Result<Woken, Error> {
-    let wait = WAITS.get(ctx, &task.id)?;
-    let on_the_wait = wait
-        .as_ref()
-        .is_some_and(|wait| direct.contains(&wait.link));
-    let waiting = wait
-        .as_ref()
-        .is_some_and(|wait| wait.state == WaitState::Waiting);
-    let awaited = wait.and_then(|wait| wait.awaited);
-    let answered = awaited.is_some() && awaited == activity.by;
-    let ended = on_the_wait && waiting && (activity.settles || answered);
+    let ends = |wait: &Wait| {
+        let on_it = direct.contains(&wait.link) && wait.state == WaitState::Waiting;
+        let answered = wait.awaited.is_some() && wait.awaited == activity.by;
+        on_it && (activity.settles || answered)
+    };
+    let ended: Vec<String> = (all(ctx, task.id)?.into_iter())
+        .filter(ends)
+        .map(|wait| wait.link)
+        .collect();
     let owner_acted = task.owner.is_some() && task.owner == activity.by;
     let asked = activity.asks && !owner_acted;
-    let agent = match (ended || asked, task.owner) {
+    let told = asked || !ended.is_empty();
+    let agent = match (told, task.owner) {
         (true, Some(owner)) => is_agent(ctx, owner)?.then_some(owner),
         _ => None,
     };
-    Ok(match (ended, agent) {
-        (_, Some(agent)) => Woken::Tells {
-            agent,
-            waited: ended,
-        },
-        (true, None) => Woken::Ends,
-        (false, None) => Woken::Nothing,
+    Ok(match agent {
+        Some(agent) => Woken::Tells { agent, ended },
+        None if ended.is_empty() => Woken::Nothing,
+        None => Woken::Ends(ended),
     })
 }
 
@@ -63,79 +93,121 @@ pub(crate) fn wake(
     woken: Woken,
     at: Stamp,
 ) -> Result<(), Error> {
-    match woken {
-        Woken::Nothing => Ok(()),
-        Woken::Ends => end(ctx, task.id, at),
-        Woken::Tells { agent, waited } => {
-            let and = if waited { ", which ended its wait" } else { "" };
-            let text = format!(
-                "task {} ({}): {} at {address}{and}",
-                task.id, task.title, activity.text
-            );
-            let tell = harness_contract::Op::Tell {
-                resource: resource(task.id),
-                agent,
-                by: at.by,
-                text,
-            };
-            let sent = ctx.emit(harness_contract::PROGRAM, &tell, Wanted::Wanted);
-            TELLING.put(ctx, &sent.seq, &(task.id, waited));
-            if waited {
-                mark(ctx, task.id, WaitState::Telling)?;
-            }
-            Ok(())
-        }
-    }
-}
-
-fn mark(ctx: &ExecCtx, id: TaskId, state: WaitState) -> Result<(), Error> {
-    let Some(mut wait) = WAITS.get(ctx, &id)? else {
-        return Ok(());
+    let (agent, ended) = match woken {
+        Woken::Nothing => return Ok(()),
+        Woken::Ends(ended) => return end(ctx, task.id, &ended, at),
+        Woken::Tells { agent, ended } => (agent, ended),
     };
-    wait.state = state;
-    WAITS.put(ctx, &id, &wait);
-    if let (WaitState::Unwoken, Some(account)) = (state, wait.awaited) {
-        AWAITED.remove(ctx, &(account, id));
+    mark(ctx, task.id, &ended, WaitState::Telling)?;
+    let left: Vec<String> = (all(ctx, task.id)?.into_iter())
+        .filter(|wait| wait.state == WaitState::Waiting)
+        .map(|wait| wait.link)
+        .collect();
+    let and = match (ended.is_empty(), left.is_empty()) {
+        (true, _) => String::new(),
+        (false, true) => ", which ended its wait".to_owned(),
+        (false, false) => format!(
+            ", which ended its wait there; it still waits on {}",
+            left.join(", ")
+        ),
+    };
+    let text = format!(
+        "task {} ({}): {} at {address}{and}",
+        task.id, task.title, activity.text
+    );
+    let tell = harness_contract::Op::Tell {
+        resource: resource(task.id),
+        agent,
+        by: at.by,
+        text,
+    };
+    let sent = ctx.emit(harness_contract::PROGRAM, &tell, Wanted::Wanted);
+    TELLING.put(ctx, &sent.seq, &(task.id, !ended.is_empty()));
+    if !ended.is_empty() {
+        TOLD_OF.put(ctx, &sent.seq, &ended);
     }
     Ok(())
 }
 
-pub(crate) fn waits_on(ctx: &ExecCtx, id: TaskId, wait: &Wait) {
-    WAITS.put(ctx, &id, wait);
-    if let Some(account) = wait.awaited {
-        AWAITED.insert(ctx, &(account, id));
-    }
-}
-
-pub(crate) fn unmark(ctx: &ExecCtx, id: TaskId) -> Result<Option<Wait>, Error> {
-    let Some(wait) = WAITS.get(ctx, &id)? else {
-        return Ok(None);
-    };
-    WAITS.remove(ctx, &id);
-    if let Some(account) = wait.awaited {
-        AWAITED.remove(ctx, &(account, id));
-    }
-    Ok(Some(wait))
-}
-
-fn end(ctx: &ExecCtx, id: TaskId, at: Stamp) -> Result<(), Error> {
-    let Some(wait) = unmark(ctx, id)? else {
+fn mark(ctx: &ExecCtx, id: TaskId, links: &[String], state: WaitState) -> Result<(), Error> {
+    if links.is_empty() {
         return Ok(());
+    }
+    let mut waits = all(ctx, id)?;
+    for wait in waits.iter_mut().filter(|wait| links.contains(&wait.link)) {
+        wait.state = state;
+    }
+    keep(ctx, id, waits)
+}
+
+pub(crate) fn waits_so_already(
+    ctx: &QueryCtx,
+    id: TaskId,
+    (link, awaited): (&str, Option<AccountNumber>),
+    beside: bool,
+) -> Result<bool, Error> {
+    let waits = all(ctx, id)?;
+    let so = |wait: &Wait| {
+        let on_the_same = wait.link == link && wait.awaited == awaited;
+        on_the_same && wait.state == WaitState::Waiting
     };
+    let alone = waits.len() == 1;
+    Ok(waits.iter().any(so) && (beside || alone))
+}
+
+pub(crate) fn waits_on(ctx: &ExecCtx, id: TaskId, wait: Wait, beside: bool) -> Result<(), Error> {
+    let mut waits = match beside {
+        true => all(ctx, id)?,
+        false => Vec::new(),
+    };
+    waits.retain(|held| held.state != WaitState::Unwoken);
+    match waits.iter_mut().find(|held| held.link == wait.link) {
+        Some(held) => *held = wait,
+        None => waits.push(wait),
+    }
+    keep(ctx, id, waits)
+}
+
+pub(crate) fn unmark(ctx: &ExecCtx, id: TaskId) -> Result<Vec<Wait>, Error> {
+    let waits = all(ctx, id)?;
+    keep(ctx, id, Vec::new())?;
+    Ok(waits)
+}
+
+pub(crate) fn unmark_on(ctx: &ExecCtx, id: TaskId, links: &[String]) -> Result<Vec<Wait>, Error> {
+    let on = |wait: &Wait| links.contains(&wait.link);
+    let (over, left): (Vec<Wait>, Vec<Wait>) = all(ctx, id)?.into_iter().partition(on);
+    if !over.is_empty() {
+        keep(ctx, id, left)?;
+    }
+    Ok(over)
+}
+
+fn end(ctx: &ExecCtx, id: TaskId, links: &[String], at: Stamp) -> Result<(), Error> {
+    let over = unmark_on(ctx, id, links)?;
+    if over.is_empty() {
+        return Ok(());
+    }
     let mut task = stored(ctx, id)?;
-    step(ctx, &mut task, at, What::Unawaited(wait.link));
+    for wait in over {
+        step(ctx, &mut task, at, What::Unawaited(wait.link));
+    }
     crate::rules::put(ctx, &task)?;
-    if task.status == Status::Waiting {
+    let waits_on = |wait: &Wait| wait.state != WaitState::Unwoken;
+    let goes_on = task.status == Status::Waiting && !all(ctx, id)?.iter().any(waits_on);
+    if goes_on {
         set_status_at(ctx, id, Status::Active, at)?;
     }
     Ok(())
 }
 
 pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
-    let Some((task, waited)) = TELLING.get(ctx, &id.seq)? else {
+    let Some((task, _)) = TELLING.get(ctx, &id.seq)? else {
         return Ok(());
     };
     TELLING.remove(ctx, &id.seq);
+    let ended = TOLD_OF.get(ctx, &id.seq)?.unwrap_or_default();
+    TOLD_OF.remove(ctx, &id.seq);
     let mut row = stored(ctx, task)?;
     let at = Stamp {
         by: row.owner.unwrap_or(row.updated.by),
@@ -143,12 +215,9 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
         time: ctx.env().time,
     };
     match outcome {
-        Outcome::Applied { .. } if waited => end(ctx, task, at),
-        Outcome::Applied { .. } => Ok(()),
+        Outcome::Applied { .. } => end(ctx, task, &ended, at),
         Outcome::Rejected(refused) => {
-            if waited {
-                mark(ctx, task, WaitState::Unwoken)?;
-            }
+            mark(ctx, task, &ended, WaitState::Unwoken)?;
             let untold = Happened::Untold {
                 refusal: refused.message.clone(),
             };
@@ -172,7 +241,7 @@ pub(crate) fn waits(
         .slice(tasks)?;
     let mut waits = Vec::new();
     for id in asked.items {
-        waits.extend(WAITS.get(ctx, &id)?.map(|wait| (id, wait)));
+        waits.extend(all(ctx, id)?.into_iter().map(|wait| (id, wait)));
     }
     Ok(PageResponse {
         height: asked.height,

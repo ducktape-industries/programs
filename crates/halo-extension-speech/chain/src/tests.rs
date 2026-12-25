@@ -549,6 +549,60 @@ fn an_agent_rings_a_person_who_answers_it_with_a_session() {
 }
 
 #[test]
+fn a_ring_ends_its_agents_call_with_what_the_person_did() {
+    use ::program::awaiting::{Step, start};
+    use awaits_contract::{Op as Told, WorkWent};
+    let told = |world: &World, key: &[u8], op: &Op| -> Vec<Told> {
+        let env = ::program::Env {
+            origin: Origin::Signed(key.to_vec()),
+            sender: Some(::program::Principal::Account(match key == CHIEF {
+                true => world.chief,
+                false => world.eddy,
+            })),
+            cause: ::program::Cause::Call { ticket: 5 },
+            ..world.chain.env(PROGRAM)
+        };
+        let host = world.chain.host(PROGRAM);
+        host.take_emissions();
+        let ran = start::<Speech>(host.exec(env), &abi::encode(op));
+        assert!(!matches!(ran, Step::Done(Err(_))));
+        let sent = host.take_emissions().into_iter();
+        let told = sent.filter(|message| message.target == awaits::PROGRAM);
+        told.map(|message| abi::decode(&message.payload).unwrap())
+            .collect()
+    };
+    let world = world();
+    let ring = Op::Ring {
+        ring: "back".into(),
+        to: world.eddy,
+        room: "dm-17-18".into(),
+        reason: "done".into(),
+    };
+    let about = ducklink::path(PROGRAM, &["dm-17-18", "back"]);
+    let work = abi::encode(&"back".to_owned());
+    let later = Told::Later {
+        ticket: 5,
+        work: work.clone(),
+        about,
+    };
+    assert_eq!(told(&world, CHIEF, &ring), [later]);
+    let decline = Op::Decline {
+        ring: "back".into(),
+    };
+    let said = told(&world, EDDY, &decline);
+    let [
+        Told::End {
+            work: ended,
+            outcome,
+        },
+    ] = said.as_slice()
+    else {
+        panic!("{said:?}");
+    };
+    assert_eq!((ended, outcome.went), (&work, WorkWent::Failed));
+}
+
+#[test]
 fn only_an_agent_rings() {
     let world = world();
     let refused = world.ring(STRANGER, "back", world.eddy).unwrap_err();

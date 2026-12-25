@@ -270,6 +270,9 @@ order, from after `after`, for the device that adds them; `FolderCommits`, `Fold
 and `KeyPackages` answer as chat's do for rooms; `Swept` answers 0 of 0, kept for earlier
 clients.
 
+`RequestFolderKey` ends as a holder delivers the key, or as the device asks again, the folder takes
+another key or it is gone.
+
 ## A personal seal
 
 `SealPersonal` creates, guards and seals the account's own personal folder in one operation, and

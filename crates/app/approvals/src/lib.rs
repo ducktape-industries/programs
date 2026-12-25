@@ -70,6 +70,16 @@ pub fn describe(op: &Op) -> describe::Description {
                 .map(|why| field("refused", Value::text(why.clone())))
                 .collect(),
         ),
+        Op::Voted { role, came, .. } => match came {
+            VoteCame::GoesOn(call) => (
+                format!("Close the requests for a passed vote on the {role} role's program"),
+                vec![field("goes on in", Value::text(call.program.clone()))],
+            ),
+            VoteCame::Dropped { why, .. } => (
+                format!("End the requests for a vote on the {role} role's program that is gone"),
+                vec![field("why", Value::text(why.clone()))],
+            ),
+        },
     };
     describe::Description { title, fields }
 }

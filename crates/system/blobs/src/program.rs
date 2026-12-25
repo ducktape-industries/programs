@@ -1,9 +1,10 @@
-//! The program: every op and every query, each handed to its rule.
+//! The program: every op and every query, each handed to its rule. What a listener refused to hear
+//! undoes nothing.
 
 use abi::open::Open;
 
 use ::program::tools::Tools;
-use ::program::{Error, ExecCtx, Program, QueryCtx};
+use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::rules::{bundle, held, index, put, receipt, release, taken};
 use crate::{Op, PROGRAM, Query, Reply, storages};
@@ -15,6 +16,7 @@ impl Program for Blobs {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const ENDS: &'static str = crate::tools::ENDS;
     const TABLES: &'static [::program::schema::Table] = crate::rules::TABLES;
 
     fn calls() -> Option<::program::schema::Calls> {
@@ -32,6 +34,10 @@ impl Program for Blobs {
 
     fn upgraded(ctx: &ExecCtx, _from: abi::BlobId) -> Result<(), Error> {
         crate::upgrade::carry_on(ctx)
+    }
+
+    fn reply(_: &ExecCtx, _: &MessageId, _: &Outcome) -> Result<(), Error> {
+        Ok(())
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {

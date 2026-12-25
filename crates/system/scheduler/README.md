@@ -27,6 +27,10 @@ What is refused is the run up to its first wait: a run that pauses on another pr
 counts as applied, and what follows the pause is not told. A program that keeps a state until its
 own run ends books that run this way, or the state has no exit when the run is refused whole.
 
+An entry booked by a call (an agent's, or a program's own `ctx.call`) ends that call as it runs, with
+how the run went, or as it is cancelled. One booked by a message has no call to end, and scheduler
+says nothing of it, so a run nobody waits for costs no message.
+
 A program renamed while entries wait for it keeps them: an entry keeps the ids it was scheduled with,
 and until it runs `store::Renamed` reads them as the ones they run under now, so a rename is the same
 work whether one entry waits or many. An entry that ran keeps the ids it ran with.

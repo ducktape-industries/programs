@@ -7,7 +7,8 @@ another, which no validator would receipt; a current validator receipts a bundle
 its node holds every blob, and two thirds of the current validators make it held, which
 is when the host serves its blobs to a program. A key's second receipt changes nothing by
 itself, but it counts the receipts again: a validator sends its own once more when others left
-and the receipts already there are enough of those who stay.
+and the receipts already there are enough of those who stay. The call that put a bundle ends as the
+bundle is held, or as its putter lets it go before.
 
 A bundle keeps each blob it names readable until its putter ends that custody. `Taken {
 blobs }`, from an account, drops the sender's own bundles' custody of each listed blob that
