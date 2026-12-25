@@ -1241,7 +1241,8 @@ fn field(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Textarea {
         .claims(anywhere)
         .on_change(changed)
         .on_key(keyed)
-        .found(view.found_at(Place::Block(id)));
+        .found(view.found_at(Place::Block(id)))
+        .found(view.words_being_linked(id).map(|words| (words, true)));
     let _ = k;
     edges
         .into_iter()

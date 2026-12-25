@@ -3,11 +3,12 @@
 use pages::{BlockEdit, BlockId, Kind, Style};
 use view::methods::{ClipboardWrite, LinkPlace};
 use view::testing::TestAppContext;
-use view::wire::Node;
+use view::wire::{Mark, Node};
 use view::{StyleRefinement, Styled};
 
 use super::two_writers::{ADA, Desk, Net, put};
 use super::*;
+use crate::hand::field_id;
 use crate::linking::FIELD;
 
 const LINE: BlockId = 5;
@@ -35,6 +36,14 @@ impl Desk {
     fn addresses(&mut self, to: &str) {
         self.cx.simulate_input(FIELD, to);
         self.cx.run_until_parked();
+    }
+
+    fn lit(&self, block: BlockId) -> Vec<(u32, u32)> {
+        let Node::Field { marks, .. } = self.cx.node(&field_id(block)) else {
+            panic!("a block's words are a field");
+        };
+        let lit = (marks.iter()).filter(|mark| matches!(mark.mark, Mark::Found { current: true }));
+        lit.map(|mark| (mark.range.start, mark.range.end)).collect()
     }
 
     fn keys_on_the_address(&mut self, key: &str) {
@@ -71,6 +80,7 @@ fn link_asks_where_the_words_lead_and_the_chip_over_one_changes_it_and_takes_it_
     ada.chooses(LINE, 4..7);
     ada.clicks("pages-format-link");
     assert_eq!(ada.cx.focused().and_then(Node::key), Some(FIELD));
+    assert_eq!(ada.lit(LINE), [(4, 7)], "the words it is for stay lit");
     assert!(ada.cx.find("pages-format").is_none());
     ada.keys_on_the_address("enter");
     assert!(ada.cx.find(FIELD).is_some(), "no address, nothing to set");
@@ -79,6 +89,7 @@ fn link_asks_where_the_words_lead_and_the_chip_over_one_changes_it_and_takes_it_
     ada.keys_on_the_address("enter");
     assert_eq!(marks(&net), link("https://vans.example/ten"));
     assert!(ada.cx.find(FIELD).is_none());
+    assert_eq!(ada.lit(LINE), []);
 
     ada.chooses(LINE, 5..5);
     ada.cx.host().handle::<ClipboardWrite>(|_| Ok(()));

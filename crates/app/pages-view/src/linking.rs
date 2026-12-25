@@ -2,6 +2,7 @@
 //! the link set, changed or taken off the words in hand.
 use pages_contract::BlockId;
 use view::prelude::*;
+use view::wire::TextRange;
 
 use crate::Pages;
 
@@ -34,6 +35,12 @@ pub(crate) fn leads(typed: &str) -> Option<String> {
 }
 
 impl Pages {
+    pub(crate) fn words_being_linked(&self, row: BlockId) -> Option<TextRange> {
+        let open = self.open_page.linking.as_ref()?;
+        let doc = self.doc.as_ref().filter(|_| open.row == row)?;
+        doc.words_to_link(row).map(|(words, _)| words.into())
+    }
+
     pub(crate) fn link_words(&mut self, row: BlockId, window: &mut Window, cx: &mut Context<Self>) {
         let Some(doc) = &self.doc else { return };
         let Some((words, stands)) = doc.words_to_link(row) else {

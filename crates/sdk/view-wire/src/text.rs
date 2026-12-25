@@ -324,7 +324,8 @@ pub enum Mark {
     Link(String),
     /// Words a comment hangs on, a light fill, stronger while chosen.
     Comment { chosen: bool },
-    /// Words a find matched: drawn by the host, never reported back, stronger on the current one.
+    /// Words a find matched, or the ones a field open beside them asks about: drawn by the host,
+    /// never reported back, stronger on the current one.
     Found { current: bool },
 }
 
