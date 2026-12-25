@@ -35,7 +35,7 @@ same and offers no button.
 ## Work
 
 `src/work.rs` reads which conversations moved in the last day (`UsageThreadHours`), where each is
-bound (`ThreadPlaces`) and how each stands (`StandingOf`). Conversations
+bound (`OpenedAt`) and how each stands (`StandingOf`). Conversations
 bound to one resource are one piece of work, whoever holds them; one bound to a room, or to nothing,
 is its own, called by what gave it its work: the thing it was asked at, or the words of its newest ask
 that day and who said them (`record::Given`). The topic its agent set is that agent's note to itself and
@@ -60,8 +60,10 @@ says each frame in words a person reads (`Gists`), and `working-view`'s `Stories
 ask; a tool is called as harness calls it, so this library names none. The last forty frames are read
 first, then only those a conversation gains. Where the ask they are for stands before them, the frames
 back to it are read once, since one written never changes, and its place is held by its shape until
-then. A conversation called by its ask is read back to it, or to where the day begins. Nothing here is
-summed up by a model: a line is what was said or what was done.
+then. The words of an ask and an answer, and the links a post gives, are parsed once for the same
+reason: a conversation that goes on parses only what it gained (`Words::again`). A conversation called
+by its ask is read back to it, or to where the day begins. Nothing here is summed up by a model: a line
+is what was said or what was done.
 
 `src/ui/subject.rs` draws one piece of work as a page a person reads. On top stands what it is about, by
 its title: its kind, how far it is and the line it says of itself, as its own program answers them
@@ -180,7 +182,7 @@ the numbers in it and one question for each row drawn:
   which the Calls tab is labelled with (`usage::count`).
 - The day's work asks, of each agent that moved in it, `UsageThreadHours` for the hours that are
   over and for the hour being spent. The conversations those name are asked in blocks of neighbouring
-  numbers, `ThreadPlaces` and `StandingOf` for each block: hundreds move in a day, so one question
+  numbers, `OpenedAt` and `StandingOf` for each block: hundreds move in a day, so one question
   for each would be hundreds that stand, and one for them all would cross whole at every move. Each
   of these questions stands in a slot of its own (`src/slot.rs`): one that moves reads itself alone, one that
   is refused leaves what it last said, and the shelves are put together once a wake, after all it

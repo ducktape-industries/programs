@@ -64,6 +64,8 @@ pub struct Post {
     pub at: Option<Place>,
     linked: Vec<Place>,
     pub text: String,
+    /// The duck:// links it gives, in order.
+    gives: Vec<String>,
     pub time: u64,
     pub after: usize,
     seq: u64,
@@ -198,7 +200,10 @@ impl Story {
 
     /// The duck:// links its writes answered and then the ones its posts give, each once.
     pub fn links(&self) -> Vec<String> {
-        let given = self.posts.iter().flat_map(|post| given(&post.text));
+        let given = self
+            .posts
+            .iter()
+            .flat_map(|post| post.gives.iter().cloned());
         each_once(made(&self.steps).into_iter().chain(given))
     }
 }
@@ -431,6 +436,7 @@ impl Stories {
                     message,
                     at,
                     linked,
+                    gives: given(&text),
                     text,
                     time,
                     after,

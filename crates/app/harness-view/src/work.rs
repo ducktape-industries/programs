@@ -438,7 +438,7 @@ async fn moved_in(host: Host, hours: Hours) -> Result<Moved, Error> {
 }
 
 async fn block(host: Host, conversations: Vec<u64>) -> Result<Seats, Error> {
-    let places = host.query_all(|after| harness_contract::ask::ThreadPlaces {
+    let places = host.query_all(|after| harness_contract::ask::OpenedAt {
         conversations: conversations.clone(),
         page: page(after),
     });

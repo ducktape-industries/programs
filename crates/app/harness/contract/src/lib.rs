@@ -2079,6 +2079,12 @@ pub enum Query {
     #[ask(Reply::UnderWayOf(UnderWayOf))]
     #[tool_query(description = "The work an agent's calls started, on any of its conversations, that goes on after their first answer: how much there is, and the newest of it. Anyone may.", example = examples::under_way_of)]
     UnderWayOf { agent: AccountNumber },
+    #[ask(Reply::OpenedAt(PageRows<ThreadPlace>))]
+    #[tool_query(description = "What ThreadPlaces answers, for a reader that keeps the answer current: for each conversation named, its agent and the chat channel it was opened bound to (null for one opened unbound, such as an agent's canonical conversation), a page at a time; a conversation that does not exist is left out. None of it changes once a conversation is opened and the answer says no block, so it reads the same however much is said in them. Anyone may.", example = examples::opened_at)]
+    OpenedAt {
+        conversations: Vec<u64>,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2168,6 +2174,7 @@ pub enum Reply {
     KeptAtWork(Option<Open<KeptAtWork>>),
     UnderWay(PageResponse<UnderWay>),
     UnderWayOf(UnderWayOf),
+    OpenedAt(PageRows<ThreadPlace>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2451,6 +2458,7 @@ fn query_variants_only_append() {
             "KeptAtWork",
             "UnderWay",
             "UnderWayOf",
+            "OpenedAt",
         ]
     );
 }

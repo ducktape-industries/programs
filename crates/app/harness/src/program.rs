@@ -163,6 +163,13 @@ impl Program for Harness {
                 conversations,
                 &page,
             )?)),
+            Query::OpenedAt {
+                conversations,
+                page,
+            } => {
+                let places = crate::channels::places(ctx, conversations, &page)?;
+                Ok(Reply::OpenedAt(places.into()))
+            }
             Query::Gateway { name } => Ok(Reply::Gateway(crate::gateways::gateway(ctx, &name)?)),
             Query::Gateways { page } => Ok(Reply::Gateways(crate::gateways::gateways(ctx, &page)?)),
             Query::SealedAnswer { thread } => Ok(Reply::SealedAnswer(

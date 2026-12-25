@@ -115,6 +115,9 @@ before, the index counts its copied frames, at most `limit` a block (`inherited-
 until then `ChannelTallies` answers its tally null.
 `ThreadPlaces { conversations, page }` names, for each conversation, its agent and the channel
 it was opened bound to, or none for one opened unbound (an agent's canonical inbox).
+`OpenedAt { conversations, page }` answers the same rows with no height. None of it changes once a
+conversation is opened, so a view lets this one stand and is sent nothing as the conversations go on;
+`ThreadPlaces` says its block, and so comes whole again at every turn one of them takes.
 `BoundHere { at, page }` answers the open conversations bound to one place, a chat room or any
 resource's conversation (a task's, say), and how each stands: its agent, what it is asking, the
 block it opened at, its last activity's time, the model it keeps and what it waits for: the newest work

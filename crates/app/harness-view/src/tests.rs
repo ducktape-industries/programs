@@ -1134,7 +1134,7 @@ fn seated_in(
             harness::Query::AllFinalErrors { .. } => {
                 harness::Reply::FinalErrors(page(net.failing.clone()))
             }
-            harness::Query::ThreadPlaces { conversations, .. } => {
+            harness::Query::OpenedAt { conversations, .. } => {
                 let places = net
                     .threads
                     .iter()
@@ -1148,7 +1148,7 @@ fn seated_in(
                             None => Some(format!("/{}", row.place)),
                         },
                     });
-                harness::Reply::ThreadPlaces(page(places.collect()))
+                harness::Reply::OpenedAt(rows(places.collect()))
             }
             harness::Query::StandingOf { conversations, .. } => {
                 let open = net

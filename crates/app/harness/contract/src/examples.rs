@@ -442,6 +442,13 @@ pub(crate) fn thread_places() -> Query {
     }
 }
 
+pub(crate) fn opened_at() -> Query {
+    Query::OpenedAt {
+        conversations: vec![2585],
+        page: page(),
+    }
+}
+
 pub(crate) fn list_models() -> Op {
     Op::ListModels {
         provider: "anthropic".into(),

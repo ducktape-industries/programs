@@ -249,7 +249,7 @@ async fn placed(host: &Host, errors: Vec<FinalError>) -> Result<Vec<Failing>, Er
     let places = match conversations.is_empty() {
         true => Vec::new(),
         false => {
-            host.query_all(|after| harness_contract::ask::ThreadPlaces {
+            host.query_all(|after| harness_contract::ask::OpenedAt {
                 conversations: conversations.clone(),
                 page: page(after),
             })

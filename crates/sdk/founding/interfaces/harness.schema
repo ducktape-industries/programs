@@ -10287,6 +10287,25 @@
       }
     ],
     [
+      "PageRows<ThreadPlace>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<ThreadPlace>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRows<Wake>",
       {
         "struct": {
@@ -11696,6 +11715,11 @@
               117,
               "UnderWayOf",
               "Query__UnderWayOf"
+            ],
+            [
+              118,
+              "OpenedAt",
+              "Query__OpenedAt"
             ]
           ]
         }
@@ -12594,6 +12618,25 @@
               [
                 "thread",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__OpenedAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversations",
+                "Vec<u64>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -14232,6 +14275,11 @@
               100,
               "UnderWayOf",
               "Reply__UnderWayOf"
+            ],
+            [
+              101,
+              "OpenedAt",
+              "Reply__OpenedAt"
             ]
           ]
         }
@@ -14748,6 +14796,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<ModelChange>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__OpenedAt",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<ThreadPlace>"
             ]
           }
         }

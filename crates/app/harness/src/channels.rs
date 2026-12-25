@@ -1,6 +1,7 @@
 //! Every conversation bound to each place (`IndexChannels` fills older ones) for `ChannelTallies`,
 //! and the open ones apart, left as each closes (`FillOpenPlaces` fills older ones), for `BoundHere`;
-//! `ThreadPlaces` names the channel each was opened bound to. A branch counts only what it spent.
+//! `ThreadPlaces` and `OpenedAt` name the channel each was opened bound to. A branch counts only what
+//! it spent.
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, Range, corrupt};
 pub(crate) use harness_contract::{BoundConversation, InChannel, ThreadPlace};
 

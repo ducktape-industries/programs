@@ -30,6 +30,7 @@ const DRAWN: usize = 12;
 /// Words said, read once: their blocks and the links that stand bare in them.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Words {
+    text: Rc<str>,
     pub blocks: Rc<Vec<Block>>,
     pub bare: Rc<Vec<String>>,
 }
@@ -39,9 +40,16 @@ impl Words {
         let blocks = conversations_contract::parse_message(text);
         let read = read(&blocks, &Names::default(), Mentions::NameOnly);
         Words {
+            text: text.into(),
             bare: Rc::new(markdown::labels::bare_links(&read)),
             blocks: Rc::new(blocks),
         }
+    }
+
+    /// The same text is not read again.
+    fn again(held: Option<&Words>, text: &str) -> Words {
+        let held = held.filter(|held| &*held.text == text);
+        held.cloned().unwrap_or_else(|| Words::of(text))
     }
 }
 
@@ -55,7 +63,7 @@ pub(crate) enum Given {
 
 impl Given {
     /// What is said to a conversation begins with the names it calls.
-    fn of(asked: &Asked) -> Option<Given> {
+    fn of(asked: &Asked, held: Option<&Given>) -> Option<Given> {
         let by = asked.by?;
         let at = asked.at.as_ref();
         let at_a_thing = at.filter(|spot| spot.resource.program != chat_contract::PROGRAM);
@@ -66,8 +74,14 @@ impl Given {
         while let Some((_, rest)) = said.strip_prefix("<@").and_then(|to| to.split_once('>')) {
             said = rest.trim_start();
         }
-        let words = Words::of(said);
-        (!said.is_empty()).then_some(Given::Said { by, words })
+        let held = held.and_then(|held| match held {
+            Given::Said { words, .. } => Some(words),
+            Given::At(_) => None,
+        });
+        (!said.is_empty()).then(|| Given::Said {
+            by,
+            words: Words::again(held, said),
+        })
     }
 
     pub(crate) fn title(&self, called: Called) -> String {
@@ -91,13 +105,15 @@ pub(crate) struct Said {
 }
 
 impl Said {
-    fn of(story: &Story) -> Said {
+    fn of(story: &Story, held: Option<Said>) -> Said {
+        let held = held.map(|held| (held.asked, held.answer));
+        let (asks, answer) = held.unwrap_or_default();
+        let asked = story.asked.iter().enumerate();
+        let asked = asked.map(|(at, said)| Words::again(asks.get(at), &said.text));
         Said {
             until: story.until,
-            asked: (story.asked.iter())
-                .map(|asked| Words::of(&asked.text))
-                .collect(),
-            answer: story.answer().map(|answer| Words::of(answer.text)),
+            asked: asked.collect(),
+            answer: (story.answer()).map(|said| Words::again(answer.as_ref(), said.text)),
             links: story.links(),
         }
     }
@@ -203,13 +219,17 @@ impl Run {
         let mut held = std::mem::take(&mut self.said);
         let stories = self.stories.all.iter();
         let said = stories.map(|story| {
-            let held = held.remove(&story.seq);
-            let held = held.filter(|said| said.until == story.until);
-            (story.seq, held.unwrap_or_else(|| Said::of(story)))
+            let said = match held.remove(&story.seq) {
+                Some(held) if held.until == story.until => held,
+                held => Said::of(story, held),
+            };
+            (story.seq, said)
         });
         self.said = said.collect();
-        let mut asked = self.stories.all.iter().rev();
-        self.given = asked.find_map(|story| story.asked.iter().rev().find_map(Given::of));
+        let given = self.given.take();
+        let asked = self.stories.all.iter().rev();
+        let mut asked = asked.flat_map(|story| story.asked.iter().rev());
+        self.given = asked.find_map(|asked| Given::of(asked, given.as_ref()));
     }
 
     /// Its stories, but for one whose ask is not read yet while another follows it. What the
@@ -427,21 +447,19 @@ impl State {
 
     /// The things `said` made: its links here, but for the work itself and for what was only said.
     pub(crate) fn made<'a>(&'a self, said: &'a Said) -> impl Iterator<Item = &'a String> {
-        said.links.iter().filter(|link| self.is_a_thing(link))
-    }
-
-    fn is_a_thing(&self, link: &str) -> bool {
-        let Ok(link) = ducklink::Link::parse(link) else {
-            return false;
-        };
-        let is_here = self.chain.parse::<ducklink::ChainId>().ok() == Some(link.chain);
-        let is_a_message = link.program == chat_contract::PROGRAM;
+        let here = self.chain.parse::<ducklink::ChainId>().ok();
         let about = self.about.as_deref();
         let about = about.and_then(|about| ducklink::Link::parse(about).ok());
-        let is_the_work = about.is_some_and(|about| {
-            about.program == link.program && link.tail.starts_with(about.tail.as_slice())
-        });
-        is_here && !is_a_message && !is_the_work
+        said.links.iter().filter(move |link| {
+            let Ok(link) = ducklink::Link::parse(link) else {
+                return false;
+            };
+            let is_a_message = link.program == chat_contract::PROGRAM;
+            let is_the_work = about.as_ref().is_some_and(|about| {
+                about.program == link.program && link.tail.starts_with(about.tail.as_slice())
+            });
+            here.as_ref() == Some(&link.chain) && !is_a_message && !is_the_work
+        })
     }
 
     fn rest(&mut self, wanted: &BTreeSet<u64>) {
@@ -797,14 +815,18 @@ mod tests {
         }
     }
 
-    fn given(asked: Vec<Said>) -> Option<Given> {
-        let gists = asked.into_iter().zip(1..).map(|(asked, seq)| Gist {
+    fn asks(asked: Vec<Said>, from: u64) -> Vec<Gist> {
+        let gists = asked.into_iter().zip(from..).map(|(asked, seq)| Gist {
             seq,
             time: seq,
             told: vec![Open::of(&GistTold::Asked(asked))],
         });
+        gists.collect()
+    }
+
+    fn given(asked: Vec<Said>) -> Option<Given> {
         let mut run = Run::default();
-        run.reach_back(1, gists.collect());
+        run.reach_back(1, asks(asked, 1));
         run.given
     }
 
@@ -824,6 +846,25 @@ mod tests {
         assert_eq!(given(vec![in_a_room]), in_words("Is it out?"));
         let only_called = vec![said("Is it out?"), said("<@21>")];
         assert_eq!(given(only_called), in_words("Is it out?"));
+    }
+
+    #[test]
+    fn words_that_were_read_are_not_read_again_as_the_work_goes_on() {
+        let read = |run: &Run| {
+            let Some(Given::Said { words: given, .. }) = &run.given else {
+                panic!("asked in words");
+            };
+            let first = run.said.values().next().unwrap();
+            [given.blocks.clone(), first.asked[0].blocks.clone()]
+        };
+        let mut run = Run::default();
+        run.reach_back(1, asks(vec![said("Is it out?")], 1));
+        let before = read(&run);
+        run.stories.fold(&asks(vec![said("<@21>")], 2));
+        run.read_words();
+        for (before, after) in before.iter().zip(&read(&run)) {
+            assert!(Rc::ptr_eq(before, after));
+        }
     }
 
     #[test]

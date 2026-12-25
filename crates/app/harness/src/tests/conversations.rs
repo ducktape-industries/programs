@@ -1824,6 +1824,43 @@ fn each_channel_lists_the_conversations_bound_there_a_page_at_a_time() {
 }
 
 #[test]
+fn where_a_conversation_was_opened_reads_the_same_however_much_is_said_in_it() {
+    let world = world();
+    let chain = &world.chain;
+    let conversation = answered(&world, "m1", "hello from general");
+    let (conversations, page) = (vec![conversation, 999_999], crate::PageRequest::first(20));
+    let at_a_block = Query::ThreadPlaces {
+        conversations: conversations.clone(),
+        page: page.clone(),
+    };
+    let asked = Query::OpenedAt {
+        conversations,
+        page,
+    };
+    let read = |query: &Query| {
+        let answer: Reply = chain.query(PROGRAM, query).unwrap();
+        abi::encode(&answer)
+    };
+    let (said, opened) = (read(&at_a_block), read(&asked));
+    let place = crate::ThreadPlace {
+        conversation,
+        agent: world.agent,
+        channel: None,
+    };
+    let rows = store::PageRows {
+        items: vec![place],
+        next: None,
+    };
+    assert_eq!(opened, abi::encode(&Reply::OpenedAt(rows)));
+
+    let again = format!("<@{}> and hello again", world.agent);
+    world.post_owing(ADA, "general", "m2", &again);
+    chain.at(4, 0);
+    assert_ne!(read(&at_a_block), said);
+    assert_eq!(read(&asked), opened);
+}
+
+#[test]
 fn only_a_row_opened_bound_names_its_channel() {
     let world = world();
     let chain = &world.chain;
