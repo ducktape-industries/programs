@@ -533,9 +533,7 @@ fn a_dm_is_offered_with_an_account_that_stands_only_while_chat_runs() {
         let mut cx = opened(&format!("account/{number}"));
         on_named_chain(&cx, 3, ADA);
         running(&mut cx, &[chat::PROGRAM]);
-        let page = format!("account {number} ");
-        let opened = cx.texts().iter().any(|text| text.starts_with(&page));
-        assert!(opened, "{:?}", cx.texts());
+        shows(&cx, &format!("account {number}"));
         let dm = cx.find("explorer-open-dm").is_some();
         assert_eq!(dm, offered, "account {number}: {:?}", cx.texts());
         running(&mut cx, &[]);
