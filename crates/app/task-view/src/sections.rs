@@ -6,7 +6,8 @@ use view::prelude::*;
 
 use crate::Word;
 use crate::list::{List, Listing};
-use crate::read::{read_counts, status_page};
+use crate::read::{read_counts, status_page, status_word};
+use crate::ui::counted;
 
 pub(crate) const ORDER: [Word; 5] = [
     Word::Active,
@@ -15,6 +16,40 @@ pub(crate) const ORDER: [Word; 5] = [
     Word::Done,
     Word::Cancelled,
 ];
+
+/// A part of the list under a head of its own: the tasks that wait on the reader, or a status's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Section {
+    Yours,
+    Of(Word),
+}
+
+impl Section {
+    pub(crate) fn named(self) -> &'static str {
+        match self {
+            Section::Yours => "yours",
+            Section::Of(word) => status_word(word),
+        }
+    }
+
+    pub(crate) fn title(self) -> &'static str {
+        match self {
+            Section::Yours => "Waiting on you",
+            Section::Of(word) => status_word(word),
+        }
+    }
+
+    pub(crate) fn more_id(self) -> &'static str {
+        match self {
+            Section::Yours => "more-yours",
+            Section::Of(Word::Active) => "more-Active",
+            Section::Of(Word::Waiting) => "more-Waiting",
+            Section::Of(Word::Todo) => "more-Todo",
+            Section::Of(Word::Done) => "more-Done",
+            Section::Of(Word::Cancelled) => "more-Cancelled",
+        }
+    }
+}
 
 /// The sections folded shut; done and cancelled start folded.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -71,16 +106,53 @@ impl List {
         );
     }
 
-    pub(crate) fn fold(&mut self, word: Word, cx: &mut Context<Self>) {
-        self.folded.flip(word);
-        self.list_sections(cx);
+    pub(crate) fn is_folded(&self, section: Section) -> bool {
+        match section {
+            Section::Yours => self.yours_folded,
+            Section::Of(word) => self.folded.has(word),
+        }
+    }
+
+    pub(crate) fn fold(&mut self, section: Section, cx: &mut Context<Self>) {
+        match section {
+            Section::Yours => self.yours_folded = !self.yours_folded,
+            Section::Of(word) => {
+                self.folded.flip(word);
+                self.list_sections(cx);
+            }
+        }
         cx.notify();
     }
 
-    pub(crate) fn more_in(&mut self, word: Word, cx: &mut Context<Self>) {
-        let mut sections = self.sections.iter_mut();
-        if let Some((_, listing)) = sections.find(|(held, _)| *held == word) {
+    pub(crate) fn more_in(&mut self, section: Section, cx: &mut Context<Self>) {
+        let listing = match section {
+            Section::Yours => self.yours.as_mut(),
+            Section::Of(word) => {
+                let mut sections = self.sections.iter_mut();
+                let found = sections.find(|(held, _)| *held == word);
+                found.map(|(_, listing)| listing)
+            }
+        };
+        if let Some(listing) = listing {
             listing.pages.more(cx);
+        }
+    }
+
+    pub(crate) fn listing(&self, section: Section) -> Option<&Listing> {
+        match section {
+            Section::Yours => self.yours.as_ref(),
+            Section::Of(word) => self.section(word),
+        }
+    }
+
+    pub(crate) fn counted(&self, section: Section) -> Option<String> {
+        match section {
+            Section::Yours => {
+                let yours = self.yours.as_ref();
+                let yours = yours.filter(|yours| yours.pages.failed().is_none());
+                yours.map(|yours| counted(&yours.pages))
+            }
+            Section::Of(word) => self.count_of(word).map(|count| count.to_string()),
         }
     }
 

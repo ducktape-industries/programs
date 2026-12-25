@@ -132,9 +132,13 @@ A waiting task says what it waits on, from its first wait (`w/`), wherever the v
 
 The tasks waiting on the reader's own answer (`AwaitedBy` for the session's account) lead the list as `Waiting on you`, over the time axis, each saying and opening the wait their own act ends, whichever of the task's waits that is. With none, or no account, the section is not drawn. It folds, and the fold is the reader's.
 
+## How its view's list is laid
+
+The whole list is the lines of one kit `list` in one listbox: the tasks that wait on the reader, the time axis, then each status's head, its tasks and its Show more. The lines are laid as what is held moves, and a draw builds those on screen, so Show more costs as much after thousands of tasks as after twenty. A line is named by its section and its task, since a task whose status moves stands in two sections until both are read again. A task that comes or goes elsewhere moves no line on screen, and who stands at the very top sees what comes in there. The arrows walk every task listed, from one section into the next, and Home and End go to the first and the last with none of the lines between drawn.
+
 ## What moves in its view's list
 
-A task that comes into a section while the list is on screen, opened or moved there by its status, comes in, and the rows, the heads and the lines under it slide to their new places; one that leaves is gone at once and the rest close the gap. The section is what a row belongs to, so a task moved from one to another comes into the new one. A section first read or unfolded, or drawn again after a task was open in its place, stands still.
+A task that comes into a section while the list is on screen, opened or moved there by its status, comes in, and the rows, the heads and the lines under it slide to their new places; one that leaves is gone at once and the rest close the gap. The section is what a row belongs to, so a task moved from one to another comes into the new one. A section first read or unfolded, or drawn again after a task was open in its place, stands still, and so do the tasks Show more lists.
 
 A row's faces are those who take part in its task (`ParticipantsOf`), the owner's first and on top, four at most. They stand gathered; under a pointer, or once a finger presses them, they spread and their names take NOW's place.
 

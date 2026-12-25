@@ -23,6 +23,7 @@ mod theme;
 pub use theme::Theme;
 mod behavior;
 mod element;
+mod followed;
 mod interactivity;
 mod kept_rows;
 mod list;

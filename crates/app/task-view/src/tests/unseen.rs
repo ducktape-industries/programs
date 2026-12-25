@@ -9,11 +9,11 @@ use super::making::{opened_in, press, refuses};
 use super::waits::{ASKS_EDDY, EDDY, hosting, open_task, seat, seen_by};
 use super::*;
 
-fn holds_the_keys(cx: &TestAppContext) -> Option<&str> {
+pub(super) fn holds_the_keys(cx: &TestAppContext) -> Option<&str> {
     cx.focused()?.key()
 }
 
-fn is_met(cx: &TestAppContext, key: &str) -> bool {
+pub(super) fn is_met(cx: &TestAppContext, key: &str) -> bool {
     cx.interactivity(key).aria.active_descendant
 }
 
@@ -22,7 +22,7 @@ fn heard(cx: &TestAppContext, key: &str) -> String {
     label.expect("a name").to_owned()
 }
 
-fn keys(cx: &mut TestAppContext, list: &str, pressed: &[&str]) {
+pub(super) fn keys(cx: &mut TestAppContext, list: &str, pressed: &[&str]) {
     for key in pressed {
         cx.simulate_key_down(list, key);
         cx.run_until_parked();
@@ -36,20 +36,20 @@ fn told(cx: &TestAppContext, place: &str) -> Option<(Role, String)> {
 }
 
 #[test]
-fn a_section_is_one_stop_of_the_keys_and_the_arrows_open_its_tasks() {
+fn the_list_is_one_stop_of_the_keys_and_the_arrows_open_its_tasks() {
     let mut cx = seen_by(None, false);
-    cx.simulate_focus("tasks-Waiting");
+    cx.simulate_focus("tasks-list");
     assert!(is_met(&cx, "task-1720"));
-    keys(&mut cx, "tasks-Waiting", &["down"]);
+    keys(&mut cx, "tasks-list", &["down"]);
     assert!(is_met(&cx, "task-1702") && !is_met(&cx, "task-1720"));
-    keys(&mut cx, "tasks-Waiting", &["enter"]);
+    keys(&mut cx, "tasks-list", &["enter"]);
     has(&cx, &["Waiting on"]);
     assert_eq!(cx.interactivity("task-1702").aria.selected, Some(true));
-    assert_eq!(holds_the_keys(&cx), Some("tasks-Waiting"));
+    assert_eq!(holds_the_keys(&cx), Some("tasks-list"));
     cx.simulate_tab(true);
-    assert_ne!(holds_the_keys(&cx), Some("tasks-Waiting"));
+    assert_ne!(holds_the_keys(&cx), Some("tasks-list"));
     cx.simulate_tab(false);
-    assert_eq!(holds_the_keys(&cx), Some("tasks-Waiting"));
+    assert_eq!(holds_the_keys(&cx), Some("tasks-list"));
 }
 
 #[test]
@@ -88,11 +88,11 @@ fn a_sections_head_is_a_heading_that_says_its_count_and_whether_it_is_open() {
 #[test]
 fn back_from_a_task_on_a_phone_returns_the_keys_to_its_row() {
     let mut cx = seen_by(None, true);
-    cx.simulate_focus("tasks-Waiting");
-    keys(&mut cx, "tasks-Waiting", &["down", "enter"]);
+    cx.simulate_focus("tasks-list");
+    keys(&mut cx, "tasks-list", &["down", "enter"]);
     assert!(shows_task(&cx));
     press(&mut cx, "task-page-back");
-    assert_eq!(holds_the_keys(&cx), Some("tasks-Waiting"));
+    assert_eq!(holds_the_keys(&cx), Some("tasks-list"));
     assert!(is_met(&cx, "task-1702"));
 }
 

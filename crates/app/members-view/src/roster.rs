@@ -1,6 +1,5 @@
 //! The accounts listed, line by line under the head of their group. `Members::lay` lays them as what
 //! is held, the chip or the filter moves, so a draw builds the lines on screen and no others.
-use std::collections::HashSet;
 use std::rc::Rc;
 
 use identity_contract::{Face, Sort};
@@ -119,28 +118,7 @@ impl Laid {
 
     fn follow(&self, now: &[Line]) {
         let keys = |lines: &[Line]| lines.iter().map(Line::key).collect::<Vec<Key>>();
-        let (held, now) = (keys(&self.lines), keys(now));
-        if held == now {
-            return;
-        }
-        let set = |keys: &[Key]| keys.iter().copied().collect::<HashSet<Key>>();
-        let (was, is) = (set(&held), set(&now));
-        let (mut from, mut to) = (0, 0);
-        while (from < held.len()) | (to < now.len()) {
-            let beside = held[from..].iter().zip(&now[to..]);
-            let stay = beside.take_while(|(held, now)| held == now).count();
-            (from, to) = (from + stay, to + stay);
-            let gone = held[from..].iter().take_while(|key| !is.contains(*key));
-            let came = now[to..].iter().take_while(|key| !was.contains(*key));
-            let (gone, came) = match (gone.count(), came.count()) {
-                (0, 0) => (held.len() - from, now.len() - to),
-                moved => moved,
-            };
-            if gone + came > 0 {
-                self.drawn.splice(to..to + gone, came);
-            }
-            (from, to) = (from + gone, to + came);
-        }
+        self.drawn.follow(&keys(&self.lines), &keys(now));
     }
 }
 

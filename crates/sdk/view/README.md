@@ -271,7 +271,11 @@ Ours, defined in this crate:
   scroll of its own: the host shows a row of it by scrolling the page around
   it, which only a reveal asks for, and needs the rows above it to know where
   it lies. So it is sent the reveal however far the row is, and lets no row
-  it holds go. A list whose rows are a whole
+  it holds go. A list whose rows come and go is told so by their
+  keys: `state.follow(&held, &now)` splices each run that left or came in, so
+  the rows that stay keep their place on screen and are taken for no new ones.
+  A list read from its top calls `follow_from_top`, so that who stands at its
+  very top sees what comes in above the first row. A list whose rows are a whole
   document (a page) is made with `ListState::lower_every_row`: it opens on a
   screenful round where it lands, the next frame holds every other row, and
   the host measures the ones it has not measured yet a view ahead per frame.

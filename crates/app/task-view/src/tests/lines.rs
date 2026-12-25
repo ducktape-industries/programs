@@ -1,0 +1,183 @@
+//! The list of a network with thousands of tasks: which rows a draw builds, where its reader stands
+//! as tasks come and go and a page is read on, and what the arrows walk.
+use super::unseen::{holds_the_keys, is_met, keys};
+use super::*;
+
+const LINES: &str = "tasks-lines";
+const FIRST: u32 = 2_001;
+const PAGED: usize = crate::PAGE as usize;
+
+/// The tasks a network holds, each status newest first.
+#[derive(Clone, Default)]
+struct Held {
+    active: Vec<u32>,
+    waiting: Vec<u32>,
+}
+
+impl Held {
+    fn of(active: u32, waiting: u32) -> Self {
+        let after = FIRST + active;
+        Self {
+            active: (FIRST..after).collect(),
+            waiting: (after..after + waiting).collect(),
+        }
+    }
+
+    fn page(&self, status: Status, after: Option<Vec<u8>>) -> Reply {
+        let tasks = match status {
+            Status::Active => &self.active[..],
+            Status::Waiting => &self.waiting[..],
+            Status::Todo | Status::Done | Status::Cancelled => &[],
+        };
+        let is_last = |after: &Vec<u8>| tasks.iter().position(|id| id.to_be_bytes() == after[..]);
+        let from = after.as_ref().and_then(is_last).map_or(0, |at| at + 1);
+        let shown = &tasks[from..tasks.len().min(from + PAGED)];
+        let goes_on = from + PAGED < tasks.len();
+        let row = |id: &u32| row(*id, &format!("task {id}"), status, "", 90 * DAY);
+        Reply::Tasks(PageResponse {
+            height: 140,
+            items: shown.iter().map(row).collect(),
+            next: shown
+                .last()
+                .filter(|_| goes_on)
+                .map(|id| id.to_be_bytes().to_vec()),
+        })
+    }
+}
+
+fn answers(cx: &TestAppContext, held: Held) {
+    cx.host()
+        .handle::<Asked<::task::Task>>(move |query| match query {
+            Query::NewestInStatus { status, page } => Ok(held.page(status, page.after)),
+            Query::Task { task } => {
+                let task = row(task, &format!("task {task}"), Status::Active, "", 90 * DAY);
+                Ok(Reply::Task(Some(task)))
+            }
+            Query::Waits { .. } => Ok(Reply::Waits(page(Vec::new()))),
+            query => answer(query, false),
+        });
+}
+
+fn listing(held: Held, touch: bool) -> TestAppContext {
+    let mut cx = hosted(false);
+    answers(&cx, held);
+    cx.open::<Tasks>();
+    if touch {
+        cx.simulate_resize(390., 844.);
+    }
+    in_session(&mut cx, touch);
+    cx
+}
+
+fn becomes(cx: &mut TestAppContext, held: Held) {
+    answers(cx, held);
+    cx.host().stand::<::task::Task>().moved();
+    cx.run_until_parked();
+}
+
+fn drawn(cx: &TestAppContext, section: &str) -> Vec<u32> {
+    let named = format!("line-{section}-");
+    let lines = cx.node(LINES).children().iter().filter_map(Node::key);
+    lines
+        .filter_map(|line| line.strip_prefix(&named)?.parse().ok())
+        .collect()
+}
+
+fn show_more(cx: &mut TestAppContext, listed: usize) {
+    let at = listed + 2;
+    cx.simulate_range(LINES, at - 10..at + 1);
+    cx.simulate_click("more-Active");
+    cx.run_until_parked();
+}
+
+fn with_pages(read: usize, touch: bool) -> TestAppContext {
+    let mut cx = listing(Held::of(400, 2), touch);
+    (1..read).for_each(|pages| show_more(&mut cx, pages * PAGED));
+    cx
+}
+
+#[test]
+fn show_more_draws_as_many_rows_however_many_are_listed() {
+    for touch in [false, true] {
+        let drawn = [4, 16].map(|read| drawn(&with_pages(read, touch), "Active").len());
+        assert_eq!(drawn[0], drawn[1], "touch {touch}");
+        assert!(drawn[1] < 5 * PAGED, "{drawn:?}, touch {touch}");
+    }
+}
+
+#[test]
+fn show_more_reads_on_where_the_reader_stands_and_keeps_the_keyboard() {
+    for touch in [false, true] {
+        let mut cx = with_pages(3, touch);
+        let read = FIRST + 3 * PAGED as u32;
+        cx.simulate_focus("more-Active");
+        show_more(&mut cx, 3 * PAGED);
+        assert_eq!(cx.focused().and_then(Node::key), Some("more-Active"));
+        let drawn = drawn(&cx, "Active");
+        let both = [read - 1, read].map(|task| drawn.contains(&task));
+        assert_eq!(both, [true, true], "{drawn:?}, touch {touch}");
+        assert!(!comes_in(&cx, &format!("task-{read}")), "it is read on");
+    }
+}
+
+#[test]
+fn a_task_that_comes_or_goes_elsewhere_moves_no_row_on_screen() {
+    for touch in [false, true] {
+        let mut cx = with_pages(5, touch);
+        cx.simulate_range(LINES, 40..60);
+        let before = drawn(&cx, "Active");
+        let shown = [FIRST + 2, FIRST + 45].map(|task| before.contains(&task));
+        assert_eq!(shown, [false, true], "{before:?}, touch {touch}");
+        let mut held = Held::of(400, 2);
+        held.active.remove(2);
+        held.active.splice(0..0, [3_001, 3_002]);
+        becomes(&mut cx, held);
+        assert_eq!(drawn(&cx, "Active"), before, "touch {touch}");
+    }
+}
+
+#[test]
+fn back_from_a_task_on_a_phone_returns_to_where_the_list_was_left() {
+    let mut cx = with_pages(5, true);
+    cx.simulate_range(LINES, 40..60);
+    cx.simulate_click(&format!("task-{}", FIRST + 45));
+    cx.run_until_parked();
+    assert!(cx.find(LINES).is_none(), "{:?}", cx.texts());
+    cx.simulate_click("task-page-back");
+    cx.run_until_parked();
+    let drawn = drawn(&cx, "Active");
+    let shown = [FIRST + 2, FIRST + 45].map(|task| drawn.contains(&task));
+    assert_eq!(shown, [false, true], "{drawn:?}");
+}
+
+#[test]
+fn the_arrows_go_on_into_the_next_section_and_home_and_end_draw_no_row_between() {
+    for touch in [false, true] {
+        let mut cx = listing(Held::of(PAGED as u32, 2), touch);
+        let first = FIRST + PAGED as u32;
+        cx.simulate_focus("tasks-list");
+        keys(&mut cx, "tasks-list", &["down"; PAGED]);
+        assert!(is_met(&cx, &format!("task-{first}")), "touch {touch}");
+        assert_eq!(holds_the_keys(&cx), Some("tasks-list"));
+
+        let mut cx = with_pages(16, touch);
+        cx.simulate_focus("tasks-list");
+        let middle = FIRST + 8 * PAGED as u32;
+        for (to, met) in [("end", FIRST + 401), ("home", FIRST), ("end", FIRST + 401)] {
+            keys(&mut cx, "tasks-list", &[to]);
+            assert!(is_met(&cx, &format!("task-{met}")), "{to}, touch {touch}");
+            let drawn = drawn(&cx, "Active");
+            assert!(!drawn.contains(&middle), "{to}, touch {touch}: {drawn:?}");
+        }
+    }
+}
+
+#[test]
+fn a_task_two_sections_hold_until_one_is_read_again_stands_in_both() {
+    let mut cx = listing(Held::of(3, 2), false);
+    let mut held = Held::of(3, 2);
+    held.waiting.insert(0, FIRST);
+    becomes(&mut cx, held);
+    assert!(drawn(&cx, "Active").contains(&FIRST));
+    assert!(drawn(&cx, "Waiting").contains(&FIRST));
+}

@@ -11,6 +11,7 @@ use super::{Book, ORTHORY, asked, hosting, one, press, rename, shows, sign_in};
 use crate::Requests;
 
 const LINES: &str = "approval-waiting-lines";
+const HISTORY: &str = "approval-history-lines";
 
 fn unlike_any_other(n: u64) -> Approval {
     let op = rename(&format!("room{n}"), &format!("name{n}"));
@@ -124,6 +125,34 @@ fn a_page_of_answers_is_read_in_two_questions() {
     assert!(cx.host().requests::<ChainFacts>().is_empty());
 }
 
+fn answers_drawn(cx: &TestAppContext) -> Vec<String> {
+    let lines = cx.node(HISTORY).children().iter().filter_map(Node::key);
+    let answers = lines.filter(|line| line.starts_with("approval-answered"));
+    answers.map(str::to_owned).collect()
+}
+
+#[test]
+fn an_answer_that_lands_moves_no_row_of_who_reads_on_in_history() {
+    let book = of(101);
+    (1..=100).for_each(|n| book.close(n, Answered::Ran));
+    let mut cx = wide(&book);
+    press(&mut cx, "approval-tab-history");
+    for read in 1..5 {
+        let more = 1 + read * store::LISTED as usize;
+        cx.simulate_range(HISTORY, more - 10..more + 1);
+        cx.run_until_parked();
+    }
+    cx.simulate_range(HISTORY, 40..60);
+    let before = answers_drawn(&cx);
+    let reads = |n: u64| before.iter().any(|row| row.contains(&format!("-{n}-at-")));
+    assert_eq!([100, 50].map(reads), [false, true], "{before:?}");
+    book.close(101, Answered::Ran);
+    let changes = cx.host().stream::<Changes<approvals::Approvals>>();
+    changes.send(None);
+    cx.run_until_parked();
+    assert_eq!(answers_drawn(&cx), before);
+}
+
 #[test]
 fn a_row_of_either_list_is_as_wide_as_the_list() {
     let book = of(4);
@@ -137,7 +166,7 @@ fn a_row_of_either_list_is_as_wide_as_the_list() {
         press(&mut cx, "approval-tab-waiting");
         assert!((1..4).all(|n| fills(&cx, format!("approval-row-{n}"))));
         press(&mut cx, "approval-tab-history");
-        let answered = cx.node("approval-history-lines").children();
+        let answered = cx.node(HISTORY).children();
         let answered = answered.iter().filter_map(Node::key);
         let answered: Vec<_> = answered
             .filter(|key| key.starts_with("approval-answered"))

@@ -15,6 +15,9 @@ impl Age {
     }
 
     fn tell(&mut self, since: u64, now: u64, cx: &mut Context<Self>) {
+        if (self.since, self.now) == (since, now) {
+            return;
+        }
         let said = self.words();
         (self.since, self.now) = (since, now);
         if self.words() != said {

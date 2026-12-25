@@ -1,19 +1,18 @@
 //! What a waiting task waits on, said alike on its row, in its facts and in the lines under those,
 //! one for each: an account's answer somewhere, another thing, or nothing, which reads as stopped.
 //! The tasks waiting on the reader's own answer lead the list, each opening the place to answer in.
-use view::design::{Ladder, Presses, Rows, Tone};
+use std::rc::Rc;
+
+use view::design::{Ladder, Tone};
 use view::labels::Labels;
 use view::prelude::*;
 use view::{Div, Paged, Stateful};
 
-use crate::list::{Line, List, Listing};
+use crate::list::{List, Listing};
 use crate::read::{status_word, yours_page};
-use crate::ui::{counted, fold_head, listing_state, moment, more_button, tone};
+use crate::ui::{Drawn, Look, moment, tone};
 use crate::words::{task_linked, task_title};
 use crate::{Head, Row, Tasks, Wait, Word};
-
-const YOURS: &str = "Waiting on you";
-pub(crate) const SECTION: &str = "yours";
 
 pub(crate) fn place(link: &str, chain: Option<&str>, labels: &Labels) -> String {
     match chain.and_then(|chain| task_linked(link, chain)) {
@@ -33,19 +32,9 @@ impl List {
         });
     }
 
-    fn fold_yours(&mut self, cx: &mut Context<Self>) {
-        self.yours_folded = !self.yours_folded;
-        cx.notify();
-    }
-
-    fn more_yours(&mut self, cx: &mut Context<Self>) {
-        if let Some(yours) = &mut self.yours {
-            yours.pages.more(cx);
-        }
-    }
-
     pub(crate) fn waited_links(&self) -> Vec<String> {
         let yours = self.yours.iter().flat_map(|listing| listing.pages.rows());
+        let yours = yours.map(Rc::as_ref);
         let waits = (self.rows().chain(yours)).filter_map(|row| row.wait.as_ref());
         waits.map(|wait| wait.link.clone()).collect()
     }
@@ -92,79 +81,11 @@ pub(crate) fn state(row: &Row, on: Option<String>, ladder: &Ladder, theme: &Them
         .children(on)
 }
 
-pub(crate) fn yours(
-    view: &List,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<List>,
-) -> Option<Div> {
-    let listing = view.yours.as_ref()?;
-    let pages = &listing.pages;
-    let refused = pages.failed().is_some();
-    let nothing_waits = pages.rows().is_empty() && !refused;
-    if nothing_waits {
-        return None;
-    }
-    let (ladder, theme) = (*ladder, *theme);
-    let count = (!refused).then(|| counted(pages));
-    let folded = view.yours_folded;
-    let head = cx.memo("section-yours", (folded, count.clone()), move |_, _, cx| {
-        let fold = cx.listener(|view: &mut List, _: &ClickEvent, _, cx| view.fold_yours(cx));
-        fold_head(SECTION, YOURS, folded, count, &ladder, &theme, fold)
-    });
-    let section = div().flex().flex_col().flex_none().child(head);
-    if folded {
-        return Some(section);
-    }
-    let mut section = section.children(listing_state(pages, SECTION, &theme));
-    let listed = listing.lines.iter().map(|line| line.shown.row.id);
-    let came = listing.came.turns(listed, cx);
-    let held: Vec<Presses> = (listing.lines.iter()).map(|line| opens(line, cx)).collect();
-    let has_rows = !held.is_empty();
-    let rows = view.walks(SECTION, YOURS, held, cx);
-    let (rows, made) = design::partly(rows, pages.goes_on());
-    let mut rows = rows.flex().flex_col();
-    for (at, line) in listing.lines.iter().enumerate() {
-        let task = line.shown.row.id;
-        let drawn = (line.clone(), came.get(&task).copied());
-        let kept = (drawn.clone(), made.kept(at));
-        let made = made.clone();
-        rows = rows.child(cx.memo(format!("yours-{task}"), kept, move |_, _, _| {
-            let (line, turn) = &drawn;
-            yours_row(line, (at, &made), &ladder, &theme)
-                .motion(design::appears_in_turn(*turn, design::reorders()))
-        }));
-    }
-    section = section.children(has_rows.then_some(rows));
-    if pages.goes_on() {
-        let more = cx.listener(|view: &mut List, _: &ClickEvent, _, cx| view.more_yours(cx));
-        section = section.child(more_button("more-yours", &ladder, &theme, more));
-    }
-    Some(section)
-}
-
-fn opens(line: &Line, cx: &Context<List>) -> Presses {
-    let row = &line.shown.row;
-    let link = row.wait.as_ref().map(|wait| wait.link.clone());
-    let open = cx.listener(move |_: &mut List, _: &ClickEvent, _, cx| {
-        if let Some(link) = &link {
-            cx.host().open_link_beside(link);
-        }
-    });
-    Presses::of(row.id.to_string()).press(open)
-}
-
-fn yours_row(
-    line: &Line,
-    (at, made): (usize, &Rows),
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Stateful<Div> {
-    let row = &line.shown.row;
-    let answer = format!(
-        "Answer in {}",
-        line.shown.place.as_deref().unwrap_or_default()
-    );
+pub(crate) fn yours_row(drawn: &Drawn, look: &Look) -> Stateful<Div> {
+    let (ladder, theme) = (&look.ladder, &look.theme);
+    let shown = &drawn.shown;
+    let row = &shown.row;
+    let answer = format!("Answer in {}", shown.place.as_deref().unwrap_or_default());
     let since = row.wait.as_ref();
     let since = since.map(|wait| format!("Waiting since {}", moment(wait.since)));
     let heard = design::heard([
@@ -177,7 +98,7 @@ fn yours_row(
         .items_center()
         .min_w(px(0.))
         .child(design::beside(title))
-        .child(line.age.clone());
+        .child(drawn.age.clone());
     let place = design::caption_lines(div().flex_1().min_w(px(0.)), ladder)
         .text_type(ladder.secondary)
         .text_color(theme.foreground)
@@ -196,10 +117,11 @@ fn yours_row(
         .flex_col()
         .items_stretch()
         .gap(design::space::SM)
-        .when(made.is_lit(at), |element| element.bg(theme.hover))
+        .when(drawn.is_lit, |element| element.bg(theme.hover))
         .child(first)
         .child(second);
-    made.option(at, design::pressed(element, ladder), false)
+    drawn
+        .option(design::pressed(element, ladder), look)
         .aria_label(heard)
 }
 

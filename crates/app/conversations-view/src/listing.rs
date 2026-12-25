@@ -3,8 +3,7 @@
 //! the list state those keys splice, where a landed room opens, and the
 //! intro, closing line and unread marker around the rows. A pane is laid once the conversation, or
 //! its thread, moved (`Conversation::lay`), and the drawing reads how it lies.
-use std::collections::{BTreeMap, HashMap};
-use std::ops::Range;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use conversations_contract::{MsgRow, frame::Row};
@@ -400,9 +399,7 @@ fn list_state(
     if let Some((held, state)) = drawn.list.clone()
         && held == shape
     {
-        for (old, count) in splices(&drawn.keys, keys).into_iter().rev() {
-            state.splice(old, count);
-        }
+        state.follow(&drawn.keys, keys);
         if drawn.keys != keys {
             drawn.keys = keys.to_vec();
             let short = drawn.short_of_rows_below.take();
@@ -591,59 +588,6 @@ fn show_older(
         .py(view::design::space::SM)
         .child(button.small())
         .into_any_element()
-}
-
-pub(crate) fn splices(old: &[String], new: &[String]) -> Vec<(Range<usize>, usize)> {
-    let mut edits = Vec::new();
-    diff(old, new, 0, &mut edits);
-    edits
-}
-
-fn common<'a>(
-    old: impl Iterator<Item = &'a String>,
-    new: impl Iterator<Item = &'a String>,
-) -> usize {
-    old.zip(new).take_while(|(a, b)| a == b).count()
-}
-
-fn diff(old: &[String], new: &[String], at: usize, edits: &mut Vec<(Range<usize>, usize)>) {
-    let prefix = common(old.iter(), new.iter());
-    let (old, new) = (&old[prefix..], &new[prefix..]);
-    let suffix = common(old.iter().rev(), new.iter().rev());
-    let (old, new) = (&old[..old.len() - suffix], &new[..new.len() - suffix]);
-    let at = at + prefix;
-    let unchanged = old.is_empty() && new.is_empty();
-    if unchanged {
-        return;
-    }
-    let Some((i, j, len)) = longest_run(old, new) else {
-        edits.push((at..at + old.len(), new.len()));
-        return;
-    };
-    diff(&old[..i], &new[..j], at, edits);
-    diff(&old[i + len..], &new[j + len..], at + i + len, edits);
-}
-
-fn longest_run(old: &[String], new: &[String]) -> Option<(usize, usize, usize)> {
-    let at: HashMap<&str, usize> = old
-        .iter()
-        .enumerate()
-        .map(|(index, key)| (key.as_str(), index))
-        .collect();
-    let mut longest: Option<(usize, usize, usize)> = None;
-    let mut j = 0;
-    while j < new.len() {
-        let Some(&i) = at.get(new[j].as_str()) else {
-            j += 1;
-            continue;
-        };
-        let len = common(old[i..].iter(), new[j..].iter());
-        if longest.is_none_or(|(_, _, most)| len > most) {
-            longest = Some((i, j, len));
-        }
-        j += len;
-    }
-    longest
 }
 
 #[cfg(test)]

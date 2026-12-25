@@ -17,6 +17,7 @@ use super::*;
 use crate::river::Period;
 
 mod head;
+mod lines;
 mod long;
 mod making;
 mod narrow;

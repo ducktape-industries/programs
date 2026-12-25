@@ -2,6 +2,7 @@
 //! on an account, a waiting one with its wait; how many tasks each status holds; and of an opened
 //! task its links and their kinds, participants, sessions, steps newest first, row, stages and brief.
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use conversations_contract::frame::RowsAsk;
 use harness_contract::BoundConversation;
@@ -119,11 +120,11 @@ fn rows(
     tasks: Vec<TaskRow>,
     mut waits: HashMap<u32, Wait>,
     mut people: HashMap<u32, Vec<u64>>,
-) -> Vec<Row> {
+) -> Vec<Rc<Row>> {
     let whole = |task: TaskRow| {
         let wait = waits.remove(&task.id);
         let people = people.remove(&task.id).unwrap_or_default();
-        row(task, wait, people)
+        Rc::new(row(task, wait, people))
     };
     tasks.into_iter().map(whole).collect()
 }
@@ -132,7 +133,7 @@ pub(crate) async fn yours_page(
     host: Host,
     account: u64,
     cursor: Option<Vec<u8>>,
-) -> Result<Page<Row>, Error> {
+) -> Result<Page<Rc<Row>>, Error> {
     let found = host
         .query(::task_contract::ask::AwaitedBy {
             account,
@@ -147,7 +148,7 @@ pub(crate) async fn status_page(
     host: Host,
     word: Word,
     cursor: Option<Vec<u8>>,
-) -> Result<Page<Row>, Error> {
+) -> Result<Page<Rc<Row>>, Error> {
     let found = host
         .query(::task_contract::ask::NewestInStatus {
             status: word.into(),

@@ -7,6 +7,7 @@ mod event;
 mod faces;
 mod flight;
 mod handover;
+mod laid;
 mod list;
 mod making;
 mod notifier;
@@ -352,9 +353,9 @@ impl Tasks {
     }
 
     pub(crate) fn gives_the_list_the_keys(&self, window: &mut Window, cx: &App) {
-        let walked = self.list().get().walked_last();
-        if let Some(rows) = walked.filter(|_| self.draws_the_list(cx)) {
-            window.focus(rows);
+        let is_walked = self.list().get().laid.is_walked();
+        if is_walked & self.draws_the_list(cx) {
+            window.focus(ui::LIST);
         }
     }
 

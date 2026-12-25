@@ -25,6 +25,14 @@ enum Line {
     More,
 }
 
+/// Which line of History a line is, wherever its answers stand among those read.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum Key {
+    Day(String),
+    Answer(Vec<u64>),
+    More,
+}
+
 pub(crate) struct Waited;
 
 impl EventEmitter<Waited> for Lists {}
@@ -38,6 +46,7 @@ pub(crate) struct Lists {
     answers: Paged<Given, Lists>,
     groups: Vec<Group>,
     lines: Vec<Line>,
+    keys: Vec<Key>,
     drawn: ListState,
     names: Names,
     now: Option<u64>,
@@ -73,6 +82,7 @@ impl Lists {
             answers: answers.on_moved(|lists: &mut Lists, _| lists.sort()),
             groups: Vec::new(),
             lines: Vec::new(),
+            keys: Vec::new(),
             drawn: list_that_keeps_its_place(),
             names,
             now: None,
@@ -107,18 +117,8 @@ impl Lists {
                 rows.map(|group| numbers_of(waiting, group))
             })
             .collect();
-        let held = std::mem::replace(&mut self.waiting_rows, now);
-        let now = &self.waiting_rows;
-        if held == *now {
-            return;
-        }
-        let same = held.iter().zip(now).take_while(|(held, now)| held == now);
-        let above = same.count();
-        let (left, came) = (&held[above..], &now[above..]);
-        let same = left.iter().rev().zip(came.iter().rev());
-        let below = same.take_while(|(held, now)| held == now).count();
-        self.waiting_drawn
-            .splice(above..held.len() - below, came.len() - below);
+        self.waiting_drawn.follow_from_top(&self.waiting_rows, &now);
+        self.waiting_rows = now;
     }
 
     pub(crate) fn waits(&self) -> Option<&Waiting> {
@@ -202,11 +202,17 @@ impl Lists {
             lines.push(Line::Answer(at, group.clone()));
         }
         lines.extend(self.answers.goes_on().then_some(Line::More));
-        let same = self.lines.iter().zip(&lines);
-        let kept = same.take_while(|(held, line)| held == line).count();
-        self.drawn
-            .splice(kept..self.lines.len(), lines.len() - kept);
-        self.lines = lines;
+        let key = |line: &Line| match line {
+            Line::Day(day) => Key::Day(day.clone()),
+            Line::Answer(_, group) => {
+                let members = group.members.iter();
+                Key::Answer(members.map(|at| given[*at].asked.n).collect())
+            }
+            Line::More => Key::More,
+        };
+        let keys: Vec<Key> = lines.iter().map(key).collect();
+        self.drawn.follow_from_top(&self.keys, &keys);
+        (self.lines, self.keys) = (lines, keys);
     }
 }
 
