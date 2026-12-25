@@ -4,7 +4,7 @@ use view::accounts::Names;
 use view::prelude::*;
 
 use crate::member::Member;
-use crate::{Members, words};
+use crate::{Members, Told, words};
 
 const INPUT: &str = "members-status-input";
 
@@ -128,6 +128,15 @@ fn does(
     move |_, _, cx| member.update(cx, act)
 }
 
+// As identity rules it: an account's own status, and that of an account the reader manages.
+fn may_edit(view: &Members, read: &Member) -> bool {
+    let (Some(me), Some(row)) = (view.me, read.row()) else {
+        return false;
+    };
+    let is_steward = (me == row.number) | (row.manager() == Some(me));
+    is_steward & !row.revoked
+}
+
 pub(crate) fn section(
     view: &Members,
     member: &Entity<Member>,
@@ -182,6 +191,9 @@ pub(crate) fn section(
         None => section.child(design::quiet("No status set", theme)),
     };
     let Some(draft) = &read.draft else {
+        if !may_edit(view, &read) {
+            return section.into_any_element();
+        }
         let edited = does(member, Member::edit_status);
         let edit = move |click: &ClickEvent, window: &mut Window, cx: &mut App| {
             edited(click, window, cx);

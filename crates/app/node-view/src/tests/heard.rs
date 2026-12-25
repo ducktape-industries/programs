@@ -60,7 +60,7 @@ fn a_table_row_is_read_with_what_each_value_is() {
     );
     assert_eq!(
         read(&cx, "nodes-storage-namespace-0"),
-        "Namespace chat, Program chat, Keys 12, Bytes 1.0 KiB"
+        "Namespace ducktape-industries/chat, Program ducktape-industries/chat, Keys 12, Bytes 1.0 KiB"
     );
     assert_eq!(read(&cx, "nodes-storage-next"), "Next namespaces");
     click(&mut cx, "nodes-traffic-lanes-tab");

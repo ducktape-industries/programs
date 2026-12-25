@@ -259,7 +259,8 @@ fn beside_the_list(
 }
 
 fn field(id: &'static str, text: &TextField, hint: &str, ladder: &Ladder, theme: &Theme) -> Input {
-    design::field_box(Input::new(id, text, hint), ladder, theme)
+    let input = Input::new(id, text, hint).placeholder(hint);
+    design::field_box(input, ladder, theme)
 }
 
 fn list_pane(
@@ -288,7 +289,7 @@ fn list_pane(
             ladder,
             theme,
         ));
-    if mine.listed.rows().is_empty() {
+    if mine.listed.rows().is_empty() & alone {
         list = list.child(design::quiet(words::NONE_YET_HINT, theme).px(design::space::BLOCK));
     }
     let open = match &view.route {

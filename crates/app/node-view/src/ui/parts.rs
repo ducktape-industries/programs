@@ -4,13 +4,15 @@ use view::design::{Column, Ladder, Tone, WidthClass};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use crate::Nodes;
 use crate::row::Status;
+use crate::{Nodes, words};
 
-/// What a cell of a table holds: words, or a node by the short form of its key.
+/// What a cell of a table holds: words, a node by the short form of its key, or programs, drawn by
+/// the last part of their names, which tells them apart where the column cuts them, and read whole.
 pub(super) enum Cell {
     Words(String),
     Key(String),
+    Programs(Vec<String>),
 }
 
 impl Cell {
@@ -18,6 +20,7 @@ impl Cell {
         match self {
             Self::Words(words) => words.clone(),
             Self::Key(key) => design::spelled(key),
+            Self::Programs(programs) => programs.join(", "),
         }
     }
 
@@ -25,6 +28,7 @@ impl Cell {
         match self {
             Self::Words(words) => words.into_any_element(),
             Self::Key(key) => design::mono(key).into_any_element(),
+            Self::Programs(programs) => words::short_names(&programs).into_any_element(),
         }
     }
 }
@@ -142,7 +146,7 @@ pub(super) fn opens(
     Some(design::button(id, label, ladder, theme, open).kind(design::Kind::Outline))
 }
 
-const FIRST: f32 = 1.4;
+const FIRST: f32 = 1.6;
 
 pub(super) fn split(
     id: impl Into<ElementId>,

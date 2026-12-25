@@ -262,6 +262,15 @@ pub(super) fn agents_pane(
     }
 }
 
+const LIST_LEAST: view::Rems = design::rem(220.);
+const DETAIL_LEAST: view::Rems = design::rem(300.);
+
+fn has_room_beside(cx: &App) -> bool {
+    let around = design::widths::COLUMN + design::space::BLOCK + design::space::BLOCK;
+    let wants = (around + LIST_LEAST + DETAIL_LEAST).to_pixels(cx.rem_size());
+    cx.measure(move |size| size.width >= wants)
+}
+
 fn agents(
     view: &Settings,
     account: &Account,
@@ -355,14 +364,6 @@ fn agents(
             words::ADD_KEY.empty,
             theme,
         ));
-    let list = agent_list(
-        view,
-        account,
-        picked.map(|agent| agent.number),
-        cx,
-        theme,
-        ladder,
-    );
     let detail = match picked {
         Some(agent) => {
             let id = ElementId::Name(format!("settings/agents/{}", agent.number).into());
@@ -375,22 +376,26 @@ fn agents(
         }
         None => div().flex().flex_col().child(connect),
     };
+    let detail = div().id("settings/agents/detail").child(detail);
+    let (within, beside) = match has_room_beside(cx) {
+        true => (None, Some(detail)),
+        false => (Some(detail), None),
+    };
+    let picked = picked.map(|agent| agent.number);
+    let list = agent_list(view, account, picked, within, cx, theme, ladder);
     column("settings/agents")
         .gap_0()
         .child(secondary("settings/agents/help", words::AGENTS_HELP, theme).pb(design::space::MD))
         .child(
             div()
                 .flex()
-                .flex_wrap()
                 .items_start()
                 .border_t_1()
                 .border_color(theme.border)
                 .child(list)
-                .child(
-                    design::room(div(), design::widths::DETAIL)
-                        .id("settings/agents/detail")
-                        .child(detail),
-                ),
+                .children(beside.map(|detail| {
+                    design::room(detail, design::widths::DETAIL).min_w(DETAIL_LEAST)
+                })),
         )
         .children(problem("agents/standing", &view.agent_standing, "", theme))
         .into_any_element()
@@ -439,7 +444,7 @@ fn agent(
             .child(agent.name.clone())
             .into_any_element(),
     };
-    let body = design::room(div(), design::widths::SIDE)
+    let body = design::room(div(), design::rem(200.))
         .flex()
         .flex_col()
         .gap(design::space::HAIR)
@@ -830,23 +835,29 @@ fn actions(
         .into_any_element()
 }
 
+// The agents, and what is picked of them: beside the list where there is room, else `within` it,
+// under the row that was pressed.
 fn agent_list(
     view: &Settings,
     account: &Account,
     picked: Option<u64>,
+    mut within: Option<Stateful<Div>>,
     cx: &mut Context<Settings>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let mut list = div()
         .id("settings/agents/list")
-        .w(design::widths::SIDE)
-        .max_w_full()
-        .flex_none()
         .flex()
         .flex_col()
-        .border_r_1()
-        .border_color(theme.border)
+        .map(|list| match within {
+            Some(_) => list.w_full(),
+            None => list
+                .w(design::widths::SIDE)
+                .min_w(LIST_LEAST)
+                .border_r_1()
+                .border_color(theme.border),
+        })
         .child(
             design::section_head(
                 "settings/agents/list-head",
@@ -888,6 +899,9 @@ fn agent_list(
                     background,
                 )),
         );
+        if picked == Some(number) {
+            list = list.children(within.take());
+        }
     }
     let connect =
         cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.pick_agent(AgentPick::Connect, cx));
@@ -906,6 +920,7 @@ fn agent_list(
         )))
         .child(design::chevron(ladder, theme)),
     )
+    .children(within)
 }
 
 fn pick_row(id: String, picked: bool, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {

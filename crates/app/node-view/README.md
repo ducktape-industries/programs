@@ -127,8 +127,9 @@ and bytes per namespace, paged, with when and at which block they were counted. 
 namespaces as it opens, on Count again and on paging,
 and again at the next head where a count was refused or its node changed; every other head observes
 the physical figures alone. Growth is the change between this session's
-first and newest observations of the same node, and the forecast is labelled as that observed rate;
-one observation shows no growth and none is invented. Network reads `chain.traffic` as the view
+first and newest observations of the same node; a rate an hour and the forecast at that rate are
+said once the two are an hour apart, since a few seconds of writes say nothing of a day. One
+observation shows no growth and none is invented. Network reads `chain.traffic` as the view
 opens and at each new head while this pane is open: Peers and Lanes each page on their
 own cursor, with the node's blob transfer and HTTP outcome counts under Lanes. Out and In beside a
 peer are its payload across every lane, as its own page has them. It asks for no service rows: halos send

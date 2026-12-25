@@ -1,5 +1,5 @@
-//! The Storage section: each read is one observation of one node; growth and its forecast come
-//! only from two observations of the same node in this session.
+//! The Storage section: each read is one observation of one node; growth comes only from two
+//! observations of the same node in this session, and its rate and forecast from two an hour apart.
 use view::methods::ChainStorage;
 use view::methods::storage::{NamespacePage, StorageAsk, StoragePage};
 use view::prelude::*;
@@ -7,6 +7,7 @@ use view::prelude::*;
 use crate::{log_refused, unread};
 
 pub(crate) const ROWS: u32 = 20;
+const HOUR_MS: u64 = 3_600_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Point {
@@ -44,6 +45,7 @@ pub(crate) struct Growth {
     pub(crate) used: Option<i128>,
     pub(crate) workspace: Option<i128>,
     pub(crate) blob_store: i128,
+    pub(crate) hourly: Option<i128>,
     pub(crate) available_lasts_ms: Option<u64>,
 }
 
@@ -89,7 +91,9 @@ impl Observed {
         let elapsed_ms = last.at_ms.checked_sub(first.at_ms).filter(|ms| *ms > 0)?;
         let change = |from: Option<u64>, to: Option<u64>| Some(i128::from(to?) - i128::from(from?));
         let used = change(first.used, last.used);
-        let available_lasts_ms = used.filter(|grew| *grew > 0).and_then(|grew| {
+        let hour_seen = used.filter(|_| elapsed_ms >= HOUR_MS);
+        let hourly = hour_seen.map(|grew| grew * i128::from(HOUR_MS) / i128::from(elapsed_ms));
+        let available_lasts_ms = hour_seen.filter(|grew| *grew > 0).and_then(|grew| {
             let left = i128::from(last.available?) * i128::from(elapsed_ms) / grew;
             Some(u64::try_from(left).unwrap_or(u64::MAX))
         });
@@ -99,6 +103,7 @@ impl Observed {
             used,
             workspace: change(first.workspace, last.workspace),
             blob_store: i128::from(last.blob_store) - i128::from(first.blob_store),
+            hourly,
             available_lasts_ms,
         })
     }

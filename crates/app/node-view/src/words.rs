@@ -5,6 +5,7 @@ use view::methods::traffic::{PeerObservation, PeerPath};
 use view::prelude::*;
 
 use crate::Unheard;
+use crate::storage::Growth;
 
 pub(crate) const NODES: &str = "Nodes";
 pub(crate) const NO_VALUE: &str = "—";
@@ -37,6 +38,7 @@ pub(crate) const IN: &str = "In";
 pub(crate) const DISK: &str = "Disk";
 pub(crate) const STORAGE: &str = "Storage";
 pub(crate) const BLOB_STORE: &str = "Blob store";
+pub(crate) const BARS: &str = "Bars, from the left. Disk: the node's workspace, the rest in use, free. Blob store: live, dead.";
 pub(crate) const PROGRAM_STATE: &str = "Program state";
 pub(crate) const GROWTH: &str = "Growth";
 pub(crate) const ELSEWHERE: &str = "A node reports its disk and history only to a client connected to it: this pane shows what the connected node hears of this one.";
@@ -156,15 +158,35 @@ pub(crate) fn name_taken(name: &str) -> String {
     format!("This network has a storage called {name} already.")
 }
 
-pub(crate) fn update_first(programs: &[String]) -> String {
-    let short = |program: &String| {
-        let name = program.rsplit('/').next();
-        name.unwrap_or(program).to_owned()
+pub(crate) fn short_names(programs: &[String]) -> String {
+    let short = programs.iter().map(|program| design::program_name(program));
+    short.collect::<Vec<_>>().join(", ")
+}
+
+/// What a disk gained, and since when: a rate and what it leaves only once an hour was seen.
+pub(crate) fn grown(growth: &Growth) -> (String, String) {
+    let since = format!(
+        "since {} ({})",
+        design::clock(growth.since_ms),
+        duration(growth.elapsed_ms)
+    );
+    let Some(hourly) = growth.hourly else {
+        let grew = growth.used.map_or(NO_VALUE.to_owned(), change);
+        return (grew, since);
     };
-    let names: Vec<String> = programs.iter().map(short).collect();
-    let (names, reads, them) = match names.as_slice() {
-        [one] => (one.clone(), "reads", "it"),
-        _ => (names.join(", "), "read", "them"),
+    let lasts = growth.available_lasts_ms.map_or_else(
+        || "no forecast".to_owned(),
+        |lasts| format!("full in {} at that rate", duration(lasts)),
+    );
+    let rate = format!("{} / h", change(hourly));
+    (rate, format!("{since} · {lasts}"))
+}
+
+pub(crate) fn update_first(programs: &[String]) -> String {
+    let names = short_names(programs);
+    let (reads, them) = match programs.len() {
+        1 => ("reads", "it"),
+        _ => ("read", "them"),
     };
     format!(
         "{names} still {reads} files in a way that stops working once a storage keeps them. Update {them} in Apps, then add the storage."

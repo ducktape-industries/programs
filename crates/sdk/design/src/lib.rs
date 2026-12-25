@@ -751,6 +751,12 @@ pub fn badge(
     }
 }
 
+/// A program's id without its owner, `harness` of `ducktape-industries/harness`: what a screen has
+/// room for, and what tells one owner's programs apart.
+pub fn program_name(id: &str) -> &str {
+    id.rsplit('/').next().unwrap_or(id)
+}
+
 pub fn runs(kind: &identity_contract::Kind) -> Option<String> {
     use identity_contract::{Category, Kind};
     match kind {
@@ -759,7 +765,7 @@ pub fn runs(kind: &identity_contract::Kind) -> Option<String> {
             script,
             ..
         } => Some(match script {
-            Some(script) => script.calls.clone(),
+            Some(script) => program_name(&script.calls).to_owned(),
             None => "external".into(),
         }),
         Kind::User | Kind::Program { .. } | Kind::System(_) | Kind::Foreign { .. } => None,
@@ -919,7 +925,7 @@ mod tests {
             script,
         };
         let harness = agent(Some(Script {
-            calls: "harness".into(),
+            calls: "ducktape-industries/harness".into(),
             config: "/home/maya/agents/scout.md".into(),
         }));
         let named = |number: u64| format!("#{number}");

@@ -176,7 +176,7 @@ pub(crate) fn policy_changed(op: &ownership_contract::Op) -> &'static str {
 }
 
 pub(crate) fn open_in(program: &str) -> String {
-    format!("Open in {program}")
+    format!("Open in {}", view::design::program_name(program))
 }
 
 pub(crate) fn runs_badge(kind: &Kind) -> Option<String> {

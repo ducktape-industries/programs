@@ -15,6 +15,9 @@ network (identity's `Operators`) how many reports nobody settled (conversations'
 with the way to them. A person deletes their own account there: one `RevokeMany` names the agents
 they manage that still stand, then the person, and the dialog takes it only once their name is typed.
 
+My agents opens the agent picked beside the list, or under its own row where the window has no room
+for both (`has_room_beside`), so a press always shows what it opened.
+
 What is typed, sent and refused is the seated account's (`view::Whose`): it waits while the session
 tells no account, and goes with another account or network. Each form holds its own write, so a write
 whose form is gone lands nowhere, and an op is offered again only once it is known not to have run

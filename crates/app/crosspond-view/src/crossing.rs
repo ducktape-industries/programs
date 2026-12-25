@@ -103,7 +103,10 @@ fn result_words(receipt: &Receipt) -> (String, String, Tone) {
         ),
         Some(Ok(bytes)) => (
             "done".into(),
-            format!("{} bytes answered", bytes.len()),
+            format!(
+                "{} answered",
+                design::plural(bytes.len() as u64, "byte", "bytes")
+            ),
             Tone::Good,
         ),
         Some(Err(refusal)) => (
@@ -328,7 +331,10 @@ fn figures(open: &OpenLink, link: &Link, ladder: &Ladder, theme: &Theme) -> Div 
     };
     let kept = match open.receipts.ready() {
         Some(kept) if kept.goes_on => format!("{}+ receipts kept", kept.rows.len()),
-        Some(kept) => format!("{} receipts kept", kept.rows.len()),
+        Some(kept) => {
+            let receipts = design::plural(kept.rows.len() as u64, "receipt", "receipts");
+            format!("{receipts} kept")
+        }
         None => unread("The receipts", &open.receipts),
     };
     let epochs = format!("epochs of {} blocks", design::grouped(link.epoch_length));
@@ -553,19 +559,14 @@ fn ports(view: &Links, links: &Paged<Listed, Links>, ladder: &Ladder, theme: &Th
         }
     }
     for (role, from) in takes {
-        ports = ports.child(
-            design::row(
-                ElementId::Name(format!("crosspond-port-{role}").into()),
-                ladder,
-                theme,
-            )
-            .child(design::row_words(design::row_title(
-                role.to_owned(),
-                ladder,
-                theme,
-            )))
-            .child(design::row_caption(from.join(", "), ladder, theme)),
-        );
+        let id = ElementId::Name(format!("crosspond-port-{role}").into());
+        let port = design::row_words(design::row_title(role.to_owned(), ladder, theme));
+        let from = design::row_caption(from.join(", "), ladder, theme);
+        let row = design::row(id, ladder, theme);
+        ports = ports.child(match ladder.touch {
+            true => row.child(port.child(from)),
+            false => row.child(port).child(from),
+        });
     }
     let held_by = holder_words(&view.holder, view.accounts.names());
     ports.child(

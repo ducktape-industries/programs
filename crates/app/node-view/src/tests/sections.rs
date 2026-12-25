@@ -151,8 +151,8 @@ fn serve_storage(cx: &TestAppContext, refused_counts: u64, first_read: u64) {
                     total: 7,
                     rows: match counted {
                         true => vec![storage::Namespace {
-                            namespace: "chat".into(),
-                            programs: vec!["chat".into()],
+                            namespace: "ducktape-industries/chat".into(),
+                            programs: vec!["ducktape-industries/chat".into()],
                             keys: 12,
                             key_bytes: 100,
                             value_bytes: 924,
@@ -265,7 +265,7 @@ fn a_member_off_the_tables_page_keeps_its_path_and_its_payload() {
 }
 
 #[test]
-fn storage_counts_state_on_open_observes_physical_figures_at_heads_and_forecasts_from_them() {
+fn storage_counts_state_on_open_and_observes_physical_figures_at_heads() {
     let (mut cx, heads) = opened(0);
     assert_eq!(cx.host().requests::<ChainStorage>(), vec![counted()]);
     assert!(texts_of(&cx, "nodes-row-0").contains(&"80%".to_owned()));
@@ -282,8 +282,8 @@ fn storage_counts_state_on_open_observes_physical_figures_at_heads_and_forecasts
         cx.host().requests::<ChainStorage>().last(),
         Some(&storage::StorageAsk::default())
     );
-    assert!(cx.has_text("+60.0 GiB / h"), "{:?}", cx.texts());
-    assert!(shows(&cx, "full in 9 minutes at that rate"));
+    assert!(cx.has_text("+1.0 GiB"), "{:?}", cx.texts());
+    assert!(!shows(&cx, "at that rate"), "{:?}", cx.texts());
     assert!(cx.find("nodes-storage-namespace-0").is_some());
     click(&mut cx, "nodes-storage-next");
     assert_eq!(

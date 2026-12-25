@@ -14,8 +14,9 @@ on screen. Another chip or other words show it from its top.
 
 The selected profile shows custom status separately from bio and names the
 setter. Edit status, Save status, Clear status and Cancel use the same model on
-desktop and touch screens. Identity remains the authority for profile edits;
-a refused write keeps the draft and shows the refusal beside it, and Save on a
+desktop and touch screens. Edit status is offered to the account itself and to its
+manager, the two identity lets edit a profile, and to nobody else. Identity remains the
+authority for profile edits; a refused write keeps the draft and shows the refusal beside it, and Save on a
 field nobody typed in sends nothing, so it never puts back a status set elsewhere
 since the field opened. A write belongs
 to the account it is about: one still under way when another account is chosen

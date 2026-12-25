@@ -19,6 +19,7 @@ const AXIS: Rems = rem(16.);
 const LINE: f32 = 1.5;
 const DASH: f32 = 4.;
 const TICKS: u64 = 4;
+const GLYPH: f32 = 0.55;
 const DAY: u64 = 86_400_000;
 const SHADES: [f32; 6] = [1., 0.72, 0.52, 0.38, 0.26, 0.14];
 const BESIDE: f32 = 0.45;
@@ -344,6 +345,14 @@ fn tick(span: Span, time: u64) -> String {
     }
 }
 
+// How many equal parts the words below a plot divide it into, each as wide as the words of the one
+// it starts with, so no two stand over each other and none passes the plot's end.
+fn parted(width: Pixels, letter: Pixels, words: &str) -> u64 {
+    let room = f32::from(letter) * words.chars().count().max(1) as f32;
+    let parts = f32::from(width) / room.max(1.);
+    (parts as u64).clamp(1, TICKS)
+}
+
 pub fn chart(
     id: impl Into<SharedString>,
     title: impl Into<SharedString>,
@@ -366,6 +375,7 @@ pub fn chart(
         gaps: Vec::new(),
         ticks: None,
         plotted: None,
+        rem: Pixels::ZERO,
         on_bounds: None,
         on_pick: None,
         on_press: None,
@@ -434,6 +444,7 @@ pub struct Chart {
     gaps: Vec<(u64, u64)>,
     ticks: Option<fn(u64) -> String>,
     plotted: Option<Bounds<Pixels>>,
+    rem: Pixels,
     on_bounds: Option<Bounded>,
     on_pick: Option<Picked>,
     on_press: Option<Picked>,
@@ -480,8 +491,9 @@ impl Chart {
         self
     }
 
-    pub fn plotted(mut self, plotted: Option<Bounds<Pixels>>) -> Self {
+    pub fn plotted(mut self, plotted: Option<Bounds<Pixels>>, rem: Pixels) -> Self {
         self.plotted = plotted;
+        self.rem = rem;
         self
     }
 
@@ -574,6 +586,8 @@ impl IntoElement for Chart {
                 .right_0()
                 .top(relative(1. - fraction))
                 .mt(ABOVE)
+                .px(space::XXS)
+                .bg(theme.background)
                 .text_color(theme.warning)
         });
         let grid: Vec<f64> = self.grid.iter().map(|(value, _)| *value).collect();
@@ -727,13 +741,20 @@ impl IntoElement for Chart {
             sensed = sensed.on_bounds(move |bounds, window, cx| listener(bounds, window, cx));
         }
         let length = span.to.saturating_sub(span.from);
-        let ticks = (1..TICKS).filter(|_| !coming).map(|index| {
-            let time = span.from + length * index / TICKS;
-            let words = match self.ticks {
-                Some(ticks) => ticks(time),
-                None => tick(span, time),
-            };
-            label(words.into()).left(relative(index as f32 / TICKS as f32))
+        let said_at = |time: u64| match self.ticks {
+            Some(ticks) => ticks(time),
+            None => tick(span, time),
+        };
+        let parts = match (self.plotted, coming) {
+            (Some(plotted), false) => {
+                let letter = ladder.tiny.size.to_pixels(self.rem) * GLYPH;
+                parted(plotted.size.width, letter, &said_at(span.to))
+            }
+            _ => 1,
+        };
+        let ticks = (1..parts).map(|index| {
+            let words = said_at(span.from + length * index / parts);
+            label(words.into()).left(relative(index as f32 / parts as f32))
         });
         div()
             .id(self.id.clone())
@@ -793,6 +814,17 @@ mod tests {
         assert_eq!(stepped(&times, Some(2_000), Goes::First), Some(1_000));
         assert_eq!(stepped(&times, Some(2_000), Goes::Last), Some(3_000));
         assert_eq!(stepped(&[], None, Goes::On), None);
+    }
+
+    #[test]
+    fn a_plot_names_only_as_many_points_as_its_width_has_room_for() {
+        let named = |width: f32| parted(px(width), px(11.) * GLYPH, "5,884,467") - 1;
+        assert_eq!(named(296.), 3);
+        assert_eq!(named(200.), 2);
+        assert_eq!(named(120.), 1);
+        assert_eq!(named(90.), 0);
+        assert_eq!(named(0.), 0);
+        assert_eq!(named(2_000.), 3);
     }
 
     #[derive(Default, serde::Serialize, serde::Deserialize)]

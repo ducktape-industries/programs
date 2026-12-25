@@ -390,6 +390,21 @@ fn an_arrow_on_the_menu_opens_the_next_section() {
 }
 
 #[test]
+fn the_agent_picked_opens_beside_the_list_or_under_its_own_row() {
+    for (width, is_beside) in [(736., true), (600., false)] {
+        let mut cx = fixture("ready", false);
+        cx.simulate_resize(width, 576.);
+        cx.simulate_click("settings/nav/agents");
+        cx.run_until_parked();
+        let texts = cx.texts();
+        let at = |words: &str| texts.iter().position(|text| text == words);
+        let detail = at("Suspend").expect("the first agent is picked");
+        let last_row = at(crate::words::CREATE_AGENT_TITLE).expect("the list ends with it");
+        assert_eq!(detail > last_row, is_beside, "{width}: {texts:?}");
+    }
+}
+
+#[test]
 fn larger_letters_stand_the_menu_over_its_pane_and_the_arrows_across_walk_it() {
     let mut cx = fixture("ready", false);
     cx.simulate_resize(353., 420.);
@@ -1113,11 +1128,7 @@ fn with_scout_on(state: &str, agent: identity::Account, harness_now: &str) -> Te
 #[test]
 fn a_harness_agent_keeps_its_photo_and_opens_in_agents() {
     let mut cx = with_scout("ready", scripted("ducktape-industries/harness"));
-    assert!(
-        cx.has_text("ducktape-industries/harness"),
-        "{:?}",
-        cx.texts()
-    );
+    assert!(cx.has_text("harness"), "{:?}", cx.texts());
     for gone in [
         "settings/agents/12/rename",
         "settings/agents/12/suspend",
@@ -1128,11 +1139,7 @@ fn a_harness_agent_keeps_its_photo_and_opens_in_agents() {
     ] {
         assert!(cx.find(gone).is_none(), "{gone}: {:?}", cx.texts());
     }
-    assert!(
-        cx.has_text("Open in ducktape-industries/harness"),
-        "{:?}",
-        cx.texts()
-    );
+    assert!(cx.has_text("Open in harness"), "{:?}", cx.texts());
     cx.simulate_click("settings/agents/12/open");
     assert_eq!(
         cx.host().visited(view::methods::LinkPlace::Here),
@@ -1144,11 +1151,7 @@ fn a_harness_agent_keeps_its_photo_and_opens_in_agents() {
 fn an_agent_harness_runs_under_its_new_name_still_opens_in_agents() {
     let renamed = "ducktape-industries/harness";
     let cx = with_scout_on("ready", scripted(renamed), renamed);
-    assert!(
-        cx.has_text("Open in ducktape-industries/harness"),
-        "{:?}",
-        cx.texts()
-    );
+    assert!(cx.has_text("Open in harness"), "{:?}", cx.texts());
     assert!(
         cx.find("settings/agents/12/rename").is_none(),
         "{:?}",

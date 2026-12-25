@@ -546,7 +546,7 @@ pub(super) fn picking(
     let plot = format!("history-{id}");
     let plotted = health.plots.get(&plot).copied();
     chart
-        .plotted(plotted)
+        .plotted(plotted, cx.rem_size())
         .on_bounds(
             cx.listener(move |view: &mut Nodes, bounds: &Bounds<Pixels>, _, cx| {
                 tell(&view.history, cx, |history, cx| {
@@ -602,19 +602,10 @@ fn selected(
             )
         },
     );
-    div()
+    let steps = div()
         .flex()
         .flex_wrap()
-        .items_center()
         .gap(design::space::SM)
-        .child(
-            design::room(
-                design::announced(div().id("nodes-health-detail")),
-                design::rem(200.),
-            )
-            .text_type(ladder.secondary)
-            .child(detail),
-        )
         .child(
             design::button(
                 "nodes-point-previous",
@@ -636,5 +627,19 @@ fn selected(
             )
             .small()
             .enabled(next.is_some()),
+        );
+    div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(design::space::SM)
+        .child(
+            design::room(
+                design::announced(div().id("nodes-health-detail")),
+                design::rem(200.),
+            )
+            .text_type(ladder.secondary)
+            .child(detail),
         )
+        .child(steps)
 }

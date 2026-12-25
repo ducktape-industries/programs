@@ -102,6 +102,24 @@ fn a_status_read_from_an_old_selection_cannot_replace_the_new_profiles_status() 
     assert!(!cx.has_text("Account 9's status"));
 }
 
+#[test]
+fn a_status_is_offered_for_an_edit_only_to_the_account_and_its_manager() {
+    for touch in [false, true] {
+        let (mut cx, _) = ready();
+        cx.host().handle::<ProgramDescribe>(|_| Ok(None));
+        if touch {
+            super::phone::on_a_phone(&mut cx);
+        }
+        for (account, is_offered) in [("7", true), ("9", true), ("11", false)] {
+            cx.host().stream::<HostRoute>().send(account.into());
+            cx.run_until_parked();
+            assert!(cx.has_text("No status set"), "{account}: {:?}", cx.texts());
+            let offered = cx.find("members-status-edit").is_some();
+            assert_eq!(offered, is_offered, "account {account}, touch {touch}");
+        }
+    }
+}
+
 fn says(cx: &TestAppContext, words: &str) -> bool {
     cx.texts().iter().any(|text| text.contains(words))
 }
@@ -142,7 +160,7 @@ fn a_draft_of_one_reader_is_gone_before_the_next_one_reads_the_page() {
         ..Session::default()
     });
     cx.run_until_parked();
-    assert!(cx.find("members-status-edit").is_some());
+    assert!(cx.find("members-status-input").is_none());
     assert!(!cx.has_text("Scouting ahead"), "{:?}", cx.texts());
 }
 

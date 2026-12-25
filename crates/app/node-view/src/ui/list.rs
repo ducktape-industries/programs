@@ -435,6 +435,7 @@ impl Member {
             "server",
             design::row_title(short.clone(), ladder, theme)
                 .font_family(design::fonts::FAMILY_MONO)
+                .text_type(ladder.secondary)
                 .into_any_element(),
             status.into_any_element(),
             self.caption,

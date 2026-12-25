@@ -463,9 +463,31 @@ fn with_none_open_the_pane_says_there_are_none_only_of_an_empty_list() {
         Query::Refs { .. } => Ok(Reply::Refs(page(Vec::new()))),
         query => answer(query),
     };
-    let cx = opened(hosting(none), "");
+    let mut cx = opened(hosting(none), "");
     assert!(cx.has_text(words::NONE_YET), "{:?}", cx.texts());
     assert!(!cx.has_text(words::PICK), "{:?}", cx.texts());
+    let hints = |cx: &TestAppContext| {
+        let texts = cx.texts();
+        texts
+            .iter()
+            .filter(|text| *text == words::NONE_YET_HINT)
+            .count()
+    };
+    assert_eq!(hints(&cx), 1, "said once beside the list: {:?}", cx.texts());
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    assert_eq!(hints(&cx), 1, "said in the list alone: {:?}", cx.texts());
+}
+
+#[test]
+fn each_field_of_a_new_secret_says_what_goes_in_it() {
+    let mut cx = routed("");
+    press(&mut cx, "secret-new");
+    cx.simulate_input(words::NEW_NAME, "npm");
+    cx.simulate_input(words::NEW_LABEL, "publishes the package");
+    assert_eq!(cx.field_text("secret-new-name").as_deref(), Some("npm"));
+    let label = cx.field_text("secret-new-label");
+    assert_eq!(label.as_deref(), Some("publishes the package"));
 }
 
 #[test]

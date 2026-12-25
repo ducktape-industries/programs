@@ -11,10 +11,8 @@ use super::peer;
 use crate::queries::Node;
 use crate::storage::{Observed, Storage};
 use crate::traffic::{Cursor, Shown, Traffic};
-use crate::words::{self, bytes, change, duration};
+use crate::words::{self, bytes};
 use crate::{Nodes, tell};
-
-const HOUR: i128 = 3_600_000;
 
 pub(super) fn render(node: Node, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Div {
     let (ladder, theme) = (*ladder, *theme);
@@ -170,27 +168,8 @@ fn figures(observed: &Observed, ladder: &Ladder, theme: &Theme) -> Vec<AnyElemen
     };
     let growth = match observed.growth() {
         Some(growth) => {
-            let rate = growth
-                .used
-                .map(|used| used * HOUR / i128::from(growth.elapsed_ms.max(1)));
-            let lasts = growth.available_lasts_ms.map_or_else(
-                || "no forecast".to_owned(),
-                |lasts| format!("full in {} at that rate", duration(lasts)),
-            );
-            design::figure(
-                "nodes-figure-growth",
-                words::GROWTH,
-                rate.map_or(words::NO_VALUE.to_owned(), |rate| {
-                    format!("{} / h", change(rate))
-                }),
-                ladder,
-                theme,
-            )
-            .note(format!(
-                "since {} ({}) · {lasts}",
-                design::clock(growth.since_ms),
-                duration(growth.elapsed_ms)
-            ))
+            let (grew, note) = words::grown(&growth);
+            design::figure("nodes-figure-growth", words::GROWTH, grew, ladder, theme).note(note)
         }
         None => design::figure(
             "nodes-figure-growth",
@@ -273,10 +252,7 @@ fn storage(
     block
         .children(disk)
         .child(blob_store)
-        .child(design::quiet(
-            "Dark: the node's workspace / live blobs · grey: the rest in use / dead blobs · light: free",
-            theme,
-        ))
+        .child(design::quiet(words::BARS, theme))
         .child(design::quiet(
             format!(
                 "Workspace (allocated): {} · blob store {} in {} segments, {} records, {} large-blob files · observed {} at block {}",
@@ -311,21 +287,21 @@ fn namespaces(
     };
     let rows = &counted.rows;
     let lines = rows.rows.iter().enumerate().map(|(index, row)| {
-        let owner = match row.programs.is_empty() {
-            true => "host".to_owned(),
-            false => row
-                .programs
-                .iter()
-                .map(|program| abi::shown_name(program))
-                .collect::<Vec<_>>()
-                .join(", "),
+        let shown = |name: &String| abi::shown_name(name).to_owned();
+        let namespace = shown(&row.namespace);
+        let (namespace, owner) = match row.programs.is_empty() {
+            true => (Cell::Words(namespace), Cell::Words("host".to_owned())),
+            false => (
+                Cell::Programs(vec![namespace]),
+                Cell::Programs(row.programs.iter().map(shown).collect()),
+            ),
         };
         parts::table_row(
             format!("nodes-storage-namespace-{index}"),
             columns,
             vec![
-                Cell::Words(abi::shown_name(&row.namespace).to_string()),
-                Cell::Words(owner),
+                namespace,
+                owner,
                 Cell::Words(design::grouped(row.keys)),
                 Cell::Words(bytes(row.key_bytes + row.value_bytes)),
             ],

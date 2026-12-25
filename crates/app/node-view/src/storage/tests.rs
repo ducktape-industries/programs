@@ -1,4 +1,5 @@
 use super::*;
+use crate::words;
 use view::methods::storage::{BlobLog, Disk, WorkspaceEntry};
 
 fn page(key: u8, at_ms: u64, free: u64, segment_bytes: u64) -> StoragePage {
@@ -45,32 +46,47 @@ fn one_observation_has_no_growth() {
 }
 
 #[test]
-fn growth_is_the_change_since_the_first_observation_and_forecasts_available_at_that_rate() {
-    let observed = observed([
+fn growth_is_the_change_since_the_first_observation_and_a_rate_once_an_hour_was_seen() {
+    let first = [
         page(1, 1000, 600, 10),
         page(1, 2000, 590, 4),
         page(1, 11_000, 500, 30),
-    ]);
+    ];
+    let seconds = observed(first.clone()).growth().unwrap();
     assert_eq!(
-        observed.growth(),
-        Some(Growth {
+        seconds,
+        Growth {
             since_ms: 1000,
             elapsed_ms: 10_000,
             used: Some(100),
             workspace: Some(100),
             blob_store: 20,
-            available_lasts_ms: Some(40_000),
-        })
+            hourly: None,
+            available_lasts_ms: None,
+        }
     );
+    let (figure, note) = words::grown(&seconds);
+    assert_eq!(figure, "+100 B");
+    assert!(!note.contains("full in"), "{note}");
+
+    let later = page(1, 1000 + 2 * HOUR_MS, 400, 30);
+    let hours = observed(first.into_iter().chain([later]));
+    let hours = hours.growth().unwrap();
+    assert_eq!(hours.used, Some(200));
+    assert_eq!(hours.hourly, Some(100));
+    assert_eq!(hours.available_lasts_ms, Some(3 * HOUR_MS));
+    let (figure, note) = words::grown(&hours);
+    assert_eq!(figure, "+100 B / h");
+    assert!(note.ends_with(" · full in 3 hours at that rate"), "{note}");
 }
 
 #[test]
 fn shrinking_or_unknown_use_forecasts_nothing() {
-    let freed = [page(1, 1000, 500, 0), page(1, 5000, 600, 0)];
+    let freed = [page(1, 1000, 500, 0), page(1, 1000 + HOUR_MS, 600, 0)];
     let growth = observed(freed.clone()).growth().unwrap();
-    assert_eq!(growth.used, Some(-100));
+    assert_eq!((growth.used, growth.hourly), (Some(-100), Some(-100)));
     assert_eq!(growth.available_lasts_ms, None);
-    let mut unknown = page(1, 9000, 400, 0);
+    let mut unknown = page(1, 1000 + 2 * HOUR_MS, 400, 0);
     unknown.disk = None;
     unknown.workspace[0].allocated_bytes = None;
     let growth = observed(freed.into_iter().chain([unknown]))
