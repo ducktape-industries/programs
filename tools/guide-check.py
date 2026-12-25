@@ -5,9 +5,11 @@ order the page has them, but for one word: what the page packs to ship is packed
 here, since nothing ships from a check. Beside the page, `make new-program` and `make new-view` in a checkout of
 their own, whose crates must build and test. The page ends with a program packed twice, the second an
 update of the first; last, release's judge has to set the second over the first with nobody asked.
+Of the SDK it builds, a second run in the same FOLDER builds again only what changed since.
   tools/guide-check.py [FOLDER]   FOLDER (target/guide-check if omitted) is emptied first
 """
 
+import json
 import os
 import pathlib
 import re
@@ -19,6 +21,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 GUIDE = ROOT / "docs/ducktape-for-self-improvement.md"
 BLOCK = re.compile(r"^```(sh|diff) run\n(.*?)^```$", re.M | re.S)
 NETWORK = "duckpond-725bcad1"
+BUILT = ((ROOT, ("pack", "release")), (ROOT / "examples", ("tally", "tally-program", "tally-describe", "tally-view")))
 PACKED = ("tally-1.wasm", "tally-2.wasm")
 PACK = "../programs/tools/pack.sh "
 CARGO = os.environ.get("CARGO", "cargo")
@@ -61,9 +64,13 @@ def step(kind, body):
 # programs repository as this checkout's files. Core is the real one, at the commit the lock names.
 def outside(folder):
     held = folder / "programs.git"
+    hooks = folder / "hooks"
     env = dict(os.environ, **AUTHOR, CARGO=CARGO, CARGO_HOME=str(cargo_home(folder)), CARGO_TARGET_DIR=str(target_dir() / "guide"), GIT_CONFIG_GLOBAL=str(folder / "gitconfig"))
     commit_of_this_checkout(held, env)
-    settings = {f"url.file://{held}.insteadOf": f"duck://{NETWORK}/forge/programs"}
+    hooks.mkdir()
+    (hooks / "post-checkout").write_text(f'#!/bin/sh\nexec "{sys.executable}" "{pathlib.Path(__file__).resolve()}" --age .\n')
+    (hooks / "post-checkout").chmod(0o755)
+    settings = {f"url.file://{held}.insteadOf": f"duck://{NETWORK}/forge/programs", "core.hooksPath": str(hooks)}
     if node := os.environ.get("DUCKTAPE_NODE"):
         settings[f"duck.{NETWORK}.node"] = node
     count = int(env.get("GIT_CONFIG_COUNT", 0))
@@ -74,12 +81,17 @@ def outside(folder):
 
 # One commit with no parent, over this checkout's objects: the checkout may be shallow, hold changes no
 # commit has, or carry an index git has yet to refresh, so an index of this run's own reads the files.
-# Its id is its files' alone, so an unchanged SDK is the same git dependency from one run to the next
-# and cargo builds it once.
+# Its id is its files' alone, and a file none of these builds reads is empty in it, so the SDK stays the
+# same git dependency from one run to the next until a crate they link changes, and cargo builds it once.
 def commit_of_this_checkout(held, env):
     index = os.environ | {"GIT_INDEX_FILE": str(held.with_suffix(".index"))}
     run(["git", "read-tree", "HEAD"], ROOT, index)
     run(["git", "add", "--all"], ROOT, index)
+    empty = said(["git", "hash-object", "-w", os.devnull])
+    crates = linked()
+    entries = [entry.split("\t") for entry in said(["git", "ls-files", "--stage", "-z"], index).split("\0") if entry]
+    emptied = [f"100644 {empty}\t{path}" for _, path in entries if unread(path, crates)]
+    subprocess.run(["git", "update-index", "--index-info"], cwd=ROOT, env=index, check=True, text=True, input="\n".join(emptied) + "\n")
     tree = said(["git", "write-tree"], index)
     objects = said(["git", "rev-parse", "--path-format=absolute", "--git-path", "objects"])
     run(["git", "init", "--quiet", "--bare", "--initial-branch=main", str(held)], ROOT, env)
@@ -88,6 +100,49 @@ def commit_of_this_checkout(held, env):
     still = env | {"GIT_AUTHOR_DATE": "@0 +0000", "GIT_COMMITTER_DATE": "@0 +0000"}
     commit = said([*bare, "commit-tree", tree, "-m", "the SDK"], still)
     run([*bare, "update-ref", "refs/heads/main", commit], ROOT, env)
+
+
+# Every crate's folder, and whether these builds link it, as the manifests and Cargo.lock have it. BUILT
+# names what they build; a crate it leaves out is empty to its reader, whose build then fails.
+def linked():
+    folders = {}
+    for workspace, names in BUILT:
+        about = json.loads(said(["cargo", "metadata", "--locked", "--format-version", "1", "--manifest-path", str(workspace / "Cargo.toml")]))
+        nodes = {node["id"]: node["deps"] for node in about["resolve"]["nodes"]}
+        tested = {package["id"] for package in about["packages"] if package["name"] in names}
+        reached, todo = set(), list(tested)
+        while todo:
+            crate = todo.pop()
+            if crate not in reached:
+                reached.add(crate)
+                todo += [dep["pkg"] for dep in nodes[crate] if crate in tested or any(kind["kind"] != "dev" for kind in dep["dep_kinds"])]
+        for package in about["packages"]:
+            folder = pathlib.Path(package["manifest_path"]).parent
+            if folder.is_relative_to(ROOT):
+                folder = folder.relative_to(ROOT)
+                folders[folder] = folders.get(folder, False) or package["id"] in reached
+    return folders
+
+
+# Of what lies in no crate, the page's commands read the build's files and the tools, never prose or a workflow.
+def unread(path, crates):
+    path = pathlib.PurePosixPath(path)
+    if path.name in ("Cargo.toml", "Cargo.lock"):
+        return False
+    crate = next((folder for folder in path.parents if folder in crates), None)
+    if crate is None:
+        return path.suffix == ".md" or path.parts[0] in ("docs", ".forge")
+    return not crates[crate]
+
+
+# Git runs this in every clone the reader makes: its files get this checkout's times, since cargo would
+# build all of a clone again whose files are as new as the clone.
+def age(clone):
+    for file in clone.rglob("*"):
+        here = ROOT / file.relative_to(clone)
+        if file.is_file() and here.is_file():
+            times = here.stat()
+            os.utime(file, ns=(times.st_atime_ns, times.st_mtime_ns))
 
 
 # This machine's own, but for what it holds of the programs repository: its database is a copy, which
@@ -146,4 +201,12 @@ def said(command, env=None):
 
 
 if __name__ == "__main__":
-    main(pathlib.Path(sys.argv[1]).absolute() if len(sys.argv) > 1 else target_dir() / "guide-check")
+    match sys.argv[1:]:
+        case ["--age", clone]:
+            age(pathlib.Path(clone))
+        case [folder]:
+            main(pathlib.Path(folder).absolute())
+        case []:
+            main(target_dir() / "guide-check")
+        case _:
+            sys.exit(__doc__)

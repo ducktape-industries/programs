@@ -259,7 +259,8 @@ job fails the status it is asked for and leaves the line. `make guide-check` is 
 someone outside this repository: it runs every block marked `sh run` or `diff run` in
 [`ducktape-for-self-improvement.md`](ducktape-for-self-improvement.md), packing with `tools/pack.sh --fast`, and beside them builds what
 `make new-program` and `make new-view` write in another checkout; then release's judge over the two
-builds the page ends in. `examples` and `fuzz` are
+builds the page ends in. The repository it hands them holds every manifest, and the files of no crate those
+builds don't link, so a change elsewhere leaves that SDK, and what cargo built of it, as it was. `examples` and `fuzz` are
 workspaces with a `Cargo.lock` each, so a change that moves core's rev or a dependency they share runs
 `cargo metadata` in both and commits what it writes. The toolchain is pinned in `rust-toolchain.toml`.
 
