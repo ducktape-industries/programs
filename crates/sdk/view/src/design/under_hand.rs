@@ -235,7 +235,7 @@ impl IntoElement for UnderHand {
                 .cursor_pointer()
                 .child(place.stands);
             let stands = match &spread {
-                Some(spread) => stands.flex_none().w(spread.wide(index) + gap),
+                Some(spread) => stands.flex_auto().w(spread.wide(index) + gap),
                 None => stands.flex_1(),
             };
             items.item(index, stands, Role::ListBoxOption)
@@ -512,6 +512,16 @@ mod tests {
                 "whole, with what is between"
             );
             assert!(drawn_from_and_to(&cx, MANY - 1).1 <= 311. + 1e-2);
+        }
+    }
+
+    #[test]
+    fn what_a_screen_rounds_each_card_by_is_shared_so_the_last_ends_where_the_room_does() {
+        let (cx, _) = cards(true);
+        for card in 0..MANY {
+            let style = cx.style(&format!("card-{card}"));
+            let shares = (style.flex_grow, style.flex_shrink);
+            assert_eq!(shares, (Some(1.), Some(1.)), "card {card}");
         }
     }
 
