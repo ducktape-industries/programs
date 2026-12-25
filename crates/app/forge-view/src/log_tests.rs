@@ -6,6 +6,7 @@ use super::{answer, answer_in_pages, asks_the_rest, opened, phone_tests, reply};
 use crate::api::Ask;
 use forge::{CommitInfo, PageResponse, Query, Reply, Revision};
 use view::Role;
+use view::host::Error;
 use view::testing::TestAppContext;
 use view::wire::Node;
 
@@ -86,6 +87,7 @@ fn pages(cx: &TestAppContext) -> Vec<usize> {
 fn listed(cx: &TestAppContext) -> usize {
     match cx.node("forge-log") {
         Node::UniformList { count, .. } => *count,
+        Node::List { item_count, .. } => *item_count,
         other => panic!("the log is no list: {other:?}"),
     }
 }
@@ -323,4 +325,30 @@ fn a_commits_file_says_of_how_many_it_is_only_once_its_diff_is_read_to_its_end()
     cx.host().answer_held::<Ask>();
     cx.run_until_parked();
     assert_eq!(first_two(&cx), [(Some(1), Some(264)), (Some(2), Some(264))]);
+}
+
+#[test]
+fn a_page_of_the_log_that_was_refused_is_read_again_by_a_press() {
+    let desktop = (opened("default").0, "forge-log-more");
+    let phone = (phone_tests::repository("default"), "forge-log-list-more");
+    for (mut cx, more) in [desktop, phone] {
+        let refused = format!("{more}-refused");
+        serve_long_log(&cx);
+        cx.simulate_click("forge-tab-commits");
+        cx.run_until_parked();
+        cx.host().handle::<Ask>(|query| match browsed(&query) {
+            true => Err(Error::new("internal", "forge is behind")),
+            false => Ok(answer(&query, "default")),
+        });
+        cx.simulate_range("forge-log", 40..51);
+        cx.run_until_parked();
+        assert!(cx.find(&refused).is_some(), "{:?}", cx.texts());
+        assert!(!cx.has_text("Reading the history"), "{:?}", cx.texts());
+
+        serve_long_log(&cx);
+        cx.simulate_click(&format!("{more}-retry"));
+        cx.run_until_parked();
+        assert!(cx.find(&refused).is_none());
+        assert_eq!(listed(&cx), 101, "the next page, and that more come");
+    }
 }

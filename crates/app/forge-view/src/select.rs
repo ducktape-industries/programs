@@ -54,6 +54,14 @@ pub(crate) type OpenChange<'a> = (
     &'a PageResponse<Review>,
 );
 
+/// Why the two ends of a change are not set side by side.
+pub(crate) enum Uncompared<'a> {
+    Reading,
+    Refused(&'a Error),
+    /// The branch that is gone.
+    Gone(String),
+}
+
 /// A diff file's path: its new one, or the old one of a file it deletes.
 pub(crate) fn path_of(file: &FileDiff) -> Option<Vec<u8>> {
     file.new_path.clone().or_else(|| file.old_path.clone())
@@ -254,6 +262,16 @@ impl Forge {
         ducklink::mint(&self.session.chain_id, program, segments)
     }
 
+    pub(crate) fn check_log(&self, status: &CommitStatus) -> Option<String> {
+        let url = status.url.as_deref()?;
+        if url.contains("://") {
+            return Some(url.to_owned());
+        }
+        let path = files_contract::paths::segments(url).ok()?;
+        let path: Vec<&str> = path.iter().map(String::as_str).collect();
+        self.link(files_contract::PROGRAM, &path)
+    }
+
     pub(crate) fn copy(
         &mut self,
         text: String,
@@ -309,6 +327,14 @@ impl Forge {
     pub(crate) fn resolves(&self) -> bool {
         self.head_query()
             .is_none_or(|query| self.ready(&query).is_some())
+    }
+
+    pub(crate) fn is_absent(&self) -> bool {
+        let refused = match self.stage(&self.repo_query()) {
+            Stage::Failed(refusal) => refusal,
+            _ => return false,
+        };
+        refused.code == error::code::NOT_FOUND
     }
 
     pub(crate) fn is_unborn(&self) -> bool {
@@ -639,6 +665,27 @@ impl Forge {
             Reply::Compare { comparison, .. } => Some(comparison),
             _ => None,
         }
+    }
+
+    pub(crate) fn uncompared(&self) -> Option<Uncompared<'_>> {
+        let (change, source, target, _) = self.change()?;
+        if source.is_none() {
+            let from = ref_label(&revision_name(&change.from));
+            return Some(Uncompared::Gone(from));
+        }
+        if target.is_none() {
+            return Some(Uncompared::Gone(ref_label(&change.into)));
+        }
+        let query = self.compare_query()?;
+        match self.stage(&query) {
+            Stage::Loading => Some(Uncompared::Reading),
+            Stage::Failed(refusal) => Some(Uncompared::Refused(refusal)),
+            Stage::Ready(_) => None,
+        }
+    }
+
+    pub(crate) fn is_comparing(&self) -> bool {
+        matches!(self.uncompared(), Some(Uncompared::Reading))
     }
 
     pub(crate) fn merge_query(&self) -> Option<Query> {

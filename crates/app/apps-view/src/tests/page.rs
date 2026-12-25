@@ -19,9 +19,9 @@ use valset::{Motion, Valset};
 use view::methods::catalog::{CatalogPage, Offered, PackPage, Packed};
 use view::methods::{
     BlobBody, BlobSection, ChainCatalog, ChainDoor, ChainHeads, ChainPacked, ChainStatus, Changes,
-    Head, HostMethods, HostSession, Hosted, Method, NamedQuery, NamedSubmit, NodeStatus, OpPut,
-    PUTS_OFFERED, ProgramDescribe, PutBlobs, Putting, Sectioned, Session, Submit, Submitted,
-    refusal,
+    ClipboardWrite, Head, HostMethods, HostSession, Hosted, LinkPlace, Method, NamedQuery,
+    NamedSubmit, NodeStatus, OpPut, PUTS_OFFERED, ProgramDescribe, PutBlobs, Putting, Sectioned,
+    Session, Submit, Submitted, refusal,
 };
 use view::prelude::Query as Asked;
 use view::prelude::*;
@@ -875,6 +875,15 @@ fn halo_answers(
     });
 }
 
+fn seated() -> Session {
+    Session {
+        signer: "ab".into(),
+        account: Some(21),
+        chain_id: "duckpond#725bcad1".into(),
+        ..Session::default()
+    }
+}
+
 fn opened(cx: &mut TestAppContext, touch: bool) {
     cx.host().handle::<ChainDoor>(|_| Ok(None));
     cx.host().handle::<ChainStatus>(|_| {
@@ -889,9 +898,7 @@ fn opened(cx: &mut TestAppContext, touch: bool) {
     cx.open::<Apps>();
     session.send(Session {
         connected: true,
-        signer: "ab".into(),
-        account: Some(21),
-        ..Session::default()
+        ..seated()
     });
     cx.simulate_touch(touch);
     cx.run_until_parked();
@@ -1006,6 +1013,16 @@ fn press(cx: &mut TestAppContext, id: &str) {
     cx.run_until_parked();
 }
 
+fn opens_network_settings(cx: &mut TestAppContext, id: &str) {
+    press(cx, id);
+    let gone_to = cx.host().visited(LinkPlace::Here);
+    assert_eq!(gone_to, vec!["duck://duckpond-725bcad1/valset".to_owned()]);
+}
+
+fn fills_validators() -> Vec<(&'static str, &'static str)> {
+    vec![(abi::role::VALIDATORS, valset::PROGRAM)]
+}
+
 fn reads(cx: &TestAppContext, lines: &[&str]) {
     for line in lines {
         assert!(cx.has_text(line), "{line}: {:?}", cx.texts());
@@ -1070,6 +1087,7 @@ fn whole(at: u64) -> ::updates::Op {
 fn a_network_without_bulks_is_told_the_protocol_comes_first_and_sends_nothing() {
     let mut cx = network(Network {
         protocol: 2,
+        fills: fills_validators(),
         ..Network::default()
     });
     press(&mut cx, "apps-update");
@@ -1082,6 +1100,7 @@ fn a_network_without_bulks_is_told_the_protocol_comes_first_and_sends_nothing() 
     );
     assert!(cx.find("apps-update-checked").is_none(), "{:?}", cx.texts());
     assert!(cx.host().requests::<Submit<Valset>>().is_empty());
+    opens_network_settings(&mut cx, "apps-protocol");
 }
 
 #[test]

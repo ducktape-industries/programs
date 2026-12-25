@@ -50,18 +50,10 @@ fn more(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    let press = cx.listener(|forge, _: &ClickEvent, _, _| forge.read_on(&repos_query()));
-    let more = || {
-        button(
-            id(element_id.to_owned()),
-            words::MORE_REPOSITORIES,
-            ladder,
-            theme,
-            press,
-        )
-        .into_any_element()
-    };
-    cards.goes_on().then(more)
+    let press = cx.listener(|forge, _: &ClickEvent, _, cx| forge.read_more(&repos_query(), cx));
+    let named = (element_id, "repositories");
+    let more = design::show_more(cards.further(), named, ladder, theme, press);
+    Some(more?.into_any_element())
 }
 
 const SEARCH_W: Pixels = px(260.);
@@ -413,7 +405,7 @@ pub(crate) fn overview(
     if let Some(form) = forge.repo_form() {
         column = column.child(dialog(form, forge.sending(form.sent), cx, theme, ladder));
     }
-    column = column.child(pending(forge, &Scope::Repos, theme));
+    column = column.child(pending(forge, &Scope::Repos, cx, theme, ladder));
     let cards = match body {
         Ok(cards) => cards,
         Err(state) => return column.child(state).into_any_element(),
@@ -676,7 +668,7 @@ fn rail_home(cx: &mut Context<Forge>, theme: &Theme) -> Stateful<Div> {
         .child(
             design::back_to(
                 id("forge-rail-home"),
-                "All repositories",
+                words::ALL_REPOSITORIES,
                 &design::POINTER,
                 theme,
                 home,

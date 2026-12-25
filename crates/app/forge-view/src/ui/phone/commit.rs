@@ -1,8 +1,8 @@
 //! One commit (Expo `app/(tabs)/forge/[repo]/commit/[oid].tsx`, board
-//! 65): its title over the repository and the ref, Copy in the title
-//! row; its facts and its files, then every file's diff against its first
-//! parent (the empty tree for a root commit), one after another; a file's
-//! row scrolls to its diff.
+//! 65): its title over the repository and the ref; its facts, whose
+//! hashes a press copies, and its files, then every file's diff against
+//! its first parent (the empty tree for a root commit), one after another;
+//! a file's row scrolls to its diff.
 //!
 //! Reads the commit (from the log on screen, else its own row) and its
 //! diff; writes the clipboard.
@@ -17,6 +17,8 @@ use super::parts::{self, Row};
 use crate::Forge;
 use crate::id;
 use crate::select::{path_of, summary_of, totals};
+use crate::ui::commits;
+use crate::ui::components::copied;
 use crate::words::{self, path_text, ref_label};
 use forge_contract::{CommitInfo, FileDiff, PageResponse, Reply};
 use view::design::short_hex;
@@ -40,14 +42,6 @@ pub(super) fn render(
     under.push(body(forge, &oid, cx, ladder, theme));
     design::page("forge-page-commit", title, nav, ladder, theme)
         .caption(caption)
-        .trailing(parts::copy_button(
-            "forge-commit-copy",
-            ["copy", "Copy the commit id", "Commit id copied"],
-            Some(oid.clone()),
-            forge,
-            cx,
-            (ladder, theme),
-        ))
         .children(parts::under_the_title(
             ("forge-commit-whole", "The commit"),
             under,
@@ -131,21 +125,21 @@ fn head(
         .w(cx.measure(|size| size.width))
         .flex()
         .flex_col()
-        .child(facts(&commit, ladder, &theme))
+        .child(facts(forge, &commit, cx, ladder, &theme))
         .children(files)
         .into_any_element()
 }
 
-fn facts(commit: &CommitInfo, ladder: &Ladder, theme: &Theme) -> Div {
-    let parents = match commit.parents.is_empty() {
-        true => words::ROOT_COMMIT.to_owned(),
-        false => commit
-            .parents
-            .iter()
-            .map(|parent| short_hex(parent))
-            .collect::<Vec<_>>()
-            .join(", "),
-    };
+fn facts(
+    forge: &Forge,
+    commit: &CommitInfo,
+    cx: &mut Context<Forge>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Div {
+    let parents = commits::parents(commit, cx, ladder, theme);
+    let hashes = commits::hashes(commit, ladder, theme);
+    let [made, tree] = hashes.map(|value| copied(value, forge, cx));
     let author = format!(
         "{} · {}",
         String::from_utf8_lossy(&commit.author.name),
@@ -162,24 +156,9 @@ fn facts(commit: &CommitInfo, ladder: &Ladder, theme: &Theme) -> Div {
     div()
         .flex()
         .flex_col()
-        .child(parts::key_value(
-            "Commit",
-            parts::data(commit.oid.clone()),
-            ladder,
-            theme,
-        ))
-        .child(parts::key_value(
-            "Tree",
-            parts::data(commit.tree.clone()),
-            ladder,
-            theme,
-        ))
-        .child(parts::key_value(
-            "Parents",
-            parts::data(parents),
-            ladder,
-            theme,
-        ))
+        .child(parts::key_value("Commit", made, ladder, theme))
+        .child(parts::key_value("Tree", tree, ladder, theme))
+        .child(parts::key_value("Parents", parents, ladder, theme))
         .child(parts::key_value(
             "Author",
             div().child(author),

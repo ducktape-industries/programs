@@ -48,7 +48,7 @@ pub(super) fn account(view: &Explorer, number: u64, cx: Cx, k: &Look) -> AnyElem
         scroller("explorer-page")
             .child(head(account, view.wearer(account), &kind, k))
             .child(figures(opened, account, k))
-            .children(devices(view, opened, account, k))
+            .children(devices(view, opened, account, cx, k))
             .children(programs_used(opened, cx, k))
             .children(activity(view, opened, cx, k)),
     )
@@ -127,6 +127,7 @@ fn devices(
     view: &Explorer,
     page: &OpenAccount,
     account: &identity_contract::Account,
+    cx: Cx,
     k: &Look,
 ) -> Vec<AnyElement> {
     let keys = account.keys();
@@ -150,7 +151,7 @@ fn devices(
         ));
         let words = title_and_caption(
             design::one_line(div(), &k.ladder).child(label),
-            key_id(("explorer-device-key", index), key)
+            key_id(view, index, key, cx, (&k.ladder, &k.theme))
                 .text_type(k.ladder.caption)
                 .text_color(k.theme.muted),
         );

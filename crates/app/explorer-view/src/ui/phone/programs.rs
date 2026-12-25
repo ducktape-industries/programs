@@ -10,7 +10,7 @@ use view::design::{mono, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
-use crate::acting::{self, Edit, Offer, Path};
+use crate::acting::{Edit, Offer, Path};
 use crate::decode::{minutes, plural};
 use crate::state::Sheet;
 use crate::words;
@@ -18,8 +18,8 @@ use crate::{Cx, Explorer, Network, Note, Route};
 
 use super::Look;
 use super::parts::{
-    Press, aside, caption, chevron, column, list_row, module_face, note, quiet, refused, scroller,
-    section, small, title_and_caption,
+    aside, caption, chevron, column, list_row, module_face, note, quiet, refused, scroller,
+    section, title_and_caption,
 };
 
 const UNREAD_BLOCK_MS: u64 = 1000;
@@ -129,24 +129,20 @@ pub(super) fn scheduled_row(
 fn cancel(view: &Explorer, pending: &Pending, cx: Cx, k: &Look) -> Option<AnyElement> {
     let path = view.cancels(pending)?;
     let label = path.cancel_word();
-    let op = acting::cancel(pending);
-    let press = (!view.is_changing()).then(|| -> Press {
-        Box::new(
-            cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
-                view.press(path, op.clone(), cx)
-            }),
-        )
+    let cancelled = pending.clone();
+    let press = cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
+        view.cancel(path, &cancelled, cx)
     });
-    let id = format!("explorer-cancel-{}", change_key(pending));
+    let id = ElementId::Name(format!("explorer-cancel-{}", change_key(pending)).into());
     let change = &pending.change;
     let named = format!("{label} {} {}", change.verb(), change.program());
-    Some(small(
-        id,
-        (label.to_owned(), named),
-        design::Kind::Quiet,
-        press,
-        k,
-    ))
+    let verb = design::button(id, label, &k.ladder, &k.theme, press)
+        .named(named)
+        .kind(design::Kind::Quiet)
+        .small()
+        .enabled(!view.is_changing())
+        .busy(view.is_cancelling(pending));
+    Some(verb.into_any_element())
 }
 
 fn running(network: &Network, cx: Cx, k: &Look) -> Vec<AnyElement> {

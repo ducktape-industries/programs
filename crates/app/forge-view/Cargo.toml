@@ -21,6 +21,9 @@ chat-contract = { path = "../chat/contract" }
 forge-ci-contract = { path = "../forge-ci/contract" }
 conversations-contract = { path = "../conversations/contract", features = ["document"] }
 ducklink = { workspace = true }
+error = { path = "../../sdk/error" }
+# where a check's log is kept
+files-contract = { path = "../files/contract" }
 forge-contract = { path = "../forge/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }

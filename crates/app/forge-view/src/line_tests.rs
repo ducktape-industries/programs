@@ -96,6 +96,25 @@ fn a_change_says_how_many_merge_before_it_and_each_that_merges_goes_in_under_the
 }
 
 #[test]
+fn another_change_of_the_line_opens_by_a_press_on_it() {
+    let (mut desktop, view) = change_screen("default", ChangeTab::Conversation);
+    let mut narrow = change("default");
+    narrow.simulate_resize(320., 844.);
+    for cx in [&mut desktop, &mut narrow] {
+        let line = waits_in(cx);
+        stands(cx, &line, &[7, 8, MINE], &[]);
+        let is_pressed = |n: u64| {
+            let card = cx.interactivity(&format!("forge-line-{n}"));
+            card.on_click.is_some()
+        };
+        assert_eq!([7, 8, MINE].map(is_pressed), [true, true, false]);
+        cx.simulate_click("forge-line-8");
+        cx.run_until_parked();
+    }
+    view.read(|forge| assert_eq!(forge.nav().change, Some(8)));
+}
+
+#[test]
 fn a_change_taken_out_of_its_line_has_no_turn() {
     let mut cx = change_screen("default", ChangeTab::Conversation).0;
     let line = waits_in(&cx);

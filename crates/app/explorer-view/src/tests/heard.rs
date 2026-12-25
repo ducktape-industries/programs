@@ -68,9 +68,36 @@ fn a_blocks_row_says_what_it_carries_and_its_hash_is_read_in_letters() {
             true => "block-hash",
             false => "explorer-block-hash",
         };
-        let read = cx.interactivity(id).aria.value.clone();
+        let read = cx.interactivity(id).aria.description.clone();
         let spelled = design::spelled(&abi::hex(&[111; 32]));
         assert_eq!(read.as_deref(), Some(spelled.as_str()), "touch {touch}");
+    }
+}
+
+#[test]
+fn a_press_on_a_blocks_hashes_and_its_proposers_key_copies_each_whole() {
+    for touch in [false, true] {
+        let (mut cx, _) = ready();
+        cx.simulate_touch(touch);
+        cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+        cx.simulate_click("explorer-tab-blocks");
+        cx.run_until_parked();
+        cx.simulate_click("explorer-block-11");
+        cx.run_until_parked();
+        let (hash, parent) = match touch {
+            true => ("block-hash", "parent-hash"),
+            false => ("explorer-block-hash", "explorer-parent-hash"),
+        };
+        for value in [hash, parent, "explorer-proposer-key"] {
+            cx.simulate_click(value);
+            cx.run_until_parked();
+        }
+        let whole = [&[111; 32], &[110; 32], &VALIDATOR].map(|bytes| abi::hex(bytes));
+        assert_eq!(
+            cx.host().requests::<ClipboardWrite>(),
+            whole,
+            "touch {touch}"
+        );
     }
 }
 

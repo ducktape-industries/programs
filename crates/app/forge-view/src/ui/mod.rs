@@ -25,12 +25,12 @@ use std::collections::BTreeMap;
 use view::prelude::*;
 use view::{Div, FontWeight, Paged, Rems, Stateful};
 
-use crate::Forge;
 use crate::editor::Editor;
 use crate::select::Writer;
 use crate::state::{Dock, Menu, Progress, RepoTab, Scope, is_narrow};
 use crate::words;
-use components::{badge, button, heading, id, quiet, waiting};
+use crate::{Forge, Stage};
+use components::{badge, button, copied, heading, id, quiet, waiting, writers_refused};
 use forge_contract::Reply;
 use view::design::Ladder;
 
@@ -149,10 +149,13 @@ fn main(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
     if forge.session.connected && forge.me_principal().is_none() {
         column = column.child(no_account(theme));
     }
-    let body: AnyElement = match (forge.nav().repo.clone(), forge.nav().change) {
-        (None, _) => repos::overview(forge, cx, theme, ladder),
-        (Some(_), Some(_)) => change::render(forge, cx, theme, ladder),
-        (Some(_), None) => repo(forge, cx, theme, ladder),
+    let nav = forge.nav();
+    let (is_open, change) = (nav.repo.is_some(), nav.change);
+    let body: AnyElement = match (code::absent(forge, cx, theme, ladder), change) {
+        (Some(absent), _) => absent,
+        (None, _) if !is_open => repos::overview(forge, cx, theme, ladder),
+        (None, Some(_)) => change::render(forge, cx, theme, ladder),
+        (None, None) => repo(forge, cx, theme, ladder),
     };
     let page = match is_short {
         true => div()
@@ -285,13 +288,7 @@ fn title(
     ladder: &Ladder,
 ) -> AnyElement {
     let url = forge.repo_link(name);
-    let copy = cx.listener({
-        let (name, url) = (name.to_owned(), url.clone());
-        move |forge, _: &ClickEvent, _, cx| {
-            forge.copy(url.clone(), name.clone(), cx);
-        }
-    });
-    let answer = forge.on_page.answers.of(name, cx);
+    let address = design::value_to_copy("forge-repo-copy", words::ADDRESS, url, ladder, theme);
     let mut title = div()
         .id(id("forge-repo-header"))
         .flex()
@@ -338,16 +335,9 @@ fn title(
         .child(
             div()
                 .min_w(px(0.))
-                .truncate()
-                .font_family(design::fonts::FAMILY_MONO)
                 .text_size(design::text::CAPTION)
                 .text_color(theme.muted)
-                .child(url),
-        )
-        .child(
-            button(id("forge-repo-copy"), "Copy", ladder, theme, copy)
-                .kind(design::Kind::Quiet)
-                .result("Copied", answer),
+                .child(copied(address.mono(), forge, cx)),
         )
         .into_any_element()
 }
@@ -433,7 +423,7 @@ fn panel(
         window.focus(id("forge-dock-about"));
     });
     let body: AnyElement = match dock {
-        Dock::About => about(forge, theme),
+        Dock::About => about(forge, cx, ladder, theme),
     };
     div()
         .id(id("forge-dock"))
@@ -475,9 +465,13 @@ fn panel(
         .into_any_element()
 }
 
-fn about(forge: &Forge, theme: &Theme) -> AnyElement {
+fn about(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> AnyElement {
+    let (query, reading) = (forge.repo_query(), words::READING_REPOSITORY);
+    if let Err(state) = staged(forge, &query, "forge-about", reading, cx, theme, ladder) {
+        return state;
+    }
     let Some((info, bounds)) = forge.repo() else {
-        return waiting(words::READING_REPOSITORY, theme);
+        return div().into_any_element();
     };
     let mut column = div()
         .id(id("forge-about"))
@@ -498,12 +492,18 @@ fn about(forge: &Forge, theme: &Theme) -> AnyElement {
             theme,
         ))
         .child(heading(id("forge-about-access"), "Access", 3, theme));
-    let Some(list) = forge.writers() else {
-        return column
-            .child(waiting(words::READING_WRITERS, theme))
-            .into_any_element();
+    let writers = match forge.writers_stage() {
+        Stage::Ready(list) => Writer::rows(list),
+        Stage::Loading => {
+            let reading = waiting(words::READING_WRITERS, theme);
+            return column.child(reading).into_any_element();
+        }
+        Stage::Failed(refusal) => {
+            let look = (ladder, theme);
+            let refused = writers_refused("forge-about-writers", refusal, cx, look);
+            return column.child(refused).into_any_element();
+        }
     };
-    let writers = Writer::rows(list);
     if writers.is_empty() {
         column = column.child(quiet(words::ONLY_THE_OWNER, theme));
     }
@@ -517,7 +517,13 @@ pub(crate) fn fact(label: &str, value: impl Into<String>, theme: &Theme) -> AnyE
     design::fact(label.to_owned(), value.into(), &design::POINTER, theme).into_any_element()
 }
 
-pub(crate) fn pending(forge: &Forge, scope: &Scope, theme: &Theme) -> AnyElement {
+pub(crate) fn pending(
+    forge: &Forge,
+    scope: &Scope,
+    cx: &mut Context<Forge>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
     let ops = forge.pending_in(scope);
     if ops.is_empty() {
         return div().into_any_element();
@@ -541,9 +547,15 @@ pub(crate) fn pending(forge: &Forge, scope: &Scope, theme: &Theme) -> AnyElement
                 (theme.surface_raised, said, theme.muted, false)
             }
         };
+        let at = op.id;
+        let dismiss = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.dismiss(at, cx));
+        let key = id(format!("forge-pending-{at}-dismiss"));
+        let dismiss = design::button(key, words::DISMISS, ladder, theme, dismiss)
+            .named(words::dismiss(&op.label))
+            .small();
         column = column.child(
             div()
-                .id(id(format!("forge-pending-{}", op.id)))
+                .id(id(format!("forge-pending-{at}")))
                 .flex()
                 .items_center()
                 .gap(design::space::SM)
@@ -551,10 +563,15 @@ pub(crate) fn pending(forge: &Forge, scope: &Scope, theme: &Theme) -> AnyElement
                 .bg(tone)
                 .text_size(design::text::SECONDARY)
                 .child(op.label.clone())
-                .child(design::quiet(status.clone(), theme).text_color(ink))
+                .child(
+                    design::quiet(status.clone(), theme)
+                        .min_w_0()
+                        .text_color(ink),
+                )
                 .when(waits, |line| {
                     line.child(design::spinner("waiting", status, theme))
-                }),
+                })
+                .when(!waits, |line| line.child(dismiss)),
         );
     }
     column.into_any_element()
@@ -570,11 +587,9 @@ pub(crate) fn staged<'a>(
     ladder: &Ladder,
 ) -> Result<&'a Reply, AnyElement> {
     match forge.stage(query) {
-        crate::Stage::Ready(reply) => Ok(reply),
-        crate::Stage::Loading => Err(reading(element_id, loading_text, theme)),
-        crate::Stage::Failed(refusal) => {
-            Err(refused(query, element_id, refusal, cx, theme, ladder))
-        }
+        Stage::Ready(reply) => Ok(reply),
+        Stage::Loading => Err(reading(element_id, loading_text, theme)),
+        Stage::Failed(refusal) => Err(refused(query, element_id, refusal, cx, theme, ladder)),
     }
 }
 

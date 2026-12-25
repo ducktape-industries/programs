@@ -23,6 +23,7 @@ pub struct Shown<'a> {
     pub title: &'a str,
     pub running: bool,
     pub busy: bool,
+    pub pressed: Option<&'a Press>,
     pub problem: Option<&'a str>,
     pub here: Option<&'a [u8]>,
 }
@@ -189,6 +190,25 @@ pub fn section<V: 'static>(
         .children(problem)
 }
 
+fn opens(node: &Mine) -> Option<String> {
+    let refused = node.refuses.iter();
+    let refused = refused.map(|grant| asks_to(*grant).to_lowercase());
+    let refused = refused.collect::<Vec<_>>().join(", ");
+    (!refused.is_empty()).then(|| {
+        format!(
+            "Your node does not allow this app to {refused}. Running it there allows that, for every app on that node."
+        )
+    })
+}
+
+fn barred(node: &Mine) -> String {
+    let lacks = node.computer_lacks.iter().map(|grant| grant.as_str());
+    let lacks = lacks.collect::<Vec<_>>().join(", ");
+    format!(
+        "Your node's computer does not accept what this app asks for. To run it there, add {lacks} to accepts in that computer's halo-node.toml and start it again."
+    )
+}
+
 fn node_row<V: 'static>(
     node: &Mine,
     shown: &Shown<'_>,
@@ -197,9 +217,9 @@ fn node_row<V: 'static>(
     cx: &mut Context<V>,
     press: fn(&mut V, Press, &mut Context<V>),
 ) -> Div {
-    let row = div().flex().flex_col().gap(design::space::SM);
     let which = named(node, shown.here);
-    let (row, label, kind, does) = match (node.slot, node.refuses.is_empty()) {
+    let row = div().flex().flex_col().gap(design::space::SM);
+    let (row, label, kind, does) = match (node.slot, node.computer_lacks.is_empty()) {
         (Some(id), _) => {
             let only_you = node.only_you.then(|| design::quiet(ONLY_YOU, theme));
             let row = row.children(only_you);
@@ -211,8 +231,9 @@ fn node_row<V: 'static>(
             )
         }
         (None, true) => {
-            let name = named(node, shown.here);
-            let row = row.child(design::fact("Your node", name, ladder, theme));
+            let opens = opens(node).map(|opens| design::quiet(opens, theme));
+            let name = design::fact("Your node", which.clone(), ladder, theme);
+            let row = row.child(name).children(opens);
             (
                 row,
                 "Run it on your node",
@@ -221,21 +242,12 @@ fn node_row<V: 'static>(
             )
         }
         (None, false) => {
-            let refused = node
-                .refuses
-                .iter()
-                .map(|grant| asks_to(*grant).to_lowercase());
-            let refused = refused.collect::<Vec<_>>().join(", ");
-            let name = named(node, shown.here);
             return row
-                .child(design::fact("Your node", name, ladder, theme))
-                .child(wrong(
-                    format!("Your node does not allow this app to {refused}."),
-                    ladder,
-                    theme,
-                ));
+                .child(design::fact("Your node", which, ladder, theme))
+                .child(wrong(barred(node), ladder, theme));
         }
     };
+    let is_pressed = shown.pressed.is_some_and(|pressed| pressed.is_on(node));
     let pressed =
         cx.listener(move |view: &mut V, _: &ClickEvent, _, cx| press(view, does.clone(), cx));
     let id = format!("on-node-{}", abi::hex(&node.key));
@@ -243,6 +255,6 @@ fn node_row<V: 'static>(
         .named(format!("{label}: {which}"))
         .kind(kind)
         .enabled(!shown.busy)
-        .busy(shown.busy);
+        .busy(is_pressed);
     row.child(div().flex().child(button))
 }

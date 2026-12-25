@@ -4,19 +4,21 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use crate::Forge;
+use crate::select::Uncompared;
 use crate::state::{Dropdown, Menu};
 use crate::ui::commits::reading_on;
 use crate::ui::landed;
 use crate::words;
-use forge_contract::{CheckState, Query};
+use forge_contract::{CheckState, LineComment, Query};
 use view::design::{Ladder, Step};
 pub(crate) use view::design::{badge, button, empty_state, heading, short_hex};
+use view::host::Error;
 use view::prelude::*;
 use view::wire::{
     self,
     keyboard::{Key, Named},
 };
-use view::{AnchoredPositionMode, Div, Edges, Point, Rems, Stateful, accesskit};
+use view::{AnchoredPositionMode, Div, Edges, Paged, Point, Rems, Stateful, accesskit};
 
 pub(crate) const PRESS_TARGET: Pixels = px(24.);
 
@@ -568,7 +570,7 @@ fn menu_list(
     .on_move(cx.processor(|forge, index: usize, _, cx| forge.menu_at(index, cx)))
     .on_press(move |press, window, app| pressed(refs[press.index].clone(), window, app));
     let items = composite.items().goes_on(goes_on.is_some());
-    let paint = cx.processor(move |forge, range: Range<usize>, _, _| {
+    let paint = cx.processor(move |forge, range: Range<usize>, _, cx| {
         if let Some(query) = goes_on.as_ref().filter(|_| range.end > count) {
             forge.read_on(query);
         }
@@ -586,7 +588,14 @@ fn menu_list(
                 let row = items.placed(index, row, Role::MenuItemRadio);
                 row.into_any_element()
             }
-            None => reading_on("forge-refs-more", words::READING_REFS, &theme),
+            None => {
+                let Some(query) = goes_on.as_ref() else {
+                    return div().into_any_element();
+                };
+                let more = ("forge-refs-more", words::READING_REFS);
+                let listed = forge.refs.get(query);
+                rest_of(listed, query, more, cx, (&design::POINTER, &theme))
+            }
         };
         range.map(row).collect::<Vec<AnyElement>>()
     });
@@ -667,4 +676,145 @@ pub(crate) fn tab(
                 .text_color(theme.muted)
                 .child(count.to_string())
         }))
+}
+
+pub(crate) fn copied(value: design::ValueToCopy, forge: &Forge, cx: &Context<Forge>) -> Div {
+    value.copies(
+        &forge.on_page.answers,
+        |forge| &mut forge.on_page.answers,
+        cx,
+    )
+}
+
+pub(crate) fn uncompared(
+    forge: &Forge,
+    cx: &mut Context<Forge>,
+    (ladder, theme): (&Ladder, &Theme),
+) -> Option<AnyElement> {
+    let drawn = match forge.uncompared()? {
+        Uncompared::Reading => return None,
+        Uncompared::Refused(refusal) => {
+            let retry = cx.listener(|forge: &mut Forge, _: &ClickEvent, _, cx| {
+                if let Some(query) = forge.compare_query() {
+                    forge.retry(query, cx);
+                }
+            });
+            let why = design::sentence(refusal);
+            design::refused("forge-compare", why, ladder, theme, retry)
+        }
+        Uncompared::Gone(branch) => empty_state(
+            id("forge-compare-gone"),
+            "git-branch",
+            words::branch_is_gone(&branch),
+            words::NOTHING_TO_COMPARE,
+            ladder,
+            theme,
+        ),
+    };
+    Some(drawn.into_any_element())
+}
+
+pub(crate) fn writers_refused(
+    key: &str,
+    refusal: &Error,
+    cx: &Context<Forge>,
+    (ladder, theme): (&Ladder, &Theme),
+) -> Stateful<Div> {
+    let retry = cx.listener(|forge: &mut Forge, _: &ClickEvent, _, cx| forge.retry_writers(cx));
+    design::refused(key, design::sentence(refusal), ladder, theme, retry)
+}
+
+fn why(key: &str, refusal: &Error, theme: &Theme) -> Stateful<Div> {
+    let line = div()
+        .id(id(format!("{key}-refused")))
+        .min_w_0()
+        .text_size(design::text::SECONDARY)
+        .text_color(theme.danger)
+        .child(design::sentence(refusal));
+    design::alerted(line)
+}
+
+pub(crate) fn rest_of<T>(
+    list: Option<&Paged<T, Forge>>,
+    query: &Query,
+    (key, text): (&str, &'static str),
+    cx: &Context<Forge>,
+    (ladder, theme): (&Ladder, &Theme),
+) -> AnyElement {
+    let Some(design::Further::Refused(refusal)) = list.map(Paged::further) else {
+        return match ladder.touch {
+            true => crate::ui::phone::reading_on(key, text, ladder, theme),
+            false => reading_on(key, text, theme),
+        };
+    };
+    let query = query.clone();
+    let retry = cx.listener(move |forge: &mut Forge, _: &ClickEvent, _, cx| {
+        forge.read_more(&query, cx);
+    });
+    let again = id(format!("{key}-retry"));
+    let again = design::button(again, words::TRY_AGAIN, ladder, theme, retry).small();
+    let tall = match ladder.touch {
+        true => ladder.row_tall,
+        false => design::size::CONTROL,
+    };
+    let why = why(key, refusal, theme).truncate();
+    div()
+        .w_full()
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .min_h(tall)
+        .px(design::space::SM)
+        .child(whole_name(why, design::sentence(refusal), theme))
+        .child(again)
+        .into_any_element()
+}
+
+pub(crate) fn way_to(
+    element_id: ElementId,
+    words: impl Into<SharedString>,
+    ladder: &Ladder,
+    theme: &Theme,
+    press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let words = div()
+        .id(element_id)
+        .min_h(ladder.hit)
+        .flex()
+        .items_center()
+        .text_color(theme.link)
+        .cursor_pointer()
+        .hover(|style| style.text_decoration_1())
+        .role(Role::Link)
+        .focusable()
+        .on_click(press)
+        .child(words.into());
+    design::pressed(words, ladder)
+}
+
+pub(crate) fn line_comment(
+    key: String,
+    comment: &LineComment,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Forge>,
+) -> Stateful<Div> {
+    let path = comment.path.clone();
+    let open = cx.listener(move |forge, _: &ClickEvent, _, cx| {
+        forge.open_file_comment(path.clone(), cx);
+    });
+    let theme = *theme;
+    let said = words::line_comment(&comment.path, comment.line, &comment.body);
+    let line = div()
+        .id(id(key))
+        .min_h(ladder.hit)
+        .text_type(ladder.caption)
+        .text_color(theme.muted)
+        .cursor_pointer()
+        .hover(move |style| style.text_color(theme.foreground))
+        .role(Role::Link)
+        .focusable()
+        .on_click(open)
+        .child(said);
+    design::pressed(line, ladder)
 }

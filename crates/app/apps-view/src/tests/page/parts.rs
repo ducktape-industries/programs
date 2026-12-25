@@ -131,6 +131,87 @@ fn without_what_is_planned_the_apps_stay_listed_and_none_is_changed_from_here() 
 }
 
 #[test]
+fn a_part_tried_again_says_it_is_being_read_until_it_is_refused_once_more() {
+    let mut cx = network(Network {
+        otherwise: |cx| {
+            cx.host()
+                .refuse::<Asked<Valset>>("internal", "valset is behind");
+        },
+        ..Network::default()
+    });
+    cx.host().never::<Asked<Valset>>();
+    press(&mut cx, "apps-planned-retry");
+    assert!(
+        cx.find("apps-planned-reading").is_some(),
+        "{:?}",
+        cx.texts()
+    );
+    shows_none(&cx, &["apps-planned-refused"]);
+    assert!(cx.find("app-identity").is_some(), "{:?}", cx.texts());
+
+    cx.host()
+        .refuse::<Asked<Valset>>("internal", "valset is behind");
+    cx.host().answer_held::<Asked<Valset>>();
+    cx.run_until_parked();
+    assert!(is_refused(&cx, "apps-planned"), "{:?}", cx.texts());
+    shows_none(&cx, &["apps-planned-reading"]);
+}
+
+#[test]
+fn an_app_on_a_page_of_its_own_is_read_again_from_that_page() {
+    for touch in [true, false] {
+        let (mut cx, chain) = on_chain(Network {
+            touch,
+            otherwise: |cx| {
+                cx.host()
+                    .refuse::<Asked<Valset>>("internal", "valset is behind");
+            },
+            ..Network::default()
+        });
+        press(&mut cx, "app-identity");
+        assert_eq!(is_refused(&cx, "apps-plan"), touch, "{:?}", cx.texts());
+        assert_eq!(is_refused(&cx, "apps-planned"), !touch, "{:?}", cx.texts());
+
+        let bulks = Version::Bulk as u64;
+        valset_answers(&cx, bulks, true, 1, Vec::new(), chain);
+        let retry = match touch {
+            true => "apps-plan-retry",
+            false => "apps-planned-retry",
+        };
+        press(&mut cx, retry);
+        shows_none(&cx, &["apps-plan-refused", "apps-planned-refused"]);
+        assert!(cx.find("apps-update").is_some(), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn what_an_app_does_on_a_node_is_read_again_where_it_could_not_be_read() {
+    let (mut cx, chain) = on_chain(Network {
+        otherwise: |cx| {
+            cx.host()
+                .refuse::<Asked<Halo>>("internal", "halo is behind");
+        },
+        ..running_files_waits()
+    });
+    press(&mut cx, "app-files");
+    for part in ["apps-nodes", "apps-node"] {
+        assert!(is_refused(&cx, part), "{part}: {:?}", cx.texts());
+    }
+    cx.host().never::<Asked<Halo>>();
+    press(&mut cx, "apps-node-retry");
+    assert!(cx.find("apps-node-reading").is_some(), "{:?}", cx.texts());
+
+    let does = Network::default().does;
+    halo_answers(&cx, chain, vec![LIVE], does);
+    cx.host().answer_held::<Asked<Halo>>();
+    cx.run_until_parked();
+    shows_none(&cx, &["apps-node-refused", "apps-node-reading"]);
+    press(&mut cx, "apps-nodes-retry");
+    shows_none(&cx, &["apps-nodes-refused"]);
+    assert!(cx.find("apps-allow").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
 fn what_runs_that_cannot_be_read_leaves_no_list_until_it_is_tried_again() {
     let (mut cx, chain) = on_chain(Network {
         otherwise: |cx| {
@@ -179,9 +260,7 @@ fn what_the_node_offers_is_read_again_as_the_link_comes_back_and_not_as_what_run
     for connected in [false, true] {
         sessions.send(Session {
             connected,
-            signer: "ab".into(),
-            account: Some(21),
-            ..Session::default()
+            ..seated()
         });
         cx.run_until_parked();
     }

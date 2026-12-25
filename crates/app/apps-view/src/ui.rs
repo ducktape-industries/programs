@@ -23,6 +23,7 @@ struct On<'a> {
     shelf: &'a Shelf,
     ladder: &'a Ladder,
     theme: &'a Theme,
+    one_page: bool,
 }
 
 fn group() -> Div {
@@ -55,9 +56,13 @@ fn unread(id: &'static str, words: impl Into<SharedString>, on: On) -> Div {
     div().child(design::announced(danger(words, on).id(id)))
 }
 
-fn code(name: impl Into<ElementId>, id: &str) -> Stateful<Div> {
-    let line = design::mono(id.to_owned()).whitespace_normal();
-    design::read_as(line.id(name), design::spelled(id))
+fn to_network_settings(id: &'static str, on: On) -> Option<Div> {
+    let mut roles = on.shelf.pack.roles.iter();
+    let (_, settings) = roles.find(|(role, _)| role == abi::role::VALIDATORS)?;
+    let link = ducklink::mint(&on.view.chain, settings, &[])?;
+    let open = move |_: &ClickEvent, _: &mut Window, cx: &mut App| cx.host().open_link(&link);
+    let verb = design::button(id, "Open Network settings", on.ladder, on.theme, open);
+    Some(div().flex().child(verb))
 }
 
 fn strong(words: impl Into<SharedString>, on: On) -> Div {
@@ -84,7 +89,7 @@ fn back(cx: &mut Context<Apps>) -> impl Fn(&ClickEvent, &mut Window, &mut App) +
     })
 }
 
-fn shown(on: On, one_page: bool, cx: &mut Context<Apps>) -> AnyElement {
+fn shown(on: On, cx: &mut Context<Apps>) -> AnyElement {
     let page = || design::page("apps-page", "Apps", Nav::Child, on.ladder, on.theme);
     let Some(app) = on.view.app() else {
         let unread = unread::parts(on, cx);
@@ -101,7 +106,7 @@ fn shown(on: On, one_page: bool, cx: &mut Context<Apps>) -> AnyElement {
         );
         return page().child(empty).into_any_element();
     };
-    let on_its_page = one_page && on.view.opened;
+    let on_its_page = on.one_page && on.view.opened;
     if on_its_page {
         let name = on.shelf.title(&app).to_owned();
         let back = Nav::back(1, back(cx));
@@ -114,7 +119,7 @@ fn shown(on: On, one_page: bool, cx: &mut Context<Apps>) -> AnyElement {
         Some(caption) => page().caption(caption),
         None => page(),
     };
-    if one_page {
+    if on.one_page {
         return page
             .child(list::side(on, None, cx).flex_1())
             .into_any_element();
@@ -159,8 +164,9 @@ impl Render for Apps {
                     shelf,
                     ladder,
                     theme: &theme,
+                    one_page,
                 };
-                shown(on, one_page, cx)
+                shown(on, cx)
             }
             None => unlisted(view, ladder, &theme, cx),
         };

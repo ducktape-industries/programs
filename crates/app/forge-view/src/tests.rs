@@ -2317,6 +2317,9 @@ mod change_tests;
 #[path = "line_tests.rs"]
 mod line_tests;
 
+#[path = "press_tests.rs"]
+mod press_tests;
+
 #[path = "screen_tests.rs"]
 mod screen_tests;
 

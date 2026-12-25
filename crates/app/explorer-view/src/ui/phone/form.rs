@@ -129,6 +129,7 @@ fn buttons(view: &Explorer, form: &Form, cx: Cx, k: &Look) -> Div {
             send,
         )
         .kind(design::Kind::Primary)
-        .busy(view.is_changing()),
+        .enabled(!view.is_changing())
+        .busy(view.is_submitting()),
     )
 }

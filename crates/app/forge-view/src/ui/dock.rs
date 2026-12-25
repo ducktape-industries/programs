@@ -6,7 +6,7 @@ use view::{Div, FontWeight, Stateful};
 
 use crate::Forge;
 use crate::select::Standings;
-use crate::ui::components::{badge, id, path_text, quiet, short_hex, waiting};
+use crate::ui::components::{badge, copied, id, path_text, quiet, short_hex, waiting};
 use crate::words;
 use forge_contract::{Mergeability, Verdict};
 use view::design::Ladder;
@@ -39,7 +39,7 @@ pub(crate) fn sidebar(
     column
         .children(who)
         .child(reviews(forge, theme, ladder))
-        .child(merge_status(forge, theme))
+        .child(merge_status(forge, cx, theme))
         .child(comments(forge, cx, theme))
 }
 
@@ -153,13 +153,14 @@ fn person(name: String, wearer: Wearer, verdict: impl IntoElement, theme: &Theme
 
 /// Whether the change can merge, how far apart its endpoints are, and the
 /// two heads.
-fn merge_status(forge: &Forge, theme: &Theme) -> Stateful<Div> {
+fn merge_status(forge: &Forge, cx: &Context<Forge>, theme: &Theme) -> Stateful<Div> {
     let mut section = section("forge-merge-status", words::MERGE_STATUS, None, theme);
     let Some((_, source, target, _)) = forge.change() else {
         return section;
     };
     let comparison = forge.compare();
-    let verdict = comparison.map_or(words::COMPARING, |c| words::merge_status(c.mergeability));
+    let is_comparing = forge.is_comparing();
+    let verdict = words::mergeability(comparison, is_comparing);
     let tone = match comparison.map(|c| c.mergeability) {
         Some(Mergeability::UpToDate) | None => theme.muted,
         Some(Mergeability::FastForward) => theme.success,
@@ -170,19 +171,36 @@ fn merge_status(forge: &Forge, theme: &Theme) -> Stateful<Div> {
         .id("forge-mergeability-verdict")
         .text_color(tone)
         .child(verdict);
-    let said = match comparison {
-        Some(_) => said,
-        None => design::spinner_after(said, theme),
+    let said = match is_comparing {
+        true => design::spinner_after(said, theme),
+        false => said,
     };
     section = section.child(fact("Mergeability", said, theme));
     if let Some(comparison) = comparison {
         section = section.child(fact("Distance", words::distance(comparison), theme));
     }
-    let head =
-        |oid: &Option<String>| design::mono(oid.as_deref().map_or(words::GONE.into(), short_hex));
+    let (source, target) = (source.as_deref(), target.as_deref());
+    let source = head(forge, "source", source, cx, &design::POINTER, theme);
+    let target = head(forge, "target", target, cx, &design::POINTER, theme);
     section
-        .child(fact(words::SOURCE_HEAD, head(source), theme))
-        .child(fact(words::TARGET_HEAD, head(target), theme))
+        .child(fact(words::SOURCE_HEAD, source, theme))
+        .child(fact(words::TARGET_HEAD, target, theme))
+}
+
+pub(crate) fn head(
+    forge: &Forge,
+    end: &str,
+    oid: Option<&str>,
+    cx: &Context<Forge>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Div {
+    let Some(oid) = oid else {
+        return div().child(words::GONE);
+    };
+    let (key, what) = (format!("forge-{end}-head"), format!("{end} head"));
+    let value = design::value_to_copy(key, what, oid, ladder, theme);
+    copied(value.shown(short_hex(oid)).mono(), forge, cx)
 }
 
 fn fact(label: &str, value: impl IntoElement, theme: &Theme) -> Div {

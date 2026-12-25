@@ -6,6 +6,7 @@ use crate::prelude::*;
 use crate::{Div, Stateful};
 
 const SHOW_MORE: &str = "Show more";
+const SHOW_EARLIER: &str = "Show earlier";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Further<'a> {
@@ -28,6 +29,27 @@ impl<'a> Further<'a> {
 
 pub fn show_more(
     further: Further<'_>,
+    named: (&str, &str),
+    ladder: &Ladder,
+    theme: &Theme,
+    press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Option<Stateful<Div>> {
+    reads_on(further, SHOW_MORE, named, ladder, theme, press)
+}
+
+pub fn show_earlier(
+    further: Further<'_>,
+    named: (&str, &str),
+    ladder: &Ladder,
+    theme: &Theme,
+    press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Option<Stateful<Div>> {
+    reads_on(further, SHOW_EARLIER, named, ladder, theme, press)
+}
+
+fn reads_on(
+    further: Further<'_>,
+    verb: &str,
     (id, of): (&str, &str),
     ladder: &Ladder,
     theme: &Theme,
@@ -39,8 +61,8 @@ pub fn show_more(
         Further::Offered => false,
         Further::Reading => true,
     };
-    let more = button(id.to_owned(), SHOW_MORE, ladder, theme, press)
-        .named(format!("{SHOW_MORE} {of}"))
+    let more = button(id.to_owned(), verb.to_owned(), ladder, theme, press)
+        .named(format!("{verb} {of}"))
         .kind(Kind::Outline)
         .small()
         .busy(is_reading);

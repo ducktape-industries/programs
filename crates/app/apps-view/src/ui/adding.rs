@@ -6,6 +6,7 @@ use view::design::Kind;
 use view::methods::catalog::Offered;
 use view::prelude::*;
 
+use super::unread::Part;
 use super::update::take_back;
 use super::words::{joined, many, when};
 use super::{On, group, heading, problems, unread};
@@ -158,8 +159,14 @@ fn act(on: On, app: &Offered, shown: &Shown, cx: &mut Context<Apps>) -> Div {
         .child(div().flex().child(verb))
 }
 
-fn unread_line(why: &str, on: On) -> Div {
-    unread("apps-adds-unread", why.to_owned(), on)
+fn unread_line(why: &str, on: On, cx: &mut Context<Apps>) -> Div {
+    let part = Part {
+        name: "apps-adds",
+        words: why.to_owned(),
+        is_read_again: false,
+        reads_again: Apps::reread_picked,
+    };
+    div().child(unread::again(on, part, cx))
 }
 
 pub fn groups(on: On, app: &str, cx: &mut Context<Apps>) -> Vec<Div> {
@@ -171,17 +178,17 @@ pub fn groups(on: On, app: &str, cx: &mut Context<Apps>) -> Vec<Div> {
     let shown = on.view.shown(app);
     if let Some(starts) = pack.lands_at(app) {
         let unread = shown.and_then(|shown| shown.as_ref().err());
-        let unread = unread.map(|why| unread_line(why, on));
+        let unread = unread.map(|why| unread_line(why, on, cx));
         let landing = landing(on, offer, starts, cx);
         return [landing].into_iter().chain(unread).collect();
     }
     let shown = match shown {
         Some(Ok(shown)) => shown,
         Some(Err(unread)) => {
-            return vec![figures(on, offer, None), unread_line(unread, on)];
+            return vec![figures(on, offer, None), unread_line(unread, on, cx)];
         }
         None => {
-            let reading = design::waiting("apps-pane-reading", "Reading", on.theme);
+            let reading = unread::reading("apps-pane", on);
             return vec![figures(on, offer, None), group().child(reading)];
         }
     };

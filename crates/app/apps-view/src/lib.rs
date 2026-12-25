@@ -73,6 +73,10 @@ fn is_out<T>(read: &Loadable<T>) -> bool {
     matches!(read, Loadable::Loading(_) | Loadable::Reloading(..))
 }
 
+fn has_nothing_yet<T>(read: &Loadable<T>) -> bool {
+    matches!(read, Loadable::Loading(_))
+}
+
 #[derive(Default, Serialize, Deserialize)]
 pub struct Apps {
     shelf: Option<Shelf>,
@@ -106,9 +110,15 @@ pub struct Apps {
     #[serde(skip)]
     reader: Reader,
     #[serde(skip)]
+    chain: String,
+    #[serde(skip)]
+    answers: design::Answers,
+    #[serde(skip)]
     checked: Option<Checked>,
     #[serde(skip)]
     busy: Option<Busy>,
+    #[serde(skip)]
+    pressed: Option<(String, Press)>,
     // ended with its account: what is left of it is never signed by the next
     #[serde(skip)]
     acting: Option<Task<()>>,
@@ -132,6 +142,8 @@ impl View for Apps {
         Capability::Op,
         Capability::Host,
         Capability::Blob,
+        Capability::Link,
+        Capability::Clipboard,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
@@ -316,6 +328,11 @@ impl Apps {
         );
     }
 
+    fn reread_picked(&mut self, cx: &mut Context<Self>) {
+        self.picked = Reread::default();
+        self.read_picked(cx);
+    }
+
     fn read_here(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
@@ -358,6 +375,7 @@ impl Apps {
         let is_back = session.connected && !self.is_connected;
         self.is_connected = session.connected;
         let reader = Reader::of(&session);
+        self.chain = session.chain_id;
         if somebody_else || reader != self.reader {
             self.reader = reader;
             self.checked = None;
@@ -700,9 +718,18 @@ impl Apps {
         let Some(app) = self.app() else {
             return;
         };
+        if self.busy.is_none() {
+            self.pressed = Some((app.clone(), press.clone()));
+        }
         let sent = hosting_view::send(cx.host(), app, press);
         let work = async move { Ok(sent.await?.into_iter().collect()) };
         self.act(Busy::Hosting, work, cx);
+    }
+
+    pub(crate) fn hosting(&self, app: &str) -> Option<&Press> {
+        let is_hosting = self.busy == Some(Busy::Hosting);
+        let (pressed, press) = self.pressed.as_ref().filter(|_| is_hosting)?;
+        (pressed == app).then_some(press)
     }
 
     fn sent(&self, act: Busy, app: Option<&str>) -> String {

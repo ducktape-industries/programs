@@ -7,7 +7,9 @@ use crate::Stage;
 use crate::ci;
 use crate::select::{ChangeEvent, CheckGroup};
 use crate::state::verdict_verb;
-use crate::ui::components::{badge, button, check_mark, empty_state, id, quiet, waiting};
+use crate::ui::components::{
+    badge, button, check_mark, empty_state, id, line_comment, quiet, waiting,
+};
 use crate::ui::{scroller, segments};
 use crate::words;
 use conversations_contract::MsgRow;
@@ -70,7 +72,7 @@ pub(crate) fn render(
     // a reply on its way, or one that did not land, over the box
     let reply = forge.reply_scope();
     if let Some(scope) = reply.filter(|scope| !forge.pending_in(scope).is_empty()) {
-        column = column.child(crate::ui::pending(forge, &scope, theme));
+        column = column.child(crate::ui::pending(forge, &scope, cx, theme, ladder));
     }
     column
         .child(composer(forge, cx, theme, ladder))
@@ -130,23 +132,15 @@ fn review_card(
             &mut forge.fences_of_the_change(&part, &drawn_as, ladder, theme, cx),
         )));
     }
-    for comment in &review.draft.comments {
+    for (at, comment) in review.draft.comments.iter().enumerate() {
+        let key = format!("forge-review-{}-comment-{at}", review.id);
         card = card.child(
             div().pl(UNDER_NAME).child(
                 div()
                     .pl(design::space::MD)
                     .border_l_1()
                     .border_color(theme.border_strong)
-                    .child(
-                        div()
-                            .child(words::line_comment(
-                                &comment.path,
-                                comment.line,
-                                &comment.body,
-                            ))
-                            .text_size(design::text::CAPTION)
-                            .text_color(theme.muted),
-                    ),
+                    .child(line_comment(key, comment, ladder, theme, cx)),
             ),
         );
     }
@@ -194,12 +188,9 @@ fn messages(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
         return waiting(words::READING_CONVERSATION, theme);
     };
     if let Some(refusal) = lines.failed() {
-        return div()
-            .id(id("forge-conversation-refused"))
-            .p(design::space::SM)
-            .bg(theme.danger_soft)
-            .text_size(design::text::SECONDARY)
-            .child(design::sentence(refusal))
+        let retry = cx.listener(|forge, _: &ClickEvent, _, cx| forge.retry_conversation(cx));
+        let said = design::sentence(refusal);
+        return design::refused("forge-conversation", said, ladder, theme, retry)
             .into_any_element();
     }
     if lines.rows().is_empty() {
@@ -218,21 +209,14 @@ fn messages(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
         return waiting(words::READING_CONVERSATION, theme);
     }
     let earlier = cx.listener(|forge, _: &ClickEvent, _, cx| forge.show_earlier_lines(cx));
-    let earlier = lines.goes_on().then(|| {
-        div().self_start().child(button(
-            id("forge-conversation-earlier"),
-            words::EARLIER_LINES,
-            ladder,
-            theme,
-            earlier,
-        ))
-    });
+    let named = ("forge-conversation-earlier", "messages");
+    let earlier = design::show_earlier(lines.further(), named, ladder, theme, earlier);
     let mut column = div()
         .id(id("forge-conversation-messages"))
         .flex()
         .flex_col()
         .gap(design::space::BLOCK)
-        .children(earlier);
+        .children(earlier.map(|earlier| earlier.px_0()));
     let rows = view::keyed(lines.rows().iter().rev(), |message| {
         format!("forge-message-{}", message.message_id)
     });
@@ -361,7 +345,7 @@ fn check_group(
     group: &CheckGroup,
     theme: &Theme,
     ladder: &Ladder,
-    cx: &App,
+    cx: &mut Context<Forge>,
 ) -> AnyElement {
     let key = "head";
     let head = div()
@@ -381,7 +365,12 @@ fn check_group(
     };
     let rows: Vec<AnyElement> = match forge.stage(&query) {
         Stage::Loading => vec![waiting(words::READING_CHECKS, theme)],
-        Stage::Failed(refusal) => vec![quiet(design::sentence(refusal), theme)],
+        Stage::Failed(refusal) => {
+            let checks = "forge-checks";
+            vec![crate::ui::refused(
+                &query, checks, refusal, cx, theme, ladder,
+            )]
+        }
         Stage::Ready(Reply::Statuses { page, .. }) if page.items.is_empty() => {
             let unsaid = forge.ci_shown().is_none();
             let none = unsaid.then(|| quiet(words::NO_CHECKS, theme));
@@ -412,10 +401,15 @@ fn check_row(
     let (foreground, background) = check_colours(&status.state, theme);
     let reporter = forge.principal_name(&status.reporter);
     let row_id = format!("forge-check-{key}-{reporter}-{}", status.context);
+    let log = forge.check_log(status);
+    let role = match log {
+        Some(_) => Role::Group,
+        None => Role::Label,
+    };
     div()
         .id(id(row_id.clone()))
-        .role(Role::Label)
-        .aria_label(words::check_said(status, &reporter))
+        .role(role)
+        .aria_label(words::check_said(status, &reporter, log.is_some()))
         .flex()
         .items_center()
         .gap(design::space::SM)
@@ -433,11 +427,17 @@ fn check_row(
                 .text_size(design::text::SECONDARY)
                 .child(words::reported(&reporter, &status.context)),
         )
-        .children(words::check_caption(status).map(|caption| {
+        .children(words::check_caption(status, log.is_some()).map(|caption| {
             div()
                 .child(caption)
                 .text_size(design::text::CAPTION)
                 .text_color(theme.muted)
+        }))
+        .children(log.map(|log| {
+            let key = id(format!("{row_id}-log"));
+            design::link(key, words::OPEN_LOG, log, ladder, theme)
+                .text_color(theme.link)
+                .aria_label(words::open_log_of(&status.context))
         }))
         .child(div().flex_1())
         .child(badge(

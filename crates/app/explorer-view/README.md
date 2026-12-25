@@ -27,13 +27,14 @@ follows from the explorer as a whole, such as the code a program's page describe
 moves, is brought up to it in `Explorer::settle`, which runs after a change and never in a draw.
 
 One change to the network is out at a time, whoever reads: signing in as somebody else closes the
-form and leaves the change out. A refusal is said on the form that sent the op, or as a note once
-that form is closed.
+form and leaves the change out. The control that sent it is busy until it is answered, and the others
+wait. A refusal is said on the form that sent the op, or as a note once that form is closed.
 
 ## The accounts
 
 Explorer never reads every account. The Accounts list is identity's `List`, a page
-at a time as it is scrolled; how many there are is its `Count`, one for each sort;
+at a time as it is scrolled, and a page that was refused says why over the list;
+how many there are is its `Count`, one for each sort;
 a typed name asks `Named`; a name, a face or whose key signed is asked for what is
 on screen (`view::accounts`). Only the account a page is about is read whole, for
 its devices. What accounts sent is counted by activity's `UsedBy` for the rows on
@@ -83,8 +84,11 @@ is heard while the field keeps the keys. A row is named by what it
 opens and describes itself by what its cells hold, its age by the minute, so that a row that stands
 says the same from block to block. On the phone's pages the keys go to the page's Back
 instead, and Back gives them to what stands under it. The form that changes a program opens away from the
-button pressed: the keys go to its first field, and Close gives them back. A hash, a key and a code are
-drawn as they are and read in letters (`digest`), and the days' picture says the last seven of them.
+button pressed: the keys go to its first field, and Close gives them back. The days' picture says the last
+seven of them.
+
+A hash, a key, a code and the commit a program was built from are each copied by a press on them
+(`design::value_to_copy`), whole where the page draws them short, and read in letters.
 
 ## Send an op
 

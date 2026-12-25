@@ -7,7 +7,7 @@ use view::{Div, FontWeight, Stateful};
 use crate::select::Writer;
 use crate::state::Menu;
 use crate::ui::changes::people_picker;
-use crate::ui::components::{button, dropdown, id, ref_label};
+use crate::ui::components::{button, dropdown, id, ref_label, writers_refused};
 use crate::ui::{PAGE_X, pending, reading, scroller, staged};
 use crate::words;
 use crate::{Forge, Stage};
@@ -28,7 +28,7 @@ pub(crate) fn render(
         .px(PAGE_X + design::space::SM)
         .py(design::space::LG)
         .gap_0()
-        .child(pending(forge, &forge.settings_scope(), theme));
+        .child(pending(forge, &forge.settings_scope(), cx, theme, ladder));
     let reply = match staged(
         forge,
         &forge.repo_query(),
@@ -218,7 +218,7 @@ fn grant_field(
                     }
                 };
             let named = ("forge-grant-pick", words::MEMBERS);
-            people_picker(forge, named, &[], fill, cx, theme, ladder)
+            Some(people_picker(forge, named, &[], fill, cx, theme, ladder))
         }
         false => None,
     };
@@ -287,18 +287,8 @@ fn writers(
             theme,
         )],
         Stage::Failed(refusal) => {
-            let retry = cx.listener(|forge, _: &ClickEvent, _, cx| forge.retry_writers(cx));
-            vec![
-                view::design::refused(
-                    "forge-settings-writers",
-                    design::sentence(refusal),
-                    ladder,
-                    theme,
-                    retry,
-                )
-                .m(design::space::SM)
-                .into_any_element(),
-            ]
+            let refused = writers_refused("forge-settings-writers", refusal, cx, (ladder, theme));
+            vec![refused.m(design::space::SM).into_any_element()]
         }
     }
 }

@@ -13,7 +13,7 @@ use forge_contract::{EntryKind, Query, Reply, TreeInfo};
 pub(crate) enum Slot {
     Entry { kind: EntryKind, oid: String },
     Loading,
-    Failed(String),
+    Failed { dir: Vec<u8>, why: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,7 +106,10 @@ impl Forge {
             _ if depth == 0 => return,
             Stage::Loading => return rows.push(placeholder(&dir, depth, Slot::Loading)),
             Stage::Failed(refusal) => {
-                let failed = Slot::Failed(design::sentence(refusal));
+                let failed = Slot::Failed {
+                    dir: dir.clone(),
+                    why: design::sentence(refusal),
+                };
                 return rows.push(placeholder(&dir, depth, failed));
             }
             Stage::Ready(_) => return,
@@ -141,6 +144,12 @@ impl Forge {
         self.nav.cursor = Some(path);
         cx.notify();
         self.sync(cx);
+    }
+
+    pub(crate) fn retry_dir(&mut self, dir: &[u8], cx: &mut Context<Self>) {
+        if let Some(query) = self.tree_query(dir.to_vec()) {
+            self.retry(query, cx);
+        }
     }
 
     pub(crate) fn tree_key(&mut self, key: Key, cx: &mut Context<Self>) {

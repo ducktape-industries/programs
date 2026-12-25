@@ -12,11 +12,12 @@ use view::{Div, Stateful};
 
 use super::parts;
 use super::tabs;
-use crate::Forge;
 use crate::id;
 use crate::select::Writer;
 use crate::state::{Menu, RepoTab, Sheet};
+use crate::ui::components::writers_refused;
 use crate::words::{self, ref_label};
+use crate::{Forge, Stage};
 
 pub(super) fn render(
     forge: &Forge,
@@ -197,35 +198,39 @@ pub(super) fn about_sheet(
             ladder,
             theme,
         ))
-        .child(about(forge, ladder, theme));
+        .child(about(forge, cx, ladder, theme));
     design::sheet(id("forge-about-sheet"), "About", ladder, theme)
         .on_dismiss(close)
         .child(body)
         .into_any_element()
 }
 
-fn about(forge: &Forge, ladder: &Ladder, theme: &Theme) -> AnyElement {
+fn about(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> AnyElement {
+    let (query, reading) = (forge.repo_query(), words::READING_REPOSITORY);
+    let look = (ladder, theme);
+    if let Err(state) = parts::stage(forge, &query, "forge-about", reading, cx, look) {
+        return state;
+    }
     let Some((info, bounds)) = forge.repo() else {
-        return parts::waiting(
-            id("forge-about-loading"),
-            words::READING_REPOSITORY,
-            ladder,
-            theme,
-        )
-        .into_any_element();
-    };
-    let writers = forge.writers().map(Writer::rows);
-    let access = match writers.as_deref() {
-        None => words::READING_WRITERS.to_owned(),
-        Some([]) => words::ONLY_THE_OWNER.to_owned(),
-        Some(writers) => writers
-            .iter()
-            .map(|writer| forge.writer_name(writer))
-            .collect::<Vec<_>>()
-            .join(", "),
+        return div().into_any_element();
     };
     let hash = words::hash_kind(info.repo.hash);
     let fact = |label: &str, value: Div| parts::key_value(label, value, ladder, theme);
+    let access = |said: String| fact("Access", div().child(said)).into_any_element();
+    let access = match forge.writers_stage() {
+        Stage::Loading => access(words::READING_WRITERS.to_owned()),
+        Stage::Failed(refusal) => {
+            writers_refused("forge-about-writers", refusal, cx, look).into_any_element()
+        }
+        Stage::Ready(list) => {
+            let names = Writer::rows(list).into_iter();
+            let names: Vec<String> = names.map(|writer| forge.writer_name(&writer)).collect();
+            access(match names.is_empty() {
+                true => words::ONLY_THE_OWNER.to_owned(),
+                false => names.join(", "),
+            })
+        }
+    };
     div()
         .id(id("forge-about"))
         .flex()
@@ -247,6 +252,6 @@ fn about(forge: &Forge, ladder: &Ladder, theme: &Theme) -> AnyElement {
             words::INLINE_BLOB_BOUND,
             parts::data(words::bytes(bounds.blob_bytes)),
         ))
-        .child(fact("Access", div().child(access)))
+        .child(access)
         .into_any_element()
 }

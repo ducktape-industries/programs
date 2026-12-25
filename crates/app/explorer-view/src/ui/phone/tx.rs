@@ -9,7 +9,7 @@ use view::{Div, Stateful};
 
 use crate::decode::{amount, bytes_preview, clip, date, preview, short};
 use crate::tx::OpenTx;
-use crate::ui::{digest, hash};
+use crate::ui::{hash, short_hash};
 use crate::words;
 use crate::{Cx, Explorer, Note, Route, TxRow};
 
@@ -106,7 +106,13 @@ fn found(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, k: &Look) -> AnyEle
         .child(key_value(
             "explorer-field-hash",
             "Hash",
-            hash("tx-hash", &tx.hash),
+            hash(
+                view,
+                ("tx-hash", "hash"),
+                &tx.hash,
+                cx,
+                (&k.ladder, &k.theme),
+            ),
             k,
         ))
         .child(key_value(
@@ -118,7 +124,7 @@ fn found(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, k: &Look) -> AnyEle
         .child(key_value(
             "explorer-field-program",
             "Program",
-            program(view, tx, k),
+            program(view, tx, cx, k),
             k,
         ))
         .child(key_value("explorer-field-anchor", "Anchor", anchor, k))
@@ -134,14 +140,24 @@ fn found(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, k: &Look) -> AnyEle
         .into_any_element()
 }
 
-fn program(view: &Explorer, tx: &TxRow, k: &Look) -> Div {
-    let code = view.runs(&tx.target).map(|entry| {
+fn program(view: &Explorer, tx: &TxRow, cx: Cx, k: &Look) -> Div {
+    let runs = view.runs(&tx.target);
+    let code = runs.map(|entry| {
         data(format!("code {}", short(entry.code.digest()))).text_color(k.theme.muted)
     });
+    let shown = abi::shown_name(&tx.target).to_owned();
+    let named = match runs {
+        Some(_) => {
+            let route = Route::Program(tx.target.clone());
+            linked("explorer-tx-program", shown, route, cx, k)
+        }
+        None => data(shown),
+    };
     div()
         .flex()
         .flex_col()
-        .child(data(abi::shown_name(&tx.target).to_owned()))
+        .items_start()
+        .child(named)
         .children(code)
 }
 
@@ -288,12 +304,14 @@ fn operation(view: &Explorer, tx: &TxRow, cx: Cx, k: &Look) -> Stateful<Div> {
 }
 
 pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, k: &Look) -> AnyElement {
+    let look = (&k.ladder, &k.theme);
+    let named = |what| (format!("explorer-value-{at}"), what);
     match shown {
         Value::Text(text) => div().child(clip(text)).into_any_element(),
         Value::Account(number) => account_value(view, *number, at, cx, k),
         Value::Key(key) => match view.holder(key) {
             Some(holder) => account_value(view, holder, at, cx, k),
-            None => short_hash(at, key).into_any_element(),
+            None => short_hash(view, named("key"), key, cx, look).into_any_element(),
         },
         Value::Program(name) => match view.runs(name) {
             Some(_) => linked(
@@ -307,7 +325,7 @@ pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, k: &Look) 
             .into_any_element(),
             None => data(name.clone()).into_any_element(),
         },
-        Value::Hash(bytes) => short_hash(at, bytes).into_any_element(),
+        Value::Hash(bytes) => short_hash(view, named("hash"), bytes, cx, look).into_any_element(),
         Value::Amount { value, decimals } => data(amount(*value, *decimals)).into_any_element(),
         Value::Time(millis) => data(date(*millis)).into_any_element(),
         Value::Bytes { len, preview: head } => data(preview(*len, head)).into_any_element(),
@@ -324,12 +342,6 @@ pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, k: &Look) 
             )
             .into_any_element(),
     }
-}
-
-fn short_hash(at: &str, bytes: &[u8]) -> Stateful<Div> {
-    let short = short(bytes);
-    let id = SharedString::from(format!("explorer-value-{at}"));
-    digest(id, data(short.clone()), &short)
 }
 
 fn account_value(view: &Explorer, number: u64, at: &str, cx: Cx, k: &Look) -> AnyElement {

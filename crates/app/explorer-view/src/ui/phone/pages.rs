@@ -6,7 +6,7 @@
 //! route a row opens.
 use std::ops::Range;
 
-use view::design::space;
+use view::design::{Further, space};
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
@@ -18,8 +18,8 @@ use crate::{Cx, Explorer, Route, TxList};
 
 use super::Look;
 use super::parts::{
-    Fact, Who, aside, block_lines, caption, chevron, column, ends_with, facts, list_row, more_link,
-    opens, quiet, refused, scroller, section, tail, title_and_caption, tx_line, tx_window,
+    Fact, Who, aside, block_lines, chevron, column, ends_with, facts, list_row, more_link, opens,
+    quiet, refused, scroller, section, tail, title_and_caption, tx_line, tx_window,
 };
 
 const LATEST: usize = 12;
@@ -236,10 +236,15 @@ fn accounts(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
     };
     let counted = view.counts.all().map(words::tx_recorded);
     let counted = counted.map(|counted| aside(counted, k));
+    let refusal = match listed.further() {
+        Further::Refused(why) => Some(refused(&design::sentence(why), cx, k)),
+        Further::Ended | Further::Offered | Further::Reading => None,
+    };
+    let reads_on = listed.goes_on() & refusal.is_none();
     let look = *k;
     let rows = uniform_list(
         "explorer-accounts-list",
-        listed.rows().len() + usize::from(listed.goes_on()),
+        listed.rows().len() + usize::from(reads_on),
         cx.processor(move |view: &mut Explorer, range: Range<usize>, _, cx| {
             let Some(list) = view.account_list.as_ref().map(Entity::get) else {
                 return Vec::new();
@@ -247,8 +252,13 @@ fn accounts(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
             list.show(range.clone());
             let row = |index| match list.accounts.rows().get(index) {
                 Some(account) => account_line(view, &list, account, cx, &look),
-                None => account_row("explorer-accounts-more".into(), &look)
-                    .child(caption(words::READING_ACCOUNTS, &look)),
+                None => account_row("explorer-accounts-more".into(), &look).child(
+                    div()
+                        .truncate()
+                        .text_type(look.ladder.caption)
+                        .text_color(look.theme.muted)
+                        .child(words::READING_ACCOUNTS),
+                ),
             };
             range.map(row).collect::<Vec<_>>()
         }),
@@ -263,6 +273,7 @@ fn accounts(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
         .flex()
         .flex_col()
         .child(section("explorer-accounts-heading", "Accounts", counted, k))
+        .children(refusal)
         .child(rows)
         .into_any_element()
 }

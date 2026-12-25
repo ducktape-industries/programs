@@ -7,6 +7,7 @@ use view::{Div, FontWeight, Stateful};
 
 use crate::Forge;
 use crate::line::{Turn, Waiting};
+use crate::turned::Turned;
 use crate::ui::components::id;
 use crate::words;
 use view::design::Ladder;
@@ -45,7 +46,7 @@ pub(crate) fn render(
     forge: &Forge,
     ladder: &Ladder,
     theme: &Theme,
-    cx: &App,
+    cx: &mut Context<Forge>,
 ) -> Option<Stateful<Div>> {
     let turn = forge.turn()?;
     let (change, ..) = forge.change()?;
@@ -71,13 +72,13 @@ pub(crate) fn render(
         .bg(theme.border);
     let lane = div().id(id("forge-line-lane"));
     let lane = match ladder.narrow {
-        true => in_words(lane, &forge.line.waiting, change.n, ladder, theme),
+        true => in_words(lane, (&forge.line.waiting, change.n), ladder, theme, cx),
         false => lane
             .relative()
             .h(design::rem(HEIGHT))
             .overflow_hidden()
             .child(ground)
-            .child(cards(forge, change.n, ladder, theme))
+            .child(cards(forge, change.n, ladder, theme, cx))
             .child(mark(forge, into, ladder, theme, cx)),
     };
     Some(
@@ -92,22 +93,41 @@ pub(crate) fn render(
     )
 }
 
+fn opens(line: Stateful<Div>, change: &Waiting, cx: &mut Context<Forge>) -> Stateful<Div> {
+    let n = change.n;
+    let open = cx.listener(move |forge, _: &ClickEvent, _, cx| {
+        forge.open_change(Some(n), cx);
+        forge.turns(Turned::Into, cx);
+    });
+    line.cursor_pointer()
+        .role(Role::Link)
+        .aria_label(named(change))
+        .focusable()
+        .on_click(open)
+}
+
+fn named(change: &Waiting) -> String {
+    format!("#{} {}", change.n, change.title)
+}
+
 fn in_words(
     lane: Stateful<Div>,
-    waiting: &[Waiting],
-    mine: u64,
+    (waiting, mine): (&[Waiting], u64),
     ladder: &Ladder,
     theme: &Theme,
+    cx: &mut Context<Forge>,
 ) -> Stateful<Div> {
     let lines = waiting.iter().map(|change| {
-        let tone = match change.n == mine {
-            true => theme.agent,
-            false => theme.foreground,
-        };
-        div()
+        let line = div()
+            .id(id(format!("forge-line-{}", change.n)))
             .text_type(ladder.secondary)
-            .text_color(tone)
-            .child(format!("#{} {}", change.n, change.title))
+            .child(named(change));
+        match change.n == mine {
+            true => line.text_color(theme.agent),
+            false => opens(line, change, cx)
+                .min_h(ladder.hit)
+                .text_color(theme.link),
+        }
     });
     lane.flex()
         .flex_col()
@@ -117,7 +137,13 @@ fn in_words(
         .children(lines)
 }
 
-fn cards(forge: &Forge, mine: u64, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+fn cards(
+    forge: &Forge,
+    mine: u64,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Forge>,
+) -> Stateful<Div> {
     let wide = match ladder.touch {
         true => CARD_WIDTH_TOUCH,
         false => CARD_WIDTH,
@@ -130,9 +156,14 @@ fn cards(forge: &Forge, mine: u64, ladder: &Ladder, theme: &Theme) -> Stateful<D
         (change, place as f64, passed)
     });
     let drawn = landed.chain(waiting).map(|(change, place, passed)| {
-        card(change, change.n == mine, passed, ladder, theme)
+        let is_mine = change.n == mine;
+        let card = card(change, is_mine, passed, ladder, theme)
             .w(design::rem(wide))
-            .left(left(place))
+            .left(left(place));
+        match is_mine {
+            true => card,
+            false => opens(card, change, cx).hover(|style| style.bg(theme.hover)),
+        }
     });
     div()
         .id(id("forge-line-cards"))

@@ -15,7 +15,6 @@ use crate::Forge;
 use crate::id;
 use crate::state::{ReviewRefusal, ReviewSession, verdict_label};
 use crate::words::{self, VERDICTS};
-use forge_contract::Verdict;
 use view::design::short_hex;
 
 pub(super) fn render(
@@ -90,7 +89,7 @@ fn verdicts(
 ) -> Stateful<Div> {
     let at = VERDICTS
         .iter()
-        .position(|(verdict, ..)| review.verdict == Some(*verdict))
+        .position(|(verdict, ..)| review.picked() == *verdict)
         .unwrap_or_default();
     let group = design::composite(id("forge-verdicts"), Role::RadioGroup, "Verdict")
         .active(at, VERDICTS.len())
@@ -110,7 +109,7 @@ fn verdicts(
                 .iter()
                 .enumerate()
                 .map(|(index, &(verdict, slug, said))| {
-                    let on = review.verdict == Some(verdict);
+                    let on = review.picked() == verdict;
                     let label = verdict_label(verdict);
                     let row = Row::titled(id(format!("forge-verdict-{slug}")), label)
                         .caption(parts::caption(said, ladder, theme))
@@ -129,7 +128,7 @@ fn actions(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Div {
-    let verdict = review.verdict.unwrap_or(Verdict::Comment);
+    let verdict = review.picked();
     let discard = cx.listener(|forge, _: &ClickEvent, _, cx| forge.cancel_review(cx));
     let submit = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.finish_review(verdict, cx));
     design::wraps(div().flex().gap(design::space::LG), ladder)

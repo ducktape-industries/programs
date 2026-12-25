@@ -1,0 +1,376 @@
+//! What a press on a page of Forge opens, copies, reads again or puts away, on both designs.
+use super::phone_tests::{change, phone, refuse_writes, repository};
+use super::{answer, booted, change_screen, configure, opened, opened_as};
+use crate::api::Ask;
+use crate::state::ChangeTab;
+use forge::{ChangeState, CheckState, CommitStatus, Principal, Query, Reply};
+use view::host::Error;
+use view::methods::{ClipboardWrite, LinkPlace, Query as Asked};
+use view::testing::TestAppContext;
+
+const NETWORK: &str = "duck://testnet-0a1b2c3d";
+const COMMIT: &str = "26607f522099476177a45a8058a93108fba5a84d";
+const CONTEXT: &str = "gates.toml#tests";
+const LOG: &str = "/home/ducktape-industries/forge-ci/checks/programs/c/gates/tests-1/log";
+
+fn press(cx: &mut TestAppContext, key: &str) {
+    cx.simulate_click(key);
+    cx.run_until_parked();
+}
+
+fn is_drawn(cx: &TestAppContext, key: &str) -> bool {
+    cx.find(key).is_some()
+}
+
+fn answers_all_but(cx: &TestAppContext, refused: fn(&Query) -> bool) {
+    cx.host().handle::<Ask>(move |query| match refused(&query) {
+        true => Err(Error::new("internal", "forge is behind")),
+        false => Ok(answer(&query, "default")),
+    });
+}
+
+fn checked(cx: &mut TestAppContext, url: &'static str) {
+    cx.host().handle::<Ask>(move |query| {
+        let mut answered = answer(&query, "default");
+        if let Reply::Statuses { page, .. } = &mut answered {
+            page.items = vec![CommitStatus {
+                reporter: Principal::Root,
+                context: CONTEXT.to_owned(),
+                state: CheckState::Failed,
+                url: Some(url.to_owned()),
+                height: 1,
+            }];
+        }
+        Ok(answered)
+    });
+    cx.host().stand::<forge::Forge>().moved();
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_checks_log_opens_in_files_from_its_row() {
+    let (desktop, view) = change_screen("default", ChangeTab::Conversation);
+    let who = view.read(|forge| forge.principal_name(&Principal::Root));
+    let row = format!("forge-check-head-{who}-{CONTEXT}");
+    let kept = format!("{NETWORK}/@ducktape-industries/files{LOG}");
+    for (mut cx, key) in [(desktop, format!("{row}-log")), (change("default"), row)] {
+        checked(&mut cx, LOG);
+        assert!(!cx.has_text(LOG), "{key}: {:?}", cx.texts());
+        press(&mut cx, &key);
+        let gone_to = cx.host().visited(LinkPlace::Here);
+        assert_eq!(gone_to, std::slice::from_ref(&kept), "{key}");
+
+        checked(&mut cx, "job 7");
+        assert!(cx.has_text("job 7"), "{key}: {:?}", cx.texts());
+    }
+}
+
+#[test]
+fn checks_that_could_not_be_read_are_read_again_by_a_press() {
+    let to_the_change = [
+        (opened("default").0, "forge-change-1"),
+        (repository("default"), "forge-change-project-1"),
+    ];
+    for (mut cx, row) in to_the_change {
+        answers_all_but(&cx, |query| matches!(query, Query::Statuses { .. }));
+        press(&mut cx, "forge-tab-changes");
+        press(&mut cx, row);
+        assert!(is_drawn(&cx, "forge-checks-refused"), "{:?}", cx.texts());
+        answers_all_but(&cx, |_| false);
+        press(&mut cx, "forge-checks-retry");
+        assert!(!is_drawn(&cx, "forge-checks-refused"), "{:?}", cx.texts());
+        assert!(cx.has_text("1 of 2 passed"), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn a_change_that_could_not_be_compared_is_compared_again_by_a_press() {
+    let to_the_change = [
+        (opened("default").0, "forge-change-1"),
+        (repository("default"), "forge-change-project-1"),
+    ];
+    for (mut cx, row) in to_the_change {
+        answers_all_but(&cx, |query| matches!(query, Query::Compare { .. }));
+        press(&mut cx, "forge-tab-changes");
+        press(&mut cx, row);
+        press(&mut cx, "forge-change-tab-files");
+        assert!(is_drawn(&cx, "forge-compare-refused"), "{:?}", cx.texts());
+        assert!(!is_drawn(&cx, "forge-files-comparing"));
+        answers_all_but(&cx, |_| false);
+        press(&mut cx, "forge-compare-retry");
+        assert!(!is_drawn(&cx, "forge-compare-refused"), "{:?}", cx.texts());
+        assert!(!is_drawn(&cx, "forge-files-comparing"), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn a_closed_change_whose_branch_is_gone_says_so_and_compares_nothing() {
+    let to_the_change = [
+        (opened("default").0, "forge-change-1"),
+        (repository("default"), "forge-change-project-1"),
+    ];
+    for (mut cx, row) in to_the_change {
+        cx.host().handle::<Ask>(|query| {
+            let mut answered = answer(&query, "default");
+            if let Reply::Change {
+                change,
+                source_head,
+                ..
+            } = &mut answered
+            {
+                change.state = ChangeState::Closed;
+                *source_head = None;
+            }
+            Ok(answered)
+        });
+        press(&mut cx, "forge-tab-changes");
+        press(&mut cx, row);
+        for tab in ["forge-change-tab-files", "forge-change-tab-commits"] {
+            press(&mut cx, tab);
+            assert!(cx.has_text("Branch feature is gone"), "{:?}", cx.texts());
+            assert!(!is_drawn(&cx, "forge-files-comparing"), "{tab}");
+        }
+        assert!(!cx.has_text("comparing"), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn a_conversation_that_could_not_be_read_is_read_again_by_a_press() {
+    let to_the_change = [
+        (opened("default").0, "forge-change-1"),
+        (repository("default"), "forge-change-project-1"),
+    ];
+    for (mut cx, row) in to_the_change {
+        let host = cx.host();
+        host.handle::<Asked<::conversations::Conversations>>(|query| match query {
+            ::conversations::Query::Roots { .. } => {
+                Err(Error::new("not_connected", "the node is not connected"))
+            }
+            query => Ok(super::chat_answer(query)),
+        });
+        press(&mut cx, "forge-tab-changes");
+        press(&mut cx, row);
+        assert!(
+            is_drawn(&cx, "forge-conversation-refused"),
+            "{:?}",
+            cx.texts()
+        );
+        cx.host()
+            .handle::<Asked<::conversations::Conversations>>(|query| Ok(super::chat_answer(query)));
+        press(&mut cx, "forge-conversation-retry");
+        assert!(cx.has_text("Reading it now"), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn a_folder_that_could_not_be_read_is_read_again_from_its_row() {
+    let mut cx = opened("default").0;
+    press(&mut cx, "forge-ref-picker");
+    press(&mut cx, "forge-ref-refs/heads/clean");
+    press(&mut cx, "forge-tab-code");
+    answers_all_but(
+        &cx,
+        |query| matches!(query, Query::Tree { path, .. } if path == b"src"),
+    );
+    press(&mut cx, "forge-tree-src");
+    assert!(is_drawn(&cx, "forge-tree-src-refused"), "{:?}", cx.texts());
+    answers_all_but(&cx, |_| false);
+    press(&mut cx, "forge-tree-src-retry");
+    assert!(!is_drawn(&cx, "forge-tree-src-refused"), "{:?}", cx.texts());
+    assert!(is_drawn(&cx, "forge-tree-src"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_press_for_more_says_it_is_reading_and_reads_again_what_was_refused() {
+    let is_past_the_first = |query: &Query| match query {
+        Query::RepoCards { page } => page.after.is_some(),
+        _ => false,
+    };
+    let answers = |cx: &TestAppContext| {
+        cx.host()
+            .handle::<Ask>(|query| Ok(answer(&query, "many-cards")));
+    };
+    for mut cx in [booted("many-cards").0, phone("many-cards")] {
+        cx.run_until_parked();
+        cx.host()
+            .handle::<Ask>(move |query| match is_past_the_first(&query) {
+                true => Err(Error::new("internal", "forge is behind")),
+                false => Ok(answer(&query, "many-cards")),
+            });
+        press(&mut cx, "forge-repos-more");
+        assert!(
+            is_drawn(&cx, "forge-repos-more-refused"),
+            "{:?}",
+            cx.texts()
+        );
+
+        cx.host().never::<Ask>();
+        press(&mut cx, "forge-repos-more-retry");
+        assert!(cx.interactivity("forge-repos-more").aria.busy);
+        assert!(!is_drawn(&cx, "forge-repos-more-refused"));
+
+        answers(&cx);
+        cx.host().answer_held::<Ask>();
+        cx.run_until_parked();
+        assert!(!cx.interactivity("forge-repos-more").aria.busy);
+        assert!(!is_drawn(&cx, "forge-repos-more-refused"));
+    }
+}
+
+fn to_the_repository() -> [(TestAppContext, &'static str); 2] {
+    [
+        (booted("default").0, "forge-repo-project-open"),
+        (phone("default"), "forge-repo-project"),
+    ]
+}
+
+#[test]
+fn a_repository_the_network_has_not_says_so_and_leads_to_those_it_has() {
+    for (mut cx, row) in to_the_repository() {
+        cx.host().handle::<Ask>(|query| match query {
+            Query::RepoCards { .. } => Ok(answer(&query, "default")),
+            _ => Err(Error::new("not_found", "no repository named project")),
+        });
+        press(&mut cx, row);
+        let said = "No repository named project";
+        assert!(cx.has_text(said), "{:?}", cx.texts());
+        for gone in ["forge-tabs", "forge-tab-readme", "forge-repo-copy"] {
+            assert!(!is_drawn(&cx, gone), "{gone}: {:?}", cx.texts());
+        }
+        press(&mut cx, "forge-absent-list");
+        assert!(!cx.has_text(said), "{:?}", cx.texts());
+        assert!(is_drawn(&cx, row), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn a_branch_that_could_not_be_read_says_why_on_every_tab_and_is_read_again_by_a_press() {
+    for (mut cx, row) in to_the_repository() {
+        answers_all_but(&cx, |query| matches!(query, Query::RefsNamed { .. }));
+        press(&mut cx, row);
+        for tab in ["readme", "code", "commits"] {
+            press(&mut cx, &format!("forge-tab-{tab}"));
+            assert!(
+                is_drawn(&cx, "forge-ref-refused"),
+                "{tab}: {:?}",
+                cx.texts()
+            );
+        }
+        answers_all_but(&cx, |_| false);
+        press(&mut cx, "forge-ref-retry");
+        assert!(!is_drawn(&cx, "forge-ref-refused"), "{:?}", cx.texts());
+        assert!(is_drawn(&cx, "forge-log"), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn about_says_why_the_repository_or_its_writers_could_not_be_read_and_reads_them_again() {
+    for (mut cx, row) in to_the_repository() {
+        answers_all_but(&cx, |query| matches!(query, Query::Repo { .. }));
+        cx.host()
+            .refuse::<Asked<ownership::Ownership>>("internal", "ownership is behind");
+        press(&mut cx, row);
+        press(&mut cx, "forge-dock-about");
+        assert!(is_drawn(&cx, "forge-about-refused"), "{:?}", cx.texts());
+        answers_all_but(&cx, |_| false);
+        press(&mut cx, "forge-about-retry");
+        assert!(!is_drawn(&cx, "forge-about-refused"), "{:?}", cx.texts());
+        assert!(
+            is_drawn(&cx, "forge-about-writers-refused"),
+            "{:?}",
+            cx.texts()
+        );
+        configure(&mut cx, "default");
+        press(&mut cx, "forge-about-writers-retry");
+        assert!(!is_drawn(&cx, "forge-about-writers-refused"));
+        assert!(cx.has_text("Wren"), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn a_name_no_member_has_says_so_where_write_access_is_granted() {
+    let mut cx = opened_as("default", 1).0;
+    press(&mut cx, "forge-tab-settings");
+    assert!(!cx.has_text(crate::words::NO_MEMBER), "{:?}", cx.texts());
+    cx.simulate_input("forge-settings-grant-input", "zzz");
+    cx.run_until_parked();
+    assert!(cx.has_text(crate::words::NO_MEMBER), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_write_that_was_refused_is_put_away_by_its_own_press() {
+    let mut cx = opened_as("default", 1).0;
+    refuse_writes(&mut cx);
+    press(&mut cx, "forge-tab-settings");
+    press(&mut cx, "forge-settings-force");
+    press(&mut cx, "forge-settings-save");
+    assert!(is_drawn(&cx, "forge-pending-1"), "{:?}", cx.texts());
+    press(&mut cx, "forge-pending-1-dismiss");
+    assert!(!is_drawn(&cx, "forge-pending-1"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_line_comment_opens_the_file_it_stands_on() {
+    let (mut cx, view) = change_screen("reviewed", ChangeTab::Conversation);
+    let review = view.read(|forge| {
+        let (_, _, _, reviews) = forge.change().expect("the change landed");
+        let mut reviews = reviews.items.iter();
+        let review = reviews.find(|review| !review.draft.comments.is_empty());
+        review.map(|review| review.id).expect("one is on a line")
+    });
+    press(&mut cx, &format!("forge-review-{review}-comment-0"));
+    view.read(|forge| {
+        assert_eq!(forge.nav().change_tab, ChangeTab::Files);
+        assert_eq!(forge.nav().diff_path.as_deref(), Some(&b"src/lib.rs"[..]));
+    });
+}
+
+#[test]
+fn a_commits_parent_opens_from_its_facts() {
+    let (mut cx, view) = change_screen("default", ChangeTab::Commits);
+    press(&mut cx, &format!("forge-commit-{COMMIT}"));
+    let commit = view.read(|forge| forge.commit(COMMIT));
+    let parent = commit.expect("the commit landed").parents.remove(0);
+    press(&mut cx, &format!("forge-commit-parent-{parent}"));
+    view.read(|forge| assert_eq!(forge.nav().commit, Some(parent)));
+}
+
+#[test]
+fn what_a_person_takes_from_forge_is_copied_whole() {
+    let address = format!("{NETWORK}/@ducktape-industries/forge/project");
+    let copies = |mut cx: TestAppContext, key: &str, whole: &str| {
+        cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+        press(&mut cx, key);
+        let copied = cx.host().requests::<ClipboardWrite>();
+        assert_eq!(copied, [whole.to_owned()], "{key}");
+    };
+    copies(opened("default").0, "forge-repo-copy", &address);
+    let of_the_change = change_screen("default", ChangeTab::Conversation).0;
+    copies(of_the_change, "forge-change-from", "feature");
+
+    let mut on_a_commit = change_screen("default", ChangeTab::Commits).0;
+    press(&mut on_a_commit, &format!("forge-commit-{COMMIT}"));
+    copies(on_a_commit, "forge-commit-copy", COMMIT);
+    let mut on_a_phone = repository("default");
+    press(&mut on_a_phone, "forge-tab-commits");
+    press(&mut on_a_phone, &format!("forge-commit-{COMMIT}"));
+    copies(on_a_phone, "forge-commit-copy", COMMIT);
+
+    let push = format!("git push {address} main");
+    for mut cx in [opened("unborn").0, repository("unborn")] {
+        press(&mut cx, "forge-tab-code");
+        copies(cx, "forge-push-copy", &push);
+    }
+}
+
+#[test]
+fn a_search_over_changes_that_finds_none_says_where_it_looked() {
+    for mut cx in [opened("default").0, repository("default")] {
+        press(&mut cx, "forge-tab-changes");
+        cx.simulate_input("forge-changes-search", "nothing like this");
+        cx.run_until_parked();
+        assert!(cx.has_text("No change found"), "{:?}", cx.texts());
+        let looked = "No title under Open has “nothing like this”. Only titles are searched.";
+        assert!(cx.has_text(looked), "{:?}", cx.texts());
+    }
+}

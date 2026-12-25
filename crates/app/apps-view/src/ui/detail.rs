@@ -5,10 +5,11 @@ use view::design::Kind;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
+use super::unread::Part;
 use super::words::{counted, state};
 use super::{On, adding, codes, group, heading, problems, released, unread, update, warning};
 use crate::pack::{Checked, Stands};
-use crate::{Apps, Busy, old_page};
+use crate::{Apps, Busy, has_nothing_yet, old_page};
 
 pub const NOT_ON_A_NODE: &str = "Not allowed on a node yet";
 const UP_TO_DATE: &str = "Up to date with what this node offers.";
@@ -66,16 +67,26 @@ fn waits(on: On, app: &str, cx: &mut Context<Apps>) -> Option<Div> {
 
 fn on_a_node(on: On, app: &str, cx: &mut Context<Apps>) -> Option<Div> {
     let view = on.view;
+    let is_running = on.shelf.runs(app);
+    let is_unread = is_running && has_nothing_yet(&view.picked);
+    if is_unread {
+        return Some(design::section(on.theme).child(unread::reading("apps-node", on)));
+    }
     if let Some(Err(why)) = view.shown(app) {
-        let is_running = on.shelf.runs(app);
-        let section =
-            || design::section(on.theme).child(unread("apps-node-unread", why.clone(), on));
-        return is_running.then(section);
+        let part = Part {
+            name: "apps-node",
+            words: why.clone(),
+            is_read_again: false,
+            reads_again: Apps::reread_picked,
+        };
+        let line = is_running.then(|| unread::again(on, part, cx));
+        return line.map(|line| design::section(on.theme).child(line));
     }
     let shown = hosting_view::Shown {
         title: on.shelf.title(app),
-        running: on.shelf.runs(app),
+        running: is_running,
         busy: view.busy.is_some(),
+        pressed: view.hosting(app),
         problem: view.said(&[Busy::Hosting]).first().map(String::as_str),
         here: view.here.ready().and_then(hosting_view::Door::halo),
     };

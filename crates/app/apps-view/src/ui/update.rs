@@ -11,10 +11,11 @@ use view::methods::catalog::Offered;
 use view::prelude::*;
 
 use super::detail::{NOT_ON_A_NODE, checked};
+use super::unread::Part;
 use super::words::{UNTIL_THEN, counted, joined, many, when};
-use super::{On, danger, group, heading, problems, unread, warning};
+use super::{On, danger, group, heading, problems, to_network_settings, unread, warning};
 use crate::pack::{Asked, Checked, Next, Pack, Stands};
-use crate::{Apps, Busy, old_page};
+use crate::{Apps, Busy, has_nothing_yet, old_page};
 
 const BEFORE: &str = "Updating first checks that the new code fits what runs here. If more has to change than this app, you are asked once more.";
 const THE_OLD_PAGE: &str =
@@ -393,6 +394,8 @@ fn acts(
     let words = before.into_iter().chain(words);
     let words = words.chain(quiet.map(|words| design::quiet(words, theme)));
     let words: Vec<Div> = words.chain(problems(said, on)).collect();
+    let is_too_old = matches!(next, Next::NeedsBulk(_));
+    let settings = is_too_old.then(|| to_network_settings("apps-protocol", on));
     let has_nothing_to_say = words.is_empty() && verbs.is_empty();
     if has_nothing_to_say {
         return None;
@@ -404,19 +407,32 @@ fn acts(
             .gap(design::space::SM)
             .children(verbs)
     });
-    Some(group().children(words).children(verbs))
+    let group = group().children(words).children(settings.flatten());
+    Some(group.children(verbs))
 }
 
-fn unplanned(on: On, app: &str) -> Option<Div> {
+fn unplanned(on: On, app: &str, cx: &mut Context<Apps>) -> Option<Div> {
     let pack = &on.shelf.pack;
     let refusal = pack.unread.as_ref()?;
     let why = design::sentence(refusal);
     let words = format!("Whether it can be updated could not be read: {why}");
-    (pack.stands(app) == Stands::Unread).then(|| unread("apps-plan-unread", words, on))
+    let is_unread = pack.stands(app) == Stands::Unread;
+    is_unread.then(|| match on.one_page {
+        true => {
+            let part = Part {
+                name: "apps-plan",
+                words,
+                is_read_again: has_nothing_yet(&on.view.plan),
+                reads_again: Apps::reread_plan,
+            };
+            div().child(unread::again(on, part, cx))
+        }
+        false => unread("apps-plan-unread", words, on),
+    })
 }
 
 pub fn groups(on: On, app: &str, cx: &mut Context<Apps>) -> Vec<Div> {
-    if let Some(unplanned) = unplanned(on, app) {
+    if let Some(unplanned) = unplanned(on, app, cx) {
         return vec![unplanned];
     }
     let shelf = on.shelf;

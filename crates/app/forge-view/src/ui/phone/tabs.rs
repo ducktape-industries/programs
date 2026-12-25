@@ -20,6 +20,7 @@ use crate::select::Writer;
 use crate::state::{Filter, Menu, RepoTab, Sheet};
 use crate::tree::{self, Slot};
 use crate::ui::branch::Place;
+use crate::ui::components::{rest_of, writers_refused};
 use crate::words::{self, ref_label};
 use crate::{Forge, Stage};
 use forge_contract::{BlobView, ChangeSummary, Content, Query, RefInfo, Reply, RepoCard};
@@ -47,38 +48,28 @@ fn body(key: &str, ladder: &Ladder) -> Stateful<Div> {
         .flex_col()
 }
 
-fn no_commits(forge: &Forge, ladder: &Ladder, theme: &Theme) -> AnyElement {
-    let address = forge.repo_link(&forge.repo_name());
-    design::empty_state(
-        id("forge-tree-no-commits"),
-        "git-commit-horizontal",
-        words::NO_COMMITS_YET,
-        format!("Push code to this ref to browse it here: git push {address} main"),
-        ladder,
-        theme,
-    )
-    .into_any_element()
-}
-
-fn unresolved(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Option<AnyElement> {
+pub(super) fn unresolved(
+    forge: &Forge,
+    cx: &mut Context<Forge>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Option<AnyElement> {
     if forge.head_oid().is_some() {
         return None;
     }
-    Some(match forge.resolves() {
-        true => no_commits(forge, ladder, theme),
-        false => parts::quiet(
-            id("forge-ref-resolving"),
-            words::RESOLVING_REF,
-            ladder,
-            theme,
-        )
-        .into_any_element(),
+    let read = forge.head_query().map(|head| {
+        let said = words::RESOLVING_REF;
+        parts::stage(forge, &head, "forge-ref", said, cx, (ladder, theme))
+    });
+    Some(match read {
+        Some(Err(state)) => state,
+        _ => crate::ui::code::no_commits(forge, cx, theme, ladder),
     })
 }
 
 fn readme(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> AnyElement {
     let page = body("forge-readme", ladder).overflow_y_scroll();
-    if let Some(state) = unresolved(forge, ladder, theme) {
+    if let Some(state) = unresolved(forge, cx, ladder, theme) {
         return page.child(state).into_any_element();
     }
     let Some(root) = forge.tree_query(Vec::new()) else {
@@ -232,7 +223,7 @@ pub(super) fn folder_body(
                 .child(design::field(filter, ladder, theme).lead("search")),
         )
         .children(recent);
-    if let Some(state) = unresolved(forge, ladder, theme) {
+    if let Some(state) = unresolved(forge, cx, ladder, theme) {
         return page.child(state).into_any_element();
     }
     let Some(tree) = forge.tree_query(dir.clone()) else {
@@ -341,7 +332,7 @@ fn press_entry(forge: &mut Forge, row: &tree::Row, cx: &mut Context<Forge>) {
     match &row.slot {
         Slot::Entry { .. } if row.is_dir() => forge.open_folder(Some(row.path.clone()), cx),
         Slot::Entry { oid, .. } => forge.open_file(row.path.clone(), oid.clone(), cx),
-        Slot::Loading | Slot::Failed(_) => {}
+        Slot::Loading | Slot::Failed { .. } => {}
     }
 }
 
@@ -385,9 +376,8 @@ fn tree_row(
         Slot::Loading => {
             return parts::waiting(key, words::READING, ladder, theme).into_any_element();
         }
-        Slot::Failed(sentence) => {
-            return parts::notice(key, sentence.clone(), Tone::Danger, ladder, theme)
-                .into_any_element();
+        Slot::Failed { why, .. } => {
+            return parts::notice(key, why.clone(), Tone::Danger, ladder, theme).into_any_element();
         }
         Slot::Entry { .. } if row.is_dir() => Row::titled(key, format!("{}/", row.name))
             .lead(parts::lead_icon("folder", ladder, theme))
@@ -404,7 +394,7 @@ fn tree_row(
 }
 
 fn commits(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> AnyElement {
-    if let Some(state) = unresolved(forge, ladder, theme) {
+    if let Some(state) = unresolved(forge, cx, ladder, theme) {
         return body("forge-commits", ladder)
             .child(state)
             .into_any_element();
@@ -497,7 +487,10 @@ fn log_rows(
                         let row = parts::commit_row(commit, place, &ladder, &theme);
                         parts::option((&items, index), row, &ladder, &theme).into_any_element()
                     }
-                    None => parts::reading_on(&more, words::READING_HISTORY, &ladder, &theme),
+                    None => {
+                        let more = (more.as_str(), words::READING_HISTORY);
+                        rest_of(Some(log), &query, more, cx, (&ladder, &theme))
+                    }
                 })
                 .collect()
         },
@@ -592,19 +585,16 @@ fn changes(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
     let none = shown.is_empty() && !goes_on;
     if none {
         return page
-            .child(no_changes(forge.filter, ladder, theme))
+            .child(no_changes(forge, ladder, theme))
             .into_any_element();
     }
-    let more = goes_on.then(|| {
-        let press = cx.listener(move |forge, _: &ClickEvent, _, _| forge.read_on(&query));
-        parts::more(
-            "forge-changes-more",
-            words::MORE_CHANGES,
-            ladder,
-            theme,
-            press,
-        )
+    let more = forge.changes.get(&query).and_then(|listed| {
+        let query = query.clone();
+        let press = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.read_more(&query, cx));
+        let named = ("forge-changes-more", "changes");
+        design::show_more(listed.further(), named, ladder, theme, press)
     });
+    let more = more.map(IntoElement::into_any_element);
     page.child(change_list(&shown, asked, more, forge, cx, (ladder, theme)))
         .into_any_element()
 }
@@ -633,11 +623,8 @@ fn filter_chips(
     parts::chips(named, chips, chosen, ladder, theme, pick)
 }
 
-fn no_changes(filter: Filter, ladder: &Ladder, theme: &Theme) -> AnyElement {
-    let (title, said) = match filter {
-        Filter::Judgment => (words::NOTHING_WAITS, words::NOTHING_ASKED),
-        _ => (words::NO_CHANGES_HERE, words::COMPARE_TO_OPEN),
-    };
+fn no_changes(forge: &Forge, ladder: &Ladder, theme: &Theme) -> AnyElement {
+    let (title, said) = words::no_changes(forge.filter, forge.change_search.text().trim());
     design::empty_state(
         id("forge-changes-empty"),
         "git-pull-request",
@@ -790,7 +777,7 @@ fn ref_list(
     );
     let items = items.goes_on(listed.goes_on());
     let paint = cx.processor(
-        move |forge: &mut Forge, range: std::ops::Range<usize>, _, _| {
+        move |forge: &mut Forge, range: std::ops::Range<usize>, _, cx| {
             let listed = forge.refs.get(&query);
             if let Some(listed) = listed {
                 listed.show(range.clone());
@@ -801,7 +788,10 @@ fn ref_list(
                     let line = RefLine::of(forge, info);
                     ref_row(&line, &routes, (&items, index), &ladder, &theme)
                 }
-                None => parts::reading_on("forge-refs-more", words::READING_REFS, &ladder, &theme),
+                None => {
+                    let more = ("forge-refs-more", words::READING_REFS);
+                    rest_of(listed, &query, more, cx, (&ladder, &theme))
+                }
             };
             range.map(row).collect::<Vec<AnyElement>>()
         },
@@ -1063,17 +1053,8 @@ fn writers(
             .into_any_element(),
         ],
         Stage::Failed(refusal) => {
-            let retry = cx.listener(|forge, _: &ClickEvent, _, cx| forge.retry_writers(cx));
-            vec![
-                design::refused(
-                    "forge-settings-writers",
-                    design::sentence(refusal),
-                    ladder,
-                    theme,
-                    retry,
-                )
-                .into_any_element(),
-            ]
+            let refused = writers_refused("forge-settings-writers", refusal, cx, (ladder, theme));
+            vec![refused.into_any_element()]
         }
     }
 }

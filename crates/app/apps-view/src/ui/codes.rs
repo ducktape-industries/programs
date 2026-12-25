@@ -3,7 +3,7 @@
 use view::Div;
 use view::prelude::*;
 
-use super::{On, code, strong};
+use super::{On, strong};
 use crate::adding::with_needs;
 use crate::channel::{Stands, Update};
 use crate::{Apps, old_page};
@@ -15,8 +15,9 @@ fn why_held(update: &Update) -> Option<String> {
     }
 }
 
-fn rows(on: On, app: &str) -> Vec<Div> {
+fn rows(on: On, app: &str, cx: &Context<Apps>) -> Vec<Div> {
     let On {
+        view,
         shelf,
         ladder,
         theme,
@@ -28,8 +29,11 @@ fn rows(on: On, app: &str) -> Vec<Div> {
     let pack = &shelf.pack;
     let said = |label: &'static str, words: String| design::fact(label, words, ladder, theme);
     let codes = |label: String, id: &str| {
-        let name = ElementId::Name(format!("apps-code-{label}-{id}").into());
-        design::fact(label, code(name, id), ladder, theme)
+        let name = format!("apps-code-{label}-{id}");
+        let code = design::value_to_copy(name, label.clone(), id, ladder, theme)
+            .mono()
+            .copies(&view.answers, |view: &mut Apps| &mut view.answers, cx);
+        design::fact(label, code, ladder, theme)
     };
     let block = |at: u64| said("Block", design::grouped(at));
     let live = pack.runs.get(app).filter(|runs| !runs.code.is_empty());
@@ -64,7 +68,7 @@ fn rows(on: On, app: &str) -> Vec<Div> {
 }
 
 pub fn section(on: On, app: &str, cx: &mut Context<Apps>) -> Option<Div> {
-    let rows = rows(on, app);
+    let rows = rows(on, app, cx);
     if rows.is_empty() {
         return None;
     }

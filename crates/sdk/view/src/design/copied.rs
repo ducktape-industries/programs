@@ -41,7 +41,9 @@ pub fn value_to_copy<'a>(
 }
 
 fn is_a_key(shown: &str) -> bool {
-    shown
+    let mut named = ["sha256:", "sha1:"].into_iter();
+    let digits = named.find_map(|hash| shown.strip_prefix(hash));
+    (digits.unwrap_or(shown))
         .chars()
         .all(|letter| matches!(letter, '0'..='9' | 'a'..='f' | '…'))
 }
@@ -154,6 +156,7 @@ mod tests {
         assert!(is_a_key(&short_hex(KEY)));
         assert!(!is_a_key("ducktape core check"));
         assert!(!is_a_key("10.0.0.1:4000"));
+        assert!(is_a_key("sha256:9f3a1b2c…c21e"));
     }
 
     #[test]

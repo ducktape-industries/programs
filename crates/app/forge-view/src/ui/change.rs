@@ -14,7 +14,7 @@ use crate::state::{ChangeTab, Scope, change_key, is_narrow, verdict_label};
 use crate::turned::Turned;
 use crate::ui::changes::state_chip;
 use crate::ui::components::{
-    badge, button, heading, id, path_text, quiet, short_hex, waiting, window,
+    badge, button, copied, heading, id, path_text, quiet, short_hex, uncompared, waiting, window,
 };
 use crate::ui::{PAGE_X, TAB_BAR_H, branch, commits, counts, diff, dock, pending, staged};
 use crate::words;
@@ -60,7 +60,7 @@ pub(crate) fn render(
             forge, change, cx, ladder, theme,
         ))
         .child(tabs(forge, cx, theme, ladder))
-        .child(pending(forge, &scope, theme));
+        .child(pending(forge, &scope, cx, theme, ladder));
     if let Some(form) = forge.change_form() {
         column = column.child(crate::ui::changes::form(form, forge, cx, theme, ladder));
     }
@@ -70,7 +70,9 @@ pub(crate) fn render(
         ChangeTab::Commits => match (forge.nav().commit.clone(), forge.shown_log()) {
             (Some(oid), _) => commits::detail(forge, &oid, cx, theme, ladder),
             (None, Some(log)) => commits::log(forge, &log, "forge-change-log", cx, theme, ladder),
-            (None, None) => div().into_any_element(),
+            (None, None) => {
+                uncompared(forge, cx, (ladder, theme)).unwrap_or_else(|| div().into_any_element())
+            }
         },
         ChangeTab::Files => files(forge, cx, theme, ladder),
     };
@@ -115,13 +117,21 @@ fn header(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder
         forge.turns(Turned::Back, cx);
     });
     let author = forge.principal_name(&change.author);
-    let mut meta = format!(
-        "{author} wants {}",
-        words::endpoints(&revision_name(&change.from), &change.into)
-    );
-    if let Some(head) = source {
-        meta = format!("{meta} · head {}", short_hex(head));
-    }
+    let branch = words::ref_label(&revision_name(&change.from));
+    let branch = design::value_to_copy("forge-change-from", "branch", branch, ladder, theme);
+    let into = format!("→ {}", words::ref_label(&change.into));
+    let onto = match source {
+        Some(head) => format!("{into} · head {}", short_hex(head)),
+        None => into,
+    };
+    let meta = div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(design::space::XS)
+        .child(format!("{author} wants"))
+        .child(copied(branch, forge, cx))
+        .child(onto);
     let mut column = div()
         .id(id("forge-change-header"))
         .flex()
@@ -142,9 +152,7 @@ fn header(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder
         )
         .child(title_line(forge, change, cx, theme, ladder))
         .child(
-            div()
-                .child(meta)
-                .text_size(design::text::CAPTION)
+            meta.text_size(design::text::CAPTION)
                 .text_color(theme.muted),
         );
     if closing(forge, change) {
@@ -331,12 +339,11 @@ fn tabs(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
 
 fn files(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let Some(query) = forge.diff_query() else {
-        let comparing = design::waiting(
-            id("forge-files-comparing"),
-            words::COMPARING_ENDPOINTS,
-            theme,
-        );
-        return comparing.into_any_element();
+        let comparing = || {
+            let key = id("forge-files-comparing");
+            design::waiting(key, words::COMPARING_ENDPOINTS, theme).into_any_element()
+        };
+        return uncompared(forge, cx, (ladder, theme)).unwrap_or_else(comparing);
     };
     let columns = div()
         .id(id("forge-files"))
@@ -771,7 +778,7 @@ fn finish_panel(
     ladder: &Ladder,
 ) -> AnyElement {
     let fold = cx.listener(|forge, _: &MouseDownEvent, _, cx| forge.finishing(false, cx));
-    let verdict = review.verdict.unwrap_or(Verdict::Comment);
+    let verdict = review.picked();
     let submit = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.finish_review(verdict, cx));
     let panel = div()
         .id(id("forge-finish-panel"))

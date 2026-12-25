@@ -22,7 +22,8 @@ use crate::id;
 use crate::markdown;
 use crate::select::{ChangeEvent, Standings};
 use crate::state::{ChangeTab, Scope, Sheet, change_key, verdict_label};
-use crate::ui::components::check_mark;
+use crate::ui::components::{check_mark, line_comment, uncompared};
+use crate::ui::dock::head;
 use crate::ui::{counts, segments};
 use crate::words::{self, path_text};
 use ::markdown::phone as document;
@@ -486,16 +487,11 @@ fn review_line(
             theme,
         )
     });
-    let comments = review.draft.comments.iter().map(|comment| {
-        div()
+    let comments = review.draft.comments.iter().enumerate();
+    let comments = comments.map(|(at, comment)| {
+        let key = format!("forge-review-{}-comment-{at}", review.id);
+        line_comment(key, comment, ladder, theme, cx)
             .font_family(design::fonts::FAMILY_MONO)
-            .text_type(ladder.caption)
-            .text_color(theme.muted)
-            .child(words::line_comment(
-                &comment.path,
-                comment.line,
-                &comment.body,
-            ))
             .into_any_element()
     });
     let said = std::iter::once(badges.into_any_element())
@@ -550,21 +546,17 @@ fn replies(
             .into_any_element(),
         ];
     };
-    let earlier = forge.began_earlier().then(|| {
+    let earlier = forge.talk_lines().and_then(|lines| {
         let press = cx.listener(|forge, _: &ClickEvent, _, cx| forge.show_earlier_lines(cx));
-        parts::more(
-            "forge-conversation-earlier",
-            words::EARLIER_LINES,
-            ladder,
-            theme,
-            press,
-        )
+        let named = ("forge-conversation-earlier", "messages");
+        design::show_earlier(lines.further(), named, ladder, theme, press)
     });
     let replies = rows.into_iter().filter(|(_, is_forges)| !is_forges);
     let said: Vec<AnyElement> = replies
         .map(|(row, _)| reply_line(forge, row, cx, ladder, theme))
         .collect();
-    let said: Vec<AnyElement> = earlier.into_iter().chain(said).collect();
+    let earlier = earlier.into_iter().map(IntoElement::into_any_element);
+    let said: Vec<AnyElement> = earlier.chain(said).collect();
     match said.is_empty() {
         true => vec![
             parts::quiet(
@@ -728,7 +720,7 @@ fn commits(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
             let ids = ("forge-change-log", "forge-change-log-list");
             tabs::log(forge, &query, ids, cx, ladder, theme)
         }
-        None => div().into_any_element(),
+        None => uncompared(forge, cx, (ladder, theme)).unwrap_or_else(|| div().into_any_element()),
     }
 }
 
@@ -743,14 +735,12 @@ fn files(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
         .flex()
         .flex_col();
     let Some(query) = forge.diff_query() else {
-        return column
-            .child(parts::waiting(
-                id("forge-files-comparing"),
-                words::COMPARING_ENDPOINTS,
-                ladder,
-                theme,
-            ))
-            .into_any_element();
+        let comparing = || {
+            let key = id("forge-files-comparing");
+            parts::waiting(key, words::COMPARING_ENDPOINTS, ladder, theme).into_any_element()
+        };
+        let stands = uncompared(forge, cx, (ladder, theme)).unwrap_or_else(comparing);
+        return column.child(stands).into_any_element();
     };
     let (page, total) = match parts::stage(
         forge,
@@ -946,7 +936,7 @@ fn details(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
             ladder,
             theme,
         ))
-        .children(merge_status(forge, ladder, theme))
+        .children(merge_status(forge, cx, ladder, theme))
         .children(line_comments(forge, cx, ladder, theme))
         .into_any_element()
 }
@@ -1012,16 +1002,21 @@ fn person_row(
 }
 
 /// Mergeability, the distance, both heads (`gone` once deleted).
-fn merge_status(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
+fn merge_status(
+    forge: &Forge,
+    cx: &Context<Forge>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Vec<AnyElement> {
     let comparison = forge.compare();
-    let word = comparison.map_or(words::COMPARING, |comparison| {
-        words::merge_status(comparison.mergeability)
-    });
-    let head = |oid: Option<&String>| oid.map_or(words::GONE.to_owned(), |oid| short_hex(oid));
+    let is_comparing = forge.is_comparing();
+    let word = words::mergeability(comparison, is_comparing);
     let (source, target) = forge
         .change()
-        .map(|(_, source, target, _)| (source.as_ref(), target.as_ref()))
+        .map(|(_, source, target, _)| (source.as_deref(), target.as_deref()))
         .unwrap_or_default();
+    let source = head(forge, "source", source, cx, ladder, theme);
+    let target = head(forge, "target", target, cx, ladder, theme);
     let distance = comparison.map(|comparison| {
         parts::key_value(
             "Distance",
@@ -1030,15 +1025,16 @@ fn merge_status(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement
             theme,
         )
     });
-    let said = match comparison {
-        Some(_) => div().id("mergeability").child(word),
-        None => design::spinner_after(div().id("mergeability").child(word), theme),
+    let said = div().id("mergeability").child(word);
+    let said = match is_comparing {
+        true => design::spinner_after(said, theme),
+        false => said,
     };
     std::iter::once(parts::key_value("Mergeability", said, ladder, theme))
         .chain(distance)
         .chain([
-            parts::key_value(words::SOURCE_HEAD, parts::data(head(source)), ladder, theme),
-            parts::key_value(words::TARGET_HEAD, parts::data(head(target)), ladder, theme),
+            parts::key_value(words::SOURCE_HEAD, source, ladder, theme),
+            parts::key_value(words::TARGET_HEAD, target, ladder, theme),
         ])
         .map(IntoElement::into_any_element)
         .collect()
@@ -1243,7 +1239,10 @@ fn checks(
                 )
                 .into_any_element(),
             ),
-            Stage::Failed(refusal) => drawn.push(said("refused", design::sentence(refusal))),
+            Stage::Failed(refusal) => {
+                let look = (ladder, theme);
+                drawn.push(parts::refused(&query, "forge-checks", refusal, cx, look));
+            }
             Stage::Ready(Reply::Statuses { page, .. }) if page.items.is_empty() => {
                 let unsaid = forge.ci_shown().is_none();
                 drawn.extend(unsaid.then(|| said("none", words::NO_CHECKS.to_owned())));
@@ -1258,6 +1257,7 @@ fn checks(
                     .border_color(theme.border);
                 drawn.push(segments.into_any_element());
                 drawn.extend(page.items.iter().map(|status| {
+                    let log = forge.check_log(status);
                     let reporter = forge.principal_name(&status.reporter);
                     let row_id = format!("forge-check-{key}-{reporter}-{}", status.context);
                     let state = parts::badge(
@@ -1279,16 +1279,26 @@ fn checks(
                     let row = Row::titled(id(row_id), words::reported(&reporter, &status.context))
                         .lead(mark)
                         .tail(state);
-                    let row = match words::check_caption(status) {
+                    let row = match words::check_caption(status, log.is_some()) {
                         Some(caption) => row.caption(
                             parts::caption(caption, ladder, theme)
                                 .font_family(design::fonts::FAMILY_MONO),
                         ),
                         None => row,
                     };
-                    row.draw(ladder, theme)
-                        .role(Role::Label)
-                        .aria_label(words::check_said(status, &reporter))
+                    let said = words::check_said(status, &reporter, log.is_some());
+                    let Some(log) = log else {
+                        let row = row.draw(ladder, theme).role(Role::Label);
+                        return row.aria_label(said).into_any_element();
+                    };
+                    let open = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                        cx.host().open_link(&log);
+                    };
+                    let row = row.chevron().press(ladder, theme).role(Role::Link);
+                    row.aria_label(said)
+                        .aria_description(words::OPEN_LOG)
+                        .focusable()
+                        .on_click(open)
                         .into_any_element()
                 }))
             }

@@ -161,16 +161,10 @@ fn repositories(
     let shown: Vec<&RepoCard> = shown
         .filter(|card| card.name.to_lowercase().contains(&needle))
         .collect();
-    let press = cx.listener(|forge, _: &ClickEvent, _, _| forge.read_on(&repos_query()));
-    let more = cards.goes_on().then(|| {
-        parts::more(
-            "forge-repos-more",
-            words::MORE_REPOSITORIES,
-            ladder,
-            theme,
-            press,
-        )
-    });
+    let press = cx.listener(|forge, _: &ClickEvent, _, cx| forge.read_more(&repos_query(), cx));
+    let named = ("forge-repos-more", "repositories");
+    let more = design::show_more(cards.further(), named, ladder, theme, press);
+    let more = more.map(IntoElement::into_any_element);
     let count = match (shown.len(), cards.goes_on()) {
         (0, _) => String::new(),
         (count, true) => format!("{count}+"),

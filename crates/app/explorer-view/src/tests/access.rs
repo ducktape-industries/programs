@@ -383,6 +383,29 @@ fn a_scheduled_change_says_who_made_it_and_any_account_cancels_it() {
 }
 
 #[test]
+fn a_cancel_on_its_way_is_busy_until_it_is_answered_and_the_next_one_waits() {
+    let mut scheduled = waiting();
+    scheduled.push(Pending {
+        height: 900,
+        change: Change::Set(entry("forge", 0x88)),
+        by: Some(3),
+    });
+    let mut cx = reader(Some(6), STRANGER, false, scheduled);
+    cx.host().never::<Submit<Programs>>();
+    cx.simulate_click("explorer-cancel-1");
+    cx.run_until_parked();
+    let is_busy = |cx: &TestAppContext, id: &str| cx.interactivity(id).aria.busy;
+    assert!(is_busy(&cx, "explorer-cancel-1") && !is_busy(&cx, "explorer-cancel-2"));
+    let locked = view::methods::refusal::SESSION_LOCKED;
+    cx.host()
+        .refuse::<Submit<Programs>>(locked, "Unlock a key first.");
+    cx.host().answer_held::<Submit<Programs>>();
+    cx.run_until_parked();
+    assert!(cx.find("explorer-note").is_some(), "{:?}", cx.texts());
+    assert!(!is_busy(&cx, "explorer-cancel-1"));
+}
+
+#[test]
 fn any_account_adds_a_program_and_a_reader_with_none_does_not() {
     let cx = reader(Some(6), STRANGER, false, Vec::new());
     assert!(cx.find("explorer-add").is_some());

@@ -47,7 +47,7 @@ fn seat_view(mut cx: TestAppContext, account: Option<u64>) -> (TestAppContext, E
     (cx, view)
 }
 
-fn refuse_writes(cx: &mut TestAppContext) {
+pub(super) fn refuse_writes(cx: &mut TestAppContext) {
     cx.host().handle::<SubmitForge>(|_| {
         Ok(view::methods::Submitted::Refused {
             frame: [0; 32],

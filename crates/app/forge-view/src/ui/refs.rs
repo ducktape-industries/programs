@@ -6,9 +6,9 @@ use std::rc::Rc;
 use view::prelude::*;
 
 use crate::Forge;
-use crate::ui::commits::reading_on;
 use crate::ui::components::{
-    badge, button, empty_state, id, name_cell, quiet, ref_label, row, short_hex, whole_name,
+    badge, button, empty_state, id, name_cell, quiet, ref_label, rest_of, row, short_hex,
+    whole_name,
 };
 use crate::ui::diff::Route;
 use crate::ui::{landed, pending};
@@ -31,7 +31,7 @@ pub(crate) fn render(
         .flex_col()
         .flex_1()
         .min_h(px(0.))
-        .child(pending(forge, &forge.changes_scope(), theme));
+        .child(pending(forge, &forge.changes_scope(), cx, theme, &ladder));
     if let Some(form) = forge.change_form() {
         column = column.child(crate::ui::changes::form(form, forge, cx, theme, &ladder));
     }
@@ -108,7 +108,7 @@ pub(crate) fn render(
         rows + usize::from(forbidden.is_some()),
         None,
         Some(&forge.refs_scroll),
-        cx.processor(move |forge: &mut Forge, range: Range<usize>, _, _| {
+        cx.processor(move |forge: &mut Forge, range: Range<usize>, _, cx| {
             let Some(listed) = forge.refs.get(&query) else {
                 return Vec::new();
             };
@@ -119,7 +119,10 @@ pub(crate) fn render(
                     let at = (index, standing);
                     ref_row(info, at, &marks, &items, &start, &theme, &ladder)
                 }
-                None if index < rows => reading_on("forge-refs-more", words::READING_REFS, &theme),
+                None if index < rows => {
+                    let more = ("forge-refs-more", words::READING_REFS);
+                    rest_of(Some(listed), &query, more, cx, (&ladder, &theme))
+                }
                 None => div()
                     .id(id("forge-refs-forbidden"))
                     .min_h(design::size::CONTROL)

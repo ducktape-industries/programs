@@ -13,10 +13,11 @@ use crate::account::OpenAccount;
 use crate::actions::{COPY_CODE, COPY_LINK, COPY_SENT};
 use crate::chain::{Line, lines};
 use crate::decode::{ago, date, grouped, plural, short};
-use crate::state::landed;
+use crate::state::{blob_ref, landed};
 use crate::words::{self, unindexed};
 use crate::{BlockRow, Cx, Explorer, Note, Route, TxList, TxRow};
 use design::{empty_state, mono};
+use programs_contract::Provenance;
 
 pub(crate) const LATEST: usize = 12;
 
@@ -119,13 +120,68 @@ fn arrived(view: &Explorer) -> Option<design::Said> {
     Some(design::Said::polite(words))
 }
 
-fn digest(id: impl Into<ElementId>, drawn: Div, shown: &str) -> Stateful<Div> {
-    design::read_as(drawn.id(id), design::spelled(shown))
+fn copied(view: &Explorer, value: design::ValueToCopy, cx: &Context<Explorer>) -> Div {
+    value.copies(&view.here.answers, |view| &mut view.here.answers, cx)
 }
 
-fn hash(id: &'static str, bytes: &[u8]) -> Stateful<Div> {
-    let hex = abi::hex(bytes);
-    digest(id, mono(hex.clone()), &hex)
+type Named = (&'static str, &'static str);
+
+fn hash(
+    view: &Explorer,
+    (id, what): Named,
+    bytes: &[u8],
+    cx: &Context<Explorer>,
+    (ladder, theme): (&Ladder, &Theme),
+) -> Div {
+    let value = design::value_to_copy(id, what, abi::hex(bytes), ladder, theme);
+    copied(view, value.mono(), cx)
+}
+
+fn short_hash(
+    view: &Explorer,
+    (id, what): (String, &'static str),
+    bytes: &[u8],
+    cx: &Context<Explorer>,
+    (ladder, theme): (&Ladder, &Theme),
+) -> Div {
+    let value = design::value_to_copy(id, what, abi::hex(bytes), ladder, theme);
+    copied(view, value.shown(short(bytes)).mono(), cx)
+}
+
+fn proposer_key(
+    view: &Explorer,
+    key: &[u8],
+    cx: &Context<Explorer>,
+    (ladder, theme): (&Ladder, &Theme),
+) -> Div {
+    let (id, whole) = ("explorer-proposer-key", abi::hex(key));
+    let value = design::value_to_copy(id, "validator key", whole, ladder, theme);
+    copied(view, value.shown(words::validator_key(key)).mono(), cx)
+}
+
+fn code_id(
+    view: &Explorer,
+    code: &abi::BlobId,
+    cx: &Context<Explorer>,
+    (ladder, theme): (&Ladder, &Theme),
+) -> Div {
+    let value = design::value_to_copy(COPY_CODE, "code", blob_ref(code), ladder, theme);
+    copied(view, value.mono(), cx)
+}
+
+fn built_from(
+    view: &Explorer,
+    source: &Provenance,
+    cx: &Context<Explorer>,
+    (ladder, theme): (&Ladder, &Theme),
+) -> Div {
+    let words = words::built_from(source);
+    let Provenance::Commit(source) = source else {
+        return div().child(words);
+    };
+    let commit = source.commit.clone();
+    let value = design::value_to_copy("explorer-built-from", "commit", commit, ladder, theme);
+    copied(view, value.shown(words).mono(), cx)
 }
 
 fn bar(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> impl IntoElement {

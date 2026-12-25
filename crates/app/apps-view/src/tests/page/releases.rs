@@ -324,10 +324,13 @@ fn a_reader_release_does_not_tell_has_nothing_fetched() {
 
 #[test]
 fn a_network_that_follows_none_is_offered_nothing_new_by_its_nodes_pack() {
-    let mut cx = network(on_release(Releases {
-        follows: Vec::new(),
-        ..Releases::default()
-    }));
+    let mut cx = network(Network {
+        fills: fills_validators(),
+        ..on_release(Releases {
+            follows: Vec::new(),
+            ..Releases::default()
+        })
+    });
     reads(
         &cx,
         &[
@@ -338,6 +341,7 @@ fn a_network_that_follows_none_is_offered_nothing_new_by_its_nodes_pack() {
             "This network takes its updates from networks it follows. It follows none yet, so none come.",
         ],
     );
+    opens_network_settings(&mut cx, "apps-follow");
     press(&mut cx, "app-identity");
     for id in ["apps-update", "apps-update-all"] {
         assert!(cx.find(id).is_none(), "{id}: {:?}", cx.texts());

@@ -7,8 +7,8 @@ use view::design::space;
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use crate::decode::{grouped, short};
-use crate::ui::{digest, hash};
+use crate::decode::grouped;
+use crate::ui::{hash, proposer_key, short_hash};
 use crate::words::{self, unindexed};
 use crate::{BlockRow, Cx, Explorer, Note, Route, TxList};
 
@@ -103,13 +103,19 @@ fn found(view: &Explorer, block: &BlockRow, cx: Cx, k: &Look) -> AnyElement {
         .child(key_value(
             "explorer-field-hash",
             "Hash",
-            hash("block-hash", &block.id),
+            hash(
+                view,
+                ("block-hash", "hash"),
+                &block.id,
+                cx,
+                (&k.ladder, &k.theme),
+            ),
             k,
         ))
         .child(key_value(
             "explorer-field-parent",
             "Parent",
-            parent(block, cx, k),
+            parent(view, block, cx, k),
             k,
         ))
         .child(key_value(
@@ -118,7 +124,7 @@ fn found(view: &Explorer, block: &BlockRow, cx: Cx, k: &Look) -> AnyElement {
             time_and_age(block.time, now, k),
             k,
         ))
-        .children(proposer(view, block, k))
+        .children(proposer(view, block, cx, k))
         .child(key_value(
             "explorer-field-epoch",
             "Epoch",
@@ -137,15 +143,18 @@ fn found(view: &Explorer, block: &BlockRow, cx: Cx, k: &Look) -> AnyElement {
         .into_any_element()
 }
 
-fn parent(block: &BlockRow, cx: Cx, k: &Look) -> Div {
-    let id = short(&block.parent);
+fn parent(view: &Explorer, block: &BlockRow, cx: Cx, k: &Look) -> Div {
+    let (named, look) = ("parent-hash".to_owned(), (&k.ladder, &k.theme));
+    let hash = short_hash(view, (named, "parent hash"), &block.parent, cx, look);
+    let hash = hash.text_color(k.theme.muted);
     let Some(previous) = block.height.checked_sub(1) else {
-        return div().child(id);
+        return hash;
     };
     div()
         .flex()
         .flex_wrap()
         .items_center()
+        .gap_x(design::space::SM)
         .child(
             linked(
                 "explorer-parent",
@@ -156,11 +165,12 @@ fn parent(block: &BlockRow, cx: Cx, k: &Look) -> Div {
             )
             .font_family(design::fonts::FAMILY_MONO),
         )
-        .child(digest("parent-hash", data(format!(" {id}")), &id).text_color(k.theme.muted))
+        .child(hash)
 }
 
-fn proposer(view: &Explorer, block: &BlockRow, k: &Look) -> Option<Stateful<Div>> {
+fn proposer(view: &Explorer, block: &BlockRow, cx: Cx, k: &Look) -> Option<Stateful<Div>> {
     let key = block.proposer.as_ref()?;
+    let look = (&k.ladder, &k.theme);
     let place = view
         .validators
         .ready()
@@ -168,8 +178,10 @@ fn proposer(view: &Explorer, block: &BlockRow, k: &Look) -> Option<Stateful<Div>
     let value = div()
         .flex()
         .flex_wrap()
-        .child(data(format!("{} ", words::validator(place))))
-        .child(data(words::validator_key(key)).text_color(k.theme.muted));
+        .items_center()
+        .gap_x(design::space::SM)
+        .child(data(words::validator(place)))
+        .child(proposer_key(view, key, cx, look).text_color(k.theme.muted));
     Some(key_value("explorer-field-proposer", "Proposer", value, k))
 }
 

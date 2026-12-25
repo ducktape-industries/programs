@@ -38,11 +38,10 @@ can name, and is neither allowed nor run from here: nobody can agree to what is 
 
 Each node's button names its node by ear, since a reader with two hears the same verb twice.
 
-A node that does not take a grant the app needs gets no button here: the section names what it does
-not take. `Press::Run` on such a node sends the owner's `ChangeAllowed` first, which switches
-on what the app needs and nothing else, for every app on that node. So a view that offers it there says so
-beside the button, as connect-view does, and offers none where the computer itself does not accept
-the grant, which no op changes.
+On a node whose owner has not allowed a grant the app needs, `Press::Run` sends the owner's
+`ChangeAllowed` first, which switches on what the app needs and nothing else, for every app on that node.
+The section says so over the button, as connect-view does. Where the computer itself does not accept the
+grant, which no op changes, there is no button: the section says what to add to its `halo-node.toml`.
 
 `lacks` answers the row of a program whose code asks for more on a node than this network allows it
 there, and nothing where none is missing: `Row::asks` says what is missing in plain words, and

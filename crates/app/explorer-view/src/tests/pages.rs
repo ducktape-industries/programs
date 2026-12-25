@@ -310,6 +310,7 @@ fn a_transaction_shows_its_block_anchor_signer_and_operation() {
         cx.has_text("Rejected") && cx.has_text("the inbox is full") && cx.has_text("capacity"),
         "{texts:?}"
     );
+    assert!(!cx.cut().contains(&"the inbox is full".to_owned()));
     cx.simulate_click("explorer-from");
     cx.run_until_parked();
     assert!(cx.has_text("2 transactions recorded"), "{:?}", cx.texts());
@@ -349,10 +350,31 @@ fn a_rejected_transaction_says_so_and_why() {
         cx.has_text("Rejected") && cx.has_text("not a member") && cx.has_text("unauthorized"),
         "{texts:?}"
     );
+    assert!(!cx.cut().contains(&"not a member".to_owned()));
     assert!(
         !cx.has_text("Accepted") && !cx.has_text("Messages"),
         "{texts:?}"
     );
+}
+
+#[test]
+fn a_transactions_program_opens_and_so_do_an_accounts_transactions_to_one() {
+    let mut cx = TestAppContext::new();
+    node(&mut cx, Rc::new(RefCell::new(12)));
+    let explorer = cx.open::<Explorer>();
+    cx.run_until_parked();
+    let shown = || explorer.read(|view| view.pages.top().clone());
+    cx.simulate_click("explorer-tx-11-0");
+    cx.run_until_parked();
+    cx.simulate_click("explorer-tx-program");
+    cx.run_until_parked();
+    assert_eq!(shown(), Route::Program("chat".into()));
+    cx.simulate_input("explorer-search", "ada");
+    cx.simulate_submit("explorer-search");
+    cx.run_until_parked();
+    cx.simulate_click("explorer-used-chat");
+    cx.run_until_parked();
+    assert_eq!(shown(), Route::Transactions(Some("chat".into())));
 }
 
 #[test]

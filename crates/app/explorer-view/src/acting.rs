@@ -3,8 +3,8 @@
 //! app's confirm card is the yes for every op, and a form's op is built by a pure function.
 use programs_contract::{Change, Contract as Programs, NOTICE, Pending, Scheduled};
 use valset_contract::{Contract as Valset, Motion};
-use view::WeakEntity;
 use view::prelude::*;
+use view::{Task, WeakEntity};
 
 use crate::Explorer;
 use crate::state::{Network, Note};
@@ -47,6 +47,16 @@ pub(crate) struct Reader {
     signer: Option<Vec<u8>>,
     voices: Vec<Vec<u8>>,
     hearing: Option<Standing>,
+}
+
+enum Sender {
+    Form(WeakEntity<Form>),
+    Cancel { height: u64, program: String },
+}
+
+pub(crate) struct Changing {
+    by: Sender,
+    _sent: Task<()>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -412,6 +422,22 @@ impl Explorer {
         self.changing.is_some()
     }
 
+    pub(crate) fn is_cancelling(&self, pending: &Pending) -> bool {
+        match self.changing.as_ref().map(|changing| &changing.by) {
+            Some(Sender::Cancel { height, program }) => {
+                (*height, program.as_str()) == (pending.height, pending.change.program())
+            }
+            _ => false,
+        }
+    }
+
+    pub(crate) fn is_submitting(&self) -> bool {
+        match self.changing.as_ref().map(|changing| &changing.by) {
+            Some(Sender::Form(form)) => self.form.is_some() && form.upgrade() == self.form,
+            _ => false,
+        }
+    }
+
     pub(crate) fn submit_form(&mut self, cx: &mut Context<Self>) {
         let (Some(form), Some(network)) = (self.form.clone(), self.network.ready()) else {
             return;
@@ -425,25 +451,25 @@ impl Explorer {
         let problem = op.as_ref().err().cloned();
         form.update(cx, |form, cx| form.says(problem, cx));
         if let Ok(op) = op {
-            self.send(path, op, Some(form.downgrade()), cx);
+            self.send(path, op, Sender::Form(form.downgrade()), cx);
         }
     }
 
-    pub(crate) fn press(&mut self, path: Path, op: programs_contract::Op, cx: &mut Context<Self>) {
+    pub(crate) fn cancel(&mut self, path: Path, pending: &Pending, cx: &mut Context<Self>) {
         if self.is_changing() {
             return;
         }
         self.form = None;
-        self.send(path, op, None, cx);
+        let height = pending.height;
+        let program = pending.change.program().to_owned();
+        let op = programs_contract::Op::Cancel {
+            height,
+            program: program.clone(),
+        };
+        self.send(path, op, Sender::Cancel { height, program }, cx);
     }
 
-    fn send(
-        &mut self,
-        path: Path,
-        op: programs_contract::Op,
-        form: Option<WeakEntity<Form>>,
-        cx: &mut Context<Self>,
-    ) {
+    fn send(&mut self, path: Path, op: programs_contract::Op, by: Sender, cx: &mut Context<Self>) {
         self.here.note = None;
         let title = programs_contract::describe(&op).title;
         let host = cx.host();
@@ -469,26 +495,19 @@ impl Explorer {
             };
             Ok::<_, Error>(outcome)
         };
-        self.changing = Some(cx.land(send, move |view, answer, cx| {
+        let sent = cx.land(send, move |view, answer, cx| {
             let outcome = answer.unwrap_or_else(|error| Err(design::sentence(&error)));
-            view.changed(form.as_ref(), outcome, cx);
-        }));
+            view.changed(outcome, cx);
+        });
+        self.changing = Some(Changing { by, _sent: sent });
         cx.notify();
     }
 
-    fn changed(
-        &mut self,
-        form: Option<&WeakEntity<Form>>,
-        outcome: Result<String, String>,
-        cx: &mut Context<Self>,
-    ) {
+    fn changed(&mut self, outcome: Result<String, String>, cx: &mut Context<Self>) {
+        let is_the_forms = self.is_submitting();
         self.changing = None;
         cx.notify();
-        let sent_from = form.and_then(WeakEntity::upgrade);
-        let open = self
-            .form
-            .clone()
-            .filter(|open| sent_from.as_ref() == Some(open));
+        let open = self.form.clone().filter(|_| is_the_forms);
         match (outcome, open) {
             (Ok(message), open) => {
                 cx.haptic(Haptic::Done);
@@ -651,11 +670,4 @@ fn height_after_tip(form: &Form, tip: u64) -> Result<u64, Problem> {
         ));
     }
     Ok(height)
-}
-
-pub(crate) fn cancel(pending: &programs_contract::Pending) -> programs_contract::Op {
-    programs_contract::Op::Cancel {
-        height: pending.height,
-        program: pending.change.program().to_owned(),
-    }
 }

@@ -21,7 +21,7 @@ use crate::blob::Lines;
 use crate::editor::{Definition, Destination, Editor, Found, Pointed, Saving, found};
 use crate::resolve::Opened;
 use crate::turned::Turned;
-use crate::ui::components::{button, heading, id, path_text, quiet, ref_label, short_hex};
+use crate::ui::components::{button, copied, id, path_text, quiet, ref_label, short_hex};
 use crate::words;
 use symbols::Item;
 
@@ -142,6 +142,8 @@ pub(crate) fn toolbar(
     let goes_forward = trail.is_some_and(|editor| !editor.forward.is_empty());
     let back = cx.listener(|forge, _: &ClickEvent, _, cx| forge.step_trail(true, cx));
     let forward = cx.listener(|forge, _: &ClickEvent, _, cx| forge.step_trail(false, cx));
+    let named = path_text(path);
+    let named = design::value_to_copy("forge-blob-path", "path", named, ladder, theme);
     let bar = div()
         .id(id("forge-blob-header"))
         .flex()
@@ -175,10 +177,15 @@ pub(crate) fn toolbar(
             .enabled(goes_forward),
         )
         .child(
-            heading(id("forge-blob-title"), path_text(path), 2, theme)
+            div()
+                .id(id("forge-blob-title"))
+                .role(Role::Heading)
+                .aria_level(2)
                 .min_w(px(0.))
                 .ml(space::XS)
-                .text_size(design::text::BODY),
+                .text_size(design::text::BODY)
+                .text_color(theme.foreground)
+                .child(copied(named, forge, cx)),
         )
         .child(quiet(short_hex(oid), theme))
         .child(div().flex_1());

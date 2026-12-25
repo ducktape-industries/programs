@@ -129,7 +129,7 @@ pub use format::{
     ago, ago_in_words, ago_spoken, byte_size, clock, date, day, first_day_of_its_year, grouped,
     initial, local, plural,
 };
-pub use further::{Further, show_more};
+pub use further::{Further, show_earlier, show_more};
 pub use grows::{Corner, comes_after, drawn_out, drawn_out_ground, grown_ground, shuts};
 pub use heard::{Results, alerted, announced, read_as, spelled};
 pub use lines::{DRAWS, Ink, bent, spark, sparks_in_turn, trail};
@@ -4175,6 +4175,20 @@ mod tests {
             (style.min_size.width, style.min_size.height),
             (floor, floor)
         );
+    }
+
+    #[test]
+    fn an_icon_button_shows_the_hand_only_while_it_takes_a_press() {
+        let theme = Theme::light();
+        let hand = |enabled: bool| {
+            let glyph = icon("arrow-left", POINTER.icon);
+            let back = icon_button("back", glyph, "Back", &POINTER, &theme, |_, _, _| {});
+            let (node, styles) = lower_styled(back.enabled(enabled));
+            let style = &styles[node.style().expect("a styled container")];
+            (style.mouse_cursor, interactivity(&node).hover.is_some())
+        };
+        assert_eq!(hand(true), (Some(gpui::CursorStyle::PointingHand), true));
+        assert_eq!(hand(false), (None, false));
     }
 
     #[test]

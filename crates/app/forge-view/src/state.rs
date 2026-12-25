@@ -531,9 +531,12 @@ pub(crate) enum ReviewRefusal {
 }
 
 impl ReviewSession {
+    pub fn picked(&self) -> Verdict {
+        self.verdict.unwrap_or(Verdict::Comment)
+    }
+
     pub fn needs_words(&self) -> bool {
-        let comments = matches!(self.verdict, None | Some(Verdict::Comment));
-        comments && self.comments.is_empty()
+        self.picked() == Verdict::Comment && self.comments.is_empty()
     }
 
     /// One draft per anchor: re-staging the same line replaces it.

@@ -137,6 +137,26 @@ impl Forge {
         }
     }
 
+    /// A person's press for the page a list has not read: one that was refused is asked for again,
+    /// which drawing the list leaves alone.
+    pub(crate) fn read_more(&mut self, query: &Query, cx: &mut Context<Self>) {
+        fn on<T: PartialEq + Clone + 'static>(
+            list: Option<&mut Paged<T, Forge>>,
+            cx: &mut Context<Forge>,
+        ) {
+            if let Some(list) = list {
+                list.more(cx);
+            }
+        }
+        match query {
+            Query::RepoCards { .. } => on(self.cards.get_mut(query), cx),
+            Query::RefsUnder { .. } => on(self.refs.get_mut(query), cx),
+            Query::ChangesListed { .. } => on(self.changes.get_mut(query), cx),
+            Query::Log { .. } => on(self.logs.get_mut(query), cx),
+            _ => {}
+        }
+    }
+
     /// A search looks through the whole list, so what it has not read yet is read on.
     pub(crate) fn settle_searches(&self) {
         let repositories = (!self.search.is_blank()).then(repos_query);

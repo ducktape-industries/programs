@@ -103,9 +103,11 @@ pub(super) fn tx(
         .map(|entry| short(entry.code.digest()));
     let program = div()
         .flex()
+        .items_center()
         .gap(design::space::SM)
-        .child(mono(abi::shown_name(&tx.target).to_owned()))
+        .child(program(view, &tx.target, cx, theme))
         .children(code.map(|code| mono(format!("code {code}")).text_color(theme.muted)));
+    let look = (&design::POINTER, theme);
     let title = clip(&tx.title());
     let copy = copy_button(view, &Route::Tx { height, position }, cx, theme);
     div()
@@ -138,7 +140,11 @@ pub(super) fn tx(
                         field("Status", status(run, "explorer-tx", theme, ladder), theme)
                     }),
                 )
-                .child(field("Hash", hash("explorer-tx-hash", &tx.hash), theme))
+                .child(field(
+                    "Hash",
+                    hash(view, ("explorer-tx-hash", "hash"), &tx.hash, cx, look),
+                    theme,
+                ))
                 .child(field("From", from(view, page, tx, cx, theme), theme))
                 .child(field("Program", program, theme))
                 .child(field(
@@ -183,6 +189,17 @@ pub(super) fn tx(
         .into_any_element()
 }
 
+fn program(view: &Explorer, target: &str, cx: Cx, theme: &Theme) -> AnyElement {
+    let shown = abi::shown_name(target).to_owned();
+    match view.runs(target) {
+        Some(_) => {
+            let route = Route::Program(target.to_owned());
+            link("explorer-tx-program".into(), shown, route, cx, theme).into_any_element()
+        }
+        None => mono(shown).into_any_element(),
+    }
+}
+
 fn status(run: &Receipt, id: &str, theme: &Theme, ladder: &Ladder) -> Div {
     let (word, color, soft) = outcome(run, theme);
     let refusal = match &run.outcome {
@@ -193,14 +210,20 @@ fn status(run: &Receipt, id: &str, theme: &Theme, ladder: &Ladder) -> Div {
         div()
             .flex()
             .gap(design::space::SM)
+            .flex_1()
             .min_w_0()
-            .child(div().truncate().child(refusal.message.clone()))
-            .child(mono(refusal.code.clone()).text_color(theme.muted))
+            .child(div().min_w_0().child(refusal.message.clone()))
+            .child(
+                mono(refusal.code.clone())
+                    .flex_none()
+                    .text_color(theme.muted),
+            )
     });
     div()
         .flex()
         .items_center()
         .gap(design::space::SM)
+        .flex_1()
         .min_w_0()
         .child(design::badge(
             format!("{id}-status"),
@@ -270,7 +293,8 @@ fn nested(
 
 fn from(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, theme: &Theme) -> Div {
     let Some(number) = view.holder(&tx.signer) else {
-        return div().child(hash("explorer-from-key", &tx.signer));
+        let look = (&design::POINTER, theme);
+        return hash(view, ("explorer-from-key", "key"), &tx.signer, cx, look);
     };
     let face = design::face(view.signer(&tx.signer), design::size::AVATAR, theme);
     let key = words::key_line(number, page.signer(), &tx.signer);
@@ -335,12 +359,14 @@ fn operation(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> impl IntoEle
 }
 
 pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, theme: &Theme) -> AnyElement {
+    let look = (&design::POINTER, theme);
+    let named = |what| (format!("explorer-value-{at}"), what);
     match shown {
         Value::Text(text) => div().child(clip(text)).into_any_element(),
         Value::Account(number) => account(view, *number, at, cx, theme),
         Value::Key(key) => match view.holder(key) {
             Some(holder) => account(view, holder, at, cx, theme),
-            None => short_hash(at, key).into_any_element(),
+            None => short_hash(view, named("key"), key, cx, look).into_any_element(),
         },
         Value::Program(name) => match view.runs(name) {
             Some(_) => link(
@@ -353,7 +379,7 @@ pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, theme: &Th
             .into_any_element(),
             None => mono(name.clone()).into_any_element(),
         },
-        Value::Hash(bytes) => short_hash(at, bytes).into_any_element(),
+        Value::Hash(bytes) => short_hash(view, named("hash"), bytes, cx, look).into_any_element(),
         Value::Amount { value, decimals } => mono(amount(*value, *decimals)).into_any_element(),
         Value::Time(millis) => mono(date(*millis)).into_any_element(),
         Value::Bytes { len, preview: head } => mono(preview(*len, head)).into_any_element(),
@@ -371,12 +397,6 @@ pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, theme: &Th
             )
             .into_any_element(),
     }
-}
-
-fn short_hash(at: &str, bytes: &[u8]) -> Stateful<Div> {
-    let short = short(bytes);
-    let id = SharedString::from(format!("explorer-value-{at}"));
-    digest(id, mono(short.clone()), &short)
 }
 
 fn account(view: &Explorer, number: u64, at: &str, cx: Cx, theme: &Theme) -> AnyElement {

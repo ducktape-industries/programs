@@ -107,7 +107,7 @@ fn the_change_list_shows_the_plans_row_and_its_filters() {
     assert!(cx.has_text("Close this change"), "{:?}", cx.texts());
     cx.simulate_input("forge-changes-search", "nothing like this");
     cx.run_until_parked();
-    assert!(cx.has_text("No changes here"));
+    assert!(cx.has_text("No change found"));
     view.read(|forge| assert_eq!(forge.filter, crate::state::Filter::Closed));
 }
 
@@ -117,7 +117,9 @@ fn the_change_header_carries_its_endpoints_and_a_merge_the_program_allows() {
     view.read(|forge| assert_eq!(forge.nav().change, Some(1)));
     assert!(cx.has_text("Review this change"), "{:?}", cx.texts());
     assert!(cx.has_text("#1") && cx.has_text("Open"));
-    assert!(cx.has_text("Ada wants feature → main · head 26607f52…a84d"));
+    for said in ["Ada wants", "feature", "→ main · head 26607f52…a84d"] {
+        assert!(cx.has_text(said), "{said}: {:?}", cx.texts());
+    }
     let Some(view::wire::Node::Container(node)) = cx.find("forge-merge") else {
         panic!("the merge button is a native container");
     };

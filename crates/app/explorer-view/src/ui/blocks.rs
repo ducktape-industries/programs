@@ -70,6 +70,7 @@ pub(super) fn block(
         };
     };
     let now = view.now();
+    let look = (&design::POINTER, theme);
     let count = block.txs;
     let empty =
         (count == 0).then(|| quiet("explorer-block-empty", words::NO_BLOCK_TRANSACTIONS, theme));
@@ -87,8 +88,12 @@ pub(super) fn block(
         .child(
             design::section(theme)
                 .gap(design::space::XXS)
-                .child(field("Hash", hash("explorer-block-hash", &block.id), theme))
-                .child(field("Parent", parent(&block, cx, theme), theme))
+                .child(field(
+                    "Hash",
+                    hash(view, ("explorer-block-hash", "hash"), &block.id, cx, look),
+                    theme,
+                ))
+                .child(field("Parent", parent(view, &block, cx, theme), theme))
                 .child(field(
                     "Time",
                     div()
@@ -98,7 +103,7 @@ pub(super) fn block(
                         .child(mono(words::age(now, block.time)).text_color(theme.muted)),
                     theme,
                 ))
-                .children(proposer(view, &block, theme))
+                .children(proposer(view, &block, cx, theme))
                 .child(field("Epoch", mono(grouped(block.epoch)), theme)),
         )
         .child(heading(
@@ -154,9 +159,10 @@ fn step(
     design::button(id, text, &design::POINTER, theme, go).enabled(to.is_some())
 }
 
-fn parent(block: &BlockRow, cx: Cx, theme: &Theme) -> impl IntoElement {
-    let short = short(&block.parent);
-    let hash = digest("explorer-parent-hash", mono(short.clone()), &short).text_color(theme.muted);
+fn parent(view: &Explorer, block: &BlockRow, cx: Cx, theme: &Theme) -> impl IntoElement {
+    let (named, look) = ("explorer-parent-hash".to_owned(), (&design::POINTER, theme));
+    let hash = short_hash(view, (named, "parent hash"), &block.parent, cx, look);
+    let hash = hash.text_color(theme.muted);
     let Some(previous) = block.height.checked_sub(1) else {
         return div().child(hash);
     };
@@ -178,8 +184,9 @@ fn parent(block: &BlockRow, cx: Cx, theme: &Theme) -> impl IntoElement {
         .child(hash)
 }
 
-fn proposer(view: &Explorer, block: &BlockRow, theme: &Theme) -> Option<impl IntoElement> {
+fn proposer(view: &Explorer, block: &BlockRow, cx: Cx, theme: &Theme) -> Option<impl IntoElement> {
     let key = block.proposer.as_ref()?;
+    let look = (&design::POINTER, theme);
     let place = view
         .validators
         .ready()
@@ -190,7 +197,7 @@ fn proposer(view: &Explorer, block: &BlockRow, theme: &Theme) -> Option<impl Int
             .flex()
             .gap(design::space::SM)
             .child(mono(words::validator(place)))
-            .child(mono(words::validator_key(key)).text_color(theme.muted)),
+            .child(proposer_key(view, key, cx, look).text_color(theme.muted)),
         theme,
     ))
 }

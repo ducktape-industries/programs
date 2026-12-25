@@ -17,6 +17,7 @@ use super::parts;
 use crate::id;
 use crate::select::path_of;
 use crate::state::{Scope, change_key};
+use crate::ui::components::uncompared;
 use crate::words::{self, path_text};
 use crate::{Forge, Stage};
 use forge_contract::{FileDiff, Reply};
@@ -75,7 +76,8 @@ pub(super) fn render(
     let scope = Scope::Change(key.clone());
     under.extend(parts::pending(forge, &scope, cx, ladder, theme));
     under.push(body(forge, (&key, path.as_deref()), cx, ladder, theme));
-    under.push(review_bar(forge, cx, ladder, theme).into_any_element());
+    let is_compared = forge.diff_query().is_some();
+    under.extend(is_compared.then(|| review_bar(forge, cx, ladder, theme).into_any_element()));
     page.children(parts::under_the_title(
         ("forge-file-whole", "The file"),
         under,
@@ -128,13 +130,16 @@ fn body(
     theme: &Theme,
 ) -> AnyElement {
     let Some(query) = forge.diff_query() else {
-        let waiting = match forge.change() {
+        let said = match forge.change() {
             Some(_) => words::COMPARING_ENDPOINTS,
             None => words::READING_CHANGE,
         };
-        return parts::waiting(id("forge-diff-waiting"), waiting, ladder, theme)
-            .flex_1()
-            .into_any_element();
+        let waiting = || {
+            let key = id("forge-diff-waiting");
+            parts::waiting(key, said, ladder, theme).into_any_element()
+        };
+        let stands = uncompared(forge, cx, (ladder, theme)).unwrap_or_else(waiting);
+        return div().flex_1().child(stands).into_any_element();
     };
     let reply = match forge.stage(&query) {
         Stage::Ready(reply) => reply,

@@ -33,6 +33,7 @@ use crate::state::{Menu, Overlay, Page, Sheet};
 use crate::words;
 
 pub(crate) use lines::Block;
+pub(crate) use parts::reading_on;
 
 pub(crate) fn render(forge: &Forge, ladder: &Ladder, cx: &mut Context<Forge>) -> AnyElement {
     let theme = *cx.global::<Theme>();
@@ -82,6 +83,14 @@ fn page(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) 
             }
         }
     };
+    if let Some(absent) = crate::ui::code::absent(forge, cx, theme, ladder) {
+        let name = forge.repo_name();
+        let whole = ("forge-absent-whole", "The page");
+        let absent = parts::under_the_title(whole, [absent], ladder);
+        return design::page("forge-page-absent", name, nav, ladder, theme)
+            .children(absent)
+            .into_any_element();
+    }
     match forge.nav().pages().last().copied().unwrap_or(Page::Repos) {
         Page::Repos => repos::render(forge, nav, cx, ladder, theme),
         Page::Repo => repo::render(forge, nav, cx, ladder, theme),

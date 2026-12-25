@@ -68,11 +68,14 @@ on the squash forge staged. As the front one merges the cards move up a place an
 branch's mark, which beats once (`ui/line.rs`). A change gone from the line has merged or left it, so
 it is asked for its own state then, and the line stands as it was until that answer: only a merged one
 goes in under the mark, and one still open is out of the line. A change in no line has no such lane.
-Each change that waits is asked for by its number for its title, whatever else is open here.
+Each change that waits is asked for by its number for its title, whatever else is open here, and a press
+on any but the open one opens it.
 
 A commit's checks lead with one bar, a segment each, those that ended first (`ui/segments.rs`): a
 segment fills as its check ends on screen, green or red, and a band crosses the next two until they
-end. Under the bar are the words of it, and then each check's row.
+end. Under the bar are the words of it, and then each check's row. Its log opens from that row
+(`Forge::check_log`): in Files for a path, as the network's own checks give one, and on the web for an
+address. What a check gives that is neither is written out.
 
 The bar, its words and the front card count one set of checks (`select.rs`, `standing_checks`). A
 superseded check gave its place to a newer run, so it is left out once another status of the commit
@@ -95,6 +98,22 @@ read, as a `design::KeysOwed`, and stay where they are if the person pressed or 
 
 What happens elsewhere on the page is told once (`unseen.rs`): a write's end or refusal, a check that
 ended, that closing is final. What stood as the view opened is not told. `unseen_tests.rs` holds these.
+
+## What a press gives
+
+A value a person takes elsewhere is a `design::value_to_copy`, answered in `OnPage::answers`: a
+repository's address, a change's branch and the commits it stands between, a commit's hash and its
+tree's, a file's path and the command that pushes a first commit. A row that opens a thing keeps its
+name as words, and the copy is on the page it opens. A line comment read under its review, a commit's
+parent and a change waiting in the line each open what they name. What could not be read has a Try again
+where it says so, a folder of the tree in its own row, and a write that was refused stays with its
+reason until it is dismissed. A link to a repository the network does not have opens one page that says
+so and leads to the list (`ui::code::absent`), and a branch that could not be read says why on each tab
+(`unresolved`). A change whose two ends could not be compared says why in Files, and one
+whose branch is gone says that there and in Commits (`select::Uncompared`). A list read a page at a time
+ends in `design::show_more` or in a row that reads on as it comes into view (`components::rest_of`):
+both say when the next page is being read, and why it was refused, with the press that reads it again.
+`press_tests.rs` holds these.
 
 ## A pane too small for its page
 

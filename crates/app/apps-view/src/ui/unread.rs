@@ -1,61 +1,69 @@
 //! What of the page could not be read, each part with its own way to read it again: the rest of the
-//! page stands without it (README).
+//! page stands without it, and a part being read again says so in the refusal's place (README).
 use view::prelude::*;
 use view::{Div, Stateful};
 
 use super::On;
-use crate::Apps;
 use crate::shelf::Offering;
+use crate::{Apps, has_nothing_yet};
 
-type ReadsAgain = fn(&mut Apps, &mut Context<Apps>);
+pub struct Part {
+    pub name: &'static str,
+    pub words: String,
+    pub is_read_again: bool,
+    pub reads_again: fn(&mut Apps, &mut Context<Apps>),
+}
 
-fn part(
-    on: On,
-    (name, words, refusal): (&str, &str, &Error),
-    reads_again: ReadsAgain,
-    cx: &mut Context<Apps>,
-) -> Stateful<Div> {
+pub fn again(on: On, part: Part, cx: &mut Context<Apps>) -> Stateful<Div> {
+    if part.is_read_again {
+        return reading(part.name, on);
+    }
+    let reads_again = part.reads_again;
     let retry = cx.listener(move |view: &mut Apps, _: &ClickEvent, _, cx| reads_again(view, cx));
-    let words = format!("{words}: {}", design::sentence(refusal));
-    design::refused(name, words, on.ladder, on.theme, retry).flex_shrink_0()
+    design::refused(part.name, part.words, on.ladder, on.theme, retry).flex_shrink_0()
+}
+
+pub fn reading(name: &str, on: On) -> Stateful<Div> {
+    design::waiting(format!("{name}-reading"), "Reading", on.theme).flex_shrink_0()
 }
 
 pub fn parts(on: On, cx: &mut Context<Apps>) -> Vec<Stateful<Div>> {
-    let shelf = on.shelf;
+    let On { shelf, view, .. } = on;
     let offers = match &shelf.offering {
         Offering::Unread(refusal) => Some(refusal),
         Offering::Apps | Offering::Nothing => None,
     };
-    let each: [(&str, &str, Option<&Error>, ReadsAgain); 4] = [
-        (
-            "apps-offered",
-            "What this node offers could not be read",
-            offers,
-            Apps::reread_catalog,
-        ),
-        (
-            "apps-sent",
-            "What other networks sent could not be read",
-            shelf.sent_unread.as_ref(),
-            Apps::reread_sent,
-        ),
-        (
-            "apps-planned",
+    let offered = offers.map(|refusal| Part {
+        name: "apps-offered",
+        words: unread("What this node offers could not be read", refusal),
+        is_read_again: has_nothing_yet(&view.catalog),
+        reads_again: Apps::reread_catalog,
+    });
+    let sent = shelf.sent_unread.as_ref().map(|refusal| Part {
+        name: "apps-sent",
+        words: unread("What other networks sent could not be read", refusal),
+        is_read_again: has_nothing_yet(&view.sent),
+        reads_again: Apps::reread_sent,
+    });
+    let planned = shelf.pack.unread.as_ref().map(|refusal| Part {
+        name: "apps-planned",
+        words: unread(
             "What is planned here could not be read, so no app can be added or updated",
-            shelf.pack.unread.as_ref(),
-            Apps::reread_plan,
+            refusal,
         ),
-        (
-            "apps-followed",
-            "Whose updates come here could not be read",
-            shelf.senders_unread.as_ref(),
-            Apps::reread_senders,
-        ),
-    ];
-    let mut lines = Vec::new();
-    for (name, words, refusal, reads_again) in each {
-        let line = refusal.map(|refusal| part(on, (name, words, refusal), reads_again, cx));
-        lines.extend(line);
-    }
-    lines
+        is_read_again: has_nothing_yet(&view.plan),
+        reads_again: Apps::reread_plan,
+    });
+    let followed = shelf.senders_unread.as_ref().map(|refusal| Part {
+        name: "apps-followed",
+        words: unread("Whose updates come here could not be read", refusal),
+        is_read_again: has_nothing_yet(&view.senders),
+        reads_again: Apps::reread_senders,
+    });
+    let each = [offered, sent, planned, followed].into_iter().flatten();
+    each.map(|part| again(on, part, cx)).collect()
+}
+
+fn unread(what: &str, refusal: &Error) -> String {
+    format!("{what}: {}", design::sentence(refusal))
 }

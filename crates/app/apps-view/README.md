@@ -114,7 +114,9 @@ its way, and the page changes once both are in: an app that has just landed is n
 update between two reads.
 
 What was read stays as it was where a later read of it is refused. One that was never read costs its
-own part of the page, which a line over the list says with a Try again of its own:
+own part of the page, which a line over the list says with a Try again of its own. A press on it puts
+"Reading" in the line's place until that part is in or is refused again, and where the app is a page of
+its own the pane has the same line for what is planned, since the list is out of sight:
 
 - without what the node offers, no app is there to add, and what others sent is listed and put on as
   ever. The tabs and their numbers are left out, since they would count none. A node that offers no
@@ -125,7 +127,10 @@ own part of the page, which a line over the list says with a Try again of its ow
 - without whose updates come here, an update names no network it came from, nor says that it installs by
   itself;
 - without what runs nothing tells an app that runs from one to add, so there is no list, and Try again
-  reads the whole page.
+  reads the whole page;
+- without what apps may do on a node the list says so, and a press takes the line away until that is
+  refused again;
+- without the picked app's own part on a node the pane says so where that part would stand.
 
 ## Putting updates on
 
@@ -224,8 +229,8 @@ page's removal is not asked about there: it goes at the block the apps go at, an
 vote for either is already in, only the other is sent.
 
 A network runs bulks from protocol `abi::version::Version::Bulk`. Before that the page updates an app that
-needs no other, and for a set says that its validators vote the protocol first: it never sends a set
-in parts. The old page's removal and the web app are no part of a set, and there each goes by a press
+needs no other, and for a set says that its validators vote the protocol first, with a button to Network
+settings (`ui::to_network_settings`), where that vote is: it never sends a set in parts. The old page's removal and the web app are no part of a set, and there each goes by a press
 of its own once the reader has sent the app.
 
 ### Taking a change back
@@ -323,15 +328,17 @@ validators' vote here, as above, and bring nothing onto the network again. Its r
 has passed. A core it brought is no app: Network settings shows it.
 
 Who is followed, and whether what they send installs by itself, is one setting for the whole network, so
-Network settings changes it. The page reads only the names of those followed and whether each installs by
-itself (`senders.rs`), to say which updates need no press.
+Network settings changes it, and a network that follows none is given the button there under the line
+that says so. The page reads only the names of those followed and whether each installs by itself
+(`senders.rs`), to say which updates need no press.
 
 ## An app's part on a node
 
 An app whose code runs partly on nodes states what it asks for there (`Program::REQUIRES`, packed as
 `ducktape.requires`). The picked app shows that in plain words, where it runs, and one button for
-each node of the reader's that takes it (`crates/sdk/hosting-view`). A running app halo has a grants
-row for and that runs on no node reads "Needs a node" on the shelf.
+each node of the reader's that can run it, with what pressing it also allows there; for one whose
+computer does not accept what the app asks for, what to change there (`crates/sdk/hosting-view`). A
+running app halo has a grants row for and that runs on no node reads "Needs a node" on the shelf.
 
 halo keeps what the network allows an app there, its grants row, which only the validators' vote
 changes. Changing the code leaves the row as it was, so code that needs more would land with that part
@@ -373,7 +380,7 @@ and its words, and a search says how many apps it leaves.
 
 A press says what was sent as it is taken (`Apps::sent`), since the pane that then changes may be out
 of sight, and what it was refused for is an alert. What a check found is the pane's own line, said as
-it comes. A code is drawn whole and read in letters (`design::spelled`).
+it comes. A code is drawn whole, and a press on it copies it (`design::value_to_copy`).
 
 ## What the pane says
 

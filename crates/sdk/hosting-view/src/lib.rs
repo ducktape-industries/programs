@@ -45,6 +45,15 @@ pub enum Press {
     Stop(PlacementId),
 }
 
+impl Press {
+    pub fn is_on(&self, node: &Mine) -> bool {
+        match self {
+            Press::Run(pressed) => pressed.key == node.key,
+            Press::Stop(slot) => node.slot == Some(*slot),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
     pub kept: Option<Grants>,

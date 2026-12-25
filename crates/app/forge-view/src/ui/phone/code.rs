@@ -104,15 +104,7 @@ pub(super) fn landing(
             (ladder, theme),
         )
         .err(),
-        None => Some(
-            parts::quiet(
-                id("forge-landing-resolving"),
-                words::RESOLVING_REF,
-                ladder,
-                theme,
-            )
-            .into_any_element(),
-        ),
+        None => super::tabs::unresolved(forge, cx, ladder, theme),
     };
     file_page(
         "forge-page-landing",

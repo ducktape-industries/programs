@@ -372,7 +372,7 @@ fn a_block_page_shows_its_facts_and_its_transactions() {
     click(&mut cx, "explorer-block-11");
     shows(&cx, "Block 11");
     shows(&cx, &abi::hex(&[111; 32]));
-    shows(&cx, "validator 1 ");
+    shows(&cx, "validator 1");
     assert!(cx.find("explorer-parent").is_some());
     assert!(cx.find("explorer-tx-11-0").is_some() && cx.find("explorer-tx-11-1").is_some());
 }

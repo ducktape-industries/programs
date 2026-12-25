@@ -6,10 +6,9 @@
 //! code declares first, then the code, who changes it and what is coming.
 use super::*;
 use crate::Network;
-use crate::acting::{self, Asked, Edit, FormField, Path, Problem};
+use crate::acting::{Asked, Edit, FormField, Path, Problem};
 use crate::decode::{self, bytes_preview};
 use crate::program::{Declared, OpenProgram, Unlisted};
-use crate::state::blob_ref;
 use ::programs_contract::{NOTICE, Pending};
 use view::design::Ladder;
 
@@ -287,36 +286,11 @@ pub(super) fn program(
             theme,
         )
     });
-    let id = blob_ref(&code);
-    let copy = {
-        let id = id.clone();
-        let answer = view.here.answers.of(COPY_CODE, cx);
-        let copy = cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
-            view.copy(id.clone(), COPY_CODE, cx)
-        });
-        design::button(COPY_CODE, "Copy", ladder, theme, copy)
-            .kind(design::Kind::Outline)
-            .result(words::COPIED, answer)
-    };
-    let code_field = div()
-        .flex_1()
-        .flex()
-        .items_center()
-        .gap(design::space::MD)
-        .min_w_0()
-        .child(
-            digest("explorer-code-id", mono(id), &abi::hex(code.digest()))
-                .text_size(design::text::SECONDARY)
-                .overflow_hidden(),
-        )
-        .child(copy);
+    let look = (&design::POINTER, theme);
+    let code_field = code_id(view, &code, cx, look);
     let sizes = blob.map(|blob| words::code_size(blob, listed));
-    let built = view.source_of(name).map(|source| match source {
-        ::programs_contract::Provenance::Commit(_) => {
-            mono(words::built_from(source)).into_any_element()
-        }
-        _ => muted(&words::built_from(source), theme),
-    });
+    let built = view.source_of(name);
+    let built = built.map(|source| built_from(view, source, cx, look));
     let params = entry.map(|entry| {
         if entry.params.is_empty() {
             muted(words::NO_PARAMS, theme)
@@ -536,16 +510,18 @@ fn scheduled(
     };
     let program = change.program();
     let cancel = view.cancels(pending).map(|path| {
-        let op = acting::cancel(pending);
         let label = path.cancel_word();
         let named = format!("{label} {} {program}", change.verb());
-        press_named(
-            format!("explorer-cancel-{index}"),
-            (label, named.as_str()),
-            cx,
-            theme,
-            move |view, _, cx| view.press(path, op.clone(), cx),
-        )
+        let id = ElementId::Name(format!("explorer-cancel-{index}").into());
+        let cancelled = pending.clone();
+        let press = cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
+            view.cancel(path, &cancelled, cx)
+        });
+        design::button(id, label, ladder, theme, press)
+            .named(named)
+            .kind(design::Kind::Outline)
+            .enabled(!view.is_changing())
+            .busy(view.is_cancelling(pending))
     });
     line(ElementId::named_usize("explorer-change", index), theme)
         .child(design::badge(
@@ -698,7 +674,8 @@ fn form(
                     .child(
                         design::button("explorer-form-submit", submit, ladder, theme, send)
                             .kind(design::Kind::Primary)
-                            .enabled(!view.is_changing()),
+                            .enabled(!view.is_changing())
+                            .busy(view.is_submitting()),
                     )
                     .child(
                         design::button("explorer-form-close", "Close", ladder, theme, close)

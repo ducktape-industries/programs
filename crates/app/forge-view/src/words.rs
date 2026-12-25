@@ -14,7 +14,7 @@ use view::design;
 
 use crate::line::Turn;
 use crate::select::path_of;
-use crate::state::ReviewRefusal;
+use crate::state::{Filter, ReviewRefusal};
 
 pub(crate) fn path_text(path: &[u8]) -> String {
     String::from_utf8_lossy(path).into_owned()
@@ -44,6 +44,12 @@ pub(crate) fn bytes(size: u64) -> String {
     format!("{size} bytes")
 }
 
+pub(crate) fn push_to(address: &str) -> String {
+    format!("git push {address} main")
+}
+
+pub(crate) const PUSH_TO_BROWSE: &str = "Push code to this ref to browse it here:";
+
 pub(crate) fn endpoints(from: &[u8], into: &[u8]) -> String {
     format!("{} → {}", ref_label(from), ref_label(into))
 }
@@ -63,6 +69,14 @@ pub(crate) const READING: &str = "Reading";
 pub(crate) const READING_REPOSITORIES: &str = "Reading the repositories";
 pub(crate) const READING_REPOSITORY: &str = "Reading this repository";
 pub(crate) const RESOLVING_REF: &str = "Resolving the ref";
+pub(crate) const ALL_REPOSITORIES: &str = "All repositories";
+pub(crate) const NAMED_ELSEWHERE: &str =
+    "This network’s Forge has none by that name. Check the link, or find it in the list.";
+
+pub(crate) fn no_repository(name: &str) -> String {
+    format!("No repository named {name}")
+}
+
 pub(crate) const READING_TREE: &str = "Reading the tree";
 pub(crate) const READING_README: &str = "Reading the README";
 pub(crate) const READING_FILE: &str = "Reading the file";
@@ -74,12 +88,15 @@ pub(crate) const READING_CONVERSATION: &str = "Reading the conversation";
 pub(crate) const READING_DIFF: &str = "Reading the diff";
 pub(crate) const READING_THE_REST: &str = "Reading the rest of the diff";
 pub(crate) const READING_PEOPLE: &str = "Reading the people";
-pub(crate) const MORE_PEOPLE: &str = "Show more people";
-pub(crate) const MORE_REPOSITORIES: &str = "Show more repositories";
-pub(crate) const MORE_CHANGES: &str = "Show more changes";
-pub(crate) const EARLIER_LINES: &str = "Show earlier";
 pub(crate) const COMPARING_ENDPOINTS: &str = "Comparing the endpoints";
 pub(crate) const COMPARING: &str = "comparing";
+pub(crate) const NOT_COMPARED: &str = "not compared";
+pub(crate) const NOTHING_TO_COMPARE: &str = "Without it there is nothing to compare.";
+
+pub(crate) fn branch_is_gone(name: &str) -> String {
+    format!("Branch {name} is gone")
+}
+
 pub(crate) const COMPARING_BRANCHES: &str = "Comparing branches";
 
 pub(crate) const SUBMITTING: &str = "Submitting";
@@ -245,6 +262,18 @@ pub(crate) const NOTHING_WAITS: &str = "Nothing waits on you";
 pub(crate) const NOTHING_ASKED: &str = "No change asks for your review.";
 pub(crate) const NO_CHANGES_HERE: &str = "No changes here";
 pub(crate) const COMPARE_TO_OPEN: &str = "Compare a branch from the Refs tab to open one.";
+
+pub(crate) fn no_changes(filter: Filter, searched: &str) -> (&'static str, String) {
+    if !searched.is_empty() {
+        let under = filter.label();
+        let said = format!("No title under {under} has “{searched}”. Only titles are searched.");
+        return ("No change found", said);
+    }
+    match filter {
+        Filter::Judgment => (NOTHING_WAITS, NOTHING_ASKED.to_owned()),
+        _ => (NO_CHANGES_HERE, COMPARE_TO_OPEN.to_owned()),
+    }
+}
 pub(crate) const REVIEW_REQUESTED: &str = "review requested";
 
 pub(crate) fn comments(count: u64) -> String {
@@ -295,7 +324,16 @@ pub(crate) const BRANCH_OR_TAG: &str = "Branch or tag";
 pub(crate) const ADD_A_REVIEWER: &str = "Add a reviewer";
 pub(crate) const FILES: &str = "Files";
 pub(crate) const MEMBERS: &str = "Members";
+pub(crate) const NO_MEMBER: &str = "No member reads like that.";
 pub(crate) const REVIEWERS: &str = "Reviewers";
+
+pub(crate) const TRY_AGAIN: &str = "Try again";
+
+pub(crate) fn try_again(name: &str) -> String {
+    format!("Try to read {name} again")
+}
+
+pub(crate) const DISMISS: &str = "Dismiss";
 
 pub(crate) fn dismiss(label: &str) -> String {
     format!("Dismiss {label}")
@@ -308,12 +346,24 @@ pub(crate) fn ref_said(label: &str, is_default: bool) -> String {
     }
 }
 
-pub(crate) fn check_said(status: &CommitStatus, reporter: &str) -> String {
+pub(crate) fn check_said(status: &CommitStatus, reporter: &str, opens: bool) -> String {
     design::heard([
         reported(reporter, &status.context),
         status.state.word().to_owned(),
-        check_caption(status).unwrap_or_default(),
+        check_caption(status, opens).unwrap_or_default(),
     ])
+}
+
+pub(crate) fn open_commit(short: &str) -> String {
+    format!("Open commit {short}")
+}
+
+pub(crate) const ADDRESS: &str = "address";
+
+pub(crate) const OPEN_LOG: &str = "Open log";
+
+pub(crate) fn open_log_of(context: &str) -> String {
+    format!("Open log of {context}")
 }
 
 pub(crate) fn revoke(name: &str) -> String {
@@ -384,7 +434,15 @@ pub(crate) fn left_its_line(left: &MergeLeft) -> String {
     format!("It left its merge line: {}", left.reason)
 }
 
-pub(crate) fn merge_status(mergeability: Mergeability) -> &'static str {
+pub(crate) fn mergeability(found: Option<&Comparison>, is_comparing: bool) -> &'static str {
+    match found {
+        Some(comparison) => merge_status(comparison.mergeability),
+        None if is_comparing => COMPARING,
+        None => NOT_COMPARED,
+    }
+}
+
+fn merge_status(mergeability: Mergeability) -> &'static str {
     match mergeability {
         Mergeability::UpToDate => "already contained",
         Mergeability::FastForward => "fast-forward",
@@ -545,7 +603,7 @@ pub(crate) fn reported(reporter: &str, context: &str) -> String {
     format!("{reporter} / {context}")
 }
 
-pub(crate) fn check_caption(status: &CommitStatus) -> Option<String> {
+pub(crate) fn check_caption(status: &CommitStatus, opens: bool) -> Option<String> {
     match &status.state {
         CheckState::Superseded {
             by: Some(superseding_commit),
@@ -553,7 +611,7 @@ pub(crate) fn check_caption(status: &CommitStatus) -> Option<String> {
             "Superseded by {}",
             design::short_hex(superseding_commit)
         )),
-        _ => status.url.clone(),
+        _ => status.url.clone().filter(|_| !opens),
     }
 }
 
@@ -578,15 +636,19 @@ mod tests {
             by: Some(superseding_commit.clone()),
         };
         let caption = format!("Superseded by {}", design::short_hex(&superseding_commit));
-        assert_eq!(check_caption(&status(superseded, None)), Some(caption));
+        assert_eq!(
+            check_caption(&status(superseded, None), false),
+            Some(caption)
+        );
     }
 
     #[test]
-    fn any_other_check_is_captioned_with_its_log() {
+    fn a_checks_log_is_written_out_only_where_nothing_opens_it() {
         let log = "/home/forge/checks/programs/c/tests/crates-1/log";
         let passed = status(CheckState::Passed, Some(log));
-        assert_eq!(check_caption(&passed), Some(log.to_owned()));
+        assert_eq!(check_caption(&passed, false), Some(log.to_owned()));
+        assert_eq!(check_caption(&passed, true), None);
         let unnamed = status(CheckState::Superseded { by: None }, None);
-        assert_eq!(check_caption(&unnamed), None);
+        assert_eq!(check_caption(&unnamed, false), None);
     }
 }

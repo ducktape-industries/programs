@@ -16,7 +16,7 @@ use crate::Forge;
 use crate::state::is_narrow;
 use crate::tree::{Key, Row, Slot};
 use crate::turned::Turned;
-use crate::ui::components::{button, empty_state, id, path_text, quiet, waiting};
+use crate::ui::components::{button, copied, empty_state, id, path_text, waiting};
 use crate::ui::staged;
 use crate::words;
 use forge_contract::{BlobView, Content, EntryKind, Query, Reply};
@@ -52,11 +52,8 @@ const GLYPH: Rems = design::rem(12.);
 fn tree(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let column = tree_column(forge, theme);
     let Some(query) = forge.tree_query(Vec::new()) else {
-        let waiting = match forge.resolves() {
-            true => no_commits(forge, theme, ladder),
-            false => waiting(words::RESOLVING_REF, theme),
-        };
-        return column.child(waiting).into_any_element();
+        let state = unresolved(forge, cx, theme, ladder);
+        return column.child(state).into_any_element();
     };
     if let Err(state) = staged(
         forge,
@@ -153,7 +150,8 @@ fn tree_rows(forge: &Forge, rows: Vec<Row>, cx: &mut Context<Forge>, theme: &The
     let press = Rc::new(cx.listener(|forge, row: &Row, _, cx| match &row.slot {
         Slot::Entry { .. } if row.is_dir() => forge.toggle_dir(row.path.clone(), cx),
         Slot::Entry { oid, .. } => forge.open_file(row.path.clone(), oid.clone(), cx),
-        Slot::Loading | Slot::Failed(_) => {}
+        Slot::Failed { dir, .. } => forge.retry_dir(dir, cx),
+        Slot::Loading => {}
     }));
     let count = rows.len();
     let paint = move |index: usize| tree_row(&rows[index], &marks, press.clone(), &theme);
@@ -189,18 +187,37 @@ fn tree_row(
     let indent = space::SM + INDENT_STEP * entry.depth as f32;
     let kind = match &entry.slot {
         Slot::Entry { kind, .. } => *kind,
-        Slot::Loading | Slot::Failed(_) => {
-            let said = match &entry.slot {
-                Slot::Failed(sentence) => quiet(sentence.clone(), theme),
-                _ => waiting(words::READING, theme),
-            };
-            return div()
+        Slot::Loading | Slot::Failed { .. } => {
+            let line = div()
                 .min_h(design::size::ROW)
                 .flex()
                 .items_center()
+                .gap(space::SM)
                 .pl(indent + GLYPH + space::XS)
-                .child(said)
-                .into_any_element();
+                .pr(space::SM);
+            let Slot::Failed { dir, why } = &entry.slot else {
+                return line
+                    .child(waiting(words::READING, theme))
+                    .into_any_element();
+            };
+            let dir = path_text(dir);
+            let (key, row) = (format!("forge-tree-{dir}"), entry.clone());
+            let retry = move |_: &ClickEvent, window: &mut Window, app: &mut App| {
+                press(&row, window, app);
+            };
+            let again = id(format!("{key}-retry"));
+            let again = button(again, words::TRY_AGAIN, &design::POINTER, theme, retry)
+                .named(words::try_again(&dir))
+                .small();
+            let why = div()
+                .id(id(format!("{key}-refused")))
+                .min_w_0()
+                .truncate()
+                .text_size(design::text::SECONDARY)
+                .text_color(theme.danger)
+                .child(why.clone());
+            let why = design::announced(why);
+            return line.child(why).child(again).into_any_element();
         }
     };
     let is_dir = kind == EntryKind::Directory;
@@ -258,16 +275,69 @@ fn tree_row(
     line.into_any_element()
 }
 
-pub(crate) fn no_commits(forge: &Forge, theme: &Theme, ladder: &Ladder) -> AnyElement {
-    let address = forge.repo_link(&forge.repo_name());
+pub(crate) fn absent(
+    forge: &Forge,
+    cx: &mut Context<Forge>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    if !forge.is_absent() {
+        return None;
+    }
+    let open = cx.listener(|forge, _: &ClickEvent, _, cx| forge.open_repos(cx));
+    let list = id("forge-absent-list");
+    let list = button(list, words::ALL_REPOSITORIES, ladder, theme, open);
+    let state = empty_state(
+        id("forge-absent"),
+        "file-question-mark",
+        words::no_repository(&forge.repo_name()),
+        words::NAMED_ELSEWHERE,
+        ladder,
+        theme,
+    );
+    Some(
+        state
+            .child(div().mt(space::SM).child(list.small()))
+            .into_any_element(),
+    )
+}
+
+pub(crate) fn unresolved(
+    forge: &Forge,
+    cx: &mut Context<Forge>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let read = forge.head_query().map(|head| {
+        let said = words::RESOLVING_REF;
+        staged(forge, &head, "forge-ref", said, cx, theme, ladder)
+    });
+    match read {
+        Some(Err(state)) => state,
+        _ => no_commits(forge, cx, theme, ladder),
+    }
+}
+
+pub(crate) fn no_commits(
+    forge: &Forge,
+    cx: &mut Context<Forge>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let command = words::push_to(&forge.repo_link(&forge.repo_name()));
+    let command = design::value_to_copy("forge-push-copy", "command", command, ladder, theme);
+    let command = div()
+        .text_type(ladder.secondary)
+        .child(copied(command.mono(), forge, cx));
     empty_state(
         id("forge-tree-no-commits"),
         "git-commit-horizontal",
         words::NO_COMMITS_YET,
-        format!("Push code to this ref to browse it here: `git push {address} main`."),
+        words::PUSH_TO_BROWSE,
         ladder,
         theme,
     )
+    .child(command)
     .into_any_element()
 }
 

@@ -3,8 +3,9 @@ use view::design::{Items, Kind};
 use view::prelude::*;
 use view::{Div, Stateful};
 
+use super::unread::Part;
 use super::words::{NOT_ALLOWED, OFFERS_NOTHING, state};
-use super::{On, problems, unread};
+use super::{On, problems, to_network_settings, unread};
 use crate::shelf::Offering;
 use crate::{Apps, Busy, Filter, Group};
 
@@ -32,12 +33,15 @@ fn head(on: On, cx: &mut Context<Apps>) -> Div {
         shelf.follows_nothing().then_some(FOLLOWS_NOTHING),
     ];
     let notes = notes.into_iter().flatten();
+    let follows_nothing = shelf.follows_nothing();
+    let settings = follows_nothing.then(|| to_network_settings("apps-follow", on));
     div()
         .flex()
         .flex_col()
         .gap(design::space::SM)
         .children(verb)
         .children(notes.map(|note| design::quiet(note, on.theme)))
+        .children(settings.flatten())
         .children(problems(view.said(&[fetches]), on))
 }
 
@@ -121,6 +125,7 @@ pub fn side(on: On, chosen: Option<&str>, cx: &mut Context<Apps>) -> Stateful<Di
         shelf,
         ladder,
         theme,
+        ..
     } = on;
     let changed = cx.listener(|_: &mut Apps, _: &view::wire::TextChange, _, cx| cx.notify());
     let input = Input::new("apps-search", &view.search, "Search apps")
@@ -143,15 +148,14 @@ pub fn side(on: On, chosen: Option<&str>, cx: &mut Context<Apps>) -> Stateful<Di
         .child(find)
         .children(unread::parts(on, cx));
     if let Loadable::Failed(refusal) = &*view.nodes {
-        let unread = format!(
-            "What apps may do on a node could not be read: {}",
-            design::sentence(refusal)
-        );
-        side = side.child(
-            super::unread("apps-nodes-unread", unread, on)
-                .px(design::space::BLOCK)
-                .py(design::space::SM),
-        );
+        let why = design::sentence(refusal);
+        let part = Part {
+            name: "apps-nodes",
+            words: format!("What apps may do on a node could not be read: {why}"),
+            is_read_again: false,
+            reads_again: Apps::reread_nodes,
+        };
+        side = side.child(unread::again(on, part, cx));
     }
     let listed = view.listed(shelf);
     let has_rows = !listed.is_empty();

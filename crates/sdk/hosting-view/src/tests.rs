@@ -5,7 +5,7 @@ use halo::{Capability, Grants, Op};
 use program::requires::StatedHalo;
 
 use crate::ui::never_run;
-use crate::{Hosted, Row, allows, lacking, motion};
+use crate::{Hosted, Mine, Press, Row, allows, lacking, motion};
 
 const MODEL: &str = "ducktape-industries/model";
 
@@ -75,6 +75,24 @@ fn a_row_from_before_a_grant_was_needed_is_voted_that_grant_alone() {
         ),
         [voted(row(Vec::new(), &["identity"]))]
     );
+}
+
+#[test]
+fn a_node_read_anew_while_its_press_is_out_is_still_the_one_pressed() {
+    let node = |key: u8, refuses: Vec<Capability>, slot: Option<u64>| Mine {
+        key: vec![key; 32],
+        slot,
+        only_you: false,
+        by_vote: false,
+        refuses,
+        computer_lacks: Vec::new(),
+    };
+    let run = Press::Run(node(1, vec![Http], None));
+    assert!(run.is_on(&node(1, Vec::new(), None)), "allowed meanwhile");
+    assert!(!run.is_on(&node(2, vec![Http], None)));
+    let stop = Press::Stop(4);
+    assert!(stop.is_on(&node(1, Vec::new(), Some(4))));
+    assert!(!stop.is_on(&node(2, Vec::new(), Some(5))));
 }
 
 #[test]

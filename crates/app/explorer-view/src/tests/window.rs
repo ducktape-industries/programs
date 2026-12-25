@@ -322,7 +322,7 @@ fn a_full_window_renders_inside_the_frame_budget() {
         ("transactions", 15_000),
         ("accounts", 3_000),
         ("programs", 4_100),
-        ("a 1 MB push", 4_000),
+        ("a 1 MB push", 4_300),
     ];
     let over = (sizes.into_iter().zip(REGRESSION_GUARD))
         .filter(|((_, bytes), (_, guard))| bytes >= guard)

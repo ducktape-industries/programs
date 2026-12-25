@@ -21,6 +21,7 @@ use crate::list;
 use crate::select::{revision_name, summary_of};
 use crate::state::{Dropdown, Menu, Progress, Scope};
 use crate::ui::branch::{self, Place};
+use crate::ui::components::rest_of;
 use crate::words::{self, ref_label};
 use crate::{Forge, Stage};
 use forge_contract::{ChangeState, ChangeSummary, CommitInfo, Query, Reply, Revision};
@@ -551,7 +552,7 @@ fn reading(element_id: &str, text: &str, ladder: &Ladder, theme: &Theme) -> AnyE
     waiting(key, text.to_owned(), ladder, theme).into_any_element()
 }
 
-fn refused(
+pub(crate) fn refused(
     query: &Query,
     element_id: &str,
     refusal: &view::host::Error,
@@ -566,20 +567,6 @@ fn refused(
 pub(crate) fn reading_on(key: &str, text: &str, ladder: &Ladder, theme: &Theme) -> AnyElement {
     waiting(id(key.to_owned()), text.to_owned(), ladder, theme)
         .min_h(ladder.row_tall)
-        .into_any_element()
-}
-
-pub(crate) fn more(
-    key: &str,
-    label: &'static str,
-    ladder: &Ladder,
-    theme: &Theme,
-    press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> AnyElement {
-    div()
-        .px(design::space::BLOCK)
-        .py(design::space::SM)
-        .child(design::button(id(key.to_owned()), label, ladder, theme, press).small())
         .into_any_element()
 }
 
@@ -649,7 +636,7 @@ pub(crate) fn pending(
             let dismissed = |tone| {
                 notice_action(
                     id(format!("forge-pending-{at}-dismiss")),
-                    "Dismiss",
+                    words::DISMISS,
                     tone,
                     (ladder, theme),
                     dismiss,
@@ -1274,11 +1261,20 @@ fn ref_sheet_list(
         composite.items().goes_on(on.is_some()),
         (*ladder, *theme),
     );
-    let paint = cx.processor(move |forge, range: Range<usize>, _, _| {
+    let look = (*ladder, *theme);
+    let paint = cx.processor(move |forge, range: Range<usize>, _, cx| {
         if let Some(query) = on.as_ref().filter(|_| range.end > count) {
             forge.read_on(query);
         }
-        range.map(&row).collect::<Vec<AnyElement>>()
+        let drawn = |index: usize| match on.as_ref().filter(|_| index == count) {
+            Some(query) => {
+                let more = ("forge-refs-more", words::READING_REFS);
+                let listed = forge.refs.get(query);
+                rest_of(listed, query, more, cx, (&look.0, &look.1))
+            }
+            None => row(index),
+        };
+        range.map(drawn).collect::<Vec<AnyElement>>()
     });
     let key = format!("{}-items", menu.key());
     let rows = (rows, Holds::Titles);
@@ -1299,7 +1295,7 @@ fn ref_rows(
 ) -> impl Fn(usize) -> AnyElement + 'static {
     move |index| {
         let Some(name) = names.get(index) else {
-            return reading_on("forge-refs-more", words::READING_REFS, &ladder, &theme);
+            return div().into_any_element();
         };
         let mut row = Row::data(
             id(format!("forge-ref-{}", crate::words::path_text(name))),
@@ -1395,20 +1391,13 @@ fn people_rows(
         return waiting(id(key), words::READING_PEOPLE, ladder, theme).into_any_element();
     }
     let press = cx.listener(|forge, _: &ClickEvent, _, cx| forge.show_more_people(cx));
-    let further = forge.people.goes_on().then(|| {
-        more(
-            &format!("{}-more", ask.key),
-            words::MORE_PEOPLE,
-            ladder,
-            theme,
-            press,
-        )
-    });
+    let (key, further) = (format!("{}-more", ask.key), forge.people.further());
+    let further = design::show_more(further, (&key, "people"), ladder, theme, press);
     let none = people.is_empty() && further.is_none();
     if none {
         return quiet(
             id(format!("{}-none", ask.key)),
-            "No member reads like that.",
+            words::NO_MEMBER,
             ladder,
             theme,
         )

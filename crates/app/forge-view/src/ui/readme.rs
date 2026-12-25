@@ -5,7 +5,7 @@ use view::{Div, Stateful};
 
 use crate::Forge;
 use crate::markdown::links;
-use crate::ui::code::no_commits;
+use crate::ui::code::unresolved;
 use crate::ui::components::{empty_state, id, path_text, quiet};
 use crate::ui::staged;
 use crate::words;
@@ -27,10 +27,7 @@ pub(crate) fn render(
         .flex_col();
     let Some(root) = forge.tree_query(Vec::new()) else {
         return page
-            .child(match forge.resolves() {
-                true => no_commits(forge, theme, ladder),
-                false => quiet(words::RESOLVING_REF, theme),
-            })
+            .child(unresolved(forge, cx, theme, ladder))
             .into_any_element();
     };
     if let Err(state) = staged(

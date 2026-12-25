@@ -87,6 +87,27 @@ fn a_refusal_of_a_closed_forms_op_is_not_said_on_the_form_opened_since() {
 }
 
 #[test]
+fn only_the_form_that_sent_a_change_is_busy_with_it() {
+    let (mut cx, _session) = removing_chat();
+    let stands = |cx: &mut TestAppContext| {
+        [false, true].map(|touch| {
+            cx.simulate_touch(touch);
+            cx.run_until_parked();
+            let submit = &cx.interactivity("explorer-form-submit").aria;
+            (submit.disabled, submit.busy)
+        })
+    };
+    assert!(stands(&mut cx).iter().all(|(_, is_busy)| *is_busy));
+    cx.simulate_touch(false);
+    cx.run_until_parked();
+    cx.simulate_click("explorer-form-close");
+    cx.run_until_parked();
+    cx.simulate_click("explorer-upgrade-chat");
+    cx.run_until_parked();
+    assert_eq!(stands(&mut cx), [(Some(true), false); 2]);
+}
+
+#[test]
 fn a_form_waits_for_its_account_to_be_told_again() {
     let (mut cx, session) = removing_chat();
     session.send(session_of(None, ADA));

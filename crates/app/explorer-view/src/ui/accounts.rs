@@ -4,7 +4,7 @@ use crate::accounts::AccountList;
 use crate::decode::scheme;
 use identity_contract::Account;
 use view::Rems;
-use view::design::Ladder;
+use view::design::{Further, Ladder};
 
 const DAY_SIDE: f32 = 21.;
 const DAYS_PADDING: Rems = design::space::BLOCK;
@@ -21,8 +21,13 @@ pub(super) fn accounts(
         Err(Some(refusal)) => return failed(&design::sentence(&refusal), cx, theme, ladder),
         Err(None) => return waiting("explorer-accounts-loading", words::READING_ACCOUNTS, theme),
     };
-    let count = listed.rows().len() + usize::from(listed.goes_on());
-    let list = rows("explorer-accounts-list", "Accounts", view).goes_on(listed.goes_on());
+    let refused = match listed.further() {
+        Further::Refused(why) => Some(failed(&design::sentence(why), cx, theme, ladder)),
+        Further::Ended | Further::Offered | Further::Reading => None,
+    };
+    let reads_on = listed.goes_on() & refused.is_none();
+    let count = listed.rows().len() + usize::from(reads_on);
+    let list = rows("explorer-accounts-list", "Accounts", view).goes_on(reads_on);
     let list = list.ranged(
         count,
         |view, index| {
@@ -65,6 +70,7 @@ pub(super) fn accounts(
             heading("explorer-accounts-heading", "Accounts", counted, theme)
                 .mr(design::bar_room(ladder.touch)),
         )
+        .children(refused)
         .child(list.build(cx))
         .into_any_element()
 }
@@ -217,7 +223,7 @@ pub(super) fn account(
                 .border_t_1()
                 .border_color(theme.border)
                 .child(activity)
-                .child(side(view, page, account, theme)),
+                .child(side(view, page, account, cx, theme)),
         )
         .into_any_element()
 }
@@ -260,14 +266,31 @@ fn title(view: &Explorer, account: &Account, cx: Cx, theme: &Theme) -> impl Into
         ))
 }
 
-pub(super) fn key_id(id: impl Into<ElementId>, key: &identity_contract::Key) -> Stateful<Div> {
-    let (scheme, short) = (scheme(key.scheme), short(&key.key));
-    let read = format!("{scheme} {}", design::spelled(&short));
-    design::read_as(mono(format!("{scheme} {short}")).id(id), read)
+pub(super) fn key_id(
+    view: &Explorer,
+    index: usize,
+    key: &identity_contract::Key,
+    cx: &Context<Explorer>,
+    look: (&Ladder, &Theme),
+) -> Div {
+    let named = (format!("explorer-device-key-{index}"), "key");
+    div()
+        .flex()
+        .items_center()
+        .gap(design::space::XS)
+        .child(mono(scheme(key.scheme)))
+        .child(super::short_hash(view, named, &key.key, cx, look))
 }
 
-fn side(view: &Explorer, page: &OpenAccount, account: &Account, theme: &Theme) -> impl IntoElement {
+fn side(
+    view: &Explorer,
+    page: &OpenAccount,
+    account: &Account,
+    cx: Cx,
+    theme: &Theme,
+) -> impl IntoElement {
     let now = view.now();
+    let look = (&design::POINTER, theme);
     let devices = account.keys().iter().enumerate().map(|(index, key)| {
         let last = page.last_signed(&key.key);
         let label = key.label.clone().unwrap_or_else(|| words::device(index));
@@ -281,10 +304,9 @@ fn side(view: &Explorer, page: &OpenAccount, account: &Account, theme: &Theme) -
             .border_color(theme.border)
             .child(div().min_w_0().truncate().child(label))
             .child(
-                key_id(("explorer-device-key", index), key)
+                key_id(view, index, key, cx, look)
                     .flex_1()
                     .min_w_0()
-                    .truncate()
                     .text_size(design::text::CAPTION)
                     .text_color(theme.muted),
             )
@@ -295,10 +317,18 @@ fn side(view: &Explorer, page: &OpenAccount, account: &Account, theme: &Theme) -
                     .text_color(theme.muted),
             )
     });
+    let devices: Vec<Div> = devices.collect();
     let used = page.programs_used();
     let used_heading =
         (!used.is_empty()).then(|| heading("explorer-used-heading", "Programs used", None, theme));
     let programs = used.into_iter().map(|(program, count)| {
+        let sent = link(
+            format!("explorer-used-{program}"),
+            abi::shown_name(program).to_owned(),
+            Route::Transactions(Some(program.to_owned())),
+            cx,
+            theme,
+        );
         div()
             .flex()
             .items_center()
@@ -306,7 +336,7 @@ fn side(view: &Explorer, page: &OpenAccount, account: &Account, theme: &Theme) -
             .px(design::space::BLOCK)
             .border_b_1()
             .border_color(theme.border)
-            .child(mono(abi::shown_name(program).to_owned()).flex_1())
+            .child(div().flex_1().min_w_0().flex().child(sent))
             .child(mono(words::tx_count(count)).text_color(theme.muted))
     });
     div()

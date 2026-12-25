@@ -352,6 +352,40 @@ fn refused_accounts_say_why_and_retry_reads_again() {
 }
 
 #[test]
+fn a_page_of_accounts_that_was_refused_says_why_and_is_read_again_by_a_press() {
+    let member = |number: u64| {
+        let name = format!("Member {number}");
+        account(number, &name, identity_contract::mock::user(number))
+    };
+    let members = || (1..=130).map(member).collect::<Vec<_>>();
+    for is_phone in [false, true] {
+        let mut cx = TestAppContext::new();
+        node(&mut cx, Rc::new(RefCell::new(12)));
+        accounts(&cx, members());
+        cx.open::<Explorer>();
+        cx.run_until_parked();
+        if is_phone {
+            cx.simulate_touch(true);
+            cx.simulate_resize(390., 844.);
+        }
+        cx.simulate_click("explorer-tab-accounts");
+        cx.run_until_parked();
+        let why = "identity is starting";
+        cx.host().refuse::<Query<Identity>>("unavailable", why);
+        cx.simulate_range("explorer-accounts-list", 40..51);
+        cx.run_until_parked();
+        assert!(cx.has_text(why), "{:?}", cx.texts());
+        assert!(!cx.has_text("Reading accounts"), "{:?}", cx.texts());
+        accounts(&cx, members());
+        cx.simulate_click("explorer-retry");
+        cx.run_until_parked();
+        assert!(!cx.has_text(why), "{:?}", cx.texts());
+        cx.simulate_range("explorer-accounts-list", 45..55);
+        assert!(cx.find("explorer-account-55").is_some(), "{:?}", cx.texts());
+    }
+}
+
+#[test]
 fn a_pushed_head_asks_for_the_blocks_since_the_top() {
     let mut cx = TestAppContext::new();
     let heads = cx.host().stream::<ChainHeads>();

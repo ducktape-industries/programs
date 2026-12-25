@@ -121,6 +121,15 @@ fn takes(waiting: &Waiting, sent: Op, by: Option<u64>) {
 }
 
 fn programs_answer(cx: &TestAppContext, namespace: Option<Holder>, waiting: Waiting) {
+    programs_run(cx, namespace, waiting, &["chat"]);
+}
+
+fn programs_run(
+    cx: &TestAppContext,
+    namespace: Option<Holder>,
+    waiting: Waiting,
+    running: &'static [&'static str],
+) {
     cx.host().handle::<Asked<Identity>>(|query| match query {
         identity::Query::OfProgram { .. } => Ok(identity::Reply::Number(None)),
         other => panic!("unexpected query: {other:?}"),
@@ -129,11 +138,13 @@ fn programs_answer(cx: &TestAppContext, namespace: Option<Holder>, waiting: Wait
         Ok(match query {
             programs::Query::Roster => programs::Reply::Roster {
                 height: HEIGHT,
-                programs: vec![programs::Entry {
-                    program: "chat".into(),
-                    code: abi::BlobId::Sha256([7; 32]),
-                    params: Vec::new(),
-                }],
+                programs: (running.iter())
+                    .map(|program| programs::Entry {
+                        program: (*program).into(),
+                        code: abi::BlobId::Sha256([7; 32]),
+                        params: Vec::new(),
+                    })
+                    .collect(),
                 views: Vec::new(),
             },
             programs::Query::Roles => {
@@ -225,6 +236,7 @@ struct Hosting {
     chat: Option<Vec<Capability>>,
     rank: Option<Vec<Capability>>,
     takes: Vec<Capability>,
+    barred: Vec<Capability>,
     chain_places: bool,
     slot: Option<Vec<u64>>,
     more_nodes: u8,
@@ -298,7 +310,7 @@ fn hosting(cx: &TestAppContext, hosting: Hosting) {
             Query::Hosting { .. } => Reply::Hosting(Some(halo::Hosting {
                 node: node.clone(),
                 chain_places: hosting.chain_places,
-                allowed: hosting.takes.clone(),
+                allowed: [hosting.takes.clone(), hosting.barred.clone()].concat(),
                 takes: hosting.takes.clone(),
             })),
             Query::Terms { .. } => Reply::Terms(Some(halo::Terms {
@@ -411,6 +423,52 @@ fn a_founder_places_an_app_by_the_vote_so_everyone_here_may_call_it() {
 }
 
 #[test]
+fn of_two_nodes_the_one_pressed_is_seen_to_go() {
+    let on = Hosting {
+        chat: Some(CALLS_OUT.to_vec()),
+        takes: CALLS_OUT.to_vec(),
+        more_nodes: 1,
+        ..Hosting::default()
+    };
+    let mut cx = chat_on_a_node(false, on, false);
+    cx.host().never::<Submit<Halo>>();
+    cx.simulate_click(&press_id());
+    cx.run_until_parked();
+    let other = format!("on-node-{}", abi::hex(&[HERE[0] + 1; 32]));
+    assert!(cx.interactivity(&press_id()).aria.busy);
+    let other = cx.interactivity(&other).aria.clone();
+    assert_eq!((other.disabled, other.busy), (Some(true), false));
+}
+
+#[test]
+fn a_node_is_busy_on_the_page_of_the_app_pressed_and_on_no_others() {
+    const RANK: &str = "ducktape-industries/rank";
+    let on = Hosting {
+        chat: Some(CALLS_OUT.to_vec()),
+        rank: Some(CALLS_OUT.to_vec()),
+        takes: CALLS_OUT.to_vec(),
+        ..Hosting::default()
+    };
+    let me = Some(Holder::Account(21));
+    let mut cx = opened_where(false, me.clone(), false, |cx| {
+        hosting(cx, on);
+        programs_run(cx, me, Waiting::default(), &["chat", RANK]);
+    });
+    cx.host().never::<Submit<Halo>>();
+    let stands = |cx: &mut TestAppContext, app: &str| {
+        cx.simulate_click(&format!("app-{app}"));
+        cx.run_until_parked();
+        let run = &cx.interactivity(&press_id()).aria;
+        (run.disabled, run.busy)
+    };
+    stands(&mut cx, "chat");
+    cx.simulate_click(&press_id());
+    cx.run_until_parked();
+    assert_eq!(stands(&mut cx, RANK), (Some(true), false));
+    assert!(stands(&mut cx, "chat").1, "it is still on its way");
+}
+
+#[test]
 fn an_app_on_the_readers_node_is_stopped_there() {
     let on = Hosting {
         chat: Some(CALLS_OUT.to_vec()),
@@ -435,15 +493,41 @@ fn an_app_on_the_readers_node_is_stopped_there() {
 }
 
 #[test]
-fn an_app_that_asks_for_what_the_node_does_not_take_has_no_button() {
+fn what_an_app_asks_and_its_owner_never_allowed_there_is_allowed_by_running_it() {
     let on = Hosting {
         chat: Some(vec![Capability::Submit, Capability::Screen]),
         takes: CALLS_OUT.to_vec(),
         ..Hosting::default()
     };
+    let mut cx = chat_on_a_node(false, on, false);
+    let says = "Your node does not allow this app to see the screen. Running it there allows that, for every app on that node.";
+    assert!(cx.has_text(says), "{:?}", cx.texts());
+    cx.simulate_click(&press_id());
+    cx.run_until_parked();
+    let allow = halo::Op::ChangeAllowed {
+        node: HERE.to_vec(),
+        add: vec![Capability::Screen],
+        remove: Vec::new(),
+    };
+    let place = halo::Op::PlaceOn {
+        node: HERE.to_vec(),
+        program: "chat".into(),
+        folder: None,
+    };
+    assert_eq!(cx.host().requests::<Submit<Halo>>(), vec![allow, place]);
+}
+
+#[test]
+fn an_app_the_computer_does_not_accept_says_what_to_change_there() {
+    let on = Hosting {
+        chat: Some(vec![Capability::Submit, Capability::Screen]),
+        takes: CALLS_OUT.to_vec(),
+        barred: vec![Capability::Screen],
+        ..Hosting::default()
+    };
     let cx = chat_on_a_node(false, on, false);
-    let refused = "Your node does not allow this app to see the screen.";
-    assert!(cx.has_text(refused), "{:?}", cx.texts());
+    let says = "Your node's computer does not accept what this app asks for. To run it there, add screen to accepts in that computer's halo-node.toml and start it again.";
+    assert!(cx.has_text(says), "{:?}", cx.texts());
     assert!(cx.find(&press_id()).is_none(), "{:?}", cx.texts());
 }
 

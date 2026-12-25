@@ -25,6 +25,8 @@ program = { path = "../../sdk/program" }
 # the votes that do, and running it on one
 hosting-view = { path = "../../sdk/hosting-view" }
 halo-contract = { path = "../../system/halo/contract" }
+# mints the link that opens Network settings
+ducklink = { workspace = true }
 futures.workspace = true
 # the name each linked network goes by
 crosspond-contract = { path = "../../system/crosspond/contract" }

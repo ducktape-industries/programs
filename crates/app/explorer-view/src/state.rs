@@ -12,7 +12,7 @@ use view::prelude::*;
 
 use crate::account::OpenAccount;
 use crate::accounts::AccountList;
-use crate::acting::{Form, Reader};
+use crate::acting::{Changing, Form, Reader};
 use crate::block::OpenBlock;
 use crate::chain::Chain;
 use crate::program::OpenProgram;
@@ -319,7 +319,7 @@ pub struct Explorer {
     pub(crate) form: Option<Entity<Form>>,
     /// the change to what the network runs that is out, one at a time whoever reads
     #[serde(skip)]
-    pub(crate) changing: Option<Task<()>>,
+    pub(crate) changing: Option<Changing>,
     #[serde(skip)]
     pub(crate) schemas: crate::sending::Schemas,
     #[serde(skip)]

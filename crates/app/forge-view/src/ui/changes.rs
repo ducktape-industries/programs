@@ -10,8 +10,7 @@ use view::{Div, Stateful, wire};
 use crate::Forge;
 use crate::state::{ChangeForm, Filter, RepoTab};
 use crate::turned::Turned;
-use crate::ui::commits::reading_on;
-use crate::ui::components::{badge, button, empty_state, heading, id, quiet};
+use crate::ui::components::{badge, button, empty_state, heading, id, quiet, rest_of, waiting};
 use crate::ui::{landed, pending, staged};
 use crate::words;
 use forge_contract::{ChangeState, ChangeSummary, Query, ReviewCounts};
@@ -31,7 +30,7 @@ pub(crate) fn render(
         .flex_1()
         .min_h(px(0.))
         .child(filters(forge, cx, theme, &ladder))
-        .child(pending(forge, &forge.changes_scope(), theme));
+        .child(pending(forge, &forge.changes_scope(), cx, theme, &ladder));
     if let Some(form) = forge.change_form() {
         column = column.child(self::form(form, forge, cx, theme, &ladder));
     }
@@ -78,20 +77,13 @@ pub(crate) fn render(
     let shown = shown(forge, &query);
     let none = shown.is_empty() && !goes_on;
     if none {
+        let (title, said) = words::no_changes(forge.filter, forge.change_search.text().trim());
         return column
             .child(empty_state(
                 id("forge-changes-empty"),
                 "git-pull-request",
-                if forge.filter == Filter::Judgment {
-                    words::NOTHING_WAITS
-                } else {
-                    words::NO_CHANGES_HERE
-                },
-                if forge.filter == Filter::Judgment {
-                    words::NOTHING_ASKED
-                } else {
-                    words::COMPARE_TO_OPEN
-                },
+                title,
+                said,
                 &ladder,
                 theme,
             ))
@@ -140,14 +132,16 @@ pub(crate) fn render(
         count + usize::from(goes_on),
         None,
         Some(&forge.changes_scroll),
-        cx.processor(move |forge: &mut Forge, range: Range<usize>, _, _| {
+        cx.processor(move |forge: &mut Forge, range: Range<usize>, _, cx| {
             if range.end > count {
                 forge.read_on(&query);
             }
             let listed = forge.listed_changes(&query);
             let row = |index: usize| {
                 if index == count {
-                    return reading_on("forge-changes-more", words::READING_CHANGES, &theme);
+                    let more = ("forge-changes-more", words::READING_CHANGES);
+                    let listed = forge.changes.get(&query);
+                    return rest_of(listed, &query, more, cx, (&ladder, &theme));
                 }
                 let summary = shown.get(index).and_then(|at| listed.get(*at));
                 let row = summary.map(|summary| {
@@ -520,8 +514,7 @@ fn reviewers(
         }
     };
     let named = ("forge-reviewers", words::REVIEWERS);
-    let picker = people_picker(forge, named, &form.reviewers, toggle, cx, theme, ladder);
-    let (row, people) = picker.unwrap_or_else(|| (div().id(named.0), Vec::new()));
+    let (row, people) = people_picker(forge, named, &form.reviewers, toggle, cx, theme, ladder);
     let row = row
         .flex()
         .flex_wrap()
@@ -543,18 +536,11 @@ pub(crate) fn people_picker(
     cx: &mut Context<Forge>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Option<(Stateful<Div>, Vec<AnyElement>)> {
-    let more = forge.people.goes_on().then(|| {
-        let press = cx.listener(|forge, _: &ClickEvent, _, cx| forge.show_more_people(cx));
-        button(
-            id(format!("{key}-more")),
-            words::MORE_PEOPLE,
-            ladder,
-            theme,
-            press,
-        )
-        .into_any_element()
-    });
+) -> (Stateful<Div>, Vec<AnyElement>) {
+    let press = cx.listener(|forge, _: &ClickEvent, _, cx| forge.show_more_people(cx));
+    let (more, further) = (format!("{key}-more"), forge.people.further());
+    let more = design::show_more(further, (&more, "people"), ladder, theme, press);
+    let more = more.map(|more| more.px_0().into_any_element());
     let offered = forge.offered();
     let others = chosen.iter().filter(|person| !offered.contains(person));
     let people: Vec<forge_contract::Principal> = others.chain(&offered).cloned().collect();
@@ -572,7 +558,11 @@ pub(crate) fn people_picker(
     });
     let presses: Vec<design::Presses> = presses.collect();
     if presses.is_empty() {
-        return more.map(|more| (div().id(key), vec![more]));
+        let nobody = || match forge.people.is_loading() {
+            true => waiting(words::READING_PEOPLE, theme),
+            false => quiet(words::NO_MEMBER, theme),
+        };
+        return (div().id(key), vec![more.unwrap_or_else(nobody)]);
     }
     let stand = &forge.on_page.people;
     let moved = cx.processor(|forge, stand: design::Stand, _, cx| {
@@ -592,5 +582,5 @@ pub(crate) fn people_picker(
             .into_any_element()
     });
     let people = people.chain(more).collect();
-    Some((list, people))
+    (list, people)
 }

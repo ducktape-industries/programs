@@ -9,16 +9,15 @@ use view::design::space;
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use crate::actions::COPY_CODE;
 use crate::decode::{bytes_preview, plural};
 use crate::program::{Declared, OpenProgram};
-use crate::state::blob_ref;
+use crate::ui::{built_from, code_id};
 use crate::words;
 use crate::{Cx, Explorer, Network, Route};
 
 use super::Look;
 use super::parts::{
-    Press, aside, copy_link, data, empty, key_value, opens, over, quiet, refused, scroller, section,
+    aside, copy_link, data, empty, key_value, opens, over, quiet, refused, scroller, section,
 };
 
 pub(super) fn program(view: &Explorer, name: &str, cx: Cx, k: &Look) -> AnyElement {
@@ -157,15 +156,11 @@ fn about(
     let mut rows = vec![key_value(
         "explorer-field-code",
         "Code",
-        code_and_copy(view, code, cx, k),
+        code_id(view, code, cx, (&k.ladder, &k.theme)),
         k,
     )];
     rows.extend(view.source_of(name).map(|source| {
-        let built = words::built_from(source);
-        let built = match source {
-            ::programs_contract::Provenance::Commit(_) => data(built),
-            _ => div().child(built),
-        };
+        let built = built_from(view, source, cx, (&k.ladder, &k.theme));
         key_value("explorer-field-built", "Built from", built, k)
     }));
     rows.extend(blob.map(|blob| {
@@ -217,31 +212,6 @@ fn about(
     rows.into_iter()
         .map(IntoElement::into_any_element)
         .collect()
-}
-
-fn code_and_copy(view: &Explorer, code: &abi::BlobId, cx: Cx, k: &Look) -> Div {
-    let answer = view.here.answers.of(COPY_CODE, cx);
-    let id = blob_ref(code);
-    let copy: Press = {
-        let id = id.clone();
-        Box::new(
-            cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
-                view.copy(id.clone(), COPY_CODE, cx)
-            }),
-        )
-    };
-    div()
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .gap(space::SM)
-        .child(design::room(data(id), design::widths::LABEL))
-        .child(
-            design::button(COPY_CODE, "Copy", &k.ladder, &k.theme, copy)
-                .kind(design::Kind::Outline)
-                .small()
-                .result(words::COPIED, answer),
-        )
 }
 
 fn params(params: &[u8]) -> Div {

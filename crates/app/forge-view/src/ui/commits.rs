@@ -8,7 +8,9 @@ use crate::queries::SCREEN;
 use crate::select::summary_of;
 use crate::turned::Turned;
 use crate::ui::branch::{self, Place};
-use crate::ui::components::{badge, button, empty_state, heading, id, quiet, short_hex, waiting};
+use crate::ui::components::{
+    badge, button, copied, empty_state, heading, id, quiet, rest_of, short_hex, waiting, way_to,
+};
 use crate::ui::{diff, fact, landed};
 use crate::words;
 use forge_contract::{CommitInfo, Query};
@@ -37,10 +39,7 @@ pub(crate) fn render(
         return detail(forge, &oid, cx, theme, ladder);
     }
     if forge.tree_query(Vec::new()).is_none() {
-        return match forge.resolves() {
-            true => crate::ui::code::no_commits(forge, theme, ladder),
-            false => quiet(words::RESOLVING_REF, theme),
-        };
+        return crate::ui::code::unresolved(forge, cx, theme, ladder);
     }
     log(forge, &forge.log_query(), "forge-log", cx, theme, ladder)
 }
@@ -128,7 +127,10 @@ pub(crate) fn log(
                                 .made_by(&items, index);
                             row.into_any_element()
                         }
-                        None => reading_on(&more, READING, &theme),
+                        None => {
+                            let more = (more.as_str(), READING);
+                            rest_of(Some(log), &shown, more, cx, (&ladder, &theme))
+                        }
                     })
                     .collect()
             },
@@ -208,17 +210,53 @@ pub(crate) fn commit_said(commit: &CommitInfo) -> String {
     ])
 }
 
-fn facts(commit: &CommitInfo, theme: &Theme) -> Stateful<Div> {
-    let parents = if commit.parents.is_empty() {
-        words::ROOT_COMMIT.to_owned()
-    } else {
-        commit
-            .parents
-            .iter()
-            .map(|parent| short_hex(parent))
-            .collect::<Vec<_>>()
-            .join(", ")
+pub(crate) fn hashes<'a>(
+    commit: &CommitInfo,
+    ladder: &'a Ladder,
+    theme: &'a Theme,
+) -> [design::ValueToCopy<'a>; 2] {
+    let hash = |key: &str, what: &str, oid: &str| {
+        let value = design::value_to_copy(key.to_owned(), what.to_owned(), oid, ladder, theme);
+        value.mono()
     };
+    [
+        hash("forge-commit-copy", "commit", &commit.oid),
+        hash("forge-commit-tree-copy", "tree", &commit.tree),
+    ]
+}
+
+pub(crate) fn parents(
+    commit: &CommitInfo,
+    cx: &mut Context<Forge>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Div {
+    let line = div().flex().flex_wrap().gap(design::space::SM);
+    if commit.parents.is_empty() {
+        return line.child(words::ROOT_COMMIT);
+    }
+    let each = commit.parents.iter().map(|parent| {
+        let (key, oid) = (id(format!("forge-commit-parent-{parent}")), parent.clone());
+        let open = cx.listener(move |forge, _: &ClickEvent, _, cx| {
+            forge.open_commit(Some(oid.clone()), cx);
+            forge.turns(Turned::Into, cx);
+        });
+        way_to(key, short_hex(parent), ladder, theme, open)
+            .font_family(design::fonts::FAMILY_MONO)
+            .aria_label(words::open_commit(&short_hex(parent)))
+    });
+    line.children(each)
+}
+
+fn facts(
+    forge: &Forge,
+    commit: &CommitInfo,
+    cx: &mut Context<Forge>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let parents = parents(commit, cx, ladder, theme);
+    let [made, tree] = hashes(commit, ladder, theme).map(|value| copied(value, forge, cx));
     let author = format!(
         "{} <{}> · {}",
         String::from_utf8_lossy(&commit.author.name),
@@ -232,9 +270,9 @@ fn facts(commit: &CommitInfo, theme: &Theme) -> Stateful<Div> {
         .gap(design::space::XXS)
         .px(design::space::MD)
         .py(design::space::SM)
-        .child(fact("Commit", commit.oid.clone(), theme))
-        .child(fact("Tree", commit.tree.clone(), theme))
-        .child(fact("Parents", parents, theme))
+        .child(design::fact("Commit", made, ladder, theme))
+        .child(design::fact("Tree", tree, ladder, theme))
+        .child(design::fact("Parents", parents, ladder, theme))
         .child(fact("Author", author, theme))
         .child(quiet(
             String::from_utf8_lossy(&commit.message).into_owned(),
@@ -312,7 +350,7 @@ pub(crate) fn detail(
                 )),
         );
     if let Some(commit) = &commit {
-        column = column.child(facts(commit, theme));
+        column = column.child(facts(forge, commit, cx, ladder, theme));
     }
     let diff = match forge.commit_diff_query(oid) {
         Some(query) => diff::render(forge, &query, "forge-commit-diff", false, cx, theme, ladder),
