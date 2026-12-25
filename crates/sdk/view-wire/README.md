@@ -690,8 +690,8 @@ timing is the whole mark. It plays only on a node that takes a click. Of the nod
 the innermost that takes a click has the press, with a ripple or without one, so a plain button, a
 link or an embedded view in a row that ripples leaves the row still.
 
-`repeat` stands for as long as what it tells of, so it costs no render: a host plays it in its scene,
-over the pane it last drew, and never lays the pane out or draws it again for it. So a repeat's pose
+`repeat` stands for as long as what it tells of, so it costs no render of the pane: a host draws the
+node alone, in its place on the pane it last drew, and never lays the pane out for it. So a repeat's pose
 changes only what paints: opacity, a solid colour the node itself sets (its background, border or
 text), a scale, a turn, an offset, and a left or top in fractions of the parent on a node whose own
 side is one too. What moves is that colour, wherever the node and what it holds paint it: words that
@@ -758,7 +758,7 @@ draws the node in its own look.
   publishes or plays. While `MediaState::speaking` would say the person speaks, the node stands as far
   toward the pose as the voice is loud, from nothing at the level where speech is heard to all of it at
   full scale; else it stands in its own look, and so it does under Reduce Motion and for a track no
-  piece of the frame carries. It is drawn as a `repeat` is, in the host's scene, so its pose changes
+  piece of the frame carries. It is drawn as a `repeat` is, the node alone, so its pose changes
   only what a repeat's may. A node that follows a voice plays no `enter`, `change`, `press`, `repeat`
   or `moves`; `height` and `press.ripple` play beside it, and it leaves by its `exit`.
 
