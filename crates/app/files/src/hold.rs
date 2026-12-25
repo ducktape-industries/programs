@@ -60,24 +60,6 @@ fn walks_end_path(ctx: &ExecCtx) -> Result<String, Error> {
     Ok(format!("/{root}/hold-head"))
 }
 
-pub(crate) fn hold_page(ctx: &ExecCtx, after: Option<String>) -> Result<Option<String>, Error> {
-    match after.is_none() && walked_before(ctx)? {
-        true => Ok(None),
-        false => hold_next(ctx, after),
-    }
-}
-
-fn walked_before(ctx: &ExecCtx) -> Result<bool, Error> {
-    let Ok(end) = walks_end_path(ctx) else {
-        return Ok(false);
-    };
-    let Some(head) = HEAD.get(ctx)? else {
-        return Ok(false);
-    };
-    let standing = crate::tree::node_at(ctx, &head.root, &segments(&end)?, At::Head)?;
-    Ok(standing.is_some())
-}
-
 fn commit_the_walks_end(ctx: &ExecCtx) -> Result<(), Error> {
     let path = walks_end_path(ctx)?;
     let text = format!(
@@ -107,7 +89,7 @@ fn commit_the_walks_end(ctx: &ExecCtx) -> Result<(), Error> {
     )
 }
 
-fn hold_next(ctx: &ExecCtx, after: Option<String>) -> Result<Option<String>, Error> {
+pub(crate) fn hold_next(ctx: &ExecCtx, after: Option<String>) -> Result<Option<String>, Error> {
     let Some(head) = HEAD.get(ctx)? else {
         return Ok(None);
     };

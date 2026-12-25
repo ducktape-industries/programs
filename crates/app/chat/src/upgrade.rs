@@ -3,6 +3,8 @@
 use ::program::{Error, ExecCtx};
 use moves::Move;
 
+use crate::finding::{BY_NAME, NOTED};
+use crate::state::{OPENED, OPENED_NOTED};
 use crate::workspace::register_existing_page;
 use crate::{Op, PageRequest};
 
@@ -16,22 +18,22 @@ fn page(after: Option<Vec<u8>>, limit: u64) -> PageRequest {
 pub(crate) const ASKS: &[&str] = &[hierarchy_contract::ROLE];
 
 pub(crate) const MOVES: &[Move] = &[
-    Move {
-        name: "rooms in the workspace",
-        page: |ctx, after| register_existing_page(ctx, page(after, 50)),
-    },
-    Move {
-        name: "rooms not archived",
-        page: |ctx, _| Ok(moves::more(crate::opened::note_page(ctx, 100)?)),
-    },
-    Move {
-        name: "history handed to conversations",
-        page: |ctx, after| Ok(moves::more(crate::discussed::hand_over(ctx, after)?)),
-    },
-    Move {
-        name: "rooms by name",
-        page: |ctx, _| Ok(moves::more(!crate::finding::note_page(ctx, 50)?)),
-    },
+    Move::new("rooms in the workspace", |ctx, after| {
+        register_existing_page(ctx, page(after, 50))
+    }),
+    Move::new("rooms not archived", |ctx, _| {
+        Ok(moves::more(crate::opened::note_page(ctx, 100)?))
+    })
+    .whole_at(OPENED_NOTED.table())
+    .refilling(&[OPENED.table()]),
+    Move::new("history handed to conversations", |ctx, after| {
+        Ok(moves::more(crate::discussed::hand_over(ctx, after)?))
+    }),
+    Move::new("rooms by name", |ctx, _| {
+        Ok(moves::more(!crate::finding::note_page(ctx, 50)?))
+    })
+    .whole_at(NOTED.table())
+    .refilling(&[BY_NAME.table()]),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {

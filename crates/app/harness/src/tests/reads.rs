@@ -440,6 +440,7 @@ fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
     let windows: store::Map<String, u64> = store::Map::new("usage/");
     let provider = "anthropic".to_owned();
     windows.put(&run(), &provider, &1);
+    usage_no_build_summed_yet(&run());
     moves::walked(run, crate::upgrade::MOVES);
     assert_eq!(tally(chain, thread), kept);
     assert!(!windows.has(&run(), &provider));

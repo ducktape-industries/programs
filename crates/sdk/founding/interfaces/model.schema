@@ -4375,6 +4375,10 @@
               [
                 "reads_for",
                 "u64"
+              ],
+              [
+                "walks",
+                "Walks<ducktape-industries/model>"
               ]
             ]
           }
@@ -4640,6 +4644,14 @@
               ],
               [
                 "moves_booked",
+                "u64"
+              ],
+              [
+                "moves_again/",
+                "()"
+              ],
+              [
+                "moves_considered",
                 "u64"
               ]
             ]
@@ -5185,6 +5197,33 @@
               [
                 "expiry",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Walks<ducktape-industries/model>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "accounts into the pool",
+                "()"
+              ],
+              [
+                "switches",
+                "()"
+              ],
+              [
+                "last picks",
+                "()"
+              ],
+              [
+                "nodes passed over",
+                "()"
               ]
             ]
           }

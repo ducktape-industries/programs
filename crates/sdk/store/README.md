@@ -44,7 +44,8 @@ packs stand under.
   other programs read by `rows_of`, or one someone owns, is stored by itself.
 - A table that was plain is packed in place: declare it `packed` under its old prefix, list
   `packs_table()` beside `table()`, name the walk that packs it with `brought_by`, and list that walk
-  in the program's `MOVES` as `Move { name: TABLE.walk(), page: |ctx, after| TABLE.bring(ctx, after) }`.
+  in the program's `MOVES` as
+  `Move::new(TABLE.walk(), |ctx, after| TABLE.bring(ctx, after)).into(&[TABLE.packs_table()])`.
   A row no pack has taken yet reads where it lies.
 - A read looks for such rows from the place the walk has reached on, and nowhere once it has ended. A
   node keeps a mark for each row removed until its store next merges that part, hours later on a

@@ -897,10 +897,10 @@ fn an_upgrade_puts_the_head_on_its_lines_and_commits_nothing() {
 }
 
 #[test]
-fn an_upgrade_leaves_a_head_hold_head_already_walked() {
+fn an_upgrade_walks_a_head_hold_head_walked_before_older_code_wrote_there() {
     let host = held_tree();
     chain(&host, None);
     unheld(&host);
     moves::walked(|| host.exec(ada()), crate::upgrade::MOVES);
-    assert!(lines(&host).is_empty());
+    all_held(&host);
 }

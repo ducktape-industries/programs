@@ -6,14 +6,14 @@ use moves::Move;
 use crate::Op;
 
 pub(crate) const MOVES: &[Move] = &[
-    Move {
-        name: "index of programs named let go",
-        page: |ctx, _| Ok(moves::clear(ctx, "n/", 200)),
-    },
-    Move {
-        name: "walk of that index let go",
-        page: |ctx, _| Ok(moves::clear(ctx, "named-walk", 200)),
-    },
+    Move::new("index of programs named let go", |ctx, _| {
+        Ok(moves::clear(ctx, "n/", 200))
+    })
+    .out_of(&["n/"]),
+    Move::new("walk of that index let go", |ctx, _| {
+        Ok(moves::clear(ctx, "named-walk", 200))
+    })
+    .out_of(&["named-walk"]),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

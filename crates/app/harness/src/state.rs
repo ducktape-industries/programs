@@ -305,6 +305,8 @@ pub(crate) const CARRIED_ASKS: Map<(u64, String, String), u64> = Map::new("carri
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     moves::TABLES[0],
     moves::TABLES[1],
+    moves::TABLES[2],
+    moves::TABLES[3],
     CARRIED.table(),
     CARRIED.packs_table(),
     CARRIED_COUNT.table(),

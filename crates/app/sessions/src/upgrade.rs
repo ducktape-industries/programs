@@ -4,12 +4,10 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::Op;
-use crate::rules::{VOIDED_ALONE, voided_alone_page};
+use crate::rules::{VOIDED, VOIDED_ALONE, voided_alone_page};
 
-pub(crate) const MOVES: &[Move] = &[Move {
-    name: VOIDED_ALONE,
-    page: voided_alone_page,
-}];
+pub(crate) const MOVES: &[Move] =
+    &[Move::new(VOIDED_ALONE, voided_alone_page).into(&[VOIDED.table()])];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
     moves::carry_on(ctx, MOVES, &Op::CarryOn)

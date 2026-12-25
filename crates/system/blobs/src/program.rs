@@ -18,6 +18,8 @@ impl Program for Blobs {
     type Reply = Reply;
     const ENDS: &'static str = crate::tools::ENDS;
     const TABLES: &'static [::program::schema::Table] = crate::rules::TABLES;
+    const WALKS: &'static [&'static str] =
+        &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -32,7 +34,8 @@ impl Program for Blobs {
         Ok(())
     }
 
-    fn upgraded(ctx: &ExecCtx, _from: abi::BlobId) -> Result<(), Error> {
+    fn upgraded(ctx: &ExecCtx, from: abi::BlobId) -> Result<(), Error> {
+        moves::upgraded(ctx, crate::upgrade::MOVES, from);
         crate::upgrade::carry_on(ctx)
     }
 

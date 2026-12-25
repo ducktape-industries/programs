@@ -92,4 +92,6 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     KEEPERS.learned.table(),
     moves::TABLES[0],
     moves::TABLES[1],
+    moves::TABLES[2],
+    moves::TABLES[3],
 ];

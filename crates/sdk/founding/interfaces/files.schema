@@ -5221,6 +5221,10 @@
               [
                 "reads_for",
                 "u64"
+              ],
+              [
+                "walks",
+                "Walks<ducktape-industries/files>"
               ]
             ]
           }
@@ -5443,6 +5447,14 @@
               ],
               [
                 "moves_booked",
+                "u64"
+              ],
+              [
+                "moves_again/",
+                "()"
+              ],
+              [
+                "moves_considered",
                 "u64"
               ]
             ]
@@ -5863,6 +5875,29 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Walks<ducktape-industries/files>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "files by extension",
+                "()"
+              ],
+              [
+                "watches let go",
+                "()"
+              ],
+              [
+                "the head on its lines",
+                "()"
+              ]
+            ]
+          }
         }
       }
     ],

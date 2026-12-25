@@ -4,6 +4,7 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::asks::{index_choices_page, note_open_page};
+use crate::state::{CHOSEN, OPEN_ASKS, OPEN_NOTED};
 use crate::{Op, PageRequest};
 
 fn page(after: Option<Vec<u8>>, limit: u64) -> PageRequest {
@@ -16,14 +17,15 @@ fn page(after: Option<Vec<u8>>, limit: u64) -> PageRequest {
 pub(crate) const ASKS: &[&str] = &[abi::role::APPROVALS, notifications_contract::ROLE];
 
 pub(crate) const MOVES: &[Move] = &[
-    Move {
-        name: "open asks apart",
-        page: |ctx, _| Ok(moves::more(!note_open_page(ctx, 100)?)),
-    },
-    Move {
-        name: "asks as choices",
-        page: |ctx, after| index_choices_page(ctx, &page(after, 50)),
-    },
+    Move::new("open asks apart", |ctx, _| {
+        Ok(moves::more(!note_open_page(ctx, 100)?))
+    })
+    .whole_at(OPEN_NOTED.table())
+    .refilling(&[OPEN_ASKS.table()]),
+    Move::new("asks as choices", |ctx, after| {
+        index_choices_page(ctx, &page(after, 50))
+    })
+    .into(&[CHOSEN.table()]),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {

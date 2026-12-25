@@ -60,13 +60,16 @@ impl Program for Workspace {
     const TABLES: &'static [Table] = &joined::<
         { OWN.len() + halo_queue::TABLES.len() + moves::TABLES.len() },
     >(&[OWN, halo_queue::TABLES, moves::TABLES]);
+    const WALKS: &'static [&'static str] =
+        &moves::names::<{ upgrade::MOVES.len() }>(upgrade::MOVES);
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         moves::founded(ctx, upgrade::MOVES);
         Ok(())
     }
 
-    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+    fn upgraded(ctx: &ExecCtx, from: ::program::BlobId) -> Result<(), Error> {
+        moves::upgraded(ctx, upgrade::MOVES, from);
         upgrade::carry_on(ctx)
     }
 

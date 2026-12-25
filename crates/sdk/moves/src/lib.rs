@@ -3,20 +3,76 @@
 //! each next one as the program's own run a block later.
 use borsh::{BorshDeserialize, BorshSerialize};
 use program::schema::Table;
-use program::{Error, ExecCtx, Reply};
+use program::{BlobId, Error, ExecCtx, Reply};
 use programs_contract::{Change, Query, Reply as Programs};
 use store::{Item, MoveReached, PageRequest, REACHED};
 
+mod again;
 #[cfg(test)]
 mod tests;
+
+use again::{AGAIN, CONSIDERED};
 
 /// One page of a move: the cursor the page before it answered, and the next one, none at the end.
 pub type Page = fn(&ExecCtx, Option<Vec<u8>>) -> Result<Option<Vec<u8>>, Error>;
 
-/// One walk over old rows, under a name its program never gives to another.
+/// One walk over old rows, under a name its program never gives to another, with what tells it to
+/// walk again once a network that went back to older code takes this code again.
 pub struct Move {
     pub name: &'static str,
     pub page: Page,
+    into: &'static [Table],
+    whole: Option<Table>,
+    clears: &'static [Table],
+    out_of: &'static [&'static str],
+}
+
+impl Move {
+    pub const fn new(name: &'static str, page: Page) -> Move {
+        Move {
+            name,
+            page,
+            into: &[],
+            whole: None,
+            clears: &[],
+            out_of: &[],
+        }
+    }
+
+    pub const fn into(self, into: &'static [Table]) -> Move {
+        Move { into, ..self }
+    }
+
+    /// The one row that says everything is walked, which readers ask before they trust `into`.
+    pub const fn whole_at(self, mark: Table) -> Move {
+        Move {
+            whole: Some(mark),
+            ..self
+        }
+    }
+
+    pub const fn out_of(self, out_of: &'static [&'static str]) -> Move {
+        Move { out_of, ..self }
+    }
+
+    pub const fn clearing(self, clears: &'static [Table]) -> Move {
+        Move { clears, ..self }
+    }
+
+    pub const fn refilling(self, tables: &'static [Table]) -> Move {
+        self.into(tables).clearing(tables)
+    }
+}
+
+pub const fn names<const N: usize>(moves: &[Move]) -> [&'static str; N] {
+    let mut names = [""; N];
+    let mut at = 0;
+    while at < N {
+        names[at] = moves[at].name;
+        at += 1;
+    }
+    assert!(at == moves.len(), "N is how many walks there are");
+    names
 }
 
 pub fn cursor<C: BorshDeserialize>(after: Option<Vec<u8>>) -> Result<Option<C>, Error> {
@@ -39,12 +95,22 @@ pub fn clear(ctx: &ExecCtx, prefix: &str, limit: u64) -> Option<Vec<u8>> {
 
 const BOOKED: Item<u64> = Item::new("moves_booked");
 
-pub const TABLES: &[Table] = &[REACHED.table(), BOOKED.table()];
+pub const TABLES: &[Table] = &[
+    REACHED.table(),
+    BOOKED.table(),
+    AGAIN.table(),
+    CONSIDERED.table(),
+];
 
 pub fn founded(ctx: &ExecCtx, moves: &[Move]) {
+    CONSIDERED.put(ctx, &ctx.env().time);
     for each in moves {
         REACHED.put(ctx, &each.name.to_owned(), &MoveReached::End);
     }
+}
+
+pub fn upgraded(ctx: &ExecCtx, moves: &[Move], from: BlobId) {
+    again::after(ctx, moves, from);
 }
 
 pub fn land<Op: BorshSerialize>(
@@ -72,6 +138,7 @@ pub fn carry_on<Op: BorshSerialize>(
     moves: &[Move],
     next_run: &Op,
 ) -> Result<(), Error> {
+    again::after_each_landing(ctx, moves)?;
     let Some((each, after)) = first_unfinished(ctx, moves)? else {
         return Ok(());
     };
@@ -111,6 +178,29 @@ pub fn walked(mut run: impl FnMut() -> ExecCtx, moves: &[Move]) {
         assert!(!taken, "two moves are named {}", each.name);
         REACHED.remove(&ctx, &each.name.to_owned());
     }
+    drop(ctx);
+    walked_unlisted(run, moves);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn walked_unlisted(mut run: impl FnMut() -> ExecCtx, moves: &[Move]) {
+    walk_to_the_end(&mut run, moves);
+    let once = rows(&run());
+    again::from_the_start(&run(), moves);
+    walk_to_the_end(&mut run, moves);
+    let twice = rows(&run());
+    let keys = once.keys().chain(twice.keys());
+    let mut changed = keys.filter(|key| once.get(*key) != twice.get(*key));
+    if let Some(key) = changed.next() {
+        panic!(
+            "walking again over rows already walked leaves {:?} other than it was",
+            String::from_utf8_lossy(key)
+        );
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn walk_to_the_end(run: &mut impl FnMut() -> ExecCtx, moves: &[Move]) {
     loop {
         let ctx = run();
         let unfinished = first_unfinished(&ctx, moves).expect("the places kept read");
@@ -120,6 +210,15 @@ pub fn walked(mut run: impl FnMut() -> ExecCtx, moves: &[Move]) {
         let refused = page_beside_owned_rows(&ctx, each, after).err();
         assert!(refused.is_none(), "{} refused: {refused:?}", each.name);
     }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn rows(ctx: &ExecCtx) -> std::collections::BTreeMap<Vec<u8>, Vec<u8>> {
+    let mock = ctx.mock_host().borrow();
+    let kept = mock.state.iter();
+    kept.filter(|(key, _)| !key.starts_with(b"moves"))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect()
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -145,6 +244,10 @@ fn owned_rows(ctx: &ExecCtx) -> std::collections::BTreeMap<Vec<u8>, Option<Vec<u
 }
 
 fn page(ctx: &ExecCtx, each: &Move, after: Option<Vec<u8>>) -> Result<(), Error> {
+    let has_rows_to_clear = again::clears(ctx, each);
+    if has_rows_to_clear {
+        return Ok(());
+    }
     let reached = match (each.page)(ctx, after)? {
         Some(cursor) => MoveReached::Cursor(cursor),
         None => MoveReached::End,

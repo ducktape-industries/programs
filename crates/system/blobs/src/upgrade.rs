@@ -4,18 +4,20 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::Op;
+use crate::rules::{CLAIMED, CLAIMS_INDEXED};
 
 const PAGE: u64 = 1024;
 
 pub(crate) const MOVES: &[Move] = &[
-    Move {
-        name: "claims by putter and blob",
-        page: |ctx, _| Ok(moves::more(!crate::rules::index_page(ctx, PAGE)?)),
-    },
-    Move {
-        name: "walk of bundles by putter let go",
-        page: |ctx, _| Ok(moves::clear(ctx, "indexed", PAGE)),
-    },
+    Move::new("claims by putter and blob", |ctx, _| {
+        Ok(moves::more(!crate::rules::index_page(ctx, PAGE)?))
+    })
+    .into(CLAIMED)
+    .whole_at(CLAIMS_INDEXED.table()),
+    Move::new("walk of bundles by putter let go", |ctx, _| {
+        Ok(moves::clear(ctx, "indexed", PAGE))
+    })
+    .out_of(&["indexed"]),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

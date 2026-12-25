@@ -350,6 +350,19 @@ fn lock_prompts() {
     PROMPTS.with(|prompts| prompts.set(true));
 }
 
+fn usage_no_build_summed_yet(ctx: &::program::ExecCtx) {
+    let summed_or_reached = [
+        "usage-hour/",
+        "usage-thread-hour/",
+        "usage-hours-",
+        "usage-stat/",
+        "usage-stats-",
+    ];
+    for prefix in summed_or_reached {
+        assert_eq!(moves::clear(ctx, prefix, 100), None);
+    }
+}
+
 pub(crate) fn files_params() -> Vec<u8> {
     use files::paths::{Owner, Root};
     let prompts = PROMPTS.with(|prompts| prompts.get()).then(|| Root {

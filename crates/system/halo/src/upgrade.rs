@@ -1,26 +1,30 @@
 //! What an upgrade does before anyone meets the new code: the rows earlier builds kept are brought to
 //! what this one reads, a page a run.
 use ::program::{Error, ExecCtx};
+use halo_contract::tables::OWNER_GRANTS;
 use moves::Move;
 
 use crate::Op;
-use crate::placements::{codes_dropped, owners_seeded, unslotted_taken_away};
+use crate::placements::{
+    CHAIN_PLACES, CODES, NODES_SEEDED, PLACED, codes_dropped, owners_seeded, unslotted_taken_away,
+};
 
 const PAGE: u64 = abi::role::halo::MAX_PAGE as u64;
 
 pub(crate) const MOVES: &[Move] = &[
-    Move {
-        name: "placements before slots",
-        page: |ctx, _| Ok(moves::more(unslotted_taken_away(ctx, PAGE)?.1)),
-    },
-    Move {
-        name: "nodes their owners switch",
-        page: |ctx, _| Ok(moves::more(owners_seeded(ctx, PAGE)?)),
-    },
-    Move {
-        name: "codes the vote approved",
-        page: |ctx, _| Ok(moves::more(codes_dropped(ctx, PAGE)?)),
-    },
+    Move::new("placements before slots", |ctx, _| {
+        Ok(moves::more(unslotted_taken_away(ctx, PAGE)?.1))
+    })
+    .out_of(&[PLACED.prefix()]),
+    Move::new("nodes their owners switch", |ctx, _| {
+        Ok(moves::more(owners_seeded(ctx, PAGE)?))
+    })
+    .into(&[OWNER_GRANTS.table(), CHAIN_PLACES.table()])
+    .clearing(&[NODES_SEEDED.table()]),
+    Move::new("codes the vote approved", |ctx, _| {
+        Ok(moves::more(codes_dropped(ctx, PAGE)?))
+    })
+    .out_of(&[CODES.prefix()]),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

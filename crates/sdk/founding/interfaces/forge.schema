@@ -10297,6 +10297,10 @@
               [
                 "reads_for",
                 "u64"
+              ],
+              [
+                "walks",
+                "Walks<ducktape-industries/forge>"
               ]
             ]
           }
@@ -10623,6 +10627,14 @@
               ],
               [
                 "moves_booked",
+                "u64"
+              ],
+              [
+                "moves_again/",
+                "()"
+              ],
+              [
+                "moves_considered",
                 "u64"
               ]
             ]
@@ -11828,6 +11840,41 @@
               [
                 "trees",
                 "Vec<PendingTree>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Walks<ducktape-industries/forge>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "staged squashes by place",
+                "()"
+              ],
+              [
+                "reviews asked, told",
+                "()"
+              ],
+              [
+                "repositories listed",
+                "()"
+              ],
+              [
+                "watches let go",
+                "()"
+              ],
+              [
+                "changes by state and author",
+                "()"
+              ],
+              [
+                "commits and tags linked",
+                "()"
               ]
             ]
           }

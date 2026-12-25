@@ -8,22 +8,22 @@ use crate::Op;
 const PAGE: u64 = abi::role::halo::MAX_PAGE as u64;
 
 pub(crate) const MOVES: &[Move] = &[
-    Move {
-        name: "accounts into the pool",
-        page: |ctx, after| crate::accounts_moved(ctx, after, PAGE),
-    },
-    Move {
-        name: "switches",
-        page: |ctx, _| Ok(moves::clear(ctx, crate::MEMBERS.prefix(), PAGE)),
-    },
-    Move {
-        name: "last picks",
-        page: |ctx, _| Ok(moves::clear(ctx, crate::USED.prefix(), PAGE)),
-    },
-    Move {
-        name: "nodes passed over",
-        page: |ctx, _| Ok(moves::clear(ctx, crate::UNHEARD.prefix(), PAGE)),
-    },
+    Move::new("accounts into the pool", |ctx, after| {
+        crate::accounts_moved(ctx, after, PAGE)
+    })
+    .out_of(&[crate::BEFORE.prefix()]),
+    Move::new("switches", |ctx, _| {
+        Ok(moves::clear(ctx, crate::MEMBERS.prefix(), PAGE))
+    })
+    .out_of(&[crate::MEMBERS.prefix()]),
+    Move::new("last picks", |ctx, _| {
+        Ok(moves::clear(ctx, crate::USED.prefix(), PAGE))
+    })
+    .out_of(&[crate::USED.prefix()]),
+    Move::new("nodes passed over", |ctx, _| {
+        Ok(moves::clear(ctx, crate::UNHEARD.prefix(), PAGE))
+    })
+    .out_of(&[crate::UNHEARD.prefix()]),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

@@ -39,7 +39,7 @@ pub const FAILURES: Map<Key, Failed> = Map::new("failure/");
 const OPENINGS: Map<(Key, u64), u64> = Map::new("opening/");
 pub const CHECKED: Map<(Key, Vec<u8>), u64> = Map::new("checked/");
 pub const SETTLED: Map<Key, u64> = Map::new("settled/");
-const VOIDED: Map<(Key, u64), VoidedRun> = Map::new("voided/");
+pub(crate) const VOIDED: Map<(Key, u64), VoidedRun> = Map::new("voided/");
 const CODE_LINES: &[u8] = b"code/";
 pub(crate) const VOIDED_ALONE: &str = "commits voided one by one";
 
@@ -55,6 +55,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     VOIDED.table(),
     moves::TABLES[0],
     moves::TABLES[1],
+    moves::TABLES[2],
+    moves::TABLES[3],
 ];
 
 /// The last failure to lead a session, and the nodes that failed on its code since it was opened.
@@ -66,7 +68,7 @@ pub struct Failed {
 
 /// Commits in a row up to `end` that commit `by`'s settlement voided; none up to `none_stands_below` stands.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-struct VoidedRun {
+pub(crate) struct VoidedRun {
     by: u64,
     end: u64,
     none_stands_below: u64,

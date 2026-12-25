@@ -4608,6 +4608,10 @@
               [
                 "reads_for",
                 "u64"
+              ],
+              [
+                "walks",
+                "Walks<ducktape-industries/task>"
               ]
             ]
           }
@@ -4893,6 +4897,14 @@
               ],
               [
                 "moves_booked",
+                "u64"
+              ],
+              [
+                "moves_again/",
+                "()"
+              ],
+              [
+                "moves_considered",
                 "u64"
               ]
             ]
@@ -5460,6 +5472,49 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Walks<ducktape-industries/task>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "listed by status",
+                "()"
+              ],
+              [
+                "old link rows let go",
+                "()"
+              ],
+              [
+                "links heard",
+                "()"
+              ],
+              [
+                "places no link names left",
+                "()"
+              ],
+              [
+                "in the workspace",
+                "()"
+              ],
+              [
+                "open tasks reported",
+                "()"
+              ],
+              [
+                "notices of posts withdrawn",
+                "()"
+              ],
+              [
+                "messages linked under names task keeps",
+                "()"
+              ]
+            ]
+          }
         }
       }
     ],

@@ -5,6 +5,7 @@ use program::schema::{Roots, returned, roots};
 
 const QUERY_IN_CORE: &str = "blobs";
 const RETIRED_TABLES: &str = include_str!("../retired-tables.txt");
+const WALKS: &str = include_str!("../../moves/walks.txt");
 
 fn programs() -> impl Iterator<Item = &'static str> {
     founding::PROGRAMS
@@ -70,6 +71,23 @@ fn a_table_goes_only_with_what_became_of_its_rows() {
     assert_eq!(left("hierarchy l/"), ["hierarchy l/"], "a reason is said");
     assert_eq!(left("chat l/ moved by a walk"), ["hierarchy l/"]);
     assert!(left("hierarchy l/ moved by a walk").is_empty());
+}
+
+#[test]
+fn every_program_names_the_walks_its_upgrades_make() {
+    let mut listed = Vec::new();
+    for program in programs().chain(founding::UNFOUNDED.iter().copied()) {
+        let named = program::schema::walks(&founding::schema(program).unwrap());
+        let walks = named.unwrap_or_default().into_iter();
+        listed.extend(walks.map(|walk| format!("{program}: {walk}")));
+    }
+    let mut lines: Vec<&str> = WALKS
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .collect();
+    listed.sort();
+    lines.sort();
+    assert_eq!(listed, lines, "Program::WALKS is moves::names of MOVES");
 }
 
 #[test]

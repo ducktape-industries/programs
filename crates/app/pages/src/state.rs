@@ -113,6 +113,8 @@ pub(crate) const KEEPERS: Keepers = Keepers {
 pub const TABLES: &[::program::schema::Table] = &[
     moves::TABLES[0],
     moves::TABLES[1],
+    moves::TABLES[2],
+    moves::TABLES[3],
     PAGES.table(),
     BLOCKS.table(),
     ORDER.table(),

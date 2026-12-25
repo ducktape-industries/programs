@@ -29,6 +29,10 @@ pub trait Program {
     // interface is written only of a program that says.
     const TABLES: &'static [crate::schema::Table] = crate::schema::UNSAID;
 
+    // The walks its upgrades make over older rows (`moves::names`), so that the code that comes after
+    // it knows which ones a network that ran this code was sent through.
+    const WALKS: &'static [&'static str] = &[];
+
     // What the program calls, `program::calls!()`: each program its manifest links the contract
     // crate of. Its parts are written only of a program that says.
     fn calls() -> Option<crate::schema::Calls> {

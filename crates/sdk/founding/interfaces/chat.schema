@@ -6043,6 +6043,10 @@
               [
                 "reads_for",
                 "u64"
+              ],
+              [
+                "walks",
+                "Walks<ducktape-industries/chat>"
               ]
             ]
           }
@@ -6443,6 +6447,14 @@
               ],
               [
                 "moves_booked",
+                "u64"
+              ],
+              [
+                "moves_again/",
+                "()"
+              ],
+              [
+                "moves_considered",
                 "u64"
               ]
             ]
@@ -6883,6 +6895,33 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Walks<ducktape-industries/chat>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "rooms in the workspace",
+                "()"
+              ],
+              [
+                "rooms not archived",
+                "()"
+              ],
+              [
+                "history handed to conversations",
+                "()"
+              ],
+              [
+                "rooms by name",
+                "()"
+              ]
+            ]
+          }
         }
       }
     ],

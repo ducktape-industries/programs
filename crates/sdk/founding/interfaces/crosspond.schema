@@ -5774,6 +5774,10 @@
               [
                 "reads_for",
                 "u64"
+              ],
+              [
+                "walks",
+                "Walks<crosspond>"
               ]
             ]
           }
@@ -6346,6 +6350,14 @@
               [
                 "moves_booked",
                 "u64"
+              ],
+              [
+                "moves_again/",
+                "()"
+              ],
+              [
+                "moves_considered",
+                "u64"
               ]
             ]
           }
@@ -6826,6 +6838,25 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Walks<crosspond>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "open links by network",
+                "()"
+              ],
+              [
+                "the id its genesis block gives",
+                "()"
+              ]
+            ]
+          }
         }
       }
     ],

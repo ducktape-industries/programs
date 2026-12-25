@@ -62,6 +62,8 @@ impl Program for Conversations {
         halo: None,
     };
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
+    const WALKS: &'static [&'static str] =
+        &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
     const FLUSHES: &'static [&'static str] = &[
         "Post",
         "PostText",
@@ -83,7 +85,8 @@ impl Program for Conversations {
         Ok(())
     }
 
-    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+    fn upgraded(ctx: &ExecCtx, from: ::program::BlobId) -> Result<(), Error> {
+        moves::upgraded(ctx, crate::upgrade::MOVES, from);
         crate::upgrade::carry_on(ctx)
     }
 

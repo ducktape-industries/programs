@@ -7,10 +7,10 @@ use crate::{Op, reach};
 
 const PAGE: u64 = abi::role::halo::MAX_PAGE as u64;
 
-pub(crate) const MOVES: &[Move] = &[Move {
-    name: "reaches by who set them",
-    page: |ctx, _| Ok(moves::more(reach::migrate(ctx, PAGE)?)),
-}];
+pub(crate) const MOVES: &[Move] = &[Move::new("reaches by who set them", |ctx, _| {
+    Ok(moves::more(reach::migrate(ctx, PAGE)?))
+})
+.out_of(&[reach::BEFORE.prefix()])];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
     moves::carry_on(ctx, MOVES, &Op::CarryOn)

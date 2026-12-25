@@ -6536,6 +6536,10 @@
               [
                 "reads_for",
                 "u64"
+              ],
+              [
+                "walks",
+                "Walks<identity>"
               ]
             ]
           }
@@ -6818,6 +6822,14 @@
               ],
               [
                 "moves_booked",
+                "u64"
+              ],
+              [
+                "moves_again/",
+                "()"
+              ],
+              [
+                "moves_considered",
                 "u64"
               ]
             ]
@@ -7264,6 +7276,33 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Walks<identity>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "accounts by name, runner and sort",
+                "()"
+              ],
+              [
+                "pictures held",
+                "()"
+              ],
+              [
+                "index of programs named let go",
+                "()"
+              ],
+              [
+                "walk of that index let go",
+                "()"
+              ]
+            ]
+          }
         }
       }
     ],

@@ -7,36 +7,45 @@ use crate::Op;
 use crate::change_lists::note_page;
 use crate::collect::link_page;
 use crate::listing::index_repos;
-use crate::state::WATCHERS;
+use crate::state::{
+    CHANGES_BY_AUTHOR, CHANGES_BY_STATE, CHANGES_LISTED, LINKS, MERGE_STAGED, REPO_COUNT,
+    REPO_INDEX, REPOS_BY_OWNER, REPOS_INDEXED, REVIEWS_ASKED, WATCHERS,
+};
 use crate::told::tell_reviews_page;
 
 pub(crate) const ASKS: &[&str] = &[notifications_contract::ROLE];
 
 pub(crate) const MOVES: &[Move] = &[
-    Move {
-        name: "staged squashes by place",
-        page: |ctx, _| Ok(moves::more(crate::line::keep_staged_by_place(ctx, 100)?)),
-    },
-    Move {
-        name: "reviews asked, told",
-        page: |ctx, after| tell_reviews_page(ctx, after, None),
-    },
-    Move {
-        name: "repositories listed",
-        page: |ctx, _| Ok(moves::more(!index_repos(ctx, 128)?)),
-    },
-    Move {
-        name: "watches let go",
-        page: |ctx, _| Ok(moves::clear(ctx, WATCHERS.prefix(), 200)),
-    },
-    Move {
-        name: "changes by state and author",
-        page: |ctx, _| Ok(moves::more(!note_page(ctx, 100)?)),
-    },
-    Move {
-        name: "commits and tags linked",
-        page: link_page,
-    },
+    Move::new("staged squashes by place", |ctx, _| {
+        Ok(moves::more(crate::line::keep_staged_by_place(ctx, 100)?))
+    })
+    .out_of(&[MERGE_STAGED.prefix()]),
+    Move::new("reviews asked, told", |ctx, after| {
+        tell_reviews_page(ctx, after, None)
+    }),
+    Move::new("repositories listed", |ctx, _| {
+        Ok(moves::more(!index_repos(ctx, 128)?))
+    })
+    .whole_at(REPOS_INDEXED.table())
+    .refilling(&[
+        REPOS_BY_OWNER.table(),
+        REPO_INDEX.table(),
+        REPO_COUNT.table(),
+    ]),
+    Move::new("watches let go", |ctx, _| {
+        Ok(moves::clear(ctx, WATCHERS.prefix(), 200))
+    })
+    .out_of(&[WATCHERS.prefix()]),
+    Move::new("changes by state and author", |ctx, _| {
+        Ok(moves::more(!note_page(ctx, 100)?))
+    })
+    .whole_at(CHANGES_LISTED.table())
+    .refilling(&[
+        CHANGES_BY_STATE.table(),
+        CHANGES_BY_AUTHOR.table(),
+        REVIEWS_ASKED.table(),
+    ]),
+    Move::new("commits and tags linked", link_page).into(&[LINKS.table()]),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {

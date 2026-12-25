@@ -5,11 +5,12 @@ use moves::Move;
 
 use crate::Op;
 use crate::levels::into_one_order_page;
+use crate::state::LEVELS;
 
-pub(crate) const MOVES: &[Move] = &[Move {
-    name: "folders and entries in one order",
-    page: |ctx, _| Ok(moves::more(into_one_order_page(ctx, 100)?)),
-}];
+pub(crate) const MOVES: &[Move] = &[Move::new("folders and entries in one order", |ctx, _| {
+    Ok(moves::more(into_one_order_page(ctx, 100)?))
+})
+.out_of(&[LEVELS.prefix()])];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
     moves::carry_on(ctx, MOVES, &Op::CarryOn)

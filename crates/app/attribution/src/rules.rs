@@ -402,8 +402,11 @@ pub(crate) fn index_notices_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Erro
         match change.kind {
             Kind::Added | Kind::TransferredIn { .. } => {
                 let made_by_another = change.actor != Actor::Account(change.recipient);
-                if made_by_another {
+                let told_already = NOTICES.has(ctx, &at);
+                if made_by_another && !told_already {
                     NOTICES.put(ctx, &at, &Strength::Quiet);
+                }
+                if made_by_another || told_already {
                     let standing = (change.recipient, newest_first(*seq));
                     if LIVE.has(ctx, &standing) {
                         LIVE_NOTICES.insert(ctx, &standing);
@@ -411,7 +414,9 @@ pub(crate) fn index_notices_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Erro
                 }
             }
             Kind::Withdrawn | Kind::TransferredOut { .. } => {
-                NOTICES.put(ctx, &at, &Strength::Quiet);
+                if !NOTICES.has(ctx, &at) {
+                    NOTICES.put(ctx, &at, &Strength::Quiet);
+                }
             }
         }
     }

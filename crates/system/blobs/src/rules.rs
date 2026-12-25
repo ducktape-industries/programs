@@ -28,11 +28,13 @@ pub(crate) const RELEASE_PAGE: u64 = 1024;
 pub(crate) const PUTTERS: &[u8] = b"p/";
 pub(crate) const CLAIMS: &[u8] = b"claim/";
 pub(crate) const HELD: &[u8] = b"held/";
-const CLAIMS_INDEXED: Indexed = Indexed::new("claims-indexed");
+pub(crate) const CLAIMS_INDEXED: Indexed = Indexed::new("claims-indexed");
 const RECORDED: Map<u64, Bundle> = Map::new("b/");
 
 pub(crate) const TABLES: &[Table] =
     &joined::<{ OWN.len() + moves::TABLES.len() }>(&[OWN, moves::TABLES]);
+
+pub(crate) const CLAIMED: &[Table] = &[table_at::<()>(CLAIMS), table_at::<Holding>(HELD)];
 
 const OWN: &[Table] = &[
     table_at::<Bundle>(BUNDLES),

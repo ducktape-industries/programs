@@ -4,24 +4,23 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::Op;
-use crate::state::WATCHERS;
+use crate::state::{BY_EXTENSION, EXTENSION_OF, EXTENSION_WALK, LOST, WATCHERS};
 
 pub(crate) const MOVES: &[Move] = &[
-    Move {
-        name: "files by extension",
-        page: |ctx, _| Ok(moves::more(crate::extensions::index_page(ctx, 50)?)),
-    },
-    Move {
-        name: "watches let go",
-        page: |ctx, _| Ok(moves::clear(ctx, WATCHERS.prefix(), 200)),
-    },
-    Move {
-        name: "the head on its lines",
-        page: |ctx, after| {
-            let next = crate::hold::hold_page(ctx, moves::cursor(after)?)?;
-            Ok(next.map(|folder| abi::encode(&folder)))
-        },
-    },
+    Move::new("files by extension", |ctx, _| {
+        Ok(moves::more(crate::extensions::index_page(ctx, 50)?))
+    })
+    .whole_at(EXTENSION_WALK.table())
+    .refilling(&[BY_EXTENSION.table(), EXTENSION_OF.table()]),
+    Move::new("watches let go", |ctx, _| {
+        Ok(moves::clear(ctx, WATCHERS.prefix(), 200))
+    })
+    .out_of(&[WATCHERS.prefix()]),
+    Move::new("the head on its lines", |ctx, after| {
+        let next = crate::hold::hold_next(ctx, moves::cursor(after)?)?;
+        Ok(next.map(|folder| abi::encode(&folder)))
+    })
+    .into(&[LOST.table()]),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

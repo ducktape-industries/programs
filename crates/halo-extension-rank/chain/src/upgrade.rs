@@ -25,10 +25,10 @@ pub(crate) struct OwnersOffer {
 
 pub(crate) const OFFERS: Map<Vec<u8>, OwnersOffer> = Map::new("offers/");
 
-pub(crate) const MOVES: &[Move] = &[Move {
-    name: "offers into the pool",
-    page: |ctx, _| Ok(moves::more(into_the_pool_page(ctx, 20)?)),
-}];
+pub(crate) const MOVES: &[Move] = &[Move::new("offers into the pool", |ctx, _| {
+    Ok(moves::more(into_the_pool_page(ctx, 20)?))
+})
+.out_of(&[OFFERS.prefix()])];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
     moves::carry_on(ctx, MOVES, &Op::CarryOn)

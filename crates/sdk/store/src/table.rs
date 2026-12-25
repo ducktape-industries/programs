@@ -311,7 +311,7 @@ impl<K: KeyCodec, V: Row> Map<K, V> {
         Ok(listing.reply(rows))
     }
 
-    pub fn prefix(&self) -> &'static str {
+    pub const fn prefix(&self) -> &'static str {
         self.prefix
     }
 
@@ -482,7 +482,7 @@ impl<K: KeyCodec> Set<K> {
         Ok(self.map.page_of(ctx, head, listing)?.map(|(k, ())| k))
     }
 
-    pub fn prefix(&self) -> &'static str {
+    pub const fn prefix(&self) -> &'static str {
         self.map.prefix
     }
 

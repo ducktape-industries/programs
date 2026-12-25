@@ -49,6 +49,8 @@ pub const CHOSEN: Set<u64> = Set::new("c/");
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     moves::TABLES[0],
     moves::TABLES[1],
+    moves::TABLES[2],
+    moves::TABLES[3],
     SECRETS.table(),
     OFFERS_OF_SECRET.table(),
     OFFERS_TO_ACCOUNT.table(),

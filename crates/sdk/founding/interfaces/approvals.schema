@@ -2581,6 +2581,10 @@
               [
                 "reads_for",
                 "u64"
+              ],
+              [
+                "walks",
+                "Walks<ducktape-industries/approvals>"
               ]
             ]
           }
@@ -2612,6 +2616,14 @@
               ],
               [
                 "moves_booked",
+                "u64"
+              ],
+              [
+                "moves_again/",
+                "()"
+              ],
+              [
+                "moves_considered",
                 "u64"
               ],
               [
@@ -3043,6 +3055,21 @@
           "fields": {
             "unnamed_fields": [
               "AwaitedCall"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Walks<ducktape-industries/approvals>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "answers by account",
+                "()"
+              ]
             ]
           }
         }

@@ -17,6 +17,8 @@ impl Program for Activity {
     const ENDS: &'static str = Op::ENDS;
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
     const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
+    const WALKS: &'static [&'static str] =
+        &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -31,7 +33,8 @@ impl Program for Activity {
         Ok(())
     }
 
-    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+    fn upgraded(ctx: &ExecCtx, from: ::program::BlobId) -> Result<(), Error> {
+        moves::upgraded(ctx, crate::upgrade::MOVES, from);
         crate::upgrade::carry_on(ctx)
     }
 

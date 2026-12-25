@@ -8,6 +8,10 @@ use crate::discussed::{register_answers, withdraw_a_page};
 use crate::filed::register_a_page;
 use crate::heard::{forget_old, hear_a_page, leave_a_page_no_link_names, subscribe};
 use crate::rules::file_a_page;
+use crate::state::{
+    CHANGES_LINKED, COMMITS_LINKED, COUNTS, FINISHED, LINKING, LISTENED, MESSAGES_LINKED,
+    NEWEST_BY_STATUS, PLACES_LINKED, THREADS_LINKED,
+};
 use crate::{Op, PageRequest};
 
 fn page(after: Option<Vec<u8>>) -> PageRequest {
@@ -21,42 +25,38 @@ pub(crate) const ASKS: &[&str] = &[
 ];
 
 pub(crate) const MOVES: &[Move] = &[
-    Move {
-        name: "listed by status",
-        page: |ctx, after| file_a_page(ctx, &page(after)),
-    },
-    Move {
-        name: "old link rows let go",
-        page: |ctx, _| Ok(moves::more(forget_old(ctx, 50)?)),
-    },
-    Move {
-        name: "links heard",
-        page: |ctx, after| hear_a_page(ctx, &page(after)),
-    },
-    Move {
-        name: "places no link names left",
-        page: |ctx, after| leave_a_page_no_link_names(ctx, &page(after)),
-    },
-    Move {
-        name: "in the workspace",
-        page: |ctx, after| register_a_page(ctx, &page(after)),
-    },
-    Move {
-        name: "open tasks reported",
-        page: |ctx, after| {
-            let from = moves::cursor(after)?;
-            let next = report_a_page(ctx, from, None)?;
-            Ok(next.map(|next| abi::encode(&next)))
-        },
-    },
-    Move {
-        name: "notices of posts withdrawn",
-        page: |ctx, after| withdraw_a_page(ctx, &page(after)),
-    },
-    Move {
-        name: "messages linked under names task keeps",
-        page: |ctx, after| crate::said::keep_a_page(ctx, &page(after)),
-    },
+    Move::new("listed by status", |ctx, after| {
+        file_a_page(ctx, &page(after))
+    })
+    .refilling(&[NEWEST_BY_STATUS.table(), COUNTS.table(), FINISHED.table()]),
+    Move::new("old link rows let go", |ctx, _| {
+        Ok(moves::more(forget_old(ctx, 50)?))
+    })
+    .out_of(&[
+        CHANGES_LINKED.prefix(),
+        COMMITS_LINKED.prefix(),
+        PLACES_LINKED.prefix(),
+        THREADS_LINKED.prefix(),
+    ]),
+    Move::new("links heard", |ctx, after| hear_a_page(ctx, &page(after))).into(&[LISTENED.table()]),
+    Move::new("places no link names left", |ctx, after| {
+        leave_a_page_no_link_names(ctx, &page(after))
+    }),
+    Move::new("in the workspace", |ctx, after| {
+        register_a_page(ctx, &page(after))
+    }),
+    Move::new("open tasks reported", |ctx, after| {
+        let from = moves::cursor(after)?;
+        let next = report_a_page(ctx, from, None)?;
+        Ok(next.map(|next| abi::encode(&next)))
+    }),
+    Move::new("notices of posts withdrawn", |ctx, after| {
+        withdraw_a_page(ctx, &page(after))
+    }),
+    Move::new("messages linked under names task keeps", |ctx, after| {
+        crate::said::keep_a_page(ctx, &page(after))
+    })
+    .into(&[LINKING.table(), MESSAGES_LINKED.table()]),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {

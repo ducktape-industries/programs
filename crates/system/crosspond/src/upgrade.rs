@@ -5,19 +5,18 @@ use moves::Move;
 
 use crate::Op;
 use crate::rules::{note_open_links, take_home};
+use crate::state::{OPEN_NOTED, OPEN_TO};
 
 pub(crate) const MOVES: &[Move] = &[
-    Move {
-        name: "open links by network",
-        page: |ctx, _| Ok(moves::more(!note_open_links(ctx, 100)?)),
-    },
-    Move {
-        name: "the id its genesis block gives",
-        page: |ctx, _| {
-            take_home(ctx)?;
-            Ok(moves::more(false))
-        },
-    },
+    Move::new("open links by network", |ctx, _| {
+        Ok(moves::more(!note_open_links(ctx, 100)?))
+    })
+    .whole_at(OPEN_NOTED.table())
+    .refilling(&[OPEN_TO.table()]),
+    Move::new("the id its genesis block gives", |ctx, _| {
+        take_home(ctx)?;
+        Ok(moves::more(false))
+    }),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

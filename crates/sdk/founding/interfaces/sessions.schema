@@ -1270,6 +1270,10 @@
               [
                 "reads_for",
                 "u64"
+              ],
+              [
+                "walks",
+                "Walks<ducktape-industries/sessions>"
               ]
             ]
           }
@@ -1337,6 +1341,14 @@
               ],
               [
                 "moves_booked",
+                "u64"
+              ],
+              [
+                "moves_again/",
+                "()"
+              ],
+              [
+                "moves_considered",
                 "u64"
               ]
             ]
@@ -1511,6 +1523,21 @@
               [
                 "none_stands_below",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Walks<ducktape-industries/sessions>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "commits voided one by one",
+                "()"
               ]
             ]
           }

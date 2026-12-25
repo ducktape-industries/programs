@@ -6,6 +6,7 @@ use moves::Move;
 use crate::history::index_history_page;
 use crate::kept::{index_writers_page, retell_kept_page};
 use crate::search::index_words_until;
+use crate::state::{AUTHORS, BLOCK_RUNS, TITLE_WORDS, WORDS, WRITERS, WRITTEN_THROUGH};
 use crate::workspace::register_existing_page;
 use crate::{Op, PageRequest};
 
@@ -21,30 +22,27 @@ pub(crate) const WORD_ROWS_A_PAGE: usize = 500;
 pub(crate) const ASKS: &[&str] = &[hierarchy_contract::ROLE];
 
 pub(crate) const MOVES: &[Move] = &[
-    Move {
-        name: "history by block",
-        page: |ctx, after| index_history_page(ctx, page(after, 50)),
-    },
-    Move {
-        name: "words",
-        page: |ctx, after| index_words_until(ctx, after, WORD_ROWS_A_PAGE),
-    },
-    Move {
-        name: "writers",
-        page: |ctx, _| Ok(moves::more(!index_writers_page(ctx, 20)?)),
-    },
-    Move {
-        name: "who reads a kept page",
-        page: |ctx, after| retell_kept_page(ctx, page(after, 50)),
-    },
-    Move {
-        name: "pages in the workspace",
-        page: |ctx, after| register_existing_page(ctx, page(after, 50)),
-    },
-    Move {
-        name: "comments handed to conversations",
-        page: |ctx, after| Ok(moves::more(crate::discussed::hand_over(ctx, after)?)),
-    },
+    Move::new("history by block", |ctx, after| {
+        index_history_page(ctx, page(after, 50))
+    })
+    .into(&[BLOCK_RUNS.table(), AUTHORS.table()]),
+    Move::new("words", |ctx, after| {
+        index_words_until(ctx, after, WORD_ROWS_A_PAGE)
+    })
+    .refilling(&[WORDS.table(), TITLE_WORDS.table()]),
+    Move::new("writers", |ctx, _| {
+        Ok(moves::more(!index_writers_page(ctx, 20)?))
+    })
+    .into(&[WRITERS.table(), WRITTEN_THROUGH.table()]),
+    Move::new("who reads a kept page", |ctx, after| {
+        retell_kept_page(ctx, page(after, 50))
+    }),
+    Move::new("pages in the workspace", |ctx, after| {
+        register_existing_page(ctx, page(after, 50))
+    }),
+    Move::new("comments handed to conversations", |ctx, after| {
+        Ok(moves::more(crate::discussed::hand_over(ctx, after)?))
+    }),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {

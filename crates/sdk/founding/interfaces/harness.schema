@@ -16670,6 +16670,10 @@
               [
                 "reads_for",
                 "u64"
+              ],
+              [
+                "walks",
+                "Walks<ducktape-industries/harness>"
               ]
             ]
           }
@@ -16930,6 +16934,14 @@
               ],
               [
                 "moves_booked",
+                "u64"
+              ],
+              [
+                "moves_again/",
+                "()"
+              ],
+              [
+                "moves_considered",
                 "u64"
               ],
               [
@@ -22049,6 +22061,145 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Walks<ducktape-industries/harness>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "transcripts in blobs",
+                "()"
+              ],
+              [
+                "watches of compute runs",
+                "()"
+              ],
+              [
+                "pictures by source",
+                "()"
+              ],
+              [
+                "place keys",
+                "()"
+              ],
+              [
+                "sealed parts on lines",
+                "()"
+              ],
+              [
+                "conversations by channel",
+                "()"
+              ],
+              [
+                "open conversations by place",
+                "()"
+              ],
+              [
+                "tallies",
+                "()"
+              ],
+              [
+                "usage windows by provider let go",
+                "()"
+              ],
+              [
+                "usage",
+                "()"
+              ],
+              [
+                "usage by hour",
+                "()"
+              ],
+              [
+                "usage stats",
+                "()"
+              ],
+              [
+                "promises retired",
+                "()"
+              ],
+              [
+                "routes retired",
+                "()"
+              ],
+              [
+                "notice queue retired",
+                "()"
+              ],
+              [
+                "waits cleared",
+                "()"
+              ],
+              [
+                "resumed lines withdrawn",
+                "()"
+              ],
+              [
+                "when each agent last moved",
+                "()"
+              ],
+              [
+                "frames in runs",
+                "()"
+              ],
+              [
+                "calls in packs",
+                "()"
+              ],
+              [
+                "places of calls in packs",
+                "()"
+              ],
+              [
+                "turns of posts in packs",
+                "()"
+              ],
+              [
+                "thinking of posts in packs",
+                "()"
+              ],
+              [
+                "lanes in packs",
+                "()"
+              ],
+              [
+                "answerers in packs",
+                "()"
+              ],
+              [
+                "carried ops in packs",
+                "()"
+              ],
+              [
+                "usage in packs",
+                "()"
+              ],
+              [
+                "usage by frame in packs",
+                "()"
+              ],
+              [
+                "usage by tool in packs",
+                "()"
+              ],
+              [
+                "usage by request in packs",
+                "()"
+              ],
+              [
+                "counts of requests in packs",
+                "()"
+              ],
+              [
+                "reads held by their frames",
+                "()"
+              ]
+            ]
+          }
         }
       }
     ],

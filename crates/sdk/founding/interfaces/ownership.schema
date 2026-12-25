@@ -2320,6 +2320,10 @@
               [
                 "reads_for",
                 "u64"
+              ],
+              [
+                "walks",
+                "Walks<ownership>"
               ]
             ]
           }
@@ -2444,6 +2448,14 @@
               [
                 "moves_booked",
                 "u64"
+              ],
+              [
+                "moves_again/",
+                "()"
+              ],
+              [
+                "moves_considered",
+                "u64"
               ]
             ]
           }
@@ -2551,6 +2563,37 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Walks<ownership>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "policies by the one switched to",
+                "()"
+              ],
+              [
+                "index of programs policies name let go",
+                "()"
+              ],
+              [
+                "walk of that index let go",
+                "()"
+              ],
+              [
+                "index of programs defaults name let go",
+                "()"
+              ],
+              [
+                "walk of defaults let go",
+                "()"
+              ]
+            ]
+          }
         }
       }
     ],

@@ -266,6 +266,13 @@ fn each_day_an_account_acted_on_counts_its_frames_by_hour_newest_first() {
     assert_eq!(days(&host, 8), [(403, vec![(0, 1)])]);
 }
 
+fn each_block_from(host: &MockHost, mut height: u64) -> impl FnMut() -> ::program::ExecCtx {
+    move || {
+        height += 1;
+        host.exec(kernel(height))
+    }
+}
+
 fn before_days_were_counted(host: &MockHost) {
     let since = [crate::rules::DAYS.prefix(), "counted-from"];
     (host.borrow_mut().state).retain(|key, _| {
@@ -282,11 +289,7 @@ fn an_upgrade_counts_the_days_of_every_earlier_frame() {
     }
     let whole = [days(&host, 5), days(&host, 8)];
     before_days_were_counted(&host);
-    let upgraded_at = Env {
-        height: 6,
-        ..MockHost::env(PROGRAM)
-    };
-    moves::walked(|| host.exec(upgraded_at.clone()), crate::upgrade::MOVES);
+    moves::walked(each_block_from(&host, 6), crate::upgrade::MOVES);
     assert_eq!([days(&host, 5), days(&host, 8)], whole);
 }
 
@@ -303,7 +306,7 @@ fn the_walk_counts_every_earlier_frame_once_and_none_that_was_counted_as_it_came
     let mut walked = 0;
     loop {
         let step = Op::CountDays { limit: 2 };
-        Activity::execute(&host.exec(MockHost::env(PROGRAM)), step).unwrap();
+        Activity::execute(&host.exec(kernel(7)), step).unwrap();
         let done: bool = ::program::abi::decode(&host.take_output()).unwrap();
         walked += 1;
         if done {
@@ -324,15 +327,40 @@ fn the_walk_counts_every_earlier_frame_once_and_none_that_was_counted_as_it_came
 }
 
 #[test]
+fn a_frame_of_the_block_the_walk_begins_in_is_counted_once() {
+    let host = MockHost::default();
+    tell_at(&host, 3, 3 * DAY, 5);
+    tell_at(&host, 4, 3 * DAY, 5);
+    before_days_were_counted(&host);
+    let walks_at = |height| {
+        let env = Env {
+            height,
+            ..MockHost::env(PROGRAM)
+        };
+        let run = host.exec(env);
+        crate::rules::count_days_page(&run, 9).unwrap()
+    };
+    assert!(!walks_at(6));
+    assert!(!walks_at(6), "anyone may ask for a page in that block");
+    tell_at(&host, 6, 3 * DAY + HOUR, 8);
+    assert!(days(&host, 8).is_empty(), "the walk comes to it");
+    tell_at(&host, 7, 3 * DAY + HOUR, 5);
+    assert!(walks_at(7));
+    assert_eq!(days(&host, 5), [(3, vec![(0, 2), (1, 1)])]);
+    assert_eq!(days(&host, 8), [(3, vec![(1, 1)])]);
+}
+
+#[test]
 fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
     let (host, _) = told();
-    let run = || host.exec(MockHost::env(PROGRAM));
+    before_days_were_counted(&host);
+    let run = || host.exec(kernel(9));
     let earlier = [&b"n/chat"[..], b"named-walk"];
     for row in earlier {
         host.borrow_mut().state.insert(row.to_vec(), Vec::new());
     }
     Activity::renamed(&run(), "chat", "o/chat").unwrap();
-    moves::walked(run, crate::upgrade::MOVES);
+    moves::walked(each_block_from(&host, 9), crate::upgrade::MOVES);
     let state = &host.borrow().state;
     assert!(earlier.iter().all(|row| !state.contains_key(*row)));
 }

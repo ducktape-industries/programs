@@ -1776,6 +1776,10 @@
               [
                 "reads_for",
                 "u64"
+              ],
+              [
+                "walks",
+                "Walks<ducktape-industries/workspace>"
               ]
             ]
           }
@@ -1921,6 +1925,14 @@
               ],
               [
                 "moves_booked",
+                "u64"
+              ],
+              [
+                "moves_again/",
+                "()"
+              ],
+              [
+                "moves_considered",
                 "u64"
               ]
             ]
@@ -2485,6 +2497,21 @@
               [
                 "expiry",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Walks<ducktape-industries/workspace>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reaches by who set them",
+                "()"
               ]
             ]
           }

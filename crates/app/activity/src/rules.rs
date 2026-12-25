@@ -42,8 +42,16 @@ pub(crate) fn keep(ctx: &ExecCtx, record: hook::Record) -> Result<(), Error> {
     let used = (account, NAMES.stored(ctx, &frame.target)?);
     let frames = USED.get(ctx, &used)?.unwrap_or(0);
     USED.put(ctx, &used, &(frames + 1));
-    if COUNTED_FROM.get(ctx)?.is_none() {
-        COUNTED_FROM.put(ctx, &frame_height);
+    let counted_from = match COUNTED_FROM.get(ctx)? {
+        Some(height) => height,
+        None => {
+            COUNTED_FROM.put(ctx, &frame_height);
+            frame_height
+        }
+    };
+    let the_walk_counts_it = frame_height < counted_from;
+    if the_walk_counts_it {
+        return Ok(());
     }
     let (day, hour) = hour_of(time);
     let mut hours = [0; 24];
@@ -81,14 +89,19 @@ pub(crate) fn count_days_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> 
     if done {
         return Ok(true);
     }
+    let height = ctx.env().height;
     let counted_from = match COUNTED_FROM.get(ctx)? {
-        Some(height) => height,
+        Some(from) => from,
         None => {
-            let this_block_on = ctx.env().height;
-            COUNTED_FROM.put(ctx, &this_block_on);
-            this_block_on
+            let next_block_on = height + 1;
+            COUNTED_FROM.put(ctx, &next_block_on);
+            next_block_on
         }
     };
+    let this_block_may_bring_more = height < counted_from;
+    if this_block_may_bring_more {
+        return Ok(false);
+    }
     let batch = ACTED.batch(ctx, reached.flatten().as_deref(), limit.max(1))?;
     let mut counted: BTreeMap<(AccountNumber, u64), [u32; 24]> = BTreeMap::new();
     let earlier = (batch.rows.iter()).filter(|(_, frame)| frame.height < counted_from);
@@ -100,7 +113,11 @@ pub(crate) fn count_days_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> 
         add(ctx, account, day, &hours)?;
     }
     COUNTED.put(ctx, &batch.next);
-    Ok(batch.next.is_none())
+    let done = batch.next.is_none();
+    if done {
+        COUNTED_FROM.remove(ctx);
+    }
+    Ok(done)
 }
 
 pub(crate) fn unkept(what: &str) -> Error {

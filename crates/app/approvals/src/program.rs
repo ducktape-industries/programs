@@ -30,6 +30,8 @@ impl Program for Approvals {
     const TABLES: &'static [::program::schema::Table] = &[
         moves::TABLES[0],
         moves::TABLES[1],
+        moves::TABLES[2],
+        moves::TABLES[3],
         APPROVALS.table(),
         NEXT.table(),
         WAITING.table(),
@@ -41,6 +43,8 @@ impl Program for Approvals {
         VOTES.table(),
         FROM.table(),
     ];
+    const WALKS: &'static [&'static str] =
+        &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -55,7 +59,8 @@ impl Program for Approvals {
         Ok(())
     }
 
-    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+    fn upgraded(ctx: &ExecCtx, from: ::program::BlobId) -> Result<(), Error> {
+        moves::upgraded(ctx, crate::upgrade::MOVES, from);
         crate::upgrade::carry_on(ctx)
     }
 

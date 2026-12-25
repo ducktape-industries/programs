@@ -10376,6 +10376,10 @@
               [
                 "reads_for",
                 "u64"
+              ],
+              [
+                "walks",
+                "Walks<ducktape-industries/conversations>"
               ]
             ]
           }
@@ -10963,6 +10967,14 @@
               ],
               [
                 "moves_booked",
+                "u64"
+              ],
+              [
+                "moves_again/",
+                "()"
+              ],
+              [
+                "moves_considered",
                 "u64"
               ]
             ]
@@ -11805,6 +11817,77 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Walks<ducktape-industries/conversations>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "who takes part",
+                "()"
+              ],
+              [
+                "who replied let go",
+                "()"
+              ],
+              [
+                "who was mentioned let go",
+                "()"
+              ],
+              [
+                "top levels heard let go",
+                "()"
+              ],
+              [
+                "turns retired",
+                "()"
+              ],
+              [
+                "account seats",
+                "()"
+              ],
+              [
+                "links by thread",
+                "()"
+              ],
+              [
+                "writers by place",
+                "()"
+              ],
+              [
+                "newest post of each writer let go",
+                "()"
+              ],
+              [
+                "place watches let go",
+                "()"
+              ],
+              [
+                "post watches let go",
+                "()"
+              ],
+              [
+                "who spoke and what started",
+                "()"
+              ],
+              [
+                "messages that hold a file",
+                "()"
+              ],
+              [
+                "words in packs",
+                "()"
+              ],
+              [
+                "words of a room in packs",
+                "()"
+              ]
+            ]
+          }
         }
       }
     ],

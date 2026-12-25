@@ -2214,6 +2214,10 @@
               [
                 "reads_for",
                 "u64"
+              ],
+              [
+                "walks",
+                "Walks<ducktape-industries/egress>"
               ]
             ]
           }
@@ -2414,6 +2418,14 @@
               [
                 "moves_booked",
                 "u64"
+              ],
+              [
+                "moves_again/",
+                "()"
+              ],
+              [
+                "moves_considered",
+                "u64"
               ]
             ]
           }
@@ -2571,6 +2583,29 @@
               [
                 "expiry",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Walks<ducktape-industries/egress>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "nodes that said they serve let go",
+                "()"
+              ],
+              [
+                "who serves a service let go",
+                "()"
+              ],
+              [
+                "when a node last served let go",
+                "()"
               ]
             ]
           }

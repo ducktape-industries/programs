@@ -41,6 +41,8 @@ impl Program for Chat {
         halo: None,
     };
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
+    const WALKS: &'static [&'static str] =
+        &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
     const CROSSPOND: Option<Entry> = Some(Entry {
         speaks: &[(
             <Messaging as Protocol>::ROLE,
@@ -61,7 +63,8 @@ impl Program for Chat {
         })
     }
 
-    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+    fn upgraded(ctx: &ExecCtx, from: ::program::BlobId) -> Result<(), Error> {
+        moves::upgraded(ctx, crate::upgrade::MOVES, from);
         crate::upgrade::upgraded(ctx)
     }
 

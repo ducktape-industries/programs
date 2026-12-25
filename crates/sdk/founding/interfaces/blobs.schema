@@ -1295,6 +1295,10 @@
               [
                 "reads_for",
                 "u64"
+              ],
+              [
+                "walks",
+                "Walks<blobs>"
               ]
             ]
           }
@@ -1537,6 +1541,14 @@
               [
                 "moves_booked",
                 "u64"
+              ],
+              [
+                "moves_again/",
+                "()"
+              ],
+              [
+                "moves_considered",
+                "u64"
               ]
             ]
           }
@@ -1693,6 +1705,25 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Walks<blobs>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "claims by putter and blob",
+                "()"
+              ],
+              [
+                "walk of bundles by putter let go",
+                "()"
+              ]
+            ]
+          }
         }
       }
     ],

@@ -21,6 +21,8 @@ impl Program for Sessions {
     const ENDS: &'static str = tools::ENDS;
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
     const TABLES: &'static [::program::schema::Table] = rules::TABLES;
+    const WALKS: &'static [&'static str] =
+        &moves::names::<{ upgrade::MOVES.len() }>(upgrade::MOVES);
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -35,7 +37,8 @@ impl Program for Sessions {
         Ok(())
     }
 
-    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+    fn upgraded(ctx: &ExecCtx, from: ::program::BlobId) -> Result<(), Error> {
+        moves::upgraded(ctx, upgrade::MOVES, from);
         upgrade::carry_on(ctx)
     }
 

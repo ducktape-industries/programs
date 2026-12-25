@@ -39,6 +39,8 @@ impl Program for Task {
         halo: None,
     };
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
+    const WALKS: &'static [&'static str] =
+        &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -65,7 +67,8 @@ impl Program for Task {
         crate::state::NAMES.follow(ctx, from, to)
     }
 
-    fn upgraded(ctx: &ExecCtx, _from: BlobId) -> Result<(), Error> {
+    fn upgraded(ctx: &ExecCtx, from: BlobId) -> Result<(), Error> {
+        moves::upgraded(ctx, crate::upgrade::MOVES, from);
         crate::upgrade::upgraded(ctx)
     }
 

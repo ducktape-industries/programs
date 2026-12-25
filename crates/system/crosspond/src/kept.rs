@@ -96,4 +96,6 @@ pub(crate) const TABLES: &[Table] = &[
     SERVINGS.table(),
     moves::TABLES[0],
     moves::TABLES[1],
+    moves::TABLES[2],
+    moves::TABLES[3],
 ];

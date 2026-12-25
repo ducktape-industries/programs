@@ -436,6 +436,7 @@ fn an_upgrade_reads_once_when_each_agent_last_moved() {
     assert!(row(&world, newest).last_time < moved);
     let run = || chain.host(PROGRAM).exec(chain.env(PROGRAM));
     MOVED.remove(&run(), &world.agent);
+    usage_no_build_summed_yet(&run());
     moves::walked(run, crate::upgrade::MOVES);
     assert_eq!(conversing(&world).last_time, Some(moved));
 }

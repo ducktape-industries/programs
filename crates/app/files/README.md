@@ -86,8 +86,8 @@ root files' params give the program (`Owner::Program`, depth 1 or more, so the c
 writes it; the program a root names is read as the id it runs under now, by the programs
 role's Renames, so a renamed files keeps the root it was founded with), with the height it
 ended at: the end is a commit anyone can wait on. With no
-such root in its params, that last call is refused and nothing marks the end. An upgrade walks the head once by
-itself (`src/upgrade.rs`) where `/<root>/hold-head` does not stand yet, and commits nothing: the place it reached is kept in
+such root in its params, that last call is refused and nothing marks the end. An upgrade walks the head by
+itself (`src/upgrade.rs`), again where code that held no line ran in between, and commits nothing: the place it reached is kept in
 `moves/`. `CarryOn` (anyone) is the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it. A file whose object or
 a chunk the network no longer holds is held as far as it reads and kept as a `lost/` row
 (its path, its file object and the ids the network lacks), so the chain goes on past it;

@@ -2480,6 +2480,10 @@
               [
                 "reads_for",
                 "u64"
+              ],
+              [
+                "walks",
+                "Walks<ducktape-industries/compute>"
               ]
             ]
           }
@@ -2665,6 +2669,14 @@
               ],
               [
                 "moves_booked",
+                "u64"
+              ],
+              [
+                "moves_again/",
+                "()"
+              ],
+              [
+                "moves_considered",
                 "u64"
               ]
             ]
@@ -2911,6 +2923,29 @@
               [
                 "expiry",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Walks<ducktape-industries/compute>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "offers and runs",
+                "()"
+              ],
+              [
+                "cancelled runs that waited for their node",
+                "()"
+              ],
+              [
+                "offers by toolchain",
+                "()"
               ]
             ]
           }

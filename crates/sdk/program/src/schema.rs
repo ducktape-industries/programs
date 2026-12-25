@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use borsh::BorshSchema;
-use borsh::schema::{BorshSchemaContainer, Definition, Fields};
+use borsh::schema::{BorshSchemaContainer, Declaration, Definition, Fields};
 
 pub use abi::section::schema::*;
 
@@ -14,6 +14,7 @@ pub mod diff;
 pub mod judge;
 
 const READS_FOR: &str = "reads_for";
+const WALKS: &str = "walks";
 
 pub const fn table_at<T: BorshSchema>(prefix: &'static [u8]) -> Table {
     match core::str::from_utf8(prefix) {
@@ -154,7 +155,63 @@ where
         said(P::TABLES),
         "{program} does not say which tables it keeps: name each in its TABLES, or &[] for none"
     );
-    marked::<P::Op, P::Query, P::Reply>(program, P::tools().returns, P::TABLES)
+    let schema = marked::<P::Op, P::Query, P::Reply>(program, P::tools().returns, P::TABLES);
+    match P::WALKS.is_empty() {
+        true => schema,
+        false => walking(schema, program, P::WALKS),
+    }
+}
+
+pub fn walking(
+    mut schema: BorshSchemaContainer,
+    program: &str,
+    walks: &[&str],
+) -> BorshSchemaContainer {
+    let mut unit = BTreeMap::new();
+    <()>::add_definitions_recursively(&mut unit);
+    for (declaration, definition) in unit {
+        schema.insert_definition(declaration, definition);
+    }
+    let named = |walk: &&str| ((*walk).to_owned(), <()>::declaration());
+    let walked = format!("Walks<{program}>");
+    let walks = Definition::Struct {
+        fields: Fields::NamedFields(walks.iter().map(named).collect()),
+    };
+    schema.insert_definition(walked.clone(), walks);
+    root_fields(&mut schema).push((WALKS.to_owned(), walked));
+    schema
+}
+
+// The walks code says its upgrades make, none where it says nothing of them.
+pub fn walks(schema: &BorshSchemaContainer) -> Option<Vec<String>> {
+    let root = schema.declaration();
+    let of_the_root = fields_of(schema, root)?;
+    let (_, walks) = of_the_root.iter().find(|(field, _)| field == WALKS)?;
+    let named = fields_of(schema, walks)?;
+    Some(named.iter().map(|(walk, _)| walk.clone()).collect())
+}
+
+fn fields_of<'s>(
+    schema: &'s BorshSchemaContainer,
+    of: &str,
+) -> Option<&'s [(String, Declaration)]> {
+    match schema.get_definition(of) {
+        Some(Definition::Struct {
+            fields: Fields::NamedFields(fields),
+        }) => Some(fields),
+        _ => None,
+    }
+}
+
+fn root_fields(schema: &mut BorshSchemaContainer) -> &mut Vec<(String, Declaration)> {
+    let root = schema.declaration().clone();
+    let Some(Definition::Struct {
+        fields: Fields::NamedFields(fields),
+    }) = schema.get_mut_definition(&root)
+    else {
+        unreachable!("an interface's root is a struct of named fields")
+    };
+    fields
 }
 
 fn marked<O, Q, R>(program: &str, returning: &[Return], tables: &[Table]) -> BorshSchemaContainer
@@ -164,14 +221,7 @@ where
     R: BorshSchema,
 {
     let mut schema = abi::section::schema::interface::<O, Q, R>(program, returning, tables);
-    let root = schema.declaration().clone();
-    let Some(Definition::Struct {
-        fields: Fields::NamedFields(fields),
-    }) = schema.get_mut_definition(&root)
-    else {
-        unreachable!("an interface's root is a struct of named fields")
-    };
-    fields.push((READS_FOR.to_owned(), AccountNumber::declaration()));
+    root_fields(&mut schema).push((READS_FOR.to_owned(), AccountNumber::declaration()));
     let mut account = BTreeMap::new();
     AccountNumber::add_definitions_recursively(&mut account);
     for (declaration, definition) in account {
@@ -181,12 +231,8 @@ where
 }
 
 pub fn reads_for(schema: &BorshSchemaContainer) -> bool {
-    match schema.get_definition(schema.declaration()) {
-        Some(Definition::Struct {
-            fields: Fields::NamedFields(fields),
-        }) => fields.iter().any(|(field, _)| field == READS_FOR),
-        _ => false,
-    }
+    let of_the_root = fields_of(schema, schema.declaration());
+    of_the_root.is_some_and(|fields| fields.iter().any(|(field, _)| field == READS_FOR))
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
