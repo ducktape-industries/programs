@@ -14,6 +14,7 @@ use view::{Hsla, StyleRefinement, Styled, Theme};
 
 mod faces;
 mod heard;
+mod lines;
 mod owned;
 mod phone;
 mod screens;
@@ -597,8 +598,7 @@ fn the_first_row_is_active_before_a_choice_and_end_selects_the_last() {
     let list = cx.interactivity("members-list");
     assert!(list.focusable && list.tab_stop == Some(true));
     let rows: Vec<String> = cx
-        .find("members-list")
-        .expect("the list")
+        .node("members-lines")
         .children()
         .iter()
         .filter_map(|node| node.key())

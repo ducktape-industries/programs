@@ -16,9 +16,10 @@ use view::{Div, FontWeight, Rems, Stateful};
 use crate::activity::Recent;
 use crate::member::Member;
 use crate::owned::Owned;
+use crate::roster::{Instead, Line};
 use crate::{
-    Group, Members, Roster, Row, Told, explorer_account, explorer_tx, name_or_number, opens,
-    refused, spoken, standing_badge, valset_badge, words,
+    Group, Members, Row, Told, explorer_account, explorer_tx, name_or_number, opens, refused,
+    spoken, standing_badge, valset_badge, words,
 };
 use view::design::Ladder;
 
@@ -214,9 +215,8 @@ fn rows(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let shown = match view.roster() {
-        Roster::Rows(shown) => shown,
-        Roster::Reading => {
+    match view.instead() {
+        Some(Instead::Reading) => {
             return pad(design::waiting(
                 "members-roster-reading",
                 words::READING_ROSTER,
@@ -225,130 +225,123 @@ fn rows(
             .id("members-loading")
             .into_any_element();
         }
-        Roster::Refused(refusal) => {
+        Some(Instead::Refused(refusal)) => {
             return pad(refused(refusal, cx, ladder, theme)).into_any_element();
         }
-        Roster::Empty { id, title, detail } => {
+        Some(Instead::Nobody { id, title, detail }) => {
             return design::empty_state(id, "users", title, detail, ladder, theme)
                 .into_any_element();
         }
-    };
-    let numbers: Vec<u64> = shown
-        .iter()
-        .flat_map(|listed| &listed.faces)
-        .map(|face| face.number)
-        .collect();
-    let moved = view.cursor.filter(|_| !docked);
-    let cursor = moved.filter(|index| *index < numbers.len());
-    let active = view
-        .selected()
-        .and_then(|number| numbers.iter().position(|shown| *shown == number))
-        .or(cursor)
-        .unwrap_or(0);
-    let pressed = numbers.clone();
-    let at: std::collections::HashMap<u64, usize> = numbers
-        .iter()
-        .enumerate()
-        .map(|(index, number)| (*number, index))
-        .collect();
-    let list = design::composite("members-list", Role::ListBox, words::MEMBERS)
-        .active(active, numbers.len())
-        .on_move(cx.processor(move |view, index: usize, _, cx| match docked {
-            true => view.select(numbers[index], cx),
-            false => {
-                view.cursor = Some(index);
+        None => {}
+    }
+    let shown = view.laid.members().count();
+    let cursor = view.cursor.filter(|_| !docked);
+    let cursor = cursor.filter(|place| *place < shown);
+    let chosen = view.selected();
+    let chosen = chosen.and_then(|number| view.laid.place_of(number));
+    let moved = cx.processor(move |view: &mut Members, place: usize, _, cx| {
+        view.laid.reveal(place);
+        match view.laid.number(place).filter(|_| docked) {
+            Some(number) => view.select(number, cx),
+            None => {
+                view.cursor = Some(place);
                 cx.notify();
             }
-        }))
-        .on_press(cx.listener(move |view, press: &design::Press, _, cx| {
-            view.select(pressed[press.index], cx)
+        }
+    });
+    let list = design::composite("members-list", Role::ListBox, words::MEMBERS)
+        .active(chosen.or(cursor).unwrap_or(0), shown)
+        .on_move(moved)
+        .on_press(cx.listener(|view, press: &design::Press, _, cx| {
+            if let Some(number) = view.laid.number(press.index) {
+                view.select(number, cx);
+            }
         }));
-    let items = list.items().goes_on(view.goes_on(&shown));
-    let mut list = list
-        .build()
+    let items = list.items().goes_on(view.laid.goes_on());
+    let (ladder, theme) = (*ladder, *theme);
+    let paint = cx.processor(move |view: &mut Members, at: usize, _, cx| {
+        line(view, at, (&items, cursor), cx, &theme, &ladder)
+    });
+    let paint = move |at: usize, window: &mut Window, app: &mut App| paint(at, window, app);
+    let lines = view::list("members-lines", view.laid.drawn.clone(), paint)
+        .flex_1()
+        .min_h(px(0.));
+    list.build()
         .flex_1()
         .min_h(px(0.))
-        .overflow_y_scroll()
         .flex()
-        .flex_col();
-    for (index, listed) in shown.into_iter().enumerate() {
-        list = list.child(
-            div()
-                .id(format!(
-                    "members-group-{}",
-                    listed.group.label().to_lowercase()
-                ))
-                .role(Role::Heading)
-                .aria_level(2)
-                .flex()
-                .justify_between()
-                .px(space::BLOCK)
-                .pt(space::MD)
-                .pb(space::XXS)
-                .text_size(text::CAPTION)
-                .text_color(theme.muted)
-                .when(index > 0, |head| {
-                    head.border_t_1().border_color(theme.border)
-                })
-                .child(listed.group.label())
-                .child(design::mono(listed.count).text_size(text::CAPTION)),
-        );
-        for (id, row) in view::keyed(listed.faces, |row| format!("members-row-{}", row.number)) {
-            let index = at[&row.number];
-            let lit = view.selected() == Some(row.number) || cursor == Some(index);
-            list = list.child(member_row(
-                view,
-                id,
-                row,
-                lit,
-                (&items, index),
-                ladder,
-                theme,
-            ));
+        .flex_col()
+        .child(lines)
+        .into_any_element()
+}
+
+fn line(
+    view: &Members,
+    at: usize,
+    (items, cursor): (&design::Items, Option<usize>),
+    cx: &mut Context<Members>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    match view.laid.line(at) {
+        Some(Line::Head { group, count }) => group_head(*group, count, at > 0, theme),
+        Some(Line::Member(place, face)) => {
+            let lit = view.selected() == Some(face.number) || cursor == Some(*place);
+            member_row(view, face, lit, (items, *place), ladder, theme).into_any_element()
         }
-        list = list.children(list_more(&listed.group, listed.goes_on, cx, ladder, theme));
+        Some(Line::More(group)) => list_more(*group, cx, ladder, theme),
+        Some(Line::FoundMore) => found_more(cx, ladder, theme),
+        Some(Line::Foot) | None => div().into_any_element(),
     }
-    list.children(found_more(view, cx, ladder, theme))
+}
+
+fn group_head(group: Group, count: &str, is_under_another: bool, theme: &Theme) -> AnyElement {
+    div()
+        .id(format!("members-group-{}", group.label().to_lowercase()))
+        .role(Role::Heading)
+        .aria_level(2)
+        .flex()
+        .justify_between()
+        .px(space::BLOCK)
+        .pt(space::MD)
+        .pb(space::XXS)
+        .text_size(text::CAPTION)
+        .text_color(theme.muted)
+        .when(is_under_another, |head| {
+            head.border_t_1().border_color(theme.border)
+        })
+        .child(group.label())
+        .child(design::mono(count.to_owned()).text_size(text::CAPTION))
         .into_any_element()
 }
 
 pub(crate) fn list_more(
-    group: &Group,
-    goes_on: bool,
+    group: Group,
     cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
-) -> Option<AnyElement> {
+) -> AnyElement {
     let id = match group {
         Group::People => "members-people-more",
         Group::Agents => "members-agents-more",
         Group::Programs => "members-programs-more",
     };
     let what = group.label().to_lowercase();
-    crate::owned::more(
-        (id, &what),
-        goes_on,
-        &cx.entity(),
-        group.list(),
-        ladder,
-        theme,
-    )
+    let press = cx.listener(move |view, _: &ClickEvent, _, cx| {
+        if let Some(listed) = group.list()(view) {
+            listed.more(cx);
+        }
+    });
+    crate::owned::more_button((id, &what), press, ladder, theme)
 }
 
-pub(crate) fn found_more(
-    view: &Members,
-    cx: &mut Context<Members>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Option<AnyElement> {
+pub(crate) fn found_more(cx: &mut Context<Members>, ladder: &Ladder, theme: &Theme) -> AnyElement {
     let press = cx.listener(|view, _: &ClickEvent, _, cx| view.find_more(cx));
-    let more = || crate::owned::more_button(("members-found-more", FOUND), press, ladder, theme);
-    view.finds_more().then(more)
+    crate::owned::more_button(("members-found-more", FOUND), press, ladder, theme)
 }
 
 fn member_row(
     view: &Members,
-    id: ElementId,
     row: &Face,
     selected: bool,
     (items, index): (&design::Items, usize),
@@ -368,7 +361,7 @@ fn member_row(
     };
     let me = view.me == Some(number);
     let row = design::wraps(div(), ladder)
-        .id(id)
+        .id(format!("members-row-{number}"))
         .flex()
         .items_center()
         .gap(space::MD)

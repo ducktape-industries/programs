@@ -7,6 +7,11 @@ at a time as Show more asks, with its count from `Count`. The field finds accoun
 start of any word of their name (`Named`) or by number. Only the account shown is read
 whole (`Get`), and a revoked one is in none of the lists.
 
+The three stand as the lines of one kit `list`: each group's head, its accounts and its
+Show more. So a draw builds the lines on screen, however many accounts are loaded. When
+accounts come or go the list is told which lines, and those that stay keep their place
+on screen. Another chip or other words show it from its top.
+
 The selected profile shows custom status separately from bio and names the
 setter. Edit status, Save status, Clear status and Cancel use the same model on
 desktop and touch screens. Identity remains the authority for profile edits;
@@ -36,9 +41,10 @@ policies are made and edited in Settings.
 
 ## Who holds what
 
-`Members` (`lib.rs`) holds the lists, the filter and the stack of pages, and reads what
-stands between the reader and the account shown (`trust.rs`). Every page over the list
-is a part of its own, which reads for itself and shows what it holds:
+`Members` (`lib.rs`) holds the lists, the lines they are laid in (`roster.rs`), the
+filter and the stack of pages, and reads what stands between the reader and the account
+shown (`trust.rs`). Every page over the list is a part of its own, which reads for
+itself and shows what it holds:
 
 - `Member` (`member.rs`): one account, the agents it manages, its policies, its status
   with the draft typed over it (`status.rs`) and its recent activity (`activity.rs`).
@@ -48,4 +54,4 @@ is a part of its own, which reads for itself and shows what it holds:
   made anew as they come on top.
 
 A draw only reads. What follows from the filter and the pointer is asked for in
-`settle`, after the update that moved them.
+`settle`, after the update that moved them, and the lines are laid there too.

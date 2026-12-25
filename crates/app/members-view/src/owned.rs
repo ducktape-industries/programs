@@ -149,6 +149,7 @@ pub(crate) fn more_button(
         .kind(Kind::Outline)
         .small();
     div()
+        .id(format!("{id}-row"))
         .px(space::BLOCK)
         .py(space::XS)
         .child(button)

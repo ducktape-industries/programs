@@ -4,6 +4,7 @@
 mod activity;
 mod member;
 mod owned;
+mod roster;
 mod status;
 mod trust;
 mod ui;
@@ -13,6 +14,7 @@ use identity_contract::{Face, Sort};
 use programs_contract::PageRequest;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::rc::Rc;
 use view::accounts::{Accounts, Counts, Found, Names, Principal, Read};
 use view::design::{self, Ladder, Pages};
 use view::faces::Wearer;
@@ -21,17 +23,22 @@ use view::{Div, Paged, Reading, Stateful};
 
 use member::{Device, Member, Row};
 use owned::Owned;
+use roster::Laid;
+
+type Listing = Paged<Rc<Face>, Members>;
 
 #[derive(Serialize, Deserialize)]
 pub struct Members {
     #[serde(skip)]
     accounts: Accounts,
     #[serde(skip)]
-    lists: Vec<Paged<Face, Members>>,
+    lists: Vec<Listing>,
     #[serde(skip)]
     counts: Counts,
     #[serde(skip)]
     found: Found,
+    #[serde(skip)]
+    laid: Laid,
     // Every account opened stays, at rest while another page is shown: chosen again it shows at once
     // what it held, and a write sent from its page ends there.
     #[serde(skip)]
@@ -87,6 +94,7 @@ impl Default for Members {
             lists: Vec::new(),
             counts: Counts::default(),
             found: Found::default(),
+            laid: Laid::default(),
             opened: BTreeMap::new(),
             owned: Owned::default(),
             filter: TextField::default(),
@@ -120,34 +128,8 @@ pub enum Page {
     Policy(u64),
 }
 
-/// What the roster has to show.
-pub(crate) enum Roster<'a> {
-    /// the groups the filter and the chip let through, in order, none empty
-    Rows(Vec<Listed<'a>>),
-    /// the first read is on its way
-    Reading,
-    Refused(&'a Error),
-    /// nobody to show
-    Empty {
-        /// the empty state's element id
-        id: &'static str,
-        /// what is missing
-        title: &'static str,
-        /// and why
-        detail: String,
-    },
-}
-
-/// One group's accounts, as far as they are read.
-pub(crate) struct Listed<'a> {
-    pub(crate) group: Group,
-    pub(crate) faces: Vec<&'a Face>,
-    pub(crate) count: String,
-    pub(crate) goes_on: bool,
-}
-
 /// The list's three groups, in the order they are drawn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Group {
     People,
     Agents,
@@ -181,7 +163,7 @@ impl Group {
         }
     }
 
-    pub(crate) fn list(self) -> fn(&mut Members) -> Option<&mut Paged<Face, Members>> {
+    pub(crate) fn list(self) -> fn(&mut Members) -> Option<&mut Listing> {
         match self {
             Group::People => |view| view.lists.first_mut(),
             Group::Agents => |view| view.lists.get_mut(1),
@@ -462,6 +444,7 @@ impl Members {
 
     fn settle(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.look(cx);
+        self.lay();
         let titled = cx.touch();
         if let Some(member) = self.member() {
             member.update(cx, |member, cx| member.titles(titled, cx));
@@ -478,7 +461,7 @@ impl Members {
                 async move {
                     let page = page.await?;
                     let faces = page.items.iter().filter_map(|face| face.read());
-                    Ok((faces.collect(), page.next))
+                    Ok((faces.map(Rc::new).collect(), page.next))
                 }
             };
             Paged::new(ask, group.list(), cx)
@@ -641,117 +624,6 @@ impl Members {
         self.opened.get(&self.selected()?)
     }
 
-    fn filtered(&self) -> Option<design::Said> {
-        if self.filter.is_blank() {
-            return None;
-        }
-        let words = match self.roster() {
-            Roster::Rows(listed) => {
-                let found = listed.iter().map(|listed| listed.faces.len()).sum();
-                words::matching(found, self.goes_on(&listed))
-            }
-            Roster::Empty { detail, .. } => detail,
-            Roster::Reading | Roster::Refused(_) => return None,
-        };
-        Some(design::Said::polite(words))
-    }
-
-    /// The roster's state: its rows, or why there are none to show (nobody
-    /// on the network, or nobody the filter and the chip let through).
-    fn roster(&self) -> Roster<'_> {
-        let shown = match self.filter.text().trim() {
-            "" => self.listed(),
-            text => self.matching(text),
-        };
-        let shown = match shown {
-            Ok(shown) => shown,
-            Err(roster) => return roster,
-        };
-        if !shown.is_empty() {
-            return Roster::Rows(shown);
-        }
-        if self.count() == Some(0) {
-            return Roster::Empty {
-                id: "members-empty",
-                title: words::NO_ACCOUNTS,
-                detail: words::NO_ACCOUNTS_WHY.into(),
-            };
-        }
-        let only = self.only.map(Group::label);
-        Roster::Empty {
-            id: "members-no-match",
-            title: words::NOTHING_MATCHES,
-            detail: words::no_match(self.filter.text().trim(), only),
-        }
-    }
-
-    fn groups(&self) -> impl Iterator<Item = Group> {
-        let only = self.only;
-        let shown = move |group: &Group| only.is_none_or(|only| only == *group);
-        Group::ALL.into_iter().filter(shown)
-    }
-
-    fn listed(&self) -> Result<Vec<Listed<'_>>, Roster<'_>> {
-        let mut shown = Vec::new();
-        for group in self.groups() {
-            let Some(list) = self.lists.get(group as usize) else {
-                return Err(Roster::Reading);
-            };
-            if let Some(refusal) = list.failed() {
-                return Err(Roster::Refused(refusal));
-            }
-            if list.is_loading() {
-                return Err(Roster::Reading);
-            }
-            let faces: Vec<&Face> = list.rows().iter().collect();
-            if faces.is_empty() {
-                continue;
-            }
-            let count = self.counts.of(group.sort());
-            shown.push(Listed {
-                group,
-                count: count
-                    .map_or_else(|| known(&faces, list.goes_on()), |count| count.to_string()),
-                goes_on: list.goes_on(),
-                faces,
-            });
-        }
-        Ok(shown)
-    }
-
-    fn matching(&self, text: &str) -> Result<Vec<Listed<'_>>, Roster<'_>> {
-        if let Some(refusal) = self.found.refused() {
-            return Err(Roster::Refused(refusal));
-        }
-        if self.found.is_loading() {
-            return Err(Roster::Reading);
-        }
-        let every = self.found.finds(text, self.names());
-        let every = every
-            .into_iter()
-            .filter(|face| Sort::of(&face.kind) != Sort::Linked);
-        let every: Vec<&Face> = every.collect();
-        let groups = self.groups().map(|group| {
-            let faces = every.iter().copied().filter(|face| face.group() == group);
-            let faces: Vec<&Face> = faces.collect();
-            Listed {
-                group,
-                count: known(&faces, self.found.goes_on()),
-                goes_on: false,
-                faces,
-            }
-        });
-        Ok(groups.filter(|listed| !listed.faces.is_empty()).collect())
-    }
-
-    pub(crate) fn goes_on(&self, listed: &[Listed]) -> bool {
-        self.finds_more() || listed.iter().any(|listed| listed.goes_on)
-    }
-
-    fn finds_more(&self) -> bool {
-        !self.filter.text().trim().is_empty() && self.found.goes_on()
-    }
-
     /// The chips: All, People, Agents, Programs, each with how many the
     /// network holds.
     fn choices(&self) -> [(Option<Group>, &'static str, u64); 4] {
@@ -788,9 +660,9 @@ impl Members {
     }
 }
 
-pub(crate) fn known(faces: &[&Face], goes_on: bool) -> String {
+pub(crate) fn known<T>(rows: &[T], goes_on: bool) -> String {
     let more = if goes_on { "+" } else { "" };
-    format!("{}{more}", faces.len())
+    format!("{}{more}", rows.len())
 }
 
 export_view!(Members);

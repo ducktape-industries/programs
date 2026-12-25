@@ -1,7 +1,7 @@
 //! The roster: every account of the network under People, Agents and
 //! Programs. Expo `app/(tabs)/members/index.tsx` (board 90).
 //!
-//! Reads the roster (`Members::roster`, `Members::shown`), the chip, the
+//! Reads the lines laid (`Members::instead`, `Laid`), the chip, the
 //! filter and the session's network and reader. Writes the chip (`only`),
 //! the filter, whether the filter is open (`filtering`), the arrows'
 //! `cursor`, and the page stack: a row opens its member
@@ -13,8 +13,9 @@ use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
 use super::parts::{face_key, name_key, waiting, you};
+use crate::roster::{Instead, Line};
 use crate::ui::{found_more, list_more};
-use crate::{Group, Members, Roster, Told, name_or_number, standing_badge, words};
+use crate::{Group, Members, Told, name_or_number, standing_badge, words};
 
 const FILTER_OPEN: &str = "members-filter-open";
 const FILTER_ID: &str = "members-filter";
@@ -187,65 +188,79 @@ fn chip(
 }
 
 fn list(view: &Members, cx: &mut Context<Members>, ladder: &Ladder, theme: &Theme) -> AnyElement {
-    let shown = match view.roster() {
-        Roster::Rows(shown) => shown,
-        Roster::Reading => return waiting("members-loading", words::READING_ROSTER, ladder, theme),
-        Roster::Refused(refusal) => {
+    match view.instead() {
+        Some(Instead::Reading) => {
+            return waiting("members-loading", words::READING_ROSTER, ladder, theme);
+        }
+        Some(Instead::Refused(refusal)) => {
             return crate::refused(refusal, cx, ladder, theme).into_any_element();
         }
-        Roster::Empty { id, title, detail } => {
+        Some(Instead::Nobody { id, title, detail }) => {
             return design::empty_state(id, "users", title, detail, ladder, theme)
                 .into_any_element();
         }
-    };
-    let numbers: Vec<u64> = shown
-        .iter()
-        .flat_map(|listed| &listed.faces)
-        .map(|face| face.number)
-        .collect();
-    let cursor = view.cursor.filter(|index| *index < numbers.len());
-    let active = cursor.unwrap_or(0);
+        None => {}
+    }
+    let shown = view.laid.members().count();
+    let cursor = view.cursor.filter(|place| *place < shown);
     let list = design::composite("members-list", Role::ListBox, words::MEMBERS)
-        .active(active, numbers.len())
-        .on_move(cx.processor(|view, index: usize, _, cx| {
-            view.cursor = Some(index);
+        .active(cursor.unwrap_or(0), shown)
+        .on_move(cx.processor(|view: &mut Members, place: usize, _, cx| {
+            view.laid.reveal(place);
+            view.cursor = Some(place);
             cx.notify();
         }))
-        .on_press(cx.listener(move |view, press: &design::Press, _, cx| {
-            view.open(numbers[press.index], cx)
+        .on_press(cx.listener(|view, press: &design::Press, _, cx| {
+            if let Some(number) = view.laid.number(press.index) {
+                view.open(number, cx);
+            }
         }));
-    let items = list.items().goes_on(view.goes_on(&shown));
-    let mut list = list
-        .build()
+    let items = list.items().goes_on(view.laid.goes_on());
+    let (ladder, theme) = (*ladder, *theme);
+    let paint = cx.processor(move |view: &mut Members, at: usize, _, cx| {
+        line(view, at, (&items, cursor), cx, &ladder, &theme)
+    });
+    let paint = move |at: usize, window: &mut Window, app: &mut App| paint(at, window, app);
+    let lines = view::list("members-lines", view.laid.drawn.clone(), paint)
+        .flex_1()
+        .min_h_0();
+    list.build()
         .flex_1()
         .min_h_0()
-        .overflow_y_scroll()
         .flex()
-        .flex_col();
-    let mut index = 0;
-    for listed in shown {
-        let group = listed.group;
-        list = list.child(
-            design::section_head(
-                format!("members-group-{}", group.label().to_lowercase()),
-                group.label(),
-                ladder,
-                theme,
-            )
-            .child(listed.count),
-        );
-        for (id, row) in view::keyed(listed.faces, |row| format!("members-row-{}", row.number)) {
+        .flex_col()
+        .child(lines)
+        .into_any_element()
+}
+
+fn line(
+    view: &Members,
+    at: usize,
+    (items, cursor): (&design::Items, Option<usize>),
+    cx: &mut Context<Members>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
+    match view.laid.line(at) {
+        Some(Line::Head { group, count }) => group_head(*group, count, ladder, theme),
+        Some(Line::Member(index, face)) => {
             let place = Place {
-                index,
-                cursor: cursor == Some(index),
+                index: *index,
+                cursor: cursor == Some(*index),
             };
-            list = list.child(member_row(view, id, row, (&items, place), ladder, theme));
-            index += 1;
+            member_row(view, face, (items, place), ladder, theme).into_any_element()
         }
-        list = list.children(list_more(&group, listed.goes_on, cx, ladder, theme));
+        Some(Line::More(group)) => list_more(*group, cx, ladder, theme),
+        Some(Line::FoundMore) => found_more(cx, ladder, theme),
+        Some(Line::Foot) => div().h(space::BLOCK).into_any_element(),
+        None => div().into_any_element(),
     }
-    list.children(found_more(view, cx, ladder, theme))
-        .child(div().flex_none().h(space::BLOCK))
+}
+
+fn group_head(group: Group, count: &str, ladder: &Ladder, theme: &Theme) -> AnyElement {
+    let id = format!("members-group-{}", group.label().to_lowercase());
+    design::section_head(id, group.label(), ladder, theme)
+        .child(count.to_owned())
         .into_any_element()
 }
 
@@ -257,7 +272,6 @@ struct Place {
 
 fn member_row(
     view: &Members,
-    id: ElementId,
     row: &Face,
     (items, place): (&design::Items, Place),
     ladder: &Ladder,
@@ -285,6 +299,7 @@ fn member_row(
         .flatten()
         .collect::<Vec<_>>()
         .join(" · ");
+    let id = format!("members-row-{number}");
     let element = design::pressed(design::row(id, ladder, theme), ladder)
         .when(managed_by.is_some(), |row| row.min_h(ladder.row_tall))
         .when(place.cursor, |row| row.bg(theme.surface_raised))
