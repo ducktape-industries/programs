@@ -501,7 +501,8 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     let focused = view.open_page.focus.row() == Some(id);
     let has_words = !row.field.selection().is_empty();
     let linking = view.open_page.linking.as_ref().map(|open| open.row) == Some(id);
-    let has_bar = focused & has_words & view.open_page.menu.is_none();
+    let is_title = row.block.kind == Kind::Title;
+    let has_bar = focused & has_words & !is_title & view.open_page.menu.is_none();
     let bar = match (k.ladder.touch, linking) {
         (true, _) => None,
         (false, true) => super::linking::floating(view, cx, k),

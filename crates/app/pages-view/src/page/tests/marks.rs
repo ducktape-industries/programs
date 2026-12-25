@@ -54,6 +54,15 @@ fn a_mark_on_chosen_words_is_saved_with_nothing_typed_after_it() {
 }
 
 #[test]
+fn words_chosen_in_a_block_bring_the_bar_and_a_titles_do_not() {
+    let (_net, mut ada) = at_a_line("the van at ten");
+    ada.chooses(LINE, 4..7);
+    assert!(ada.cx.find("pages-format").is_some());
+    ada.chooses(pages::TITLE, 0..1);
+    assert!(ada.cx.find("pages-format").is_none());
+}
+
+#[test]
 fn link_asks_where_the_words_lead_and_the_chip_over_one_changes_it_and_takes_it_off() {
     let link = |leads: &str| [(4, 7, Style::Link(leads.to_owned()))];
     let (net, mut ada) = at_a_line("the van at ten");

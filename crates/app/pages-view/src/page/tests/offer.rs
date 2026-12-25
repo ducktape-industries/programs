@@ -316,6 +316,7 @@ fn a_page_just_made_has_its_title_chosen_and_enter_goes_on_under_it() {
     let holds_the_keys = cx.focused().and_then(|node| node.key().map(str::to_owned));
     assert_eq!(holds_the_keys.as_deref(), Some(TITLE_FIELD));
     assert_eq!(chosen(&pages), Some(0..words::UNTITLED.len()));
+    assert!(cx.find("pages-format").is_none(), "{:?}", cx.texts());
     cx.simulate_field_key(TITLE_FIELD, "enter");
     cx.run_until_parked();
     let title = cx.field_text(TITLE_FIELD);

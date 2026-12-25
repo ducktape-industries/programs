@@ -431,7 +431,9 @@ or missing page as null.
 ## A page nobody has written in
 
 A page just made opens with the keyboard in its title and the words `Untitled` chosen, so the first
-letter takes their place. Enter in a title keeps the words chosen there and goes on under it.
+letter takes their place. Enter in a title keeps the words chosen there and goes on under it. The bar
+that turns and marks chosen words stands over a block's words and never over the title's: a title is
+the one block that takes no other kind.
 
 While a page holds nothing but its title and empty lines and nobody commented on it or on a block of
 it, the view offers under them to have an agent write it (`crates/app/pages-view/src/offer.rs`): the
