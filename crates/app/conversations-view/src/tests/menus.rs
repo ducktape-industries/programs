@@ -115,6 +115,8 @@ fn a_reader_who_cannot_write_is_offered_no_quote_to_write_and_no_empty_thread() 
             ..row(4, 8, "under the second")
         });
         let (mut cx, _view, _) = open_on(talk, |_| {});
+        let route = conversations::link::path(&Address::of(a_page()), None).join("/");
+        cx.host().stream::<HostRoute>().send(route);
         cx.host().stream::<HostSession>().send(Session {
             account,
             ..session()

@@ -1259,7 +1259,10 @@ fn a_refused_list_of_agents_says_so_and_reads_again() {
 fn with_no_reader_here_the_screen_says_why_there_is_nobody_to_call() {
     for room in [None, Some(ROOM.to_owned())] {
         let (mut cx, voice) = rigged_view();
-        cx.update(&voice, |view, _, _| view.room = room);
+        cx.update(&voice, |view, _, cx| {
+            view.room = room;
+            cx.notify();
+        });
         cx.host().stream::<WatchKey>().send(KeyState::Absent);
         cx.host().stream::<HostSession>().send(Session {
             account: None,
