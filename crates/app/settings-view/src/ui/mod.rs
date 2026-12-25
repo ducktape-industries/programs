@@ -280,13 +280,11 @@ fn node_invite(
 
 const DEVICE_INVITE: &str = "For someone new, or another phone or computer of yours.";
 
-const DEVICE_INVITE_SCAN: &str =
-    "Point the phone's camera at it. Ducktape opens and joins this network at once.";
+const DEVICE_INVITE_SCAN: &str = "Once Ducktape is on the phone, point its camera at this. Ducktape opens and joins this network at once.";
 
 const DEVICE_INVITE_ONCE: &str = "Works once, for one device. Whoever uses it first comes in, so show it only to the person you invite. Withdraw it if it goes unused.";
 
-const DEVICE_INVITE_SEND: &str =
-    "Send the link when the phone is not beside you. A press on it opens Ducktape the same way.";
+const DEVICE_INVITE_SEND: &str = "Send the link when the phone is not beside you. A press on it opens Ducktape the same way. Where it can't be pressed, paste it into Ducktape.";
 
 const DEVICE_INVITE_USED: &str = "A device came in with it, or it was withdrawn on another device. Make another for the next one.";
 

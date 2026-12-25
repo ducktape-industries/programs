@@ -107,7 +107,7 @@ mod tests {
 
     fn invite() -> String {
         let letters: String = "DUCK7".chars().cycle().take(365).collect();
-        format!("https://ducktape.industries/link/#DUCKTAPE-ACCESS:{letters}")
+        format!("duck://#{letters}")
     }
 
     fn drawn(qr: &Qr, within: f32) -> (f32, Vec<[f32; 4]>) {
@@ -146,7 +146,7 @@ mod tests {
     fn every_module_is_drawn_where_the_code_has_it() {
         let code = encoded(&invite()).expect("an invite fits");
         let (plate, dark) = drawn(&Qr::of(&invite()).expect("an invite fits"), 336.);
-        let module = 4.;
+        let module = 5.;
         assert_eq!(plate, (code.size() + 2 * QUIET) as f32 * module);
         let mut seen = std::collections::BTreeSet::new();
         for [left, top, wide, tall] in dark {
@@ -163,8 +163,8 @@ mod tests {
     #[test]
     fn capitals_after_the_hash_keep_an_invite_to_a_code_a_phone_reads_off_a_screen() {
         let side = |text: &str| Qr::of(text).expect("it fits").side;
-        assert_eq!(side(&invite()), 61);
-        assert!(side(&invite().to_lowercase()) > 61);
+        assert_eq!(side(&invite()), 57);
+        assert!(side(&invite().to_lowercase()) > 57);
     }
 
     #[test]

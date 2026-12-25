@@ -605,7 +605,7 @@ impl Settings {
                 cx.notify();
             }
         });
-        let is_link = invite.text.starts_with("https://");
+        let is_link = invite.text.contains("://");
         MadeInvite {
             code: is_link.then(|| design::Qr::of(&invite.text)).flatten(),
             invite,

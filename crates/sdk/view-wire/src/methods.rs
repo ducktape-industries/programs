@@ -644,8 +644,9 @@ pub struct Invite {
 }
 /// `invite.device`'s answer: what a device opens the node in hand with from anywhere (its access
 /// info, carrying a fresh invite's secret) and the secret's 32-byte public key, which identity's
-/// `Invite` keeps until a device uses it. The text is an `https://` link, which a phone's camera
-/// or a press on it opens in the app; an older host answers the access info alone.
+/// `Invite` keeps until a device uses it. The text is a link, `duck://#` and its letters, which a
+/// phone's camera or a press on it opens in the app; an older host answers an `https://` one, or
+/// the access info alone.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct DeviceInvite {

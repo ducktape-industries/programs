@@ -1,11 +1,12 @@
-//! The device invite: a link stands as a code and is copied as it is, an older host's text stands as
+//! The device invite: a link stands as a code and is copied as it is, whatever it opens; an older host's text stands as
 //! itself, and the code goes once identity keeps the invite no more, never for a withdraw of its own.
 use super::*;
 use std::cell::Cell;
 use std::rc::Rc;
 use view::methods::{DeviceInvite, InviteDevice};
 
-pub(super) const LINK: &str = "https://ducktape.industries/link/#DUCKTAPE-ACCESS:B7K2Q9";
+pub(super) const LINK: &str = "duck://#B7K2Q9";
+const OLDER_LINK: &str = "https://ducktape.industries/link/#DUCKTAPE-ACCESS:B7K2Q9";
 const KEY: [u8; 32] = [0x6b; 32];
 const OLDER: [u8; 32] = [0x5a; 32];
 
@@ -62,17 +63,19 @@ fn shows(cx: &TestAppContext, id: &str) -> bool {
 
 #[test]
 fn an_invite_link_stands_as_a_code_and_is_copied_as_the_link() {
-    let (mut cx, _) = made(LINK);
-    assert!(shows(&cx, "code"), "{:?}", cx.texts());
-    assert!(!shows(&cx, "text"));
-    assert!(cx.has_text("Scan with a phone"), "{:?}", cx.texts());
-    cx.host().handle::<ClipboardWrite>(|text| {
-        assert_eq!(text, LINK);
-        Ok(())
-    });
-    cx.simulate_click("settings/device-invite/copy");
-    cx.run_until_parked();
-    assert_eq!(cx.answers(), [(1, "Copied")]);
+    for link in [LINK, OLDER_LINK] {
+        let (mut cx, _) = made(link);
+        assert!(shows(&cx, "code"), "{:?}", cx.texts());
+        assert!(!shows(&cx, "text"));
+        assert!(cx.has_text("Scan with a phone"), "{:?}", cx.texts());
+        cx.host().handle::<ClipboardWrite>(move |text| {
+            assert_eq!(text, link);
+            Ok(())
+        });
+        cx.simulate_click("settings/device-invite/copy");
+        cx.run_until_parked();
+        assert_eq!(cx.answers(), [(1, "Copied")]);
+    }
 }
 
 #[test]
