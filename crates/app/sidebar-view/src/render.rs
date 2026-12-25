@@ -278,6 +278,7 @@ impl Sidebar {
                     let shown = DeskRow {
                         key: (*key).clone(),
                         item: (*row).clone(),
+                        address: self.item_link(row),
                         drawn: self.drawn(&row.program),
                         described: self.described(row, folder.as_deref()),
                         beside: folder,
@@ -596,8 +597,10 @@ impl Sidebar {
                 leads: spot == Some(at.unwrap_or(0)),
                 gap: gaps[index],
             };
+            let address = (line_spots[index].as_ref()).and_then(|spot| self.address_of(spot));
             let shown = resources::Shown {
                 line,
+                address,
                 of,
                 wears,
                 stands,
@@ -842,6 +845,7 @@ pub(crate) fn desk_menus(lines: &[DeskLine]) -> Menus {
 pub(crate) fn head_shown(head: &Line, stands: Stands) -> resources::Shown {
     resources::Shown {
         line: head.clone(),
+        address: None,
         of: None,
         wears: Wears::default(),
         stands,

@@ -160,14 +160,14 @@ fn ref_row(
     ladder: &Ladder,
 ) -> AnyElement {
     let name = info.name.clone();
-    let label = ref_label(&name);
+    let (named, label) = (words::path_text(&name), ref_label(&name));
     let tag = name.starts_with(b"refs/tags/");
     let active = (index == marks.active.0).then_some(marks.active.1);
     let press = |route: &Route<Vec<u8>>| {
         let (route, name) = (route.clone(), name.clone());
         move |_: &ClickEvent, window: &mut Window, app: &mut App| route(&name, window, app)
     };
-    let mut line = row(format!("forge-ref-row-{label}"), theme)
+    let mut line = row(format!("forge-ref-row-{named}"), theme)
         .leads_to(address)
         .in_grid()
         .made_by(items, index)
@@ -176,14 +176,14 @@ fn ref_row(
         .selected(name == marks.browsing)
         .cell(whole_name(
             name_cell(label.clone())
-                .id(id(format!("forge-ref-name-{label}")))
+                .id(id(format!("forge-ref-name-{named}")))
                 .w(NAME_W)
                 .font_weight(view::FontWeight::MEDIUM),
             label.clone(),
             theme,
         ))
         .cell(badge(
-            id(format!("forge-ref-kind-{label}")),
+            id(format!("forge-ref-kind-{named}")),
             if tag { "Tag" } else { "Branch" },
             ladder,
             theme.muted,
@@ -206,7 +206,7 @@ fn ref_row(
     if name != marks.default && !tag {
         line = line.control(
             button(
-                id(format!("forge-compare-{label}")),
+                id(format!("forge-compare-{named}")),
                 "Compare",
                 ladder,
                 theme,
@@ -217,7 +217,7 @@ fn ref_row(
         );
     }
     div()
-        .id(id(format!("forge-ref-slot-{label}")))
+        .id(id(format!("forge-ref-slot-{named}")))
         .pb(design::space::XXS)
         .child(line)
         .into_any_element()

@@ -173,11 +173,14 @@ pub(crate) struct Stands {
     pub(crate) gap: bool,
 }
 
-/// All a line draws, so it is lowered again only once one of these moved. `of` is what a filed
-/// line's program is called, or App on an app's own, which only a screen reader says.
+/// All a line draws, so it is lowered again only once one of these moved. `address` is what it is
+/// carried by, which names the network and so comes later than the line where that is not known yet.
+/// `of` is what a filed line's program is called, or App on an app's own, which only a screen reader
+/// says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Shown {
     pub(crate) line: Line,
+    pub(crate) address: Option<String>,
     pub(crate) of: Option<String>,
     pub(crate) wears: Wears,
     pub(crate) stands: Stands,

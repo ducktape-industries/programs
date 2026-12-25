@@ -1353,7 +1353,7 @@ fn a_new_change_draft_does_not_show_inside_another_change() {
     let (mut cx, _) = opened_as("default", 9);
     cx.simulate_click("forge-tab-refs");
     cx.run_until_parked();
-    cx.simulate_click("forge-compare-clean");
+    cx.simulate_click("forge-compare-refs/heads/clean");
     cx.run_until_parked();
     assert!(cx.find("forge-change-form").is_some(), "{:?}", cx.texts());
     cx.simulate_click("forge-tab-changes");
@@ -1381,7 +1381,7 @@ fn a_change_form_opens_focused_on_its_title_and_enter_submits() {
     let (mut cx, view) = opened_as("default", 1);
     cx.simulate_click("forge-tab-refs");
     cx.run_until_parked();
-    cx.simulate_click("forge-compare-clean");
+    cx.simulate_click("forge-compare-refs/heads/clean");
     cx.run_until_parked();
     assert_eq!(
         focused(&cx).as_deref(),
@@ -1423,7 +1423,7 @@ fn a_change_form_waits_for_its_answer_and_keeps_its_words_when_refused() {
     let (mut cx, view) = opened_as("default", 1);
     cx.simulate_click("forge-tab-refs");
     cx.run_until_parked();
-    cx.simulate_click("forge-compare-clean");
+    cx.simulate_click("forge-compare-refs/heads/clean");
     cx.run_until_parked();
     cx.simulate_input("forge-change-title", "Clean up");
     cx.simulate_input("forge-change-body", "Drop the old path");
@@ -1459,7 +1459,7 @@ fn a_change_is_out() -> (view::testing::TestAppContext, view::Entity<crate::Forg
     let (mut cx, view) = opened_as("default", 1);
     cx.simulate_click("forge-tab-refs");
     cx.run_until_parked();
-    cx.simulate_click("forge-compare-clean");
+    cx.simulate_click("forge-compare-refs/heads/clean");
     cx.run_until_parked();
     cx.simulate_input("forge-change-title", "Clean up");
     cx.simulate_input("forge-change-body", "Drop the old path");
@@ -1560,7 +1560,7 @@ fn a_form_closed_while_it_is_out_is_there_again_if_it_was_refused() {
     assert!(cx.find("forge-change-form").is_none());
     clean_is_gone(&mut cx);
     assert!(says(&cx, "is gone"), "{:?}", cx.texts());
-    cx.simulate_click("forge-compare-clean");
+    cx.simulate_click("forge-compare-refs/heads/clean");
     cx.run_until_parked();
     let title = cx.field_text("forge-change-title");
     assert_eq!(title.as_deref(), Some("Clean up"));
@@ -1848,7 +1848,7 @@ fn a_change_form_stays_in_the_repository_it_was_opened_in() {
     let (mut cx, view) = opened_as("default", 1);
     cx.simulate_click("forge-tab-refs");
     cx.run_until_parked();
-    cx.simulate_click("forge-compare-clean");
+    cx.simulate_click("forge-compare-refs/heads/clean");
     cx.run_until_parked();
     assert!(cx.find("forge-change-form").is_some());
     cx.update(&view, |forge, _, cx| forge.open_repo("other".into(), cx));

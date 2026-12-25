@@ -855,15 +855,15 @@ fn ref_row(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let label = &line.label;
-    let mut row = Row::titled(id(format!("forge-ref-row-{label}")), label.clone())
+    let (named, label) = (words::path_text(&line.name), &line.label);
+    let mut row = Row::titled(id(format!("forge-ref-row-{named}")), label.clone())
         .lead(parts::lead_icon("git-branch", ladder, theme))
         .caption(parts::caption(line.facts.clone(), ladder, theme))
         .chosen(line.browsing)
         .says(line.said());
     if line.default {
         row = row.tail(design::badge(
-            id(format!("forge-ref-default-{label}")),
+            id(format!("forge-ref-default-{named}")),
             "Default",
             ladder,
             theme.muted,
@@ -876,7 +876,7 @@ fn ref_row(
         };
         row = row.tail(
             design::button(
-                id(format!("forge-compare-{label}")),
+                id(format!("forge-compare-{named}")),
                 "Compare",
                 ladder,
                 theme,

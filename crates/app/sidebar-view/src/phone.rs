@@ -361,6 +361,7 @@ impl Sidebar {
                     let shown = Rc::new(DeskRow {
                         key: (*key).clone(),
                         item: (*row).clone(),
+                        address: self.item_link(row),
                         drawn: self.drawn(&row.program),
                         beside: Some(of),
                         mark: glance.map_or(GlanceMark::Rests, |glance| glance.mark),

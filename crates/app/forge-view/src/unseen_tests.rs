@@ -243,7 +243,7 @@ fn the_line_comments_are_one_stop_and_each_says_who_said_what_where() {
 fn a_reviewer_is_picked_from_one_list_the_arrows_walk() {
     let (mut cx, view) = opened("default");
     press(&mut cx, "forge-tab-refs");
-    press(&mut cx, "forge-compare-clean");
+    press(&mut cx, "forge-compare-refs/heads/clean");
     let list = "forge-reviewers";
     cx.simulate_focus(list);
     let first = view.read(|forge| forge.offered().first().cloned());

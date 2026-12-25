@@ -842,7 +842,7 @@ fn edit_opens_the_form_filled_and_save_sends_the_edit() {
 fn compare_opens_a_new_change_that_refuses_a_blank_title() {
     let mut cx = repository("default");
     press(&mut cx, "forge-tab-refs");
-    press(&mut cx, "forge-compare-clean");
+    press(&mut cx, "forge-compare-refs/heads/clean");
     assert!(cx.has_text("New change"));
     press(&mut cx, "forge-change-send");
     assert!(cx.has_text("A change needs a title"));
@@ -1027,11 +1027,14 @@ fn the_refs_chips_switch_kinds_and_a_row_browses_its_ref() {
     let (mut cx, view) = phone_view("default");
     press(&mut cx, "forge-repo-project");
     press(&mut cx, "forge-tab-refs");
-    assert!(cx.find("forge-ref-row-main").is_some());
+    assert!(cx.find("forge-ref-row-refs/heads/main").is_some());
     press(&mut cx, "forge-refs-tags");
-    assert!(cx.find("forge-ref-row-main").is_none(), "tags alone");
+    assert!(
+        cx.find("forge-ref-row-refs/heads/main").is_none(),
+        "tags alone"
+    );
     press(&mut cx, "forge-refs-branches");
-    press(&mut cx, "forge-ref-row-clean");
+    press(&mut cx, "forge-ref-row-refs/heads/clean");
     view.read(|forge| assert_eq!(forge.nav().rev.as_deref(), Some(&b"refs/heads/clean"[..])));
     assert!(
         cx.texts().iter().any(|text| text.ends_with(" · browsing")),

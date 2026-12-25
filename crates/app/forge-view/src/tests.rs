@@ -1964,11 +1964,14 @@ fn refs_carry_their_distance_from_the_default_head_and_open_a_draft() {
             .iter()
             .any(|text| text.contains("forbids force pushes and ref deletions"))
     );
-    let row = wire::Node::Container(control(&cx, "forge-ref-row-clean"));
-    assert!(holds(&row, "forge-ref-row-clean-open") && holds(&row, "forge-compare-clean"));
-    let open = wire::Node::Container(control(&cx, "forge-ref-row-clean-open"));
-    assert!(!holds(&open, "forge-compare-clean"));
-    cx.simulate_click("forge-compare-clean");
+    let row = wire::Node::Container(control(&cx, "forge-ref-row-refs/heads/clean"));
+    assert!(
+        holds(&row, "forge-ref-row-refs/heads/clean-open")
+            && holds(&row, "forge-compare-refs/heads/clean")
+    );
+    let open = wire::Node::Container(control(&cx, "forge-ref-row-refs/heads/clean-open"));
+    assert!(!holds(&open, "forge-compare-refs/heads/clean"));
+    cx.simulate_click("forge-compare-refs/heads/clean");
     cx.run_until_parked();
     view.read(|forge| {
         let form = forge.change_form().expect("a change draft");
@@ -3050,9 +3053,9 @@ fn a_long_ref_list_draws_the_refs_on_screen_and_picks_one_by_keyboard() {
     cx.run_until_parked();
     cx.simulate_viewport(20);
     let name = view.read(|forge| forge.refs[&forge.refs_query()].rows()[90].name.clone());
-    let label = crate::ui::components::ref_label(&name);
+    let named = String::from_utf8_lossy(&name);
     assert!(
-        cx.interactivity(&format!("forge-ref-row-{label}-open"))
+        cx.interactivity(&format!("forge-ref-row-{named}-open"))
             .aria
             .active_descendant,
         "the ref walked to is drawn and claimed"
@@ -3111,20 +3114,20 @@ fn the_ref_list_is_a_grid_whose_right_reaches_compare() {
     cx.simulate_focus("forge-refs-list");
     cx.simulate_key_down("forge-refs-list", "down");
     let branch = &rows[1];
-    let label = &branch["forge-ref-row-".len()..];
+    let named = &branch["forge-ref-row-".len()..];
     assert!(
         cx.interactivity(&format!("{branch}-open"))
             .aria
             .active_descendant
     );
     cx.simulate_key_down("forge-refs-list", "right");
-    let compare = cx.interactivity(&format!("forge-compare-{label}"));
+    let compare = cx.interactivity(&format!("forge-compare-{named}"));
     assert!(compare.aria.active_descendant && !compare.focusable);
     cx.simulate_key_down("forge-refs-list", "enter");
     cx.run_until_parked();
     view.read(|forge| {
         let form = forge.change_form().expect("a change draft");
-        assert_eq!(form.from, format!("refs/heads/{label}").into_bytes());
+        assert_eq!(form.from, named.as_bytes());
     });
 }
 
@@ -3139,14 +3142,14 @@ fn a_reader_who_may_not_write_has_no_compare_cell() {
     cx.simulate_key_down("forge-refs-list", "down");
     cx.simulate_key_down("forge-refs-list", "right");
     let branch = &rows[1];
-    let label = &branch["forge-ref-row-".len()..];
+    let named = &branch["forge-ref-row-".len()..];
     assert!(
         cx.interactivity(&format!("{branch}-open"))
             .aria
             .active_descendant,
         "the ref stays the active cell"
     );
-    let compare = cx.interactivity(&format!("forge-compare-{label}"));
+    let compare = cx.interactivity(&format!("forge-compare-{named}"));
     assert!(compare.aria.disabled == Some(true) && !compare.aria.active_descendant);
     cx.simulate_key_down("forge-refs-list", "enter");
     cx.run_until_parked();
@@ -3159,8 +3162,8 @@ fn a_ref_without_compare_is_a_grid_row_of_one_cell() {
     cx.simulate_click("forge-tab-refs");
     cx.run_until_parked();
     let rows = ref_rows(&cx);
-    for label in ["main", "v1"] {
-        let key = format!("forge-ref-row-{label}");
+    for named in ["refs/heads/main", "refs/tags/v1"] {
+        let key = format!("forge-ref-row-{named}");
         assert_eq!(cx.interactivity(&key).role, Some(view::Role::Row), "{key}");
         assert_eq!(
             cx.interactivity(&format!("{key}-open-cell")).role,
@@ -3172,28 +3175,30 @@ fn a_ref_without_compare_is_a_grid_row_of_one_cell() {
             Some(view::Role::Button),
             "{key}"
         );
-        assert!(cx.find(&format!("forge-compare-{label}")).is_none());
+        assert!(cx.find(&format!("forge-compare-{named}")).is_none());
     }
     assert_eq!(
-        cx.interactivity("forge-ref-row-main-open").aria.current,
+        cx.interactivity("forge-ref-row-refs/heads/main-open")
+            .aria
+            .current,
         Some(view::accesskit::AriaCurrent::True)
     );
-    let at = |label: &str| {
+    let at = |named: &str| {
         rows.iter()
-            .position(|key| *key == format!("forge-ref-row-{label}"))
-            .unwrap_or_else(|| panic!("{label} is listed: {rows:?}"))
+            .position(|key| *key == format!("forge-ref-row-{named}"))
+            .unwrap_or_else(|| panic!("{named} is listed: {rows:?}"))
     };
     cx.simulate_focus("forge-refs-list");
-    for _ in 0..at("main") {
+    for _ in 0..at("refs/heads/main") {
         cx.simulate_key_down("forge-refs-list", "down");
     }
     cx.simulate_key_down("forge-refs-list", "right");
     assert!(
-        cx.interactivity("forge-ref-row-main-open")
+        cx.interactivity("forge-ref-row-refs/heads/main-open")
             .aria
             .active_descendant
     );
-    for _ in at("main")..at("v1") {
+    for _ in at("refs/heads/main")..at("refs/tags/v1") {
         cx.simulate_key_down("forge-refs-list", "down");
     }
     cx.simulate_key_down("forge-refs-list", "enter");

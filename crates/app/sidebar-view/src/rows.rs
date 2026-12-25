@@ -24,6 +24,7 @@ use crate::{APP, Sidebar, Spot};
 pub(crate) struct DeskRow {
     pub(crate) key: String,
     pub(crate) item: OpenItem,
+    pub(crate) address: Option<String>,
     pub(crate) drawn: Drawn,
     pub(crate) beside: Option<String>,
     pub(crate) mark: GlanceMark,
@@ -86,7 +87,7 @@ impl Sidebar {
             Some(target) => shows_its_menu(row, shown.line.id(), target.clone(), cx),
             None => row,
         };
-        row.when_some(self.address_of(&spot), |row, address| row.resource(address))
+        row.when_some(shown.address.clone(), |row, address| row.resource(address))
             .cursor_pointer()
             .on_click(presses(spot, target, cx))
     }
@@ -181,9 +182,7 @@ impl Sidebar {
                 shown.wears.unread,
             ))
             .aria_description(shown.described.clone())
-            .when_some(self.item_link(&shown.item), |row, address| {
-                row.resource(address)
-            })
+            .when_some(shown.address.clone(), |row, address| row.resource(address))
             .aria_level(shown.stands.depth + 1);
         let target = Target::Row(shown.item.picked());
         let row = shows_its_menu(row, shown.key.clone(), target.clone(), cx);
