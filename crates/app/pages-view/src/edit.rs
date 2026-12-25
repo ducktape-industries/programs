@@ -37,7 +37,7 @@ impl Pages {
         }
         let Some(doc) = &mut self.doc else { return };
         let (moved, ask) = doc.changed(id, change);
-        self.open_page.pending.extend(ask);
+        self.open_page.pending.extend(ask.map(|ask| (id, ask)));
         if moved {
             self.open_page.struck.remove(&id);
             self.edited(cx);
@@ -73,7 +73,7 @@ impl Pages {
         }
         let Some(doc) = &mut self.doc else { return };
         let (moved, ask) = doc.cell_changed(table, cell, change);
-        self.open_page.pending.extend(ask);
+        self.open_page.pending.extend(ask.map(|ask| (cell, ask)));
         if moved {
             self.edited(cx);
         }
@@ -281,7 +281,8 @@ impl Pages {
         if let Some((caret, commands)) = doc.paste(id, range, text, &names) {
             self.edited(cx);
             self.open_page.focus = Focus::on(Some(caret.row));
-            self.open_page.pending.extend(commands);
+            let asks = commands.into_iter().map(|command| (caret.row, command));
+            self.open_page.pending.extend(asks);
             self.open_page.pending_focus = Some(caret.row);
         }
         cx.notify();

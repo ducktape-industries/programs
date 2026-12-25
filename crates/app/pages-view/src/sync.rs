@@ -1392,35 +1392,47 @@ mod tests {
 
     #[test]
     fn our_typing_the_program_kept_off_a_mention_shows_as_it_landed_and_is_not_sent_back() {
-        let mention = |end| Marked {
+        let mention = Marked {
             start: 3,
-            end,
+            end: 7,
             style: Style::Mention("<@15>".into()),
         };
-        let before = block(5, "hi @ann", vec![mention(7)], 1, 1);
+        let before = block(5, "hi @ann", Vec::new(), 1, 1);
         let mut sync = Sync::of(1, 0, Tree::of(vec![before]));
-        let sent = sync.send(&[want(5, None, "hi @an!n", vec![mention(8)])], 7);
+        let screen = [line(5, None, "hi @an!n")];
+        let sent = sync.send(&screen, 7);
         let typed_inside = BlockEdit::EditText {
             block: 5,
             rev: 1,
             edits: vec![put(6, "!")],
         };
         assert_eq!(sent, Some(vec![typed_inside]));
-        let screen = [want(5, None, "hi @an!n?", vec![mention(8)])];
-        let echo = event(1, 1, 7, vec![typed(5, 2, vec![put(7, "!")])]);
+        let named = Change::Marked {
+            block: 5,
+            rev: 2,
+            start: mention.start,
+            end: mention.end,
+            style: mention.style.clone(),
+            on: true,
+        };
+        let named = sync.hear(&event(1, 2, 9, vec![named]), Some(1), &screen);
+        let shown = named.expect("it follows").expect("it is new").stands.nodes[&5].clone();
+        assert_eq!((shown.text.as_str(), shown.marks), ("hi @an!n", Vec::new()));
+        let screen = [line(5, None, "hi @an!n?")];
+        let echo = event(2, 1, 7, vec![typed(5, 3, vec![put(7, "!")])]);
         let landed = sync.hear(&echo, Some(1), &screen);
         let landed = landed.expect("the echo follows what was heard");
         let shown = landed.expect("it landed elsewhere").stands.nodes[&5].clone();
         assert_eq!(shown.text, "hi @ann!?");
-        assert_eq!(tidy(&shown.marks), [mention(7)]);
+        assert_eq!(tidy(&shown.marks), [mention]);
         let screen = [want(5, None, &shown.text, shown.marks)];
         let only_the_unsent = BlockEdit::EditText {
             block: 5,
-            rev: 2,
+            rev: 3,
             edits: vec![put(8, "?")],
         };
         assert_eq!(sync.send(&screen, 8), Some(vec![only_the_unsent]));
-        let landed = event(2, 1, 8, vec![typed(5, 3, vec![put(8, "?")])]);
+        let landed = event(3, 1, 8, vec![typed(5, 4, vec![put(8, "?")])]);
         assert_eq!(sync.hear(&landed, Some(1), &screen), Ok(None));
         assert_eq!(sync.send(&screen, 9), None);
     }

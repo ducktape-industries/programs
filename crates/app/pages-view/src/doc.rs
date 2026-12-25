@@ -102,12 +102,12 @@ pub(crate) struct Caret {
     pub(crate) at: usize,
 }
 
-/// What the screen does once something landed: what the fields are asked, how the words a menu
-/// stands in moved, and where the caret goes when its block is drawn elsewhere or was joined into
-/// another.
+/// What the screen does once something landed: what the fields are asked, each by its row or cell,
+/// how the words a menu stands in moved, and where the caret goes when its block is drawn elsewhere
+/// or was joined into another.
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct Drawn {
-    pub(crate) asks: Vec<WidgetCommand>,
+    pub(crate) asks: Vec<(BlockId, WidgetCommand)>,
     pub(crate) edits: BTreeMap<BlockId, Vec<Splice>>,
     pub(crate) lands: Option<Caret>,
 }
@@ -116,7 +116,7 @@ impl Drawn {
     fn lands_at(&mut self, place: Option<(Caret, WidgetCommand)>) {
         if let Some((caret, ask)) = place {
             self.lands = Some(caret);
-            self.asks.push(ask);
+            self.asks.push((caret.row, ask));
         }
     }
 }
@@ -570,6 +570,33 @@ impl Doc {
         let (last, above) = at.split_last()?;
         self.moved.rows.insert(id);
         self.rows_under(above).get_mut(*last)
+    }
+
+    /// Whether the page surely draws a field for the words of `block`, a row or a table's cell, with
+    /// `in_hand` the row the writer is in: a block drawn as its picture has one there alone.
+    pub(crate) fn draws_a_field_of(&self, block: BlockId, in_hand: Option<BlockId>) -> bool {
+        fn drawn_in(rows: &[Row], block: BlockId, in_hand: Option<BlockId>) -> bool {
+            rows.iter().any(|row| match row.id == block {
+                true => {
+                    let shows_its_words = !row.block.kind.is_a_picture() | (in_hand == Some(block));
+                    row.block.kind.has_field() & shows_its_words
+                }
+                false => {
+                    let is_a_cell = row.holding(block).is_some();
+                    is_a_cell || (!row.is_folded() && drawn_in(&row.children, block, in_hand))
+                }
+            })
+        }
+        drawn_in(&self.rows, block, in_hand)
+    }
+
+    /// The field of `block` is not drawn to answer what it was asked: a row still on the page waits
+    /// for nothing and has a new one over its words.
+    pub(crate) fn answers_no_more(&mut self, block: BlockId) {
+        if let Some(row) = self.row_mut(block) {
+            let words = row.block.inline.clone();
+            row.reseed(words);
+        }
     }
 
     fn list_mut(&mut self, above: &[usize]) -> &mut Vec<Row> {
@@ -1291,6 +1318,22 @@ mod tests {
             tokens: Vec::new(),
             marks: None,
         }
+    }
+
+    #[test]
+    fn a_field_not_drawn_to_answer_is_made_anew_over_the_words() {
+        let mut page = heard("hello");
+        let theirs = landed(1, 2, 9, vec![put(0, "A ")]);
+        let drawn = page.hear(&theirs, Some(1), IN_HAND).expect("it follows");
+        assert_eq!(drawn.asks.len(), 1);
+        assert!(page.row(5).is_some_and(Row::is_answering));
+        page.answers_no_more(5);
+        page.answers_no_more(9);
+        let row = page.row(5).expect("it stands");
+        assert_eq!(
+            (row.is_answering(), row.field.text().as_str()),
+            (false, "A hello")
+        );
     }
 
     fn landed(seq: u64, by: u64, tag: u64, edits: Vec<Splice>) -> Event {

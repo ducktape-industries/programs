@@ -462,6 +462,34 @@ mod tests {
     }
 
     #[test]
+    fn a_row_or_cell_on_the_page_has_a_field_drawn_and_one_that_left_it_or_shows_no_words_none() {
+        let picture = pages::Kind::Code {
+            lang: "mermaid".into(),
+        };
+        let toggled = |open| {
+            let blocks = vec![
+                block(pages::TITLE, None, pages::Kind::Title, 1),
+                block(2, None, pages::Kind::Toggle { open }, 2),
+                block(3, Some(2), pages::Kind::Paragraph, 1),
+                block(4, None, pages::Kind::Divider, 3),
+                block(5, None, picture.clone(), 4),
+            ];
+            doc_of(Tree::of(blocks))
+        };
+        let drawn = |doc: Doc| [pages::TITLE, 2, 3, 4, 9].map(|id| doc.draws_a_field_of(id, None));
+        let pictured = [None, Some(3), Some(5)];
+        let pictured = pictured.map(|in_hand| toggled(true).draws_a_field_of(5, in_hand));
+        assert_eq!(pictured, [false, false, true]);
+        assert_eq!(drawn(toggled(true)), [true, true, true, false, false]);
+        assert_eq!(drawn(toggled(false)), [true, true, false, false, false]);
+        let table = doc();
+        assert_eq!(
+            [3, 7, 9].map(|id| table.draws_a_field_of(id, None)),
+            [false, false, true]
+        );
+    }
+
+    #[test]
     fn one_splice_turns_the_lines_drawn_into_the_lines_now() {
         use Line::{Block, End};
         let was = [Block(1), Block(2), Block(3), End];

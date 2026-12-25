@@ -631,6 +631,40 @@ fn words_i_type_in_a_block_someone_makes_a_divider_stand_right_below_it() {
 }
 
 #[test]
+fn a_picture_i_wrote_and_left_draws_what_someone_writes_in_it() {
+    let screen = |words: &str| {
+        let line = format!(r#"{{"type":"Text","props":{{"text":"{words}"}}}}"#);
+        format!(r#"{{"root":"line","elements":{{"line":{line}}}}}"#)
+    };
+    let picture = Kind::Code {
+        lang: "json-render".to_owned(),
+    };
+    let net = Net::holding(vec![
+        put(5, None, None, picture, &screen("Lunch")),
+        paragraph(6, Some(5), "after"),
+    ]);
+    let mut desks = Desk::both(&net);
+    let [ada, _] = &mut desks;
+    let turns = |ada: &mut Desk| {
+        ada.cx
+            .simulate_click(&format!("pages-{SHARED}-row-5-fence-switch"));
+        ada.cx.run_until_parked();
+    };
+    turns(ada);
+    ada.types(5, &screen("Lunch at"));
+    turns(ada);
+    ada.types(6, "after that");
+    assert!(ada.cx.find(&field_id(5)).is_none() && ada.cx.has_text("Lunch at"));
+    let end = screen("Lunch at").find(" at").expect("it is there") + " at".len();
+    net.writes(5, end as u32, " one");
+    ada.hears();
+    assert!(ada.cx.has_text("Lunch at one"), "{:?}", ada.cx.texts());
+    assert!(!ada.reads(|doc| doc.row(5).is_some_and(|row| row.is_answering())));
+    settle(&net, &mut desks);
+    assert_eq!(net.words(), [screen("Lunch at one").as_str(), "after that"]);
+}
+
+#[test]
 fn what_a_toggle_held_is_drawn_once_someone_makes_it_a_paragraph() {
     let net = Net::holding(vec![
         put(5, None, None, Kind::Toggle { open: true }, "more"),

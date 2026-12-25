@@ -142,7 +142,7 @@ impl InHand {
 /// The page's rows as its blocks stand, each made of the row or cell already on the screen for its
 /// block where there is one. A field the host surely has, being in hand or typed in and drawn where
 /// it was, is asked for its new words, so whoever types in it goes on and may undo; any other is
-/// made anew over them.
+/// made anew over them. A block drawn as its picture surely has one only in hand.
 pub(crate) struct Drawing<'a> {
     stands: &'a Tree,
     edits: &'a BTreeMap<BlockId, Vec<Splice>>,
@@ -152,7 +152,7 @@ pub(crate) struct Drawing<'a> {
     cells: BTreeMap<BlockId, (Inline, Cell)>,
     drawn_in: BTreeMap<BlockId, Option<BlockId>>,
     heads: BTreeSet<BlockId>,
-    pub(crate) asks: Vec<WidgetCommand>,
+    pub(crate) asks: Vec<(BlockId, WidgetCommand)>,
     pub(crate) moved: BTreeSet<BlockId>,
 }
 
@@ -219,7 +219,8 @@ impl<'a> Drawing<'a> {
         let stays = stays && self.drawn_in.get(&id) == Some(&parent);
         let mut row = match self.rows.remove(&id) {
             Some(mut row) => {
-                let is_known = self.in_hand.holds(id) | row.field.is_typed();
+                let is_typed = row.field.is_typed() & !kind.is_a_picture();
+                let is_known = self.in_hand.holds(id) | is_typed;
                 let is_held = stays & kind.has_field() & is_known;
                 row.block.kind = kind;
                 self.reword(id, row.hand(), words, is_held);
@@ -289,7 +290,7 @@ impl<'a> Drawing<'a> {
         }
         let edits = self.edits.get(&hand.id).cloned().unwrap_or_default();
         let ask = hand.hear(words, edits, self.in_hand.host_takes_in);
-        self.asks.extend(ask);
+        self.asks.extend(ask.map(|ask| (hand.id, ask)));
     }
 }
 

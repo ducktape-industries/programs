@@ -301,8 +301,15 @@ impl Pages {
         self.settle_showing(cx);
         self.settle_side(cx);
         self.settle_menu(cx);
-        for command in std::mem::take(&mut self.open_page.pending) {
-            window.dispatch(command);
+        let asks = std::mem::take(&mut self.open_page.pending);
+        let in_hand = self.open_page.focus.row();
+        if let Some(doc) = &mut self.doc {
+            for (block, command) in asks {
+                match doc.draws_a_field_of(block, in_hand) {
+                    true => window.dispatch(command),
+                    false => doc.answers_no_more(block),
+                }
+            }
         }
         if let Some(row) = self.open_page.pending_focus.take() {
             self.focus_row(row, window);

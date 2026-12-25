@@ -11,6 +11,7 @@ pub(crate) trait Shape {
     fn has_words(&self) -> bool;
     fn is_table(&self) -> bool;
     fn has_field(&self) -> bool;
+    fn is_a_picture(&self) -> bool;
     fn kept_widths(&self) -> &[u32];
     fn sized(&self, widths: Vec<u32>) -> Option<Kind>;
 }
@@ -59,6 +60,10 @@ impl Shape for Kind {
             Kind::Divider | Kind::Image { .. } | Kind::Embed { .. } | Kind::Row
         );
         !is_drawn_alone && !self.is_table()
+    }
+
+    fn is_a_picture(&self) -> bool {
+        matches!(self, Kind::Code { lang } if fence_view::draws(lang))
     }
 
     fn kept_widths(&self) -> &[u32] {

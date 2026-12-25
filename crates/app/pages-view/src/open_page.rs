@@ -41,7 +41,7 @@ pub(crate) struct OpenPage {
     pub(crate) table_x: BTreeMap<BlockId, f32>,
     pub(crate) comments_drawn_h: Option<f32>,
     pub(crate) link_under: Option<(BlockId, String)>,
-    pub(crate) pending: Vec<view::wire::WidgetCommand>,
+    pub(crate) pending: Vec<(BlockId, view::wire::WidgetCommand)>,
     pub(crate) pending_focus: Option<BlockId>,
     pub(crate) struck: BTreeSet<BlockId>,
 }

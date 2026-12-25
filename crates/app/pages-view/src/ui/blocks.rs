@@ -1285,7 +1285,7 @@ fn body(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
                     }
                     None => boxed,
                 },
-                Kind::Code { lang } if fence_view::draws(lang) => {
+                Kind::Code { lang } if kind.is_a_picture() => {
                     return fence(view, row, lang, boxed.into_any_element(), cx, k);
                 }
                 Kind::Code { lang } => {

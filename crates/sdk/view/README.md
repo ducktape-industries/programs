@@ -471,6 +471,9 @@ the present shape, so a view runs on an app from before the change with nothing 
   of the text the field holds, in order and none over another; give each place
   somebody wrote at as its own, since what a place covers is taken out of the
   person's undo with it.
+  The host refuses an ask of a field its frame doesn't draw, and nothing answers
+  the view: several things can happen before one frame, so a view that keeps an
+  ask until it draws drops the ask once its field has left the page.
 - A choice among a fixed few known when the view is written (a state filter, a format) is
   `design::segmented`, which neither wraps nor shrinks. A choice among a list read from data,
   which grows (providers, nodes, accounts), is `design::picker`: a field-like control naming the
