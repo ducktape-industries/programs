@@ -604,7 +604,7 @@ fn a_removed_file_leaves_its_folder_on_screen() {
     let mut cx = desktop(&net);
     open_notes(&mut cx);
     begin(&mut cx, "remove");
-    assert!(cx.has_text(&words::removes("/home/dev/notes.txt", false)));
+    assert!(cx.has_text("Delete /home/dev/notes.txt?"));
     commit_form(&mut cx);
     assert!(cx.has_text("docs"), "{:?}", cx.texts());
     assert!(!cx.has_text("notes.txt"));
@@ -905,7 +905,7 @@ fn a_removed_folder_returns_to_the_folder_it_was_in() {
     cx.simulate_click("files/entry/docs");
     cx.run_until_parked();
     begin(&mut cx, "remove");
-    assert!(cx.has_text(&words::removes("/home/dev/docs", true)));
+    assert!(cx.has_text("Delete /home/dev/docs and everything in it?"));
     commit_form(&mut cx);
     assert!(cx.has_text("notes.txt"), "{:?}", cx.texts());
     assert!(cx.find("files/entry/docs").is_none());
@@ -1570,7 +1570,7 @@ fn a_folders_row_offers_its_page_its_link_and_its_own_writes() {
     cx.simulate_click("files/menu/remove");
     cx.run_until_parked();
     assert!(
-        cx.has_text(&words::removes("/home/dev/docs", true)),
+        cx.has_text("Delete /home/dev/docs and everything in it?"),
         "a folder's removal takes what it holds: {:?}",
         cx.texts()
     );

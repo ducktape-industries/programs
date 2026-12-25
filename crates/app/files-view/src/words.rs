@@ -377,8 +377,8 @@ pub fn naming(naming: Naming) -> &'static str {
 /// What a removal's form says it does.
 pub fn removes(path: &str, folder: bool) -> String {
     match folder {
-        true => format!("Delete {path} and everything in it? Deleted files can't be restored."),
-        false => format!("Delete {path}? A deleted file can't be restored."),
+        true => format!("Delete {path} and everything in it?"),
+        false => format!("Delete {path}?"),
     }
 }
 
