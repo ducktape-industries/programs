@@ -263,6 +263,7 @@ struct Doc {
 
 impl View for Doc {
     const NAME: &'static str = "Doc";
+    const CAPABILITIES: &'static [Capability] = &[Capability::Host];
 }
 
 impl Render for Doc {
@@ -383,6 +384,7 @@ struct Mute {
 
 impl View for Mute {
     const NAME: &'static str = "Mute";
+    const CAPABILITIES: &'static [Capability] = &[Capability::Host];
 }
 
 impl Render for Mute {

@@ -469,6 +469,27 @@ fn a_row_of_a_focused_composite_no_key_walks_fails() {
     fails(Unreachable, rooms(None));
 }
 
+fn at_rest(stop: Option<usize>) -> Node {
+    let row = |at: usize| Interactivity {
+        on_key_down: Some(2),
+        tab_stop: Some(stop == Some(at)),
+        ..control(Role::Button)
+    };
+    let people = ["Ada", "Grace", "Alan"].into_iter().enumerate();
+    let people = people.map(|(at, name)| el(name, row(at), vec![text(name)]));
+    el("now", Interactivity::default(), people.collect())
+}
+
+#[test]
+fn a_row_the_keys_walk_to_from_the_one_tab_reaches_passes() {
+    passes(at_rest(Some(1)));
+}
+
+#[test]
+fn rows_that_hear_keys_and_of_which_tab_reaches_none_fail() {
+    assert_eq!(kinds(&at_rest(None)), [Unreachable; 3]);
+}
+
 fn claimed(claims: [Interactivity; 2]) -> Node {
     let list = labelled(
         Interactivity {
@@ -774,6 +795,26 @@ fn a_named_focusable_splitter_that_moves_by_key_passes() {
         ..stop(labelled(roled(Role::Splitter), "Resize sidebar"))
     };
     passes(handle(splitter));
+}
+
+#[test]
+fn a_handle_that_sets_a_value_says_it_and_one_that_acts_is_a_button_with_a_press() {
+    let keyed = |role| Interactivity {
+        on_key_down: Some(2),
+        ..stop(labelled(roled(role), "Zoom"))
+    };
+    fails(BareHandle, handle(keyed(Role::Slider)));
+    let mut zoom = keyed(Role::Slider);
+    zoom.aria.numeric_value = Some(1.);
+    passes(handle(zoom));
+    fails(BareHandle, handle(keyed(Role::Button)));
+    let slid = Interactivity {
+        on_click: Some(3),
+        ..keyed(Role::Button)
+    };
+    passes(handle(slid));
+    passes(handle(keyed(Role::Application)));
+    fails(BareHandle, handle(keyed(Role::Group)));
 }
 
 #[test]

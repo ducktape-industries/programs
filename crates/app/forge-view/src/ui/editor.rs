@@ -100,7 +100,7 @@ pub(crate) fn tabs(
             .border_r_1()
             .border_color(theme.border)
             .when(selected, |cell| cell.bg(theme.background))
-            .child(design::item(label, Role::Tab, index == at))
+            .child(items.placed(index, label, Role::Tab))
             .when(edited, |cell| {
                 cell.child(
                     div()
@@ -185,7 +185,7 @@ pub(crate) fn toolbar(
     if editing {
         let cancel = cx.listener(|forge, _: &ClickEvent, _, cx| {
             forge.cancel_edit(cx);
-            forge.turns(Turned::Code);
+            forge.turns(Turned::Code, cx);
         });
         let commit = cx.listener(|forge, _: &ClickEvent, _, cx| forge.open_commit_form(cx));
         return bar
@@ -204,7 +204,7 @@ pub(crate) fn toolbar(
     if let Some(rev) = edited_on {
         let cancel = cx.listener(|forge, _: &ClickEvent, _, cx| {
             forge.cancel_edit(cx);
-            forge.turns(Turned::Code);
+            forge.turns(Turned::Code, cx);
         });
         return bar.child(quiet(format!("Edited on {rev}"), theme)).child(
             button(
@@ -290,7 +290,7 @@ pub(crate) fn find_bar(
     let leaves = |of: String, lines: Rc<Vec<usize>>| {
         move |forge: &mut Forge, cx: &mut Context<Forge>| {
             forge.in_editor(cx, |editor, cx| editor.leave_find(&of, &lines, cx));
-            forge.turns(Turned::Code);
+            forge.turns(Turned::Code, cx);
         }
     };
     let escapes = leaves(oid.to_owned(), found_lines.clone());
@@ -468,7 +468,7 @@ pub(crate) fn code(
             }),
         )
         .on_press(cx.listener(|forge, _: &design::Press, _, cx| {
-            forge.turns(Turned::Code);
+            forge.turns(Turned::Code, cx);
             forge.in_editor(cx, Editor::follow);
         }));
     let list = crate::ui::components::rows(
@@ -531,7 +531,7 @@ pub(crate) fn code(
                         }
                     };
                     let _ = this.update(app, |forge, cx| {
-                        forge.turns(Turned::Code);
+                        forge.turns(Turned::Code, cx);
                         forge.in_editor(cx, follow);
                     });
                 }
@@ -906,7 +906,7 @@ pub(crate) fn outline(
         .on_press(cx.listener(move |forge, press: &design::Press, _, cx| {
             if let Some(line) = targets.get(press.index) {
                 forge.jump(path.clone(), oid.clone(), *line, cx);
-                forge.turns(Turned::Code);
+                forge.turns(Turned::Code, cx);
             }
         }));
     let made = list.items();
@@ -957,8 +957,7 @@ pub(crate) fn outline(
                         .child(item.kind.keyword().trim_end_matches("_rules!")),
                 )
                 .child(div().min_w(px(0.)).truncate().child(shown));
-            design::item(row.aria_selected(chosen), Role::ListBoxOption, index == on)
-                .on_click(made.click(index))
+            made.item(index, row.aria_selected(chosen), Role::ListBoxOption)
                 .into_any_element()
         })
         .collect();

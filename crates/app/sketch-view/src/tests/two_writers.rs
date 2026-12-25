@@ -56,7 +56,10 @@ fn they_too(cx: &mut TestAppContext, held: &Held, words: &str) {
 
 fn key(cx: &mut TestAppContext, key: &str) {
     cx.simulate_focus("paper");
-    cx.simulate_key_down("paper", key);
+    match key {
+        "enter" => cx.simulate_enter("paper"),
+        _ => cx.simulate_key_down("paper", key),
+    }
     cx.run_until_parked();
 }
 

@@ -112,7 +112,7 @@ fn header(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder
     };
     let back = cx.listener(|forge, _: &ClickEvent, _, cx| {
         forge.open_change(None, cx);
-        forge.turns(Turned::Back);
+        forge.turns(Turned::Back, cx);
     });
     let author = forge.principal_name(&change.author);
     let mut meta = format!(
@@ -316,15 +316,19 @@ fn tabs(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
         .border_b_1()
         .border_color(theme.border);
     for (index, tab) in ChangeTab::ALL.into_iter().enumerate() {
-        bar = bar.child(crate::ui::components::tab(
-            id(format!("forge-change-tab-{}", tab.slug())),
-            tab.label(),
-            forge.change_tab_count(tab),
-            forge.nav().change_tab == tab,
-            active == tab,
-            theme,
-            ladder,
-            items.click(index),
+        bar = bar.child(items.placed(
+            index,
+            crate::ui::components::tab(
+                id(format!("forge-change-tab-{}", tab.slug())),
+                tab.label(),
+                forge.change_tab_count(tab),
+                forge.nav().change_tab == tab,
+                active == tab,
+                theme,
+                ladder,
+                items.click(index),
+            ),
+            Role::Tab,
         ));
     }
     bar
@@ -881,7 +885,7 @@ fn verdicts(
                         .child(about),
                 ),
             );
-        column = column.child(design::item(row, Role::RadioButton, on));
+        column = column.child(items.placed(index, row, Role::RadioButton));
     }
     column
 }

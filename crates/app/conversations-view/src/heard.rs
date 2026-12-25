@@ -69,7 +69,7 @@ pub(crate) fn line(
     over: Vec<String>,
 ) -> SharedString {
     let is_agent = message.agent && message.show_author;
-    let said = words::said_by(&message.author, is_agent, &chat.heard_of(message));
+    let said = words::said_by(&message.spoken, is_agent, &chat.heard_of(message));
     let after = after(chat, pane, message).join(", ");
     let parts = over.into_iter().chain([said, after]);
     let parts = parts.filter(|part| !part.is_empty()).map(ended);
@@ -196,7 +196,7 @@ fn tells_it(chat: &Conversation, pane: Pane, message: &ChatMessage) -> bool {
 fn news(chat: &Conversation, message: &ChatMessage) -> String {
     let said = chat.heard_of(message);
     let first = said.lines().find(|line| !line.trim().is_empty());
-    words::said_by(&message.author, false, first.unwrap_or_default())
+    words::said_by(&message.spoken, false, first.unwrap_or_default())
 }
 
 fn unsent(chat: &Conversation, messages: &[ChatMessage]) -> Option<Said> {

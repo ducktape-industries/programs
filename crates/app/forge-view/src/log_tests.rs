@@ -2,9 +2,10 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use super::{answer, opened, reply};
+use super::{answer, answer_in_pages, asks_the_rest, opened, phone_tests, reply};
 use crate::api::Ask;
 use forge::{CommitInfo, PageResponse, Query, Reply, Revision};
+use view::Role;
 use view::testing::TestAppContext;
 use view::wire::Node;
 
@@ -267,4 +268,59 @@ fn a_commit_past_the_first_page_is_read_by_itself_after_a_restore() {
         matches!(diffs.as_slice(), [Query::Diff { base, head, .. }] if *base == parent && *head == oid),
         "one diff, against the commit's parent: {diffs:?}"
     );
+}
+
+fn places(node: &Node, said: &mut Vec<(Option<usize>, Option<usize>)>) {
+    let row = node.interactivity();
+    let row = row.filter(|row| row.role == Some(Role::ListBoxOption));
+    said.extend(row.map(|row| (row.aria.position_in_set, row.aria.size_of_set)));
+    for child in node.children() {
+        places(child, said);
+    }
+}
+
+#[test]
+fn a_commit_says_of_how_many_it_is_only_once_the_log_is_read_to_its_end() {
+    for on_a_phone in [false, true] {
+        for is_long in [true, false] {
+            let mut cx = match on_a_phone {
+                true => phone_tests::repository("default"),
+                false => opened("default").0,
+            };
+            if is_long {
+                serve_long_log(&cx);
+            }
+            cx.simulate_click("forge-tab-commits");
+            cx.run_until_parked();
+            let mut said = Vec::new();
+            places(cx.node("forge-log-list"), &mut said);
+            let of = (!is_long).then_some(2);
+            assert_eq!(said[..2], [(Some(1), of), (Some(2), of)]);
+        }
+    }
+}
+
+#[test]
+fn a_commits_file_says_of_how_many_it_is_only_once_its_diff_is_read_to_its_end() {
+    let (mut cx, _) = opened("wide");
+    cx.host().handle_or_hold::<Ask>(|query| {
+        let is_answered = !asks_the_rest(&query);
+        is_answered.then(|| Ok(answer_in_pages(&query)))
+    });
+    cx.simulate_click("forge-tab-commits");
+    cx.run_until_parked();
+    cx.simulate_click("forge-commit-26607f522099476177a45a8058a93108fba5a84d");
+    cx.run_until_parked();
+    let first_two = |cx: &TestAppContext| {
+        let mut said = Vec::new();
+        places(cx.node("forge-commit-diff-files"), &mut said);
+        said.truncate(2);
+        said
+    };
+    assert_eq!(first_two(&cx), [(Some(1), None), (Some(2), None)]);
+
+    cx.host().handle::<Ask>(|query| Ok(answer_in_pages(&query)));
+    cx.host().answer_held::<Ask>();
+    cx.run_until_parked();
+    assert_eq!(first_two(&cx), [(Some(1), Some(264)), (Some(2), Some(264))]);
 }

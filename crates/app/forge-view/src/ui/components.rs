@@ -567,22 +567,25 @@ fn menu_list(
     .track_scroll(&open.scroll)
     .on_move(cx.processor(|forge, index: usize, _, cx| forge.menu_at(index, cx)))
     .on_press(move |press, window, app| pressed(refs[press.index].clone(), window, app));
-    let items = composite.items();
+    let items = composite.items().goes_on(goes_on.is_some());
     let paint = cx.processor(move |forge, range: Range<usize>, _, _| {
         if let Some(query) = goes_on.as_ref().filter(|_| range.end > count) {
             forge.read_on(query);
         }
         let row = |index: usize| match names.get(index) {
-            Some(name) => menu_item(
-                id(format!("forge-ref-{}", path_text(name))),
-                ref_label(name),
-                *name == default,
-                *name == picked,
-                index == active,
-                &theme,
-                items.click(index),
-            )
-            .into_any_element(),
+            Some(name) => {
+                let row = menu_item(
+                    id(format!("forge-ref-{}", path_text(name))),
+                    ref_label(name),
+                    *name == default,
+                    *name == picked,
+                    index == active,
+                    &theme,
+                    items.click(index),
+                );
+                let row = items.placed(index, row, Role::MenuItemRadio);
+                row.into_any_element()
+            }
             None => reading_on("forge-refs-more", words::READING_REFS, &theme),
         };
         range.map(row).collect::<Vec<AnyElement>>()
@@ -634,7 +637,7 @@ fn menu_item(
         )
         .child(name_cell(label.clone()).flex_1())
         .children(note);
-    design::item(whole_name(item, label, &theme), Role::MenuItemRadio, active)
+    whole_name(item, label, &theme)
 }
 
 #[allow(
@@ -650,8 +653,8 @@ pub(crate) fn tab(
     theme: &Theme,
     ladder: &Ladder,
     click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> AnyElement {
-    let tab = design::tab(element_id, label.to_owned(), selected, ladder, theme, click)
+) -> Stateful<Div> {
+    design::tab(element_id, label.to_owned(), selected, ladder, theme, click)
         .h_full()
         .px_0()
         .gap(design::space::XS)
@@ -663,6 +666,5 @@ pub(crate) fn tab(
                 .text_size(design::text::CAPTION)
                 .text_color(theme.muted)
                 .child(count.to_string())
-        }));
-    design::item(tab, Role::Tab, active).into_any_element()
+        }))
 }

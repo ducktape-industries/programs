@@ -1,6 +1,6 @@
 //! Dynamic values (`$state`, `$bindState`, `$bindItem`, `$item`, `$index`, `$cond`, `$template`
 //! and the directives) and visibility conditions, resolved against the state model and an item.
-use serde_json::{Map, Value};
+use serde_json::{Map, Number, Value};
 
 use crate::pointer;
 
@@ -58,6 +58,17 @@ pub fn number(value: &Value) -> Option<f64> {
         Value::Number(number) => number.as_f64(),
         Value::String(text) => text.trim().parse().ok(),
         _ => None,
+    }
+}
+
+pub fn figure(figure: f64) -> Value {
+    let whole = figure.fract() == 0.0;
+    let fits = figure.abs() < 9.0e15;
+    match whole & fits {
+        true => Value::from(figure as i64),
+        false => Number::from_f64(figure)
+            .map(Value::Number)
+            .unwrap_or(Value::Null),
     }
 }
 

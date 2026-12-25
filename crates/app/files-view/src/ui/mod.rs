@@ -181,7 +181,8 @@ fn bar(view: &Files, cx: Cx, k: &Kit) -> impl IntoElement {
         .enumerate()
         .map(|(index, (key, label, _))| {
             let active = index == shown;
-            design::item(
+            made.placed(
+                index,
                 design::tab(
                     format!("files/tab/{key}"),
                     label,
@@ -193,7 +194,6 @@ fn bar(view: &Files, cx: Cx, k: &Kit) -> impl IntoElement {
                 .h_full()
                 .mx(space::XXS),
                 Role::Tab,
-                active,
             )
         });
     div()

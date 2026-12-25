@@ -122,7 +122,8 @@ fn a_picked_picture_is_cut_and_saved_as_the_avatar_with_the_bio_kept() {
     assert!(cx.find("settings/photo").is_some(), "the crop sheet opens");
     assert_eq!(cx.host().requests::<FileRelease>(), [vec![3]]);
     let zoom = cx.interactivity("settings/photo/zoom");
-    assert_eq!(zoom.role, Some(view::Role::Splitter));
+    assert_eq!(zoom.role, Some(view::Role::Slider));
+    assert_eq!(zoom.aria.value.as_deref(), Some("100%"));
     assert_eq!(zoom.aria.numeric_value, Some(1.));
     assert_eq!(zoom.aria.max_numeric_value, Some(400. / 256.));
     cx.simulate_drag("settings/photo/zoom", 1000., 0.);
@@ -132,6 +133,10 @@ fn a_picked_picture_is_cut_and_saved_as_the_avatar_with_the_bio_kept() {
     cx.simulate_key_down("settings/photo/zoom", "left");
     let back = cx.interactivity("settings/photo/zoom").aria.numeric_value;
     assert!(back < zoomed, "an arrow zooms out: {back:?}");
+    let more = view::accesskit::Action::Increment;
+    cx.simulate_a11y_action("settings/photo/zoom", more, None);
+    let on = cx.interactivity("settings/photo/zoom").aria.numeric_value;
+    assert!(on > back, "and a reader's own step zooms in again: {on:?}");
     holds_the_square(&cx);
     let set = identity::Op::SetAvatar {
         account: 7,

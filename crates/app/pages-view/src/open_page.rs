@@ -40,7 +40,7 @@ pub(crate) struct OpenPage {
     pub(crate) folding: Option<BlockId>,
     pub(crate) table_x: BTreeMap<BlockId, f32>,
     pub(crate) table_shows: BTreeMap<BlockId, usize>,
-    pub(crate) cell_pointed: Option<find::Place>,
+    pub(crate) cell_under: Option<find::Place>,
     pub(crate) comments_drawn_h: Option<f32>,
     pub(crate) sight: sight::Sight,
     pub(crate) link_under: Option<(BlockId, String)>,

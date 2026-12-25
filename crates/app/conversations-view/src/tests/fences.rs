@@ -196,7 +196,14 @@ fn an_op_settled_in_one_place_is_settled_wherever_its_message_is_drawn() {
         cx.simulate_touch(touch);
         cx.run_until_parked();
         clicked(&mut cx, "chat-message-m4-block-0-send");
-        clicked(&mut cx, "chat-message-m4-block-0-approval-cancel");
+        let cancel = "chat-message-m4-block-0-approval-cancel";
+        let keys = cx.focused().and_then(|node| node.key());
+        assert_eq!(
+            keys,
+            Some(cancel),
+            "the one beside what was pressed, not its quote's"
+        );
+        clicked(&mut cx, cancel);
         assert_eq!(cancelled(&cx), 2, "and in its quote: {:?}", cx.texts());
         let kept: Option<Marks> = cx.host().kept(&format!("{SETTLED}/marks"));
         let kept = kept.expect("the device keeps it");

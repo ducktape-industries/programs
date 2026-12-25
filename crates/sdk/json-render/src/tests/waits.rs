@@ -23,6 +23,7 @@ struct Told {
 
 impl View for Told {
     const NAME: &'static str = "Told";
+    const CAPABILITIES: &'static [Capability] = &[Capability::Host];
 }
 
 impl Render for Told {

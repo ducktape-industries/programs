@@ -340,31 +340,26 @@ impl Row {
 /// A list's rows as one Tab stop (`components::list`), each row an option
 /// the arrows walk; `open` presses row `index`.
 pub(crate) fn rows_list(
-    list_id: &'static str,
-    label: &str,
-    rows: Vec<Row>,
+    (list_id, label): (&'static str, &str),
+    (rows, goes_on): (Vec<Row>, bool),
     open: impl Fn(&mut Forge, usize, &mut Window, &mut Context<Forge>) + 'static,
     forge: &Forge,
     cx: &mut Context<Forge>,
     (ladder, theme): (&Ladder, &Theme),
 ) -> Stateful<Div> {
-    let (at, _) = list::cursor(forge, list_id);
-    let walked = list::walked(forge, list_id);
-    let at = at.min(rows.len().saturating_sub(1));
     let (list, items) = list::list(list_id, label, rows.len(), None, forge, cx, open);
+    let items = items.goes_on(goes_on);
     let mut list = list.flex_none();
     for (index, row) in rows.into_iter().enumerate() {
-        let is_active = walked & (index == at);
-        list = list.child(option((&items, index, is_active), row, ladder, theme));
+        list = list.child(option((&items, index), row, ladder, theme));
     }
     list
 }
 
-/// Row `index` as an option of a list (`design::item`) whose click is the
-/// list's press, called what the row says and selected where it is the
-/// chosen one.
+/// Row `index` as an option of a list, called what the row says and
+/// selected where it is the chosen one.
 pub(crate) fn option(
-    (items, index, active): (&design::Items, usize, bool),
+    (items, index): (&design::Items, usize),
     row: Row,
     ladder: &Ladder,
     theme: &Theme,
@@ -372,35 +367,28 @@ pub(crate) fn option(
     let (said, chosen) = (row.said.clone(), row.chosen);
     let row = row.press(ladder, theme);
     let row = row.aria_label(said).aria_selected(chosen);
-    design::item(row, Role::ListBoxOption, active).on_click(items.click(index))
+    items.item(index, row, Role::ListBoxOption)
 }
 
 /// A virtual list of `count` rows as one Tab stop ([`list::list`]),
 /// named `label`: the arrows walk them, the list scrolled to the active
-/// one; `paint` draws row `index` (and whether it is the active one) as
-/// it comes into view, `open` presses it.
+/// one; `paint` draws row `index` as it comes into view, `open` presses it.
 pub(crate) fn virtual_list(
     (list_id, label): (&'static str, &str),
-    (count, scroll): (usize, &UniformListScrollHandle),
+    (count, goes_on, scroll): (usize, bool, &UniformListScrollHandle),
     open: impl Fn(&mut Forge, usize, &mut Window, &mut Context<Forge>) + 'static,
-    paint: impl Fn(usize, bool, &design::Items) -> AnyElement + 'static,
+    paint: impl Fn(usize, &design::Items) -> AnyElement + 'static,
     forge: &Forge,
     ladder: &Ladder,
     cx: &mut Context<Forge>,
 ) -> Stateful<Div> {
-    let (at, _) = list::cursor(forge, list_id);
-    let walked = list::walked(forge, list_id);
-    let at = at.min(count.saturating_sub(1));
     let (list, items) = list::list(list_id, label, count, Some(scroll), forge, cx, open);
+    let items = items.goes_on(goes_on);
     let rows = window(
         (list_id, &format!("{list_id}-rows")),
         count,
         scroll,
-        move |range, _, _| {
-            range
-                .map(|index| paint(index, walked && index == at, &items))
-                .collect()
-        },
+        move |range, _, _| range.map(|index| paint(index, &items)).collect(),
         forge,
         ladder,
     );
@@ -935,19 +923,19 @@ fn chip_box(
 }
 
 /// One tab of a `design::strip` (`design::tab`), its count after its
-/// label in the data face, faint (`Choice.tsx` `Strip`). `(chosen,
-/// active)`: it is the open one, and the arrows are on it.
+/// label in the data face, faint (`Choice.tsx` `Strip`); `chosen` when it
+/// is the open one.
 pub(crate) fn strip_tab(
     element_id: ElementId,
     label: &str,
     count: Option<u64>,
-    (chosen, active): (bool, bool),
+    chosen: bool,
     ladder: &Ladder,
     theme: &Theme,
     click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> AnyElement {
-    let tab = design::tab(element_id, label.to_owned(), chosen, ladder, theme, click).children(
-        count.map(|count| {
+) -> Stateful<Div> {
+    design::tab(element_id, label.to_owned(), chosen, ladder, theme, click).children(count.map(
+        |count| {
             div()
                 .ml(design::space::XXS)
                 .font_family(design::fonts::FAMILY_MONO)
@@ -955,9 +943,8 @@ pub(crate) fn strip_tab(
                 .font_weight(FontWeight::NORMAL)
                 .text_color(theme.muted)
                 .child(count.to_string())
-        }),
-    );
-    design::item(tab, Role::Tab, active).into_any_element()
+        },
+    ))
 }
 
 /// The strip over a document or a folder (`repo.tsx` `FileBar`): at least
@@ -977,10 +964,6 @@ pub(crate) fn file_bar(
         .child(title.into());
     let right: SharedString = right.into();
     bar(key, title, caption(right, ladder, theme), ladder, theme)
-}
-
-pub(crate) fn bar_room(ladder: &Ladder) -> Rems {
-    ladder.control - design::space::XS * 2. - design::of_px(px(1.))
 }
 
 /// A [`file_bar`] holding `left` (truncating) and `right` as they are
@@ -1280,7 +1263,7 @@ fn ref_sheet_list(
         menu,
         names,
         (forge.default_head(), forge.menu_picked(menu)),
-        composite.items(),
+        composite.items().goes_on(on.is_some()),
         (*ladder, *theme),
     );
     let paint = cx.processor(move |forge, range: Range<usize>, _, _| {
@@ -1455,7 +1438,8 @@ fn people_list(
         cx.notify();
     });
     let list = id(format!("{}-list", ask.key));
-    let (list, made) = design::options(list, ask.title, &forge.on_page.people, presses, moved);
+    let list = design::options(list, ask.title, &forge.on_page.people, presses, moved);
+    let (list, made) = design::partly(list, forge.people.goes_on());
     let rows = people.into_iter().enumerate().map(|(at, person)| {
         let name = forge.principal_name(&person);
         let number = format!("account {}", person.account().unwrap_or_default());

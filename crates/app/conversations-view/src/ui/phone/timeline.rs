@@ -274,7 +274,7 @@ fn rows(
             };
             let count =
                 (pane.root() == Some(message.seq)).then(|| replies(message, &theme, &ladder));
-            let set = (at + 1, messages.len());
+            let set = (at + 1, chat.counted(pane, messages.len()));
             let look = (&theme, &ladder);
             let mut original = || {
                 let heard = crate::heard::line(chat, pane, message, Vec::new());

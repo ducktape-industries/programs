@@ -143,7 +143,7 @@ impl Forge {
         self.moved(cx);
         self.nav.gone = gone;
         if is_back {
-            self.turns(Turned::Back);
+            self.turns(Turned::Back, cx);
         }
     }
 
@@ -698,7 +698,7 @@ impl Forge {
         self.moved(cx);
         self.on_page.reveal = Some(path);
         self.land_reveal();
-        self.turns(Turned::Lines);
+        self.turns(Turned::Lines, cx);
     }
 
     pub(crate) fn land_reveal(&mut self) {

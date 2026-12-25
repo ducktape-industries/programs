@@ -17,8 +17,10 @@ it is given and as tall as it needs; the view around it decides where in the pan
   screen), so a pane left open costs nothing. The game never starts itself.
 - **A round is one state machine** (`run.rs`): `press` and `step` alone move it, and what is drawn
   (`draw.rs`) is read from it. Nothing is kept: the count is the round's own and goes with it.
-- A press is a pointer, a finger, Space, Up or Enter where the panel has the keyboard, or a screen
-  reader's own press.
+- A press is a pointer or a finger, Space or Up as it goes down where the panel has the keyboard, or
+  Enter as it comes up. The host makes a click of Enter then, and sends a screen reader's own press
+  as that same click, so the two are one listener. It makes one of Space too, which presses nothing:
+  Space pressed already.
 - **By ear** the panel says first that it is a game played by eye, so nobody looks for what they are
   missing: the two sentences under it hold all there is to know. The count is said once, when the
   duck has fallen.

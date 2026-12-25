@@ -606,6 +606,7 @@ fn the_files_already_here_are_one_stop_the_arrows_walk_and_enter_puts_on() {
     let (mut cx, view, _) = opened_on(carrying(&files), false);
     let target = under(&view, None);
     opens_the_picker(&mut cx, &target);
+    cx.simulate_focus("chat-attach-files");
     let presses = |cx: &mut TestAppContext, key: &str| {
         cx.simulate_key_down("chat-attach-files", key);
         cx.run_until_parked();
@@ -636,7 +637,10 @@ fn a_file_that_is_gone_says_so_where_it_is_offered_and_is_not_put_on() {
         let heard = words::with_state(&tape.name, Some(words::FILE_MISSING));
         assert_eq!(offered.label.as_deref(), Some(&*heard));
         assert_eq!(offered.disabled, Some(true));
-        clicks(&mut cx, &tile(&tape));
+        assert!(cx.interactivity(&tile(&tape)).on_click.is_none());
+        cx.simulate_focus("chat-attach-files");
+        cx.simulate_key_down("chat-attach-files", "enter");
+        cx.run_until_parked();
         assert!(names(&view, &target).is_empty());
     }
 }
@@ -664,8 +668,9 @@ fn the_files_already_here_stand_in_as_many_lines_as_the_window_is_narrow() {
     ];
     let (mut cx, view, _) = opened_on(carrying(&files), true);
     opens_the_picker(&mut cx, &under(&view, None));
-    assert!(cx.find("chat-attach-row-1").is_none());
+    let lines = |cx: &TestAppContext| cx.node("chat-attach-files").children().len();
+    assert_eq!(lines(&cx), 1);
     cx.simulate_resize(125., 271.);
     cx.run_until_parked();
-    assert!(cx.find("chat-attach-row-1").is_some());
+    assert_eq!(lines(&cx), 2);
 }

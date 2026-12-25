@@ -31,11 +31,11 @@ fn arrows_open_nothing_where_the_detail_would_cover_the_list() {
     cx.simulate_focus("members-list");
     cx.simulate_key_down("members-list", "down");
     cx.run_until_parked();
-    assert!(cx.find("members-detail-over").is_none());
+    assert!(cx.find("members-detail").is_none());
     assert!(cx.interactivity("members-row-11").aria.active_descendant);
     cx.simulate_key_down("members-list", "enter");
     cx.run_until_parked();
-    assert!(cx.find("members-detail-over").is_some());
+    assert!(cx.find("members-detail").is_some());
     assert!(cx.has_text("ada's bio"), "{:?}", cx.texts());
 }
 

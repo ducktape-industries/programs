@@ -302,8 +302,12 @@ fn files(
     for (line, row) in contents.chunks(fit.across).enumerate() {
         let tiles: Vec<_> = (row.iter().enumerate())
             .map(|(cell, kept)| {
-                let face = tile(chat, picking, kept, &fit, theme, ladder);
-                let face = items.cell(line, cell, face, Role::Button);
+                let is_known = chat.files().kept(&kept.file).is_some();
+                let face = tile(chat, picking, kept, is_known, &fit, theme, ladder);
+                let face = match is_known {
+                    true => items.cell(line, cell, face, Role::Button),
+                    false => design::item(face, Role::Button, active == (line, cell)),
+                };
                 div()
                     .id(("chat-attach-cell", line * fit.across + cell))
                     .role(Role::GridCell)
@@ -333,6 +337,7 @@ fn tile(
     chat: &Conversation,
     picking: &Picking,
     kept: &AttachedIn,
+    is_known: bool,
     fit: &Fit,
     theme: &Theme,
     ladder: &Ladder,
@@ -340,7 +345,6 @@ fn tile(
     let file = &kept.file;
     let is_taken = chat.on_the_draft(&picking.target, file).is_some();
     let files = chat.files();
-    let is_known = files.kept(file).is_some();
     let is_a_voice = files.shown(file).is_some_and(|shown| shown.voice.is_some());
     let glyph = match (is_a_voice, files.plays_video(file)) {
         (true, _) => "mic",

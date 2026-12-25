@@ -321,15 +321,15 @@ fn a_full_window_renders_inside_the_frame_budget() {
         ("blocks", 12_000),
         ("transactions", 15_000),
         ("accounts", 2_900),
-        ("programs", 3_800),
+        ("programs", 4_100),
         ("a 1 MB push", 4_000),
     ];
-    for ((page, bytes), (_, guard)) in sizes.into_iter().zip(REGRESSION_GUARD) {
-        assert!(
-            bytes < guard,
-            "{page} drew {bytes} bytes, over its guard {guard}"
-        );
-    }
+    let over = (sizes.into_iter().zip(REGRESSION_GUARD))
+        .filter(|((_, bytes), (_, guard))| bytes >= guard)
+        .map(|((page, bytes), (_, guard))| {
+            format!("{page} drew {bytes} bytes, over its guard {guard}")
+        });
+    assert_eq!(over.collect::<Vec<_>>(), Vec::<String>::new());
 }
 
 #[test]

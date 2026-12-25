@@ -89,23 +89,30 @@ fn keys_carry_a_whole_group_past_the_row_after_it() {
 
 #[test]
 fn keys_carry_a_line_of_workspace_into_a_folder() {
+    use view::methods::Submit;
     let Workspace { mut cx, view, .. } = three_put_together_and_two_opened_after();
+    cx.host().never::<Submit<Hierarchy>>();
     cx.simulate_click("folder-1");
     cx.run_until_parked();
     cx.simulate_focus(LIST);
     press(&mut cx, LIST, "end");
     let line = Spot::Filed("chat/general".to_owned());
-    assert_eq!(picked(&view), Some(line.clone()));
-    let under = |view: &view::Entity<Sidebar>| {
-        let line = line.clone();
-        view.read(move |sidebar| sidebar.parent_spot(&line))
-    };
-    assert_eq!(under(&view), None);
+    assert_eq!(picked(&view), Some(line));
     press(&mut cx, LIST, "alt-up");
     let said = says(&cx, "carried-said").expect("said");
     assert!(said.contains(", in feat."), "{said}");
     press(&mut cx, LIST, "enter");
-    assert_eq!(under(&view), Some(Spot::Folder(1)));
+    let infra = hierarchy::Child::Entry("chat/infra".to_owned());
+    assert_eq!(
+        cx.host().requests::<Submit<Hierarchy>>(),
+        [hierarchy::Op::File {
+            filings: vec![hierarchy::Filing {
+                address: "chat/general".to_owned(),
+                parent: Parent::Folder(1),
+                spot: hierarchy::Spot::After(infra),
+            }]
+        }]
+    );
 }
 
 #[test]
@@ -148,10 +155,11 @@ fn a_row_says_what_its_dot_its_icon_its_depth_and_its_fold_show() {
     assert_eq!(traits.aria.level, Some(2));
     assert_eq!(called(&cx, &row("traits")), "#traits, unread");
     let of = traits.aria.description.as_deref().unwrap_or_default();
-    assert!(of.contains("chat"), "whose it is, as its icon shows: {of}");
+    assert!(of.contains("Chat"), "whose it is, as its icon shows: {of}");
     let head = cx.interactivity(HEAD);
     assert_eq!((head.aria.level, head.aria.expanded), (Some(1), Some(true)));
     assert_eq!(called(&cx, HEAD), LINKED);
+    cx.simulate_focus(DESK);
     press(&mut cx, DESK, "home");
     press(&mut cx, DESK, "left");
     assert_eq!(called(&cx, HEAD), "Linked networks, unread inside");

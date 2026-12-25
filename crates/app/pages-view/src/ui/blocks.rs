@@ -439,7 +439,10 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     let edited = told.and_then(|fresh| fresh.edited(row, 0));
     let kind = &row.block.kind;
     let (role, said) = match (selected, kind) {
-        (true, _) => (Role::Group, view.block_called(id)),
+        (true, _) => {
+            let chosen = view.open_page.selected.ids().len();
+            (Role::Group, words::chosen(view.block_called(id), chosen))
+        }
         (false, Kind::Title | Kind::Heading(_)) => {
             (Role::Heading, words::or_kind(&row.field.text(), kind))
         }
@@ -460,7 +463,6 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         .role(role)
         .aria_label(said)
         .when(role == Role::Heading, |line| line.aria_level(level))
-        .when(selected, |line| line.aria_selected(true))
         .when(view.open_page.selected.led_by_keys_to(id), |line| {
             line.aria_active_descendant()
         })
@@ -478,6 +480,8 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         line.child(
             div()
                 .id(ElementId::Name(format!("pages-grip-{id}").into()))
+                .role(Role::Image)
+                .aria_label(words::DRAG_TO_CHOOSE)
                 .flex_none()
                 .capture_any_mouse_down(pressed)
                 .capture_any_mouse_up(up)
@@ -1628,15 +1632,14 @@ fn table_line(
                 },
             );
             let width = widths.get(column).copied().unwrap_or_default();
-            let pointed = cx.listener(move |view: &mut Pages, _: &MouseDownEvent, _, _| {
-                view.open_page.cell_pointed = Some(at);
-            });
+            let hovered = cx
+                .listener(move |view: &mut Pages, over: &bool, _, _| view.hand_on_cell(at, *over));
             let came = cx.listener(move |view: &mut Pages, within: &bool, _, cx| {
                 view.came_to_cell(at, *within, cx)
             });
             div()
                 .id(ElementId::Name(format!("{}-box", field_id(cell)).into()))
-                .on_mouse_down(MouseButton::Left, pointed)
+                .on_hover(hovered)
                 .on_focus_within(came)
                 .flex_none()
                 .w(view::Rems(width))
@@ -3008,6 +3011,7 @@ mod row_tests {
         host.never::<view::methods::Query<pages::Pages>>();
         host.never::<view::methods::Query<identity::Identity>>();
         host.never::<view::methods::Query<chat::Chat>>();
+        host.never::<view::methods::Query<files::Files>>();
         let pages = cx.open::<Pages>();
         cx.simulate_resize(1800., 1000.);
         let mut rows = vec![(pages::TITLE, pages::Kind::Title, "T")];

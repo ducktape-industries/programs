@@ -22,7 +22,8 @@ pub(super) fn accounts(
         Err(None) => return waiting("explorer-accounts-loading", words::READING_ACCOUNTS, theme),
     };
     let count = listed.rows().len() + usize::from(listed.goes_on());
-    let list = rows("explorer-accounts-list", "Accounts", view).ranged(
+    let list = rows("explorer-accounts-list", "Accounts", view).goes_on(listed.goes_on());
+    let list = list.ranged(
         count,
         |view, index| {
             let list = view.account_list.as_ref()?.get();
@@ -120,7 +121,7 @@ fn acted(
     if none {
         return quiet("explorer-no-activity", words::NO_ACTIVITY, theme);
     }
-    let list = rows("explorer-activity-list", "Activity", view);
+    let list = rows("explorer-activity-list", "Activity", view).goes_on(more);
     let older = more.then(|| {
         let read =
             |view: &mut Explorer, _: &mut Window, cx: &mut Context<Explorer>| read_older(view, cx);

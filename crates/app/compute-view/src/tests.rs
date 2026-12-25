@@ -187,6 +187,8 @@ fn the_board_follows_what_compute_answers() {
 #[test]
 fn pressing_a_run_opens_what_it_runs_and_who_asked_and_close_puts_it_away() {
     let mut cx = opened(false);
+    cx.simulate_resize(1100., 700.);
+    cx.run_until_parked();
     cx.simulate_click("run-41");
     cx.run_until_parked();
     has(
@@ -427,6 +429,8 @@ fn a_row_says_what_it_shows_and_an_opened_run_takes_the_keys_and_gives_them_back
         assert_eq!(key.as_deref(), Some(&*design::spelled(&abi::hex(&NODE))));
     }
     let mut cx = opened(false);
+    cx.simulate_resize(1100., 700.);
+    cx.run_until_parked();
     cx.simulate_focus("run-41");
     cx.simulate_click("run-41");
     cx.run_until_parked();

@@ -160,14 +160,18 @@ fn strip(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
         let count = (tab == RepoTab::Changes)
             .then(|| forge.open_changes())
             .flatten();
-        bar = bar.child(parts::strip_tab(
-            id(format!("forge-tab-{}", tab.slug())),
-            tab.label(),
-            count,
-            (forge.nav().tab == tab, active == tab),
-            ladder,
-            theme,
-            items.click(index),
+        bar = bar.child(items.placed(
+            index,
+            parts::strip_tab(
+                id(format!("forge-tab-{}", tab.slug())),
+                tab.label(),
+                count,
+                forge.nav().tab == tab,
+                ladder,
+                theme,
+                items.click(index),
+            ),
+            Role::Tab,
         ));
     }
     bar

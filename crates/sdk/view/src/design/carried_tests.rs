@@ -108,6 +108,7 @@ impl Render for Shelf {
                 let drawn = div()
                     .id(ElementId::Name(format!("row-{row}").into()))
                     .mt(px(4.))
+                    .aria_selected(false)
                     .child(format!("Row {row}"))
                     .children(unread.then_some("unread"));
                 item(drawn, Role::ListBoxOption, *is_active)

@@ -30,6 +30,7 @@ pub(super) fn transactions(
     };
     let refused = shown_refused(view, &of, cx, theme, ladder);
     let list = rows("explorer-transactions-list", "Transactions", view);
+    let list = list.goes_on(reading | !view.chain.complete);
     let rows = (matching > 0).then(|| tx_list(list, of, matching).build(cx));
     let count = match reading {
         true => {

@@ -60,7 +60,8 @@ impl Canvas {
             view.stand = stand;
             cx.notify();
         });
-        design::options(LIST, CANVASES, &self.stand, held, stands)
+        let list = design::options(LIST, CANVASES, &self.stand, held, stands);
+        design::partly(list, self.shelf.as_ref().is_some_and(Paged::goes_on))
     }
 
     pub fn keys_go_to_the_list(&self, window: &mut Window) {

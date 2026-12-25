@@ -410,7 +410,7 @@ pub fn row(
     chat: &Conversation,
     message: &ChatMessage,
     pane: Pane,
-    set: (usize, usize),
+    set: (usize, Option<usize>),
     body: AnyElement,
     cx: &mut Context<Conversation>,
 ) -> AnyElement {
@@ -425,9 +425,9 @@ pub fn row(
         .on_hover(hovers((pane, seq), false, cx))
         .role(view::Role::Row)
         .when(focused, |row| row.aria_description("Linked message"))
-        .aria_label(message.author.clone())
+        .aria_label(message.spoken.clone())
         .aria_position_in_set(set.0)
-        .aria_size_of_set(set.1)
+        .when_some(set.1, |row, of| row.aria_size_of_set(of))
         .children(chat.appearance(pane, message, cx))
         .child(body);
     if !message.pending && !message.deleted && seq > 0 {
@@ -646,7 +646,7 @@ fn avatar(
     let open = acts(pane, message.seq, message.rev, control, cx);
     let face = face
         .cursor_pointer()
-        .aria_label(format!("Open {}’s card", message.author))
+        .aria_label(words::opens_the_card_of(&message.spoken))
         .on_click(open)
         .consumes_click();
     let face = cell(&id, true, design::item(face, view::Role::Button, active));
@@ -1339,7 +1339,7 @@ fn header(
             );
             author
                 .role(view::Role::Button)
-                .aria_label(format!("Open {}’s card", message.author))
+                .aria_label(words::opens_the_card_of(&message.spoken))
                 .cursor_pointer()
                 .on_click(open)
                 .consumes_click()

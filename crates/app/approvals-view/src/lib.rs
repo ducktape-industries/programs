@@ -21,7 +21,7 @@ use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 use view::Given;
-use view::accounts::{Accounts, Names};
+use view::accounts::{Accounts, Names, Principal};
 use view::design::wanted::Wanted;
 use view::design::{Said, Stand};
 use view::labels::Labels;
@@ -244,6 +244,7 @@ impl Requests {
 
     fn read_as(&mut self, reader: Option<u64>, cx: &mut Context<Self>) {
         self.reader = reader;
+        self.names().want(reader);
         if let Some(card) = &self.card {
             card.update(cx, |card, cx| card.read_as(reader, cx));
         }
@@ -415,9 +416,9 @@ impl Requests {
                 Some(Said::alert(why))
             }
             (None, None) => shown.answers.last().map(|reply| {
-                let by = ui::called(names, reply.by);
+                let by = names.spoken(&Principal::Account(reply.by));
                 let said = words::answered_by(&reply.answered, &by);
-                Said::polite(design::capital(&said))
+                Said::polite(design::capital(&said)).numbered(shown.answers.len() as u64)
             }),
         };
         (format!("approvals-told-{n}"), said)

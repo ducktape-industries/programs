@@ -32,6 +32,20 @@ fn places(node: &wire::Node, role: Role) -> Vec<(Option<usize>, Option<usize>)> 
 fn a_choice_says_its_place_among_the_others() {
     let theme = Theme::light();
     let placed = [(Some(1), Some(2)), (Some(2), Some(2))];
+    let tabs = heard(|| {
+        let bar = composite("pages", Role::TabList, "Pages")
+            .orientation(Orientation::Horizontal)
+            .active(0, 2)
+            .on_move(|_, _, _| {});
+        let items = bar.items();
+        let page = |index: usize| {
+            let click = items.click(index);
+            let page = tab(("page", index), "Page", index == 0, &POINTER, &theme, click);
+            items.placed(index, page, Role::Tab)
+        };
+        strip(bar.build(), &POINTER, &theme).children((0..2).map(page))
+    });
+    assert_eq!(places(&tabs, Role::Tab), placed);
     let menu = heard(|| {
         let item = |id: &'static str| menu_item(id, id, &POINTER, &theme, |_, _, _| {});
         menu("menu", "Actions", gpui::point(px(0.), px(0.)), &theme)
@@ -47,6 +61,26 @@ fn a_choice_says_its_place_among_the_others() {
         });
         assert_eq!(places(&choice, Role::RadioButton), placed);
     }
+}
+
+#[test]
+fn a_choice_of_a_list_partly_read_says_its_place_and_not_how_many() {
+    let log = |goes_on: bool| {
+        heard(move || {
+            let list = composite("log", Role::ListBox, "Log").active(0, 2);
+            let list = list.on_press(|_, _, _| {});
+            let items = list.items().goes_on(goes_on);
+            let entry = |at: usize| {
+                let entry = div().id(("entry", at)).aria_selected(false);
+                items.item(at, entry.child("Entry"), Role::ListBoxOption)
+            };
+            list.children((0..2).map(entry)).build()
+        })
+    };
+    let whole = [(Some(1), Some(2)), (Some(2), Some(2))];
+    assert_eq!(places(&log(false), Role::ListBoxOption), whole);
+    let partly = [(Some(1), None), (Some(2), None)];
+    assert_eq!(places(&log(true), Role::ListBoxOption), partly);
 }
 
 #[test]

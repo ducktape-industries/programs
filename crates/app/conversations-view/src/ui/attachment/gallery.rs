@@ -556,7 +556,8 @@ pub(crate) fn whole(
                 .child(under(ground::plain()))
                 .children(grounds(gallery))
         })
-        .children(crate::heard::told_of_the_files(chat, cx));
+        .children(crate::heard::told_of_the_files(chat, cx))
+        .child(gallery.telling.told_in("chat-told-gallery", cx));
     let whole = match touch {
         true => whole
             .child(touch_head(chat, gallery, cx, theme, ladder))

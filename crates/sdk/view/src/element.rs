@@ -611,7 +611,7 @@ pub struct Input {
     multiline: bool,
     field: crate::TextField,
     placeholder: String,
-    options: wire::InputOptions,
+    options: Box<wire::InputOptions>,
     secure: bool,
     claims: Vec<wire::KeyClaim>,
     edge_claims: Vec<wire::EdgeClaim>,
@@ -647,7 +647,7 @@ impl Input {
             multiline: false,
             field: field.clone(),
             placeholder: String::new(),
-            options: wire::InputOptions {
+            options: Box::new(wire::InputOptions {
                 label: label.into(),
                 text_input: wire::TextInput {
                     autocorrect: true,
@@ -656,7 +656,7 @@ impl Input {
                     ..Default::default()
                 },
                 ..Default::default()
-            },
+            }),
             secure: false,
             claims: Vec::new(),
             edge_claims: Vec::new(),
@@ -888,7 +888,7 @@ impl Element for Input {
             revision: field.revision,
             tokens: field.tokens.into(),
             claims: claims.into(),
-            options: this.options.into(),
+            options: this.options,
             placeholder: this.placeholder,
             secure: this.secure,
             on_change,

@@ -808,7 +808,10 @@ impl Sidebar {
                     .text_color(theme.foreground)
                     .child(row.label.clone()),
             );
-        design::pressed(app, ladder)
+        match across {
+            1 => design::pressed_row(app, ladder),
+            _ => design::pressed(app, ladder),
+        }
     }
 
     fn phone_new(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
@@ -848,7 +851,7 @@ impl Sidebar {
             let tab_id = SharedString::from(format!("{id}-{index}"));
             let on = index == at;
             let tab = design::tab(tab_id, name, on, ladder, theme, items.click(index));
-            bar = bar.child(design::item(tab, Role::Tab, on));
+            bar = bar.child(items.placed(index, tab, Role::Tab));
         }
         bar
     }

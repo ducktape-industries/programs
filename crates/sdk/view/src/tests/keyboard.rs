@@ -39,9 +39,8 @@ impl Render for Board {
             .child(press("hovered"))
             .child(hint);
         let names = composite("names", Role::ListBox, "Names").active(0, 1);
-        let item = names
-            .items()
-            .item(0, div().id("ada").child("Ada"), Role::ListBoxOption);
+        let ada = div().id("ada").aria_selected(false).child("Ada");
+        let item = names.items().item(0, ada, Role::ListBoxOption);
         let field = Input::new("name", &self.name, "Name").walks("names");
         div()
             .id("board")
@@ -123,7 +122,8 @@ impl Render for Room {
         let items = list.items();
         let links = ["first", "second"].into_iter().enumerate();
         let rows = links.map(|(at, link)| {
-            let row = div().id(("message", at)).child(press(link));
+            let row = div().id(("message", at)).aria_label(link);
+            let row = row.aria_selected(false).child(press(link));
             items.item(at, row, Role::ListBoxOption)
         });
         let rows: Vec<_> = rows.skip(usize::from(self.is_short)).collect();

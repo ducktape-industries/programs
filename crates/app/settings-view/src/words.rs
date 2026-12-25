@@ -107,6 +107,11 @@ pub(crate) const PHOTO_TITLE: &str = "Change photo";
 pub(crate) const PHOTO_HELP: &str = "Drag the picture to place it in the circle.";
 pub(crate) const PHOTO_FRAME: &str = "Move the picture in the circle";
 pub(crate) const ZOOM: &str = "Zoom";
+
+pub(crate) fn zoomed(zoom: f32) -> String {
+    format!("{:.0}%", zoom * 100.)
+}
+
 pub(crate) const SAVE: &str = "Save";
 pub(crate) const SAVED: &str = "Saved";
 pub(crate) const KEY_ADDED: &str = "Key added";

@@ -44,8 +44,9 @@ pub enum FaultKind {
     Orphan,
     /// A rich text's clickable range with no words in it (AX-117).
     RangeUnnamed,
-    /// A resize handle that is not a named, focusable splitter that moves
-    /// by key (AX-118).
+    /// A handle a person drags that has no name, takes no focus, hears no
+    /// key, or does not say what it is: a splitter, an application, a
+    /// slider with its value or a button with its press (AX-118).
     BareHandle,
     /// An advertised action the node cannot answer: custom actions with
     /// no route, a step without a value, an expand without its state, an
@@ -104,6 +105,17 @@ impl<'a> Step<'a> {
     fn ancestors(&self) -> impl Iterator<Item = &'a Interactivity> {
         std::iter::successors(self.parent, |step| step.parent)
             .filter_map(|step| interactivity(step.node))
+    }
+
+    fn is_walked_to(&self) -> bool {
+        let walks = |i: &Interactivity| i.focusable && i.on_key_down.is_some();
+        let beside = self.parent.map_or(&[][..], |parent| parent.node.children());
+        interactivity(self.node).is_some_and(|own| {
+            let stops = |other: &Interactivity| {
+                other.role == own.role && walks(other) && tab_reaches(other)
+            };
+            walks(own) && beside.iter().filter_map(interactivity).any(stops)
+        })
     }
 
     fn inside(&self, roles: &[Role], keyed: bool) -> bool {
@@ -282,7 +294,7 @@ fn rules(step: &Step<'_>, duplicate: bool, claimed: &mut bool) -> Rules {
     });
     if let Some(i) = interactivity {
         rules.check(i.on_click.is_some(), Unreachable, || {
-            !tab_reaches(i) && !step.inside(&COMPOSITE, true)
+            !tab_reaches(i) && !step.inside(&COMPOSITE, true) && !step.is_walked_to()
         });
     }
     let place: &[Role] = match role {
@@ -310,11 +322,16 @@ fn rules(step: &Step<'_>, duplicate: bool, claimed: &mut bool) -> Rules {
     }
     if let Node::ResizeHandle { interactivity, .. } = node {
         rules.check(true, BareHandle, || {
-            role != Some(Role::Splitter)
-                || name().is_none()
-                || !interactivity
-                    .as_deref()
-                    .is_some_and(|i| i.focusable && i.on_key_down.is_some())
+            let keyed = interactivity
+                .as_deref()
+                .filter(|i| i.focusable && i.on_key_down.is_some());
+            let says_what_it_is = keyed.is_some_and(|i| match role {
+                Some(Role::Splitter | Role::Application) => true,
+                Some(Role::Slider) => i.aria.numeric_value.is_some(),
+                Some(Role::Button) => i.on_click.is_some(),
+                _ => false,
+            });
+            !says_what_it_is || name().is_none()
         });
     }
     if let Some(aria) = interactivity.map(|i| &i.aria) {

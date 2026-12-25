@@ -1,7 +1,7 @@
 //! json-render's prebuilt directives (`@json-render/directives`): `$format`, `$math`, `$concat`,
 //! `$count`, `$truncate`, `$pluralize`, `$join` and `$t`, each resolving its inputs first, so they
 //! nest inside-out over `$state` and over each other.
-use serde_json::{Map, Number, Value};
+use serde_json::{Map, Value};
 
 use crate::expr::{self, Scope};
 
@@ -60,17 +60,6 @@ fn figure_of(value: &Value) -> f64 {
     }
 }
 
-fn number_value(figure: f64) -> Value {
-    let whole = figure.fract() == 0.0;
-    let fits = figure.abs() < 9.0e15;
-    match whole & fits {
-        true => Value::from(figure as i64),
-        false => Number::from_f64(figure)
-            .map(Value::Number)
-            .unwrap_or(Value::Null),
-    }
-}
-
 fn math(operation: &str, a: &Value, b: &Value) -> Value {
     let (a, b) = (figure_of(a), figure_of(b));
     let divides = b != 0.0;
@@ -89,7 +78,7 @@ fn math(operation: &str, a: &Value, b: &Value) -> Value {
         "abs" => a.abs(),
         _ => a,
     };
-    number_value(out)
+    expr::figure(out)
 }
 
 pub(crate) fn grouped(digits: &str) -> String {
@@ -335,7 +324,7 @@ fn pluralize(count: &Value, one: &Value, other: &Value, zero: &Value) -> Value {
         (_, _, true) => format!("1 {}", expr::to_text(one)),
         _ => format!(
             "{} {}",
-            expr::to_text(&number_value(counted)),
+            expr::to_text(&expr::figure(counted)),
             expr::to_text(other)
         ),
     };

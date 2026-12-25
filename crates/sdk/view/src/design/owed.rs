@@ -72,6 +72,7 @@ mod tests {
 
     impl View for Ports {
         const NAME: &'static str = "Ports";
+        const CAPABILITIES: &'static [Capability] = &[Capability::Host];
 
         fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
             cx.observe_self(|view, window, _| {

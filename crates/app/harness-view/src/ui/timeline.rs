@@ -5,7 +5,6 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use harness_contract::{Body, Forming, Frame, Partial, Said};
-use view::accesskit::Action;
 use view::design::Ladder;
 use view::design::{fonts, space};
 use view::prelude::*;
@@ -258,17 +257,20 @@ fn opens_its_facts(entry: Stateful<Div>, seq: u64, cx: &mut Context<Agents>) -> 
         if window.key_from_inside() {
             return;
         }
-        let asks = event.keystroke.key == "enter" || design::asks_for_menu(&event.keystroke);
-        if asks {
+        if design::asks_for_menu(&event.keystroke) {
             shows(view, cx);
         }
     });
-    let asked = cx.listener(move |view: &mut Agents, _: &(), _, cx| shows(view, cx));
+    let pressed = cx.listener(move |view: &mut Agents, event: &ClickEvent, _, cx| {
+        if matches!(event, ClickEvent::Keyboard(_)) {
+            shows(view, cx);
+        }
+    });
     entry
         .focusable()
+        .on_click(pressed)
         .on_aux_click(held)
         .on_key_down(keys)
-        .on_a11y_action(Action::Click, move |_, window, app| asked(&(), window, app))
 }
 
 fn entry(

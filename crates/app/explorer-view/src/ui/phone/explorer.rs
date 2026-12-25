@@ -230,7 +230,12 @@ fn strip(view: &Explorer, cx: Cx, k: &Look) -> Stateful<Div> {
         .into_iter()
         .enumerate()
         .map(|(index, (key, label, route))| {
-            page_tab(key, label, route, shown, items.click(index), k)
+            let chosen = shown == route.tab();
+            items.placed(
+                index,
+                page_tab(key, label, chosen, items.click(index), k),
+                Role::Tab,
+            )
         })
         .collect();
     design::strip(bar.build(), &k.ladder, &k.theme).children(pages)
@@ -239,13 +244,10 @@ fn strip(view: &Explorer, cx: Cx, k: &Look) -> Stateful<Div> {
 fn page_tab(
     key: &str,
     label: &'static str,
-    route: Route,
-    shown: usize,
+    chosen: bool,
     click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     k: &Look,
 ) -> Stateful<Div> {
-    let chosen = shown == route.tab();
     let id = SharedString::from(format!("explorer-tab-{key}"));
-    let tab = design::tab(id, label, chosen, &k.ladder, &k.theme, click).flex_none();
-    design::item(tab, Role::Tab, chosen)
+    design::tab(id, label, chosen, &k.ladder, &k.theme, click).flex_none()
 }

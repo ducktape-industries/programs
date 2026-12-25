@@ -1693,7 +1693,7 @@ fn key(cx: &mut TestAppContext, list: &str, pressed: &str) {
 
 fn heard(cx: &TestAppContext, place: &str) -> Vec<(Role, String)> {
     let told = cx.node(place).children().iter().map(|told| {
-        let told = cx.interactivity(told.key().expect("a told thing has a key"));
+        let told = told.interactivity().expect("a told thing is said");
         let words = told.aria.label.as_deref().unwrap_or_default();
         (
             told.role.expect("a told thing has a role"),

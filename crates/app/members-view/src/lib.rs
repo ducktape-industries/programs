@@ -648,8 +648,7 @@ impl Members {
         let words = match self.roster() {
             Roster::Rows(listed) => {
                 let found = listed.iter().map(|listed| listed.faces.len()).sum();
-                let goes_on = self.finds_more() || listed.iter().any(|listed| listed.goes_on);
-                words::matching(found, goes_on)
+                words::matching(found, self.goes_on(&listed))
             }
             Roster::Empty { detail, .. } => detail,
             Roster::Reading | Roster::Refused(_) => return None,
@@ -743,6 +742,10 @@ impl Members {
             }
         });
         Ok(groups.filter(|listed| !listed.faces.is_empty()).collect())
+    }
+
+    pub(crate) fn goes_on(&self, listed: &[Listed]) -> bool {
+        self.finds_more() || listed.iter().any(|listed| listed.goes_on)
     }
 
     fn finds_more(&self) -> bool {

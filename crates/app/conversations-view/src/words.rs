@@ -514,6 +514,10 @@ pub(crate) fn wrote(author: &str) -> String {
     format!("{author} wrote")
 }
 
+pub(crate) fn opens_the_card_of(spoken: &str) -> String {
+    format!("Open {spoken}’s card")
+}
+
 pub(crate) const ATTACHING: &str = "Attaching files";
 pub(crate) const CHECKING: &str = "Checking it went through";
 pub(crate) const NOT_SENT: &str = "Not sent";

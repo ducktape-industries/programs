@@ -2060,7 +2060,9 @@ fn menu(view: &Huddle, open: Menu, cx: &mut Context<Huddle>, theme: &Theme) -> A
                 Line::Row(index) => {
                     let click = items.click(index);
                     let row = menu_row(index, &rows[index], index == active, click, &theme);
-                    design::item(row, Role::MenuItemRadio, index == active).into_any_element()
+                    items
+                        .placed(index, row, Role::MenuItemRadio)
+                        .into_any_element()
                 }
             })
             .collect()

@@ -80,7 +80,7 @@ fn press(cx: &mut TestAppContext, id: &str) {
     cx.run_until_parked();
 }
 
-fn repository(mode: &'static str) -> TestAppContext {
+pub(super) fn repository(mode: &'static str) -> TestAppContext {
     let mut cx = phone(mode);
     press(&mut cx, "forge-repo-project");
     cx
@@ -295,6 +295,38 @@ fn every_tab_draws_its_body() {
     ] {
         press(&mut cx, &format!("forge-tab-{tab}"));
         assert!(cx.find(body).is_some(), "{tab} draws {body}");
+    }
+}
+
+#[test]
+fn a_list_and_the_tabs_claim_the_one_enter_opens_and_say_its_place() {
+    let mut cx = repository("default");
+    let claimed = |cx: &TestAppContext, list: &str| {
+        let mut claimed = Vec::new();
+        claims(cx.node(list), &mut claimed);
+        claimed
+    };
+    for (tab, list) in [
+        ("code", "forge-tree-list"),
+        ("commits", "forge-log-list"),
+        ("changes", "forge-change-list"),
+        ("refs", "forge-refs-list"),
+    ] {
+        press(&mut cx, &format!("forge-tab-{tab}"));
+        let [(role, at)] = claimed(&cx, list)[..] else {
+            panic!("{list}: {:?}", claimed(&cx, list))
+        };
+        assert_eq!((role, at), (Role::ListBoxOption, 1), "{list}");
+    }
+    assert_eq!(claimed(&cx, "forge-tab-list"), [(Role::Tab, 5)]);
+}
+
+fn claims(node: &wire::Node, claimed: &mut Vec<(Role, usize)>) {
+    if let Some(on) = node.interactivity().filter(|on| on.aria.active_descendant) {
+        claimed.extend(on.role.zip(on.aria.position_in_set));
+    }
+    for child in node.children() {
+        claims(child, claimed);
     }
 }
 

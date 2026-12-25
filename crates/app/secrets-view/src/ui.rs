@@ -267,7 +267,8 @@ fn list_pane(
         view.stand = stand;
         cx.notify();
     });
-    let (yours, made) = design::options(LIST, words::YOURS, &view.stand, held, stands);
+    let yours = design::options(LIST, words::YOURS, &view.stand, held, stands);
+    let (yours, made) = design::partly(yours, mine.listed.goes_on());
     let drawn = rows.iter().enumerate().map(|(at, listed)| {
         let selected = open == Some(listed.name.as_str());
         let row = design::row(

@@ -300,7 +300,8 @@ fn a_rename_refused_after_another_task_opened_waits_under_its_own_title() {
     press(&mut cx, "task-rename-start");
     cx.simulate_input("task-rename", "Sent and refused");
     press(&mut cx, "task-rename-save");
-    assert!(cx.find("task-rename-start").is_none(), "one at a time");
+    press(&mut cx, "task-rename-start");
+    assert!(cx.find("task-rename").is_none(), "one at a time");
     route(&mut cx, "1188");
     press(&mut cx, "task-rename-start");
     cx.simulate_input("task-rename", "Still being typed");

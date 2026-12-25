@@ -97,10 +97,10 @@ fn strip(
         let on = section == shown;
         let pick = items.click(index);
         let id = format!("settings/strip/{}", section.slug());
-        design::item(
+        items.placed(
+            index,
             design::tab(id, section.label(), on, ladder, theme, pick),
             Role::Tab,
-            on,
         )
     });
     design::wraps(strip.build(), ladder)

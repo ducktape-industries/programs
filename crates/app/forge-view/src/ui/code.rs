@@ -368,7 +368,7 @@ fn body(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
 fn back_to_the_files(cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> Div {
     let back = cx.listener(|forge, _: &ClickEvent, _, cx| {
         forge.nav_close_blob(cx);
-        forge.turns(Turned::Files);
+        forge.turns(Turned::Files, cx);
     });
     let back = design::back_to(id("forge-files-back"), words::FILES, ladder, theme, back);
     div()

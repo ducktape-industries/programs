@@ -1,7 +1,7 @@
 //! An act that can't be taken back, done by sliding a knob to the end of its track: let go short of
 //! the end, the knob goes back and nothing is done. A key or a screen reader does it by a press, on
 //! the knob where a pointer takes hold of it and on the track where a finger slides it.
-use super::{Ladder, Orientation, joins, rem, ring_shadow, space, swells};
+use super::{Ladder, joins, rem, ring_shadow, space, swells};
 use crate::methods::Haptic;
 use crate::prelude::*;
 use crate::wire::Pans;
@@ -191,9 +191,8 @@ pub fn slide_to<V: 'static>(
             .cursor(CursorStyle::PointingHand)
             .on_drag(dragged)
             .on_release(let_go)
-            .role(Role::Splitter)
+            .role(Role::Button)
             .aria_label(says.slide)
-            .aria_orientation(Orientation::Horizontal)
             .focusable()
             .tab_stop(true)
             .focus_visible(|style| style.shadow(vec![ring_shadow(theme.accent, 2., false)]))
@@ -288,7 +287,54 @@ fn between(from: Hsla, to: Hsla, share: f32) -> Hsla {
 
 #[cfg(test)]
 mod tests {
+    use super::super::POINTER;
     use super::*;
+    use crate::testing::TestAppContext;
+
+    #[derive(Default, Serialize, Deserialize)]
+    struct Leaving {
+        slid: Slid,
+        left: u32,
+    }
+
+    impl View for Leaving {
+        const NAME: &'static str = "Leaving";
+    }
+
+    impl Render for Leaving {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let says = Says {
+                slide: "Slide to leave",
+                done: "Left",
+                glyph: "log-out",
+            };
+            let (at, theme) = ((self.slid, false), Theme::light());
+            slide_to(
+                "leave",
+                says,
+                at,
+                &POINTER,
+                &theme,
+                cx,
+                |leaving| &mut leaving.slid,
+                |leaving: &mut Self, _, _| leaving.left += 1,
+            )
+        }
+    }
+
+    #[test]
+    fn the_knob_is_a_button_to_a_reader_and_its_press_does_it_once() {
+        let mut cx = TestAppContext::new();
+        let leaving = cx.open::<Leaving>();
+        cx.run_until_parked();
+        let knob = cx.interactivity("leave-grip");
+        assert_eq!(knob.role, Some(Role::Button));
+        assert_eq!(knob.aria.label.as_deref(), Some("Slide to leave"));
+        cx.simulate_enter("leave-grip");
+        cx.run_until_parked();
+        let left = cx.update(&leaving, |leaving, _, _| leaving.left);
+        assert_eq!(left, 1);
+    }
 
     fn laid(way: f32) -> Slid {
         let mut slid = Slid::default();

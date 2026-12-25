@@ -22,6 +22,7 @@ pub struct ChatMessage {
     /// who wrote it; a run of messages is one principal's
     pub from: Principal,
     pub author: String,
+    pub spoken: String,
     /// the message as one run of plain text: the copy range's line
     pub body: String,
     /// the editable markdown of the same body, mentions as stable tokens
@@ -225,6 +226,7 @@ pub fn chat_message(
         id: row.message_id,
         seq: row.seq,
         author: names.author(&row.author),
+        spoken: names.spoken(&row.author),
         body: joined.unwrap_or(body),
         edit_body,
         blocks,

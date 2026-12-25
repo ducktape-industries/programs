@@ -214,7 +214,7 @@ fn list(view: &Members, cx: &mut Context<Members>, ladder: &Ladder, theme: &Them
         .on_press(cx.listener(move |view, press: &design::Press, _, cx| {
             view.open(numbers[press.index], cx)
         }));
-    let items = list.items();
+    let items = list.items().goes_on(view.goes_on(&shown));
     let mut list = list
         .build()
         .flex_1()

@@ -448,6 +448,8 @@ fn card(
         .id("chat-lifted-cover")
         .absolute()
         .inset_0()
+        .flex()
+        .justify_center()
         .occlude()
         .role(Role::Button)
         .aria_label(words::CLOSE_ACTIONS)

@@ -483,7 +483,7 @@ pub(crate) fn overview(
             match press.cell.unwrap_or(kept) {
                 0 => {
                     forge.open_repo(name, cx);
-                    forge.turns(Turned::Into);
+                    forge.turns(Turned::Into, cx);
                 }
                 1 => {
                     let url = forge.repo_link(&name);
@@ -627,7 +627,7 @@ pub(crate) fn rail(
         .on_press(cx.listener(move |forge, press: &design::Press, _, cx| {
             forge.open_repo(pressed[press.index].clone(), cx)
         }));
-    let items = list.items();
+    let items = list.items().goes_on(cards.goes_on());
     let mut list = list
         .build()
         .flex_1()
@@ -664,7 +664,7 @@ pub(crate) fn rail(
 fn rail_home(cx: &mut Context<Forge>, theme: &Theme) -> Stateful<Div> {
     let home = cx.listener(|forge, _: &ClickEvent, _, cx| {
         forge.open_repos(cx);
-        forge.turns(Turned::Back);
+        forge.turns(Turned::Back, cx);
     });
     div()
         .id(id("forge-rail-header"))

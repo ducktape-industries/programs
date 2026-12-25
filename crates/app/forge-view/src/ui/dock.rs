@@ -227,7 +227,12 @@ fn comments(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme) -> Stateful<D
     );
     match count {
         0 => section.child(quiet(words::NOBODY_ON_A_LINE, theme)),
-        _ => section.child(comment_list(forge, rows, cx, theme)),
+        _ => section.child(comment_list(
+            forge,
+            (rows, reviews.next.is_some()),
+            cx,
+            theme,
+        )),
     }
 }
 
@@ -241,7 +246,7 @@ struct Comment {
 
 fn comment_list(
     forge: &Forge,
-    rows: Vec<Comment>,
+    (rows, goes_on): (Vec<Comment>, bool),
     cx: &mut Context<Forge>,
     theme: &Theme,
 ) -> Stateful<Div> {
@@ -259,7 +264,8 @@ fn comment_list(
     });
     let stand = &forge.on_page.comments;
     let list = "forge-comments-list";
-    let (list, made) = design::options(list, words::LINE_COMMENTS, stand, presses, moved);
+    let list = design::options(list, words::LINE_COMMENTS, stand, presses, moved);
+    let (list, made) = design::partly(list, goes_on);
     let theme = *theme;
     let rows = rows.into_iter().enumerate().map(|(at, comment)| {
         let said = design::heard([comment.stands.clone(), comment.says]);

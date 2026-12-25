@@ -189,14 +189,14 @@ fn a_cell_says_the_head_it_stands_under_and_a_pressed_head_says_the_new_order() 
     assert_eq!(shown.told("doc-team-cell-1-0"), "", "a name needs no head");
     let quiet = shown.cx.heard();
     for order in ["greatest first", "least first"] {
-        shown.cx.simulate_focus("Order by Hours");
+        shown.cx.simulate_focus("doc-team-by-1");
         shown.cx.simulate_click("Order by Hours");
         shown.cx.run_until_parked();
         let said = shown.cx.heard();
         let news = said.iter().filter(|said| !quiet.contains(said));
         let news: Vec<&String> = news.collect();
         assert_eq!(news, [&format!("Ordered by Hours, {order}")]);
-        let head = shown.cx.interactivity("Order by Hours");
+        let head = shown.cx.interactivity("doc-team-by-1");
         assert_eq!(head.aria.description.as_deref(), Some(order));
     }
     let plain = TABLE.replace(r#""bars":{"Hours":[7,18,4]},"#, "");

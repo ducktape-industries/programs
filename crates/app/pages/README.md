@@ -84,7 +84,8 @@ The view (`crates/app/pages-view`) is written, read and arranged without a point
 - **Escape chooses the block** the words are in. ↑ and ↓ then choose any block, those with no words
   among them (a picture, a divider, an embed), Shift takes more, Ctrl or ⌘ with Shift moves what is
   chosen, Delete takes it off, Ctrl or ⌘ with C copies it, with Shift and M comments on it, and Enter
-  writes in it again, or opens what an embed shows.
+  writes in it again, or opens what an embed shows. Each of several says how many are chosen. An open
+  embed's grip does the same for a hand alone, so it is no stop, and says it is dragged.
 - **What a press opens takes the keys**: History and Discussion opened by a key hold them, and their
   close gives them back.
 - **Told as it happens** (`aloud.rs`): what was refused or not saved, a delete that asks to be
@@ -94,7 +95,7 @@ The view (`crates/app/pages-view`) is written, read and arranged without a point
 - **The menu a `/`, a `[[` or an `@` opens** is walked from the block's own field, which names it
   (`walks`): the row the arrows are on is what a reader hears, with its place among the others.
 - **A table wider than the page** slides to the column the keys come to or that is written in
-  (`columns.rs`), and with large letters most tables are.
+  (`columns.rs`), and with large letters most tables are. A cell under a hand stays where it is.
 
 A block kind added to `Kind` is given its words in `words::kind`, which its row, its field and what is
 told of it read.

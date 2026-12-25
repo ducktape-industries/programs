@@ -469,6 +469,7 @@ impl Sketches {
                     for stood in e.paper.read_again() {
                         e.settled(&stood);
                     }
+                    e.chooses_what_stands();
                 }
                 visit = e.visit.take();
             }
@@ -554,6 +555,9 @@ impl Editor {
         for settled in self.paper.install(account, held, packets) {
             self.settled(&settled);
         }
+        self.chooses_what_stands();
+    }
+    fn chooses_what_stands(&mut self) {
         let objects = &self.paper.scene.objects;
         self.selected.retain(|id| objects.contains_key(id));
     }

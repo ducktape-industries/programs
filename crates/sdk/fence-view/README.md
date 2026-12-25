@@ -39,7 +39,8 @@ its peek, or a file in two panes. A `Key` says both facts, and neither stands fo
   what this device kept of it is read back wherever the block is drawn next.
 - `place` is one drawing of it. A diagram's room, zoom and source go by it, since each place is as
   wide as its own column: `{place}-switch` turns between the picture and the source,
-  `{place}-shrink` and `{place}-grow` zoom, `{place}-failed` says why nothing drew.
+  `{place}-shrink` and `{place}-grow` zoom, `{place}-failed` says why nothing drew. What a press on a
+  screen gives the keys to goes by it too, so that they stay where the press was.
 
 `Key::of_one_place` is for a block with only one place, such as a page's.
 

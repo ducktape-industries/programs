@@ -263,7 +263,7 @@ fn rows(
         .on_press(cx.listener(move |view, press: &design::Press, _, cx| {
             view.select(pressed[press.index], cx)
         }));
-    let items = list.items();
+    let items = list.items().goes_on(view.goes_on(&shown));
     let mut list = list
         .build()
         .flex_1()

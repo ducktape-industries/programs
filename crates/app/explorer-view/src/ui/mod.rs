@@ -175,7 +175,8 @@ fn bar(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> impl IntoElem
         .enumerate()
         .map(|(index, (key, label, route))| {
             let active = shown == route.tab();
-            design::item(
+            items.placed(
+                index,
                 design::tab(
                     format!("explorer-tab-{key}"),
                     label,
@@ -187,7 +188,6 @@ fn bar(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> impl IntoElem
                 .h_full()
                 .mx(design::space::XXS),
                 Role::Tab,
-                active,
             )
         });
     div()
@@ -345,6 +345,7 @@ struct Rows {
     scroll: UniformListScrollHandle,
     routes: Vec<Route>,
     count: Option<usize>,
+    goes_on: bool,
     route_at: Option<RouteAt>,
     drawn: Option<Drawn>,
     children: Vec<Stateful<Div>>,
@@ -367,6 +368,7 @@ fn rows(id: &'static str, label: &'static str, view: &Explorer) -> Rows {
         scroll: view.scroll.clone(),
         routes: Vec::new(),
         count: None,
+        goes_on: false,
         route_at: None,
         drawn: None,
         children: Vec::new(),
@@ -388,6 +390,10 @@ fn option(
 }
 
 impl Rows {
+    fn goes_on(mut self, goes_on: bool) -> Self {
+        self.goes_on = goes_on;
+        self
+    }
     fn row(mut self, route: Route, row: Stateful<Div>) -> Self {
         self.routes.push(route);
         self.children.push(row);
@@ -434,6 +440,7 @@ impl Rows {
             scroll,
             routes,
             count,
+            goes_on,
             route_at,
             drawn,
             children,
@@ -463,7 +470,7 @@ impl Rows {
                     }
                 }),
             );
-        let items = list.items();
+        let items = list.items().goes_on(goes_on);
         let theme = *cx.global::<Theme>();
         let options = children
             .into_iter()

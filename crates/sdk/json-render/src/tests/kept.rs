@@ -17,7 +17,7 @@ struct Reads {
 
 impl View for Reads {
     const NAME: &'static str = "Reads";
-    const CAPABILITIES: &'static [Capability] = &[Capability::Store];
+    const CAPABILITIES: &'static [Capability] = &[Capability::Host, Capability::Store];
 }
 
 impl Render for Reads {

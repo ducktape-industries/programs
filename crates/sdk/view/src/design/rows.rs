@@ -87,13 +87,36 @@ impl Presses {
 #[derive(Clone)]
 pub struct Rows {
     held: Rc<[Presses]>,
+    goes_on: bool,
     row: usize,
     press: usize,
     by_keys: bool,
     pressing: Pressing,
 }
 
+/// All a list's maker puts on one of its rows, for the key of a row kept by `cx.memo`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Kept {
+    pub(super) at: usize,
+    pub(super) of: Option<usize>,
+    pub(super) met: Option<usize>,
+    pub(super) is_lit: bool,
+}
+
 impl Rows {
+    pub fn kept(&self, at: usize) -> Kept {
+        Kept {
+            at,
+            of: self.of(),
+            met: self.met(at),
+            is_lit: self.is_lit(at),
+        }
+    }
+
+    fn of(&self) -> Option<usize> {
+        (!self.goes_on).then_some(self.held.len())
+    }
+
     pub fn met(&self, at: usize) -> Option<usize> {
         (at == self.row).then_some(self.press)
     }
@@ -139,6 +162,8 @@ impl Rows {
     pub fn option(&self, at: usize, element: Stateful<Div>, picked: bool) -> Stateful<Div> {
         let element = element.on_click(self.click(at, 0)).aria_selected(picked);
         item(element, Role::ListBoxOption, at == self.row)
+            .aria_position_in_set(at + 1)
+            .when_some(self.of(), |row, of| row.aria_size_of_set(of))
     }
 
     pub fn made(
@@ -202,6 +227,13 @@ pub fn columns(
 ) -> (Stateful<Div>, Rows) {
     let line = composite(id, Role::ListBox, label).orientation(super::Orientation::Horizontal);
     Walk::of(stand, held, moved).over(line)
+}
+
+pub fn partly((mut list, made): (Stateful<Div>, Rows), goes_on: bool) -> (Stateful<Div>, Rows) {
+    if goes_on {
+        list.interactivity().interactions().aria.row_count = None;
+    }
+    (list, Rows { goes_on, ..made })
 }
 
 struct Walk {
@@ -276,6 +308,7 @@ impl Walk {
         let pressing = self.pressing();
         let made = Rows {
             held: self.held.clone(),
+            goes_on: false,
             row: self.row,
             press: self.press,
             by_keys: self.by_keys,
@@ -451,6 +484,7 @@ mod tests {
     #[derive(Default, Serialize, Deserialize)]
     struct Harbours {
         picked: Option<String>,
+        goes_on: bool,
         #[serde(skip)]
         stand: Stand,
     }
@@ -473,10 +507,15 @@ mod tests {
                 harbours.stand = stand;
                 cx.notify();
             });
-            let (list, made) = options("harbours", "Harbours", &self.stand, held.into(), moved);
-            let drawn = names.iter().enumerate().map(|(at, name)| {
-                let row = div().id(format!("harbour-{name}")).child(*name);
-                made.option(at, row, self.picked.as_deref() == Some(*name))
+            let list = options("harbours", "Harbours", &self.stand, held.into(), moved);
+            let (list, made) = partly(list, self.goes_on);
+            let drawn = names.into_iter().enumerate().map(|(at, name)| {
+                let (id, made) = (format!("harbour-{name}"), made.clone());
+                let is_picked = self.picked.as_deref() == Some(name);
+                let deps = (is_picked, made.kept(at));
+                cx.memo(id.clone(), deps, move |_, _, _| {
+                    made.option(at, div().id(id).child(name), is_picked)
+                })
             });
             let drawn: Vec<_> = drawn.collect();
             list.children(drawn)
@@ -501,6 +540,24 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(is_picked(&cx, "harbour-East"), Some(true));
         assert!(is_met(&cx, "harbour-East"));
+    }
+
+    #[test]
+    fn a_row_of_one_press_says_which_of_how_many_it_is() {
+        let mut cx = TestAppContext::new();
+        let harbours = cx.open::<Harbours>();
+        cx.run_until_parked();
+        let place = |cx: &TestAppContext| {
+            let aria = &cx.interactivity("harbour-West").aria;
+            (aria.position_in_set, aria.size_of_set)
+        };
+        assert_eq!(place(&cx), (Some(2), Some(2)));
+        cx.update(&harbours, |harbours, _, cx| {
+            harbours.goes_on = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(place(&cx), (Some(2), None), "how many is not read yet");
     }
 
     #[test]

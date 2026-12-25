@@ -341,6 +341,7 @@ impl Sketches {
             e.settled(&s);
             kept.push(d);
         }
+        e.chooses_what_stands();
         if kept.iter().any(|d| d.words().is_some()) {
             kept.retain(|d| d.words().is_some());
         } else {

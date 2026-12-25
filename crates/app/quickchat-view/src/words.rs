@@ -16,6 +16,7 @@ pub const GONE: &str = "No such quickchat";
 pub const GONE_HINT: &str = "This network holds no quickchat by that number.";
 pub const READING: &str = "Reading";
 pub const RENAME: &str = "Rename this quickchat";
+pub const NAMING: &str = "The quickchat’s name";
 pub const CANCEL: &str = "Cancel";
 pub const SEND: &str = "Send";
 pub const SENT: &str = "Sent";

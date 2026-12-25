@@ -1,6 +1,7 @@
 //! A screen for someone who hears it or has only the keys: where a press leaves the keys, what is
 //! said of what it changed, and what the eye alone was told before.
 use super::*;
+use crate::Setting;
 use view::accesskit::Action;
 
 const SCREEN: &str = r#"{"root":"page","elements":{
@@ -21,10 +22,12 @@ struct Page {
     #[serde(skip)]
     surfaces: Surfaces,
     source: String,
+    quoted: bool,
 }
 
 impl View for Page {
     const NAME: &'static str = "Page";
+    const CAPABILITIES: &'static [Capability] = &[Capability::Host];
 }
 
 impl Render for Page {
@@ -32,7 +35,15 @@ impl Render for Page {
         let theme = *cx.global::<view::Theme>();
         let ladder = design::POINTER;
         let screen = (self.surfaces).draw("doc", &self.source, &ladder, &theme, cx);
-        div().child(screen)
+        let quote = self.quoted.then(|| {
+            let setting = Setting {
+                place: Some("quote"),
+                ..Setting::default()
+            };
+            (self.surfaces).draw_as(setting, "doc", &self.source, &ladder, &theme, cx)
+        });
+        let quote = div().id("quote-of-doc").children(quote);
+        div().child(screen).child(quote)
     }
 }
 
@@ -91,6 +102,26 @@ fn a_card_and_a_dialog_that_come_of_a_press_take_the_keys_and_a_cancel_is_said()
 }
 
 #[test]
+fn a_screen_that_also_stands_in_a_quote_gives_the_keys_to_the_place_that_was_pressed() {
+    let mut shown = Shown::new(SCREEN);
+    (shown.cx).update(&shown.page, |page, _, cx| {
+        page.quoted = true;
+        cx.notify();
+    });
+    shown.cx.run_until_parked();
+    let mut click = |id: &str, lands_on: &str| {
+        shown.cx.simulate_click(id);
+        shown.cx.run_until_parked();
+        assert!(shown.keys_stand_at(lands_on), "{id}");
+    };
+    click("doc-send", "doc-approval-cancel");
+    click("doc-ask", "doc-rules-close");
+    click("quote-pick-trigger", "quote-pick-trigger");
+    click("doc-pick-option-1", "doc-pick-trigger");
+    assert!(shown.cx.find("quote-approval-cancel").is_some());
+}
+
+#[test]
 fn an_option_taken_gives_the_keys_back_to_the_trigger_that_says_it() {
     let mut shown = Shown::new(SCREEN);
     assert_eq!(shown.named("doc-pick-trigger"), "Chile, Country");
@@ -105,6 +136,7 @@ fn a_slider_says_its_value_and_turns_by_a_screen_readers_own_keys() {
     let mut shown = Shown::new(SCREEN);
     shown.press("doc-volume-more");
     assert!(shown.cx.heard().contains(&"Volume 5".to_owned()));
+    assert!(shown.cx.has_text("5"), "{:?}", shown.cx.texts());
     let turn = |shown: &mut Shown, action| {
         (shown.cx).simulate_a11y_action("doc-volume-slider", action, None);
         shown.cx.run_until_parked();

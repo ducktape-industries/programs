@@ -660,6 +660,7 @@ fn the_arrows_walk_the_list_and_enter_opens_a_quickchat() {
     let list = "quickchat-rows";
     let is_at = |cx: &TestAppContext, row: &str| cx.interactivity(row).aria.active_descendant;
     assert!(is_at(&cx, "quickchat-row-8"), "the newest");
+    cx.simulate_focus(list);
     cx.simulate_key_down(list, "down");
     cx.run_until_parked();
     assert!(is_at(&cx, "quickchat-row-7"));
@@ -723,8 +724,11 @@ fn the_agents_to_ask_take_the_keys_and_give_them_to_the_draft() {
 #[test]
 fn large_letters_show_one_pane_at_a_time_with_a_way_back() {
     let held = two_named();
-    let mut cx = routed(&held, "7");
+    let mut cx = routed(&held, "");
+    cx.simulate_click("quickchat-row-7");
+    cx.run_until_parked();
     assert!(cx.find("quickchat-rows").is_some(), "both have room");
+    assert!(cx.find("quickchat-talk").is_some());
     cx.simulate_resize(449., 289.);
     cx.run_until_parked();
     assert!(cx.find("quickchat-rows").is_none());

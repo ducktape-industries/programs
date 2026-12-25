@@ -254,6 +254,8 @@ A screen says the same to someone who hears it or has only the keys as to someon
   are told once from one place at its root (`Surface::told`).
 - **What a press opens away from it takes the keys**: an approval card, a dialog
   (`Surface::waits_for_its_reader`). An option taken gives them back to the trigger it hangs from.
+  One screen may stand in several places at once, and a name two elements share takes no keys: a view
+  that draws it so names each place (`Setting::place`), and what takes the keys is named by it.
 - A `Slider` turns by a screen reader's own keys as well as by its two buttons.
 
 ## Layout
@@ -289,12 +291,14 @@ self.surfaces.draw(&key, &source, &ladder, &theme, cx)
 
 where `source` is the spec text so far. A view makes them with `Surfaces::new(cx)` first in its
 `attach`, and lists `Capability::Program`, `Host`, `Store` and `Blob`, by which its screens ask; the
-`Default` ones ask nothing. A `Surface` is an entity, one per key: it keeps the state model, what is open and typed and
-the actions waiting for approval, and notifies when one of them moves, so whatever drew it draws
-again, a row a view keeps too. A screen left behind keeps what its reader filled in. Drawing one only
-reads: the source is read, and laid under what the reader wrote, once for as far as it goes.
-`Surfaces::unread` says why a source draws no screen (it names no root, say, or does not read
-whole), and a view that draws such a source without asking shows the same words in the screen's
-place. A view that draws fenced blocks takes both through [`fence-view`](../fence-view/README.md), which stands a spec that
-does not read as its code. Only the host knows whether more of the text is coming, so it is the host
-that marks that wait: a drawn spec never says it is still drawing.
+`Default` ones ask nothing. A view that draws a spec at all lists `Capability::Host`: a card or a
+dialog that comes of a press takes the keys, and the host moves them. A `Surface` is an entity, one
+per key: it keeps the state model, what is open and typed and the actions waiting for approval, and
+notifies when one of them moves, so whatever drew it draws again, a row a view keeps too. A screen
+left behind keeps what its reader filled in. Drawing one only reads: the source is read, and laid
+under what the reader wrote, once for as far as it goes. `Surfaces::unread` says why a source draws
+no screen (it names no root, say, or does not read whole), and a view that draws such a source
+without asking shows the same words in the screen's place. A view that draws fenced blocks takes
+both through [`fence-view`](../fence-view/README.md), which stands a spec that does not read as its
+code. Only the host knows whether more of the text is coming, so it is the host that marks that
+wait: a drawn spec never says it is still drawing.

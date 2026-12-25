@@ -93,8 +93,8 @@ with these; the rest of this page is reference.
 | `design::badge(..)` | 6/6 | A small labelled state: "agent", "suspended". |
 | `design::Qr::of(text)`, then `.drawn(id, label, within)` | 1/6 | A text as a QR code a phone's camera reads: dark on a white plate in either theme, its modules whole pixels, as large as fits `within`. Make it once, beside the text, and keep it: a render only draws it. Capitals and figures after a link's `#` take a smaller code than small letters do. None where the text is longer than a code holds. |
 | `design::refused(name, message, &ladder, &theme, retry)` | 5/6 | A refused read: the reason beside circle-x and Try again, under the ids `<name>-refused` and `<name>-retry`. |
-| `design::composite(..)` | 5/6 | A group one Tab stop holds and the arrows move in: a tab bar, a list of rows. Its items are made with `composite.items()` (`Items::item`, `Items::cell`, or `Items::click` for a maker that takes its click, as `design::tab` does): where it presses, a click and Enter or Space reach its one `on_press`; where it only moves (a tab list, a radio group), a click and the arrows reach its one `on_move`. A row that `CarriedRows` or `cx.memo` keeps holds no index, since the list moves on without it: it is made with `design::item`, takes a click of its own and gives what it stands for to the call `on_press` makes. `first` hears a key before the composite and says whether it took it: a key that means something else while something lasts, or one of the view's own. |
-| `design::rows(id, label, &stand, held, moved)` | 1/6 | A list whose rows hold presses of their own (open it, tick it), as one Tab stop. `held` is each row's name with its clicks, `design::Presses::of(name).press(tick).lead(open)`; the view keeps the `design::Stand` that `moved` hands it, so a person on the arrows stays on their row as rows come and go. The view draws the rows and `design::Rows`, answered beside the list, makes them: `made.press(at, 1, open, Role::Button)` in `made.row(at, row)`, lit while `made.is_lit(at)`. `design::options` is the same for rows that are one press each (`made.option(at, row, picked)`). A row kept by `cx.memo` has `made.met(at)` and `made.is_lit(at)` in its key. A list of rows that are each a Tab stop puts what stands after it a hundred Tabs away. `design::columns` is `options` side by side, walked by left and right. |
+| `design::composite(..)` | 5/6 | A group one Tab stop holds and the arrows move in: a tab bar, a list of rows. Its items are made with `composite.items()` (`Items::item`, `Items::cell`, or `Items::placed` over an element that already took its click from `Items::click`, as a `design::tab` does): where it presses, a click and Enter or Space reach its one `on_press`; where it only moves (a tab list, a radio group), a click and the arrows reach its one `on_move`. A row that `CarriedRows` keeps, or `cx.memo` without `items.kept(index)` in its key, holds no index and says no place, since the list moves on without it: it is made with `design::item`, takes a click of its own and gives what it stands for to the call `on_press` makes. `first` hears a key before the composite and says whether it took it: a key that means something else while something lasts, or one of the view's own. An option, a tab, a radio or a menu's choice says which of how many it is; a list read a page at a time makes its items with `composite.items().goes_on(paged.goes_on())`, and while it goes on each says its place alone, since a total told early is wrong. |
+| `design::rows(id, label, &stand, held, moved)` | 1/6 | A list whose rows hold presses of their own (open it, tick it), as one Tab stop. `held` is each row's name with its clicks, `design::Presses::of(name).press(tick).lead(open)`; the view keeps the `design::Stand` that `moved` hands it, so a person on the arrows stays on their row as rows come and go. The view draws the rows and `design::Rows`, answered beside the list, makes them: `made.press(at, 1, open, Role::Button)` in `made.row(at, row)`, lit while `made.is_lit(at)`. `design::options` is the same for rows that are one press each (`made.option(at, row, picked)`). A row kept by `cx.memo` has `made.kept(at)` in its key (`items.kept(index)` for a `composite`'s): all the maker puts on the row, how many there are among it. A list read a page at a time is `design::partly(design::options(..), paged.goes_on())`, and says no total while it goes on. A list of rows that are each a Tab stop puts what stands after it a hundred Tabs away. `design::columns` is `options` side by side, walked by left and right. |
 | `design::heard(lines)` | 1/6 | The name of a row or a card for a screen reader, made of the lines it draws. A name replaces everything under it, so one that says less than the row (`Open request 12`) leaves a person without the rest. Build the lines once and draw and name from the same ones; an age is said by `design::ago_in_words`, or by `design::ago_spoken` where the row keeps only the short one. |
 | `design::table(box, rows, columns)`, `design::table_cell(cell, (row, column), head, words)` | 1/6 | A table drawn as one grid, which has no rows a screen reader could step through: the box says how much it holds, and each cell says its column's name before its words. Without them a table of four columns is heard as one run of words. `design::shared_columns` says both by itself: give each cell with its words. |
 | `TextField` and `Input::new(id, &self.field, label)` | 5/6 | A text field bound to the view's state ("What is gpui and what is ours"). |
@@ -520,6 +520,10 @@ the present shape, so a view runs on an app from before the change with nothing 
   takes a handle by that box alone, from where it lands; a pointer also takes a
   thin one from a little beside it. So one that a finger drags is as wide as
   `Ladder::hit`, and a hairline between two panes is a pointer's.
+  It says to a reader what it is, and the frame's audit holds it to that:
+  `Role::Splitter` between two panes, `Role::Slider` with its value where it sets
+  one, `Role::Button` with a press where sliding it to the end is an act
+  (`design::slide_to`), `Role::Application` where the arrows move a thing both ways.
 - A box that scrolls or hides its overflow cuts, on all four sides whichever way
   it scrolls, what hangs out of it, drawn or pressed. So it keeps as padding the
   room its children reach into: what a mark is put out over their edge by, and
@@ -1569,10 +1573,18 @@ Nothing is cut there that is written nowhere else, and no button ends up past th
   else could keep them. In such a list an arrow only moves, and Enter opens. A finger's screen reader hears
   the page change by itself, so there the view moves nothing.
 - What waits for a read or a write before it moves the keys keeps them in a `design::KeysOwed`: the press
-  owes them (`owe`), the view pays as the wait is over (`to`, `Window::focus`, `end`), and `ends_at_an_act`
-  on the view's root lets the debt go at the person's next press, key or Tab. By then he works somewhere
-  else, and keys taken from there would send what he types where he does not look. The root hears for it, so
-  it is a `Role::Group` with the program's name.
+  owes them (`owe`) and draws again (`cx.notify()`), the view pays as the wait is over (`to`,
+  `Window::focus`, `end`), and `ends_at_an_act` on the view's root, which hears only once it is drawn while
+  the debt stands, lets the debt go at the person's next press, key or Tab. By then he works somewhere else,
+  and keys taken from there would send what he types where he does not look. The root hears for it, so it is
+  a `Role::Group` with the program's name.
+- A screen reader's press is the host's to hear: it sends it as a click, `ClickEvent::Keyboard`, to the
+  node's `on_click`, and the same comes as Space or Enter is let go on a node with the keys. A handler of
+  your own for `Action::Click`, `Focus`, `Blur`, `SetValue`, `ReplaceSelectedText` or `SetTextSelection` is
+  dropped on the wire, and `view_wire::audit` faults it. So that click does the work of Enter, and of Space
+  where acting as it is let go will do, and `on_key_down` leaves those keys alone, or one Enter acts twice.
+  A key that must act as it goes down stays there, and the click then takes `KeyboardButton::Enter` alone.
+  Keep no flag that a key is down: a node that left the tree never hears it come up.
 - A side pane that does not dock beside its page covers the page whole: `design::over(id, label, page,
   pane, &theme)` with the pane as `Some(..)`, closed by `.on_dismiss(..)`. It is the dialog `label` names, so
   it takes the keys as it comes and gives them back.
@@ -1980,7 +1992,9 @@ disabled or busy too, and Tab goes on from there. A click goes out from the
 node pressed through every node around it with a click, as gpui passes it,
 until one consumes it (`consumes_click`), hides what is behind it (`occlude`),
 or the press leaves a dialog's layer. `simulate_click` hands a view the click
-alone, and `simulate_enter` the click of a key; `simulate_press(name)` is the
+alone, and `simulate_enter` the click of a key: both are `ClickEvent::Keyboard`,
+and so is the click of `simulate_press`, so a view that asks whose press it was
+is given a hand's by `simulate_clicks(name, 1)`. `simulate_press(name)` is the
 whole press as the host sends it: the down, the up and the click, each
 listener's part in a tick of its own, all at the routes of the frame the press
 began on. The host tells the nodes around the pressed one before that one, and

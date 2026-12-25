@@ -151,8 +151,8 @@ pub(super) fn tab(
     };
     let next = match forward {
         true => ahead.iter().chain(behind).find(|stop| stop.takes_tab),
-        false => (ahead.iter().rev())
-            .chain(behind.iter().rev())
+        false => (behind.iter().rev())
+            .chain(ahead.iter().rev())
             .find(|stop| stop.takes_tab),
     };
     let next = next.map(|stop| stop.at.clone());

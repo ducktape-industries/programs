@@ -376,7 +376,7 @@ fn choices_list(
             cx.notify();
             chat.open_dm(peer, cx)
         }));
-    let items = list.items();
+    let items = list.items().goes_on(chat.people.goes_on());
     let list = list
         .build()
         .flex()

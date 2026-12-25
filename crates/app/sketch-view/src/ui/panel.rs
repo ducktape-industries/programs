@@ -488,7 +488,8 @@ impl Sketches {
         }
         if !changes.rows().is_empty() {
             let numbers: Vec<u64> = changes.rows().iter().map(|row| row.number).collect();
-            let (list, made) = k.walked(("changes", "Changes"), &self.walks.changes, &numbers, cx);
+            let list = k.walked(("changes", "Changes"), &self.walks.changes, &numbers, cx);
+            let (list, made) = design::partly(list, changes.goes_on());
             let lines = changes.rows().iter().enumerate().map(|(at, row)| {
                 let n = row.number;
                 let label = format!(

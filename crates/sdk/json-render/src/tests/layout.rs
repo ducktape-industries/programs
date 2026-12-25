@@ -24,6 +24,7 @@ struct Laid {
 
 impl View for Laid {
     const NAME: &'static str = "Laid";
+    const CAPABILITIES: &'static [Capability] = &[Capability::Host];
 }
 
 impl Render for Laid {

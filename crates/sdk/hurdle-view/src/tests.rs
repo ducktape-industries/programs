@@ -1,6 +1,7 @@
 //! The panel against a fake host: what a press, a key and a tick do to what is drawn, and when the
 //! clock is asked for.
 use view::testing::{StreamSender, TestAppContext};
+use view::wire;
 
 use super::*;
 
@@ -29,6 +30,7 @@ impl Render for Pane {
 
 struct Played {
     cx: TestAppContext,
+    pane: Entity<Pane>,
     ticks: StreamSender<ClockTicks>,
     sight: StreamSender<HostVisible>,
 }
@@ -39,9 +41,14 @@ fn opened() -> Played {
         .handle::<HostRandom>(|_| Ok(0x99aa_3d15_79f1_e2c5_u64.to_le_bytes().to_vec()));
     let ticks = cx.host().stream::<ClockTicks>();
     let sight = cx.host().stream::<HostVisible>();
-    cx.open::<Pane>();
+    let pane = cx.open::<Pane>();
     cx.run_until_parked();
-    Played { cx, ticks, sight }
+    Played {
+        cx,
+        pane,
+        ticks,
+        sight,
+    }
 }
 
 impl Played {
@@ -62,6 +69,12 @@ impl Played {
         while self.ticks.subscribed() {
             self.ticks(1);
         }
+    }
+
+    fn is_aloft(&self) -> bool {
+        let is_aloft = |game: &Hurdles| game.round.aloft();
+        self.pane
+            .read(|pane| pane.game.as_ref().is_some_and(|game| game.read(is_aloft)))
     }
 
     fn clocks(&self) -> usize {
@@ -99,6 +112,41 @@ fn once_the_duck_lies_down_the_count_stays_and_the_clock_is_let_go() {
 }
 
 #[test]
+fn a_press_is_one_press_whether_a_key_a_pointer_or_a_screen_reader_makes_it() {
+    let by_space = |cx: &mut TestAppContext| {
+        cx.simulate_focus("hurdles");
+        cx.simulate_key_down("hurdles", "space");
+        let handler = cx.interactivity("hurdles").on_click;
+        let comes_up = gpui::ClickEvent::Keyboard(gpui::KeyboardClickEvent {
+            button: KeyboardButton::Space,
+            bounds: Bounds::default(),
+        });
+        cx.simulate_event(wire::Event::Click {
+            handler: handler.expect("the panel hears clicks"),
+            event: (&comes_up).into(),
+        });
+    };
+    let by_enter = |cx: &mut TestAppContext| {
+        cx.simulate_focus("hurdles");
+        cx.simulate_key_down("hurdles", "enter");
+        cx.simulate_enter("hurdles");
+    };
+    let by_a_pointer = |cx: &mut TestAppContext| cx.simulate_press("hurdles");
+    let by_ear = |cx: &mut TestAppContext| cx.simulate_enter("hurdles");
+    let ways: [&dyn Fn(&mut TestAppContext); 4] = [&by_space, &by_enter, &by_a_pointer, &by_ear];
+    for (nth, press) in ways.into_iter().enumerate() {
+        let mut played = opened();
+        press(&mut played.cx);
+        played.cx.run_until_parked();
+        assert_eq!(played.clocks(), 1, "way {nth} starts a round");
+        assert!(!played.is_aloft(), "way {nth} pressed twice");
+        press(&mut played.cx);
+        played.cx.run_until_parked();
+        assert!(played.is_aloft(), "way {nth} jumps");
+    }
+}
+
+#[test]
 fn by_ear_it_is_a_game_for_the_eye_and_a_fall_is_said_once_with_its_count() {
     let mut played = opened();
     let named = |played: &Played| {
@@ -111,8 +159,7 @@ fn by_ear_it_is_a_game_for_the_eye_and_a_fall_is_said_once_with_its_count() {
             .to_string()
     };
     assert_eq!(named(&played), "A small game played by eye. Press to jump.");
-    let click = view::accesskit::Action::Click;
-    played.cx.simulate_a11y_action("hurdles", click, None);
+    played.cx.simulate_enter("hurdles");
     played.cx.run_until_parked();
     assert_eq!(played.clocks(), 1, "a screen reader's press starts a round");
     let still = named(&played);

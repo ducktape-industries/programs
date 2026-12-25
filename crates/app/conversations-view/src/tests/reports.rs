@@ -95,6 +95,7 @@ fn the_reports_are_walked_by_arrows_and_each_says_what_who_and_when() {
     let new = heard(&cx, "report-2");
     assert!(new.starts_with("Message by ada, New, eddy, "), "{new}");
     assert_eq!(cx.interactivity("report-2").aria.selected, Some(true));
+    cx.simulate_focus("reports-walked");
     cx.simulate_key_down("reports-walked", "down");
     cx.run_until_parked();
     assert!(cx.interactivity("report-1").aria.active_descendant);

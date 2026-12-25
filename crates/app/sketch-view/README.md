@@ -23,7 +23,7 @@ Each read holds how it ended, and its Retry asks for it again and for nothing el
 The paper is one Tab stop, named with how many objects are on it. What an object is called is said in one place, `said`: its kind and its words, and a connection by what it joins, "Arrow from Approval to Done".
 
 - With nothing chosen, Enter opens the object list. The arrows walk it, Enter chooses one and Shift and Enter one more, and the keys go back to the paper. With one chosen, Enter types its label.
-- A letter takes a tool, and Enter then does what a tap does. A shape is placed in the middle of what is shown, moved right past what stands there. A connection takes its two ends from the list, each from the side that faces the other. Drawing by hand and the eraser need a pointer, and say so.
+- A letter takes a tool, and Enter then does what a tap does. A screen reader's press on the paper is the same Enter. A shape is placed in the middle of what is shown, moved right past what stands there. A connection takes its two ends from the list, each from the side that faces the other. Drawing by hand and the eraser need a pointer, and say so.
 - The arrows move what is chosen by one, with Shift by a block, and with Alt and Shift they change its size. With nothing chosen they move the paper. A shape is turned by its handle alone.
 - A button pressed by key keeps the keys, unless what it opened takes them (`Sketches::presses`); a pointer's press gives them to the paper.
 - My boards, the objects and the changes are lists of one Tab stop each (`ui/walk`).

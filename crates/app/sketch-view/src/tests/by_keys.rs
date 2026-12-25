@@ -40,10 +40,10 @@ fn named<'c>(cx: &'c TestAppContext, key: &str) -> &'c str {
 }
 
 fn told(cx: &TestAppContext, place: &str) -> Option<(Role, String)> {
-    let told = cx.node(place).children().first()?;
-    let key = told.key().expect("a told thing has a key");
-    let role = cx.interactivity(key).role.expect("a told thing has a role");
-    Some((role, named(cx, key).to_owned()))
+    let told = cx.node(place).children().first()?.interactivity()?;
+    let role = told.role.expect("a told thing has a role");
+    let words = told.aria.label.as_deref().expect("a told thing has words");
+    Some((role, words.to_owned()))
 }
 
 fn says(cx: &TestAppContext, words: &str) {
@@ -53,7 +53,10 @@ fn says(cx: &TestAppContext, words: &str) {
 
 fn key(cx: &mut TestAppContext, on: &str, key: &str) {
     assert_eq!(focused(cx), on, "{key} is pressed there");
-    cx.simulate_key_down(on, key);
+    match (on, key) {
+        ("paper", "enter") => cx.simulate_enter(on),
+        _ => cx.simulate_key_down(on, key),
+    }
     cx.run_until_parked();
 }
 
@@ -207,7 +210,7 @@ fn a_press_by_key_leaves_the_keys_on_its_button_or_takes_them_to_what_opened() {
     assert_eq!(focused(&cx), "dismiss");
     press(&mut cx, "dismiss");
     assert_eq!(focused(&cx), "paper");
-    cx.simulate_click("control-zoom-in");
+    cx.simulate_clicks("control-zoom-in", 1);
     cx.run_until_parked();
     assert_eq!(
         focused(&cx),
@@ -235,6 +238,7 @@ fn a_refusal_is_told_at_once() {
     let (role, why) = told(&cx, "sketch-notice-told").expect("the refusal");
     assert_eq!(role, Role::Alert);
     assert!(why.contains("the board is full"), "{why}");
+    says(&cx, "Nothing chosen");
 }
 
 fn on_my_boards() -> TestAppContext {

@@ -160,7 +160,7 @@ pub use rim::{Rim, goes_round, rimmed};
 pub use ring::{Arc, ROUND, Ring, arc, done_ring, shares};
 pub use rolling::{COUNT, rolling, rolling_up};
 pub use rolls::{ROLL, rolls};
-pub use rows::{Presses, Rows, Stand, columns, options, rows};
+pub use rows::{Kept, Presses, Rows, Stand, columns, options, partly, rows};
 pub use ruled::{column_shares, ruled, shared_columns};
 pub use side_pane::SidePane;
 pub use slide_to::{Says, Slid, slide_to, slide_verbs};
@@ -870,19 +870,12 @@ pub fn hit(
     edge: Pixels,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let inset = |side: Rems| Rems(0.) - reach(side, ladder) - of_px(edge);
+    let inset = |side: Rems| Rems(0.) - hit_reach(side, ladder) - of_px(edge);
     let (x, y) = (inset(width), inset(height));
     div().id(id).absolute().top(y).bottom(y).left(x).right(x)
 }
 
 pub fn hit_reach(side: Rems, ladder: &Ladder) -> Rems {
-    match ladder.touch {
-        true => reach(side, ladder),
-        false => Rems(0.),
-    }
-}
-
-fn reach(side: Rems, ladder: &Ladder) -> Rems {
     Rems(((ladder.hit.0 - side.0) / 2.).max(0.))
 }
 
@@ -2459,8 +2452,8 @@ const HAIRLINE: Pixels = px(1.);
 
 /// A tab: quiet text, the chosen one fg, medium and underlined, no fill. It
 /// may label a glyph. It is an [`item`] of a `TabList` [`composite`], which
-/// holds the focus and the arrows: the caller wraps it in
-/// `item(.., Role::Tab, active)`.
+/// holds the focus and the arrows: the caller makes it one with
+/// [`Items::placed`].
 ///
 /// Under a finger a tab bar is `.h(ladder.strip)` tall, its hairline
 /// included ([`strip`] declares it). Under a pointer a tab is at least
@@ -2536,8 +2529,8 @@ pub fn tab(
 /// A bar of [`tab`]s (the Expo kit's `Strip`, `Choice.tsx:113-145`):
 /// `bar` is the built `TabList` [`composite`], which holds the focus and
 /// the arrows and says whether a move opens a tab or only a press does;
-/// each tab is `item(tab(.., items.click(index)), Role::Tab, active)`, its
-/// click the bar's ([`Composite::items`]). It is 8 in, a hairline
+/// each tab is `items.placed(index, tab(..), Role::Tab)`, whose click is
+/// `items.click(index)` of the bar's [`Composite::items`]. It is 8 in, a hairline
 /// under it, and scrolls sideways. Under a finger it is [`Ladder::strip`]
 /// tall, its hairline included, and its tabs span it; under a pointer it
 /// grows to hold its tabs above the hairline, since a pointer tab's own
@@ -2725,6 +2718,7 @@ impl Composite {
             active: self.active,
             active_cell: self.cells,
             count: self.columns.is_none().then_some(self.count),
+            goes_on: false,
             on_press: self.on_press.clone(),
             on_move: self.moves(),
         }
@@ -2893,27 +2887,40 @@ pub struct Items {
     active: usize,
     active_cell: Option<usize>,
     count: Option<usize>,
+    goes_on: bool,
     on_press: Option<Pressing>,
     on_move: Option<Picked>,
 }
 
 impl Items {
+    pub fn goes_on(self, goes_on: bool) -> Self {
+        Self { goes_on, ..self }
+    }
+    pub fn kept(&self, index: usize) -> Kept {
+        let met = (index == self.active).then_some(self.active_cell.unwrap_or(0));
+        Kept {
+            at: index,
+            of: self.count.filter(|_| !self.goes_on),
+            met,
+            is_lit: false,
+        }
+    }
     /// Item `index` of the composite, as `role`.
     pub fn item(&self, index: usize, element: Stateful<Div>, role: Role) -> Stateful<Div> {
         self.placed(index, element, role)
             .on_click(self.click(index))
     }
-    fn placed(&self, index: usize, element: Stateful<Div>, role: Role) -> Stateful<Div> {
+    pub fn placed(&self, index: usize, element: Stateful<Div>, role: Role) -> Stateful<Div> {
         let is_counted = PLACED.contains(&role);
         let count = self.count.filter(|count| is_counted & (index < *count));
-        item(element, role, index == self.active).when_some(count, |element, count| {
-            element
-                .aria_position_in_set(index + 1)
-                .aria_size_of_set(count)
-        })
+        let place = count.map(|_| index + 1);
+        let of = count.filter(|_| !self.goes_on);
+        item(element, role, index == self.active)
+            .when_some(place, |element, place| element.aria_position_in_set(place))
+            .when_some(of, |element, of| element.aria_size_of_set(of))
     }
     /// The click of item `index`, for a maker that takes its click (a
-    /// [`tab`]), whose element is then made an [`item`].
+    /// [`tab`]), whose element is then [`Items::placed`].
     pub fn click(&self, index: usize) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
         let items = self.clone();
         move |click, window, app| items.press(index, None, click, window, app)

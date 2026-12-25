@@ -129,10 +129,11 @@ pub(crate) fn render(
             let n = summary.map(|summary| summary.n);
             if n.is_some() {
                 forge.open_change(n, cx);
-                forge.turns(Turned::Into);
+                forge.turns(Turned::Into, cx);
             }
         },
     );
+    let items = items.goes_on(goes_on);
     let theme = *theme;
     let rows = crate::ui::components::window(
         "forge-changes-rows",
@@ -581,7 +582,8 @@ pub(crate) fn people_picker(
         forge.on_page.people = stand;
         cx.notify();
     });
-    let (list, made) = design::rows(key, label, stand, presses, moved);
+    let list = design::rows(key, label, stand, presses, moved);
+    let (list, made) = design::partly(list, forge.people.goes_on());
     let people = people.iter().zip(numbers).enumerate();
     let people = people.map(|(at, (person, number))| {
         let name = forge.names().spoken(person);

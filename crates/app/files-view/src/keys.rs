@@ -3,7 +3,7 @@
 use files_contract::{EntryRow, SnapshotRow};
 use view::design::{self, Presses, Rows, Stand};
 use view::prelude::*;
-use view::{Div, Keystroke, Stateful};
+use view::{Div, Keystroke, Paged, Stateful};
 
 use crate::menu::On;
 use crate::state::{ROOT, Route, name_of, parent_of};
@@ -89,7 +89,11 @@ impl Files {
             cx.notify();
         });
         let named = words::entries_of(name_of(folder));
-        let (list, made) = design::options(ENTRIES, named, &self.keys.entries, held, stands);
+        let list = design::options(ENTRIES, named, &self.keys.entries, held, stands);
+        let goes_on = self
+            .folder_at(folder)
+            .is_some_and(|folder| self.rows_of(folder).1);
+        let (list, made) = design::partly(list, goes_on);
         let met = (0..entries.len()).find(|at| made.met(*at).is_some());
         let on = match met {
             Some(at) => On::Entry(entries[at].path.clone()),
@@ -120,13 +124,9 @@ impl Files {
             view.keys.snapshots = stand;
             cx.notify();
         });
-        design::options(
-            SNAPSHOTS,
-            words::HISTORY,
-            &self.keys.snapshots,
-            held,
-            stands,
-        )
+        let stand = &self.keys.snapshots;
+        let list = design::options(SNAPSHOTS, words::HISTORY, stand, held, stands);
+        design::partly(list, self.history.as_ref().is_some_and(Paged::goes_on))
     }
 
     fn key_in_the_folder(

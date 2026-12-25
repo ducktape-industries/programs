@@ -565,7 +565,7 @@ impl Forge {
                 let owed = self.turned.to();
                 self.jump(found.path, found.oid, found.line, cx);
                 if let Some(turned) = owed {
-                    self.turns(turned);
+                    self.turns(turned, cx);
                 }
             }
             Told::Found(_) => {}

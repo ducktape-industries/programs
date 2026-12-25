@@ -134,10 +134,10 @@ pub(crate) fn tabs(
             };
             let click = items.click(index);
             let id = SharedString::from(format!("agent-tab-{}", tab.label().to_lowercase()));
-            design::item(
+            items.placed(
+                index,
                 design::tab(id, label, tab == picked, ladder, theme, click),
                 Role::Tab,
-                tab == picked,
             )
         })
         .collect();
@@ -1102,7 +1102,8 @@ fn rows_ranked(
     });
     let presses: Vec<Presses> = presses.collect();
     let walked = (!presses.is_empty()).then(|| {
-        let (list, made) = view.walks(List::Ranked(table), title, presses, cx);
+        let list = view.walks(List::Ranked(table), title, presses, cx);
+        let (list, made) = design::partly(list, ranked.more);
         let rows = ranked.rows.iter().zip(labels).enumerate();
         let rows = rows.map(|(index, (row, label))| {
             let surface = theme.surface;
@@ -1468,7 +1469,8 @@ fn behind(
     });
     let presses: Vec<Presses> = presses.collect();
     let rows = (!presses.is_empty()).then(|| {
-        let (list, made) = view.walks(List::Calls, "Calls", presses, cx);
+        let list = view.walks(List::Calls, "Calls", presses, cx);
+        let (list, made) = design::partly(list, calls.next.is_some());
         let rows = shown.iter().enumerate().map(|(at, record)| {
             let open = state.open.contains(&record.event);
             call_row(at, open, record, &made, theme, ladder)

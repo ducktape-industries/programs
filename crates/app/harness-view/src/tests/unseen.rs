@@ -205,7 +205,10 @@ fn on_a_phone_an_entrys_facts_open_by_a_press_that_no_finger_made() {
     cx.run_until_parked();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
-    cx.simulate_focus("entry-1");
-    keys(&mut cx, "entry-1", &["enter"]);
+    cx.simulate_clicks("entry-1", 1);
+    cx.run_until_parked();
+    assert!(cx.find("frame-sheet").is_none(), "a tap reads on");
+    cx.simulate_enter("entry-1");
+    cx.run_until_parked();
     assert!(cx.find("frame-sheet").is_some(), "{:?}", cx.texts());
 }

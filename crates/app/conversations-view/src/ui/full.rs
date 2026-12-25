@@ -27,15 +27,24 @@ impl Conversation {
         if !self.full_width {
             return Lay::BesideFaces;
         }
-        let has_older = self.room.as_ref().is_some_and(|room| match pane {
-            Pane::Timeline => room.has_older,
-            Pane::Thread(root) => (room.threads.get(root)).is_some_and(|thread| thread.has_older),
-        });
         Lay::WholeWidth {
             reader: self.me(),
             root: pane.root(),
-            has_older,
+            has_older: self.has_older(pane),
         }
+    }
+
+    fn has_older(&self, pane: Pane) -> bool {
+        self.room.as_ref().is_some_and(|room| match pane {
+            Pane::Timeline => room.has_older,
+            Pane::Thread(root) => (room.threads.get(root)).is_some_and(|thread| thread.has_older),
+        })
+    }
+
+    pub(super) fn counted(&self, pane: Pane, read: usize) -> Option<usize> {
+        let is_landed = self.room.as_ref().is_some_and(|room| room.landed);
+        let has_newer = (pane == Pane::Timeline) & is_landed;
+        (!self.has_older(pane) & !has_newer).then_some(read)
     }
 }
 

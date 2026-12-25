@@ -39,6 +39,7 @@ pub(crate) struct Gallery {
     grounds: Vec<Ground>,
     soaking: Option<Soaking>,
     line: Option<ScrollHandle>,
+    pub(crate) telling: design::Results,
 }
 
 /// The files a gallery's colours are read of, one at a time.
@@ -276,6 +277,7 @@ impl Gallery {
             grounds,
             soaking: None,
             line: None,
+            telling: design::Results::default(),
         }
     }
 
@@ -767,7 +769,8 @@ impl Conversation {
             self.pictured(&seen, seen.selected).map(|(_, size)| size)
         };
         let row = self.layout.pixels(design::POINTER.row);
-        let (stepped, moved) = gallery.update(cx, |gallery, cx| {
+        let zooms = matches!(action, Action::Fit | Action::Grow | Action::Shrink);
+        let stepped = gallery.update(cx, |gallery, cx| {
             let state = |g: &Gallery| (g.room, g.selected, g.detail, g.dragging(), g.held());
             let before = state(gallery);
             gallery.apply(action, size, row);
@@ -779,25 +782,21 @@ impl Conversation {
             if stepped {
                 gallery.read_grounds(cx);
             }
-            (stepped, after != before)
-        });
-        let told = {
-            let seen = gallery.get();
-            let zooms = matches!(action, Action::Fit | Action::Grow | Action::Shrink);
-            let drawn = size.and_then(|size| seen.draw(size));
-            match (stepped, zooms & moved) {
+            let told = match (stepped, zooms & (after != before)) {
                 (true, _) => Some(words::with_state(
-                    &seen.file().name,
-                    Some(&words::of_files(seen.selected + 1, seen.files.len())),
+                    &gallery.file().name,
+                    Some(&words::of_files(gallery.selected + 1, gallery.files.len())),
                 )),
-                (false, true) => drawn.map(|draw| words::zoomed(draw.factor)),
+                (false, true) => size
+                    .and_then(|size| gallery.draw(size))
+                    .map(|draw| words::zoomed(draw.factor)),
                 (false, false) => None,
+            };
+            if let Some(told) = told {
+                gallery.telling.say(told);
             }
-        };
-        if let Some(told) = told {
-            self.telling.files.say(told);
-            cx.notify();
-        }
+            stepped
+        });
         if stepped {
             let seen = gallery.get();
             if let Some(line) = &seen.line {

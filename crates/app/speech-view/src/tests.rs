@@ -1271,7 +1271,7 @@ fn a_refused_bill_close_and_budget_are_read_as_a_sentence_and_logged_with_their_
     assert!(logged(&cx, "billed and closed: not_yours: speech takes"));
     cx.simulate_click("voice-budget");
     cx.run_until_parked();
-    cx.simulate_input("voice-budget", "12.50");
+    cx.simulate_input("voice-budget-amount", "12.50");
     cx.simulate_click("voice-budget-save");
     cx.run_until_parked();
     assert!(shows(&cx, "Speech takes this from its owner"));
@@ -2022,7 +2022,7 @@ fn a_budget_nobody_typed_in_is_not_put_back_over_another_owners() {
     assert_eq!(budgets(&cx), []);
     cx.simulate_click("voice-budget");
     cx.run_until_parked();
-    cx.simulate_input("voice-budget", "12.50");
+    cx.simulate_input("voice-budget-amount", "12.50");
     cx.simulate_click("voice-budget-save");
     cx.run_until_parked();
     assert_eq!(budgets(&cx), [Some(1250)]);
@@ -2034,7 +2034,7 @@ fn a_top_up_saved_late_leaves_the_sheet_opened_since() {
     cx.simulate_click("voice-budget");
     cx.run_until_parked();
     cx.host().never::<Submit<SpeechProgram>>();
-    cx.simulate_input("voice-budget", "12.50");
+    cx.simulate_input("voice-budget-amount", "12.50");
     cx.simulate_click("voice-budget-save");
     cx.run_until_parked();
     cx.simulate_click("voice-budget-cancel");

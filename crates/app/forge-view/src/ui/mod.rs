@@ -231,15 +231,19 @@ fn repo(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
         let count = (tab == RepoTab::Changes)
             .then(|| forge.open_changes())
             .flatten();
-        list = list.child(components::tab(
-            id(format!("forge-tab-{}", tab.slug())),
-            tab.label(),
-            count,
-            forge.nav().tab == tab,
-            active == tab,
-            theme,
-            ladder,
-            items.click(index),
+        list = list.child(items.placed(
+            index,
+            components::tab(
+                id(format!("forge-tab-{}", tab.slug())),
+                tab.label(),
+                count,
+                forge.nav().tab == tab,
+                active == tab,
+                theme,
+                ladder,
+                items.click(index),
+            ),
+            Role::Tab,
         ));
     }
     let about = cx.listener(|forge, _: &ClickEvent, window, cx| {

@@ -92,12 +92,13 @@ fn judgment(
     if matches!(forge.stage(&query), Stage::Loading) {
         return Vec::new();
     }
-    let items = match parts::stage(forge, &query, "forge-judgment", "", cx, (ladder, theme)) {
-        Ok(Reply::ReviewRequests { page, .. }) => &page.items,
+    let page = match parts::stage(forge, &query, "forge-judgment", "", cx, (ladder, theme)) {
+        Ok(Reply::ReviewRequests { page, .. }) => page,
         Ok(_) => return Vec::new(),
         Err(refused) => return vec![refused],
     };
-    if items.is_empty() {
+    let asked = (&page.items[..], page.next.is_some());
+    if asked.0.is_empty() {
         return Vec::new();
     }
     let head = design::section_head(
@@ -106,15 +107,15 @@ fn judgment(
         ladder,
         theme,
     )
-    .child(items.len().to_string());
+    .child(asked.0.len().to_string());
     vec![
         head.into_any_element(),
-        judgment_list(items, forge, cx, ladder, theme).into_any_element(),
+        judgment_list(asked, forge, cx, ladder, theme).into_any_element(),
     ]
 }
 
 fn judgment_list(
-    items: &[ChangeSummary],
+    (items, goes_on): (&[ChangeSummary], bool),
     forge: &Forge,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
@@ -129,9 +130,8 @@ fn judgment_list(
         .map(|item| parts::change_row(item, true, parts::Listed::Root, forge, ladder, theme))
         .collect();
     parts::rows_list(
-        "forge-judgment-list",
-        Filter::Judgment.label(),
-        rows,
+        ("forge-judgment-list", Filter::Judgment.label()),
+        (rows, goes_on),
         move |forge, index, _, cx| forge.open_route(&routes[index], cx),
         forge,
         cx,
@@ -200,7 +200,9 @@ fn repositories(
             theme,
         )
         .into_any_element(),
-        (false, _) => repo_list(&shown, forge, cx, ladder, theme).into_any_element(),
+        (false, _) => {
+            repo_list((&shown, cards.goes_on()), forge, cx, ladder, theme).into_any_element()
+        }
     };
     [head, body].into_iter().chain(more).collect()
 }
@@ -212,7 +214,7 @@ fn section(count: String, ladder: &Ladder, theme: &Theme) -> AnyElement {
 }
 
 fn repo_list(
-    shown: &[&RepoCard],
+    (shown, goes_on): (&[&RepoCard], bool),
     forge: &Forge,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
@@ -224,9 +226,8 @@ fn repo_list(
         .map(|info| repo_row(info, forge, ladder, theme))
         .collect();
     parts::rows_list(
-        "forge-repos-list",
-        "Repositories",
-        rows,
+        ("forge-repos-list", "Repositories"),
+        (rows, goes_on),
         move |forge, index, _, cx| forge.open_repo(names[index].clone(), cx),
         forge,
         cx,

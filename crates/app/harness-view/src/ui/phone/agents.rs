@@ -127,10 +127,10 @@ fn tabs(
             let click = items.click(index);
             let picked = screen == view.screen;
             let id = SharedString::from(format!("agents-tab-{key}"));
-            design::item(
+            items.placed(
+                index,
                 design::tab(id, label, picked, ladder, theme, click),
                 Role::Tab,
-                picked,
             )
         })
         .collect();
@@ -259,7 +259,7 @@ fn row(
 ) -> Memo {
     let (theme, ladder, made) = (*theme, *ladder, made.clone());
     let lit = made.is_lit(at);
-    let shown = (listed.clone(), at, made.met(at), lit);
+    let shown = (listed.clone(), made.kept(at));
     cx.memo(listed.row_id(), shown, move |_, _, _| {
         let row = agent_row(&listed, &theme, &ladder);
         let row = row.when(lit, |row| row.bg(theme.surface));

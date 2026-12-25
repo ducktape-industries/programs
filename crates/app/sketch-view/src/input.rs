@@ -5,6 +5,7 @@ use crate::{
     *,
 };
 use design::{spacing, width};
+use view::wire::gpui::KeyboardButton;
 use view::{CursorStyle, Div, Stateful};
 
 fn styled(field: Field) -> bool {
@@ -349,7 +350,6 @@ impl Sketches {
                 "space" => e.hand.space = true,
                 "backspace" | "delete" => self.erase(cx),
                 "left" | "right" | "up" | "down" => self.arrow(key, m, cx),
-                "enter" => self.enters(cx),
                 _ => return,
             }
         }
@@ -368,8 +368,8 @@ impl Sketches {
             .focusable()
             .tab_index(0)
             .on_key_down(cx.listener(move |v, event: &KeyDownEvent, w, cx| {
-                let is_a_press = matches!(event.keystroke.key.as_str(), "enter" | "space");
-                if touch & is_a_press {
+                let is_space = event.keystroke.key.as_str() == "space";
+                if touch & is_space {
                     return;
                 }
                 let was_shut = v.editor.panel.is_none();
@@ -435,14 +435,15 @@ impl Sketches {
                     cx.notify();
                 }));
         } else {
-            let enters = cx.listener(|v: &mut Self, _: &(), w, cx| {
-                v.enters(cx);
-                v.keys_follow(w);
-            });
-            let enters = move |_: Option<&view::accesskit::ActionData>,
-                               w: &mut Window,
-                               app: &mut App| { enters(&(), w, app) };
-            paper = paper.on_a11y_action(view::accesskit::Action::Click, enters);
+            paper = paper.on_click(cx.listener(|v, event: &ClickEvent, w, cx| {
+                let ClickEvent::Keyboard(press) = event else {
+                    return;
+                };
+                if matches!(press.button, KeyboardButton::Enter) {
+                    v.enters(cx);
+                    v.keys_follow(w);
+                }
+            }));
             paper = paper.on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|v, event: &MouseDownEvent, w, cx| {

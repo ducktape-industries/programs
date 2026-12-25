@@ -6,15 +6,14 @@ mod run;
 #[cfg(test)]
 mod tests;
 
-use view::accesskit::Action;
+use gpui::KeyboardButton;
 use view::design::{Ladder, Said, Told};
 use view::prelude::*;
 use view::{FontWeight, MouseDownEvent};
 
 use run::{Round, STEP_MS, Stands};
 
-/// The keys that press, as a finger or a pointer does anywhere on the panel.
-const KEYS: [&str; 3] = ["space", "up", "enter"];
+const KEYS: [&str; 2] = ["space", "up"];
 
 const TALL: Pixels = px(176.);
 const TALL_UNDER_A_FINGER: Pixels = px(200.);
@@ -115,7 +114,14 @@ impl Hurdles {
                 game.press(cx);
             }
         });
-        let by_ear = cx.weak_entity();
+        let entered = cx.listener(|game, event: &ClickEvent, _, cx| {
+            let ClickEvent::Keyboard(press) = event else {
+                return;
+            };
+            if matches!(press.button, KeyboardButton::Enter) {
+                game.press(cx);
+            }
+        });
         div()
             .id("hurdles")
             .role(Role::Button)
@@ -124,9 +130,7 @@ impl Hurdles {
             .consumes_keys(KEYS)
             .on_key_down(key)
             .on_mouse_down(MouseButton::Left, pressed)
-            .on_a11y_action(Action::Click, move |_, _, app| {
-                let _ = by_ear.update(app, |game, cx| game.press(cx));
-            })
+            .on_click(entered)
             .relative()
             .w_full()
             .h(tall)

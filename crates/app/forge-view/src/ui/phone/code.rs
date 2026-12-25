@@ -186,6 +186,10 @@ pub(super) fn folder(
         ladder,
         theme,
     );
+    let bar = match ladder.narrow {
+        true => bar,
+        false => bar.py(px(0.)).h(ladder.control),
+    };
     let mut under = parts::notices(forge, ladder, theme);
     under.push(tabs::folder_body(forge, path, bar, cx, ladder, theme));
     design::page("forge-page-folder", format!("{name}/"), nav, ladder, theme)
@@ -202,7 +206,7 @@ fn crumbs(repo: &str, path: &str, cx: &mut Context<Forge>, ladder: &Ladder, them
     let parts: Vec<&str> = path.split('/').collect();
     let depth = parts.len();
     let crumb = || {
-        design::tall(div(), parts::bar_room(ladder), ladder)
+        design::tall(div(), ladder.hit, ladder)
             .flex()
             .items_center()
     };

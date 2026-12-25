@@ -6,6 +6,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+gpui.workspace = true
 scene-view = { path = "../scene-view" }
 view = { path = "../view" }
 

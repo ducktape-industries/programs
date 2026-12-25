@@ -40,7 +40,6 @@ fn file(name: &str, content_type: &str) -> conversations::Block {
 fn has_a_past() -> MsgRow {
     MsgRow {
         rev: 1,
-        reply_count: 2,
         reactions: vec![conversations::Reaction {
             emoji: "👍".into(),
             count: 2,
@@ -62,6 +61,8 @@ fn a_message_is_read_as_one_line_with_who_what_when_and_what_became_of_it() {
         let (mut cx, _view, talk) = opened_at(&general());
         cx.simulate_touch(touch);
         cx.run_until_parked();
+        let under = [5, 6].map(|seq| reply(seq, 4, 8, "a reply"));
+        talk.replies.borrow_mut().extend(under);
         comes(&mut cx, &talk, has_a_past());
         let node = match touch {
             true => "chat-message-m4-row",
@@ -72,6 +73,26 @@ fn a_message_is_read_as_one_line_with_who_what_when_and_what_became_of_it() {
         let after = format!("{time}, edited, 2 replies, Reactions: 2 👍 with yours.");
         let words = "look at this\nPicture cover.png\nFile notes.pdf.";
         assert!(said.contains(&format!("ada: {words} {after}")), "{said}");
+    }
+}
+
+#[test]
+fn a_message_says_of_how_many_it_is_only_where_the_room_is_read_from_its_start() {
+    for touch in [false, true] {
+        let (mut cx, view, talk) = opened_at(&general());
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        let count = talk.rows.borrow().len();
+        for (has_older, of) in [(true, None), (false, Some(count))] {
+            cx.update(&view, |chat, _, cx| {
+                let room = chat.room.as_mut().expect("the room it reads");
+                room.has_older = has_older;
+                cx.notify();
+            });
+            cx.run_until_parked();
+            let row = &cx.interactivity("chat-message-m1-row").aria;
+            assert_eq!((row.position_in_set, row.size_of_set), (Some(1), of));
+        }
     }
 }
 
@@ -107,7 +128,7 @@ fn a_message_that_comes_is_told_once_and_the_readers_own_as_sent() {
             ..row(4, 8, "a fourth, edited")
         };
         moved(&mut cx);
-        assert_eq!(told(&cx), ["ada: a fourth", words::SENT]);
+        assert_eq!(told(&cx), [words::SENT], "an edit is no news");
     }
 }
 
@@ -160,6 +181,7 @@ fn shift_with_the_arrows_takes_messages_and_copy_copies_them() {
     cx.run_until_parked();
     let copied = cx.host().requests::<ClipboardWrite>();
     assert_eq!(copied, ["ada: hi there\neddy: a third"]);
+    cx.simulate_focus(LIST);
     cx.simulate_key_down(LIST, "up");
     cx.run_until_parked();
     view.read(|chat| assert_eq!(chat.copy_count(), 0, "an arrow alone lets them go"));

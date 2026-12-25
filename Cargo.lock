@@ -5333,6 +5333,7 @@ dependencies = [
  "scene-view",
  "serde",
  "view",
+ "view-gpui",
 ]
 
 [[package]]

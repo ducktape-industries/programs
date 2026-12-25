@@ -354,14 +354,17 @@ fn tree_list(
 ) -> Stateful<Div> {
     let rows = Rc::new(rows);
     let count = rows.len();
+    let goes_on = rows
+        .iter()
+        .any(|row| !matches!(row.slot, Slot::Entry { .. }));
     let opened = rows.clone();
     let (ladder, theme) = (*ladder, *theme);
-    let paint = move |index: usize, active: bool, items: &design::Items| {
-        tree_row(&rows[index], index, active, items, &ladder, &theme)
+    let paint = move |index: usize, items: &design::Items| {
+        tree_row(&rows[index], index, items, &ladder, &theme)
     };
     parts::virtual_list(
         ("forge-tree-list", "Files"),
-        (count, &forge.tree_scroll),
+        (count, goes_on, &forge.tree_scroll),
         move |forge, index, _, cx| press_entry(forge, &opened[index], cx),
         paint,
         forge,
@@ -373,7 +376,6 @@ fn tree_list(
 fn tree_row(
     row: &tree::Row,
     index: usize,
-    active: bool,
     items: &design::Items,
     ladder: &Ladder,
     theme: &Theme,
@@ -396,7 +398,7 @@ fn tree_row(
         }
     };
     let inset = design::space::BLOCK + design::space::LG * row.depth as f32;
-    parts::option((items, index, active), line, ladder, theme)
+    parts::option((items, index), line, ladder, theme)
         .pl(inset)
         .into_any_element()
 }
@@ -457,7 +459,8 @@ pub(super) fn log(
             forge.open_commit(oid, cx)
         },
     );
-    let paint = log_rows(query.clone(), list_id, items, forge, cx, ladder, theme);
+    let items = items.goes_on(log.goes_on());
+    let paint = log_rows(query.clone(), list_id, items, cx, ladder, theme);
     let rows = parts::window(
         (list_id, element_id),
         count,
@@ -473,13 +476,10 @@ fn log_rows(
     query: Query,
     list_id: &'static str,
     items: design::Items,
-    forge: &Forge,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> impl Fn(std::ops::Range<usize>, &mut Window, &mut App) -> Vec<AnyElement> + 'static {
-    let (at, _) = list::cursor(forge, list_id);
-    let walked = list::walked(forge, list_id);
     let (ladder, theme) = (*ladder, *theme);
     let more = format!("{list_id}-more");
     cx.processor(
@@ -495,8 +495,7 @@ fn log_rows(
                         let turn = opening.turn(&query, index, cx);
                         let place = Place::of(index, count, turn);
                         let row = parts::commit_row(commit, place, &ladder, &theme);
-                        let at = (&items, index, walked & (index == at));
-                        parts::option(at, row, &ladder, &theme).into_any_element()
+                        parts::option((&items, index), row, &ladder, &theme).into_any_element()
                     }
                     None => parts::reading_on(&more, words::READING_HISTORY, &ladder, &theme),
                 })
@@ -664,9 +663,8 @@ fn change_list(
         .map(|summary| parts::change_row(summary, asked, parts::Listed::Repo, forge, ladder, theme))
         .collect();
     let list = parts::rows_list(
-        "forge-change-list",
-        "Changes",
-        rows,
+        ("forge-change-list", "Changes"),
+        (rows, more.is_some()),
         move |forge, index, _, cx| forge.open_change(Some(numbers[index]), cx),
         forge,
         cx,
@@ -773,8 +771,6 @@ fn ref_list(
         ),
         may_compare: forge.writes_repo(),
     };
-    let at = list::cursor(forge, LIST).0.min(rows.saturating_sub(1));
-    let walked = list::walked(forge, LIST);
     let (ladder, theme) = (*ladder, *theme);
     let pressed = query.clone();
     let (list, items) = list::list(
@@ -792,6 +788,7 @@ fn ref_list(
             }
         },
     );
+    let items = items.goes_on(listed.goes_on());
     let paint = cx.processor(
         move |forge: &mut Forge, range: std::ops::Range<usize>, _, _| {
             let listed = forge.refs.get(&query);
@@ -802,8 +799,7 @@ fn ref_list(
             let row = |index: usize| match rows.get(index) {
                 Some(info) => {
                     let line = RefLine::of(forge, info);
-                    let active = walked && index == at;
-                    ref_row(&line, &routes, (&items, index, active), &ladder, &theme)
+                    ref_row(&line, &routes, (&items, index), &ladder, &theme)
                 }
                 None => parts::reading_on("forge-refs-more", words::READING_REFS, &ladder, &theme),
             };
@@ -865,7 +861,7 @@ struct RefRoutes {
 fn ref_row(
     line: &RefLine,
     routes: &RefRoutes,
-    (items, index, active): (&design::Items, usize, bool),
+    at: (&design::Items, usize),
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
@@ -901,7 +897,7 @@ fn ref_row(
             .enabled(routes.may_compare),
         );
     }
-    parts::option((items, index, active), row, ladder, theme).into_any_element()
+    parts::option(at, row, ladder, theme).into_any_element()
 }
 
 fn settings(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> AnyElement {

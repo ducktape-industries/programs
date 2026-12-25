@@ -629,7 +629,8 @@ fn lines(
         Presses::of(line.id()).press(open)
     });
     let presses = presses.collect();
-    let (list, made) = view.walks(List::Day, "What it was at", presses, cx);
+    let list = view.walks(List::Day, "What it was at", presses, cx);
+    let (list, made) = design::partly(list, drawn.len() < day.pieces.all() as usize);
     let came = view.day().came.turns(drawn.iter().map(Line::id), cx);
     let lines = drawn.into_iter().enumerate().map(|(at, line)| {
         let id = line.id();
@@ -638,7 +639,7 @@ fn lines(
             .id(SharedString::from(format!("{id}-row")))
             .motion(motion);
         let (made, lit) = (made.clone(), made.is_lit(at));
-        let deps = (line.clone(), sizes, at, made.met(at), lit);
+        let deps = (line.clone(), sizes, made.kept(at));
         row.child(cx.memo(id, deps, move |_, _, _| {
             let heard = line.heard();
             let line = line.drawn(lit, &sizes, &theme, &ladder);

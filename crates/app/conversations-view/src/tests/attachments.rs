@@ -245,6 +245,7 @@ fn a_picture_zoomed_in_the_gallery_draws_no_message_behind_it() {
     cx.simulate_click("chat-gallery/grow");
     cx.run_until_parked();
     assert!(!cx.has_text("1×"), "{:?}", cx.texts());
+    assert!(cx.heard().iter().any(|said| said.starts_with("Zoom ")));
     let lowered = cx.memos_lowered();
     assert!(!lowered.iter().any(|memo| memo.starts_with("chat-timeline")));
     assert_eq!(rows_lowered(&mut cx), [""; 0]);

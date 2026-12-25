@@ -148,24 +148,31 @@ pub(crate) fn line(
     head = head
         .children(pieces(chat, &id, &row.pieces, theme, ladder))
         .child(div().child(format!("· {}", design::date(row.time))));
-    let mut drawn = div()
-        .id(id.clone())
-        .w_full()
-        .px(design::space::LG)
-        .py(design::space::XS)
-        .flex()
-        .flex_col()
-        .child(head);
-    if let Some(link) = row.link.clone() {
+    let opens = row.link.clone().map(|link| {
         let when = design::date(row.time);
-        let opens = (drawn.cursor_pointer().role(Role::Link))
+        let opens = div()
+            .id(format!("{id}-open"))
+            .absolute()
+            .inset_0()
+            .cursor_pointer()
+            .role(Role::Link)
             .aria_label(words::with_state(&said, Some(&when)))
             .focusable()
             .on_click(move |_: &ClickEvent, _: &mut Window, app: &mut App| {
                 app.host().open_link(&link)
             });
-        drawn = design::focus_shown(opens, theme, |row| row);
-    }
+        design::focus_shown(opens, theme, |row| row)
+    });
+    let mut drawn = div()
+        .id(id.clone())
+        .relative()
+        .w_full()
+        .px(design::space::LG)
+        .py(design::space::XS)
+        .flex()
+        .flex_col()
+        .children(opens)
+        .child(head);
     if !row.details.is_empty() {
         let details = row.details.iter().enumerate();
         let details = details.filter(|_| unfolded).map(|(index, detail)| {

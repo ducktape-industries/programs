@@ -29,11 +29,12 @@ enum Without {
 type Goes = Result<&'static str, Without>;
 
 impl Forge {
-    pub(crate) fn turns(&mut self, turned: Turned) {
+    pub(crate) fn turns(&mut self, turned: Turned, cx: &mut Context<Self>) {
         match self.touch {
             true => self.turned.end(),
             false => self.turned.owe(turned),
         }
+        cx.notify();
     }
 
     pub(crate) fn follow_the_turn(&mut self, window: &mut Window) {

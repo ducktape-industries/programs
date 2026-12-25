@@ -137,7 +137,7 @@ fn list(chat: &Conversation, cx: Cx, ladder: &Ladder, theme: &Theme) -> AnyEleme
                 chat.pick_report(press.index, cx);
             }),
         );
-    let items = walked.items();
+    let items = walked.items().goes_on(pages.goes_on());
     let rows = cx.processor(
         move |chat: &mut Conversation, range: std::ops::Range<usize>, _, _| {
             chat.show_reports(range.clone());

@@ -536,7 +536,7 @@ fn an_embedder_that_supplies_rows_has_them_placed_among_the_messages_and_unfolde
         let label = cx.interactivity(key).aria.label.clone();
         label.map_or_else(String::new, |label| label.to_string())
     };
-    let (row, fold) = (named(&cx, "hosted-old"), named(&cx, "hosted-new-fold"));
+    let (row, fold) = (named(&cx, "hosted-old-open"), named(&cx, "hosted-new-fold"));
     assert!(
         row.contains("merged, "),
         "a row that opens says itself: {row}"

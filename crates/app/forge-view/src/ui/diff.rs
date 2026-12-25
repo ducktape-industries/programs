@@ -510,8 +510,8 @@ pub(crate) fn render(
         )
         .into_any_element();
     }
-    let strip =
-        (!reviewable).then(|| file_strip(shared.clone(), page.items.len(), forge, cx, theme));
+    let read = (page.items.len(), page.next.is_some());
+    let strip = (!reviewable).then(|| file_strip(shared.clone(), read, forge, cx, theme));
     let rows = forge.diff_cache.rows(&shared, only);
     let notes = Rc::new(match reviewable {
         true => Notes::of(forge, &rows),
@@ -644,7 +644,7 @@ pub(crate) const STRIP_ID: &str = "forge-commit-diff-files";
 
 fn file_strip(
     shared: Rc<Reply>,
-    count: usize,
+    (count, goes_on): (usize, bool),
     forge: &Forge,
     cx: &mut Context<Forge>,
     theme: &Theme,
@@ -667,6 +667,7 @@ fn file_strip(
             }
         },
     );
+    let items = items.goes_on(goes_on);
     let list = list
         .flex_none()
         .h(px(

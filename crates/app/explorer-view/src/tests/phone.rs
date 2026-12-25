@@ -147,7 +147,7 @@ fn a_block_link_whose_hash_nothing_has_is_a_page_saying_so() {
 #[test]
 fn the_desktop_draws_its_own_pages_under_a_pointer() {
     let (mut cx, _) = ready();
-    cx.simulate_resize(390., 844.);
+    cx.simulate_resize(640., 844.);
     cx.run_until_parked();
     assert!(
         cx.find("explorer-search").is_some() && cx.find("explorer-search-open").is_none(),

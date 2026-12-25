@@ -48,6 +48,34 @@ fn a_history_that_could_not_be_read_says_so_in_its_panel_and_is_read_again_there
 }
 
 #[test]
+fn a_history_says_how_many_changes_it_holds_only_once_its_oldest_is_read() {
+    let held = Held::default();
+    held.borrow_mut().packets = vec![commit(2, "drawn", 1), commit(2, "moved", 2)];
+    let mut cx = on_board(&held);
+    let node = held.clone();
+    cx.host().handle::<Asked<sketch::Sketch>>(move |query| {
+        let turned = match &query {
+            Read::Changes { newest, page, .. } if *newest => Some(page.after.is_some()),
+            _ => None,
+        };
+        let mut answered = node.borrow().answer(query);
+        if let (Reply::Changes(page), Some(is_older)) = (&mut answered, turned) {
+            page.items = vec![page.items.remove(usize::from(is_older))];
+            page.next = (!is_older).then(|| vec![1]);
+        }
+        Ok(answered)
+    });
+    press(&mut cx, "control-ellipsis");
+    press(&mut cx, "history");
+    let told = |cx: &TestAppContext| cx.interactivity("changes").aria.row_count;
+    assert!(says(&cx, "#2 · account 2"), "{:?}", cx.texts());
+    assert_eq!(told(&cx), None);
+    press(&mut cx, "more-changes");
+    assert!(says(&cx, "#1 · account 2"), "{:?}", cx.texts());
+    assert_eq!(told(&cx), Some(2));
+}
+
+#[test]
 fn random_bytes_refused_before_a_board_opened_are_asked_for_again_on_it() {
     let held = Held::default();
     let mut cx = handled(&held);
@@ -258,7 +286,7 @@ fn a_change_found_while_a_label_is_typed_leaves_the_words() {
     go(&mut cx, "7/change/1");
     cx.simulate_focus("paper");
     cx.simulate_key_down("paper", "ctrl-a");
-    cx.simulate_key_down("paper", "enter");
+    cx.simulate_enter("paper");
     cx.run_until_parked();
     cx.simulate_input("label", "Packing");
     let node = held.clone();

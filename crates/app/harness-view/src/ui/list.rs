@@ -236,7 +236,7 @@ fn row(
 ) -> Memo {
     let (theme, ladder, made) = (*theme, *ladder, made.clone());
     let lit = made.is_lit(at);
-    let shown = (listed.clone(), chosen, at, made.met(at), lit);
+    let shown = (listed.clone(), chosen, made.kept(at));
     cx.memo(listed.row_id(), shown, move |_, _, _| {
         let row = walked_row(listed.row_id(), lit, &theme).border_b_0();
         let row = row.when(chosen, |row| row.bg(theme.surface_raised));

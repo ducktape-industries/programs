@@ -233,8 +233,12 @@ impl Fences {
             theme,
             ..
         } = look;
-        let place = Setting { stance, written };
-        let screen = (self.screens).draw_as(place, key.block, text, ladder, theme, cx);
+        let setting = Setting {
+            stance,
+            written,
+            place: Some(key.place),
+        };
+        let screen = (self.screens).draw_as(setting, key.block, text, ladder, theme, cx);
         match look.source {
             Source::Read => screen,
             Source::Editable | Source::Edited => div()

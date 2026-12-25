@@ -91,9 +91,16 @@ impl crate::Pages {
         self.open_page.table_shows.insert(table, column);
     }
 
+    pub(crate) fn hand_on_cell(&mut self, at: Place, over: bool) {
+        let under = &mut self.open_page.cell_under;
+        match over {
+            true => *under = Some(at),
+            false => *under = under.take().filter(|under| *under != at),
+        }
+    }
+
     pub(crate) fn came_to_cell(&mut self, at: Place, within: bool, cx: crate::Cx) {
-        let pointed = &mut self.open_page.cell_pointed;
-        let is_pointed = pointed.take_if(|pointed| *pointed == at).is_some();
+        let is_pointed = self.open_page.cell_under == Some(at);
         let (table, Some(column)) = (at.row(), self.column_at(at)) else {
             return;
         };

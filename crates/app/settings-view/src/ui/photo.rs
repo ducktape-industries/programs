@@ -1,6 +1,7 @@
 //! Change photo and Remove photo beside the reader's face, and the crop sheet:
 //! the picked picture in a round frame the reader drags, a zoom slider, Cancel
 //! and Save. Both designs draw these, each at its own ladder.
+use view::accesskit::{Action, ActionData};
 use view::design::{Kind, Ladder};
 use view::prelude::*;
 use view::{CursorStyle, Div, Stateful};
@@ -204,7 +205,7 @@ fn frame(
             resize_handle("settings/photo/frame", window)
                 .on_drag(dragged)
                 .cursor(CursorStyle::OpenHand)
-                .role(Role::Splitter)
+                .role(Role::Application)
                 .aria_label(words::PHOTO_FRAME)
                 .aria_description(words::PHOTO_BY_KEYS)
                 .focusable()
@@ -242,6 +243,11 @@ fn zoom(
         };
         v.slide_zoom(f32::from(by), travel, cx)
     });
+    let turns = |by: Pixels| {
+        let turned =
+            cx.listener(move |v: &mut Settings, _: &(), _, cx| v.slide_zoom(by.into(), travel, cx));
+        move |_: Option<&ActionData>, window: &mut Window, app: &mut App| turned(&(), window, app)
+    };
     let thumb = resize_handle(
         "settings/photo/zoom",
         div()
@@ -253,12 +259,15 @@ fn zoom(
     )
     .on_drag(slid)
     .cursor(CursorStyle::ResizeLeftRight)
-    .role(Role::Splitter)
+    .role(Role::Slider)
     .aria_label(words::ZOOM)
     .aria_orientation(view::design::Orientation::Horizontal)
+    .aria_value(words::zoomed(crop.zoom))
     .aria_numeric_value(f64::from(crop.zoom))
     .aria_min_numeric_value(1.)
     .aria_max_numeric_value(f64::from(most))
+    .on_a11y_action(Action::Increment, turns(step))
+    .on_a11y_action(Action::Decrement, turns(-step))
     .focusable()
     .tab_stop(true)
     .on_key_down(stepped);

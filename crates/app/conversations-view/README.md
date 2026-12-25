@@ -524,14 +524,17 @@ the hover's actions, the arrows' cells and an author's status stay as they were:
   words with each picture and file by name, its time, whether it was edited, how its sending goes, its
   replies with how many are new, and its reactions. It is the label of the message's cell on a desktop,
   and the cell answers a reader's ask for its menu (`with_its_menu`). On a phone the row is an `Article`,
-  read whole and stopped at once, with the same menu. A new mark on a message goes into `line`.
+  read whole and stopped at once, with the same menu. A new mark on a message goes into `line`. Who
+  wrote it is said by `ChatMessage::spoken`, which is "account 7" until the name is read; `author` is
+  what the eye sees, and is blank until then.
 - **What comes while the person is elsewhere is told once a pane** (`told`, from each pane's `Drawn`): a
   message that came, by who wrote it and its first line, since a long one cannot be cut short; the
   reader's own, sent or not; an agent that begins, where it answers the reader or stands at the end. What
   the room tells is `told_of_the_room`, once over all its panes.
 - **What a draft tells is drawn with the composer** (`told_of_the_draft`), so a key typed draws the
   composer alone. The field names the list its arrows walk (`mention_view::list`), so the person picked
-  after an `@` is heard as they move.
+  after an `@` is heard as they move. What a step or a zoom in the gallery tells is the `Gallery`'s own
+  for the same reason: it draws the gallery and no message behind it.
 - Nothing live is drawn in a message's row: a row scrolled away and back would be told again.
 
 ## In a narrow pane

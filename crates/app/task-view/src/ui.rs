@@ -362,14 +362,15 @@ fn list(view: &List, ladder: &Ladder, theme: &Theme, cx: &mut Context<List>) -> 
         let came = listing.came.turns(listed.clone(), cx);
         let held: Vec<Presses> = listed.map(|task| opens(task, cx)).collect();
         let has_rows = !held.is_empty();
-        let (options, made) = view.walks(named, named, held, cx);
+        let options = view.walks(named, named, held, cx);
+        let (options, made) = design::partly(options, listing.pages.goes_on());
         let mut options = options.flex().flex_col().flex_none();
         for (at, line) in listing.lines.iter().enumerate() {
             let row = &line.shown.row;
             let bar = axis.bar(row.opened, row.finished);
             let drawn: Drawn = (line.clone(), bar, came.get(&row.id).copied());
             let id = format!("task-{}", row.id);
-            let kept = (drawn.clone(), at, made.met(at), made.is_lit(at));
+            let kept = (drawn.clone(), made.kept(at));
             let made = made.clone();
             options = options.child(cx.memo(id.clone(), kept, move |_, _, cx| {
                 task_row(id, &drawn, (at, &made), &ladder, &theme, cx)

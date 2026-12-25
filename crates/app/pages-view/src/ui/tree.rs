@@ -241,6 +241,7 @@ fn rest_row(
             (true, false) => words::again_in(words::SHARED),
         })
         .aria_level(depth + 1)
+        .aria_selected(false)
         .cursor_pointer()
         .hover(move |style| style.bg(theme.surface));
     (refused, more)

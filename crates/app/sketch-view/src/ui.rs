@@ -396,8 +396,8 @@ impl Sketches {
         let boards = mine.map_or(&[][..], Paged::rows);
         if !boards.is_empty() {
             let numbers: Vec<u64> = boards.iter().map(|board| board.id).collect();
-            let (list, made) =
-                k.walked(("boards-list", MY_BOARDS), &self.walks.boards, &numbers, cx);
+            let list = k.walked(("boards-list", MY_BOARDS), &self.walks.boards, &numbers, cx);
+            let (list, made) = design::partly(list, mine.is_some_and(Paged::goes_on));
             let lines = boards.iter().enumerate().map(|(at, board)| {
                 let id = format!("board-{}", board.id);
                 k.line(&made, at, id, title(board), None)

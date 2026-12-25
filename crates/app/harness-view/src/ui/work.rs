@@ -130,7 +130,7 @@ fn shelf_label(shelf: Shelf) -> &'static str {
 
 fn stood(
     view: &Agents,
-    shelf: Shelf,
+    (shelf, goes_on): (Shelf, bool),
     said: Vec<Said>,
     cx: &mut Context<Agents>,
     theme: &Theme,
@@ -144,7 +144,8 @@ fn stood(
         Presses::of(said.id()).press(open)
     });
     let presses = presses.collect();
-    let (list, made) = view.walks(List::Shelf(shelf), shelf_label(shelf), presses, cx);
+    let list = view.walks(List::Shelf(shelf), shelf_label(shelf), presses, cx);
+    let (list, made) = design::partly(list, goes_on);
     let rows = said.into_iter().enumerate();
     let rows: Vec<Memo> = rows
         .map(|(at, said)| said.row(at, &made, cx, theme, ladder))
@@ -173,7 +174,7 @@ fn shelves(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladd
             .map(|row| Said::of(view, shelf, row, theme))
             .collect();
         let is_empty = said.is_empty();
-        let rows = (!is_empty).then(|| stood(view, shelf, said, cx, theme, ladder));
+        let rows = (!is_empty).then(|| stood(view, (shelf, more), said, cx, theme, ladder));
         let answers_refused = match shelf {
             Shelf::Finished => {
                 unanswered("work-answers", view, &work.finished(), cx, theme, ladder)
@@ -420,7 +421,7 @@ impl Said {
     ) -> Memo {
         let (theme, ladder, made) = (*theme, *ladder, made.clone());
         let lit = made.is_lit(at);
-        let shown = (self.clone(), at, made.met(at), lit);
+        let shown = (self.clone(), made.kept(at));
         cx.memo(self.id(), shown, move |_, _, _| {
             let heard = self.heard();
             let row = self.drawn(lit, &theme, &ladder);
@@ -483,10 +484,10 @@ pub(crate) fn tabs(
             let click = items.click(index);
             let picked = screen == active;
             let id = SharedString::from(format!("home-tab-{key}"));
-            design::item(
+            items.placed(
+                index,
                 design::tab(id, label, picked, ladder, theme, click),
                 Role::Tab,
-                picked,
             )
         })
         .collect();

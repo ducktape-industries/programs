@@ -453,7 +453,7 @@ fn rows(
             false => marks,
         };
         let active = (active_id.as_ref() == Some(&message.id)).then_some(cell);
-        let set = (at + 1, messages.len());
+        let set = (at + 1, chat.counted(pane, messages.len()));
         if let Some(burst) = group.as_ref().filter(|burst| !burst.expanded) {
             let id = message.id.clone();
             let folded = words::program_burst(&burst.program, burst.count, burst.failures, false);
@@ -462,7 +462,7 @@ fn rows(
                 .id(format!("chat-message-{id}-row"))
                 .role(Role::Row)
                 .aria_position_in_set(set.0)
-                .aria_size_of_set(set.1)
+                .when_some(set.1, |row, of| row.aria_size_of_set(of))
                 .w_full()
                 .flex()
                 .flex_col()

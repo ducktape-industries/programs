@@ -4,7 +4,7 @@ use view::design::Ladder;
 
 pub(super) fn blocks(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let held = view.chain.blocks.len() as u64;
-    let list = rows("explorer-blocks-list", "Blocks", view);
+    let list = rows("explorer-blocks-list", "Blocks", view).goes_on(!view.chain.complete);
     let list = block_lines(list, view, view.chain.blocks.len());
     let unlisted = view
         .chain

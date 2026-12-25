@@ -50,6 +50,7 @@ pub(crate) const LIST: &str = "Bulleted list";
 pub(crate) const TODO: &str = "To-do";
 pub(crate) const ADD_BLOCK: &str = "Add a block";
 pub(crate) const BLOCKS: &str = "Blocks";
+pub(crate) const DRAG_TO_CHOOSE: &str = "Drag from here to choose blocks";
 pub(crate) const PAGES_TO_LINK: &str = "Pages to link";
 pub(crate) const PEOPLE: &str = "People";
 pub(crate) const NO_MATCH: &str = "Nothing matches";
@@ -123,6 +124,13 @@ pub(crate) fn block(kind: &str, text: &str) -> String {
     match text.trim() {
         "" => kind.to_owned(),
         text => format!("{kind}, {text}"),
+    }
+}
+
+pub(crate) fn chosen(block: String, count: usize) -> String {
+    match count {
+        0 | 1 => block,
+        many => design::heard([block, format!("{} chosen", blocks(many))]),
     }
 }
 

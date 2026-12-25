@@ -121,12 +121,13 @@ pub(crate) fn yours(
     let came = listing.came.turns(listed, cx);
     let held: Vec<Presses> = (listing.lines.iter()).map(|line| opens(line, cx)).collect();
     let has_rows = !held.is_empty();
-    let (rows, made) = view.walks(SECTION, YOURS, held, cx);
+    let rows = view.walks(SECTION, YOURS, held, cx);
+    let (rows, made) = design::partly(rows, pages.goes_on());
     let mut rows = rows.flex().flex_col();
     for (at, line) in listing.lines.iter().enumerate() {
         let task = line.shown.row.id;
         let drawn = (line.clone(), came.get(&task).copied());
-        let kept = (drawn.clone(), at, made.met(at), made.is_lit(at));
+        let kept = (drawn.clone(), made.kept(at));
         let made = made.clone();
         rows = rows.child(cx.memo(format!("yours-{task}"), kept, move |_, _, _| {
             let (line, turn) = &drawn;

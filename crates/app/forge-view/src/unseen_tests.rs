@@ -184,7 +184,8 @@ fn a_file_is_read_line_by_line_and_a_name_on_it_opens_its_definition() {
     let lines = "forge-code-lines";
     assert_eq!(cx.interactivity(lines).role, Some(view::Role::Grid));
     cx.simulate_focus(lines);
-    keys(&mut cx, lines, &["home"]);
+    keys(&mut cx, lines, &["ctrl-home"]);
+    assert!(is_met(&cx, "forge-blob-cell-1"));
     assert_eq!(
         named(&cx, "forge-blob-cell-1"),
         "//! Where a node keeps its settings, read once at start., line 1"
@@ -241,8 +242,8 @@ fn the_line_comments_are_one_stop_and_each_says_who_said_what_where() {
 #[test]
 fn a_reviewer_is_picked_from_one_list_the_arrows_walk() {
     let (mut cx, view) = opened("default");
-    press(&mut cx, "forge-tab-changes");
-    press(&mut cx, "forge-new-change");
+    press(&mut cx, "forge-tab-refs");
+    press(&mut cx, "forge-compare-clean");
     let list = "forge-reviewers";
     cx.simulate_focus(list);
     let first = view.read(|forge| forge.offered().first().cloned());

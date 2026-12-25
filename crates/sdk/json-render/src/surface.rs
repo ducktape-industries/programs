@@ -93,7 +93,7 @@ impl Surfaces {
 
     pub fn draw_as(
         &self,
-        setting: Setting,
+        setting: Setting<'_>,
         key: &str,
         source: &str,
         ladder: &Ladder,
@@ -102,12 +102,17 @@ impl Surfaces {
     ) -> AnyElement {
         let surface = self.get(key, cx);
         let faces = self.0.borrow().faces.clone();
-        let Setting { stance, written } = setting;
+        let Setting {
+            stance,
+            written,
+            place,
+        } = setting;
         let hooks = Hooks {
             stance,
             submit: Some(sending(&surface)),
             faces: faces.map(|faces| faces.get().clone()),
             written,
+            place: place.map(str::to_owned),
         };
         let drawn = render(&surface, key, source, ladder, theme, &hooks, cx);
         self.asking(key, &surface, drawn)

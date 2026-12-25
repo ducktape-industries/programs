@@ -100,9 +100,10 @@ pub(crate) fn log(
             let commit = log.and_then(|log| log.rows().get(index));
             let oid = commit.map(|commit| commit.oid.clone());
             forge.open_commit(oid, cx);
-            forge.turns(Turned::Into);
+            forge.turns(Turned::Into, cx);
         },
     );
+    let items = items.goes_on(count > held);
     let more = format!("{element_id}-more");
     let rows = crate::ui::components::window(
         element_id,
@@ -260,7 +261,7 @@ pub(crate) fn detail(
 ) -> AnyElement {
     let close = cx.listener(|forge, _: &ClickEvent, _, cx| {
         forge.open_commit(None, cx);
-        forge.turns(Turned::Back);
+        forge.turns(Turned::Back, cx);
     });
     let all = cx.listener(|forge, _: &ClickEvent, _, cx| forge.single_file(None, cx));
     let commit = forge.commit(oid);

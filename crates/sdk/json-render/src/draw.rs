@@ -31,12 +31,13 @@ pub enum Stance {
     Ruled,
 }
 
-/// What the place a screen is drawn in says of it: how it stands there, and when its text was
-/// written, in milliseconds, where that place knows.
+/// What the place a screen is drawn in says of it: how it stands there, when its text was written,
+/// in milliseconds, where that place knows, and its own name, where one screen has several places.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Setting {
+pub struct Setting<'a> {
     pub stance: Stance,
     pub written: Option<u64>,
+    pub place: Option<&'a str>,
 }
 
 /// What a hosting view lends a spec beyond itself, and how the spec stands in it.
@@ -49,6 +50,7 @@ pub struct Hooks {
     pub faces: Option<Faces>,
     /// when the place the spec stands in was written, in milliseconds, where that place knows
     pub written: Option<u64>,
+    pub place: Option<String>,
 }
 
 /// Sends an approved op as the reader.
@@ -67,6 +69,7 @@ struct Draw<'a> {
     app: &'a App,
     surface: Entity<Surface>,
     key: String,
+    place: String,
     spec: Rc<Spec>,
     state: Rc<Value>,
     absent: Vec<(String, Absent)>,
@@ -94,6 +97,7 @@ pub fn render(
         app: cx,
         surface: surface.clone(),
         key: key.to_owned(),
+        place: hooks.place.clone().unwrap_or_else(|| key.to_owned()),
         spec: spec.clone(),
         state: state.clone(),
         absent: surface.get().absent(),
@@ -151,7 +155,7 @@ fn change<R>(
 struct Runs {
     surface: Entity<Surface>,
     hooks: Hooks,
-    key: String,
+    place: String,
 }
 
 impl Runs {
@@ -174,7 +178,7 @@ impl Runs {
         let waits = self.surface.get().waits_for_its_reader();
         let came = waits.into_iter().find(|waits| !waited.contains(waits));
         if let Some(came) = came {
-            window.focus(format!("{}-{came}", self.key));
+            window.focus(format!("{}-{came}", self.place));
         }
     }
 }
@@ -375,11 +379,16 @@ impl Draw<'_> {
         format!("{}-{key}{suffix}", self.key)
     }
 
+    fn in_its_place(&self, id: &str) -> String {
+        let within = id.strip_prefix(&self.key).unwrap_or(id);
+        format!("{}{within}", self.place)
+    }
+
     fn runs(&self) -> Runs {
         Runs {
             surface: self.surface.clone(),
             hooks: self.hooks.clone(),
-            key: self.key.clone(),
+            place: self.place.clone(),
         }
     }
 
@@ -1024,7 +1033,7 @@ impl Draw<'_> {
             scope,
         );
         let shut = design::icon_button(
-            format!("{id}-close"),
+            self.in_its_place(&format!("{id}-close")),
             design::icon("x", self.ladder.icon),
             "Close",
             &self.ladder,
@@ -1486,7 +1495,7 @@ impl Draw<'_> {
         let turns = std::iter::once(Effect::Toggle(id.to_owned()));
         let press = self.click(turns.chain(says).collect(), Vec::new(), scope);
         let trigger = design::button(
-            format!("{id}-trigger"),
+            self.in_its_place(&format!("{id}-trigger")),
             text(props, "trigger").unwrap_or_default(),
             &self.ladder,
             &self.theme,
@@ -1635,7 +1644,8 @@ impl Draw<'_> {
         pick: impl Fn(&str) -> Act,
     ) -> Stateful<Div> {
         let rows = options.iter().enumerate().map(|(at, (label, value))| {
-            let (act, trigger) = (pick(value), format!("{id}-trigger"));
+            let trigger = self.in_its_place(&format!("{id}-trigger"));
+            let act = pick(value);
             design::button(
                 format!("{id}-option-{at}"),
                 label.clone(),
@@ -1682,7 +1692,7 @@ impl Draw<'_> {
             false => format!("{shown}, {label}"),
         };
         let trigger = design::button(
-            format!("{id}-trigger"),
+            self.in_its_place(&format!("{id}-trigger")),
             shown,
             &self.ladder,
             &self.theme,
@@ -1857,7 +1867,7 @@ impl Draw<'_> {
             .clamp(min, max);
         let label = text(props, "label").unwrap_or_else(|| "Value".to_owned());
         let next = |delta: f64| {
-            let next = json!((value + delta).clamp(min, max));
+            let next = expr::figure((value + delta).clamp(min, max));
             let says = Effect::Say(format!("{label} {}", expr::to_text(&next)));
             (Self::write(id, element, "value", scope, next), says)
         };
@@ -1922,7 +1932,7 @@ impl Draw<'_> {
                     .min_w(rems(2.5))
                     .text_type(self.ladder.small)
                     .text_color(self.theme.foreground)
-                    .child(expr::to_text(&json!(value))),
+                    .child(expr::to_text(&expr::figure(value))),
             );
         self.labelled(id, text(props, "label"), row, None)
     }
@@ -2050,7 +2060,7 @@ impl Draw<'_> {
         let label = text(props, "label").unwrap_or_default();
         let toggle = self.click(vec![Effect::Toggle(id.to_owned())], Vec::new(), scope);
         let trigger = design::button(
-            format!("{id}-trigger"),
+            self.in_its_place(&format!("{id}-trigger")),
             label.clone(),
             &self.ladder,
             &self.theme,
@@ -2446,7 +2456,7 @@ impl Draw<'_> {
             }
         });
         let label = text(props, "label");
-        let stands = format!("{} of {max}", expr::to_text(&json!(value)));
+        let stands = format!("{} of {max}", expr::to_text(&expr::figure(value)));
         let read = match &label {
             Some(label) => format!("{label}: {stands}"),
             None => stands,
@@ -2492,7 +2502,7 @@ impl Draw<'_> {
         };
         let verbs = design::form_verbs(
             design::button(
-                format!("{id}-cancel"),
+                self.in_its_place(&format!("{id}-cancel")),
                 "Cancel",
                 &self.ladder,
                 &self.theme,

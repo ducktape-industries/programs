@@ -1793,15 +1793,15 @@ fn marked(node: &wire::Node) -> Vec<(String, bool)> {
 }
 
 #[test]
-fn line_numbers_and_diff_signs_are_markers_and_the_code_is_not() {
+fn a_files_line_is_named_with_its_number_and_a_diffs_numbers_and_signs_are_markers() {
     let (mut cx, _view) = opened("default");
     cx.simulate_click("forge-tab-code");
     cx.run_until_parked();
     cx.simulate_click("forge-tree-empty.txt");
     cx.run_until_parked();
-    let file = marked(cx.find("forge-blob-lines").expect("the file is open"));
-    assert!(file.contains(&("1".into(), true)), "{file:?}");
-    assert!(file.contains(&("one".into(), false)), "{file:?}");
+    let line = cx.interactivity("forge-blob-cell-1");
+    assert_eq!(line.role, Some(view::Role::GridCell));
+    assert_eq!(line.aria.label.as_deref(), Some("one, line 1"));
     cx.simulate_click("forge-tab-commits");
     cx.run_until_parked();
     cx.simulate_click("forge-commit-26607f522099476177a45a8058a93108fba5a84d");

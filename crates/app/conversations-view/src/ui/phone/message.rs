@@ -36,7 +36,7 @@ pub(super) fn row(
     chat: &Conversation,
     message: &ChatMessage,
     pane: Pane,
-    (set, heard): ((usize, usize), SharedString),
+    (set, heard): ((usize, Option<usize>), SharedString),
     shared: &std::rc::Rc<Shared>,
     cx: &mut Context<Conversation>,
     (theme, ladder): (&Theme, &Ladder),
@@ -98,7 +98,7 @@ pub(super) fn row(
         })
         .aria_label(heard)
         .aria_position_in_set(set.0)
-        .aria_size_of_set(set.1)
+        .when_some(set.1, |row, of| row.aria_size_of_set(of))
         .focusable()
         .active(|row| row.bg(theme.surface_raised))
         .on_click(actions)
@@ -559,7 +559,7 @@ pub(super) fn profile(
     });
     let element = element
         .role(Role::Button)
-        .aria_label(format!("Open {}’s card", message.author))
+        .aria_label(words::opens_the_card_of(&message.spoken))
         .focusable()
         .on_click(open)
         .consumes_click();

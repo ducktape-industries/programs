@@ -203,7 +203,7 @@ fn what_waits_on_a_shape_still_being_saved_goes_out_after_the_board_was_left() {
     let held = Held::default();
     let mut cx = on_board(&held);
     draw(&mut cx);
-    cx.simulate_key_down("paper", "enter");
+    cx.simulate_enter("paper");
     cx.run_until_parked();
     cx.simulate_input("label", "Request comes in");
     cx.simulate_click("My boards");
@@ -227,7 +227,7 @@ fn a_shape_of_one_account_is_never_sent_as_another() {
     let held = Held::default();
     let mut cx = on_board(&held);
     draw(&mut cx);
-    cx.simulate_key_down("paper", "enter");
+    cx.simulate_enter("paper");
     cx.run_until_parked();
     cx.simulate_input("label", "Mine");
     seat(&mut cx, 2);

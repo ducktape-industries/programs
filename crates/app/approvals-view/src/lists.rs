@@ -360,7 +360,7 @@ fn tabs(
         let drawn = design::tab(tab.id(), tab.label(), selected, ladder, theme, pick)
             .gap(space::XS)
             .children(count);
-        bar = bar.child(design::item(drawn, Role::Tab, selected));
+        bar = bar.child(items.placed(index, drawn, Role::Tab));
     }
     bar
 }
@@ -692,13 +692,9 @@ fn history_list(
         view.history_stand = stand;
         cx.notify();
     });
-    let (rows, made) = design::rows(
-        name,
-        words::HISTORY,
-        &view.history_stand,
-        held.collect(),
-        moved,
-    );
+    let stand = &view.history_stand;
+    let rows = design::rows(name, words::HISTORY, stand, held.collect(), moved);
+    let (rows, made) = design::partly(rows, lists.answers.goes_on());
     let (ladder, theme) = (*ladder, *theme);
     let paint = cx.processor(move |view: &mut Requests, at: usize, _, _| {
         let Some(lists) = view.lists.as_ref().map(Entity::get) else {

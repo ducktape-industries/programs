@@ -364,6 +364,7 @@ fn rooms_list(
             read,
             names.clone(),
             face.clone(),
+            items.kept(at.index),
         );
         let (info, theme, ladder) = (info.clone(), *theme, *ladder);
         let made = items.clone();
@@ -610,7 +611,8 @@ fn channel_row(
         super::room_menu::waits(chat, room),
         chat.huddles.live.contains(room),
     );
-    let deps = (info.clone(), depth, selected, at, gap, read);
+    let kept = items.kept(at.index);
+    let deps = (info.clone(), depth, selected, at, gap, read, kept);
     let (info, theme, ladder) = (info.clone(), *theme, *ladder);
     let items = items.clone();
     let id = format!("chat-sidebar-channel-{}", info.channel.id);

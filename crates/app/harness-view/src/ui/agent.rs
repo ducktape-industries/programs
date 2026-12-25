@@ -726,7 +726,10 @@ fn walked(
         Presses::of(row.row_id()).press(open)
     });
     let presses = presses.collect();
-    let (list, made) = view.walks(List::Conversations, "Conversations", presses, cx);
+    let list = view.walks(List::Conversations, "Conversations", presses, cx);
+    let read = view.detail();
+    let goes_on = read.data.ready().is_some_and(|detail| detail.more);
+    let (list, made) = design::partly(list, goes_on);
     let fits = super::side_fits(view, px(SESSION_ROW), cx);
     let rows = sessions.into_iter().enumerate();
     let rows: Vec<Memo> = rows
@@ -755,7 +758,7 @@ fn session(
 ) -> Memo {
     let (theme, ladder, made) = (*theme, *ladder, made.clone());
     let lit = made.is_lit(at);
-    let shown = (row.clone(), fits, at, made.met(at), lit);
+    let shown = (row.clone(), fits, made.kept(at));
     cx.memo(row.row_id(), shown, move |_, _, _| {
         let heard = row.heard();
         let drawn = session_row(row, fits, lit, &theme, &ladder);

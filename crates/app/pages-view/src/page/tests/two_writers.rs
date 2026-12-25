@@ -404,7 +404,7 @@ fn my_keys_go_to_no_block_that_left_as_i_heard_my_words_go_there() {
     net.edits(BO, vec![BlockEdit::Join { block: 7, into: 6 }]);
     net.edits(BO, vec![BlockEdit::Remove { block: 6 }]);
     ada.hears();
-    assert_eq!(ada.types_in(), None);
+    assert_eq!(ada.types_in(), Some("pages-end"));
     settle(&net, &mut desks);
     shows(&net, &mut desks, &["one"]);
 }

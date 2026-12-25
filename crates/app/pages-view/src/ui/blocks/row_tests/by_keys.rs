@@ -25,7 +25,7 @@ fn holds_the_keys(cx: &TestAppContext, id: &str) -> bool {
 
 fn led(cx: &TestAppContext, block: u64) -> bool {
     let row = cx.interactivity(&format!("pages-row-{block}"));
-    row.aria.active_descendant && row.aria.selected == Some(true)
+    row.aria.active_descendant
 }
 
 fn removal_day() -> Vec<(u64, pages::Kind, &'static str)> {
@@ -82,6 +82,18 @@ fn escape_then_the_arrows_choose_any_block_and_enter_writes_in_it_again() {
     cx.update(&pages, |view, _, _| {
         assert!(view.open_page.selected.is_empty())
     });
+}
+
+#[test]
+fn each_of_several_chosen_blocks_says_how_many_are_chosen() {
+    let (mut cx, _) = with_blocks(removal_day());
+    cx.simulate_focus(&field_id(6));
+    cx.simulate_field_key(&field_id(6), "escape");
+    cx.simulate_key_down(PAPER, "shift-down");
+    cx.run_until_parked();
+    assert!(led(&cx, 7));
+    assert_eq!(called(&cx, 6), "To-do, Call the van. 2 blocks chosen");
+    assert_eq!(called(&cx, 7), "Divider. 2 blocks chosen");
 }
 
 #[test]
@@ -175,10 +187,11 @@ fn a_cell_past_the_pages_edge_comes_into_sight_as_the_keys_come_to_it() {
     assert!(holds_the_keys(&cx, &cell_of(60, 0, 0)));
     assert_eq!(slides(&cx), Some(Pans::Left), "back at its start");
     let last = cell_of(60, 0, 59);
-    cx.simulate_mouse_down(&format!("{last}-box"), MouseDownEvent::default());
+    cx.simulate_hover(&format!("{last}-box"), true);
     cx.simulate_focus(&last);
     cx.run_until_parked();
     assert_eq!(slides(&cx), Some(Pans::Left), "a press leaves it as it is");
+    cx.simulate_hover(&format!("{last}-box"), false);
     cx.simulate_focus(&field_id(5));
     cx.simulate_focus(&last);
     cx.run_until_parked();
@@ -222,7 +235,7 @@ fn the_keys_go_into_the_history_they_open_and_back_as_they_close_it() {
     cx.simulate_enter(HISTORY_CLOSE);
     cx.run_until_parked();
     assert!(holds_the_keys(&cx, HISTORY));
-    cx.simulate_click(HISTORY);
+    cx.simulate_clicks(HISTORY, 1);
     cx.run_until_parked();
     assert!(holds_the_keys(&cx, HISTORY), "a click leaves the keys");
 }

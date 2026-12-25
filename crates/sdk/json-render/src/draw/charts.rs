@@ -823,7 +823,7 @@ impl Draw<'_> {
             let (column, value) =
                 filled.reduce(|most, cell| if cell.1 > most.1 { cell } else { most })?;
             let (row, column) = (named(rows, row), named(columns, column));
-            let value = expr::to_text(&json!(value));
+            let value = expr::to_text(&expr::figure(*value));
             Some(format!("{row} most at {column}, {value}"))
         });
         let told = match busiest {

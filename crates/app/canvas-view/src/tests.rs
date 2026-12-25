@@ -332,11 +332,13 @@ fn a_drawing_says_the_words_on_its_frame_and_the_arrows_step_to_the_next_which_i
     framed.send(Framing::default());
     cx.run_until_parked();
     assert_eq!(heard(&cx, aloud::DRAWN), first);
+    cx.simulate_focus(aloud::DRAWN);
     cx.simulate_key_down(aloud::DRAWN, "right");
     cx.run_until_parked();
     assert_eq!(heard(&cx, aloud::DRAWN), "2 of 2, Three");
-    let told = cx.node("canvas/frame-told").children()[0].key();
-    assert_eq!(heard(&cx, told.expect("a told thing")), "2 of 2, Three");
+    let told = cx.node("canvas/frame-told").children()[0].interactivity();
+    let told = told.and_then(|told| told.aria.label.as_deref());
+    assert_eq!(told, Some("2 of 2, Three"));
     cx.simulate_click("canvas/whole");
     cx.run_until_parked();
     assert_eq!(heard(&cx, aloud::DRAWN), "plan.grida. 2 frames. One. Three");

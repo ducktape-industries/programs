@@ -514,8 +514,7 @@ fn focused(cx: &TestAppContext) -> &str {
 }
 
 fn heard(cx: &TestAppContext, place: &str) -> Option<(Role, String)> {
-    let told = cx.node(place).children().first()?;
-    let told = cx.interactivity(told.key().expect("a told thing has a key"));
+    let told = cx.node(place).children().first()?.interactivity()?;
     let words = told.aria.label.as_deref().unwrap_or_default().to_owned();
     Some((told.role.expect("a told thing has a role"), words))
 }

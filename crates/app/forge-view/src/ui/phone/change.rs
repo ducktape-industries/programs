@@ -218,14 +218,18 @@ fn strip(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
     let items = bar.items();
     let mut bar = design::strip(bar.build(), ladder, theme);
     for (index, tab) in TABS.into_iter().enumerate() {
-        bar = bar.child(parts::strip_tab(
-            id(format!("forge-change-tab-{}", tab.slug())),
-            tab.label(),
-            tab.count(forge),
-            (tab == open, tab == open),
-            ladder,
-            theme,
-            items.click(index),
+        bar = bar.child(items.placed(
+            index,
+            parts::strip_tab(
+                id(format!("forge-change-tab-{}", tab.slug())),
+                tab.label(),
+                tab.count(forge),
+                tab == open,
+                ladder,
+                theme,
+                items.click(index),
+            ),
+            Role::Tab,
         ));
     }
     bar
@@ -777,7 +781,13 @@ fn files(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
     }
     column
         .child(files_head(page, total, cx, ladder, theme))
-        .child(file_list(files, forge, cx, ladder, theme))
+        .child(file_list(
+            (files, page.next.is_some()),
+            forge,
+            cx,
+            ladder,
+            theme,
+        ))
         .child(parts::quiet(
             id("forge-files-footer"),
             words::TICK_A_FILE,
@@ -824,7 +834,7 @@ fn files_head(
 }
 
 fn file_list(
-    files: &[FileDiff],
+    (files, goes_on): (&[FileDiff], bool),
     forge: &Forge,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
@@ -841,9 +851,8 @@ fn file_list(
         .map(|(shown, index)| file_row(shown, index, forge, cx, ladder, theme))
         .collect();
     parts::rows_list(
-        "forge-files-list",
-        "Files",
-        rows,
+        ("forge-files-list", "Files"),
+        (rows, goes_on),
         move |forge, index, _, cx| forge.single_file(paths.get(index).cloned(), cx),
         forge,
         cx,

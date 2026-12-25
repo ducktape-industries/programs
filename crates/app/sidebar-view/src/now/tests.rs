@@ -242,7 +242,7 @@ fn under_a_finger_now_is_one_row_until_a_press_unfolds_it_and_one_on_its_head_fo
     assert_eq!(stands_in_now(&cx), one_row);
     assert_eq!([1, 2].map(|n| says(&cx, n)), [None, None]);
     let hit = view::design::TOUCH.hit;
-    assert_eq!(cx.style("now-head").size.height, Some(hit.into()));
+    assert_eq!(cx.style("now-head").min_size.height, Some(hit.into()));
     let head = cx.interactivity("now-head").aria.clone();
     assert_eq!(head.expanded, Some(false));
     assert_eq!(head.label.as_deref(), Some("Now. account 21: said 121"));

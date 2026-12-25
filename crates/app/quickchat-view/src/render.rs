@@ -185,7 +185,8 @@ impl Quickchats {
                             view.open_listed(press.index, cx)
                         },
                     ));
-                let items = list.items();
+                let goes_on = self.listed.as_ref().is_some_and(view::Paged::goes_on);
+                let items = list.items().goes_on(goes_on);
                 let rows = cx.processor(move |view: &mut Quickchats, range: Range<usize>, _, _| {
                     let shown = view.shown_rows(range.clone());
                     (range.zip(shown))
@@ -541,6 +542,8 @@ fn name_field(
     });
     div()
         .id("quickchat-naming")
+        .role(Role::Group)
+        .aria_label(words::NAMING)
         .consumes_keys(["escape"])
         .on_key_down(leaves)
         .flex_1()
