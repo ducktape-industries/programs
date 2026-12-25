@@ -380,7 +380,7 @@ fn origin(
         unfolded: card.unfolds_origin,
         whole: false,
         arriving: false,
-        boxed: true,
+        slim: false,
         frame_h,
     };
     let open = open_origin(link, cx);

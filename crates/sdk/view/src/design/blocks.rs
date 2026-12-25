@@ -193,7 +193,7 @@ pub fn table_row(id: impl Into<ElementId>, ladder: &Ladder, theme: &Theme) -> St
         .text_type(ladder.secondary)
 }
 
-fn grown(element: Div, share: f32) -> Div {
+pub(super) fn grown(element: Div, share: f32) -> Div {
     let mut element = element.min_w(px(0.));
     element.style().flex_grow = Some(share);
     element.style().flex_shrink = Some(1.);

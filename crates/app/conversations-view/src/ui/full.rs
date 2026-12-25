@@ -1,19 +1,21 @@
 //! Words at their whole width (`Given::full_width`), under a finger and a pointer alike: the reader's
-//! own in a soft box at the right with what is beside them at its left, anyone else's from edge to
-//! edge under a small face and a name, and under a pointer all of it in a column one can read along.
+//! own words alone have a ground, at the right with their time at its left; anyone else's stand bare
+//! under a small face and a name, a figure between two rules, and what opens in a line.
 use chat_contract::Principal;
 use fence_view::Stance;
 use view::design::{Face, Ladder, space};
 use view::prelude::*;
-use view::{Div, Rems, Stateful};
+use view::{Div, Hsla, Rems, Stateful};
 
 use super::message;
+use crate::markup::{Drawn, Part};
 use crate::message::ChatMessage;
 use crate::{Conversation, Pane};
 
 pub(super) const ASIDE: Rems = design::rem(40.);
 pub(super) const FACE: Face = Face::of(design::height::AVATAR_SM as f32);
 pub(crate) const COLUMN: Rems = design::rem(768.);
+pub(super) const TURN: Rems = Rems(space::MD.0 * 2.);
 
 pub(crate) fn is_own(chat: &Conversation, message: &ChatMessage) -> bool {
     let is_mine = chat.me().is_some_and(|me| me == message.from);
@@ -25,6 +27,13 @@ pub(super) fn edge(chat: &Conversation, pane: Pane) -> Rems {
     match chat.on_thread_shade(pane) {
         true => space::LG,
         false => space::BLOCK,
+    }
+}
+
+pub(super) fn edge_or(chat: &Conversation, pane: Pane, beside_faces: Rems) -> Rems {
+    match chat.full_width {
+        true => edge(chat, pane),
+        false => beside_faces,
     }
 }
 
@@ -54,9 +63,78 @@ pub(super) fn unsent(
     }
 }
 
-pub(super) fn own(message: &str, said: Vec<AnyElement>, aside: Div, theme: &Theme) -> Div {
-    let words = div()
-        .id(format!("chat-message-{message}-own"))
+pub(super) fn between(chat: &Conversation, message: &ChatMessage) -> Rems {
+    match chat.full_width && !is_own(chat, message) {
+        true => space::SM,
+        false => space::XXS,
+    }
+}
+
+pub(super) fn parts(said: Vec<(Part, AnyElement)>, between: Rems) -> Div {
+    let said = said.into_iter().map(|(_, piece)| piece);
+    div().flex().flex_col().gap(between).children(said)
+}
+
+pub(super) fn unconfirmed(piece: AnyElement, theme: &Theme) -> AnyElement {
+    let piece = div().flex().flex_col().child(piece);
+    design::unconfirmed(piece, theme).into_any_element()
+}
+
+pub(super) fn own(message: &str, said: Vec<(Part, AnyElement)>, aside: Div, theme: &Theme) -> Div {
+    let (marks, said): (Vec<_>, Vec<_>) =
+        (said.into_iter()).partition(|(part, _)| *part == Part::Mark);
+    let mut marks: Vec<AnyElement> = marks.into_iter().map(|(_, mark)| mark).collect();
+    let mut runs: Vec<(Part, Vec<AnyElement>)> = Vec::new();
+    for (part, piece) in said {
+        match runs.last_mut() {
+            Some((Part::Words, run)) if part == Part::Words => run.push(piece),
+            _ => runs.push((part, vec![piece])),
+        }
+    }
+    let words = (runs.iter_mut().rev()).find(|(part, _)| *part == Part::Words);
+    let has_words = words.is_some();
+    if let Some((_, run)) = words {
+        run.append(&mut marks);
+    }
+    let mut aside = Some(aside);
+    let over_the_things = match has_words {
+        true => None,
+        false => aside.take(),
+    };
+    let runs: Vec<Div> = (runs.into_iter().enumerate())
+        .map(|(at, (part, run))| match part {
+            Part::Words => {
+                let id = match aside.is_some() {
+                    true => format!("chat-message-{message}-own"),
+                    false => format!("chat-message-{message}-own-{at}"),
+                };
+                let line = div().max_w_full().flex().items_end().gap(space::SM);
+                line.children(aside.take()).child(boxed(id, run, theme))
+            }
+            Part::File => {
+                let files = run.into_iter().map(|file| div().max_w_full().child(file));
+                let at_the_right = div().w_full().flex().flex_col().items_end();
+                at_the_right.children(files)
+            }
+            Part::Figure | Part::Thing | Part::Mark => {
+                div().w_full().min_w_0().flex().flex_col().children(run)
+            }
+        })
+        .collect();
+    div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .items_end()
+        .gap(space::SM)
+        .children(over_the_things)
+        .children(runs)
+        .children(marks)
+}
+
+fn boxed(id: String, words: Vec<AnyElement>, theme: &Theme) -> Stateful<Div> {
+    div()
+        .id(id)
         .min_w(px(0.))
         .flex()
         .flex_col()
@@ -64,14 +142,7 @@ pub(super) fn own(message: &str, said: Vec<AnyElement>, aside: Div, theme: &Them
         .px(space::LG)
         .py(space::SM)
         .bg(theme.surface_raised)
-        .children(said);
-    div()
-        .max_w_full()
-        .flex()
-        .items_end()
-        .gap(space::SM)
-        .child(aside)
-        .child(words)
+        .children(words)
 }
 
 pub(super) fn still_face(chat: &Conversation, author: &Principal, theme: &Theme) -> AnyElement {
@@ -91,16 +162,54 @@ pub(super) fn margin(message: &str, mark: AnyElement, ladder: &Ladder) -> Statef
 
 pub(super) fn stance(chat: &Conversation) -> Stance {
     match chat.full_width {
-        true => Stance::Filled,
+        true => Stance::Ruled,
         false => Stance::Boxed,
     }
 }
 
-pub(super) fn set_off(chat: &Conversation, drawn: AnyElement) -> AnyElement {
-    match chat.full_width {
-        true => div().my(space::XXS).child(drawn).into_any_element(),
-        false => drawn,
+pub(super) fn set(chat: &Conversation, is_own: bool, goes_on_a_list: bool, drawn: Drawn) -> Drawn {
+    if !chat.full_width {
+        return drawn;
     }
+    let over = match (drawn.part, goes_on_a_list && !is_own) {
+        (Part::Figure, _) => space::XXS,
+        (_, true) => Rems(-space::XXS.0),
+        (_, false) => return drawn,
+    };
+    let under = match drawn.part {
+        Part::Figure => space::XXS,
+        _ => Rems(0.),
+    };
+    let piece = div().mt(over).mb(under).child(drawn.piece);
+    Drawn {
+        piece: piece.into_any_element(),
+        ..drawn
+    }
+}
+
+pub(super) fn in_a_line(chat: &Conversation, theme: &Theme) -> Hsla {
+    match chat.full_width {
+        true => theme.background,
+        false => theme.surface,
+    }
+}
+
+pub(super) fn code(
+    chat: &Conversation,
+    key: &str,
+    (lang, text): (&str, &str),
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let copy = format!("{key}-copy");
+    let copy = super::snippet::copy(chat, copy, text, ladder.code.size, cx, theme, ladder);
+    let copy = Some(copy.into_any_element());
+    markdown::ruled::code(key, lang, text, copy, ladder, theme)
+}
+
+pub(super) fn names_its_code(chat: &Conversation, lang: &str) -> bool {
+    lang.contains('.') || (!chat.full_width && !lang.is_empty())
 }
 
 pub(super) fn in_column(chat: &Conversation, drawn: AnyElement) -> AnyElement {

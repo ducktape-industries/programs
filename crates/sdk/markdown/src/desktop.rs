@@ -306,6 +306,12 @@ fn table(key: &str, rows: &[Vec<Text>], theme: &Theme, on_link: &OnLink) -> AnyE
     div().flex().child(grid).into_any_element()
 }
 
+/// A table between two rules (`ruled.rs`), its words as this design draws them.
+pub fn ruled_table(key: &str, rows: &[Vec<Text>], theme: &Theme, on_link: &OnLink) -> AnyElement {
+    let cell = |key: &str, words: &Text| rich(key.to_owned(), words, theme, on_link);
+    crate::ruled::table(key, rows, cell, &design::POINTER, theme)
+}
+
 #[cfg(all(test, feature = "parse"))]
 mod view_tests {
     use view::testing::TestAppContext;

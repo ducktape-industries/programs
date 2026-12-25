@@ -24,8 +24,8 @@ which a diagram's labels are measured with the faces the app host draws (`text.m
   theme, cx)`, with the `code` that stands where the picture does not and the block's `source`:
   `Read` where it is only read, `Editable` where the reader may switch to its source and write it,
   and `Edited` while they do, when it stays code and nothing is laid out. Its `stance` is
-  json-render's: `Boxed`, or `Filled` where a picture only read, a screen or a diagram, stands on one
-  soft ground without a border. `written` is when the block was written, where the view knows it
+  json-render's: `Boxed`, or `Ruled` where a picture only read, a screen or a diagram, stands between
+  two rules and on no ground. `written` is when the block was written, where the view knows it
   of the block and not of its page: a screen that asks says it beside a value nothing answered.
   `fences.read(key, ..)` draws one only read, `Boxed`, with `markdown`'s code.
 

@@ -11,7 +11,7 @@ use crate::message::{ChatMessage, new_day};
 use crate::state::{Cursor, Spot};
 use crate::tagged::Filter;
 use crate::ui::room::selection_bar;
-use crate::ui::{message, quiet};
+use crate::ui::{full, message, quiet};
 use crate::words;
 use crate::{Conversation, Mode, Pane};
 use view::design::Ladder;
@@ -104,10 +104,10 @@ fn drawn(
         })
         .when(selecting, |el| {
             let bar = selection_bar(chat, cx, theme, ladder).into_any_element();
-            el.child(super::full::in_column(chat, bar))
+            el.child(full::in_column(chat, bar))
         })
         .when_some(editing, |el, editing| {
-            el.child(super::full::in_column(chat, editing))
+            el.child(full::in_column(chat, editing))
         })
 }
 
@@ -389,7 +389,7 @@ fn rows(
                         .map(|holder| super::answering::hold(seen, pane, holder, None, look, cx));
                     let (face, gap) = match seen.full_width {
                         true => {
-                            let face = super::full::still_face(seen, &draft.author, &theme);
+                            let face = full::still_face(seen, &draft.author, &theme);
                             (face, design::space::SM)
                         }
                         false => {
@@ -397,7 +397,8 @@ fn rows(
                             (face, design::space::MD)
                         }
                     };
-                    let frame = |row: Stateful<Div>| row.px(design::space::LG).gap(gap);
+                    let edge = full::edge_or(seen, pane, design::space::LG);
+                    let frame = |row: Stateful<Div>| row.px(edge).gap(gap);
                     super::answering::row(seen, draft, look, frame, face, held)
                 }
                 None if activity_at == Some(after - usize::from(bare)) => {
@@ -417,6 +418,7 @@ fn rows(
         let group = groups.get(&message.id).cloned();
         let day = new_day(&messages, at, chat.today);
         let unread = unread == Some(message.seq);
+        let edge = full::edge_or(chat, pane, design::space::MD);
         let active = (active_id.as_ref() == Some(&message.id)).then_some(cell);
         let set = (at + 1, messages.len());
         if let Some(burst) = group.as_ref().filter(|burst| !burst.expanded) {
@@ -430,7 +432,7 @@ fn rows(
                 .w_full()
                 .flex()
                 .flex_col()
-                .children(marks(&message, day, unread, &theme))
+                .children(marks(&message, day, unread, edge, &theme))
                 .child(
                     design::item(
                         div().id(format!("chat-message-{id}")).child(row),
@@ -473,7 +475,7 @@ fn rows(
             Some(thread) => super::below::wrap(&id, row, thread),
             None => row,
         };
-        let drawn = marked(row, marks(&shown, day, unread, &theme));
+        let drawn = marked(row, marks(&shown, day, unread, edge, &theme));
         let drawn = match group {
             Some(burst) => super::bursts::row(pane, burst, Some(drawn), cx, &theme, &ladder),
             None => drawn,
@@ -489,7 +491,7 @@ fn rows(
         state,
         cx.processor(move |chat, index: usize, _window, cx| {
             let drawn = item(chat, index, cx);
-            super::full::in_column(chat, drawn)
+            full::in_column(chat, drawn)
         }),
     )
     .with_sizing_behavior(sizing)
@@ -523,13 +525,14 @@ fn marks(
     message: &ChatMessage,
     day: Option<String>,
     unread: bool,
+    edge: Rems,
     theme: &Theme,
 ) -> Vec<AnyElement> {
     let (id, took) = (message.id.as_str(), message.took);
     let mark = |took, part, mark| message::taken(took, (id, part), (Rems(0.), Rems(0.)), mark);
-    let day = day.map(|day| day_marker(id, day, theme).into_any_element());
-    let again = (message.starts_again).then(|| again_marker(id, theme).into_any_element());
-    let unread = unread.then(|| unread_marker(theme).into_any_element());
+    let day = day.map(|day| day_marker(id, day, edge, theme).into_any_element());
+    let again = (message.starts_again).then(|| again_marker(id, edge, theme).into_any_element());
+    let unread = unread.then(|| unread_marker(edge, theme).into_any_element());
     let day = day.map(|day| mark(took.day, "day", day));
     let again = again.map(|again| mark(took.again, "again", again));
     let unread = unread.map(|unread| mark(took.unread, "unread", unread));
@@ -583,14 +586,14 @@ fn jump_to_latest(
     Some(jump.into_any_element())
 }
 
-fn day_marker(id: &str, day: String, theme: &Theme) -> impl IntoElement {
+fn day_marker(id: &str, day: String, edge: Rems, theme: &Theme) -> impl IntoElement {
     let rule = || div().h(px(1.)).flex_1().bg(theme.border);
     div()
         .id(format!("chat-day-{id}"))
         .flex()
         .items_center()
         .gap(design::space::SM)
-        .px(design::space::MD)
+        .px(edge)
         .py(design::space::XXS)
         .text_size(design::text::CAPTION)
         .text_color(theme.muted)
@@ -599,7 +602,7 @@ fn day_marker(id: &str, day: String, theme: &Theme) -> impl IntoElement {
         .child(rule())
 }
 
-fn again_marker(id: &str, theme: &Theme) -> impl IntoElement {
+fn again_marker(id: &str, edge: Rems, theme: &Theme) -> impl IntoElement {
     let rule = || div().h(px(1.)).flex_1().bg(theme.border);
     let line = div()
         .flex()
@@ -612,7 +615,7 @@ fn again_marker(id: &str, theme: &Theme) -> impl IntoElement {
         .id(format!("chat-again-{id}"))
         .flex()
         .flex_col()
-        .px(design::space::MD)
+        .px(edge)
         .py(design::space::XXS)
         .text_size(design::text::CAPTION)
         .text_color(theme.muted)
@@ -621,13 +624,13 @@ fn again_marker(id: &str, theme: &Theme) -> impl IntoElement {
         .child(words::STARTED_AGAIN_CAPTION)
 }
 
-fn unread_marker(theme: &Theme) -> impl IntoElement {
+fn unread_marker(edge: Rems, theme: &Theme) -> impl IntoElement {
     div()
         .id("chat-unread-marker")
         .flex()
         .items_center()
         .gap(design::space::SM)
-        .px(design::space::MD)
+        .px(edge)
         .py(design::space::XXS)
         .text_size(design::text::SECONDARY)
         .text_color(theme.accent_foreground)

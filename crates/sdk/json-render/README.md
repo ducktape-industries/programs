@@ -177,11 +177,14 @@ says so.
 ## Standing in a view
 
 A `Stance` says how a screen stands in what draws it. `Boxed`, the one `Surfaces::draw` takes, puts
-each card in a box of its own. `Filled` stands the whole screen on one soft ground without a border, for
-a message that takes the whole width of its pane. A card at its root has no box of its own, and its title
-and description share a line where both fit; any other card keeps its box on that ground, so several
-stay apart. The bars of a lying `BarGraph` are thin. `Surfaces::draw_as` takes a `Setting`: the
-stance, and when the spec's text was written, in milliseconds, where the place it stands in knows.
+each card in a box of its own. `Ruled` stands the whole screen between two rules (`design::ruled`) as
+wide as the words round it and on no ground, for a message that takes the whole width of its pane. A
+`Card` there has no box, wherever it stands, and its title and description share a line where both fit; a
+`Table`'s columns share its width by their longest words; what else has a box keeps its line alone. A
+`BarGraph`'s bars are all of one tone, quieter than the words, and a lying one's thin; a `Metric`'s
+label is a caption. A `gap` counts twice, since space alone holds apart what boxes did.
+`Surfaces::draw_as` takes a `Setting`: the stance, and when the spec's text was written, in
+milliseconds, where the place it stands in knows.
 
 ## The catalog
 

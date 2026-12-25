@@ -23,6 +23,9 @@ its `parse` feature, pulldown-cmark. It reads nothing from a network and writes 
   `code(key, lang, text, theme)` a fenced block (a bordered panel scrolling sideways).
 - `phone`: the same at the touch ladder (the Expo app's forge Document): `markdown(name, blocks,
   on_link, fence, ladder, theme)`, `block` and `code_box`.
+- Between two rules (`ruled.rs`), for a view whose words take their whole width: each design's
+  `ruled_table` draws a table whose columns share its width by their longest words, `ruled::code`
+  draws code, and `ruled::source` its lines alone where a line stands round them already.
 - Pictures: `fence` (`DrawFence`) is asked for each fenced block, at any depth, by its key, language
   and text, and what it draws stands for the block; where it draws nothing the block is its code.
   Every caller names one, so no document leaves a fence code by oversight:

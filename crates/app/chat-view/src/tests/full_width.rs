@@ -35,6 +35,7 @@ fn a_phones_room_is_given_it_once_the_reader_turns_it_on_and_no_more_once_off() 
     for on in [true, false] {
         home(&mut cx, &view);
         turn_it_over(&mut cx);
+        assert!(cx.has_text("Full-width messages (Beta)"));
         assert_eq!(kept(&cx, ON_PHONES), Some(on), "where the devices share it");
         assert_eq!(kept(&cx, ON_DESKTOPS), None, "a desktop's own is untouched");
         let role = cx.interactivity(SWITCH).role;
@@ -60,6 +61,7 @@ fn a_desktop_offers_its_own_and_is_not_moved_by_a_phones() {
     home(&mut cx, &view);
     cx.simulate_click("chat-sidebar-settings");
     cx.run_until_parked();
+    assert!(cx.has_text("Full-width messages (Beta)"));
     cx.simulate_click(SWITCH);
     cx.run_until_parked();
     assert_eq!(kept(&cx, ON_DESKTOPS), Some(true));

@@ -8,6 +8,7 @@ use view::{FontWeight, HighlightStyle, UnderlineStyle};
 
 use super::parts::HAIRLINE;
 use super::{full, rich};
+use crate::markup::Part;
 use crate::message::{ChatMessage, SystemLine};
 use crate::state::Spot;
 use crate::ui::message::{RowDeps, Seen, Shared, taken};
@@ -407,7 +408,10 @@ fn content(
         .gap(UNDER_HEAD)
         .children(byline)
         .children(written_by)
-        .children(said(chat, message, pane, cx, theme, ladder))
+        .child(full::parts(
+            said(chat, message, pane, cx, theme, ladder),
+            full::between(chat, message),
+        ))
         .children(under(chat, message, pane, cx, theme, ladder))
 }
 
@@ -440,18 +444,18 @@ pub(super) fn said(
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Vec<AnyElement> {
+) -> Vec<(Part, AnyElement)> {
     let press: crate::ui::story::Press =
         &mut |_, control, drawn, cx| crate::ui::story::pressed(control, drawn, cx);
     let story = crate::ui::story::over_the_words(chat, message, press, cx, (theme, ladder));
-    let body = body(chat, message, pane, cx, theme, ladder).into_any_element();
+    let body = body(chat, message, pane, cx, theme, ladder);
     let controls = proposal_controls(chat, message, pane, cx, theme, ladder);
     let cards = crate::ui::link_card::cards(chat, message, theme, ladder);
     let linking = crate::ui::embedded::linking(chat, message, pane, cx, theme, ladder);
-    (story.into_iter().chain([body]).chain(controls))
-        .chain(cards)
-        .chain(linking)
-        .collect()
+    let things =
+        (controls.into_iter().chain(cards).chain(linking)).map(|thing| (Part::Thing, thing));
+    let story = story.into_iter().map(|story| (Part::Words, story));
+    story.chain(body).chain(things).collect()
 }
 
 pub(super) fn under(
@@ -629,22 +633,24 @@ fn body(
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Div {
-    let said: Vec<AnyElement> = match (&message.system, message.deleted) {
-        (_, true) => vec![
+) -> Vec<(Part, AnyElement)> {
+    let words = |line: AnyElement| vec![(Part::Words, line)];
+    let said = match (&message.system, message.deleted) {
+        (_, true) => words(
             div()
                 .italic()
                 .text_color(theme.muted)
                 .child(words::MESSAGE_DELETED)
                 .into_any_element(),
-        ],
-        (Some(post), false) => vec![program_line(chat, message, post, cx, theme)],
+        ),
+        (Some(post), false) => words(program_line(chat, message, post, cx, theme)),
         (None, false) => match crate::ui::joined::line(message, theme, ladder) {
-            Some(line) => vec![line],
+            Some(line) => words(line),
             None => {
                 let pieces = rich::blocks(chat, message, pane, cx, theme, ladder);
-                let column = || div().flex().flex_col().gap(design::space::XXS);
-                vec![crate::folds::body(chat, pane, message, pieces, column, cx)]
+                let between = full::between(chat, message);
+                let column = || div().flex().flex_col().gap(between);
+                crate::folds::body(chat, pane, message, pieces, column, cx)
             }
         },
     };
@@ -657,30 +663,25 @@ fn body(
         let button = design::button(id, said, ladder, theme, click)
             .kind(design::Kind::Quiet)
             .small();
-        div().flex().child(button)
+        div().flex().child(button).into_any_element()
     });
-    div()
-        .flex()
-        .flex_col()
-        .gap(design::space::XXS)
-        .when(message.unconfirmed(), |body| {
-            design::unconfirmed(body, theme)
-        })
-        .children(said)
-        .children(fold)
-        .children(chat.note_of(&message.id).map(|note| {
-            div()
-                .text_type(ladder.caption)
-                .text_color(theme.muted)
-                .child(note.to_owned())
-        }))
-        .children(under)
-        .children((message.edited && !message.deleted).then(|| {
-            div()
-                .text_type(ladder.caption)
-                .text_color(theme.muted)
-                .child(words::EDITED)
-        }))
+    let quiet = |words: String| {
+        let line = div().text_type(ladder.caption).text_color(theme.muted);
+        line.child(words).into_any_element()
+    };
+    let note = chat.note_of(&message.id).map(|note| quiet(note.to_owned()));
+    let edited = (message.edited && !message.deleted).then(|| quiet(words::EDITED.to_owned()));
+    let marks = (fold.into_iter().chain(note))
+        .chain(under)
+        .chain(edited)
+        .map(|mark| (Part::Mark, mark));
+    let said = said.into_iter().chain(marks);
+    match message.unconfirmed() {
+        true => said
+            .map(|(part, piece)| (part, full::unconfirmed(piece, theme)))
+            .collect(),
+        false => said.collect(),
+    }
 }
 
 // A program's own post: the program in medium, what it says, and the way to where the program

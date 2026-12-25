@@ -75,6 +75,7 @@ mod rolling;
 mod rolls;
 #[cfg(test)]
 mod row_tests;
+mod ruled;
 mod side_pane;
 mod slide_to;
 mod slides;
@@ -144,6 +145,7 @@ pub use rim::{Rim, goes_round, rimmed};
 pub use ring::{Arc, ROUND, Ring, arc, done_ring, shares};
 pub use rolling::{COUNT, rolling, rolling_up};
 pub use rolls::{ROLL, rolls};
+pub use ruled::{column_shares, ruled, shared_columns};
 pub use side_pane::SidePane;
 pub use slide_to::{Says, Slid, slide_to, slide_verbs};
 pub use slides::slid_marks;
@@ -3625,8 +3627,9 @@ pub fn link(
 /// grows to in a view of a size. Its chevron unfolds the frame; pressing its words opens the link
 /// in a pane. A `whole` card stands as tall as what it holds once unfolded, its label written out
 /// and its frame told so (`Given::titled`). A folded one under a message that is `arriving` unfolds
-/// itself once the message stands. One that is not `boxed` stands on a soft ground without a border
-/// ([`Theme::on_ground`]), its chevron after its words.
+/// itself once the message stands. A `slim` one stands among words that take the whole width: its
+/// title a label and what is under it a caption, so neither is as loud as the words, and its chevron
+/// after them, in the last of its width.
 pub struct LinkCard<'a> {
     pub link: &'a str,
     pub label: Option<&'a str>,
@@ -3635,7 +3638,7 @@ pub struct LinkCard<'a> {
     pub unfolded: bool,
     pub whole: bool,
     pub arriving: bool,
-    pub boxed: bool,
+    pub slim: bool,
     pub frame_h: fn(gpui::Size<Pixels>) -> Pixels,
 }
 
@@ -3661,10 +3664,6 @@ pub fn link_card(
     toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     open: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let theme = &match card.boxed {
-        true => *theme,
-        false => theme.on_ground(),
-    };
     let said = match card.unfolded {
         true => "Hide it",
         false => "Show it here",
@@ -3703,7 +3702,14 @@ pub fn link_card(
             .text_color(theme.foreground)
             .font_weight(FontWeight::MEDIUM)
             .child(title.to_owned()),
-        false => row_title(title.to_owned(), ladder, theme),
+        false => {
+            let title = row_title(title.to_owned(), ladder, theme);
+            title.when(card.slim, |title| {
+                title
+                    .text_type(ladder.small)
+                    .font_weight(FontWeight::MEDIUM)
+            })
+        }
     };
     let arriving = card.arriving && !card.unfolded;
     let words = match arriving {
@@ -3734,11 +3740,16 @@ pub fn link_card(
         .gap(space::SM)
         .py(space::XS)
         .children(washed);
-    let head = match card.boxed {
-        true => head.px(space::XS).child(unfold).child(opens),
-        false => {
+    let head = match card.slim {
+        false => head.px(space::XS).child(unfold).child(opens),
+        true => {
             let unfold = unfold.justify_end().text_color(theme.muted);
-            head.px(space::MD).child(opens).child(unfold)
+            let over_the_words = div().absolute().top_0().right_0().child(unfold);
+            let chevron = (div().relative().flex_none())
+                .w(ladder.icon)
+                .h(ladder.hit)
+                .child(over_the_words);
+            head.px(space::LG).child(opens).child(chevron)
         }
     };
     let given = crate::Given {
@@ -3754,20 +3765,20 @@ pub fn link_card(
             let tallest = card.frame_h;
             return fitted(frame, move |size, style| style.max_h(tallest(size))).into_any_element();
         }
-        let is_set_in = card.boxed && !ladder.touch;
+        let is_set_in = !card.slim && !ladder.touch;
         let under_the_words = is_set_in.then(|| div().w(ladder.hit).flex_none());
         div()
             .flex()
             .gap(space::SM)
-            .when(card.boxed, |frame| frame.px(space::XS))
+            .when(!card.slim, |frame| frame.px(space::XS))
             .children(under_the_words)
             .child(div().flex_1().min_w_0().child(frame.flows()))
             .into_any_element()
     });
-    let frame = frame.map(|frame| match card.boxed {
-        true => frame,
-        false => {
-            let set_in = div().flex().flex_col().px(space::MD).pb(space::MD);
+    let frame = frame.map(|frame| match card.slim {
+        false => frame,
+        true => {
+            let set_in = div().flex().flex_col().px(space::LG).pb(space::LG);
             set_in.child(frame).into_any_element()
         }
     });
@@ -3777,9 +3788,10 @@ pub fn link_card(
         .w_full()
         .flex()
         .flex_col()
-        .map(|drawn| match card.boxed {
-            true => drawn.border_1().border_color(theme.border),
-            false => drawn.bg(theme.code),
+        .border_1()
+        .border_color(match card.slim {
+            true => theme.border_strong,
+            false => theme.border,
         })
         .child(head)
         .children(frame);

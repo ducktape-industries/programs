@@ -7,6 +7,7 @@ pub mod links;
 #[cfg(feature = "parse")]
 mod parse;
 pub mod phone;
+pub mod ruled;
 
 use std::ops::Range;
 use std::rc::Rc;

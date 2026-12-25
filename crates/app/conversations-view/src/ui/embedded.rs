@@ -1,11 +1,13 @@
 //! A thing a link names, as the SDK's link card: under the block that writes the link, or under the message the
 //! thing itself links (`linking`), at most a third of the pane tall or whole where its reader answers (`offers`).
 //! A message's is titled by its place (`cards`); any other says how its thing stands, turning as it moves (`linked`).
-use view::design::{Ladder, LinkCard, LinkMoved, LinkStanding};
+use view::design::{Face, Ladder, LinkCard, LinkMoved, LinkStanding};
 use view::prelude::*;
 
 use crate::message::ChatMessage;
 use crate::{Conversation, Pane};
+
+const STANDS_BY: Face = Face::of(18.);
 
 pub(crate) fn linking(
     chat: &Conversation,
@@ -44,6 +46,14 @@ pub(crate) fn view(
     let open = cx.listener(move |chat: &mut Conversation, _: &ClickEvent, _, cx| {
         chat.open_in_pane(opens.clone(), cx)
     });
+    let its_line = match chat.full_width {
+        true => Ladder {
+            secondary: ladder.caption,
+            avatar_inline: STANDS_BY,
+            ..*ladder
+        },
+        false => *ladder,
+    };
     let label = (message.as_ref())
         .and_then(|card| card.title.as_deref())
         .or_else(|| chat.preview_label(&link));
@@ -55,12 +65,17 @@ pub(crate) fn view(
     let standing = standing.map(|line| LinkStanding {
         words: line.words(),
         moved: moved.map(|moved| LinkMoved {
-            from: working_view::line_at_rest(format!("{id}-stood"), &moved.from.0, theme, ladder)
-                .into_any_element(),
+            from: working_view::line_at_rest(
+                format!("{id}-stood"),
+                &moved.from.0,
+                theme,
+                &its_line,
+            )
+            .into_any_element(),
             times: moved.times,
             tone: line.tone(theme),
         }),
-        line: working_view::line(format!("{id}-stands"), &line, None, theme, ladder)
+        line: working_view::line(format!("{id}-stands"), &line, None, theme, &its_line)
             .into_any_element(),
     });
     let card = LinkCard {
@@ -71,13 +86,9 @@ pub(crate) fn view(
         unfolded: chat.card_open(&id, &link),
         whole: chat.offer_stands(&link).whole,
         arriving,
-        boxed: !chat.full_width,
+        slim: chat.full_width,
         frame_h: crate::peek::embed_cap,
     };
     let card = design::link_card(&id, card, ladder, theme, toggle, open);
-    match chat.full_width {
-        true => card.my(design::space::XXS),
-        false => card.bg(theme.background),
-    }
-    .into_any_element()
+    card.bg(theme.background).into_any_element()
 }

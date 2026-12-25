@@ -101,14 +101,6 @@ impl Theme {
             ..*self
         }
     }
-    pub fn on_ground(&self) -> Self {
-        let ground = self.background.blend(self.code);
-        Self {
-            background: ground,
-            surface: ground,
-            ..self.on_any_ground()
-        }
-    }
     pub fn tile(&self, tint: crate::Tint) -> [Hsla; 2] {
         self.tiles[tint as usize]
     }
@@ -190,18 +182,6 @@ mod tests {
                     );
                 }
             }
-        }
-    }
-
-    #[test]
-    fn what_stands_on_a_ground_stands_off_it() {
-        for theme in every_look() {
-            let on = theme.on_ground();
-            assert_ne!(on.background, theme.background);
-            for inside in [on.surface_raised, on.border, on.border_strong, on.hover] {
-                assert_ne!(on.background.blend(inside), on.background);
-            }
-            assert_eq!((on.foreground, on.code), (theme.foreground, theme.code));
         }
     }
 

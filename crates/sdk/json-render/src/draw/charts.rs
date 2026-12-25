@@ -13,6 +13,7 @@ const LINE_HEIGHT: f32 = 140.;
 const LINE_PAD: f32 = 12.;
 const RULES: [f32; 5] = [0.0, 0.25, 0.5, 0.75, 1.0];
 const BAR_SHADES: [f32; 6] = [1.0, 0.8, 0.6, 0.7, 0.9, 0.5];
+const RULED_SHADE: f32 = 0.45;
 
 const LYING_ROW: Rems = design::rem(26.);
 const LYING_BAR: Rems = design::rem(14.);
@@ -124,10 +125,17 @@ fn plotted(area: [f32; 2], values: &[Option<f64>], low: f64, high: f64) -> Vec<[
 }
 
 impl Draw<'_> {
+    fn ground(&self) -> Hsla {
+        match self.hooks.stance {
+            Stance::Boxed => self.theme.surface,
+            Stance::Ruled => self.theme.background,
+        }
+    }
+
     fn lying(&self) -> (Rems, Rems) {
         match self.hooks.stance {
             Stance::Boxed => (LYING_ROW, LYING_BAR),
-            Stance::Filled => (THIN_LYING_ROW, THIN_LYING_BAR),
+            Stance::Ruled => (THIN_LYING_ROW, THIN_LYING_BAR),
         }
     }
 
@@ -279,7 +287,10 @@ impl Draw<'_> {
             .map(|(at, (point, figure))| {
                 let part = format!("{id}-fill-{at}");
                 let turn = self.plays(part.clone()).then_some(at);
-                let shade = BAR_SHADES[at % BAR_SHADES.len()];
+                let shade = match self.hooks.stance {
+                    Stance::Boxed => BAR_SHADES[at % BAR_SHADES.len()],
+                    Stance::Ruled => RULED_SHADE,
+                };
                 let fill = div()
                     .id(part)
                     .w_full()
@@ -623,7 +634,7 @@ impl Draw<'_> {
                 tone: self.series_tone(at),
                 width: 2.5,
                 dot: 4.5,
-                halo: Some((6.5, self.theme.surface)),
+                halo: Some((6.5, self.ground())),
             };
             design::trail(("series", at), &points, area, ink, plays.then_some(DRAWS))
         });

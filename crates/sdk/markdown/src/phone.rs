@@ -284,6 +284,18 @@ fn table(
         .into_any_element()
 }
 
+/// A table between two rules (`ruled.rs`), its words as this design draws them.
+pub fn ruled_table(
+    key: &str,
+    rows: &[Vec<Text>],
+    on_link: &OnLink,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
+    let cell = |key: &str, words: &Text| runs(key, words, on_link, theme);
+    crate::ruled::table(key, rows, cell, ladder, theme)
+}
+
 // A fenced block (`CodeBox`): code on `surface_raised`, 12 in, in monospace
 // naming `lang` (a file name or a fence's language), scrolling sideways.
 pub fn code_box(key: &str, lang: &str, text: &str, ladder: &Ladder, theme: &Theme) -> AnyElement {

@@ -1,19 +1,21 @@
 //! What a message's blocks draw as: chat's own, a gallery, a page, or the table or heading
 //! `conversations_contract::document` reads out of the paragraphs that spell one (a mention in it pressing through
 //! to its account).
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use chat_contract::Principal;
 use conversations_contract::document::{self, Mentions};
 use conversations_contract::message::Attachment;
 use conversations_contract::view::Stored;
-use conversations_contract::{Block, Mark};
+use conversations_contract::{Block, Mark, Span};
 use markdown::OnLink;
 use view::accounts::Names;
 use view::file_preview::{Preview, Shows, of_type};
 use view::prelude::*;
 
 use crate::Conversation;
+use crate::ui::message::Whose;
 
 // What a message's blocks draw as, from the block each opens at: one of
 // chat's own, or a markdown block read out of one or more paragraphs.
@@ -26,7 +28,52 @@ pub(crate) enum Piece<'a> {
     Fenced(&'a str, &'a str),
 }
 
+/// What a piece is in its message, by which it is set where words take the whole width.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Part {
+    /// What is said.
+    Words,
+    /// A table, code or a picture drawn of a fence, set between two rules.
+    Figure,
+    /// The card of what the words link or quote.
+    Thing,
+    /// Pictures, recordings and files, each as wide as it is.
+    File,
+    /// What the message says of itself: that it folds, was edited, is not sent.
+    Mark,
+}
+
+/// A piece drawn.
+pub(crate) struct Drawn {
+    pub(crate) folds: bool,
+    pub(crate) part: Part,
+    pub(crate) piece: AnyElement,
+}
+
+impl Drawn {
+    pub(crate) fn alone(folds: bool, piece: AnyElement) -> Self {
+        Self {
+            folds,
+            part: Part::Words,
+            piece,
+        }
+    }
+}
+
 impl Piece<'_> {
+    pub(crate) fn part(&self, chat: &Conversation) -> Part {
+        match self {
+            Piece::Markdown(markdown::Block::Table(_)) | Piece::Fenced(..) => Part::Figure,
+            Piece::Conversation(Block::Code { .. }) => Part::Figure,
+            Piece::Conversation(Block::Attachment(_)) | Piece::Gallery(_) => Part::File,
+            Piece::Conversation(Block::Quote(spans)) if chat.quoted("", spans).is_some() => {
+                Part::Thing
+            }
+            Piece::Embed(..) | Piece::Remark(_) => Part::Thing,
+            Piece::Conversation(_) | Piece::Markdown(_) => Part::Words,
+        }
+    }
+
     pub(crate) fn folds(&self, chat: &Conversation) -> bool {
         match self {
             Piece::Conversation(Block::Attachment(_) | Block::Details { .. }) => false,
@@ -173,6 +220,84 @@ pub(crate) fn pieces<'a>(
         at += 1;
     }
     out
+}
+
+fn said_by_their_cards(chat: &Conversation, pieces: &[(usize, Piece<'_>)]) -> BTreeSet<usize> {
+    let carded = |block: usize, url: &str| {
+        pieces.iter().any(|(at, piece)| {
+            let is_its = matches!(piece, Piece::Embed(link, _) if link == url);
+            is_its & (*at == block)
+        })
+    };
+    let says_no_more = |block: usize, span: &Span| {
+        let [Mark::Link(url)] = &span.marks[..] else {
+            return span.text.trim().is_empty();
+        };
+        let is_its_title = chat.preview_label(url) == Some(span.text.as_str());
+        (is_its_title | (span.text == *url)) & carded(block, url)
+    };
+    (pieces.iter())
+        .filter_map(|(at, piece)| match piece {
+            Piece::Conversation(Block::Paragraph(spans)) => {
+                let has_a_card = spans.iter().any(|span| !span.marks.is_empty());
+                let is_said = spans.iter().all(|span| says_no_more(*at, span));
+                (has_a_card & is_said).then_some(*at)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// A piece that stands in a message, whose it is there and whether it goes on the list over it.
+pub(crate) struct Standing<'p, 'a> {
+    pub(crate) index: usize,
+    pub(crate) piece: Piece<'p>,
+    pub(crate) whose: Whose<'a>,
+    pub(crate) goes_on_a_list: bool,
+}
+
+fn is_a_list_item(piece: &Piece<'_>) -> bool {
+    match piece {
+        Piece::Conversation(Block::Paragraph(spans)) => {
+            conversations_contract::list_item(spans).is_some()
+        }
+        _ => false,
+    }
+}
+
+pub(crate) fn standing<'p, 'a>(
+    chat: &Conversation,
+    blocks: &[Block],
+    whose: Whose<'a>,
+    pieces: Vec<(usize, Piece<'p>)>,
+) -> Vec<Standing<'p, 'a>> {
+    let said_twice = match chat.full_width {
+        true => said_by_their_cards(chat, &pieces),
+        false => BTreeSet::new(),
+    };
+    let mut over_is_an_item = false;
+    (pieces.into_iter())
+        .map(|(index, piece)| (index, piece, whose.at(index, blocks)))
+        .filter(|(index, piece, whose)| {
+            let gives_way = match (whose.rising, piece) {
+                (Some(_), Piece::Embed(..)) => true,
+                (None, Piece::Conversation(_)) => said_twice.contains(index),
+                _ => false,
+            };
+            !gives_way && !piece.drawn_by(whose.carded)
+        })
+        .map(|(index, piece, whose)| {
+            let is_an_item = is_a_list_item(&piece);
+            let goes_on_a_list = is_an_item && over_is_an_item;
+            over_is_an_item = is_an_item;
+            Standing {
+                index,
+                piece,
+                whose,
+                goes_on_a_list,
+            }
+        })
+        .collect()
 }
 
 // A press on a link or a mention in a markdown block, opened as one in a

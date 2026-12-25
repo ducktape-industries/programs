@@ -56,9 +56,8 @@ pub(crate) fn thread(
         .child(replies)
         .children(body);
     let (inset, face, gap) = match (phone, chat.full_width) {
-        (true, true) => (space::BLOCK, space::HAIR, space::BLOCK),
+        (_, true) => (space::BLOCK, space::HAIR, space::BLOCK),
         (true, false) => (space::BLOCK, ladder.avatar.side, space::MD),
-        (false, true) => (super::message::EDGE, space::HAIR, space::BLOCK),
         (false, false) => (super::message::EDGE, super::message::FACE, space::MD),
     };
     let under_the_face = div()

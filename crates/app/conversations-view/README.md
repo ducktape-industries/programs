@@ -446,20 +446,29 @@ resource's title, the conversation's topic and its number, a line each. The plac
 type stays the size it is and what stood around the words goes (`ui/full.rs`, and `ui/phone/full.rs`
 for what a phone alone draws). On a desktop the messages, the field and what stands between them (the
 line over it, a message being edited, the count of those chosen) stand in one column of at most 768 px in
-the middle of the pane, since a wider line is hard to read along; the hover's actions, the arrows' cells and an author's status stay as they were:
+the middle of the pane, since a wider line is hard to read along, and begin at one edge in it (`full::edge`);
+the hover's actions, the arrows' cells and an author's status stay as they were:
 
-- The reader's own words stand in a soft box at the right with their time at its left, under no face
-  and no name. Anyone else's run from edge to edge under one line: a small face, the name and the time.
+- A ground means one thing: the reader's own, their words and the field they write in. Their words stand
+  in a soft box at the right with their time at its left, under no face and no name, and what they hand
+  over stands outside it, so no box holds another: a card, a table and code as wide as the pane, a
+  picture and a file at the right, as wide as they are (`full::own`). Anyone else's run from edge to
+  edge under one line: a small face, the name and the time.
 - A post that goes on its author's run has no such line. Its marks (the dots, the lock, an embedder's
   own) stand in the right margin, or beside the box of the reader's own, so nothing below them moves.
 - On a phone, where a post was written from, and what debug mode says of it, stand on no line of the
   message. They open with the card a press on its name opens, and a post without a name shows them under
   More of the actions a held press opens (`post_debug::about`). A message held lifts as it stands here,
   the reader's own in its box (`message::still`, and Holding a message below).
-- Words stand on the page, and a thing among them stands on one soft ground as wide as they are, so
-  where it starts and ends is plain without a border: a screen or a diagram
-  (`json_render::Stance::Filled`) and a link's card (`LinkCard::boxed`), its chevron after its words.
-  What stands on a ground is drawn with `Theme::on_ground`, and so is what the reader's own box holds.
+- What a piece is says how it is set (`markup::Part`). A figure stands between two rules as wide as the
+  words and with nothing round it, as print sets one: a table, its columns sharing that width by their
+  longest words (`markdown::ruled`), code, which names a file and no language, and a screen or a diagram
+  (`json_render::Stance::Ruled`). A thing to open stands in one line round it, in
+  the page's own colour, so it stands off a row that lights: a link's card (`LinkCard::slim`), its chevron
+  after its words, a file, a snippet and a recording.
+- A line that is nothing but links, by their addresses or their things' titles, whose cards stand under
+  it is not drawn, since it says the same twice. A link in words of the author's own stays, and so does
+  one still being written, whose card waits.
 - What is under way stands once, over the field (`ui/strip.rs`), in place of the marks under
   messages, the end row and a thread's foot: who is at work in the conversation the pane shows, one
   that moves before one that waits, then in a thread the unfinished work its messages link in the

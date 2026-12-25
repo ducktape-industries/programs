@@ -179,29 +179,36 @@ pub(super) fn replies_button(
     id: impl Into<ElementId>,
     (replies, count): (String, Stateful<Div>),
     mark: crate::ui::reply_mark::Replies,
-    theme: &Theme,
-    active: bool,
+    is_bare: bool,
+    (theme, active): (&Theme, bool),
     click: impl Fn(&ClickEvent, &mut Window, &mut view::App) + 'static,
 ) -> impl IntoElement {
     let button = div()
         .id(id)
         .h(px(REPLIES_HEIGHT))
-        .px(design::space::SM)
         .flex()
         .items_center()
         .gap(design::space::XS)
-        .border_1()
-        .border_color(theme.border)
-        .bg(theme.background)
         .text_size(design::text::SECONDARY)
-        .text_color(theme.foreground)
-        .cursor_pointer()
-        .hover(|style| {
-            style
-                .bg(theme.surface_raised)
-                .border_color(theme.border_strong)
-        })
-        .active(|style| style.bg(theme.accent_soft))
+        .cursor_pointer();
+    let button = match is_bare {
+        true => button
+            .text_color(theme.muted)
+            .hover(|style| style.text_color(theme.foreground)),
+        false => button
+            .px(design::space::SM)
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.background)
+            .text_color(theme.foreground)
+            .hover(|style| {
+                style
+                    .bg(theme.surface_raised)
+                    .border_color(theme.border_strong)
+            })
+            .active(|style| style.bg(theme.accent_soft)),
+    };
+    let button = button
         .aria_label(mark.label(&replies))
         .on_click(click)
         .consumes_click()

@@ -242,6 +242,11 @@ fn compose(
         .id("chat-room-compose")
         .when(chat.fits_frame(), |compose| compose.flex_none())
         .p(design::space::MD)
+        .px(super::full::edge_or(
+            chat,
+            Pane::Timeline,
+            design::space::MD,
+        ))
         .when(is_under_a_line, |compose| compose.pt(design::space::HAIR))
         .block_mouse_except_scroll()
         .child(chat.with_close(field, cx, ladder))

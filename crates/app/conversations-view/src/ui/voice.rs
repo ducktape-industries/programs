@@ -8,6 +8,7 @@ use view::prelude::*;
 use view::wire::{CanvasCommand, CanvasShape, Curve, Timing};
 use view::{Canvas, Div, Level, Rems, Stateful};
 
+use super::full;
 use crate::composer::{Attaching, Click, Draft, Event, Target, attachments};
 use crate::voice::{Bar, Carried, Heard, Refusal, Saying, Stage, Voice};
 use crate::{Conversation, words};
@@ -243,7 +244,7 @@ fn plate(
         .px(design::space::SM)
         .border_1()
         .border_color(theme.border)
-        .bg(theme.surface)
+        .bg(full::in_a_line(chat, theme))
         .child(disc)
         .child(div().w(design::space::LG).flex_none())
         .child(wave(voice, listened, &bars, theme))
@@ -265,7 +266,7 @@ pub(crate) fn card(
         Carried::Reading => None,
     };
     let beside = match chat.full_width {
-        true => super::phone::beside_its_words(),
+        true => Rems(0.),
         false => ladder.avatar.side + design::space::MD,
     };
     let margins = design::space::BLOCK * 2. + beside;

@@ -9,7 +9,7 @@ use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Img, Stateful};
 
-use super::button;
+use super::{button, full};
 use crate::attach::gallery::{InPlace, PicturePlace, opens_in_place};
 use crate::attach::{Enlarged, Picture, Place, Unread, Watching};
 use crate::copy_picture::Holder;
@@ -237,7 +237,7 @@ pub(crate) fn view(
         .p(design::space::SM)
         .border_1()
         .border_color(theme.border)
-        .bg(theme.surface)
+        .bg(full::in_a_line(chat, theme))
         .child(lead)
         .child(named)
         .child(save);

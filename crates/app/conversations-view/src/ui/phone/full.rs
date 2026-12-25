@@ -1,5 +1,5 @@
-//! A phone's messages where words take the whole width (`Given::full_width`): the reader's own in a
-//! soft box at the right with their time beside it, anyone else's from edge to edge under a small
+//! A phone's messages where words take the whole width (`Given::full_width`): the reader's own words
+//! in a soft box at the right with their time beside it, anyone else's from edge to edge under a small
 //! face and a name. What a name no longer says opens from it, or from a long press.
 use conversations_contract::frame::Slot;
 use view::design::{Ladder, space};
@@ -8,22 +8,18 @@ use view::{Div, FontWeight, Rems, Stateful};
 
 use super::message::{beside_the_name, lock, profile, said, under};
 use crate::message::ChatMessage;
-use crate::ui::full::{self, ASIDE, FACE};
-pub(super) use crate::ui::full::{edge, is_own};
+use crate::ui::full::{self, FACE};
+pub(super) use crate::ui::full::{between, edge, is_own, parts, unconfirmed};
 use crate::ui::message::taken;
 use crate::ui::{accessory, answering};
 use crate::worn::Beside;
 use crate::{Conversation, Pane};
 
-const HEADED_TOP: Rems = space::XL;
+const HEADED_TOP: Rems = full::TURN;
 const UNHEADED_TOP: Rems = space::SM;
 const BETWEEN: Rems = space::XXS;
 const HEAD_TAKES: Rems = Rems(HEADED_TOP.0 - UNHEADED_TOP.0);
 const OWN_TAKES: Rems = Rems(HEAD_TAKES.0 - BETWEEN.0);
-
-pub(super) fn beside_its_words() -> Rems {
-    ASIDE + space::SM + space::LG * 2.
-}
 
 pub(super) fn edges<E: Styled>(
     row: E,
@@ -48,11 +44,7 @@ pub(super) fn content(
     ladder: &Ladder,
 ) -> Div {
     let is_own = is_own(chat, message);
-    let its_theme = match is_own {
-        true => theme.on_ground(),
-        false => *theme,
-    };
-    let said = said(chat, message, pane, cx, &its_theme, ladder);
+    let said = said(chat, message, pane, cx, theme, ladder);
     let under = under(chat, message, pane, cx, theme, ladder);
     let column = div().flex_1().min_w(px(0.)).flex().flex_col().gap(BETWEEN);
     let took = message.took.head;
@@ -63,7 +55,8 @@ pub(super) fn content(
             let byline = byline((message, worn), pane, beside, cx, theme, ladder);
             taken(took, key, (HEAD_TAKES, BETWEEN), byline)
         });
-        return column.children(byline).children(said).children(under);
+        let said = full::parts(said, full::between(chat, message));
+        return column.children(byline).child(said).children(under);
     }
     let aside = aside(chat, message, pane, cx, theme, ladder);
     let unsent = full::unsent(chat, message, cx, theme, ladder);

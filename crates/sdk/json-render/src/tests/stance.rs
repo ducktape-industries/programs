@@ -1,4 +1,4 @@
-//! One screen drawn at each stance: what it says stays, and a filled one stands whole on one ground.
+//! One screen drawn at each stance: what it says stays, and a ruled one stands between two rules, in no box.
 use super::*;
 use crate::{Setting, Stance};
 
@@ -11,6 +11,12 @@ const OF_CARDS: &str = r#"{"root":"week","elements":{
     "week":{"type":"Stack","props":{},"children":["opened","merged"]},
     "opened":{"type":"Card","props":{"title":"Opened"},"children":[]},
     "merged":{"type":"Card","props":{"title":"Merged"},"children":[]}
+}}"#;
+
+const COUNTS: &str = r#"{"root":"all","elements":{
+    "all":{"type":"Stack","props":{},"children":["days","table"]},
+    "days":{"type":"BarGraph","props":{"data":[{"label":"Mon","value":9},{"label":"Tue","value":9}]}},
+    "table":{"type":"Table","props":{"columns":["What","Before"],"rows":[["a key to its letter","25.7ms"],["short"]]}}
 }}"#;
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
@@ -29,8 +35,10 @@ impl Render for Stands {
         let ladder = design::POINTER;
         let screens = [
             ("boxed", Stance::Boxed, CLOSED),
-            ("filled", Stance::Filled, CLOSED),
-            ("cards", Stance::Filled, OF_CARDS),
+            ("ruled", Stance::Ruled, CLOSED),
+            ("cards", Stance::Ruled, OF_CARDS),
+            ("boxed-counts", Stance::Boxed, COUNTS),
+            ("ruled-counts", Stance::Ruled, COUNTS),
         ]
         .map(|(key, stance, source)| {
             let setting = Setting {
@@ -44,18 +52,29 @@ impl Render for Stands {
 }
 
 #[test]
-fn a_filled_screen_is_the_ground_of_the_card_at_its_root_and_its_bars_are_thinner() {
+fn a_ruled_screen_stands_between_two_rules_its_cards_bare_and_its_lying_bars_thinner() {
     let mut cx = TestAppContext::new();
     let _stands = cx.open::<Stands>();
     cx.run_until_parked();
-    let ground = |key: &str| cx.style(key).background.is_some();
-    assert_eq!(["boxed-spec", "filled-spec"].map(ground), [false, true]);
-    assert_eq!(["boxed-closed", "filled-closed"].map(ground), [true, false]);
+    let rules = |key: &str| {
+        let lines = &cx.style(key).border_widths;
+        [lines.top, lines.bottom, lines.left].map(|line| line.is_some())
+    };
+    assert_eq!(rules("boxed-spec"), [false; 3]);
+    assert_eq!(rules("ruled-spec"), [true, true, false]);
+    let boxed = |key: &str| {
+        let card = cx.style(key);
+        (card.background.is_some(), card.border_widths.left.is_some())
+    };
+    assert_eq!(boxed("boxed-closed"), (true, true));
+    for bare in ["ruled-spec", "ruled-closed", "cards-opened", "cards-merged"] {
+        assert_eq!(boxed(bare), (false, false), "{bare}");
+    }
     let bar = |key: &str| {
         let bar = cx.style(&format!("{key}-people-fill-0")).size.height;
         view::testing::drawn_px(bar).expect("a bar's height")
     };
-    assert!(bar("filled") < bar("boxed"));
+    assert!(bar("ruled") < bar("boxed"));
     for said in ["Closed", "this week", "Ada"] {
         let times = cx.texts().iter().filter(|text| *text == said).count();
         assert_eq!(times, 2, "{said}, on both");
@@ -63,12 +82,30 @@ fn a_filled_screen_is_the_ground_of_the_card_at_its_root_and_its_bars_are_thinne
 }
 
 #[test]
-fn cards_within_a_filled_screen_stand_apart_on_its_one_ground() {
+fn a_ruled_screens_bars_are_of_one_tone_and_its_tables_columns_share_its_width() {
     let mut cx = TestAppContext::new();
     let _stands = cx.open::<Stands>();
     cx.run_until_parked();
-    assert!(cx.style("cards-spec").background.is_some());
-    for card in ["cards-opened", "cards-merged"] {
-        assert!(cx.style(card).border_widths.left.is_some(), "{card}");
+    let tones = |key: &str| {
+        let bar = |at: usize| cx.style(&format!("{key}-days-fill-{at}"));
+        bar(0).background == bar(1).background
+    };
+    assert_eq!(["boxed-counts", "ruled-counts"].map(tones), [false, true]);
+    let ruled = cx.node("ruled-counts-table-grid");
+    let rows = ruled.children()[0].children();
+    let shares = rows.iter().map(|row| {
+        let cells = row.children().iter();
+        let share = |cell: &view::wire::Node| {
+            let style = cell.style().expect("a cell's style");
+            cx.styles()[style].flex_grow
+        };
+        cells.map(share).collect::<Vec<_>>()
+    });
+    for shares in shares {
+        assert_eq!(
+            shares,
+            [Some(19.), Some(6.)],
+            "in every row, the short one too"
+        );
     }
 }

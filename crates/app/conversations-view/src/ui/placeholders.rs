@@ -26,7 +26,7 @@ pub(crate) fn messages(chat: &Conversation, pane: Pane, theme: &Theme) -> Statef
             if chat.full_width {
                 let lines = div()
                     .w_full()
-                    .px(design::space::LG)
+                    .px(design::space::BLOCK)
                     .pt(design::space::XL)
                     .child(placeholder::line(body, TITLE, fill))
                     .child(placeholder::line(body, CAPTION, fill));

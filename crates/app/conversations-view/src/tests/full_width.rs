@@ -5,10 +5,12 @@ use super::linked::{NOW, Works, ada_the_agent, bound, linking, says, standing, t
 use super::*;
 use ::store::standings::{On, Stage};
 use conversations::frame::Given;
+use conversations::{Block, Mark, Span};
 use harness::{ActivityState, Asking, PostDetails, PostFacts, TurnNow};
 use view::methods::{BlobGet, ChainHeads, Framing, FramingGiven, Head, LinkPlace, LinkVisit};
+use view::testing::drawn_px;
 use view::wire::Node;
-use view::wire::gpui::Rgba;
+use view::wire::gpui::{AlignItems, Rgba};
 
 const IN_THE_ROOM: &str = "chat-under-way-Timeline";
 const IN_THE_THREAD: &str = "chat-under-way-Thread(2)";
@@ -37,16 +39,21 @@ pub(super) fn drawn(
         ..Head::default()
     });
     cx.host().stream::<HostRoute>().send(route);
+    let given = Given {
+        full_width,
+        ..Given::default()
+    };
+    framed(&mut cx, &given);
+    (cx, view)
+}
+
+fn framed(cx: &mut TestAppContext, given: &Given) {
     cx.host().stream::<FramingGiven>().send(Framing {
-        given: conversations::frame::encode(&Given {
-            full_width,
-            ..Given::default()
-        }),
+        given: conversations::frame::encode(given),
         hears: false,
         ..Framing::default()
     });
     cx.run_until_parked();
-    (cx, view)
 }
 
 fn work(conversation: u64, state: ActivityState) -> harness::Mark {
@@ -269,27 +276,147 @@ fn a_threads_line_unfolds_to_its_unfinished_work_and_a_press_opens_one() {
     assert_eq!(opened, [task(7)]);
 }
 
+fn screen() -> Block {
+    Block::Code {
+        lang: Some("json-render".into()),
+        text: r#"{"root":"said","elements":{"said":{"type":"Text","props":{"text":"92%"}}}}"#
+            .into(),
+    }
+}
+
+fn paragraph(text: &str, mark: Option<Mark>) -> Block {
+    Block::Paragraph(vec![Span {
+        text: text.into(),
+        marks: mark.into_iter().collect(),
+    }])
+}
+
+fn of(from: u64, seq: u64, blocks: Vec<Block>) -> MsgRow {
+    MsgRow {
+        blocks,
+        ..row(seq, from, "said in blocks")
+    }
+}
+
 #[test]
-fn a_links_card_and_a_screen_stand_on_a_ground_of_their_own_between_the_words() {
+fn a_links_card_stands_in_a_line_and_a_screen_between_two_rules_on_no_ground() {
     for full_width in [true, false] {
         let works = Works::default();
         let talk = Talk::new();
-        let screen = conversations::Block::Code {
-            lang: Some("json-render".into()),
-            text: r#"{"root":"said","elements":{"said":{"type":"Text","props":{"text":"92%"}}}}"#
-                .into(),
-        };
-        let mut shown = row(2, 8, "how wide the words are");
-        shown.blocks.push(screen);
-        talk.rows
-            .replace(vec![linking(row(1, 8, ""), &task(7)), shown]);
+        let words = paragraph("how wide the words are", None);
+        talk.rows.replace(vec![
+            linking(row(1, 8, ""), &task(7)),
+            of(8, 2, vec![words, screen()]),
+        ]);
         let (cx, _view) = drawn(full_width, page_wide(), talk, |cx| works.serve(cx));
         let card = cx.style("chat-message-m1-block-0-embed-0-card");
-        assert_eq!(card.border_widths.left.is_some(), !full_width);
-        assert_eq!(card.background.is_some(), full_width);
+        assert!(card.border_widths.left.is_some());
         let screen = cx.style("chat-message-m2-block-1-spec");
-        assert_eq!(screen.background.is_some(), full_width);
+        let rules = [screen.border_widths.top, screen.border_widths.bottom];
+        assert_eq!(rules.map(|rule| rule.is_some()), [full_width; 2]);
+        assert!(screen.border_widths.left.is_none());
+        assert!(screen.background.is_none());
     }
+}
+
+#[test]
+fn a_line_that_is_only_a_link_gives_way_to_its_card_and_words_of_ones_own_stay() {
+    for (full_width, touch) in [(true, true), (true, false), (false, true), (false, false)] {
+        let works = Works::default();
+        let talk = Talk::new();
+        let link = task(7);
+        let named = paragraph("the task", Some(Mark::Link(link.clone())));
+        talk.rows
+            .replace(vec![linking(row(1, 8, ""), &link), of(8, 2, vec![named])]);
+        let (mut cx, _view) = drawn(full_width, page_wide(), talk, |cx| works.serve(cx));
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        for message in ["m1", "m2"] {
+            assert!(stands(&cx, message, "block-0-embed-0-card"), "{message}");
+        }
+        assert_eq!(stands(&cx, "m1", "block-0"), !full_width);
+        assert!(stands(&cx, "m2", "block-0"));
+    }
+}
+
+#[test]
+fn the_readers_own_box_holds_words_alone_and_what_they_hand_over_stands_outside_it() {
+    for touch in [true, false] {
+        let works = Works::default();
+        let talk = Talk::new();
+        let link = task(7);
+        let code = Block::Code {
+            lang: Some("rust".into()),
+            text: "fn main() {}".into(),
+        };
+        let asked = paragraph("could you look at this", None);
+        let after = paragraph("it fails on a phone", None);
+        let handed = paragraph(&link, Some(Mark::Link(link.clone())));
+        talk.rows.replace(vec![
+            of(7, 1, vec![asked, code, after]),
+            of(7, 2, vec![handed]),
+        ]);
+        let (mut cx, _view) = drawn(true, page_wide(), talk, |cx| works.serve(cx));
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        let said = |cx: &TestAppContext, part: &str| says(cx, &format!("chat-message-m1-{part}"));
+        assert_eq!(said(&cx, "own"), ["could you look at this"]);
+        assert_eq!(said(&cx, "own-2"), ["it fails on a phone"]);
+        assert!(!stands(&cx, "m2", "own"), "no words, so no box");
+        for handed in ["m1-block-1-panel", "m2-block-0-embed-0-card"] {
+            let key = format!("chat-message-{handed}");
+            assert!(cx.find(&key).is_some(), "{handed}");
+            assert!(has_the_whole_width(&cx, cx.root(), &key), "{handed}");
+        }
+    }
+}
+
+#[test]
+fn what_a_fold_leaves_no_line_to_has_no_box_until_there_is_one() {
+    for touch in [true, false] {
+        let works = Works::default();
+        let talk = Talk::new();
+        let code = Block::Code {
+            lang: None,
+            text: "fn main() {}".into(),
+        };
+        let long = paragraph("a long account of it", None);
+        let last = paragraph("and what came of it", None);
+        talk.rows.replace(vec![of(7, 1, vec![long, code, last])]);
+        let (mut cx, _view) = drawn(true, page_wide(), talk, |cx| works.serve(cx));
+        cx.simulate_touch(touch);
+        let given = Given {
+            full_width: true,
+            fold: true,
+            ..Given::default()
+        };
+        framed(&mut cx, &given);
+        let measured = |cx: &mut TestAppContext, run: usize, height: f32| {
+            let sensor = format!("chat-message-m1-fold-{run}-measure");
+            cx.simulate_bounds(&sensor, (0., 0.), (300., height));
+            cx.run_until_parked();
+        };
+        measured(&mut cx, 0, 900.);
+        measured(&mut cx, 1, 40.);
+        measured(&mut cx, 2, 20.);
+        assert!(stands(&cx, "m1", "own"));
+        assert!(!stands(&cx, "m1", "own-2"), "no line left, so no box");
+        assert!(cx.has_text("Show more"));
+        measured(&mut cx, 0, 40.);
+        assert!(stands(&cx, "m1", "own-2"));
+        assert!(!cx.has_text("Show more"));
+    }
+}
+
+fn has_the_whole_width(cx: &TestAppContext, node: &Node, key: &str) -> bool {
+    let style = |node: &Node| node.style().map(|id| &cx.styles()[id]);
+    let whole = Some(view::relative(1.).into());
+    let hugs = style(node).and_then(|style| style.align_items) == Some(AlignItems::FlexEnd);
+    let within = node.children().iter().find(|child| holds(child, key));
+    within.is_none_or(|child| {
+        let is_whole = style(child).is_some_and(|style| style.size.width == whole);
+        (is_whole || !hugs) && has_the_whole_width(cx, child, key)
+    })
 }
 
 #[test]
@@ -376,11 +503,11 @@ fn off(ground: view::Hsla, laid: view::Hsla) -> f32 {
 
 #[test]
 fn a_links_card_stands_off_its_row_when_the_row_lights() {
-    for touch in [true, false] {
+    for (full_width, touch) in [(true, true), (true, false), (false, true), (false, false)] {
         let works = Works::default();
         let talk = Talk::new();
         (talk.rows).replace(vec![linking(row(1, 8, ""), &task(7))]);
-        let (mut cx, view) = drawn(false, page_wide(), talk, |cx| works.serve(cx));
+        let (mut cx, view) = drawn(full_width, page_wide(), talk, |cx| works.serve(cx));
         cx.simulate_touch(touch);
         cx.run_until_parked();
         let theme = cx.update(&view, |_, _, cx| *cx.global::<Theme>());
@@ -408,6 +535,34 @@ fn at_a_desk(full_width: bool, talk: Talk, serve: impl FnOnce(&mut TestAppContex
     cx.simulate_resize(1100., 780.);
     cx.run_until_parked();
     (cx, view)
+}
+
+#[test]
+fn on_a_desktop_words_the_days_line_and_the_field_begin_at_one_edge_and_bare_words_open_a_thread() {
+    let edge = |cx: &TestAppContext, key: &str| {
+        drawn_px(cx.style(key).padding.left.map(Into::into)).expect("how far in it is set")
+    };
+    for full_width in [true, false] {
+        let works = Works::default();
+        let talk = Talk::new();
+        talk.rows
+            .borrow_mut()
+            .iter_mut()
+            .for_each(|row| row.time = NOW);
+        talk.replies.borrow_mut().push(MsgRow {
+            thread: Some(1),
+            time: NOW,
+            ..row(5, 8, "the one reply")
+        });
+        let (cx, _view) = at_a_desk(full_width, talk, |cx| works.serve(cx));
+        let words = edge(&cx, "chat-message-m1-card");
+        for others in ["chat-day-m1", "chat-room-compose"] {
+            assert_eq!(edge(&cx, others) == words, full_width, "{others}");
+        }
+        let replies = cx.style("chat-message-m1-replies");
+        assert_eq!(replies.border_widths.left.is_none(), full_width);
+        assert!(cx.has_text("1 reply"));
+    }
 }
 
 #[test]

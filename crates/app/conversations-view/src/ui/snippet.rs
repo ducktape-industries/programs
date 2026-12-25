@@ -4,6 +4,7 @@ use conversations_contract::message::Attachment;
 use view::design::Ladder;
 use view::prelude::*;
 
+use super::full;
 use crate::snippets::{PREVIEW_LINES, lang, preview};
 use crate::{Conversation, words};
 
@@ -96,9 +97,10 @@ pub(crate) fn view(
         .child(copy)
         .child(save);
     let lang = lang(&file.name);
-    let panel = match ladder.touch {
-        true => markdown::phone::code_box(&key, lang, &shown, ladder, theme),
-        false => markdown::desktop::code(&key, lang, &shown, theme),
+    let panel = match (chat.full_width, ladder.touch) {
+        (true, _) => markdown::ruled::source(&key, lang, &shown, ladder, theme).into_any_element(),
+        (false, true) => markdown::phone::code_box(&key, lang, &shown, ladder, theme),
+        (false, false) => markdown::desktop::code(&key, lang, &shown, theme),
     };
     let toggle = (lines > PREVIEW_LINES).then(|| {
         let toggled = key.clone();
@@ -122,7 +124,7 @@ pub(crate) fn view(
         .p(design::space::SM)
         .border_1()
         .border_color(theme.border)
-        .bg(theme.surface)
+        .bg(full::in_a_line(chat, theme))
         .child(head)
         .child(panel)
         .children(toggle)

@@ -1209,7 +1209,7 @@ fn embedded(view: &Pages, row: u64, link: &str, cx: Cx, k: &Kit) -> AnyElement {
         unfolded: view.embed_open(row, link),
         whole: false,
         arriving: false,
-        boxed: true,
+        slim: false,
         frame_h: |_| px(EMBED_MAX_H),
     };
     let id = format!("pages-embed-{row}");

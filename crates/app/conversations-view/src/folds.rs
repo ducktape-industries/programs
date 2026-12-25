@@ -1,11 +1,12 @@
-//! A long message drawn shut to ten lines of its text until the reader opens it with Show more,
-//! while its embedder folds long messages (`Given::fold`); its pictures, files, quotes and Details
-//! draw whole and count no line; and the Details folds and snippets a reader opened in place.
+//! A long message shut to ten lines of its text until Show more, where its embedder folds long ones (`Given::fold`):
+//! pictures, files, quotes and Details draw whole and count no line, and a run of text left with no line is measured
+//! under the one over it, with no box or gap of its own. And the Details and snippets a reader opened in place.
 use std::collections::{BTreeMap, BTreeSet};
 
 use view::prelude::*;
 use view::{Div, Rems};
 
+use crate::markup::{Drawn, Part};
 use crate::message::ChatMessage;
 use crate::{Conversation, Pane};
 
@@ -126,42 +127,49 @@ pub(crate) fn body(
     chat: &Conversation,
     pane: Pane,
     message: &ChatMessage,
-    pieces: Vec<(bool, AnyElement)>,
+    pieces: Vec<Drawn>,
     column: impl Fn() -> Div,
     cx: &mut Context<Conversation>,
-) -> AnyElement {
+) -> Vec<(Part, AnyElement)> {
     let fold = chat.fold_of(pane, message);
-    if !fold.on {
-        let pieces = pieces.into_iter().map(|(_, piece)| piece);
-        return column().children(pieces).into_any_element();
-    }
-    let mut parts: Vec<(bool, Vec<AnyElement>)> = Vec::new();
-    for (text, piece) in pieces {
+    let mut parts: Vec<((bool, Part), Vec<AnyElement>)> = Vec::new();
+    for Drawn { folds, part, piece } in pieces {
+        let part = match chat.full_width {
+            true => part,
+            false => Part::Words,
+        };
+        let is = (folds & fold.on, part);
         match parts.last_mut() {
-            Some((true, run)) if text => run.push(piece),
-            _ => parts.push((text, vec![piece])),
+            Some((last, run)) if *last == is => run.push(piece),
+            _ => parts.push((is, vec![piece])),
         }
     }
-    let runs = parts.iter().filter(|(text, _)| *text).count();
-    let mut drawn = Vec::new();
+    let runs = parts.iter().filter(|((folds, _), _)| *folds).count();
+    let mut drawn: Vec<(Part, Div)> = Vec::new();
     let mut run = 0;
-    for (text, pieces) in parts {
-        if !text {
-            drawn.extend(pieces);
+    for ((folds, part), pieces) in parts {
+        let pieces = column().children(pieces);
+        if !folds {
+            drawn.push((part, pieces));
             continue;
         }
-        let at = (run, runs);
-        drawn.push(clip(
-            pane,
-            message,
-            &fold,
-            at,
-            column().children(pieces),
-            cx,
-        ));
+        let has_no_line = fold.limit(run) == Some(0);
+        let clip = clip(pane, message, &fold, (run, runs), pieces, cx);
         run += 1;
+        match drawn.pop() {
+            Some((over, seen)) if has_no_line => {
+                let unseen = div().absolute().top_0().left_0().right_0().child(clip);
+                drawn.push((over, seen.relative().child(unseen)));
+            }
+            over => {
+                drawn.extend(over);
+                drawn.push((part, div().flex().flex_col().child(clip)));
+            }
+        }
     }
-    column().children(drawn).into_any_element()
+    (drawn.into_iter())
+        .map(|(part, seen)| (part, seen.into_any_element()))
+        .collect()
 }
 
 fn clip(

@@ -25,8 +25,8 @@ pub enum Stance {
     /// Each card in a box of its own.
     #[default]
     Boxed,
-    /// Whole on one soft ground, a card at its root having no box, and a lying chart's bars thin.
-    Filled,
+    /// Whole between two rules, no card in a box, and a chart's bars in one tone, a lying one's thin.
+    Ruled,
 }
 
 /// What the place a screen is drawn in says of it: how it stands there, and when its text was
@@ -87,11 +87,6 @@ pub fn render(
     let state = surface.get().state();
     let asks = !spec.queries.is_empty();
     let open = asks.then(|| spec.withheld.open(&state));
-    let is_filled = hooks.stance == Stance::Filled;
-    let theme = match is_filled {
-        true => theme.on_ground(),
-        false => *theme,
-    };
     let draw = Draw {
         app: cx,
         surface: surface.clone(),
@@ -101,7 +96,7 @@ pub fn render(
         absent: surface.get().absent(),
         answers_overrun: asks.then(|| overrun(&spec, &state)).flatten(),
         ladder: *ladder,
-        theme,
+        theme: *theme,
         hooks: hooks.clone(),
     };
     let its_own = overrun(&spec, open.as_ref().unwrap_or(&state));
@@ -111,15 +106,13 @@ pub fn render(
         _ => None,
     }
     .or_else(|| draw.undrawn(source));
-    div()
+    let screen = match (hooks.stance, &body) {
+        (Stance::Ruled, Some(_)) => design::ruled(theme).py(space::LG),
+        _ => div().w_full().flex().flex_col(),
+    };
+    screen
         .id(format!("{key}-spec"))
-        .w_full()
-        .flex()
-        .flex_col()
         .gap(space::SM)
-        .when(is_filled & body.is_some(), |screen| {
-            screen.p(space::MD).bg(theme.code)
-        })
         .children(body)
         .children(
             [false, true]
@@ -351,11 +344,6 @@ impl Draw<'_> {
             .map(|base| base.replace('/', "-"))
             .unwrap_or_default();
         format!("{}-{key}{suffix}", self.key)
-    }
-
-    fn is_root(&self, id: &str) -> bool {
-        let root = self.spec.root.as_deref();
-        root.is_some_and(|root| self.id(root, &Scope::default()) == id)
     }
 
     fn act(&self, effects: Vec<Effect>, bindings: Vec<Value>, scope: &Scope) -> Act {
@@ -595,13 +583,17 @@ impl Draw<'_> {
             .into_any_element()
     }
 
-    fn gap(word: Option<&str>) -> gpui::Rems {
-        match word {
+    fn gap(&self, word: Option<&str>) -> gpui::Rems {
+        let between_boxes = match word {
             Some("none") => rems(0.),
             Some("sm") => space::XS,
             Some("lg") => space::MD,
             Some("xl") => space::LG,
             _ => space::SM,
+        };
+        match self.hooks.stance {
+            Stance::Boxed => between_boxes,
+            Stance::Ruled => between_boxes * 2.,
         }
     }
 
@@ -705,7 +697,9 @@ impl Draw<'_> {
             .p(space::MD)
             .border_1()
             .border_color(self.theme.border)
-            .bg(self.theme.surface)
+            .when(self.hooks.stance == Stance::Boxed, |panel| {
+                panel.bg(self.theme.surface)
+            })
     }
 
     fn title(&self, words: String) -> Div {
@@ -727,10 +721,9 @@ impl Draw<'_> {
         let title = text(props, "title").map(|title| self.title(title));
         let about = text(props, "description").map(|words| self.muted(words));
         let head: Vec<Div> = title.into_iter().chain(about).collect();
-        let has_the_ground = (self.hooks.stance == Stance::Filled) & self.is_root(id);
-        let card = match has_the_ground {
-            false => self.panel(id.to_owned()).children(head),
-            true => {
+        let card = match self.hooks.stance {
+            Stance::Boxed => self.panel(id.to_owned()).children(head),
+            Stance::Ruled => {
                 let one_line = div().flex().flex_wrap().items_end().gap(space::SM);
                 let heads = (!head.is_empty()).then(|| one_line.children(head));
                 let bare = div().id(id.to_owned()).flex().flex_col().gap(space::SM);
@@ -756,7 +749,7 @@ impl Draw<'_> {
             .id(id.to_owned())
             .w_full()
             .flex()
-            .gap(Self::gap(text(props, "gap").as_deref()));
+            .gap(self.gap(text(props, "gap").as_deref()));
         let stack = match horizontal {
             true => stack.flex_row().flex_wrap(),
             false => stack.flex_col(),
@@ -784,7 +777,7 @@ impl Draw<'_> {
             .w_full()
             .grid()
             .grid_cols(columns)
-            .gap(Self::gap(text(props, "gap").as_deref()))
+            .gap(self.gap(text(props, "gap").as_deref()))
             .children(children)
             .into_any_element()
     }
@@ -1072,6 +1065,10 @@ impl Draw<'_> {
         let width = columns
             .len()
             .max(rows.iter().map(Vec::len).max().unwrap_or(0));
+        if self.hooks.stance == Stance::Ruled {
+            let ruled = self.ruled_table(id, width, &columns, &rows, accounts);
+            return table.child(ruled).children(caption).into_any_element();
+        }
         let theme = self.theme;
         let ladder = self.ladder;
         let header = std::iter::once(columns);
@@ -1109,6 +1106,38 @@ impl Draw<'_> {
             .child(grid)
             .children(caption)
             .into_any_element()
+    }
+
+    fn ruled_table(
+        &self,
+        id: &str,
+        width: usize,
+        columns: &[String],
+        rows: &[Vec<String>],
+        accounts: &[Value],
+    ) -> Stateful<Div> {
+        let said = || std::iter::once(columns).chain(rows.iter().map(Vec::as_slice));
+        let words = |row: &[String], at: usize| row.get(at).cloned().unwrap_or_default();
+        let shares = design::column_shares(
+            said().map(|row| (0..width).map(move |at| row.get(at).map_or("", String::as_str))),
+        );
+        let cells = said().enumerate().map(|(r, row)| {
+            let named = r
+                .checked_sub(1)
+                .and_then(|row| self.face(accounts.get(row)));
+            let first = div()
+                .flex()
+                .items_center()
+                .gap(space::SM)
+                .children(named)
+                .child(div().min_w_0().child(words(row, 0)));
+            let others = (1..width).map(|at| words(row, at).into_any_element());
+            std::iter::once(first.into_any_element())
+                .chain(others)
+                .collect()
+        });
+        let grid = format!("{id}-grid");
+        design::shared_columns(grid, &shares, cells, &self.ladder, &self.theme)
     }
 
     fn heading(&self, id: &str, props: &Map<String, Value>) -> AnyElement {
@@ -2177,6 +2206,7 @@ impl Draw<'_> {
     }
 
     fn metric(&self, id: &str, props: &Map<String, Value>) -> AnyElement {
+        let label = text(props, "label").unwrap_or_default();
         let value = match props.get("value").filter(|value| !value.is_null()) {
             Some(value) => value.clone(),
             None => text(props, "statePath")
@@ -2211,11 +2241,10 @@ impl Draw<'_> {
             .flex()
             .flex_col()
             .gap(space::XXS)
-            .child(design::eyebrow(
-                text(props, "label").unwrap_or_default(),
-                &self.ladder,
-                &self.theme,
-            ))
+            .child(match self.hooks.stance {
+                Stance::Boxed => design::eyebrow(label, &self.ladder, &self.theme),
+                Stance::Ruled => self.caption(label),
+            })
             .child(
                 div()
                     .id(format!("{id}-figure"))

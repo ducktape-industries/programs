@@ -22,10 +22,6 @@ mod thread;
 pub(crate) use thread::{body as thread_body, replies as thread_replies};
 mod timeline;
 
-pub(crate) fn beside_its_words() -> view::Rems {
-    full::beside_its_words()
-}
-
 pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> AnyElement {
     let theme = *cx.global::<Theme>();
     let ladder = &design::TOUCH;
