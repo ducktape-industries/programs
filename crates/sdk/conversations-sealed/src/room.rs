@@ -305,40 +305,65 @@ pub async fn kept_posts<C: Client>(
     Ok(kept.filter(|(_, blocks)| *blocks != unopened).collect())
 }
 
+/// The posts at `seqs`, each by itself: what this device kept opens whatever becomes of the rest,
+/// and a post that does not open closes no other.
 pub async fn open_posts<C: Client>(
     host: &C::Host,
     held: &Held<C>,
     place: &str,
     seqs: &[u64],
 ) -> Result<BTreeMap<u64, Opened>, Error> {
-    let mut kept = kept_posts::<C>(host, held, place, seqs).await?;
+    let kept = kept_posts::<C>(host, held, place, seqs).await?;
+    let unread: Vec<u64> = (seqs.iter().copied())
+        .filter(|seq| !kept.contains_key(seq))
+        .collect();
+    let read = open_unread::<C>(host, held, place, &unread).await;
+    let read = read.unwrap_or_else(|fault| {
+        host.log(&format!(
+            "sealed messages: {place} is not read past what is kept: {fault:?}"
+        ));
+        let closed = unread.iter().map(|&seq| (seq, Opened::Unopenable));
+        closed.collect()
+    });
+    let kept = kept
+        .into_iter()
+        .map(|(seq, blocks)| (seq, Opened::Blocks(blocks)));
+    Ok(kept.chain(read).collect())
+}
+
+async fn open_unread<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    place: &str,
+    unread: &[u64],
+) -> Result<BTreeMap<u64, Opened>, Error> {
     let keys = held.keys(host);
     let mut read_to = keys.cursor(place.to_owned()).await?;
-    let ahead: Vec<u64> = (seqs.iter().copied())
-        .filter(|seq| !kept.contains_key(seq) && *seq > read_to)
+    let ahead: Vec<u64> = (unread.iter().copied())
+        .filter(|seq| *seq > read_to)
         .collect();
     let group = match ahead.is_empty() {
         true => None,
         false => group::<C>(host, place).await?,
     };
+    let mut opened = BTreeMap::new();
     if let Some(group) = group {
         read_on::<C>(host, held, place, &group).await?;
-        kept.extend(kept_posts::<C>(host, held, place, &ahead).await?);
+        opened = kept_posts::<C>(host, held, place, &ahead).await?;
         read_to = keys.cursor(place.to_owned()).await?;
     }
-    let (passed, later): (Vec<u64>, Vec<u64>) = (seqs.iter().copied())
-        .filter(|seq| !kept.contains_key(seq))
-        .partition(|seq| *seq <= read_to);
-    let mut recovered = recover::<C>(host, held, place, &passed).await?;
-    let opened = kept
-        .into_iter()
-        .map(|(seq, blocks)| (seq, Opened::Blocks(blocks)));
-    let later = later.into_iter().map(|seq| (seq, Opened::Later));
-    let passed = passed.into_iter().map(|seq| {
-        let blocks = recovered.remove(&seq);
-        (seq, blocks.map_or(Opened::Unopenable, Opened::Blocks))
-    });
-    Ok(opened.chain(later).chain(passed).collect())
+    let passed: Vec<u64> = (unread.iter().copied())
+        .filter(|seq| *seq <= read_to && !opened.contains_key(seq))
+        .collect();
+    opened.extend(recover::<C>(host, held, place, &passed).await?);
+    let as_opened = |&seq: &u64| {
+        let closed = match seq <= read_to {
+            true => Opened::Unopenable,
+            false => Opened::Later,
+        };
+        (seq, opened.remove(&seq).map_or(closed, Opened::Blocks))
+    };
+    Ok(unread.iter().map(as_opened).collect())
 }
 
 async fn recover<C: Client>(
@@ -359,16 +384,33 @@ async fn recover<C: Client>(
     let rows = host.query(asked).await?;
     let mut history = History::default();
     for row in rows.iter().filter(|row| lost.contains(&row.seq)) {
-        let opened = history.open::<C>(host, held, place, row).await?;
-        let blocks =
-            opened.and_then(|(plain, sender)| said_blocks::<C>(held, row, &plain, &sender));
-        let Some(blocks) = blocks else {
-            continue;
-        };
-        keep_blocks::<C>(host, held, &post_key(place, row.seq), &blocks).await?;
-        recovered.insert(row.seq, blocks);
+        match recover_one::<C>(host, held, place, &mut history, row).await {
+            Ok(Some(blocks)) => {
+                recovered.insert(row.seq, blocks);
+            }
+            Ok(None) => {}
+            Err(fault) => host.log(&format!(
+                "sealed messages: {} of {place} is not opened: {fault:?}",
+                row.seq
+            )),
+        }
     }
     Ok(recovered)
+}
+
+async fn recover_one<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    place: &str,
+    history: &mut History,
+    row: &MlsRow,
+) -> Result<Option<Vec<Block>>, Error> {
+    let opened = history.open::<C>(host, held, place, row).await?;
+    let blocks = opened.and_then(|(plain, sender)| said_blocks::<C>(held, row, &plain, &sender));
+    if let Some(blocks) = &blocks {
+        keep_blocks::<C>(host, held, &post_key(place, row.seq), blocks).await?;
+    }
+    Ok(blocks)
 }
 
 pub async fn read<C: Client>(

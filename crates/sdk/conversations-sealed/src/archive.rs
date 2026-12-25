@@ -12,7 +12,7 @@ use mls_view::{Program, fault, refused};
 
 use crate::{
     Client, Held, PAGE, Sealed, Sent, archive_key, key_at, named_generation, open, seal,
-    shared_state,
+    shared_state, stored,
 };
 
 const PENDING: &str = "mls/archives";
@@ -202,9 +202,20 @@ async fn opened<C: Client>(
         return Ok(None);
     };
     let (place, room) = placed(named);
-    let label = row_label(&C::resource(place), room, held.account, row.epoch);
-    let snapshot =
-        open(&key, &label, &row.sealed).ok_or_else(|| fault("an archive row does not open"))?;
+    let now = C::resource(place);
+    let stored = stored::<C>(host, held).await?;
+    let opened = stored.every_program(&now.program).find_map(|program| {
+        let sealed_as = Resource::new(program, &now.kind, &now.id);
+        let label = row_label(&sealed_as, room, held.account, row.epoch);
+        open(&key, &label, &row.sealed)
+    });
+    let Some(snapshot) = opened else {
+        host.log(&format!(
+            "archive: the row of {named} at epoch {} does not open",
+            row.epoch
+        ));
+        return Ok(None);
+    };
     form::read(&snapshot)
         .map(|content| Some(content.to_vec()))
         .map_err(refused)

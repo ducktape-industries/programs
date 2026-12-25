@@ -2,6 +2,7 @@
 //! device enters its account, loses its keys, changes its signing key, is closed at any moment or
 //! comes back by the words its person wrote down, the room starts again, and each still reads on.
 use std::cell::Cell;
+use std::marker::PhantomData;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -35,7 +36,26 @@ const BO: u64 = 2;
 const DM: &str = "dm-1-2";
 const WORDS: [u8; 32] = [0x77; 32];
 
-struct Rooms;
+/// The id chat runs under in the view a device has open.
+trait Named: 'static {
+    const PROGRAM: &'static str;
+}
+
+struct Now;
+
+struct BeforeTheRename;
+
+impl Named for Now {
+    const PROGRAM: &'static str = chat::PROGRAM;
+}
+
+impl Named for BeforeTheRename {
+    const PROGRAM: &'static str = "chat";
+}
+
+struct RoomsOf<N>(PhantomData<N>);
+
+type Rooms = RoomsOf<Now>;
 
 type Turns = Rc<RefCell<BTreeMap<String, Arc<Mutex<()>>>>>;
 
@@ -64,10 +84,10 @@ struct ReadsOut {
     most: Cell<usize>,
 }
 
-struct Hand {
+struct Hand<N: Named = Now> {
     machine: Machine,
     account: u64,
-    slot: Slot<Sealed<Rooms>>,
+    slot: Slot<Sealed<RoomsOf<N>>>,
     sends: Cell<bool>,
 }
 
@@ -212,8 +232,8 @@ impl Machine {
     }
 }
 
-impl Client for Rooms {
-    const PROGRAM: &'static str = chat::PROGRAM;
+impl<N: Named> Client for RoomsOf<N> {
+    const PROGRAM: &'static str = N::PROGRAM;
     const WORDS: Words = Words {
         unopened: "sealed",
         waits: "waits",
@@ -225,7 +245,7 @@ impl Client for Rooms {
     type Keys<'a> = KeptAt<'a, Machine>;
 
     async fn open(host: &Machine, chain: Vec<u8>, account: u64) -> Result<Kept, Error> {
-        Kept::open(host, NAMES, chain, account, Sealed::<Rooms>::group_id).await
+        Kept::open(host, NAMES, chain, account, Sealed::<Self>::group_id).await
     }
 
     fn keys<'a>(host: &'a Machine, kept: &'a Kept) -> KeptAt<'a, Machine> {
@@ -233,7 +253,10 @@ impl Client for Rooms {
     }
 
     fn resource(place: &str) -> Resource {
-        chat::room(place)
+        Resource {
+            program: N::PROGRAM.into(),
+            ..chat::room(place)
+        }
     }
 
     fn place(resource: &Resource) -> String {
@@ -303,14 +326,6 @@ impl Hand {
         }
     }
 
-    fn closed(self) -> Hand {
-        Hand {
-            slot: Slot::default(),
-            sends: Cell::new(true),
-            ..self
-        }
-    }
-
     fn in_windows(self, count: usize) -> Vec<Hand> {
         let turns = Turns::default();
         let window = |_| {
@@ -339,8 +354,27 @@ impl Hand {
             ..hand
         }
     }
+}
 
-    fn held(&self) -> Rc<Held<Rooms>> {
+impl<N: Named> Hand<N> {
+    fn with_chat_named<M: Named>(self) -> Hand<M> {
+        Hand {
+            machine: self.machine,
+            account: self.account,
+            slot: Slot::default(),
+            sends: self.sends,
+        }
+    }
+
+    fn closed(self) -> Hand<N> {
+        Hand {
+            slot: Slot::default(),
+            sends: Cell::new(true),
+            ..self
+        }
+    }
+
+    fn held(&self) -> Rc<Held<RoomsOf<N>>> {
         block_on(mls_view::ready(&self.machine, &self.slot, self.account)).unwrap()
     }
 
@@ -354,15 +388,21 @@ impl Hand {
 
     fn keep_devices(&self, pressed: bool) -> bool {
         let host = &self.machine;
-        block_on(keep_account::<Rooms>(host, &self.held(), host.key, pressed)).unwrap()
+        block_on(keep_account::<RoomsOf<N>>(
+            host,
+            &self.held(),
+            host.key,
+            pressed,
+        ))
+        .unwrap()
     }
 
-    async fn standing(&self, held: &Held<Rooms>) -> Result<(Group, Standing), Error> {
+    async fn standing(&self, held: &Held<RoomsOf<N>>) -> Result<(Group, Standing), Error> {
         let host = &self.machine;
-        let readers = Rooms::readers(host, DM).await?;
-        let group = group::<Rooms>(host, DM).await?;
+        let readers = RoomsOf::<N>::readers(host, DM).await?;
+        let group = group::<RoomsOf<N>>(host, DM).await?;
         let group = group.ok_or_else(|| fault("the room has no group"))?;
-        let standing = read::<Rooms>(host, held, DM, &group, &readers).await?;
+        let standing = read::<RoomsOf<N>>(host, held, DM, &group, &readers).await?;
         Ok((group, standing))
     }
 
@@ -374,7 +414,7 @@ impl Hand {
     }
 
     fn seal(&self) {
-        block_on(seal_room::<Rooms>(&self.machine, &self.held(), DM)).unwrap();
+        block_on(seal_room::<RoomsOf<N>>(&self.machine, &self.held(), DM)).unwrap();
         self.archive();
     }
 
@@ -382,7 +422,7 @@ impl Hand {
         let held = self.held();
         block_on(async {
             let (ended, _) = self.standing(&held).await?;
-            restart::<Rooms>(&self.machine, &held, DM, &ended).await
+            restart::<RoomsOf<N>>(&self.machine, &held, DM, &ended).await
         })
         .unwrap();
         self.archive();
@@ -390,7 +430,7 @@ impl Hand {
 
     fn archive(&self) {
         if self.sends.get() {
-            block_on(send_archives::<Rooms>(&self.machine, &self.held()));
+            block_on(send_archives::<RoomsOf<N>>(&self.machine, &self.held()));
         }
     }
 
@@ -404,7 +444,7 @@ impl Hand {
         };
         block_on(async {
             let (_, standing) = self.standing(&held).await?;
-            let sent = post::<Rooms>(&self.machine, &held, DM, standing.owed, words).await?;
+            let sent = post::<RoomsOf<N>>(&self.machine, &held, DM, standing.owed, words).await?;
             sent.taken()
         })?;
         self.archive();
@@ -429,7 +469,7 @@ impl Hand {
         let opened = block_on(async {
             let rows = host.query(asked).await?;
             let seqs: Vec<u64> = rows.iter().map(|row| row.seq).collect();
-            open_posts::<Rooms>(host, &held, DM, &seqs).await
+            open_posts::<RoomsOf<N>>(host, &held, DM, &seqs).await
         });
         let said = |opened| match opened {
             Opened::Blocks(blocks) => blocks[0].spans()[0].text.clone(),
@@ -488,6 +528,10 @@ fn archive_at_once(windows: &[Hand]) {
 }
 
 fn network() -> Rc<MockChain> {
+    network_where(false)
+}
+
+fn network_where(chat_was_renamed: bool) -> Rc<MockChain> {
     let roles = MockHost::roles_with(chat::ROLE, chat::PROGRAM);
     let mut chain = MockChain::founded(roles);
     chain.seat::<identity::Identity>(identity::PROGRAM);
@@ -500,6 +544,9 @@ fn network() -> Rc<MockChain> {
         host.borrow_mut().verifier = Some(Box::new(|_, _, _, _, _| true));
     }
     chain.at(2, NOW);
+    if chat_was_renamed {
+        rename_chat(&chain);
+    }
     for (key, name) in [(LAPTOP, "Ada"), (DESK, "Bo")] {
         let create = identity::Op::Create {
             name: name.into(),
@@ -520,6 +567,15 @@ fn network() -> Rc<MockChain> {
     };
     (chain.submit(signed(LAPTOP), chat::PROGRAM, &open)).unwrap();
     Rc::new(chain)
+}
+
+/// From here on what is written of chat is kept under the id it had before.
+fn rename_chat(chain: &MockChain) {
+    let (before, now) = (BeforeTheRename::PROGRAM, Now::PROGRAM);
+    for program in [identity::PROGRAM, conversations::PROGRAM] {
+        chain.host(program).renamed(before, now);
+    }
+    chain.rename(before, now).unwrap();
 }
 
 fn approve(chain: &MockChain, by: &[u8], key: &[u8]) {
@@ -543,6 +599,13 @@ fn remove(chain: &MockChain, by: &[u8], key: &[u8]) {
         key: key.to_vec(),
     };
     (chain.submit(signed(by), identity::PROGRAM, &remove)).unwrap();
+}
+
+fn spoil_the_archive(chain: &MockChain) {
+    let mut host = chain.host(conversations::PROGRAM).borrow_mut();
+    let rows = (host.state.iter_mut()).filter(|(key, _)| key.starts_with(b"archive/"));
+    let spoiled = rows.map(|(_, row)| *row.last_mut().unwrap() ^= 1);
+    assert!(spoiled.count() > 0, "a row was archived");
 }
 
 fn new_keys(chain: &Rc<MockChain>, account: u64, key: &'static [u8]) -> Hand {
@@ -592,9 +655,12 @@ fn joined_by_the_words(chain: &Rc<MockChain>, key: &'static [u8]) -> Hand {
 }
 
 fn talking() -> (Rc<MockChain>, Hand, Hand) {
-    let chain = network();
-    let laptop = Hand::new(&chain, ADA, LAPTOP);
-    let desk = Hand::new(&chain, BO, DESK);
+    talking_on(network())
+}
+
+fn talking_on<N: Named>(chain: Rc<MockChain>) -> (Rc<MockChain>, Hand<N>, Hand<N>) {
+    let laptop = Hand::new(&chain, ADA, LAPTOP).with_chat_named::<N>();
+    let desk = Hand::new(&chain, BO, DESK).with_chat_named::<N>();
     assert!(laptop.open_chat(), "an account's first device founds");
     assert!(desk.open_chat());
     laptop.seal();
@@ -602,6 +668,15 @@ fn talking() -> (Rc<MockChain>, Hand, Hand) {
     laptop.say("hi").unwrap();
     assert_eq!(desk.reads(), ["hello", "hi"]);
     (chain, laptop, desk)
+}
+
+fn started_again_on_the_phone_alone(chain: &Rc<MockChain>) -> Hand {
+    approve(chain, LAPTOP, PHONE);
+    let phone = Hand::new(chain, ADA, PHONE);
+    assert!(!phone.open_chat(), "the laptop has not let it in");
+    phone.say("from the phone").unwrap();
+    assert_eq!(phone.reads(), ["sealed", "sealed", "from the phone"]);
+    phone
 }
 
 #[test]
@@ -929,6 +1004,45 @@ fn a_device_whose_accounts_other_device_is_asleep_starts_a_room_again_and_writes
     let all = [&all[..], &["awake again"]].concat();
     assert_eq!(phone.reads(), all);
     assert_eq!(desk.reads(), all);
+}
+
+#[test]
+fn what_was_archived_before_chat_was_renamed_opens_once_the_sleeping_device_wakes_after_it() {
+    let (chain, laptop, desk) = talking_on::<BeforeTheRename>(network_where(true));
+    let laptop = laptop.with_chat_named::<Now>();
+    let desk = desk.with_chat_named::<Now>();
+    let phone = started_again_on_the_phone_alone(&chain);
+
+    laptop.open_chat();
+    assert!(phone.open_chat());
+    let all = ["hello", "hi", "from the phone"];
+    assert_eq!(phone.reads(), all);
+    assert_eq!(laptop.reads(), all);
+    assert_eq!(desk.reads(), all);
+}
+
+#[test]
+fn an_archive_row_that_does_not_open_closes_its_own_posts_alone() {
+    let (chain, laptop, _desk) = talking();
+    spoil_the_archive(&chain);
+    let phone = started_again_on_the_phone_alone(&chain);
+
+    laptop.open_chat();
+    assert!(phone.open_chat());
+    assert_eq!(phone.reads(), ["sealed", "sealed", "from the phone"]);
+    assert_eq!(laptop.reads(), ["hello", "hi", "from the phone"]);
+}
+
+#[test]
+fn what_a_device_kept_opens_with_the_node_out_of_reach() {
+    let (_chain, laptop, desk) = talking();
+    laptop.say("on Saturday?").unwrap();
+    let held = desk.held();
+    desk.machine.offline.set(true);
+    let opened = block_on(open_posts::<Rooms>(&desk.machine, &held, DM, &[1, 2, 3])).unwrap();
+    let opens = opened.values();
+    let opens = opens.map(|opened| matches!(opened, Opened::Blocks(_)));
+    assert_eq!(opens.collect::<Vec<_>>(), [true, true, false]);
 }
 
 #[test]

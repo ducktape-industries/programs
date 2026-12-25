@@ -83,6 +83,13 @@ impl Stored {
         self.kept.get(program).map_or(program, String::as_str)
     }
 
+    /// Every id `program` has had, its first one first.
+    pub fn every_program<'a>(&'a self, program: &'a str) -> impl Iterator<Item = &'a str> {
+        let first = self.program(program);
+        let later = self.kept.iter().filter(move |(_, kept)| *kept == first);
+        std::iter::once(first).chain(later.map(|(name, _)| name.as_str()))
+    }
+
     pub fn current_program<'a>(&'a self, program: &'a str) -> &'a str {
         self.now.get(program).map_or(program, String::as_str)
     }
@@ -113,6 +120,25 @@ pub async fn stored<F: Future<Output = Result<PageResponse<(String, Name)>, Erro
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_id_a_program_has_had_is_named_from_any_of_them() {
+        let kept_as_rooms = || Name::StoredAs("rooms".into());
+        let stored = Stored::of(vec![
+            ("o/rooms".into(), kept_as_rooms()),
+            ("p/rooms".into(), kept_as_rooms()),
+            ("rooms".into(), Name::Now("p/rooms".into())),
+            ("o/files".into(), Name::StoredAs("files".into())),
+        ]);
+        let had = |program: &str| {
+            let every = stored.every_program(program).map(str::to_owned);
+            every.collect::<Vec<_>>()
+        };
+        for program in ["rooms", "o/rooms", "p/rooms"] {
+            assert_eq!(had(program), ["rooms", "o/rooms", "p/rooms"]);
+        }
+        assert_eq!(had("never/renamed"), ["never/renamed"]);
+    }
 
     #[test]
     fn a_resource_is_called_by_its_kind_and_a_number_or_name_a_person_would_say() {

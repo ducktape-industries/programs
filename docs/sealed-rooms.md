@@ -171,7 +171,8 @@ of it.
 
 The plaintext of a post is `SealedPost { message_id, blocks }` (conversations' contract), so a post's
 text is bound to its id. A device keeps what it opened, sealed under its own store key, since
-MLS lets each message key be used once.
+MLS lets each message key be used once. Each post opens by itself (`open_posts`): one that does not
+open closes no other, and with the node out of reach what the device kept opens still.
 
 In conversations-view `chat::SEALED` is never shown for a post the device may yet open: a sealed row
 is listed once its embedder answered it, with its words, or with the view's own "🔒 This message
@@ -243,7 +244,9 @@ client that signs keeps the same rows (chat-view is one). Its keys and seals:
   `devices/<program>/<account>/<generation>`.
 - Every seal is XChaCha20-Poly1305 under that key, a random 24-byte nonce before the ciphertext, with
   a label as associated data: `archive chain <device group place> <d>` for the chain link made at d,
-  and `archive <room key> <account> <epoch>` for an archive row.
+  and `archive <room key> <account> <epoch>` for an archive row. A room's key names its program by the
+  id the program had when the row was sealed, so a reader tries every id it has had
+  (`conversations_contract::view::Stored::every_program`): a rename closes no row.
 - An archive row's plaintext is `mls_member::Member::snapshot` of the room: borsh of the group id and
   the openmls storage entries keyed by it plus its own leaf's encryption key pair, as openmls 0.9.2's
   memory storage writes them. `mls_member::Past::open` loads it into a fresh openmls provider.

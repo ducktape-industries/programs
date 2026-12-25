@@ -5,7 +5,9 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 use std::marker::PhantomData;
+use std::rc::Rc;
 
+use conversations_contract::view::Stored;
 use conversations_contract::{
     AccountSeat, Group, Leaf, MlsRow, Op, Resource, generation_of, placed,
 };
@@ -81,7 +83,7 @@ pub trait Client: 'static {
 #[derive(Default)]
 pub struct Local {
     devices: RefCell<Option<(String, u64)>>,
-    kept: RefCell<Option<String>>,
+    stored: RefCell<Option<Rc<Stored>>>,
     emulation: RefCell<Option<Vec<u8>>>,
     commits: room::Commits,
     sending: futures::lock::Mutex<()>,
@@ -153,14 +155,19 @@ pub(crate) fn named_generation(row: &MlsRow) -> u64 {
     read.map_or(0, |said| generation_of(&said.group_id))
 }
 
-async fn kept<C: Client>(host: &C::Host, held: &Held<C>) -> Result<String, Error> {
-    if let Some(kept) = held.local.kept.borrow().clone() {
-        return Ok(kept);
+async fn stored<C: Client>(host: &C::Host, held: &Held<C>) -> Result<Rc<Stored>, Error> {
+    if let Some(stored) = held.local.stored.borrow().clone() {
+        return Ok(stored);
     }
-    let stored = conversations_contract::view::stored(|asked| host.query(asked)).await?;
-    let kept = stored.program(C::PROGRAM).to_owned();
-    *held.local.kept.borrow_mut() = Some(kept.clone());
-    Ok(kept)
+    let read = conversations_contract::view::stored(|asked| host.query(asked)).await?;
+    let stored = Rc::new(read);
+    *held.local.stored.borrow_mut() = Some(stored.clone());
+    Ok(stored)
+}
+
+async fn kept<C: Client>(host: &C::Host, held: &Held<C>) -> Result<String, Error> {
+    let stored = stored::<C>(host, held).await?;
+    Ok(stored.program(C::PROGRAM).to_owned())
 }
 
 async fn kept_group<C: Client>(

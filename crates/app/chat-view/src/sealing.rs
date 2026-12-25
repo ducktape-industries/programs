@@ -864,7 +864,12 @@ pub(crate) async fn shown(
                 resource: crate::place::resource(&channel),
                 seqs: unopened,
             };
-            host.query(asked).await?
+            host.query(asked).await.unwrap_or_else(|refusal| {
+                host.log(format!(
+                    "sealed messages: {channel}'s from before MLS are not read: {refusal:?}"
+                ));
+                Vec::new()
+            })
         }
     };
     let mut behind = false;
