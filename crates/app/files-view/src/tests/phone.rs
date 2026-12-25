@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use files::DiffKind;
-use view::methods::Submit;
+use view::methods::{ClipboardWrite, Submit};
 use view::testing::sweep;
 
 use super::*;
@@ -40,7 +40,9 @@ fn a_folder_screen_lists_its_entries_and_back_returns_to_the_places() {
     let mut cx = phone(&net);
     tap(&mut cx, "files/place/home");
     assert!(cx.has_text("notes.txt"), "{:?}", cx.texts());
-    assert!(cx.has_text("/home/dev"), "the path is the screen's caption");
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    tap(&mut cx, "files-path");
+    assert_eq!(cx.host().requests::<ClipboardWrite>(), ["/home/dev"]);
     assert!(cx.back_handler().is_some());
     cx.simulate_back();
     cx.run_until_parked();
@@ -57,6 +59,10 @@ fn a_file_screen_shows_what_it_is_and_its_text() {
     assert!(cx.has_text(NOTES), "{:?}", cx.texts());
     assert!(cx.has_text(words::kind(&file(), Preview::Text)));
     assert!(cx.has_text(&view::design::byte_size(NOTES.len() as u64)));
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    tap(&mut cx, "files-path");
+    let copied = cx.host().requests::<ClipboardWrite>();
+    assert_eq!(copied, ["/home/dev/notes.txt"]);
 }
 
 #[test]

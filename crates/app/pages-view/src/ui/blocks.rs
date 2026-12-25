@@ -533,7 +533,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     let card = (view.open_page.talk.open == Some(id))
         .then(|| super::discussion::bubble(view, id, cx, k))
         .flatten();
-    let working = working_marks(id, marks, k);
+    let working = working_marks(id, marks, cx, k);
     let under = (!working.is_empty()).then(|| {
         let key = ElementId::Name(format!("pages-row-{id}-working").into());
         working_view::under(key, working).pl(rem(24. * indent as f64))
@@ -744,13 +744,20 @@ fn faces(view: &Pages, id: u64, byline: &Byline, k: &Kit) -> Vec<Stateful<Div>> 
     faces
 }
 
-fn working_marks(id: u64, marks: &Marks, k: &Kit) -> Vec<Stateful<Div>> {
+fn working_marks(id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Vec<Stateful<Div>> {
     let shown = marks.working.get(&id).map_or(&[][..], Vec::as_slice);
     (shown.iter())
         .map(|shown| {
+            let (agent, conversation) = (shown.agent, shown.conversation);
+            let opens = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
+                view.open_work(agent, conversation, cx)
+            });
             let key = format!("pages-row-{id}-working-{}", shown.key);
             working_view::mark(ElementId::Name(key.into()), shown, &k.theme, &k.ladder)
-                .role(Role::Image)
+                .role(Role::Button)
+                .focusable()
+                .on_click(opens)
+                .consumes_click()
         })
         .collect()
 }
@@ -1889,6 +1896,7 @@ mod row_tests {
     use std::rc::Rc;
 
     use view::accounts::Accounts;
+    use view::methods::{LinkPlace, LinkVisit, Visit};
     use view::prelude::*;
     use view::testing::TestAppContext;
 
@@ -3596,6 +3604,20 @@ mod row_tests {
         let cx = discussed(2000., |_| {});
         assert!(cx.find(&mark).is_none(), "no one works");
         assert!(cx.find("pages-row-5-working").is_none());
+    }
+
+    #[test]
+    fn a_working_agents_line_opens_its_conversation_beside_the_page_at_a_press() {
+        let mark = mark_on(5, &at_work(5, 17));
+        for (width, touch) in [(2000., false), (390., true)] {
+            let mut cx = discussed_on(width, touch, working);
+            cx.host().handle::<LinkVisit>(|_| Ok(()));
+            cx.simulate_click(&mark);
+            cx.run_until_parked();
+            let link = working_view::work_link(CHAIN, 17, 170).expect("a conversation's link");
+            let beside = Visit::to(link, LinkPlace::Beside);
+            assert_eq!(cx.host().requests::<LinkVisit>(), [beside], "{width}");
+        }
     }
 
     #[test]

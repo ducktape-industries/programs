@@ -14,7 +14,8 @@ use view::design::Nav;
 use view::faces::Wearer;
 use view::prelude::*;
 
-use crate::state::{Route, Sheet};
+use crate::state::{ROOT, Route, Sheet};
+use crate::ui::COPIED_PATH;
 use crate::{Cx, Files, Kit, words};
 
 mod file;

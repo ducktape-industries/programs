@@ -20,7 +20,7 @@ pub(super) fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
         .id("files-file")
         .flex()
         .flex_col()
-        .child(crumbs(path, cx, k))
+        .child(crumbs(view, path, cx, k))
         .child(detail(view, path, cx, k))
         .into_any_element()
 }

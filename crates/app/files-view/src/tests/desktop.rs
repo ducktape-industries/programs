@@ -180,6 +180,23 @@ fn a_link_to_a_folder_opens_the_folder_at_its_own_path() {
 }
 
 #[test]
+fn the_path_of_a_folder_and_of_a_file_is_copied_from_its_crumbs() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    open_home(&mut cx);
+    cx.simulate_click("files-path");
+    cx.run_until_parked();
+    assert_eq!(cx.answers(), [(1, words::COPIED)]);
+    cx.simulate_click("files/entry/notes.txt");
+    cx.run_until_parked();
+    cx.simulate_click("files-path");
+    cx.run_until_parked();
+    let copied = cx.host().requests::<ClipboardWrite>();
+    assert_eq!(copied, ["/home/dev", "/home/dev/notes.txt"]);
+}
+
+#[test]
 fn a_crumb_opens_the_folder_it_names() {
     let net = seeded();
     let mut cx = desktop(&net);

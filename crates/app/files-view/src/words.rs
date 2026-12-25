@@ -139,6 +139,8 @@ pub const ACTIONS: &str = "Actions";
 pub const OPEN: &str = "Open";
 pub const COPY_LINK: &str = "Copy link";
 pub const LINK_COPIED: &str = "Link copied";
+pub const COPY_PATH: &str = "Copy path";
+pub const COPIED: &str = "Copied";
 pub const SAVE: &str = "Save";
 
 pub const SIZE: &str = "Size";
@@ -420,7 +422,7 @@ pub fn note(note: &Note) -> String {
     }
 }
 
-pub const GUARD: &str = "Guard";
+pub const GUARD: &str = "Limit who can edit";
 pub const ANYONE_WRITES: &str = "Anyone";
 
 pub const SEALED: &str = "Sealed";

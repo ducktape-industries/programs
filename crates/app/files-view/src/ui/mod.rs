@@ -243,8 +243,9 @@ fn noted(view: &Files, cx: &App, line: impl FnOnce(String) -> Div) -> Option<Sta
 }
 
 const CRUMB_REACHES: view::Rems = design::rem(3.);
+const COPIED_PATH: &str = "files-path";
 
-fn crumbs(path: &str, cx: Cx, k: &Kit) -> Stateful<Div> {
+fn crumbs(view: &Files, path: &str, cx: Cx, k: &Kit) -> Stateful<Div> {
     let mut folders = vec![(ROOT.to_owned(), words::EVERYTHING.to_owned())];
     let mut at = String::new();
     for segment in path.split('/').filter(|segment| !segment.is_empty()) {
@@ -294,6 +295,24 @@ fn crumbs(path: &str, cx: Cx, k: &Kit) -> Stateful<Div> {
         .role(Role::Navigation)
         .aria_label(words::PATH)
         .children(with_slashes(crumbs, k))
+        .children((path != ROOT).then(|| copies_the_path(view, path, cx, k)))
+}
+
+fn copies_the_path(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
+    let answer = view.answers.of(COPIED_PATH, cx);
+    let path = path.to_owned();
+    let copy = cx.listener(move |_: &mut Files, _: &ClickEvent, _, cx| {
+        design::copies(path.clone(), COPIED_PATH, |view| &mut view.answers, cx)
+    });
+    design::icon_button(
+        COPIED_PATH,
+        design::done_icon("copy", words::COPIED, answer, k.ladder.icon_row, &k.theme),
+        words::COPY_PATH,
+        &k.ladder,
+        &k.theme,
+        copy,
+    )
+    .into_any_element()
 }
 
 fn with_slashes(crumbs: impl Iterator<Item = Stateful<Div>>, k: &Kit) -> Vec<AnyElement> {

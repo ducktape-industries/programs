@@ -137,6 +137,18 @@ pub(super) fn data(text: impl Into<SharedString>, k: &Kit) -> Div {
         .child(text.into())
 }
 
+pub(super) fn path_to_copy(view: &Files, path: &str, cx: Cx, k: &Kit) -> Option<Div> {
+    let path = (path != ROOT).then_some(path)?;
+    let copies = design::value_to_copy(COPIED_PATH, "path", path, &k.ladder, &k.theme)
+        .mono()
+        .copies(&view.answers, |view: &mut Files| &mut view.answers, cx);
+    let row = div()
+        .px(space::BLOCK)
+        .text_type(k.ladder.caption)
+        .text_color(k.theme.muted);
+    Some(row.child(copies))
+}
+
 pub(super) fn quiet(id: &'static str, sentence: impl Into<SharedString>, k: &Kit) -> AnyElement {
     div()
         .id(id)

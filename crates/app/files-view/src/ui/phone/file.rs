@@ -1,4 +1,4 @@
-//! A file's screen: its name over its path, Save and its writes behind the title row's control,
+//! A file's screen: its name, Save and its writes behind the title row's control, its path,
 //! what it is and how big, then its picture or video, a markdown file, a `.spec.json` screen or a `.schema` record drawn, its text, where a link points,
 //! or that it is neither; nearest Expo screen `mobile/app/(tabs)/forge/[repo]/code/[...path].tsx`.
 use files_contract::NodeRow;
@@ -10,7 +10,7 @@ use crate::ui::file::{screen_key, video_screen};
 use view::file_preview::Preview;
 
 pub(super) fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
-    let page = page("files-file", name_of(path).to_owned(), view, cx, k).caption(path.to_owned());
+    let page = page("files-file", name_of(path).to_owned(), view, cx, k);
     let body = match view.file_at(path) {
         Some(file) => {
             let refusal = view.file.refused();
@@ -29,8 +29,9 @@ pub(super) fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
         },
     };
     let policy = crate::policies::row(view, cx, &k.ladder, &k.theme);
-    page.child(scroller("files-page").children(policy).child(body))
-        .into_any_element()
+    let copied = path_to_copy(view, path, cx, k);
+    let scroller = scroller("files-page").children(copied).children(policy);
+    page.child(scroller.child(body)).into_any_element()
 }
 
 fn opened(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {

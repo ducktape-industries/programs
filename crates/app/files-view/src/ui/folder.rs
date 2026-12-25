@@ -44,7 +44,7 @@ fn listed(view: &Files, path: &str, listing: Listing, cx: Cx, k: &Kit) -> AnyEle
         .min_h_full()
         .flex()
         .flex_col()
-        .child(crumbs(listing.crumbs, cx, k));
+        .child(crumbs(view, listing.crumbs, cx, k));
     if let Some(folder) = view.folder_at(path) {
         let writes = listing.writes.then(|| page_actions(view, cx, k)).flatten();
         let policy = listing

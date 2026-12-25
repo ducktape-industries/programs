@@ -1,5 +1,5 @@
-//! A folder's screen: its name over its path, its writes behind the
-//! title row's control, then its entries, each opening its folder or file.
+//! A folder's screen: its name, its writes behind the title row's
+//! control, its path, then its entries, each opening its folder or file.
 //! New design in the kit's look; nearest Expo screen
 //! `mobile/app/(tabs)/forge/[repo]/code/[...path].tsx` (a folder's rows).
 //! Reads the folder; writes the route and opens the page's writes.
@@ -8,7 +8,7 @@ use crate::menu::entry_key;
 use crate::state::{Folder, entry_glyph, name_of};
 
 pub(super) fn folder(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
-    let page = page("files-folder", name_of(path).to_owned(), view, cx, k).caption(path.to_owned());
+    let page = page("files-folder", name_of(path).to_owned(), view, cx, k);
     let body = match view.folder_at(path) {
         Some(folder) => {
             let writable = view.reader.writes(&folder.children());
@@ -50,6 +50,7 @@ pub(super) fn folder(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
         .map(|search| search.px(design::space::BLOCK));
     let seal = crate::sealing::seal_button(view, path, cx, &k.ladder, &k.theme);
     let scroller = scroller("files-page")
+        .children(path_to_copy(view, path, cx, k))
         .children(badge)
         .children(stands)
         .children(search)
