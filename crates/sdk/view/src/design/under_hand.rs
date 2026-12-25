@@ -466,7 +466,8 @@ mod tests {
                 cx.notify();
             });
             let row = under_hand("cards", "Cards", &self.over, &ladder, &theme, on_hand);
-            (0..MANY).fold(row.spread(self.spread()), |row, card| {
+            let row = row.spread(self.spread()).at(Some(self.at));
+            (0..MANY).fold(row, |row, card| {
                 row.place(format!("card-{card}"), format!("Card {card}"), div())
             })
         }

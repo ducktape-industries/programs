@@ -190,7 +190,7 @@ pub fn did(n: u64, by: u64, address: &str, kind: &str) -> Newest {
 }
 
 pub fn a_room() -> conversations_contract::Address {
-    let room = conversations_contract::Resource::new("chat", "room", "alive");
+    let room = conversations_contract::Resource::new("ducktape-industries/chat", "room", "alive");
     conversations_contract::Address::of(room)
 }
 

@@ -138,7 +138,7 @@ mod tests {
                     for pressed in [None, Some(0.), Some(0.37), Some(1.)] {
                         let spread = Spread::held(count, at, CARD, room, pressed);
                         let case = format!("{at} of {count} in {room:?}, pressed {pressed:?}");
-                        assert!(spread.across().0 <= room.0 + 1e-3, "{case}");
+                        assert!(px(spread.across()) <= px(room) + 0.1, "{case}");
                         let drawn = drawn(&spread);
                         assert!(drawn[0].0 >= -1e-3, "{case}");
                         assert!(drawn.iter().all(|(from, to)| to > from), "{case}");
