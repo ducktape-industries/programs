@@ -39,7 +39,8 @@ struct Asked {
     limit: u32,
 }
 
-/// `Failed` goes on as its notifier answers again; `Ended` is a list no notifier answers now.
+/// `Failed` goes on as its notifier answers again; `Ended` is a list no notifier answers now, and
+/// `Refused` one the app would not follow, which a press asks for again.
 #[derive(Default)]
 enum FoldState {
     #[default]
@@ -47,11 +48,12 @@ enum FoldState {
     Shown,
     Failed(String),
     Ended(String),
+    Refused(String),
 }
 
 impl Fold {
     fn ended(&self) -> bool {
-        matches!(self.state, FoldState::Ended(_))
+        matches!(self.state, FoldState::Ended(_) | FoldState::Refused(_))
     }
 }
 
@@ -134,7 +136,7 @@ impl Sidebar {
             Ok(FolderListing::Failed(why)) => FoldState::Failed(why),
             Ok(FolderListing::Unlisted) => FoldState::Ended(UNLISTED.to_owned()),
             Ok(FolderListing::Gone) => FoldState::Ended(GONE.to_owned()),
-            Err(refusal) => FoldState::Ended(refusal.to_string()),
+            Err(refusal) => FoldState::Refused(design::sentence(&refusal)),
         };
         if fold.ended() {
             fold.rows.clear();
@@ -278,7 +280,7 @@ impl Sidebar {
         let reads_more = fold.more & (fold.limit > fold.answered);
         let ends_in = match &fold.state {
             FoldState::Asking => Some(Line::Reading(format!("fold-end-{program}"))),
-            FoldState::Failed(why) => Some(end(why.clone(), true)),
+            FoldState::Failed(why) | FoldState::Refused(why) => Some(end(why.clone(), true)),
             FoldState::Ended(why) => Some(end(why.clone(), false)),
             FoldState::Shown if reads_more => Some(Line::Reading(format!("fold-end-{program}"))),
             FoldState::Shown if fold.more => Some(Line::More {

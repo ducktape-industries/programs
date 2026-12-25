@@ -1294,9 +1294,17 @@ pub fn sidebar_row(
         false => theme.sidebar,
     };
     let hovered = theme.sidebar_raised;
+    sidebar_line(id, ladder, theme)
+        .when(ladder.touch, Stateful::detent)
+        .bg(fill)
+        .hover(move |style| style.bg(hovered))
+}
+
+/// A line of the sidebar that only says something: it takes no press, so no ground comes under a
+/// pointer and a finger feels nothing as it passes.
+pub fn sidebar_line(id: impl Into<ElementId>, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     div()
         .id(id)
-        .when(ladder.touch, Stateful::detent)
         .flex()
         .w_full()
         .items_center()
@@ -1305,8 +1313,7 @@ pub fn sidebar_row(
         .when(ladder.narrow, Styled::flex_none)
         .min_h(ladder.row)
         .px(space::SM)
-        .bg(fill)
-        .hover(move |style| style.bg(hovered))
+        .bg(theme.sidebar)
 }
 
 pub fn sidebar_lead(icon: crate::Svg, strong: bool, theme: &Theme) -> Div {

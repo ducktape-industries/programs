@@ -220,17 +220,28 @@ fn approving_a_picked_request_moves_it_from_waiting_to_history() {
 
 #[test]
 fn a_send_still_out_stays_with_its_request_and_no_second_one_starts() {
-    let mut cx = alone(&book());
+    let book = book();
+    let mut cx = alone(&book);
     cx.host().never::<OpBulk>();
     press(&mut cx, "approval-waiting-3");
     press(&mut cx, "approval-verb-0");
     press(&mut cx, "approval-page-back");
     press(&mut cx, "approval-waiting-5");
-    press(&mut cx, "approval-verb-0");
+    for verb in ["approval-verb-0", "approval-verb-1"] {
+        let idle = cx.interactivity(verb).on_click.is_none();
+        assert!(idle, "{verb} of request 5 takes no press it would drop");
+    }
     press(&mut cx, "approval-page-back");
     press(&mut cx, "approval-waiting-3");
     let busy = cx.interactivity("approval-verb-0").on_click.is_none();
     assert!(busy, "the verb sent for request 3 is still out");
+    press(&mut cx, "approval-page-back");
+    press(&mut cx, "approval-waiting-5");
+    cx.host().handle::<OpBulk>(move |steps| Ok(book.run(steps)));
+    cx.host().answer_held::<OpBulk>();
+    cx.run_until_parked();
+    let takes = cx.interactivity("approval-verb-0").on_click.is_some();
+    assert!(takes, "once it is over the others can be answered");
     assert_eq!(cx.host().requests::<OpBulk>().len(), 1);
 }
 

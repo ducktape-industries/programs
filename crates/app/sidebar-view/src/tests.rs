@@ -1905,6 +1905,21 @@ fn the_plus_menu_offers_what_the_views_make_and_asks_the_slot_to_make_it() {
     cx.simulate_click("sidebar-menu/new-chat");
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<SlotCreate>(), vec![chat]);
+    assert!(cx.find("workspace-refused").is_none());
+
+    cx.host()
+        .refuse::<SlotCreate>("unavailable", "No view here makes that.");
+    cx.simulate_click("sidebar-new");
+    cx.run_until_parked();
+    cx.simulate_bounds("sidebar-menu-anchor", (160., 0.), (24., 24.));
+    cx.run_until_parked();
+    cx.simulate_click("sidebar-menu/new-chat");
+    cx.run_until_parked();
+    let said = "New chat didn’t open: No view here makes that.";
+    assert!(cx.has_text(said), "{:?}", cx.texts());
+    cx.simulate_click("workspace-refused");
+    cx.run_until_parked();
+    assert!(!cx.has_text(said));
 }
 
 #[test]
@@ -3197,6 +3212,9 @@ fn a_filing_the_hierarchy_refuses_shows_its_refusal_until_pressed() {
         cx.find("workspace-refused").is_some(),
         "the refusal shows where the drag let go"
     );
+    let is_told = |said: &String| said.contains("folder 1 is not yours to file in");
+    assert!(cx.texts().iter().any(is_told), "{:?}", cx.texts());
+    assert!(!cx.cut().iter().any(is_told), "{:?}", cx.cut());
     cx.simulate_click("workspace-refused");
     cx.run_until_parked();
     assert!(
@@ -5811,6 +5829,39 @@ fn an_unfolded_program_with_nothing_under_it_says_so() {
     cx.run_until_parked();
     assert!(cx.find("entry-chat/general").is_some());
     assert!(cx.find("nothing-chat").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_list_the_app_refuses_says_why_and_is_asked_for_again_by_a_press() {
+    let (mut cx, levels) = chat_among_resources();
+    cx.simulate_click("program-chat");
+    cx.run_until_parked();
+    let before = levels_asked(&cx).len();
+    let why = "This node holds no copy of the program that lists these.";
+    levels.end_refused("unavailable", why);
+    cx.run_until_parked();
+    assert!(cx.has_text(why), "{:?}", cx.texts());
+    assert!(!cx.cut().contains(&why.to_owned()), "{:?}", cx.cut());
+
+    cx.simulate_click("fold-end-chat");
+    cx.run_until_parked();
+    assert_eq!(levels_asked(&cx).len(), before + 1);
+    assert!(!cx.has_text(why), "the press is answered at once");
+    levels.send(chat_top());
+    cx.run_until_parked();
+    assert!(cx.find("entry-chat/general").is_some());
+}
+
+#[test]
+fn a_program_that_keeps_no_list_says_so_and_offers_no_press() {
+    let (mut cx, levels) = chat_among_resources();
+    cx.simulate_click("program-chat");
+    cx.run_until_parked();
+    levels.send(view::methods::FolderListing::Unlisted);
+    cx.run_until_parked();
+    let line = cx.interactivity("fold-end-chat");
+    assert!(line.on_click.is_none() && line.hover.is_none());
+    assert!(!cx.has_text("Try again"));
 }
 
 #[test]

@@ -665,9 +665,11 @@ impl Sidebar {
             .aria_label(format!("Dismiss: {refused}"))
             .focusable()
             .on_click(clears)
-            .child(design::row_words(design::row_caption(
-                refused, ladder, theme,
-            )))
+            .child(
+                design::row_words(refused)
+                    .text_type(ladder.caption)
+                    .text_color(theme.muted),
+            )
             .child(design::icon("x", ladder.icon_row).text_color(theme.muted));
         Some(design::pressed(row, ladder).into_any_element())
     }

@@ -756,7 +756,21 @@ fn what_is_signed_is_on_the_screen_whole_with_the_program_it_runs_on() {
         assert!(cx.has_text(said), "{said}: {texts:?}");
     }
     let full = |text: &String| text.starts_with('{') && text.contains("builds");
-    assert!(texts.iter().any(full), "{texts:?}");
+    let full = texts.iter().find(|text| full(text)).cloned();
+    let full = full.unwrap_or_else(|| panic!("{texts:?}"));
+
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    let taken = [("0", key), ("1", commit), ("3", short), ("in-full", full)];
+    for (at, whole) in taken {
+        press(&mut cx, &format!("approval-copy-3-{at}"));
+        let last = cx.host().requests::<ClipboardWrite>().pop();
+        assert_eq!(last, Some(whole), "{at}");
+    }
+    let answered: Vec<&str> = cx.answers().into_iter().map(|(_, said)| said).collect();
+    assert_eq!(answered, [words::COPIED; 4]);
+    for read_and_no_more in ["approval-copy-3-2", "approval-copy-3-4"] {
+        assert!(!shows(&cx, read_and_no_more), "{read_and_no_more}");
+    }
 }
 
 #[test]

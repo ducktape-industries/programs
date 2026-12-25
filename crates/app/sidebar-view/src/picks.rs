@@ -298,9 +298,13 @@ pub(crate) fn spot_of(line: &Line) -> Option<Spot> {
         | Line::Naming
         | Line::Reading(_)
         | Line::More { .. }
-        | Line::Nothing { .. } => return None,
+        | Line::Nothing { .. }
+        | Line::End { failed: false, .. } => return None,
         Line::End {
-            program, folder, ..
+            program,
+            folder,
+            failed: true,
+            ..
         } => Spot::End((program.clone(), folder.clone())),
     })
 }

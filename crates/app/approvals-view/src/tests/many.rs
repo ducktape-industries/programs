@@ -226,7 +226,20 @@ fn while_they_are_sent_nothing_else_starts_and_each_shows_where_it_stands() {
     let idle = cx.interactivity("approval-tick-5").on_click.is_none();
     assert!(idle, "no tick while they are sent");
     press(&mut cx, "approval-waiting-5");
+    let idle = cx.interactivity("approval-verb-0").on_click.is_none();
+    assert!(idle, "no verb of another request while they are sent");
+    assert_eq!(cx.host().requests::<OpBulk>().len(), 1);
+}
+
+#[test]
+fn an_alike_group_pressed_while_one_request_is_sent_is_gathered_and_waits_for_it() {
+    let mut cx = wide(&three());
+    cx.host().never::<OpBulk>();
+    press(&mut cx, "approval-waiting-5");
     press(&mut cx, "approval-verb-0");
+    press(&mut cx, "approval-alike-3");
+    let idle = cx.interactivity("approval-approve-all").on_click.is_none();
+    assert!(idle, "one send is out at a time");
     assert_eq!(cx.host().requests::<OpBulk>().len(), 1);
 }
 

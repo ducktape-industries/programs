@@ -137,9 +137,7 @@ impl Requests {
     }
 
     pub(crate) fn gather(&mut self, every: &[u64], cx: &mut Context<Self>) {
-        if !self.answering.is_sending()
-            && let Some(ticked) = self.answering.ticks()
-        {
+        if let Some(ticked) = self.answering.ticks() {
             ticked.extend(every);
         }
         self.go(Screen::Gathered, cx);

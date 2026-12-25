@@ -661,7 +661,7 @@ const OPS_IN_A_ROW: usize = 2;
 
 fn value(names: &Names, asks: &Asks, varies: usize) -> String {
     match asks {
-        Asks::One(said) => ui::value(names, said, varies),
+        Asks::One(said) => ui::varying_words(names, said, varies),
         Asks::Several { .. } => String::new(),
     }
 }

@@ -744,7 +744,7 @@ impl Sidebar {
         let level = self.workspace.levels.get(holder);
         let shown = level.and_then(Held::shown);
         let refusal = level.and_then(Held::refused);
-        let refused = refusal.map(|why| Line::Held(holder.clone(), why.to_string()));
+        let refused = refusal.map(|why| Line::Held(holder.clone(), design::sentence(why)));
         let reading = || Line::Reading(format!("held-end-{holder:?}"));
         let Some((level, rows)) = level.zip(shown) else {
             lines.push((depth, refused.unwrap_or_else(reading)));

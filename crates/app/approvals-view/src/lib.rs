@@ -148,6 +148,8 @@ pub struct Requests {
     #[serde(skip)]
     answering: Answering,
     #[serde(skip)]
+    copied: design::Answers,
+    #[serde(skip)]
     told: design::Told,
 }
 
@@ -253,6 +255,7 @@ impl Requests {
     }
 
     fn open_card(&mut self, cx: &mut Context<Self>) {
+        self.copied.rest();
         let (reader, held) = (self.reader, self.held.clone());
         let request = self.screen.request();
         self.card = request.map(|n| cx.new(|cx| Card::open(n, reader, held, cx)));
@@ -443,8 +446,8 @@ impl Requests {
     }
 
     pub(crate) fn copy_link(&mut self, cx: &mut Context<Self>) {
-        if let (Some(link), Some(card)) = (self.link(), &self.card) {
-            card.update(cx, |card, cx| card.copy(link, cx));
+        if let Some(link) = self.link() {
+            design::copies(link, ui::COPY, |view: &mut Self| &mut view.copied, cx);
         }
     }
 

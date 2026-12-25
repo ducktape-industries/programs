@@ -8,8 +8,8 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use crate::alike::Group;
-use crate::card::{COPY, Card};
-use crate::describe::{Asks, Said};
+use crate::card::Card;
+use crate::describe::{Asks, Fact, Said};
 use crate::read::{Asked, Reply, Shown};
 use crate::send::Stands;
 use crate::{Requests, Screen, gather, lists, signature, words};
@@ -18,6 +18,14 @@ const LIST: f32 = 400.;
 const PANE_KEEPS: f32 = 440.;
 
 pub(crate) const VOTE: &str = "approval-op-vote";
+pub(crate) const COPY: &str = "approval-copy";
+
+/// The view what is asked is drawn in: whose names it says, and where a copied value is answered.
+#[derive(Clone, Copy)]
+pub(crate) struct Within<'a> {
+    pub(crate) view: &'a Requests,
+    pub(crate) cx: &'a Context<'a, Requests>,
+}
 
 pub(crate) fn screen(
     view: &Requests,
@@ -196,7 +204,14 @@ fn under_its_title(
     });
     let (told, verbs) = match asks {
         Asks::One(said) if whole => (
-            one_op(names, said, None, ladder, theme),
+            one_op(
+                Within { view, cx },
+                &shown.asked.n.to_string(),
+                said,
+                None,
+                ladder,
+                theme,
+            ),
             answer(view, card, shown, ladder, theme, cx),
         ),
         _ => (
@@ -328,7 +343,7 @@ fn alone(
                 .children(under_the_headline(&shown.asked.why))
                 .child(standing),
         )
-        .child(copy_link(card, ladder, theme, cx));
+        .child(copy_link(view, ladder, theme, cx));
     let head = div()
         .flex()
         .flex_col()
@@ -338,11 +353,12 @@ fn alone(
         .border_color(theme.border)
         .child(told)
         .children(origin(view, card, shown, ladder, theme, cx));
+    let (within, n) = (Within { view, cx }, shown.asked.n);
     let asks = match &*shown.asked.asks {
         Asks::One(said) => boxed("approval-op", theme)
-            .child(one_op(names, said, None, ladder, theme))
+            .child(one_op(within, &n.to_string(), said, None, ladder, theme))
             .into_any_element(),
-        Asks::Several { ops, groups } => several(names, ops, groups, ladder, theme),
+        Asks::Several { ops, groups } => several(within, n, ops, groups, ladder, theme),
     };
     div()
         .id("approval")
@@ -419,13 +435,13 @@ fn frame_h(size: Size<Pixels>) -> Pixels {
 }
 
 fn copy_link(
-    card: &Card,
+    view: &Requests,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> impl IntoElement + use<> {
     let copy = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.copy_link(cx));
-    let answer = card.answers.of(COPY, cx);
+    let answer = view.copied.of(COPY, cx);
     design::icon_button(
         COPY,
         design::done_icon("link", words::COPIED, answer, ladder.icon, theme),
@@ -577,8 +593,11 @@ fn boxed(id: impl Into<ElementId>, theme: &Theme) -> Stateful<Div> {
         .border_color(theme.border)
 }
 
+/// One op written out. `place` tells it from every other op on the screen, for the values in it that
+/// a press copies.
 pub(crate) fn one_op(
-    names: &Names,
+    within: Within<'_>,
+    place: &str,
     said: &Said,
     but: Option<usize>,
     ladder: &Ladder,
@@ -612,7 +631,7 @@ pub(crate) fn one_op(
                 .children(vote),
         )
         .children(runs_on)
-        .child(facts(names, said, but, ladder, theme))
+        .child(facts(within, place, said, but, ladder, theme))
         .into_any_element()
 }
 
@@ -631,29 +650,44 @@ pub(crate) fn tag(
         .when(!ladder.narrow, Styled::flex_none)
 }
 
-fn facts(names: &Names, said: &Said, but: Option<usize>, ladder: &Ladder, theme: &Theme) -> Div {
-    let fact = |id: String, label: &str, value: &str| {
+fn facts(
+    within: Within<'_>,
+    place: &str,
+    said: &Said,
+    but: Option<usize>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Div {
+    let fact = |id: String, label: &str, value: AnyElement, is_copied: bool| {
         div()
             .id(id)
             .max_w_full()
             .flex()
-            .gap(space::XS)
-            .map(|fact| design::wraps(fact, ladder))
+            .map(|fact| match is_copied && ladder.touch {
+                true => fact.flex_col(),
+                false => design::wraps(fact.gap(space::XS), ladder),
+            })
             .child(
                 div()
                     .flex_none()
                     .text_color(theme.muted)
                     .child(label.to_owned()),
             )
-            .child(div().min_w_0().child(value.to_owned()))
+            .child(value)
     };
-    let in_full = |label: &str, value: &str| fact("approval-op-in-full".to_owned(), label, value);
+    let in_full = |label: &str, whole: &str| {
+        let id = format!("{place}-in-full");
+        let whole = copied(within, id, label, whole.to_owned(), ladder, theme);
+        fact("approval-op-in-full".to_owned(), label, whole, true)
+    };
     let shown: Vec<Stateful<Div>> = match said {
         Said::Described(told) => {
             let own = told.facts.iter().enumerate();
             let own = own.filter(|(at, _)| Some(*at) != but).map(|(at, own)| {
                 let id = format!("approval-op-field-{at}");
-                fact(id, &own.label, &own.text(names))
+                let place = format!("{place}-{at}");
+                let drawn = value(within, place, own, ladder, theme);
+                fact(id, &own.label, drawn, own.is_to_copy())
             });
             let rest = told.in_full.iter();
             own.chain(rest.map(|rest| in_full(words::IN_FULL, rest)))
@@ -672,8 +706,60 @@ fn facts(names: &Names, said: &Said, but: Option<usize>, ladder: &Ladder, theme:
         .children(shown)
 }
 
+/// A fact's value: one a signer takes elsewhere to compare is copied by a press on it.
+fn value(
+    within: Within<'_>,
+    place: String,
+    fact: &Fact,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
+    let said = fact.text(within.view.names());
+    match fact.is_to_copy() {
+        true => copied(within, place, &fact.label, said, ladder, theme),
+        false => plain(said),
+    }
+}
+
+fn plain(said: String) -> AnyElement {
+    div().min_w_0().child(said).into_any_element()
+}
+
+fn copied(
+    Within { view, cx }: Within<'_>,
+    place: String,
+    what: &str,
+    value: String,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
+    let what = what.to_lowercase();
+    design::value_to_copy(format!("{COPY}-{place}"), what, value, ladder, theme)
+        .copies(&view.copied, |view: &mut Requests| &mut view.copied, cx)
+        .into_any_element()
+}
+
+/// What tells one of a run of alike ops from the others.
+pub(crate) fn varying(
+    within: Within<'_>,
+    place: &str,
+    said: &Said,
+    varies: usize,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
+    match said {
+        Said::Described(told) => {
+            let place = format!("{place}-{varies}");
+            value(within, place, &told.facts[varies], ladder, theme)
+        }
+        Said::Unread(raw) => plain(raw.why.clone()),
+    }
+}
+
 fn several(
-    names: &Names,
+    within: Within<'_>,
+    n: u64,
     ops: &[Said],
     groups: &[Group],
     ladder: &Ladder,
@@ -687,13 +773,28 @@ fn several(
             ladder,
             theme,
         );
-        let act = one_op(names, &ops[first], group.varies, ladder, theme);
+        let place_of = |at: usize| format!("{n}-{at}");
+        let act = one_op(
+            within,
+            &place_of(first),
+            &ops[first],
+            group.varies,
+            ladder,
+            theme,
+        );
         let values = group.varies.map(|varies| {
             let each = group.members.iter().map(|at| {
                 div()
                     .id(format!("approval-ops-value-{at}"))
                     .text_type(ladder.secondary)
-                    .child(value(names, &ops[*at], varies))
+                    .child(varying(
+                        within,
+                        &place_of(*at),
+                        &ops[*at],
+                        varies,
+                        ladder,
+                        theme,
+                    ))
                     .into_any_element()
             });
             columns(each.collect(), ladder).pt(space::XS)
@@ -713,7 +814,7 @@ fn several(
         .into_any_element()
 }
 
-pub(crate) fn value(names: &Names, said: &Said, varies: usize) -> String {
+pub(crate) fn varying_words(names: &Names, said: &Said, varies: usize) -> String {
     match said {
         Said::Described(told) => told.facts[varies].text(names),
         Said::Unread(raw) => raw.why.clone(),
@@ -795,9 +896,11 @@ fn verbs(
             true => words::approve_after(stands).to_owned(),
             false => action.label.clone(),
         };
+        let is_going = acting == Some(at);
         design::button(format!("approval-verb-{at}"), label, ladder, theme, press)
             .kind(kind)
-            .busy(acting == Some(at))
+            .busy(is_going)
+            .enabled(is_going || !view.answering.is_sending())
             .into_any_element()
     });
     Some(verb_row(buttons.collect(), ladder))

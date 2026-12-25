@@ -51,6 +51,22 @@ impl Fact {
     pub(crate) fn text(&self, names: &Names) -> String {
         shown(&self.value, names)
     }
+
+    /// Whether a signer holds it against what another place shows, letter by letter: a key, a
+    /// digest, bytes written whole.
+    pub(crate) fn is_to_copy(&self) -> bool {
+        match &self.value {
+            Value::Key(_) | Value::Hash(_) => true,
+            Value::Bytes { len, .. } => *len > 0 && !cut(&self.value),
+            Value::Op { op, .. } => !op.is_empty() && !cut(&self.value),
+            Value::Text(_)
+            | Value::Account(_)
+            | Value::Program(_)
+            | Value::Amount { .. }
+            | Value::Time(_)
+            | Value::List(_) => false,
+        }
+    }
 }
 
 impl Asks {

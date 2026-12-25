@@ -15,6 +15,7 @@ use crate::describe::{Asks, Said};
 use crate::lists::Lists;
 use crate::read::Asked;
 use crate::send::{Stands, Verb};
+use crate::ui::Within;
 use crate::{Requests, Screen, ui, words};
 
 type Marks<'a> = &'a dyn Fn(usize, &Asked) -> AnyElement;
@@ -75,7 +76,7 @@ pub(crate) fn chosen(
             .into_any_element()
     });
     let listed = written_out(
-        view.names(),
+        Within { view, cx },
         &waiting.asked,
         &askers,
         &groups,
@@ -106,7 +107,7 @@ pub(crate) fn batch(
             let groups: Vec<&Group> = batch.groups.iter().collect();
             let marked = |at: usize, _: &Asked| mark(&batch.each[at], steps, ladder, theme);
             written_out(
-                view.names(),
+                Within { view, cx },
                 &asked,
                 &askers,
                 &groups,
@@ -194,9 +195,15 @@ pub(crate) fn answered(
         )
         .into_any_element()
     };
-    let listed = div()
-        .p(space::BLOCK)
-        .child(alike(names, &asked, &askers, group, &opens, ladder, theme));
+    let listed = div().p(space::BLOCK).child(alike(
+        Within { view, cx },
+        &asked,
+        &askers,
+        group,
+        &opens,
+        ladder,
+        theme,
+    ));
     let page = design::page("approval-page", title, nav, ladder, theme);
     page.child(ui::body("approval-answered").child(listed))
 }
@@ -213,7 +220,7 @@ fn laid(listed: Div, foot: Div, theme: &Theme) -> Stateful<Div> {
 }
 
 fn written_out(
-    names: &Names,
+    within: Within<'_>,
     asked: &[Asked],
     askers: Askers<'_>,
     groups: &[&Group],
@@ -231,11 +238,11 @@ fn written_out(
     let alone = alone.iter().map(|group| {
         let at = group.first();
         let mark = marks(at, &asked[at]);
-        single(names, &asked[at], askers, mark, ladder, theme)
+        single(within, &asked[at], askers, mark, ladder, theme)
     });
     let alike_ones = alike_ones
         .iter()
-        .map(|group| alike(names, asked, askers, group, marks, ladder, theme));
+        .map(|group| alike(within, asked, askers, group, marks, ladder, theme));
     div()
         .flex()
         .flex_col()
@@ -252,7 +259,7 @@ fn written_out(
 }
 
 fn single(
-    names: &Names,
+    within: Within<'_>,
     asked: &Asked,
     askers: Askers<'_>,
     mark: AnyElement,
@@ -277,15 +284,19 @@ fn single(
                 .flex_col()
                 .gap(space::XS)
                 .children(ui::each_line(&asked.why))
-                .children(whole(names, &asked.asks, ladder, theme))
+                .children(whole(within, asked, ladder, theme))
                 .child(askers(asked)),
         )
         .into_any_element()
 }
 
-fn whole(names: &Names, asks: &Asks, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
-    match asks {
-        Asks::One(said) => vec![ui::one_op(names, said, None, ladder, theme)],
+fn whole(within: Within<'_>, asked: &Asked, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
+    let n = asked.n;
+    match &*asked.asks {
+        Asks::One(said) => {
+            let place = n.to_string();
+            vec![ui::one_op(within, &place, said, None, ladder, theme)]
+        }
         Asks::Several { ops, .. } => {
             let together = ui::quiet(
                 "approval-together",
@@ -294,9 +305,10 @@ fn whole(names: &Names, asks: &Asks, ladder: &Ladder, theme: &Theme) -> Vec<AnyE
                 theme,
             );
             let each = ops.iter().enumerate().map(|(at, said)| {
+                let place = format!("{n}-{at}");
                 div()
                     .id(format!("approval-op-{at}"))
-                    .child(ui::one_op(names, said, None, ladder, theme))
+                    .child(ui::one_op(within, &place, said, None, ladder, theme))
                     .into_any_element()
             });
             std::iter::once(together).chain(each).collect()
@@ -305,7 +317,7 @@ fn whole(names: &Names, asks: &Asks, ladder: &Ladder, theme: &Theme) -> Vec<AnyE
 }
 
 fn alike(
-    names: &Names,
+    within: Within<'_>,
     asked: &[Asked],
     askers: Askers<'_>,
     group: &Group,
@@ -324,7 +336,7 @@ fn alike(
             .gap(space::SM)
             .text_type(ladder.secondary)
             .child(marks(*at, one))
-            .child(div().min_w_0().child(value_of(names, &one.asks, varies)))
+            .children(told_apart(within, one, varies, ladder, theme))
             .into_any_element()
     });
     div()
@@ -341,28 +353,43 @@ fn alike(
             theme,
         ))
         .children(ui::each_line(&group.why))
-        .children(act_of(names, &first.asks, group.varies, ladder, theme))
+        .children(act_of(within, first, group.varies, ladder, theme))
         .child(askers(first))
         .child(ui::columns(values.collect(), ladder).pt(space::SM))
         .into_any_element()
 }
 
 fn act_of(
-    names: &Names,
-    asks: &Asks,
+    within: Within<'_>,
+    asked: &Asked,
     but: Option<usize>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<AnyElement> {
-    match asks {
-        Asks::One(said) => Some(ui::one_op(names, said, but, ladder, theme)),
+    let place = asked.n.to_string();
+    match &*asked.asks {
+        Asks::One(said) => Some(ui::one_op(within, &place, said, but, ladder, theme)),
+        Asks::Several { .. } => None,
+    }
+}
+
+fn told_apart(
+    within: Within<'_>,
+    asked: &Asked,
+    varies: usize,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Option<AnyElement> {
+    let place = asked.n.to_string();
+    match &*asked.asks {
+        Asks::One(said) => Some(ui::varying(within, &place, said, varies, ladder, theme)),
         Asks::Several { .. } => None,
     }
 }
 
 fn value_of(names: &Names, asks: &Asks, varies: usize) -> String {
     match asks {
-        Asks::One(said) => ui::value(names, said, varies),
+        Asks::One(said) => ui::varying_words(names, said, varies),
         Asks::Several { .. } => String::new(),
     }
 }
@@ -604,7 +631,7 @@ fn stopped_one(
                 .flex_col()
                 .gap(space::XS)
                 .children(ui::each_line(&asked.why))
-                .children(whole(names, &asked.asks, ladder, theme))
+                .children(whole(Within { view, cx }, asked, ladder, theme))
                 .children(why)
                 .child(
                     div()

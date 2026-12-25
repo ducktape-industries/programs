@@ -380,38 +380,35 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
             design::sidebar_row(id.clone(), active, ladder, theme),
             depth,
         )
-        .child(
-            design::sidebar_caption(words.clone(), ladder, theme)
-                .text_type(ladder.caption)
-                .flex_1()
-                .min_w_0(),
-        )
+        .child(whole(words, ladder, theme))
         .child(
             design::sidebar_caption(TRY_AGAIN, ladder, theme)
                 .text_type(ladder.caption)
                 .flex_none()
                 .text_color(theme.sidebar_foreground),
         ),
-        Line::End { words, .. } | Line::Refused(words) => indented(
+        Line::Refused(words) => indented(
             design::sidebar_row(id.clone(), active, ladder, theme),
             depth,
         )
-        .child(design::sidebar_caption(words.clone(), ladder, theme).text_type(ladder.caption)),
-        Line::Nothing { .. } => indented(
-            design::sidebar_row(id.clone(), active, ladder, theme),
-            depth,
-        )
-        .child(design::sidebar_caption(NOTHING, ladder, theme).text_type(ladder.caption)),
-        Line::Reading(_) => indented(
-            design::sidebar_row(id.clone(), active, ladder, theme),
-            depth,
-        )
-        .child(design::spinner_after(
-            design::sidebar_caption(crate::LOADING, ladder, theme)
-                .text_type(ladder.caption)
-                .id("sidebar-reading"),
-            theme,
-        )),
+        .child(whole(words, ladder, theme))
+        .child(
+            design::icon("x", ladder.icon_row)
+                .flex_none()
+                .text_color(theme.sidebar_muted),
+        ),
+        Line::End { words, .. } => indented(design::sidebar_line(id.clone(), ladder, theme), depth)
+            .child(whole(words, ladder, theme)),
+        Line::Nothing { .. } => indented(design::sidebar_line(id.clone(), ladder, theme), depth)
+            .child(design::sidebar_caption(NOTHING, ladder, theme).text_type(ladder.caption)),
+        Line::Reading(_) => indented(design::sidebar_line(id.clone(), ladder, theme), depth).child(
+            design::spinner_after(
+                design::sidebar_caption(crate::LOADING, ladder, theme)
+                    .text_type(ladder.caption)
+                    .id("sidebar-reading"),
+                theme,
+            ),
+        ),
     };
     let name = match line {
         Line::Group {
@@ -462,7 +459,7 @@ pub(crate) fn more(
         .bottom_0()
         .h(page)
         .on_bounds(near);
-    let row = indented(design::sidebar_row(id, false, ladder, theme), depth)
+    let row = indented(design::sidebar_line(id, ladder, theme), depth)
         .relative()
         .aria_label(crate::LOADING)
         .aria_level(depth + 1)
@@ -694,6 +691,15 @@ pub(crate) fn titled<E: ParentElement>(
             .child(place)
             .child(named),
     )
+}
+
+/// What a line says went wrong, never cut short: it is all a person has to go on.
+fn whole(words: &str, ladder: &Ladder, theme: &Theme) -> Div {
+    design::beside(div())
+        .py(design::space::XS)
+        .text_type(ladder.caption)
+        .text_color(theme.sidebar_muted)
+        .child(words.to_owned())
 }
 
 fn indented(row: Stateful<Div>, depth: usize) -> Stateful<Div> {

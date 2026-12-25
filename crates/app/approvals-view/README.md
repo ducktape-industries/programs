@@ -18,6 +18,8 @@ and these hold for every screen that signs:
   are that program's own description of the op, so what it leaves out is not on the screen.
 - Nothing drawn of what is signed is cut short. Keys, hashes and times are written whole. A
   description carries long bytes only as a preview; the op's arguments then stand beneath in full.
+- A key, a digest, whole bytes and the arguments in full are copied by a press on them
+  (`design::value_to_copy`), so a signer can hold them against what another place shows.
 - An op nothing reads stands as its program, why it does not read, and its bytes.
 - There is no select-all. A selection is made of rows the reader ticked, a group being one row.
 - Labels are drawn apart from values, so a value cannot pass for another field.
@@ -205,7 +207,8 @@ comes from its start to its end.
 
 An op the app sent without hearing how it ended (`InDoubt`) stays as sending until a block that wrote
 the program carries it, or until no block can any more (`host.ended`). One no block took is told and
-offered again. One the app cannot follow is told as not known yet, and offers nothing.
+offered again. One the app cannot follow is told as not known yet: among many it offers nothing,
+and its own card keeps its verbs.
 
 A refused send leaves the request as it was, and the card says why, naming the op at fault when
 there were several. Before it says so the view reads the request again (`Approval`): one that is
