@@ -265,9 +265,38 @@ impl Pages {
             Some(act @ (Act::Up | Act::Down)) => {
                 self.step_words(cell, act == Act::Down, window, cx)
             }
+            Some(Act::Split) => self.next_row(cell, window, cx),
+            Some(Act::JoinBack) => self.rub_out_row(cell, window, cx),
             Some(act @ (Act::Escape | Act::Comment)) => self.act(cell.row(), act, window, cx),
             _ => {}
         }
+    }
+
+    fn next_row(&mut self, from: Place, window: &mut Window, cx: &mut Context<Self>) {
+        let (Place::Cell(table, cell), Some(doc)) = (from, &mut self.doc) else {
+            return;
+        };
+        if let Some(below) = doc.cell_below(table, cell) {
+            self.focus_words(below, window);
+            return cx.notify();
+        }
+        let new = doc.add_row_below(table, cell);
+        self.lands_in(new, window, cx);
+    }
+
+    fn rub_out_row(&mut self, from: Place, window: &mut Window, cx: &mut Context<Self>) {
+        let (Place::Cell(table, cell), Some(doc)) = (from, &mut self.doc) else {
+            return;
+        };
+        let above = doc.rub_out(table, cell);
+        self.lands_in(above, window, cx);
+    }
+
+    fn lands_in(&mut self, place: Option<Place>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(place) = place else { return };
+        self.edited(cx);
+        self.focus_words(place, window);
+        cx.notify();
     }
 
     fn pasted(&mut self, id: u64, text: String, cx: &mut Context<Self>) {
@@ -435,18 +464,19 @@ impl Pages {
                 let at = typed.start;
                 let row = doc.row_mut(menu.row).expect("the menu's row");
                 let ask = row.hand().put(joined, taken(at, typed.end), Some(at));
-                let commands = Vec::from_iter(ask);
-                match kind {
-                    Kind::Divider | Kind::Table { .. } | Kind::Image { .. } => {
-                        let next = doc.add_after(menu.row, kind);
-                        self.land(Caret { row: menu.row, at }, commands, window);
-                        let _ = next;
-                    }
+                let set_down = match kind {
+                    Kind::Divider | Kind::Table { .. } => doc.set_down(menu.row, kind),
                     kind => {
                         doc.turn_into(menu.row, kind);
-                        self.land(Caret { row: menu.row, at }, commands, window);
+                        None
                     }
+                };
+                let has_field = |row: &Row| row.block.kind.has_field();
+                let is_written_in = doc.row(menu.row).is_some_and(has_field);
+                if let Some(ask) = ask.filter(|_| is_written_in) {
+                    window.dispatch(ask);
                 }
+                self.focus_words(set_down.unwrap_or(Place::Block(menu.row)), window);
             }
             Choice::Embed(link) => {
                 let show = pages_contract::Show::Live;

@@ -1870,6 +1870,7 @@ mod row_tests {
     mod comment_box;
     mod panel_heads;
     mod standing;
+    mod tables;
     mod to_dos;
     mod toggles;
 

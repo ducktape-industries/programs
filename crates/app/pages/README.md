@@ -81,6 +81,12 @@ The view (`crates/app/pages-view`) is written, read and arranged without a point
 - **A block's words** are a field named by its kind, and ↑ and ↓ past its first and last row go to the
   words above and below, through a table line by line. A title or a heading is a heading to a reader
   too, so it goes by headings as the contents do.
+- **A table grows by the keys** (`doc/tables.rs`): Enter goes to the cell below and past the last row
+  makes a new one; Backspace at the start of a cell takes an empty row away, and from the first row of
+  a table nobody wrote in the table itself, which is a paragraph again. A table whose cells hold words
+  takes no other kind, since none has a place for them. A table or a divider picked in an empty block
+  takes that block's place, else it stands right under it, and the caret goes on in the table's first
+  cell or below the divider.
 - **Escape chooses the block** the words are in. ↑ and ↓ then choose any block, those with no words
   among them (a picture, a divider, an embed), Shift takes more, Ctrl or ⌘ with Shift moves what is
   chosen, Delete takes it off, Ctrl or ⌘ with C copies it, with Shift and M comments on it, and Enter

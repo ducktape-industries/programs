@@ -1,6 +1,6 @@
-//! The keys a block's field hears instead of the engine, and what each asks of the page: Enter
-//! splits, Backspace at the start and Delete at the end join, ↑ ↓ on the first and last row move
-//! between blocks and a table's cells, the chords mark, link, save, paste and copy, and the menu's own keys.
+//! The keys a block's field or a table's cell hears instead of the engine, and what each asks of the
+//! page: Enter splits or goes a row down, Backspace at the start and Delete at the end join, ↑ ↓ at
+//! the first and last row go on, the chords mark, link, save, paste and copy, and the menu's own keys.
 use view::Modifiers;
 use view::wire::keyboard::{Key, KeyState, Named};
 use view::wire::{Edge, KeyClaim, Mark};
@@ -74,8 +74,11 @@ fn past_the_words() -> [(Edge, KeyClaim); 2] {
     ]
 }
 
-pub(crate) fn cell_claims() -> ([KeyClaim; 2], [(Edge, KeyClaim); 2]) {
-    (OF_THE_BLOCK.map(|claim| claim()), past_the_words())
+pub(crate) fn cell_claims() -> ([KeyClaim; 3], [(Edge, KeyClaim); 3]) {
+    let [comment, escape] = OF_THE_BLOCK.map(|claim| claim());
+    let [above, below] = past_the_words();
+    let back = (Edge::Start, bare(Named::Backspace));
+    ([comment, escape, bare(Named::Enter)], [above, below, back])
 }
 
 const CHORDS: [&str; 7] = ["b", "i", "e", "k", "s", "v", "c"];

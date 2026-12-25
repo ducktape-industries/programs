@@ -203,6 +203,9 @@ fn keyboard_bar(view: &Pages, row: BlockId, cx: Cx, k: &Kit) -> AnyElement {
     let marks = (view.doc.as_ref())
         .and_then(|doc| doc.row(row))
         .is_some_and(|row| row.block.kind.has_inline() & !row.selection().is_empty());
+    let is_a_table = (view.doc.as_ref())
+        .and_then(|doc| doc.row(row))
+        .is_some_and(|row| row.block.kind.is_table());
     let tool = |id: &'static str, glyph: &'static str, label: &'static str, press: Press| {
         design::icon_button(
             id,
@@ -273,18 +276,24 @@ fn keyboard_bar(view: &Pages, row: BlockId, cx: Cx, k: &Kit) -> AnyElement {
             )
             .enabled(to_link.is_some()),
         )
-        .child(tool(
-            "pages-bar-list",
-            "list",
-            words::LIST,
-            turn(Kind::Bullet { indent: 0 }, cx),
-        ))
-        .child(tool(
-            "pages-bar-todo",
-            "square-check",
-            words::TODO,
-            turn(Kind::Todo { indent: 0 }, cx),
-        ))
+        .child(
+            tool(
+                "pages-bar-list",
+                "list",
+                words::LIST,
+                turn(Kind::Bullet { indent: 0 }, cx),
+            )
+            .enabled(!is_a_table),
+        )
+        .child(
+            tool(
+                "pages-bar-todo",
+                "square-check",
+                words::TODO,
+                turn(Kind::Todo { indent: 0 }, cx),
+            )
+            .enabled(!is_a_table),
+        )
         .child(tool(
             "pages-bar-comment",
             "message-square-plus",

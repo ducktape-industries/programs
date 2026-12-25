@@ -1,6 +1,8 @@
 //! The page being edited: its blocks as rows, each over a host field, and the edits made between
 //! blocks (split, join, turn into, paste). It answers the asks the view sends the host; it never
 //! sends one itself.
+mod tables;
+
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -247,14 +249,8 @@ impl Row {
     }
 
     fn name_lines(&mut self, next: &mut u64) {
-        let line = |words: &Vec<Inline>| TableLine {
-            id: blocks::mint(next),
-            cells: (words.iter())
-                .map(|words| Cell::of(blocks::mint(next), words))
-                .collect(),
-            moved: 0,
-        };
-        self.lines = self.block.rows.iter().map(line).collect();
+        let rows = self.block.rows.iter();
+        self.lines = rows.map(|words| TableLine::of(words, next)).collect();
     }
 
     pub(crate) fn hand(&mut self) -> Hand<'_> {
@@ -1193,6 +1189,11 @@ impl Doc {
         let Some(row) = self.row(id) else {
             return;
         };
+        let mut cells = row.block.rows.iter().flatten();
+        let would_lose_its_cells = !kind.is_table() & cells.any(|cell| !cell.text.is_empty());
+        if would_lose_its_cells {
+            return;
+        }
         let was_inline = row.block.kind.has_inline();
         let held = row.block.inline.clone();
         let words = match (was_inline, kind.has_inline()) {
@@ -1214,6 +1215,10 @@ impl Doc {
         let Some(row) = self.row_mut(id) else {
             return;
         };
+        if !kind.is_table() {
+            row.block.rows.clear();
+            row.lines.clear();
+        }
         row.block.kind = kind;
         if is_a_new_table {
             let blank = || vec![Inline::default(), Inline::default()];
