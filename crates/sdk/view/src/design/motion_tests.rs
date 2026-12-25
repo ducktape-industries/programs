@@ -352,6 +352,15 @@ fn a_line_that_takes_anothers_place_stands_as_tall_as_its_words() {
 }
 
 #[test]
+fn a_name_is_at_the_head_of_its_page_as_soon_as_any_change_is_made() {
+    let (held, _) = drawn(|| goes_on("room-1", "design"));
+    let moves = motion(&held.children()[0]).and_then(|motion| motion.moves.as_ref());
+    let moves = moves.expect("the words go on under their name");
+    assert_eq!(moves.name.as_deref(), Some("room-1"));
+    assert_eq!(moves.timing, CHANGE);
+}
+
+#[test]
 fn what_tells_of_work_under_way_is_moved_without_a_layout() {
     let theme = Theme::light();
     let ring = Ring {

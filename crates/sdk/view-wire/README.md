@@ -737,8 +737,9 @@ starts where the box starts, so a name cut short in one place and whole in the o
 where they are read. With `above` nothing covers or cuts it on its way: it is drawn over the whole
 window, past the edges of what holds it, until it has come, and then stands where it is laid, cut as
 that cuts it. A name that two pages of one view hold (a row, and the head of the page it opens) goes
-from the one to the other over both, and the pages fade instead of sliding; a page drawn off by a
-finger slides with everything it holds.
+from the one to the other over both, and the pages fade instead of sliding, for as long as the name
+takes by the `timing` the page that comes gives it, or the slowest of them where they hold several. The
+host has no time of its own for it. A page drawn off by a finger slides with everything it holds.
 
 `follows` is no animation: it takes no time, and the node stands as far between its own look and the
 pose as what it follows says, with no render. It follows one of two things. A host that knows neither

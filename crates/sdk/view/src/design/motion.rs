@@ -139,8 +139,6 @@ pub const TRAILS: Timing = along(330, 0, [0.2, 0.0, 0.0, 1.0]);
 
 pub const FOLD: Timing = along(320, 0, [0.2, 0.0, 0.0, 1.0]);
 
-pub const GOES_ON: Timing = along(400, 0, [0.2, 0.0, 0.0, 1.0]);
-
 pub const COMES_OUT: Timing = sprung(420, 0, 0.68);
 
 pub const SHUTS: Timing = along(180, 0, [0.4, 0.0, 1.0, 1.0]);
@@ -353,7 +351,7 @@ pub fn goes_on(name: impl Into<String>, what: impl IntoElement) -> Div {
     let name = name.into();
     let motion = Motion {
         moves: Some(Moves {
-            timing: GOES_ON,
+            timing: CHANGE,
             name: Some(name.clone()),
             line: true,
             ..Default::default()
