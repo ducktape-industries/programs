@@ -622,12 +622,13 @@ fn a_page_above_a_reader_leaves_their_row_and_is_the_only_one_read() {
 
 const PAST_THE_TOP: f32 = 10_000.;
 
-fn lifts_its_top_row(reading: &mut Reading) {
+fn lifts_its_top_row(reading: &mut Reading) -> Vec<String> {
     let (top, _) = reading.top();
     let top = top.expect("a row stands at the top");
     let row = format!("chat-message-{top}-row");
     reading.cx.simulate_aux_click(&row);
     assert!(reading.cx.find("chat-lifted").is_some(), "{top} is held");
+    keys(&reading.view, Pane::Timeline)
 }
 
 fn puts_it_back(reading: &mut Reading) {
@@ -662,18 +663,19 @@ fn a_message_held_at_the_top_reads_one_page_until_it_is_put_back() {
             host.never::<Ask<::conversations::Conversations>>();
             reading.reader.wheel(PAST_THE_TOP);
             reading = reading.settled();
-            lifts_its_top_row(&mut reading);
+        }
+        let listed = lifts_its_top_row(&mut reading);
+        if is_on_its_way {
             host.handle::<Ask<::conversations::Conversations>>(move |query| {
                 Ok(answers(&talk, query))
             });
             host.answer_held::<Ask<::conversations::Conversations>>();
         } else {
-            lifts_its_top_row(&mut reading);
             reading.reader.wheel(PAST_THE_TOP);
         }
         let mut reading = reading.settled();
-        let listed = keys(&reading.view, Pane::Timeline);
-        assert_eq!(listed[0], format!("m{held}"), "the rows stay as they were");
+        let still = keys(&reading.view, Pane::Timeline);
+        assert_eq!(still, listed, "the rows stay as they were");
         assert_eq!(oldest(&reading.view, Pane::Timeline), held - page);
 
         let stood = reading.top();

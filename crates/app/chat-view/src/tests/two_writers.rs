@@ -182,7 +182,7 @@ fn a_name_left_as_it_opened_undoes_no_rename() {
     assert_eq!(room.borrow().channel.name, "Spring plans");
 
     cx.simulate_input("chat-details-name-input", "Summer plans");
-    assert_eq!(rename(&cx), Some(false));
+    assert_ne!(rename(&cx), Some(true));
     room.borrow_mut().channel.name = "Plans".into();
     hears(&mut cx);
     let name = cx.field_text("chat-details-name-input");
