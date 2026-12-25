@@ -22,6 +22,7 @@ ownership-contract = { path = "../../system/ownership/contract" }
 # one policy's page, alike in every view
 policy-view = { path = "../../sdk/policy-view" }
 serde.workspace = true
+futures.workspace = true
 chat-contract = { path = "../chat/contract" }
 # an account is reported to conversations, while it runs
 conversations-contract = { path = "../conversations/contract" }

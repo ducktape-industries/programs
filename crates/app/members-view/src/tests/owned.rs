@@ -180,3 +180,44 @@ fn a_link_to_a_group_shows_its_manager_members_and_policies_and_one_opens_its_pa
     cx.run_until_parked();
     assert!(cx.has_text("scout's bio"), "{:?}", cx.texts());
 }
+
+#[test]
+fn a_policy_that_names_many_groups_opens_as_soon_as_one_that_names_one() {
+    let waited = |groups: u64| {
+        let (mut cx, _) = ready();
+        let named = Writers::Listed((1..=groups).map(Party::Group).collect());
+        let shared = policy(50, "shared", Party::Account(7), named, false);
+        cx.host().handle::<Query<Ownership>>(move |query| {
+            Ok(match query {
+                ownership::Query::Policy { id: 50 } => {
+                    ownership::Reply::Policy(Some(shared.clone()))
+                }
+                ownership::Query::Group { id } => ownership::Reply::Group(Some(ownership::Group {
+                    id,
+                    manager: Party::Account(7),
+                    name: format!("team {id}"),
+                })),
+                ownership::Query::SwitchedInto { .. } => {
+                    ownership::Reply::SwitchedInto(ownership::PageRows {
+                        items: Vec::new(),
+                        next: None,
+                    })
+                }
+                ownership::Query::Linked { .. } => ownership::Reply::Linked(page(Vec::new())),
+                query => panic!("{query:?}"),
+            })
+        });
+        cx.host()
+            .stream::<view::methods::HostRoute>()
+            .send("policy/50".into());
+        cx.run_until_parked();
+        let last = format!("team {groups}");
+        assert!(cx.has_text(&last), "{last}: {:?}", cx.texts());
+        cx.reports().len()
+    };
+    assert_eq!(
+        waited(1),
+        waited(8),
+        "each group is asked while the others answer"
+    );
+}

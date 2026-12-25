@@ -6,14 +6,13 @@ use std::ops::RangeInclusive;
 use std::rc::Rc;
 
 use abi::open::Open;
-use access_contract::Writers;
 use harness_contract::{
     AgentNow, AgentSetup, Asking, BlobId, Body, Configured, ConversationModel, FinalError, Frame,
     ListedSetup, Partial, Place, ProviderModel, SessionRow, SessionStatus, SessionsOf, Spoken,
     Tally, ThreadRow, ToolInfo, UnderWay, UnderWayOf, Usage, WithheldFrame,
 };
 use identity_contract::{Ownership, PageRequest};
-use policy_view::link;
+use ownership_contract::{Party, Writers};
 use view::accounts::{Names, Principal};
 use view::design::wanted::Wanted;
 use view::host::Page;
@@ -347,26 +346,38 @@ async fn tally(host: &Host, thread: u64) -> Result<Tally, Error> {
     host.query(harness_contract::ask::Tally { thread }).await
 }
 
-async fn file_writers(host: &Host, path: &str) -> Result<Writers, Error> {
+/// Who may change a file: anyone where no guard covers it, else the owner of the policy that guards
+/// `at`, the file or a folder above it, and whoever that policy lets write.
+#[derive(PartialEq)]
+pub(crate) enum Changing {
+    Anyone,
+    Guarded {
+        at: String,
+        owner: Party,
+        write: Writers,
+    },
+}
+
+async fn file_writers(host: &Host, path: &str) -> Result<Changing, Error> {
     let guarded = host
         .query(files_contract::ask::Guarded {
             path: path.to_owned(),
         })
         .await?;
     let Some(at) = guarded else {
-        return Ok(Writers::Anyone);
+        return Ok(Changing::Anyone);
     };
     let asked = ownership_contract::ask::Effective {
         program: files_contract::PROGRAM.to_owned(),
         key: files_contract::guard_key(&at),
     };
     Ok(match host.query(asked).await? {
-        Some(policy) => Writers::Listed {
+        Some(policy) => Changing::Guarded {
             at,
-            owner: link::listed(&policy.owner),
-            list: link::list(&policy.write),
+            owner: policy.owner,
+            write: policy.write,
         },
-        None => Writers::Anyone,
+        None => Changing::Anyone,
     })
 }
 
@@ -375,7 +386,7 @@ pub(crate) struct Detail {
     /// `None` once no script hands the account to harness
     pub setup: Option<AgentSetup>,
     pub ownership: Ownership,
-    pub config_writers: Option<Writers>,
+    pub config_writers: Option<Changing>,
     /// whether the reader may start its conversations, as harness answers
     pub may_start: bool,
     /// newest first, each with what its turns used

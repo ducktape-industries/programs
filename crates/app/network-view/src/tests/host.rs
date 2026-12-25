@@ -802,9 +802,14 @@ pub fn on_chain(net: Net) -> (TestAppContext, Held) {
         let net = net.borrow();
         let web = net.web.as_ref().expect("a network that runs egress");
         Ok(match query {
-            egress::Query::ServingPage { .. } => {
-                let keys = web.served.then(|| node_key(0)).into_iter().collect();
-                egress::Reply::ServingPage(page(keys))
+            egress::Query::ServingPage { page: asked, .. } => {
+                let (keys, next) = match (web.served, asked.after.as_deref()) {
+                    (false, _) => (Vec::new(), None),
+                    (true, None) => (Vec::new(), Some(vec![1])),
+                    (true, Some([1])) => (vec![node_key(0)], Some(vec![2])),
+                    (true, Some(after)) => panic!("a node was named before {after:?}"),
+                };
+                egress::Reply::ServingPage(PageResponse { next, ..page(keys) })
             }
             egress::Query::Servers { .. } => egress::Reply::Servers(web.servers.clone()),
             other => panic!("unexpected query: {other:?}"),

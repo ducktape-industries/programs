@@ -57,26 +57,6 @@ fn enters(net: &Network, account: u64, member: &Member) {
     net.submit(account, identity::PROGRAM, &entry).unwrap();
 }
 
-fn policy(net: &Network, who: u64, name: &str, write: ownership::Writers) -> u64 {
-    let made = ownership::Op::Create {
-        name: name.into(),
-        write,
-    };
-    let made = net.submit(who, ownership::PROGRAM, &made).unwrap();
-    abi::decode(&made).expect("a policy id")
-}
-
-fn guarded(net: &Network, who: u64, path: &str) {
-    commit(
-        net,
-        who,
-        "Make a folder",
-        vec![Change::Mkdir { path: path.into() }],
-    );
-    let guard = Op::Guard { path: path.into() };
-    net.submit(who, files::PROGRAM, &guard).unwrap();
-}
-
 fn rigged(net: &Network) -> TestAppContext {
     let mut cx = TestAppContext::new();
     net.back(&cx.host());

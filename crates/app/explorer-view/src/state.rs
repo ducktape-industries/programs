@@ -168,9 +168,6 @@ pub struct Network {
     /// the programs bound to the roles the kernel calls
     #[serde(with = "borsh_bytes")]
     pub roles: Option<abi::Roles>,
-    // what each running program's code says it was built from
-    #[serde(default, with = "borsh_bytes")]
-    pub sources: Vec<programs_contract::Built>,
 }
 
 impl Note {
@@ -266,6 +263,9 @@ pub struct Explorer {
     pub(crate) found: Found,
     pub(crate) validators: Reread<Vec<Vec<u8>>>,
     pub(crate) network: Reread<Network>,
+    /// what each running program's code says it was built from, read once Programs is on show
+    #[serde(skip)]
+    pub(crate) built: Reread<Vec<programs_contract::Built>>,
     /// the page each kind of thing was last opened on, kept so that going back draws it at once
     #[serde(skip)]
     pub(crate) account_list: Option<Entity<AccountList>>,
@@ -401,6 +401,12 @@ impl Explorer {
             .programs
             .iter()
             .find(|entry| entry.program == program)
+    }
+
+    pub(crate) fn source_of(&self, name: &str) -> Option<&programs_contract::Provenance> {
+        let mut built = self.built.ready()?.iter();
+        let built = built.find(|built| built.program == name)?;
+        Some(&built.source)
     }
 
     /// Whether the programs role lists `name` as a view with no program.

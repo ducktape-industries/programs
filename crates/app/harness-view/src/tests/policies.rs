@@ -25,6 +25,10 @@ fn owned(cx: &TestAppContext, records: Vec<Held>, policies: Vec<ownership::Polic
     cx.host()
         .handle::<Query<ownership::Ownership>>(move |query| {
             let held = |asked: &Vec<u8>| records.iter().find(|(key, ..)| key == asked);
+            let named = |id: u64| {
+                let held = records.iter().map(|(.., policy)| policy);
+                held.chain(&policies).find(|policy| policy.id == id)
+            };
             Ok(match query {
                 ownership::Query::Record { key, .. } => {
                     ownership::Reply::Record(held(&key).map(|(_, owner, policy)| {
@@ -46,14 +50,20 @@ fn owned(cx: &TestAppContext, records: Vec<Held>, policies: Vec<ownership::Polic
                 ownership::Query::Open { .. } => {
                     ownership::Reply::Open(policies.first().map(|policy| policy.id))
                 }
-                ownership::Query::Policy { id } => ownership::Reply::Policy(
-                    records
-                        .iter()
-                        .map(|(.., policy)| policy)
-                        .chain(policies.iter())
-                        .find(|policy| policy.id == id)
-                        .cloned(),
-                ),
+                ownership::Query::Policy { id } => ownership::Reply::Policy(named(id).cloned()),
+                ownership::Query::Admits {
+                    policy: asked,
+                    account,
+                } => {
+                    let admits = |policy: &ownership::Policy| match &policy.write {
+                        ownership::Writers::Anyone => true,
+                        ownership::Writers::Owner => false,
+                        ownership::Writers::Listed(parties) => {
+                            parties.contains(&ownership::Party::Account(account))
+                        }
+                    };
+                    ownership::Reply::Admits(named(asked).is_some_and(admits))
+                }
                 ownership::Query::Linked { .. } => ownership::Reply::Linked(page(Vec::new())),
                 ownership::Query::SwitchedInto { .. } => {
                     ownership::Reply::SwitchedInto(ownership::PageRows {
@@ -226,5 +236,45 @@ fn an_edit_of_who_may_change_the_file_sends_who_comes_and_goes_and_not_the_list_
             remove: vec![ownership::Party::Account(ADA)],
             like: None,
         }]
+    );
+}
+
+#[test]
+fn a_group_that_may_change_the_file_is_named_and_stays_in_the_list_an_edit_starts_from() {
+    let path = "/home/Eddy/agents/scout.md";
+    let (kitchen, ada) = (ownership::Party::Group(4), ownership::Party::Account(ADA));
+    let (mut cx, _) = seated(Net::default(), EDDY);
+    identity_takes(&cx);
+    files_take(&cx);
+    let listed = Writers::Listed(vec![kitchen, ada.clone()]);
+    let ours = a_policy(5, EDDY, "Scout's file", listed);
+    let record = (files::guard_key(path), EDDY, ours.clone());
+    owned(&cx, vec![record], vec![ours]);
+    open(&mut cx, "agent-12");
+    open(&mut cx, "agent-tab-setup");
+    assert!(
+        cx.has_text(" · Eddy, group #4, Ada may change it"),
+        "{:?}",
+        cx.texts()
+    );
+    editing_scout(&mut cx);
+    assert_eq!(
+        cx.field_text("create-changers-listed").as_deref(),
+        Some("group#4, 8")
+    );
+    cx.simulate_input("create-changers-listed", "group#4, 9");
+    cx.simulate_click("create-next");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<Submit<ownership::Ownership>>(),
+        [ownership::Op::AmendItem {
+            program: files::PROGRAM.into(),
+            key: files::guard_key(path),
+            name: path.into(),
+            add: vec![ownership::Party::Account(9)],
+            remove: vec![ada],
+            like: None,
+        }],
+        "the group neither comes nor goes"
     );
 }

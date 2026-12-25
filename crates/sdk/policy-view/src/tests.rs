@@ -139,6 +139,17 @@ fn an_item_says_whose_it_is_and_whether_its_policy_admits_the_reader() {
         facts(&standing(false), Some(&ada)),
         ["Owner: Maya", "Policy: Team", "Can edit: Maya and Ada"]
     );
+    let kitchen = Party::Group(4);
+    let mut shared = standing(true);
+    shared.record = shared.record.map(|record| ownership::Record {
+        owner: kitchen,
+        ..record
+    });
+    assert_eq!(
+        facts(&shared, Some(&maya))[0],
+        "Owner: group #4",
+        "a group owns it, whoever of its members reads that"
+    );
     let before = Standing {
         record: None,
         policy: None,
@@ -153,15 +164,16 @@ fn an_item_says_whose_it_is_and_whether_its_policy_admits_the_reader() {
 #[test]
 fn the_narrower_of_two_lists_lets_write_only_whom_both_let() {
     use crate::link::narrower;
-    use ::program::{Ownership as List, Party as Listed};
     let listed =
-        |numbers: &[u64]| List::Listed(numbers.iter().copied().map(Listed::Account).collect());
-    assert_eq!(narrower(List::Anyone, listed(&[2])), listed(&[2]));
-    assert_eq!(narrower(listed(&[2]), List::Anyone), listed(&[2]));
-    assert_eq!(narrower(List::Owner, listed(&[2])), List::Owner);
-    assert_eq!(narrower(listed(&[2]), List::Owner), List::Owner);
+        |numbers: &[u64]| Writers::Listed(numbers.iter().copied().map(Party::Account).collect());
+    let kitchen = Writers::Listed(vec![Party::Group(4), Party::Account(2)]);
+    assert_eq!(narrower(Writers::Anyone, listed(&[2])), listed(&[2]));
+    assert_eq!(narrower(listed(&[2]), Writers::Anyone), listed(&[2]));
+    assert_eq!(narrower(kitchen.clone(), Writers::Anyone), kitchen);
+    assert_eq!(narrower(Writers::Owner, listed(&[2])), Writers::Owner);
+    assert_eq!(narrower(listed(&[2]), Writers::Owner), Writers::Owner);
     assert_eq!(narrower(listed(&[2, 3]), listed(&[3, 4])), listed(&[3]));
-    assert_eq!(narrower(listed(&[2]), listed(&[4])), List::Owner);
+    assert_eq!(narrower(listed(&[2]), listed(&[4])), Writers::Owner);
 }
 
 #[test]

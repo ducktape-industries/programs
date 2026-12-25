@@ -40,6 +40,23 @@ its devices. What accounts sent is counted by activity's `UsedBy` for the rows o
 screen, or for the one account whose page is open, so a block that moves nobody
 shown draws nothing.
 
+## The transactions
+
+The rows of a list are asked for as they come into sight. For one answer a node reads no more blocks
+than it is asked for rows, so an ask for the rows of a block or of the window, whose places the
+explorer knows, names as many as the blocks they reach over: they come in one answer however far
+apart they are. Where a program's transactions are is not known before they are read, so there each
+ask reaches twice as far as the last.
+
+A new head adds to a program's list. Only the blocks since the last are asked for, none if they
+carry nothing, and a page on its way still lands. A reader further down the list is not followed:
+back at its top, the next head reads the newest page anew.
+
+## What a program was built from
+
+`Sources` opens every running program's code, so it is asked only once the Programs list or a
+program's page is on show, and stands from then on.
+
 ## An account's days
 
 Under Activity an account's page draws a square for each day, a column a week

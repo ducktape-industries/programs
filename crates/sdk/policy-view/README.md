@@ -37,10 +37,13 @@ caller's one `op.bulk`.
   name) when it is another item or reader than the one held; `let_go(cx)` holds
   none. An item left while its relink or transfer is still out is kept until it
   is shown again, and says a refusal then: on its row, or in the open sheet.
-  `admits(item)` is whether the policy lets the reader change it (its
-  owner, or anyone the policy admits, a program counted as its account), `None`
-  before the read lands and for an item with no record, where the view keeps
-  the rule it had before policies; `standing(item)` is all that was read.
+  `owns(item)` is whether the reader acts for its owner: is the account or the
+  program that owns it, or is in the group that does. `admits(item)` is whether
+  they may change it: its owner may, and of anyone else ownership's `Admits`
+  answers, so a writer it knows and this crate does not is never refused here.
+  It is `None` before the read lands and for an item with no record, where the
+  view keeps the rule it had before policies; `standing(item)` is all that was
+  read.
   `row(id, ..)` draws "Who can edit" with who
   may write it, said once ("Only you", "You and Ada"), the row growing with its
   words (a press for its owner and, once a policy governs it, for anyone), and
@@ -90,8 +93,11 @@ caller's one `op.bulk`.
   and who goes (`Change::between` the parties a form opened with and the ones it holds), whose
   steps are one ownership `AmendItem` and access's `Amend`. `link::step` makes any program's op a
   step.
-  `link::list`/`link::writers` convert between access's lists and ownership's
-  writers. files-view, forge-view and harness-view narrow who writes through it.
+  All of it speaks ownership's `Writers` and `Party`, which name groups and the vote: access's
+  lists name neither, so they are read into ownership's words (`link::writers`, `access_writers`)
+  and never the other way, and letting a group in is refused while they are in force.
+  `link::narrower` is who both of two lists let write. files-view, forge-view and harness-view
+  narrow who writes through it.
 
 ## Repository overview
 

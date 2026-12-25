@@ -165,6 +165,11 @@ impl Chain {
         self.blocks.iter().map(|block| block.txs).sum()
     }
 
+    pub(crate) fn transactions_above(&self, height: u64) -> usize {
+        let above = self.blocks.iter().take_while(|block| block.height > height);
+        above.map(|block| block.txs).sum()
+    }
+
     pub(crate) fn place(&self, index: usize) -> Option<TxPlace> {
         let mut above = 0;
         for block in &self.blocks {

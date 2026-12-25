@@ -1158,6 +1158,13 @@ A read runs whole when one of its answers moves. A page made of many answers tha
 each a slot, or a `cx.keep`, of its own, and puts together what it draws once, after all a wake moved
 has landed.
 
+A question that needs no other's answer is sent without waiting for it. Each answer is a round trip,
+long on a phone, so a read that asks ten things one after another is late by ten of them, and one that
+asks for each row in turn is later with every row. `host.query` sends as it is called and
+`host.query_all` once it is first polled, so what is independent is made first and then awaited
+together: `futures::try_join!`, or `try_join_all` for a question a row. After a screen opened in a
+test, `cx.reports().len()` counts how often it waited, and is the same for one row as for many.
+
 A question that stands costs the node a run at each block that writes what it was read from, and the
 view a tick when its answer moves, so ask what is drawn and no more: a listing that carries a field
 nobody draws moves whenever that field does, and a slot is best filled with what the screen says of a

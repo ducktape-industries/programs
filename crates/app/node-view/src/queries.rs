@@ -56,15 +56,13 @@ pub fn fold(validators: &[Vec<u8>], members: Vec<Membership>) -> Vec<Node> {
 }
 
 pub(crate) async fn nodes(host: Host) -> Result<Vec<Node>, Error> {
-    let validators = host.query(ask::Validators).await?;
-    let members = host
-        .query_all(|after| ask::Memberships {
-            page: PageRequest {
-                after,
-                ..PageRequest::every()
-            },
-        })
-        .await?;
+    let members = host.query_all(|after| ask::Memberships {
+        page: PageRequest {
+            after,
+            ..PageRequest::every()
+        },
+    });
+    let (validators, members) = futures::try_join!(host.query(ask::Validators), members)?;
     Ok(fold(&validators, members))
 }
 

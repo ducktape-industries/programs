@@ -522,11 +522,6 @@ impl Network {
             .map(|(role, _)| role)
     }
 
-    pub(crate) fn source_of(&self, name: &str) -> Option<&programs_contract::Provenance> {
-        let built = self.sources.iter().find(|built| built.program == name)?;
-        Some(&built.source)
-    }
-
     pub(crate) fn fills_a_role(&self, name: &str) -> bool {
         self.roles
             .as_ref()

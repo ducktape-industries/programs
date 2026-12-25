@@ -3381,6 +3381,7 @@ dependencies = [
  "conversations",
  "ducklink",
  "forge",
+ "futures",
  "identity",
  "identity-contract",
  "program",
@@ -4882,7 +4883,6 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access",
- "access-contract",
  "chat",
  "chat-contract",
  "chrono",
@@ -5119,6 +5119,7 @@ name = "hosting-view"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "futures",
  "halo",
  "halo-contract",
  "program",
@@ -6394,6 +6395,7 @@ dependencies = [
  "chat-contract",
  "conversations-contract",
  "ducklink",
+ "futures",
  "identity",
  "identity-contract",
  "ownership",
@@ -7712,6 +7714,7 @@ dependencies = [
  "egress",
  "files",
  "forge",
+ "futures",
  "harness",
  "identity-contract",
  "ownership",
@@ -10924,6 +10927,7 @@ dependencies = [
  "file-reads",
  "files",
  "files-contract",
+ "futures",
  "harness",
  "harness-contract",
  "identity",

@@ -10,6 +10,7 @@ use view::prelude::*;
 use view::{Entity, Paged};
 
 use crate::drafts::{DraftKey, Thing};
+use crate::queries::Writing;
 use conversations_contract::MsgRow;
 use forge_contract::{
     ChangeSummary, CommitInfo, LineComment, Query, RefInfo, Reply, RepoCard, ReviewDraft, Revision,
@@ -85,7 +86,7 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) people: Found,
     #[serde(skip)]
-    pub(crate) writers: BTreeMap<String, Reread<Option<identity_contract::Ownership>>>,
+    pub(crate) writers: BTreeMap<String, Reread<Writing>>,
     #[serde(skip)]
     pub(crate) messages: BTreeMap<Talk, Paged<MsgRow, Forge>>,
     #[serde(skip)]

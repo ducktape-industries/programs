@@ -23,6 +23,7 @@ struct World {
     run: Vec<u64>,
     revoked: Vec<u64>,
     record: Option<Vec<u8>>,
+    others: Vec<u64>,
     home: &'static str,
     linked: Option<&'static str>,
     owners: [Option<u64>; 3],
@@ -38,6 +39,7 @@ impl Default for World {
             run: vec![21, 42],
             revoked: Vec::new(),
             record: Some(record(21)),
+            others: Vec::new(),
             home: HOME,
             linked: None,
             owners: [Some(21); 3],
@@ -133,8 +135,20 @@ fn thread((id, place, closed): (u64, &str, bool)) -> harness::ThreadRow {
     }
 }
 
+fn town_of(account: u64) -> String {
+    format!("/home/real{account}/town")
+}
+
+// Whose home holds `path`, of the agents beside 21 that wrote a record.
+fn other(world: &World, path: &str) -> Option<u64> {
+    let home = path.strip_prefix("/home/real")?.split('/').next()?;
+    let account = home.parse().ok()?;
+    world.others.contains(&account).then_some(account)
+}
+
 fn entry(world: &World, path: String) -> Option<EntryRow> {
     let record = world.record.as_ref()?;
+    let is_other = other(world, &path).is_some();
     let node = match path.as_str() {
         RESIDENT => NodeRow::File {
             file: FILE,
@@ -145,6 +159,14 @@ fn entry(world: &World, path: String) -> Option<EntryRow> {
             target: "/home/elsewhere".into(),
         },
         HOME | TOWN => NodeRow::Dir { entries: 1 },
+        path if is_other => match path.ends_with("resident.json") {
+            true => NodeRow::File {
+                file: FILE,
+                size: record.len() as u64,
+                exec: false,
+            },
+            false => NodeRow::Dir { entries: 1 },
+        },
         _ => return None,
     };
     Some(EntryRow {
@@ -212,10 +234,17 @@ fn lived_in(world: World) -> (TestAppContext, Entity<Town>, Rc<RefCell<World>>) 
                 let at = [HOME, TOWN, RESIDENT]
                     .iter()
                     .position(|known| *known == path);
-                let at = at.unwrap_or_else(|| panic!("the owner of {path} was asked"));
-                files::Reply::Owner(world.owners[at].map(Party::Account))
+                let owner = match (at, other(&world, &path)) {
+                    (Some(at), _) => world.owners[at],
+                    (None, Some(other)) => Some(other),
+                    (None, None) => panic!("the owner of {path} was asked"),
+                };
+                files::Reply::Owner(owner.map(Party::Account))
             }
-            files::Query::Guarded { .. } => files::Reply::Guarded(world.guard.map(str::to_owned)),
+            files::Query::Guarded { path } => {
+                let others = other(&world, &path).map(town_of);
+                files::Reply::Guarded(others.or(world.guard.map(str::to_owned)))
+            }
             files::Query::Spans { file: FILE, .. } => {
                 files::Reply::Spans(world.record.as_ref().map(|record| {
                     let size = record.len() as u64;
@@ -238,13 +267,13 @@ fn lived_in(world: World) -> (TestAppContext, Entity<Town>, Rc<RefCell<World>>) 
         let ownership::Query::Effective { program, key } = query else {
             panic!("unexpected ownership query {query:?}");
         };
-        assert_eq!(
-            (program.as_str(), key),
-            (files::PROGRAM, files::guard_key(TOWN))
-        );
+        let mut agents = std::iter::once(21).chain(world.borrow().others.clone());
+        let guarded = agents.find(|agent| files::guard_key(&town_of(*agent)) == key);
+        let guarded = guarded.expect("the guard of a home's town");
+        assert_eq!(program, files::PROGRAM);
         Ok(ownership::Reply::Policy(Some(ownership::Policy {
             id: 1,
-            owner: ownership::Party::Account(21),
+            owner: ownership::Party::Account(guarded),
             name: "owner".into(),
             write: world.borrow().write.clone(),
             retired: false,
@@ -341,6 +370,23 @@ fn a_block_that_left_every_record_as_it_was_asks_and_draws_nothing() {
     cx.host().stand::<files::Files>().moved();
     cx.run_until_parked();
     assert_eq!(asked(&cx), before);
+}
+
+#[test]
+fn a_village_where_many_wrote_a_record_stands_as_soon_as_one_where_one_did() {
+    let waited = |others: &[u64]| {
+        let (cx, _, _) = lived_in(World {
+            run: vec![21, 42, 77],
+            others: others.to_vec(),
+            ..World::default()
+        });
+        cx.reports().len()
+    };
+    assert_eq!(
+        waited(&[]),
+        waited(&[42, 77]),
+        "each record is read while the others are"
+    );
 }
 
 #[test]

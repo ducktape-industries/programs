@@ -28,10 +28,19 @@ struct Found {
     row: Row,
 }
 
-fn serving(after: Option<Vec<u8>>) -> egress::ask::ServingPage {
-    egress::ask::ServingPage {
-        service: egress::HTTP.into(),
-        page: PageRequest { after, limit: None },
+async fn is_served(host: &Host) -> Result<bool, Error> {
+    let mut after = None;
+    loop {
+        let page = host.query(egress::ask::ServingPage {
+            service: egress::HTTP.into(),
+            page: PageRequest { after, limit: None },
+        });
+        let page = page.await?;
+        let is_told = !page.items.is_empty() || page.next.is_none();
+        if is_told {
+            return Ok(!page.items.is_empty());
+        }
+        after = page.next;
     }
 }
 
@@ -47,13 +56,16 @@ pub async fn read(host: Host) -> Result<Option<Web>, Error> {
     let Some(live) = live else {
         return Ok(None);
     };
-    let keys = host.query_all(serving).await?;
-    let chosen = host.query(servers()).await?;
     let code = schedule_view::code_id(&live.code);
+    let (served, chosen, row) = futures::try_join!(
+        is_served(&host),
+        host.query(servers()),
+        hosting_view::row(&host, egress::PROGRAM, &code),
+    )?;
     let found = Found {
-        served: !keys.is_empty(),
+        served,
         named: chosen.is_some_and(|servers| servers != Servers::Nobody),
-        row: hosting_view::row(&host, egress::PROGRAM, &code).await?,
+        row,
     };
     Ok(Some(found.web()))
 }

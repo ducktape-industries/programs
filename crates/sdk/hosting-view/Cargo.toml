@@ -8,6 +8,7 @@ publish = false
 [dependencies]
 abi.workspace = true
 view = { path = "../view" }
+futures.workspace = true
 # who reads, and the voices the reader's key has
 schedule-view = { path = "../schedule-view" }
 vote-view = { path = "../vote-view" }

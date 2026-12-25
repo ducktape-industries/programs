@@ -610,3 +610,24 @@ fn a_linked_member_is_the_windows_to_leave_and_the_roster_is_returned_to() {
     assert_eq!(last(&cx), Some(Navigation::Replace(Vec::new())));
     assert_eq!(cx.back_handler(), None);
 }
+
+#[test]
+fn a_member_with_many_devices_and_much_activity_opens_as_soon_as_one_with_little() {
+    let waited = |many: u8| {
+        let mut cx = phone();
+        let keys = (1..=many).map(|device| key(&[device; 3], "phone"));
+        let eddy = person(7, "eddy", keys.collect());
+        cx.host().handle::<Query<Identity>>(knows(vec![eddy]));
+        let blocks = (1..=u64::from(many)).map(|height| block(height, vec![tx(EDDY)]));
+        chain(&mut cx, blocks.collect());
+        cx.simulate_click("members-row-7");
+        let asked = cx.host().requests::<ChainTx>().len();
+        assert_eq!(asked, usize::from(many), "a transaction for each row");
+        cx.reports().len()
+    };
+    assert_eq!(
+        waited(1),
+        waited(8),
+        "each device and row is asked while the others answer"
+    );
+}

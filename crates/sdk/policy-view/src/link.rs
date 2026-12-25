@@ -19,13 +19,13 @@ pub fn same(holdings: &Holdings, write: &Writers) -> Option<PolicyId> {
 /// Who comes to write an item and who no longer does, for a change of its list as it stands.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Change {
-    pub come: Vec<Listed>,
-    pub gone: Vec<Listed>,
+    pub come: Vec<Party>,
+    pub gone: Vec<Party>,
 }
 
 impl Change {
-    pub fn between(was: &[Listed], now: &[Listed]) -> Change {
-        let without = |some: &[Listed], other: &[Listed]| {
+    pub fn between(was: &[Party], now: &[Party]) -> Change {
+        let without = |some: &[Party], other: &[Party]| {
             let only = some.iter().filter(|party| !other.contains(party));
             only.cloned().collect()
         };
@@ -126,8 +126,7 @@ async fn amended(
     });
     let governs = governs.await?;
     let held = holdings(host.clone(), owner).await?;
-    let parties = |listed: &[Listed]| -> Vec<Party> { listed.iter().map(party).collect() };
-    let (add, remove) = (parties(&change.come), parties(&change.gone));
+    let (add, remove) = (change.come.clone(), change.gone.clone());
     let write = governs.map(|policy| policy.write.amended_for_item(&add, &remove));
     let amend = ownership_contract::Op::AmendItem {
         program: item.program,
@@ -152,8 +151,8 @@ async fn access_amended(
     let amend = access_contract::Op::Amend {
         program: program.to_owned(),
         key: key.to_owned(),
-        add: change.come.clone(),
-        remove: change.gone.clone(),
+        add: access_parties(&change.come)?,
+        remove: change.gone.iter().filter_map(listed).collect(),
     };
     Ok(Some(step::<access_contract::Contract>(&amend)))
 }
@@ -172,21 +171,24 @@ pub async fn access_step(
     if !access_gates(host).await? {
         return Ok(None);
     }
-    if lists_a_group_or_the_vote(write) {
-        return Err(Error::new(
-            ::program::code::INVALID_INPUT,
-            "the access role's lists name no group and no vote, so these writers can't be set there too",
-        ));
-    }
+    let list = match write {
+        Writers::Anyone => List::Anyone,
+        Writers::Owner => List::Owner,
+        Writers::Listed(parties) => List::Listed(access_parties(parties)?),
+    };
     let set = access_contract::Op::Set {
         program: program.to_owned(),
         key: key.to_owned(),
-        list: Some(list(write)),
+        list: Some(list),
     };
     Ok(Some(step::<access_contract::Contract>(&set)))
 }
 
-pub async fn access_writers(host: &Host, program: &str, key: &str) -> Result<Option<List>, Error> {
+pub async fn access_writers(
+    host: &Host,
+    program: &str,
+    key: &str,
+) -> Result<Option<Writers>, Error> {
     if !access_gates(host).await? {
         return Ok(None);
     }
@@ -195,43 +197,37 @@ pub async fn access_writers(host: &Host, program: &str, key: &str) -> Result<Opt
         key: key.to_owned(),
     };
     Ok(Some(match host.query(asked).await? {
-        access_contract::Writers::Anyone => List::Anyone,
-        access_contract::Writers::Listed { list, .. } => list,
+        access_contract::Writers::Anyone => Writers::Anyone,
+        access_contract::Writers::Listed { list, .. } => writers(&list),
     }))
 }
 
-pub fn narrower(one: List, other: List) -> List {
+pub fn narrower(one: Writers, other: Writers) -> Writers {
     match (one, other) {
-        (List::Anyone, list) | (list, List::Anyone) => list,
-        (List::Owner, _) | (_, List::Owner) => List::Owner,
-        (List::Listed(one), List::Listed(other)) => {
-            let both: Vec<Listed> = one
+        (Writers::Anyone, write) | (write, Writers::Anyone) => write,
+        (Writers::Owner, _) | (_, Writers::Owner) => Writers::Owner,
+        (Writers::Listed(one), Writers::Listed(other)) => {
+            let both: Vec<Party> = one
                 .into_iter()
                 .filter(|party| other.contains(party))
                 .collect();
             match both.is_empty() {
-                true => List::Owner,
-                false => List::Listed(both),
+                true => Writers::Owner,
+                false => Writers::Listed(both),
             }
         }
     }
 }
 
-fn lists_a_group_or_the_vote(write: &Writers) -> bool {
-    match write {
-        Writers::Listed(parties) => parties
-            .iter()
-            .any(|party| matches!(party, Party::Group(_) | Party::Vote)),
-        Writers::Anyone | Writers::Owner => false,
-    }
-}
-
-pub fn list(write: &Writers) -> List {
-    match write {
-        Writers::Anyone => List::Anyone,
-        Writers::Owner => List::Owner,
-        Writers::Listed(parties) => List::Listed(parties.iter().filter_map(listed).collect()),
-    }
+// The parties as access's lists name them, which know no group and no vote.
+fn access_parties(parties: &[Party]) -> Result<Vec<Listed>, Error> {
+    let listed: Option<Vec<Listed>> = parties.iter().map(listed).collect();
+    listed.ok_or_else(|| {
+        Error::new(
+            ::program::code::INVALID_INPUT,
+            "the access role's lists name no group and no vote, so these writers can't be set there too",
+        )
+    })
 }
 
 pub fn writers(list: &List) -> Writers {
@@ -242,7 +238,7 @@ pub fn writers(list: &List) -> Writers {
     }
 }
 
-pub fn listed(party: &Party) -> Option<Listed> {
+fn listed(party: &Party) -> Option<Listed> {
     match party {
         Party::Account(number) => Some(Listed::Account(*number)),
         Party::Program(program) => Some(Listed::Program(program.clone())),

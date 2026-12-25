@@ -1,6 +1,7 @@
 //! One account's page: the account whole with the valset seat of its keys, the agents it manages,
 //! the policies it owns, its status and what it signed lately. It holds its own reads, and rests
 //! while another page is shown.
+use futures::future::try_join_all;
 use identity_contract::{Account, Face, Sort};
 use ownership_contract::Party;
 use programs_contract::PageRequest;
@@ -199,12 +200,12 @@ async fn account(host: Host, number: u64) -> Result<Option<Row>, Error> {
     let Some(account) = account.filter(listed) else {
         return Ok(None);
     };
-    let mut seat = None;
-    for key in account.keys() {
+    let seats = account.keys().iter().map(|key| {
         let key = key.key.clone();
-        let member = host.query(valset_contract::ask::Membership { key }).await?;
-        seat = seat.or(member.map(|member| member.role));
-    }
+        host.query(valset_contract::ask::Membership { key })
+    });
+    let mut seats = try_join_all(seats).await?.into_iter().flatten();
+    let seat = seats.next().map(|member| member.role);
     let harnessed = match account.kind() {
         identity_contract::Kind::Program {
             script: Some(script),

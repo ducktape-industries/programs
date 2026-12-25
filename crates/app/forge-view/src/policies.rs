@@ -3,7 +3,7 @@
 //! keeps the rule it had before policies; settings with none follow the repository's.
 use std::cell::Ref;
 
-use ownership_contract::Party;
+use ownership_contract::{Party, Writers};
 use policy_view::{Held, Item, Standing};
 use view::design::Ladder;
 use view::prelude::*;
@@ -68,6 +68,27 @@ impl Forge {
         match read {
             Some(admits) => self.may_write() && admits,
             None => before,
+        }
+    }
+
+    /// Whether the open repository's writers hold the reader: its policy by ownership's own
+    /// answer, which knows who is in a group it lists, and access's list while one stands beside it.
+    pub(crate) fn is_let_write(&self) -> bool {
+        let writing = (self.nav.repo.as_ref()).and_then(|repo| self.writers.get(repo)?.ready());
+        let (Some(me), Some(writing)) = (self.reader(), writing) else {
+            return false;
+        };
+        let lists = |write: &Writers| match write {
+            Writers::Anyone => true,
+            Writers::Owner => false,
+            Writers::Listed(parties) => parties.contains(&me),
+        };
+        let judged = self
+            .repo_item()
+            .and_then(|repo| self.repo_policy.admits(&repo));
+        match judged {
+            Some(admits) => admits && writing.access.as_ref().is_none_or(lists),
+            None => lists(&writing.write),
         }
     }
 

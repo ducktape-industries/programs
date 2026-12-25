@@ -69,28 +69,22 @@ impl Holdings {
 
 // `owner`'s side, read whole: every page of their policies and of their defaults.
 pub async fn holdings(host: Host, owner: Party) -> Result<Holdings, Error> {
-    let policies = host
-        .query_all(|after| ownership_contract::ask::Policies {
-            owner: owner.clone(),
-            page: page(after),
-        })
-        .await?;
-    let open = host
-        .query(ownership_contract::ask::Open {
-            owner: owner.clone(),
-        })
-        .await?;
-    let only_me = host
-        .query(ownership_contract::ask::OnlyMe {
-            owner: owner.clone(),
-        })
-        .await?;
-    let defaults = host
-        .query_all(|after| ownership_contract::ask::Defaults {
-            owner: owner.clone(),
-            page: page(after),
-        })
-        .await?;
+    let policies = host.query_all(|after| ownership_contract::ask::Policies {
+        owner: owner.clone(),
+        page: page(after),
+    });
+    let open = host.query(ownership_contract::ask::Open {
+        owner: owner.clone(),
+    });
+    let only_me = host.query(ownership_contract::ask::OnlyMe {
+        owner: owner.clone(),
+    });
+    let defaults = host.query_all(|after| ownership_contract::ask::Defaults {
+        owner: owner.clone(),
+        page: page(after),
+    });
+    let (policies, open, only_me, defaults) =
+        futures::try_join!(policies, open, only_me, defaults)?;
     let names = view::accounts::named(&host, listed_accounts_once(&policies)).await?;
     Ok(Holdings {
         owner,

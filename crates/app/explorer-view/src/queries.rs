@@ -23,18 +23,15 @@ pub(crate) async fn validators(host: Host) -> Result<Vec<Vec<u8>>, Error> {
 
 pub(crate) async fn network(host: Host) -> Result<Network, Error> {
     let (height, programs, views) = host.query(programs_contract::ask::Roster).await?;
-    let hooks = host.query(programs_contract::ask::Hooks(height)).await?;
-    let roles = host.query(programs_contract::ask::Roles).await?;
-    let changes = host
-        .query_all(|after| programs_contract::ask::Scheduled {
-            page: programs_contract::PageRequest {
-                after,
-                ..programs_contract::PageRequest::every()
-            },
-        })
-        .await?;
-    let sources = host.query(programs_contract::ask::Sources).await;
-    let sources = sources.map(|(_, built)| built).unwrap_or_default();
+    let hooks = host.query(programs_contract::ask::Hooks(height));
+    let roles = host.query(programs_contract::ask::Roles);
+    let changes = host.query_all(|after| programs_contract::ask::Scheduled {
+        page: programs_contract::PageRequest {
+            after,
+            ..programs_contract::PageRequest::every()
+        },
+    });
+    let (hooks, roles, changes) = futures::try_join!(hooks, roles, changes)?;
     Ok(Network {
         height,
         programs,
@@ -42,8 +39,12 @@ pub(crate) async fn network(host: Host) -> Result<Network, Error> {
         changes,
         hooks,
         roles: Some(roles),
-        sources,
     })
+}
+
+pub(crate) async fn built(host: Host) -> Result<Vec<programs_contract::Built>, Error> {
+    let (_, built) = host.query(programs_contract::ask::Sources).await?;
+    Ok(built)
 }
 
 pub(crate) const PAGE: u64 = 50;

@@ -395,6 +395,21 @@ fn owned(
             ownership::Query::Policy { id } => {
                 ownership::Reply::Policy((id == policy.id).then(|| policy.clone()))
             }
+            ownership::Query::Admits {
+                policy: asked,
+                account,
+            } => {
+                let admits = |policy: &ownership::Policy| match &policy.write {
+                    ownership::Writers::Anyone => true,
+                    ownership::Writers::Owner => false,
+                    ownership::Writers::Listed(parties) => {
+                        parties.contains(&ownership::Party::Account(account))
+                    }
+                };
+                ownership::Reply::Admits(
+                    (asked == policy.id).then_some(&policy).is_some_and(admits),
+                )
+            }
             ownership::Query::Linked { .. } => ownership::Reply::Linked(page(Vec::new())),
             ownership::Query::SwitchedInto { .. } => {
                 ownership::Reply::SwitchedInto(ownership::PageRows {

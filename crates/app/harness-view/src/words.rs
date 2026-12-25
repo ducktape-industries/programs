@@ -1,19 +1,20 @@
 //! The words both trees read a screen by: a state, a place, a conversation, an agent's setup,
 //! a context and its usage. Each takes what the reads hold and gives a sentence or a few words;
 //! the screens decide where they go.
-use access_contract::Writers;
 use conversations_contract::view::called;
 use harness_contract::{
     AgentSetup, Asking, Body, Configured, Flow, Frame, Partial, Place, ServerTool, Spoken, Stop,
     Thinking, ThreadRow, Usage, Window,
 };
-use identity_contract::{Ownership, Party};
+use identity_contract::Ownership;
+use ownership_contract::{Party, Writers};
+use policy_view::link;
 use view::accounts::{Names, Principal};
 use view::prelude::*;
 use working_view::Waits;
 
 use crate::places::Opening;
-use crate::read::{Card, Detail, RoomNames, Transcript, Wait};
+use crate::read::{Card, Changing, Detail, RoomNames, Transcript, Wait};
 use crate::waits::newest_words;
 use crate::{Agents, State, agent_state, thread_state};
 
@@ -534,10 +535,10 @@ pub(crate) fn answers(ownership: &Ownership, called: Called) -> String {
     }
 }
 
-pub(crate) fn named_parties(parties: &[Party], called: Called) -> String {
+pub(crate) fn named_parties(parties: &[identity_contract::Party], called: Called) -> String {
     let names: Vec<String> = parties
         .iter()
-        .map(|party| party_name(party, called))
+        .map(|party| party_name(&link::party(party), called))
         .collect();
     names.join(", ")
 }
@@ -546,29 +547,29 @@ fn party_name(party: &Party, called: Called) -> String {
     match party {
         Party::Account(number) => called.name(*number),
         Party::Program(program) => format!("the {program} program"),
+        Party::Group(_) | Party::Vote => party.to_string(),
     }
 }
 
-pub(crate) fn may_change(writers: &Writers, config: &str, called: Called) -> String {
-    let named = |owner: &Option<Party>| match owner {
-        Some(owner) => party_name(owner, called),
-        None => "no account".into(),
-    };
-    match writers {
-        Writers::Listed { at, owner, list } => {
-            let who = match list {
-                Ownership::Owner => format!("only {}", named(owner)),
-                Ownership::Listed(parties) => {
-                    format!("{}, {}", named(owner), named_parties(parties, called))
+pub(crate) fn may_change(changing: &Changing, config: &str, called: Called) -> String {
+    match changing {
+        Changing::Guarded { at, owner, write } => {
+            let owner = party_name(owner, called);
+            let who = match write {
+                Writers::Owner => format!("only {owner}"),
+                Writers::Listed(parties) => {
+                    let named = parties.iter().map(|party| party_name(party, called));
+                    let all: Vec<String> = [owner].into_iter().chain(named).collect();
+                    all.join(", ")
                 }
-                Ownership::Anyone => "anyone".into(),
+                Writers::Anyone => "anyone".into(),
             };
             match at == config {
                 true => format!("{who} may change it"),
                 false => format!("{who} may change it, by the list on {at}"),
             }
         }
-        Writers::Anyone => "anyone may change it".into(),
+        Changing::Anyone => "anyone may change it".into(),
     }
 }
 

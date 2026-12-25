@@ -1,5 +1,6 @@
 //! The part of an app that runs on a node, as a view shows it: what it asks for there, the nodes it
 //! runs on, and running it on a node of the reader's or stopping it (README).
+use futures::future::try_join_all;
 use halo_contract::{Capability, Contract as Halo, Grants, PlacementId, asks_to};
 use program::requires::{self, StatedHalo};
 use schedule_view::{Reader, Waits};
@@ -102,11 +103,13 @@ pub async fn read(
         after: None,
         limit: None,
     };
-    let (_, slots, next) = host.query(slots).await?;
-    let mine = match reader.account {
-        Some(account) => mine(&host, &reader, account, &program, &asks).await?,
-        None => Vec::new(),
+    let mine = async {
+        match reader.account {
+            Some(account) => mine(&host, &reader, account, &program, &asks).await,
+            None => Ok(Vec::new()),
+        }
     };
+    let ((_, slots, next), mine) = futures::try_join!(host.query(slots), mine)?;
     Ok(Some(Hosted {
         asks,
         optional: whole.optional,
@@ -135,26 +138,25 @@ async fn mine(
     }
     let voices = schedule_view::voices(host, reader).await?.len() as u64;
     let passes = passes_alone(host, voices).await?;
-    let mut mine = Vec::with_capacity(nodes.len());
-    for node in nodes {
-        let hosting = halo_contract::ask::Hosting {
+    let mine = nodes.into_iter().map(|node| async move {
+        let hosting = host.query(halo_contract::ask::Hosting {
             key: node.key.clone(),
-        };
-        let Some(hosting) = host.query(hosting).await? else {
-            continue;
-        };
-        let slot = halo_contract::ask::SlotOf {
+        });
+        let slot = host.query(halo_contract::ask::SlotOf {
             program: program.to_owned(),
             node: node.key.clone(),
+        });
+        let Some(hosting) = hosting.await? else {
+            return Ok(None);
         };
-        let slot = host.query(slot).await?.map(|slot| slot.id);
+        let slot = slot.await?.map(|slot| slot.id);
         let terms = match slot {
             Some(id) => host.query(halo_contract::ask::Terms { id }).await?,
             None => None,
         };
         let callers = terms.and_then(|terms| terms.callers);
         let lacks = |grant: &&Capability| !hosting.takes.contains(grant);
-        mine.push(Mine {
+        Ok::<_, Error>(Some(Mine {
             slot,
             only_you: callers.is_some_and(|callers| callers == [account]),
             by_vote: passes && hosting.chain_places,
@@ -163,9 +165,9 @@ async fn mine(
                 .filter(|grant| hosting.allowed.contains(grant))
                 .collect(),
             key: node.key,
-        });
-    }
-    Ok(mine)
+        }))
+    });
+    Ok(try_join_all(mine).await?.into_iter().flatten().collect())
 }
 
 async fn passes_alone(host: &Host, voices: u64) -> Result<bool, Error> {

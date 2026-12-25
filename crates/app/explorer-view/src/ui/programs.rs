@@ -137,7 +137,7 @@ fn running(
                         "param bytes",
                     )),
             )
-            .children(stamp(network, &entry.program, theme))
+            .children(stamp(view, &entry.program, theme))
             .child(mono(short(entry.code.digest())).text_color(theme.muted))
             .children(presses(view, network, &entry.program, false, cx, theme));
             list.row(route, row)
@@ -181,8 +181,8 @@ fn says(network: &Network, name: &str) -> String {
     }
 }
 
-fn stamp(network: &Network, name: &str, theme: &Theme) -> Option<AnyElement> {
-    let source @ ::programs_contract::Provenance::Commit(_) = network.source_of(name)? else {
+fn stamp(view: &Explorer, name: &str, theme: &Theme) -> Option<AnyElement> {
+    let source @ ::programs_contract::Provenance::Commit(_) = view.source_of(name)? else {
         return None;
     };
     let built = mono(words::built_from(source)).text_color(theme.muted);
@@ -311,7 +311,7 @@ pub(super) fn program(
         )
         .child(copy);
     let sizes = blob.map(|blob| words::code_size(blob, listed));
-    let built = network.source_of(name).map(|source| match source {
+    let built = view.source_of(name).map(|source| match source {
         ::programs_contract::Provenance::Commit(_) => {
             mono(words::built_from(source)).into_any_element()
         }

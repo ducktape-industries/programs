@@ -89,15 +89,14 @@ fn in_place_of(here: Newest, sent: Option<(u64, Vec<CorePlatform>)>) -> Newest {
 }
 
 pub async fn newest(host: &Host, account: Option<u64>) -> Result<(Newest, Option<Arrival>), Error> {
-    let here = core::newest(host).await;
-    let Some(releaser) = releaser::here(host).await? else {
+    let (here, releaser) = futures::join!(core::newest(host), releaser::here(host));
+    let Some(releaser) = releaser? else {
         return Ok((here, None));
     };
     let asker = account;
     let latest = releaser.all(host, |page| release_contract::ask::Latest { page, asker });
-    let latest = latest.await?;
     let follows = releaser.all(host, |page| release_contract::ask::Follows { page });
-    let follows = follows.await?;
+    let (latest, follows) = futures::try_join!(latest, follows)?;
     let is_followed = |sent: &Sent| {
         let from = (sent.arrival.link, &sent.arrival.released.channel);
         let mut follows = follows.iter();

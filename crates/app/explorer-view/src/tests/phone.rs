@@ -1043,3 +1043,35 @@ fn a_linked_page_is_the_windows_to_leave_and_a_page_over_it_the_views() {
         "a place returned to is left the same way"
     );
 }
+
+#[test]
+fn an_account_that_did_much_opens_as_soon_as_one_that_did_little() {
+    let waited = |did: u64| {
+        let mut cx = TestAppContext::new();
+        node(&mut cx, Rc::new(RefCell::new(did)));
+        let blocks = move || {
+            let blocks = (0..=did).map(|height| Block {
+                txs: vec![tx(height as u8, ADA, "chat", renamed("design", "hello"))],
+                ..chain(height).pop().expect("a chain has its tip")
+            });
+            blocks.collect::<Vec<_>>()
+        };
+        index(&cx, blocks);
+        serve(&cx, blocks);
+        let routes = cx.host().stream::<HostRoute>();
+        cx.open::<Explorer>();
+        cx.run_until_parked();
+        phone(&mut cx);
+        let before = cx.host().requests::<ChainTx>().len() as u64;
+        routes.send("account/3".into());
+        cx.run_until_parked();
+        let asked = cx.host().requests::<ChainTx>().len() as u64 - before;
+        assert_eq!(asked, did + 1, "a transaction for each row");
+        cx.reports().len()
+    };
+    assert_eq!(
+        waited(0),
+        waited(8),
+        "each row is asked while the others answer"
+    );
+}

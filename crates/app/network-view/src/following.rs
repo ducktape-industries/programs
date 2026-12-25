@@ -310,41 +310,47 @@ pub async fn read(host: Host, reader: Reader) -> Result<Option<Following>, Error
         return Ok(None);
     };
     let follows = releaser.all(host, |page| release_contract::ask::Follows { page });
-    let follows = follows.await?;
     let followable = releaser.all(host, |page| release_contract::ask::Followable { page });
-    let followable = known(followable.await)?;
+    let (follows, followable) = futures::join!(follows, followable);
+    let (follows, followable) = (follows?, known(followable)?);
     let is_stable = |link: &LinkId| {
         let mut follows = follows.iter();
         follows.any(|follow| (follow.link, follow.channel.as_str()) == (*link, STABLE))
     };
-    let not_yet: Vec<LinkId> = followable.iter().flatten().copied().collect();
-    let not_yet = not_yet.into_iter().filter(|link| !is_stable(link));
-    let not_yet = not_yet.map(|link| async move {
+    let followable_now = followable.iter().flatten().copied();
+    let not_yet: Vec<LinkId> = followable_now.filter(|link| !is_stable(link)).collect();
+    let not_yet = not_yet.into_iter().map(|link| async move {
         Ok::<_, Error>(Network {
             link,
             name: name(host, link).await?,
             followed: None,
         })
     });
-    let mut networks = try_join_all(not_yet).await?;
     let followed = follows.into_iter().map(|follow| async move {
         let name = name(host, follow.link).await?;
         Ok::<_, Error>(Network::new(follow, name))
     });
-    networks.extend(try_join_all(followed).await?);
+    let (mut networks, followed) =
+        futures::try_join!(try_join_all(not_yet), try_join_all(followed))?;
+    networks.extend(followed);
     if networks.is_empty() {
         return Ok(None);
     }
     networks.sort_by_cached_key(|network| (network.title(), network.link));
-    let is_held = schedule_view::holds_name(host, &reader, &releaser.program).await?;
-    let installer = match followable.is_some() {
-        true => installer(host, releaser.program.clone()).await?,
-        false => None,
+    let installer = async {
+        match followable.is_some() {
+            true => installer(host, releaser.program.clone()).await,
+            false => Ok(None),
+        }
     };
-    let open = schedule_view::motions(host).await?;
-    let voices = schedule_view::voices(host, &reader).await?;
-    let height = BlockClock::read(host).await?.height;
-    let bulks = schedule_view::protocol(host).await?.bulks(height);
+    let (is_held, installer, open, voices, clock, protocol) = futures::try_join!(
+        schedule_view::holds_name(host, &reader, &releaser.program),
+        installer,
+        schedule_view::motions(host),
+        schedule_view::voices(host, &reader),
+        BlockClock::read(host),
+        schedule_view::protocol(host),
+    )?;
     Ok(Some(Following {
         networks,
         way: match (is_held, voices.is_empty()) {
@@ -357,7 +363,7 @@ pub async fn read(host: Host, reader: Reader) -> Result<Option<Following>, Error
         releaser,
         account: reader.account,
         voices,
-        bulks,
+        bulks: protocol.bulks(clock.height),
         waits: open.waits,
         ballots: ballots(open.waiting),
     }))

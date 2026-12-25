@@ -1,6 +1,7 @@
 //! One account's page: the account whole, what it used, what it did a page at a time and day by
 //! day, and under a finger the transactions behind its newest frames. It holds its own reads.
 use activity_contract::{Frame, Used};
+use futures::future::try_join_all;
 use identity_contract::Account;
 use view::Paged;
 use view::prelude::*;
@@ -171,12 +172,8 @@ impl OpenAccount {
         let held = self.rows.ready().cloned().unwrap_or_default();
         let host = cx.host();
         let read = async move {
-            let mut rows = Vec::with_capacity(places.len());
-            for place in places {
-                if let Some(held) = held.iter().find(|held| held.place() == place) {
-                    rows.push(held.clone());
-                    continue;
-                }
+            let rows = places.into_iter().map(|place| {
+                let held = held.iter().find(|held| held.place() == place).cloned();
                 let at = TxAsk {
                     tx: TxRef::At {
                         height: place.height,
@@ -184,11 +181,16 @@ impl OpenAccount {
                     },
                     most: ROW_PAYLOAD,
                 };
-                if let Some(located) = host.ask::<ChainTx>(at).await? {
-                    rows.push(chain::located(located));
+                let host = &host;
+                async move {
+                    let Some(held) = held else {
+                        return Ok(host.ask::<ChainTx>(at).await?.map(chain::located));
+                    };
+                    Ok::<_, Error>(Some(held))
                 }
-            }
-            Ok::<_, Error>(rows)
+            });
+            let rows = try_join_all(rows).await?.into_iter().flatten().collect();
+            Ok::<Vec<TxRow>, Error>(rows)
         };
         cx.load_then(self, read, |page| &mut page.rows, Self::describe_rows);
     }

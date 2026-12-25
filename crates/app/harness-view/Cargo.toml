@@ -6,7 +6,6 @@ license.workspace = true
 publish = false
 
 [dependencies]
-access-contract = { path = "../../system/access/contract" }
 chrono.workspace = true
 futures.workspace = true
 view = { path = "../../sdk/view" }

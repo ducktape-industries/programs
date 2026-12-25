@@ -166,6 +166,56 @@ fn a_programs_transactions_are_the_windows_sent_to_it() {
     assert!(!asks_for_frames(&cx));
 }
 
+fn three_to_chat(apart: u64) -> Vec<Block> {
+    let tip = WINDOW as u64 - 1;
+    let mut blocks = chain(tip);
+    for block in &mut blocks {
+        block.txs.clear();
+    }
+    for nth in 0..3 {
+        let sent = tx(nth as u8, ADA, "chat", renamed("design", "now and then"));
+        blocks[(tip - nth * apart) as usize].txs = vec![sent];
+    }
+    blocks
+}
+
+fn asks_to_list(program: Option<&str>, apart: u64) -> usize {
+    let mut cx = TestAppContext::new();
+    node(&mut cx, Rc::new(RefCell::new(WINDOW as u64 - 1)));
+    let blocks = three_to_chat(apart);
+    serve(&cx, move || blocks.clone());
+    let routes = cx.host().stream::<HostRoute>();
+    cx.open::<Explorer>();
+    cx.run_until_parked();
+    let route = program.map_or("txs".into(), |program| format!("txs/{program}"));
+    routes.send(route);
+    cx.run_until_parked();
+    for nth in 0..3 {
+        let row = format!("explorer-tx-{}-0", WINDOW as u64 - 1 - nth * apart);
+        assert!(cx.find(&row).is_some(), "{row}: {:?}", cx.texts());
+    }
+    let asked = cx.host().requests::<ChainTxs>();
+    let of_the_list = asked
+        .iter()
+        .filter(|range| range.target.as_deref() == program);
+    of_the_list.count()
+}
+
+#[test]
+fn transactions_far_apart_list_in_as_many_asks_as_those_side_by_side() {
+    assert_eq!(asks_to_list(None, 300), asks_to_list(None, 1));
+}
+
+#[test]
+fn a_program_nobody_calls_much_lists_without_an_ask_for_every_few_blocks() {
+    let asks = asks_to_list(Some("chat"), 300);
+    let doubled = WINDOW.ilog2() as usize + 1;
+    assert!(
+        asks <= doubled,
+        "{asks} asks for {WINDOW} blocks, where each reaches twice as far as the last"
+    );
+}
+
 fn below(cursor: Vec<u8>) -> u64 {
     u64::MAX - u64::from_be_bytes(cursor[..8].try_into().expect("a key"))
 }

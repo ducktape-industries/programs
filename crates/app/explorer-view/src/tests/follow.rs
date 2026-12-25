@@ -105,7 +105,7 @@ fn a_programs_head_re_reads_the_programs() {
 
 // A busy network writes the programs role's neighbours nearly every block: a programs head heard
 // while the roster is read lets that read land and reads once more after it. A read replaced for
-// each head never landed, the roster being five reads in a row.
+// each head never landed, the roster being reads in a row.
 #[test]
 fn the_programs_land_though_a_head_comes_in_every_block() {
     let mut cx = TestAppContext::new();

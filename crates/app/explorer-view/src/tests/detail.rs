@@ -300,3 +300,24 @@ fn a_program_says_the_commit_its_code_was_built_from() {
     let unstamped = cx.find("explorer-built-identity");
     assert!(unstamped.is_none(), "a row names only a commit");
 }
+
+#[test]
+fn where_the_programs_were_built_from_is_asked_only_where_it_is_shown() {
+    let (mut cx, _) = ready();
+    let asked = |cx: &TestAppContext| {
+        let asked = cx.host().requests::<Query<Programs>>();
+        let sources = |query: &&programs::Query| matches!(query, programs::Query::Sources);
+        asked.iter().filter(sources).count()
+    };
+    for tab in ["blocks", "transactions", "accounts"] {
+        cx.simulate_click(&format!("explorer-tab-{tab}"));
+        cx.run_until_parked();
+    }
+    assert_eq!(asked(&cx), 0, "it opens every running program's code");
+    cx.simulate_click("explorer-tab-programs");
+    cx.run_until_parked();
+    assert_eq!(asked(&cx), 1);
+    cx.simulate_click("explorer-program-chat");
+    cx.run_until_parked();
+    assert_eq!(asked(&cx), 1, "a program's page has the list's answer");
+}

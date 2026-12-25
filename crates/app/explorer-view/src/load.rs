@@ -10,7 +10,7 @@ use crate::account::OpenAccount;
 use crate::chain::TxRow;
 use crate::decode::ago;
 use crate::state::Route;
-use crate::txs::{Lands, Sight, TxList, Txs};
+use crate::txs::{Lands, Sight, TxList, Txs, reaching};
 use crate::{Explorer, WINDOW, queries};
 
 fn rows_fit(cx: &App) -> usize {
@@ -129,6 +129,15 @@ impl Explorer {
             |view| &mut view.network,
             |_, reading| queries::network(reading.host()),
             Self::read_network,
+        );
+    }
+
+    pub(crate) fn read_built(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |view| &mut view.built,
+            |_, reading| queries::built(reading.host()),
+            Self::read_built,
         );
     }
 
@@ -320,9 +329,11 @@ impl Explorer {
             self.txs = Some(cx.new(|_| Txs::new(of, ranged)));
             cx.notify();
         }
-        let lands = match &list {
-            TxList::To(_) => Lands::After,
-            TxList::Block { .. } | TxList::Window => Lands::Among,
+        let above = self.chain.top();
+        let lands = |ask: &TxRange| match (&list, ask.before, above) {
+            (TxList::Block { .. } | TxList::Window, _, _) => Lands::Among,
+            (TxList::To(_), None, Some(above)) => Lands::Instead { above },
+            (TxList::To(_), _, _) => Lands::After,
         };
         let spans = sight.rows.iter().filter_map(|rows| self.span(&list, rows));
         let spans: Vec<_> = spans.collect();
@@ -337,6 +348,7 @@ impl Explorer {
         txs.update(cx, |txs, cx| {
             txs.shows(sight.rows, spans);
             for ask in asks {
+                let lands = lands(&ask);
                 txs.read(ask, lands, cx);
             }
         });
@@ -362,7 +374,7 @@ impl Explorer {
                 before: txs.next(),
                 oldest: self.chain.bottom()?,
                 target: Some(program.clone()),
-                limit: u32::try_from(wanted.max(rows_fit(cx))).unwrap_or(u32::MAX),
+                limit: reaching(wanted.max(rows_fit(cx)), 0),
             });
         }
         if self.holds(list, rows) {
@@ -377,7 +389,7 @@ impl Explorer {
             }),
             oldest: oldest.height,
             target: None,
-            limit: u32::try_from(rows.len()).unwrap_or(u32::MAX),
+            limit: reaching(rows.len(), newest.height - oldest.height + 1),
         })
     }
 
@@ -385,20 +397,13 @@ impl Explorer {
         let Route::Transactions(Some(program)) = self.pages.top().clone() else {
             return;
         };
-        let list = TxList::To(program.clone());
-        let in_sight = self.txs_of(&list).and_then(|txs| txs.newest_in_sight());
-        let (Some(in_sight), Some(oldest)) = (in_sight, self.chain.bottom()) else {
+        let Some(txs) = &self.txs else {
             return;
         };
-        let limit = in_sight.max(rows_fit(cx));
-        let ask = TxRange {
-            before: None,
-            oldest,
-            target: Some(program),
-            limit: u32::try_from(limit).unwrap_or(u32::MAX),
-        };
-        if let Some(txs) = &self.txs {
-            txs.update(cx, |txs, cx| txs.read_instead(ask, cx));
+        let is_on_show = txs.get().is_of(&TxList::To(program));
+        if is_on_show {
+            let (chain, fit) = (&self.chain, rows_fit(cx));
+            txs.update(cx, |txs, cx| txs.follow(chain, fit, cx));
         }
     }
 }

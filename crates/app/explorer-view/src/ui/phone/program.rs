@@ -160,7 +160,7 @@ fn about(
         code_and_copy(view, code, cx, k),
         k,
     )];
-    rows.extend(network.source_of(name).map(|source| {
+    rows.extend(view.source_of(name).map(|source| {
         let built = words::built_from(source);
         let built = match source {
             ::programs_contract::Provenance::Commit(_) => data(built),

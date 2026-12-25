@@ -8,14 +8,17 @@ use serde::{Deserialize, Serialize};
 use view::methods::{BlobBody, BulkStep, NewBlob, PutBlobs, bulk_fill, decode, encode};
 use view::prelude::*;
 
-use access_contract::Writers;
 use harness_contract::{AgentSetup, BlobId, Config, Configured, Pin, Thinking};
 use identity_contract::{Contract as Identity, Ownership, Party, Script};
+use ownership_contract::{Party as Changer, Writers};
 use policy_view::link::{self, Act, Change};
 
-use crate::read::{self, Detail, Roster};
+use crate::read::{self, Changing, Detail, Roster};
 use crate::sends::{self, Sent};
 use crate::{Agents, Screen};
+
+const GROUP: &str = "group#";
+const VOTE: &str = "#vote";
 
 #[derive(Default, Serialize, Deserialize)]
 pub(crate) struct Draft {
@@ -75,7 +78,7 @@ pub(crate) struct Form {
     pub writes: Writes,
     pub ownership: Ownership,
     /// the file's own list, when an edit picks one
-    pub changers: Option<Ownership>,
+    pub changers: Option<Writers>,
 }
 
 pub(crate) enum Writes {
@@ -207,9 +210,9 @@ impl Draft {
         };
         let changers = match self.changers {
             None => None,
-            Some(Changers::Manager) => Some(Ownership::Owner),
-            Some(Changers::Listed) => match parse_listed_parties(&self.changers_listed.text()) {
-                Some(parties) => Some(Ownership::Listed(parties)),
+            Some(Changers::Manager) => Some(Writers::Owner),
+            Some(Changers::Listed) => match listed_in(&self.changers_listed.text(), changer) {
+                Some(parties) => Some(Writers::Listed(parties)),
                 None => {
                     return Err(
                         "List the account numbers and programs that may change the configuration, like 7, 12."
@@ -264,10 +267,10 @@ impl Draft {
             && now.changers.is_some()
             && (now.changers, &now.changers_listed) != (was.changers, &was.changers_listed);
         let listed_on = (!moved && was.changers == Some(Changers::Listed))
-            .then(|| parse_listed_parties(&was.changers_listed).unwrap_or_default());
-        let keep = match (listed_on, form.changers.clone().unwrap_or(Ownership::Owner)) {
-            (Some(were), Ownership::Listed(now)) => Act::Change(Change::between(&were, &now)),
-            (_, picked) => Act::Pick(link::writers(&picked)),
+            .then(|| listed_in(&was.changers_listed, changer).unwrap_or_default());
+        let keep = match (listed_on, form.changers.clone().unwrap_or(Writers::Owner)) {
+            (Some(were), Writers::Listed(now)) => Act::Change(Change::between(&were, &now)),
+            (_, picked) => Act::Pick(picked),
         };
         Plan {
             keep: (moved || relisted).then_some(keep),
@@ -293,12 +296,12 @@ impl Draft {
             Ownership::Listed(parties) => (Answers::Listed, parties_as_field_text(parties)),
         };
         let (changers, changers_listed) = match &detail.config_writers {
-            Some(Writers::Listed { at, list, .. }) if *at == setup.path => match list {
-                Ownership::Owner => (Some(Changers::Manager), String::new()),
-                Ownership::Listed(parties) => {
-                    (Some(Changers::Listed), parties_as_field_text(parties))
+            Some(Changing::Guarded { at, write, .. }) if *at == setup.path => match write {
+                Writers::Owner => (Some(Changers::Manager), String::new()),
+                Writers::Listed(parties) => {
+                    (Some(Changers::Listed), changers_as_field_text(parties))
                 }
-                Ownership::Anyone => (None, String::new()),
+                Writers::Anyone => (None, String::new()),
             },
             Some(_) | None => (None, String::new()),
         };
@@ -363,13 +366,37 @@ fn party(word: &str) -> Party {
     }
 }
 
-fn parse_listed_parties(listed: &str) -> Option<Vec<Party>> {
-    let parties: Vec<Party> = listed
-        .split([',', ' '])
-        .filter(|word| !word.is_empty())
-        .map(party)
-        .collect();
+// A policy names a group and the vote too. No program's id holds a '#', so neither reads as one.
+fn changer(word: &str) -> Changer {
+    let group = word.strip_prefix(GROUP).and_then(|id| id.parse().ok());
+    match (group, word) {
+        (Some(group), _) => Changer::Group(group),
+        (None, VOTE) => Changer::Vote,
+        (None, word) => link::party(&party(word)),
+    }
+}
+
+fn listed_in<T>(text: &str, read: impl Fn(&str) -> T) -> Option<Vec<T>> {
+    let words = text.split([',', ' ']).filter(|word| !word.is_empty());
+    let parties: Vec<T> = words.map(read).collect();
     (!parties.is_empty()).then_some(parties)
+}
+
+fn parse_listed_parties(listed: &str) -> Option<Vec<Party>> {
+    listed_in(listed, party)
+}
+
+fn changers_as_field_text(parties: &[Changer]) -> String {
+    let words: Vec<String> = parties
+        .iter()
+        .map(|party| match party {
+            Changer::Account(number) => number.to_string(),
+            Changer::Program(program) => program.clone(),
+            Changer::Group(group) => format!("{GROUP}{group}"),
+            Changer::Vote => VOTE.to_owned(),
+        })
+        .collect();
+    words.join(", ")
 }
 
 fn parties_as_field_text(parties: &[Party]) -> String {

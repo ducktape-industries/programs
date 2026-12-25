@@ -31,12 +31,20 @@ fn a_policy(id: u64, owner: u64, name: &str, write: Writers) -> ownership::Polic
     }
 }
 
+const RAE: u64 = 2;
+// a group with Rae in it and no one else
+const TEAM: u64 = 4;
+
 type Held = (Vec<u8>, u64, ownership::Policy);
 
 fn owned(cx: &TestAppContext, records: Vec<Held>, policies: Vec<ownership::Policy>) {
     cx.host()
         .handle::<ProgramQuery<ownership::Ownership>>(move |query| {
             let held = |asked: &Vec<u8>| records.iter().find(|(key, ..)| key == asked);
+            let named = |id: u64| {
+                let held = records.iter().map(|(.., policy)| policy);
+                held.chain(&policies).find(|policy| policy.id == id)
+            };
             Ok(match query {
                 ownership::Query::Record { key, .. } => {
                     ownership::Reply::Record(held(&key).map(|(_, owner, policy)| {
@@ -68,14 +76,22 @@ fn owned(cx: &TestAppContext, records: Vec<Held>, policies: Vec<ownership::Polic
                 ownership::Query::Open { .. } => {
                     ownership::Reply::Open(policies.first().map(|policy| policy.id))
                 }
-                ownership::Query::Policy { id } => ownership::Reply::Policy(
-                    records
-                        .iter()
-                        .map(|(.., policy)| policy)
-                        .chain(policies.iter())
-                        .find(|policy| policy.id == id)
-                        .cloned(),
-                ),
+                ownership::Query::Policy { id } => ownership::Reply::Policy(named(id).cloned()),
+                ownership::Query::Admits {
+                    policy: asked,
+                    account,
+                } => {
+                    let admits = |policy: &ownership::Policy| match &policy.write {
+                        ownership::Writers::Anyone => true,
+                        ownership::Writers::Owner => false,
+                        ownership::Writers::Listed(parties) => {
+                            let team = (account == RAE).then_some(ownership::Party::Group(TEAM));
+                            let mut acts_for = team.into_iter().chain([self::account(account)]);
+                            acts_for.any(|party| parties.contains(&party))
+                        }
+                    };
+                    ownership::Reply::Admits(named(asked).is_some_and(admits))
+                }
                 ownership::Query::Linked { .. } => {
                     ownership::Reply::Linked(ownership::PageResponse {
                         height: 1,
@@ -293,6 +309,53 @@ fn a_grant_says_who_comes_and_names_its_owners_policy_that_lets_the_same_write()
 }
 
 #[test]
+fn a_member_of_a_group_the_policy_lists_merges_and_the_settings_name_the_group() {
+    let team = a_policy(
+        5,
+        1,
+        "Team",
+        Writers::Listed(vec![ownership::Party::Group(TEAM)]),
+    );
+    let records = || vec![(custody(), 1, team.clone())];
+    let (cx, _) = change_open(RAE, records(), vec![team.clone()]);
+    assert!(!disabled(&cx, "forge-merge"), "Rae is in the group");
+    let (cx, _) = change_open(9, records(), vec![team.clone()]);
+    assert!(disabled(&cx, "forge-merge"), "Wren is not");
+    let (mut cx, _) = opened_open(1, records(), vec![team.clone()]);
+    settings(&mut cx);
+    let named = cx.node(&format!("forge-writer-group-{TEAM}"));
+    assert!(says(named, "group #4"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_member_of_a_group_the_policy_lists_merges_only_where_access_lets_them_too() {
+    let team = a_policy(
+        5,
+        1,
+        "Team",
+        Writers::Listed(vec![ownership::Party::Group(TEAM)]),
+    );
+    for (listed, merges) in [(RAE, true), (9, false)] {
+        let (mut cx, _) = booted_as("default", RAE);
+        owned(&cx, vec![(custody(), 1, team.clone())], vec![team.clone()]);
+        access_lists(&cx, Ownership::Listed(vec![Party::Account(listed)]));
+        for press in [
+            "forge-repo-project-open",
+            "forge-tab-changes",
+            "forge-change-1",
+        ] {
+            cx.simulate_click(press);
+            cx.run_until_parked();
+        }
+        assert_eq!(
+            !disabled(&cx, "forge-merge"),
+            merges,
+            "access lists {listed}"
+        );
+    }
+}
+
+#[test]
 fn a_grant_and_a_revoke_send_back_no_one_they_read() {
     let both = Writers::Listed(vec![ownership::Party::Group(3), account(9)]);
     let team = a_policy(5, 1, "Team", both);
@@ -473,19 +536,31 @@ fn on_a_phone_the_settings_and_the_details_carry_the_rows_and_back_closes_the_sh
 }
 
 fn access_closed_to_its_owner(cx: &TestAppContext) {
-    cx.host().handle::<ProgramQuery<access::Access>>(|query| {
-        Ok(match query {
-            access::Query::Writers { key, .. } => {
-                access::Reply::Writers(access_contract::Writers::Listed {
-                    at: key,
-                    owner: Some(Party::Account(1)),
-                    list: Ownership::Owner,
-                })
-            }
-            access::Query::List { .. } => access::Reply::List(Some(Ownership::Owner)),
-            other => panic!("unexpected access query: {other:?}"),
-        })
-    });
+    access_lists(cx, Ownership::Owner);
+}
+
+fn access_lists(cx: &TestAppContext, list: Ownership) {
+    cx.host()
+        .handle::<ProgramQuery<access::Access>>(move |query| {
+            Ok(match query {
+                access::Query::Writers { key, .. } => {
+                    access::Reply::Writers(access_contract::Writers::Listed {
+                        at: key,
+                        owner: Some(Party::Account(1)),
+                        list: list.clone(),
+                    })
+                }
+                access::Query::List { .. } => access::Reply::List(Some(list.clone())),
+                other => panic!("unexpected access query: {other:?}"),
+            })
+        });
+}
+
+fn says(node: &view::wire::Node, words: &str) -> bool {
+    match node {
+        view::wire::Node::Text(text) => text.content == words,
+        _ => node.children().iter().any(|child| says(child, words)),
+    }
 }
 
 fn first_words(node: &view::wire::Node) -> Option<&str> {

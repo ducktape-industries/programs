@@ -3,6 +3,7 @@
 //! A phone's rows are titled by what each transaction did, as the Expo app's are; the desk's
 //! list their frames and read no transaction (#378).
 use ::activity_contract::{Frame, PageRequest};
+use futures::future::try_join_all;
 use view::prelude::*;
 
 pub const SHOWN: usize = 8;
@@ -51,32 +52,30 @@ impl From<Frame> for Signed {
 /// `account`'s newest frames, each titled (`titled`, a phone) by
 /// what its transaction did.
 pub async fn recent(host: Host, account: u64, titled: bool) -> Result<Recent, Error> {
-    let tip = host
-        .ask::<ChainBlocks>(BlockPage {
-            before: None,
-            limit: 1,
-            most: 0,
-        })
-        .await?;
-    let acted = ::activity_contract::ask::Acted {
+    let tip = host.ask::<ChainBlocks>(BlockPage {
+        before: None,
+        limit: 1,
+        most: 0,
+    });
+    let acted = host.query(::activity_contract::ask::Acted {
         account,
         page: PageRequest::first(SHOWN as u64),
-    };
-    let frames = host.query(acted).await?.items;
-    let mut items = Vec::with_capacity(frames.len());
-    for frame in frames {
-        let title = match titled {
-            false => None,
-            true => match frame_transaction_title(&host, &frame).await? {
-                Some(title) => Some(title),
-                None => continue,
-            },
-        };
-        items.push(Signed {
-            title,
-            ..Signed::from(frame)
-        });
-    }
+    });
+    let (tip, acted) = futures::try_join!(tip, acted)?;
+    let items = acted.items.into_iter().map(|frame| {
+        let host = &host;
+        async move {
+            if !titled {
+                return Ok(Some(Signed::from(frame)));
+            }
+            let title = frame_transaction_title(host, &frame).await?;
+            Ok::<_, Error>(title.map(|title| Signed {
+                title: Some(title),
+                ..Signed::from(frame)
+            }))
+        }
+    });
+    let items = try_join_all(items).await?.into_iter().flatten().collect();
     Ok(Recent {
         now: tip.blocks.first().map_or(0, |block| block.time),
         items,

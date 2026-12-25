@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
+use futures::future::try_join_all;
 use ownership_contract::{Linked, PageRequest, Party, Policy, PolicyId, Writers};
 use store::KeyCodec;
 use view::accounts::Names;
@@ -114,33 +115,33 @@ pub async fn read(host: Host, shows: Shows) -> Result<Read, Error> {
                 .await?
         }
     };
-    let mut accounts = BTreeSet::new();
-    let mut groups = BTreeMap::new();
+    let (mut accounts, mut groups) = (BTreeSet::new(), BTreeSet::new());
     for named in policy.iter().flat_map(parties) {
         match named {
-            Party::Account(number) => {
-                accounts.insert(number);
-            }
-            Party::Group(group) if !groups.contains_key(&group) => {
-                if let Some(found) = host
-                    .query(ownership_contract::ask::Group { id: group })
-                    .await?
-                {
-                    groups.insert(group, found.name);
-                }
-            }
-            Party::Group(_) | Party::Program(_) | Party::Vote => {}
-        }
+            Party::Account(number) => accounts.insert(number),
+            Party::Group(group) => groups.insert(group),
+            Party::Program(_) | Party::Vote => false,
+        };
     }
-    let accounts = view::accounts::named(&host, accounts).await?;
-    let sources = match &policy {
-        Some(policy) => sources(&host, policy).await?,
-        None => Vec::new(),
+    let groups = groups.into_iter().map(|group| {
+        let asked = host.query(ownership_contract::ask::Group { id: group });
+        async move { Ok::<_, Error>(asked.await?.map(|found| (group, found.name))) }
+    });
+    let sources = async {
+        match &policy {
+            Some(policy) => sources(&host, policy).await,
+            None => Ok(Vec::new()),
+        }
     };
+    let (accounts, groups, sources) = futures::try_join!(
+        view::accounts::named(&host, accounts),
+        try_join_all(groups),
+        sources,
+    )?;
     Ok(Read {
         policy,
         accounts,
-        groups,
+        groups: groups.into_iter().flatten().collect(),
         sources,
     })
 }
@@ -151,18 +152,19 @@ async fn sources(host: &Host, policy: &Policy) -> Result<Vec<PolicyId>, Error> {
     }
     let mut sources = vec![policy.id];
     let mut asked = 0;
-    while let Some(&into) = sources.get(asked) {
-        let switched = host
-            .query_all(|after| ownership_contract::ask::SwitchedInto {
+    while asked < sources.len() {
+        let switched = sources[asked..].iter().map(|&into| {
+            host.query_all(move |after| ownership_contract::ask::SwitchedInto {
                 policy: into,
                 page: PageRequest {
                     after,
                     ..PageRequest::every()
                 },
             })
-            .await?;
-        sources.extend(switched);
-        asked += 1;
+        });
+        let switched = try_join_all(switched).await?;
+        asked = sources.len();
+        sources.extend(switched.into_iter().flatten());
     }
     Ok(sources)
 }

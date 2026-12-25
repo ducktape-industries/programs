@@ -98,14 +98,40 @@ async fn validator(host: &Host, key: Vec<u8>) -> Result<Validator, Error> {
     })
 }
 
+async fn validators(host: &Host) -> Result<Vec<Validator>, Error> {
+    let keys = host.query(ask::Validators).await?;
+    try_join_all(keys.into_iter().map(|key| validator(host, key))).await
+}
+
+struct Open {
+    needed: u64,
+    votes: Vec<Vote>,
+    waits: Waits,
+}
+
+async fn open(host: &Host) -> Result<Open, Error> {
+    let open = schedule_view::motions(host).await?;
+    Ok(Open {
+        needed: open.needed,
+        votes: votes::read(host, open.waiting).await?,
+        waits: open.waits,
+    })
+}
+
 async fn values(host: &Host, block_ms: u64) -> Result<Values, Error> {
-    let block_time = known(host.query(ask::BlockTime).await)?;
-    let limits = known(host.query(ask::Limits).await)?;
-    let preparing = known(host.query(ask::PreparationMemory).await)?;
+    let block_time = host.query(ask::BlockTime);
+    let limits = host.query(ask::Limits);
+    let preparing = host.query(ask::PreparationMemory);
+    let door = host.query(ask::Door);
+    let reading = host.query(ask::QueryPolicy);
+    let most_members = host.query(ask::MemberCap);
+    let block_time = known(block_time.await)?;
+    let limits = known(limits.await)?;
+    let preparing = known(preparing.await)?;
     Ok(Values {
-        door_is_open: known(host.query(ask::Door).await)?.map(|(open,)| open),
-        reading: host.query(ask::QueryPolicy).await?,
-        most_members: known(host.query(ask::MemberCap).await)?.map(|(members,)| members),
+        door_is_open: known(door.await)?.map(|(open,)| open),
+        reading: reading.await?,
+        most_members: known(most_members.await)?.map(|(members,)| members),
         block_time: block_time.map(|(now, next)| Moving {
             now: now.unwrap_or(block_ms),
             next,
@@ -117,20 +143,24 @@ async fn values(host: &Host, block_ms: u64) -> Result<Values, Error> {
 
 pub async fn read(host: Host, reader: Reader) -> Result<Network, Error> {
     let tip = host.ask::<ChainStatus>(()).await?;
-    let clock = BlockClock::of(&tip);
-    let keys = host.query(ask::Validators).await?;
-    let validators = keys.into_iter().map(|key| validator(&host, key));
-    let open = schedule_view::motions(&host).await?;
+    let (validators, members, open, protocol, voices, values) = futures::try_join!(
+        validators(&host),
+        host.query(ask::Members),
+        open(&host),
+        schedule_view::protocol(&host),
+        schedule_view::voices(&host, &reader),
+        values(&host, tip.block_time_ms),
+    )?;
     Ok(Network {
-        clock,
+        clock: BlockClock::of(&tip),
         epoch_length: tip.epoch_length,
-        protocol: schedule_view::protocol(&host).await?,
-        voices: schedule_view::voices(&host, &reader).await?,
-        validators: try_join_all(validators).await?,
-        computers: host.query(ask::Members).await?.len() as u64,
+        protocol,
+        voices,
+        validators,
+        computers: members.len() as u64,
         needed: open.needed,
-        votes: votes::read(&host, open.waiting).await?,
+        votes: open.votes,
         waits: open.waits,
-        values: values(&host, tip.block_time_ms).await?,
+        values,
     })
 }

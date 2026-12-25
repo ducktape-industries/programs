@@ -13,8 +13,7 @@ use crate::select::Writer;
 use crate::state::{ChangeForm, Forge, Pending, Progress, Said, Scope, SettingsForm, change_key};
 use crate::words;
 use forge_contract::{Op, OpReply, Principal, Revision, Settings, Verdict, valid_repo_name};
-use identity_contract::{Ownership, Party};
-use ownership_contract::Writers;
+use ownership_contract::{Party, Writers};
 use policy_view::link::{Act, Change};
 
 /// Whether the op, once it lands, has a change merged, on its way in, or approved.
@@ -400,9 +399,9 @@ impl Forge {
         };
         let party = Party::Account(number);
         let writes = match list {
-            Ownership::Anyone => true,
-            Ownership::Listed(parties) => parties.contains(&party),
-            Ownership::Owner => false,
+            Writers::Anyone => true,
+            Writers::Listed(parties) => parties.contains(&party),
+            Writers::Owner => false,
         };
         if writes {
             self.notice = words::WRITES_ALREADY.into();

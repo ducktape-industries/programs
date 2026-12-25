@@ -16,7 +16,8 @@ use forge_contract::{
     FileDiff, MergeStanding, MergeWay, Op, PageRequest, PageResponse, Query, Reply, RepoCard,
     RepoInfo, Review, Revision, Settings, Side, Tally, Verdict,
 };
-use identity_contract::{Kind, Ownership, Party};
+use identity_contract::Kind;
+use ownership_contract::{Party, Writers};
 use view::Paged;
 use view::accounts::Names;
 use view::faces::{Faces, Wearer};
@@ -127,8 +128,6 @@ pub(crate) enum Stage<'a, T = Reply> {
     Ready(&'a T),
 }
 
-const UNLISTED: &Ownership = &Ownership::Anyone;
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Writer {
     Party(Party),
@@ -136,11 +135,18 @@ pub(crate) enum Writer {
 }
 
 impl Writer {
-    pub(crate) fn rows(list: &Ownership) -> Vec<Writer> {
-        match list {
-            Ownership::Owner => Vec::new(),
-            Ownership::Listed(parties) => parties.iter().cloned().map(Writer::Party).collect(),
-            Ownership::Anyone => vec![Writer::Everyone],
+    pub(crate) fn rows(write: &Writers) -> Vec<Writer> {
+        match write {
+            Writers::Owner => Vec::new(),
+            Writers::Listed(parties) => parties.iter().cloned().map(Writer::Party).collect(),
+            Writers::Anyone => vec![Writer::Everyone],
+        }
+    }
+
+    pub(crate) fn account(&self) -> Option<u64> {
+        match self {
+            Writer::Party(Party::Account(number)) => Some(*number),
+            Writer::Party(_) | Writer::Everyone => None,
         }
     }
 
@@ -148,6 +154,8 @@ impl Writer {
         match self {
             Writer::Party(Party::Account(number)) => format!("acct-{number}"),
             Writer::Party(Party::Program(program)) => format!("program-{program}"),
+            Writer::Party(Party::Group(group)) => format!("group-{group}"),
+            Writer::Party(Party::Vote) => "vote".into(),
             Writer::Everyone => "everyone".into(),
         }
     }
@@ -173,18 +181,7 @@ impl Forge {
     }
 
     pub(crate) fn writes_repo(&self) -> bool {
-        let (Some(me), Some((info, _))) = (self.me_principal(), self.repo()) else {
-            return false;
-        };
-        let owner = info.repo.owner == me;
-        let listed = self.writers().is_some_and(|list| match list {
-            Ownership::Owner => false,
-            Ownership::Listed(parties) => me
-                .account()
-                .is_some_and(|number| parties.contains(&Party::Account(number))),
-            Ownership::Anyone => true,
-        });
-        self.may_write() && (owner || listed)
+        self.owns_repo() || (self.may_write() && self.is_let_write())
     }
 
     /// Whether the reader owns the open repository: only the owner changes
@@ -324,7 +321,7 @@ impl Forge {
         )
     }
 
-    pub(crate) fn writers_stage(&self) -> Stage<'_, Ownership> {
+    pub(crate) fn writers_stage(&self) -> Stage<'_, Writers> {
         let slot = self
             .nav
             .repo
@@ -332,15 +329,15 @@ impl Forge {
             .and_then(|repo| self.writers.get(repo))
             .map(|slot| &**slot);
         match slot {
-            Some(Loadable::Ready(list) | Loadable::Reloading(list, _)) => {
-                Stage::Ready(list.as_ref().unwrap_or(UNLISTED))
+            Some(Loadable::Ready(writing) | Loadable::Reloading(writing, _)) => {
+                Stage::Ready(&writing.write)
             }
             Some(Loadable::Failed(refusal)) => Stage::Failed(refusal),
             Some(Loadable::Idle | Loadable::Loading(_)) | None => Stage::Loading,
         }
     }
 
-    pub(crate) fn writers(&self) -> Option<&Ownership> {
+    pub(crate) fn writers(&self) -> Option<&Writers> {
         match self.writers_stage() {
             Stage::Ready(list) => Some(list),
             Stage::Loading | Stage::Failed(_) => None,
@@ -353,6 +350,7 @@ impl Forge {
                 self.principal_name(&Principal::Account(*number))
             }
             Writer::Party(Party::Program(program)) => program.clone(),
+            Writer::Party(party @ (Party::Group(_) | Party::Vote)) => party.to_string(),
             Writer::Everyone => words::EVERYONE.to_owned(),
         }
     }
@@ -807,7 +805,7 @@ impl Forge {
         match writer {
             Writer::Party(Party::Account(number)) => self.faces().of(*number),
             Writer::Party(Party::Program(program)) => Wearer::program(program.clone()),
-            Writer::Everyone => Wearer::unknown(),
+            Writer::Party(Party::Group(_) | Party::Vote) | Writer::Everyone => Wearer::unknown(),
         }
     }
 

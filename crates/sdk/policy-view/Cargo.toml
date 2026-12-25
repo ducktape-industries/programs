@@ -19,6 +19,7 @@ ducklink = { workspace = true }
 store = { path = "../store" }
 programs-contract = { path = "../../system/programs/contract" }
 serde.workspace = true
+futures.workspace = true
 view = { path = "../view" }
 
 # The test that holds `KINDS` to the kinds each program's owned tables claim.

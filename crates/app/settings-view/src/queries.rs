@@ -149,21 +149,25 @@ pub(crate) async fn account(
             None => Seat::Bare(key),
         }));
     };
-    let Some(account) = host.query(identity_contract::ask::Get { number }).await? else {
+    let account = host.query(identity_contract::ask::Get { number });
+    let (account, agents) = futures::try_join!(account, agents(&host, number))?;
+    let Some(account) = account else {
         return Ok(None);
     };
     let held = account.keys();
     let keys: Vec<&[u8]> = held.iter().map(|held| held.key.as_slice()).collect();
-    let validators = validating(&host, &keys).await?;
     let agreements_matter =
         identity_contract::agreements_needed_to_remove_a_senior_key(held.len()) > 1;
-    let agreements = match agreements_matter {
-        true => {
-            host.query(identity_contract::ask::RemovalAgreements { account: number })
-                .await?
+    let agreements = async {
+        match agreements_matter {
+            true => {
+                let agreed = identity_contract::ask::RemovalAgreements { account: number };
+                host.query(agreed).await
+            }
+            false => Ok(Vec::new()),
         }
-        false => Vec::new(),
     };
+    let (validators, agreements) = futures::try_join!(validating(&host, &keys), agreements)?;
     let keys = held
         .iter()
         .map(|held_key| {
@@ -171,7 +175,6 @@ pub(crate) async fn account(
             key_of(&validators, held_key.key.clone(), Some(held_key), removal)
         })
         .collect();
-    let agents = agents(&host, number).await?;
     Ok(Some(Seat::Account(Account {
         number,
         kind: account.kind(),

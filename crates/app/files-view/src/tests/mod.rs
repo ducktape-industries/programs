@@ -4,6 +4,7 @@
 //! what they cover: `model` (the rules both designs read), `desktop`
 //! (the pages under a pointer), `phone` (the screens under a finger).
 mod desktop;
+mod groups;
 mod model;
 mod phone;
 mod screens;
@@ -173,6 +174,26 @@ pub(crate) fn seeded() -> Network {
     );
     net.at(T0 + 180_000);
     net
+}
+
+pub(crate) fn policy(net: &Network, who: u64, name: &str, write: ownership::Writers) -> u64 {
+    let made = ownership::Op::Create {
+        name: name.into(),
+        write,
+    };
+    let made = net.submit(who, ownership::PROGRAM, &made).unwrap();
+    abi::decode(&made).expect("a policy id")
+}
+
+pub(crate) fn guarded(net: &Network, who: u64, path: &str) {
+    commit(
+        net,
+        who,
+        "Make a folder",
+        vec![Change::Mkdir { path: path.into() }],
+    );
+    let guard = Op::Guard { path: path.into() };
+    net.submit(who, files::PROGRAM, &guard).unwrap();
 }
 
 pub(crate) fn list_at(net: &Network, path: &str) -> (Option<Ownership>, Option<Party>) {

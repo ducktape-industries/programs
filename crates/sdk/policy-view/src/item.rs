@@ -492,18 +492,15 @@ impl Editing {
 
 // What ownership says of `item`, for `reader`.
 pub async fn standing(host: Host, item: Item, reader: Option<Party>) -> Result<Standing, Error> {
-    let record = host
-        .query(ownership_contract::ask::Record {
-            program: item.program.clone(),
-            key: item.key.clone(),
-        })
-        .await?;
-    let policy = host
-        .query(ownership_contract::ask::Effective {
-            program: item.program,
-            key: item.key,
-        })
-        .await?;
+    let record = host.query(ownership_contract::ask::Record {
+        program: item.program.clone(),
+        key: item.key.clone(),
+    });
+    let policy = host.query(ownership_contract::ask::Effective {
+        program: item.program,
+        key: item.key,
+    });
+    let (record, policy) = futures::try_join!(record, policy)?;
     let mut numbers = Vec::new();
     if let Some(Record {
         owner: Party::Account(number),
@@ -522,19 +519,17 @@ pub async fn standing(host: Host, item: Item, reader: Option<Party>) -> Result<S
             Party::Program(_) | Party::Group(_) | Party::Vote => None,
         }));
     }
-    let names = view::accounts::named(&host, numbers).await?;
-    let (owns, admits) = match (&record, &reader) {
-        (Some(record), Some(reader)) => {
-            let owns = same_ownership_party(&host, &record.owner, reader).await?;
-            let admits = match &policy {
-                Some(policy) if !owns => policy_allows_reader(&host, policy, reader).await?,
-                _ => owns,
-            };
-            (owns, Some(admits))
+    let names = view::accounts::named(&host, numbers);
+    let judged = async {
+        match (&record, &reader) {
+            (Some(record), Some(reader)) => {
+                judged(&host, &record.owner, policy.as_ref(), reader).await
+            }
+            (Some(_), None) => Ok((false, Some(false))),
+            (None, _) => Ok((false, None)),
         }
-        (Some(_), None) => (false, Some(false)),
-        (None, _) => (false, None),
     };
+    let (names, (owns, admits)) = futures::try_join!(names, judged)?;
     Ok(Standing {
         record,
         policy,
@@ -544,32 +539,61 @@ pub async fn standing(host: Host, item: Item, reader: Option<Party>) -> Result<S
     })
 }
 
-async fn policy_allows_reader(host: &Host, policy: &Policy, reader: &Party) -> Result<bool, Error> {
-    match &policy.write {
-        Writers::Anyone => Ok(true),
-        Writers::Owner => Ok(false),
-        Writers::Listed(parties) => {
-            for party in parties {
-                if same_ownership_party(host, party, reader).await? {
-                    return Ok(true);
-                }
-            }
-            Ok(false)
-        }
+// Whether `reader` acts for the item's `owner`, and whether they may change the item: its owner
+// always may, and ownership's own `Admits` says of everyone else.
+async fn judged(
+    host: &Host,
+    owner: &Party,
+    policy: Option<&Policy>,
+    reader: &Party,
+) -> Result<(bool, Option<bool>), Error> {
+    if owner == reader {
+        return Ok((true, Some(true)));
     }
+    let Some(account) = acting_account(host, reader).await? else {
+        return Ok((false, Some(false)));
+    };
+    if acts_for(host, owner, account).await? {
+        return Ok((true, Some(true)));
+    }
+    let admits = match policy {
+        Some(policy) => {
+            let asked = ownership_contract::ask::Admits {
+                policy: policy.id,
+                account,
+            };
+            host.query(asked).await?
+        }
+        None => false,
+    };
+    Ok((false, Some(admits)))
 }
 
-async fn same_ownership_party(host: &Host, party: &Party, reader: &Party) -> Result<bool, Error> {
-    match (party, reader) {
-        (party, reader) if party == reader => Ok(true),
-        (Party::Program(program), Party::Account(number))
-        | (Party::Account(number), Party::Program(program)) => {
+async fn acting_account(host: &Host, party: &Party) -> Result<Option<u64>, Error> {
+    match party {
+        Party::Account(number) => Ok(Some(*number)),
+        Party::Program(program) => {
             let asked = identity_contract::ask::OfProgram {
                 program: program.clone(),
             };
-            Ok(host.query(asked).await? == Some(*number))
+            host.query(asked).await
         }
-        _ => Ok(false),
+        Party::Group(_) | Party::Vote => Ok(None),
+    }
+}
+
+async fn acts_for(host: &Host, party: &Party, account: u64) -> Result<bool, Error> {
+    match party {
+        Party::Group(group) => {
+            let asked = ownership_contract::ask::InGroup {
+                group: *group,
+                account,
+            };
+            host.query(asked).await
+        }
+        Party::Account(_) | Party::Program(_) | Party::Vote => {
+            Ok(acting_account(host, party).await? == Some(account))
+        }
     }
 }
 
@@ -671,9 +695,9 @@ pub(crate) fn facts(standing: &Standing, reader: Option<&Party>) -> Vec<String> 
     let (Some(record), Some(policy)) = (&standing.record, &standing.policy) else {
         return vec![BEFORE.to_owned()];
     };
-    let owner = match standing.owns {
-        true => "You".to_owned(),
-        false => party(&record.owner, &standing.names),
+    let owner = match (&record.owner, standing.owns) {
+        (Party::Group(_), _) | (_, false) => party(&record.owner, &standing.names),
+        (_, true) => "You".to_owned(),
     };
     vec![
         format!("Owner: {owner}"),

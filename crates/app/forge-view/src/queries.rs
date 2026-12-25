@@ -10,7 +10,7 @@ use view::prelude::*;
 use crate::api::Ask as Forge;
 use crate::state::Talk;
 use forge_contract::{PageRequest, PageResponse, Query, Reply};
-use identity_contract::Ownership;
+use ownership_contract::Writers;
 
 pub(crate) const PAGE: PageRequest = PageRequest::every();
 const LINES: u64 = 50;
@@ -160,20 +160,27 @@ fn extend(into: &mut Reply, more: Reply) {
     }
 }
 
-pub(crate) async fn writers(host: Host, repo: String) -> Result<Option<Ownership>, Error> {
-    let policy = host
-        .query(ownership_contract::ask::Effective {
-            program: forge_contract::PROGRAM.to_owned(),
-            key: forge_contract::owned_repo_key(&repo),
-        })
-        .await?;
-    let by_policy = policy.map(|policy| policy_view::link::list(&policy.write));
+/// Who writes a repository beside its owner: those its policy lets write, narrowed to those
+/// access's own list does while the roster binds the access role.
+#[derive(PartialEq)]
+pub(crate) struct Writing {
+    pub write: Writers,
+    pub access: Option<Writers>,
+}
+
+pub(crate) async fn writers(host: Host, repo: String) -> Result<Writing, Error> {
+    let policy = host.query(ownership_contract::ask::Effective {
+        program: forge_contract::PROGRAM.to_owned(),
+        key: forge_contract::owned_repo_key(&repo),
+    });
     let key = forge_contract::repo_key(&repo);
-    let by_access = policy_view::link::access_writers(&host, forge_contract::PROGRAM, &key).await?;
-    Ok(match (by_policy, by_access) {
-        (Some(policy), Some(access)) => Some(policy_view::link::narrower(policy, access)),
-        (policy, access) => policy.or(access),
-    })
+    let access = policy_view::link::access_writers(&host, forge_contract::PROGRAM, &key).await?;
+    let by_policy = (policy.await?).map_or(Writers::Anyone, |policy| policy.write);
+    let write = match access.clone() {
+        Some(access) => policy_view::link::narrower(by_policy, access),
+        None => by_policy,
+    };
+    Ok(Writing { write, access })
 }
 
 pub(crate) async fn conversation(

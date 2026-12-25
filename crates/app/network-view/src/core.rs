@@ -156,19 +156,23 @@ pub async fn read(
     voices: &[Vec<u8>],
     newest: &Newest,
 ) -> Result<Core, Error> {
-    let running = host
-        .query_all(|after| valset_contract::ask::Running {
-            page: valset_contract::PageRequest {
-                after,
-                ..valset_contract::PageRequest::every()
-            },
-        })
-        .await;
-    let running = known(running)?;
     let recorded = protocol.start.as_ref().zip(protocol.latest());
     let Some((start, latest)) = recorded else {
         return Ok(unrecorded());
     };
+    let voted = host.query(valset_contract::ask::Core {
+        version: latest.version,
+    });
+    let validators = host.query(valset_contract::ask::Validators);
+    let members = host.query(valset_contract::ask::Members);
+    let turns = host.query(valset_contract::ask::Turns);
+    let running = host.query_all(|after| valset_contract::ask::Running {
+        page: valset_contract::PageRequest {
+            after,
+            ..valset_contract::PageRequest::every()
+        },
+    });
+    let running = known(running.await)?;
     let knows_the_vote = running.is_some();
     let nodes_tell = latest.version >= Version::Running as u64;
     let running = running.unwrap_or_default();
@@ -176,13 +180,10 @@ pub async fn read(
         true => host.query(valset_contract::ask::Decisions).await?,
         false => 0,
     };
-    let asked = valset_contract::ask::Core {
-        version: latest.version,
-    };
-    let voted = known(host.query(asked).await)?.flatten();
-    let validators = host.query(valset_contract::ask::Validators).await?;
-    let members = host.query(valset_contract::ask::Members).await?;
-    let turns = known(host.query(valset_contract::ask::Turns).await)?;
+    let voted = known(voted.await)?.flatten();
+    let validators = validators.await?;
+    let members = members.await?;
+    let turns = known(turns.await)?;
     let judges_a_version = turns.is_some();
     let turns = turns.flatten().and_then(|turns| turns.read());
     let network = Network {

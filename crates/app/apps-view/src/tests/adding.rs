@@ -227,6 +227,7 @@ struct Hosting {
     takes: Vec<Capability>,
     chain_places: bool,
     slot: Option<Vec<u64>>,
+    more_nodes: u8,
 }
 
 fn hosting(cx: &TestAppContext, hosting: Hosting) {
@@ -285,7 +286,13 @@ fn hosting(cx: &TestAppContext, hosting: Hosting) {
             Query::SlotOf { program, .. } => Reply::SlotOf(slots(&program)),
             Query::NodesOf { owner, .. } => Reply::Nodes {
                 height: 10,
-                nodes: (owner == 21).then(|| node.clone()).into_iter().collect(),
+                nodes: (0..=hosting.more_nodes)
+                    .filter(|_| owner == 21)
+                    .map(|at| halo::Node {
+                        key: vec![HERE[0] + at; 32],
+                        ..node.clone()
+                    })
+                    .collect(),
                 next: None,
             },
             Query::Hosting { .. } => Reply::Hosting(Some(halo::Hosting {
@@ -351,6 +358,32 @@ fn an_app_on_no_node_says_what_it_asks_there_and_its_reader_runs_it_on_theirs() 
         assert_eq!(cx.host().requests::<Submit<Halo>>(), vec![place]);
         assert!(cx.host().requests::<Submit<Valset>>().is_empty());
     }
+}
+
+#[test]
+fn an_app_opens_as_soon_for_a_reader_of_many_nodes_as_for_a_reader_of_one() {
+    let waited = |more_nodes: u8| {
+        let on = Hosting {
+            chat: Some(CALLS_OUT.to_vec()),
+            takes: CALLS_OUT.to_vec(),
+            more_nodes,
+            ..Hosting::default()
+        };
+        let mut cx = opened_where(false, Some(Holder::Account(21)), false, |cx| {
+            hosting(cx, on);
+        });
+        cx.simulate_click("app-chat");
+        let asked = cx.host().requests::<Asked<halo::Contract>>();
+        let hosted = |query: &&halo::Query| matches!(query, halo::Query::Hosting { .. });
+        let nodes = asked.iter().filter(hosted).count();
+        assert!(nodes > usize::from(more_nodes), "every node of theirs");
+        cx.reports().len()
+    };
+    assert_eq!(
+        waited(0),
+        waited(5),
+        "each node is asked while the others answer"
+    );
 }
 
 #[test]

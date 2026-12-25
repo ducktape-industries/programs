@@ -11,6 +11,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 view = { path = "../../sdk/view" }
 serde.workspace = true
+futures.workspace = true
 town-contract = { path = "../town/contract" }
 town-session-client = { path = "../town-session-client" }
 blobs-contract = { path = "../../system/blobs/contract" }

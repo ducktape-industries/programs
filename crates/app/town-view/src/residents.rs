@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use files_contract::{EntryRow, NodeRow, Party};
+use futures::future::join_all;
 use view::Host;
 use view::prelude::Error;
 
@@ -49,18 +50,20 @@ pub async fn records(host: Host, agents: Vec<Agent>) -> Result<Records, Error> {
     let stand = host
         .query(files_contract::ask::Entries { paths: asked })
         .await?;
-    for ((account, paths), stand) in homes.iter().zip(stand.chunks(3)) {
+    let host = &host;
+    let read = homes.iter().zip(stand.chunks(3));
+    let read = read.map(|((account, paths), stand)| async move {
         let record = match stand {
             [home, town, Some(resident)] => {
                 let parents = [(&paths.home, home), (&paths.town, town)];
-                record(&host, *account, paths, parents, resident)
-                    .await
-                    .map(Some)
+                let told = record(host, *account, paths, parents, resident);
+                told.await.map(Some)
             }
             _ => Ok(None),
         };
-        records.insert(*account, record);
-    }
+        (*account, record)
+    });
+    records.extend(join_all(read).await);
     Ok(records)
 }
 
@@ -88,9 +91,14 @@ async fn record(
     if unfit {
         return Err("Resident file is executable or too large".into());
     }
-    owned(host, account, paths).await?;
-    guarded(host, account, paths).await?;
-    let bytes = file_reads::bytes(host, file).await.map_err(said)?;
+    let bytes = async { file_reads::bytes(host, file).await.map_err(said) };
+    let (owned, guarded, bytes) = futures::join!(
+        owned(host, account, paths),
+        guarded(host, account, paths),
+        bytes,
+    );
+    owned.and(guarded)?;
+    let bytes = bytes?;
     if bytes.len() as u64 != *size {
         return Err("Incomplete or inconsistent resident read".into());
     }
@@ -99,19 +107,20 @@ async fn record(
 
 async fn owned(host: &Host, account: u64, paths: &Paths) -> Result<(), String> {
     let me = Party::Account(account);
-    let owner = async |path: &String| {
-        let path = path.clone();
-        host.query(files_contract::ask::Owner { path })
-            .await
-            .map_err(said)
-    };
-    if owner(&paths.home).await?.is_some_and(|owner| owner != me) {
+    let owner = |path: &String| host.query(files_contract::ask::Owner { path: path.clone() });
+    let (home, town, resident) = futures::try_join!(
+        owner(&paths.home),
+        owner(&paths.town),
+        owner(&paths.resident),
+    )
+    .map_err(said)?;
+    if home.is_some_and(|owner| owner != me) {
         return Err("Home owner mismatch".into());
     }
-    if owner(&paths.town).await? != Some(me.clone()) {
+    if town.as_ref() != Some(&me) {
         return Err("Town folder owner mismatch".into());
     }
-    if owner(&paths.resident).await? != Some(me) {
+    if resident != Some(me) {
         return Err("Resident owner mismatch".into());
     }
     Ok(())

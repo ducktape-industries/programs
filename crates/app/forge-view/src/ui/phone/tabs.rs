@@ -1152,7 +1152,8 @@ pub(super) fn grant_sheet(
     let listed = forge
         .writers()
         .into_iter()
-        .flat_map(|list| list.accounts())
+        .flat_map(Writer::rows)
+        .filter_map(|writer| writer.account())
         .map(forge_contract::Principal::Account);
     let skip: Vec<forge_contract::Principal> = forge
         .repo()

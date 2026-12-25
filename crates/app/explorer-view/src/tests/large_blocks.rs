@@ -2,6 +2,7 @@
 //! and a program's, read a page at a time by its cursor.
 use super::*;
 use view::methods::{TxPlace, TxRange};
+use view::testing::StreamSender;
 use view::wire::Node;
 
 type Held = Rc<RefCell<Vec<Block>>>;
@@ -235,8 +236,32 @@ fn a_programs_list_reads_its_next_page_from_its_cursor() {
     says_read(&cx, read + rows_of(&held, &asked[first.len()..]));
 }
 
+fn a_block(
+    cx: &mut TestAppContext,
+    heads: &StreamSender<ChainHeads>,
+    (held, tip): (&Held, &Rc<RefCell<u64>>),
+    txs: Vec<Tx>,
+) {
+    let height = *tip.borrow() + 1;
+    let mut block = chain(height).pop().unwrap();
+    block.txs = txs;
+    let head = Head {
+        height,
+        time: block.time,
+        id: block.id,
+    };
+    held.borrow_mut().push(block);
+    *tip.borrow_mut() = height;
+    heads.send(head);
+    cx.run_until_parked();
+}
+
+fn one_to_chat(seed: u8) -> Vec<Tx> {
+    vec![tx(seed, ADA, "chat", renamed("design", "a new head"))]
+}
+
 #[test]
-fn a_page_asked_before_a_programs_list_restarts_at_a_new_head_is_dropped() {
+fn a_new_head_asks_for_its_own_blocks_and_the_page_on_its_way_still_lands() {
     let (mut cx, held, tip, _) = served(u32::MAX);
     let heads = cx.host().stream::<ChainHeads>();
     chat_transactions(&mut cx);
@@ -244,30 +269,70 @@ fn a_page_asked_before_a_programs_list_restarts_at_a_new_head_is_dropped() {
     cx.host().never::<ChainTxs>();
     cx.simulate_range("explorer-transactions", 0..read + 1);
     cx.run_until_parked();
-    let stale = to_chat(&cx).len() - 1;
+    let paged = to_chat(&cx).len();
+    let page = to_chat(&cx).pop().unwrap();
     assert!(
-        to_chat(&cx)[stale].before.is_some(),
-        "the next page is in flight: {:?}",
-        to_chat(&cx)
+        page.before.is_some(),
+        "the next page is in flight: {page:?}"
     );
     let answered = held.clone();
     answer_once(&cx, move || answered.borrow().clone(), u32::MAX);
-    let mut head = chain(13).pop().unwrap();
-    head.txs = vec![tx(0xd4, ADA, "chat", renamed("design", "a new head"))];
-    held.borrow_mut().push(head);
-    *tip.borrow_mut() = 13;
-    heads.send(Head {
-        height: 13,
-        time: T0 + 13_000,
-        id: [113; 32],
-    });
-    cx.run_until_parked();
+    a_block(&mut cx, &heads, (&held, &tip), Vec::new());
+    assert_eq!(to_chat(&cx).len(), paged, "an empty block asks for nothing");
+    a_block(&mut cx, &heads, (&held, &tip), one_to_chat(0xd4));
+    let newest = TxRange {
+        before: Some(TxPlace {
+            height: 15,
+            position: 0,
+        }),
+        oldest: 14,
+        target: Some("chat".into()),
+        limit: 1,
+    };
+    assert_eq!(&to_chat(&cx)[paged..], std::slice::from_ref(&newest));
     cx.host().answer_held::<ChainTxs>();
     cx.run_until_parked();
+    says_read(&cx, read + rows_of(&held, &[page, newest]));
+}
+
+#[test]
+fn a_programs_list_left_from_its_top_reads_its_newest_page_once_the_top_is_back() {
+    let (mut cx, held, tip, _) = served(u32::MAX);
+    let heads = cx.host().stream::<ChainHeads>();
+    chat_transactions(&mut cx);
+    let read = rows_of(&held, &to_chat(&cx));
+    cx.simulate_range("explorer-transactions", read / 2..read);
+    cx.run_until_parked();
+    let scrolled = to_chat(&cx).len();
+    a_block(&mut cx, &heads, (&held, &tip), one_to_chat(0xd4));
+    assert_eq!(
+        to_chat(&cx).len(),
+        scrolled,
+        "no row moves under a reader further down"
+    );
+    cx.simulate_range("explorer-transactions", 0..read / 2);
+    cx.run_until_parked();
+    a_block(&mut cx, &heads, (&held, &tip), one_to_chat(0xd5));
     let asked = to_chat(&cx);
-    let Some(restart) = asked.iter().rposition(|range| range.before.is_none()) else {
-        panic!("a new head reads the list again from its top: {asked:?}");
-    };
-    assert!(restart > stale, "{asked:?}");
-    says_read(&cx, rows_of(&held, &asked[restart..]));
+    assert_eq!(asked.len(), scrolled + 1, "{asked:?}");
+    assert_eq!(asked[scrolled].before, None, "{asked:?}");
+    for height in [13, 14] {
+        let row = format!("explorer-tx-{height}-0");
+        assert!(cx.find(&row).is_some(), "{row}: {:?}", cx.texts());
+    }
+}
+
+#[test]
+fn a_programs_list_that_was_refused_is_read_anew_at_the_next_head() {
+    let (mut cx, held, tip, _) = served(u32::MAX);
+    let heads = cx.host().stream::<ChainHeads>();
+    cx.host()
+        .refuse::<ChainTxs>("unavailable", "the node is starting");
+    chat_transactions(&mut cx);
+    assert!(cx.has_text("the node is starting"), "{:?}", cx.texts());
+    let answered = held.clone();
+    answer_once(&cx, move || answered.borrow().clone(), u32::MAX);
+    a_block(&mut cx, &heads, (&held, &tip), Vec::new());
+    assert!(!cx.has_text("the node is starting"), "{:?}", cx.texts());
+    assert!(cx.find(&format!("explorer-tx-12-{}", WINDOW - 1)).is_some());
 }

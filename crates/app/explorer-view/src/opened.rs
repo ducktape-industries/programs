@@ -92,17 +92,30 @@ impl Explorer {
                     page.update(cx, OpenBlock::ask);
                 }
             }
-            Route::Program(name) => match self.program_page(&name) {
-                Some(page) => page.update(cx, |page, _| page.ask()),
-                None => self.open_program = Some(cx.new(|_| OpenProgram::open(name))),
-            },
+            Route::Programs => self.ask_built(cx),
+            Route::Program(name) => {
+                self.ask_built(cx);
+                match self.program_page(&name) {
+                    Some(page) => page.update(cx, |page, _| page.ask()),
+                    None => self.open_program = Some(cx.new(|_| OpenProgram::open(name))),
+                }
+            }
             Route::Transactions(Some(_)) => self.follow_newest(cx),
-            Route::Overview | Route::Blocks | Route::Transactions(None) | Route::Programs => {}
+            Route::Overview | Route::Blocks | Route::Transactions(None) => {}
         }
         if self.shows_window() {
             self.pull(cx);
         }
         cx.notify();
+    }
+
+    fn ask_built(&mut self, cx: &mut Context<Self>) {
+        if self.built.failed().is_some() {
+            self.built = Reread::default();
+        }
+        if self.built.rests() {
+            self.read_built(cx);
+        }
     }
 
     pub(crate) fn hold_tx(&mut self, located: Located, cx: &mut Context<Self>) {

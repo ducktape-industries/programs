@@ -110,12 +110,17 @@ fn on_the_way(core: &Core) -> &'static str {
 }
 
 pub async fn read(host: Host, reader: Reader) -> Result<Software, Error> {
-    let height = BlockClock::read(&host).await?.height;
-    let protocol = schedule_view::protocol(&host).await?;
-    let voices = schedule_view::voices(&host, &reader).await?;
-    let (newest, arrival) = releases::newest(&host, reader.account).await?;
-    let mut core = core::read(&host, height, &protocol, &voices, &newest).await?;
-    let open = schedule_view::motions(&host).await?;
+    let (clock, protocol, voices, (newest, arrival)) = futures::try_join!(
+        BlockClock::read(&host),
+        schedule_view::protocol(&host),
+        schedule_view::voices(&host, &reader),
+        releases::newest(&host, reader.account),
+    )?;
+    let height = clock.height;
+    let (mut core, open) = futures::try_join!(
+        core::read(&host, height, &protocol, &voices, &newest),
+        schedule_view::motions(&host),
+    )?;
     for vote in core.votes_mut() {
         for waiting in &open.waiting {
             vote.takes(waiting);
