@@ -1673,10 +1673,10 @@ fn down(piece: &MediaState) -> bool {
 type AtDoor = (Option<huddle_contract::Call>, Option<Standing>);
 
 pub(crate) async fn calls_of(host: Host, account: u64, which: Which) -> Result<Vec<Listed>, Error> {
-    host.query_all(|after| huddle_contract::ask::CallsOf {
+    host.query_all(|page| huddle_contract::ask::CallsOf {
         account,
         which,
-        page: store::PageRequest { after, limit: None },
+        page,
     })
     .await
 }

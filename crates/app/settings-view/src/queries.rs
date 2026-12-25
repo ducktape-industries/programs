@@ -3,7 +3,7 @@
 //! what the programs said; they are worded only when drawn.
 use futures::future::try_join_all;
 use identity_contract::view::Removal;
-use identity_contract::{Being, Kind, Ownership, PageRequest, Party, Reference, Script, Standing};
+use identity_contract::{Being, Kind, Ownership, Party, Reference, Script, Standing};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use view::host::malformed;
@@ -208,13 +208,7 @@ async fn held_by(
 /// Every agent `manager` manages.
 async fn agents(host: &Host, manager: u64) -> Result<Vec<Agent>, Error> {
     let listed = host
-        .query_all(|after| identity_contract::ask::Managed {
-            by: manager,
-            page: PageRequest {
-                after,
-                ..PageRequest::every()
-            },
-        })
+        .query_all(|page| identity_contract::ask::Managed { by: manager, page })
         .await?;
     let mut answers = whom_they_answer(host, listed.iter().map(|agent| agent.number)).await?;
     let mut names = view::renamed::Names::default();

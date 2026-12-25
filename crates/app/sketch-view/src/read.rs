@@ -114,13 +114,13 @@ pub async fn refresh(
     let packets = if since >= through {
         Vec::new()
     } else {
-        host.query_all(|after| ask::Changes {
+        host.query_all_by(PAGE, |page| ask::Changes {
             board,
             since,
             through,
             newest: false,
             details: true,
-            page: page(after),
+            page,
         })
         .await?
     };
@@ -133,13 +133,13 @@ pub async fn refresh(
 
 /// One change, whole.
 pub async fn change(host: Host, board: u64, number: u64) -> Result<Vec<Packet>, Error> {
-    host.query_all(|after| ask::Changes {
+    host.query_all_by(PAGE, |page| ask::Changes {
         board,
         since: number - 1,
         through: number,
         newest: false,
         details: true,
-        page: PageRequest { after, limit: None },
+        page,
     })
     .await
 }

@@ -114,11 +114,8 @@ impl Sketches {
         };
         let host = cx.host();
         let read = async move {
-            host.query_all(|after| harness_contract::ask::Askable {
-                account,
-                page: harness_contract::PageRequest { after, limit: None },
-            })
-            .await
+            host.query_all(|page| harness_contract::ask::Askable { account, page })
+                .await
         };
         q.loading = Some(cx.land(read, move |v, agents, cx| {
             let Some(e) = v.at(place) else {

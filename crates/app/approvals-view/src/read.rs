@@ -230,12 +230,8 @@ impl Source {
     }
 
     pub(crate) async fn waiting(self, signer: u64) -> Result<Waiting, Error> {
-        let mut limit = store::LISTED;
-        let every = self.host.query_all(move |after| {
-            let page = PageRequest::resume(after, limit);
-            limit *= 2;
-            approvals_contract::ask::WaitingFor { signer, page }
-        });
+        let every =
+            (self.host).query_all(|page| approvals_contract::ask::WaitingFor { signer, page });
         let every = every.await?;
         let suggested = self.suggested(every.iter().map(|request| request.n));
         let mut suggested = suggested.await?;

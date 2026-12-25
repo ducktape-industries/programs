@@ -5,7 +5,7 @@
 //! Words: the host is the app that runs the view. A program is the code on
 //! the node the view talks to, here identity. The reader is whoever looks
 //! at the view. A refusal is an `Error` in place of an answer.
-use identity_contract::{Contract as Identity, Kind, PageRequest};
+use identity_contract::{Contract as Identity, Kind};
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
 
@@ -94,13 +94,7 @@ async fn managed_accounts_all_pages(host: Host, by: Option<u64>) -> Result<Vec<A
         return Ok(Vec::new());
     };
     let accounts = host
-        .query_all(|after| identity_contract::ask::Managed {
-            by,
-            page: PageRequest {
-                after,
-                ..PageRequest::every()
-            },
-        })
+        .query_all(|page| identity_contract::ask::Managed { by, page })
         .await?;
     let agent = |account: identity_contract::Account| Agent {
         number: account.number,

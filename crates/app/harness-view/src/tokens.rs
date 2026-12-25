@@ -3,14 +3,13 @@
 //! prices harness keeps.
 use std::collections::{BTreeMap, BTreeSet};
 
-use harness_contract::{Cost, ModelPrice, PageRequest, Usage, UsageStat};
+use harness_contract::{Cost, ModelPrice, Usage, UsageStat};
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
 
 pub(crate) const HOUR: u64 = 3_600_000;
 pub(crate) const DAY: u64 = 24 * HOUR;
 pub(crate) const DAYS: usize = 7;
-const PAGE: u64 = 500;
 const DAYS_BEFORE: u64 = 7;
 
 /// How far back the page reaches.
@@ -300,13 +299,10 @@ impl Before {
 
 async fn rows(host: &Host, span: Span) -> Result<Vec<Row>, Error> {
     let every = host
-        .query_all(|after| harness_contract::ask::UsageHours {
+        .query_all(|page| harness_contract::ask::UsageHours {
             from: span.from,
             to: span.to,
-            page: PageRequest {
-                after,
-                limit: Some(PAGE),
-            },
+            page,
         })
         .await?;
     let rows = every.into_iter().map(|row| Row {
@@ -389,19 +385,17 @@ pub(crate) async fn before(host: Host, range: Range, span: Span) -> Result<Befor
 }
 
 pub(crate) async fn prices(host: Host) -> Result<Vec<ModelPrice>, Error> {
-    host.query_all(|after| harness_contract::ask::Prices {
-        page: crate::read::page(after),
-    })
-    .await
+    host.query_all(|page| harness_contract::ask::Prices { page })
+        .await
 }
 
 pub(crate) type ModelNames = BTreeMap<(String, String), String>;
 
 pub(crate) async fn model_names(host: Host, providers: Vec<String>) -> Result<ModelNames, Error> {
     let each = providers.into_iter().map(|provider| {
-        host.query_all(move |after| harness_contract::ask::ProviderModels {
+        host.query_all(move |page| harness_contract::ask::ProviderModels {
             provider: provider.clone(),
-            page: crate::read::page(after),
+            page,
         })
     });
     let listed = futures::future::try_join_all(each).await?;

@@ -47,9 +47,9 @@ from once (approvals' `Numbered`) and keeps both, since neither ever changes. It
 requests it does not hold yet at once, a page of them to a question, and the time a request last
 moved comes with them, so the block a row names is asked of the chain only where it is another.
 
-Waiting is read whole, since a request can be alike with any other that waits, each page as long as
-all read before it. History is read a page at a time as it is scrolled (`view::Paged`). Both draw only
-the rows that show, however many there are. A request that comes or goes takes its row in or out where
+Waiting is read whole in one question, since a request can be alike with any other that waits.
+History is read a page at a time as it is scrolled (`view::Paged`). Both draw only the rows that
+show, however many there are. A request that comes or goes takes its row in or out where
 it stood and moves no other, and a list that was not drawn for a while, under a request on a phone,
 stands where it was left. Each says that it is empty only once its read has
 answered, and shows a refused read's sentence with Try again. Another account that signs in gets its

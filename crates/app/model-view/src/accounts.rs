@@ -12,7 +12,7 @@ use view::methods::{CallLane, CatchAsk, HaloAt, HostRandom, LaneCall, LinkCatch}
 use view::prelude::*;
 
 use crate::words::Told;
-use crate::{Models, Picking, page};
+use crate::{Models, Picking};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Chosen {
@@ -446,7 +446,7 @@ pub(crate) async fn model_nodes(host: Host) -> Result<ModelNodes, Error> {
         }
     }
     let ways = host
-        .query_all(|after| model_contract::ask::Ways { page: page(after) })
+        .query_all(|page| model_contract::ask::Ways { page })
         .await?;
     Ok(ModelNodes {
         nodes,
@@ -472,7 +472,7 @@ async fn orders(host: &Host, account: u64) -> Result<bool, Error> {
 
 pub(crate) async fn held(host: Host, me: Option<u64>) -> Result<Held, Error> {
     let read = host
-        .query_all(|after| model_contract::ask::Status { page: page(after) })
+        .query_all(|page| model_contract::ask::Status { page })
         .await;
     let rows = match read {
         Err(refusal) if refusal.code == program::code::UNKNOWN_PROGRAM => Vec::new(),
@@ -502,7 +502,7 @@ pub(crate) async fn held(host: Host, me: Option<u64>) -> Result<Held, Error> {
 
 async fn limits(host: &Host) -> Result<BTreeMap<(String, String), model_contract::Limit>, Error> {
     let rows = host
-        .query_all(|after| model_contract::ask::Limits { page: page(after) })
+        .query_all(|page| model_contract::ask::Limits { page })
         .await?;
     let named = rows
         .into_iter()
@@ -514,7 +514,7 @@ async fn unreached(
     host: &Host,
 ) -> Result<BTreeMap<(String, String), model_contract::Unreached>, Error> {
     let rows = host
-        .query_all(|after| model_contract::ask::Unreached { page: page(after) })
+        .query_all(|page| model_contract::ask::Unreached { page })
         .await?;
     let named = rows
         .into_iter()

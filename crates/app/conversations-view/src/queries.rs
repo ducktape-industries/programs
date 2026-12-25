@@ -17,14 +17,6 @@ fn page(after: Option<Vec<u8>>, limit: usize) -> PageRequest {
     }
 }
 
-// Every row of a listing in one answer: no limit is the program's own "every row".
-fn every(after: Option<Vec<u8>>) -> PageRequest {
-    PageRequest {
-        after,
-        ..PageRequest::every()
-    }
-}
-
 /// Rows a reader still has, each named once however often a question over them is asked.
 pub(crate) struct Held {
     rows: RowsHeld,
@@ -273,7 +265,7 @@ pub(crate) async fn reports(
 }
 
 pub(crate) async fn emojis(host: Host) -> Result<Vec<conversations_contract::Emoji>, Error> {
-    host.query_all(|after| conversations_contract::ask::Emojis { page: every(after) })
+    host.query_all(|page| conversations_contract::ask::Emojis { page })
         .await
 }
 
@@ -283,10 +275,10 @@ pub(crate) async fn saved(
     channel_id: String,
 ) -> Result<BTreeSet<u64>, Error> {
     let seqs = host
-        .query_all(|after| conversations_contract::ask::SavedIn {
+        .query_all(|page| conversations_contract::ask::SavedIn {
             account,
             resource: crate::place::resource(&channel_id),
-            page: every(after),
+            page,
         })
         .await?;
     Ok(seqs.into_iter().collect())
@@ -294,7 +286,7 @@ pub(crate) async fn saved(
 
 pub(crate) async fn stored(host: Host) -> Result<conversations_contract::view::Stored, Error> {
     let names = host
-        .query_all(|after| conversations_contract::ask::Renamed { page: every(after) })
+        .query_all(|page| conversations_contract::ask::Renamed { page })
         .await?;
     Ok(conversations_contract::view::Stored::of(names))
 }

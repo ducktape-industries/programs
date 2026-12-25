@@ -190,26 +190,16 @@ pub(crate) fn version_lines(
 }
 
 async fn shapes(host: Host, hashes: Vec<Hash>) -> Result<Vec<pages_contract::KeptShape>, Error> {
-    host.query_all(|after| pages_contract::ask::Shapes {
+    host.query_all(|list| pages_contract::ask::Shapes {
         hashes: hashes.clone(),
-        list: PageRequest {
-            after,
-            ..PageRequest::every()
-        },
+        list,
     })
     .await
 }
 
 async fn frozen(host: Host, page: PageId, n: u64) -> Result<Vec<FrozenBlock>, Error> {
-    host.query_all(|after| pages_contract::ask::Frozen {
-        page,
-        n,
-        list: PageRequest {
-            after,
-            ..PageRequest::every()
-        },
-    })
-    .await
+    host.query_all(|list| pages_contract::ask::Frozen { page, n, list })
+        .await
 }
 
 async fn seen(host: &Host, page: PageId, seq: u64) -> Result<bool, Error> {

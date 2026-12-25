@@ -99,12 +99,7 @@ pub(crate) async fn marked(host: &Host, text: &str) -> Result<Vec<Marked>, Error
 
 async fn stored(host: Host) -> Result<conversations_contract::view::Stored, Error> {
     let names = host
-        .query_all(|after| conversations_contract::ask::Renamed {
-            page: conversations_contract::PageRequest {
-                after,
-                ..conversations_contract::PageRequest::every()
-            },
-        })
+        .query_all(|page| conversations_contract::ask::Renamed { page })
         .await?;
     Ok(conversations_contract::view::Stored::of(names))
 }
@@ -117,12 +112,9 @@ async fn parts(
         return Ok(Vec::new());
     };
     let resource = pages_contract::discussed::resource(page);
-    host.query_all(|after| conversations_contract::ask::Parts {
+    host.query_all(|page| conversations_contract::ask::Parts {
         resource: resource.clone(),
-        page: conversations_contract::PageRequest {
-            after,
-            ..conversations_contract::PageRequest::every()
-        },
+        page,
     })
     .await
 }
@@ -142,14 +134,8 @@ async fn editing(host: Host, page: Option<PageId>) -> Result<Vec<pages_contract:
     let Some(page) = page else {
         return Ok(Vec::new());
     };
-    host.query_all(|after| pages_contract::ask::Editing {
-        page,
-        list: pages_contract::PageRequest {
-            after,
-            ..pages_contract::PageRequest::every()
-        },
-    })
-    .await
+    host.query_all(|list| pages_contract::ask::Editing { page, list })
+        .await
 }
 
 fn block_of(part: &conversations_contract::PartHead) -> Option<BlockId> {

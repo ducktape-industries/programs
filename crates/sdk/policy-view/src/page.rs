@@ -154,13 +154,7 @@ async fn sources(host: &Host, policy: &Policy) -> Result<Vec<PolicyId>, Error> {
     let mut asked = 0;
     while asked < sources.len() {
         let switched = sources[asked..].iter().map(|&into| {
-            host.query_all(move |after| ownership_contract::ask::SwitchedInto {
-                policy: into,
-                page: PageRequest {
-                    after,
-                    ..PageRequest::every()
-                },
-            })
+            host.query_all(move |page| ownership_contract::ask::SwitchedInto { policy: into, page })
         });
         let switched = try_join_all(switched).await?;
         asked = sources.len();

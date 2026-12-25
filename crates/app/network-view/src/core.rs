@@ -166,12 +166,7 @@ pub async fn read(
     let validators = host.query(valset_contract::ask::Validators);
     let members = host.query(valset_contract::ask::Members);
     let turns = host.query(valset_contract::ask::Turns);
-    let running = host.query_all(|after| valset_contract::ask::Running {
-        page: valset_contract::PageRequest {
-            after,
-            ..valset_contract::PageRequest::every()
-        },
-    });
+    let running = host.query_all(|page| valset_contract::ask::Running { page });
     let running = known(running.await)?;
     let knows_the_vote = running.is_some();
     let nodes_tell = latest.version >= Version::Running as u64;

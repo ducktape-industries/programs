@@ -102,15 +102,7 @@ impl Settings {
             |view| &mut view.governed.operators,
             |_, reading| {
                 let host = reading.host();
-                async move {
-                    host.query_all(|after| ask::Operators {
-                        page: PageRequest {
-                            after,
-                            ..PageRequest::every()
-                        },
-                    })
-                    .await
-                }
+                async move { host.query_all(|page| ask::Operators { page }).await }
             },
             Self::read_operators,
             Self::read_new_reports,

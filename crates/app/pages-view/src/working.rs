@@ -2,7 +2,7 @@
 //! what its turn is doing (TurnsNow).
 use std::collections::BTreeMap;
 
-use harness_contract::{Mark, PageRequest, Place};
+use harness_contract::{Mark, Place};
 use pages_contract::BlockId;
 use view::prelude::*;
 use working_view::{Doing, Shown};
@@ -70,9 +70,9 @@ async fn working_in(
     let Some(resource) = resource else {
         return Ok(Vec::new());
     };
-    host.query_all(|after| harness_contract::ask::MarksInParts {
+    host.query_all(|page| harness_contract::ask::MarksInParts {
         resource: resource.clone(),
-        page: PageRequest { after, limit: None },
+        page,
     })
     .await
 }

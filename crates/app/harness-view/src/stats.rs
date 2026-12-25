@@ -12,7 +12,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::pieces::{self, Pieces};
-use crate::read::{Rooms, page};
+use crate::read::Rooms;
 use crate::tokens::{
     self, Before, DAYS, HOUR, ModelNames, Range, Span, Unit, Used, days, of_day, sums, whole,
 };
@@ -512,7 +512,7 @@ fn place(hand: Hand) -> Option<usize> {
 
 pub(crate) async fn failing_now(host: &Host) -> Result<Vec<Failing>, Error> {
     let errors = host
-        .query_all(|after| harness_contract::ask::AllFinalErrors { page: page(after) })
+        .query_all(|page| harness_contract::ask::AllFinalErrors { page })
         .await?;
     placed(host, errors).await
 }
@@ -522,9 +522,9 @@ async fn placed(host: &Host, errors: Vec<FinalError>) -> Result<Vec<Failing>, Er
     let places = match conversations.is_empty() {
         true => Vec::new(),
         false => {
-            host.query_all(|after| harness_contract::ask::OpenedAt {
+            host.query_all(|page| harness_contract::ask::OpenedAt {
                 conversations: conversations.clone(),
-                page: page(after),
+                page,
             })
             .await?
         }
@@ -550,10 +550,7 @@ async fn placed(host: &Host, errors: Vec<FinalError>) -> Result<Vec<Failing>, Er
 
 async fn goes_on(host: &Host, thread: u64) -> Result<bool, Error> {
     let wakes = host
-        .query_all(|after| harness_contract::ask::WokenBy {
-            thread,
-            page: page(after),
-        })
+        .query_all(|page| harness_contract::ask::WokenBy { thread, page })
         .await?;
     let asks_again = |wake: &Wake| {
         matches!(

@@ -1,6 +1,5 @@
 //! What a reader chose to hear of each room (all of it, mentions or nothing), read from
 //! conversations' listening and notices tables, and the op that sets it for one or many.
-use chat_contract::PageRequest;
 use conversations_contract::Notices;
 use std::collections::BTreeMap;
 use view::prelude::*;
@@ -59,21 +58,11 @@ impl Choice {
 }
 
 pub(crate) async fn choices(host: Host, me: u64) -> Result<BTreeMap<String, Choice>, Error> {
-    let page = |after| PageRequest {
-        after,
-        ..PageRequest::every()
-    };
     let every = host
-        .query_all(|after| conversations_contract::ask::Listening {
-            account: me,
-            page: page(after),
-        })
+        .query_all(|page| conversations_contract::ask::Listening { account: me, page })
         .await?;
     let cut = host
-        .query_all(|after| conversations_contract::ask::Notices {
-            account: me,
-            page: page(after),
-        })
+        .query_all(|page| conversations_contract::ask::Notices { account: me, page })
         .await?;
     let room =
         |resource: &conversations_contract::Resource| chat_contract::room_of(&resource.key());

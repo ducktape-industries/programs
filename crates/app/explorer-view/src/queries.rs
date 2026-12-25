@@ -25,12 +25,7 @@ pub(crate) async fn network(host: Host) -> Result<Network, Error> {
     let (height, programs, views) = host.query(programs_contract::ask::Roster).await?;
     let hooks = host.query(programs_contract::ask::Hooks(height));
     let roles = host.query(programs_contract::ask::Roles);
-    let changes = host.query_all(|after| programs_contract::ask::Scheduled {
-        page: programs_contract::PageRequest {
-            after,
-            ..programs_contract::PageRequest::every()
-        },
-    });
+    let changes = host.query_all(|page| programs_contract::ask::Scheduled { page });
     let (hooks, roles, changes) = futures::try_join!(hooks, roles, changes)?;
     Ok(Network {
         height,

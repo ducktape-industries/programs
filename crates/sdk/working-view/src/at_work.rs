@@ -138,8 +138,7 @@ fn read<V: SaysWork>(view: &mut V, cx: &mut Context<V>) {
 type Order = Vec<(u64, Vec<u64>)>;
 
 async fn busy(host: Host, chain: String, stood: Order) -> Result<Vec<Busy>, Error> {
-    let page = |after| store::PageRequest { after, limit: None };
-    let rows = host.query_all(|after| harness_contract::ask::AtWork { page: page(after) });
+    let rows = host.query_all(|page| harness_contract::ask::AtWork { page });
     let rows: Vec<WorkNow> = rows.await?.iter().filter_map(Open::read).collect();
     let works = rows.iter().map(|row| named(&host, &chain, row));
     let works = join_all(works).await;

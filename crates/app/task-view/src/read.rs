@@ -79,9 +79,9 @@ async fn every_wait(host: &Host, tasks: &[TaskRow]) -> Result<Vec<(u32, Wait)>, 
     if waiting.is_empty() {
         return Ok(Vec::new());
     }
-    let every = host.query_all(|cursor| ::task_contract::ask::Waits {
+    let every = host.query_all(|page| ::task_contract::ask::Waits {
         tasks: waiting.clone(),
-        page: after(cursor),
+        page,
     });
     let read = every.await?.into_iter();
     Ok(read.map(|(task, wait)| (task, wait.into())).collect())
@@ -107,10 +107,10 @@ async fn people(host: &Host, tasks: &[TaskRow]) -> Result<HashMap<u32, Vec<u64>>
     if listed.is_empty() {
         return Ok(HashMap::new());
     }
-    let every = host.query_all(|cursor| ::task_contract::ask::ParticipantsOf {
+    let every = host.query_all(|page| ::task_contract::ask::ParticipantsOf {
         tasks: listed.clone(),
         each: crate::faces::READ,
-        page: after(cursor),
+        page,
     });
     Ok(every.await?.into_iter().collect())
 }
@@ -218,15 +218,7 @@ pub(crate) async fn linked_page(
 }
 
 async fn linked_conversations(host: &Host, chain: &str, task: u32) -> Result<Vec<u64>, Error> {
-    let mut limit = PAGE;
-    let links = host.query_all(move |after| {
-        let page = PageRequest {
-            after,
-            limit: Some(limit),
-        };
-        limit *= 2;
-        ::task_contract::ask::KindedLinks { task, page }
-    });
+    let links = host.query_all(|page| ::task_contract::ask::KindedLinks { task, page });
     let links = links.await?;
     let mut names = Names::default();
     let mut linked = Vec::new();

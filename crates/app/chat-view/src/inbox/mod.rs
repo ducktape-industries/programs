@@ -11,8 +11,6 @@ use view::prelude::*;
 
 use crate::Chat;
 
-pub(crate) const PAGE: u64 = 200;
-
 pub(crate) struct Inbox {
     chat: WeakEntity<Chat>,
     me: Option<u64>,

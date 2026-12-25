@@ -10,6 +10,7 @@ use std::task::{Context, Poll, Waker};
 
 use crate::methods::former::{self, Turned};
 use crate::methods::{self, Haptic, LinkPlace, Method, Visit};
+use ::store::PageRequest;
 use futures::{Stream, StreamExt};
 use std::rc::Rc;
 
@@ -450,31 +451,25 @@ impl Host {
         let reply = self.ask::<methods::Query<A::Program>>(ask.into());
         async move { A::answer(reply.await?).ok_or_else(unexpected_reply_variant) }
     }
-    /// A cursored listing of a program, read whole: `ask` is given the
-    /// cursor of each page (`None` first, then each page's `next`) and
-    /// says where it goes in the question; the pages are asked one after
-    /// another until the listing ends, and their rows come back as one
-    /// list. `host.query` reads one page, `query_all` all of them:
-    ///
-    /// ```ignore
-    /// let page = |after| PageRequest { after, limit: None };
-    /// let agents = host.query_all(|after| identity_contract::ask::Managed { by, page: page(after) }).await?;
-    /// ```
-    ///
-    /// It is [`all_pages`] over `host.query`, with the same rule for a
-    /// cursor refused `stale` (the read starts over from the first page)
-    /// and the same cost: every page is a round trip and a tick of its
-    /// own. For a listing that is whole by nature; a history is a
-    /// [`Paged`](crate::Paged).
     pub fn query_all<A>(
         &self,
-        mut ask: impl FnMut(Option<Vec<u8>>) -> A,
+        ask: impl FnMut(PageRequest) -> A,
+    ) -> impl Future<Output = Result<Vec<<A::Reply as ::store::Page>::Row>, Error>>
+    where
+        A: program::Ask<Reply: ::store::Page> + 'static,
+    {
+        self.query_all_by(u64::MAX, ask)
+    }
+    pub fn query_all_by<A>(
+        &self,
+        limit: u64,
+        mut ask: impl FnMut(PageRequest) -> A,
     ) -> impl Future<Output = Result<Vec<<A::Reply as ::store::Page>::Row>, Error>>
     where
         A: program::Ask<Reply: ::store::Page> + 'static,
     {
         all_pages(move |after| {
-            let reply = self.query(ask(after));
+            let reply = self.query(ask(PageRequest::resume(after, limit)));
             async move { reply.await.map(::store::Page::into_parts) }
         })
     }
@@ -907,7 +902,7 @@ mod former_tests;
 
 #[cfg(test)]
 mod ask_tests {
-    use super::Host;
+    use super::{Host, PageRequest};
     use crate::methods::{Method, Query};
     use borsh::{BorshDeserialize, BorshSerialize};
 
@@ -938,7 +933,7 @@ mod ask_tests {
         Open,
         /// Every item's number, a page at a time.
         #[ask(Said::Items(::store::PageResponse<u8>))]
-        Items { after: Option<Vec<u8>> },
+        Items { page: ::store::PageRequest },
     }
 
     #[derive(Clone, Debug, BorshSerialize, BorshDeserialize)]
@@ -950,43 +945,58 @@ mod ask_tests {
     }
 
     fn items(
-        mut page: impl FnMut(Option<Vec<u8>>) -> Result<::store::PageResponse<u8>, super::Error>,
+        mut answers: impl FnMut(&PageRequest) -> Result<::store::PageResponse<u8>, super::Error>,
     ) -> (Result<Vec<u8>, super::Error>, Vec<Option<u8>>) {
         use std::task::{Context, Poll};
         let host = Host::default();
         let mut asked = Vec::new();
-        let mut all = Box::pin(host.query_all(|after| ask::Items { after }));
+        let mut all = Box::pin(host.query_all(|page| ask::Items { page }));
         let mut cx = Context::from_waker(futures::task::noop_waker_ref());
         for _ in 0..32 {
             if let Poll::Ready(rows) = all.as_mut().poll(&mut cx) {
                 return (rows, asked);
             }
             for request in host.drain_outbox() {
-                let Ok(Asked::Items { after }) = Query::<Shop>::decode_request(&request.payload)
+                let Ok(Asked::Items { page }) = Query::<Shop>::decode_request(&request.payload)
                 else {
                     panic!("query_all asks the listing and nothing else");
                 };
-                asked.push(after.as_ref().map(|cursor| cursor[0]));
-                let said = page(after).map(|page| borsh::to_vec(&Said::Items(page)).unwrap());
+                asked.push(page.after.as_ref().map(|cursor| cursor[0]));
+                let said = answers(&page).map(|page| borsh::to_vec(&Said::Items(page)).unwrap());
                 host.fulfill(request.id, said, true);
             }
         }
         panic!("the listing never ended: asked {asked:?}");
     }
 
-    fn listing(after: Option<Vec<u8>>) -> Result<::store::PageResponse<u8>, super::Error> {
-        let start = after.map_or(0, |cursor| cursor[0]);
-        let end = (start + 3).min(10);
-        Ok(::store::PageResponse {
-            height: 1,
-            items: (start..end).collect(),
-            next: (end < 10).then(|| vec![end]),
-        })
+    fn listing(
+        rows: u8,
+        most: u64,
+    ) -> impl Fn(&PageRequest) -> Result<::store::PageResponse<u8>, super::Error> {
+        move |page| {
+            let start = page.after.as_ref().map_or(0, |cursor| cursor[0]);
+            let many = page.limit().min(most).min(u64::from(rows - start)) as u8;
+            let end = start + many;
+            Ok(::store::PageResponse {
+                height: 1,
+                items: (start..end).collect(),
+                next: (end < rows).then(|| vec![end]),
+            })
+        }
     }
 
     #[test]
-    fn query_all_follows_the_cursor_to_the_end() {
-        let (all, asked) = items(listing);
+    fn query_all_is_one_question_however_many_rows_there_are() {
+        for rows in [10, 250] {
+            let (all, asked) = items(listing(rows, u64::MAX));
+            assert_eq!(all, Ok((0..rows).collect::<Vec<_>>()));
+            assert_eq!(asked, [None], "{rows} rows");
+        }
+    }
+
+    #[test]
+    fn query_all_follows_the_cursor_of_a_program_that_cuts_its_pages() {
+        let (all, asked) = items(listing(10, 3));
         assert_eq!(all, Ok((0..10).collect::<Vec<_>>()));
         assert_eq!(asked, [None, Some(3), Some(6), Some(9)]);
     }
@@ -994,14 +1004,15 @@ mod ask_tests {
     #[test]
     fn a_write_between_two_pages_starts_query_all_over() {
         let mut written = false;
-        let (all, asked) = items(|after| {
-            if after.is_some() && !std::mem::replace(&mut written, true) {
+        let (all, asked) = items(|page| {
+            let is_first_written = page.after.is_some() && !std::mem::replace(&mut written, true);
+            if is_first_written {
                 return Err(super::Error::new(
                     ::error::code::STALE,
                     "the listing changed; restart it",
                 ));
             }
-            listing(after)
+            listing(10, 3)(page)
         });
         assert_eq!(all, Ok((0..10).collect::<Vec<_>>()));
         assert_eq!(asked, [None, Some(3), None, Some(3), Some(6), Some(9)]);

@@ -215,14 +215,13 @@ impl Conversation {
     fn follow_quotes(&mut self, cx: &mut Context<Self>) {
         let wanted = self.quotes.wanted.clone();
         let sources = quoted(&wanted);
-        let limit = wanted.len() as u64;
         let read = cx.keep(
             move |_, reading| {
                 let (host, sources) = (reading.host(), sources.clone());
                 async move {
-                    host.query_all(move |after| conversations_contract::ask::Quotes {
+                    host.query_all(move |page| conversations_contract::ask::Quotes {
                         sources: sources.clone(),
-                        page: chat_contract::PageRequest::resume(after, limit),
+                        page,
                     })
                     .await
                 }

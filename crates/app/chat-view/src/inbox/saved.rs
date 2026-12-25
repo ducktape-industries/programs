@@ -61,16 +61,6 @@ pub(crate) fn without_files(
         .collect()
 }
 
-fn saved_page(account: u64, after: Option<Vec<u8>>) -> conversations_contract::ask::Saved {
-    conversations_contract::ask::Saved {
-        account,
-        page: chat_contract::PageRequest {
-            after,
-            limit: Some(crate::inbox::PAGE),
-        },
-    }
-}
-
 pub(crate) fn attached(blocks: &[conversations_contract::Block]) -> Option<String> {
     conversations_contract::every_block(blocks).find_map(|block| match block {
         conversations_contract::Block::Attachment(file) => Some(file.name.clone()),
@@ -89,7 +79,9 @@ impl Inbox {
             move |_, reading| {
                 let host = reading.host();
                 async move {
-                    let saved = host.query_all(|after| saved_page(account, after)).await?;
+                    let saved = host
+                        .query_all(|page| conversations_contract::ask::Saved { account, page })
+                        .await?;
                     Ok(saved.into_iter().filter(in_a_room).collect())
                 }
             },

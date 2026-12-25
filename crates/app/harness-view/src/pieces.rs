@@ -7,7 +7,7 @@ use view::accounts::Principal;
 use view::prelude::*;
 use working_view::asks::icon_of;
 
-use crate::read::{Rooms, page};
+use crate::read::Rooms;
 use crate::tokens::{Span, Sum, Unit, at_one_price};
 use crate::work::{About, Named, ToName, names};
 
@@ -88,11 +88,11 @@ async fn over(host: &Host, agent: u64, hours: Span) -> Result<Spent, Error> {
 }
 
 async fn under_way(host: &Host, agent: u64, hour: Span) -> Result<Spent, Error> {
-    let rows = host.query_all(|after| harness_contract::ask::UsageThreadHours {
+    let rows = host.query_all(|page| harness_contract::ask::UsageThreadHours {
         agent,
         from: hour.from,
         to: hour.to,
-        page: page(after),
+        page,
     });
     let mut spent = Spent::new();
     for row in rows.await? {
@@ -171,9 +171,9 @@ async fn places(host: &Host, conversations: Vec<u64>) -> Result<BTreeMap<u64, Pl
     if conversations.is_empty() {
         return Ok(BTreeMap::new());
     }
-    let placed = host.query_all(|after| harness_contract::ask::ThreadPlaces {
+    let placed = host.query_all(|page| harness_contract::ask::ThreadPlaces {
         conversations: conversations.clone(),
-        page: page(after),
+        page,
     });
     let placed = placed.await?.into_iter().filter_map(|at| {
         let place = Place::at(&at.channel?, None).ok()?;

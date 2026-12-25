@@ -337,11 +337,8 @@ async fn connected(host: Host, account: Option<AccountNumber>) -> Result<Vec<Con
     let Some(by) = account else {
         return Ok(Vec::new());
     };
-    let asked = |after| connect_contract::ask::Connected {
-        by,
-        page: connect_contract::PageRequest { after, limit: None },
-    };
-    let held = host.query_all(asked).await?;
+    let held = host.query_all(|page| connect_contract::ask::Connected { by, page });
+    let held = held.await?;
     Ok(held.iter().filter_map(Open::read).collect())
 }
 

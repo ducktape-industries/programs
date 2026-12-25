@@ -593,9 +593,9 @@ async fn between(
     stretches: Vec<Stretch>,
     page: u64,
 ) -> Result<Vec<(u32, Gist)>, Error> {
-    let told = host.query_all(|after| harness_contract::ask::GistsBetween {
+    let told = host.query_all_by(page, |page| harness_contract::ask::GistsBetween {
         stretches: stretches.clone(),
-        page: PageRequest::resume(after, page),
+        page,
     });
     let told = told.await?;
     let read = told.iter().map(|(nth, gist)| (*nth, gist.read()));
@@ -620,10 +620,10 @@ async fn read_on(
             Ok(told.into_iter().rev().map(|(_, gist)| gist).collect())
         }
         Some(Next::From(from)) => {
-            let told = host.query_all(|after| harness_contract::ask::Gists {
+            let told = host.query_all_by(page, |page| harness_contract::ask::Gists {
                 thread: conversation,
                 from,
-                page: PageRequest::resume(after, page),
+                page,
             });
             Ok(told.await?.iter().filter_map(Open::read).collect())
         }

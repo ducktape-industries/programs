@@ -18,13 +18,7 @@ pub(crate) async fn open(
         return Ok(None);
     };
     let blocks = host
-        .query_all(|after| pages_contract::ask::Blocks {
-            page,
-            list: pages_contract::PageRequest {
-                after,
-                ..pages_contract::PageRequest::every()
-            },
-        })
+        .query_all(|list| pages_contract::ask::Blocks { page, list })
         .await?;
     let sync = Sync::of(page, row.seq, Tree::of(blocks));
     Ok(Some((row, sync)))

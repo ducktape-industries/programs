@@ -15,21 +15,13 @@ fn page(after: Option<Vec<u8>>, limit: usize) -> PageRequest {
     }
 }
 
-// Every row of a listing in one answer: no limit is the program's own "every row".
-fn every(after: Option<Vec<u8>>) -> PageRequest {
-    PageRequest {
-        after,
-        ..PageRequest::every()
-    }
-}
-
 pub(crate) async fn channels(
     host: Host,
     reader: Option<Principal>,
 ) -> Result<Vec<ChannelInfo>, Error> {
-    let listed = host.query_all(|after| ask::Rooms {
+    let listed = host.query_all(|page| ask::Rooms {
         reader: reader.clone(),
-        page: every(after),
+        page,
         heads: false,
     });
     Ok(crate::listed::rooms(listed.await?))
@@ -81,13 +73,7 @@ impl Peers {
 }
 
 pub(crate) async fn managed(host: Host, by: u64) -> Result<Vec<u64>, Error> {
-    let managed = host.query_all(|after| identity_contract::ask::Managed {
-        by,
-        page: identity_contract::PageRequest {
-            after,
-            ..identity_contract::PageRequest::every()
-        },
-    });
+    let managed = host.query_all(|page| identity_contract::ask::Managed { by, page });
     let acts = |account: &identity_contract::Account| {
         matches!(
             account.kind(),
@@ -140,9 +126,9 @@ pub(crate) async fn members(host: Host, channel_id: String) -> Result<Vec<Member
     if !crate::place::is_room(&channel_id) {
         return Ok(Vec::new());
     }
-    host.query_all(|after| ask::Members {
+    host.query_all(|page| ask::Members {
         channel_id: channel_id.clone(),
-        page: every(after),
+        page,
     })
     .await
 }

@@ -54,7 +54,7 @@ fn an_old_place_is_answered_whole_by_questions_that_grow_and_the_newest_by_one()
 }
 
 #[test]
-fn a_tasks_links_are_read_whole_by_pages_that_double() {
+fn a_tasks_links_are_read_whole_in_one_question() {
     let asks = |links: usize| {
         let mut cx = hosted(false);
         cx.host()
@@ -66,7 +66,8 @@ fn a_tasks_links_are_read_whole_by_pages_that_double() {
                     let from = after.map_or(0, |after| {
                         usize::from_be_bytes(after.try_into().expect("a place"))
                     });
-                    let to = links.min(from + limit.expect("a page's length") as usize);
+                    let to =
+                        links.min(from.saturating_add(limit.expect("a page's length") as usize));
                     let items = (from..to).map(|n| (format!("{CHANGE}{n}"), None));
                     Ok(Reply::KindedLinks(PageResponse {
                         height: 140,
@@ -82,7 +83,7 @@ fn a_tasks_links_are_read_whole_by_pages_that_double() {
         cx.run_until_parked();
         reads_of(&cx, |query| matches!(query, Query::KindedLinks { .. }))
     };
-    assert_eq!(asks(300) - asks(20), 3, "20, 40, 80 and 160 of them");
+    assert_eq!(asks(300), asks(20));
 }
 
 #[test]

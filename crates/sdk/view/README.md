@@ -81,7 +81,7 @@ with these; the rest of this page is reference.
 | `Reread<T>`; `cx.reread(self, \|view\| &mut view.slot, \|view, reading\| work, Self::read)` | most | A `Loadable` that keeps itself current: every question `work` asks of `reading.host()` stands, and when an answer moves the work runs again ("What changed"). A value shown stays when its read again is refused (`slot.refused()` holds the refusal until a read lands). `cx.reread_then(.., then)` runs `then` each time an answer lands; `cx.reread_showing(.., shows, ..)` draws only what `shows` says moved. |
 | `cx.stand(self, \|view\| &mut view.slot, ask, \|reply\| shown, then)` | most | A `Reread` on one question, called as often as the view likes: the question it holds is not asked again, and another takes its place. |
 | `cx.land(work, \|view, answer, cx\| ..)` | 6/6 | The answer to your own closure: a write, or a read that does more than fill a slot. |
-| `host.query(ask)`, `host.query_all(\|after\| ask)` | 5/6 | A typed question to a program: one page, or the listing whole. |
+| `host.query(ask)`, `host.query_all(\|page\| ask)` | 5/6 | A typed question to a program: one page, or the listing whole. |
 | `cx.notify()` | 6/6 | The view decides when it renders ("When a view renders"). |
 | `cx.listener(\|view, event, window, cx\| ..)` | 6/6 | A method of the view as a handler: a press (`&ClickEvent`), Enter in a field (`&()`), a key. gpui's. |
 | `let theme = *cx.global::<Theme>();` | 6/6 | The host's colors, light or dark: gpui's `cx.theme()`. The first line of a render; `design`'s functions take `&theme`. |
@@ -654,13 +654,18 @@ estimate back from the tip, for a fact kept with its height and no time. `read` 
 needs `Chain`. `corrects_by_a_minute_or_a_day` says whether a later tip moves a time already said by a minute
 or to another day, so a view need not draw at every block.
 
-A cursored listing is read one of two ways. `host.query_all(|after| ask)`
-follows it to its end: the closure is handed each page's cursor (`None`
-first) and puts it in the question, and the rows of every page come back as
-one list. It is for a list that is whole by nature (a roster, a settings
-list), which a screen searches, counts or draws all of, and for an ask
-answered with a `PageResponse` or `PageRows`; `host::all_pages` is the same walk over a
-page-asking closure of your own, for a listing in another shape. `Paged<T, V>` (`src/paged.rs`) holds it
+A cursored listing is read one of two ways. `host.query_all(|page| ask)`
+follows it to its end: the closure is handed the page to ask for and puts it
+in the question, and the rows come back as one list. That page asks for every
+row there is, so a list is one round trip however long it has grown, or as
+many as its program cuts it into; no view says how many. Only where a row is
+so dear that one question may not pay for them all, and its program does not
+end a page by what it spends, does a view say how many an answer holds:
+`host.query_all_by(limit, |page| ask)`. Both are for a list that is whole by
+nature (a roster, a settings list), which a screen searches, counts or draws
+all of, and for an ask answered with a `PageResponse` or `PageRows`;
+`host::all_pages` is the same walk over a page-asking closure of your own, for
+a listing in another shape. `Paged<T, V>` (`src/paged.rs`) holds it
 a page at a time: for a history. It is a slot of the view `V` that shows it,
 built from the same page-asking closure and an accessor that finds the slot in
 the view (`at`), so its rows are the view's own state, read by reference. It

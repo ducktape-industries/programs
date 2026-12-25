@@ -2,7 +2,7 @@
 //! vote that takes one back (README).
 use std::collections::BTreeMap;
 
-use programs_contract::{Change, Op, PageRequest, Pending};
+use programs_contract::{Change, Op, Pending};
 use valset_contract::Motion;
 use view::methods::ChainStatus;
 use view::prelude::*;
@@ -57,12 +57,7 @@ pub fn takes_back(change: &Pending) -> Motion {
 pub async fn read(host: Host) -> Result<Schedule, Error> {
     let read_at = host.ask::<ChainStatus>(()).await?.height;
     let changes: Vec<Pending> = host
-        .query_all(|after| programs_contract::ask::Scheduled {
-            page: PageRequest {
-                after,
-                ..PageRequest::every()
-            },
-        })
+        .query_all(|page| programs_contract::ask::Scheduled { page })
         .await?;
     let mut names = BTreeMap::new();
     for number in changes.iter().filter_map(|change| change.by) {

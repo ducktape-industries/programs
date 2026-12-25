@@ -15,12 +15,7 @@ pub type Bound = (u64, String);
 
 pub async fn agents(host: Host) -> Result<Vec<Agent>, Error> {
     let run = host
-        .query_all(|after| harness_contract::ask::Agents {
-            page: identity_contract::PageRequest {
-                after,
-                ..identity_contract::PageRequest::every()
-            },
-        })
+        .query_all(|page| harness_contract::ask::Agents { page })
         .await?;
     let names = view::accounts::named(&host, run).await?;
     let mut agents: Vec<Agent> = names

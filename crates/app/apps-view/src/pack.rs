@@ -1295,12 +1295,7 @@ pub async fn read(
     offered.retain(|app| !web_app::is(app) || web.is_some());
     let (offered, names_in_the_pack) = names::as_run_here(offered, &runs, &renames);
     let pending = host
-        .query_all(|after| programs_contract::ask::Scheduled {
-            page: programs_contract::PageRequest {
-                after,
-                ..programs_contract::PageRequest::every()
-            },
-        })
+        .query_all(|page| programs_contract::ask::Scheduled { page })
         .await?;
     let landing = pending
         .into_iter()

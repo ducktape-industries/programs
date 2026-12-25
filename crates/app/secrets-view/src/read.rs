@@ -84,17 +84,14 @@ fn waits(entry: AskEntry) -> Option<Waiting> {
 }
 
 pub(crate) async fn waiting(host: Host, owner: u64) -> Result<Vec<Waiting>, Error> {
-    let open = host.query_all(|after| ask::OpenAsks {
-        owner,
-        page: PageRequest::resume(after, PAGE),
-    });
+    let open = host.query_all(|page| ask::OpenAsks { owner, page });
     Ok(open.await?.into_iter().filter_map(waits).collect())
 }
 
 pub(crate) async fn here(host: Host, owner: u64, key: Vec<u8>) -> Result<Vec<AskedHere>, Error> {
-    let asks = host.query_all(|after| ask::AsksOf {
+    let asks = host.query_all(|page| ask::AsksOf {
         key: key.clone(),
-        page: PageRequest::resume(after, PAGE),
+        page,
     });
     let asks = asks.await?;
     let Some(device) = kept(&host).await? else {

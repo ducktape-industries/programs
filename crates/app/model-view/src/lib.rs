@@ -93,13 +93,6 @@ pub struct Models {
     owners: Accounts,
 }
 
-pub(crate) fn page(after: Option<Vec<u8>>) -> model_contract::PageRequest {
-    model_contract::PageRequest {
-        after,
-        ..model_contract::PageRequest::every()
-    }
-}
-
 pub(crate) fn registered(told: &Told) -> model_contract::Registered {
     model_contract::Registered {
         provider: told.account.provider.clone(),

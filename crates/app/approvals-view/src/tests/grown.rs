@@ -41,10 +41,10 @@ fn drawn(cx: &TestAppContext, many: u64) -> usize {
 
 #[test]
 fn many_waiting_requests_are_read_together_and_drawn_as_they_show() {
-    let rows = [(100, 3), (800, 6)].map(|(many, pages)| {
+    let rows = [100, 800].map(|many| {
         let cx = wide(&of(many));
         let lists = questions(&cx, |asked| matches!(asked, Query::WaitingFor { .. }));
-        assert_eq!(lists, pages, "each page is as long as all before it");
+        assert_eq!(lists, 1, "the list is one question, however long");
         assert_eq!(questions(&cx, of_many) as u64, many / store::LISTED);
         assert_eq!(questions(&cx, of_one), 0);
         assert!(cx.host().requests::<ChainFacts>().is_empty());

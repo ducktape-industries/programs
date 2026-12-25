@@ -69,9 +69,9 @@ impl Holdings {
 
 // `owner`'s side, read whole: every page of their policies and of their defaults.
 pub async fn holdings(host: Host, owner: Party) -> Result<Holdings, Error> {
-    let policies = host.query_all(|after| ownership_contract::ask::Policies {
+    let policies = host.query_all(|page| ownership_contract::ask::Policies {
         owner: owner.clone(),
-        page: page(after),
+        page,
     });
     let open = host.query(ownership_contract::ask::Open {
         owner: owner.clone(),
@@ -79,9 +79,9 @@ pub async fn holdings(host: Host, owner: Party) -> Result<Holdings, Error> {
     let only_me = host.query(ownership_contract::ask::OnlyMe {
         owner: owner.clone(),
     });
-    let defaults = host.query_all(|after| ownership_contract::ask::Defaults {
+    let defaults = host.query_all(|page| ownership_contract::ask::Defaults {
         owner: owner.clone(),
-        page: page(after),
+        page,
     });
     let (policies, open, only_me, defaults) =
         futures::try_join!(policies, open, only_me, defaults)?;
@@ -123,13 +123,6 @@ pub async fn items(host: Host, id: PolicyId) -> Result<Items, Error> {
         counted: linked.items.len(),
         more: linked.next.is_some(),
     })
-}
-
-fn page(after: Option<Vec<u8>>) -> PageRequest {
-    PageRequest {
-        after,
-        ..PageRequest::every()
-    }
 }
 
 fn listed_accounts_once(policies: &[Policy]) -> BTreeSet<u64> {

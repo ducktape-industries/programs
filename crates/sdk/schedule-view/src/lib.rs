@@ -290,12 +290,7 @@ pub struct Protocol {
 pub async fn protocol(host: &Host) -> Result<Protocol, Error> {
     let start = host.query(valset_contract::ask::ProtocolStart).await?;
     let adopted = host
-        .query_all(|after| valset_contract::ask::Upgrades {
-            page: valset_contract::PageRequest {
-                after,
-                ..valset_contract::PageRequest::every()
-            },
-        })
+        .query_all(|page| valset_contract::ask::Upgrades { page })
         .await?;
     Ok(Protocol { start, adopted })
 }

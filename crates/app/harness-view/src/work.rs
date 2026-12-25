@@ -13,7 +13,7 @@ use working_view::Hold;
 
 use crate::day;
 use crate::places::Opening;
-use crate::read::{Card, Rooms, Roster, name_rooms, page, room_of};
+use crate::read::{Card, Rooms, Roster, name_rooms, room_of};
 use crate::record::Given;
 use crate::shelves::{self, Shelves, Top, Work, leave};
 use crate::slot::Slot;
@@ -489,11 +489,11 @@ impl Lead {
 
 async fn moved_in(host: Host, hours: Hours) -> Result<Moved, Error> {
     let Hours { agent, from, to } = hours;
-    let rows = host.query_all(|after| harness_contract::ask::UsageThreadHours {
+    let rows = host.query_all(|page| harness_contract::ask::UsageThreadHours {
         agent,
         from,
         to,
-        page: page(after),
+        page,
     });
     let mut moved = Moved::new();
     for row in rows.await? {
@@ -524,9 +524,9 @@ async fn due(
     if links.is_empty() {
         return Ok(BTreeSet::new());
     }
-    let there = host.query_all(|after| harness_contract::ask::StandingAt {
+    let there = host.query_all(|page| harness_contract::ask::StandingAt {
         links: links.clone(),
-        page: page(after),
+        page,
     });
     let there = there.await?.into_iter().map(|(_, row)| row);
     let its = there.filter(|row| whose.is_none_or(|agent| agent == row.agent));
@@ -534,17 +534,17 @@ async fn due(
 }
 
 async fn block(host: Host, conversations: Vec<u64>) -> Result<Seats, Error> {
-    let places = host.query_all(|after| harness_contract::ask::OpenedAt {
+    let places = host.query_all(|page| harness_contract::ask::OpenedAt {
         conversations: conversations.clone(),
-        page: page(after),
+        page,
     });
-    let open = host.query_all(|after| harness_contract::ask::StandingOf {
+    let open = host.query_all(|page| harness_contract::ask::StandingOf {
         conversations: conversations.clone(),
-        page: page(after),
+        page,
     });
-    let links = host.query_all(|after| harness_contract::ask::LinksOf {
+    let links = host.query_all(|page| harness_contract::ask::LinksOf {
         conversations: conversations.clone(),
-        page: page(after),
+        page,
     });
     let (places, open, links) = futures::try_join!(places, open, links)?;
     let mut links: BTreeMap<u64, String> = links.into_iter().collect();

@@ -219,8 +219,8 @@ pub(crate) async fn rooms_named(
 async fn setups(host: &Host, whom: Whom) -> Result<Vec<ListedSetup>, Error> {
     let agent = match whom {
         Whom::Every => {
-            let every = |after| harness_contract::ask::Setups { page: page(after) };
-            let setups = host.query_all(every).await?;
+            let setups = host.query_all(|page| harness_contract::ask::Setups { page });
+            let setups = setups.await?;
             return Ok(setups.iter().filter_map(Open::read).collect());
         }
         Whom::One(one) => one,
@@ -318,7 +318,7 @@ async fn stood(
 }
 
 pub(crate) async fn held_accounts(host: &Host) -> Result<Vec<model_contract::Held>, Error> {
-    let pool = |after| model_contract::ask::Accounts { page: page(after) };
+    let pool = |page| model_contract::ask::Accounts { page };
     none_without_model(host.query_all(pool).await)
 }
 
@@ -733,19 +733,13 @@ async fn held(host: &Host, thread: u64) -> Result<Vec<Body>, Error> {
 }
 
 async fn withheld(host: &Host, thread: u64) -> Result<Vec<WithheldFrame>, Error> {
-    host.query_all(|after| harness_contract::ask::WithheldFrames {
-        thread,
-        page: page(after),
-    })
-    .await
+    host.query_all(|page| harness_contract::ask::WithheldFrames { thread, page })
+        .await
 }
 
 async fn under_way(host: &Host, thread: u64) -> Result<Vec<UnderWay>, Error> {
-    host.query_all(|after| harness_contract::ask::UnderWay {
-        thread,
-        page: page(after),
-    })
-    .await
+    host.query_all(|page| harness_contract::ask::UnderWay { thread, page })
+        .await
 }
 
 pub(crate) async fn frames(
@@ -775,9 +769,9 @@ pub(crate) struct Offered {
 
 pub(crate) async fn models(host: Host, provider: String) -> Result<Offered, Error> {
     let models = host
-        .query_all(|after| harness_contract::ask::ProviderModels {
+        .query_all(|page| harness_contract::ask::ProviderModels {
             provider: provider.clone(),
-            page: page(after),
+            page,
         })
         .await?;
     Ok(Offered { provider, models })
@@ -899,10 +893,10 @@ async fn open_calls(
     requester: &str,
     delivery: model_contract::Delivery,
 ) -> Result<Vec<model_contract::OpenCall>, Error> {
-    let read = host.query_all(|after| model_contract::ask::DeliveringCalls {
+    let read = host.query_all(|page| model_contract::ask::DeliveringCalls {
         requester: requester.to_owned(),
         delivery: delivery.clone(),
-        page: page(after),
+        page,
     });
     none_without_model(read.await)
 }
