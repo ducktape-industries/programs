@@ -249,7 +249,7 @@ impl Desk {
         self.cx.run_until_parked();
     }
 
-    fn takes_out(&mut self, block: BlockId) {
+    pub(super) fn takes_out(&mut self, block: BlockId) {
         self.presses(block, "escape");
         self.cx.simulate_key_down("pages-paper", "backspace");
         self.cx.run_until_parked();

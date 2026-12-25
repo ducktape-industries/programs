@@ -14,7 +14,6 @@ use crate::columns::Sizing;
 use crate::doc::{Caret, Drawn, Row, taken};
 use crate::find::Place;
 use crate::focus::Focus;
-use crate::hand;
 use crate::inline::Inline;
 use crate::open_page::Picture;
 use crate::pointer::{Pointer, Selection};
@@ -163,8 +162,8 @@ impl Pages {
         };
         let Some(doc) = &mut self.doc else { return };
         let landed = match act {
-            Act::Split if id == TITLE => doc.split(id, selection.end),
-            Act::Split => doc.split(id, selection.start),
+            Act::Split if id == TITLE => doc.split(id, selection.end..selection.end),
+            Act::Split => doc.split(id, selection),
             Act::JoinBack => doc.join_back(id),
             Act::JoinForward => doc.join_forward(id),
             Act::Up | Act::Down => {
@@ -537,8 +536,8 @@ impl Pages {
         let Some(doc) = &mut self.doc else { return };
         let Some(row) = doc.row_mut(id) else { return };
         row.reseed(inline);
-        let command = hand::caret(&row.field, id, at);
-        self.land(Caret { row: id, at }, vec![command], window);
+        let (caret, goes_there) = row.caret(at);
+        self.land(caret, vec![goes_there], window);
     }
 
     /// What someone else did is on the page: the fields take in its words, an open menu keeps its
@@ -617,9 +616,14 @@ impl Pages {
         for id in doc.outermost(&self.open_page.selected.take()) {
             landing = doc.remove_row(id);
         }
+        let landing = landing.and_then(|id| doc.row(id)).map(|row| {
+            let (caret, goes_there) = row.caret_at_the_end();
+            let is_written_in = doc.draws_a_field_of(row.id, Some(row.id));
+            (caret, Vec::from_iter(is_written_in.then_some(goes_there)))
+        });
         self.edited(cx);
-        if let Some(row) = landing {
-            self.land(Caret { row, at: 0 }, Vec::new(), window);
+        if let Some((caret, commands)) = landing {
+            self.land(caret, commands, window);
         }
         cx.notify();
     }

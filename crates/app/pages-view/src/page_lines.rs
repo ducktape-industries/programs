@@ -487,7 +487,7 @@ mod tests {
         );
         doc.turn_into(10, Kind::Heading(2));
         assert_eq!(doc.laid().heads, [(2, 1), (10, 4)].into());
-        doc.split(10, 0).expect("the heading splits");
+        doc.split(10, 0..0).expect("the heading splits");
         assert_eq!(*doc.laid(), laid(&doc.rows));
         doc.remove_row(3).expect("the table goes");
         assert_eq!(*doc.laid(), laid(&doc.rows));

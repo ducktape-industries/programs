@@ -322,6 +322,16 @@ impl Row {
         hand::selection(&self.field, self.asked.as_ref())
     }
 
+    pub(crate) fn caret(&self, at: usize) -> (Caret, WidgetCommand) {
+        let field = hand::field_id(self.id);
+        let goes_there = self.field.replace(field, at..at, "", None, at);
+        (Caret { row: self.id, at }, goes_there)
+    }
+
+    pub(crate) fn caret_at_the_end(&self) -> (Caret, WidgetCommand) {
+        self.caret(self.field.text().len())
+    }
+
     pub(crate) fn is_answering(&self) -> bool {
         self.asked.is_some()
     }
@@ -673,8 +683,7 @@ impl Doc {
         let words = row.block.inline.clone();
         let at = words.text.floor_char_boundary(at);
         row.reseed(words);
-        let ask = hand::caret(&row.field, row.id, at);
-        Some((Caret { row: row.id, at }, ask))
+        Some(row.caret(at))
     }
 
     fn show_hidden_words(
@@ -692,9 +701,7 @@ impl Doc {
             let follows = in_hand.holds(*id);
             let shown = shown.and_then(|shown| self.row(shown));
             if let Some(shown) = shown.filter(|_| follows) {
-                let at = shown.block.inline.text.len();
-                let ask = hand::caret(&shown.field, shown.id, at);
-                lands = Some((Caret { row: shown.id, at }, ask));
+                lands = Some(shown.caret_at_the_end());
             }
         }
         lands
@@ -1037,14 +1044,18 @@ impl Doc {
         Row::new(&mut self.next, block)
     }
 
-    fn insert_after(&mut self, id: u64, mut row: Row) -> Option<u64> {
+    fn insert_after(&mut self, id: u64, row: Row) -> Option<u64> {
+        self.insert_beside(id, true, row)
+    }
+
+    fn insert_beside(&mut self, id: u64, after: bool, mut row: Row) -> Option<u64> {
         let at = self.locate(id)?;
         let (last, above) = at.split_last()?;
         let new = row.id;
         self.reshaped();
         let (now, rows) = self.rows_under(above);
         row.moved = now;
-        rows.insert(last + 1, row);
+        rows.insert(last + usize::from(after), row);
         Some(new)
     }
 
@@ -1060,13 +1071,18 @@ impl Doc {
         Some(row)
     }
 
-    pub(crate) fn split(&mut self, id: u64, at: usize) -> Option<(Caret, Vec<WidgetCommand>)> {
+    pub(crate) fn split(
+        &mut self,
+        id: u64,
+        chosen: std::ops::Range<usize>,
+    ) -> Option<(Caret, Vec<WidgetCommand>)> {
         self.reshaped();
         let row = self.row(id)?;
         let kind = row.block.kind.clone();
         let (typing, pending) = (row.typing, row.asked.is_some());
         let inline = row.block.inline.clone();
-        let at = at.min(inline.text.len());
+        let end = chosen.end.min(inline.text.len());
+        let start = chosen.start.min(end);
         let empty = inline.text.is_empty();
         let leaves = empty & (kind.is_list() | matches!(kind, Kind::Quote | Kind::Callout(_)));
         if leaves {
@@ -1077,7 +1093,7 @@ impl Doc {
             self.turn_into(id, outdented);
             return Some((Caret { row: id, at: 0 }, Vec::new()));
         }
-        let into_toggle = matches!(kind, Kind::Toggle { open: true }) & (at == inline.text.len());
+        let into_toggle = matches!(kind, Kind::Toggle { open: true }) & (end == inline.text.len());
         let next = match &kind {
             Kind::Bullet { .. } | Kind::Todo { .. } | Kind::Quote | Kind::Callout(_) => {
                 kind.clone()
@@ -1088,28 +1104,38 @@ impl Doc {
             },
             _ => Kind::Paragraph,
         };
-        let tail = inline.slice(at..inline.text.len());
-        let new = self.fresh(Block::new(next, tail));
-        if at < inline.text.len() {
-            self.cut(id, at, &new);
-        }
-        let mut kept = inline.slice(0..at);
-        let linked = kind.has_inline() & !pending && kept.link_bare(0..0, typing, None);
-        let mut commands = Vec::new();
-        if (at < inline.text.len()) | linked {
+        let tail = inline.slice(end..inline.text.len());
+        let counts = matches!(kind, Kind::Title | Kind::Numbered { .. });
+        let opens_a_line_above = (start == 0) & !tail.text.is_empty() & !counts;
+        if opens_a_line_above {
+            let above = self.fresh(Block::new(next, Inline::default()));
+            self.insert_beside(id, false, above)?;
             let row = self.row_mut(id)?;
             row.typing = None;
-            let cut = taken(at, inline.text.len());
-            commands.extend(row.hand().put(kept, cut, Some(at)));
+            let ask = row.hand().put(tail, taken(0, end), Some(0));
+            return Some((Caret { row: id, at: 0 }, Vec::from_iter(ask)));
         }
-        let new_id = new.id;
+        let new = self.fresh(Block::new(next, tail));
+        if end < inline.text.len() {
+            self.cut(id, end, &new);
+        }
+        let mut kept = inline.slice(0..start);
+        let linked = kind.has_inline() & !pending && kept.link_bare(0..0, typing, None);
+        let (caret, goes_there) = new.caret(0);
+        let mut commands = vec![goes_there];
+        if (start < inline.text.len()) | linked {
+            let row = self.row_mut(id)?;
+            row.typing = None;
+            let cut = taken(start, inline.text.len());
+            commands.extend(row.hand().put(kept, cut, Some(start)));
+        }
         match into_toggle {
             true => self.row_mut(id)?.children.insert(0, new),
             false => {
                 self.insert_after(id, new)?;
             }
         }
-        Some((Caret { row: new_id, at: 0 }, commands))
+        Some((caret, commands))
     }
 
     pub(crate) fn join_back(&mut self, id: u64) -> Option<(Caret, Vec<WidgetCommand>)> {
@@ -1136,14 +1162,8 @@ impl Doc {
         let previous = self.above(id)?;
         let previous_row = self.row(previous)?;
         if matches!(previous_row.block.kind, Kind::Code { .. } | Kind::Raw) {
-            let end = previous_row.block.inline.text.len();
-            return Some((
-                Caret {
-                    row: previous,
-                    at: end,
-                },
-                Vec::new(),
-            ));
+            let (caret, goes_there) = previous_row.caret_at_the_end();
+            return Some((caret, vec![goes_there]));
         }
         self.join(id, previous)
     }
@@ -1166,14 +1186,14 @@ impl Doc {
         let mut joined = target.block.inline.clone();
         joined.append(&gone.block.inline);
         target.reseed(joined);
-        let command = hand::caret(&target.field, into, end);
+        let (caret, goes_there) = target.caret(end);
         match into == TITLE {
             true => {
                 self.rows.splice(1..1, gone.children);
             }
             false => target.children.extend(gone.children),
         }
-        Some((Caret { row: into, at: end }, vec![command]))
+        Some((caret, vec![goes_there]))
     }
 
     fn parent_of(&self, at: &[usize]) -> Option<u64> {
@@ -1469,8 +1489,8 @@ impl Doc {
             joined.append(&inline.slice(end..inline.text.len()));
             let row = self.row_mut(id)?;
             row.reseed(joined);
-            let command = hand::caret(&row.field, id, at);
-            return Some((Caret { row: id, at }, vec![command]));
+            let (caret, goes_there) = row.caret(at);
+            return Some((caret, vec![goes_there]));
         }
         let tail = inline.slice(end..inline.text.len());
         let mut head = inline.slice(0..start);
@@ -1511,8 +1531,8 @@ impl Doc {
             landing.reseed(joined);
         }
         let landing = self.row(last_id)?;
-        let command = hand::caret(&landing.field, last_id, at);
-        Some((Caret { row: last_id, at }, vec![command]))
+        let (caret, goes_there) = landing.caret(at);
+        Some((caret, vec![goes_there]))
     }
 
     pub(crate) fn shortcut(
@@ -1547,8 +1567,9 @@ impl Doc {
                 Some(below) => below,
                 None => self.fresh(Block::new(Kind::Paragraph, Inline::default())),
             };
-            let next = self.insert_after(id, next)?;
-            return Some((Caret { row: next, at: 0 }, Vec::new()));
+            let (caret, goes_there) = next.caret(0);
+            self.insert_after(id, next)?;
+            return Some((caret, vec![goes_there]));
         }
         let ask = row.hand().put(after, taken(0, caret_at), Some(0));
         Some((Caret { row: id, at: 0 }, Vec::from_iter(ask)))
@@ -1804,7 +1825,7 @@ mod tests {
             assert!(!linked_at(&doc, 5, (4, 17)));
             match enter {
                 true => {
-                    doc.split(5, 17).expect("a split");
+                    doc.split(5, 17..17).expect("a split");
                 }
                 false => {
                     let away = TextChange {
@@ -1969,17 +1990,46 @@ mod tests {
     fn enter_splits_a_block_and_a_list_item_goes_on_as_one() {
         let mut page = doc("- one two\n");
         let first = page.rows[0].id;
-        let (caret, _) = page.split(first, 3).expect("a split");
+        let (caret, _) = page.split(first, 3..3).expect("a split");
         assert_eq!(
             kinds(&page),
             [Kind::Bullet { indent: 0 }, Kind::Bullet { indent: 0 }]
         );
         assert_eq!(page.row(caret.row).unwrap().block.inline.text, " two");
         assert_eq!(page.markdown(), "- one\n-  two\n");
-        let (_, _) = page.split(caret.row, 0).expect("a split");
+        let (_, _) = page.split(caret.row, 0..0).expect("a split");
         let empty = page.rows[1].id;
-        page.split(empty, 0).expect("an empty item leaves the list");
+        page.split(empty, 0..0)
+            .expect("an empty item leaves the list");
         assert_eq!(page.rows[1].block.kind, Kind::Paragraph);
+    }
+
+    #[test]
+    fn enter_before_a_ticked_to_do_leaves_it_ticked_under_an_empty_one() {
+        let mut page = doc("- [x] milk\n");
+        let milk = page.rows[0].id;
+        let (caret, _) = page.split(milk, 0..0).expect("a line above");
+        let ticks: Vec<_> = (page.rows.iter())
+            .map(|row| (row.block.inline.text.as_str(), row.block.checked))
+            .collect();
+        assert_eq!(ticks, [("", false), ("milk", true)]);
+        assert_eq!((caret.row, caret.at), (milk, 0));
+    }
+
+    #[test]
+    fn words_a_divider_is_made_before_go_below_it_with_the_caret_before_them() {
+        let mut page = doc("--- two\n");
+        let id = page.rows[0].id;
+        let field = page.rows[0].field.clone();
+        let space = TextChange {
+            cursor: TextRange::caret(4),
+            ..typed(&field, 3, 0, "--- two", 1)
+        };
+        field.apply(&space);
+        let landed = page.shortcut(id, &space).expect("a divider");
+        assert_eq!(page.rows[1].block.inline.text, "two", "{:?}", kinds(&page));
+        let (caret, goes_there) = page.rows[1].caret(0);
+        assert_eq!(landed, (caret, vec![goes_there]));
     }
 
     #[test]
@@ -2172,7 +2222,7 @@ mod tests {
             adds_a_letter(&mut page, 1_040);
             let of_a_letter = looked_through(&page);
             assert!(page.send(7).is_some());
-            page.split(1_050, 4).expect("a split");
+            page.split(1_050, 4..4).expect("a split");
             page.look();
             adds_a_letter(&mut page, 1_060);
             (of_a_letter, looked_through(&page))

@@ -424,6 +424,7 @@ mod tests {
     mod another_page;
     mod beside;
     mod carried;
+    mod enter;
     mod history;
     mod left;
     mod long;

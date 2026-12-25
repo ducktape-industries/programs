@@ -164,10 +164,6 @@ pub(crate) fn seeded(inline: &Inline) -> TextField {
     field
 }
 
-pub(crate) fn caret(field: &TextField, block: BlockId, at: usize) -> WidgetCommand {
-    field.replace(field_id(block), at..at, "", None, at)
-}
-
 fn caret_over(at: usize, splice: &Splice) -> usize {
     let (from, to) = (splice.at as usize, (splice.at + splice.delete) as usize);
     match (at <= from, at >= to) {
