@@ -8,6 +8,17 @@
       }
     ],
     [
+      "(u64, End)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "End"
+          ]
+        }
+      }
+    ],
+    [
       "BlobId",
       {
         "enum": {
@@ -52,6 +63,41 @@
       }
     ],
     [
+      "Call",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "requester",
+                "String"
+              ],
+              [
+                "ask",
+                "Vec<u8>"
+              ],
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "delivery",
+                "Delivery"
+              ],
+              [
+                "assigned",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Config",
       {
         "struct": {
@@ -81,6 +127,150 @@
                 "seconds",
                 "u32"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Delivery",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Whole",
+              "Delivery__Whole"
+            ],
+            [
+              1,
+              "Events",
+              "Delivery__Events"
+            ],
+            [
+              2,
+              "Batches",
+              "Delivery__Batches"
+            ],
+            [
+              3,
+              "Named",
+              "Delivery__Named"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Delivery__Batches",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "deliver",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Delivery__Events",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "deliver",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Delivery__Named",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Delivery__Whole",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "End",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Complete",
+              "End__Complete"
+            ],
+            [
+              1,
+              "Cut",
+              "End__Cut"
+            ],
+            [
+              2,
+              "Lost",
+              "End__Lost"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "End__Complete",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "End__Cut",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "End__Lost",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
             ]
           }
         }
@@ -152,6 +342,25 @@
               ],
               [
                 "since",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HeldCall",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "Call"
+              ],
+              [
+                "ticket",
                 "u64"
               ]
             ]
@@ -272,8 +481,28 @@
               3,
               "Hear",
               "Op__Hear"
+            ],
+            [
+              4,
+              "Computer",
+              "Op__Computer"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__Computer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "system",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -356,6 +585,26 @@
       }
     ],
     [
+      "Option<(u64, End)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(u64, End)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Open<Said>>",
       {
         "enum": {
@@ -396,6 +645,26 @@
       }
     ],
     [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Query",
       {
         "enum": {
@@ -419,6 +688,37 @@
               [
                 "sounds",
                 "Vec<Vec<BlobId>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Queued",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "requester",
+                "String"
+              ],
+              [
+                "ask",
+                "Vec<u8>"
+              ],
+              [
+                "delivery",
+                "Delivery"
+              ],
+              [
+                "made",
+                "u64"
               ]
             ]
           }
@@ -465,6 +765,45 @@
               [
                 "Lost",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Row",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "requester",
+                "String"
+              ],
+              [
+                "ask",
+                "Vec<u8>"
+              ],
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "delivery",
+                "Delivery"
+              ],
+              [
+                "assigned",
+                "u64"
+              ],
+              [
+                "expiry",
+                "u64"
               ]
             ]
           }
@@ -577,6 +916,52 @@
       }
     ],
     [
+      "Stored",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "row",
+                "Row"
+              ],
+              [
+                "ticket",
+                "u64"
+              ],
+              [
+                "wait",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stream",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "next",
+                "u64"
+              ],
+              [
+                "moved",
+                "u64"
+              ],
+              [
+                "ending",
+                "Option<(u64, End)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "String",
       {
         "sequence": {
@@ -608,6 +993,10 @@
                 "u64"
               ],
               [
+                "computers/",
+                "String"
+              ],
+              [
                 "waiting/",
                 "()"
               ],
@@ -618,6 +1007,46 @@
               [
                 "program-name/",
                 "Name"
+              ],
+              [
+                "queue/request/",
+                "Stored"
+              ],
+              [
+                "queue/queued/",
+                "Waiting"
+              ],
+              [
+                "queue/assigned/",
+                "()"
+              ],
+              [
+                "queue/count",
+                "u64"
+              ],
+              [
+                "queue/stream/",
+                "Stream"
+              ],
+              [
+                "queue/early/",
+                "Vec<u8>"
+              ],
+              [
+                "queue/expiry/",
+                "u64"
+              ],
+              [
+                "queue/delivering/",
+                "()"
+              ],
+              [
+                "queue/program-name/",
+                "Name"
+              ],
+              [
+                "queue/call/",
+                "HeldCall"
               ]
             ]
           }
@@ -699,6 +1128,33 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Waiting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "queued",
+                "Queued"
+              ],
+              [
+                "ticket",
+                "u64"
+              ],
+              [
+                "wait",
+                "u64"
+              ],
+              [
+                "expiry",
+                "Option<u64>"
+              ]
+            ]
+          }
         }
       }
     ],

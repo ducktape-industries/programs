@@ -139,6 +139,8 @@ pub enum Op {
     Lost { node: Vec<u8>, limit: u64 } = 2,
     #[tool_op(ends = at_once, description = "Anyone: this program names Lost to halo as the op it hears each node that stops running it by. Its placed code sends it when it loads and halo names no such op for it yet.", example = crate::examples::hear)]
     Hear = 3,
+    #[tool_op(ends = at_once, description = "A node this program is placed on, with its own key, says what kind of computer it is: system, as the params name the engine of that kind. Its placed code finds it out at the first sound it is handed and says it once, so no later sound waits for the question.", example = crate::examples::computer)]
+    Computer { system: String } = 4,
 }
 
 #[derive(
@@ -175,6 +177,7 @@ impl ::program::Interface for Contract {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const ROLE: Option<&'static str> = Some(ROLE);
     const RETURNS: &'static [::program::schema::Return] =
         <Op as ::program::tools::Described>::RETURNS;
 }

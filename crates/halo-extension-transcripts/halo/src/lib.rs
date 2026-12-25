@@ -7,10 +7,10 @@ mod sound;
 #[cfg(test)]
 mod tests;
 
-use abi::role::halo::{Event, FollowAsk, Heads, KeptFiles, RunOutcome};
+use abi::role::halo::{Event, FollowAsk, Heads, KeptFiles, RunOutcome, Steps};
 use halo_queue::FOLLOWED;
-use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
-use transcripts::{Config, Engine, Handed, Kept, Key, ON_NODE, Op, SOUNDS, Said};
+use program::{Awaiting, BlobId, Ctx, Error, Placed, Program, QueryCtx};
+use transcripts::{COMPUTERS, Engine, Handed, Kept, Key, ON_NODE, Op, SOUNDS, Said};
 
 pub struct TranscriptsHalo;
 
@@ -81,33 +81,34 @@ fn first(ctx: &Ctx, node: &[u8]) -> Result<Option<(Key, Handed)>, Error> {
 
 async fn written(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
     while let Some((key, handed)) = first(ctx, node)? {
-        let what = match heard(ctx, &key, &handed).await {
-            Ok(what) => what,
-            Err(why) => Said::Unwritten(why),
-        };
-        let Err(refused) = said(ctx, key, what).await else {
-            continue;
-        };
-        let stands = first(ctx, node)?.is_some_and(|(first, _)| first == key);
-        if stands {
-            said(ctx, key, Said::Unwritten(refused.message)).await?;
+        let mut logs = Vec::new();
+        let what = heard(ctx, &key, &handed, &mut logs).await;
+        let what = what.unwrap_or_else(Said::Unwritten);
+        if let Err(refused) = said(ctx, key, what).await {
+            let stands = first(ctx, node)?.is_some_and(|(first, _)| first == key);
+            if stands {
+                said(ctx, key, Said::Unwritten(refused.message)).await?;
+            }
         }
+        hosted::let_go(ctx, logs).await;
     }
     Ok(())
 }
 
 async fn said(ctx: &Ctx, key: Key, said: Said) -> Result<(), Error> {
-    hosted::land(
-        ctx,
-        &Op::Written {
-            key,
-            said: said.into(),
-        },
-    )
-    .await
+    let written = Op::Written {
+        key,
+        said: said.into(),
+    };
+    hosted::land(ctx, &ctx.env().program, &written).await
 }
 
-async fn heard(ctx: &Ctx, key: &Key, handed: &Handed) -> Result<Said, String> {
+async fn heard(
+    ctx: &Ctx,
+    key: &Key,
+    handed: &Handed,
+    logs: &mut Vec<BlobId>,
+) -> Result<Said, String> {
     let bytes = hosted::blobs(ctx, handed.sound.clone()).await;
     let sound = sound::decoded(bytes.map_err(|error| error.message)?)?;
     let pieces = sound.pieces(handed.with.seconds);
@@ -115,7 +116,7 @@ async fn heard(ctx: &Ctx, key: &Key, handed: &Handed) -> Result<Said, String> {
         return Ok(Said::Nothing);
     }
     let name = format!("{}-{}", abi::hex(key), handed.since);
-    let engine = engine(ctx, &name, &handed.with).await?;
+    let engine = engine(ctx, &name, handed, logs).await?;
     let files = (engine, &handed.with.model, &handed.with.hearing);
     let asked = hearing::Asked {
         name,
@@ -127,23 +128,39 @@ async fn heard(ctx: &Ctx, key: &Key, handed: &Handed) -> Result<Said, String> {
         let wavs = pieces.iter().map(|piece| sound.wav(piece)).collect();
         asked.hear(wavs, time)
     };
-    let mut kept = ran(ctx, hear("hear")).await?;
+    let mut kept = ran(ctx, hear("hear"), logs).await?;
     if kept.exit_code == Some(hearing::UNFETCHED) {
-        passed(ran(ctx, asked.fetch()).await?)?;
-        kept = ran(ctx, hear("hear-fetched")).await?;
+        passed(ran(ctx, asked.fetch(), logs).await?)?;
+        kept = ran(ctx, hear("hear-fetched"), logs).await?;
     }
-    let words = answers(ctx, passed(kept)?).await;
-    words
-        .map(|heard| hearing::said(&heard))
-        .map_err(|error| error.message)
+    let mut words = Vec::new();
+    for piece in hearing::words(&passed(kept)?) {
+        let said = hosted::blobs(ctx, piece).await;
+        let said = said.map_err(|error| error.message)?;
+        words.push(String::from_utf8_lossy(&said).into_owned());
+    }
+    Ok(hearing::said(&words))
 }
 
-async fn engine<'a>(ctx: &Ctx, name: &str, with: &'a Config) -> Result<&'a Engine, String> {
+async fn engine<'a>(
+    ctx: &Ctx,
+    name: &str,
+    handed: &'a Handed,
+    logs: &mut Vec<BlobId>,
+) -> Result<&'a Engine, String> {
+    let engines = &handed.with.engines;
+    let system = COMPUTERS.row_of(ctx, &ctx.env().program, &handed.node);
+    let system = system.map_err(|error| error.message)?;
+    if let Some(engine) = (engines.iter()).find(|engine| system.as_ref() == Some(&engine.system)) {
+        return Ok(engine);
+    }
     let mut answers = Vec::new();
-    for (place, engine) in with.engines.iter().enumerate() {
-        let kept = ran(ctx, hearing::which(name, place, engine)).await?;
+    for (place, engine) in engines.iter().enumerate() {
+        let kept = ran(ctx, hearing::which(name, place, engine), logs).await?;
         if hearing::is_for(engine, &kept) {
-            return Ok(engine);
+            let system = engine.system.clone();
+            let told = hosted::land(ctx, &ctx.env().program, &Op::Computer { system }).await;
+            return told.map(|()| engine).map_err(|error| error.message);
         }
         answers.push(format!("{}: {}", engine.system, hearing::why(&kept)));
     }
@@ -153,8 +170,11 @@ async fn engine<'a>(ctx: &Ctx, name: &str, with: &'a Config) -> Result<&'a Engin
     ))
 }
 
-async fn ran(ctx: &Ctx, steps: abi::role::halo::Steps) -> Result<KeptFiles, String> {
-    hosted::ran(ctx, steps).await.map_err(|error| error.message)
+async fn ran(ctx: &Ctx, steps: Steps, logs: &mut Vec<BlobId>) -> Result<KeptFiles, String> {
+    let kept = hosted::ran(ctx, steps).await;
+    let kept = kept.map_err(|error| error.message)?;
+    logs.extend(hearing::log(&kept));
+    Ok(kept)
 }
 
 fn passed(kept: KeptFiles) -> Result<KeptFiles, String> {
@@ -164,17 +184,4 @@ fn passed(kept: KeptFiles) -> Result<KeptFiles, String> {
             Err(hearing::why(&kept))
         }
     }
-}
-
-async fn answers(ctx: &Ctx, kept: KeptFiles) -> Result<Vec<String>, Error> {
-    let mut outputs = kept.outputs;
-    outputs.sort_by(|one, other| one.path.cmp(&other.path));
-    let blobs: Vec<abi::BlobId> = outputs.iter().map(|output| output.blob).collect();
-    let mut heard = Vec::new();
-    for blob in &blobs {
-        let words = hosted::blobs(ctx, vec![*blob]).await?;
-        heard.push(String::from_utf8_lossy(&words).into_owned());
-    }
-    hosted::taken(ctx, blobs).await?;
-    Ok(heard)
 }

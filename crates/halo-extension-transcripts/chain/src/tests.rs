@@ -360,6 +360,27 @@ fn a_node_that_leaves_hands_its_sounds_on_or_their_askers_hear_that_none_takes_t
 }
 
 #[test]
+fn a_computers_kind_is_said_by_its_node_and_kept_while_the_program_is_placed_there() {
+    let chain = founded(&[NODE]);
+    let hear = chain.submit(Origin::Signed(NODE.to_vec()), PROGRAM, &Op::Hear);
+    hear.unwrap();
+    let says = |node: [u8; 32]| {
+        let system = "Darwin arm64".into();
+        let signed = Origin::Signed(node.to_vec());
+        chain.submit(signed, PROGRAM, &Op::Computer { system })
+    };
+    let kept = |node: [u8; 32]| {
+        let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+        COMPUTERS.get(&ctx, &node.to_vec()).unwrap()
+    };
+    says(NODE).unwrap();
+    assert_eq!(kept(NODE).as_deref(), Some("Darwin arm64"));
+    assert_eq!(says(SPARE).unwrap_err().code, code::UNAUTHORIZED);
+    leaves(&chain, 0);
+    assert_eq!(kept(NODE), None);
+}
+
+#[test]
 fn a_sound_of_no_blobs_is_refused_and_nobody_is_told_but_a_program() {
     let chain = founded(&[NODE]);
     let write = |sound, tell| {

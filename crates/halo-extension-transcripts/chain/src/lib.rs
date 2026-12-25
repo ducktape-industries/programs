@@ -1,11 +1,12 @@
 //! The transcripts extension's chain side: a sound nobody asked about before goes to the node that
 //! holds the fewest of those whose slot takes it, everyone who asks meanwhile waits for the same
-//! writing, and what that node says it says is kept and told to each of them.
+//! writing, and what that node says it says is kept and told to each of them. What kind of computer
+//! a node is, it says once, and that is kept while the program is placed there.
 #[cfg(test)]
 mod tests;
 
 use ::program::requires::{Halo, Requires};
-use ::program::schema::Table;
+use ::program::schema::{Table, joined};
 use ::program::tools::Tools;
 use ::program::{
     Awaiting, Cause, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, Reply as Sent,
@@ -40,9 +41,19 @@ pub enum Kept {
 
 pub const SOUNDS: Map<Key, Kept> = Map::new("sounds/");
 pub const ON_NODE: Counted<Vec<u8>, (u64, Key)> = Counted::new("on/", "held/");
+pub const COMPUTERS: Map<Vec<u8>, String> = Map::new("computers/");
 const WAITING: Set<(Key, u64)> = Set::new("waiting/");
 const TOLD: Set<(Key, ProgramId, Vec<u8>)> = Set::new("told/");
 const NAMES: Renamed = Renamed::new("program-name/");
+const OWN: &[Table] = &[
+    SOUNDS.table(),
+    ON_NODE.pairs_table(),
+    ON_NODE.counts_table(),
+    COMPUTERS.table(),
+    WAITING.table(),
+    TOLD.table(),
+    NAMES.table(),
+];
 
 pub const NO_NODE: &str = "no computer of this network runs transcripts and takes this work";
 
@@ -66,14 +77,8 @@ impl Program for Transcripts {
         }),
     };
 
-    const TABLES: &'static [Table] = &[
-        SOUNDS.table(),
-        ON_NODE.pairs_table(),
-        ON_NODE.counts_table(),
-        WAITING.table(),
-        TOLD.table(),
-        NAMES.table(),
-    ];
+    const TABLES: &'static [Table] =
+        &joined::<{ OWN.len() + halo_queue::TABLES.len() }>(&[OWN, halo_queue::TABLES]);
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -109,6 +114,7 @@ impl Awaiting for Transcripts {
             }
             Op::Lost { node, limit } => lost(&ctx, node, limit).await,
             Op::Hear => hear(&ctx),
+            Op::Computer { system } => computer(&ctx, system),
         }
     }
 }
@@ -276,6 +282,7 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
     let (handed_on, more) = match halo_queue::placed_on(ctx, &node)? {
         Some(_) => (Vec::new(), false),
         None => {
+            COMPUTERS.remove(ctx, &node);
             let limit = limit.clamp(1, MAX_PAGE.into());
             let held = ON_NODE.pairs().prefix_of(&node).limit(limit + 1);
             let mut held = ON_NODE.pairs().scan(ctx, held)?;
@@ -310,6 +317,18 @@ fn hear(ctx: &ExecCtx) -> Result<(), Error> {
     halo_queue::hear_lost(ctx, &lost)
 }
 
+fn computer(ctx: &ExecCtx, system: String) -> Result<(), Error> {
+    let node = ctx.env().signer()?;
+    if halo_queue::placed_on(ctx, &node)?.is_none() {
+        return Err(unauthorized(format!(
+            "a node this program is placed on says what computer it is, and {} is none",
+            abi::hex(&node)
+        )));
+    }
+    COMPUTERS.put(ctx, &node, &system);
+    Ok(())
+}
+
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let sound = |key: &Key| vec![field("sound", Value::Hash(key.to_vec()))];
@@ -331,6 +350,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Hear => (
             "Hear from halo each node that stops running transcripts",
             Vec::new(),
+        ),
+        Op::Computer { system } => (
+            "Say what kind of computer a node is",
+            vec![field("system", Value::text(system))],
         ),
     };
     describe::Description {

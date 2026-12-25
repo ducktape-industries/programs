@@ -1,6 +1,7 @@
 //! The runs a sound is written down by: whether this computer is of the kind one of the params'
 //! engines is for, that engine and the model fetched once into a line of their own, and the pieces
 //! heard with them. Each run opens the folders its engine names and no other.
+use abi::BlobId;
 use abi::role::halo::{Content, Keep, KeptAs, KeptFiles, Line, LineUse, Place, Step, Steps};
 use transcripts::{Config, Engine, Fetched, Said};
 
@@ -8,6 +9,7 @@ pub(crate) const UNFETCHED: i32 = 3;
 const MODEL: &str = "model";
 const VOICES: &str = "voices";
 const WORDS: &str = "words";
+const LOG: &str = "log";
 const HTTPS_AND_NAMES: [u16; 2] = [443, 53];
 const THREADS_THAT_WAIT_ASLEEP: [&str; 2] = ["OMP_WAIT_POLICY", "passive"];
 const HEARD_AFTER: &str = "<asr_text>";
@@ -110,9 +112,7 @@ impl Asked<'_> {
             places: pieces.into_iter().enumerate().map(voice).collect(),
             keep: vec![Keep {
                 folder: WORDS.to_owned(),
-                kept: KeptAs::Blobs {
-                    kind: WORDS.to_owned(),
-                },
+                kept: KeptAs::Files,
             }],
             ..steps(format!("{}-{time}", self.name), &self.engine.folders, step)
         }
@@ -150,6 +150,21 @@ fn steps(name: String, folders: &[String], step: Step) -> Steps {
         steps: vec![step],
         keep: Vec::new(),
     }
+}
+
+/// The blobs what each piece says is in, piece by piece.
+pub(crate) fn words(kept: &KeptFiles) -> Vec<Vec<BlobId>> {
+    let mut pieces: Vec<_> = (kept.files.iter())
+        .filter(|file| file.path.starts_with(WORDS))
+        .collect();
+    pieces.sort_by(|one, other| one.path.cmp(&other.path));
+    pieces.into_iter().map(|file| file.chunks.clone()).collect()
+}
+
+/// The blob a run's log is in, by which all it left is found.
+pub(crate) fn log(kept: &KeptFiles) -> Option<BlobId> {
+    let log = kept.files.iter().find(|file| file.path == LOG)?;
+    log.chunks.first().copied()
 }
 
 pub(crate) fn why(kept: &KeptFiles) -> String {

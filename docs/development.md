@@ -10,7 +10,9 @@ extension's own node code, by founding and `rig`, which seat real programs,
 and by tests' `[dev-dependencies]`. founding's build script refuses any other
 link, and a program with no contract. A program is a cdylib
 for wasm32 the host loads by blob id; a view is a cdylib for wasm32 the
-desktop loads from a file. The host (runtime, state, blobs, node, consensus,
+desktop loads from a file. Both run with a `usize` of 32 bits while every test
+runs with 64, so a product of two counts is taken in `u64`: no test sees it
+wrap. The host (runtime, state, blobs, node, consensus,
 the daemon and the CLI) lives in core; tests link it at the revision
 `Cargo.toml` pins, and `abi` comes from the same revision.
 What is not wasm lives elsewhere, except two crates. `crates/sdk/pack` packs

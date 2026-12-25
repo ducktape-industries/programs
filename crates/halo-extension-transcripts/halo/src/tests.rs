@@ -1,12 +1,16 @@
 //! transcripts' placed code without a halo: where a sound is cut and what of it is heard, the runs
 //! it asks for, and what is read from what they answer.
-use abi::role::halo::{Content, KeptAs, KeptFiles, RunOutcome};
+mod letting_go;
+
+use abi::BlobId;
+use abi::role::halo::{Content, KeptAs, KeptFile, KeptFiles, RunOutcome};
 use transcripts::{Config, Said};
 
-use crate::hearing::{Asked, is_for, said, which};
-use crate::sound::{Sound, decoded, joined, widened};
+use crate::hearing::{Asked, is_for, log, said, which, words};
+use crate::sound::{RATE, Sound, decoded, joined, widened};
 
 const VOICE: &[u8] = include_bytes!("tests/voice.ogg");
+const VOICE_MS: usize = 3_000;
 
 fn ended(tail: &str) -> KeptFiles {
     KeptFiles {
@@ -23,21 +27,26 @@ fn ended(tail: &str) -> KeptFiles {
 #[test]
 fn a_recorded_voice_reads_as_one_piece_from_just_before_somebody_speaks_to_just_after() {
     let sound = decoded(VOICE.to_vec()).unwrap();
-    assert_eq!(sound.rate, 48_000);
     let [piece] = sound.pieces(120).try_into().unwrap();
     assert!(piece.start < piece.end);
     assert!(piece.end <= sound.samples.len());
     let wav = sound.wav(&piece);
     assert_eq!(&wav[..4], b"RIFF");
     assert_eq!(wav.len(), 44 + 2 * (piece.end - piece.start));
-    assert_eq!(wav[24..28], 48_000u32.to_le_bytes());
+    assert_eq!(wav[24..28], 16_000u32.to_le_bytes());
+}
+
+#[test]
+fn a_sound_is_decoded_at_the_rate_it_is_heard_at_so_no_count_of_its_samples_is_ever_scaled() {
+    let sound = decoded(VOICE.to_vec()).unwrap();
+    let ms = sound.samples.len() / (RATE / 1_000);
+    assert!((VOICE_MS..VOICE_MS + 60).contains(&ms), "{ms} ms");
 }
 
 #[test]
 fn a_recording_in_which_nobody_speaks_has_no_piece_to_hear() {
     let quiet = Sound {
-        rate: 48_000,
-        samples: vec![0; 4 * 48_000],
+        samples: vec![0; 4 * RATE],
     };
     assert!(quiet.pieces(120).is_empty());
 }
@@ -135,8 +144,27 @@ fn a_hearing_only_reads_the_line_a_fetch_writes_and_reaches_no_network() {
         "pieces are heard and read back in order"
     );
     assert_eq!(second.content, Content::Bytes(vec![2]));
-    let kind = "words".to_owned();
-    assert_eq!(hear.keep[0].kept, KeptAs::Blobs { kind });
+    assert_eq!(hear.keep[0].kept, KeptAs::Files);
+}
+
+#[test]
+fn what_each_piece_says_is_read_in_the_pieces_order_and_the_runs_log_is_told_from_it() {
+    let file = |path: &str, blob: u8| KeptFile {
+        path: path.into(),
+        size: 1,
+        chunks: vec![BlobId::Sha256([blob; 32])],
+        exec: false,
+    };
+    let files = vec![
+        file("log", 9),
+        file("words/000001", 2),
+        file("words/000000", 1),
+    ];
+    let kept = KeptFiles { files, ..ended("") };
+    let piece = |blob: u8| vec![BlobId::Sha256([blob; 32])];
+    assert_eq!(words(&kept), [piece(1), piece(2)]);
+    assert_eq!(log(&kept), Some(BlobId::Sha256([9; 32])));
+    assert_eq!(log(&ended("")), None);
 }
 
 #[test]

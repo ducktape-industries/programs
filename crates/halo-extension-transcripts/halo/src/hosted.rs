@@ -1,14 +1,15 @@
 //! The host calls this placement makes: a run confined on the computer and waited on, or found by
-//! its name when an earlier load left it, blobs read and their custody ended, a hold, and the
-//! node's own ops landed.
+//! its name when an earlier load left it, blobs read, a hold, an op of the node's own landed, and
+//! what its runs left let go of.
 use abi::role::halo::{
-    BLOBS_READ, BlobsRead, HOLD, KeptFiles, LAND, PLACEMENT, PROCESS, Placement, ProcessAsk,
-    Started, Steps, Waited,
+    BLOBS_READ, BlobsRead, HOLD, KeptFiles, LAND, PLACEMENT, PROCESS, Placement, ProcessAsk, QUERY,
+    QueryAsk, Started, Steps, Waited,
 };
 use abi::{Blob, BlobId};
-use borsh::BorshDeserialize;
-use program::{Ctx, Error, decoded, wrong_state};
-use transcripts::Op;
+use blob::contract::{Op as Blobs, Query, Reply};
+use blob::parts::KIND;
+use borsh::{BorshDeserialize, BorshSerialize};
+use program::{Ctx, Error, ProgramId, decoded, wrong_state};
 
 fn read<T: BorshDeserialize>(shape: &str, bytes: &[u8]) -> Result<T, Error> {
     decoded(transcripts::PROGRAM, shape, bytes)
@@ -23,9 +24,37 @@ pub(crate) async fn hold(ctx: &Ctx) -> Result<(), Error> {
     ctx.call_raw(HOLD, Vec::new()).await.map(drop)
 }
 
-pub(crate) async fn land(ctx: &Ctx, op: &Op) -> Result<(), Error> {
-    let asked = (ctx.env().program.clone(), abi::encode(op));
+pub(crate) async fn land(
+    ctx: &Ctx,
+    program: &ProgramId,
+    op: &impl BorshSerialize,
+) -> Result<(), Error> {
+    let asked = (program.clone(), abi::encode(op));
     ctx.call_raw(LAND, abi::encode(&asked)).await.map(drop)
+}
+
+/// Ends the node's custody of all each of these runs left, by its log. What cannot be let go of
+/// stays held, and nobody waits on it.
+pub(crate) async fn let_go(ctx: &Ctx, logs: Vec<BlobId>) {
+    program::all(logs.into_iter().map(|log| released(ctx, log))).await;
+}
+
+async fn released(ctx: &Ctx, log: BlobId) -> Result<(), Error> {
+    let blobs = ctx.env().role(abi::role::BLOBS)?.clone();
+    let ask = QueryAsk {
+        program: blobs.clone(),
+        query: abi::encode(&Query::Held { blob: log }),
+    };
+    let answer = ctx.call_raw(QUERY, abi::encode(&ask)).await?;
+    let Reply::Held(Some(holding)) = read("Reply", &answer)? else {
+        return Ok(());
+    };
+    let release = Blobs::Release {
+        from: holding.bundle,
+        to: holding.bundle + 1,
+        kind: KIND.to_owned(),
+    };
+    land(ctx, &blobs, &release).await
 }
 
 pub(crate) async fn blobs(ctx: &Ctx, ids: Vec<BlobId>) -> Result<Vec<u8>, Error> {
@@ -39,13 +68,6 @@ pub(crate) async fn blobs(ctx: &Ctx, ids: Vec<BlobId>) -> Result<Vec<u8>, Error>
         joined.extend(blob.body);
     }
     Ok(joined)
-}
-
-pub(crate) async fn taken(ctx: &Ctx, blobs: Vec<BlobId>) -> Result<(), Error> {
-    let program = ctx.env().role(abi::role::BLOBS)?.clone();
-    let taken = blob::contract::Op::Taken { blobs };
-    let asked = (program, abi::encode(&taken));
-    ctx.call_raw(LAND, abi::encode(&asked)).await.map(drop)
 }
 
 async fn process<T: BorshDeserialize>(ctx: &Ctx, ask: &ProcessAsk) -> Result<T, Error> {
