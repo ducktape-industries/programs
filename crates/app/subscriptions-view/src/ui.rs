@@ -311,8 +311,8 @@ impl Now {
         let who = Principal::Account(line.did.who);
         let small = |tone: Hsla| div().text_type(measures.small).text_color(tone);
         let place = match look.ladder.narrow {
-            true => small(theme.faint).max_w_full(),
-            false => small(theme.faint).flex_1().min_w_0().truncate(),
+            true => small(theme.muted).max_w_full(),
+            false => small(theme.muted).flex_1().min_w_0().truncate(),
         };
         div()
             .flex()

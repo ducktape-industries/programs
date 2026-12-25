@@ -124,7 +124,7 @@ const TICK_MARK: Rems = rem(12.);
 pub fn tick(on: bool, theme: &Theme) -> Stateful<Div> {
     let (ground, edge, share) = match on {
         true => (theme.primary, theme.primary, 1.),
-        false => (theme.background, theme.border_strong, 0.),
+        false => (theme.background, theme.faint, 0.),
     };
     let check = icon("check", TICK_MARK).text_color(theme.primary_foreground);
     let paper = div()
@@ -151,7 +151,7 @@ const RADIO_DOT: Rems = rem(8.);
 pub fn radio(on: bool, theme: &Theme) -> Stateful<Div> {
     let (edge, dot) = match on {
         true => (theme.primary, theme.primary),
-        false => (theme.border_strong, theme.background),
+        false => (theme.faint, theme.background),
     };
     div()
         .id("radio")

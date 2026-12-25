@@ -121,7 +121,7 @@ fn text(form: &Form, k: &Kit) -> Option<Div> {
         .h(TEXT_H)
         .p(space::SM)
         .border_1()
-        .border_color(k.theme.border_strong)
+        .border_color(k.theme.faint)
         .bg(k.theme.background)
         .font_family(design::fonts::FAMILY_MONO)
         .text_size(design::text::MONO);

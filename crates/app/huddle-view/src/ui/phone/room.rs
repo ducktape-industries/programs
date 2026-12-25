@@ -514,7 +514,9 @@ where
 {
     let button = button.size(BAR_BUTTON).flex_shrink(1.).min_w(ladder.hit);
     match off {
-        true => button.bg(theme.danger).text_color(white()),
+        true => button
+            .bg(theme.danger)
+            .text_color(theme.ink_on(theme.danger)),
         false => button.border_1().border_color(theme.border_strong),
     }
 }

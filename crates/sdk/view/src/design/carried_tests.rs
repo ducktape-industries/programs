@@ -556,6 +556,15 @@ fn a_press_takes_the_list_from_the_keys() {
 }
 
 #[test]
+fn a_line_of_a_rows_menu_is_there_while_there_is_a_place_that_way() {
+    let (_cx, shelf) = shelf();
+    let beside = |row, way| shelf.read(|shelf| place_beside(shelf, &row, way).is_some());
+    assert!(beside(1, Way::Down) & !beside(1, Way::Up));
+    assert!(beside(3, Way::Up) & !beside(3, Way::Down));
+    assert!(!beside(2, Way::Down), "row 2 is not carried");
+}
+
+#[test]
 fn a_readers_action_moves_a_row_one_place() {
     let (mut cx, _shelf) = shelf();
     let mut asks = |row: &str, way: i32| {

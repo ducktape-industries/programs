@@ -2,6 +2,22 @@
 
 How a view uses it is in [Writing a view](../view/README.md).
 
+## What a look keeps readable
+
+Words stand out from every ground they are drawn on by 4.5 to 1, and an edge, a tick or a mark by 3 to 1,
+the least that people with weak sight are promised (WCAG 1.4.3 and 1.4.11). The crisp contrast keeps 7 and
+4.5, and the soft one keeps nothing, since a person chose it to be faint. `Look::palette` lifts every
+preset, accent and tint to it (`keep_seen` in `src/look.rs`), and a test there walks every look, so a new
+one needs no care of its own. A view keeps it by what it paints with: words to be read are `muted` and
+never `faint`, the edge of what a person fills in or ticks is `faint` and never `border_strong`, and words
+on a strong fill are `Theme::ink_on` it. A view's test fails on words drawn `faint` that are not on what
+takes no press (`crates/sdk/view/src/testing/seen.rs`).
+
+Whoever hosts a view works the palette out of the person's look and sends it every colour by name, and the
+view paints with those (`Theme::from_host` in `crates/sdk/view/src/theme.rs`). So a colour changed here
+reaches the screens with the app that is built on it, in views old and new, and never with a program's Set;
+what a Set brings is which colour a view asks for.
+
 ## The duck
 
 The duck (`src/duck.rs`, `assets/duck/`) is the duck of the launch poster, and an agent with no

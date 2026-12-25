@@ -198,3 +198,78 @@ impl Render for Tall {
 fn words_that_ask_for_a_width_are_refused_in_a_column() {
     TestAppContext::new().open::<Tall>();
 }
+
+const WAITS: &str = "in #general, waiting for the model since 8:53 AM";
+
+#[derive(Default, Serialize, Deserialize)]
+struct Agents;
+
+impl View for Agents {
+    const NAME: &'static str = "Agents";
+}
+
+impl Render for Agents {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (theme, ladder) = (*cx.global::<Theme>(), window.ladder());
+        let caption = design::row_caption(WAITS, &ladder, &theme).id("waits");
+        let words = design::row_words(design::row_title("chief", &ladder, &theme)).child(caption);
+        let row = design::row("agent", &ladder, &theme);
+        design::page("agents", "Agents", design::Nav::Child, &ladder, &theme)
+            .caption(WAITS)
+            .child(row.min_h(ladder.row_tall).child(words))
+    }
+}
+
+#[test]
+fn a_caption_has_two_lines_on_a_phone_and_one_on_a_desk() {
+    for touch in [false, true] {
+        let mut cx = TestAppContext::new();
+        cx.simulate_touch(touch);
+        cx.simulate_resize(PHONE, TALL);
+        cx.open::<Agents>();
+        for caption in ["waits", "agents-caption"] {
+            let words = &cx.style(caption).text;
+            let is_one_line = words.white_space == Some(WhiteSpace::Nowrap);
+            let drawn = (words.line_clamp, is_one_line);
+            assert_eq!(
+                drawn,
+                (touch.then_some(2), !touch),
+                "{caption}, touch {touch}"
+            );
+        }
+        let keeps_its_height = cx.style("agent").flex_shrink == Some(0.);
+        assert_eq!(keeps_its_height, touch, "a column that scrolls presses it");
+
+        cx.simulate_resize(PHONE - 1., TALL);
+        assert_eq!(cx.cut(), Vec::<String>::new(), "touch {touch}");
+        assert_eq!(cx.style("agent").flex_shrink, Some(0.));
+    }
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Accounts;
+
+impl View for Accounts {
+    const NAME: &'static str = "Accounts";
+}
+
+impl Render for Accounts {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (theme, ladder) = (*cx.global::<Theme>(), window.ladder());
+        crate::uniform_list("accounts", 2, move |range, _, _| {
+            range
+                .map(|n| design::row(n, &ladder, &theme))
+                .map(|row| row.child(design::row_caption(WAITS, &ladder, &theme)))
+                .collect::<Vec<_>>()
+        })
+    }
+}
+
+#[test]
+#[should_panic(expected = "the rows of a uniform_list are all as tall as one")]
+fn a_caption_in_a_uniform_list_fails_a_phones_test() {
+    let mut cx = TestAppContext::new();
+    cx.simulate_touch(true);
+    cx.simulate_resize(PHONE, TALL);
+    cx.open::<Accounts>();
+}

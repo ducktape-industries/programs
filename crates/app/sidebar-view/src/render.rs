@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use view::design::{self, Ladder};
+use view::design::{self, Ladder, Way};
 use view::prelude::*;
 use view::preview::PreviewBody;
 use view::wire::{
@@ -16,7 +16,6 @@ use view::{
 };
 
 use crate::desk::Shown;
-use crate::groups::Way;
 use crate::menu::{Menu, Naming, Offer, Target, Writing};
 use crate::model::{DeskLine, OpenItem};
 use crate::picks::{spot_of, target_of};

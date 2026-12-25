@@ -121,7 +121,7 @@ pub(super) fn scheduled_row(
         design::icon("clock", k.ladder.icon_row).text_color(k.theme.muted),
     ))
     .child(title_and_caption(
-        design::one_line(div(), &k.ladder).child(words::scheduled_words(pending, network)),
+        design::caption_lines(div(), &k.ladder).child(words::scheduled_words(pending, network)),
         caption(by_words(view, pending), k),
     ))
 }

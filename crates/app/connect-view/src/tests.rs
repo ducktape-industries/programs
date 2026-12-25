@@ -888,7 +888,7 @@ fn a_disconnect_says_whose_it_is_what_stays_and_what_it_came_to() {
 }
 
 #[test]
-fn larger_letters_give_the_whole_address_and_put_disconnect_under_its_name() {
+fn the_address_is_drawn_whole_at_every_size_and_larger_letters_put_disconnect_under_its_name() {
     for (touch, width) in [(false, 300.), (true, 201.)] {
         let scene = Scene {
             connected: vec![through(42, "Codex", "Codex")],
@@ -901,7 +901,7 @@ fn larger_letters_give_the_whole_address_and_put_disconnect_under_its_name() {
             let line = cx.style("connect-line");
             line.text.text_overflow.is_some()
         };
-        assert!(is_cut(&cx), "touch {touch}");
+        assert!(!is_cut(&cx), "touch {touch}");
         cx.simulate_resize(width, 420.);
         cx.run_until_parked();
         assert!(!is_cut(&cx), "touch {touch}");

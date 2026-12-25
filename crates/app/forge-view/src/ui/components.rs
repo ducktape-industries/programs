@@ -417,7 +417,7 @@ pub(crate) fn menu(
         .w_full()
         .px(design::space::SM)
         .border_1()
-        .border_color(theme.border_strong)
+        .border_color(theme.faint)
         .bg(theme.surface)
         .text_color(theme.foreground)
         .text_size(design::text::CAPTION);

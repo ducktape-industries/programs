@@ -386,6 +386,7 @@ impl TestAppContext {
         );
         let now = driver.spent();
         self.dense = driver.app_mut().inner.dense.borrow().clone();
+        let faint = driver.app_mut().global::<crate::Theme>().faint;
         self.ticks += 1;
         let host = driver.host();
         let dialog_with_focus =
@@ -422,9 +423,11 @@ impl TestAppContext {
         self.eased = eased;
         if let Some(tree) = &self.tree {
             super::assert_widths_stand_in_rows(tree, &self.styles);
+            super::assert_words_seen(tree, &self.styles, faint);
         }
         if let (true, Some(tree)) = (self.touch, &self.tree) {
             super::assert_rows_tick(tree, &self.styles);
+            super::assert_rows_alike(tree, &self.styles);
         }
         if let (Some((width, ladder)), Some(tree)) = (&self.fits, &self.tree) {
             super::assert_fits(tree, &self.styles, &self.dense, *width, ladder);

@@ -97,6 +97,7 @@ impl Look {
         tint(&mut palette, self.greys);
         set_contrast(&mut palette, self.contrast, dark);
         set_accent(&mut palette, self.accent, dark);
+        keep_seen(&mut palette, self.contrast, dark);
         palette
     }
 
@@ -264,7 +265,7 @@ fn seeded(base: &Palette, seeds: Seeds) -> Palette {
 pub const QUIET_LIGHT: Palette = Palette {
     sidebar: hex(0xF7F7F8),
     sidebar_foreground: hex(0x1C1C21),
-    sidebar_muted: hex(0x6B6B76),
+    sidebar_muted: hex(0x686872),
     sidebar_raised: hex(0xE9E9EE),
     sidebar_border: hex(0xE4E4E7),
     background: hex(0xFFFFFF),
@@ -275,20 +276,22 @@ pub const QUIET_LIGHT: Palette = Palette {
     border_strong: hex(0xD4D4D8),
     foreground: hex(0x1C1C21),
     muted: hex(0x6B6B76),
-    faint: hex(0xA1A1AA),
+    faint: hex(0x85858C),
     accent: hex(0x5E6AD2),
-    accent_soft: hex(0xE8EAFB),
+    accent_soft: hex(0xEBEDFB),
     accent_foreground: hex(0x1C1C21),
     primary: hex(0x5E6AD2),
     primary_foreground: hex(0xFFFFFF),
     link: hex(0x4F5BC4),
+    danger_soft: hex(0xFCEAE7),
+    agent_soft: hex(0xF0EBFC),
     ..LIGHT
 };
 
 pub const QUIET_DARK: Palette = Palette {
     sidebar: hex(0x151518),
     sidebar_foreground: hex(0xEDEDF0),
-    sidebar_muted: hex(0x8A8A96),
+    sidebar_muted: hex(0x8C8C98),
     sidebar_raised: hex(0x26262D),
     sidebar_border: hex(0x26262C),
     background: hex(0x0F0F11),
@@ -299,21 +302,21 @@ pub const QUIET_DARK: Palette = Palette {
     border_strong: hex(0x3A3A42),
     foreground: hex(0xEDEDF0),
     muted: hex(0x8A8A96),
-    faint: hex(0x63636E),
+    faint: hex(0x6F6F7A),
     accent: hex(0x8B93F0),
-    accent_soft: hex(0x2A2D4A),
+    accent_soft: hex(0x212338),
     accent_foreground: hex(0xEDEDF0),
     primary: hex(0x8B93F0),
     primary_foreground: hex(0x0B0B10),
     link: hex(0x9EA5F4),
     success: hex(0x70C593),
-    success_soft: hex(0x1F3328),
+    success_soft: hex(0x1A2721),
     warning: hex(0xEABB69),
-    warning_soft: hex(0x3A311F),
+    warning_soft: hex(0x2A241A),
     danger: hex(0xFF877C),
-    danger_soft: hex(0x3F2523),
+    danger_soft: hex(0x33201F),
     agent: hex(0xB49EFA),
-    agent_soft: hex(0x2E2840),
+    agent_soft: hex(0x272235),
 };
 
 pub fn mix(from: Color, to: Color, by: f32) -> Color {
@@ -425,6 +428,93 @@ fn set_accent(palette: &mut Palette, accent: Accent, dark: bool) {
     palette.primary_foreground = on;
 }
 
+/// Every look keeps what a page promises whoever reads it: words stand out from each ground they are
+/// drawn on, and so does what is only a mark (an edge, a tick, a chevron), as far as WCAG 1.4.3 and
+/// 1.4.11 ask at the look's contrast. Soft promises nothing: a person chose it to be faint.
+fn keep_seen(palette: &mut Palette, contrast: Contrast, dark: bool) {
+    let (words, marks) = match contrast {
+        Contrast::Soft => return,
+        Contrast::Standard => (4.5, 3.),
+        Contrast::Crisp => (7., 4.5),
+    };
+    let [black, white] = [hex(0x000000), hex(0xFFFFFF)];
+    let ink = if dark { white } else { black };
+    let page = [palette.background, palette.surface, palette.surface_raised];
+    let side = [palette.sidebar, palette.sidebar_raised];
+    let lift = |color: &mut Color, grounds: &[Color], least: f32| {
+        *color = toward(*color, ink, |color| stands_out(color, grounds) >= least);
+    };
+    for text in [
+        &mut palette.foreground,
+        &mut palette.accent_foreground,
+        &mut palette.muted,
+        &mut palette.link,
+    ] {
+        lift(text, &page, words);
+    }
+    for text in [&mut palette.sidebar_foreground, &mut palette.sidebar_muted] {
+        lift(text, &side, words);
+    }
+    for mark in [&mut palette.accent, &mut palette.primary] {
+        lift(mark, &page, marks);
+    }
+    lift(
+        &mut palette.faint,
+        &[page.as_slice(), &side].concat(),
+        marks,
+    );
+    let (muted, window) = (palette.muted, palette.background);
+    for soft in [
+        &mut palette.accent_soft,
+        &mut palette.success_soft,
+        &mut palette.warning_soft,
+        &mut palette.danger_soft,
+        &mut palette.agent_soft,
+    ] {
+        *soft = toward(*soft, window, |soft| contrast_of(muted, soft) >= words);
+    }
+    let [background, surface, raised] = page;
+    for (text, soft) in [
+        (&mut palette.success, palette.success_soft),
+        (&mut palette.warning, palette.warning_soft),
+        (&mut palette.danger, palette.danger_soft),
+        (&mut palette.agent, palette.agent_soft),
+    ] {
+        lift(text, &[background, surface, raised, soft], words);
+    }
+    let primary = palette.primary;
+    if contrast_of(palette.primary_foreground, primary) < words {
+        palette.primary_foreground = [background, white, black]
+            .into_iter()
+            .max_by(|a, b| contrast_of(*a, primary).total_cmp(&contrast_of(*b, primary)))
+            .unwrap_or(white);
+    }
+}
+
+fn toward(from: Color, to: Color, does: impl Fn(Color) -> bool) -> Color {
+    const STEPS: u8 = 100;
+    (0..=STEPS)
+        .map(|step| mix(from, to, f32::from(step) / f32::from(STEPS)))
+        .find(|color| does(*color))
+        .unwrap_or(to)
+}
+
+fn stands_out(color: Color, grounds: &[Color]) -> f32 {
+    let each = grounds.iter().map(|ground| contrast_of(color, *ground));
+    each.fold(f32::INFINITY, f32::min)
+}
+
+/// How far two colours stand apart, from 1 to 21 (WCAG 2.2, contrast ratio).
+pub fn contrast_of(one: Color, other: Color) -> f32 {
+    let linear = |channel: f32| match channel <= 0.04045 {
+        true => channel / 12.92,
+        false => ((channel + 0.055) / 1.055).powf(2.4),
+    };
+    let light = |[r, g, b, _]: Color| luminance([linear(r), linear(g), linear(b), 1.]) + 0.05;
+    let (one, other) = (light(one), light(other));
+    one.max(other) / one.min(other)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -493,6 +583,63 @@ mod tests {
     }
 
     #[test]
+    fn every_look_but_the_soft_one_is_seen_as_far_as_it_promises() {
+        for look in every_look() {
+            let (words, marks) = match look.contrast {
+                Contrast::Soft => continue,
+                Contrast::Standard => (4.5, 3.),
+                Contrast::Crisp => (7., 4.5),
+            };
+            for dark in [false, true] {
+                let p = look.palette(dark);
+                let page = [p.background, p.surface, p.surface_raised];
+                let side = [p.sidebar, p.sidebar_raised];
+                let softs = [
+                    p.accent_soft,
+                    p.success_soft,
+                    p.warning_soft,
+                    p.danger_soft,
+                    p.agent_soft,
+                ];
+                let and_its_soft = |at: usize| [&page[..], &softs[at..=at]].concat();
+                let asked = [
+                    (
+                        "foreground",
+                        p.foreground,
+                        [&page[..], &softs].concat(),
+                        words,
+                    ),
+                    ("muted", p.muted, [&page[..], &softs].concat(), words),
+                    ("link", p.link, page.to_vec(), words),
+                    (
+                        "sidebar_foreground",
+                        p.sidebar_foreground,
+                        side.to_vec(),
+                        words,
+                    ),
+                    ("sidebar_muted", p.sidebar_muted, side.to_vec(), words),
+                    ("success", p.success, and_its_soft(1), words),
+                    ("warning", p.warning, and_its_soft(2), words),
+                    ("danger", p.danger, and_its_soft(3), words),
+                    ("agent", p.agent, and_its_soft(4), words),
+                    (
+                        "primary_foreground",
+                        p.primary_foreground,
+                        vec![p.primary],
+                        4.5,
+                    ),
+                    ("faint", p.faint, [&page[..], &side].concat(), marks),
+                    ("accent", p.accent, page.to_vec(), marks),
+                ];
+                for (name, color, grounds, least) in asked {
+                    let seen = stands_out(color, &grounds);
+                    assert!(seen >= least, "{look:?} {dark} {name} {seen}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn warm_and_cool_greys_lean_the_window_toward_their_tint() {
         let warm = Look {
             greys: Greys::Warm,
@@ -555,7 +702,7 @@ mod tests {
         };
         let light = blue.palette(false);
         assert_eq!(light.primary, hex(0x2563EB));
-        assert_eq!(light.link, hex(0x2563EB));
+        assert_eq!(light.accent, hex(0x2563EB));
         assert_eq!(light.primary_foreground, hex(0xFFFFFF));
         let green_at_night = Look {
             accent: Accent::Green,

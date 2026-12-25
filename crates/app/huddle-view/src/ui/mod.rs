@@ -1302,7 +1302,7 @@ fn tile(
                         .items_center()
                         .justify_center()
                         .bg(theme.danger)
-                        .text_color(white())
+                        .text_color(theme.ink_on(theme.danger))
                         .role(Role::Image)
                         .aria_label(words::MUTED)
                         .child(design::icon(MIC_OFF, design::rem(10.))),
@@ -1538,7 +1538,7 @@ fn leave_button(worded: bool, cx: &mut Context<Huddle>, theme: &Theme) -> Statef
         .items_center()
         .gap(design::space::XS)
         .bg(theme.danger)
-        .text_color(white())
+        .text_color(theme.ink_on(theme.danger))
         .font_weight(FontWeight::MEDIUM)
         .cursor_pointer()
         .role(Role::Button)
@@ -1634,7 +1634,9 @@ fn small(
         .justify_center()
         .cursor_pointer()
         .map(|button| match (off, glassy) {
-            (true, _) => button.bg(theme.danger).text_color(white()),
+            (true, _) => button
+                .bg(theme.danger)
+                .text_color(theme.ink_on(theme.danger)),
             (false, true) => button.bg(glass()).text_color(white()),
             (false, false) => button
                 .border_1()
@@ -1948,7 +1950,7 @@ fn split(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Theme)
                 .justify_center()
                 .cursor_pointer()
                 .map(|main| match alarm {
-                    true => main.bg(theme.danger).text_color(white()),
+                    true => main.bg(theme.danger).text_color(theme.ink_on(theme.danger)),
                     false => main
                         .text_color(theme.foreground)
                         .hover(move |style| style.bg(theme.surface)),
@@ -2190,7 +2192,7 @@ fn menu_row(
                 .flex_none()
                 .font_family(design::fonts::FAMILY_MONO)
                 .text_size(design::text::CAPTION)
-                .text_color(theme.faint)
+                .text_color(theme.muted)
                 .child(id)
         }))
 }

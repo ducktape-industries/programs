@@ -108,8 +108,8 @@ pub use blocks::{
 };
 pub use bump::bumps;
 pub use carried::{
-    CarriedRows, Carries, Carrying, Lands, LetGo, carried_by_keys, carried_said, carried_within,
-    lands_by, moves_by_action,
+    CarriedRows, Carries, Carrying, Lands, LetGo, Way, carried_by_keys, carried_said,
+    carried_within, lands_by, moves_beside, moves_by_action, place_beside,
 };
 pub use cells::{table, table_cell};
 pub use chart::{
@@ -549,6 +549,15 @@ pub fn one_line<E: Styled>(element: E, ladder: &Ladder) -> E {
     }
 }
 
+const CAPTION_LINES: usize = 2;
+
+pub fn caption_lines<E: Styled>(words: E, ladder: &Ladder) -> E {
+    match ladder.touch & !ladder.narrow {
+        true => words.whitespace_normal().line_clamp(CAPTION_LINES),
+        false => one_line(words, ladder),
+    }
+}
+
 pub fn wraps<E: Styled>(row: E, ladder: &Ladder) -> E {
     match ladder.narrow {
         true => row.flex_wrap().gap_y(space::XS),
@@ -982,7 +991,7 @@ mod control {
 }
 
 /// A text field in its box (the Expo kit's `Field`, `Field.tsx:22-97`):
-/// `control` at least [`Ladder::control`] tall, a `border_strong` hairline
+/// `control` at least [`Ladder::control`] tall, a `faint` hairline
 /// on the window's ground, body text 12 in; the host draws the edge the
 /// focused field wears. [`Field::label`] goes over the box,
 /// [`Field::caption`] or [`Field::problem`] under it:
@@ -1009,7 +1018,7 @@ pub fn field_box<C: FieldControl>(control: C, ladder: &Ladder, theme: &Theme) ->
     grounded(
         control.text_inset(px(0.)).border_1(),
         ladder.control,
-        theme.border_strong,
+        theme.faint,
         theme,
     )
     .text_type(ladder.body)
@@ -1087,7 +1096,7 @@ impl<C: FieldControl> IntoElement for Field<C> {
         let (ladder, theme) = (self.ladder, self.theme);
         let (thicker, edge) = match self.problem {
             Some(_) => (HAIRLINE, theme.danger),
-            None => (px(0.), theme.border_strong),
+            None => (px(0.), theme.faint),
         };
         let small_under_a_finger = self.small && ladder.touch;
         let (height, words) = match small_under_a_finger {
@@ -1198,7 +1207,7 @@ pub fn row(id: impl Into<ElementId>, ladder: &Ladder, theme: &Theme) -> Stateful
         .items_center()
         .gap(space::LG)
         .map(|row| wraps(row, ladder))
-        .when(ladder.narrow, Styled::flex_none)
+        .when(ladder.touch | ladder.narrow, Styled::flex_none)
         .py(space::XS)
         .px(space::BLOCK)
         .border_b_1()
@@ -1229,10 +1238,10 @@ pub fn row_title(text: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) 
         .child(text.into())
 }
 
-/// A row's caption under its title (`Row.tsx:66-69`): [`one_line`] of
+/// A row's caption under its title (`Row.tsx:66-69`): [`caption_lines`] of
 /// `ladder.caption`, muted.
 pub fn row_caption(text: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -> Div {
-    one_line(div(), ladder)
+    caption_lines(div(), ladder)
         .text_type(ladder.caption)
         .text_color(theme.muted)
         .child(text.into())
@@ -3356,7 +3365,7 @@ pub fn switch(
 ) -> Stateful<Div> {
     let (ground, stands) = match on {
         true => (theme.primary, rem(14.)),
-        false => (theme.border_strong, rem(2.)),
+        false => (theme.faint, rem(2.)),
     };
     let knob = div()
         .id("knob")
@@ -3913,7 +3922,11 @@ pub fn link_card(
         }
         None => {
             let caption = card.caption.unwrap_or(card.link).to_owned();
-            let caption = row_caption(caption, ladder, theme).into_any_element();
+            let caption = one_line(div(), ladder)
+                .text_type(ladder.caption)
+                .text_color(theme.muted)
+                .child(caption)
+                .into_any_element();
             (caption, opens_it)
         }
     };

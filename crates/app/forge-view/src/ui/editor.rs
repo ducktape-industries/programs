@@ -588,7 +588,7 @@ pub(crate) fn code(
                         .border_color(theme.border)
                         .font_family(design::fonts::FAMILY_MONO)
                         .text_size(design::text::SECONDARY)
-                        .text_color(theme.faint)
+                        .text_color(theme.muted)
                         .child((index + 1).to_string()),
                 )
                 .child(

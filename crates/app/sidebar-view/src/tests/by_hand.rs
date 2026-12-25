@@ -230,6 +230,38 @@ fn a_rows_menu_puts_it_in_a_group_and_takes_it_out() {
 }
 
 #[test]
+fn a_rows_menu_moves_it_one_place_and_past_a_folded_group_whole() {
+    let Workspace { mut cx, view, .. } = three_put_together_and_two_opened_after();
+    let moved = |cx: &mut TestAppContext, item: &str, way: &str| {
+        right_press(cx, &row(item));
+        cx.run_until_parked();
+        assert!(offers(cx, &[way]), "{:?}", cx.texts());
+        chosen(cx, way);
+        assert!(!offers(cx, &[way]), "the menu closes");
+    };
+    moved(&mut cx, "notes", "up");
+    let swapped = ["notes", "decisions"];
+    assert_eq!(
+        desk_reads(&view),
+        grouped_then(LINKED, &PUT_THERE, &swapped)
+    );
+    clicked(&mut cx, HEAD);
+    moved(&mut cx, "notes", "up");
+    assert_eq!(
+        desk_reads(&view),
+        ["notes".to_owned()]
+            .into_iter()
+            .chain(grouped_then(LINKED, &PUT_THERE, &["decisions"]))
+            .collect::<Vec<_>>(),
+        "it went past the group, not out of sight in it"
+    );
+    right_press(&mut cx, &row("notes"));
+    cx.run_until_parked();
+    assert!(offers(&cx, &["down"]));
+    assert!(!offers(&cx, &["up"]), "nothing stands above it");
+}
+
+#[test]
 fn the_newest_row_put_in_a_group_stands_still_when_the_group_is_folded_and_unfolded() {
     let Workspace { mut cx, .. } = three_put_together_and_two_opened_after();
     right_press(&mut cx, &row("notes"));

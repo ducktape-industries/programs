@@ -137,7 +137,7 @@ pub(super) fn input(field: Input, theme: &Theme) -> Input {
         .w_full()
         .px(space::SM)
         .border_1()
-        .border_color(theme.border_strong)
+        .border_color(theme.faint)
         .bg(theme.background)
         .text_color(theme.foreground)
 }

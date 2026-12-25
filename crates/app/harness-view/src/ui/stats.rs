@@ -269,7 +269,7 @@ impl State {
                 let clocks = ["12 AM", "6 AM", "12 PM", "6 PM"].into_iter().zip(CLOCKS);
                 let clocks = clocks.step_by(if is_narrow { 2 } else { 1 });
                 div().relative().children(clocks.map(|(clock, at)| {
-                    worded(sizes.small, theme.faint, clock)
+                    worded(sizes.small, theme.muted, clock)
                         .absolute()
                         .top_0()
                         .left(relative(at as f32 / HOURS_A_DAY as f32))
@@ -300,7 +300,6 @@ impl State {
         cx: &Context<State>,
     ) -> Memo {
         let (hand, look) = (self.map[at].clone(), *look);
-        let is_any_told = cells.iter().flatten().any(|cell| !cell.is_lit);
         let deps = (name, cells.clone(), told, look.sizes, look.ladder.narrow);
         let row = format!("stats-map-{at}-row");
         cx.memo(row.clone(), deps, move |_, _, cx| {
@@ -338,12 +337,11 @@ impl State {
                 };
                 strip = strip.place(format!("{id}-{hour}"), said, stands);
             }
-            let (ink, weight) = match (is_told, is_any_told) {
-                (true, _) => (theme.muted, FontWeight::MEDIUM),
-                (false, true) => (theme.faint, FontWeight::NORMAL),
-                (false, false) => (theme.muted, FontWeight::NORMAL),
+            let weight = match is_told {
+                true => FontWeight::MEDIUM,
+                false => FontWeight::NORMAL,
             };
-            let name = worded(sizes.small, ink, name).font_weight(weight);
+            let name = worded(sizes.small, theme.muted, name).font_weight(weight);
             design::wraps(div().id(row).flex(), ladder)
                 .items_center()
                 .child(name.flex_none().w(rem(DAYS_ACROSS)))
@@ -423,7 +421,7 @@ impl State {
                 .flex()
                 .flex_col()
                 .child(design::one_line(title, ladder).font_weight(FontWeight::MEDIUM))
-                .child(design::one_line(why, ladder));
+                .child(design::caption_lines(why, ladder));
             let heard = design::heard([stopped.title.clone(), stopped.why.clone()]);
             let row = row(row_id(stopped))
                 .when(made.is_lit(at), |row| row.bg(raised))

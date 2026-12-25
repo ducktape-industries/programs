@@ -537,6 +537,7 @@ pub fn assert_fits(
     );
 }
 
+mod alike;
 mod beside;
 mod context;
 mod fake_host;
@@ -548,9 +549,12 @@ mod relay;
 #[cfg(feature = "scenario")]
 mod replay;
 mod screens;
+mod seen;
+pub(crate) use alike::assert_rows_alike;
 pub(crate) use beside::assert_widths_stand_in_rows;
 pub use context::{TestAppContext, TickReport, VIEWPORT};
 pub use screens::{Screen, export_screens, screens};
+pub(crate) use seen::assert_words_seen;
 
 /// What a test host answers an `op.submit` it took: [`Submitted::Applied`]
 /// with `output`, under a frame identity no test reads.

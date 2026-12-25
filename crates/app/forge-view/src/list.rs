@@ -12,7 +12,7 @@ use crate::{Forge, id};
 
 pub(crate) const OVERDRAW: Pixels = px(400.);
 
-/// Where the long lists of a narrow pane stand, each by its id: a row there is as tall as its words.
+/// Where the long lists whose rows are as tall as their words stand, each by its id.
 #[derive(Default)]
 pub(crate) struct Tall(RefCell<BTreeMap<&'static str, ListState>>);
 

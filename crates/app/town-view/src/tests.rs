@@ -150,6 +150,48 @@ fn someone_who_does_not_see_the_field_is_told_what_it_is_and_the_way_to_an_agent
     assert!(include_str!("../web/game.js").contains("Nearest agent: "));
 }
 
+fn colour_of(page: &str, rule: &str, property: &str) -> [f64; 3] {
+    let rule = format!("{rule} {{ ");
+    let rule = page.lines().find_map(|line| line.strip_prefix(&rule));
+    let rule = rule.unwrap_or_else(|| panic!("no such rule for {property}"));
+    let mut values = rule.split("; ").filter_map(|one| one.split_once(": #"));
+    let (_, hex) = values
+        .find(|(name, _)| *name == property)
+        .unwrap_or_else(|| panic!("no {property} in {rule}"));
+    [0, 2, 4].map(|at| {
+        let part = u8::from_str_radix(&hex[at..at + 2], 16).expect("a colour in hex");
+        f64::from(part) / 255.
+    })
+}
+
+fn stands_out(one: [f64; 3], other: [f64; 3]) -> f64 {
+    let light = |colour: [f64; 3]| {
+        let [red, green, blue] = colour.map(|part| match part <= 0.04045 {
+            true => part / 12.92,
+            false => ((part + 0.055) / 1.055).powf(2.4),
+        });
+        0.2126 * red + 0.7152 * green + 0.0722 * blue
+    };
+    let (one, other) = (light(one), light(other));
+    (one.max(other) + 0.05) / (one.min(other) + 0.05)
+}
+
+#[test]
+fn the_pages_words_and_its_held_arrows_stand_out_from_what_they_lie_on() {
+    let page = include_str!("../web/index.html");
+    let paper = colour_of(page, "#dialogue", "background");
+    let hint = stands_out(colour_of(page, "#dialogue small", "color"), paper);
+    assert!(hint >= 4.5, "the hint under what is said: {hint}");
+    let drawn = colour_of(page, "button", "color");
+    for button in ["button", "button:hover"] {
+        let words = stands_out(drawn, colour_of(page, button, "background"));
+        assert!(words >= 4.5, "the words of a {button}: {words}");
+    }
+    let held = colour_of(page, "#walkpad button[data-held=\"true\"]", "background");
+    let arrow = stands_out(drawn, held);
+    assert!(arrow >= 3., "an arrow held: {arrow}");
+}
+
 #[test]
 fn the_page_says_what_its_connection_tells_it_and_keeps_no_clock() {
     let page = include_str!("../web/game.js");

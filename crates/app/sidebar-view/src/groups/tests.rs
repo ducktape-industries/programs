@@ -1,8 +1,8 @@
 //! What a hand does to a group, by the order Desk shows after it: rows are written as (item, place,
 //! group), an item starting with a star as a starred row.
-use view::design::Lands;
+use view::design::{Lands, Way};
 
-use super::{Way, group_name};
+use super::group_name;
 use crate::model::{OpenItem, Rows, Writes, open_key};
 use crate::resources;
 

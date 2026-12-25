@@ -108,12 +108,7 @@ fn choice_row(
                 .text_type(ladder.body)
                 .child(choice.name.clone()),
         )
-        .child(
-            design::one_line(div(), ladder)
-                .text_type(ladder.caption)
-                .text_color(theme.muted)
-                .child(handle),
-        );
+        .child(design::row_caption(handle, ladder, theme));
     design::row(id.clone(), ladder, theme)
         .min_h(ladder.row_tall)
         .role(Role::Button)

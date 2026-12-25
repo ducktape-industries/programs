@@ -319,7 +319,7 @@ fn figure(number: &str, said: &'static str, look: &Look) -> Div {
         .flex()
         .flex_col()
         .child(number.font_weight(FontWeight::SEMIBOLD))
-        .child(design::one_line(
+        .child(design::caption_lines(
             worded(sizes.small, theme.muted, said),
             &look.ladder,
         ))
@@ -775,7 +775,7 @@ impl State {
             .aria_label(heard)
             .child(named)
             .child(worded(sizes.now, theme.muted, words))
-            .child(worded(sizes.small, theme.faint, read_at));
+            .child(worded(sizes.small, theme.muted, read_at));
         let (said, role) = match link {
             Some(_) => {
                 let said = design::pressed_row(said, ladder);

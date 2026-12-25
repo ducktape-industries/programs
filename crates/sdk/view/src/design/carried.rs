@@ -627,8 +627,9 @@ fn puts_back<V: Carries>(view: &mut V, cx: &mut Context<'_, V>) {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Way {
+/// Which way a row goes past what stands next to it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Way {
     Up,
     Down,
 }
@@ -642,6 +643,7 @@ fn next_place<V: Carries>(
     row: &V::Row,
     from: Option<&(V::Row, Lands)>,
     way: Way,
+    goes_into_the_shut: bool,
 ) -> Result<Option<(V::Row, Lands)>, NoFurther> {
     let mut stops: Vec<Option<(&V::Row, Lands)>> = Vec::new();
     for over in rows {
@@ -650,7 +652,7 @@ fn next_place<V: Carries>(
             continue;
         }
         stops.push(Some((over, Lands::Above)));
-        if !view.is_open(over) {
+        if goes_into_the_shut & !view.is_open(over) {
             stops.push(Some((over, Lands::Inside)));
         }
         stops.push(Some((over, Lands::Below)));
@@ -715,7 +717,7 @@ pub fn carried_by_keys<V: Carries>(
         let Some((way, row)) = way.zip(taken) else {
             return false;
         };
-        let onto = next_place(view, rows, &row, None, way);
+        let onto = next_place(view, rows, &row, None, way, true);
         let said = match &onto {
             Ok(Some(to)) => format!(
                 "Moving {}. {}. Enter puts it there, Escape leaves it",
@@ -734,7 +736,7 @@ pub fn carried_by_keys<V: Carries>(
     cx.notify();
     let CarriedByKeys { row, onto } = carried;
     if let Some(way) = way.filter(|_| is_plain | is_alt) {
-        let next = next_place(view, rows, &row, Some(&onto), way);
+        let next = next_place(view, rows, &row, Some(&onto), way, true);
         let onto = match next {
             Ok(None) => {
                 let said = stays(view, &row);
@@ -786,6 +788,28 @@ fn lets_go_onto<V: Carries>(
     cx.notify();
 }
 
+/// The place next to a row that way, for the two lines of its menu that move it: past a row that
+/// holds others and stands shut, since what goes in there goes out of sight.
+pub fn place_beside<V: Carries>(view: &V, row: &V::Row, way: Way) -> Option<(V::Row, Lands)> {
+    let rows = view.carrying().list_of(row);
+    let is_carried = view.carries(row);
+    let beside = is_carried.then(|| next_place(view, &rows, row, None, way, false).ok());
+    beside.flatten().flatten()
+}
+
+/// Moves a row to its [`place_beside`], as a line of its menu does, and says where it went.
+pub fn moves_beside<V: Carries>(
+    view: &mut V,
+    row: V::Row,
+    way: Way,
+    window: &mut Window,
+    cx: &mut Context<'_, V>,
+) {
+    if let Some(onto) = place_beside(view, &row, way) {
+        lets_go_onto(view, row, onto, window, cx);
+    }
+}
+
 const MOVE_UP: i32 = 1;
 const MOVE_DOWN: i32 = 2;
 
@@ -796,7 +820,7 @@ pub fn moves_by_action<V: Carries>(
 ) -> Stateful<Div> {
     let steps = cx.listener(move |view: &mut V, way: &Way, window, cx| {
         let rows = view.carrying().list_of(&row);
-        match next_place(view, &rows, &row, None, *way) {
+        match next_place(view, &rows, &row, None, *way, true) {
             Ok(Some(onto)) => lets_go_onto(view, row.clone(), onto, window, cx),
             Ok(None) | Err(NoFurther) => {
                 let said = no_other(view, &row);

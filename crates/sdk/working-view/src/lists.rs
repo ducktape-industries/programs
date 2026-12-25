@@ -138,7 +138,7 @@ pub fn section_head(id: &str, said: String, more: Option<String>, look: &Look) -
         theme,
     } = look;
     let more = more.map(|more| {
-        design::one_line(div(), ladder)
+        design::caption_lines(div(), ladder)
             .min_w_0()
             .text_type(sizes.small)
             .text_color(theme.muted)

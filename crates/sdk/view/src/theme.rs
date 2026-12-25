@@ -101,6 +101,19 @@ impl Theme {
             ..*self
         }
     }
+    pub fn ink_on(&self, fill: Hsla) -> Hsla {
+        let apart = |ink: Hsla| {
+            let [ink, fill] = [ink, fill].map(|color| {
+                let Rgba { r, g, b, a } = Rgba::from(color);
+                [r, g, b, a]
+            });
+            design::look::contrast_of(ink, fill)
+        };
+        match apart(self.background) >= apart(self.foreground) {
+            true => self.background,
+            false => self.foreground,
+        }
+    }
     pub fn tile(&self, tint: crate::Tint) -> [Hsla; 2] {
         self.tiles[tint as usize]
     }
@@ -129,6 +142,14 @@ impl Default for Theme {
 mod tests {
     use super::*;
     use ::design::look::{Contrast, Greys, Look, Preset};
+
+    #[test]
+    fn words_on_a_strong_fill_are_the_ink_that_reads_on_it() {
+        let (light, dark) = (Theme::light(), Theme::dark());
+        assert_eq!(light.ink_on(light.danger), light.background);
+        assert_eq!(dark.ink_on(dark.danger), dark.background);
+        assert_eq!(dark.ink_on(light.danger), dark.foreground);
+    }
 
     fn every_look() -> impl Iterator<Item = Theme> {
         Preset::ALL.iter().flat_map(|&preset| {

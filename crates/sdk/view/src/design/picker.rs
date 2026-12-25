@@ -104,7 +104,7 @@ impl IntoElement for Picker {
             .items_center()
             .gap(space::SM)
             .border_1()
-            .border_color(theme.border_strong)
+            .border_color(theme.faint)
             .bg(theme.background)
             .text_type(ladder.body)
             .text_color(theme.foreground)

@@ -286,7 +286,7 @@ impl Way {
                     .child(self.aside.clone()),
             );
         let line = (!self.line.is_empty()).then(|| {
-            design::one_line(div().id(part("line")).min_w_0(), ladder)
+            design::caption_lines(div().id(part("line")).min_w_0(), ladder)
                 .text_type(small)
                 .text_color(theme.muted)
                 .child(self.line.clone())

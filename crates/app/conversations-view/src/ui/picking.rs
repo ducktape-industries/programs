@@ -384,8 +384,8 @@ fn tile(
             },
         ),
         Tile::Opening => div().into_any_element(),
-        Tile::Missing => named(words::FILE_MISSING.to_owned(), ladder.narrow),
-        Tile::Failed => named(words::FILE_FAILED.to_owned(), ladder.narrow),
+        Tile::Missing => named(words::FILE_MISSING.to_owned(), true),
+        Tile::Failed => named(words::FILE_FAILED.to_owned(), true),
         Tile::Video(_) | Tile::NoPicture => named(file.name.clone(), false),
     };
     let heard = words::with_state(&file.name, files.tile(file).said());

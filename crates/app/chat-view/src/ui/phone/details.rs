@@ -315,12 +315,7 @@ fn member_row(
                         .child(name),
                 )
                 .when(!notes.is_empty(), |words| {
-                    words.child(
-                        design::one_line(div(), ladder)
-                            .text_type(ladder.caption)
-                            .text_color(theme.muted)
-                            .child(notes),
-                    )
+                    words.child(design::row_caption(notes, ladder, theme))
                 }),
         )
         .when(agent, |row| {

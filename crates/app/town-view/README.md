@@ -15,6 +15,9 @@ says who answers there, or how many steps away and which way the nearest agent i
 `web/game.js`), so the walk and the conversation at its end need no picture. It is worked out from
 the scene the page is sent and sends nothing.
 
+On the page, words stand out from what they lie on by 4.5 to 1 and an arrow by 3 to 1, in a button
+under the mouse or held too (`src/tests.rs` works it out from `web/index.html`).
+
 ## Page and metadata
 
 Cargo runs web/build.py offline, deriving the framed artifact blob ID from the bundled source. The view embeds its current-network blob URL; supporting hosts verify the content hash once per page load. A network that does not hold the page yet is given it by the view itself, the first time a signed-in person opens Town (src/page.rs). A standalone page explicitly reports that it is disconnected; it does not simulate a local player.

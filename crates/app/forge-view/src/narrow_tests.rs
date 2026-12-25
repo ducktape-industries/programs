@@ -1,5 +1,5 @@
 //! Forge in a pane too small for its page: on a phone in large letters what a row cuts goes on and the
-//! page scrolls whole, and on a desk a short pane scrolls its page.
+//! page scrolls whole, at any size a caption has a second line, and on a desk a short pane scrolls its page.
 use super::*;
 use view::testing::drawn_px;
 
@@ -41,6 +41,20 @@ fn on_a_phone_a_row_is_read_whole_in_large_letters() {
         at(&mut cx, width, TALL);
         assert_eq!(cuts(&cx, "Review this change #1"), is_cut, "{width}");
     }
+}
+
+#[test]
+fn on_a_phone_a_row_with_a_caption_is_as_tall_as_its_words() {
+    let mut cx = phone_tests::phone("default");
+    press(&mut cx, "forge-repo-project");
+    for (tab, rows) in [("commits", "forge-log"), ("refs", "forge-refs-list-rows")] {
+        press(&mut cx, &format!("forge-tab-{tab}"));
+        let rows = cx.node(rows);
+        assert!(matches!(rows, wire::Node::List { .. }), "{tab}: {rows:?}");
+    }
+    press(&mut cx, "forge-tab-code");
+    let files = cx.node("forge-tree-list-rows");
+    assert!(matches!(files, wire::Node::UniformList { .. }), "{files:?}");
 }
 
 #[test]

@@ -13,7 +13,7 @@ use view::design::{Kind, Ladder, TextType};
 use view::prelude::*;
 use view::{Div, Paged, Stateful};
 
-use super::parts::{self, Chip, Row, Tone};
+use super::parts::{self, Chip, Holds, Row, Tone};
 use crate::id;
 use crate::list;
 use crate::select::Writer;
@@ -463,7 +463,7 @@ pub(super) fn log(
     let paint = log_rows(query.clone(), list_id, items, cx, ladder, theme);
     let rows = parts::window(
         (list_id, element_id),
-        count,
+        (count, Holds::Captions),
         &forge.log_scroll,
         paint,
         forge,
@@ -808,7 +808,7 @@ fn ref_list(
     );
     let rows = parts::window(
         (LIST, "forge-refs-list-rows"),
-        listed.count(),
+        (listed.count(), Holds::Captions),
         &forge.refs_scroll,
         paint,
         forge,

@@ -178,7 +178,7 @@ fn yours_row(
         .min_w(px(0.))
         .child(design::beside(title))
         .child(line.age.clone());
-    let place = design::one_line(div().flex_1().min_w(px(0.)), ladder)
+    let place = design::caption_lines(div().flex_1().min_w(px(0.)), ladder)
         .text_type(ladder.secondary)
         .text_color(theme.foreground)
         .child(answer);

@@ -19,7 +19,7 @@ use crate::call::Call;
 use crate::look::white;
 use crate::words;
 
-const INKS: [u32; 5] = [0xD9480F, 0x3B82C4, 0x7A4FD0, 0x2E7D32, 0xB5327C];
+const INKS: [u32; 5] = [0xD2450F, 0x3679B8, 0x7A4FD0, 0x2E7D32, 0xB5327C];
 
 const PRIORITY: u8 = 96;
 

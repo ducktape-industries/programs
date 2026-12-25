@@ -626,7 +626,7 @@ fn gutter(index: usize, line: &Line, look: &Look, cx: &mut Context<Forge>) -> An
         .flex()
         .justify_end()
         .pr(design::space::SM)
-        .child(code_cell(number, look.theme.faint, look));
+        .child(code_cell(number, look.theme.muted, look));
     let Some((path, new_side, at)) = line.anchor.clone() else {
         return cell.into_any_element();
     };

@@ -433,7 +433,7 @@ fn field_row(
 ) -> Div {
     let lines = ladder.body.line.map(|line| line * FIELD_LINES);
     let border = match draft.note.is_empty() {
-        true => theme.border_strong,
+        true => theme.faint,
         false => theme.danger,
     };
     let field = field.text_type(ladder.body);

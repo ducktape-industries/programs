@@ -41,7 +41,7 @@ pub(super) fn said_by(name: &str, aside: &str, look: &Look) -> Div {
                 .child(name.to_owned()),
         )
         .child(
-            design::one_line(div().min_w_0(), ladder)
+            design::caption_lines(div().min_w_0(), ladder)
                 .text_type(sizes.small)
                 .text_color(theme.muted)
                 .child(aside.to_owned()),
@@ -220,7 +220,7 @@ impl Row {
             .items_center()
             .gap(space::XXS)
             .text_type(look.sizes.small)
-            .text_color(look.theme.faint)
+            .text_color(look.theme.muted)
             .child(said.to_owned())
             .child(self.mark(look))
     }
@@ -254,7 +254,7 @@ impl Row {
             .text_type(sizes.small)
             .text_color(theme.muted)
             .children(wearer.map(|wearer| design::face(wearer.clone(), AMONG, theme)))
-            .child(design::one_line(div().min_w_0(), ladder).child(said.to_owned()))
+            .child(design::caption_lines(div().min_w_0(), ladder).child(said.to_owned()))
             .child(self.mark(look))
     }
 

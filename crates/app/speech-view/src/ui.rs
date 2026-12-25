@@ -584,10 +584,7 @@ impl Voice {
     ) -> Div {
         let ongoing = call.filter(|call| call.ongoing());
         let idle = ongoing.is_none();
-        let bar_wraps = match touch {
-            true => ladder.narrow,
-            false => cx.measure(|size| size.width < px(BAR_IN_ONE)),
-        };
+        let bar_wraps = cx.measure(|size| size.width < px(BAR_IN_ONE));
         let pick = cx.processor(|view: &mut Voice, index: usize, _window, cx| {
             if let Some(language) = Language::ALL.get(index) {
                 view.pick_language(*language, cx);
@@ -626,11 +623,7 @@ impl Voice {
         let output = outputs.map(|outputs| {
             output_choice(outputs, ladder, theme, cx).map(|line| design::wraps(line, ladder))
         });
-        let mut buttons = div()
-            .when(bar_wraps, |buttons| buttons.min_w_0())
-            .flex()
-            .items_center()
-            .gap(design::space::SM);
+        let mut buttons = div().min_w_0().flex().items_center().gap(design::space::SM);
         let callable = self.other().and_then(|other| self.is_agent(other));
         if idle && callable.is_none() {
             buttons = buttons.children(self.unread_row(ladder, theme, cx));

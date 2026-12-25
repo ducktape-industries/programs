@@ -42,12 +42,12 @@ const DOT: Pixels = px(8.);
 
 // ------------------------------------------------------------------ text
 
-/// One line of caption text, muted (the kit's `Text role="caption"`):
+/// Caption text, muted, on the lines a caption has (the kit's `Text role="caption"`):
 /// plain words, or runs of their own (a `+a −d` delta).
 // SDK gap: a caption of runs (`design::row_caption` takes plain words); the
 // SDK builds it later
 pub(crate) fn caption(text: impl IntoElement, ladder: &Ladder, theme: &Theme) -> Div {
-    design::one_line(div(), ladder)
+    design::caption_lines(div(), ladder)
         .text_type(ladder.caption)
         .text_color(theme.muted)
         .child(text)
@@ -161,15 +161,23 @@ pub(crate) fn long<E: Styled>(list: E, ladder: &Ladder, cx: &App) -> E {
     }
 }
 
+/// What a [`window`]'s rows hold: titles are as tall as the first one, a caption may take a second line.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Holds {
+    Titles,
+    Captions,
+}
+
 pub(crate) fn window(
     (list_id, key): (&'static str, &str),
-    count: usize,
+    (count, holds): (usize, Holds),
     scroll: &UniformListScrollHandle,
     paint: impl Fn(Range<usize>, &mut Window, &mut App) -> Vec<AnyElement> + 'static,
     forge: &Forge,
     ladder: &Ladder,
 ) -> AnyElement {
-    if !ladder.narrow {
+    let are_alike = holds == Holds::Titles;
+    if are_alike & !ladder.narrow {
         return list::window(key, count, None, Some(scroll), paint);
     }
     let (at, _) = list::cursor(forge, list_id);
@@ -386,7 +394,7 @@ pub(crate) fn virtual_list(
     let items = items.goes_on(goes_on);
     let rows = window(
         (list_id, &format!("{list_id}-rows")),
-        count,
+        (count, Holds::Titles),
         scroll,
         move |range, _, _| range.map(|index| paint(index, &items)).collect(),
         forge,
@@ -1273,6 +1281,7 @@ fn ref_sheet_list(
         range.map(&row).collect::<Vec<AnyElement>>()
     });
     let key = format!("{}-items", menu.key());
+    let rows = (rows, Holds::Titles);
     let list = window((menu.key(), &key), rows, &open.scroll, paint, forge, ladder);
     long(composite.build(), ladder, cx)
         .flex()

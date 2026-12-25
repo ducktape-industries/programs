@@ -114,14 +114,14 @@ fn a_window_small_from_large_letters_keeps_the_calls_controls_and_scrolls_the_re
 }
 
 #[test]
-fn why_an_agent_cannot_be_called_goes_on_to_the_next_line_in_a_phones_large_letters() {
+fn why_an_agent_cannot_be_called_goes_on_to_the_next_line_on_a_phone() {
     let (mut cx, _) = kept_out_of_the_room();
     cx.simulate_touch(true);
-    for ((wide, tall), wraps) in [((390., 640.), false), ((125., 271.), true)] {
+    for (wide, tall) in [(390., 640.), (125., 271.)] {
         cx.simulate_resize(wide, tall);
         cx.run_until_parked();
         assert!(shows(&cx, "chief can't answer here"), "{:?}", cx.texts());
         let bar = cx.style("voice-bar").flex_wrap;
-        assert_eq!(bar == div().flex_wrap().style().flex_wrap, wraps, "{wide}");
+        assert_eq!(bar, div().flex_wrap().style().flex_wrap, "{wide}");
     }
 }

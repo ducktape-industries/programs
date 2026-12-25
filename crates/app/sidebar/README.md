@@ -446,7 +446,9 @@ the columns a group's gear and fold stand in. Below the
 picker the view shows one of two ways, picked there and kept in the store (a view state saved with
 the Linear way this view once had reads as Workspace). An item line of either opens its menu by a right press or the
 Menu key: Put on Desk while Desk holds no row of it, Add to Workspace while the hierarchy holds it
-Ungrouped (filed last at the top, and Workspace shows), and Star or Unstar. A room's name, a
+Ungrouped (filed last at the top, and Workspace shows), and Star or Unstar. A line that can be carried
+has Move up and Move down there too, each while there is a place that way: they are for whoever has no
+drag, and go past a folded head, not into it (`design::moves_beside`). A room's name, a
 page's or a task's is its program's own, renamed in that item's view. What the hierarchy refuses
 shows as one line at the top:
 
@@ -636,7 +638,7 @@ app's dock.
   the way to try again, and when there is no agent to ask. What
   Tidy is doing and, until the person went on from it, how it ended, with See chat, its Undo and its ×,
   stand on the line under them, over All and Unread both, also when nothing is left on Desk.
-- Dragging, the preview and Desk's height stay on a computer; a group is moved from its menu, and a
+- Dragging, the preview and Desk's height stay on a computer; a row and a group are moved from their menus, and a
   screen reader moves any row by its actions Move up and Move down.
 
 A network that seats no such view, or whose view names no places, keeps the app's own list of

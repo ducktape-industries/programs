@@ -106,7 +106,8 @@ On a phone in large letters (`Ladder::narrow`, the view crate's README) the part
 it no room, so everything under the title scrolls as one (`parts::under_the_title`): a last part is as
 tall as what it holds (`parts::rest`), and a list drawn a window at a time has a height of its own
 (`parts::long`). Its rows are then as tall as their words (`parts::window`), a diff's lines wrap, and what
-stands in words beside a drawing is not drawn as well. `narrow_tests.rs` holds these.
+stands in words beside a drawing is not drawn as well. Commits, branches and tags have captions, so on a
+phone their rows are that at every text size (`parts::Holds`). `narrow_tests.rs` holds these.
 
 ## Conversation documents
 Review bodies and discussion replies use the shared Markdown renderer on desktop

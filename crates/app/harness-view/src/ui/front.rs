@@ -80,7 +80,7 @@ fn titled(line: &Line, lines: usize, look: &Look) -> Div {
         .gap_x(rem(12.))
         .child(design::beside(title(&line.title, lines, look)))
         .child(
-            worded(sizes.small, theme.faint, line.aside.clone())
+            worded(sizes.small, theme.muted, line.aside.clone())
                 .flex_none()
                 .pt(rem(2.)),
         )

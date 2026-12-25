@@ -646,17 +646,17 @@ fn a_file_that_is_gone_says_so_where_it_is_offered_and_is_not_put_on() {
 }
 
 #[test]
-fn why_a_file_is_not_offered_is_read_whole_in_a_phones_large_letters() {
+fn why_a_file_is_not_offered_is_read_whole() {
     let (talk, _) = carrying(&[(picture(4, "tape.png"), FIRST)]);
     let (mut cx, view, _) = opened_on((talk, Kept::default()), true);
     let target = under(&view, None);
     opens_the_picker(&mut cx, &target);
-    for ((wide, tall), is_cut) in [((390., 640.), true), ((125., 271.), false)] {
+    for (wide, tall) in [(390., 640.), (125., 271.)] {
         cx.simulate_resize(wide, tall);
         cx.run_until_parked();
         assert!(cx.has_text(words::FILE_MISSING), "{:?}", cx.texts());
         let cut = cx.cut().iter().any(|said| said == words::FILE_MISSING);
-        assert_eq!(cut, is_cut, "{wide}: {:?}", cx.cut());
+        assert!(!cut, "{wide}: {:?}", cx.cut());
     }
 }
 

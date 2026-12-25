@@ -279,10 +279,10 @@ impl Page<'_> {
             copy,
         );
         let shown = design::room(div().id("connect-line"), LINE)
+            .py(space::XS)
             .font_family(fonts::FAMILY_MONO)
             .text_type(self.ladder.secondary)
             .child(given);
-        let shown = design::one_line(shown, self.ladder);
         div()
             .flex()
             .flex_wrap()

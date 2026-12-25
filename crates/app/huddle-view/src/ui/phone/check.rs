@@ -150,7 +150,9 @@ where
     F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 {
     match (off, view.camera_off) {
-        (true, _) => button.bg(theme.danger).text_color(white()),
+        (true, _) => button
+            .bg(theme.danger)
+            .text_color(theme.ink_on(theme.danger)),
         (false, false) => button.bg(glass()).text_color(white()),
         (false, true) => button
             .bg(theme.background)

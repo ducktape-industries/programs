@@ -303,7 +303,11 @@ fn account_line(
     )));
     let words = title_and_caption(
         div().truncate().child(account.card.name.clone()),
-        caption(about, k).truncate(),
+        div()
+            .truncate()
+            .text_type(k.ladder.caption)
+            .text_color(k.theme.muted)
+            .child(about),
     );
     let sent = tail(
         sent.map_or_else(|| words::NO_COUNT.to_owned(), words::tx_count),

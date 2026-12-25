@@ -1,13 +1,14 @@
 //! What is over the lines, one at a time: the menu a line, a head or a button opened, the name
 //! being written or what Tidy asks, and what each offer of a menu does.
 use hierarchy_contract::{Filing, Folder, Op, Parent, Spot as Place};
+use view::design::{self, Way};
 use view::methods::{Created, SlotCreate};
 use view::prelude::*;
 use view::{Point, Task, TextField};
 
 use crate::asking::Ask;
 use crate::carried::Holding;
-use crate::groups::{self, Way};
+use crate::groups;
 use crate::model::{Rows, Writes};
 use crate::resources::{self, Picked};
 use crate::workspace::{self, Holder, Landing, SentFrom};
@@ -333,7 +334,9 @@ impl Sidebar {
                     .chain(made)
                     .collect();
                 if folder.is_some() {
-                    offers.extend([Offer::Rename, Offer::Describe, Offer::Delete]);
+                    offers.extend([Offer::Rename, Offer::Describe]);
+                    offers.extend(self.moves_offered(&menu.target));
+                    offers.push(Offer::Delete);
                 }
                 return offers;
             }
@@ -363,9 +366,33 @@ impl Sidebar {
         let stands_loose = matches!(menu.target, Target::Row(_))
             & !self.desk.rows.is_starred(&item.program, &item.item);
         let groups = stands_loose.then_some(Offer::Groups);
-        (desk.into_iter().chain(groups).chain(files))
+        (desk.into_iter().chain(groups))
+            .chain(self.moves_offered(&menu.target))
+            .chain(files)
             .chain([Offer::Star])
             .collect()
+    }
+
+    fn moves_offered(&self, target: &Target) -> Vec<Offer> {
+        let Some(row) = self.line_under(target) else {
+            return Vec::new();
+        };
+        ([Way::Up, Way::Down].into_iter())
+            .filter(|way| design::place_beside(self, &row, *way).is_some())
+            .map(Offer::Move)
+            .collect()
+    }
+
+    fn line_under(&self, target: &Target) -> Option<String> {
+        match target {
+            Target::Row(item) => Some(self.desk.rows.key(&item.program, &item.item)),
+            Target::Item(item) => {
+                let address = workspace::address(&item.program, &item.item)?;
+                Some(resources::filed_id(&address))
+            }
+            Target::Folder(folder) => folder.map(resources::folder_id),
+            _ => None,
+        }
     }
 
     pub(crate) fn run_offer(&mut self, offer: Offer, window: &mut Window, cx: &mut Context<Self>) {
@@ -412,6 +439,14 @@ impl Sidebar {
                     self.write(self.desk.rows.group_placed(&group, onto), cx);
                 }
                 self.focus_list(list, window);
+            }
+            (Offer::Move(way), target) => {
+                if let Some(row) = self.line_under(&target) {
+                    design::moves_beside(self, row, way, window, cx);
+                }
+                if self.over.menu().is_none() {
+                    self.focus_list(list, window);
+                }
             }
             (Offer::Delete, Target::Group(group)) => {
                 self.write(self.desk.rows.regrouped(&group, None), cx);

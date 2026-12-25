@@ -541,7 +541,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         refusal(key, &draft.note, dismiss, cx.global::<Theme>())
     });
     let theme = *cx.global::<Theme>();
-    let column = field_box(draft, key, label, theme.border_strong, &theme)
+    let column = field_box(draft, key, label, theme.faint, &theme)
         .relative()
         .gap(design::space::XXS)
         .p(design::space::SM)

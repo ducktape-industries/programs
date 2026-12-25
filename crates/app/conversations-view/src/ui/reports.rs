@@ -201,7 +201,14 @@ fn line(
         .when(!ladder.touch, |line| {
             line.hover(move |style| style.bg(hover))
         })
-        .child(design::row_words(named).child(design::row_caption(caption, ladder, theme)))
+        .child(
+            design::row_words(named).child(
+                design::one_line(div(), ladder)
+                    .text_type(ladder.caption)
+                    .text_color(theme.muted)
+                    .child(caption),
+            ),
+        )
         .child(design::badge(
             format!("report-{number}-state"),
             word,

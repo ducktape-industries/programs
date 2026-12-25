@@ -21,13 +21,13 @@ header small { display: block; margin-top: 5px; color: #d4d7b7; font-size: 11px;
 #walkpad { display: none; position: fixed; bottom: 66px; left: 16px; grid-template: repeat(3, 48px) / repeat(3, 48px); gap: 6px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .touch-controls:not(.unavailable) #walkpad { display: grid; }
 #walkpad button { padding: 0; font-size: 24px; touch-action: none; box-shadow: 0 3px 0 #18271dcc; }
-#walkpad button[data-held="true"] { background: #83965b; transform: translateY(2px); box-shadow: none; }
+#walkpad button[data-held="true"] { background: #7a8d54; transform: translateY(2px); box-shadow: none; }
 #walkpad [data-direction="up"] { grid-area: 1 / 2; }
 #walkpad [data-direction="left"] { grid-area: 2 / 1; }
 #walkpad [data-direction="right"] { grid-area: 2 / 3; }
 #walkpad [data-direction="down"] { grid-area: 3 / 2; }
 button { font: inherit; color: #fcf5df; border: 1px solid #b2aa73; border-radius: 4px; background: #4d6545; padding: 10px 18px; cursor: pointer; }
-button:hover { background: #627e52; }
+button:hover { background: #5d784e; }
 button:active { transform: translateY(1px); }
 button:focus-visible { outline: 3px solid #ffe7a3; outline-offset: 3px; }
 #dialogue { position: fixed; bottom: 54px; left: 50%; transform: translateX(-50%); width: min(600px, calc(100vw - 32px)); padding: 22px 24px 19px; background: #f1e5c8; border: 4px solid #4a4833; border-radius: 5px; box-shadow: 0 5px 0 #202e2dcc, inset 0 0 0 1px #fdf5dc; color: #353f30; }
@@ -38,7 +38,7 @@ button:focus-visible { outline: 3px solid #ffe7a3; outline-offset: 3px; }
 #choices { clear: both; display: flex; gap: 8px; flex-wrap: wrap; max-height: 110px; overflow-y: auto; }
 #choices button { font-size: 13px; }
 #dismiss { position: absolute; top: 7px; right: 10px; padding: 2px 8px; border: none; font-size: 24px; color: #4a5039; background: transparent; }
-#dialogue small { display: block; clear: both; padding-top: 10px; font-size: 10px; color: #667052; }
+#dialogue small { display: block; clear: both; padding-top: 10px; font-size: 10px; color: #5e684b; }
 footer { position: fixed; bottom: 16px; left: 22px; right: 22px; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; }
 footer span, details { background: #24342cde; border-radius: 4px; padding: 7px 11px; font-size: 11px; color: #d3dcc4; }
 details { pointer-events: auto; max-width: 280px; } summary { cursor: pointer; } a { color: #fff1ba; }

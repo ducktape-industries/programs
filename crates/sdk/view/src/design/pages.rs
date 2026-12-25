@@ -437,7 +437,7 @@ const THE_PHONES_MORE: usize = 1;
 
 fn title_room(caption: Option<SharedString>, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     let caption = caption.map(|caption| {
-        super::one_line(div().id("caption"), ladder)
+        super::caption_lines(div().id("caption"), ladder)
             .text_type(ladder.caption)
             .text_color(theme.muted)
             .child(caption)
@@ -453,7 +453,8 @@ fn title_room(caption: Option<SharedString>, ladder: &Ladder, theme: &Theme) -> 
 
 impl Page {
     /// A line under the title (`{id}-caption`, [`Ladder::caption`] size,
-    /// truncating): a count, a state, who the page is with.
+    /// [`caption_lines`](super::caption_lines)): a count, a state, who the
+    /// page is with.
     pub fn caption(mut self, caption: impl Into<SharedString>) -> Self {
         self.caption = Some(caption.into());
         self
@@ -570,7 +571,7 @@ impl IntoElement for Page {
                         None => marked(heading, self.mark),
                     })
                     .children(self.caption.map(|caption| {
-                        super::one_line(div().id(page_part_key(&id, "caption")), &ladder)
+                        super::caption_lines(div().id(page_part_key(&id, "caption")), &ladder)
                             .text_type(ladder.caption)
                             .text_color(theme.muted)
                             .child(caption)
@@ -820,7 +821,7 @@ impl IntoElement for PageHeader {
     fn into_element(self) -> Self::Element {
         let (ladder, theme, id) = (self.ladder, self.theme, self.id);
         let state = self.state.map(|state| {
-            super::one_line(div().id(page_part_key(&id, "caption")).min_w_0(), &ladder)
+            super::caption_lines(div().id(page_part_key(&id, "caption")).min_w_0(), &ladder)
                 .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(state)

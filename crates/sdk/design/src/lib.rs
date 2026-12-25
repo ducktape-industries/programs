@@ -305,13 +305,14 @@ pub struct Palette {
     pub code: Color,
     /// hairlines between regions
     pub border: Color,
-    /// the border of a control
+    /// the border of a button; a field's is `faint`
     pub border_strong: Color,
     /// body text
     pub foreground: Color,
     /// secondary text
     pub muted: Color,
-    /// placeholders, what is disabled and a mark beside words; words to be read are `muted`
+    /// the quietest colour still seen, 3:1 on every ground: the edge of what a person fills in or
+    /// ticks, what is disabled and a mark beside words; words to be read are `muted`
     pub faint: Color,
     /// the accent itself: the live dot, the focus ring, the selection bar
     pub accent: Color,
@@ -420,16 +421,16 @@ pub const LIGHT: Palette = Palette {
     border_strong: hex(0xCFCFCF),
     foreground: hex(0x111111),
     muted: hex(0x6B6B6B),
-    faint: hex(0xA3A3A3),
+    faint: hex(0x888888),
     accent: hex(0x111111),
     accent_soft: hex(0xEFEFED),
     accent_foreground: hex(0x111111),
     primary: hex(0x111111),
     primary_foreground: hex(0xFFFFFF),
     link: hex(0x111111),
-    success: hex(0x2E7D32),
+    success: hex(0x2E7C32),
     success_soft: hex(0xE6F2E7),
-    warning: hex(0xB4700F),
+    warning: hex(0x995F0D),
     warning_soft: hex(0xFBF0DA),
     danger: hex(0xB42318),
     danger_soft: hex(0xFCE8E6),
@@ -451,7 +452,7 @@ pub const DARK: Palette = Palette {
     border_strong: hex(0x494949),
     foreground: hex(0xD5D5D5),
     muted: hex(0x9D9D9D),
-    faint: hex(0x7A7A7A),
+    faint: hex(0x868686),
     accent: hex(0xD5D5D5),
     accent_soft: hex(0x333333),
     accent_foreground: hex(0xD5D5D5),
@@ -459,13 +460,13 @@ pub const DARK: Palette = Palette {
     primary_foreground: hex(0x262626),
     link: hex(0xD5D5D5),
     success: hex(0x70C593),
-    success_soft: hex(0x35463C),
+    success_soft: hex(0x2A372F),
     warning: hex(0xEABB69),
-    warning_soft: hex(0x4D4433),
+    warning_soft: hex(0x3A3327),
     danger: hex(0xFF877C),
-    danger_soft: hex(0x513937),
+    danger_soft: hex(0x432F2E),
     agent: hex(0xB49EFA),
-    agent_soft: hex(0x423E50),
+    agent_soft: hex(0x353241),
 };
 
 macro_rules! named_colours {

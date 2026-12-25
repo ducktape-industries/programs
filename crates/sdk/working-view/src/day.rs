@@ -102,7 +102,7 @@ impl Day<'_> {
         let amount = amount.map(|amount| {
             let ink = match self.is_lit(at) {
                 true => look.theme.foreground,
-                false => look.theme.faint,
+                false => look.theme.muted,
             };
             div()
                 .flex_none()
@@ -137,10 +137,9 @@ impl Day<'_> {
         };
         let name = |at: usize, ink| label(at, count, self.columns[at].name.clone(), ink);
         if is_each_named {
-            let named = (0..count).map(|at| match self.told {
-                Some(told) if told == at => name(at, self.ink.0).font_weight(FontWeight::MEDIUM),
-                Some(_) => name(at, look.theme.faint),
-                None => name(at, look.theme.muted),
+            let named = (0..count).map(|at| match self.told == Some(at) {
+                true => name(at, self.ink.0).font_weight(FontWeight::MEDIUM),
+                false => name(at, look.theme.muted),
             });
             return named.collect();
         }
@@ -158,7 +157,7 @@ impl Day<'_> {
                 vec![said.font_weight(FontWeight::MEDIUM)]
             }
             None => (marks(count, clocks).into_iter())
-                .map(|at| name(at, look.theme.faint))
+                .map(|at| name(at, look.theme.muted))
                 .collect(),
         }
     }

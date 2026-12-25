@@ -6,7 +6,7 @@ mod tests;
 
 use std::cmp::Ordering;
 
-use view::design::Lands;
+use view::design::{Lands, Way};
 
 use crate::model::{OpenItem, Rows, Writes};
 use crate::resources;
@@ -41,13 +41,6 @@ fn gathered<'a>(units: impl IntoIterator<Item = Unit<'a>>) -> Vec<Unit<'a>> {
         }
     }
     gathered
-}
-
-/// Which way a group goes past what stands next to it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Way {
-    Up,
-    Down,
 }
 
 /// A group's name as a person or an agent may give it: one line that says something.

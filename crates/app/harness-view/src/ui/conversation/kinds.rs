@@ -109,7 +109,7 @@ pub(super) fn listed(
             .pl(glyph + space::MD)
             .flex()
             .items_center()
-            .text_color(theme.faint);
+            .text_color(theme.muted);
         design::pressed_row(row, ladder)
             .role(Role::Button)
             .focusable()
