@@ -207,9 +207,13 @@ pub mod size {
     pub const AVATAR_SM: Rems = rem(::design::height::AVATAR_SM);
     pub const AVATAR: Rems = rem(::design::height::AVATAR);
     pub const AVATAR_LG: Rems = rem(::design::height::AVATAR_LG);
-    /// The host's vertical scroll bar, its hover width and insets: a
-    /// scroller keeps this much of its right edge clear.
-    pub const SCROLLBAR: crate::Pixels = crate::px(16.);
+}
+
+pub fn bar_room(touch: bool) -> Pixels {
+    match touch {
+        true => px(0.),
+        false => px(16.),
+    }
 }
 
 /// [`spacing`] as gaps and insets an element takes.

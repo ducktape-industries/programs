@@ -61,7 +61,7 @@ pub(super) fn accounts(
         .flex_col()
         .child(
             heading("explorer-accounts-heading", "Accounts", counted, theme)
-                .mr(design::size::SCROLLBAR),
+                .mr(design::bar_room(ladder.touch)),
         )
         .child(list.build(cx))
         .into_any_element()
@@ -146,7 +146,7 @@ fn days(
     let sides = design::widths::SIDE + DAYS_PADDING * 2.;
     let room = days::Room {
         side: DAY_SIDE,
-        beside: sides.to_pixels(cx.rem_size()) + design::size::SCROLLBAR,
+        beside: sides.to_pixels(cx.rem_size()) + design::bar_room(ladder.touch),
     };
     let (of, now) = (page.days.drawn()?, view.now());
     let days = days::days(of, now, room, ladder, theme, cx)?;

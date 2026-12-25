@@ -941,6 +941,14 @@ it, so the view draws its own way out and hears `on_back`. Where the view's pane
 (a desktop, the web, the view a phone keeps between its header and its tabs) and on a host before
 this level the modal fills the view's layer, as any other.
 
+A page that ends in a scroller goes on under the bar at the bottom of the screen, and the view does
+nothing for it. The host takes the last thing down the view's height, past what floats over it: a
+container with an id that scrolls down, or a list, that takes all the room it is given is drawn to
+the end of the screen, and the last of what it holds still ends above the bar. A page that ends in
+anything else, as in a composer, or that keeps room under its scroller, ends above the bar, and so
+does what floats over a page. It is that bar alone: under a keyboard no page goes on. An older app
+ends every page above the bar.
+
 ### What the app tells a view unasked
 
 At wire level 87 the host tells a view the reader's languages, `Event::Locale`: BCP 47 tags,

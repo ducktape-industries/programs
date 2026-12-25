@@ -136,6 +136,18 @@ and has no row of its own. An app before wire level 94 floats its controls at
 the top right instead; the row keeps 96px clear there for it, so a view draws
 one row for both and never asks which app it is in.
 
+The title of a page that `shrinks` is laid out in the row itself, not in what
+the controls leave of it. At rest it stands under the row in the page's margin,
+where the rows below start, whatever controls there are and whoever put them
+there; once small it stands after all of them, the phone's `←` counted.
+
+A scroller is as wide as its page under a finger, whose bar lies over the edge
+of what scrolls and is drawn while that moves. Under a pointer the bar stands
+there all the time, so every scroller with an id keeps `design::bar_room(ladder.touch)`
+of its right edge clear, unless its own padding there is wider. What is to reach
+under the bar takes that back with a margin of `-design::bar_room(ladder.touch)`,
+and what stands beside a scroller and ends where its rows do keeps as much.
+
 A network's main view on a phone stands under a bar of the app's own. To have a
 place open with a large title that goes into that bar as the place scrolls, let
 one container with an id scroll the whole place down, and give it a

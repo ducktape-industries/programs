@@ -2,7 +2,7 @@
 use super::*;
 use view::design::Ladder;
 
-pub(super) fn blocks(view: &Explorer, cx: Cx, theme: &Theme) -> AnyElement {
+pub(super) fn blocks(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let held = view.chain.blocks.len() as u64;
     let list = rows("explorer-blocks-list", "Blocks", view);
     let list = block_lines(list, view, view.chain.blocks.len());
@@ -24,7 +24,7 @@ pub(super) fn blocks(view: &Explorer, cx: Cx, theme: &Theme) -> AnyElement {
                 Some(caption(words::last_blocks(held), theme)),
                 theme,
             )
-            .mr(design::size::SCROLLBAR),
+            .mr(design::bar_room(ladder.touch)),
         )
         .child(list.build(cx))
         .children(unlisted)

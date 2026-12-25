@@ -158,7 +158,7 @@ impl Render for Agents {
                 .id("agents")
                 .flex_1()
                 .overflow_y_scroll()
-                .mr(-design::space::BLOCK)
+                .mr(-design::bar_room(ladder.touch))
                 .children(
                     keyed(agents, |agent| format!("agent-{}", agent.number)).map(|(id, agent)| {
                         div()

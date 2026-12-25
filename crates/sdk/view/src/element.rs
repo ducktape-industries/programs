@@ -39,7 +39,7 @@ pub trait Element: 'static + IntoElement {
     }
 
     #[doc(hidden)]
-    fn finish_style(_: &mut StyleRefinement, _: gpui::Pixels) {}
+    fn finish_style(_: &mut StyleRefinement, _: gpui::Pixels, _: bool) {}
 
     #[doc(hidden)]
     fn into_any(self) -> AnyElement {
@@ -539,7 +539,8 @@ impl Element for Div {
         } = *self;
         let id = interactivity.id.as_ref().map(|_| lowering.own_id());
         if id.is_some() {
-            Self::finish_style(&mut interactivity.base_style, lowering.rem_size());
+            let (rem, touch) = (lowering.rem_size(), lowering.touch());
+            Self::finish_style(&mut interactivity.base_style, rem, touch);
         }
         let style = lowering.style(&interactivity.base_style);
         let wire_interactivity = interactivity.into_wire(lowering);
@@ -555,15 +556,16 @@ impl Element for Div {
         })
     }
 
-    fn finish_style(style: &mut StyleRefinement, rem: gpui::Pixels) {
+    fn finish_style(style: &mut StyleRefinement, rem: gpui::Pixels, touch: bool) {
         use gpui::DefiniteLength;
         let scrolls_down = style.overflow.y == Some(Overflow::Scroll);
         if !scrolls_down {
             return;
         }
-        let bar = crate::design::size::SCROLLBAR;
+        let bar = crate::design::bar_room(touch);
         let right = &mut style.padding.right;
         match right {
+            _ if touch => {}
             Some(DefiniteLength::Absolute(inset)) if inset.to_pixels(rem) >= bar => {}
             _ => *right = Some(bar.into()),
         }
@@ -1159,10 +1161,10 @@ mod bar_gutter_tests {
 
     #[test]
     fn a_scroller_keeps_its_right_edge_for_the_bar() {
-        let bar = crate::design::size::SCROLLBAR;
+        let bar = crate::design::bar_room(false);
         let mut inset = crate::div().id("s").overflow_y_scroll().p(px(8.));
         let mut style = inset.style().clone();
-        Div::finish_style(&mut style, px(16.));
+        Div::finish_style(&mut style, px(16.), false);
         assert_eq!(style.padding.right, Some(bar.into()));
         assert_eq!(
             style.padding.left,
@@ -1171,11 +1173,11 @@ mod bar_gutter_tests {
         );
         let mut wide = crate::div().id("s").overflow_y_scroll().pr(px(24.));
         let mut style = wide.style().clone();
-        Div::finish_style(&mut style, px(16.));
+        Div::finish_style(&mut style, px(16.), false);
         assert_eq!(style.padding.right, Some(px(24.).into()));
         let mut still = crate::div().p(px(8.));
         let mut style = still.style().clone();
-        Div::finish_style(&mut style, px(16.));
+        Div::finish_style(&mut style, px(16.), false);
         assert_eq!(
             style.padding.right,
             Some(px(8.).into()),
@@ -1184,14 +1186,25 @@ mod bar_gutter_tests {
     }
 
     #[test]
+    fn a_scroller_under_a_finger_is_as_wide_as_its_page() {
+        let mut inset = crate::div().id("s").overflow_y_scroll().p(px(8.));
+        let mut bare = crate::div().id("s").overflow_y_scroll();
+        for (scroller, right) in [(&mut inset, Some(px(8.).into())), (&mut bare, None)] {
+            let mut style = scroller.style().clone();
+            Div::finish_style(&mut style, px(16.), true);
+            assert_eq!(style.padding.right, right);
+        }
+    }
+
+    #[test]
     fn a_rem_inset_is_measured_at_the_windows_root() {
-        let bar = crate::design::size::SCROLLBAR;
+        let bar = crate::design::bar_room(false);
         let mut rem = crate::div().id("s").overflow_y_scroll().pr(crate::Rems(1.));
         let mut style = rem.style().clone();
-        Div::finish_style(&mut style, px(16.));
+        Div::finish_style(&mut style, px(16.), false);
         assert_eq!(style.padding.right, Some(crate::Rems(1.).into()));
         let mut style = rem.style().clone();
-        Div::finish_style(&mut style, px(f32::from(bar) / 2.));
+        Div::finish_style(&mut style, px(f32::from(bar) / 2.), false);
         assert_eq!(
             style.padding.right,
             Some(bar.into()),

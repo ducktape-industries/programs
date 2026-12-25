@@ -68,13 +68,17 @@ pub fn render(
                 .flex()
                 .flex_col()
                 .child(body)
-                .child(floating(foot, cx)),
+                .child(floating(foot, cx, ladder)),
         ),
         false => pane.child(body).child(foot),
     }
 }
 
-fn floating(foot: AnyElement, cx: &mut Context<Conversation>) -> impl IntoElement {
+fn floating(
+    foot: AnyElement,
+    cx: &mut Context<Conversation>,
+    ladder: &Ladder,
+) -> impl IntoElement + use<> {
     let placed = cx.listener(|chat, bounds: &Bounds<Pixels>, _window, cx| {
         let composer = f32::from(bounds.size.height);
         if chat.layout.composer != composer {
@@ -85,7 +89,7 @@ fn floating(foot: AnyElement, cx: &mut Context<Conversation>) -> impl IntoElemen
     sensor("chat-room-composer", foot)
         .absolute()
         .left_0()
-        .right(design::size::SCROLLBAR)
+        .right(design::bar_room(ladder.touch))
         .bottom_0()
         .on_bounds(placed)
 }

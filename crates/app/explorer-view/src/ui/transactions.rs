@@ -12,6 +12,7 @@ pub(super) fn transactions(
     program: Option<String>,
     cx: Cx,
     theme: &Theme,
+    ladder: &Ladder,
 ) -> AnyElement {
     let blocks = view.chain.blocks.len() as u64;
     let (of, title) = match &program {
@@ -27,7 +28,7 @@ pub(super) fn transactions(
         }
         TxList::Block { .. } | TxList::Window => words::transactions_in(matching as u64, blocks),
     };
-    let refused = shown_refused(view, &of, cx, theme, &design::POINTER);
+    let refused = shown_refused(view, &of, cx, theme, ladder);
     let list = rows("explorer-transactions-list", "Transactions", view);
     let rows = (matching > 0).then(|| tx_list(list, of, matching).build(cx));
     let count = match reading {
@@ -54,7 +55,7 @@ pub(super) fn transactions(
         .flex_col()
         .child(
             heading("explorer-transactions-heading", &title, Some(count), theme)
-                .mr(design::size::SCROLLBAR),
+                .mr(design::bar_room(ladder.touch)),
         )
         .children(refused)
         .children(rows)

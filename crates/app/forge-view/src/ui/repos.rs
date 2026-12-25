@@ -70,12 +70,12 @@ const BRANCHES_W: Rems = widths::NUMBER;
 const CHANGES_W: Rems = widths::NUMBER;
 const ACTIVITY_W: Rems = widths::LABEL;
 
-fn table_width(rem: Pixels) -> Pixels {
+fn table_width(rem: Pixels, ladder: &Ladder) -> Pixels {
     let columns = [NAME_MIN_W, OWNER_W, BRANCHES_W, CHANGES_W, ACTIVITY_W]
         .into_iter()
         .fold(px(0.), |sum, width| sum + width.to_pixels(rem));
     let gutters = design::space::BLOCK * 2. + design::space::MD * 4.;
-    columns + gutters.to_pixels(rem) + design::size::SCROLLBAR
+    columns + gutters.to_pixels(rem) + design::bar_room(ladder.touch)
 }
 
 fn table_header(theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
@@ -472,7 +472,7 @@ pub(crate) fn overview(
         .overflow_y_scroll()
         .flex()
         .flex_col();
-    let fits = table_width(cx.rem_size());
+    let fits = table_width(cx.rem_size(), ladder);
     let table = cx.measure(move |size| size.width >= fits);
     if table {
         list = list.child(table_header(theme, ladder));

@@ -42,7 +42,7 @@ acted lately. The reader's own line is here, though the Desk leaves it out: it i
   moves, an account may stand on two; the screen draws the newer.
 - **Width** (`src/ui/measures.rs`). Under a finger, or in a pane under 560, the cards stand under the title, not beside
   it, and there is more air between two agents. The room the cards have is measured there too, so a pane that is dragged
-  draws again only while they do not all fit. The rows reach under the scroll bar, so both sides are as wide. The
+  draws again only while they do not all fit. The rows reach under a pointer's scroll bar, so both sides are as wide. The
   window's bar says `Now`, so only a phone's page has a title.
 - Nobody did anything yet: the duck by its fire. A refused read says why, with Try again: in the rows' place
   where nothing was read, and under them where the next page was refused.

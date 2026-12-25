@@ -431,6 +431,7 @@ const TITLE_ROOM: Rems = rem(60.);
 const TITLE_WAY: Pixels = px(60.);
 const TITLE_BOX: Rems = rem(36.);
 const TITLE_DOWN: Rems = rem(10.);
+const THE_PHONES_MORE: usize = 1;
 
 fn title_room(caption: Option<SharedString>, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     let caption = caption.map(|caption| {
@@ -513,12 +514,16 @@ impl IntoElement for Page {
         let header = match ladder.touch {
             _ if self.shrinks.is_some() => {
                 let of = self.shrinks;
-                let before = self.leading.len() + usize::from(self.nav.is_some());
+                let the_phones_back = usize::from(!self.own_back);
+                let own_nav = usize::from(self.nav.is_some());
+                let controls_before = the_phones_back + own_nav + self.leading.len();
+                let own_after = usize::from(self.mark.is_some()) + self.trailing.len();
+                let controls_after = own_after + THE_PHONES_MORE;
                 let title = shrinking(
                     page_part_key(&id, "heading"),
                     self.title,
                     of.clone(),
-                    (before, self.trailing.len()),
+                    (controls_before, controls_after),
                     &ladder,
                     &theme,
                 );
@@ -531,9 +536,11 @@ impl IntoElement for Page {
                     .border_b_1()
                     .border_color(theme.border)
                     .motion(super::motion::settles(of, TITLE_WAY, bare))
+                    .relative()
                     .children(self.nav)
                     .children(self.leading)
                     .child(title)
+                    .child(div().flex_1())
                     .children(self.mark)
                     .children(self.trailing)
                     .into_any_element()
@@ -623,35 +630,28 @@ fn shrinking(
     id: ElementId,
     title: SharedString,
     of: Option<ElementId>,
-    (before, after): (usize, usize),
+    (controls_before, controls_after): (usize, usize),
     ladder: &Ladder,
     theme: &Theme,
-) -> Div {
-    let place = ladder.hit + space::XXS;
-    let past = |controls: usize| space::BLOCK - space::SM * 2. - place * controls as f32;
+) -> Stateful<Div> {
+    let control = ladder.hit + space::XXS;
+    let past = |controls: usize| space::SM * 2. + control * controls as f32;
     let big = StyleRefinement::default()
-        .top((ladder.header + TITLE_BOX) * 0.5 + TITLE_DOWN)
-        .left(past(before))
-        .right(past(after))
+        .top(ladder.header + TITLE_DOWN)
+        .left(space::BLOCK)
+        .right(space::BLOCK)
         .text_size(ladder.big_title.size);
-    let title = heading(id, title, 1, theme)
+    heading(id, title, 1, theme)
         .absolute()
-        .top(rem(0.))
-        .left(rem(0.))
-        .right(rem(0.))
+        .top((ladder.header - TITLE_BOX) * 0.5)
+        .left(past(controls_before))
+        .right(past(controls_after))
         .h(TITLE_BOX)
         .line_height(TITLE_BOX)
         .truncate()
         .text_size(ladder.title.size)
         .font_weight(FontWeight::MEDIUM)
-        .motion(super::motion::settles(of, TITLE_WAY, big));
-    div()
-        .relative()
-        .flex_1()
-        .min_w_0()
-        .mx(space::SM)
-        .h(TITLE_BOX)
-        .child(title)
+        .motion(super::motion::settles(of, TITLE_WAY, big))
 }
 
 fn marked(words: impl Styled + IntoElement, mark: Option<AnyElement>) -> AnyElement {
@@ -902,6 +902,66 @@ mod tests {
             let list = keyed(&node, "request-list").expect("the way to the list");
             assert!(format!("{list:?}").contains("Requests"), "{list:?}");
             assert_eq!(list.children().len(), glyph_and_words, "{list:?}");
+        }
+    }
+
+    #[test]
+    fn a_title_that_shrinks_rests_in_the_pages_margin_whatever_its_row_holds() {
+        type Row = fn(Page) -> Page;
+        let theme = Theme::dark();
+        let ladder = super::super::TOUCH;
+        let the_phones_back_and_a_face = Nav::root(Wearer::unknown());
+        let the_phones_back = Nav::Child;
+        let own_back = Nav::back(1, |_, _, _| {});
+        let rows: [(&str, Nav, Row, usize, usize); 4] = [
+            (
+                "the phone's Back and the reader",
+                the_phones_back_and_a_face,
+                |page| page,
+                2,
+                1,
+            ),
+            ("the phone's Back alone", the_phones_back, |page| page, 1, 1),
+            ("its own Back", own_back, |page| page, 1, 1),
+            (
+                "controls of its own on both sides",
+                Nav::root(Wearer::unknown()),
+                |page| {
+                    let control = |id: &'static str| div().id(id).size(super::super::TOUCH.hit);
+                    (page.leading(control("peer")))
+                        .trailing(control("search"))
+                        .trailing(control("add"))
+                },
+                3,
+                3,
+            ),
+        ];
+        for (row, nav, held, before, after) in rows {
+            let (node, styles, _) = crate::testing::lower(|_: &mut Context<()>| {
+                let page = held(page("agents", "Agents", nav, &ladder, &theme));
+                page.shrinks("agents-list").0
+            });
+            let title_row = &node.children()[0];
+            let heading = (title_row.children().iter())
+                .find(|child| child.key() == Some("agents-heading"))
+                .unwrap_or_else(|| panic!("{row}: the title is laid out in its row: {node:?}"));
+            let motion = heading.interactivity().and_then(|i| i.motion.clone());
+            let at_rest = motion
+                .and_then(|motion| motion.follows?.pose.style)
+                .unwrap_or_else(|| panic!("{row}: the title follows the scroll"));
+            let sides = |style: &StyleRefinement| (style.inset.left, style.inset.right);
+            let margin: Option<gpui::Length> = Some(space::BLOCK.into());
+            assert_eq!(sides(&styles[at_rest]), (margin, margin), "{row}, at rest");
+            let past = |controls: usize| {
+                let each = ladder.hit + space::XXS;
+                Some((space::SM * 2. + each * controls as f32).into())
+            };
+            let small = styles[heading.style().expect("styled")].clone();
+            assert_eq!(
+                sides(&small),
+                (past(before), past(after)),
+                "{row}, scrolled"
+            );
         }
     }
 

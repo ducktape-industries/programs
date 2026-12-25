@@ -203,10 +203,10 @@ fn page(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> AnyElement {
         };
     }
     match view.pages.top().clone() {
-        Route::Overview => overview(view, cx, theme),
-        Route::Blocks => blocks(view, cx, theme),
+        Route::Overview => overview(view, cx, theme, ladder),
+        Route::Blocks => blocks(view, cx, theme, ladder),
         Route::Block(height) => block(view, height, cx, theme, ladder),
-        Route::Transactions(program) => transactions(view, program, cx, theme),
+        Route::Transactions(program) => transactions(view, program, cx, theme, ladder),
         Route::Tx { height, position } => tx(view, height, position, cx, theme, ladder),
         Route::Accounts => match &view.account_list {
             Some(list) => accounts(view, &list.get(), cx, theme, ladder),

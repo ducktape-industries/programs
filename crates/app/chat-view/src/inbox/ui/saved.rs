@@ -103,7 +103,10 @@ pub(crate) fn list(
                 .into_any_element()
         })
         .collect();
-    let list = list.build().mr(-design::size::SCROLLBAR).children(rows);
+    let list = list
+        .build()
+        .mr(-design::bar_room(ladder.touch))
+        .children(rows);
     scroll.children(refused).child(list)
 }
 

@@ -490,8 +490,8 @@ fn the_latest_panels_stack_where_the_transactions_would_squeeze() {
     let style = |cx: &TestAppContext, id: &str| -> StyleRefinement { cx.style(id).clone() };
     let column = StyleRefinement::default().flex_col().flex_direction;
     let alone =
-        <Explorer as View>::MIN_WINDOW_WIDTH.to_pixels(cx.rem_size()) - design::size::SCROLLBAR;
-    let breakpoint = f32::from(px(320.) + alone + design::size::SCROLLBAR);
+        <Explorer as View>::MIN_WINDOW_WIDTH.to_pixels(cx.rem_size()) - design::bar_room(false);
+    let breakpoint = f32::from(px(320.) + alone + design::bar_room(false));
     assert_eq!(breakpoint, 960.);
     for width in [640., 900., breakpoint - 1.] {
         cx.simulate_resize(width, 760.);
@@ -651,7 +651,7 @@ fn the_transactions_list_lowers_only_the_rows_the_host_shows() {
 #[test]
 fn the_transactions_list_reaches_the_panes_edge_and_writes_no_gutter() {
     use view::wire::Node;
-    let bar = view::design::size::SCROLLBAR;
+    let bar = view::design::bar_room(false);
     let mut cx = TestAppContext::new();
     heavy(&mut cx);
     cx.open::<Explorer>();

@@ -4,12 +4,13 @@ use super::*;
 const PANEL_MIN_W: Pixels = px(320.);
 const TXS_MIN_W: Pixels = px(624.);
 
-fn side_by_side(width: Pixels) -> bool {
-    width - design::size::SCROLLBAR >= PANEL_MIN_W + TXS_MIN_W
+fn side_by_side(width: Pixels, ladder: &Ladder) -> bool {
+    width - design::bar_room(ladder.touch) >= PANEL_MIN_W + TXS_MIN_W
 }
 
-pub(super) fn overview(view: &Explorer, cx: Cx, theme: &Theme) -> AnyElement {
-    let side = cx.measure(|size| side_by_side(size.width));
+pub(super) fn overview(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> AnyElement {
+    let ladder = *ladder;
+    let side = cx.measure(move |size| side_by_side(size.width, &ladder));
     let latest = div()
         .id("explorer-latest")
         .flex()

@@ -270,8 +270,8 @@ impl<E: Element + Styled> Element for Fitted<E> {
         self.element.id()
     }
 
-    fn finish_style(style: &mut StyleRefinement, rem: Pixels) {
-        E::finish_style(style, rem);
+    fn finish_style(style: &mut StyleRefinement, rem: Pixels, touch: bool) {
+        E::finish_style(style, rem, touch);
     }
 
     fn lower(self: Box<Self>, lowering: &mut Lowering<'_>) -> wire::Node {
@@ -281,10 +281,10 @@ impl<E: Element + Styled> Element for Fitted<E> {
             "an element fitted to the pane has an id"
         );
         let base = element.style().clone();
-        let rem = lowering.rem_size();
+        let (rem, touch) = (lowering.rem_size(), lowering.touch());
         let fit = move |size| {
             let mut style = of(size, base.clone());
-            E::finish_style(&mut style, rem);
+            E::finish_style(&mut style, rem, touch);
             style
         };
         *element.style() = fit(lowering.viewport());
