@@ -3010,6 +3010,25 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
         create
     };
     let edit = open(Net::default(), false, &["agent-12", "agent-edit"]);
+    let stopped = |phone: bool| {
+        let (mut cx, _) = seated_wearing(front::two_stopped(), EDDY, work::by_work);
+        let (width, height) = if phone { PHONE } else { DESK };
+        cx.simulate_touch(phone);
+        cx.simulate_resize(width as f32, height as f32);
+        cx.run_until_parked();
+        cx.simulate_click("The whole error: Remind whoever pays late");
+        cx.run_until_parked();
+        cx
+    };
+    let refused_on_a_phone = {
+        let mut cx = open(Net::default(), true, &["agent-12", "agent-actions"]);
+        cx.host().refuse::<Submit<Identity>>(
+            program::code::UNAUTHORIZED,
+            "account 7 may not write here",
+        );
+        presses(&mut cx, &["agent-sheet-suspend"]);
+        cx
+    };
     let visitor = {
         let (mut cx, _) = seated(Net::default(), ADA);
         cx.run_until_parked();
@@ -3119,6 +3138,7 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
             ),
             DESK,
         ),
+        ("D1-stopped", stopped(false), DESK),
         ("D5-create", create(false), DESK),
         ("D5-edit", edit, DESK),
         (
@@ -3202,6 +3222,8 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
             PHONE,
         ),
         ("P6-no-node", open(unserved(), true, &["agent-12"]), PHONE),
+        ("P1-stopped", stopped(true), PHONE),
+        ("P2-refused", refused_on_a_phone, PHONE),
     ]
 }
 
@@ -3507,6 +3529,8 @@ fn a_head_redraws_the_usage_screen_when_a_last_use_reads_otherwise() {
     assert!(!cx.has_text("59m"), "{:?}", cx.texts());
 }
 
+const MODELS: &str = "duck://garage-0a1b2c3d/@ducktape-industries/model";
+
 #[test]
 fn no_node_shows_on_the_agent_and_over_the_conversation() {
     let net = Net {
@@ -3523,15 +3547,13 @@ fn no_node_shows_on_the_agent_and_over_the_conversation() {
     presses(&mut cx, &["agent-12", "agent-tab-conversations"]);
     let missing = "No node holds a ready anthropic account. The model is not asked, and the agent stays silent in chat.";
     assert!(cx.has_text(missing), "{:?}", cx.texts());
-    assert!(
-        cx.has_text("1. Places model on the node and writes the anthropic accounts into its accounts secret."),
-        "{:?}",
-        cx.texts()
-    );
+    cx.simulate_click("agent-no-node-models");
     presses(&mut cx, &["agent-tab-conversations", "thread-7"]);
     opens_its_usage(&mut cx);
     assert!(cx.has_text(missing), "{:?}", cx.texts());
     assert!(cx.has_text("No node"), "{:?}", cx.texts());
+    cx.simulate_click("thread-no-node-models");
+    assert_eq!(cx.host().visited(LinkPlace::Here), [MODELS, MODELS]);
 }
 
 #[test]

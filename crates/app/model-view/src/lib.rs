@@ -18,7 +18,7 @@ use view::methods::Session;
 use view::prelude::*;
 
 use accounts::{Press, Served};
-use form::{Asks, Form};
+use form::{AskedBy, Asks, Form};
 use unseen::News;
 use words::Told;
 
@@ -63,12 +63,22 @@ pub(crate) struct Login {
     asking: Option<Task<()>>,
 }
 
+/// The presses on a row that are answered there: how many are on their way, and why one was refused.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct OnRow {
+    pub account: model_contract::Registered,
+    pub sent: usize,
+    pub refused: Option<String>,
+}
+
 #[derive(Default, Serialize, Deserialize)]
 pub struct Models {
     #[serde(default, skip_serializing_if = "form::is_passing")]
     form: Option<Entity<Form>>,
     #[serde(skip)]
     problem: Option<String>,
+    #[serde(skip)]
+    on_rows: Vec<OnRow>,
     #[serde(skip)]
     news: Option<News>,
     #[serde(skip)]
@@ -77,6 +87,8 @@ pub struct Models {
     served: Served,
     #[serde(skip)]
     whose: view::Whose,
+    #[serde(skip)]
+    chain: String,
     #[serde(skip)]
     me: Option<u64>,
     #[serde(skip)]
@@ -145,6 +157,10 @@ impl Models {
         if self.whose.changes(&session) {
             self.keeping = None;
         }
+        if self.chain != session.chain_id {
+            self.chain = session.chain_id;
+            cx.notify();
+        }
         let signer = login::unhex(&session.signer).filter(|key| !key.is_empty());
         if (self.me, &self.signer) == (session.account, &signer) {
             return;
@@ -162,6 +178,28 @@ impl Models {
         held.find(|held| registered(held) == *account)
     }
 
+    pub(crate) fn on_row(&self, account: &model_contract::Registered) -> Option<&OnRow> {
+        self.on_rows.iter().find(|row| row.account == *account)
+    }
+
+    /// Why a press was refused on a row that is on the page no more.
+    pub(crate) fn refused_on_a_row_gone(&self) -> Option<&String> {
+        let mut gone = (self.on_rows.iter()).filter(|row| self.told(&row.account).is_none());
+        gone.find_map(|row| row.refused.as_ref())
+    }
+
+    pub(crate) fn registration_of(
+        &self,
+        account: &model_contract::Account,
+    ) -> Option<model_contract::Registered> {
+        let mut held = self.served.accounts().iter();
+        held.find(|held| held.account == *account).map(registered)
+    }
+
+    pub(crate) fn is_mine(&self, told: &Told) -> bool {
+        self.me == Some(told.account.owner)
+    }
+
     /// The accounts this one may be moved past, up and down.
     fn passes(&self, account: &model_contract::Registered) -> [Option<&str>; 2] {
         let held = self.served.held.ready().filter(|held| held.orders);
@@ -172,8 +210,8 @@ impl Models {
     pub(crate) fn acts(&self, told: &Told, touch: bool) -> Vec<Item> {
         let [up, down] = self.passes(&registered(told));
         let mut acts = Vec::new();
-        let renames = touch && self.me == Some(told.account.owner);
-        if renames {
+        let is_mine = self.is_mine(told);
+        if touch & is_mine {
             acts.push(("rename", "Rename…", Act::Rename, false));
         }
         if up.is_some() {
@@ -182,7 +220,7 @@ impl Models {
         if down.is_some() {
             acts.push(("down", "Move down", Act::Down, false));
         }
-        if self.me.is_some() {
+        if is_mine {
             acts.push(("remove", "Remove…", Act::Remove, true));
         }
         acts
@@ -243,7 +281,7 @@ impl Models {
                 let passed = up.map(str::to_owned);
                 if let Some(of) = passed {
                     self.leaves_its_place(&account);
-                    self.ahead(account.provider, account.name, of, cx);
+                    self.ahead(&account, account.name.clone(), of, cx);
                 }
             }
             Act::Down => {
@@ -251,7 +289,7 @@ impl Models {
                 let passed = down.map(str::to_owned);
                 if let Some(name) = passed {
                     self.leaves_its_place(&account);
-                    self.ahead(account.provider, name, account.name, cx);
+                    self.ahead(&account, name, account.name.clone(), cx);
                 }
             }
             Act::Rename => self.start_rename(account, cx),
@@ -266,9 +304,24 @@ impl Models {
         });
     }
 
-    fn ahead(&mut self, provider: String, name: String, of: String, cx: &mut Context<Self>) {
+    fn ahead(
+        &mut self,
+        moved: &model_contract::Registered,
+        name: String,
+        of: String,
+        cx: &mut Context<Self>,
+    ) {
+        let provider = moved.provider.clone();
         let ahead = model_contract::Op::Ahead { provider, name, of };
-        self.write(ahead, None, cx);
+        self.write(ahead, AskedBy::Row(moved.clone()), cx);
+    }
+
+    pub(crate) fn ask_usage(
+        &mut self,
+        account: model_contract::Registered,
+        cx: &mut Context<Self>,
+    ) {
+        self.write(model_contract::Op::AskUsage, AskedBy::Row(account), cx);
     }
 
     pub(crate) fn start_rename(

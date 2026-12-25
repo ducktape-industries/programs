@@ -225,6 +225,39 @@ fn the_agent_sheet_renames_suspends_and_revokes_for_its_manager() {
 }
 
 #[test]
+fn an_act_from_the_sheet_is_seen_on_its_way() {
+    let (mut cx, _) = phone(Net::default(), EDDY);
+    cx.host().never::<Submit<Identity>>();
+    tap(
+        &mut cx,
+        &["agent-12", "agent-actions", "agent-sheet-suspend"],
+    );
+    let is_seen = |cx: &TestAppContext| {
+        assert!(cx.find("agent-sheet").is_none(), "{:?}", cx.texts());
+        assert!(cx.has_text("Suspending Scout"), "{:?}", cx.texts());
+    };
+    is_seen(&cx);
+    tap(&mut cx, &["agent-actions", "agent-sheet-new"]);
+    is_seen(&cx);
+}
+
+#[test]
+fn a_rename_with_no_name_is_said_where_the_name_goes() {
+    let (mut cx, _) = phone(Net::default(), EDDY);
+    tap(
+        &mut cx,
+        &["agent-12", "agent-actions", "agent-sheet-rename"],
+    );
+    cx.simulate_input("agent-rename-name", "  ");
+    tap(&mut cx, &["agent-rename-save"]);
+    assert!(cx.has_text("Name the agent."), "{:?}", cx.texts());
+    assert!(cx.find("agents-notice").is_none(), "{:?}", cx.texts());
+    cx.simulate_input("agent-rename-name", "Scout II");
+    cx.run_until_parked();
+    assert!(!cx.has_text("Name the agent."), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_step_says_which_of_the_record_it_is_once_it_is_unfolded() {
     let (mut cx, _) = phone(Net::default(), EDDY);
     opens_the_conversation(&mut cx);
@@ -364,10 +397,12 @@ fn no_node_and_a_refused_read_say_so_on_a_phone() {
     tap(&mut cx, &["agent-12"]);
     assert!(cx.has_text("No node"), "{:?}", cx.texts());
     assert!(
-        cx.has_text("The model is not asked; the agent stays silent in chat. A node's owner says in model which of the service's accounts the node holds."),
+        cx.has_text(&words::no_node_words("anthropic")),
         "{:?}",
         cx.texts()
     );
+    tap(&mut cx, &["agent-no-node-models"]);
+    assert_eq!(cx.host().visited(LinkPlace::Here), [MODELS]);
 
     let (mut cx, _) = phone(Net::default(), EDDY);
     cx.host()

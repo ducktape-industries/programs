@@ -97,6 +97,38 @@ fn an_agent_taken_back_leaves_its_reader_where_they_went() {
 }
 
 #[test]
+fn a_refusal_stands_until_it_is_put_away_or_something_else_is_asked() {
+    let (mut cx, _) = seated(Net::default(), EDDY);
+    cx.host()
+        .refuse::<Submit<Identity>>(program::code::UNAUTHORIZED, NOT_YOURS);
+    let is_said = |cx: &TestAppContext| cx.has_text(&said_of_it());
+    presses(&mut cx, &["agent-12"]);
+    from_menu(&mut cx, "suspend");
+    assert!(is_said(&cx), "{:?}", cx.texts());
+    presses(&mut cx, &["agents-notice-dismiss"]);
+    assert!(!is_said(&cx), "{:?}", cx.texts());
+    from_menu(&mut cx, "suspend");
+    assert!(is_said(&cx), "{:?}", cx.texts());
+    identity_takes(&cx);
+    from_menu(&mut cx, "suspend");
+    assert!(!is_said(&cx), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_press_that_was_made_is_busy_and_the_one_beside_it_waits() {
+    let (mut cx, _) = seated(Net::default(), EDDY);
+    cx.host().never::<Submit<harness::Harness>>();
+    presses(
+        &mut cx,
+        &["agent-12", "agent-tab-conversations", "agent-new-thread"],
+    );
+    let made = &cx.interactivity("agent-new-thread").aria;
+    let beside = &cx.interactivity("agent-fork-thread").aria;
+    assert_eq!((made.busy, beside.busy), (true, false));
+    assert_eq!(beside.disabled, Some(true));
+}
+
+#[test]
 fn a_create_with_no_answer_goes_on_once_its_block_says_it_ran() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     let heads = cx.host().stream::<ChainHeads>();

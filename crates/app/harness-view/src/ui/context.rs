@@ -6,7 +6,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use super::tokens::short;
-use super::{flow, part_head};
+use super::{flow, part_head, placeholders, waiting_as};
 use crate::Agents;
 use crate::context::State;
 use crate::walked::List;
@@ -268,20 +268,14 @@ fn filled(
                 .child(design::quiet("Harness holds no such conversation.", theme));
         }
         None => {
-            let said = match state.report.failed() {
-                Some(error) => {
-                    let words = format!("Context not read: {}", error.message);
-                    design::quiet(words, theme).into_any_element()
-                }
-                None => super::placeholders::words("context-reading".into(), theme, ladder)
-                    .into_any_element(),
-            };
+            let shape = placeholders::words;
+            let said = waiting_as(shape, "context", &state.report, cx, theme, ladder);
             return block
                 .child(part_head(
                     "context-head",
                     design::row_title("Context", ladder, theme),
                 ))
-                .child(said);
+                .children(said);
         }
     };
     let total = report.measured + report.unsent;

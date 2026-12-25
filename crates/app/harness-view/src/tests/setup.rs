@@ -298,6 +298,33 @@ fn an_agent_kept_outside_harness_shows_no_configuration_to_edit() {
 }
 
 #[test]
+fn a_file_that_does_not_read_is_one_press_away() {
+    let mut net = Net::default();
+    net.setups[0].configured = Configured::Unreadable {
+        reason: "not_found: no file is there".into(),
+    };
+    let file = crate::words::file_link("garage#0a1b2c3d", &net.setups[0].path);
+    let (mut cx, _) = seated(net, EDDY);
+    presses(&mut cx, &["agent-12", "agent-problem-file"]);
+    assert_eq!(cx.host().visited(LinkPlace::Here), Vec::from_iter(file));
+}
+
+#[test]
+fn a_new_agents_form_opens_with_a_length_and_leads_to_models_for_an_account() {
+    let net = Net {
+        models: Vec::new(),
+        serving: Vec::new(),
+        ..Net::default()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    presses(&mut cx, &["agents-create"]);
+    let first_teams = starting_team::ONBOARDING.max_tokens.to_string();
+    assert_eq!(cx.field_text("create-max-tokens"), Some(first_teams));
+    presses(&mut cx, &["create-provider-models"]);
+    assert_eq!(cx.host().visited(LinkPlace::Here), [MODELS]);
+}
+
+#[test]
 fn the_room_finder_asks_chat_by_name_a_page_at_a_time() {
     let mut net = pinned();
     let many = (0..25).map(|n| (format!("team-{n:02}"), format!("team {n:02}")));

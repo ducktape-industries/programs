@@ -1,7 +1,9 @@
 //! The agent's tabs and its dashboard: a range, its figures, four charts over it and ranked tables
 //! whose rows open the calls behind them, a page at a time, each drawn apart. Each table and each
 //! chart is one Tab stop, its rows and columns named by the figures they draw.
-use super::{CALLS_AHEAD, DAY, Dashboard, Filter, HOUR, Interval, Ranked, Span, State, Tab, Table};
+use super::{
+    CALLS_AHEAD, DAY, Dashboard, Filter, HOUR, Interval, REFRESH, Ranked, Span, State, Tab, Table,
+};
 use crate::read::Detail;
 use crate::ui::{caption, panel, waiting};
 use crate::walked::List;
@@ -166,14 +168,20 @@ fn range_bar(
         move |index, window, app| pick(&Span::ALL[index], window, app),
     );
     let refresh = design::button(
-        "usage-refresh",
+        REFRESH,
         "Refresh",
         ladder,
         theme,
         cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.usage_refresh(cx)),
     )
     .kind(design::Kind::Quiet)
+    .busy(state.refreshes)
+    .result("Up to date", state.answers.of(REFRESH, cx))
     .flush();
+    let stale = state.data.refused().map(|why| {
+        let again = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.usage_refresh(cx));
+        design::refused("usage-kept", design::sentence(why), ladder, theme, again)
+    });
     let custom = (state.span == Span::Custom).then(|| {
         div()
             .flex()
@@ -219,6 +227,7 @@ fn range_bar(
                 .child(refresh),
         )
         .children(custom)
+        .children(stale)
         .children(state.problem.as_ref().map(|problem| {
             caption(problem.clone(), theme)
                 .id("usage-problem")

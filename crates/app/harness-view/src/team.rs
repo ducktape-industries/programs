@@ -190,6 +190,7 @@ impl Agents {
         let sent = Rc::new(Sent {
             doing: "Setting up the team".to_owned(),
             from: self.screen,
+            asks: None,
         });
         self.team.sending = Some(sent.clone());
         let host = cx.host();

@@ -11,11 +11,20 @@ fn pressed(mut cx: TestAppContext, ids: &[&str]) -> TestAppContext {
     cx
 }
 
+/// Run 41 on its page as it ends.
+fn ended(mut cx: TestAppContext, ids: &[&str]) -> TestAppContext {
+    stands(&mut cx, &[(1, &[41]), (2, &[])], &[]);
+    let mut cx = pressed(cx, ids);
+    stands(&mut cx, &[(1, &[]), (2, &[])], &[]);
+    cx
+}
+
 fn open(state: &str) -> TestAppContext {
     let offer = format!("offer-{SHORT}");
     match state {
         "board" => opened(false),
         "run" => pressed(opened(false), &["run-41"]),
+        "ended" => ended(opened(false), &["run-41"]),
         "refused" => {
             let mut cx = TestAppContext::new();
             named(&cx);
@@ -29,6 +38,10 @@ fn open(state: &str) -> TestAppContext {
         "phone-board" => opened_with(false, true, true),
         "phone-node" => pressed(opened_with(false, true, true), &[&offer]),
         "phone-run" => pressed(opened_with(false, true, true), &[&offer, "run-41"]),
+        "phone-ended" => {
+            let ids = ["offer-01010101", "run-41"];
+            ended(opened_with(false, true, true), &ids)
+        }
         other => panic!("no screen {other}"),
     }
 }
@@ -44,14 +57,16 @@ const fn screen(name: &'static str, state: &'static str, touch: bool) -> Screen 
     }
 }
 
-const SCREENS: [Screen; 7] = [
+const SCREENS: [Screen; 9] = [
     screen("desktop-board", "board", false),
     screen("desktop-run", "run", false),
+    screen("desktop-ended", "ended", false),
     screen("desktop-refused", "refused", false),
     screen("desktop-empty", "empty", false),
     screen("phone-board", "phone-board", true),
     screen("phone-node", "phone-node", true),
     screen("phone-run", "phone-run", true),
+    screen("phone-ended", "phone-ended", true),
 ];
 
 #[test]

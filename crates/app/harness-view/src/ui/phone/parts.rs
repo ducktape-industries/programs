@@ -5,9 +5,15 @@ use view::design::{Ladder, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
+use crate::ui::noticed;
 use crate::{Agents, Sheet};
 
-pub(super) fn note(view: &Agents, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
+pub(super) fn note(
+    view: &Agents,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
     let strip = |id: &'static str, background: Hsla| {
         div()
             .id(id)
@@ -19,11 +25,9 @@ pub(super) fn note(view: &Agents, theme: &Theme, ladder: &Ladder) -> Option<AnyE
             .text_type(ladder.secondary)
     };
     if let Some(notice) = &view.notice {
-        return Some(
-            strip("agents-notice", theme.warning_soft)
-                .child(notice.clone())
-                .into_any_element(),
-        );
+        let strip = strip("agents-notice", theme.warning_soft);
+        let strip = noticed(strip, notice.clone(), cx, theme, ladder);
+        return Some(strip.into_any_element());
     }
     let doing = &view.acting.as_ref()?.doing;
     Some(
@@ -153,6 +157,7 @@ pub(super) fn badged(
 pub(super) fn notice(
     id: &'static str,
     words: impl Into<SharedString>,
+    way_on: Option<impl IntoElement>,
     danger: bool,
     theme: &Theme,
     ladder: &Ladder,
@@ -177,7 +182,17 @@ pub(super) fn notice(
                 .aria_live(view::accesskit::Live::Assertive)
                 .child(design::icon("triangle-alert", ladder.icon_row).text_color(foreground))
         })
-        .child(div().flex_1().min_w_0().child(words.into()))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap(space::SM)
+                .child(words.into())
+                .children(way_on),
+        )
 }
 
 pub(super) fn fact(

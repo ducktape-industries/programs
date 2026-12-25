@@ -270,6 +270,7 @@ impl Agents {
                 let sent = Rc::new(Sent {
                     doing: format!("Saving the setup of {name}"),
                     from: self.screen,
+                    asks: None,
                 });
                 self.setup_draft.sending = Some(sent.clone());
                 let host = cx.host();

@@ -120,6 +120,9 @@ pub struct Agents {
     /// The name the rename opened with.
     #[serde(default)]
     named: String,
+    /// Whether a rename was sent for with no name in its field.
+    #[serde(skip)]
+    is_unnamed: bool,
     #[serde(skip)]
     menu: Option<AgentMenu>,
     #[serde(skip)]
@@ -1057,6 +1060,7 @@ impl Agents {
         if let Arm::Rename(agent) = arm {
             self.named = self.agent_name(agent);
             self.rename = TextField::new(self.named.clone());
+            self.is_unnamed = false;
         }
         self.arming = Some(arm);
         if let Some(first) = arm.first_stop().filter(|_| self.desktop) {
@@ -1124,12 +1128,12 @@ impl Agents {
 
     pub(crate) fn act(&mut self, arm: Arm, cx: &mut Context<Self>) {
         if self.acting.is_some() {
-            return;
+            self.sheet = None;
+            return cx.notify();
         }
         let name = self.rename.text().trim().to_owned();
-        let unnamed = matches!(arm, Arm::Rename(_)) && name.is_empty();
-        if unnamed {
-            self.notice = Some("Name the agent.".to_owned());
+        self.is_unnamed = matches!(arm, Arm::Rename(_)) && name.is_empty();
+        if self.is_unnamed {
             return cx.notify();
         }
         let same_name = matches!(arm, Arm::Rename(_)) && name == self.named;
@@ -1145,7 +1149,10 @@ impl Agents {
             Arm::Resume(agent) => format!("Resuming {}", self.agent_name(agent)),
             Arm::Revoke(agent) => format!("Revoking {}", self.agent_name(agent)),
         };
-        let sent = self.acts(doing);
+        let sent = self.acts(doing, None);
+        if matches!(arm, Arm::Suspend(_) | Arm::Resume(_)) {
+            self.sheet = None;
+        }
         let host = cx.host();
         let work = async move {
             let op = match arm {
@@ -1171,16 +1178,18 @@ impl Agents {
         cx.notify();
     }
 
-    fn acts(&mut self, doing: String) -> Rc<Sent> {
+    fn acts(&mut self, doing: String, asks: Option<harness_contract::Op>) -> Rc<Sent> {
         let from = self.screen;
-        let sent = Rc::new(Sent { doing, from });
+        let sent = Rc::new(Sent { doing, from, asks });
+        self.notice = None;
         self.acting = Some(sent.clone());
         sent
     }
 
     pub(crate) fn converse(&mut self, op: harness_contract::Op, cx: &mut Context<Self>) {
         if self.acting.is_some() {
-            return;
+            self.sheet = None;
+            return cx.notify();
         }
         let doing = match op {
             harness_contract::Op::ForkThread { .. } => "Forking the conversation",
@@ -1190,7 +1199,7 @@ impl Agents {
             harness_contract::Op::Retry { .. } => "Asking its model again",
             _ => "Starting a new conversation",
         };
-        let sent = self.acts(doing.to_owned());
+        let sent = self.acts(doing.to_owned(), Some(op.clone()));
         self.sheet = None;
         let host = cx.host();
         let work = async move { sends::op::<harness_contract::Contract>(&host, op).await };
@@ -1217,17 +1226,19 @@ impl Agents {
     /// Closes what the act was confirmed on, and leaves what was opened since.
     fn acted(&mut self, arm: Arm, sent: &Sent, problem: Option<String>, cx: &mut Context<Self>) {
         let (is_on_its_page, sheet) = match arm {
-            Arm::Close(thread) => (self.conversation_read() == Some(thread), Sheet::Thread),
-            Arm::Remove(agent)
-            | Arm::Rename(agent)
-            | Arm::Suspend(agent)
-            | Arm::Resume(agent)
-            | Arm::Revoke(agent) => (self.screen.agent() == Some(agent), Sheet::Agent),
+            Arm::Close(thread) => (
+                self.conversation_read() == Some(thread),
+                Some(Sheet::Thread),
+            ),
+            Arm::Remove(agent) | Arm::Rename(agent) | Arm::Revoke(agent) => {
+                (self.screen.agent() == Some(agent), Some(Sheet::Agent))
+            }
+            Arm::Suspend(agent) | Arm::Resume(agent) => (self.screen.agent() == Some(agent), None),
         };
         if self.arming == Some(arm) {
             self.arming = None;
         }
-        if is_on_its_page && self.sheet == Some(sheet) {
+        if is_on_its_page && self.sheet == sheet {
             self.sheet = None;
         }
         let is_gone = matches!(arm, Arm::Remove(_)) && problem.is_none();

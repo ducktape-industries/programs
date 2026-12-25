@@ -3,6 +3,7 @@
 //! it while that is in sight, and in the notice, with what was asked, once it is not.
 use std::rc::Rc;
 
+use harness_contract::Op;
 use view::Ended;
 use view::bulk;
 use view::methods::{BulkStep, Bulked, Interface};
@@ -14,6 +15,8 @@ pub(crate) struct Sent {
     /// What was asked for, as "Renaming Scout".
     pub(crate) doing: String,
     pub(crate) from: Screen,
+    /// What harness was asked, where presses for other asks stand beside the one pressed.
+    pub(crate) asks: Option<Op>,
 }
 
 impl Sent {

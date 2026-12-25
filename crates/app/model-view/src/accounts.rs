@@ -201,10 +201,14 @@ impl Adding {
         account: model_contract::Account,
         served: &Served,
     ) -> Result<Adding, String> {
+        let signs_in = account.kind == model_contract::Kind::Grant;
         let mut ways = served.ways().iter();
-        let plan = ways.find(|offered| offered.provider == account.provider && offered.plan);
-        let plan = plan.ok_or_else(|| format!("{} offers no sign-in.", account.provider))?;
-        let chosen = Chosen::of(plan);
+        let way = ways.find(|way| way.provider == account.provider && way.plan == signs_in);
+        let way = way.ok_or_else(|| match signs_in {
+            true => format!("{} offers no sign-in.", account.provider),
+            false => format!("{} takes no key.", account.provider),
+        })?;
+        let chosen = Chosen::of(way);
         let to = To {
             provider: account.provider,
             name: account.name,
@@ -603,7 +607,7 @@ impl Models {
         self.read_model_nodes(cx);
     }
 
-    fn read_model_nodes(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn read_model_nodes(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
             |view| &mut view.served.model_nodes,

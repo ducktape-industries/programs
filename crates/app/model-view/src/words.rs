@@ -18,6 +18,10 @@ const WAITING: &str = "Its node hasn't taken it yet.";
 
 const LAPSED: &str = "Its provider no longer takes this sign-in.";
 
+const KEY_REFUSED: &str = "Its provider no longer takes this key.";
+
+const NOT_TAKEN: &str = "Its provider asks for a key now, and this account has none.";
+
 const UNTOLD: &str = "Its provider didn't say until when.";
 
 /// One account as its row says it, and nothing its Status tells beside.
@@ -30,6 +34,7 @@ pub(crate) struct Told {
     pub bars: Vec<Bar>,
     pub read_at: Option<String>,
     pub unread: String,
+    pub is_read_again_by_asking: bool,
 }
 
 impl Told {
@@ -43,6 +48,7 @@ impl Told {
             bars: bars(&status),
             read_at: read_at(&status),
             unread: unread(&status),
+            is_read_again_by_asking: has_failed_to_read(&status),
             account: status.account,
             registration: status.registration,
             label: status.label,
@@ -171,9 +177,14 @@ fn standing(
     unreached: Option<&Unreached>,
 ) -> Standing {
     let reached = reached(limit);
+    let (lapsed, why_lapsed) = match status.account.kind {
+        Kind::Grant => ("Signed out", LAPSED),
+        Kind::Key => ("Key refused", KEY_REFUSED),
+        Kind::None => ("Refused", NOT_TAKEN),
+    };
     match (&status.account.state, status.restricted_until) {
         (State::Waiting, _) => said("Waiting", Tone::Quiet, Some(WAITING.to_owned())),
-        (State::Lapsed(_), _) => said("Signed out", Tone::Danger, Some(LAPSED.to_owned())),
+        (State::Lapsed(_), _) => said(lapsed, Tone::Danger, Some(why_lapsed.to_owned())),
         (State::Failed(why), _) => said("Not running", Tone::Danger, Some(why.clone())),
         (State::Ready, Some(u64::MAX)) => {
             let note = joined(reached, UNTOLD.to_owned());
@@ -254,6 +265,29 @@ fn read_at(status: &AccountStatus) -> Option<String> {
         SinceReading::Used | SinceReading::UsedAndUncertain => format!("As of {at} · used since"),
         SinceReading::Uncertain => format!("As of {at} · may have been used since"),
     })
+}
+
+/// Who can make an account that is out of use answer again, told to everyone else.
+pub(crate) fn mended_by(told: &Told, names: &Names) -> Option<String> {
+    let owner = names.name(&Principal::Account(told.account.owner));
+    let owner = owner.unwrap_or("The account that added it");
+    match told.account.kind {
+        Kind::Grant => Some(format!("{owner} can sign it in again.")),
+        Kind::Key => Some(format!("{owner} can give it a new key.")),
+        Kind::None => None,
+    }
+}
+
+pub(crate) fn is_out_of_use(told: &Told) -> bool {
+    matches!(told.account.state, State::Lapsed(_) | State::Failed(_))
+}
+
+/// model asks a provider for the usage of a subscription sign-in that is in use, and of no other.
+fn has_failed_to_read(status: &AccountStatus) -> bool {
+    let account = &status.account;
+    let is_asked_for = account.kind == Kind::Grant && account.state == State::Ready;
+    let failed = matches!(status.last_check, Some((_, Reading::Unread(_))));
+    is_asked_for && failed && !status.checking
 }
 
 fn unread(status: &AccountStatus) -> String {

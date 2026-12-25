@@ -11,8 +11,8 @@ use super::{Look, payload_beside};
 use crate::entries::{Heard, heard};
 use crate::read::Transcript;
 use crate::ui::{
-    back, closed_badge, current_badge, failing_badge, meter, no_node, panel, state_badge,
-    thread_to_come,
+    back, closed_badge, current_badge, failing_badge, meter, no_node, opens_the_file, panel,
+    state_badge, thread_to_come,
 };
 use crate::waits::under_way_words;
 use crate::words::{
@@ -227,7 +227,7 @@ fn closing(
     let label = "Close conversation";
     let confirm = design::button("thread-close-confirm", label, ladder, theme, confirm)
         .kind(design::Kind::Primary)
-        .enabled(view.acting.is_none());
+        .busy(view.acting.is_some());
     let cancel = design::button("thread-close-cancel", "Cancel", ladder, theme, cancel)
         .kind(design::Kind::Outline);
     let asks = panel("thread-closing", theme.danger_soft, theme)
@@ -247,13 +247,22 @@ fn warnings(view: &Agents, shown: &Transcript, look: &Look) -> Option<Div> {
     let theme = &look.theme;
     let reached = shown.reach();
     let served = reached.zip(serving_of(view, shown.thread.agent));
-    let no_node = served
-        .and_then(|(reached, serving)| no_node("thread-no-node", reached.provider, serving, theme));
+    let no_node = served.and_then(|(reached, serving)| {
+        no_node(
+            "thread-no-node",
+            view,
+            (reached.provider, serving),
+            theme,
+            &look.ladder,
+        )
+    });
     let setup = shown.setup.as_ref();
     let problem = setup.and_then(|setup| setup.configured.problem(&setup.path));
+    let file = setup.and_then(|setup| opens_the_file(view, setup, theme, &look.ladder));
     let problem = problem.map(|problem| {
         panel("thread-problem", theme.danger_soft, theme)
             .child(div().font_weight(FontWeight::MEDIUM).child(problem))
+            .children(file.map(|file| div().flex().pt(space::XS).child(file)))
     });
     let is_warned = no_node.is_some() || problem.is_some();
     is_warned.then(|| {

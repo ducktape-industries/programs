@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 use view::accounts::Accounts;
+use view::block_clock::BlockClock;
+use view::methods::Session;
 use view::prelude::*;
 
 #[cfg(test)]
@@ -15,66 +17,20 @@ pub const PAGE: u64 = 20;
 pub struct Compute {
     board: Reread<Board>,
     shown: u64,
+    /// The node whose page is open.
     #[serde(default)]
-    place: Place,
+    node: Option<String>,
+    /// The run that was opened, from the press on: compute is asked for it by itself.
+    #[serde(default)]
+    run: Reread<Run>,
     #[serde(skip)]
     accounts: Accounts,
     #[serde(skip)]
     told: design::Told,
-}
-
-/// The page shown, each with the one its Back leads to.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-enum Place {
-    #[default]
-    Home,
-    Node(String),
-    Run {
-        id: u64,
-        from: Option<String>,
-    },
-}
-
-impl Place {
-    fn node(&self) -> Option<&String> {
-        match self {
-            Place::Home => None,
-            Place::Node(node) => Some(node),
-            Place::Run { from, .. } => from.as_ref(),
-        }
-    }
-
-    fn run(&self) -> Option<u64> {
-        match self {
-            Place::Run { id, .. } => Some(*id),
-            Place::Home | Place::Node(_) => None,
-        }
-    }
-
-    fn parent(&self) -> Place {
-        match self {
-            Place::Run { from, .. } => from.clone().map_or(Place::Home, Place::Node),
-            Place::Home | Place::Node(_) => Place::Home,
-        }
-    }
-
-    /// The place while `board` stands. A run on neither list is not drawn, but it may be on its way
-    /// from the queue to a node, so only a node that offers no more is forgotten (`remembered`).
-    fn on(&self, board: &Board) -> Place {
-        match self.run() {
-            Some(id) if board.run(id).is_none() => self.parent(),
-            _ => self.clone(),
-        }
-    }
-
-    fn remembered(&self, board: &Board) -> Place {
-        let node = self.node().filter(|node| board.offer(node).is_some());
-        let node = node.cloned();
-        match self.run() {
-            Some(id) => Place::Run { id, from: node },
-            None => node.map_or(Place::Home, Place::Node),
-        }
-    }
+    #[serde(skip)]
+    chain: String,
+    #[serde(skip)]
+    answers: design::Answers,
 }
 
 impl Default for Compute {
@@ -82,16 +38,21 @@ impl Default for Compute {
         Compute {
             board: Reread::default(),
             shown: PAGE,
-            place: Place::Home,
+            node: None,
+            run: Reread::default(),
             accounts: Accounts::default(),
             told: design::Told::default(),
+            chain: String::new(),
+            answers: design::Answers::default(),
         }
     }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Board {
     pub height: u64,
+    pub asked: u64,
     pub offers: Vec<Offer>,
     pub more: bool,
     pub queued: Vec<Run>,
@@ -101,6 +62,13 @@ pub struct Board {
 impl Board {
     pub fn offer(&self, node: &str) -> Option<&Offer> {
         self.offers.iter().find(|offer| offer.node == node)
+    }
+
+    fn timed(&mut self, clock: &BlockClock, was: Option<&Board>) {
+        let running = self.offers.iter_mut().flat_map(|offer| &mut offer.running);
+        for run in running.chain(&mut self.queued) {
+            run.timed(clock, was.and_then(|was| was.run(run.id)));
+        }
     }
 
     pub fn run(&self, id: u64) -> Option<&Run> {
@@ -132,17 +100,32 @@ pub enum Placed {
     #[default]
     Queued,
     Running,
+    Ended,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Run {
     pub id: u64,
     pub account: Option<u64>,
     pub requester: String,
     pub placed: Placed,
-    pub since: u64,
+    pub height: u64,
+    pub since: String,
     pub node: Option<String>,
     pub what: What,
+}
+
+impl Run {
+    /// When it was handed over or asked for, by the clock. compute keeps a height, so a time once said
+    /// stands: counted from a later tip it would only be further off.
+    fn timed(&mut self, clock: &BlockClock, was: Option<&Run>) {
+        let said = was.filter(|was| (was.placed, was.height) == (self.placed, self.height));
+        self.since = said.map_or_else(
+            || design::clock(clock.came(self.height)),
+            |said| said.since.clone(),
+        );
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -176,7 +159,7 @@ pub fn what_of(run: compute_contract::Run) -> What {
     }
 }
 
-pub fn run_of(id: u64, requester: String, ask: &[u8], placed: Placed, since: u64) -> Run {
+pub fn run_of(id: u64, requester: String, ask: &[u8], placed: Placed, height: u64) -> Run {
     let (account, what) = match abi::decode::<compute_contract::Run>(ask) {
         Ok(run) => (Some(run.account), what_of(run)),
         Err(fault) => {
@@ -192,9 +175,48 @@ pub fn run_of(id: u64, requester: String, ask: &[u8], placed: Placed, since: u64
         account,
         requester,
         placed,
-        since,
+        height,
+        since: String::new(),
         node: None,
         what,
+    }
+}
+
+fn queued(run: compute_contract::Queued) -> Run {
+    let requester = run.requester.to_string();
+    run_of(run.id, requester, &run.ask, Placed::Queued, run.made)
+}
+
+fn handed(node: &[u8], run: Run) -> Run {
+    Run {
+        node: Some(abi::hex(node)),
+        ..run
+    }
+}
+
+fn running(call: compute_contract::Call) -> Run {
+    let requester = call.requester.to_string();
+    let run = run_of(
+        call.id,
+        requester,
+        &call.ask,
+        Placed::Running,
+        call.assigned,
+    );
+    handed(&call.node, run)
+}
+
+/// A run compute still holds, as it stands there.
+fn standing(state: compute_contract::State) -> Run {
+    use compute_contract::State;
+    match state {
+        State::Queued(run) => queued(run),
+        State::Handed { call, .. } => running(call),
+        State::Assigned { row, .. } => {
+            let requester = row.requester.to_string();
+            let run = run_of(row.id, requester, &row.ask, Placed::Running, row.assigned);
+            handed(&row.node, run)
+        }
     }
 }
 
@@ -204,65 +226,116 @@ impl View for Compute {
     const ICON: &'static str = "icons/cpu.svg";
     const TINT: Tint = Tint::Green;
     const GROUP: &'static str = "Monitor";
-    const CAPABILITIES: &'static [Capability] =
-        &[Capability::Host, Capability::Link, Capability::Program];
+    const CAPABILITIES: &'static [Capability] = &[
+        Capability::Chain,
+        Capability::Clipboard,
+        Capability::Host,
+        Capability::Link,
+        Capability::Program,
+    ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
+        cx.follow::<HostSession>((), |view, session, cx| match session {
+            Ok(session) => view.seated(session, cx),
+            Err(refusal) => cx.log_refused("the session", &refusal),
+        })
+        .detach();
         self.reread(cx);
+        self.reread_run(cx);
     }
 }
 
 export_view!(Compute);
 
 impl Compute {
+    fn seated(&mut self, session: Session, cx: &mut Context<Self>) {
+        if self.chain != session.chain_id {
+            self.chain = session.chain_id;
+            cx.notify();
+        }
+    }
+
     fn reread(&mut self, cx: &mut Context<Self>) {
         cx.reread_then(
             self,
             |view| &mut view.board,
-            |view, cx| read_board(cx.host(), view.shown),
+            |view, cx| {
+                let was = view.board.ready().cloned();
+                read_board(cx.host(), view.shown, was)
+            },
             Self::reread,
             Self::board_landed,
         );
     }
 
     fn board_landed(&mut self, cx: &mut Context<Self>) {
-        if let Some(board) = self.board.ready() {
-            self.go(self.place.remembered(board), cx);
+        let open = self.node.as_ref().zip(self.board.ready());
+        let is_gone = open.is_some_and(|(node, board)| board.offer(node).is_none());
+        if is_gone {
+            self.node = None;
         }
-    }
-
-    fn place(&self) -> Place {
-        let board = self.board.ready();
-        board.map_or_else(|| self.place.clone(), |board| self.place.on(board))
-    }
-
-    fn gone(&self) -> Option<u64> {
-        let (board, id) = (self.board.ready()?, self.place.run()?);
-        board.run(id).is_none().then_some(id)
-    }
-
-    fn show_more(&mut self, cx: &mut Context<Self>) {
-        self.shown += PAGE;
-        cx.notify();
-        self.reread(cx);
-    }
-
-    fn go(&mut self, place: Place, cx: &mut Context<Self>) {
-        if self.place != place {
-            self.place = place;
+        if is_gone | self.is_short() {
             cx.notify();
         }
     }
 
+    fn reread_run(&mut self, cx: &mut Context<Self>) {
+        let Some(was) = self.run.ready().cloned() else {
+            return;
+        };
+        cx.reread(
+            self,
+            |view| &mut view.run,
+            |_, cx| read_run(cx.host(), was),
+            Self::reread_run,
+        );
+    }
+
+    fn ended(&self) -> Option<u64> {
+        let run = self.run.ready()?;
+        (run.placed == Placed::Ended).then_some(run.id)
+    }
+
+    fn is_short(&self) -> bool {
+        let board = self.board.ready();
+        board.is_some_and(|board| board.asked < self.shown)
+    }
+
+    fn reads_more(&self) -> bool {
+        self.is_short() & matches!(&*self.board, Loadable::Reloading(..))
+    }
+
+    fn show_more(&mut self, cx: &mut Context<Self>) {
+        if !self.is_short() {
+            self.shown += PAGE;
+        }
+        cx.notify();
+        self.reread(cx);
+    }
+
+    fn open_node(&mut self, node: String, cx: &mut Context<Self>) {
+        self.node = Some(node);
+        self.run = Reread::default();
+        cx.notify();
+    }
+
     fn open_run(&mut self, id: u64, cx: &mut Context<Self>) {
-        let from = self.place().node().cloned();
-        self.go(Place::Run { id, from }, cx);
+        let run = self.board.ready().and_then(|board| board.run(id));
+        let run = run.cloned().map_or(Loadable::Idle, Loadable::Ready);
+        self.run = Reread::default();
+        *self.run = run;
+        cx.notify();
+        self.reread_run(cx);
     }
 
     fn back(&mut self, cx: &mut Context<Self>) {
-        self.go(self.place().parent(), cx);
+        match self.run.ready() {
+            Some(_) => self.run = Reread::default(),
+            None => self.node = None,
+        }
+        cx.notify();
     }
 
     fn who(&self, account: Option<u64>) -> String {
@@ -284,12 +357,24 @@ fn first(limit: u64) -> compute_contract::PageRequest {
     }
 }
 
-async fn read_board(host: Host, shown: u64) -> Result<Board, Error> {
+async fn read_run(host: Host, was: Run) -> Result<Run, Error> {
+    let state = host.query(compute_contract::ask::Run { id: was.id });
+    let Some(state) = state.await? else {
+        let placed = Placed::Ended;
+        return Ok(Run { placed, ..was });
+    };
+    let mut run = standing(state);
+    run.timed(&BlockClock::read(&host).await?, Some(&was));
+    Ok(run)
+}
+
+async fn read_board(host: Host, shown: u64, was: Option<Board>) -> Result<Board, Error> {
     let offers = host
         .query(compute_contract::ask::Offers { page: first(shown) })
         .await?;
     let mut board = Board {
         height: offers.height,
+        asked: shown,
         more: offers.next.is_some(),
         ..Board::default()
     };
@@ -304,16 +389,7 @@ async fn read_board(host: Host, shown: u64) -> Result<Board, Error> {
             .query(compute_contract::ask::Terms { node: node.clone() })
             .await?;
         let key = abi::hex(&node);
-        let running = (pending.items.iter())
-            .map(|row| {
-                let requester = row.requester.to_string();
-                let run = run_of(row.id, requester, &row.ask, Placed::Running, row.assigned);
-                Run {
-                    node: Some(key.clone()),
-                    ..run
-                }
-            })
-            .collect();
+        let running_more = pending.next.is_some();
         board.offers.push(Offer {
             node: key,
             labels: terms.labels,
@@ -321,25 +397,15 @@ async fn read_board(host: Host, shown: u64) -> Result<Board, Error> {
             toolchains: offer.toolchains.into_iter().map(|(name, _)| name).collect(),
             read: offer.read,
             connect: offer.connect,
-            running,
-            running_more: pending.next.is_some(),
+            running: pending.items.into_iter().map(running).collect(),
+            running_more,
         });
     }
-    let queued = host
+    let waiting = host
         .query(compute_contract::ask::Queued { page: first(PAGE) })
         .await?;
-    board.queued_more = queued.next.is_some();
-    board.queued = (queued.items.iter())
-        .map(|queued| {
-            let requester = queued.requester.to_string();
-            run_of(
-                queued.id,
-                requester,
-                &queued.ask,
-                Placed::Queued,
-                queued.made,
-            )
-        })
-        .collect();
+    board.queued_more = waiting.next.is_some();
+    board.queued = waiting.items.into_iter().map(queued).collect();
+    board.timed(&BlockClock::read(&host).await?, was.as_ref());
     Ok(board)
 }

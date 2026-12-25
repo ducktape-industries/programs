@@ -14,8 +14,8 @@ up from row to row. The words are made as `Status` is read and are all the view 
 call an account answers, and the page draws again only when one of a row's words changed. Every word
 wraps inside its own column and never runs over the next: a text is stretched in a column, never a flex
 item of a row, whose least width would be its whole line. Under a finger a row's head holds only
-its name and menu; Rename is in the menu and **Sign in again** is a full-width button under the
-row. In large letters, where they have no room beside each other, the menu goes under the name.
+its name and menu; Rename is in the menu and **Sign in again** or **Enter a new key** is a full-width
+button under the row. In large letters, where they have no room beside each other, the menu goes under the name.
 
 - **Name.** The public display name its registrant gave it (`Register`'s `label`, changed with
   `Label`), or the key it was added under when it has none; with a name, the key follows it.
@@ -23,8 +23,9 @@ row. In large letters, where they have no room beside each other, the menu goes 
   (below). To everyone else, who added it, by the name identity holds for that account
   (identity's `Get`, asked once for each registrant), never its number. When the provider names no
   login, the row says only that, never the node's reason.
-- **Standing.** One short word with its tone: Ready, Limited, Not reached, Waiting, Signed out or
-  Not running. Not reached is an account whose node could not send its last call (model's
+- **Standing.** One short word with its tone: Ready, Limited, Not reached, Waiting, Signed out (Key
+  refused, of an API key) or Not running. To everyone but the account that added it, an account out of
+  use also says who can mend it. Not reached is an account whose node could not send its last call (model's
   `Unreached`), with when and why under it; calls still go to it, and the word leaves once its
   provider answers one.
   The word never carries a time, so it fits its column. Under Limited, the limit its provider said
@@ -33,7 +34,8 @@ row. In large letters, where they have no room beside each other, the menu goes 
   provider's raw answer) are not shown; the row says the provider no longer takes the sign-in.
 - **Usage.** Every usage item model holds is a meter with its reset, whatever its provider, then
   when it was read and whether the account was used since. Where model holds no reading the row
-  says "Usage unknown" and why; it never draws 0%. An item is labelled from its own name as its
+  says "Usage unknown" and why; it never draws 0%. Where the last read failed, **Read again** sends
+  `AskUsage`, and the row says "Reading it now" as model asks. An item is labelled from its own name as its
   provider gave it: a part that names a length is said as one (5 hours, 7 days), every other part
   as the provider wrote it (`unified · 7d_oi`). The view names no provider and no item, so an item a
   provider starts reporting shows with no change here.
@@ -43,8 +45,10 @@ row. In large letters, where they have no room beside each other, the menu goes 
 
 - **Add an account…** opens the form. The provider (Anthropic, OpenAI, Google) is picked from a
   searchable picker (`design::picker`), then that provider's ways (a subscription sign-in, an API
-  key) when it has more than one, a name, and the node that holds it, picked the same way and
-  called by whom it belongs to (halo's `Node`, then identity's name). Then come either an API key
+  key) when it has more than one, a name, and the node that holds it, called by whom it belongs to
+  (halo's `Node`, then identity's name) and picked the same way where there is more than one. While
+  no node is known to run model the form holds none of these: it says it is reading, why it could not
+  with a way to try again, or that no node runs Model, with **Open Nodes**. Then come either an API key
   or the provider's sign-in page. The providers and their ways are what model answers to `Ways`
   (read with the nodes that run model), so a provider or a way model adds joins the picker and the
   form with no change here and no app release; this view holds no fact of any provider. What
@@ -52,16 +56,19 @@ row. In large letters, where they have no room beside each other, the menu goes 
   sends `Register`. A plan whose provider asks for terms to be shown (Google AI Ultra's Unpaid
   Services terms) shows the `terms` line `Ways` gives it.
 - On the rows they added a person sees **Rename** (`Label`), **Show email** on a subscription
-  sign-in whose email this device does not hold yet, and **Sign in again** on a lapsed one, which
-  sends `Add`, replacing that login and keeping its name.
+  sign-in whose email this device does not hold yet, and on one out of use **Sign in again**, or
+  **Enter a new key** for an API key, which sends `Add`, replacing the login and keeping its name.
 - One form is open at a time, and it holds what it asks for: closing it (Cancel, Back) ends that,
   whether its node answers or not, and the rest of the page is free. A write already sent is not taken
   back by closing its form. How it ended is said on the form that sent it, or on the page once that
-  form is closed, and never on another form.
+  form is closed, and never on another form. A write a row sent with no form (a move, **Read again**)
+  shows on that row while it is on its way, and why it was refused after (`OnRow`). Each is counted
+  until it ends, so another press puts away only what was said already, never what is still to come;
+  where the row is gone by then, the page says it.
 - The row's menu holds **Move up** and **Move down** for a member of model's owners group
   (`Ahead`, naming the account it passes, so it says the same whatever moved since the row was
-  drawn) and **Remove…** (`Remove`), which asks before it sends and closes as done where another
-  device removed it already. A **Rename** left as it was sends nothing. model moves an account that
+  drawn) and, on a row they added, **Remove…** (`Remove`, which model takes from that account alone),
+  which asks before it sends and closes as done where another device removed it already. A **Rename** left as it was sends nothing. model moves an account that
   cannot answer to the end by itself once another takes its calls, so a limited one moved up goes
   back down at the next call.
 

@@ -7,8 +7,8 @@ use view::faces::{Picture, Wearer};
 use view::prelude::*;
 use view::{Div, FontWeight};
 
-use super::back;
 use super::model_pick::{Asked, Ids, Named, Picked, parts};
+use super::{back, opens_models};
 use crate::Agents;
 use crate::read::Roster;
 use crate::team::TITLE;
@@ -56,13 +56,8 @@ pub(super) fn empty(
             let button = design::button("agents-empty-team", TITLE, ladder, theme, start);
             Some(sized(button.kind(design::Kind::Primary), ladder))
         }
-        false => ducklink::mint(&view.chain, model_contract::PROGRAM, &[]).map(|link| {
-            let open = move |_: &ClickEvent, _: &mut view::Window, cx: &mut App| {
-                cx.host().open_link(&link);
-            };
-            let button = design::button("agents-empty-models", "Open Models", ladder, theme, open);
-            sized(button.kind(design::Kind::Primary), ladder)
-        }),
+        false => opens_models("agents-empty-models".to_owned(), &view.chain, theme, ladder)
+            .map(|models| sized(models.kind(design::Kind::Primary), ladder)),
     };
     let create = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.start_create(cx));
     let words = "Create an agent…";
@@ -192,7 +187,8 @@ pub(super) fn body(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladde
                 .child(
                     design::button("team-set-up", view.team.verb(), ladder, theme, set_up)
                         .kind(design::Kind::Primary)
-                        .enabled(!sending && model.is_some()),
+                        .busy(sending)
+                        .enabled(model.is_some()),
                 )
                 .child(
                     design::button("team-cancel", "Cancel", ladder, theme, cancel)

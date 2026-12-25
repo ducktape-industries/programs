@@ -17,7 +17,7 @@ use crate::told::tell;
 use crate::ui::work::{called, says};
 use crate::waits::held_by;
 use crate::walked::List;
-use crate::words::place_label;
+use crate::words::{place_label, serving_of};
 use crate::work::{Page, Row, Shelf, Shelved, Stands};
 
 const FIRST: usize = 5;
@@ -65,6 +65,8 @@ pub(crate) struct Stop {
     pub line: Line,
     pub why: String,
     pub whole: Option<String>,
+    /// No account of its agent's provider is ready, so asking again would stop it the same way.
+    pub is_unserved: bool,
 }
 
 impl Stop {
@@ -113,7 +115,9 @@ pub(crate) struct Read {
     pub finished: Listed,
     pub waiting: Listed,
     pub refused: Option<String>,
+    /// Whether an act is under way, and the conversation it asks again if it is that.
     pub sending: bool,
+    pub asks_again: Option<u64>,
 }
 
 /// What an agent has at work now, one a piece however many conversations are at it.
@@ -164,6 +168,7 @@ pub(crate) struct Front {
     over: Option<usize>,
     every: BTreeSet<u64>,
     whole: BTreeSet<u64>,
+    pub answers: design::Answers,
     left: Option<Way>,
 }
 
@@ -475,7 +480,12 @@ impl Agents {
             words: format!("{agent}: {why}"),
             ..self.front_line(Shelf::Failing, row)
         };
-        Some(Stop { line, why, whole })
+        Some(Stop {
+            line,
+            why,
+            whole,
+            is_unserved: serving_of(self, row.lead.agent) == Some(0),
+        })
     }
 
     fn front_ask(&self, row: &Row) -> (Ask, (String, Option<String>)) {
@@ -560,6 +570,10 @@ impl Agents {
                 rows.map(|row| self.front_line(Shelf::Held, row)).collect()
             }),
         });
+        let asks_again = match self.acting.as_ref().and_then(|sent| sent.asks.as_ref()) {
+            Some(Op::Retry { thread }) => Some(*thread),
+            _ => None,
+        };
         let roll = self.roll();
         let cards = roll.roster.ready().into_iter().flat_map(|all| all.cards());
         let agents = cards.map(|card| {
@@ -586,6 +600,7 @@ impl Agents {
             waiting: listed(Shelf::Waiting),
             refused: (self.record().refusal(&work.finished())).map(design::sentence),
             sending: self.acting.is_some(),
+            asks_again,
         }
     }
 

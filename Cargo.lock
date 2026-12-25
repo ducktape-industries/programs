@@ -1983,6 +1983,8 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "compute",
+ "ducklink",
+ "files-contract",
  "halo-extension-compute-contract",
  "identity",
  "serde",
@@ -6676,6 +6678,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
+ "ducklink",
  "ed25519-dalek",
  "halo-contract",
  "halo-extension-model-contract",

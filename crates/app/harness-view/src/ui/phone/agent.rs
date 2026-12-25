@@ -13,7 +13,8 @@ use crate::setup::Press;
 use crate::ui::setup::editor;
 use crate::ui::ways::{self, Way};
 use crate::ui::{
-    agent_gone, agent_to_come, is_said_by_its_day, sessions_more, sessions_toggle, state_badge,
+    agent_gone, agent_to_come, is_said_by_its_day, opens_models, opens_the_file, sessions_more,
+    sessions_toggle, state_badge, unnamed,
 };
 use crate::usage::Tab;
 use crate::walked::List;
@@ -103,9 +104,8 @@ fn read_through(
     let Some(setup) = detail.setup.as_ref() else {
         return agent_gone(agent, theme, ladder).into_any_element();
     };
-    let serving = serving_of(view, agent).unwrap_or_default();
     let reached = setup.configured.reached();
-    let stopped = reached.and_then(|_| no_node_words(serving));
+    let stopped = reached.filter(|_| serving_of(view, agent) == Some(0));
     let tab = view.usage().tab;
     div()
         .flex()
@@ -118,12 +118,22 @@ fn read_through(
             notice(
                 "agent-problem",
                 format!("{problem} {PROBLEM_CAPTION}"),
+                opens_the_file(view, setup, theme, ladder),
                 true,
                 theme,
                 ladder,
             )
         }))
-        .children(stopped.map(|words| notice("agent-no-node", words, true, theme, ladder)))
+        .children(stopped.map(|reached| {
+            let words = no_node_words(reached.provider);
+            let models = opens_models(
+                "agent-no-node-models".to_owned(),
+                &view.chain,
+                theme,
+                ladder,
+            );
+            notice("agent-no-node", words, models, true, theme, ladder)
+        }))
         .child(crate::usage::tabs(
             view,
             detail.threads.len(),
@@ -445,7 +455,7 @@ fn model_part(
         ladder,
     ));
     if let Some((_, config)) = setup.configured.config() {
-        let serving = serving_of(view, setup.agent).unwrap_or_default();
+        let serving = serving_of(view, setup.agent);
         facts = facts
             .child(fact(
                 "part-model",
@@ -846,6 +856,7 @@ fn renaming(
             )
             .label(renames(name)),
         )
+        .children(unnamed(view, theme))
         .child(design::form_verbs(
             design::button("agent-rename-cancel", "Cancel", ladder, theme, cancel)
                 .kind(design::Kind::Quiet),

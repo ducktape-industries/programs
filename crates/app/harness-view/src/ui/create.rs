@@ -60,7 +60,7 @@ pub(super) fn render(
                 .child(
                     design::button("create-next", draft.verb(), ladder, theme, advance)
                         .kind(design::Kind::Primary)
-                        .enabled(!sending),
+                        .busy(sending),
                 )
                 .child(
                     design::button("create-cancel", "Cancel", ladder, theme, cancel)
@@ -180,8 +180,7 @@ fn fields(
                         input(
                             Input::new("create-max-tokens", &draft.max_tokens, "Max output tokens"),
                             theme,
-                        )
-                        .placeholder("4096"),
+                        ),
                         theme,
                     )
                     .w(px(200.)),

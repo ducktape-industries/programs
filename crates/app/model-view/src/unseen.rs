@@ -19,7 +19,7 @@ pub(crate) enum News {
 impl Form {
     pub(crate) fn done(&self) -> &'static str {
         match &self.asks {
-            Asks::Add(adding) if adding.again.is_some() => "Signed in again",
+            Asks::Add(adding) if adding.again.is_some() => "Account updated",
             Asks::Add(_) => "Account added",
             Asks::Rename(..) => "Account renamed",
             Asks::Remove(_) => "Account removed",
@@ -49,7 +49,8 @@ impl Models {
         if let Some(form) = self.form.as_ref().map(Entity::get) {
             return form.tells();
         }
-        if let Some(problem) = &self.problem {
+        let refused = (self.on_rows.iter().rev()).find_map(|row| row.refused.as_ref());
+        if let Some(problem) = self.problem.as_ref().or(refused) {
             return Some(design::Said::alert(problem.clone()));
         }
         let said = match self.news.as_ref()? {

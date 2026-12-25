@@ -431,10 +431,15 @@ pub(crate) fn read_at(configured: &Configured) -> String {
     }
 }
 
-pub(crate) fn model_more(setup: &AgentSetup, serving: usize) -> Option<String> {
-    let reached = setup.configured.reached()?;
-    let ready = design::plural(serving as u64, "account", "accounts");
-    Some(format!(" · {} · {ready} ready", reached.provider))
+pub(crate) fn model_more(setup: &AgentSetup, serving: Option<usize>) -> Option<String> {
+    let provider = setup.configured.reached()?.provider;
+    Some(match serving {
+        None => format!(" · {provider}"),
+        Some(serving) => {
+            let ready = design::plural(serving as u64, "account", "accounts");
+            format!(" · {provider} · {ready} ready")
+        }
+    })
 }
 
 pub(crate) fn configured_words(configured: &Configured) -> String {
@@ -483,6 +488,10 @@ pub(crate) fn tools_words(detail: &Detail, name: &str) -> String {
 pub(crate) fn file_link(chain: &str, path: &str) -> Option<String> {
     let segments: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
     ducklink::mint(chain, files_contract::PROGRAM, &segments)
+}
+
+pub(crate) fn models_link(chain: &str) -> Option<String> {
+    ducklink::mint(chain, model_contract::PROGRAM, &[])
 }
 
 pub(crate) fn prompt_words(configured: &Configured) -> String {
@@ -783,9 +792,9 @@ pub(crate) fn network(chain: &str) -> &str {
     chain.split_once('#').map_or(chain, |(label, _)| label)
 }
 
-pub(crate) fn no_node_words(serving: usize) -> Option<&'static str> {
-    (serving == 0).then_some(
-        "The model is not asked; the agent stays silent in chat. A node's owner says in model which of the service's accounts the node holds.",
+pub(crate) fn no_node_words(provider: &str) -> String {
+    format!(
+        "No node holds a ready {provider} account. The model is not asked, and the agent stays silent in chat."
     )
 }
 

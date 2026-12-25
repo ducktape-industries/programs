@@ -168,6 +168,8 @@ pub(crate) struct Filter {
     pub label: String,
 }
 
+const REFRESH: &str = "usage-refresh";
+
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct State {
@@ -190,6 +192,11 @@ pub(crate) struct State {
     pub data: Reread<Dashboard>,
     #[serde(skip)]
     pub calls: Reread<Calls>,
+    /// Whether Refresh was pressed and its figures are not read yet.
+    #[serde(skip)]
+    refreshes: bool,
+    #[serde(skip)]
+    answers: design::Answers,
     #[serde(skip)]
     reached: Option<(Walk, usize)>,
     /// The time its tables' "ago" is counted from.
@@ -711,8 +718,20 @@ impl State {
             |usage| &mut usage.data,
             move |usage, reading| load(reading.host(), agent, interval, usage.tip, shown),
             Self::read_dashboard,
-            Self::age,
+            Self::dashboard_landed,
         );
+    }
+
+    fn dashboard_landed(&mut self, cx: &mut Context<Self>) {
+        self.age(cx);
+        if !std::mem::take(&mut self.refreshes) {
+            return;
+        }
+        let is_read = self.data.ready().is_some() & self.data.refused().is_none();
+        if is_read {
+            self.answers.give(REFRESH, cx);
+        }
+        cx.notify();
     }
 
     fn read_calls(&mut self, cx: &mut Context<Self>) {
@@ -780,6 +799,7 @@ impl State {
             self.select(interval);
             self.filter = filter;
         }
+        self.refreshes = self.asked().is_some();
         self.read(cx);
         cx.notify();
     }

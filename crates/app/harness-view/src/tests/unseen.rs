@@ -218,6 +218,8 @@ fn a_press_asked_for_again_says_what_it_does_and_keeps_the_keys() {
 #[test]
 fn a_refused_write_is_told_at_once() {
     let (mut cx, _) = of_width(1280.);
+    cx.host()
+        .refuse::<Submit<Identity>>(program::code::UNAUTHORIZED, "account 7 may not");
     cx.simulate_click("agent-12");
     cx.run_until_parked();
     cx.simulate_click("agent-rename");
@@ -226,8 +228,15 @@ fn a_refused_write_is_told_at_once() {
     cx.simulate_input("agent-rename-name", "");
     cx.simulate_click("agent-rename-save");
     cx.run_until_parked();
-    let why = Some((view::Role::Alert, "Name the agent.".to_owned()));
-    assert_eq!(told(&cx, "agents-told"), why);
+    let unnamed = cx.interactivity("agent-rename-problem");
+    assert_eq!(unnamed.role, Some(view::Role::Alert));
+    assert!(cx.has_text("Name the agent."), "{:?}", cx.texts());
+    cx.simulate_input("agent-rename-name", "Scout II");
+    cx.simulate_click("agent-rename-save");
+    cx.run_until_parked();
+    let (role, why) = told(&cx, "agents-told").expect("the refusal is told");
+    assert_eq!(role, view::Role::Alert);
+    assert!(cx.has_text(&why), "{why}: {:?}", cx.texts());
 }
 
 #[test]

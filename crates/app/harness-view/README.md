@@ -67,7 +67,7 @@ answer has stopped is harness's to say: where `WokenBy` names a wake that asks t
 goes on by itself, so it is among what is being worked on and says it is asked again (`Stands::Again`);
 where it names none it stands first, in red, with why (`Stands::Failing`), and "Try again" sends harness
 `Retry`. Why is said up to the first line break or the first `{` or `<`, where a provider's own answer
-begins, and the whole of it is a press behind.
+begins, and the whole of it is a press behind, where another press copies it.
 
 What waits on the reader follows, as the shared cards of `working-view` (`asks`): "Answer" goes to the
 room the agent listens in, or else to the thing itself, whose own program shows what it waits for. Then
@@ -298,7 +298,8 @@ the numbers in it and one question for each row drawn:
   first rows of the hours that are over and, for each name `UsageNames` says is used now, one
   `UsageSums` (`usage::ranked`): a name in neither cannot rank above those rows. Only the open tab is
   followed: Metrics its sums, Calls its calls. Behind every tab stands the number of calls,
-  which the Calls tab is labelled with (`usage::count`).
+  which the Calls tab is labelled with (`usage::count`). Refresh moves the range up to now and says the
+  figures are up to date once they are read, or why they were not, over the ones that stand.
 - The day's work asks, of each agent that moved in it, `UsageThreadHours` for the hours that are over
   and for the hour being spent. The conversations those name are asked in blocks of neighbouring
   numbers, `OpenedAt`, `StandingOf` and `LinksOf` for each block: hundreds move in a day, so one
@@ -410,8 +411,11 @@ A create, an edit, a save of a setup, the first team and each act on an agent or
 by the view and heard to its end whatever page stands by then (`src/sends.rs`). One that got no answer
 is followed on the chain, so its form waits until a block says how it ended. The form that sent it
 holds it while it is open and says its refusal; once that form is out of sight the notice says it, with
-what was asked for. Only a reader who stayed where they pressed is taken on: to the agent they made,
-or to the list once they took one back.
+what was asked for. A notice stands until the reader puts it away, acts again or leaves the page. The
+press that was made says it is busy, and the ones beside it are shut meanwhile (`Sent::asks`,
+`ui::asks`); a row of the phone's sheet pressed then closes the sheet, so what is on its way is seen.
+Only a reader who stayed where they pressed is taken on: to the agent they made, or to the list once
+they took one back.
 
 A save of a setup writes what was changed in the form and nothing else. It reads the file as it
 stands then, lays each changed field on it, and each tool or room put to a list or taken off it, and
@@ -431,3 +435,7 @@ The picker draws the models harness keeps for its provider and sends `ListModels
 on one and at every pick of one, so the provider is asked as someone chooses; its question about
 the kept list stands, so the models that changed redraw it. In the create form the list only fills
 the Model field, which takes any name.
+
+Wherever an agent has no account that is ready to answer it, the way to Models stands beside those words
+(`ui::opens_models`): on the agent's page and what its conversation uses, in the picker, and on a line of
+everyone's page that stopped, in place of "Try again", which would stop the same way.

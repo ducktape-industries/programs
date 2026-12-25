@@ -93,8 +93,8 @@ fn the_context_is_asked_once_a_turn_and_only_while_its_page_is_open() {
     assert!(cx.has_text("Context · 50.0k"), "{:?}", cx.texts());
 }
 
-#[test]
-fn a_context_that_was_refused_is_asked_for_as_its_page_opens_again() {
+/// What a conversation uses, its context refused until now.
+fn no_longer_refused() -> TestAppContext {
     let net = Net {
         contexts: vec![(7, report())],
         refuses: Some(|query: &harness::Query| matches!(query, harness::Query::Context { .. })),
@@ -105,8 +105,21 @@ fn a_context_that_was_refused_is_asked_for_as_its_page_opens_again() {
     opens_its_usage(&mut cx);
     assert!(!cx.has_text("Context · 50.0k"), "{:?}", cx.texts());
     shared.borrow_mut().refuses = None;
+    cx
+}
+
+#[test]
+fn a_context_that_was_refused_is_asked_for_as_its_page_opens_again() {
+    let mut cx = no_longer_refused();
     presses(&mut cx, &["used-back"]);
     opens_its_usage(&mut cx);
+    assert!(cx.has_text("Context · 50.0k"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_context_that_was_refused_is_asked_for_by_a_press() {
+    let mut cx = no_longer_refused();
+    presses(&mut cx, &["context-retry"]);
     assert!(cx.has_text("Context · 50.0k"), "{:?}", cx.texts());
 }
 

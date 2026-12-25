@@ -8,8 +8,8 @@ use model::login::{Answer, Drawn, Request, sealed};
 use model::sign_in::Offered;
 use model::{Account, AccountStatus, Kind, Observation, Observations, OriginOfReading, State};
 use view::methods::{
-    CallLane, ChainDoor, HostRandom, KeySign, LinkCatch, StoreSecretGet, StoreSecretSet, Submit,
-    Submitted,
+    CallLane, ChainDoor, HostRandom, KeySign, LinkCatch, LinkPlace, StoreSecretGet, StoreSecretSet,
+    Submit, Submitted,
 };
 use view::testing::TestAppContext;
 
@@ -584,12 +584,248 @@ fn one_who_did_not_add_an_account_is_offered_neither_its_name_nor_its_login() {
     assert!(cx.find("account-email-anthropic-claude-16-1").is_none());
     cx.simulate_touch(true);
     cx.run_until_parked();
-    tap(&mut cx, "account-more-anthropic-claude-16-1");
-    assert!(
-        cx.find("account-sheet-remove").is_some(),
-        "{:?}",
-        cx.texts()
+    let menu = "account-more-anthropic-claude-16-1";
+    assert!(cx.find(menu).is_none(), "model takes no act of theirs");
+    in_the_owners_group(&cx, true);
+    let mut last = held("claude-18-1", None, State::Ready);
+    last.account.owner = EDDY;
+    let mut first = held("claude-16-1", None, State::Ready);
+    first.account.owner = 16;
+    holding(&cx, vec![first, last]);
+    cx.host().stand::<ownership_contract::Contract>().moved();
+    cx.host().stand::<model::Model>().moved();
+    cx.run_until_parked();
+    tap(&mut cx, menu);
+    assert!(cx.find("account-sheet-down").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("account-sheet-remove").is_none());
+}
+
+#[test]
+fn an_account_out_of_use_says_to_others_who_can_mend_it() {
+    let out_of_use = |kind: Kind| {
+        let mut theirs = held("theirs", None, State::Lapsed("revoked".into()));
+        theirs.account.owner = 16;
+        theirs.account.kind = kind;
+        seated(vec![theirs]).0
+    };
+    let signed_out = out_of_use(Kind::Grant);
+    assert!(shows(&signed_out, "Mina can sign it in again."));
+    assert!(signed_out.find("account-again-anthropic-theirs").is_none());
+    let key_refused = out_of_use(Kind::Key);
+    assert!(shows(&key_refused, "Key refused"));
+    assert!(shows(&key_refused, "Mina can give it a new key."));
+}
+
+#[test]
+fn a_key_its_provider_refused_is_replaced_from_its_row() {
+    let mut refused = held(
+        "anthropic-key-18-1",
+        Some("Work"),
+        State::Lapsed("401".into()),
     );
+    refused.account.kind = Kind::Key;
+    let (mut cx, sent) = seated(vec![refused]);
+    cx.host()
+        .handle::<HostRandom>(|count| Ok(vec![4; count as usize]));
+    cx.host().handle::<CallLane>(|_| {
+        let made = model::sign_in::Answer::Made {
+            base: "https://api.anthropic.com".into(),
+            kind: Kind::Key,
+            sealed: vec![1, 2, 3],
+        };
+        Ok(borsh::to_vec(&made).unwrap())
+    });
+    assert!(shows(&cx, "Enter a new key"), "{:?}", cx.texts());
+    tap(&mut cx, "account-again-anthropic-anthropic-key-18-1");
+    assert!(shows(&cx, "New key: Work"), "{:?}", cx.texts());
+    cx.simulate_input("account-key", "sk-live");
+    cx.run_until_parked();
+    tap(&mut cx, "account-add");
+    let sent = sent.borrow();
+    let added = matches!(sent.as_slice(), [model::Op::Add { name, kind: Kind::Key, .. }]
+        if name == "anthropic-key-18-1");
+    assert!(added, "{sent:?}");
+}
+
+const NOT_IN_THE_GROUP: &str = "only the owners group orders them";
+
+#[test]
+fn a_move_is_on_its_way_on_its_row_and_says_there_why_it_was_refused() {
+    let mut cx = moving_up();
+    let on_the_row = "account-said-anthropic-claude-18-2";
+    assert!(cx.find(on_the_row).is_some(), "{:?}", cx.texts());
+    assert!(cx.find(&format!("account-said-{ROW}")).is_none());
+    refuses_what_is_held(&mut cx);
+    assert!(cx.find(on_the_row).is_some(), "{:?}", cx.texts());
+    assert!(cx.find("accounts-problem").is_none());
+    let (role, why) = told(&cx).expect("why it was refused");
+    assert_eq!(role, Role::Alert);
+    assert!(why.contains(NOT_IN_THE_GROUP), "{why}");
+    cx.simulate_touch(false);
+    cx.run_until_parked();
+    tap(&mut cx, "account-rename-anthropic-claude-18-1");
+    assert!(cx.find(on_the_row).is_none(), "the next act puts it away");
+}
+
+fn refuses_what_is_held(cx: &mut TestAppContext) {
+    cx.host().handle::<Submit<model::Model>>(|_| {
+        Ok(Submitted::Refused {
+            frame: [0; 32],
+            until: 9,
+            refusal: Error::new("unauthorized", NOT_IN_THE_GROUP),
+        })
+    });
+    cx.host().answer_held::<Submit<model::Model>>();
+    cx.run_until_parked();
+}
+
+/// Two accounts under a finger, the second's first move up still on its way.
+fn moving_up() -> TestAppContext {
+    let both = ["claude-18-1", "claude-18-2"].map(|name| held(name, None, State::Ready));
+    let (mut cx, _) = seated(both.to_vec());
+    in_the_owners_group(&cx, true);
+    cx.host().stand::<ownership_contract::Contract>().moved();
+    cx.run_until_parked();
+    cx.simulate_touch(true);
+    cx.host().never::<Submit<model::Model>>();
+    cx.run_until_parked();
+    tap(&mut cx, "account-more-anthropic-claude-18-2");
+    tap(&mut cx, "account-sheet-up");
+    cx
+}
+
+#[test]
+fn a_refusal_still_to_come_is_said_whatever_is_pressed_meanwhile() {
+    let on_the_row = "account-said-anthropic-claude-18-2";
+    let is_refused = |cx: &TestAppContext| {
+        let mut said = cx.texts().into_iter();
+        said.any(|words| words.contains(NOT_IN_THE_GROUP))
+    };
+    let mut twice = moving_up();
+    twice.host().handle::<Submit<model::Model>>(|_| {
+        Ok(Submitted::Applied {
+            frame: [0; 32],
+            until: 0,
+            output: Vec::new(),
+        })
+    });
+    tap(&mut twice, "account-more-anthropic-claude-18-2");
+    tap(&mut twice, "account-sheet-up");
+    assert!(twice.find(on_the_row).is_some(), "the first is on its way");
+    let mut other = moving_up();
+    tap(&mut other, &format!("account-more-{ROW}"));
+    tap(&mut other, "account-sheet-down");
+    let mut form = moving_up();
+    tap(&mut form, "accounts-add");
+    tap(&mut form, "account-cancel");
+    for mut cx in [twice, other, form] {
+        assert!(!is_refused(&cx), "{:?}", cx.texts());
+        refuses_what_is_held(&mut cx);
+        assert!(cx.find(on_the_row).is_some(), "{:?}", cx.texts());
+        assert!(is_refused(&cx), "{:?}", cx.texts());
+    }
+    let mut gone = moving_up();
+    holding(&gone, vec![held("claude-18-1", None, State::Ready)]);
+    gone.host().stand::<model::Model>().moved();
+    gone.run_until_parked();
+    refuses_what_is_held(&mut gone);
+    assert!(
+        gone.find("accounts-problem").is_some(),
+        "{:?}",
+        gone.texts()
+    );
+    assert!(is_refused(&gone), "{:?}", gone.texts());
+}
+
+#[test]
+fn a_usage_read_that_failed_is_asked_for_again_from_its_row() {
+    let mut unread = held("claude-18-1", None, State::Ready);
+    unread.last_check = Some((NOON, model::Reading::Unread("timed out".into())));
+    let (mut cx, sent) = seated(vec![unread.clone()]);
+    let again = format!("account-reread-{ROW}");
+    unread.checking = true;
+    holding(&cx, vec![unread]);
+    tap(&mut cx, &again);
+    assert!(matches!(sent.borrow().as_slice(), [model::Op::AskUsage]));
+    assert!(shows(&cx, "Reading it now."), "{:?}", cx.texts());
+    assert!(cx.find(&again).is_none());
+}
+
+#[test]
+fn the_accounts_that_could_not_be_read_are_read_again_by_a_press() {
+    let (mut cx, _) = seated(vec![held("claude-18-1", None, State::Ready)]);
+    cx.host()
+        .refuse::<Query<model::Model>>("unavailable", "The node is away.");
+    cx.open::<Models>();
+    cx.run_until_parked();
+    assert!(shows(&cx, "The node is away."), "{:?}", cx.texts());
+    holding(&cx, vec![held("claude-18-1", None, State::Ready)]);
+    tap(&mut cx, "accounts-retry");
+    assert!(cx.find(&format!("account-{ROW}")).is_some());
+}
+
+fn with_model_on(cx: &TestAppContext, nodes: &'static [u8]) {
+    cx.host()
+        .handle::<Query<halo_contract::Contract>>(move |query| {
+            Ok(match query {
+                halo_contract::Query::SlotsOf { program, .. } => {
+                    let placements = nodes.iter().map(|at| halo_contract::Placement {
+                        node: vec![*at; 32],
+                        ..placed(program.clone())
+                    });
+                    halo_contract::Reply::SlotsOf {
+                        height: 1,
+                        placements: placements.collect(),
+                        next: None,
+                    }
+                }
+                halo_contract::Query::Node { .. } => halo_contract::Reply::Node(None),
+                other => panic!("unexpected halo query: {other:?}"),
+            })
+        });
+    cx.host().stand::<halo_contract::Contract>().moved();
+}
+
+#[test]
+fn an_account_is_added_only_where_a_node_can_hold_it_and_the_form_says_what_to_do_until_then() {
+    let (mut cx, _) = seated(Vec::new());
+    cx.host()
+        .refuse::<Query<halo_contract::Contract>>("unavailable", "The node is away.");
+    cx.open::<Models>();
+    cx.host().stream::<HostSession>().send(Session {
+        account: Some(EDDY),
+        signer: "ab".repeat(32),
+        chain_id: "garage#0a1b2c3d".into(),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    tap(&mut cx, "accounts-add");
+    assert!(shows(&cx, "The node is away."), "{:?}", cx.texts());
+    let fields = ["account-provider", "account-label", "account-add"];
+    let asks = |cx: &TestAppContext| fields.map(|field| cx.find(field).is_some());
+    assert_eq!(asks(&cx), [false; 3]);
+
+    with_model_on(&cx, &[]);
+    tap(&mut cx, "account-node-retry");
+    assert_eq!(asks(&cx), [false; 3]);
+    tap(&mut cx, "account-open-nodes");
+    assert_eq!(
+        cx.host().visited(LinkPlace::Here),
+        ["duck://garage-0a1b2c3d/halo"]
+    );
+
+    with_model_on(&cx, &[1]);
+    cx.run_until_parked();
+    assert_eq!(asks(&cx), [true; 3]);
+    assert!(
+        cx.find("account-node").is_none(),
+        "nothing to choose between"
+    );
+    assert!(shows(&cx, "0101"), "{:?}", cx.texts());
+
+    with_model_on(&cx, &[1, 2]);
+    cx.run_until_parked();
+    assert!(cx.find("account-node").is_some());
 }
 
 #[test]
@@ -743,15 +979,18 @@ fn a_provider_with_two_ways_offers_both_and_its_key_way_asks_for_the_key() {
 }
 
 #[test]
-fn the_node_is_named_by_whom_it_belongs_to_and_picked_from_its_picker() {
+fn the_node_is_named_by_whom_it_belongs_to_and_picked_from_its_picker_where_there_are_more() {
     let (mut cx, _) = seated(Vec::new());
     tap(&mut cx, "accounts-add");
     assert!(shows(&cx, "Mina's node"), "{:?}", cx.texts());
     assert!(shows(&cx, &words::short(&node())), "{:?}", cx.texts());
+    with_model_on(&cx, &[1, 2]);
+    cx.run_until_parked();
+    assert!(shows(&cx, "0101"), "{:?}", cx.texts());
     open_picker(&mut cx, "account-node");
-    tap(&mut cx, "account-node-0");
+    tap(&mut cx, "account-node-1");
     assert!(cx.find("account-node-search").is_none());
-    assert!(shows(&cx, "Mina's node"), "{:?}", cx.texts());
+    assert!(shows(&cx, "0202"), "{:?}", cx.texts());
 }
 
 #[test]

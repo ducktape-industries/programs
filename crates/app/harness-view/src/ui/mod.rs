@@ -20,7 +20,7 @@ pub(crate) mod tokens;
 mod ways;
 pub(crate) mod work;
 
-use harness_contract::Thinking;
+use harness_contract::{AgentSetup, Thinking};
 use view::design::{Face, Ladder, Rim};
 use view::design::{fonts, space, text};
 use view::faces::Worn;
@@ -29,7 +29,7 @@ use view::{Div, FontWeight, Stateful};
 
 use crate::lately::Listed;
 use crate::usage::Tab;
-use crate::words::{thinking_short, thinking_words};
+use crate::words::{file_link, models_link, no_node_words, thinking_short, thinking_words};
 use crate::{Agents, Look, Screen, State};
 
 const LIST: f32 = 288.;
@@ -191,12 +191,11 @@ pub(crate) fn render(view: &Agents, ladder: &Ladder, cx: &mut Context<Agents>) -
         .bg(theme.background)
         .text_color(theme.foreground)
         .text_size(text::BODY)
-        .children(
-            view.notice
-                .clone()
-                .map(|notice| panel("agents-notice", theme.warning_soft, &theme).child(notice))
-                .map(|notice| notice.when(stands_whole, |notice| notice.m(space::BLOCK))),
-        )
+        .children(view.notice.clone().map(|notice| {
+            let strip = panel("agents-notice", theme.warning_soft, &theme);
+            let strip = strip.when(stands_whole, |strip| strip.m(space::BLOCK));
+            noticed(strip, notice, cx, &theme, ladder)
+        }))
         .children(view.acting.as_ref().map(|sent| {
             let doing = sent.doing.clone();
             panel("agents-doing", theme.surface, &theme)
@@ -538,26 +537,82 @@ pub(crate) fn thinking_picker(
 
 pub(crate) fn no_node(
     id: &'static str,
-    services: &str,
-    serving: usize,
+    view: &Agents,
+    (provider, serving): (&str, usize),
     theme: &Theme,
+    ladder: &Ladder,
 ) -> Option<Stateful<Div>> {
-    let shown = panel(id, theme.danger_soft, theme);
-    let shown = match serving {
-        0 => shown
-                .child(div().font_weight(FontWeight::MEDIUM).child(format!(
-                    "No node holds a ready {services} account. The model is not asked, and the agent stays silent in chat."
-                )))
-                .child(caption("What a node's owner does:", theme))
-                .child(format!(
-                    "1. Places model on the node and writes the {services} accounts into its accounts secret."
-                ))
-                .child(format!(
-                    "2. Says in model which {services} accounts the node holds."
-                )),
-        _ => return None,
+    (serving == 0).then(|| {
+        let words = no_node_words(provider);
+        let models = opens_models(format!("{id}-models"), &view.chain, theme, ladder);
+        panel(id, theme.danger_soft, theme)
+            .child(div().font_weight(FontWeight::MEDIUM).child(words))
+            .children(models.map(|models| div().flex().pt(space::XS).child(models)))
+    })
+}
+
+/// A press that goes to what mends what is said beside it.
+pub(crate) fn opens(
+    id: String,
+    words: &'static str,
+    link: String,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> design::Button<impl Fn(&ClickEvent, &mut view::Window, &mut App) + 'static + use<>> {
+    let open = move |_: &ClickEvent, _: &mut view::Window, cx: &mut App| {
+        cx.host().open_link(&link);
     };
-    Some(shown)
+    let button = design::button(SharedString::from(id), words, ladder, theme, open);
+    button.kind(design::Kind::Outline)
+}
+
+/// The way to Models, where a provider's accounts are added and mended.
+pub(crate) fn opens_models(
+    id: String,
+    chain: &str,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<design::Button<impl Fn(&ClickEvent, &mut view::Window, &mut App) + 'static + use<>>> {
+    models_link(chain).map(|link| opens(id, "Open Models", link, theme, ladder))
+}
+
+/// A press that asks harness `op`: busy while that is under way, and shut while another act is.
+fn asks<F>(button: design::Button<F>, view: &Agents, op: &harness_contract::Op) -> design::Button<F>
+where
+    F: Fn(&ClickEvent, &mut view::Window, &mut App) + 'static,
+{
+    let acting = view.acting.as_ref();
+    let is_asked = acting.is_some_and(|sent| sent.asks.as_ref() == Some(op));
+    button.busy(is_asked).enabled(is_asked || acting.is_none())
+}
+
+/// What went wrong, on the strip each look draws it on, until the reader puts it away or acts again.
+fn noticed(
+    strip: Stateful<Div>,
+    notice: String,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
+    let dismiss = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| {
+        view.notice = None;
+        cx.notify();
+    });
+    let glyph = design::icon("x", ladder.icon);
+    let dismiss = design::icon_button(
+        "agents-notice-dismiss",
+        glyph,
+        "Dismiss",
+        ladder,
+        theme,
+        dismiss,
+    );
+    strip
+        .flex_row()
+        .items_center()
+        .gap(space::SM)
+        .child(div().flex_1().min_w_0().child(notice))
+        .child(dismiss)
 }
 
 pub(crate) const REVOKED: &str = "agents-revoked";
@@ -642,6 +697,24 @@ fn picked_row(
             false => theme.border,
         });
     design::pressed_row(design::wraps(row, ladder), ladder)
+}
+
+/// The way to the file an agent is configured in, for whoever has to mend it.
+fn opens_the_file(
+    view: &Agents,
+    setup: &AgentSetup,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<design::Button<impl Fn(&ClickEvent, &mut view::Window, &mut App) + 'static + use<>>> {
+    let id = "agent-problem-file".to_owned();
+    file_link(&view.chain, &setup.path).map(|link| opens(id, "Open the file", link, theme, ladder))
+}
+
+/// What a rename says under its field while no name is in it.
+fn unnamed(view: &Agents, theme: &Theme) -> Option<Stateful<Div>> {
+    let is_empty = view.rename.text().trim().is_empty();
+    let is_said = view.is_unnamed & is_empty;
+    is_said.then(|| refusal("agent-rename-problem", "Name the agent.".to_owned(), theme))
 }
 
 fn refusal(id: &'static str, why: String, theme: &Theme) -> Stateful<Div> {

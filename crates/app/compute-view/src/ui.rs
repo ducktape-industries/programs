@@ -5,7 +5,7 @@ use view::design::{Column, Ladder, Nav, Page, Tone, WidthClass};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use crate::{Board, Compute, Offer, Place, Placed, Run};
+use crate::{Board, Compute, Offer, Placed, Run};
 
 const NUMBER: Column = Column::Fixed(design::widths::NUMBER);
 const STATE: Column = Column::Fixed(design::widths::LABEL);
@@ -82,6 +82,7 @@ fn placed_word(run: &Run) -> (&'static str, Tone) {
     match run.placed {
         Placed::Running => ("Running", Tone::Good),
         Placed::Queued => ("Queued", Tone::Quiet),
+        Placed::Ended => ("Ended", Tone::Quiet),
     }
 }
 
@@ -96,8 +97,9 @@ fn what_runs(run: &Run) -> String {
 
 fn since(run: &Run) -> String {
     match run.placed {
-        Placed::Running => format!("claimed at {}", design::grouped(run.since)),
-        Placed::Queued => format!("asked at {}", design::grouped(run.since)),
+        Placed::Running => format!("claimed at {}", run.since),
+        Placed::Queued => format!("asked at {}", run.since),
+        Placed::Ended => "ended".to_owned(),
     }
 }
 
@@ -124,7 +126,7 @@ fn offer_key(offer: &Offer) -> String {
 }
 
 fn one_page(view: &Compute, cx: &App) -> bool {
-    if view.place.run().is_none() {
+    if view.run.ready().is_none() {
         return design::one_page(design::widths::SIDE, cx);
     }
     let rem = cx.rem_size();
@@ -166,6 +168,7 @@ fn offer_row(offer: &Offer, picked: bool, ladder: &Ladder, theme: &Theme) -> Sta
 }
 
 fn offers_pane(
+    view: &Compute,
     board: &Board,
     picked: Option<&Offer>,
     one_page: bool,
@@ -186,7 +189,7 @@ fn offers_pane(
         let is_picked = picked.is_some_and(|picked| picked.node == offer.node);
         let chosen = offer.node.clone();
         let pressed = cx.listener(move |view: &mut Compute, _: &ClickEvent, window, cx| {
-            view.go(Place::Node(chosen.clone()), cx);
+            view.open_node(chosen.clone(), cx);
             if one_page & !window.touch() {
                 window.focus("compute-offer-page-back");
             }
@@ -200,16 +203,10 @@ fn offers_pane(
                 .on_click(pressed),
         );
     }
-    if board.more {
-        let more = cx.listener(|view: &mut Compute, _: &ClickEvent, _, cx| view.show_more(cx));
-        pane = pane.child(
-            div().p(design::space::BLOCK).child(
-                design::button("more", "Show more", ladder, theme, more)
-                    .named("Show more nodes")
-                    .small(),
-            ),
-        );
-    }
+    let further = design::Further::of(board.more, view.reads_more(), view.board.refused());
+    let more = cx.listener(|view: &mut Compute, _: &ClickEvent, _, cx| view.show_more(cx));
+    let more = design::show_more(further, ("more", "nodes"), ladder, theme, more);
+    pane = pane.children(more);
     pane.child(
         div()
             .flex()
@@ -226,9 +223,16 @@ fn fact(label: &str, value: impl IntoElement, ladder: &Ladder, theme: &Theme) ->
     design::fact(label.to_owned(), value, ladder, theme)
 }
 
-fn key(id: &'static str, node: &str) -> Stateful<Div> {
-    let drawn = design::mono(node.to_owned()).whitespace_normal().id(id);
-    design::read_as(drawn, design::spelled(node))
+fn copied(
+    (id, what, value): (&'static str, &'static str, &str),
+    view: &Compute,
+    cx: &Context<Compute>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Div {
+    design::value_to_copy(id, what, value, ladder, theme)
+        .mono()
+        .copies(&view.answers, |view: &mut Compute| &mut view.answers, cx)
 }
 
 fn listed(words: &[String], none: &str) -> String {
@@ -238,7 +242,13 @@ fn listed(words: &[String], none: &str) -> String {
     }
 }
 
-fn offer_head(offer: &Offer, ladder: &Ladder, theme: &Theme) -> Div {
+fn offer_head(
+    view: &Compute,
+    offer: &Offer,
+    cx: &Context<Compute>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Div {
     let (word, tone) = reach(offer);
     let state = design::status("offer-reach", word, tone, theme);
     let connect = match &offer.connect {
@@ -260,7 +270,13 @@ fn offer_head(offer: &Offer, ladder: &Ladder, theme: &Theme) -> Div {
         ))
         .child(fact(
             "Node key",
-            key("offer-key", &offer.node),
+            copied(
+                ("offer-key", "node key", &offer.node),
+                view,
+                cx,
+                ladder,
+                theme,
+            ),
             ladder,
             theme,
         ))
@@ -306,7 +322,7 @@ fn run_row(
     cx: &mut Context<Compute>,
 ) -> Stateful<Div> {
     let id = run.id;
-    let is_open = view.place.run() == Some(id);
+    let is_open = view.run.ready().is_some_and(|open| open.id == id);
     let opens = cx.listener(move |view: &mut Compute, _: &ClickEvent, window, cx| {
         view.open_run(id, cx);
         let way_out = match one_page(view, cx) {
@@ -348,7 +364,7 @@ fn table_row(
         ))
         .child(cell(WHO, view.who(run.account)))
         .child(cell(WHAT, design::mono(what_runs(run))))
-        .child(cell(SINCE, design::grouped(run.since)));
+        .child(cell(SINCE, run.since.clone()));
     run_row(view, run, line, ladder, theme, cx)
 }
 
@@ -419,27 +435,63 @@ fn runs_section(
     shown
 }
 
-fn run_panel(view: &Compute, run: &Run, ladder: &Ladder, theme: &Theme) -> Div {
+/// Where a run keeps its log and what it made. Files holds nothing there before the run ended.
+fn kept_to(
+    view: &Compute,
+    run: &Run,
+    cx: &Context<Compute>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Option<Div> {
+    let folder = run.what.kept.as_ref()?;
+    let segments: Vec<&str> = folder.split('/').filter(|part| !part.is_empty()).collect();
+    let link = ducklink::mint(&view.chain, files_contract::PROGRAM, &segments);
+    let link = link.filter(|_| run.placed == Placed::Ended);
+    let open = link.map(|link| {
+        let open = design::link("run-kept", "Open in Files", link, ladder, theme);
+        div().flex().child(open)
+    });
+    let folder = copied(("run-folder", "folder", folder), view, cx, ladder, theme);
+    let kept = div().flex().flex_col().child(folder);
+    Some(fact("Kept to", kept.children(open), ladder, theme))
+}
+
+fn run_panel(
+    view: &Compute,
+    run: &Run,
+    cx: &Context<Compute>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Div {
     let what = &run.what;
     let (word, _) = placed_word(run);
     let mut panel = design::section(theme)
         .gap(design::space::XXS)
         .child(fact("State", word, ladder, theme))
         .child(fact("Who asked", view.who(run.account), ladder, theme))
-        .child(fact("Through", run.requester.clone(), ladder, theme))
-        .child(fact("Since", since(run), ladder, theme));
+        .child(fact("Through", run.requester.clone(), ladder, theme));
+    if run.placed != Placed::Ended {
+        panel = panel.child(fact("Since", since(run), ladder, theme));
+    }
     if let Some(node) = &run.node {
-        panel = panel.child(fact("Node", key("run-node", node), ladder, theme));
+        let node = copied(("run-node", "node key", node), view, cx, ladder, theme);
+        panel = panel.child(fact("Node", node, ladder, theme));
     }
     if let Some(why) = &what.unread {
-        return panel.child(fact(
-            "What it runs",
-            format!("unread: {why}"),
-            ladder,
-            theme,
-        ));
+        let unread = format!("unread: {why}");
+        return panel
+            .child(fact("What it runs", unread, ladder, theme))
+            .children(kept_to(view, run, cx, ladder, theme));
     }
     let mono = |text: String| design::mono(text).whitespace_normal();
+    let command = what.command.join(" ");
+    let command = copied(
+        ("run-command", "command", &command),
+        view,
+        cx,
+        ladder,
+        theme,
+    );
     panel
         .child(fact(
             "Label",
@@ -453,7 +505,7 @@ fn run_panel(view: &Compute, run: &Run, ladder: &Ladder, theme: &Theme) -> Div {
             ladder,
             theme,
         ))
-        .child(fact("Command", mono(what.command.join(" ")), ladder, theme))
+        .child(fact("Command", command, ladder, theme))
         .child(fact(
             "Inputs",
             mono(listed(&what.inputs, "none")),
@@ -466,12 +518,7 @@ fn run_panel(view: &Compute, run: &Run, ladder: &Ladder, theme: &Theme) -> Div {
             ladder,
             theme,
         ))
-        .child(fact(
-            "Kept to",
-            mono(what.kept.clone().unwrap_or_else(|| "nowhere".to_owned())),
-            ladder,
-            theme,
-        ))
+        .children(kept_to(view, run, cx, ladder, theme))
 }
 
 fn desktop(
@@ -481,10 +528,10 @@ fn desktop(
     theme: &Theme,
     cx: &mut Context<Compute>,
 ) -> Div {
-    let chosen = (view.place.node()).and_then(|node| board.offer(node));
+    let chosen = (view.node.as_ref()).and_then(|node| board.offer(node));
     let chosen = chosen.or_else(|| board.offers.first());
-    let narrow = view.place.run().is_some();
-    let left = offers_pane(board, chosen, false, ladder, theme, cx)
+    let narrow = view.run.ready().is_some();
+    let left = offers_pane(view, board, chosen, false, ladder, theme, cx)
         .w(design::widths::SIDE)
         .flex_none()
         .border_r_1()
@@ -498,7 +545,7 @@ fn desktop(
         .overflow_y_scroll();
     if let Some(offer) = chosen {
         right = right
-            .child(offer_head(offer, ladder, theme))
+            .child(offer_head(view, offer, cx, ladder, theme))
             .child(runs_section(
                 view,
                 running_runs(offer),
@@ -517,11 +564,16 @@ fn desktop(
         cx,
     ));
     let mut body = div().flex().flex_1().min_h(px(0.)).child(left).child(right);
-    if let Some(run) = view.place.run().and_then(|id| board.run(id)) {
-        let opener = run_key(run.id);
+    if let Some(run) = view.run.ready() {
+        let opener = match run.placed {
+            Placed::Ended => chosen.map(offer_key),
+            Placed::Queued | Placed::Running => Some(run_key(run.id)),
+        };
         let close = cx.listener(move |view: &mut Compute, _: &ClickEvent, window, cx| {
             view.back(cx);
-            window.focus(opener.clone());
+            if let Some(opener) = opener.clone() {
+                window.focus(opener);
+            }
         });
         let named = design::row_title(format!("Run {}", run.id), ladder, theme)
             .id("run-title")
@@ -553,7 +605,7 @@ fn desktop(
                 .border_l_1()
                 .border_color(theme.border)
                 .child(head)
-                .child(run_panel(view, run, ladder, theme)),
+                .child(run_panel(view, run, cx, ladder, theme)),
         );
     }
     body
@@ -567,7 +619,7 @@ fn paged_home(
     cx: &mut Context<Compute>,
 ) -> Stateful<Div> {
     let queued = runs_section(view, queued_runs(board), true, ladder, theme, cx);
-    offers_pane(board, None, true, ladder, theme, cx).child(queued)
+    offers_pane(view, board, None, true, ladder, theme, cx).child(queued)
 }
 
 fn paged_offer(
@@ -584,7 +636,7 @@ fn paged_offer(
         .flex_1()
         .min_h(px(0.))
         .overflow_y_scroll()
-        .child(offer_head(offer, ladder, theme))
+        .child(offer_head(view, offer, cx, ladder, theme))
         .child(runs_section(
             view,
             running_runs(offer),
@@ -602,11 +654,13 @@ fn paged(
     theme: &Theme,
     cx: &mut Context<Compute>,
 ) -> Page {
-    let opened_by = match view.place.run() {
-        Some(id) => Some(run_key(id)),
-        None => (view.place.node())
-            .and_then(|node| board.offer(node))
-            .map(offer_key),
+    let offer = (view.node.as_ref()).and_then(|node| board.offer(node));
+    let run = view.run.ready();
+    let opened_by = match run {
+        Some(run) if run.placed != Placed::Ended => Some(run_key(run.id)),
+        Some(_) if offer.is_some() => Some("compute-offer-page-back".to_owned()),
+        Some(_) => board.offers.first().map(offer_key),
+        None => offer.map(offer_key),
     };
     let back = cx.listener(move |view: &mut Compute, _: &ClickEvent, window, cx| {
         view.back(cx);
@@ -615,7 +669,7 @@ fn paged(
             window.focus(row);
         }
     });
-    if let Some(run) = view.place.run().and_then(|id| board.run(id)) {
+    if let Some(run) = run {
         return design::page(
             "compute-run-page",
             format!("Run {}", run.id),
@@ -630,10 +684,10 @@ fn paged(
                 .flex_1()
                 .min_h(px(0.))
                 .overflow_y_scroll()
-                .child(run_panel(view, run, ladder, theme)),
+                .child(run_panel(view, run, cx, ladder, theme)),
         );
     }
-    match view.place.node().and_then(|node| board.offer(node)) {
+    match offer {
         Some(offer) => design::page(
             "compute-offer-page",
             format!("node {}", offer.short()),
@@ -655,8 +709,10 @@ impl Render for Compute {
         let one_page = one_page(self, cx);
         let ladder = &window.ladder();
         let board = self.board.ready();
+        let is_empty =
+            board.is_some_and(|board| board.offers.is_empty() && board.queued.is_empty());
         let page = match board {
-            Some(board) if board.offers.is_empty() && board.queued.is_empty() => {
+            Some(board) if is_empty & self.run.ready().is_none() => {
                 design::page("compute-page", "Compute", Nav::Child, ladder, &theme)
                     .caption(caption(board))
                     .child(
@@ -707,10 +763,10 @@ impl Render for Compute {
                 }
             }
         };
-        let gone =
-            (self.gone()).map(|id| design::Said::polite(format!("Run {id} has left the list.")));
-        let told = self.told.tells("compute-gone", gone, cx);
-        let is_away = board.is_some() & (self.place() != Place::Home);
+        let ended = self.ended();
+        let ended = ended.map(|id| design::Said::polite(format!("Run {id} ended.")));
+        let told = self.told.tells("compute-ended", ended, cx);
+        let is_away = board.is_some() & (self.node.is_some() | self.run.ready().is_some());
         let deeper = one_page & is_away;
         div()
             .id("compute")

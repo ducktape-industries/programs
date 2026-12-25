@@ -250,10 +250,7 @@ fn a_network_without_a_ready_model_account_is_sent_to_models_first() {
     let (mut cx, _) = seated(net, EDDY);
     assert!(cx.find("agents-empty-team").is_none(), "{:?}", cx.texts());
     cx.simulate_click("agents-empty-models");
-    assert_eq!(
-        cx.host().visited(LinkPlace::Here),
-        ["duck://garage-0a1b2c3d/@ducktape-industries/model"]
-    );
+    assert_eq!(cx.host().visited(LinkPlace::Here), [MODELS]);
 }
 
 #[test]

@@ -99,8 +99,7 @@ fn fields(
         form.children(answers.map(|part| answering(part, theme, ladder)))
             .child(
                 design::field(
-                    Input::new("create-max-tokens", &draft.max_tokens, "Max output tokens")
-                        .placeholder("4096"),
+                    Input::new("create-max-tokens", &draft.max_tokens, "Max output tokens"),
                     ladder,
                     theme,
                 )

@@ -21,7 +21,7 @@ const UNNAMED: &str = "Everyone on the network sees this name, so leave the logi
 
 pub(crate) const SIGN_IN: &str = "Open the sign-in page and sign in, then paste here the code it shows, or the address it ended on.";
 
-const NO_NODE: &str = "No node runs model yet, so no account can be added.";
+const NO_NODE: &str = "An account is held by a node that runs Model, and none does yet. A node's owner turns it on in Nodes.";
 
 const REMOVES: &str = "Model stops asking this account.";
 
@@ -73,7 +73,7 @@ fn identity(
 ) -> Div {
     let account = registered(told);
     let slug = key(&account);
-    let mine = view.me == Some(told.account.owner);
+    let mine = view.is_mine(told);
     let names_login = mine && told.account.kind == model_contract::Kind::Grant;
     let shown = view.login_of(&account).filter(|_| names_login);
     let who = match shown {
@@ -109,6 +109,15 @@ fn identity(
     });
     let title = words::title(told);
     let name = div().font_weight(FontWeight::MEDIUM).child(title);
+    let on_row = view.on_row(&account).map(|row| {
+        let line = div()
+            .id(SharedString::from(format!("account-said-{slug}")))
+            .text_type(ladder.caption);
+        match &row.refused {
+            Some(why) => line.text_color(theme.danger).child(why.clone()),
+            None => design::spinner_after(line.text_color(theme.muted).child("Sending"), theme),
+        }
+    });
     let login = div()
         .id(SharedString::from(format!("account-who-{slug}")))
         .flex()
@@ -123,13 +132,18 @@ fn identity(
         .min_w_0()
         .child(name)
         .child(login)
+        .children(on_row)
 }
 
-fn state(told: &Told, theme: &Theme, ladder: &Ladder) -> Div {
+fn state(view: &Models, told: &Told, theme: &Theme, ladder: &Ladder) -> Div {
     let standing = told.standing.clone();
     let slug = key(&registered(told));
     let id = SharedString::from(format!("account-state-{slug}"));
     let note = standing.note.map(|note| caption(note, theme, ladder));
+    let is_anothers_to_mend = words::is_out_of_use(told) && !view.is_mine(told);
+    let mended_by = words::mended_by(told, view.owners.names());
+    let mended_by = mended_by.filter(|_| is_anothers_to_mend);
+    let mended_by = mended_by.map(|who| caption(who, theme, ladder));
     div()
         .flex()
         .flex_col()
@@ -137,11 +151,30 @@ fn state(told: &Told, theme: &Theme, ladder: &Ladder) -> Div {
         .min_w_0()
         .child(design::status(id, standing.word, standing.tone, theme))
         .children(note)
+        .children(mended_by)
 }
 
-fn usage(told: &Told, theme: &Theme, ladder: &Ladder) -> Div {
-    let slug = key(&registered(told));
+fn usage(
+    view: &Models,
+    told: &Told,
+    cx: &mut Context<Models>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Div {
+    let account = registered(told);
+    let slug = key(&account);
     let bars = told.bars.clone();
+    let asks_again = told.is_read_again_by_asking && view.me.is_some();
+    let again = asks_again.then(|| {
+        let again = cx.listener(move |view: &mut Models, _: &ClickEvent, _, cx| {
+            view.ask_usage(account.clone(), cx);
+        });
+        let id = SharedString::from(format!("account-reread-{slug}"));
+        design::button(id, "Read again", ladder, theme, again)
+            .named(format!("Read the usage again, {}", words::title(told)))
+            .kind(design::Kind::Quiet)
+            .flush()
+    });
     let unknown = bars.is_empty().then(|| {
         div()
             .id(SharedString::from(format!("account-unread-{slug}")))
@@ -149,6 +182,7 @@ fn usage(told: &Told, theme: &Theme, ladder: &Ladder) -> Div {
             .flex_col()
             .child("Usage unknown")
             .child(caption(told.unread.clone(), theme, ladder))
+            .child(div().flex().children(again))
     });
     let meters = bars.into_iter().map(|bar| {
         let id = SharedString::from(format!("account-usage-{slug}-{}", bar.window));
@@ -178,26 +212,26 @@ fn sign_in_again(
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     let held = &told.account;
-    let lapsed = matches!(
-        held.state,
-        model_contract::State::Lapsed(_) | model_contract::State::Failed(_)
-    );
-    let mine = view.me == Some(held.owner);
-    let signs_in = lapsed && mine && held.kind == model_contract::Kind::Grant;
+    let is_mine_to_mend = words::is_out_of_use(told) && view.is_mine(told);
     let slug = key(&registered(told));
-    signs_in.then(|| {
+    let word = match held.kind {
+        model_contract::Kind::Grant => "Sign in again",
+        model_contract::Kind::Key => "Enter a new key",
+        model_contract::Kind::None => return None,
+    };
+    is_mine_to_mend.then(|| {
         let account = held.clone();
         let again = cx.listener(move |view: &mut Models, _: &ClickEvent, _, cx| {
             view.sign_in_again(account.clone(), cx);
         });
         design::button(
             SharedString::from(format!("account-again-{slug}")),
-            "Sign in again",
+            word,
             ladder,
             theme,
             again,
         )
-        .named(format!("Sign in again, {}", words::title(told)))
+        .named(format!("{word}, {}", words::title(told)))
         .kind(design::Kind::Outline)
         .into_any_element()
     })
@@ -212,7 +246,7 @@ fn actions(
 ) -> Div {
     let account = registered(told);
     let slug = key(&account);
-    let mine = view.me == Some(told.account.owner);
+    let mine = view.is_mine(told);
     let again = sign_in_again(view, told, cx, theme, ladder).filter(|_| !ladder.touch);
     let rename = (mine && !ladder.touch).then(|| {
         let renamed = account.clone();
@@ -276,8 +310,8 @@ fn row(
         .text_color(theme.muted)
         .child((place + 1).to_string());
     let identity = identity(view, told, cx, theme, ladder);
-    let state = state(told, theme, ladder);
-    let usage = usage(told, theme, ladder);
+    let state = state(view, told, theme, ladder);
+    let usage = usage(view, told, cx, theme, ladder);
     let actions = actions(view, told, cx, theme, ladder);
     let again = sign_in_again(view, told, cx, theme, ladder)
         .filter(|_| ladder.touch)
@@ -325,7 +359,7 @@ fn row(
                     .flex_basis(design::rem(width::SIDE))
                     .min_w_0(),
             )
-            .child(actions),
+            .child(actions.ml_auto()),
     }
 }
 
@@ -338,8 +372,10 @@ fn list(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladder)
     let held = match &*view.served.held {
         Loadable::Ready(held) | Loadable::Reloading(held, _) => held,
         Loadable::Failed(refusal) => {
-            let line = caption(design::sentence(refusal), theme, ladder);
-            return message(line.id("accounts-refused"));
+            let again = cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| view.read_held(cx));
+            let refusal = design::sentence(refusal);
+            let line = design::refused("accounts", refusal, ladder, theme, again);
+            return line.into_any_element();
         }
         Loadable::Idle | Loadable::Loading(_) => {
             return message(design::waiting("accounts-loading", "Reading", theme));
@@ -557,27 +593,54 @@ fn node_choice(
     cx: &mut Context<Models>,
     theme: &Theme,
     ladder: &Ladder,
-) -> AnyElement {
+) -> Option<AnyElement> {
     let label = "Node that holds it";
-    let placed = match &*view.served.model_nodes {
-        Loadable::Ready(placed) | Loadable::Reloading(placed, _) => placed,
+    let placed = view.served.model_nodes.ready()?;
+    let chosen = draft.chosen_node(&view.served)?;
+    let words = node_words(view, placed, &chosen);
+    if view.served.nodes().len() > 1 {
+        let picker = trigger(draft, Picked::Node, label, words, cx, theme, ladder);
+        return Some(picker);
+    }
+    let (named, note) = words;
+    let note = note.map(|note| caption(note, theme, ladder));
+    let only = div().id("account-node-only").flex().flex_col().child(named);
+    let only = only.children(note).into_any_element();
+    Some(labelled(label, only, theme, ladder))
+}
+
+/// What stands in place of the fields of an account to add while no node is known to hold one.
+fn no_node_yet(
+    view: &Models,
+    cx: &mut Context<Models>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    match &*view.served.model_nodes {
         Loadable::Failed(refusal) => {
-            let line = caption(design::sentence(refusal), theme, ladder);
-            let line = line.id("account-node-refused").into_any_element();
-            return labelled(label, line, theme, ladder);
+            let again = cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| {
+                view.read_model_nodes(cx);
+            });
+            let refusal = design::sentence(refusal);
+            let line = design::refused("account-node", refusal, ladder, theme, again);
+            Some(line.into_any_element())
         }
         Loadable::Idle | Loadable::Loading(_) => {
             let waiting = design::waiting("account-node-loading", "Reading", theme);
-            return labelled(label, waiting.into_any_element(), theme, ladder);
+            Some(waiting.into_any_element())
         }
-    };
-    let Some(chosen) = draft.chosen_node(&view.served) else {
-        let line = caption(NO_NODE, theme, ladder);
-        let line = line.id("account-node-none").into_any_element();
-        return labelled(label, line, theme, ladder);
-    };
-    let words = node_words(view, placed, &chosen);
-    trigger(draft, Picked::Node, label, words, cx, theme, ladder)
+        Loadable::Ready(_) | Loadable::Reloading(..) => view.served.nodes().is_empty().then(|| {
+            let line = caption(NO_NODE, theme, ladder).id("account-node-none");
+            line.into_any_element()
+        }),
+    }
+}
+
+fn open_nodes(view: &Models, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
+    let link = ducklink::mint(&view.chain, halo_contract::PROGRAM, &[])?;
+    let open = move |_: &ClickEvent, _: &mut Window, cx: &mut App| cx.host().open_link(&link);
+    let open = design::button("account-open-nodes", "Open Nodes", ladder, theme, open);
+    Some(open.kind(design::Kind::Primary).into_any_element())
 }
 
 fn provider_choices(
@@ -683,13 +746,32 @@ fn adding(
 ) -> AnyElement {
     let busy = form.sending.is_some();
     let offered = draft.offered(&view.served);
+    let title = match &draft.again {
+        Some(again) => {
+            let named = titled(view, &again.provider, &again.name);
+            match offered.is_some_and(|offered| offered.plan) {
+                true => format!("Sign in again: {named}"),
+                false => format!("New key: {named}"),
+            }
+        }
+        None => "Add a model account".to_owned(),
+    };
+    let cancel = cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| view.dismiss(cx));
+    let cancel = design::button("account-cancel", "Cancel", ladder, theme, cancel);
+    let cancel = cancel.kind(design::Kind::Quiet);
+    let instead = no_node_yet(view, cx, theme, ladder).filter(|_| draft.login.is_none());
+    if let Some(instead) = instead {
+        let has_none = view.served.model_nodes.ready().is_some();
+        let open = open_nodes(view, theme, ladder).filter(|_| has_none);
+        let verbs = div().flex().flex_wrap().justify_end().gap(space::SM);
+        let verbs = verbs.child(cancel).children(open);
+        let parts = vec![instead, verbs.into_any_element()];
+        return framed("account-adding", title, parts, theme, ladder);
+    }
     let mut parts = Vec::new();
     if draft.again.is_none() {
-        let provider = offered.map_or_else(
-            || "Reading".to_owned(),
-            |offered| offered.provider_name.clone(),
-        );
-        let words = (provider, None);
+        let provider = offered.map(|offered| offered.provider_name.clone());
+        let words = (provider.unwrap_or_default(), None);
         let picker = trigger(
             draft,
             Picked::Provider,
@@ -707,7 +789,7 @@ fn adding(
             .caption(NAMED);
         parts.push(field.into_any_element());
     }
-    parts.push(node_choice(view, draft, cx, theme, ladder));
+    parts.extend(node_choice(view, draft, cx, theme, ladder));
     if !offered.is_some_and(|offered| offered.plan) {
         let input = Input::new("account-key", &draft.key, "API key")
             .secure(true)
@@ -715,9 +797,6 @@ fn adding(
         let field = design::field(input, ladder, theme).label("API key");
         parts.push(field.into_any_element());
     }
-    let cancel = cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| view.dismiss(cx));
-    let cancel = design::button("account-cancel", "Cancel", ladder, theme, cancel);
-    let cancel = cancel.kind(design::Kind::Quiet);
     match &draft.login {
         Some(_) => {
             parts.push(caption(SIGN_IN, theme, ladder).into_any_element());
@@ -743,18 +822,17 @@ fn adding(
         None => {
             parts.extend(problem(form, theme));
             let add = pressing(Press::Add, cx);
-            let add = design::button("account-add", "Continue", ladder, theme, add);
+            let goes_on = offered.is_some_and(|offered| offered.plan);
+            let word = match (goes_on, &draft.again) {
+                (true, _) => "Continue",
+                (false, None) => "Add",
+                (false, Some(_)) => "Save",
+            };
+            let add = design::button("account-add", word, ladder, theme, add);
             let add = add.kind(design::Kind::Primary).busy(busy);
             parts.push(design::form_verbs(cancel, add).into_any_element());
         }
     }
-    let title = match &draft.again {
-        Some(again) => format!(
-            "Sign in again: {}",
-            titled(view, &again.provider, &again.name)
-        ),
-        None => "Add a model account".to_owned(),
-    };
     parts.extend(picker_list(view, draft, cx, theme, ladder));
     framed("account-adding", title, parts, theme, ladder)
 }
@@ -849,7 +927,9 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
         design::button("accounts-add", "Add an account…", ladder, &theme, add)
             .kind(design::Kind::Outline)
     });
-    let problem = view.problem.clone().map(|problem| {
+    let problem = view.problem.as_ref();
+    let problem = problem.or_else(|| view.refused_on_a_row_gone()).cloned();
+    let problem = problem.map(|problem| {
         div()
             .id("accounts-problem")
             .text_color(theme.danger)

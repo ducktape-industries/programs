@@ -7,7 +7,7 @@ use view::FontWeight;
 use view::design::{Ladder, Presses, space};
 use view::prelude::*;
 
-use super::{caption, picked_row, placeholders, thinking_picker, waiting_as};
+use super::{caption, opens_models, picked_row, placeholders, thinking_picker, waiting_as};
 use crate::Agents;
 use crate::read::{Offered, Provided};
 use crate::walked::List;
@@ -166,6 +166,7 @@ fn providers(
     });
     let unheld = asked
         .provider
+        .filter(|_| !providers.is_empty())
         .filter(|provider| !providers.iter().any(|held| held.provider == *provider))
         .map(|provider| {
             div()
@@ -183,12 +184,27 @@ fn providers(
         .children(rows)
         .children(unheld)
         .when(providers.is_empty(), |list| {
-            list.child(design::quiet(
-                "No node holds a model account yet: add one in Models.",
-                theme,
-            ))
+            const NO_ACCOUNT: &str = "No node holds a model account yet: add one in Models.";
+            list.child(mended_in_models(id, NO_ACCOUNT, view, theme, ladder))
         })
         .into_any_element()
+}
+
+fn mended_in_models(
+    id: &str,
+    words: &'static str,
+    view: &Agents,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> view::Div {
+    let models = opens_models(format!("{id}-models"), &view.chain, theme, ladder);
+    div()
+        .flex()
+        .flex_col()
+        .items_start()
+        .gap(space::SM)
+        .child(design::quiet(words, theme))
+        .children(models)
 }
 
 fn provider_name(provider: &str) -> &str {
@@ -243,7 +259,8 @@ fn models(
     let picked = match asked.model {
         Named::Typed(field) => field.text().trim().to_owned(),
         Named::Chosen(_) if shown.is_empty() => {
-            return Some(design::quiet(NO_MODEL, theme).into_any_element());
+            let none = mended_in_models(id, NO_MODEL, view, theme, ladder);
+            return Some(none.into_any_element());
         }
         Named::Chosen(model) => model.unwrap_or_default().to_owned(),
     };

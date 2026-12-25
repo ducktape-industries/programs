@@ -67,6 +67,11 @@ fn a_providers_own_answer_stands_behind_the_words_it_was_refused_in() {
     cx.run_until_parked();
     assert!(cx.has_text(REFUSED), "{:?}", cx.texts());
     every_line_slides_once(&cx);
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    cx.simulate_click("Copy the whole error: Keep receipts for seven years");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<ClipboardWrite>(), [REFUSED]);
+    assert_eq!(cx.answers(), [(1, "Copied")]);
     cx.simulate_click("The whole error: Keep receipts for seven years");
     cx.run_until_parked();
     assert!(!cx.has_text(REFUSED), "{:?}", cx.texts());
@@ -82,14 +87,51 @@ fn a_press_asks_the_model_of_what_stopped_again() {
 }
 
 #[test]
-fn a_press_under_what_stopped_says_which_work_it_is_for() {
+fn what_stopped_with_no_account_ready_leads_to_models() {
+    let mut net = receipts_failed(REFUSED);
+    net.serving = Vec::new();
+    let (mut cx, _) = seated_wearing(net, EDDY, by_work);
+    assert!(again(&cx, RECEIPTS).is_none(), "it would stop the same way");
+    cx.simulate_click("Open Models: Keep receipts for seven years");
+    assert_eq!(cx.host().visited(LinkPlace::Here), [MODELS]);
+}
+
+fn again(cx: &TestAppContext, conversation: u64) -> Option<&view::wire::Interactivity> {
+    use view::wire::Node;
+    fn under<'a>(node: &'a Node, key: &str) -> Option<&'a Node> {
+        match node.key() == Some(key) {
+            true => Some(node),
+            false => (node.children().iter()).find_map(|child| under(child, key)),
+        }
+    }
+    under(cx.node(&row_of(conversation)), "again")?.interactivity()
+}
+
+pub(super) fn two_stopped() -> Net {
     let mut net = receipts_failed(REFUSED);
     net.threads.push(three_days_ago(REMINDERS));
     net.failing.push(harness::FinalError {
         text: OVERLOADED.into(),
         ..failing::failing(REMINDERS, 1)
     });
-    let (mut cx, _) = seated_wearing(net, EDDY, by_work);
+    net
+}
+
+#[test]
+fn only_the_one_asked_again_is_busy() {
+    let (mut cx, _) = seated_wearing(two_stopped(), EDDY, by_work);
+    cx.host().never::<Submit<harness::Harness>>();
+    cx.simulate_click("Try again: Remind whoever pays late");
+    cx.run_until_parked();
+    let asked = &again(&cx, REMINDERS).expect("it says it is asked").aria;
+    let other = &again(&cx, RECEIPTS).expect("it waits").aria;
+    assert_eq!((asked.busy, other.busy), (true, false));
+    assert_eq!(other.disabled, Some(true));
+}
+
+#[test]
+fn a_press_under_what_stopped_says_which_work_it_is_for() {
+    let (mut cx, _) = seated_wearing(two_stopped(), EDDY, by_work);
     cx.simulate_click("The whole error: Remind whoever pays late");
     cx.run_until_parked();
     assert!(cx.has_text(OVERLOADED), "{:?}", cx.texts());

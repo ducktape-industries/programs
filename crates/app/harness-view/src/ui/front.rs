@@ -11,7 +11,9 @@ use working_view::lists::{Look, Sizes, is_wide, section_head, tool_card};
 use crate::front::{
     ASKED, Front, Group, LISTED, Line, Listed, OPENS, Person, Piece, Stop, WAITING, Wants, Way,
 };
+use crate::ui::opens;
 use crate::ui::tokens::clock_of;
+use crate::words::models_link;
 use crate::work::Shelf;
 
 const DOES_ACROSS: Rems = rem(240.);
@@ -171,24 +173,41 @@ impl Front {
     fn stop(&self, stop: &Stop, look: &Look, cx: &Context<Front>) -> Memo {
         let conversation = stop.line.conversation;
         let is_whole = self.is_whole(conversation);
-        let sending = self.read.sending;
+        let is_asked = self.read.asks_again == Some(conversation);
+        let is_open = is_asked || !self.read.sending;
         let id = stop.line.id(LISTED);
+        let copy = format!("{id}-error");
+        let copied = self.answers.of(&copy, cx);
+        let models = models_link(&self.read.chain).filter(|_| stop.is_unserved);
         let (stop, look) = (stop.clone(), *look);
-        let deps = (stop.clone(), is_whole, sending, look.sizes);
-        cx.memo(id.clone(), deps, move |_, _, cx| {
+        let state = (is_whole, is_asked, is_open, copied);
+        let deps = (stop.clone(), state, models.clone(), look.sizes);
+        cx.memo(id.clone(), deps, move |front, _, cx| {
             let Look {
                 sizes,
                 ladder,
                 theme,
             } = &look;
-            let Stop { line, why, whole } = &stop;
+            let Stop {
+                line, why, whole, ..
+            } = &stop;
             let face = design::face(line.wearer.clone(), sizes.face, theme);
             let face = design::rimmed("face", face, sizes.face, Some(Rim::Stopped), theme);
-            let again = wants(Wants::Retry(conversation), cx);
-            let again = design::button("again", "Try again", ladder, theme, again)
-                .named(format!("Try again: {}", line.title))
-                .enabled(!sending)
-                .small();
+            let on = match models {
+                Some(link) => opens("models".to_owned(), "Open Models", link, theme, ladder)
+                    .named(format!("Open Models: {}", line.title))
+                    .small()
+                    .into_any_element(),
+                None => {
+                    let again = wants(Wants::Retry(conversation), cx);
+                    design::button("again", "Try again", ladder, theme, again)
+                        .named(format!("Try again: {}", line.title))
+                        .busy(is_asked)
+                        .enabled(is_open)
+                        .small()
+                        .into_any_element()
+                }
+            };
             let error = whole.is_some().then(|| {
                 let press = cx.listener(move |front: &mut Front, _: &ClickEvent, _, cx| {
                     front.shows_whole(conversation, cx);
@@ -211,9 +230,15 @@ impl Front {
                     .on_click(press)
             });
             let whole = whole.clone().filter(|_| is_whole).map(|whole| {
-                worded(sizes.small, theme.muted, whole)
+                let what = format!("the whole error: {}", line.title);
+                let whole = design::value_to_copy(copy, what, whole, ladder, theme);
+                let whole = whole.copies(&front.answers, |front| &mut front.answers, cx);
+                div()
+                    .text_type(sizes.small)
+                    .text_color(theme.muted)
                     .p(rem(12.))
                     .bg(theme.surface_raised)
+                    .child(whole)
             });
             let presses = div()
                 .flex()
@@ -221,7 +246,7 @@ impl Front {
                 .items_center()
                 .gap(rem(16.))
                 .pt(space::XS)
-                .child(again)
+                .child(on)
                 .children(error);
             let row = div()
                 .id(OPENS)

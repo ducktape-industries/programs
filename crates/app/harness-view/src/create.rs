@@ -13,6 +13,7 @@ use harness_contract::{AgentSetup, BlobId, Config, Pin, Thinking, config};
 use identity_contract::{Contract as Identity, Ownership, Party, Script};
 use ownership_contract::{Party as Changer, Writers};
 use policy_view::link::{self, Act, Change};
+use starting_team::ONBOARDING;
 
 use crate::read::{self, Changing, Detail, StandingFile};
 use crate::sends::{self, Sent};
@@ -295,6 +296,14 @@ impl Draft {
 }
 
 impl Draft {
+    /// A new agent's form as it opens, its answers as long as the first team's are let be.
+    fn begun() -> Draft {
+        Draft {
+            max_tokens: TextField::new(ONBOARDING.max_tokens.to_string()),
+            ..Draft::default()
+        }
+    }
+
     fn editing(detail: &Detail, setup: &AgentSetup, name: &str) -> Draft {
         let prompt = setup
             .configured
@@ -648,7 +657,7 @@ fn account_made(outputs: &[u8]) -> Result<u64, String> {
 
 impl Agents {
     pub(crate) fn start_create(&mut self, cx: &mut Context<Self>) {
-        self.draft = Draft::default();
+        self.draft = Draft::begun();
         self.show_unsent_prompt();
         self.enter(Screen::Create, cx);
     }
@@ -673,7 +682,7 @@ impl Agents {
         self.draft = Draft {
             name: TextField::new(name),
             created: Some(agent),
-            ..Draft::default()
+            ..Draft::begun()
         };
         self.show_unsent_prompt();
         self.go(Screen::Create, cx);
@@ -721,7 +730,11 @@ impl Agents {
             false => format!("Creating {}", made.name),
         };
         let from = self.screen;
-        let sent = Rc::new(Sent { doing, from });
+        let sent = Rc::new(Sent {
+            doing,
+            from,
+            asks: None,
+        });
         self.draft.sending = Some(sent.clone());
         let prompt = self.draft.prompt_sent();
         let host = cx.host();

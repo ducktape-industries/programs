@@ -1,4 +1,5 @@
-use compute::{Call, Delivery, Offer as Offered, PageResponse, Query, Queued, Reply, Want};
+use compute::{Call, Delivery, Offer as Offered, PageResponse, Query, Queued, Reply, State, Want};
+use view::methods::{ChainStatus, ClipboardWrite, HostSession, LinkPlace, NodeStatus, Session};
 use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
 
@@ -8,6 +9,14 @@ mod screens;
 
 const NODE: [u8; 32] = [0xab; 32];
 const SHORT: &str = "abababab";
+const TIP: u64 = 100;
+const NOW: u64 = 1_800_000_000_000;
+const KEPT: &str = "/home/ducktape-industries/forge-ci/checks/programs/11/gates/gates-1";
+
+/// What the clock said as a block came, a minute a block.
+fn came(block: u64) -> String {
+    design::clock(NOW - (TIP - block) * 60_000)
+}
 
 fn body() -> Vec<u8> {
     let body = serde_json::json!({
@@ -27,7 +36,7 @@ fn ask(account: u64) -> Vec<u8> {
         body: body(),
         want: Want::default(),
         every: 32_000,
-        keep: "/home/ducktape-industries/forge-ci/checks/programs/11/gates/gates-1".into(),
+        keep: KEPT.into(),
     })
 }
 
@@ -62,7 +71,7 @@ fn queued(id: u64, account: u64) -> Queued {
 
 fn page<T>(items: Vec<T>, more: bool) -> PageResponse<T> {
     PageResponse {
-        height: 100,
+        height: TIP,
         items,
         next: more.then(|| vec![1]),
     }
@@ -94,6 +103,11 @@ fn answer(query: Query, more: bool, offers: bool) -> Result<Reply, Error> {
             },
             false,
         ))),
+        Query::Run { id: 41 } => Ok(Reply::Run(Some(State::Handed {
+            call: handed(41, 21),
+            stopping: false,
+        }))),
+        Query::Run { id: 42 } => Ok(Reply::Run(Some(State::Queued(queued(42, 17))))),
         other => panic!("unexpected compute query: {other:?}"),
     }
 }
@@ -108,6 +122,14 @@ fn named(cx: &TestAppContext) {
         let answer = identity::mock::found(&[tech.into()], &query);
         Ok(answer.unwrap_or_else(|| panic!("unexpected identity query: {query:?}")))
     });
+    cx.host().handle::<ChainStatus>(|_| {
+        Ok(NodeStatus {
+            height: TIP,
+            time: NOW,
+            block_time_ms: 60_000,
+            ..NodeStatus::default()
+        })
+    });
 }
 
 fn opened_with(more: bool, offers: bool, touch: bool) -> TestAppContext {
@@ -116,6 +138,10 @@ fn opened_with(more: bool, offers: bool, touch: bool) -> TestAppContext {
     cx.host()
         .handle::<Asked<compute::Compute>>(move |query| answer(query, more, offers));
     cx.open::<Compute>();
+    cx.host().stream::<HostSession>().send(Session {
+        chain_id: "garage#0a1b2c3d".into(),
+        ..Session::default()
+    });
     cx.simulate_touch(touch);
     cx.run_until_parked();
     cx
@@ -197,28 +223,76 @@ fn pressing_a_run_opens_what_it_runs_and_who_asked_and_close_puts_it_away() {
             "Run 41",
             "Who asked",
             "ducktape-industries/forge-ci",
-            "claimed at 91",
+            &format!("claimed at {}", came(91)),
             "sh -c cargo test",
             "programs",
             "FEATURE_SETS",
-            "/home/ducktape-industries/forge-ci/checks/programs/11/gates/gates-1",
+            KEPT,
         ],
     );
+    let taken = [
+        ("run-node", "ab".repeat(32)),
+        ("run-command", "sh -c cargo test".to_owned()),
+        ("run-folder", KEPT.to_owned()),
+        ("offer-key", "ab".repeat(32)),
+    ];
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    for (id, _) in &taken {
+        cx.simulate_click(id);
+        cx.run_until_parked();
+    }
+    let copied = cx.host().requests::<ClipboardWrite>();
+    assert_eq!(copied, taken.map(|(_, value)| value));
     cx.simulate_click("run-close");
     cx.run_until_parked();
     lacks(&cx, &["Run 41"]);
     cx.simulate_click("run-42");
     cx.run_until_parked();
-    has(&cx, &["Run 42", "harness", "asked at 97"]);
+    has(
+        &cx,
+        &["Run 42", "harness", &format!("asked at {}", came(97))],
+    );
 }
 
 #[test]
 fn show_more_reads_a_page_of_offers_longer_by_twenty() {
     let mut cx = opened(true);
     assert_eq!(offer_limits(&cx), [Some(PAGE)]);
+    cx.host().never::<Asked<compute::Compute>>();
     cx.simulate_click("more");
     cx.run_until_parked();
+    let is_busy = |cx: &TestAppContext| cx.interactivity("more").aria.busy;
+    assert!(is_busy(&cx), "its rows are on their way");
+    cx.host()
+        .handle::<Asked<compute::Compute>>(|query| answer(query, true, true));
+    cx.host().answer_held::<Asked<compute::Compute>>();
+    cx.run_until_parked();
     assert_eq!(offer_limits(&cx), [Some(PAGE), Some(2 * PAGE)]);
+    assert!(!is_busy(&cx));
+}
+
+#[test]
+fn a_page_of_offers_refused_says_why_and_try_again_asks_for_the_same_page() {
+    let mut cx = opened(true);
+    let refuse = |cx: &TestAppContext| {
+        cx.host()
+            .refuse::<Asked<compute::Compute>>("unavailable", "The node is away.");
+    };
+    refuse(&cx);
+    cx.simulate_click("more");
+    cx.run_until_parked();
+    has(&cx, &["The node is away.", "#41"]);
+    cx.simulate_click("more-retry");
+    cx.run_until_parked();
+    has(&cx, &["The node is away."]);
+    cx.host()
+        .handle::<Asked<compute::Compute>>(|query| answer(query, true, true));
+    cx.simulate_click("more-retry");
+    cx.run_until_parked();
+    assert!(!cx.has_text("The node is away."));
+    let mut limits = offer_limits(&cx);
+    limits.dedup();
+    assert_eq!(limits, [Some(PAGE), Some(2 * PAGE)]);
 }
 
 #[test]
@@ -281,6 +355,26 @@ fn a_phone_goes_from_compute_to_a_node_to_a_run_and_every_page_fits() {
 type Nodes = &'static [(u8, &'static [u64])];
 
 fn stands(cx: &mut TestAppContext, nodes: Nodes, waiting: &'static [u64]) {
+    stands_with(cx, nodes, waiting, &[]);
+}
+
+/// The board, and the runs that are open though no list read then holds them.
+fn stands_with(
+    cx: &mut TestAppContext,
+    nodes: Nodes,
+    waiting: &'static [u64],
+    between: &'static [u64],
+) {
+    answers(cx, nodes, waiting, between);
+    cx.host().stand::<compute::Compute>().moved();
+    cx.run_until_parked();
+}
+
+fn answers(cx: &TestAppContext, nodes: Nodes, waiting: &'static [u64], between: &'static [u64]) {
+    let given = |at: u8, id: u64| Call {
+        node: vec![at; 32],
+        ..handed(id, 21)
+    };
     cx.host()
         .handle::<Asked<compute::Compute>>(move |query| match query {
             Query::Offers { .. } => {
@@ -289,8 +383,8 @@ fn stands(cx: &mut TestAppContext, nodes: Nodes, waiting: &'static [u64]) {
             }
             Query::Handed { node, .. } => {
                 let runs = nodes.iter().find(|(at, _)| node == [*at; 32]);
-                let runs = runs.map_or(&[][..], |(_, runs)| *runs);
-                let runs = runs.iter().map(|id| handed(*id, 21)).collect();
+                let runs = runs.map(|(at, runs)| runs.iter().map(move |id| given(*at, *id)));
+                let runs = runs.into_iter().flatten().collect();
                 Ok(Reply::Handed(page(runs, false)))
             }
             Query::Terms { .. } => Ok(Reply::Terms(compute::Terms {
@@ -302,10 +396,18 @@ fn stands(cx: &mut TestAppContext, nodes: Nodes, waiting: &'static [u64]) {
                 let runs = waiting.iter().map(|id| queued(*id, 17)).collect();
                 Ok(Reply::Queued(page(runs, false)))
             }
+            Query::Run { id } => {
+                let node = nodes.iter().find(|(_, runs)| runs.contains(&id));
+                let handed = node.map(|(at, _)| State::Handed {
+                    call: given(*at, id),
+                    stopping: false,
+                });
+                let waits = waiting.contains(&id) | between.contains(&id);
+                let waits = waits.then(|| State::Queued(queued(id, 17)));
+                Ok(Reply::Run(handed.or(waits)))
+            }
             other => panic!("unexpected compute query: {other:?}"),
         });
-    cx.host().stand::<compute::Compute>().moved();
-    cx.run_until_parked();
 }
 
 fn a_phone_on(nodes: Nodes, waiting: &'static [u64], presses: &[&str]) -> TestAppContext {
@@ -319,24 +421,55 @@ fn a_phone_on(nodes: Nodes, waiting: &'static [u64], presses: &[&str]) -> TestAp
 }
 
 #[test]
-fn a_run_that_ends_while_its_page_is_open_goes_back_to_the_page_it_was_opened_from() {
+fn a_run_that_ends_while_its_page_is_open_stays_there_and_opens_what_it_kept() {
     let nodes: Nodes = &[(1, &[41]), (2, &[])];
     let mut queued = a_phone_on(nodes, &[42], &["run-42"]);
-    has(&queued, &["Run 42"]);
+    has(&queued, &["Run 42", "Queued"]);
     stands(&mut queued, nodes, &[]);
-    lacks(&queued, &["Run 42"]);
+    has(&queued, &["Run 42", "Ended"]);
+    queued.simulate_back();
+    queued.run_until_parked();
     has(&queued, &["Offers"]);
     assert_eq!(queued.back_handler(), None, "Compute has no page under it");
 
     let mut running = a_phone_on(nodes, &[], &["offer-01010101", "run-41"]);
-    has(&running, &["Run 41"]);
-    stands(&mut running, &[(1, &[]), (2, &[])], &[]);
-    lacks(&running, &["Run 41", "Offers"]);
+    has(&running, &["Run 41", "Running", KEPT]);
+    lacks(&running, &["Open in Files"]);
+    let none: Nodes = &[(1, &[]), (2, &[])];
+    stands(&mut running, none, &[]);
+    has(&running, &["Run 41", "Ended", KEPT]);
+    stands(&mut running, none, &[]);
+    has(&running, &["Run 41", "Ended"]);
+    running.simulate_click("run-kept");
+    let link = format!("duck://garage-0a1b2c3d/@ducktape-industries/files{KEPT}");
+    assert_eq!(running.host().visited(LinkPlace::Here), [link]);
+    running.simulate_back();
+    running.run_until_parked();
     has(&running, &["This node runs nothing now."]);
     running.simulate_back();
     running.run_until_parked();
     has(&running, &["Offers"]);
     assert_eq!(running.back_handler(), None);
+}
+
+#[test]
+fn a_run_opened_while_the_board_is_read_again_stays_as_it_ends_and_as_its_node_leaves() {
+    let mut cx = a_phone_on(&[(1, &[41])], &[], &["offer-01010101"]);
+    cx.host().never::<Asked<compute::Compute>>();
+    cx.host().stand::<compute::Compute>().moved();
+    cx.run_until_parked();
+    cx.simulate_click("run-41");
+    cx.run_until_parked();
+    has(&cx, &["Run 41", "Running"]);
+    answers(&cx, &[(1, &[])], &[], &[]);
+    cx.host().answer_held::<Asked<compute::Compute>>();
+    cx.run_until_parked();
+    has(&cx, &["Run 41", "Ended", KEPT]);
+    stands(&mut cx, &[], &[]);
+    has(&cx, &["Run 41", "Ended", KEPT]);
+    cx.simulate_back();
+    cx.run_until_parked();
+    has(&cx, &["No compute offered"]);
 }
 
 #[test]
@@ -351,11 +484,11 @@ fn a_run_that_starts_while_its_page_is_open_stays_and_leads_back_where_it_was_op
 }
 
 #[test]
-fn a_run_on_its_way_from_the_queue_to_a_node_is_shown_again_once_the_node_has_it() {
+fn a_run_on_its_way_from_the_queue_to_a_node_stays_as_it_stood_until_the_node_has_it() {
     let mut cx = a_phone_on(&[(1, &[])], &[42], &["run-42"]);
-    stands(&mut cx, &[(1, &[])], &[]);
-    lacks(&cx, &["Run 42"]);
-    has(&cx, &["Offers"]);
+    stands_with(&mut cx, &[(1, &[])], &[], &[42]);
+    has(&cx, &["Run 42", "Queued"]);
+    lacks(&cx, &["Ended"]);
     stands(&mut cx, &[(1, &[42])], &[]);
     has(&cx, &["Run 42", "Running"]);
 }
@@ -413,7 +546,10 @@ fn holds_the_keys(cx: &TestAppContext, key: &str) -> bool {
 
 #[test]
 fn a_row_says_what_it_shows_and_an_opened_run_takes_the_keys_and_gives_them_back() {
-    let says = "Running, asked by tech · account 21, check 7 programs/gates/gates, claimed at 91";
+    let says = format!(
+        "Running, asked by tech · account 21, check 7 programs/gates/gates, claimed at {}",
+        came(91)
+    );
     for touch in [false, true] {
         let mut cx = opened_with(false, true, touch);
         let offer = format!("offer-{SHORT}");
@@ -424,8 +560,8 @@ fn a_row_says_what_it_shows_and_an_opened_run_takes_the_keys_and_gives_them_back
             cx.run_until_parked();
         }
         let run = cx.interactivity("run-41").aria.description.clone();
-        assert_eq!(run.as_deref(), Some(says), "touch {touch}");
-        let key = cx.interactivity("offer-key").aria.value.clone();
+        assert_eq!(run.as_deref(), Some(&*says), "touch {touch}");
+        let key = cx.interactivity("offer-key").aria.description.clone();
         assert_eq!(key.as_deref(), Some(&*design::spelled(&abi::hex(&NODE))));
     }
     let mut cx = opened(false);
@@ -464,18 +600,17 @@ fn larger_letters_turn_the_offers_the_offer_and_its_run_into_pages_the_keys_foll
 }
 
 #[test]
-fn a_run_that_leaves_the_board_while_it_is_open_is_said() {
+fn a_run_that_ends_while_it_is_open_is_said() {
     let nodes: Nodes = &[(1, &[41])];
     let mut cx = opened(false);
     stands(&mut cx, nodes, &[]);
     cx.simulate_click("run-41");
     cx.run_until_parked();
-    let left = |cx: &TestAppContext| {
+    let ended = |cx: &TestAppContext| {
         let said = cx.heard();
-        said.iter()
-            .any(|words| words == "Run 41 has left the list.")
+        said.iter().any(|words| words == "Run 41 ended.")
     };
-    assert!(!left(&cx), "{:?}", cx.heard());
+    assert!(!ended(&cx), "{:?}", cx.heard());
     stands(&mut cx, &[(1, &[])], &[]);
-    assert!(left(&cx), "{:?}", cx.heard());
+    assert!(ended(&cx), "{:?}", cx.heard());
 }

@@ -76,6 +76,23 @@ fn the_metrics_show_the_ranges_figures_and_a_row_opens_the_calls_behind_it() {
 }
 
 #[test]
+fn refresh_says_the_figures_are_up_to_date_or_why_they_were_not_read() {
+    let (mut cx, net) = seated(Net::default(), EDDY);
+    presses(&mut cx, &["agent-12", "usage-refresh"]);
+    assert_eq!(cx.answers(), [(1, "Up to date")]);
+    assert!(!cx.interactivity("usage-refresh").aria.busy);
+    net.borrow_mut().refuses = Some(|query| matches!(query, harness::Query::UsageSums { .. }));
+    cx.host().stand::<harness::Harness>().moved();
+    cx.run_until_parked();
+    presses(&mut cx, &["usage-refresh"]);
+    assert!(cx.find("usage-kept-refused").is_some(), "{:?}", cx.texts());
+    assert!(cx.has_text("117"), "{:?}", cx.texts());
+    net.borrow_mut().refuses = None;
+    presses(&mut cx, &["usage-kept-retry"]);
+    assert!(cx.find("usage-kept-refused").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
 fn custom_dates_read_their_range_and_a_wrong_one_says_why() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     cx.simulate_click("agent-12");

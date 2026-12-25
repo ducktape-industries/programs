@@ -1,7 +1,7 @@
 //! One agent: who it is and what it is doing, where to talk to it, its conversations, its setup
 //! folded (its front matter, read or edited in place, whom it answers, its file and who may change
 //! it), its prompt folded, what its turns used. Its head, each tab and each conversation draw apart.
-use harness_contract::AgentSetup;
+use harness_contract::{AgentSetup, Op};
 use view::design::{Ladder, space, text};
 use view::prelude::*;
 use view::{FontWeight, Memo};
@@ -11,8 +11,9 @@ use super::list::ROW;
 use super::setup::editor;
 use super::ways::{self, Way};
 use super::{
-    agent_gone, agent_to_come, back, caption, docked, fact, fold, folded_head, is_said_by_its_day,
-    no_node, opened, panel, sessions_more, sessions_toggle, state_badge,
+    agent_gone, agent_to_come, asks, back, caption, docked, fact, fold, folded_head,
+    is_said_by_its_day, no_node, opened, opens_the_file, panel, sessions_more, sessions_toggle,
+    state_badge, unnamed,
 };
 use crate::detail::Session;
 use crate::policies::{CLAIM, CLAIM_HINT};
@@ -91,8 +92,14 @@ fn detail(
     let name = view.agent_name(agent);
     let reached = setup.configured.reached();
     let stopped = reached.and_then(|reached| {
-        let serving = serving_of(view, agent).unwrap_or_default();
-        no_node("agent-no-node", reached.provider, serving, theme)
+        let serving = serving_of(view, agent)?;
+        no_node(
+            "agent-no-node",
+            view,
+            (reached.provider, serving),
+            theme,
+            ladder,
+        )
     });
     let tab = view.usage().tab;
     div()
@@ -103,7 +110,7 @@ fn detail(
         .children(removing(view, &name, agent, cx, theme, ladder))
         .children(renaming(view, &name, agent, cx, theme, ladder))
         .children(revoking(view, &name, agent, cx, theme, ladder))
-        .children(problem(setup, theme))
+        .children(problem(view, setup, theme, ladder))
         .children(stopped)
         .child(crate::usage::tabs(
             view,
@@ -285,12 +292,19 @@ fn actions(
         })
 }
 
-fn problem(setup: &AgentSetup, theme: &Theme) -> Option<impl IntoElement + use<>> {
+fn problem(
+    view: &Agents,
+    setup: &AgentSetup,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<impl IntoElement + use<>> {
     let problem = setup.configured.problem(&setup.path)?;
+    let file = opens_the_file(view, setup, theme, ladder);
     Some(
         panel("agent-problem", theme.danger_soft, theme)
             .child(div().font_weight(FontWeight::MEDIUM).child(problem))
-            .child(caption(PROBLEM_CAPTION, theme)),
+            .child(caption(PROBLEM_CAPTION, theme))
+            .children(file.map(|file| div().flex().pt(space::XS).child(file))),
     )
 }
 
@@ -324,7 +338,7 @@ fn setup_fold(
     let muted = |words: String| div().text_color(theme.muted).child(words);
     let mut facts = div().flex().flex_wrap().gap_x(space::XL).gap_y(space::MD);
     if let Some((_, config)) = setup.configured.config() {
-        let serving = serving_of(view, setup.agent).unwrap_or_default();
+        let serving = serving_of(view, setup.agent);
         facts = facts.child(
             fact_of(
                 "Model",
@@ -499,7 +513,7 @@ fn removing(
                     .child(
                         design::button("agent-remove-confirm", "Take back", ladder, theme, confirm)
                             .kind(design::Kind::Primary)
-                            .enabled(view.acting.is_none()),
+                            .busy(view.acting.is_some()),
                     ),
             ),
     )
@@ -611,6 +625,7 @@ fn renaming(
                 Input::new("agent-rename-name", &view.rename, "New name"),
                 theme,
             ))
+            .children(unnamed(view, theme))
             .child(
                 div()
                     .flex()
@@ -622,7 +637,7 @@ fn renaming(
                     .child(
                         design::button("agent-rename-save", "Save", ladder, theme, save)
                             .kind(design::Kind::Primary)
-                            .enabled(view.acting.is_none()),
+                            .busy(view.acting.is_some()),
                     ),
             ),
     )
@@ -657,7 +672,7 @@ fn revoking(
                     .child(
                         design::button("agent-revoke-confirm", "Revoke", ladder, theme, confirm)
                             .kind(design::Kind::Primary)
-                            .enabled(view.acting.is_none()),
+                            .busy(view.acting.is_some()),
                     ),
             ),
     )
@@ -675,9 +690,13 @@ fn claim(
     if !view.claims(agent, setup.manager) {
         return None;
     }
+    let claims = Op::ClaimConversations { agent };
+    let claimed = claims.clone();
     let press = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-        view.converse(harness_contract::Op::ClaimConversations { agent }, cx)
+        view.converse(claimed.clone(), cx)
     });
+    let claim = design::button("agent-claim", CLAIM, ladder, theme, press);
+    let claim = asks(claim.kind(design::Kind::Outline), view, &claims);
     Some(
         div()
             .flex()
@@ -685,11 +704,7 @@ fn claim(
             .items_center()
             .gap(space::SM)
             .py(space::SM)
-            .child(
-                design::button("agent-claim", CLAIM, ladder, theme, press)
-                    .kind(design::Kind::Outline)
-                    .enabled(view.acting.is_none()),
-            )
+            .child(claim)
             .child(caption(CLAIM_HINT, theme)),
     )
 }
@@ -732,25 +747,24 @@ fn listed(
     let agent = detail.setup.as_ref().map(|setup| setup.agent);
     let actions = agent.filter(|_| detail.may_start).map(|agent| {
         let renew = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-            view.converse(harness_contract::Op::NewThread { agent }, cx)
+            view.converse(Op::NewThread { agent }, cx)
         });
         let fork = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-            view.converse(harness_contract::Op::ForkThread { agent }, cx)
+            view.converse(Op::ForkThread { agent }, cx)
         });
-        let idle = view.acting.is_none();
+        let renew = design::button("agent-new-thread", "New conversation", ladder, theme, renew);
+        let renew = renew.kind(design::Kind::Outline);
+        let fork = design::button("agent-fork-thread", "Fork", ladder, theme, fork);
+        let fork = fork.kind(design::Kind::Outline);
+        let fork = match current.is_some() {
+            true => asks(fork, view, &Op::ForkThread { agent }),
+            false => fork.enabled(false),
+        };
         div()
             .flex()
             .gap(space::SM)
-            .child(
-                design::button("agent-new-thread", "New conversation", ladder, theme, renew)
-                    .kind(design::Kind::Outline)
-                    .enabled(idle),
-            )
-            .child(
-                design::button("agent-fork-thread", "Fork", ladder, theme, fork)
-                    .kind(design::Kind::Outline)
-                    .enabled(idle && current.is_some()),
-            )
+            .child(asks(renew, view, &Op::NewThread { agent }))
+            .child(fork)
     });
     div()
         .flex()
