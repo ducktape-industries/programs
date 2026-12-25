@@ -518,3 +518,12 @@ fn a_mark_is_told_from_its_ground_at_every_moment_of_a_wake_and_of_a_sleep() {
         }
     }
 }
+
+#[test]
+fn a_room_is_kept_until_what_is_drawn_in_it_has_played() {
+    let room = StyleRefinement::default().min_h(px(40.));
+    let kept = keeps_its_room(room.clone(), SINK).enter.expect("a room");
+    assert_eq!(kept.pose.style, Some(room));
+    assert_eq!(kept.timing.delay_ms, SINK.delay_ms + SINK.duration_ms);
+    assert!(kept.timing.duration_ms <= 1, "let go in one step");
+}

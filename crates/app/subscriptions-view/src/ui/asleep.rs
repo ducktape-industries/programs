@@ -3,7 +3,8 @@
 use std::collections::HashMap;
 
 use view::accounts::Principal;
-use view::design::{Hand, Moved, Spread, Whole, rem, space};
+use view::design::{CROSS_IN, Hand, Moved, SINK, Spread, Whole, rem, space};
+use view::motion::Motion;
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful};
 
@@ -21,7 +22,7 @@ impl Now {
         turned: &HashMap<u64, Moved<bool>>,
         look: &Look,
         cx: &mut Context<Self>,
-    ) -> Div {
+    ) -> Stateful<Div> {
         let Look {
             theme,
             ladder,
@@ -55,14 +56,18 @@ impl Now {
                 true => theme.foreground,
                 false => theme.foreground.opacity(0.),
             };
+            let as_the_rim_goes = finished.and_then(|_| design::fades_from(0., SINK).enter);
             let ring = div()
-                .id("ring")
+                .id(("picked", finished.unwrap_or(0)))
                 .absolute()
                 .inset(rem(-RING))
                 .rounded_full()
                 .border_2()
                 .border_color(ring)
-                .motion(design::changes());
+                .motion(Motion {
+                    enter: as_the_rim_goes,
+                    ..design::changes()
+                });
             let rises = f64::from(design::rises(at, Some(place))) * RISES;
             let stands = div()
                 .id(format!("now-asleep-{agent}-stands"))
@@ -90,7 +95,10 @@ impl Now {
             )
             .child(div().mt(space::XL).child(strip));
         let said = self.last_words(asleep[place], look, cx);
+        let once_the_rows_made_room = design::joins(design::fades_from(0., CROSS_IN));
         let both = div()
+            .id("now-everyone-asleep")
+            .motion(once_the_rows_made_room)
             .flex_none()
             .px(rem(measures.side))
             .pt(rem(20. - measures.first_above))

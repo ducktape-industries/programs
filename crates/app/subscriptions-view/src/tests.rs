@@ -14,7 +14,8 @@ use subscriptions::Subscriptions;
 use view::methods::{ChainHeads, Head, HostSession, HostShowing, HostTitle, LinkPlace, Session};
 use view::motion::Timing;
 use view::prelude::Query as Asked;
-use view::testing::TestAppContext;
+use view::testing::{TestAppContext, drawn_px};
+use view::wire::{Enter, Node};
 
 use super::*;
 
@@ -316,6 +317,52 @@ fn holds(cx: &TestAppContext, inside: &str, key: &str) -> bool {
         nodes.extend(node.children());
     }
     false
+}
+
+fn held<'a>(node: &'a Node, part: &str) -> Option<&'a Node> {
+    let is_it = format!("{:?}", node.identity()).contains(part);
+    let within = || node.children().iter().find_map(|child| held(child, part));
+    is_it.then_some(node).or_else(within)
+}
+
+fn enters(node: &Node) -> Enter {
+    let motion = node.interactivity().and_then(|own| own.motion.as_ref());
+    let enter = motion.and_then(|motion| motion.enter.clone());
+    enter.expect("it comes in by a motion")
+}
+
+fn assert_drawn_within_its_row(cx: &TestAppContext, account: u64) {
+    let in_px = |length: Option<view::Length>| drawn_px(length).unwrap_or(0.);
+    let look = |node: &Node| &cx.styles()[node.style().expect("a look")];
+    let row = cx.node(&format!("now-{account}"));
+    let edge = in_px(look(row).padding.top.map(view::Length::Definite));
+    let room = held(row, "room").expect("its row keeps room for the face");
+    let keeps = enters(room);
+    let kept = &cx.styles()[keeps.pose.style.expect("the room it keeps")];
+    let row_ends = 2. * edge + in_px(kept.min_size.height) + in_px(kept.margin.bottom);
+    let over = in_px(look(room).padding.top.map(view::Length::Definite));
+    let face = held(row, "finished").expect("a face that finishes");
+    let shrinks = enters(face);
+    let side = in_px(look(face).size.height);
+    let grown = shrinks.pose.scale.expect("as large as at work");
+    let [_, down] = shrinks.pose.translate.expect("where it was at work");
+    let reaches = |rim: design::Rim| f32::from(rim.reaches_past_the_face());
+    let (line, mark) = (
+        reaches(design::Rim::Runs),
+        reaches(design::Rim::Finished(1)),
+    );
+    for left in [1., 0.75, 0.5, 0.25, 0.] {
+        let middle = edge + over + side / 2. + down * left;
+        let half = |reaches: f32| (side / 2. + reaches) * (1. + (grown - 1.) * left);
+        let [starts, ends] = [middle - half(line), middle + half(mark)];
+        assert!(
+            starts >= 0.,
+            "{account} stands over the row above: {starts}"
+        );
+        assert!(ends <= row_ends + 0.01, "{account}: {ends} of {row_ends}");
+    }
+    let small_after = shrinks.timing.delay_ms + shrinks.timing.duration_ms;
+    assert!(keeps.timing.delay_ms >= small_after, "it is small first");
 }
 
 fn reads(cx: &TestAppContext) -> usize {
@@ -650,7 +697,7 @@ fn works_at_one_thing_share_its_line_and_one_alone_has_its_own() {
 }
 
 #[test]
-fn an_agent_that_ends_goes_down_after_its_rim_closes_and_one_called_goes_up() {
+fn an_agent_that_ends_goes_down_as_its_rim_closes_and_one_called_goes_up() {
     let net = ada_at_three_things();
     net.begins(work(9, HAL, "Keeps the lights on"));
     let mut cx = opened(&net);
@@ -666,12 +713,8 @@ fn an_agent_that_ends_goes_down_after_its_rim_closes_and_one_called_goes_up() {
     assert_eq!(rows(&cx), [vec![HAL], vec![READER, ADA, BEN, CLO]]);
     assert!(holds(&cx, &ada, "finished"));
     for row in [ada.as_str(), "now-rule", "now-18"] {
-        assert_eq!(slides_by(&cx, row), Some(design::SINK), "{row}");
+        assert_eq!(slides_by(&cx, row), Some(design::CHANGE), "{row}");
     }
-    for seconds in [60, 120, 180] {
-        at(&mut cx, seconds);
-    }
-    assert_eq!(slides_by(&cx, &ada), Some(design::CHANGE));
     assert!(!holds(&cx, "now-56", "finished"), "asleep all along");
 
     net.begins(work(14, ADA, "Called again"));
@@ -679,6 +722,55 @@ fn an_agent_that_ends_goes_down_after_its_rim_closes_and_one_called_goes_up() {
     assert_eq!(rows(&cx), [vec![HAL, ADA], vec![READER, BEN, CLO]]);
     assert!(holds(&cx, &ada, "called"));
     assert!(!comes_in(&cx, ADA), "her row was there");
+}
+
+#[test]
+fn a_face_that_finishes_is_drawn_within_its_row_until_it_is_small_whatever_moves_meanwhile() {
+    for shown_on in [opened, on_a_phone] {
+        let net = ada_at_three_things();
+        net.begins(work(9, HAL, "Keeps the lights on"));
+        net.begins(work(15, BEN, "Reads a change"));
+        let mut cx = shown_on(&net);
+        for ended in [10, 11, 12] {
+            net.ends(ended);
+        }
+        work_moves(&mut cx);
+        assert_eq!(rows(&cx), [vec![HAL, BEN], vec![READER, ADA, CLO]]);
+        assert_drawn_within_its_row(&cx, ADA);
+        net.ends(15);
+        work_moves(&mut cx);
+        hear(&mut cx, &net, posted(7, 300, 122));
+        assert_eq!(rows(&cx), [vec![HAL], vec![300, READER, ADA, BEN, CLO]]);
+        for finished in [ADA, BEN] {
+            assert_drawn_within_its_row(&cx, finished);
+        }
+        for account in [300, READER, ADA, BEN, CLO] {
+            let row = format!("now-{account}");
+            assert_eq!(slides_by(&cx, &row), Some(design::CHANGE), "no row waits");
+        }
+        assert!(held(cx.node(&format!("now-{CLO}")), "room").is_none());
+    }
+}
+
+#[test]
+fn the_last_to_finish_joins_the_faces_asleep_once_the_list_made_room_and_its_rim_is_gone() {
+    let net = ada_at_three_things();
+    let mut cx = opened(&net);
+    for ended in [10, 11, 12] {
+        net.ends(ended);
+    }
+    work_moves(&mut cx);
+    assert!(cx.has_text("Everyone is asleep"));
+    let row = format!("now-{READER}");
+    let made_room = slides_by(&cx, &row).expect("a row slides");
+    let shows = enters(cx.node("now-everyone-asleep"));
+    assert!(shows.joining, "it stands where a screen first shows it");
+    assert!(shows.timing.delay_ms > 0);
+    assert!(shows.timing.delay_ms + shows.timing.duration_ms > made_room.duration_ms);
+    let hers = cx.node(&format!("now-asleep-{ADA}"));
+    let ring = held(hers, "picked").expect("the picked one's ring");
+    let rim = held(hers, "leaves").expect("the rim that closed");
+    assert_eq!(enters(ring).timing, enters(rim).timing);
 }
 
 #[test]

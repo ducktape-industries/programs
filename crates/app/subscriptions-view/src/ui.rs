@@ -11,7 +11,7 @@ use std::rc::Rc;
 use view::accounts::Principal;
 use view::design::{Ladder, Moved, Nav, space};
 use view::faces::Worn;
-use view::motion::{Motion, Moves};
+use view::motion::Motion;
 use view::prelude::*;
 use view::{Bounds, Div, FontWeight, Memo, Paged, Pixels, Rems, Stateful, sensor};
 
@@ -53,7 +53,6 @@ impl Look {
 
 #[derive(Clone, PartialEq)]
 struct Came {
-    slides: Option<Moves>,
     is_new: bool,
     settles: bool,
     turned_before_the_reader: Option<u64>,
@@ -66,7 +65,7 @@ impl Came {
             false => design::stands(),
         };
         Motion {
-            moves: self.slides.clone(),
+            moves: design::slides().moves,
             ..comes
         }
     }
@@ -111,10 +110,6 @@ impl Render for Now {
 impl Now {
     fn body(&mut self, sleepers: usize, look: &Look, cx: &mut Context<Self>) -> AnyElement {
         let Look { theme, ladder, .. } = look;
-        let slides = match self.ends.drawn() {
-            Some(()) => design::sinks().moves,
-            None => design::slides().moves,
-        };
         let laying = self.lays.drawn();
         let settling = self.settles.drawn();
         let Some(lines) = &self.lines else {
@@ -166,7 +161,6 @@ impl Now {
         let rows = at_work.chain(rest.iter().map(|line| line.did.who));
         let unseen = self.came.turns(rows, cx);
         let came = |account: u64, may_be_new: bool| Came {
-            slides: slides.clone(),
             is_new: may_be_new & unseen.contains_key(&account),
             settles: settling == Some(account),
             turned_before_the_reader: turned.get(&account).map(|moved: &Moved<bool>| moved.times),
@@ -179,7 +173,7 @@ impl Now {
             })
             .collect();
         let is_split = !at_work.is_empty() | !asleep.is_empty();
-        let rule = (is_split & !rest.is_empty()).then(|| rule(slides.clone(), look));
+        let rule = (is_split & !rest.is_empty()).then(|| rule(look));
         let everyone_asleep =
             (!asleep.is_empty()).then(|| self.everyone_asleep(&asleep, &turned, look, cx));
         self.walk = Walk::of(rest.iter().map(|line| line.did.who), self.stood);
@@ -279,11 +273,6 @@ impl Now {
         let did = &line.did;
         let hovered = theme.surface;
         let face = self.face_at_rest(did.who, came.turned_before_the_reader, *is_told, look);
-        let face = div()
-            .flex_none()
-            .w(design::rem(measures.face))
-            .pt(design::rem(1.))
-            .child(face);
         let words = look
             .lines(div(), 2)
             .text_type(measures.rest_words)
@@ -351,11 +340,7 @@ fn opens(
     })
 }
 
-fn rule(slides: Option<Moves>, look: &Look) -> Stateful<Div> {
-    let motion = Motion {
-        moves: slides,
-        ..Default::default()
-    };
+fn rule(look: &Look) -> Stateful<Div> {
     div()
         .id("now-rule")
         .flex_none()
@@ -364,7 +349,7 @@ fn rule(slides: Option<Moves>, look: &Look) -> Stateful<Div> {
         .mt(space::SM)
         .mb(design::rem(5.))
         .bg(look.theme.border)
-        .motion(motion)
+        .motion(design::slides())
 }
 
 fn reading(id: &'static str, theme: &Theme) -> Div {

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use super::bump::{along, moved};
 use super::faces::{acts, cornered, ground, paper, portrait, wears_the_duck};
 use super::looks::{ASKING, ASLEEP, AWAKE, GLAD, NIGHT, SHUT, STARTLED, STUCK};
-use super::motion::{LAST_TO_WAIT, comes_from};
+use super::motion::{LAST_TO_WAIT, at_once, comes_from};
 use super::{Face, ROOT, bumps, clears_from, face, of_px};
 use crate::faces::{Looks, Wearer, Worn};
 use crate::motion::{Motion, Pose, Repeat};
@@ -115,14 +115,6 @@ fn laid_over(look: Img) -> Div {
 
 fn seen(opacity: f32) -> StyleRefinement {
     StyleRefinement::default().opacity(opacity)
-}
-
-fn at_once(delay_ms: u32) -> Timing {
-    Timing {
-        duration_ms: 1,
-        delay_ms,
-        curve: Curve::default(),
-    }
 }
 
 fn gives_way(layer: Div, name: &'static str, delay_ms: u32) -> Stateful<Div> {

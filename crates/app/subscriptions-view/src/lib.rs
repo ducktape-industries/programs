@@ -52,8 +52,6 @@ pub struct Now {
     #[serde(skip)]
     walk: walk::Walk,
     #[serde(skip)]
-    ends: Soon<()>,
-    #[serde(skip)]
     lays: Soon<u64>,
     #[serde(skip)]
     settles: Soon<u64>,
@@ -120,10 +118,6 @@ impl SaysWork for Now {
     fn work_moved(&mut self, _: &mut Context<Self>) {
         let busy = self.at_work.busy().into_iter().flatten();
         let busy: BTreeMap<u64, usize> = busy.map(|busy| (busy.agent, busy.works.len())).collect();
-        let is_one_at_rest = self.hands.keys().any(|agent| !busy.contains_key(agent));
-        if is_one_at_rest {
-            self.ends.begin(());
-        }
         self.hands.retain(|agent, _| busy.contains_key(agent));
         for (agent, count) in busy {
             let hands = self.hands.entry(agent).or_default();

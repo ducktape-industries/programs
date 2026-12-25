@@ -1,5 +1,6 @@
 //! The faces of Now: an agent at work inside a rim that goes round, one at rest asleep, and one that
-//! goes from the first to the second before the reader's eyes, or back.
+//! goes from the first to the second before the reader's eyes, or back. A row at rest keeps the room
+//! its face is drawn in until the face is small, and no row waits for one.
 use identity_contract::Being;
 use view::StyleRefinement;
 use view::design::{CHANGE, Rim, SINK, Stirs, rem};
@@ -10,6 +11,8 @@ use view::prelude::*;
 use super::Look;
 use super::measures::{Measures, SLEEPER};
 use crate::Now;
+
+const UNDER_THE_ROWS_EDGE: f64 = 1.;
 
 struct Stands {
     side: f64,
@@ -29,7 +32,7 @@ impl Stands {
         let half = measures.rest_face / 2.;
         Self {
             side: measures.rest_face,
-            middle: [half, measures.rest_above + 1. + half],
+            middle: [half, measures.rest_above + UNDER_THE_ROWS_EDGE + half],
         }
     }
 
@@ -40,6 +43,14 @@ impl Stands {
             translate: Some([off(0), off(1)]),
             ..Default::default()
         }
+    }
+
+    fn room_in_a_row_at_rest(&self, rim: Rim, measures: &Measures) -> StyleRefinement {
+        let face_ends = self.middle[1] + self.side / 2.;
+        let grown = (self.side / measures.rest_face) as f32;
+        StyleRefinement::default()
+            .min_h(rem(face_ends - 2. * measures.rest_above))
+            .mb(rim.reaches_past_the_face() * grown)
     }
 }
 
@@ -85,9 +96,23 @@ impl Now {
         look: &Look,
     ) -> AnyElement {
         let measures = &look.measures;
-        let worked = Stands::at_work(measures).seen_from(&Stands::at_rest(measures));
-        let finished = finished.map(|times| (times, worked));
-        self.sleeper(account, measures.rest_face, finished, is_told, look)
+        let worked = Stands::at_work(measures);
+        let seen = worked.seen_from(&Stands::at_rest(measures));
+        let moved = finished.map(|times| (times, seen));
+        let face = self.sleeper(account, measures.rest_face, moved, is_told, look);
+        let stands = div()
+            .flex_none()
+            .w(rem(measures.face))
+            .pt(rem(UNDER_THE_ROWS_EDGE))
+            .child(face);
+        let Some(times) = finished else {
+            return stands.into_any_element();
+        };
+        let room = worked.room_in_a_row_at_rest(Rim::Finished(times), measures);
+        stands
+            .id(("room", times))
+            .motion(design::keeps_its_room(room, SINK))
+            .into_any_element()
     }
 
     pub(super) fn sleeper_in_a_row(

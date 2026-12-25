@@ -35,9 +35,13 @@ acted lately. The reader's own line is here, though the Desk leaves it out: it i
   many as half a window or a phone's width holds, and the last words of the one picked. The rest, and people, stay in the
   list. A harness that does not say who works leaves the list alone and calls nobody asleep.
 - **An end and a call.** One column holds every row by its account, so an agent goes to its place in the list and back.
-  It is at rest at once: its rim closes green, and the wait before it goes down is part of that one motion
-  (`design::sinks`), told to the render that moves the rows and the next (`Soon`), so a later move never waits. Only
-  what the reader watched plays, and only the rims and faces of those at work go on moving.
+  It is at rest at once and its row goes there at once, as any row that changes its place: no row waits, since the list
+  lives on and a row that waited would stand over one that something else moved. What waits is the face. It lands as
+  large as it was at work, its rim closes green on a check, it is glad for a moment and goes small, and until then its
+  row is as tall as all of that is drawn (`design::keeps_its_room`), so nothing of it is ever over the next row. Then
+  what is under it closes up. Where the last one ends, the faces asleep show once the list has made room for them, and
+  the ring round the picked one as its rim goes. Only what the reader watched plays, and only the rims and faces of
+  those at work go on moving.
 - **The list.** One row an account, newest first, and no log: an account's next act takes the place of its last. An
   account not seen before comes in; a first drawing and a scroll move nothing.
 - **Keys and a screen reader.** Everyone at rest is one Tab stop (`src/walk.rs`): the arrows, Home and End go from row

@@ -210,6 +210,25 @@ pub fn comes_from(pose: Pose, timing: Timing) -> Motion {
     }
 }
 
+pub(super) fn at_once(delay_ms: u32) -> Timing {
+    Timing {
+        duration_ms: 1,
+        delay_ms,
+        curve: Curve::default(),
+    }
+}
+
+pub fn keeps_its_room(room: StyleRefinement, until_played: Timing) -> Motion {
+    let held = Pose {
+        style: Some(room),
+        ..Default::default()
+    };
+    comes_from(
+        held,
+        at_once(until_played.delay_ms + until_played.duration_ms),
+    )
+}
+
 pub fn fades_from(opacity: f32, timing: Timing) -> Motion {
     let faded = StyleRefinement {
         opacity: Some(opacity),

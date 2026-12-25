@@ -23,12 +23,24 @@ const CLEAR_OF_THE_FACE: f32 = 2.5;
 const BREATHES_OUT: f32 = 1.;
 const UNDER_THE_ARC: f32 = 0.18;
 pub(super) const ARC: Arc = Arc { from: 0., to: 0.3 };
+const RIM_REACHES: f32 = CLEAR_OF_THE_FACE + LINE;
 const DASHES: f32 = 9.;
 const DASH_SHARE: f32 = 0.6;
 const BADGE: f32 = 14.;
 const BADGE_EDGE: f32 = 1.5;
+const BADGE_REACHES: f32 = BADGE / 2.;
 
 const ONCE_THE_RIM_CLOSES_MS: u32 = 200;
+
+impl Rim {
+    pub fn reaches_past_the_face(self) -> Pixels {
+        px(match self {
+            Self::Thinks => RIM_REACHES + BREATHES_OUT,
+            Self::Runs | Self::Stopped => RIM_REACHES,
+            Self::AsksAPerson | Self::Finished(_) => RIM_REACHES.max(BADGE_REACHES),
+        })
+    }
+}
 
 fn breathes(side: f32) -> Motion {
     let mut breath = pulses();
@@ -66,8 +78,8 @@ fn badge(id: impl Into<ElementId>, tone: Hsla, holds: impl IntoElement, theme: &
         .child(holds);
     div()
         .absolute()
-        .right(px(-BADGE / 2.))
-        .bottom(px(-BADGE / 2.))
+        .right(px(-BADGE_REACHES))
+        .bottom(px(-BADGE_REACHES))
         .p(px(BADGE_EDGE))
         .rounded_full()
         .bg(theme.background)
@@ -121,8 +133,7 @@ pub fn rimmed(
     theme: &Theme,
 ) -> Stateful<Div> {
     let side = size.into().side;
-    let reach = CLEAR_OF_THE_FACE + LINE;
-    let round = side.0 * ROOT as f32 + 2. * reach;
+    let round = side.0 * ROOT as f32 + 2. * RIM_REACHES;
     let mark = match rim {
         Some(Rim::AsksAPerson) => {
             let asks = div().text_size(of_px(px(10.))).child("?");
@@ -137,8 +148,8 @@ pub fn rimmed(
     let line = rim.map(|rim| {
         div()
             .absolute()
-            .top(px(-reach))
-            .left(px(-reach))
+            .top(px(-RIM_REACHES))
+            .left(px(-RIM_REACHES))
             .child(round_it(rim, round, theme))
     });
     div()
@@ -160,6 +171,31 @@ mod tests {
         let motion = node.interactivity().and_then(|own| own.motion.as_ref());
         let own = motion.is_some_and(|motion| motion.repeat.is_some());
         own || node.children().iter().any(repeats)
+    }
+
+    fn furthest_out(node: &wire::Node, styles: &wire::Styles) -> f32 {
+        let inset = node.style().map(|id| styles[id].inset.clone());
+        let sides = inset.map(|inset| [inset.top, inset.right, inset.bottom, inset.left]);
+        let own = sides
+            .into_iter()
+            .flatten()
+            .filter_map(crate::testing::drawn_px);
+        let held = node
+            .children()
+            .iter()
+            .map(|held| furthest_out(held, styles));
+        own.map(|inset| -inset).chain(held).fold(0., f32::max)
+    }
+
+    #[test]
+    fn a_rim_says_how_far_past_the_face_it_and_its_mark_are_drawn() {
+        let theme = Theme::light();
+        for rim in [Rim::Runs, Rim::Stopped, Rim::AsksAPerson, Rim::Finished(1)] {
+            let drawn = |_: &mut Context<()>| rimmed("face", div(), px(32.), Some(rim), &theme);
+            let (node, styles, _) = crate::testing::lower(drawn);
+            let says = f32::from(rim.reaches_past_the_face());
+            assert_eq!(furthest_out(&node, &styles), says, "{rim:?}");
+        }
     }
 
     #[test]

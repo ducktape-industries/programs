@@ -131,14 +131,14 @@ pub use lines::{DRAWS, Ink, SPARK_STAGGER_MS, SPARKS, bent, spark, trail};
 pub use morphs::said_in_turn;
 use morphs::{morphed, stem};
 pub use motion::{
-    ARRIVE, CARRY, CHANGE, DRAWN_OUT, DROP, FOLD, GROW, KICK, LATCH, LEAVE, POP, PULSE, SHUTS,
-    SINK, STAGGER_MS, STROKE, TAP, TURN, WAKES, along, appears, appears_in_turn, arrives,
+    ARRIVE, CARRY, CHANGE, CROSS_IN, DRAWN_OUT, DROP, FOLD, GROW, KICK, LATCH, LEAVE, POP, PULSE,
+    SHUTS, SINK, STAGGER_MS, STROKE, TAP, TURN, WAKES, along, appears, appears_in_turn, arrives,
     arrives_from, carried, changes, comes_from, drop_mark, eases, fades_from, fades_in, fold_mark,
-    folds, goes_on, grows_in_turn, joins, pops_in, pulses, reorders, ripples, rolled_line,
-    rolled_words, rolls_from, sinks, slides, slides_in, sprung, stands, stands_as_tall, swells,
-    turns, unfolded,
+    folds, goes_on, grows_in_turn, joins, keeps_its_room, pops_in, pulses, reorders, ripples,
+    rolled_line, rolled_words, rolls_from, sinks, slides, slides_in, sprung, stands,
+    stands_as_tall, swells, turns, unfolded,
 };
-use motion::{COMES_OUT, CROSS_IN, CROSS_OUT, LEADS, TRAILS, TURNS_OVER, faded, gives};
+use motion::{COMES_OUT, CROSS_OUT, LEADS, TRAILS, TURNS_OVER, faded, gives};
 pub use moves::{LIT, Moved, Moves, a_step_a_shade, clears_from, lit};
 pub use once::Once;
 pub use opening::Opening;
