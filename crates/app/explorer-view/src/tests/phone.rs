@@ -484,12 +484,23 @@ fn an_account_page_shows_its_devices_the_programs_it_used_and_its_activity() {
     let mut cx = on_phone();
     click(&mut cx, "explorer-tab-accounts");
     click(&mut cx, "explorer-account-3");
-    shows(&cx, "account 3 · User · 1 device");
+    shows(&cx, "User · 1 device");
     shows(&cx, "laptop");
     shows(&cx, "Programs used");
     shows(&cx, "Activity");
     click(&mut cx, "explorer-used-chat");
     shows(&cx, "Transactions · chat");
+}
+
+#[test]
+fn an_account_page_says_the_name_and_the_number_once() {
+    let mut cx = on_phone();
+    click(&mut cx, "explorer-tab-accounts");
+    click(&mut cx, "explorer-account-3");
+    for once in ["Ada", "account 3"] {
+        let said = cx.texts().iter().filter(|text| *text == once).count();
+        assert_eq!(said, 1, "{once}: {:?}", cx.texts());
+    }
 }
 
 #[test]
@@ -1037,7 +1048,7 @@ fn a_linked_page_is_the_windows_to_leave_and_a_page_over_it_the_views() {
     cx.host().stream::<HostReturn>().send(b"account/3".to_vec());
     cx.run_until_parked();
     assert_eq!(last(&cx), Some(Navigation::Replace(b"account/3".to_vec())));
-    shows(&cx, "account 3 · User · 1 device");
+    shows(&cx, "User · 1 device");
     assert!(
         cx.back_handler().is_none(),
         "a place returned to is left the same way"

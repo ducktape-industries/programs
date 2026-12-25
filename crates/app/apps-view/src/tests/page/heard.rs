@@ -70,6 +70,26 @@ fn larger_letters_open_an_app_on_its_page_and_back_gives_the_keys_to_the_list() 
 }
 
 #[test]
+fn on_a_page_of_its_own_the_head_alone_names_the_app_and_the_pane_leads_with_how_it_stands() {
+    for touch in [true, false] {
+        let mut cx = network(Network {
+            touch,
+            ..Network::default()
+        });
+        moves(&mut cx, "down");
+        moves(&mut cx, "enter");
+        assert!(cx.find("app-detail-state").is_some(), "touch {touch}");
+        assert_eq!(cx.find("apps-detail-title").is_none(), touch);
+        if touch {
+            for once in ["Crosspond", CROSSPOND] {
+                let said = cx.texts().iter().filter(|text| *text == once).count();
+                assert_eq!(said, 1, "{once}: {:?}", cx.texts());
+            }
+        }
+    }
+}
+
+#[test]
 fn a_search_says_how_many_apps_it_leaves() {
     let mut cx = network(Network::default());
     cx.simulate_input("apps-search", "crosspond");

@@ -4,6 +4,7 @@ use view::design::{Ladder, Nav};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
+use self::detail::Named;
 use crate::Apps;
 use crate::shelf::Shelf;
 
@@ -106,7 +107,8 @@ fn shown(on: On, one_page: bool, cx: &mut Context<Apps>) -> AnyElement {
         let back = Nav::back(1, back(cx));
         let page = design::page("apps-app-page", name, back, on.ladder, on.theme);
         let page = page.caption(app.clone());
-        return page.child(detail::pane(on, &app, cx)).into_any_element();
+        let pane = detail::pane(on, &app, Named::ByTheHead, cx);
+        return page.child(pane).into_any_element();
     }
     let page = match words::caption(on) {
         Some(caption) => page().caption(caption),
@@ -127,7 +129,7 @@ fn shown(on: On, one_page: bool, cx: &mut Context<Apps>) -> AnyElement {
         .flex_1()
         .min_h(px(0.))
         .child(side)
-        .child(detail::pane(on, &app, cx));
+        .child(detail::pane(on, &app, Named::ByThePane, cx));
     page.child(body).into_any_element()
 }
 

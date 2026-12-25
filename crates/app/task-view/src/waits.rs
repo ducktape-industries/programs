@@ -1,4 +1,4 @@
-//! What a waiting task waits on, said alike on its row, beside its title and in the lines under it,
+//! What a waiting task waits on, said alike on its row, in its facts and in the lines under those,
 //! one for each: an account's answer somewhere, another thing, or nothing, which reads as stopped.
 //! The tasks waiting on the reader's own answer lead the list, each opening the place to answer in.
 use view::design::{Ladder, Presses, Rows, Tone};

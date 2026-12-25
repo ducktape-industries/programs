@@ -1,6 +1,6 @@
 //! A task's rename: the pencil in its head puts the task's own title (not the status and number its
-//! tab shows) in a field and sends what was typed over it as `Retitle`. Each belongs to the task it
-//! renames: a refusal waits under that task's field, whichever task is open as it lands.
+//! tab shows) in a field under the head and sends what was typed over it as `Retitle`. Each belongs to
+//! the task it renames: a refusal waits under that task's field, whichever task is open as it lands.
 use view::AnyElement;
 use view::TextField;
 use view::design::Ladder;

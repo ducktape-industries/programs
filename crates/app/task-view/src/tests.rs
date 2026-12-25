@@ -16,6 +16,7 @@ use view::wire::Node;
 use super::*;
 use crate::river::Period;
 
+mod head;
 mod long;
 mod making;
 mod narrow;
@@ -499,7 +500,7 @@ fn given_rows(cx: &TestAppContext) -> Option<u64> {
 }
 
 fn shows_task(cx: &TestAppContext) -> bool {
-    cx.find("task-head").is_some()
+    cx.find("task-standing").is_some()
 }
 
 fn unfold(cx: &mut TestAppContext) {
@@ -1329,13 +1330,13 @@ fn holds(node: &view::wire::Node, key: &str) -> bool {
 }
 
 #[test]
-fn the_title_row_stays_over_a_preamble_that_scrolls_itself_and_a_conversation_that_fills() {
+fn how_a_task_stands_stays_over_a_preamble_that_scrolls_itself_and_a_conversation_that_fills() {
     let mut cx = routed(false, "1188");
     cx.simulate_resize(1600., 900.);
     cx.run_until_parked();
     unfold(&mut cx);
     let preamble = format!("task-preamble-{LONG_TASK}");
-    for apart in ["task-head", "task-talk-frame"] {
+    for apart in ["task-standing", "task-talk-frame"] {
         assert!(
             !holds(cx.node(&preamble), apart),
             "{apart} stands outside the preamble"
@@ -1403,7 +1404,7 @@ fn pressing_the_links_head_opens_or_folds_them_and_the_choice_is_kept() {
 }
 
 #[test]
-fn the_title_row_folds_the_whole_preamble_and_the_links_keep_their_own_fold() {
+fn the_head_folds_the_whole_preamble_and_the_links_keep_their_own_fold() {
     let mut cx = routed(false, "1111");
     cx.simulate_resize(1600., 900.);
     cx.run_until_parked();
@@ -1420,7 +1421,7 @@ fn the_title_row_folds_the_whole_preamble_and_the_links_keep_their_own_fold() {
             "{folded} folds with the preamble"
         );
     }
-    for kept in ["task-head", "task-open", "task-talk-frame"] {
+    for kept in ["task-standing", "task-page-open", "task-talk-frame"] {
         assert!(cx.find(kept).is_some(), "{kept} stays");
     }
     let snapshot = cx.snapshot().unwrap();
@@ -1550,7 +1551,7 @@ fn the_pencil_renames_the_tasks_own_title_and_the_field_closes_once_it_lands() {
     cx.run_until_parked();
     assert!(
         cx.find("task-rename").is_some(),
-        "the head shows its title's field"
+        "its title's field stands under the head"
     );
     let has_the_keys = |cx: &TestAppContext, id: &str| {
         let held = cx.focused().and_then(|node| node.key());
@@ -1565,7 +1566,7 @@ fn the_pencil_renames_the_tasks_own_title_and_the_field_closes_once_it_lands() {
         matches!(sent.as_slice(), [::task::Op::Retitle { task: 1111, title }] if title == "A clearer title"),
         "{sent:?}"
     );
-    assert!(cx.find("task-rename").is_none(), "the title shows again");
+    assert!(cx.find("task-renaming").is_none(), "the field goes");
     assert!(
         has_the_keys(&cx, "task-rename-start"),
         "the pencil has them again"

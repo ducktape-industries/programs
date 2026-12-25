@@ -100,7 +100,7 @@ fn back_from_a_task_on_a_phone_returns_the_keys_to_its_row() {
 fn an_opened_task_says_its_title_and_what_it_waits_on() {
     let mut cx = seen_by(None, false);
     open_task(&mut cx, ASKS_EDDY);
-    assert_eq!(heard(&cx, "task-open"), "T-1720, Payment words");
+    assert_eq!(heard(&cx, "task-page-open"), "T-1720, Payment words");
     let waits = heard(&cx, "task-wait-0");
     let says = "Waiting on eddy’s answer in ducktape-industries/chat, channel-1. Since ";
     assert!(waits.starts_with(says), "{waits}");

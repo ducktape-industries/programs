@@ -374,6 +374,10 @@ it comes. A code is drawn whole and read in letters (`design::spelled`).
 
 ## What the pane says
 
+The pane leads with the app's name, how it stands and its id. On a page of its own, on a phone or where
+the list and the pane do not both fit, the page's head says the name and the id, so there the pane leads
+with how the app stands.
+
 Nobody decides anything by a hash, so the codes, where the new one comes from, the block a change
 lands at and release's reason for holding one stand behind one closed row, Code, at the pane's foot.
 

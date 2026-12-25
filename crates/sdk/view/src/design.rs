@@ -1625,6 +1625,15 @@ pub fn heading(
     level: usize,
     theme: &Theme,
 ) -> Stateful<Div> {
+    heading_holding(id, text.into(), level, theme)
+}
+
+fn heading_holding(
+    id: impl Into<ElementId>,
+    held: impl IntoElement,
+    level: usize,
+    theme: &Theme,
+) -> Stateful<Div> {
     div()
         .id(id)
         .text_size(if level == 1 {
@@ -1636,7 +1645,7 @@ pub fn heading(
         .text_color(theme.foreground)
         .role(Role::Heading)
         .aria_level(level)
-        .child(text.into())
+        .child(held)
 }
 
 /// A run of monospaced text on one line: hashes, keys, code.

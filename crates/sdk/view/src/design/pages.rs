@@ -246,6 +246,7 @@ pub fn page(
         nav_named,
         own_back,
         goes_on: None,
+        opens: None,
         shrinks: None,
         leading: Vec::new(),
         trailing,
@@ -416,6 +417,7 @@ pub struct Page {
     nav_named: bool,
     own_back: bool,
     goes_on: Option<String>,
+    opens: Option<Opens>,
     shrinks: Option<ElementId>,
     leading: Vec<AnyElement>,
     trailing: Vec<AnyElement>,
@@ -423,6 +425,9 @@ pub struct Page {
     theme: Theme,
     body: Vec<AnyElement>,
 }
+
+/// What a press on a page's title opens, in words, and the press.
+type Opens = (SharedString, EventListener<ClickEvent>);
 
 const TITLE_ROOM: Rems = rem(60.);
 const TITLE_WAY: Pixels = px(60.);
@@ -463,6 +468,14 @@ impl Page {
     }
     pub fn goes_on(mut self, name: impl Into<String>) -> Self {
         self.goes_on = Some(name.into());
+        self
+    }
+    pub fn opens(
+        mut self,
+        says: impl Into<SharedString>,
+        press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.opens = Some((says.into(), Box::new(press)));
         self
     }
     /// What stands on the title's own line, right after it: a dot on a page
@@ -516,12 +529,10 @@ impl IntoElement for Page {
                 let own_after = usize::from(self.mark.is_some()) + self.trailing.len();
                 let controls_after = own_after + THE_PHONES_MORE;
                 let title = shrinking(
-                    page_part_key(&id, "heading"),
-                    self.title,
+                    titled(&id, self.title, self.opens, &ladder, &theme),
                     of.clone(),
                     (controls_before, controls_after),
                     &ladder,
-                    &theme,
                 );
                 let row = TitleRow {
                     back: self.own_back,
@@ -546,8 +557,7 @@ impl IntoElement for Page {
                     true => ladder.big_title,
                     false => ladder.title,
                 };
-                let heading = heading(page_part_key(&id, "heading"), self.title, 1, &theme);
-                let heading = super::one_line(heading, &ladder)
+                let heading = titled(&id, self.title, self.opens, &ladder, &theme)
                     .text_type(title)
                     .font_weight(FontWeight::MEDIUM);
                 let words = div()
@@ -590,6 +600,7 @@ impl IntoElement for Page {
             false => PageHeader {
                 id: id.clone(),
                 title: self.title,
+                opens: self.opens,
                 state: match (self.mark, self.caption) {
                     (Some(mark), caption) => Some(
                         (div().flex().items_center().gap(space::SM))
@@ -621,13 +632,43 @@ impl IntoElement for Page {
     }
 }
 
-fn shrinking(
-    id: ElementId,
+fn titled(
+    id: &ElementId,
     title: SharedString,
+    opens: Option<Opens>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let key = page_part_key(id, "heading");
+    let Some((says, press)) = opens else {
+        let heading = heading(key, title, 1, theme);
+        return super::one_line(heading.min_w_0(), ladder);
+    };
+    let raised = theme.surface_raised;
+    let words = super::one_line(div(), ladder).child(title.clone());
+    let button = div()
+        .id(page_part_key(id, "open"))
+        .min_w_0()
+        .min_h(ladder.hit)
+        .flex()
+        .items_center()
+        .cursor_pointer()
+        .hover(move |style| style.bg(raised))
+        .child(words);
+    let button = super::pressed(button, ladder)
+        .role(Role::Button)
+        .aria_label(super::heard([title.to_string()]))
+        .aria_description(says)
+        .focusable()
+        .on_click(press);
+    super::heading_holding(key, button, 1, theme).min_w_0()
+}
+
+fn shrinking(
+    heading: Stateful<Div>,
     of: Option<ElementId>,
     (controls_before, controls_after): (usize, usize),
     ladder: &Ladder,
-    theme: &Theme,
 ) -> Stateful<Div> {
     let control = ladder.hit + space::XXS;
     let past = |controls: usize| space::SM * 2. + control * controls as f32;
@@ -636,14 +677,13 @@ fn shrinking(
         .left(space::BLOCK)
         .right(space::BLOCK)
         .text_size(ladder.big_title.size);
-    heading(id, title, 1, theme)
+    heading
         .absolute()
         .top((ladder.header - TITLE_BOX) * 0.5)
         .left(past(controls_before))
         .right(past(controls_after))
         .h(TITLE_BOX)
         .line_height(TITLE_BOX)
-        .truncate()
         .text_size(ladder.title.size)
         .font_weight(FontWeight::MEDIUM)
         .motion(super::motion::settles(of, TITLE_WAY, big))
@@ -718,6 +758,7 @@ pub fn page_header(
     PageHeader {
         id: id.into(),
         title: title.into(),
+        opens: None,
         state: None,
         lead: Vec::new(),
         actions: Vec::new(),
@@ -730,6 +771,7 @@ pub fn page_header(
 pub struct PageHeader {
     id: ElementId,
     title: SharedString,
+    opens: Option<Opens>,
     state: Option<AnyElement>,
     lead: Vec<AnyElement>,
     actions: Vec<AnyElement>,
@@ -802,10 +844,7 @@ impl IntoElement for PageHeader {
             .px(space::BLOCK)
             .py(space::MD)
             .children(self.lead)
-            .child({
-                let heading = heading(page_part_key(&id, "heading"), self.title, 1, &theme);
-                super::one_line(heading.min_w_0(), &ladder).text_type(ladder.title)
-            })
+            .child(titled(&id, self.title, self.opens, &ladder, &theme).text_type(ladder.title))
             .children(state)
             .children(actions);
         div()
@@ -898,6 +937,35 @@ mod tests {
             let list = keyed(&node, "request-list").expect("the way to the list");
             assert!(format!("{list:?}").contains("Requests"), "{list:?}");
             assert_eq!(list.children().len(), glyph_and_words, "{list:?}");
+        }
+    }
+
+    #[test]
+    fn a_title_that_opens_something_is_a_button_in_its_heading_and_is_said_once() {
+        fn keyed<'a>(node: &'a crate::wire::Node, key: &str) -> Option<&'a crate::wire::Node> {
+            if node.key() == Some(key) {
+                return Some(node);
+            }
+            node.children().iter().find_map(|child| keyed(child, key))
+        }
+        let theme = Theme::light();
+        for ladder in [super::super::POINTER, super::super::TOUCH] {
+            let (node, styles, _) = crate::testing::lower(|_: &mut Context<()>| {
+                page("task", "T-7 · Op cards", Nav::Child, &ladder, &theme)
+                    .opens("Opens the task separately", |_, _, _| {})
+            });
+            let heading = keyed(&node, "task-heading").expect("the heading");
+            let role = heading.interactivity().and_then(|held| held.role);
+            assert_eq!(role, Some(Role::Heading));
+            let button = keyed(heading, "task-open").expect("the button in it");
+            let held = button.interactivity().expect("it is pressed");
+            assert_eq!(held.role, Some(Role::Button));
+            assert_eq!(held.aria.label.as_deref(), Some("T-7, Op cards"));
+            let says = held.aria.description.as_deref();
+            assert_eq!(says, Some("Opens the task separately"));
+            let target = styles[button.style().expect("styled")].min_size.height;
+            assert_eq!(target, Some(ladder.hit.into()));
+            assert_eq!(format!("{node:?}").matches("T-7 · Op cards").count(), 1);
         }
     }
 

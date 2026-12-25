@@ -1,6 +1,6 @@
-//! The opened task, each part drawn again alone: its title row and what it waits on on top, the
-//! preamble that row folds (its people, the controls over it, brief, NOW and links), and in the rest
-//! its conversation, its sessions docked beside it or, too narrow, folded or pinned over its edge.
+//! The opened task, each part drawn again alone: under the page's head, which alone says its title
+//! and holds its buttons, how it stands and what it waits on, the preamble the head folds (its people,
+//! what a person changes, brief, NOW and links), then its conversation with its sessions beside it.
 use std::collections::BTreeMap;
 
 use view::design::{Ladder, LinkCard, Nav, Page};
@@ -33,24 +33,21 @@ fn stamp(view: &Tasks, by: u64, time: u64) -> String {
     format!("{} · {}", view.who(Some(by)), design::date(time))
 }
 
-fn title_row(
+fn is_typed(view: &Tasks, task: u32) -> bool {
+    matches!(view.renames.get(&task), Some(Renaming::Typed { .. }))
+}
+
+fn head_controls(
     view: &Tasks,
     task: &Head,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Tasks>,
-) -> Div {
-    let action = match view.preamble_open {
-        false => "Show the task's details",
-        true => "Hide the task's details",
-    };
-    let fold = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.toggle_preamble(cx));
-    let apart = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.open_apart(cx));
-    let renaming = view.renames.get(&task.id);
+) -> Vec<AnyElement> {
     let renames =
         cx.listener(|view: &mut Tasks, _: &ClickEvent, window, cx| view.start_rename(window, cx));
-    let is_typed = matches!(renaming, Some(Renaming::Typed { .. }));
-    let rename = (!is_typed).then(|| {
+    let fold = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.toggle_preamble(cx));
+    let rename = (!is_typed(view, task.id)).then(|| {
         design::icon_button(
             rename::PENCIL,
             design::icon("pencil", ladder.icon),
@@ -59,55 +56,93 @@ fn title_row(
             theme,
             renames,
         )
+        .into_any_element()
     });
-    let named = match renaming {
-        Some(Renaming::Typed { title, refused, .. }) => {
-            rename::field(task.id, title, refused.as_ref(), ladder, theme, cx)
-        }
-        Some(Renaming::Sent { .. }) | None => {
-            let title = design::row_title(task_title(task.id, &task.title), ladder, theme);
-            let raised = theme.surface_raised;
-            let title = div()
-                .id("task-open")
-                .min_w(px(0.))
-                .min_h(ladder.hit)
-                .flex()
-                .items_center()
-                .cursor_pointer()
-                .hover(move |style| style.bg(raised))
-                .child(title);
-            design::pressed(title, ladder)
-                .role(Role::Button)
-                .aria_label(design::heard([task_title(task.id, &task.title)]))
-                .aria_description("Opens the task separately")
-                .focusable()
-                .on_click(apart)
-                .into_any_element()
-        }
-    };
+    let fold = design::icon_button(
+        "task-fold",
+        design::fold_mark(view.preamble_open, ladder.icon),
+        fold_says(view),
+        ladder,
+        theme,
+        fold,
+    )
+    .into_any_element();
+    rename.into_iter().chain([fold]).collect()
+}
+
+fn fold_says(view: &Tasks) -> &'static str {
+    match view.preamble_open {
+        false => "Show the task's details",
+        true => "Hide the task's details",
+    }
+}
+
+fn sessions_toggle(
+    view: &Tasks,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Tasks>,
+) -> Option<Div> {
     let sessions = &view.open.sessions;
+    if sessions.is_empty() {
+        return None;
+    }
     let shown = view.placement(cx) != Placement::Folded;
     let (glyph, said) = match shown {
         true => ("panel-right-close", "Hide the sessions"),
         false => ("panel-right-open", "Show the sessions"),
     };
     let toggled = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.toggle_sessions(cx));
-    let has_sessions = !sessions.is_empty();
-    let folded = has_sessions && !shown;
-    let folded_count = folded.then(|| caption(sessions.counted(), ladder, theme));
-    let toggle = has_sessions.then(|| {
-        design::icon_button(
-            "task-sessions-toggle",
-            design::icon(glyph, ladder.icon),
-            said,
+    let count = (!shown).then(|| caption(sessions.counted(), ladder, theme));
+    let toggle = design::icon_button(
+        "task-sessions-toggle",
+        design::icon(glyph, ladder.icon),
+        said,
+        ladder,
+        theme,
+        toggled,
+    )
+    .opened(shown);
+    let row = div().flex().flex_none().items_center();
+    Some(row.gap(design::space::XS).children(count).child(toggle))
+}
+
+fn renaming(
+    view: &Tasks,
+    task: u32,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Tasks>,
+) -> Stateful<Div> {
+    let field = match view.renames.get(&task) {
+        Some(Renaming::Typed { title, refused, .. }) => Some(rename::field(
+            task,
+            title,
+            refused.as_ref(),
             ladder,
             theme,
-            toggled,
-        )
-        .opened(shown)
-    });
+            cx,
+        )),
+        Some(Renaming::Sent { .. }) | None => None,
+    };
+    div()
+        .id("task-renaming")
+        .flex_none()
+        .px(design::space::BLOCK)
+        .py(design::space::MD)
+        .border_b_1()
+        .border_color(theme.border)
+        .children(field)
+}
+
+fn standing(
+    view: &Tasks,
+    task: &Head,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Tasks>,
+) -> Stateful<Div> {
     let (word, tone) = waits::stands(task.status, task.waits.first());
-    let said = format!("{word}. {action}");
     let unfold = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.toggle_preamble(cx));
     let status = div()
         .id("task-status-press")
@@ -116,35 +151,34 @@ fn title_row(
         .flex()
         .items_center()
         .cursor_pointer()
+        .text_type(ladder.caption)
         .child(design::status("task-status", word, tone, theme));
     let status = design::pressed(status, ladder)
         .role(Role::Button)
-        .aria_label(said)
+        .aria_label(format!("{word}. {}", fold_says(view)))
         .aria_expanded(view.preamble_open)
         .focusable()
         .on_click(unfold);
-    let row = design::wraps(div().flex().gap(design::space::SM), ladder)
+    let requester = view.who(task.requester);
+    let opened = stamp(view, task.opened.by, task.opened.time);
+    let asked = format!("· asked by {requester} · opened by {opened}");
+    let handed = view.owners.row(task.id, task.owner, cx);
+    let whose = handover::whose(view, task, &handed, asked, ladder, theme);
+    let toggle = ladder
+        .touch
+        .then(|| sessions_toggle(view, ladder, theme, cx));
+    let one_line_of_controls = ladder.touch && !ladder.narrow;
+    design::wraps(div().flex().gap(design::space::SM), ladder)
+        .id("task-standing")
+        .flex_none()
         .items_center()
         .px(design::space::BLOCK)
-        .py(design::space::MD)
+        .when(!one_line_of_controls, |line| line.py(design::space::XS))
         .border_b_1()
         .border_color(theme.border)
-        .child(design::beside(div()).child(named));
-    if ladder.touch && matches!(renaming, Some(Renaming::Typed { .. })) {
-        return row;
-    }
-    row.children(rename)
         .child(status)
-        .child(design::icon_button(
-            "task-fold",
-            design::fold_mark(view.preamble_open, ladder.icon),
-            action,
-            ladder,
-            theme,
-            fold,
-        ))
-        .children(folded_count)
-        .children(toggle)
+        .child(design::beside(whose))
+        .children(toggle.flatten())
 }
 
 fn people(
@@ -154,22 +188,13 @@ fn people(
     theme: &Theme,
     cx: &mut Context<Tasks>,
 ) -> Div {
-    let requester = view.who(task.requester);
-    let opened = stamp(view, task.opened.by, task.opened.time);
-    let asked = format!("· asked by {requester} · opened by {opened}");
-    let handed = view.owners.row(task.id, task.owner, cx);
-    let whose = handover::whose(view, task, &handed, asked, ladder, theme);
-    let faces = handover::faces(view, task, &handed, ladder, theme, cx);
+    let handed = view.owner_faces.row(task.id, task.owner, cx);
     div()
-        .flex()
-        .flex_col()
-        .gap(design::space::SM)
         .px(design::space::BLOCK)
         .py(design::space::MD)
         .border_b_1()
         .border_color(theme.border)
-        .child(whose)
-        .child(faces)
+        .child(handover::faces(view, task, &handed, ladder, theme, cx))
 }
 
 fn brief_now(
@@ -480,11 +505,23 @@ pub(crate) fn task_page(
             .children(talk);
     };
     let (ladder, theme) = (*ladder, *theme);
-    let titled = task.clone();
-    let top = cx.part("task-head", move |view, _, cx| {
-        title_row(view, &titled, &ladder, &theme, cx)
-            .id("task-head")
-            .flex_none()
+    let apart = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.open_apart(cx));
+    let mut page = page.opens("Opens the task separately", apart);
+    for control in head_controls(view, &task, &ladder, &theme, cx) {
+        page = page.trailing(control);
+    }
+    let toggle = (!ladder.touch).then(|| sessions_toggle(view, &ladder, &theme, cx));
+    if let Some(toggle) = toggle.flatten() {
+        page = page.trailing(toggle);
+    }
+    let renaming = is_typed(view, id).then(|| {
+        cx.part("task-renaming", move |view, _, cx| {
+            renaming(view, id, &ladder, &theme, cx)
+        })
+    });
+    let told = task.clone();
+    let standing = cx.part("task-standing", move |view, _, cx| {
+        standing(view, &told, &ladder, &theme, cx)
     });
     let waiting = (!view.open.waited.is_empty()).then(|| task.clone());
     let waits = waiting.map(|task| {
@@ -539,7 +576,8 @@ pub(crate) fn task_page(
             .flex()
             .flex_col()
             .overflow_y_scroll()
-            .child(top)
+            .children(renaming)
+            .child(standing)
             .children(waits)
             .children(stages)
             .child(preamble)
@@ -552,7 +590,8 @@ pub(crate) fn task_page(
         .min_h_0()
         .overflow_y_scroll()
         .child(preamble);
-    page.child(top)
+    page.children(renaming)
+        .child(standing)
         .children(waits)
         .children(stages)
         .child(preamble)

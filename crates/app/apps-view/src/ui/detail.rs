@@ -1,5 +1,6 @@
-//! The picked app's pane: the one act it takes under its name, what the network has yet to allow it,
-//! what it is, its part on a node, and its code behind a closed row.
+//! The picked app's pane: the one act it takes under its name, which on a page of its own the head
+//! says, what the network has yet to allow it, what it is, its part on a node, and its code behind a
+//! closed row.
 use view::design::Kind;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
@@ -119,27 +120,50 @@ fn groups(on: On, app: &str, cx: &mut Context<Apps>) -> Vec<Div> {
     groups
 }
 
-pub fn pane(on: On, app: &str, cx: &mut Context<Apps>) -> Stateful<Div> {
+fn stands(on: On, app: &str) -> Stateful<Div> {
+    let (word, tone) = state(on, app);
+    design::status("app-detail-state", word, tone, on.theme)
+}
+
+fn named(on: On, app: &str) -> Div {
     let On {
         shelf,
         ladder,
         theme,
         ..
     } = on;
-    let (word, tone) = state(on, app);
-    let status = design::status("app-detail-state", word, tone, theme);
-    let line = design::status_line(
+    design::status_line(
         design::row_title(shelf.title(app).to_owned(), ladder, theme)
             .id("apps-detail-title")
             .role(Role::Heading)
             .aria_level(2)
             .font_weight(FontWeight::MEDIUM),
-        Some(status.into_any_element()),
+        Some(stands(on, app).into_any_element()),
         None,
         Some(app.to_owned().into()),
         ladder,
         theme,
-    );
+    )
+}
+
+/// Who names the app: the head of a page of its own, or the pane beside the shelf.
+#[derive(Clone, Copy)]
+pub enum Named {
+    ByTheHead,
+    ByThePane,
+}
+
+pub fn pane(on: On, app: &str, by: Named, cx: &mut Context<Apps>) -> Stateful<Div> {
+    let On {
+        shelf,
+        ladder,
+        theme,
+        ..
+    } = on;
+    let line = match by {
+        Named::ByTheHead => div().flex().child(stands(on, app)),
+        Named::ByThePane => named(on, app),
+    };
     let mut groups = groups(on, app, cx).into_iter();
     let top = design::section(theme).child(line).children(groups.next());
     let offer = shelf.pack.offer(app).filter(|offer| !old_page::is(offer));

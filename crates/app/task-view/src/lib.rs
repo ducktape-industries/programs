@@ -83,6 +83,8 @@ pub struct Tasks {
     #[serde(skip)]
     pub(crate) owners: Moves<u32, Option<u64>>,
     #[serde(skip)]
+    pub(crate) owner_faces: Moves<u32, Option<u64>>,
+    #[serde(skip)]
     pub(crate) nows: Moves<u32, String>,
     /// Counted across tasks: the conversation asks for its rows again as this moves.
     #[serde(skip)]

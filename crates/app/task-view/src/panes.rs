@@ -14,7 +14,7 @@ const LIST_SHARE: f32 = 0.35;
 /// Where the opened task's sessions are drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Placement {
-    /// Out of sight, behind the title row's toggle.
+    /// Out of sight, behind their toggle.
     Folded,
     /// Beside the conversation, which keeps the rest of the pane.
     Docked,

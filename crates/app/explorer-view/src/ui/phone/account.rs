@@ -1,11 +1,10 @@
-//! Expo `app/(tabs)/explorer/account/[number].tsx`: one account over the
-//! root. Its face and what it is, its figures, its devices and when each
-//! last signed, the programs it used, what it signed. Reads the accounts and
-//! the account's own page (`OpenAccount`); writes the route (a chip, a row).
+//! One account over the root, named by the page's head alone: its face and what it is, its figures,
+//! its devices and when each last signed, the programs it used and what it signed. Reads the accounts
+//! and the account's own page (`OpenAccount`); writes the route (a chip, a row).
 use view::design::{mono, space};
 use view::faces::Wearer;
 use view::prelude::*;
-use view::{Div, FontWeight, Rems, Stateful};
+use view::{Div, Rems, Stateful};
 
 use crate::account::OpenAccount;
 use crate::decode::{grouped, plural};
@@ -85,11 +84,7 @@ fn missing(page: Option<&OpenAccount>, number: u64, cx: Cx, k: &Look) -> AnyElem
 }
 
 fn head(account: &identity_contract::Account, wearer: Wearer, kind: &str, k: &Look) -> Div {
-    let about = format!(
-        "account {} · {kind} · {}",
-        account.number,
-        plural(account.keys().len() as u64, "device", "devices")
-    );
+    let devices = plural(account.keys().len() as u64, "device", "devices");
     div()
         .flex()
         .items_center()
@@ -97,24 +92,12 @@ fn head(account: &identity_contract::Account, wearer: Wearer, kind: &str, k: &Lo
         .p(space::BLOCK)
         .child(design::face(wearer, k.ladder.avatar_detail, &k.theme))
         .child(
-            div()
+            mono(format!("{kind} · {devices}"))
                 .flex_1()
                 .min_w_0()
-                .flex()
-                .flex_col()
-                .child(
-                    design::one_line(div(), &k.ladder)
-                        .id("explorer-title")
-                        .text_type(k.ladder.heading)
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(account.card.name.clone()),
-                )
-                .child(
-                    mono(about)
-                        .whitespace_normal()
-                        .text_type(k.ladder.caption)
-                        .text_color(k.theme.muted),
-                ),
+                .whitespace_normal()
+                .text_type(k.ladder.caption)
+                .text_color(k.theme.muted),
         )
 }
 
