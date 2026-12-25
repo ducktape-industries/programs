@@ -5,7 +5,10 @@ use crate::methods::{
     Capability, Change, Changes, HostSession, Query, Session, StoreGet, Watch, refusal,
 };
 use crate::testing::TestAppContext;
-use crate::{Context, IntoElement, ParentElement, Render, Reread, Standing, View, Whence, Window};
+use crate::{
+    Context, IntoElement, Paged, ParentElement, Reading, Render, Reread, Standing, View, Whence,
+    Window,
+};
 use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 use std::cell::{Cell, RefCell};
@@ -554,6 +557,177 @@ fn a_slow_read_opens_what_was_last_heard_to_none_begun_once_a_node_has_answered(
     });
     cx.run_until_parked();
     assert_eq!(cx.texts(), ["…"]);
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct First {
+    #[serde(skip)]
+    first: Reread<String>,
+}
+
+impl View for First {
+    const NAME: &'static str = "First";
+    const CAPABILITIES: &'static [Capability] = &[Capability::Program];
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.read(cx);
+    }
+}
+
+impl First {
+    fn read(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |view| &mut view.first,
+            |_, reading| {
+                let host = reading.host();
+                async move {
+                    let page = PageRequest::first(9);
+                    let kinds = host.query(ask::Kinds { page }).await?;
+                    let of = kinds.items.into_iter().next().unwrap_or_default();
+                    let count = host.query(ask::Count { of: of.clone() }).await?;
+                    Ok(format!("{of} {count}"))
+                }
+            },
+            Self::read,
+        );
+    }
+}
+
+impl Render for First {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let shown = self.first.ready().cloned();
+        crate::div().child(shown.unwrap_or_else(|| "…".to_owned()))
+    }
+}
+
+/// The kinds are listed on these pages, and five of each are counted, but the program says nothing of
+/// how many `silent` ones there are.
+fn lists<const N: usize>(cx: &TestAppContext, pages: [&'static [&'static str]; N], silent: &str) {
+    let silent = silent.to_owned();
+    cx.host()
+        .handle_or_hold::<Query<Tally>>(move |asked| match asked {
+            Asked::Kinds { page } => {
+                let at = page.after.map_or(0, |after| usize::from(after[0]));
+                let next = (at + 1 < N).then(|| vec![at as u8 + 1]);
+                let items = pages[at].iter().map(ToString::to_string).collect();
+                Some(Ok(Said::Kinds(PageResponse {
+                    height: 9,
+                    items,
+                    next,
+                })))
+            }
+            Asked::Count { of } => (of != silent).then_some(Ok(Said::Count(5))),
+        });
+}
+
+fn waits_for_the_count_of(cx: &TestAppContext, kind: &str) {
+    let last = cx.host().requests::<Query<Tally>>().pop();
+    assert!(
+        matches!(&last, Some(Asked::Count { of }) if of == kind),
+        "{last:?}"
+    );
+}
+
+#[test]
+fn a_view_that_goes_while_it_reads_again_leaves_what_it_shows() {
+    let mut cx = TestAppContext::new();
+    lists(&cx, [&["tea"]], "");
+    cx.open::<First>();
+    cx.run_until_parked();
+    assert_eq!(cx.texts(), ["tea 5"]);
+    lists(&cx, [&["milk", "tea"]], "milk");
+    cx.host().landed();
+    cx.run_until_parked();
+    waits_for_the_count_of(&cx, "milk");
+    assert_eq!(cx.texts(), ["tea 5"]);
+    let (mut away, _) = unreached::<First>(&cx.snapshot().unwrap());
+    assert_eq!(away.texts(), ["tea 5"]);
+    reached(&mut away, &counts(&[("milk", 8), ("tea", 5)]));
+    assert_eq!(away.texts(), ["milk 8"]);
+}
+
+#[test]
+fn a_view_whose_read_was_refused_leaves_what_it_shows() {
+    let mut cx = TestAppContext::new();
+    lists(&cx, [&["tea"]], "");
+    let view = cx.open::<First>();
+    cx.run_until_parked();
+    cx.host()
+        .refuse::<Query<Tally>>("not_found", "no kinds are listed");
+    cx.host().landed();
+    cx.run_until_parked();
+    view.read(|view| assert!(view.first.refused().is_some()));
+    assert_eq!(cx.texts(), ["tea 5"]);
+    let (away, _) = unreached::<First>(&cx.snapshot().unwrap());
+    assert_eq!(away.texts(), ["tea 5"], "refused");
+    lists(&cx, [&["milk", "tea"]], "milk");
+    cx.host().landed();
+    cx.run_until_parked();
+    waits_for_the_count_of(&cx, "milk");
+    assert_eq!(cx.texts(), ["tea 5"]);
+    let (away, _) = unreached::<First>(&cx.snapshot().unwrap());
+    assert_eq!(away.texts(), ["tea 5"], "read again after it was refused");
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Pages {
+    #[serde(skip)]
+    rows: Option<Paged<String, Pages>>,
+}
+
+impl View for Pages {
+    const NAME: &'static str = "Pages";
+    const CAPABILITIES: &'static [Capability] = &[Capability::Program];
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        let page = |reading: &Reading, after| {
+            let host = reading.host();
+            async move {
+                let page = PageRequest::resume(after, 1);
+                let kinds = host.query(ask::Kinds { page }).await?;
+                let mut rows = Vec::new();
+                for of in kinds.items {
+                    let count = host.query(ask::Count { of: of.clone() }).await?;
+                    rows.push(format!("{of} {count}"));
+                }
+                Ok((rows, kinds.next))
+            }
+        };
+        self.rows = Some(Paged::new(page, |view: &mut Self| view.rows.as_mut(), cx));
+    }
+}
+
+impl Pages {
+    fn more(&mut self, cx: &mut Context<Self>) {
+        self.rows.as_mut().expect("attach built it").more(cx);
+    }
+}
+
+impl Render for Pages {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let rows = self.rows.as_ref().map_or(&[][..], Paged::rows);
+        crate::div().children(rows.iter().map(|row| crate::div().child(row.clone())))
+    }
+}
+
+#[test]
+fn a_page_read_on_to_is_left_as_it_is_shown_too() {
+    let mut cx = TestAppContext::new();
+    lists(&cx, [&["tea"], &["milk"]], "");
+    let view = cx.open::<Pages>();
+    cx.run_until_parked();
+    assert_eq!(cx.texts(), ["tea 5"]);
+    cx.update(&view, |view, _, cx| view.more(cx));
+    cx.run_until_parked();
+    assert_eq!(cx.texts(), ["tea 5", "milk 5"]);
+    lists(&cx, [&["tea"], &["jam", "milk"]], "jam");
+    cx.host().landed();
+    cx.run_until_parked();
+    waits_for_the_count_of(&cx, "jam");
+    assert_eq!(cx.texts(), ["tea 5", "milk 5"]);
+    let (mut away, view) = unreached::<Pages>(&cx.snapshot().unwrap());
+    away.update(&view, |view, _, cx| view.more(cx));
+    away.run_until_parked();
+    assert_eq!(away.texts(), ["tea 5", "milk 5"]);
 }
 
 #[derive(Default, Serialize, Deserialize)]

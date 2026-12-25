@@ -8,7 +8,7 @@ use borsh_json::Interface;
 use futures::future::join_all;
 use serde::de::DeserializeOwned;
 
-use crate::asks::{Asks, Blocks, is_stale};
+use crate::asks::{Asks, Blocks, Landed, is_stale};
 use crate::schema::{self, Unanswered, Unread};
 use crate::{Context, Host, Task};
 
@@ -273,7 +273,10 @@ fn keep<V: 'static, Q: Question>(
             if !answered && asks.waits_for_a_node() {
                 continue;
             }
-            asks.landed();
+            asks.landed(match answered {
+                true => Landed::Anew,
+                false => Landed::Refused,
+            });
             let unstood = matches!(read, Read::Unstood);
             let landed = this.update(cx, |view, cx| {
                 if of(view).landed(&program, read) {

@@ -8,7 +8,7 @@ use ::design::wanted::Wanted;
 use futures::FutureExt;
 use futures::future::LocalBoxFuture;
 
-use crate::asks::{Asks, Given, Reading};
+use crate::asks::{Asks, Given, Landed, Reading};
 use crate::design::Further;
 use crate::host::{Error, Page};
 use crate::{AsyncApp, Context, Task, WeakEntity};
@@ -304,6 +304,7 @@ impl<T: PartialEq + Clone + 'static, V: 'static> Paged<T, V> {
                 paged.reading = None;
                 match page {
                     Ok((rows, next)) => {
+                        paged.asks.landed(Landed::Further);
                         paged.refused = None;
                         paged.rows.extend(rows);
                         let (after, given) = (Some(after), Some(given));
@@ -319,6 +320,7 @@ impl<T: PartialEq + Clone + 'static, V: 'static> Paged<T, V> {
                         return paged.read(paged.held.len() + 1, cx);
                     }
                     Err(refusal) => {
+                        paged.asks.landed(Landed::Refused);
                         paged.was_refused(paged.held.len() + 1, refusal, cx);
                         return;
                     }
@@ -428,7 +430,7 @@ impl<T: PartialEq + Clone + 'static, V: 'static> Paged<T, V> {
             return false;
         }
         self.behind = false;
-        self.asks.landed();
+        self.asks.landed(Landed::of(&walked));
         let moved = match walked {
             Ok(walked) => {
                 let goes_on_moved = walked.next.is_some() != self.next.is_some();

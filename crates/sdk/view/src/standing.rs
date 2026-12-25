@@ -2,7 +2,7 @@
 //! read, the first and every one a block moved, until the view lets go; `cx.watch` is one question.
 use std::future::Future;
 
-use crate::asks::{Asks, Reading};
+use crate::asks::{Asks, Landed, Reading};
 use crate::host::{Error, malformed, unexpected_reply_variant};
 use crate::methods::{Method, Query};
 use crate::{Context, Task};
@@ -103,7 +103,7 @@ impl<V: 'static> Context<'_, V> {
                 if read.is_err() && asks.waits_for_a_node() {
                     continue;
                 }
-                asks.landed();
+                asks.landed(Landed::of(&read));
                 loop {
                     let whence = asks.whence();
                     let before = told.as_ref().map(|(before, whence)| (before, *whence));

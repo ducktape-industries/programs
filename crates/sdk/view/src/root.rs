@@ -1,5 +1,5 @@
 //! A serializable root view and small loading conveniences.
-use crate::asks::{Asks, Reading};
+use crate::asks::{Asks, Landed, Reading};
 use crate::host::Error;
 use crate::methods::Method;
 use crate::{Context, IntoElement, Task, Window};
@@ -473,6 +473,7 @@ impl<V: 'static> Context<'_, V> {
         let task = self.spawn(async move |this, cx| {
             let result = work.await;
             let waits_for_a_node = result.is_err() && asks.waits_for_a_node();
+            let landed = Landed::of(&result);
             let _ = this.update(cx, |view, cx| {
                 if waits_for_a_node {
                     land(view).superseded();
@@ -483,7 +484,7 @@ impl<V: 'static> Context<'_, V> {
                     let failure_stands = slot.out.take().is_some();
                     slot.landed_over(failure_stands, result)
                 });
-                asks.landed();
+                asks.landed(landed);
                 let moved = asks.has_moved();
                 then(view, cx);
                 let slot = land(view);

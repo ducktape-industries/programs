@@ -1217,6 +1217,10 @@ bytes differ. A program declares nothing for this, and moving a table changes no
   was last heard, and never waits for the node once per ask. A refusal that holds no node's word
   (`host::unheard`) takes none of it away. A read that fails over remembered answers lands no
   failure: it is made again of the node's. What a read asks of the host itself is not remembered.
+- A view that goes leaves the answers that what it shows was made of, the pages its lists have read on
+  to included, so the next one shows the same. A newer answer to one of those questions does not take
+  its place: what a read under way has heard, or one that was refused, is not shown yet, and half of it
+  would make the next view wait for the rest.
 - What a view asks outside these, and no node answered (`host::unanswered`), it asks again when
   `AskAgain::due` says so: at each block past the newest one told so far, and once the app is
   connected again. An answer that did not move is not told twice, so a standing question says nothing
@@ -1316,8 +1320,8 @@ derives only borsh goes in the state as its bytes:
 (`src/borsh_bytes.rs`). The snapshot crosses a redeploy in a running app, and
 the app keeps the one of a pane that leaves on its own disk, as plain bytes, to open the pane
 where it was for as long as the app runs, and seals the one of each pane that stands open as the app
-goes, to open the next start with it. What the view's standing questions were last answered goes with
-it, and answers them in the next instance, in every read begun before a node does ("What changed"). So nothing sealed or
+goes, to open the next start with it. The answers that what the view shows was made of go with
+it, and answer its questions in the next instance, in every read begun before a node does ("What changed"). So nothing sealed or
 private goes in it (a decrypted name, a sealed file's text, the words of a draft in a sealed place):
 keep it `#[serde(skip)]` and read it again, or keep it sealed in the store (files-sealed
 `keep_sealed`). No view is owed it at a launch: an app may keep none (an older one, a device with no

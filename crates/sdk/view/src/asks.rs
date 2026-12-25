@@ -1,7 +1,8 @@
 //! What a read asked, kept standing (`program.watch`): the read runs again when an answer moves, or
-//! after each block its program wrote where none stands. Answers go with the view's state (`Memory`):
-//! a read that begins before a node has answered the instance started from it is answered as last
-//! heard, however many asks deep, and one that begins later hears the node alone.
+//! after each block its program wrote where none stands. The answers that what a slot shows was made of
+//! (`Held::shown`, moved by `Landed` alone) go with the view's state (`Memory`): a read that begins
+//! before a node has answered the instance started from it is answered as last heard, however many
+//! asks deep, and one that begins later hears the node alone.
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::future::{Future, poll_fn};
@@ -18,6 +19,9 @@ use crate::standing::Whence;
 use crate::{App, Task};
 
 type Answer = Result<Vec<u8>, Error>;
+
+/// An answer, one copy for the question that has it and for what is shown of it.
+type Said = Rc<Vec<u8>>;
 
 pub(crate) const QUERY: &str = "program.query";
 const WATCH: &str = "program.watch";
@@ -69,8 +73,8 @@ impl Given {
 enum Latest {
     Waiting(Vec<Waker>),
     /// As the view last heard it: no node has answered this instance yet.
-    Remembered(Vec<u8>),
-    Answered(Answer),
+    Remembered(Said),
+    Answered(Result<Said, Error>),
     /// Nothing stands for it: the next read asks the program itself.
     Unread,
 }
@@ -80,17 +84,45 @@ struct Question {
     latest: Latest,
     /// Which of the answers its reader was given `latest` is: another answer has another number.
     number: u64,
+    /// What it said to the read under way, unless that was a refusal.
+    read: Option<Said>,
     silent: bool,
     _heard: Task<()>,
 }
 
 impl Question {
+    fn newest(&self) -> Option<&Said> {
+        match &self.latest {
+            Latest::Answered(Ok(said)) | Latest::Remembered(said) => Some(said),
+            Latest::Answered(Err(_)) | Latest::Waiting(_) | Latest::Unread => None,
+        }
+    }
+
     fn waits_for_no_one(&self) -> bool {
         self.silent && matches!(self.latest, Latest::Waiting(_) | Latest::Remembered(_))
     }
 }
 
-/// What a view's questions were last answered, by the call each carries.
+/// What a read that is over did to what its slot shows.
+pub(crate) enum Landed {
+    /// The slot shows what it read, and nothing else.
+    Anew,
+    /// The slot shows what it read after what it showed.
+    Further,
+    /// It was refused: what the slot shows stays.
+    Refused,
+}
+
+impl Landed {
+    pub(crate) fn of<T>(read: &Result<T, Error>) -> Landed {
+        match read {
+            Ok(_) => Landed::Anew,
+            Err(_) => Landed::Refused,
+        }
+    }
+}
+
+/// What a view's questions said, by the call each carries.
 pub(crate) type Answers = BTreeMap<Vec<u8>, Vec<u8>>;
 
 /// What the view last heard: the answers its state came with, which each read begun before a node
@@ -103,6 +135,10 @@ pub(crate) struct Memory {
     named: Cell<u64>,
 }
 
+fn owned((asked, said): (&Asked, &Said)) -> (Vec<u8>, Vec<u8>) {
+    (asked.clone(), said.to_vec())
+}
+
 impl Memory {
     pub(crate) fn start_from(&self, answers: Answers) {
         let answers = Rc::new(answers);
@@ -110,24 +146,18 @@ impl Memory {
         *self.until_a_node_answers.borrow_mut() = Some(answers);
     }
 
+    /// All that was heard, what is shown over what came since.
     pub(crate) fn answers(&self) -> Answers {
         let still_read = self.still_read.borrow().upgrade();
         let mut answers = still_read.as_deref().cloned().unwrap_or_default();
-        for held in self.standing.borrow().values() {
-            let Some(held) = held.upgrade() else {
-                continue;
-            };
-            let held = held.borrow();
-            let answered =
-                held.asked
-                    .iter()
-                    .filter_map(|(call, question)| match &question.latest {
-                        Latest::Answered(Ok(answer)) | Latest::Remembered(answer) => {
-                            Some((call.clone(), answer.clone()))
-                        }
-                        _ => None,
-                    });
-            answers.extend(answered);
+        let standing = self.standing.borrow();
+        let slots: Vec<_> = standing.values().filter_map(Weak::upgrade).collect();
+        drop(standing);
+        for slot in &slots {
+            answers.extend(slot.borrow().newest().map(owned));
+        }
+        for slot in &slots {
+            answers.extend(slot.borrow().shown.iter().map(owned));
         }
         answers
     }
@@ -152,11 +182,19 @@ struct Held {
     seen: u64,
     numbered: u64,
     asked: BTreeMap<Asked, Question>,
+    /// The answers that what the slot shows was made of. One stays as its question is let go, or
+    /// says something else, for as long as it is shown.
+    shown: BTreeMap<Asked, Said>,
     from_memory: bool,
     waiting: Option<Waker>,
 }
 
 impl Held {
+    fn newest(&self) -> impl Iterator<Item = (&Asked, &Said)> {
+        let newest = |(asked, question)| Some((asked, Question::newest(question)?));
+        self.asked.iter().filter_map(newest)
+    }
+
     fn whence(&self) -> Whence {
         let mut latest = self.asked.values().map(|question| &question.latest);
         match latest.any(|latest| matches!(latest, Latest::Remembered(_))) {
@@ -208,6 +246,7 @@ impl Asks {
             seen: 0,
             numbered: 0,
             asked: BTreeMap::new(),
+            shown: BTreeMap::new(),
             from_memory: false,
             waiting: None,
         }));
@@ -248,6 +287,7 @@ impl Asks {
             for (asked, _) in &given.answers {
                 if let Some(question) = held.asked.get_mut(asked) {
                     question.run = run;
+                    question.read = question.newest().cloned();
                 }
             }
         }
@@ -301,14 +341,20 @@ impl Asks {
         drop(refused);
     }
 
-    pub(crate) fn landed(&self) {
+    pub(crate) fn landed(&self, landed: Landed) {
         let mut held = self.held.borrow_mut();
         let run = held.run;
-        let asked = std::mem::take(&mut held.asked);
-        let (asked, let_go) = (asked.into_iter()).partition(|(_, question)| question.run == run);
-        held.asked = asked;
+        let let_go = (held.asked).extract_if(.., |_, question| question.run != run);
+        let let_go: BTreeMap<Asked, Question> = let_go.collect();
+        let read = (held.asked.iter_mut())
+            .filter_map(|(asked, question)| Some((asked.clone(), question.read.take()?)));
+        let read: BTreeMap<Asked, Said> = read.collect();
+        match landed {
+            Landed::Anew => held.shown = read,
+            Landed::Further => held.shown.extend(read),
+            Landed::Refused => {}
+        }
         drop(held);
-        let let_go: BTreeMap<Asked, Question> = let_go;
         drop(let_go);
     }
 
@@ -326,7 +372,10 @@ impl Asks {
     }
 
     pub(crate) fn let_go(&self) {
-        let asked = std::mem::take(&mut self.held.borrow_mut().asked);
+        let mut held = self.held.borrow_mut();
+        held.shown.clear();
+        let asked = std::mem::take(&mut held.asked);
+        drop(held);
         drop(asked);
     }
 
@@ -428,6 +477,7 @@ impl Asks {
             run,
             latest,
             number,
+            read: None,
             silent: false,
             _heard: App::from_state(app).spawn(async move |_| hearing.await),
         };
@@ -436,7 +486,7 @@ impl Asks {
 
     fn as_last_heard(&self, asked: &Asked) -> Latest {
         match (self.last_heard.as_ref()).and_then(|answers| answers.get(asked)) {
-            Some(answer) => Latest::Remembered(answer.clone()),
+            Some(answer) => Latest::Remembered(Rc::new(answer.clone())),
             None => Latest::Waiting(Vec::new()),
         }
     }
@@ -448,11 +498,14 @@ impl Asks {
             return Poll::Ready(None);
         };
         let number = question.number;
+        question.read = question.newest().cloned();
         match &mut question.latest {
-            Latest::Answered(answer) => Poll::Ready(Some((answer.clone(), number))),
-            Latest::Remembered(answer) => {
+            Latest::Answered(said) => {
+                Poll::Ready(Some((said.clone().map(|said| said.to_vec()), number)))
+            }
+            Latest::Remembered(said) => {
                 held.from_memory = true;
-                Poll::Ready(Some((Ok(answer.clone()), number)))
+                Poll::Ready(Some((Ok(said.to_vec()), number)))
             }
             Latest::Unread => Poll::Ready(None),
             Latest::Waiting(wakers) => {
@@ -468,13 +521,15 @@ impl Asks {
         if let (Ok(_), Some(app)) = (answer, held.app.upgrade()) {
             app.memory.answered_by_a_node();
         }
+        let said = answer.clone().map(Rc::new);
+        held.asked.get_mut(asked)?.read = said.as_ref().ok().cloned();
         let moved_meanwhile = held.moves != moves;
         if moved_meanwhile {
             return None;
         }
         let number = held.next_number();
         let question = held.asked.get_mut(asked)?;
-        (question.latest, question.number) = (Latest::Answered(answer.clone()), number);
+        (question.latest, question.number) = (Latest::Answered(said), number);
         Some(number)
     }
 }
@@ -622,7 +677,7 @@ async fn stood(
 
 fn pushed_answer(pushed: &[u8]) -> Latest {
     match crate::wire::decode::<Pushed>(pushed) {
-        Ok(Pushed(Some(answer))) => Latest::Answered(Ok(answer)),
+        Ok(Pushed(Some(answer))) => Latest::Answered(Ok(Rc::new(answer))),
         Ok(Pushed(None)) => Latest::Unread,
         Err(error) => Latest::Answered(Err(malformed(error))),
     }
