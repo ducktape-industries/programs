@@ -1,6 +1,7 @@
 //! Committing a gesture: resolve its names, check the read set and write set, then publish
 //! together.
 use crate::{state::*, *};
+use identity_contract::CallsAccount as _;
 use program::{already_exists, invalid, not_found, stale, wrong_state};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -25,6 +26,7 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         return Err(already_exists("read the receipt of this request"));
     }
     let tick = next(CLOCK.get(ctx)?.unwrap_or_default())?;
+    let creates = matches!(op, Op::Create { .. });
     let previous = match &op {
         Op::Create { .. } => None,
         Op::Edit { edit, .. } => TOUCHED.get(ctx, &(by, edit.board))?,
@@ -37,13 +39,16 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
             history::reverse(ctx, by, &request, read::board(ctx, board)?, action)?
         }
     };
-    if let Some(was) = previous {
-        MINE.remove(ctx, &(by, was, receipt.board));
+    let wrote = creates || receipt.change != 0;
+    if wrote {
+        if let Some(was) = previous {
+            MINE.remove(ctx, &(by, was, receipt.board));
+        }
+        CLOCK.put(ctx, &tick);
+        let newest_first = u64::MAX - tick;
+        MINE.insert(ctx, &(by, newest_first, receipt.board));
+        TOUCHED.put(ctx, &(by, receipt.board), &newest_first);
     }
-    CLOCK.put(ctx, &tick);
-    let newest_first = u64::MAX - tick;
-    MINE.insert(ctx, &(by, newest_first, receipt.board));
-    TOUCHED.put(ctx, &(by, receipt.board), &newest_first);
     RECEIPTS.put(ctx, &(by, request), &receipt);
     ctx.set_return_data(abi::encode(&receipt));
     Ok(())
@@ -77,32 +82,65 @@ pub(crate) fn object(ctx: &QueryCtx, board: u64, id: u64) -> Result<Object, Erro
         .ok_or_else(|| not_found(format!("no object {id} on sketch {board}")))
 }
 
-fn check(obj: &Object, since: u64, fields: &[Field]) -> Result<(), Error> {
-    if !obj.alive() {
-        return Err(stale(format!("object {} was deleted", obj.id)));
-    }
-    for cell in &obj.cells {
-        let field = cell.value.field();
-        let relevant = field == Field::Life || fields.is_empty() || fields.contains(&field);
-        let conflict = relevant && cell.version > since;
-        if conflict {
-            return Err(stale(format!(
-                "object {} {field:?} changed at {}",
-                obj.id, cell.version
-            )));
-        }
-    }
-    Ok(())
+/// The account that made a change of a board, as a refusal names it.
+pub(crate) fn author(ctx: &QueryCtx, board: u64, change: u64) -> Result<String, Error> {
+    ctx.called(read::change(ctx, board, change)?.by)
 }
 
-pub(crate) fn guards(ctx: &QueryCtx, board: &Board, guards: &[Guard]) -> Result<(), Error> {
+fn standing(ctx: &QueryCtx, board: u64, obj: &Object) -> Result<(), Error> {
+    if obj.alive() {
+        return Ok(());
+    }
+    let deleted = obj.cell(Field::Life).map_or(0, |life| life.version);
+    let who = author(ctx, board, deleted)?;
+    Err(stale(format!(
+        "{who} deleted object {} at change {deleted}",
+        obj.id
+    )))
+}
+
+fn unchanged<'a>(
+    ctx: &QueryCtx,
+    board: u64,
+    obj: &Object,
+    since: u64,
+    cells: impl IntoIterator<Item = &'a Cell>,
+) -> Result<(), Error> {
+    let Some(newer) = cells.into_iter().find(|cell| cell.version > since) else {
+        return Ok(());
+    };
+    let (id, version) = (obj.id, newer.version);
+    let who = author(ctx, board, version)?;
+    Err(stale(match newer.value.field() {
+        Field::Life => format!("{who} brought object {id} back at change {version}"),
+        field => format!(
+            "{who} changed the {} of object {id} at change {version}",
+            field.words()
+        ),
+    }))
+}
+
+/// `deletes` are the objects the same edit deletes: one gone already is as that edit wants it.
+pub(crate) fn guards(
+    ctx: &QueryCtx,
+    board: &Board,
+    guards: &[Guard],
+    deletes: &BTreeSet<u64>,
+) -> Result<(), Error> {
     for guard in guards {
         past(board, guard.since)?;
-        check(
-            &object(ctx, board.id, guard.object)?,
-            guard.since,
-            &guard.fields,
-        )?;
+        let obj = object(ctx, board.id, guard.object)?;
+        let gone_already = !obj.alive() && deletes.contains(&obj.id);
+        if gone_already {
+            continue;
+        }
+        standing(ctx, board.id, &obj)?;
+        let whole = guard.fields.is_empty();
+        let guarded = obj.cells.iter().filter(|cell| {
+            let field = cell.value.field();
+            whole || field == Field::Life || guard.fields.contains(&field)
+        });
+        unchanged(ctx, board.id, &obj, guard.since, guarded)?;
     }
     Ok(())
 }
@@ -233,9 +271,133 @@ fn add(
     })
 }
 
+/// What one action on a standing object writes to it, or none where that already stands.
+fn change(
+    before: Object,
+    values: Vec<Value>,
+    seq: u64,
+    names: &BTreeMap<String, u64>,
+) -> Result<Option<Delta>, Error> {
+    let mut after = before.clone();
+    write(&mut after, values, seq, names)?;
+    Ok((before != after).then_some(Delta {
+        before: Some(before),
+        after,
+    }))
+}
+
+fn set(
+    ctx: &QueryCtx,
+    board: &Board,
+    id: u64,
+    since: u64,
+    values: Vec<Value>,
+    seq: u64,
+    names: &BTreeMap<String, u64>,
+) -> Result<Option<Delta>, Error> {
+    past(board, since)?;
+    let was = object(ctx, board.id, id)?;
+    standing(ctx, board.id, &was)?;
+    let Some(delta) = change(was.clone(), values, seq, names)? else {
+        return Ok(None);
+    };
+    let written = delta.after.cells.iter().filter(|cell| cell.version == seq);
+    let over = written.filter_map(|cell| was.cell(cell.value.field()));
+    unchanged(ctx, board.id, &was, since, over)?;
+    Ok(Some(delta))
+}
+
+fn put(
+    ctx: &QueryCtx,
+    board: &Board,
+    id: u64,
+    values: Vec<Value>,
+    seq: u64,
+    names: &BTreeMap<String, u64>,
+) -> Result<Option<Delta>, Error> {
+    if values.iter().any(|value| value.field() == Field::Text) {
+        return Err(invalid(
+            "a text goes by set, with the change it was read at, so nobody's words are written over unseen",
+        ));
+    }
+    let was = object(ctx, board.id, id)?;
+    standing(ctx, board.id, &was)?;
+    change(was, values, seq, names)
+}
+
+fn place(
+    ctx: &QueryCtx,
+    board: &Board,
+    id: u64,
+    to: Point,
+    seq: u64,
+) -> Result<Option<Delta>, Error> {
+    let was = object(ctx, board.id, id)?;
+    standing(ctx, board.id, &was)?;
+    let Some(area) = was.area() else {
+        return Err(invalid(format!(
+            "object {id} is a line or an arrow, placed by its ends: put its start and end"
+        )));
+    };
+    let moved = Value::Area(Area { origin: to, ..area });
+    change(was, vec![moved], seq, &BTreeMap::new())
+}
+
+fn delete(
+    ctx: &QueryCtx,
+    board: &Board,
+    id: u64,
+    since: u64,
+    seq: u64,
+) -> Result<Option<Delta>, Error> {
+    past(board, since)?;
+    let before = object(ctx, board.id, id)?;
+    if !before.alive() {
+        return Ok(None);
+    }
+    unchanged(ctx, board.id, &before, since, &before.cells)?;
+    let mut after = before.clone();
+    after.write(Cell {
+        value: Value::Life(false),
+        version: seq,
+        origin: seq,
+    });
+    Ok(Some(Delta {
+        before: Some(before),
+        after,
+    }))
+}
+
+fn renamed(ctx: &QueryCtx, board: &Board, title: &str, since: u64) -> Result<(), Error> {
+    past(board, since)?;
+    let written_over = board.titled > since && board.title != title;
+    if !written_over {
+        return Ok(());
+    }
+    let who = author(ctx, board.id, board.titled)?;
+    Err(stale(format!(
+        "{who} renamed the board “{}” at change {}",
+        board.title, board.titled
+    )))
+}
+
+fn once(slot: &mut Option<String>, title: String) -> Result<(), Error> {
+    match slot.replace(title) {
+        Some(_) => Err(invalid("rename only once")),
+        None => Ok(()),
+    }
+}
+
 fn apply(ctx: &ExecCtx, by: u64, request: &str, edit: Edit) -> Result<Receipt, Error> {
     let mut board = read::board(ctx, edit.board)?;
-    guards(ctx, &board, &edit.guards)?;
+    let deletes = edit.actions.iter().filter_map(|action| match action {
+        Action::Delete { object, .. } => Some(*object),
+        _ => None,
+    });
+    guards(ctx, &board, &edit.guards, &deletes.collect())?;
+    if edit.actions.is_empty() {
+        return Err(invalid("name at least one action"));
+    }
     let seq = next(board.change)?;
     let mut names = BTreeMap::new();
     for action in &edit.actions {
@@ -253,25 +415,17 @@ fn apply(ctx: &ExecCtx, by: u64, request: &str, edit: Edit) -> Result<Receipt, E
     let mut strokes = Vec::new();
     for action in edit.actions {
         let change = match action {
+            Action::Title { title: after } => {
+                once(&mut title, after)?;
+                None
+            }
             Action::Rename {
                 title: after,
                 since,
             } => {
-                past(&board, since)?;
-                if board.titled > since {
-                    return Err(stale("title changed"));
-                }
-                if title.is_some() {
-                    return Err(invalid("rename only once"));
-                }
-                if board.title != after {
-                    title = Some(Title {
-                        before: board.title.clone(),
-                        origin: board.title_origin,
-                        after,
-                    });
-                }
-                continue;
+                renamed(ctx, &board, &after, since)?;
+                once(&mut title, after)?;
+                None
             }
             Action::Add {
                 name,
@@ -284,59 +438,45 @@ fn apply(ctx: &ExecCtx, by: u64, request: &str, edit: Edit) -> Result<Receipt, E
                 if !points.is_empty() {
                     strokes.push((id, points))
                 }
-                delta
+                Some(delta)
             }
             Action::Set {
-                object: id,
+                object,
                 since,
                 values,
-            } => {
-                past(&board, since)?;
-                let before = object(ctx, board.id, id)?;
-                let fields: Vec<_> = values.iter().map(Value::field).collect();
-                check(&before, since, &fields)?;
-                let mut after = before.clone();
-                write(&mut after, values, seq, &names)?;
-                if before == after {
-                    continue;
-                }
-                Delta {
-                    before: Some(before),
-                    after,
-                }
-            }
-            Action::Delete { object: id, since } => {
-                past(&board, since)?;
-                let before = object(ctx, board.id, id)?;
-                check(&before, since, &[])?;
-                let mut after = before.clone();
-                after.write(Cell {
-                    value: Value::Life(false),
-                    version: seq,
-                    origin: seq,
-                });
-                Delta {
-                    before: Some(before),
-                    after,
-                }
-            }
+            } => set(ctx, &board, object, since, values, seq, &names)?,
+            Action::Put { object, values } => put(ctx, &board, object, values, seq, &names)?,
+            Action::Move { object, to } => place(ctx, &board, object, to, seq)?,
+            Action::Delete { object, since } => delete(ctx, &board, object, since, seq)?,
+        };
+        let Some(change) = change else {
+            continue;
         };
         if changes.insert(change.after.id, change).is_some() {
             return Err(invalid("combine changes to one object"));
         }
     }
-    let empty = changes.is_empty() && title.is_none();
-    if empty {
-        return Err(invalid("nothing changed"));
+    let title = title.filter(|after| *after != board.title);
+    let stands = changes.is_empty() && title.is_none();
+    if stands {
+        return Ok(Receipt {
+            board: board.id,
+            change: 0,
+            added: Vec::new(),
+        });
     }
     board.change = seq;
     reconnect(ctx, &board, &mut changes, &Reason::Edit)?;
     history::push(ctx, board.id, by, seq)?;
-    if let Some(title) = title {
-        board.title = title.after.clone();
+    if let Some(after) = title {
+        let written = Title {
+            before: std::mem::replace(&mut board.title, after.clone()),
+            origin: board.title_origin,
+            after,
+        };
         board.title_origin = seq;
         board.titled = seq;
-        TITLES.put(ctx, &(board.id, seq), &title);
+        TITLES.put(ctx, &(board.id, seq), &written);
     }
     for (id, points) in strokes {
         INK.put(ctx, &(board.id, id), &points);
@@ -353,6 +493,19 @@ fn targets(object: Option<&Object>) -> BTreeSet<u64> {
         .flat_map(Object::ends)
         .filter_map(End::bound)
         .collect()
+}
+
+fn attachable(ctx: &QueryCtx, board: &Board, target: &Object) -> Result<(), Error> {
+    let life = target.cell(Field::Life);
+    let deleted_here = life.is_some_and(|life| life.version == board.change);
+    let goes_now = deleted_here && !target.alive();
+    if goes_now {
+        return Err(invalid(format!(
+            "object {} is deleted in this same edit: nothing attaches to it",
+            target.id
+        )));
+    }
+    standing(ctx, board.id, target)
 }
 
 pub(crate) fn reconnect(
@@ -376,12 +529,9 @@ pub(crate) fn reconnect(
                     continue;
                 };
                 if let Some(id) = end.bound().filter(|id| old.contains(id)) {
-                    let alive = match changes.get(&id) {
-                        Some(d) => d.after.alive(),
-                        None => object(ctx, board.id, id)?.alive(),
-                    };
-                    if !alive {
-                        return Err(stale(format!("cannot attach to object {id}")));
+                    match changes.get(&id) {
+                        Some(delta) => attachable(ctx, board, &delta.after)?,
+                        None => attachable(ctx, board, &object(ctx, board.id, id)?)?,
                     }
                 }
             }
@@ -405,9 +555,14 @@ pub(crate) fn reconnect(
             .get_mut(&id)
             .ok_or_else(|| not_found("anchor"))?
             .after;
-        let invalid_target = !target.kind.anchor() || (!target.alive() && !attach.is_empty());
-        if invalid_target {
-            return Err(stale(format!("cannot attach to object {id}")));
+        if !target.kind.anchor() {
+            return Err(invalid(format!(
+                "object {id} is a {:?}: a connector attaches to a shape, a note or a text",
+                target.kind
+            )));
+        }
+        if !attach.is_empty() {
+            attachable(ctx, board, target)?;
         }
         let count = target
             .links()

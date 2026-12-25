@@ -79,6 +79,8 @@ pub struct Callable {
 #[serde(default)]
 pub(crate) struct Budget {
     pub(crate) field: TextField,
+    /// What the field opened on: left so, Save sends nothing.
+    was: String,
     pub(crate) problem: Option<String>,
     #[serde(skip)]
     saving: Option<Rc<()>>,
@@ -560,7 +562,8 @@ impl Voice {
             .map(|cents| format!("{:.2}", cents as f64 / 100.))
             .unwrap_or_default();
         self.budget = Some(Budget {
-            field: TextField::new(now),
+            field: TextField::new(now.clone()),
+            was: now,
             ..Budget::default()
         });
         cx.notify();
@@ -575,6 +578,10 @@ impl Voice {
         let Some(budget) = &mut self.budget else {
             return;
         };
+        let untouched = budget.field.text() == budget.was;
+        if untouched {
+            return self.close_budget(cx);
+        }
         let cents = match budget_cents(&budget.field.text()) {
             Ok(cents) => cents,
             Err(problem) => {

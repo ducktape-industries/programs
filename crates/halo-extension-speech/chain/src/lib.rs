@@ -119,6 +119,10 @@ pub fn describe(op: &Op) -> describe::Description {
             "Replace the speech session setup".to_owned(),
             vec![field("setup", Value::count(setup.len() as u64))],
         ),
+        Op::WriteSetup { setup, .. } => (
+            "Write the speech session setup".to_owned(),
+            vec![field("setup", Value::count(setup.len() as u64))],
+        ),
         Op::Expire { ring } => (format!("Ring {ring} runs out"), Vec::new()),
         Op::Bill { session, seconds } => (
             format!("Bill speech session {session}"),
@@ -131,6 +135,13 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::SetOpeners { accounts } => (
             "Set who may open a speech session".to_owned(),
             vec![field("accounts", Value::count(accounts.len() as u64))],
+        ),
+        Op::SetOpener { account, may } => (
+            match may {
+                true => format!("Let account {account} open a speech session"),
+                false => format!("Account {account} opens no speech session"),
+            },
+            Vec::new(),
         ),
         Op::Serve { node, endpoint } => (
             match endpoint {

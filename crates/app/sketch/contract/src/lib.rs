@@ -19,9 +19,9 @@ pub const PROGRAM: &str = "ducktape-industries/sketch";
 pub enum Op {
     #[tool_op(ends = at_once, description="Create a board, open to everyone on this network. Use a new request name per account and operation. Any account.",returns=Receipt,example=crate::examples::create)]
     Create { request: String, title: String },
-    #[tool_op(ends = at_once, description="One atomic gesture. Add named shapes with area, or line/arrow with start and end. New refers to a name in this edit. Stroke points are relative to the area. Set checks the fields it writes; specify guards for the other fields you used. Since is the board change seen, not a global lock. Stale means inspect the conflict, not overwrite. Any account.",returns=Receipt,example=crate::examples::edit)]
+    #[tool_op(ends = at_once, description="One atomic gesture. Add named shapes with area, or line/arrow with start and end. New refers to a name in this edit. Stroke points are relative to the area. Set writes a text, or anything that depends on what you read, over the board change you saw (since) and is stale when someone changed that field after it. Put writes choices (color, size, layer, group, ends, area), Move where a shape stands and Title the board's name with no since: the later one stands. Specify guards for the other fields you used. Stale says who changed what and at which change: inspect it, don't overwrite. An edit that asks only for what already stands writes nothing and its receipt's change is 0. Any account.",returns=Receipt,example=crate::examples::edit)]
     Edit { request: String, edit: Edit },
-    #[tool_op(ends = at_once, description="Undo this account's latest or specific active change, or redo the top undone change. A later conflicting write refuses the whole action. Any account, own actions only.",returns=Receipt,example=crate::examples::reverse)]
+    #[tool_op(ends = at_once, description="Undo this account's latest or specific active change, or redo the top undone change. A later conflicting write refuses the whole action. One already undone, or already redone, stays so: the receipt's change is 0. Any account, own actions only.",returns=Receipt,example=crate::examples::reverse)]
     Reverse {
         request: String,
         board: u64,

@@ -38,30 +38,19 @@ pub fn turned(area: Area, from: i32, start: Point, at: Point) -> i32 {
 #[derive(Default, Clone, BorshSerialize, BorshDeserialize)]
 pub struct Batch {
     pub actions: Vec<Action>,
+    /// What a draft an earlier view left on this device was checked against; none is added now.
     pub guards: Vec<Guard>,
 }
 
 impl Batch {
-    /// Asks for what `object` does not hold in `scene` yet: the program refuses an edit that changes
-    /// nothing.
-    pub fn set(&mut self, scene: &Scene, object: u64, since: u64, mut values: Vec<Value>) {
-        let held = scene.objects.get(&object);
-        values.retain(|value| held.and_then(|held| held.value(value.field())) != Some(value));
+    /// Asks for the choices `object` does not hold in `scene` yet, and for none once it is gone.
+    pub fn put(&mut self, scene: &Scene, object: u64, mut values: Vec<Value>) {
+        let Some(held) = scene.objects.get(&object) else {
+            return;
+        };
+        values.retain(|value| held.value(value.field()) != Some(value));
         if !values.is_empty() {
-            self.actions.push(Action::Set {
-                object,
-                since,
-                values,
-            });
-        }
-    }
-    pub fn guard(&mut self, end: &End, since: u64) {
-        if let Some(object) = end.bound() {
-            self.guards.push(Guard {
-                object,
-                since,
-                fields: vec![Field::Area],
-            });
+            self.actions.push(Action::Put { object, values });
         }
     }
     pub fn delete(ids: &Selection, since: u64) -> Self {
@@ -77,19 +66,20 @@ impl Batch {
             guards: Vec::new(),
         }
     }
-    pub fn move_by(scene: &Scene, ids: &Selection, delta: Point, since: u64) -> Self {
+    pub fn move_by(scene: &Scene, ids: &Selection, delta: Point) -> Self {
         let mut batch = Self::default();
         for id in ids {
             let Some(obj) = scene.objects.get(id) else {
                 continue;
             };
-            let mut values = Vec::new();
-            if let Some(a) = obj.area() {
-                values.push(Value::Area(Area {
-                    origin: a.origin.shift(delta),
-                    ..a
-                }));
+            if let Some(area) = obj.area() {
+                let to = area.origin.shift(delta);
+                if to != area.origin {
+                    batch.actions.push(Action::Move { object: *id, to });
+                }
+                continue;
             }
+            let mut values = Vec::new();
             for cell in &obj.cells {
                 match cell.value {
                     Value::Start(End::Free(p)) => {
@@ -99,7 +89,7 @@ impl Batch {
                     _ => {}
                 }
             }
-            batch.set(scene, *id, since, values);
+            batch.put(scene, *id, values);
         }
         batch
     }
@@ -219,13 +209,13 @@ impl Gesture {
                 return if start == at {
                     batch
                 } else {
-                    Batch::move_by(scene, &ids, minus(at, start), since)
+                    Batch::move_by(scene, &ids, minus(at, start))
                 };
             }
             Drag::Erase(ids) => return Batch::delete(&ids, since),
             Drag::Resize(object, fixed) => {
                 if start != at {
-                    batch.set(scene, object, since, vec![Value::Area(between(fixed, at))]);
+                    batch.put(scene, object, vec![Value::Area(between(fixed, at))]);
                 }
                 return batch;
             }
@@ -236,19 +226,18 @@ impl Gesture {
                     .and_then(sketch_contract::Object::area);
                 if let Some(area) = area.filter(|_| start != at) {
                     let to = turned(area, from, start, at);
-                    batch.set(scene, object, since, vec![Value::Rotation(to)]);
+                    batch.put(scene, object, vec![Value::Rotation(to)]);
                 }
                 return batch;
             }
             Drag::Reconnect(object, field) => {
                 let end = scene.anchor(at);
-                batch.guard(&end, since);
                 let value = if field == Field::Start {
                     Value::Start(end)
                 } else {
                     Value::End(end)
                 };
-                batch.set(scene, object, since, vec![value]);
+                batch.put(scene, object, vec![value]);
                 return batch;
             }
             Drag::Box(kind) => {
@@ -266,8 +255,6 @@ impl Gesture {
             }
             Drag::Join(kind, first) => {
                 let last = scene.anchor(at);
-                batch.guard(&first, since);
-                batch.guard(&last, since);
                 values.extend([Value::Start(first), Value::End(last)]);
                 kind
             }
@@ -292,18 +279,13 @@ impl Gesture {
     }
 }
 
-pub fn duplicate(scene: &Scene, ids: &Selection, by: Point, since: u64, nonce: &str) -> Batch {
+pub fn duplicate(scene: &Scene, ids: &Selection, by: Point, nonce: &str) -> Batch {
     let mut batch = Batch::default();
     let mut groups = BTreeMap::new();
     for id in ids {
         let Some(object) = scene.objects.get(id) else {
             continue;
         };
-        batch.guards.push(Guard {
-            object: *id,
-            since,
-            fields: vec![],
-        });
         let mut values = Vec::new();
         for cell in &object.cells {
             let mut value = cell.value.clone();

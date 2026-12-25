@@ -154,7 +154,19 @@ Call.joined is who is in a call, and who is in it is who has a live row:
 being asked in (Start, Invite, Admit) gives the right to Join and nothing to
 hear before it. TakeOut is the caller's, as End is, since anyone joins a
 public room or a room's call and could otherwise empty it: it takes one
-person out, who joins again only once asked or let in again (`out/`).
+person out, who joins again only once asked or let in again (`out/`). One who
+leaves as they are taken out is out all the same, whichever lands first.
+
+## Two who act at once
+
+Everyone in a call may answer its door, and one person may hold a ring on two
+devices, so the same thing is often asked twice. What is already so changes
+nothing and is no refusal: a Leave, a Decline or an End once out of it or once
+it is over, a second Admit of one let in, a second TurnAway. An answer that
+differs from the first is refused in words a person reads, naming who gave the
+first and what it was (`answered/<call>/<account>`, kept as long as the knock
+is); one who invites somebody at the door has answered it. A Join of a call that
+ended says so before anything else, and one the caller took out is told that.
 
 Only ops write Call.joined: Start puts its
 caller in, Join puts the sender in (sent again, it changes nothing), Leave
@@ -177,13 +189,16 @@ place, the next StartIn there waits for that.
 ## A lost way is no one's leaving
 
 Only the node's word or a person's own act takes them out of a call. The
-room's track list ending `not_granted` is the call over. Any other end of it,
+room's track list ending `not_granted` is your row gone: the view leaves the
+room, reads the call and says whether it ended or goes on without you. A Join
+the program refuses leaves the room too, with its reason, since there is none
+you are in. Any other end of it,
 and a track of yours that waits or ended, says that the way to the node broke:
 the view keeps you in, muted or not as you were, says Reconnecting and sends no
 Leave, and follows the list again once your microphone's track is heard of from
 the node. An app asks for that track again by itself. Until the track was up
 once, the line says Connecting, that the call can't be reached through your
-node yet, or why your Join was refused.
+node yet, or why your Join did not go out.
 
 A track of someone else's that is up and does not reach you is said by their
 name, and their face stands where the picture would. A voice the node opened to

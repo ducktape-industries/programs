@@ -2,9 +2,9 @@
 //! left in doubt ends at the change that carries it, or once its frame's last height has passed.
 use crate::{
     Batch, Creating, Label, Panel, Place, Route, Settling, Sketches, Status, Typing, pending::Step,
-    read,
+    read, scene,
 };
-use sketch_contract::{Action, Op, Receipt, Reversal, Value, ask};
+use sketch_contract::{Action, Area, Field, Op, Point, Receipt, Reversal, Value, ask};
 use view::prelude::*;
 
 pub const NEVER_LANDED: &str = "This change didn't reach the network, so nothing was saved.";
@@ -29,6 +29,24 @@ async fn known(
 }
 
 impl crate::Editor {
+    /// Where an object is, or was when it was deleted, or the middle of the paper.
+    pub fn last_place(&self, id: u64) -> Area {
+        let scene = &self.paper.scene;
+        let known = scene.area(id).or_else(|| scene.detached.get(&id).copied());
+        known.unwrap_or_else(|| {
+            let middle = self.lens.sheet.size.map(|side| side / 2.);
+            let [width, height] = self.default_size();
+            let half = Point {
+                x: width as i32 / 2,
+                y: height as i32 / 2,
+            };
+            Area {
+                origin: scene::minus(self.lens.camera.paper(middle), half),
+                width,
+                height,
+            }
+        })
+    }
     pub fn can_reverse(&self, redo: bool) -> bool {
         let saving = !self.paper.pending.is_empty();
         let cursor = self.head.as_ref().map(|h| h.cursor).unwrap_or_default();
@@ -213,11 +231,16 @@ impl Sketches {
         let Some(e) = self.at(place) else {
             return;
         };
-        let drawn = receipt.change <= e.number();
+        let stood = receipt.change == 0;
+        let drawn = !stood && receipt.change <= e.number();
         let Some(draft) = e.paper.draft(key) else {
             return;
         };
-        draft.status = Status::Applied;
+        draft.status = if stood {
+            Status::Stood
+        } else {
+            Status::Applied
+        };
         if drawn {
             self.settle(place, receipt.change, cx);
         } else {
@@ -303,7 +326,8 @@ impl Sketches {
             self.elsewhere = Some((None, format!("The new board wasn't made: {why}")));
         }
     }
-    /// Ends a draft and those that depend on it, and says why.
+    /// Ends a draft and those that depend on it, and says why: every one with words in it is kept to
+    /// be sent again, and one without any only until the next.
     fn reject(&mut self, place: Place, key: &str, why: &str) {
         let Some(e) = self.at(place) else {
             return;
@@ -312,15 +336,19 @@ impl Sketches {
         if rejected.is_empty() {
             return;
         }
+        let mut kept = Vec::new();
         for (s, d) in rejected {
             e.settled(&s);
-            let reason = if d.request == key {
-                why.to_owned()
-            } else {
-                "Earlier edit was refused".into()
-            };
-            e.rejected.push((d, reason));
+            kept.push(d);
         }
+        if kept.iter().any(|d| d.words().is_some()) {
+            kept.retain(|d| d.words().is_some());
+        } else {
+            kept.truncate(1);
+            e.rejected.retain(|(d, _)| d.words().is_some());
+        }
+        let refused = kept.into_iter().map(|d| (d, why.to_owned()));
+        e.rejected.extend(refused);
         self.say_elsewhere(place, why);
     }
     pub(super) fn label(&mut self, label: Label, cx: &mut Context<Self>) {
@@ -331,10 +359,14 @@ impl Sketches {
             Label::New(_) => Some(""),
         };
         if let Some(words) = value.map(TextField::new) {
-            let since = e.number();
+            let since = match label {
+                Label::Object(id) => e.paper.seen(id, Field::Text, e.number()),
+                Label::Title | Label::New(_) => e.number(),
+            };
             e.panel = Panel::Text(Typing {
                 label,
                 since,
+                was: Some(words.text()),
                 words,
             });
             cx.notify();
@@ -349,13 +381,17 @@ impl Sketches {
             return;
         };
         let (label, since, text) = (typing.label, typing.since, typing.words.text());
+        let is_changed = typing.is_changed();
         e.panel = Panel::None;
         cx.notify();
+        if !is_changed {
+            return;
+        }
         let mut batch = Batch::default();
         match label {
             Label::Title => {
                 if e.head.as_ref().is_some_and(|h| h.board.title != text) {
-                    batch.actions.push(Action::Rename { title: text, since });
+                    batch.actions.push(Action::Title { title: text });
                 }
             }
             Label::Object(id) => {
@@ -365,7 +401,11 @@ impl Sketches {
                     .get(&id)
                     .is_none_or(|o| o.text() != text)
                 {
-                    batch.set(&e.paper.scene, id, since, vec![Value::Text(text)]);
+                    batch.actions.push(Action::Set {
+                        object: id,
+                        since,
+                        values: vec![Value::Text(text)],
+                    });
                 }
             }
             Label::New(at) => {
@@ -377,7 +417,7 @@ impl Sketches {
                         .cloned()
                         .collect();
                     values.push(Value::Text(text));
-                    values.push(Value::Area(sketch_contract::Area {
+                    values.push(Value::Area(Area {
                         origin: at,
                         width: e.default_size()[0],
                         height: e.default_size()[1],
@@ -395,28 +435,33 @@ impl Sketches {
     }
     pub(super) fn conflict(&self) -> Option<(Label, String)> {
         let (draft, _) = self.editor.rejected.last()?;
-        draft.batch.actions.iter().find_map(|a| match a {
-            Action::Rename { title, .. } => Some((Label::Title, title.clone())),
-            Action::Set { object, values, .. } => values.iter().find_map(|v| {
-                if let Value::Text(t) = v {
-                    Some((Label::Object(*object), t.clone()))
-                } else {
-                    None
-                }
-            }),
-            _ => None,
-        })
+        draft.words()
     }
+    /// What stands on the board where `words` would go, unless it is those very words.
+    pub(super) fn stands_under(&self, label: Label, words: &str) -> Option<String> {
+        let Label::Object(id) = label else {
+            return None;
+        };
+        let stands = self.editor.paper.scene.objects.get(&id)?.text();
+        let says_other = !stands.is_empty() && stands != words;
+        says_other.then(|| format!("On the board now: “{stands}”"))
+    }
+    /// Opens refused words where they were typed, or as a text of their own once their shape is gone.
     pub fn reedit(&mut self, cx: &mut Context<Self>) {
         let Some((label, text)) = self.conflict() else {
             return;
         };
-        if matches!(label,Label::Object(id) if !self.editor.paper.scene.objects.contains_key(&id)) {
-            return;
-        }
+        let scene = &self.editor.paper.scene;
+        let label = match label {
+            Label::Object(id) if !scene.objects.contains_key(&id) => {
+                Label::New(self.editor.last_place(id).origin)
+            }
+            label => label,
+        };
         self.editor.rejected.pop();
         self.label(label, cx);
         if let Some(typing) = self.editor.panel.typing_mut() {
+            typing.was = None;
             typing.words.reset(&text);
         }
         cx.notify();

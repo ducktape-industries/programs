@@ -3115,6 +3115,10 @@
               [
                 "devices/",
                 "Vec<Vec<u8>>"
+              ],
+              [
+                "answered/",
+                "u64"
               ]
             ]
           }

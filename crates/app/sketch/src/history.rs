@@ -1,6 +1,6 @@
 //! Per-author undo order. Inverting a change touches only its fields, not the rest of the board.
 use crate::{
-    edit::{Changes, object, publish},
+    edit::{Changes, author, object, publish},
     state::*,
     *,
 };
@@ -41,9 +41,6 @@ pub(crate) fn push(ctx: &ExecCtx, board: u64, by: u64, number: u64) -> Result<()
 
 fn remove(ctx: &ExecCtx, board: u64, cursor: &mut Cursor, number: u64) -> Result<(), Error> {
     let slot = entry(ctx, board, number)?;
-    if slot.undone {
-        return Err(wrong_state("already undone"));
-    }
     let neighbor = |n| entry(ctx, board, n).map(|row| (n, row));
     let left = slot.previous.map(neighbor).transpose()?;
     let right = slot.next.map(neighbor).transpose()?;
@@ -158,16 +155,33 @@ pub(crate) fn reverse(
 ) -> Result<Receipt, Error> {
     let id = board.id;
     let mut cursor = CURSORS.get(ctx, &(id, by))?.unwrap_or_default();
-    let (number, redo) = match action {
-        Reversal::Latest(n) if cursor.undo == Some(n) => (n, false),
-        Reversal::Specific(n) => (n, false),
-        Reversal::Redo(n) if cursor.redo == Some(n) => (n, true),
-        _ => return Err(stale("history moved")),
+    let (number, redo, next) = match action {
+        Reversal::Latest(n) => (n, false, cursor.undo),
+        Reversal::Specific(n) => (n, false, Some(n)),
+        Reversal::Redo(n) => (n, true, cursor.redo),
     };
     let change = read::change(ctx, id, number)?;
     let own = change.by == by && change.reason == Reason::Edit;
     if !own {
         return Err(wrong_state("name your own original action"));
+    }
+    let undone = entry(ctx, id, number)?.undone;
+    let stands = undone != redo;
+    if stands {
+        return Ok(Receipt {
+            board: id,
+            change: 0,
+            added: Vec::new(),
+        });
+    }
+    if next != Some(number) {
+        let verb = if redo { "redone" } else { "undone" };
+        return Err(stale(match next {
+            Some(next) => {
+                format!("change {number} is not the next of yours to be {verb}: change {next} is")
+            }
+            None => format!("an edit of yours since change {number} leaves nothing to be {verb}"),
+        }));
     }
     board.change = board
         .change
@@ -205,7 +219,11 @@ pub(crate) fn reverse(
             (number, title.origin, title.before)
         };
         if board.title_origin != expected {
-            return Err(stale("title changed"));
+            let who = author(ctx, id, board.titled)?;
+            return Err(stale(format!(
+                "{who} renamed the board at change {}, after change {number}",
+                board.titled
+            )));
         }
         board.title = text;
         board.title_origin = replacement;

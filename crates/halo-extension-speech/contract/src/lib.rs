@@ -42,9 +42,9 @@ pub enum Op {
         room: String,
         reason: String,
     },
-    #[tool_op(ends = at_once, description = "Decline a ring that rings you. The person rung.", example = crate::examples::decline)]
+    #[tool_op(ends = at_once, description = "Decline a ring that rings you. Declined or run out already, nothing changes; one you answered, from another device, is refused saying so. The person rung.", example = crate::examples::decline)]
     Decline { ring: String },
-    #[tool_op(ends = at_once, description = "Replace the session setup: a JSON object the service takes as the session's config (model, instructions, voice, delegation); the program sets client itself, and writes the name of the agent a session talks with wherever a text says {agent}. A function the setup declares hands the agent an ask, with question, intent and opinion, and one named hang_up ends the call. Speech's owners alone.", example = crate::examples::set_setup)]
+    #[tool_op(ends = at_once, description = "Replace the session setup whatever stands there now, so it puts away what another owner wrote since you read it: use WriteSetup, which tells you of that instead. A JSON object the service takes as the session's config (model, instructions, voice, delegation); the program sets client itself, and writes the name of the agent a session talks with wherever a text says {agent}. A function the setup declares hands the agent an ask, with question, intent and opinion, and one named hang_up ends the call. Speech's owners alone.", example = crate::examples::set_setup)]
     SetSetup { setup: String },
     #[tool_op(ends = at_once, description = "Mark a ring still unanswered 45 seconds after it rang as run out. This program's own scheduled run alone, which Ring books.", example = crate::examples::expire)]
     Expire { ring: String },
@@ -52,7 +52,7 @@ pub enum Op {
     Bill { session: String, seconds: u64 },
     #[tool_op(ends = at_once, description = "Set the budget, in cents, that spending is shown against (what was put on the service's account), or clear it with null. Speech's owners alone.", example = crate::examples::set_budget)]
     SetBudget { cents: Option<u64> },
-    #[tool_op(ends = at_once, description = "Name the accounts, beside speech's owners, that may open a session, replacing the list; an empty list leaves the owners alone. Speech's owners alone.", example = crate::examples::set_openers)]
+    #[tool_op(ends = at_once, description = "Name the accounts, beside speech's owners, that may open a session, replacing the list whatever another owner put in it since you read it; an empty list leaves the owners alone. SetOpener adds or takes off one. Speech's owners alone.", example = crate::examples::set_openers)]
     SetOpeners { accounts: Vec<AccountNumber> },
     #[tool_op(ends = at_once, description = "Name a node that opens sessions, with the url sessions are created at and the service's key sealed to that node for this program, replacing what it had; null names it no more. Speech's owners alone.", example = crate::examples::serve)]
     Serve {
@@ -71,6 +71,10 @@ pub enum Op {
     Lost { node: Vec<u8>, limit: u64 },
     #[tool_op(ends = at_once, description = "Anyone: speech names Lost to halo as the op it hears each node that stops running it by. speech's placed code sends it when it loads and halo names no such op for speech yet.", example = crate::examples::hear)]
     Hear,
+    #[tool_op(ends = at_once, description = "Write the session setup: a JSON object the service takes as the session's config (model, instructions, voice, delegation); the program sets client itself, and writes the name of the agent a session talks with wherever a text says {agent}. A function the setup declares hands the agent an ask, with question, intent and opinion, and one named hang_up ends the call. over is the setup you wrote it over, whole, as Setup answered it: where another owner wrote one since, this is refused stale; read Setup again, put your change into what it says now and send that. The setup that stands there already writes nothing. Speech's owners alone.", example = crate::examples::write_setup)]
+    WriteSetup { setup: String, over: String },
+    #[tool_op(ends = at_once, description = "Let one more account open a session (may true), or no longer (may false), whoever else the list holds. One who may already, or may not already, changes nothing. While speech's owners name no openers anyone may open one, and taking one account off is refused: SetOpeners names who may. Speech's owners alone.", example = crate::examples::set_opener)]
+    SetOpener { account: AccountNumber, may: bool },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -258,7 +262,9 @@ fn op_variants_only_append() {
             "Lapse",
             "Discuss",
             "Lost",
-            "Hear"
+            "Hear",
+            "WriteSetup",
+            "SetOpener"
         ]
     );
 }

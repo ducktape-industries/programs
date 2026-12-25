@@ -21,6 +21,9 @@ pub const MINE: Set<(u64, u64, String)> = Set::new("mine/");
 /// call's end takes them all.
 pub const KNOCKS: Map<(String, u64), Knock> = Map::new("knock/");
 
+/// Who answered each knock in [`KNOCKS`] that was answered.
+pub const ANSWERED: Map<(String, u64), u64> = Map::new("answered/");
+
 pub const PUBLIC: Map<String, Option<String>> = Map::new("public/");
 
 /// Where each call started at a place is held, by its id; kept after it
@@ -55,4 +58,5 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     ANSWERS.waited.table(),
     OUT.table(),
     DEVICES.table(),
+    ANSWERED.table(),
 ];

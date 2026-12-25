@@ -9,6 +9,7 @@ use view::methods::{StoreTurn, refusal};
 #[derive(Default)]
 pub(super) struct Node {
     pub(super) packets: Vec<Packet>,
+    pub(super) title: Option<String>,
     cursor: Cursor,
 }
 pub(super) type Held = Rc<RefCell<Node>>;
@@ -26,10 +27,11 @@ impl Node {
         match query {
             Read::Board { board, .. } => {
                 let last = here(board).len() as u64;
+                let title = self.title.clone();
                 Reply::Board(Some(Head {
                     board: Board {
                         id: board,
-                        title: format!("Board {board}"),
+                        title: title.unwrap_or_else(|| format!("Board {board}")),
                         titled: 0,
                         title_origin: 0,
                         last,
@@ -71,7 +73,7 @@ impl Node {
     }
 }
 
-fn receipt(change: u64) -> Receipt {
+pub(super) fn receipt(change: u64) -> Receipt {
     Receipt {
         board: 7,
         change,
@@ -174,7 +176,7 @@ pub(super) fn says(cx: &TestAppContext, words: &str) -> bool {
     cx.texts().iter().any(|text| text.contains(words))
 }
 
-fn refuse(cx: &mut TestAppContext, code: &str, why: &str) {
+pub(super) fn refuse(cx: &mut TestAppContext, code: &str, why: &str) {
     cx.host().refuse::<Submit<sketch::Sketch>>(code, why);
     cx.host().answer_held::<Submit<sketch::Sketch>>();
     cx.run_until_parked();
@@ -242,12 +244,16 @@ fn a_shape_of_one_account_is_never_sent_as_another() {
 }
 
 #[derive(Clone, Copy, Debug)]
-enum Next {
+pub(super) enum Next {
     Redeployed,
     Launched,
 }
 
-fn next(mut old: TestAppContext, held: &Held, by: Next) -> (TestAppContext, Entity<Sketches>) {
+pub(super) fn next(
+    mut old: TestAppContext,
+    held: &Held,
+    by: Next,
+) -> (TestAppContext, Entity<Sketches>) {
     let kept = old.snapshot().expect("the view is saved");
     let mut cx = handled(held);
     cx.host().share_store(&old.host());

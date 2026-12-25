@@ -22,6 +22,7 @@ use super::{hosted, is_camera, is_microphone, on_node, path_to, walk};
 use crate::Huddle;
 
 mod pointing;
+mod two_writers;
 
 /// The reader, and the people who call them.
 const ME: u64 = 1;
@@ -268,21 +269,6 @@ impl Line {
     fn wrote(&mut self) {
         self.moves.moved();
         self.cx.run_until_parked();
-    }
-
-    /// Ada's End landing between the call the view read and its Join: the
-    /// host refuses the Join as the program does then.
-    fn ends_before_your_join_lands(&mut self) {
-        let log = self.sent.clone();
-        self.cx.host().handle::<Submit<Calls>>(move |op| {
-            log.borrow_mut().push(op);
-            let refusal = ::program::wrong_state(format!("call {ADAS} has ended"));
-            Ok(view::methods::Submitted::Refused {
-                frame: [0; 32],
-                until: 0,
-                refusal: view::host::Error::new(refusal.code, refusal.message),
-            })
-        });
     }
 
     /// The room's track list, as the node tells the view.
@@ -870,18 +856,9 @@ fn seven_in_a_call_are_six_tiles_and_one_more() {
 /// the call, and your grant went): back to the check, with why.
 #[test]
 fn a_call_ended_under_you_says_so() {
-    let mut line = line(false);
-    line.block(
-        ADA,
-        Op::Start {
-            call: ADAS.into(),
-            invited: vec![ME],
-        },
-    );
-    line.cx
-        .host()
-        .refuse::<LiveTracks>("not_granted", "the grant was taken back");
-    line.cx.simulate_click(&format!("huddle-answer-{ADAS}"));
+    let (mut line, tracks, _) = in_adas_call(false);
+    line.block(ADA, Op::End { call: ADAS.into() });
+    tracks.refuse("not_granted", "the grant was taken back");
     line.cx.run_until_parked();
     assert!(
         line.cx.find("huddle-check-private").is_some(),
@@ -1291,29 +1268,6 @@ fn a_ring_that_ran_out_is_no_card() {
     assert!(line.cx.find(&card).is_none(), "{:?}", line.cx.texts());
 }
 
-#[test]
-fn on_a_phone_the_room_says_why_a_call_did_not_go_on() {
-    let mut line = line(true);
-    line.block(
-        ADA,
-        Op::Start {
-            call: ADAS.into(),
-            invited: vec![ME],
-        },
-    );
-    line.ends_before_your_join_lands();
-    line.route.send(format!("call/{ADAS}"));
-    line.cx.run_until_parked();
-    assert!(line.cx.find("huddle-leave").is_some(), "in the room");
-    assert_eq!(line.sent.borrow().as_slice(), [joined(ADAS)]);
-    assert!(
-        line.cx
-            .has_text("The call did not go through: call call-ada has ended"),
-        "{:?}",
-        line.cx.texts()
-    );
-}
-
 /// A link to a call its caller ended, or to no call, says so on the check
 /// and joins nothing.
 #[test]
@@ -1448,10 +1402,12 @@ fn a_note_on_your_join_is_said_until_you_are_in() {
             invited: vec![ME],
         },
     );
-    line.ends_before_your_join_lands();
+    line.cx
+        .host()
+        .refuse::<Submit<Calls>>("unavailable", "the node is away");
     line.route.send(format!("call/{ADAS}"));
     line.cx.run_until_parked();
-    let note = "The call did not go through: call call-ada has ended";
+    let note = "The call did not go through: the node is away";
     assert!(line.cx.has_text(note), "{:?}", line.cx.texts());
     let key = mic(&line);
     line.tell(&key, waiting());

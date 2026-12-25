@@ -65,6 +65,21 @@
               3,
               "Rename",
               "Action__Rename"
+            ],
+            [
+              4,
+              "Put",
+              "Action__Put"
+            ],
+            [
+              5,
+              "Move",
+              "Action__Move"
+            ],
+            [
+              6,
+              "Title",
+              "Action__Title"
             ]
           ]
         }
@@ -117,6 +132,44 @@
       }
     ],
     [
+      "Action__Move",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "object",
+                "u64"
+              ],
+              [
+                "to",
+                "Point"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Action__Put",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "object",
+                "u64"
+              ],
+              [
+                "values",
+                "Vec<Value>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Action__Rename",
       {
         "struct": {
@@ -152,6 +205,21 @@
               [
                 "values",
                 "Vec<Value>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Action__Title",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
               ]
             ]
           }

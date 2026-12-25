@@ -2,7 +2,7 @@
 //! program's own setup and data-channel events, its close, a ring and its answer, and the setup.
 use ::program::{
     AccountNumber, Cause, Ctx, Error, ExecCtx, QueryCtx, corrupt, decoded, invalid, not_found,
-    unauthorized, unexpected_reply, wrong_state,
+    stale, unauthorized, unexpected_reply, wrong_state,
 };
 use abi::role::halo::MAX_PAGE;
 use awaits_contract::{Ending, Ends as _, WorkEnd};
@@ -163,8 +163,17 @@ pub(crate) async fn open(ctx: Ctx, opening: Opening) -> Result<(), Error> {
         )));
     }
     let agent = agent(&ctx, with)?;
-    if let Some(ring) = &answers {
-        answer(&ctx, ring, by, RingAnswer::Session(session.clone()))?;
+    if let Some(id) = &answers {
+        let ring = rung(&ctx, id, by)?;
+        if let Some(given) = &ring.answer {
+            return Err(wrong_state(match given {
+                RingAnswer::Session(_) => "you answered this call already",
+                RingAnswer::Declined => "you declined this call already",
+                RingAnswer::RanOut => "this call rang out before it was answered",
+            }));
+        }
+        let answer = RingAnswer::Session(session.clone());
+        ended(&ctx, id.clone(), ring, answer)?;
     }
     let setup = setup(&ctx)?;
     let asked = Asked {
@@ -321,10 +330,9 @@ pub(crate) fn serving(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse
         .map(|(node, endpoint)| Served { node, endpoint }))
 }
 
-fn answer(ctx: &Ctx, id: &str, by: AccountNumber, answer: RingAnswer) -> Result<(), Error> {
-    let key = id.to_owned();
+fn rung(ctx: &QueryCtx, id: &str, by: AccountNumber) -> Result<Ring, Error> {
     let ring = RINGS
-        .get(ctx, &key)?
+        .get(ctx, &id.to_owned())?
         .ok_or_else(|| not_found(format!("no ring {id}")))?;
     if ring.to != by {
         return Err(unauthorized(format!(
@@ -332,15 +340,10 @@ fn answer(ctx: &Ctx, id: &str, by: AccountNumber, answer: RingAnswer) -> Result<
             ring.to
         )));
     }
-    ended(ctx, key, ring, answer)
+    Ok(ring)
 }
 
 fn ended(ctx: &Ctx, id: String, mut ring: Ring, answer: RingAnswer) -> Result<(), Error> {
-    if !ring.rings() {
-        return Err(wrong_state(format!(
-            "ring {id} rings no more: it was answered or ran out"
-        )));
-    }
     RUNG.remove(ctx, &(ring.to, ring.at, id.clone()));
     let to = ring.to;
     let how = match &answer {
@@ -427,7 +430,12 @@ pub(crate) fn expire(ctx: &Ctx, id: String) -> Result<(), Error> {
 
 pub(crate) fn decline(ctx: &Ctx, ring: String) -> Result<(), Error> {
     let by = ctx.sender_account()?;
-    answer(ctx, &ring, by, RingAnswer::Declined)
+    let row = rung(ctx, &ring, by)?;
+    match row.answer {
+        None => ended(ctx, ring, row, RingAnswer::Declined),
+        Some(RingAnswer::Declined | RingAnswer::RanOut) => Ok(()),
+        Some(RingAnswer::Session(_)) => Err(wrong_state("you answered this call already")),
+    }
 }
 
 pub(crate) fn bill(ctx: &Ctx, session: String, seconds: u64) -> Result<(), Error> {
@@ -514,6 +522,27 @@ pub(crate) fn set_openers(ctx: &Ctx, mut accounts: Vec<AccountNumber>) -> Result
     Ok(())
 }
 
+pub(crate) fn set_opener(ctx: &Ctx, account: AccountNumber, may: bool) -> Result<(), Error> {
+    owners_own(ctx, "openers list")?;
+    let Some(mut openers) = OPENERS.get(ctx)? else {
+        return match may {
+            true => Ok(()),
+            false => Err(wrong_state(
+                "anyone may open a session while no openers are named: SetOpeners names who may",
+            )),
+        };
+    };
+    match (openers.binary_search(&account), may) {
+        (Err(at), true) => openers.insert(at, account),
+        (Ok(at), false) => {
+            openers.remove(at);
+        }
+        (Ok(_), true) | (Err(_), false) => return Ok(()),
+    }
+    OPENERS.put(ctx, &openers);
+    Ok(())
+}
+
 pub(crate) fn set_budget(ctx: &Ctx, cents: Option<u64>) -> Result<(), Error> {
     owners_own(ctx, "budget")?;
     BUDGET.put(ctx, &cents);
@@ -545,6 +574,22 @@ pub(crate) fn set_setup(ctx: &Ctx, setup: String) -> Result<(), Error> {
     owners_own(ctx, "setup")?;
     setup_object(&setup)?;
     SETUP.put(ctx, &setup);
+    Ok(())
+}
+
+pub(crate) fn write_setup(ctx: &Ctx, written: String, over: String) -> Result<(), Error> {
+    owners_own(ctx, "setup")?;
+    let stands = setup(ctx)?;
+    if stands == written {
+        return Ok(());
+    }
+    if stands != over {
+        return Err(stale(
+            "the setup changed since you read it: read Setup again, put your change into what it says now and send that",
+        ));
+    }
+    setup_object(&written)?;
+    SETUP.put(ctx, &written);
     Ok(())
 }
 

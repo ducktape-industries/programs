@@ -89,7 +89,7 @@ fn public_leave_rejoin_and_last_leave_own_the_actual_seats() {
     assert!(line.row(CALL, Some(BO)).is_none());
     assert_eq!(
         line.refused(CY, Op::Join { call: CALL.into() }),
-        code::UNAUTHORIZED
+        code::WRONG_STATE
     );
 }
 

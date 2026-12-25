@@ -158,6 +158,8 @@ pub(crate) struct AtTheDoor {
     pub(crate) id: String,
     pub(crate) caller: u64,
     pub(crate) stage: DoorStage,
+    /// Your knock was read there: one gone after was withdrawn from another device.
+    knocked: bool,
     _heard: Task<()>,
 }
 
@@ -409,6 +411,7 @@ impl Huddle {
                     view.door = Some(AtTheDoor {
                         caller: call.caller,
                         stage: DoorStage::Asking,
+                        knocked: false,
                         _heard: follow_door(id.clone(), me, cx),
                         id,
                     });
@@ -664,16 +667,17 @@ impl Huddle {
     pub(crate) fn ask_to_join(&mut self, cx: &mut Context<Self>) {
         let Some(door) = &mut self.door else { return };
         door.stage = DoorStage::Waiting;
+        door.knocked = false;
         self.call_note = None;
         let id = door.id.clone();
         let knock = Op::Knock { call: id.clone() };
         submit::<huddle_contract::Contract>(knock, cx, move |view, knocked, cx| {
-            let Some(why) = refused(&knocked) else { return };
+            let Some(said) = told(&knocked) else { return };
             let Some(door) = view.door.as_mut().filter(|door| door.id == id) else {
                 return;
             };
             door.stage = DoorStage::Asking;
-            view.call_failed(&why, cx);
+            view.tell(said, About::Press, cx);
         });
         cx.notify();
     }
@@ -726,8 +730,10 @@ impl Huddle {
                     Some(Standing::TurnedAway) => DoorStage::TurnedAway,
                     Some(Standing::RanOut) => DoorStage::NoAnswer,
                     Some(Standing::Waiting) => DoorStage::Waiting,
+                    None if door.knocked => DoorStage::Asking,
                     Some(Standing::Admitted) | None => door.stage,
                 };
+                door.knocked = standing.is_some();
             }
         }
         cx.notify();
@@ -855,12 +861,16 @@ impl Huddle {
         let id = call.id.clone();
         let op = answer(id.clone(), account);
         submit::<huddle_contract::Contract>(op, cx, move |view, sent, cx| {
-            let Some(why) = refused(&sent) else { return };
+            let Some(said) = told(&sent) else { return };
             let Some(call) = view.call.as_mut().filter(|call| call.id == id) else {
                 return;
             };
             call.answering.remove(&account);
-            view.failed(&why, About::Knock(account), cx);
+            let about = match stands(&sent) {
+                true => About::Press,
+                false => About::Knock(account),
+            };
+            view.tell(said, about, cx);
         });
         cx.notify();
     }
@@ -1290,10 +1300,26 @@ impl Huddle {
         let call = id.clone();
         let join = Op::JoinThrough { call, node };
         submit::<huddle_contract::Contract>(join, cx, move |view, joined, cx| {
+            if let Ended::Refused(refusal) = &joined {
+                return view.kept_out(&id, refusal, cx);
+            }
             if let Some(why) = refused(&joined) {
                 view.join_failed(&id, &why, cx);
             }
         });
+    }
+
+    fn kept_out(&mut self, id: &str, refusal: &Error, cx: &mut Context<Self>) {
+        let in_its_room = self.call.as_ref().is_some_and(|call| call.id == id);
+        if !in_its_room {
+            return;
+        }
+        self.leave(cx);
+        let said = match refusal.code == ::program::code::WRONG_STATE {
+            true => words::CALL_ENDED.to_owned(),
+            false => words::stands(&refusal.message),
+        };
+        self.tell(said, About::Press, cx);
     }
 
     fn join_failed(&mut self, id: &str, why: &str, cx: &mut Context<Self>) {
@@ -1501,10 +1527,13 @@ impl Huddle {
 
     fn list_ended(&mut self, refusal: &Error, cx: &mut Context<Self>) {
         if refusal.code == "not_granted" {
-            self.call = None;
+            let left = self.call.take();
             cx.host().farewell::<huddle_contract::Contract>(None);
             self.leave(cx);
-            return self.say(words::CALL_ENDED.into(), About::Press);
+            if let Some(left) = left {
+                self.say_why_you_are_out(left.id, cx);
+            }
+            return;
         }
         cx.log_refused("the room's track list", refusal);
         if let Some(call) = &mut self.call {
@@ -1514,13 +1543,36 @@ impl Huddle {
         cx.notify();
     }
 
+    fn say_why_you_are_out(&mut self, id: String, cx: &mut Context<Self>) {
+        let asked = cx.host().query(huddle_contract::ask::Call { id });
+        cx.land(asked, |view, call, cx| {
+            if view.on_a_call() {
+                return;
+            }
+            let ended = match call {
+                Ok(call) => call.is_none_or(|call| call.over()),
+                Err(_) => false,
+            };
+            let said = match ended {
+                true => words::CALL_ENDED,
+                false => words::OUT_OF_IT,
+            };
+            view.tell(said.into(), About::Press, cx);
+        })
+        .detach();
+    }
+
     /// An op of the call refused: said.
     fn call_failed(&mut self, why: &str, cx: &mut Context<Self>) {
         self.failed(why, About::Press, cx);
     }
 
     fn failed(&mut self, why: &str, about: About, cx: &mut Context<Self>) {
-        self.say(words::call_trouble(why), about);
+        self.tell(words::call_trouble(why), about, cx);
+    }
+
+    fn tell(&mut self, said: String, about: About, cx: &mut Context<Self>) {
+        self.say(said, about);
         cx.notify();
     }
 
@@ -1539,8 +1591,8 @@ impl Huddle {
     /// Sends `op`; a refusal is said until the next press.
     fn send(&mut self, op: Op, cx: &mut Context<Self>) {
         submit::<huddle_contract::Contract>(op, cx, |view, sent, cx| {
-            if let Some(why) = refused(&sent) {
-                view.call_failed(&why, cx);
+            if let Some(said) = told(&sent) {
+                view.tell(said, About::Press, cx);
             }
         });
     }
@@ -1642,4 +1694,20 @@ fn refused(ended: &Ended) -> Option<String> {
         Ended::Lost => Some(words::NO_BLOCK.into()),
         Ended::Unknown => Some(words::NO_ANSWER.into()),
     }
+}
+
+fn told(ended: &Ended) -> Option<String> {
+    let why = refused(ended)?;
+    Some(match stands(ended) {
+        true => words::stands(&why),
+        false => words::call_trouble(&why),
+    })
+}
+
+fn stands(ended: &Ended) -> bool {
+    let Ended::Refused(refusal) = ended else {
+        return false;
+    };
+    let how_it_stands = [::program::code::WRONG_STATE, ::program::code::NOT_FOUND];
+    how_it_stands.contains(&refusal.code.as_str())
 }

@@ -51,7 +51,7 @@ fn objects(
     page: &PageRequest,
 ) -> Result<PageResponse<Snapshot>, Error> {
     let head = board(ctx, id)?;
-    edit::guards(ctx, &head, guards)?;
+    edit::guards(ctx, &head, guards, &Default::default())?;
     let list = page.listing(
         ctx,
         PageRequest::scope_of(&("objects", id, &find, guards, ink)),

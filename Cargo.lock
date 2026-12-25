@@ -9665,6 +9665,7 @@ dependencies = [
  "abi",
  "borsh",
  "describe",
+ "identity-contract",
  "program",
  "sketch-contract",
  "store",

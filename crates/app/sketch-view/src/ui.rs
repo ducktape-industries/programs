@@ -583,7 +583,7 @@ impl Sketches {
         let s = e.lens.camera.scale;
         let (area, obj) = match typing.label {
             Label::Title => return None,
-            Label::Object(id) => (e.paper.scene.area(id)?, e.paper.scene.objects.get(&id)),
+            Label::Object(id) => (e.last_place(id), e.paper.scene.objects.get(&id)),
             Label::New(at) => (
                 sketch_contract::Area {
                     origin: at,
@@ -646,19 +646,23 @@ impl Sketches {
                 e.hand.tool,
                 Tool::Draw(Kind::Stroke) | Tool::Hand | Tool::Erase
             );
+        let brought_back = e.panel.typing().filter(|typing| typing.was.is_none());
+        let under =
+            brought_back.and_then(|typing| self.stands_under(typing.label, &typing.words.text()));
         strip = if let Some((_, text)) = &self.elsewhere {
             strip.child(self.elsewhere_line(text, k, cx))
         } else if let Some((what, why)) = self.unread() {
             strip.child(why.to_owned()).child(k.retry(what, cx))
+        } else if let Some(under) = under {
+            strip.child(under)
         } else if let Some((_, err)) = e.rejected.last() {
             strip = strip.child(div().text_color(k.t.danger).child(err.clone()));
             if let Some((label, text)) = self.conflict() {
-                let enabled =
-                    !matches!(label,Label::Object(id) if !e.paper.scene.objects.contains_key(&id));
-                strip = strip.child(text).child(k.button(
+                let under = self.stands_under(label, &text);
+                strip = strip.child(text).children(under).child(k.button(
                     "reedit",
                     "Edit again",
-                    enabled,
+                    self.editable(),
                     cx,
                     Self::reedit,
                 ));

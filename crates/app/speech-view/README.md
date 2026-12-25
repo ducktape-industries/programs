@@ -82,11 +82,12 @@ what is drawn: `src/ui.rs`.
   already, and a refusal is a Problem row. A host that lists no earpiece shows
   no choice. What is wrong with the speaker (`VoiceItem::Speaker`) is a Problem
   row, and stands where the call says Live for as long as it holds.
-- **Setup:** the program's, which its owner alone writes (speech `SetSetup`);
+- **Setup:** the program's, which its owner alone writes (speech `WriteSetup`);
   the view reads and sends none. What every setup keeps to is in
   `crates/halo-extension-speech/chain/README.md`, "The setup".
 - **Billing:** each `session.usage.updated` records speech `Bill` with the
-  service's cumulative seconds, and the call's end records the last.
+  service's cumulative seconds, and the call's end records the last. The budget sheet left as it
+  opened sends nothing, so one owner never puts an old budget back over another's.
 - **Failures:** every post, read, bill or close refused, or left with no answer, is a Problem row
   on the call's timeline, not only a log line. A refusal is told in two forms, made in one place
   (`refused` in `src/lib.rs`): the app's log gets it whole, with its code, and the screen, the call's

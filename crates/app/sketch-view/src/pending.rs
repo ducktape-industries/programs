@@ -1,12 +1,14 @@
-//! Pending gestures project over committed objects. Only their own change can advance the fields
-//! a dependent gesture saw.
+//! Pending gestures project over committed objects. What is drawn from a draft was seen at the change
+//! that draft was written over, until its own change lands.
 use crate::{
+    Label,
     gesture::Batch,
     scene::{Scene, Selection},
 };
 use borsh::{BorshDeserialize, BorshSerialize};
 use sketch_contract::{
-    Action, Cell, Cursor, Edit, End, Field, Guard, Object, Op, Reversal, Snapshot, Target, Value,
+    Action, Area, Cell, Cursor, Edit, End, Field, Guard, Object, Op, Reversal, Snapshot, Target,
+    Value,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -23,16 +25,24 @@ pub struct Basis {
 pub struct Settlement {
     pub request: String,
     pub aliases: BTreeMap<u64, u64>,
+    /// What the draft would have made, by the numbers it was drawn under.
+    made: Selection,
     change: Option<u64>,
     changed: Option<Versions>,
+}
+/// How a draft ended.
+#[derive(Clone, Copy)]
+enum Ending<'a> {
+    Landed(u64, &'a [Snapshot]),
+    Stood,
+    Refused,
 }
 impl Settlement {
     pub fn version(&self, id: u64, field: Field, since: u64) -> u64 {
         self.changed
             .as_ref()
             .and_then(|map| map.get(&(id, field)))
-            .copied()
-            .unwrap_or(since)
+            .map_or(since, |change| since.max(*change))
     }
     pub fn id(&self, id: &mut u64) {
         if let Some(n) = self.aliases.get(id) {
@@ -62,15 +72,15 @@ impl Settlement {
         for a in &mut batch.actions {
             let fields = match a {
                 Action::Add { values, .. } => values,
-                Action::Set { object, values, .. } => {
+                Action::Set { object, values, .. } | Action::Put { object, values } => {
                     self.id(object);
                     values
                 }
-                Action::Delete { object, .. } => {
+                Action::Delete { object, .. } | Action::Move { object, .. } => {
                     self.id(object);
                     continue;
                 }
-                Action::Rename { .. } => continue,
+                Action::Rename { .. } | Action::Title { .. } => continue,
             };
             for v in fields {
                 if let Value::Start(end) | Value::End(end) = v {
@@ -91,19 +101,16 @@ impl Basis {
             Some(versions) => {
                 for (&key, &number) in versions {
                     if self.ids.contains(&key.0) {
-                        self.versions.insert(key, number);
+                        let seen = self.versions.entry(key).or_insert(number);
+                        *seen = number.max(*seen);
                     }
                 }
             }
-            None => self.failed = true,
+            None => self.failed |= !self.ids.is_disjoint(&s.made),
         }
     }
     fn version(&self, id: u64, field: Field, since: u64) -> u64 {
-        self.versions
-            .get(&(id, field))
-            .copied()
-            .unwrap_or(since)
-            .max(since)
+        self.versions.get(&(id, field)).copied().unwrap_or(since)
     }
     pub fn guards(&self, scene: &Scene) -> Vec<Guard> {
         let mut guards = Vec::new();
@@ -113,11 +120,12 @@ impl Basis {
                 .get(&id)
                 .map(|o| o.cells.iter().map(|c| c.value.field()).collect())
                 .unwrap_or_default();
-            self.guard(id, fields, self.since, &mut guards);
+            guards.extend(guarded(id, self.seen(id, fields, self.since)));
         }
         guards
     }
-    fn guard(&self, id: u64, fields: Vec<Field>, since: u64, out: &mut Vec<Guard>) -> u64 {
+    /// The fields of `id` by the change each was seen at.
+    fn seen(&self, id: u64, fields: Vec<Field>, since: u64) -> BTreeMap<u64, Vec<Field>> {
         let mut buckets: BTreeMap<u64, Vec<Field>> = BTreeMap::new();
         if fields.is_empty() {
             buckets.insert(since, vec![]);
@@ -128,13 +136,14 @@ impl Basis {
                 .or_default()
                 .push(f);
         }
-        let last = buckets.last_key_value().map(|(n, _)| *n).unwrap_or(since);
-        out.extend(buckets.into_iter().map(|(since, fields)| Guard {
-            object: id,
-            fields,
-            since,
-        }));
-        last
+        buckets
+    }
+    /// The change an action on `fields` of `id` names, with a guard for those seen before it.
+    fn named(&self, id: u64, fields: Vec<Field>, since: u64, guards: &mut Vec<Guard>) -> u64 {
+        let mut buckets = self.seen(id, fields, since);
+        let newest = buckets.pop_last().map_or(since, |(newest, _)| newest);
+        guards.extend(guarded(id, buckets));
+        newest
     }
     fn edit(&self, board: u64, batch: &Batch, scene: &Scene) -> Edit {
         let mut guards = Vec::new();
@@ -152,7 +161,7 @@ impl Basis {
             } else {
                 g.fields.clone()
             };
-            self.guard(g.object, fields, g.since, &mut guards);
+            guards.extend(guarded(g.object, self.seen(g.object, fields, g.since)));
         }
         for a in &mut actions {
             match a {
@@ -161,15 +170,11 @@ impl Basis {
                     since,
                     values,
                 } => {
-                    *since = self.guard(
-                        *object,
-                        values.iter().map(Value::field).collect(),
-                        *since,
-                        &mut guards,
-                    )
+                    let fields = values.iter().map(Value::field).collect();
+                    *since = self.named(*object, fields, *since, &mut guards)
                 }
                 Action::Delete { object, since } => {
-                    *since = self.guard(*object, all(object), *since, &mut guards)
+                    *since = self.named(*object, all(object), *since, &mut guards)
                 }
                 _ => {}
             }
@@ -182,12 +187,40 @@ impl Basis {
     }
 }
 
+/// The object of the board `action` writes, and the values it writes there.
+fn written(action: &Action, scene: &Scene) -> Option<(u64, Vec<Value>)> {
+    match action {
+        Action::Set { object, values, .. } | Action::Put { object, values } => {
+            Some((*object, values.clone()))
+        }
+        Action::Move { object, to } => {
+            let area = scene.objects.get(object)?.area()?;
+            let moved = Area {
+                origin: *to,
+                ..area
+            };
+            Some((*object, vec![Value::Area(moved)]))
+        }
+        _ => None,
+    }
+}
+
+fn guarded(id: u64, seen: BTreeMap<u64, Vec<Field>>) -> impl Iterator<Item = Guard> {
+    seen.into_iter().map(move |(since, fields)| Guard {
+        object: id,
+        fields,
+        since,
+    })
+}
+
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
 pub enum Status {
     #[default]
     Waiting,
     Sent,
     Applied,
+    /// The board held what it asked for already: the next read of the board ends it.
+    Stood,
     /// Refused as no longer the newest: the next read of the board says why.
     Stale,
     /// Looking for the newest change it can take back.
@@ -229,8 +262,51 @@ pub enum Step {
     },
 }
 impl Draft {
+    /// The words this draft writes, and where they belong.
+    pub(crate) fn words(&self) -> Option<(Label, String)> {
+        let text = |values: &[Value]| {
+            values.iter().find_map(|value| match value {
+                Value::Text(text) if !text.is_empty() => Some(text.clone()),
+                _ => None,
+            })
+        };
+        let place = |values: &[Value]| {
+            values.iter().find_map(|value| match value {
+                Value::Area(area) => Some(area.origin),
+                _ => None,
+            })
+        };
+        self.batch.actions.iter().find_map(|action| match action {
+            Action::Rename { title, .. } | Action::Title { title } => {
+                Some((Label::Title, title.clone()))
+            }
+            Action::Set { object, values, .. } => Some((Label::Object(*object), text(values)?)),
+            Action::Add { values, .. } if self.batch.actions.len() == 1 => {
+                Some((Label::New(place(values)?), text(values)?))
+            }
+            _ => None,
+        })
+    }
     fn is_edit(&self) -> bool {
         self.reverse.is_none() && self.reverses.is_none()
+    }
+    /// The change each field this draft writes was seen at, by who wrote it.
+    fn over(&self, scene: &Scene) -> Versions {
+        let mut over = Versions::new();
+        for action in &self.batch.actions {
+            let Some((id, values)) = written(action, scene) else {
+                continue;
+            };
+            let since = match action {
+                Action::Set { since, .. } => *since,
+                _ => self.basis.since,
+            };
+            for value in values {
+                let field = value.field();
+                over.insert((id, field), self.basis.version(id, field, since));
+            }
+        }
+        over
     }
     fn takes_newest(&self) -> bool {
         matches!(self.reverses, Some(Reverses::Newest { .. }))
@@ -260,13 +336,16 @@ impl Draft {
                         points: points.len() as u64,
                         cells: vec![local(Value::Life(true))],
                     };
-                    (object, values.as_slice(), points.clone())
+                    (object, values.clone(), points.clone())
                 }
-                Action::Set { object, values, .. } => {
-                    let Some(o) = scene.objects.get(object) else {
+                Action::Set { .. } | Action::Put { .. } | Action::Move { .. } => {
+                    let Some((id, values)) = written(action, scene) else {
                         continue;
                     };
-                    (o.clone(), values.as_slice(), vec![])
+                    let Some(o) = scene.objects.get(&id) else {
+                        continue;
+                    };
+                    (o.clone(), values, vec![])
                 }
                 Action::Delete { object, .. } => {
                     let Some(o) = scene.objects.get(object) else {
@@ -274,12 +353,11 @@ impl Draft {
                     };
                     let mut removed = o.clone();
                     removed.write(local(Value::Life(false)));
-                    (removed, &[][..], vec![])
+                    (removed, vec![], vec![])
                 }
-                Action::Rename { .. } => continue,
+                Action::Rename { .. } | Action::Title { .. } => continue,
             };
-            for value in values {
-                let mut v = value.clone();
+            for mut v in values {
                 if let Value::Start(End::Bound { target, .. })
                 | Value::End(End::Bound { target, .. }) = &mut v
                 {
@@ -331,18 +409,28 @@ impl Paper {
         self.allocated
     }
     pub fn freeze(&self, ids: Selection, since: u64) -> Basis {
-        let waiting = self
-            .pending
-            .iter()
-            .filter(|d| !d.touched.is_disjoint(&ids))
-            .map(|d| d.request.clone())
-            .collect();
+        let mut waiting = BTreeSet::new();
+        let mut versions = Versions::new();
+        for d in &self.pending {
+            if d.touched.is_disjoint(&ids) {
+                continue;
+            }
+            waiting.insert(d.request.clone());
+            let over = d.over(&self.scene).into_iter();
+            versions.extend(over.filter(|((id, _), _)| ids.contains(id)));
+        }
         Basis {
             ids,
             since,
             waiting,
+            versions,
             ..Basis::default()
         }
+    }
+    /// The change `field` of `id` is seen at, on a board read to `since`.
+    pub fn seen(&self, id: u64, field: Field, since: u64) -> u64 {
+        let basis = self.freeze(Selection::from([id]), since);
+        basis.version(id, field, since)
     }
     pub fn stage(&mut self, request: String, batch: Batch, since: u64) -> Selection {
         let mut reads: Selection = batch.guards.iter().map(|g| g.object).collect();
@@ -357,17 +445,17 @@ impl Paper {
                     touched.insert(id);
                     values
                 }
-                Action::Set { object, values, .. } => {
+                Action::Set { object, values, .. } | Action::Put { object, values } => {
                     reads.insert(*object);
                     touched.insert(*object);
                     values
                 }
-                Action::Delete { object, .. } => {
+                Action::Delete { object, .. } | Action::Move { object, .. } => {
                     reads.insert(*object);
                     touched.insert(*object);
                     continue;
                 }
-                Action::Rename { .. } => continue,
+                Action::Rename { .. } | Action::Title { .. } => continue,
             };
             for v in values {
                 let id = match v {
@@ -474,12 +562,18 @@ impl Paper {
         self.scene = Scene::default();
         self.originals.clear();
     }
-    pub fn read_again(&mut self) {
+    /// The board was read whole: a refused reversal looks again, and what already stood is over.
+    pub fn read_again(&mut self) -> Vec<Settlement> {
         for d in &mut self.pending {
             if d.status == Status::Stale {
                 d.status = Status::Waiting;
             }
         }
+        let stood = self.requests(|d| d.status == Status::Stood);
+        let ended = stood
+            .iter()
+            .flat_map(|request| self.end(request, Ending::Stood));
+        ended.map(|(settled, _)| settled).collect()
     }
     fn restore(&mut self) {
         let mut rows = Vec::new();
@@ -570,35 +664,58 @@ impl Paper {
         self.project();
         steps
     }
-    fn finish(&mut self, index: usize, result: Option<(u64, &[Snapshot])>) -> (Settlement, Draft) {
+    /// The change each thing `d` asked for stands at, where the board holds it as `d` drew it.
+    fn stands(&self, d: &Draft) -> Versions {
+        let mut stands = Versions::new();
+        for action in &d.batch.actions {
+            let Some((id, values)) = written(action, &self.scene) else {
+                continue;
+            };
+            let Some(object) = self.scene.objects.get(&id) else {
+                continue;
+            };
+            let as_drawn = |cell: &&Cell| values.contains(&cell.value);
+            for cell in object.cells.iter().filter(as_drawn) {
+                stands.insert((id, cell.value.field()), cell.version);
+            }
+        }
+        stands
+    }
+    fn finish(&mut self, index: usize, ending: Ending) -> (Settlement, Draft) {
         let d = self.pending.remove(index);
         let mut aliases = BTreeMap::new();
-        let changed = result.map(|(seq, rows)| {
-            let added = rows
-                .iter()
-                .map(|r| &r.object)
-                .filter(|o| o.alive() && o.cell(Field::Life).is_some_and(|c| c.origin == seq))
-                .map(|o| o.id);
-            aliases.extend(d.names.iter().map(|(_, id)| *id).zip(added));
-            let mut changes = Versions::new();
-            for row in rows {
-                for c in &row.object.cells {
-                    if c.version == seq {
-                        changes.insert((row.object.id, c.value.field()), seq);
+        let (change, changed) = match ending {
+            Ending::Landed(seq, rows) => {
+                let added = rows
+                    .iter()
+                    .map(|r| &r.object)
+                    .filter(|o| o.alive() && o.cell(Field::Life).is_some_and(|c| c.origin == seq))
+                    .map(|o| o.id);
+                aliases.extend(d.names.iter().map(|(_, id)| *id).zip(added));
+                let mut changes = Versions::new();
+                for row in rows {
+                    for c in &row.object.cells {
+                        if c.version == seq {
+                            changes.insert((row.object.id, c.value.field()), seq);
+                        }
                     }
                 }
+                (Some(seq), Some(changes))
             }
-            changes
-        });
+            Ending::Stood => (None, Some(self.stands(&d))),
+            Ending::Refused => (None, None),
+        };
         let s = Settlement {
             request: d.request.clone(),
             aliases,
-            change: result.map(|(seq, _)| seq),
+            made: d.names.iter().map(|(_, id)| *id).collect(),
+            change,
             changed,
         };
         for next in &mut self.pending {
             if next.reverses == Some(Reverses::Edit(s.request.clone())) {
                 next.reverse = s.change.map(Reversal::Specific);
+                next.basis.failed = s.change.is_none();
             }
             next.after.remove(&s.request);
             next.basis.settle(&s);
@@ -608,16 +725,19 @@ impl Paper {
         (s, d)
     }
     pub fn reject(&mut self, key: &str) -> Vec<(Settlement, Draft)> {
+        self.end(key, Ending::Refused)
+    }
+    fn end(&mut self, key: &str, ending: Ending) -> Vec<(Settlement, Draft)> {
         let Some(i) = self.pending.iter().position(|d| d.request == key) else {
             return vec![];
         };
         self.restore();
-        let mut rejected = vec![self.finish(i, None)];
+        let mut ended = vec![self.finish(i, ending)];
         while let Some(i) = self.pending.iter().position(|d| d.basis.failed) {
-            rejected.push(self.finish(i, None));
+            ended.push(self.finish(i, Ending::Refused));
         }
         self.project();
-        rejected
+        ended
     }
     /// Settles the drafts `packets` hold, and draws those newer than `held`.
     pub fn install(
@@ -640,7 +760,8 @@ impl Paper {
                 .iter()
                 .position(|d| c.by == account && d.request == c.request)
             {
-                settled.push(self.finish(i, Some((c.number, &rows))).0);
+                let landed = Ending::Landed(c.number, &rows);
+                settled.push(self.finish(i, landed).0);
             }
             if c.number <= held {
                 rows.clear();

@@ -48,10 +48,14 @@ impl Question {
 }
 
 impl Editor {
+    /// The words being typed, once anything of them is the person's own.
+    fn typed(&self) -> Option<&Typing> {
+        self.panel.typing().filter(|typing| typing.is_changed())
+    }
     fn unsent(&self) -> bool {
         !self.paper.pending.is_empty()
             || !self.rejected.is_empty()
-            || self.panel.typing().is_some()
+            || self.typed().is_some()
             || self.question.unsent()
     }
     pub(crate) fn kept(&self) -> Option<Unsent> {
@@ -62,8 +66,7 @@ impl Editor {
             drafts: self.paper.pending.clone(),
             allocated: self.paper.allocated(),
             rejected: self.rejected.clone(),
-            typed: (self.panel.typing())
-                .map(|typing| (typing.label, typing.since, typing.words.text())),
+            typed: (self.typed()).map(|typing| (typing.label, typing.since, typing.words.text())),
             asked: Asked {
                 note: q.note.text().to_owned(),
                 agent: q.chosen,
@@ -102,6 +105,7 @@ impl From<Unsent> for Editor {
             e.panel = Panel::Text(Typing {
                 label,
                 since,
+                was: None,
                 words,
             });
         }

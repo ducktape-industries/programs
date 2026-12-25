@@ -17,12 +17,14 @@ person back. Shapes: `../contract`; checks: `src/rules.rs`; the placed code:
 | `Open { session, room, with, node, offer, to, answers }` | speech's owners, or an account `SetOpeners` names; anyone while they name none; with `answers`, only the account that ring rings, while it rings. `with` must be an agent (identity names it a program account of the agent category): a session never talks with a person. `offer` is an age file (a plain offer is refused), `node` one `Serving` names, `to` a 32-byte X25519 key |
 | `Close { session }` | the account that opened the session, or the account it talks with (`with`) |
 | `Ring { ring, to, room, reason }` | an agent, as `Open` names one: a person's ring could not be answered |
-| `Decline { ring }` | the account the ring rings, while it rings |
-| `SetSetup { setup }` | speech's owners |
+| `Decline { ring }` | the account the ring rings; declined or run out already, it changes nothing, and answered already, from another device, it is refused |
+| `SetSetup { setup }` | speech's owners, over whatever stands there: `WriteSetup` is the one to use |
+| `WriteSetup { setup, over }` | speech's owners; refused `stale` where the setup is no longer the one it was written over |
 | `Expire { ring }` | speech's own scheduled run, which `Ring` books |
 | `Bill { session, seconds }` | the account that opened the session |
 | `SetBudget { cents }` | speech's owners |
 | `SetOpeners { accounts }` | speech's owners: names the accounts beside them that may `Open`, replacing the list; `Openers` reads it |
+| `SetOpener { account, may }` | speech's owners: puts one account on that list or takes it off, so two owners who each add one both do |
 | `Serve { node, endpoint }` | speech's owners: names a node that opens sessions, with the url they are created at and the service's key sealed to that node for speech; `null` names it no more |
 | `Relay { node, asked }` | speech's own call from `Open` alone |
 | `Answer { id, answer }` | the node the ask was handed to, a block after it was |
@@ -71,7 +73,8 @@ A session row from before the cut may read `Open` with a plain answer.
 
 ## The setup
 
-`Query::Setup` is the one setup, and `SetSetup`, its owners', its one writer. Until they
+`Query::Setup` is the one setup, and its owners write it with `WriteSetup`, which names the setup it
+was written over, so an owner who read an older one is told and puts both in. Until they
 set one, or a network brings its own in `Config::setup`, it is `FIRST_SETUP`
 (`src/first_setup.json`), which names no agent, no voice and no language: a name, a voice id or a
 manner of speaking belongs to a network, never to this crate or to a view.

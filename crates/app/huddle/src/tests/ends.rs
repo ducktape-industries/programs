@@ -91,6 +91,54 @@ fn a_knock_ends_as_it_is_let_in_or_turned_away() {
 }
 
 #[test]
+fn a_knock_ends_as_its_person_is_invited() {
+    let mut line = Line::default();
+    line.start(ADA, &[]);
+    line.called(DEE, Op::Knock { call: CALL.into() });
+    let invite = Op::Invite {
+        call: CALL.into(),
+        accounts: vec![DEE],
+    };
+    line.ok(ADA, invite);
+    let ends = line.ends();
+    assert_eq!(ends.len(), 1);
+    assert_eq!(ends[0].went, WorkWent::Done);
+    line.ok(DEE, Op::Join { call: CALL.into() });
+    assert_eq!(line.ends(), []);
+}
+
+#[test]
+fn a_ring_ends_as_it_is_answered_though_an_old_knock_stands_and_someone_rings_again() {
+    let old_knocks: [fn(&mut Line); 3] = [
+        |line| {
+            line.now += KNOCK_SECS + 1;
+            line.run_due();
+        },
+        |line| line.turn_away(ADA, DEE).unwrap(),
+        |line| {
+            line.admit(ADA, DEE).unwrap();
+            line.ok(DEE, Op::Decline { call: CALL.into() });
+        },
+    ];
+    for old in old_knocks {
+        let mut line = Line::default();
+        line.start(ADA, &[]);
+        line.knock(DEE).unwrap();
+        old(&mut line);
+        let invite = || Op::Invite {
+            call: CALL.into(),
+            accounts: vec![DEE],
+        };
+        line.called(ADA, invite());
+        line.ok(ADA, invite());
+        assert_eq!(line.ends(), [], "it rings still");
+        line.ok(DEE, Op::Join { call: CALL.into() });
+        let joined = format!("account {DEE} joined");
+        assert_eq!(line.ends(), [WorkEnd::done(joined)]);
+    }
+}
+
+#[test]
 fn what_a_person_signs_tells_awaits_nothing() {
     let mut line = Line::default();
     line.start(ADA, &[BO]);

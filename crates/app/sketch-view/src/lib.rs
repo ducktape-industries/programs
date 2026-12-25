@@ -59,7 +59,14 @@ enum Panel {
 struct Typing {
     label: Label,
     since: u64,
+    /// What the field opened with, or nothing where the words in it are already the person's own.
+    was: Option<String>,
     words: TextField,
+}
+impl Typing {
+    fn is_changed(&self) -> bool {
+        self.was.as_deref() != Some(&*self.words.text())
+    }
 }
 impl Panel {
     fn is_none(&self) -> bool {
@@ -442,7 +449,9 @@ impl Sketches {
                 }
                 e.head = Some(read.head);
                 if !again {
-                    e.paper.read_again();
+                    for stood in e.paper.read_again() {
+                        e.settled(&stood);
+                    }
                 }
                 visit = e.visit.take();
             }

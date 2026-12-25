@@ -1,6 +1,10 @@
 //! Sketch over its public op and query surfaces.
 use super::*;
+use identity_contract::mock::{HostIdentity as _, Roster};
+use identity_contract::{Kind as Whose, Profile};
 use program::MockHost;
+
+mod two_writers;
 
 fn send(host: &MockHost, by: u64, op: Op) -> Result<Receipt, Error> {
     let env = MockHost::env(PROGRAM).signed(by.to_le_bytes().to_vec(), Some(by));
@@ -70,6 +74,12 @@ fn get(host: &MockHost, id: u64) -> Object {
 }
 fn start() -> MockHost {
     let host = MockHost::default();
+    let people = [(1, "Ada"), (2, "Grace")].map(|(number, name)| Profile {
+        number,
+        name: name.into(),
+        kind: Whose::User,
+    });
+    host.identity(Roster::from(people.to_vec()));
     send(&host, 1, examples::create()).unwrap();
     send(&host, 1, edit("begin", vec![shape("A", 1), shape("B", 51)])).unwrap();
     host

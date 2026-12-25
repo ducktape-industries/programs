@@ -103,6 +103,15 @@ pub(crate) fn set_setup() -> Op {
     }
 }
 
+pub(crate) fn write_setup() -> Op {
+    Op::WriteSetup {
+        setup:
+            r#"{"model":"gpt-live-1","instructions":"Be brief.","delegation":{"type":"client"}}"#
+                .into(),
+        over: r#"{"model":"gpt-live-1","delegation":{"type":"client"}}"#.into(),
+    }
+}
+
 pub(crate) fn expire() -> Op {
     Op::Expire { ring: RING.into() }
 }
@@ -121,6 +130,13 @@ pub(crate) fn set_budget() -> Op {
 pub(crate) fn set_openers() -> Op {
     Op::SetOpeners {
         accounts: vec![PERSON],
+    }
+}
+
+pub(crate) fn set_opener() -> Op {
+    Op::SetOpener {
+        account: PERSON,
+        may: true,
     }
 }
 

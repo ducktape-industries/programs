@@ -1186,6 +1186,16 @@
               15,
               "Hear",
               "Op__Hear"
+            ],
+            [
+              16,
+              "WriteSetup",
+              "Op__WriteSetup"
+            ],
+            [
+              17,
+              "SetOpener",
+              "Op__SetOpener"
             ]
           ]
         }
@@ -1444,6 +1454,25 @@
       }
     ],
     [
+      "Op__SetOpener",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "may",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__SetOpeners",
       {
         "struct": {
@@ -1466,6 +1495,25 @@
             "named_fields": [
               [
                 "setup",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__WriteSetup",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "setup",
+                "String"
+              ],
+              [
+                "over",
                 "String"
               ]
             ]

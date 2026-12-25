@@ -18,6 +18,7 @@ mod lists;
 mod places;
 mod public;
 mod told;
+mod two_writers;
 
 const ADA: u64 = 1;
 const BO: u64 = 2;
@@ -449,7 +450,7 @@ fn a_device_that_goes_takes_its_person_out_only_where_they_are_in_from_no_other(
     line.send_from(1, BO, here()).unwrap();
     assert_eq!(line.call().joined, [ADA], "the last device out");
     assert_eq!(line.row(CALL, Some(BO)), None);
-    assert_eq!(line.refused(BO, here()), code::WRONG_STATE, "out already");
+    line.ok(BO, here());
 
     line.ok(BO, join());
     line.send_from(1, BO, join()).unwrap();
@@ -476,11 +477,6 @@ fn the_last_one_out_ends_the_call_and_every_row_goes() {
     assert_eq!(line.row(CALL, Some(ADA)), None, "the leaver's row went");
     assert_eq!(line.row(CALL, Some(BO)), Some(seat()));
     assert_eq!(line.mine(ADA), Vec::<String>::new());
-    assert_eq!(
-        line.refused(ADA, Op::Leave { call: CALL.into() }),
-        code::WRONG_STATE,
-        "out already"
-    );
     line.now = 75;
     line.ok(BO, Op::Leave { call: CALL.into() });
     assert_eq!(line.call().ended, Some(75));
@@ -488,10 +484,6 @@ fn the_last_one_out_ends_the_call_and_every_row_goes() {
         assert_eq!(line.row(CALL, Some(who)), None, "{who}'s row");
         assert_eq!(line.mine(who), Vec::<String>::new());
     }
-    assert_eq!(
-        line.refused(BO, Op::Leave { call: CALL.into() }),
-        code::WRONG_STATE
-    );
 }
 
 #[test]
@@ -510,10 +502,6 @@ fn end_is_the_callers_and_takes_every_row() {
         assert_eq!(line.row(CALL, Some(who)), None, "{who}'s row");
     }
     assert_eq!(line.ringing(CY), Vec::<String>::new());
-    assert_eq!(
-        line.refused(ADA, Op::End { call: CALL.into() }),
-        code::WRONG_STATE
-    );
 }
 
 #[test]
@@ -857,11 +845,6 @@ fn a_knock_waits_a_minute_and_can_be_knocked_again() {
 fn a_knocker_withdraws_by_leave() {
     let mut line = Line::default();
     line.start(ADA, &[]);
-    assert_eq!(
-        line.refused(CY, Op::Leave { call: CALL.into() }),
-        code::WRONG_STATE,
-        "nothing to withdraw"
-    );
     line.knock(CY).expect("a knock");
     let knocked = line.state();
     line.ok(CY, Op::Leave { call: CALL.into() });
@@ -911,10 +894,6 @@ fn admit_lets_the_knocker_join_without_a_ring() {
         "they asked: no ring"
     );
     assert_eq!(line.ringing(BO), [CALL], "Bo's ring goes on");
-    assert_eq!(
-        line.admit(ADA, CY).expect_err("answered already").code,
-        code::WRONG_STATE
-    );
     line.ok(CY, Op::Join { call: CALL.into() });
     assert_eq!(line.call().joined, [ADA, CY]);
     assert_eq!(line.knocks().len(), 1, "in: the knock has done its work");
@@ -940,7 +919,6 @@ fn the_caller_alone_takes_a_person_out_and_they_stay_out_until_asked_in_again() 
     line.ok(CY, join());
     assert_eq!(line.refused(BO, take_out(CY)), code::UNAUTHORIZED);
     assert_eq!(line.refused(ADA, take_out(ADA)), code::WRONG_STATE);
-    assert_eq!(line.refused(ADA, take_out(DEE)), code::NOT_FOUND);
     line.ok(ADA, take_out(BO));
     assert_eq!(line.call().joined, [ADA, CY]);
     assert_eq!(line.row(CALL, Some(BO)), None);
@@ -977,8 +955,8 @@ fn one_taken_out_of_a_public_room_does_not_walk_back_in() {
     assert!(out.is_empty(), "its end takes who was put out of it");
 }
 
-/// A knock that ran out asks no more: no one lets its knocker in or turns
-/// them away until they knock again.
+/// A knock that ran out asks no more: no one lets its knocker in until they
+/// knock again.
 #[test]
 fn a_knock_that_ran_out_is_not_answered() {
     let mut line = Line::default();
@@ -990,10 +968,7 @@ fn a_knock_that_ran_out_is_not_answered() {
         line.admit(ADA, CY).expect_err("ran out").code,
         code::WRONG_STATE
     );
-    assert_eq!(
-        line.turn_away(ADA, CY).expect_err("ran out").code,
-        code::WRONG_STATE
-    );
+    line.turn_away(ADA, CY).expect("nobody waits any more");
     assert_eq!(line.state(), ran_out);
     line.knock(CY).expect("knocked again");
     line.admit(ADA, CY).expect("admitted");
@@ -1029,11 +1004,10 @@ fn turn_away_answers_the_knock_and_nothing_else() {
         line.turn_away(BO, CY).expect_err("refused").code,
         code::UNAUTHORIZED
     );
-    assert_eq!(
-        line.turn_away(ADA, DEE).expect_err("refused").code,
-        code::NOT_FOUND
-    );
     let call = line.call();
+    line.turn_away(ADA, DEE).expect("nobody waits");
+    assert_eq!(line.call(), call);
+    assert_eq!(line.knocks()[0].standing, Standing::Waiting);
     line.turn_away(ADA, CY).expect("turned away");
     assert_eq!(
         line.knocks(),
@@ -1045,10 +1019,7 @@ fn turn_away_answers_the_knock_and_nothing_else() {
     assert_eq!(line.doors(ADA), Vec::<Door>::new());
     assert_eq!(line.call(), call);
     assert_eq!(line.row(CALL, Some(CY)), None);
-    assert_eq!(
-        line.turn_away(ADA, CY).expect_err("answered already").code,
-        code::WRONG_STATE
-    );
+    line.turn_away(ADA, CY).expect("turned away already");
     assert_eq!(
         line.admit(ADA, CY).expect_err("answered already").code,
         code::WRONG_STATE

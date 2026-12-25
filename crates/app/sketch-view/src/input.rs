@@ -209,10 +209,7 @@ impl Sketches {
     }
     pub fn move_by(&mut self, delta: Point, cx: &mut Context<Self>) {
         let e = &self.editor;
-        self.commit(
-            Batch::move_by(&e.paper.scene, &e.selected, delta, e.number()),
-            cx,
-        );
+        self.commit(Batch::move_by(&e.paper.scene, &e.selected, delta), cx);
     }
     pub fn erase(&mut self, cx: &mut Context<Self>) {
         self.commit(
@@ -225,17 +222,15 @@ impl Sketches {
     pub fn copy(&mut self) {
         let e = &mut self.editor;
         let offset = spacing::BLOCK as i32;
-        let mut batch = gesture::duplicate(
+        let batch = gesture::duplicate(
             &e.paper.scene,
             &e.selected,
             Point {
                 x: offset,
                 y: offset,
             },
-            e.number(),
             &self.session.request(),
         );
-        batch.guards.clear();
         e.copy = Some(batch);
     }
     pub fn paste(&mut self, cx: &mut Context<Self>) {
@@ -272,7 +267,7 @@ impl Sketches {
             if let (Some(c), Some(Value::Fill(Some(_)))) = (refill, o.value(Field::Fill)) {
                 changed.push(Value::Fill(Some(c)));
             }
-            batch.set(&e.paper.scene, id, e.number(), changed);
+            batch.put(&e.paper.scene, id, changed);
         }
         cx.notify();
         self.commit(batch, cx);
@@ -298,14 +293,8 @@ impl Sketches {
                     all.origin.y.saturating_sub(a.origin.y)
                 },
             };
-            batch
-                .actions
-                .extend(Batch::move_by(scene, &Selection::from([id]), delta, e.number()).actions);
-            batch.guards.push(sketch_contract::Guard {
-                object: id,
-                since: e.number(),
-                fields: vec![Field::Area, Field::Start, Field::End],
-            });
+            let moved = Batch::move_by(scene, &Selection::from([id]), delta);
+            batch.actions.extend(moved.actions);
         }
         self.commit(batch, cx);
     }

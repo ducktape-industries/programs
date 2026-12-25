@@ -53,9 +53,16 @@ records! {
         Set { object: u64, since: u64, values: Vec<Value> },
         Delete { object: u64, since: u64 },
         Rename { title: String, since: u64 },
+        /// Choices, any value but a text: the later in chain order stands.
+        Put { object: u64, values: Vec<Value> },
+        /// Where a shape's area starts, at the size it has when this lands.
+        Move { object: u64, to: Point },
+        /// The board's name: the later in chain order stands.
+        Title { title: String },
     }
     pub struct Edit { pub board: u64, pub guards: Vec<Guard>, pub actions: Vec<Action> }
     pub enum Reversal { Latest(u64), Specific(u64), Redo(u64) }
+    /// An edit's result; `change` is 0 where it asked for what already stood and wrote nothing.
     pub struct Receipt { pub board: u64, pub change: u64, pub added: Vec<(String, u64)> }
     pub enum Reason { Edit, Undo(u64), Redo(u64) }
     pub struct Change {
@@ -162,6 +169,29 @@ impl Value {
             Self::Dash(_) => Field::Dash,
             Self::Font(_) => Field::Font,
             Self::Shade(_) => Field::Shade,
+        }
+    }
+}
+
+impl Field {
+    pub fn words(self) -> &'static str {
+        match self {
+            Self::Life => "life",
+            Self::Area => "place",
+            Self::Text => "text",
+            Self::Color => "color",
+            Self::Fill => "fill",
+            Self::Weight => "line weight",
+            Self::Rough | Self::Dash => "line style",
+            Self::Size => "text size",
+            Self::Layer => "layer",
+            Self::Group => "group",
+            Self::Start => "start",
+            Self::End => "end",
+            Self::Links => "connections",
+            Self::Rotation => "rotation",
+            Self::Font => "font",
+            Self::Shade => "shade",
         }
     }
 }

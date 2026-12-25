@@ -1,6 +1,7 @@
 //! Cross the two orderings of an answer and a replay with changes from a second author.
 mod kept;
 mod parts;
+mod two_writers;
 
 use super::*;
 use sketch::{Action, Area, Cell, Change, Object, Packet, Reason, Snapshot};
@@ -91,7 +92,11 @@ fn a_waiting_question_resolves_only_its_own_object_and_edits_do_not_double_draw(
         let temp = *selection.first().unwrap();
         let mut question = p.freeze(selection, 0);
         let mut text = Batch::default();
-        text.set(&p.scene, temp, 0, vec![Value::Text("hello".into())]);
+        text.actions.push(Action::Set {
+            object: temp,
+            since: 0,
+            values: vec![Value::Text("hello".into())],
+        });
         p.stage("b".into(), text, 0);
         assert_eq!(p.ready(8, Default::default()).len(), 1);
         if answer_first {
@@ -1009,7 +1014,7 @@ fn a_colour_recolours_the_fill_and_one_size_sets_stroke_and_text() {
             .iter()
             .flat_map(|d| &d.batch.actions)
             .filter_map(|a| match a {
-                Action::Set { values, .. } => Some(values),
+                Action::Put { values, .. } => Some(values),
                 _ => None,
             })
             .collect();

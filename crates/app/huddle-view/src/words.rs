@@ -229,8 +229,16 @@ pub(crate) fn call_trouble(why: &str) -> String {
     format!("The call did not go through: {why}")
 }
 
+/// How a thing asked for stands already, as the program told it.
+pub(crate) fn stands(how: &str) -> String {
+    format!("{}.", design::capital(how))
+}
+
 /// The call ended under the person: the caller ended it, or it was over.
 pub(crate) const CALL_ENDED: &str = "The call ended.";
+
+/// Out of a call that goes on: left from another device, or taken out of it.
+pub(crate) const OUT_OF_IT: &str = "You are no longer in the call.";
 
 /// Why an op of the call is not known to have gone through: the node
 /// never said.

@@ -8,6 +8,8 @@ use valset::{Genesis as Founding, Member, Valset};
 
 use crate::*;
 
+mod two_writers;
+
 const NODE: [u8; 32] = [1; 32];
 const EDDY: &[u8] = b"eddy-key";
 const CHIEF: &[u8] = b"chief-key";
