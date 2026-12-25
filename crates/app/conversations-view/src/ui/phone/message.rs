@@ -54,9 +54,10 @@ pub(super) fn row(
             false => tapped,
         };
     });
-    let held = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
+    let held = cx.listener(move |chat, event: &ClickEvent, _window, cx| {
         cx.notify();
-        chat.show_menu(pane, seq, rev, Mode::Lifted, chat.layout.pressed(), cx);
+        let from = chat.layout.press_at(event.position());
+        chat.show_menu(pane, seq, rev, Mode::Lifted, from, cx);
     });
     let keys = cx.listener(move |chat, event: &KeyDownEvent, window, cx| {
         let own = {
@@ -82,7 +83,9 @@ pub(super) fn row(
         .flex()
         .pb(design::space::HAIR)
         .when(chat.is_lifted((pane, seq)), |row| row.opacity(0.))
-        .children(super::lifted::row_heard(chat, (pane, seq), cx))
+        .children(super::lifted::row_heard(
+            chat, message, pane, cx, theme, ladder,
+        ))
         .when(pointed == crate::state::Pointed::Tapped, |row| {
             row.bg(crate::threads_open::shade(chat.on_thread_shade(pane), theme).hover)
         })
@@ -228,7 +231,14 @@ pub(super) fn still(
                 .children(gutter),
         )
         .children(chat.appearance(pane, message, cx))
-        .child(content(chat, message, pane, cx, theme, ladder))
+        .child(content(
+            chat,
+            message,
+            Drawn::Lifted,
+            pane,
+            cx,
+            (theme, ladder),
+        ))
 }
 
 fn spaced<E: Styled>(row: E, message: &ChatMessage) -> E {
@@ -303,7 +313,7 @@ fn kept_content(
     let drawn = cx.memo(id.clone(), deps, move |chat, _, cx| {
         let content = match chat.full_width {
             true => full::content(chat, (&shown, &worn), pane, cx, &theme, &ladder),
-            false => content(chat, &shown, pane, cx, &theme, &ladder),
+            false => content(chat, &shown, Drawn::InTheList, pane, cx, (&theme, &ladder)),
         };
         content.id(id)
     });
@@ -362,17 +372,30 @@ pub(super) fn lock(
     Some(mark.on_click(open).consumes_click().into_any_element())
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Drawn {
+    InTheList,
+    Lifted,
+}
+
 fn content(
     chat: &Conversation,
     message: &ChatMessage,
+    drawn: Drawn,
     pane: Pane,
     cx: &mut Context<Conversation>,
-    theme: &Theme,
-    ladder: &Ladder,
+    (theme, ladder): (&Theme, &Ladder),
 ) -> Div {
+    let says_who_wrote_it = drawn == Drawn::InTheList;
+    let written_by = says_who_wrote_it
+        .then(|| crate::post_debug::draw(chat, message, theme, ladder))
+        .flatten();
     let byline = message.show_author.then(|| {
+        let badge = says_who_wrote_it
+            .then(|| badge(message, theme, ladder))
+            .flatten();
         let beside = beside_the_name(chat, message, pane, cx, theme, ladder);
-        let byline = byline(message, pane, beside, cx, theme, ladder);
+        let byline = byline(message, badge, pane, beside, cx, (theme, ladder));
         let key = (message.id.as_str(), "head");
         taken(message.took.head, key, (HEAD_TAKES, UNDER_HEAD), byline)
     });
@@ -383,7 +406,7 @@ fn content(
         .flex_col()
         .gap(UNDER_HEAD)
         .children(byline)
-        .children(crate::post_debug::draw(chat, message, theme, ladder))
+        .children(written_by)
         .children(said(chat, message, pane, cx, theme, ladder))
         .children(under(chat, message, pane, cx, theme, ladder))
 }
@@ -540,27 +563,26 @@ pub(super) fn profile(
     design::focus_shown(design::pressed(element, ladder), theme, |style| style)
 }
 
+fn badge(message: &ChatMessage, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
+    let label = message.badge.as_ref().filter(|_| message.agent)?;
+    let badge = design::badge(
+        format!("chat-message-{}-badge", message.id),
+        label.clone(),
+        ladder,
+        theme.agent,
+        theme.agent_soft,
+    );
+    Some(badge.into_any_element())
+}
+
 fn byline(
     message: &ChatMessage,
+    badge: Option<AnyElement>,
     pane: Pane,
     beside: Vec<AnyElement>,
     cx: &mut Context<Conversation>,
-    theme: &Theme,
-    ladder: &Ladder,
+    (theme, ladder): (&Theme, &Ladder),
 ) -> Stateful<Div> {
-    let badge = message
-        .badge
-        .as_ref()
-        .filter(|_| message.agent)
-        .map(|label| {
-            design::badge(
-                format!("chat-message-{}-badge", message.id),
-                label.clone(),
-                ladder,
-                theme.agent,
-                theme.agent_soft,
-            )
-        });
     div()
         .id(format!("chat-message-{}-header", message.id))
         .flex()

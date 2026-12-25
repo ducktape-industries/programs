@@ -168,9 +168,12 @@ pub(crate) fn opens_its_menu(
     cx: &mut Context<Conversation>,
 ) -> Stateful<Div> {
     match touch {
-        true => picture_box.on_aux_click(cx.listener(move |chat, _: &ClickEvent, window, cx| {
-            chat.press_picture(picture.clone(), holder, None, window, cx)
-        })),
+        true => {
+            picture_box.on_aux_click(cx.listener(move |chat, event: &ClickEvent, window, cx| {
+                chat.layout.press_at(event.position());
+                chat.press_picture(picture.clone(), holder, None, window, cx)
+            }))
+        }
         false => picture_box.on_mouse_down(
             MouseButton::Right,
             cx.listener(move |chat, event: &MouseDownEvent, window, cx| {

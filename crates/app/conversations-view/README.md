@@ -451,7 +451,7 @@ the middle of the pane, since a wider line is hard to read along; the hover's ac
 - On a phone, where a post was written from, and what debug mode says of it, stand on no line of the
   message. They open with the card a press on its name opens, and a post without a name shows them under
   More of the actions a held press opens (`post_debug::about`). A message held lifts as it stands here,
-  the reader's own in its box (`message::still`).
+  the reader's own in its box (`message::still`, and Holding a message below).
 - Words stand on the page, and a thing among them stands on one soft ground as wide as they are, so
   where it starts and ends is plain without a border: a screen or a diagram
   (`json_render::Stance::Filled`) and a link's card (`LinkCard::boxed`), its chevron after its words.
@@ -662,6 +662,22 @@ A press of Send taps (`Haptic::Tap`), or, where a post waits for its voice, its 
 reaction put on or taken off touches, as a message saved does. A post or an edit that did not go says
 so to the hand as it says Not sent (`Haptic::Failed`), once, and a file that did not go up does while
 its message has not left; a post that had already failed when the view opened says nothing.
+
+## Holding a message
+
+On a phone a finger held on a message lifts it off the room (`src/ui/phone/lifted.rs`): the room steps
+back, reactions open over the message, what is done with it under it, and the rest under More. What is
+lifted says which message was pressed and is no place to read it. It shows at most a quarter of the
+conversation of the message, from its start, by the finger, and a longer one fades out over its last
+lines. The whole card takes at most three quarters with More unfolded, which then scrolls, so the room
+stays in reach around it on any phone at any text size; only a keyboard over a small one leaves less.
+What the list says of the agent that wrote it (whom it answers to, and debug mode's line) is not
+repeated there. A message shown whole takes its row's place and goes back to it; a longer one keeps its
+row, dimmed, since the row holds words the card does not.
+
+A press on the room or on the message puts it back, and so do Back and a drag as long as a control is
+wide, any way, begun anywhere but on the rows under More. The shade over the room hears the drag, so a
+swipe begun there is the view's and leaves the room open.
 
 ## Pulling a message aside
 

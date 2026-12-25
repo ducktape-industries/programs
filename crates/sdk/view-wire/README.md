@@ -221,7 +221,12 @@ At wire level 83 an embedder can mark a `Node::Embed` as `body`: this frame
 is part of its own screen, not a link preview. A preview can show its body
 at the link nesting limit; that does not let it unfold more links. A chain
 of body frames cannot return to a program already composing that screen.
-Older hosts ignore the hint and older frames default to previews.
+Older hosts ignore the hint and older frames default to previews. A phone's
+Back goes to a body frame in sight before its embedder, where the frame's root
+hears `on_back`: a sheet open in the frame shuts and the screen stays. While
+the embedder has a sheet or dialog of its own over the frame, Back is the
+embedder's; a frame inside that sheet is still asked first. An older host hands
+Back to the embedder alone.
 
 At wire level 80 a `Node::Embed` can set `shares_layer`. Its frame then draws
 what floats in it (deferred draws, an overlay's modal, a sheet, a tooltip) in

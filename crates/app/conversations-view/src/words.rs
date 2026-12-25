@@ -216,6 +216,7 @@ pub(crate) const EDITED_MESSAGE: &str = "Edited message";
 pub(crate) const UNSENT: &str = "An earlier message wasn’t sent";
 
 pub(crate) const MESSAGE_ACTIONS: &str = "Message actions";
+pub(crate) const CLOSE_ACTIONS: &str = "Close message actions";
 pub(crate) const WHO_REACTED: &str = "Who reacted";
 pub(crate) const SHOW_MORE: &str = "Show more";
 

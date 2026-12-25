@@ -27,6 +27,44 @@ fn answer(level: Option<Thinking>) -> PostDetails {
     }
 }
 
+fn answers(cx: &mut TestAppContext, record: Rc<RefCell<PostDetails>>) {
+    debug::with_agent(cx);
+    let _ = cx.host().stand::<conversations::Conversations>();
+    let _ = cx.host().stand::<files::Files>();
+    cx.host().handle::<Ask<files::Files>>(|asked| match asked {
+        files::Query::ProgramPersonalOf { .. } => Ok(files::Reply::PersonalFolder(None)),
+        _ => panic!("unexpected files question"),
+    });
+    cx.host()
+        .handle::<Ask<harness::Harness>>(move |asked| match asked {
+            harness::Query::Marks { .. } => Ok(harness::Reply::Marks(empty())),
+            harness::Query::PostDetails { messages, .. } => {
+                let record = record.borrow().clone();
+                assert_eq!(messages, std::slice::from_ref(&record.facts.message));
+                Ok(harness::Reply::PostDetails(page(vec![record])))
+            }
+            _ => panic!("unexpected harness question"),
+        });
+}
+
+#[test]
+fn a_held_message_lifts_without_the_line_debug_mode_writes_over_it() {
+    let mut post = answer(None);
+    post.facts.message = "m2".into();
+    let record = Rc::new(RefCell::new(post));
+    let (mut cx, _view, _) = open_on(Talk::new(), move |cx| answers(cx, record));
+    debug::debug(&mut cx, true);
+    lifted::held(&mut cx, "m2");
+    lifted::laid(&mut cx);
+    assert!(
+        cx.find("chat-message-m2-debug").is_some(),
+        "the list keeps it"
+    );
+    let card = cx.node("chat-lifted-card");
+    assert!(menus::holds(card, "chat-message-m2-author"));
+    assert!(!menus::holds(card, "chat-message-m2-debug"));
+}
+
 #[test]
 fn discussion_uses_the_answer_once_and_tracks_it_as_the_turn_records() {
     for (phone, paired) in [(false, false), (true, false), (false, true), (true, true)] {
@@ -44,26 +82,7 @@ fn discussion_uses_the_answer_once_and_tracks_it_as_the_turn_records() {
         streaming.facts.turn = None;
         let post = Rc::new(RefCell::new(streaming));
         let record = post.clone();
-        let (mut cx, _view, _) = open_on(talk, move |cx| {
-            debug::with_agent(cx);
-            let _ = cx.host().stand::<conversations::Conversations>();
-            let _ = cx.host().stand::<files::Files>();
-            cx.host().handle::<Ask<files::Files>>(|asked| match asked {
-                files::Query::ProgramPersonalOf { .. } => Ok(files::Reply::PersonalFolder(None)),
-                _ => panic!("unexpected files question"),
-            });
-            cx.host()
-                .handle::<Ask<harness::Harness>>(move |asked| match asked {
-                    harness::Query::Marks { .. } => Ok(harness::Reply::Marks(empty())),
-                    harness::Query::PostDetails { messages, .. } => {
-                        assert_eq!(messages, ["comment"]);
-                        Ok(harness::Reply::PostDetails(page(vec![
-                            record.borrow().clone(),
-                        ])))
-                    }
-                    _ => panic!("unexpected harness question"),
-                });
-        });
+        let (mut cx, _view, _) = open_on(talk, move |cx| answers(cx, record));
         if phone {
             cx.simulate_touch(true);
             cx.simulate_resize(390., 640.);

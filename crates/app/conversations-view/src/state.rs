@@ -623,6 +623,11 @@ impl Layout {
     pub(crate) fn pressed(&self) -> Spot {
         Spot::Window(self.press)
     }
+
+    pub(crate) fn press_at(&mut self, at: view::Point<Pixels>) -> Spot {
+        self.press = (at.x.into(), at.y.into());
+        self.pressed()
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug)]
