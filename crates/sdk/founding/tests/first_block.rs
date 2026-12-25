@@ -1,12 +1,14 @@
 //! A network founded from the pack stands from its first block with no op sent by hand: the default
 //! set, and each program the catalog offers beside only what its code says it needs.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use abi::kernel::identity::Ask::RegisterProgram;
 use abi::kernel::{Ask, programs::Entry};
+use abi::protocol::{Beginning, Founding};
+use abi::version::Version;
 use borsh::BorshSerialize;
-use program::{Ask as Question, HashKind, Interface, MockChain, Origin, Roles};
+use program::{Ask as Question, HashKind, Interface, MockChain, MockHost, Origin, Roles};
 
 include!(concat!(env!("OUT_DIR"), "/seats.rs"));
 
@@ -78,6 +80,30 @@ fn roles(picked: &[&Offer]) -> Roles {
     picked.iter().flat_map(fills).collect()
 }
 
+fn seated() -> (valset::Genesis, Founding, BTreeMap<String, Vec<u8>>) {
+    let genesis = valset::Genesis {
+        validators: vec![valset::Member {
+            key: NODE.to_vec(),
+            address: None,
+            halo: "node.example.org:9100".into(),
+        }],
+        member_cap: 8,
+        queries: valset::QueryPolicy::Signed,
+    };
+    let began = Beginning {
+        version: Version::NEWEST as u64,
+        epoch_length: 64,
+        validators: vec![NODE.to_vec()],
+    };
+    let network = MockHost::env(valset::PROGRAM).chain_id;
+    let founding = Founding {
+        genesis: light::genesis(&light::Local, &network, 0, Some(&began)),
+        epoch_length: began.epoch_length,
+        version: began.version,
+    };
+    (genesis, founding, BTreeMap::new())
+}
+
 fn params(offer: &Offer, picked: &[&Offer]) -> Raw {
     let bytes = match offer.params.as_str() {
         "halo.params" => {
@@ -107,15 +133,7 @@ fn params(offer: &Offer, picked: &[&Offer]) -> Raw {
             abi::encode(&founding::anchors::founding(founding::FOUNDING, "").unwrap())
         }
         "" => match offer.built() {
-            "valset" => abi::encode(&valset::Genesis {
-                validators: vec![valset::Member {
-                    key: NODE.to_vec(),
-                    address: None,
-                    halo: "node.example.org:9100".into(),
-                }],
-                member_cap: 8,
-                queries: valset::QueryPolicy::Signed,
-            }),
+            "valset" => abi::encode(&seated()),
             _ => Vec::new(),
         },
         other => panic!(

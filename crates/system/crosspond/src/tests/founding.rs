@@ -43,6 +43,10 @@ fn seat_validators(host: &MockHost, params: &impl BorshSerialize) {
     host.sibling::<Valset>(VALIDATORS, &valset);
 }
 
+fn voted_at(height: u64) -> Env {
+    env_at(height).from_program(VALIDATORS, None)
+}
+
 fn founded_at(version: Version) -> MockHost {
     let host = alone();
     let founding = abi::protocol::Founding {
@@ -156,9 +160,9 @@ fn an_upgrade_leaves_the_id_of_a_network_with_no_record_of_its_founding() {
 fn a_founded_network_takes_its_genesis_again_and_no_other_time() {
     let host = founded_at(Version::Rooted);
     Crosspond::init(&host.exec(env_at(0)), &[]).unwrap();
-    take_genesis(&host.exec(env_at(9)), FOUNDED, 64).unwrap();
+    take_genesis(&host.exec(voted_at(9)), FOUNDED, 64).unwrap();
     assert_eq!(home(&host, env_at(9)), Some(block_id(Version::Rooted)));
-    let refused = take_genesis(&host.exec(env_at(9)), FOUNDED + 1, 64).unwrap_err();
+    let refused = take_genesis(&host.exec(voted_at(9)), FOUNDED + 1, 64).unwrap_err();
     assert_eq!(refused.code, code::INVALID_INPUT);
 }
 

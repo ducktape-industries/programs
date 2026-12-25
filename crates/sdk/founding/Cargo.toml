@@ -13,6 +13,7 @@ blob = { workspace = true }
 futures = { workspace = true }
 gitcore = { workspace = true }
 identity-contract = { path = "../../system/identity/contract" }
+light = { workspace = true, features = ["local"] }
 protocol = { path = "../protocol" }
 starting-team = { path = "../starting-team" }
 wasm-encoder = "0.251"

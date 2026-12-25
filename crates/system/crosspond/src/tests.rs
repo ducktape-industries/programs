@@ -290,7 +290,40 @@ pub(super) fn alone() -> MockHost {
     host
 }
 
+fn members() -> Genesis {
+    let members = [ADA, BO].map(|key| Member {
+        key: key.to_vec(),
+        address: None,
+        halo: "node.example.org:9100".into(),
+    });
+    Genesis {
+        validators: members.to_vec(),
+        member_cap: 8,
+        queries: valset_contract::QueryPolicy::Signed,
+    }
+}
+
 pub(super) fn seated(roles: Roles) -> MockChain {
+    seated_by(roles, &members())
+}
+
+pub(super) fn seated_at_founding(roles: Roles) -> MockChain {
+    let began = Beginning {
+        version: abi::version::Version::NEWEST as u64,
+        epoch_length: EPOCH_LENGTH,
+        validators: vec![ADA.to_vec(), BO.to_vec()],
+    };
+    let network = MockHost::env(PROGRAM).chain_id;
+    let founding = abi::protocol::Founding {
+        genesis: ::light::genesis(&::light::Local, &network, GENESIS, Some(&began)),
+        epoch_length: began.epoch_length,
+        version: began.version,
+    };
+    let settings = BTreeMap::<String, Vec<u8>>::new();
+    seated_by(roles, &(members(), founding, settings))
+}
+
+fn seated_by(roles: Roles, genesis: &impl BorshSerialize) -> MockChain {
     let mut chain = MockChain::founded(roles);
     chain.seat::<::identity::Identity>(::identity::PROGRAM);
     chain.seat::<Valset>(VALIDATORS);
@@ -302,17 +335,7 @@ pub(super) fn seated(roles: Roles) -> MockChain {
     chain.seat_awaiting::<Parker>(PARKER);
     chain.seat::<rig::Halo>(halo::PROGRAM);
     chain.seat_awaiting::<Silent>(SILENT);
-    let members = [ADA, BO].map(|key| Member {
-        key: key.to_vec(),
-        address: None,
-        halo: "node.example.org:9100".into(),
-    });
-    let genesis = Genesis {
-        validators: members.to_vec(),
-        member_cap: 8,
-        queries: valset_contract::QueryPolicy::Signed,
-    };
-    chain.init(VALIDATORS, &genesis).unwrap();
+    chain.init(VALIDATORS, genesis).unwrap();
     for (program, number) in [(PROGRAM, CROSSPOND_ACCOUNT), (BOARD, BOARD_ACCOUNT)] {
         let register = abi::kernel::identity::Ask::RegisterProgram {
             program: program.into(),

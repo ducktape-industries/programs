@@ -111,7 +111,7 @@ fn permit(chain: &MockChain, enabled: bool) {
 }
 
 fn offer() -> MockChain {
-    let mut chain = seated(roles());
+    let mut chain = seated_at_founding(roles());
     chain.seat::<Permissions>(halo::PROGRAM);
     chain.seat::<Requests>(approvals_contract::PROGRAM);
     chain.at(0, GENESIS);
