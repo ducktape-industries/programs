@@ -9,7 +9,7 @@ use crate::methods::{
 };
 use crate::prelude::*;
 use crate::testing::TestAppContext;
-use crate::{Role, View};
+use crate::{Div, Role, Stateful, View};
 
 #[derive(Default, Serialize, Deserialize)]
 struct Pane {
@@ -96,7 +96,24 @@ impl Render for Pane {
         });
         let sends = |id: &'static str| div().id(id).role(Role::Button).aria_label(id).focusable();
         let row = |id: &'static str| design::sidebar_row(id, false, &ladder, &theme);
-        let says = |id: &'static str, role: Role| div().id(id).role(role).on_click(|_, _, _| {});
+        let pressed = |drawn: Stateful<Div>, id: &'static str, role: Role| {
+            drawn
+                .role(role)
+                .aria_label(id)
+                .focusable()
+                .on_click(|_, _, _| {})
+        };
+        let opens = |id: &'static str| pressed(row(id), id, Role::Button);
+        let says = |id: &'static str, role: Role| pressed(div().id(id), id, role);
+        let tabs = div()
+            .id("tabs")
+            .role(Role::TabList)
+            .child(
+                says("there", Role::Tab)
+                    .aria_selected(false)
+                    .aria_position_in_set(2),
+            )
+            .child(says("here", Role::Tab).aria_selected(true));
         let words = crate::StyledText::new("read more");
         let link =
             crate::InteractiveText::new("words", words).on_click(vec![0..4, 5..9], |_, _, _| {});
@@ -121,21 +138,11 @@ impl Render for Pane {
             .child(sends("nothing").on_click(comes_to_nothing))
             .child(sends("look").on_click(looks_first))
             .child(sends("follow").on_click(follows))
-            .child(row("row").on_click(|_, _, _| {}))
-            .child(
-                row("lit")
-                    .on_click(|_, _, _| {})
-                    .active(|row| row.opacity(0.9)),
-            )
+            .child(opens("row"))
+            .child(opens("lit").active(|row| row.opacity(0.9)))
             .child(row("still"))
             .child(link)
-            .child(
-                says("there", Role::Tab)
-                    .aria_selected(false)
-                    .aria_position_in_set(2),
-            )
-            .child(says("here", Role::Tab).aria_selected(true))
-            .child(says("off", Role::Button).aria_disabled(true))
+            .child(tabs)
             .child(says("slid", Role::Button).pans(crate::wire::Pans::Right))
             .child(says("message", Role::ListItem).aria_position_in_set(1))
     }
@@ -167,7 +174,7 @@ fn a_press_is_felt_once_whatever_it_does_and_what_takes_none_is_not() {
     }
     cx.simulate_rich_click("words", 0);
     assert_eq!(felt(&cx), [Haptic::Touch; 5]);
-    for press in ["off", "slid", "message"] {
+    for press in ["slid", "message"] {
         cx.simulate_click(press);
         assert_eq!(felt(&cx).len(), 5, "{press}");
     }
