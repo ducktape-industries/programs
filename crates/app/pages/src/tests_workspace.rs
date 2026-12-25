@@ -94,11 +94,12 @@ fn a_page_an_earlier_build_kept_a_parent_for_is_registered_under_it_before_its_p
     crate::state::PAGES.put(&host.exec(env()), &9, &row);
     told(&host);
     moves::walked(|| host.exec(env()), crate::upgrade::MOVES);
-    let mut expected = registered(&[
+    let once_the_parent_is_let_go = registered(&[
         "@ducktape-industries/pages/7",
         "@ducktape-industries/pages/8",
         "@ducktape-industries/pages/9",
     ]);
+    let mut expected = once_the_parent_is_let_go.clone();
     if let hierarchy::Op::Register { resources } = &mut expected {
         let parent = "@ducktape-industries/pages/7".into();
         resources[2].under = Some(hierarchy::Parent::Entry(parent));
@@ -106,7 +107,7 @@ fn a_page_an_earlier_build_kept_a_parent_for_is_registered_under_it_before_its_p
     let registered: Vec<_> = (told(&host).into_iter())
         .filter(|op| matches!(op, hierarchy::Op::Register { .. }))
         .collect();
-    assert_eq!(registered, [expected]);
+    assert_eq!(registered, [expected, once_the_parent_is_let_go]);
     let kept = || {
         let row = crate::state::PAGES.get(&host.exec(env()), &9).unwrap();
         row.unwrap().parent

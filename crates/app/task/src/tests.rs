@@ -3124,6 +3124,7 @@ fn an_upgrade_notes_the_messages_linked_before_they_were_noted() {
     let seat = attribution::PROGRAM.into();
     host.borrow_mut().siblings.insert(seat, answers);
     let id = open_linking(&host, MESSAGE);
+    open(&host, "one that stays open").unwrap();
     let done = Op::SetStatus {
         task: id,
         status: Status::Done,

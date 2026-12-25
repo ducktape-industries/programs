@@ -144,8 +144,7 @@ fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
     chat.ok(&ADA, create("design", PostPolicy::Open));
     chat.store.take_emitted();
     moves::walked(|| chat.beside_a_workspace(&CY), crate::upgrade::MOVES);
-    assert_eq!(
-        chat.told_the_workspace(),
-        [registered(&[("design", &[])]), hierarchy::Op::RegistersAll]
-    );
+    let told_a_walk = [registered(&[("design", &[])]), hierarchy::Op::RegistersAll];
+    let told_by_both = [told_a_walk.clone(), told_a_walk].concat();
+    assert_eq!(chat.told_the_workspace(), told_by_both);
 }
