@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use files_contract::client::named_snapshot;
 use files_contract::paths::Roots;
 use files_contract::{BlobId, DiffEntry, EntryRow, NodeRow, Party, SnapshotRow};
 use serde::{Deserialize, Serialize};
@@ -20,6 +21,9 @@ use crate::write::Form;
 pub const SHARED_PATH: &str = "/shared";
 /// The whole tree.
 pub const ROOT: &str = "/";
+
+const HISTORY_VISIT: &str = "/history";
+const SNAPSHOT_VISIT: &str = "/snapshot/";
 
 /// The glyphs (Lucide names) rows lead with where the model, not a node,
 /// names what the row is.
@@ -111,6 +115,28 @@ impl Route {
         match self {
             Route::Folder(path) | Route::File(path) => path.clone(),
             Route::Places | Route::History | Route::Snapshot(_) => String::new(),
+        }
+    }
+
+    pub(crate) fn visit(&self) -> String {
+        match self {
+            Route::Places => String::new(),
+            Route::Folder(path) if path == ROOT => ROOT.to_owned(),
+            Route::Folder(path) | Route::File(path) => path.trim_start_matches('/').to_owned(),
+            Route::History => HISTORY_VISIT.to_owned(),
+            Route::Snapshot(id) => format!("{SNAPSHOT_VISIT}{}", abi::hex(id.digest())),
+        }
+    }
+
+    pub(crate) fn visited(visit: &str) -> Option<Route> {
+        match visit {
+            "" => Some(Route::Places),
+            ROOT => Some(Route::Folder(ROOT.to_owned())),
+            HISTORY_VISIT => Some(Route::History),
+            _ => {
+                let id = named_snapshot(visit.strip_prefix(SNAPSHOT_VISIT)?).ok()?;
+                Some(Route::Snapshot(id))
+            }
         }
     }
 

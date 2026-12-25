@@ -19,6 +19,18 @@ folders this device is a member of. See the [files contract](../files/README.md)
   from the node itself, which holds only ciphertext, so a sealed `.html` shows its text; a sealed
   markdown file's links keep their addresses and are not looked up.
 
+## Every page has a visit of its own
+
+The window's Back and Forward know a page by the bytes Files names it with (`Route::visit`), and two
+pages with the same bytes are one page to them: a press from one to the other is no step, and Back
+passes over it. A folder or a file is its path without the leading slash, and Places, the first page,
+is empty. A name that starts with a slash is then free for the others: `/` is Everything, `/history`
+the history and `/snapshot/<id>` a snapshot. A new page takes such a name too, and `Route::visited`
+reads it back.
+
+The route Files says it shows (`host.showing`) is another thing: what a link to the page holds, so it
+is empty for each of these.
+
 ## A write is based on what the person saw, or writes over nothing
 
 The read that fills a page asks `LastChange` of what it shows before it reads the rows or the bytes,

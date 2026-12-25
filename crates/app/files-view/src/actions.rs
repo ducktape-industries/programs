@@ -123,10 +123,10 @@ impl Files {
     }
 
     pub(crate) fn return_to(&mut self, place: Vec<u8>, cx: &mut Context<Self>) {
-        let path = String::from_utf8(place).unwrap_or_default();
-        match path.is_empty() {
-            true => self.land_returned(Route::Places, cx),
-            false => self.open_through(format!("/{path}"), Self::land_returned, cx),
+        let visit = String::from_utf8(place).unwrap_or_default();
+        match Route::visited(&visit) {
+            Some(route) => self.land_returned(route, cx),
+            None => self.open_through(format!("/{visit}"), Self::land_returned, cx),
         }
     }
 
@@ -229,12 +229,10 @@ impl Files {
     }
 
     pub(crate) fn settle_showing(&mut self, cx: &mut Context<Self>) {
-        let path = self.page().path();
-        let named = path.trim_start_matches('/').to_owned();
-        let depth = self.pages.depth();
-        self.visits.settle(depth, named.into_bytes(), cx);
+        let visit = self.page().visit().into_bytes();
+        self.visits.settle(self.pages.depth(), visit, cx);
         let open = self.page().in_the_open(self).path();
         cx.set_showing(open.trim_start_matches('/'));
-        cx.set_title(path);
+        cx.set_title(self.page().path());
     }
 }
