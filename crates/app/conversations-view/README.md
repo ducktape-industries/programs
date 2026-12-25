@@ -983,7 +983,12 @@ as any message does. A line runs from under its face, or down its row where it h
 to the thread's end. The replies and the reply field stand on a ground of their own
 (`threads_open::shade`), set in so that a reply's face is where the root's words begin. The replies
 scroll in a box that opens at their end once they are read, so a hairline stands over the box and
-over the reply field, and a reply the scroll cuts is never taken for the root's own words. The line
+over the reply field, and a reply the scroll cuts is never taken for the root's own words. How tall
+that box may stand is seven tenths of the pane until the reader drags the thread's edge, and then
+what they dragged it to, never under a reply's height (`ThreadsOpening`). Only a drag writes it. The
+host draws a list with no height until it knows its width, each time the thread is drawn anew, so a
+height told by what was drawn would hide the replies; what was drawn says only where a drag that
+shortens them begins. The line
 is drawn in two parts: the one in the root's row goes with a row a finger pulls aside, the other
 stands beside the replies. A folded burst folds the thread open under its first message with it.
 

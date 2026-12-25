@@ -751,6 +751,21 @@ fn a_snapshot_before_close_restores_the_open_conversation() {
     });
 }
 
+#[test]
+fn a_snapshot_with_thread_heights_by_another_name_restores_all_but_them() {
+    let (mut cx, view, _) = opened();
+    let mut old = view.read(|chat| serde_json::to_value(chat).unwrap());
+    old["threads_open"] = serde_json::json!({ "dragged_to": { (place()): { "2": 0. } } });
+    let restored = cx
+        .restore::<Conversation>(&view::wire::encode(&old))
+        .expect("new code takes the state");
+    restored.read(|chat| {
+        assert_eq!(chat.room.as_ref().map(|room| &room.id), Some(&place()));
+        let tallest = chat.threads_open.tallest(&place(), 2);
+        assert_eq!(tallest, crate::threads_open::Tallest::MostOfThePane);
+    });
+}
+
 const BLOCK_BODY: (f32, f32) = (825., 440.);
 
 fn framed_to_write(cx: &mut TestAppContext, layout: FrameLayout) {

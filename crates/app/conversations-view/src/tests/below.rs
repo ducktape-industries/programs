@@ -179,3 +179,105 @@ fn a_folded_run_of_a_programs_posts_folds_the_thread_open_under_its_first() {
         }
     }
 }
+
+/// A thread whose edge the reader drags, and the host that tells how tall it drew the replies.
+struct Dragged {
+    cx: TestAppContext,
+    view: Entity<Conversation>,
+    talk: Talk,
+}
+
+impl Dragged {
+    fn on_a_page(touch: bool) -> Self {
+        let talk = Talk::new();
+        let (mut cx, view) = a_whole_page(talk.clone());
+        framed(&mut cx, touch);
+        Self { cx, view, talk }
+    }
+
+    fn folds_or_unfolds(&mut self) {
+        self.cx.update(&self.view, |chat, _, cx| {
+            chat.toggle_thread(InThread::under(2), cx)
+        });
+        self.cx.run_until_parked();
+    }
+
+    fn lands(&mut self, reply: MsgRow) {
+        self.talk.replies.borrow_mut().push(MsgRow {
+            thread: Some(2),
+            ..reply
+        });
+        moved(&mut self.cx);
+    }
+
+    fn is_drawn(&mut self, tall: f32) {
+        let size = (700., tall);
+        (self.cx).simulate_bounds("chat-thread-below-2-replies", (0., 0.), size);
+        self.cx.run_until_parked();
+    }
+
+    fn is_drawn_anew(&mut self, tall: f32) {
+        let before_its_width_is_known = 0.;
+        self.is_drawn(before_its_width_is_known);
+        self.is_drawn(tall);
+    }
+
+    fn edge_moves(&mut self, dy: f64) {
+        self.cx.simulate_drag("chat-thread-below-2-edge", 0., dy);
+        self.cx.run_until_parked();
+    }
+
+    fn may_stand(&self) -> Option<f32> {
+        let replies = list_in(self.cx.node("chat-thread-below-2")).expect("its replies list");
+        let style = &self.cx.styles()[replies.style().expect("the list's style")];
+        drawn_px(style.max_size.height)
+    }
+}
+
+#[test]
+fn a_thread_whose_edge_was_dragged_before_its_first_reply_shows_that_reply() {
+    for (touch, dy) in [(false, 3.), (false, -3.), (true, 3.), (true, -3.)] {
+        let mut thread = Dragged::on_a_page(touch);
+        thread.folds_or_unfolds();
+        thread.is_drawn(0.);
+        thread.edge_moves(dy);
+        thread.lands(row(4, 8, "the first reply"));
+        thread.is_drawn_anew(60.);
+        let tallest = thread.may_stand();
+        assert!(tallest > Some(300.), "{tallest:?} after a drag of {dy}");
+        assert!(thread.cx.has_text("the first reply"));
+    }
+}
+
+#[test]
+fn a_thread_keeps_the_height_it_was_dragged_to_when_it_is_folded_and_opened_again() {
+    for touch in [false, true] {
+        let mut thread = Dragged::on_a_page(touch);
+        thread.lands(row(4, 8, "the first reply"));
+        thread.folds_or_unfolds();
+        thread.is_drawn_anew(300.);
+        thread.edge_moves(-50.);
+        assert_eq!(thread.may_stand(), Some(250.));
+
+        let at = room_of(&thread.view);
+        super::writing::post_at(&mut thread.cx, &thread.view, &at, Some(2), "mine");
+        let mine = thread.talk.posted.borrow().iter().find_map(|op| match op {
+            conversations::Op::Post { message_id, .. } => Some(message_id.clone()),
+            _ => None,
+        });
+        thread.lands(MsgRow {
+            message_id: mine.expect("the reply was posted"),
+            ..row(5, 7, "mine")
+        });
+        thread.is_drawn(250.);
+        assert_eq!(thread.may_stand(), Some(250.), "the reader's own landed");
+
+        thread.folds_or_unfolds();
+        assert!(thread.cx.find("chat-thread-below-2").is_none());
+        thread.folds_or_unfolds();
+        thread.is_drawn_anew(250.);
+        assert_eq!(thread.may_stand(), Some(250.), "opened again");
+        assert!(thread.cx.has_text("the first reply"));
+        assert!(thread.cx.has_text("mine"));
+    }
+}

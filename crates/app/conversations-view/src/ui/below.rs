@@ -35,12 +35,10 @@ pub(crate) fn thread(
     if !boxed {
         return Some(replies.id(id).into_any_element());
     }
-    let replies_settled = thread.replies.ready().is_some() && thread.older.is_none();
     let room_id = room.id.clone();
     let drawn = cx.listener(move |chat, bounds: &Bounds<Pixels>, _, _| {
         let height = f32::from(bounds.size.height);
-        chat.threads_open
-            .drawn(&room_id, root, height, replies_settled);
+        chat.threads_open.drawn(&room_id, root, height);
     });
     let replies = sensor(id, replies).on_bounds(drawn);
     let boxed = div()
