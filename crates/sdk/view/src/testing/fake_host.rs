@@ -259,10 +259,13 @@ impl FakeHost {
         }
     }
 
-    /// The feed of `C`'s next subscriptions, in place of what `ends` or `refuse` answers them.
+    /// The feed of `C`'s next subscriptions, in place of what `ends`, `refuse` or a feed closed before
+    /// answers them.
     pub fn feeds<C: Method>(&self) -> StreamSender<C> {
         self.0.borrow_mut().refusals.remove(&key::<C>());
-        self.stream()
+        let feed = self.stream();
+        feed.state.borrow_mut().closed = false;
+        feed
     }
 
     pub fn stand<P: methods::Interface>(&self) -> Standings<P> {

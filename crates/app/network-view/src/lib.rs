@@ -179,6 +179,12 @@ impl NetworkSettings {
         );
     }
 
+    fn read_software_anew(&mut self, cx: &mut Context<Self>) {
+        self.software = Reread::default();
+        self.read_software(cx);
+        cx.notify();
+    }
+
     fn read_following(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,

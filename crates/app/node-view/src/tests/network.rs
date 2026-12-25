@@ -159,7 +159,7 @@ fn a_closed_head_stream_explicitly_marks_live_updates_unavailable() {
     let mut quiet = Vec::new();
     quiet_status_dots(&cx, cx.find("nodes-list").expect("the list"), &mut quiet);
     assert_eq!(quiet, [true; 4]);
-    let _heads = cx.host().stream::<ChainHeads>();
+    let _heads = cx.host().feeds::<ChainHeads>();
     click(&mut cx, "nodes-live-retry");
     assert!(!cx.has_text(unavailable) && !cx.has_text("Not live"));
 }

@@ -8,7 +8,7 @@ use view::prelude::*;
 
 use super::{Elsewhere, On, around, fact, group, opens, quiet, source};
 use crate::by_vote::ByVote;
-use crate::core::{Core, Stands};
+use crate::core::{Core, Stands, Unread};
 use crate::software::Software;
 use crate::turning::{First, Turning};
 use crate::who::Who;
@@ -16,6 +16,7 @@ use crate::words::{counted, joined};
 use crate::{Busy, NetworkSettings};
 
 const NEWEST: &str = "Every computer of this network runs the newest version.";
+const TOO_OLD_TO_SAY: &str = "Whether this is the newest version could not be read: the app, or the node it is connected to, is from before it could tell. Update that first.";
 const UNBEGUN: &str = "This network runs the newest version, but its new rules have not begun. Some of what the version brings works only once they do. Until then the network keeps the rules it has and can still go back to the version before.";
 const MOVING: &str = "Each computer restarts into the new version by itself. The network may pause for a moment meanwhile.";
 const ELSEWHERE: &str = "This network is from before it could tell what its computers run. Update it from a computer whose own node already runs the newest version.";
@@ -41,11 +42,8 @@ fn stands_words(on: On, core: &Core) -> Option<String> {
         Stands::Elsewhere => ELSEWHERE,
         Stands::AfterValset => AFTER_VALSET,
         Stands::Unrecorded => UNRECORDED,
-        Stands::Unread(why) => {
-            let unread = "Whether this is the newest version could not be read";
-            return Some(format!("{unread}: {why}"));
-        }
-        Stands::Waits => return None,
+        Stands::Unread(Unread::TooOld) => TOO_OLD_TO_SAY,
+        Stands::Unread(Unread::Refused(_)) | Stands::Waits => return None,
     };
     Some(words.to_owned())
 }
@@ -197,6 +195,18 @@ fn still_to_restart(turning: &Turning) -> Vec<String> {
     turning.behind.iter().cloned().chain(others).collect()
 }
 
+fn unread(on: On, core: &Core, cx: &mut Context<NetworkSettings>) -> Option<Div> {
+    let Stands::Unread(Unread::Refused(why)) = &core.stands else {
+        return None;
+    };
+    let retry = cx.listener(|view: &mut NetworkSettings, _: &ClickEvent, _, cx| {
+        view.read_software_anew(cx);
+    });
+    let why = format!("Whether this is the newest version could not be read: {why}");
+    let refused = design::refused("network-newest", why, on.ladder, on.theme, retry);
+    Some(div().child(refused.px_0()))
+}
+
 pub fn section(on: On, software: &Software, cx: &mut Context<NetworkSettings>) -> Option<Div> {
     let core = &software.core;
     let turning = core.turning.as_ref();
@@ -219,11 +229,13 @@ pub fn section(on: On, software: &Software, cx: &mut Context<NetworkSettings>) -
     let apps = waits_for_an_app
         .then(|| opens(on, Elsewhere::Apps))
         .flatten();
-    let has_something_to_say = !words.is_empty() || count.is_some();
+    let unread = unread(on, core, cx);
+    let has_something_to_say = !words.is_empty() || count.is_some() || unread.is_some();
     let words = words.into_iter().map(|words| quiet(words, on));
     has_something_to_say.then(|| {
         group()
             .children(words)
+            .children(unread)
             .children(apps)
             .children(count)
             .children(away)

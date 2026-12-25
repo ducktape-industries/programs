@@ -80,6 +80,8 @@ pub struct Net {
 #[derive(Clone)]
 pub struct Software {
     pub offers: Option<CoreOffer>,
+    /// Why the node could not say what it offers, though it knows the question.
+    pub unread: Option<&'static str>,
     pub voted: Option<Core>,
     pub nodes: Vec<Option<Runs>>,
     /// Whether the network's valset knows what a node runs.
@@ -201,6 +203,7 @@ impl Default for Software {
                 commit: Some(schedule_view::code_id(&build(2))),
                 platforms: named(NEW_CORE),
             }),
+            unread: None,
             voted: Some(core(OLD_CORE)),
             nodes: vec![runs(Some(OLD_CORE), 1); 5],
             heard: true,
@@ -790,6 +793,9 @@ pub fn on_chain(net: Net) -> (TestAppContext, Held) {
     let (touch, route) = (net.touch, net.route.clone());
     let reads_a_block = net.reads_a_block_in_a_vote;
     core_offers(&cx, net.core.offers.clone());
+    if let Some(why) = net.core.unread {
+        cx.host().refuse::<ChainCore>("unavailable", why);
+    }
     let held = Rc::new(RefCell::new(net));
     let net = held.clone();
     cx.host()

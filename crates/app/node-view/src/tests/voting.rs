@@ -280,7 +280,7 @@ fn a_vote_of_a_later_kind_costs_no_press() {
 fn no_press_votes_before_the_votes_are_read() {
     let mut cx = TestAppContext::new();
     node(&mut cx);
-    respond_voter(&mut cx);
+    respond_voter(&mut cx, Err(Error::new("unavailable", "not yet")));
     let session = cx.host().stream::<HostSession>();
     cx.open::<Nodes>();
     session.send(Session {
@@ -289,11 +289,8 @@ fn no_press_votes_before_the_votes_are_read() {
     });
     cx.run_until_parked();
     click(&mut cx, "nodes-row-0");
-    assert!(
-        cx.has_text("The votes can’t be read: not yet"),
-        "{:?}",
-        cx.texts()
-    );
+    let unread = "The votes can’t be read: not yet";
+    assert!(cx.has_text(unread), "{:?}", cx.texts());
     let Some(view::wire::Node::Container(view::wire::ContainerNode {
         interactivity: Some(interactivity),
         ..
@@ -303,25 +300,23 @@ fn no_press_votes_before_the_votes_are_read() {
     };
     assert_eq!(interactivity.aria.disabled, Some(true));
     assert!(interactivity.on_click.is_none());
-    let read = |query: &valset::Query| matches!(query, valset::Query::Waiting { .. });
-    let reads = |cx: &TestAppContext| {
-        let asked = cx.host().requests::<Query<Valset>>();
-        asked.iter().filter(|query| read(query)).count()
+    let none_waits = valset::Reply::Waiting {
+        needed: 2,
+        page: page(Vec::new()),
     };
-    let before = reads(&cx);
+    respond_voter(&mut cx, Ok(none_waits));
     click(&mut cx, "nodes-votes-retry");
-    assert_eq!(reads(&cx), before + 1);
+    assert!(!cx.has_text(unread), "{:?}", cx.texts());
+    assert!(cx.interactivity("nodes-demote").on_click.is_some());
 }
 
-fn respond_voter(cx: &mut TestAppContext) {
+fn respond_voter(cx: &mut TestAppContext, votes: Result<valset::Reply, Error>) {
     cx.host().handle::<Query<Valset>>(move |query| {
         Ok(match query {
             valset::Query::Validators => valset::Reply::Validators(vec![THIS.to_vec()]),
             valset::Query::Memberships { .. } => valset::Reply::Memberships(page(vec![])),
             valset::Query::Voices { .. } => valset::Reply::Voices(vec![THIS.to_vec()]),
-            valset::Query::Waiting { .. } => {
-                return Err(Error::new("unavailable", "not yet"));
-            }
+            valset::Query::Waiting { .. } => return votes.clone(),
             other => panic!("unexpected query: {other:?}"),
         })
     });

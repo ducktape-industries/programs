@@ -484,14 +484,25 @@ fn a_node_or_a_network_that_cannot_say_leaves_the_rest_of_the_page() {
         offers: None,
         ..Software::default()
     });
-    let mut cx = shows(too_old);
+    let cx = shows(too_old);
     reads(&cx, &["Not checked", "By invite"]);
     assert!(says(&cx, "Update that first"), "{:?}", cx.texts());
+    has_none(&cx, &[GO, "network-newest-retry"]);
+}
+
+#[test]
+fn a_newest_version_that_could_not_be_read_is_read_again_by_a_press() {
+    let mut cx = shows(alone(Software {
+        unread: Some("The node could not be reached."),
+        ..Software::default()
+    }));
+    reads(&cx, &["Not checked"]);
+    assert!(says(&cx, "node could not be reached"), "{:?}", cx.texts());
     has_none(&cx, &[GO]);
     core_offers(&cx, Software::default().offers);
-    press(&mut cx, "network-setting-retry");
-    has_none(&cx, &["network-setting-retry"]);
-    assert!(!says(&cx, "Update that first"), "{:?}", cx.texts());
+    press(&mut cx, "network-newest-retry");
+    has_none(&cx, &["network-newest-retry"]);
+    assert!(cx.find(GO).is_some(), "{:?}", cx.texts());
 }
 
 fn newer(state: release::State) -> release::Arrival {

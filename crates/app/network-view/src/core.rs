@@ -14,9 +14,6 @@ use view::prelude::*;
 use crate::by_vote::{ByVote, Goes};
 use crate::turning::{self, Turning};
 
-const TOO_OLD_TO_SAY: &str =
-    "the app, or the node it is connected to, is from before it could tell. Update that first.";
-
 /// The newest core this page knows of, or why its node could read none. A release a channel brought
 /// says the protocol it runs.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,7 +21,14 @@ pub struct Newest {
     pub offer: CoreOffer,
     pub source: Option<Vec<u8>>,
     pub protocol: Option<u64>,
-    pub unread: Option<String>,
+    pub unread: Option<Unread>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Unread {
+    /// The app or its node is from before it could tell, so asking again answers the same.
+    TooOld,
+    Refused(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -69,17 +73,17 @@ pub enum Stands {
     AfterValset,
     /// The network recorded no protocol, so there is nothing to vote beside.
     Unrecorded,
-    Unread(String),
+    Unread(Unread),
 }
 
 pub async fn newest(host: &Host) -> Newest {
-    let unread = |why: String| Newest {
+    let unread = |why: Unread| Newest {
         unread: Some(why),
         ..Newest::default()
     };
     let hosted = host.hosted().await;
     let Some(hosted) = hosted.filter(|hosted| hosted.has(ChainCore::KIND)) else {
-        return unread(TOO_OLD_TO_SAY.to_owned());
+        return unread(Unread::TooOld);
     };
     match host.ask::<ChainCore>(()).await {
         Ok(offer) => Newest {
@@ -87,10 +91,8 @@ pub async fn newest(host: &Host) -> Newest {
             offer,
             ..Newest::default()
         },
-        Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {
-            unread(TOO_OLD_TO_SAY.to_owned())
-        }
-        Err(refused) => unread(design::sentence(&refused)),
+        Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => unread(Unread::TooOld),
+        Err(refused) => unread(Unread::Refused(design::sentence(&refused))),
     }
 }
 

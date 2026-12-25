@@ -102,6 +102,7 @@ impl View for Nodes {
         Capability::Op,
         Capability::Host,
         Capability::Blob,
+        Capability::Link,
         Capability::Clipboard,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
