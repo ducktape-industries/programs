@@ -74,6 +74,7 @@ fn is_met(cx: &TestAppContext, event: u64) -> bool {
 #[test]
 fn the_keys_go_to_the_last_of_many_calls_at_once() {
     let mut cx = calls_of_many();
+    cx.simulate_focus("usage-calls-rows");
     assert!(is_met(&cx, CALLS));
     cx.simulate_key_down("usage-calls-rows", "ctrl-end");
     cx.run_until_parked();
