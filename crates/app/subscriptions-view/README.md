@@ -52,7 +52,8 @@ acted lately. The reader's own line is here, though the Desk leaves it out: it i
   chain's newest block (`chain.heads`). A head draws the screen again only when a line would read otherwise, and
   no timer runs. An activity kept before subscriptions recorded its time says it by its height.
 - **Where** is a room's name, or what the program's own view is called in its manifest.
-- **Pages.** A page is read as the list's end comes into view, and each page held stays current (`view::Paged`).
+- **Pages.** A page is read as the list's end comes into view, and each page held stays current (`view::Paged`):
+  its lines are worded again once something they were made of moved, however many pages stand above or below.
   A page the reader may see nothing of is passed over, so the end of the list is never an empty page. While a page
   moves, an account may stand on two; the screen draws the newer.
 - **Width** (`src/ui/measures.rs`). Under a finger, or in a pane under 560, the cards stand under the title, not beside

@@ -8,7 +8,7 @@ use ::design::wanted::Wanted;
 use futures::FutureExt;
 use futures::future::LocalBoxFuture;
 
-use crate::asks::{Asks, Reading};
+use crate::asks::{Asks, Given, Reading};
 use crate::host::{Error, Page};
 use crate::{AsyncApp, Context, Task, WeakEntity};
 
@@ -23,9 +23,11 @@ type Told<V> = Box<dyn FnOnce(&mut V, &mut Context<V>)>;
 /// dropping the slot cancels the read on its way. Each page held stands on the node, and is asked
 /// again by no write above it: where rows came or went, the walk reads what is new up to the next
 /// row a page held ended on, and goes on with the pages held after that one, so one new row at
-/// the top asks one page however many are held, in a listing whose cursor names a row. As the top grows, the end goes, back to the rows
-/// the list was read to. A `stale` cursor reads the listing again from its first page; any other
-/// refusal takes the rows' place only while none are held.
+/// the top asks one page however many are held, in a listing whose cursor names a row. `ask` runs for
+/// a page held only once something it was answered moved: what a page's rows are made of is what it
+/// asks. As the top grows, the end goes, back to the rows the list was read to. A `stale` cursor
+/// reads the listing again from its first page; any other refusal takes the rows' place only while
+/// none are held.
 pub struct Paged<T, V> {
     ask: Ask<T>,
     at: At<T, V>,
@@ -48,10 +50,12 @@ pub struct Paged<T, V> {
     behind: bool,
 }
 
-/// A page held: the cursor that asked it, and where its rows end.
+/// A page held: the cursor that asked it, where its rows end, and the answers they were made of,
+/// unless some of its rows were cut or it is to be asked anew.
 struct Held {
     after: Option<Vec<u8>>,
     end: usize,
+    given: Option<Given>,
 }
 
 struct Walked<T> {
@@ -80,6 +84,7 @@ struct Met {
 struct Cut<T> {
     rows: Vec<T>,
     next: Option<Vec<u8>>,
+    given: Option<Given>,
     passed: usize,
 }
 
@@ -99,26 +104,32 @@ impl<T> Walked<T> {
         }
     }
 
-    fn take(&mut self, after: Option<Vec<u8>>, (rows, next): Page<T>) {
+    fn take(&mut self, after: Option<Vec<u8>>, (rows, next): Page<T>, given: Given) {
         self.rows.extend(rows);
-        let end = self.rows.len();
-        self.held.push(Held { after, end });
+        let (end, given) = (self.rows.len(), Some(given));
+        self.held.push(Held { after, end, given });
         self.next = next;
     }
 
     fn cut(&mut self, met: Met, passed: usize) -> Cut<T> {
         let rows = self.rows.split_off(met.end);
-        if let Some(page) = self.held.last_mut() {
+        let given = self.held.last_mut().and_then(|page| {
             page.end = met.end;
-        }
+            page.given.take()
+        });
         let next = std::mem::replace(&mut self.next, met.next);
-        Cut { rows, next, passed }
+        Cut {
+            rows,
+            next,
+            given,
+            passed,
+        }
     }
 
     fn take_back(&mut self, cut: Cut<T>) {
         self.rows.extend(cut.rows);
         if let Some(page) = self.held.last_mut() {
-            page.end = self.rows.len();
+            (page.end, page.given) = (self.rows.len(), cut.given);
         }
         self.next = cut.next;
     }
@@ -190,7 +201,7 @@ impl<T, V> Paged<T, V> {
     }
 }
 
-impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
+impl<T: PartialEq + Clone + 'static, V: 'static> Paged<T, V> {
     pub fn new<F>(
         ask: impl Fn(&Reading, Option<Vec<u8>>) -> F + 'static,
         at: impl Fn(&mut V) -> Option<&mut Paged<T, V>> + 'static,
@@ -266,7 +277,8 @@ impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
 
     fn read_next(&mut self, after: Vec<u8>, cx: &mut Context<V>) {
         self.asks.let_go_refused();
-        let page = (self.ask)(&self.asks.reading(), Some(after.clone()));
+        let given = Given::default();
+        let page = (self.ask)(&self.asks.reading_into(&given), Some(after.clone()));
         let at = self.at.clone();
         let task = cx.spawn(async move |view, cx| {
             let page = page.await;
@@ -277,9 +289,9 @@ impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
                     Ok((rows, next)) => {
                         paged.refused = None;
                         paged.rows.extend(rows);
-                        let after = Some(after);
+                        let (after, given) = (Some(after), Some(given));
                         let end = paged.rows.len();
-                        paged.held.push(Held { after, end });
+                        paged.held.push(Held { after, end, given });
                         paged.next = next;
                         paged.depth = end.max(1);
                     }
@@ -310,6 +322,9 @@ impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
 
     pub fn reread(&mut self, cx: &mut Context<V>) {
         self.asks.let_go_refused();
+        for page in &mut self.held {
+            page.given = None;
+        }
         self.read(self.wanted(), cx);
     }
 
@@ -354,7 +369,7 @@ impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
             },
         };
         let task = cx.spawn(async move |view, cx| {
-            let walked = walk(&view, cx, &at, &ask, &asks.reading(), until).await;
+            let walked = walk(&view, cx, &at, &ask, &asks, until).await;
             let _ = view.update(cx, |view, cx| {
                 let Some(paged) = at(view) else { return };
                 let was_read = walked.is_ok();
@@ -433,6 +448,21 @@ impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
         moved
     }
 
+    /// The page of the pages `held` that `after` asked, while everything it was made of stands.
+    fn kept(&self, mut held: Range<usize>, after: &Option<Vec<u8>>) -> Option<(Page<T>, Given)> {
+        let page_at = |index: usize| self.held.get(index);
+        let index = held.find(|index| page_at(*index).is_some_and(|page| page.after == *after))?;
+        let page = page_at(index)?;
+        let given = page.given.clone().filter(|given| self.asks.stands(given))?;
+        let start = index.checked_sub(1).and_then(page_at);
+        let rows = self.rows[start.map_or(0, |before| before.end)..page.end].to_vec();
+        let next = match page_at(index + 1) {
+            Some(next) => next.after.clone(),
+            None => self.next.clone(),
+        };
+        Some(((rows, next), given))
+    }
+
     /// The page read ends `rows` from `start` on: where it has the last row of one of the pages
     /// `held`, the first where it ends on that very row, else the farthest.
     fn meets(&self, held: Range<usize>, rows: &[T], start: usize) -> Option<Met> {
@@ -466,12 +496,12 @@ fn told<T, V: 'static>(view: &mut V, at: &At<T, V>, cx: &mut Context<V>) {
     }
 }
 
-async fn walk<T: PartialEq + 'static, V: 'static>(
+async fn walk<T: PartialEq + Clone + 'static, V: 'static>(
     view: &WeakEntity<V>,
     cx: &mut AsyncApp,
     at: &At<T, V>,
     ask: &Ask<T>,
-    reading: &Reading,
+    asks: &Asks,
     mut until: Until,
 ) -> Result<Walked<T>, Error> {
     let mut walked = Walked::new();
@@ -479,7 +509,18 @@ async fn walk<T: PartialEq + 'static, V: 'static>(
     let mut cut: Option<Cut<T>> = None;
     let mut passed = 0;
     loop {
-        let page = ask(reading, after.clone()).await;
+        let kept = view.update(cx, |view, _| {
+            let held = passed..until.held;
+            at(view).and_then(|paged| paged.kept(held, &after))
+        });
+        let (page, given) = match kept.ok().flatten() {
+            Some((page, given)) => (Ok(page), given),
+            None => {
+                let given = Given::default();
+                let page = ask(&asks.reading_into(&given), after.clone()).await;
+                (page, given)
+            }
+        };
         let stale = page
             .as_ref()
             .is_err_and(|refusal| refusal.code == ::error::code::STALE);
@@ -498,7 +539,7 @@ async fn walk<T: PartialEq + 'static, V: 'static>(
                 continue;
             }
             let start = walked.rows.len();
-            walked.take(after.clone(), page?);
+            walked.take(after.clone(), page?, given);
             let met = view.update(cx, |view, _| {
                 let held = passed..until.held;
                 at(view).and_then(|paged| paged.meets(held, &walked.rows, start))
@@ -528,7 +569,8 @@ mod tests {
     use super::Paged;
     use crate::host::Page;
     use crate::methods::{self, Capability, Method, Program, Query};
-    use crate::testing::TestAppContext;
+    use crate::schema::tests::{host_with_plain, plain_section};
+    use crate::testing::{FakeHost, TestAppContext};
     use crate::wire::Event;
     use crate::{Context, Entity, IntoElement, ParentElement, Render, Styled, View, Window};
     use serde::{Deserialize, Serialize};
@@ -561,11 +603,41 @@ mod tests {
         moved: usize,
         #[serde(skip)]
         told: usize,
+        /// How many times a page was worked out.
+        #[serde(skip)]
+        worked_out: Rc<Cell<usize>>,
+        #[serde(skip)]
+        beside: Rc<Cell<Beside>>,
+    }
+    /// What a page reads beside its question.
+    #[derive(Clone, Copy, Default)]
+    enum Beside {
+        #[default]
+        Nothing,
+        AManifest,
+        AnInterface,
     }
     impl History {
         fn read(&mut self, cx: &mut Context<Self>) {
-            let page =
-                |reading: &crate::Reading, after| reading.host().ask::<Query<Numbers>>(after);
+            let (worked_out, beside) = (self.worked_out.clone(), self.beside.clone());
+            let page = move |reading: &crate::Reading, after| {
+                worked_out.set(worked_out.get() + 1);
+                let (host, beside) = (reading.host(), beside.get());
+                let page = host.ask::<Query<Numbers>>(after);
+                async move {
+                    match beside {
+                        Beside::Nothing => {}
+                        Beside::AManifest => {
+                            let code = "sha256:00".to_owned();
+                            let _ = host.ask::<methods::BlobManifest>(code).await;
+                        }
+                        Beside::AnInterface => {
+                            let _ = crate::schema::read(&host, "plain").await;
+                        }
+                    }
+                    page.await
+                }
+            };
             let rows = Paged::new(page, |history: &mut History| history.rows.as_mut(), cx)
                 .on_moved(|history: &mut History, _| history.moved += 1);
             self.rows = Some(rows);
@@ -577,7 +649,8 @@ mod tests {
     }
     impl View for History {
         const NAME: &'static str = "History";
-        const CAPABILITIES: &'static [Capability] = &[Capability::Program, Capability::Host];
+        const CAPABILITIES: &'static [Capability] =
+            &[Capability::Program, Capability::Store, Capability::Blob];
         fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
             self.read(cx);
         }
@@ -883,6 +956,17 @@ mod tests {
             });
             self.asked() - before
         }
+
+        fn worked_out(&self) -> usize {
+            self.view.read(|history| history.worked_out.get())
+        }
+
+        /// How many pages a new row at the top made the list work out.
+        fn works_out_after(&mut self, row: u64) -> usize {
+            let before = self.worked_out();
+            self.asks_after(|listing| listing.add(row));
+            self.worked_out() - before
+        }
     }
 
     #[test]
@@ -893,6 +977,57 @@ mod tests {
                 let asked = read.asks_after(|listing| listing.add(row));
                 assert_eq!(asked, asks, "{pages} pages held, row {row}");
             }
+        }
+    }
+
+    #[test]
+    fn a_page_held_is_worked_out_again_only_once_an_answer_of_its_moved() {
+        for pages in [3, 20] {
+            let mut read = Read::to(pages, Cursors::NameARow);
+            for row in 10_000..10_003 {
+                let worked_out = read.works_out_after(row);
+                assert_eq!(worked_out, 2, "{pages} pages held, row {row}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_page_made_of_what_may_change_is_worked_out_until_all_it_heard_lasts() {
+        type IsNotRead = fn(&FakeHost);
+        let not_read_now: [(Beside, IsNotRead); 3] = [
+            (Beside::AManifest, |host| {
+                host.refuse::<methods::BlobManifest>("unavailable", "no node was reached");
+            }),
+            (Beside::AManifest, |host| {
+                host.handle::<methods::BlobManifest>(|_| Ok(None));
+            }),
+            (Beside::AnInterface, |host| {
+                host.handle::<methods::BlobSection>(|_| Ok(None));
+            }),
+        ];
+        for (case, (beside, is_not_read)) in not_read_now.into_iter().enumerate() {
+            let mut read = Read::to(3, Cursors::NameARow);
+            host_with_plain(&mut read.cx);
+            let host = read.cx.host();
+            is_not_read(&host);
+            read.cx.update(&read.view, |history, _, cx| {
+                history.beside.set(beside);
+                history.listing().reread(cx);
+            });
+            read.cx.run_until_parked();
+            let worked_out = read.works_out_after(10_000);
+            assert_eq!(worked_out, 4, "case {case}: all three, and the new one");
+            host.handle::<methods::BlobManifest>(|_| {
+                Ok(Some(methods::Manifested {
+                    size: 1,
+                    view: None,
+                }))
+            });
+            host.handle::<methods::BlobSection>(|_| Ok(plain_section()));
+            let worked_out = read.works_out_after(10_001);
+            assert_eq!(worked_out, 4, "case {case}: all of them, once more");
+            let worked_out = read.works_out_after(10_002);
+            assert_eq!(worked_out, 2, "case {case}: all they heard lasts");
         }
     }
 

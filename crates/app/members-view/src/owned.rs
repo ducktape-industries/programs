@@ -119,7 +119,7 @@ fn count<T: 'static, V: 'static>(listing: &Paged<T, V>) -> String {
     format!("{}{more}", listing.rows().len())
 }
 
-pub(crate) fn more<V: 'static, T: PartialEq + 'static>(
+pub(crate) fn more<V: 'static, T: PartialEq + Clone + 'static>(
     (id, what): (&'static str, &str),
     goes_on: bool,
     listing: &Entity<V>,

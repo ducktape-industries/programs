@@ -98,6 +98,7 @@ pub async fn read(host: &Host, program: &str) -> Schema {
     let schema = reading.clone().await;
     let asks_again = matches!(schema, Err(Unread::Refused(_) | Unread::NoCode));
     if asks_again {
+        host.heard_what_may_change();
         let mut held = schemas.0.borrow_mut();
         let still_this_read = held
             .get(&entry.code)
@@ -145,4 +146,4 @@ fn interface_of(section: &[u8]) -> Schema {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -100,7 +100,7 @@ impl Forge {
         }
     }
 
-    fn page_through<T: PartialEq + 'static>(
+    fn page_through<T: PartialEq + Clone + 'static>(
         &mut self,
         query: Query,
         lists: fn(&mut Forge) -> &mut Lists<T>,

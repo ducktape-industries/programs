@@ -50,7 +50,7 @@ impl Render for Cards {
     }
 }
 
-fn host_with_plain(cx: &mut TestAppContext) {
+pub(crate) fn host_with_plain(cx: &mut TestAppContext) {
     cx.host()
         .handle::<Ask<programs_contract::Contract>>(|query| {
             let programs_contract::Query::Program(name) = query else {
@@ -67,7 +67,7 @@ fn host_with_plain(cx: &mut TestAppContext) {
         });
 }
 
-fn plain_section() -> Option<Sectioned> {
+pub(crate) fn plain_section() -> Option<Sectioned> {
     Some(Sectioned {
         section: Some(schema_of::<Plain>()),
     })

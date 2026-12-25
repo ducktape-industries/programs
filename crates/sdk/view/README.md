@@ -696,10 +696,19 @@ held stand ("What changed"): when one's answer moves, the pages held are walked
 again from the first, and only what is new is asked: where rows came or went the
 walk goes on to the next row a page held ended on, and from there with the pages
 held after it, once the first of them begins with the row that follows. One new
-row at the top asks one page, whether two pages are held or twenty. The list keeps
+row at the top asks one page, whether two pages are held or twenty. The closure
+runs for a page held only once an answer it was given moved, so what it makes rows
+of is what it asks through `reading.host()`; where it reads anything else that
+changes, the view says so with `reread`, which runs it for every page held. What
+the closure asked the host beside a program's query lasts only where the method
+says so (`Method::lasts`: content found by its id). A page that heard anything else
+is run at every walk until all it heard lasts: a refusal, that no node holds the
+content now, a program's interface that could not be read. The list keeps
 the rows it was read to, so as the top grows its last pages go, and are read again
 when the list reaches them. That holds for a listing whose cursor names the last
-row it gave. Where a cursor counts rows (a repository's commits), each page then
+row it gave, and a page that shows that row: where the closure leaves out the rows
+a page ends on, the walk asks on until a page held ends on a row it shows. Where a
+cursor counts rows (a repository's commits), each page then
 holds other rows and the node answers each again; where a write outruns a
 listing's cursors (forge's repositories by activity), the list asks every page
 again. A read refused keeps the rows held and `refused()`

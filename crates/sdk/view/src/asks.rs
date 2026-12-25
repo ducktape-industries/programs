@@ -40,6 +40,31 @@ impl Reading {
 /// One question: the `Call` a query carries.
 type Asked = Vec<u8>;
 
+/// The answers one part of a read was made of, a listing's page say, each by its question and
+/// number: the part stands while each of them is still the newest ([`Asks::stands`]).
+#[derive(Clone, Default)]
+pub(crate) struct Given(Rc<RefCell<GivenSoFar>>);
+
+#[derive(Default)]
+struct GivenSoFar {
+    answers: Vec<(Asked, u64)>,
+    /// Something it heard may change, and no question stands that would say so.
+    is_loose: bool,
+}
+
+impl Given {
+    fn hears(&self, asked: Asked, number: Option<u64>) {
+        match number {
+            Some(number) => self.0.borrow_mut().answers.push((asked, number)),
+            None => self.loosens(),
+        }
+    }
+
+    fn loosens(&self) {
+        self.0.borrow_mut().is_loose = true;
+    }
+}
+
 enum Latest {
     Waiting(Vec<Waker>),
     /// As the view last heard it: no node has answered this instance yet.
@@ -52,6 +77,8 @@ enum Latest {
 struct Question {
     run: u64,
     latest: Latest,
+    /// Which of the answers its reader was given `latest` is: another answer has another number.
+    number: u64,
     silent: bool,
     _heard: Task<()>,
 }
@@ -125,6 +152,7 @@ struct Held {
     run: u64,
     moves: u64,
     seen: u64,
+    numbered: u64,
     asked: BTreeMap<Asked, Question>,
     from_memory: bool,
     waiting: Option<Waker>,
@@ -137,6 +165,11 @@ impl Held {
             true => Whence::Memory,
             false => Whence::Node,
         }
+    }
+
+    fn next_number(&mut self) -> u64 {
+        self.numbered += 1;
+        self.numbered
     }
 
     fn wake_its_reader(&mut self) {
@@ -154,8 +187,9 @@ impl Drop for Held {
     }
 }
 
+/// The questions a read holds, and where it notes what a part of it is given.
 #[derive(Clone)]
-pub(crate) struct Asks(Rc<RefCell<Held>>);
+pub(crate) struct Asks(Rc<RefCell<Held>>, Option<Given>);
 
 impl Asks {
     pub(crate) fn new(app: &App) -> Asks {
@@ -169,16 +203,50 @@ impl Asks {
             run: 0,
             moves: 0,
             seen: 0,
+            numbered: 0,
             asked: BTreeMap::new(),
             from_memory: false,
             waiting: None,
         }));
         memory.holds(&held);
-        Asks(held)
+        Asks(held, None)
     }
 
     pub(crate) fn reading(&self) -> Reading {
         Reading { host: self.host() }
+    }
+
+    pub(crate) fn reading_into(&self, given: &Given) -> Reading {
+        Asks(self.0.clone(), Some(given.clone())).reading()
+    }
+
+    /// Whether every answer `given` still stands, as the read under way then has them too.
+    pub(crate) fn stands(&self, given: &Given) -> bool {
+        let given = given.0.borrow();
+        let mut held = self.0.borrow_mut();
+        let stands = given.answers.iter().all(|(asked, number)| {
+            let question = held.asked.get(asked);
+            question.is_some_and(|question| {
+                matches!(question.latest, Latest::Answered(_)) & (question.number == *number)
+            })
+        });
+        let stands = stands & !given.is_loose;
+        if stands {
+            let run = held.run;
+            for (asked, _) in &given.answers {
+                if let Some(question) = held.asked.get_mut(asked) {
+                    question.run = run;
+                }
+            }
+        }
+        stands
+    }
+
+    /// What was heard beside the questions may change, and nothing will say so.
+    pub(crate) fn hears_what_may_change(&self) {
+        if let Some(given) = &self.1 {
+            given.loosens();
+        }
     }
 
     pub(crate) fn host(&self) -> Host {
@@ -284,15 +352,18 @@ impl Asks {
         let asks = self.clone();
         async move {
             let standing = poll_fn(|cx| asks.poll_latest(&asked, cx.waker())).await;
-            let answer = match standing {
-                Some(answer) => answer,
+            let (answer, number) = match standing {
+                Some((answer, number)) => (answer, Some(number)),
                 None => {
                     let moves = asks.0.borrow().moves;
                     let answer = host.request(QUERY, &asked).await;
-                    asks.read(&asked, &answer, moves);
-                    answer
+                    let number = asks.read(&asked, &answer, moves);
+                    (answer, number)
                 }
             };
+            if let Some(given) = &asks.1 {
+                given.hears(asked, number);
+            }
             let stale = answer.as_ref().is_err_and(is_stale);
             if stale {
                 asks.forget();
@@ -326,26 +397,29 @@ impl Asks {
             None => app.memory.latest(asked),
         };
         let hearing = heard(Rc::downgrade(&self.0), host.clone(), asked.clone());
+        let number = held.next_number();
         let question = Question {
             run,
             latest,
+            number,
             silent: false,
             _heard: App::from_state(app).spawn(async move |_| hearing.await),
         };
         held.asked.insert(asked.clone(), question);
     }
 
-    fn poll_latest(&self, asked: &Asked, waker: &Waker) -> Poll<Option<Answer>> {
+    fn poll_latest(&self, asked: &Asked, waker: &Waker) -> Poll<Option<(Answer, u64)>> {
         let mut held = self.0.borrow_mut();
         let held = &mut *held;
         let Some(question) = held.asked.get_mut(asked) else {
             return Poll::Ready(None);
         };
+        let number = question.number;
         match &mut question.latest {
-            Latest::Answered(answer) => Poll::Ready(Some(answer.clone())),
+            Latest::Answered(answer) => Poll::Ready(Some((answer.clone(), number))),
             Latest::Remembered(answer) => {
                 held.from_memory = true;
-                Poll::Ready(Some(Ok(answer.clone())))
+                Poll::Ready(Some((Ok(answer.clone()), number)))
             }
             Latest::Unread => Poll::Ready(None),
             Latest::Waiting(wakers) => {
@@ -355,18 +429,20 @@ impl Asks {
         }
     }
 
-    fn read(&self, asked: &Asked, answer: &Answer, moves: u64) {
+    /// Keeps what the program itself answered, and says its number, unless something moved meanwhile.
+    fn read(&self, asked: &Asked, answer: &Answer, moves: u64) -> Option<u64> {
         let mut held = self.0.borrow_mut();
         if let (Ok(_), Some(app)) = (answer, held.app.upgrade()) {
             app.memory.answered_by_a_node();
         }
         let moved_meanwhile = held.moves != moves;
         if moved_meanwhile {
-            return;
+            return None;
         }
-        if let Some(question) = held.asked.get_mut(asked) {
-            question.latest = Latest::Answered(answer.clone());
-        }
+        let number = held.next_number();
+        let question = held.asked.get_mut(asked)?;
+        (question.latest, question.number) = (Latest::Answered(answer.clone()), number);
+        Some(number)
     }
 }
 
@@ -400,7 +476,12 @@ fn hear(asks: &Weak<RefCell<Held>>, asked: &Asked, latest: Latest) {
         }
         return;
     }
-    match std::mem::replace(&mut question.latest, latest) {
+    let given = std::mem::replace(&mut question.latest, latest);
+    let number = held.next_number();
+    if let Some(question) = held.asked.get_mut(asked) {
+        question.number = number;
+    }
+    match given {
         Latest::Waiting(waiting) => {
             drop(held);
             for waker in waiting {

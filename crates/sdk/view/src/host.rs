@@ -291,6 +291,12 @@ impl Host {
             ..self.clone()
         }
     }
+    /// What a read asked on this host may change, and no question stands that would say so.
+    pub(crate) fn heard_what_may_change(&self) {
+        if let Some(asks) = &self.asks {
+            asks.hears_what_may_change();
+        }
+    }
     /// The same host for an op the view answers for itself, or that a press sent on the side (a place
     /// marked read): one refused is not felt as [`Haptic::Failed`].
     pub fn unfelt(&self) -> Host {
@@ -410,7 +416,8 @@ impl Host {
         request: D::Request,
     ) -> impl Future<Output = Result<D::Reply, Error>> + 'static + use<D> {
         let payload = D::encode_request(&request);
-        let standing = self.asks.as_ref().filter(|_| D::KIND == QUERY);
+        let is_a_question = D::KIND == QUERY;
+        let standing = self.asks.as_ref().filter(|_| is_a_question);
         let answer = match standing {
             Some(asks) => Either::Left(asks.answer(self, payload)),
             None => {
@@ -424,6 +431,10 @@ impl Host {
             let answer = answer.await.and_then(|bytes| {
                 D::decode_reply(&bytes).map_err(|error| host.misread::<D>(error))
             });
+            let lasts = answer.as_ref().is_ok_and(D::lasts);
+            if !(is_a_question | lasts) {
+                host.heard_what_may_change();
+            }
             if let Some(refusal) = D::refused(&answer) {
                 host.refused(press, refusal);
             }
@@ -480,6 +491,7 @@ impl Host {
     where
         D::Reply: 'static,
     {
+        self.heard_what_may_change();
         let subscription = self.raw_subscribe(D::KIND, &D::encode_request(&request));
         self.remember(subscription.id, &request);
         let host = self.clone();

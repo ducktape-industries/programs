@@ -62,6 +62,11 @@ pub trait Method: sealed::Sealed {
     fn refused(_answer: &Result<Self::Reply, crate::Error>) -> Option<&crate::Error> {
         None
     }
+    /// Whether the same question always has this answer: what is found by its content's id does, and
+    /// what was not found may come later.
+    fn lasts(_reply: &Self::Reply) -> bool {
+        false
+    }
     fn encode_request(request: &Self::Request) -> Vec<u8>;
     fn decode_request(bytes: &[u8]) -> Result<Self::Request, String>;
     fn encode_reply(reply: &Self::Reply) -> Vec<u8>;
@@ -80,7 +85,7 @@ pub fn decode<T: BorshDeserialize>(bytes: &[u8]) -> Result<T, String> {
 }
 
 macro_rules! method {
-    ($(#[$doc:meta])* $name:ident, $kind:literal, $request:ty, $reply:ty $(, $refused:path)?) => {
+    ($(#[$doc:meta])* $name:ident, $kind:literal, $request:ty, $reply:ty $(, $refused:path)? $(=> $lasts:path)?) => {
         $(#[$doc])*
         pub struct $name;
         impl sealed::Sealed for $name {}
@@ -90,6 +95,9 @@ macro_rules! method {
             type Reply = $reply;
             $(fn refused(answer: &Result<$reply, crate::Error>) -> Option<&crate::Error> {
                 $refused(answer)
+            })?
+            $(fn lasts(reply: &$reply) -> bool {
+                $lasts(reply)
             })?
             fn encode_request(request: &$request) -> Vec<u8> {
                 crate::encode(request)
@@ -123,9 +131,9 @@ pub trait Listed {
 macro_rules! methods {
     (
         also: [$($also:expr),* $(,)?];
-        $($(#[$doc:meta])* $name:ident, $kind:literal, $request:ty, $reply:ty $(, $refused:path)?;)*
+        $($(#[$doc:meta])* $name:ident, $kind:literal, $request:ty, $reply:ty $(, $refused:path)? $(=> $lasts:path)?;)*
     ) => {
-        $(method!($(#[$doc])* $name, $kind, $request, $reply $(, $refused)?);)*
+        $(method!($(#[$doc])* $name, $kind, $request, $reply $(, $refused)? $(=> $lasts)?);)*
 
         /// Every kind, so a host can assert it answers each one.
         pub const ALL: &[&str] = &[$($also,)* $($kind),*];
@@ -2215,16 +2223,16 @@ methods! {
     ChainTx, "chain.tx", TxAsk, Option<Located>;
     /// `blob.get`: a blob by `sha256:<hex>` or `sha1:<hex>` id, unframed;
     /// `None` where the node holds no blob by that id.
-    BlobGet, "blob.get", String, Option<Vec<u8>>;
+    BlobGet, "blob.get", String, Option<Vec<u8>> => Option::is_some;
     // `blob.manifest`: what the view in a code blob declares, by the
     // blob's `sha256:<hex>` or `sha1:<hex>` id: the host reads the manifest
     // as it would to seat the view, without fetching the bytes into the
     // view. Any blob may be named, as with `blob.get`. `None` where the
     // node holds no blob by that id.
-    BlobManifest, "blob.manifest", String, Option<Manifested>;
+    BlobManifest, "blob.manifest", String, Option<Manifested> => Option::is_some;
     /// `blob.section`: one custom section of a blob, read on the host as `blob.manifest` reads
     /// the blob, so the rest of its bytes never reach the view.
-    BlobSection, "blob.section", SectionAsk, Option<Sectioned>;
+    BlobSection, "blob.section", SectionAsk, Option<Sectioned> => Option::is_some;
     /// `link.read`: what a `duck://` link names, read off chain from the node that serves it
     /// (an egress link: a shared service's `GET`); refused for a link nothing serves so. A web
     /// address is no such link: `link` never fetches one, so what a view read cannot leave by it.
