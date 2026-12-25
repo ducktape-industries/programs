@@ -8,6 +8,7 @@ use view::prelude::*;
 use view::{Div, TextField};
 
 use crate::measures::OpenedLook;
+use crate::steer::Change;
 use crate::{Head, Tasks, facts};
 
 const WHO: &str = "Who does it";
@@ -229,21 +230,32 @@ pub(crate) fn row(
     if view.account().is_none() {
         return line.into_any_element();
     }
+    let line = line
+        .id(Of::Opened.control())
+        .role(Role::ComboBox)
+        .aria_label(WHO)
+        .focusable();
+    if let Some(change) = view.changing(task.id) {
+        let line = line.aria_expanded(false).aria_disabled(true);
+        return match change {
+            Change::Owner => line
+                .aria_busy(true)
+                .child(design::spinner("busy", WHO, theme)),
+            Change::Status(_) => line.child(design::chevron(ladder, theme)),
+        }
+        .into_any_element();
+    }
     let is_open = (view.picking.as_ref()).is_some_and(|open| open.of == Of::Opened);
     let toggled = cx.listener(|view: &mut Tasks, _: &ClickEvent, window, cx| {
         view.toggle_whom(Of::Opened, window, cx);
     });
     let line = line
-        .id(Of::Opened.control())
         .relative()
         .cursor_pointer()
         .child(design::chevron(ladder, theme))
         .children(anchor(view, Of::Opened, cx));
     design::pressed(line, ladder)
-        .role(Role::ComboBox)
-        .aria_label(WHO)
         .aria_expanded(is_open)
-        .focusable()
         .on_click(toggled)
         .into_any_element()
 }

@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use view::design::Further;
 use view::prelude::*;
 
 use crate::age::{self, Age};
@@ -293,25 +294,24 @@ impl List {
     fn lay_the_day(&self, laying: &mut Laying, cx: &mut Context<Self>) {
         let day = &self.finished;
         let holds_any = day.count().is_some_and(|count| count > 0);
-        let says_anything = day.failed().is_some() || day.count().is_some();
+        let says_how_it_stands = day.failed().is_some() || day.is_being_read();
+        let says_anything = says_how_it_stands || day.count().is_some();
         let section = Section::Finished;
-        laying
-            .lines
-            .extend(says_anything.then_some(Line::Head(section)));
-        if day.failed().is_some() {
-            laying.lines.push(Line::State(section));
-        }
+        let above_the_rows = [
+            says_anything.then_some(Line::Head(section)),
+            holds_any.then_some(Line::Day),
+            says_how_it_stands.then_some(Line::State(section)),
+        ];
+        laying.lines.extend(above_the_rows.into_iter().flatten());
         if !holds_any {
             return;
         }
-        laying.lines.push(Line::Day);
         let shown = day.shown_rows();
         for (row, time) in &shown {
             laying.task(section, row, *time, cx);
         }
-        laying
-            .lines
-            .extend(day.goes_on().then_some(Line::More(section)));
+        let goes_on = !matches!(day.further(), Further::Ended);
+        laying.lines.extend(goes_on.then_some(Line::More(section)));
         let is_told = day.told().is_some();
         laying
             .lines

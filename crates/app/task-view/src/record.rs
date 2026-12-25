@@ -11,7 +11,7 @@ use view::renamed::Names;
 use view::{Div, FontWeight, Paged, Stateful};
 
 use crate::Tasks;
-use crate::facts::{Fold, fold_line};
+use crate::facts::{self, Fold, fold_line};
 use crate::measures::OpenedLook;
 use crate::read::steps_page;
 use crate::rows::{self, Entry, Tone};
@@ -186,19 +186,17 @@ pub(crate) fn line(
 fn end(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Option<Div> {
     let OpenedLook { ladder, theme, .. } = look;
     let steps = view.open.record.steps.as_ref();
-    let refused = steps.and_then(|steps| steps.failed());
-    if let Some(refusal) = refused {
-        return Some(div().child(design::quiet(design::sentence(refusal), theme)));
+    let read_on = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_record(cx));
+    if let Some(refusal) = steps.and_then(|steps| steps.failed()) {
+        let said = design::sentence(refusal);
+        let refused = design::refused("task-record", said, ladder, theme, read_on);
+        return Some(div().child(refused));
     }
-    if steps.is_none_or(|steps| steps.is_loading()) {
+    let Some(steps) = steps.filter(|steps| !steps.is_loading()) else {
         return Some(div().child(reading_line("task-record-reading", theme)));
-    }
-    let goes_on = steps.is_some_and(|steps| steps.goes_on());
-    goes_on.then(|| {
-        let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_record(cx));
-        let more = design::button("more-record", "Show more", ladder, theme, more).small();
-        div().flex().pb(space::MD).child(more)
-    })
+    };
+    let more = facts::more(steps.further(), ("more-record", "steps"), look, read_on)?;
+    Some(div().pb(space::MD).child(more))
 }
 
 fn step(shown: &Drawn, look: &OpenedLook, cx: &mut Context<Tasks>) -> Stateful<Div> {

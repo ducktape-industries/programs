@@ -403,7 +403,7 @@ fn next(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) -
     let is_over = matches!(task.status, Word::Done | Word::Cancelled);
     let may_open_again = is_over && view.account().is_some();
     if may_open_again {
-        let again = steer::reopen(task.id, look, cx);
+        let again = steer::reopen(view, task.id, look, cx);
         let is_said_here = view.details_stand(cx) == Details::Folded;
         let refused = steer::refused(view, task.id, look).filter(|_| is_said_here);
         let again = div().flex().child(again);

@@ -59,6 +59,7 @@ use crate::making::Making;
 pub use crate::notifier::TaskTitles;
 use crate::opened::OpenTask;
 use crate::panes::Panes;
+use crate::steer::Changing;
 use crate::typed::{Field, Typing};
 use crate::whom::Picking;
 use crate::words::tab_title;
@@ -92,6 +93,11 @@ pub struct Tasks {
     /// What refused the last change of each task.
     #[serde(skip)]
     pub(crate) refusals: BTreeMap<u32, String>,
+    /// The change of each task that is on its way.
+    #[serde(skip)]
+    pub(crate) changing: BTreeMap<u32, Changing>,
+    #[serde(skip)]
+    pub(crate) copied: design::Answers,
     #[serde(skip)]
     pub(crate) owners: Moves<u32, Option<u64>>,
     #[serde(skip)]
@@ -216,6 +222,7 @@ impl View for Tasks {
         Capability::Store,
         Capability::Blob,
         Capability::Op,
+        Capability::Clipboard,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
@@ -299,6 +306,7 @@ impl Tasks {
         if somebody_else {
             self.typed.clear();
             self.refusals.clear();
+            self.changing.clear();
             self.making = None;
             self.picking = None;
             self.card_refused = None;

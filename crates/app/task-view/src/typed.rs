@@ -53,21 +53,32 @@ impl Field {
 }
 
 /// A field from its opening until what was typed in it lands.
-pub(crate) enum Typing {
-    Typed {
-        opened_on: String,
-        over: Option<u64>,
-        text: TextField,
-        refused: Option<String>,
-    },
-    Sent {
-        _ends: Task<()>,
-    },
+pub(crate) struct Typing {
+    opened_on: String,
+    over: Option<u64>,
+    text: TextField,
+    stands: Stands,
+}
+
+enum Stands {
+    Typed { refused: Option<String> },
+    Sent { _ends: Task<()> },
 }
 
 impl Typing {
     fn is_untried(&self) -> bool {
-        matches!(self, Typing::Typed { refused: None, .. })
+        matches!(self.stands, Stands::Typed { refused: None })
+    }
+
+    fn is_sent(&self) -> bool {
+        matches!(self.stands, Stands::Sent { .. })
+    }
+
+    fn refused(&self) -> Option<&String> {
+        match &self.stands {
+            Stands::Typed { refused } => refused.as_ref(),
+            Stands::Sent { .. } => None,
+        }
     }
 }
 
@@ -91,8 +102,8 @@ impl Tasks {
         };
         let key = (task.id, field);
         match self.typed.get(&key) {
-            Some(Typing::Typed { .. }) => return self.let_typed_go(task.id, field, window, cx),
-            Some(Typing::Sent { .. }) => return,
+            Some(typed) if typed.is_sent() => return,
+            Some(_) => return self.let_typed_go(task.id, field, window, cx),
             None => {}
         }
         let brief = self.open.told_brief();
@@ -104,11 +115,11 @@ impl Tasks {
             ),
             Field::Link => (String::new(), None),
         };
-        let typed = Typing::Typed {
+        let typed = Typing {
             text: TextField::new(opened_on.clone()),
             opened_on,
             over,
-            refused: None,
+            stands: Stands::Typed { refused: None },
         };
         self.typed.insert(key, typed);
         window.focus(field.id());
@@ -117,18 +128,12 @@ impl Tasks {
 
     fn send_typed(&mut self, task: u32, field: Field, window: &mut Window, cx: &mut Context<Self>) {
         let key = (task, field);
-        let Some(Typing::Typed {
-            opened_on,
-            over,
-            text,
-            ..
-        }) = self.typed.get(&key)
-        else {
+        let typed = self.typed.get(&key).filter(|typed| !typed.is_sent());
+        let Some(typed) = typed else {
             return;
         };
-        let (opened_on, over) = (opened_on.clone(), *over);
-        let text = text.text().trim().to_owned();
-        if text == opened_on.trim() {
+        let text = typed.text.text().trim().to_owned();
+        if text == typed.opened_on.trim() {
             return self.let_typed_go(task, field, window, cx);
         }
         let may_be_cleared = field == Field::Brief;
@@ -136,28 +141,24 @@ impl Tasks {
         if says_nothing {
             return;
         }
-        let op = op(task, field, over, text.clone());
+        let op = op(task, field, typed.over, text);
         let host = cx.host();
         let sent = async move {
             let answer = host.ask::<Submit<::task_contract::Contract>>(op).await;
             host.ended(::task_contract::PROGRAM, answer).await
         };
         let ends = cx.hear(sent, move |view: &mut Tasks, ended, cx| {
-            match design::ended(&ended) {
-                None => view.typed.remove(&key),
-                refused => {
-                    let typed = Typing::Typed {
-                        opened_on,
-                        over,
-                        text: TextField::new(text),
-                        refused,
-                    };
-                    view.typed.insert(key, typed)
-                }
-            };
+            let refused = design::ended(&ended);
+            if refused.is_none() {
+                view.typed.remove(&key);
+            } else if let Some(typed) = view.typed.get_mut(&key) {
+                typed.stands = Stands::Typed { refused };
+            }
             cx.notify();
         });
-        self.typed.insert(key, Typing::Sent { _ends: ends });
+        if let Some(typed) = self.typed.get_mut(&key) {
+            typed.stands = Stands::Sent { _ends: ends };
+        }
         window.focus(field.line());
         cx.notify();
     }
@@ -178,10 +179,15 @@ impl Tasks {
         let typed = [Field::Title, Field::Brief, Field::Link].into_iter();
         typed
             .filter_map(|field| self.typed.get(&(task, field)))
-            .find_map(|typed| match typed {
-                Typing::Typed { refused, .. } => refused.as_ref(),
-                Typing::Sent { .. } => None,
-            })
+            .find_map(Typing::refused)
+    }
+
+    pub(crate) fn is_typed(&self, task: u32, field: Field) -> bool {
+        self.typed.contains_key(&(task, field))
+    }
+
+    pub(crate) fn is_sending(&self, task: u32, field: Field) -> bool {
+        self.typed.get(&(task, field)).is_some_and(Typing::is_sent)
     }
 
     pub(crate) fn let_untried_words_go(&mut self) {
@@ -201,9 +207,8 @@ pub(crate) fn field(
         ladder,
         theme,
     } = look;
-    let Typing::Typed { text, refused, .. } = view.typed.get(&(task, field))? else {
-        return None;
-    };
+    let typing = view.typed.get(&(task, field))?;
+    let (text, is_sent) = (&typing.text, typing.is_sent());
     let id = field.id();
     let send = cx.listener(move |view: &mut Tasks, _: &ClickEvent, window, cx| {
         view.send_typed(task, field, window, cx);
@@ -213,7 +218,7 @@ pub(crate) fn field(
     });
     let typed = match field {
         Field::Brief => {
-            let input = Textarea::new(id, text, field.named());
+            let input = Textarea::new(id, text, field.named()).disabled(is_sent);
             let input = design::field(input, ladder, theme);
             div().h(rem(BRIEF_TALL)).flex().flex_col().child(input)
         }
@@ -221,13 +226,15 @@ pub(crate) fn field(
             let submit = cx.listener(move |view: &mut Tasks, _: &(), window, cx| {
                 view.send_typed(task, field, window, cx);
             });
-            let input = Input::new(id, text, field.named()).on_submit(submit);
+            let input = Input::new(id, text, field.named())
+                .disabled(is_sent)
+                .on_submit(submit);
             div().child(design::field(input, ladder, theme))
         }
     };
     let send = design::button(format!("{id}-save"), field.does(), ladder, theme, send);
     let cancel = design::button(format!("{id}-cancel"), "Cancel", ladder, theme, cancel);
-    let refused = refused.clone().map(|said| {
+    let refused = typing.refused().cloned().map(|said| {
         div()
             .id(format!("{id}-refused"))
             .text_type(sizes.small)
@@ -243,8 +250,8 @@ pub(crate) fn field(
             .child(typed)
             .children(refused)
             .child(design::form_verbs(
-                cancel.kind(Kind::Quiet),
-                send.kind(Kind::Primary),
+                cancel.kind(Kind::Quiet).enabled(!is_sent),
+                send.kind(Kind::Primary).busy(is_sent),
             )),
     )
 }

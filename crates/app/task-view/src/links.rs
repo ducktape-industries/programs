@@ -6,7 +6,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::Tasks;
-use crate::facts::heading;
+use crate::facts::{self, heading};
 use crate::measures::OpenedLook;
 use crate::ui::count;
 
@@ -67,6 +67,13 @@ fn changes_said(count: usize, merged: usize) -> String {
 pub(crate) fn section(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Option<Div> {
     let OpenedLook { ladder, theme, .. } = look;
     let links = view.open.links.as_ref()?;
+    let read_on = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_links(cx));
+    if let Some(refusal) = links.failed() {
+        let said = design::sentence(refusal);
+        let refused = design::refused("task-links", said, ladder, theme, read_on);
+        let heading = heading("task-links", "Links", look);
+        return Some(div().flex().flex_col().child(heading).child(refused));
+    }
     let Sorted {
         seen,
         changes,
@@ -92,11 +99,7 @@ pub(crate) fn section(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) 
         false => format!("{more} more"),
     };
     let others = held(view, (OTHERS, "link", said), &others, look, cx);
-    let more = links.goes_on().then(|| {
-        let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_links(cx));
-        let more = design::button("more-links", "Show more", ladder, theme, more).small();
-        div().flex().child(more)
-    });
+    let more = facts::more(links.further(), ("more-links", "links"), look, read_on);
     Some(
         div()
             .flex()

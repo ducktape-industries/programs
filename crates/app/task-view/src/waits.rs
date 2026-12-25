@@ -127,7 +127,7 @@ impl List {
         self.read_yours(cx);
     }
 
-    fn read_yours(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn read_yours(&mut self, cx: &mut Context<Self>) {
         let Some(account) = self.around.account else {
             return;
         };

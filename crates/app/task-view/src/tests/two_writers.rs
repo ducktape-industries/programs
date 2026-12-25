@@ -88,6 +88,13 @@ fn while_a_rename_is_out_the_title_shown_is_the_one_that_stands_and_refused_it_g
     press(&mut cx, "task-rename-open");
     cx.simulate_input("task-rename", "Cards for every op");
     press(&mut cx, "task-rename-save");
+    let sent = cx.field_text("task-rename");
+    assert_eq!(sent.as_deref(), Some("Cards for every op"));
+    let save = cx.interactivity("task-rename-save");
+    assert!(
+        save.on_click.is_none() && save.aria.busy,
+        "it is on its way"
+    );
     someone_renames_it(&mut cx, &task);
     has(&cx, &[THEIRS]);
     cx.host().handle::<Submit<::task::Task>>(|_| {

@@ -1,6 +1,7 @@
 //! What a person changes of the opened task among its details: whether it is begun, done, cancelled or
 //! open again, its title, its brief and its links, and its card on the lock screen. What refused the
-//! last change of a task stays under that task's own acts until its next one.
+//! last change of a task stays under that task's own acts until its next one. One change of a task is
+//! on its way at a time: its line says so, and the others wait.
 use view::design::{rem, space};
 use view::methods::Submit;
 use view::prelude::*;
@@ -10,6 +11,18 @@ use crate::facts::lined;
 use crate::measures::OpenedLook;
 use crate::typed::{self, Field};
 use crate::{Head, Tasks, Word};
+
+/// What a change on its way puts a task in, or that it gives it to another.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Change {
+    Status(Word),
+    Owner,
+}
+
+pub(crate) struct Changing {
+    change: Change,
+    _ends: Task<()>,
+}
 
 /// One act on a task, as its line in the details says it.
 #[derive(Clone, Copy)]
@@ -89,13 +102,15 @@ fn acts_on(view: &Tasks, task: &Head) -> Vec<Act> {
         Word::Active => &[DONE],
         Word::Done | Word::Cancelled => &[REOPEN],
     };
-    let brief = match view.open.told_brief() {
-        Some(_) => CHANGE_BRIEF,
-        None => WRITE_BRIEF,
+    let brief = match view.open.brief.ready() {
+        Some(Some(_)) => Some(CHANGE_BRIEF),
+        Some(None) => Some(WRITE_BRIEF),
+        None => view.is_typed(task.id, Field::Brief).then_some(CHANGE_BRIEF),
     };
     let is_over = matches!(task.status, Word::Done | Word::Cancelled);
-    let first = first.iter().copied().chain([RENAME, brief, ADD_LINK]);
-    first
+    let typed = [Some(RENAME), brief, Some(ADD_LINK)].into_iter().flatten();
+    (first.iter().copied())
+        .chain(typed)
         .chain(card)
         .chain((!is_over).then_some(CANCEL))
         .collect()
@@ -111,56 +126,99 @@ impl Tasks {
     }
 
     fn put_in(&mut self, task: u32, status: Word, cx: &mut Context<Self>) {
-        let status = status.into();
-        self.change(task, ::task_contract::Op::SetStatus { task, status }, cx);
+        let op = ::task_contract::Op::SetStatus {
+            task,
+            status: status.into(),
+        };
+        self.change(task, Change::Status(status), op, cx);
     }
 
     pub(crate) fn give(&mut self, owner: Option<u64>, cx: &mut Context<Self>) {
         let opened = self.open.head().filter(|task| task.owner != owner);
         if let Some(task) = opened.map(|task| task.id) {
-            self.change(task, ::task_contract::Op::Assign { task, owner }, cx);
+            let op = ::task_contract::Op::Assign { task, owner };
+            self.change(task, Change::Owner, op, cx);
         }
     }
 
-    fn change(&mut self, task: u32, op: ::task_contract::Op, cx: &mut Context<Self>) {
+    pub(crate) fn changing(&self, task: u32) -> Option<Change> {
+        self.changing.get(&task).map(|changing| changing.change)
+    }
+
+    fn change(
+        &mut self,
+        task: u32,
+        change: Change,
+        op: ::task_contract::Op,
+        cx: &mut Context<Self>,
+    ) {
+        if self.changing.contains_key(&task) {
+            return;
+        }
         let host = cx.host();
         let sent = async move {
             let answer = host.ask::<Submit<::task_contract::Contract>>(op).await;
             host.ended(::task_contract::PROGRAM, answer).await
         };
-        cx.hear(sent, move |view, ended, cx| {
-            match design::ended(&ended) {
-                Some(refused) => view.refusals.insert(task, refused),
-                None => view.refusals.remove(&task),
-            };
+        let ends = cx.hear(sent, move |view: &mut Tasks, ended, cx| {
+            view.changing.remove(&task);
+            if let Some(refused) = design::ended(&ended) {
+                view.refusals.insert(task, refused);
+            }
             cx.notify();
-        })
-        .detach();
+        });
+        self.refusals.remove(&task);
+        let changing = Changing {
+            change,
+            _ends: ends,
+        };
+        self.changing.insert(task, changing);
+        cx.notify();
     }
 }
 
-fn line(task: u32, act: Act, look: &OpenedLook, cx: &mut Context<Tasks>) -> Stateful<Div> {
+fn line(
+    view: &Tasks,
+    task: u32,
+    act: Act,
+    look: &OpenedLook,
+    cx: &mut Context<Tasks>,
+) -> Stateful<Div> {
     let OpenedLook { ladder, theme, .. } = look;
+    let out = view.changing(task);
+    let is_under_way = matches!(act.does, Does::Sets(word) if out == Some(Change::Status(word)));
+    let waits = match act.does {
+        Does::Sets(_) => out.is_some(),
+        Does::Types(field) => view.is_sending(task, field),
+        Does::Card => false,
+    };
     let pressed = cx.listener(move |view: &mut Tasks, _: &ClickEvent, window, cx| {
         view.act(task, act.does, window, cx);
     });
-    let (ink, mark) = match act.does == Does::Sets(Word::Cancelled) {
-        true => (theme.danger, theme.danger),
-        false => (theme.foreground, theme.muted),
+    let (ink, mark) = match act.does {
+        _ if waits && !is_under_way => (theme.faint, theme.faint),
+        Does::Sets(Word::Cancelled) => (theme.danger, theme.danger),
+        _ => (theme.foreground, theme.muted),
     };
     let raised = theme.surface;
+    let under_way = is_under_way.then(|| design::spinner_toned("busy", act.said, ink));
     let line = lined(look)
         .id(act.id)
-        .cursor_pointer()
-        .hover(move |style| style.bg(raised))
-        .text_color(ink)
-        .child(design::icon(act.icon, ladder.icon_row).text_color(mark))
-        .child(act.said);
-    design::pressed_row(line, ladder)
         .role(Role::Button)
         .aria_label(act.said)
         .focusable()
-        .on_click(pressed)
+        .text_color(ink)
+        .child(design::icon(act.icon, ladder.icon_row).text_color(mark))
+        .child(act.said);
+    match waits {
+        true => line
+            .aria_disabled(true)
+            .aria_busy(is_under_way)
+            .children(under_way),
+        false => design::pressed_row(line.cursor_pointer(), ladder)
+            .hover(move |style| style.bg(raised))
+            .on_click(pressed),
+    }
 }
 
 pub(crate) fn acts(
@@ -183,7 +241,7 @@ pub(crate) fn acts(
         div()
             .flex()
             .flex_col()
-            .child(line(id, act, look, cx))
+            .child(line(view, id, act, look, cx))
             .child(held)
     });
     let acts: Vec<_> = acts.collect();
@@ -221,6 +279,7 @@ pub(crate) fn refused(view: &Tasks, task: u32, look: &OpenedLook) -> Option<Stat
 }
 
 pub(crate) fn reopen(
+    view: &Tasks,
     task: u32,
     look: &OpenedLook,
     cx: &mut Context<Tasks>,
@@ -229,5 +288,9 @@ pub(crate) fn reopen(
     let pressed = cx.listener(move |view: &mut Tasks, _: &ClickEvent, _, cx| {
         view.put_in(task, Word::Todo, cx);
     });
+    let out = view.changing(task);
+    let is_under_way = out == Some(Change::Status(Word::Todo));
     design::button("task-open-again", REOPEN.said, ladder, theme, pressed)
+        .enabled(out.is_none() || is_under_way)
+        .busy(is_under_way)
 }

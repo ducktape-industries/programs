@@ -53,8 +53,3 @@ pub(crate) fn head(view: &List, look: &Look) -> Stateful<Div> {
         }
     }
 }
-
-pub(crate) fn failed(view: &List, look: &Look) -> Option<Div> {
-    let said = design::sentence(view.finished.failed()?);
-    Some(design::quiet(said, &look.theme).px(rem(look.sizes.side)))
-}

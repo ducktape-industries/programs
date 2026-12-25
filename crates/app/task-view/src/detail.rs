@@ -25,7 +25,23 @@ fn gone(view: &Tasks, id: u32, look: &OpenedLook, cx: &mut Context<Tasks>) -> An
         .into_any_element()
 }
 
-fn title(task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) -> Stateful<Div> {
+fn title(
+    task: &Head,
+    is_a_phones: bool,
+    look: &OpenedLook,
+    cx: &mut Context<Tasks>,
+) -> Stateful<Div> {
+    let title = div()
+        .id("task-title")
+        .role(Role::Heading)
+        .aria_level(1)
+        .flex_1()
+        .min_w_0()
+        .text_type(look.sizes.title)
+        .font_weight(FontWeight::SEMIBOLD);
+    if is_a_phones {
+        return title.child(task.title.clone());
+    }
     let apart = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.open_apart(cx));
     let said = div()
         .id("task-page-open")
@@ -37,15 +53,7 @@ fn title(task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) -> Stateful<Di
         .aria_description("Opens the task separately")
         .focusable()
         .on_click(apart);
-    div()
-        .id("task-title")
-        .role(Role::Heading)
-        .aria_level(1)
-        .flex_1()
-        .min_w_0()
-        .text_type(look.sizes.title)
-        .font_weight(FontWeight::SEMIBOLD)
-        .child(said)
+    title.child(said)
 }
 
 fn details_word(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Stateful<Div> {
@@ -82,7 +90,7 @@ fn head(
     look: &OpenedLook,
     cx: &mut Context<Tasks>,
 ) -> Stateful<Div> {
-    let title = title(task, look, cx);
+    let title = title(task, is_a_phones, look, cx);
     let row = div().flex().items_start().gap(space::MD).child(title);
     let row = match is_a_phones {
         true => row,

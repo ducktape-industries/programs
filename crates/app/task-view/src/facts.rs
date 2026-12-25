@@ -1,7 +1,7 @@
 //! The details of the opened task, a list drawn only where it is on screen: who asked for it and who does
 //! it, how it stands and what it waits for, what a person changes of it, its brief and its links; and
 //! under them the record kept of it, folded until it is asked for.
-use view::design::{rem, space};
+use view::design::{Further, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
@@ -178,10 +178,21 @@ fn facts(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) 
     let handed = view.owners.row(task.id, task.owner, cx);
     let people = view.open.people.as_ref();
     let others = people.map_or(0, |people| people.rows().len());
-    let people = (others > 1).then(|| {
-        let faces = handover::faces(view, task, &handed, ladder, theme, cx);
-        fact("People", look).child(faces)
+    let unread = people.and_then(|people| people.failed()).map(|refusal| {
+        let read_on = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_people(cx));
+        let said = design::sentence(refusal);
+        let refused = design::refused("task-people", said, ladder, theme, read_on);
+        fact("People", look).child(refused.flex_1().min_w_0())
     });
+    let people = unread.or_else(|| {
+        (others > 1).then(|| {
+            let faces = handover::faces(view, task, &handed, look, cx);
+            fact("People", look).child(faces)
+        })
+    });
+    let number = task.id.to_string();
+    let number = design::value_to_copy("task-number", "the number", number, ladder, theme);
+    let number = number.copies(&view.copied, |view: &mut Tasks| &mut view.copied, cx);
     div()
         .flex()
         .flex_col()
@@ -191,11 +202,36 @@ fn facts(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) 
         .child(fact("Status", look).child(status_word(task.status)))
         .child(waits(view, task, look, cx))
         .child(fact("Opened", look).child(opened))
-        .child(fact("Number", look).child(task.id.to_string()))
+        .child(fact("Number", look).child(number))
 }
 
-fn brief(view: &Tasks, look: &OpenedLook) -> Option<Div> {
-    let OpenedLook { sizes, theme, .. } = look;
+/// The press that reads a listing of the details on, in line with its rows.
+pub(crate) fn more(
+    further: Further<'_>,
+    named: (&str, &str),
+    look: &OpenedLook,
+    press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Option<Stateful<Div>> {
+    let row = design::show_more(further, named, &look.ladder, &look.theme, press)?;
+    Some(match further {
+        Further::Refused(_) => row,
+        Further::Ended | Further::Offered | Further::Reading => row.px(px(0.)),
+    })
+}
+
+fn brief(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Option<Div> {
+    let OpenedLook {
+        sizes,
+        ladder,
+        theme,
+    } = look;
+    let heading = heading("task-brief-head", "Brief", look);
+    if let Some(refusal) = view.open.brief.failed() {
+        let retry = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.read_brief(cx));
+        let said = design::sentence(refusal);
+        let refused = design::refused("task-brief-said", said, ladder, theme, retry);
+        return Some(div().flex().flex_col().child(heading).child(refused));
+    }
     let brief = view.open.told_brief()?;
     let by = format!("{}, {}", view.who(Some(brief.by)), design::date(brief.time));
     Some(
@@ -203,7 +239,7 @@ fn brief(view: &Tasks, look: &OpenedLook) -> Option<Div> {
             .flex()
             .flex_col()
             .gap(space::XS)
-            .child(heading("task-brief-head", "Brief", look))
+            .child(heading)
             .child(
                 div()
                     .id("task-brief-said")
@@ -225,7 +261,7 @@ fn above_the_record(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Conte
         .flex_col()
         .child(facts(view, task, look, cx))
         .children(steer::acts(view, task, look, cx))
-        .children(brief(view, look))
+        .children(brief(view, look, cx))
         .children(links::section(view, look, cx))
         .child(heading("task-record-head", "Agent record", look))
         .children(sessions::section(view, look, cx))

@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use view::design::{Items, Ladder, Nav, Page, Press, rem, space};
 use view::prelude::*;
-use view::{Div, Memo, Paged, Rems, Stateful};
+use view::{Div, Memo, Rems, Stateful};
 use working_view::asks::{Asks, asks};
 use working_view::lists::{Look, Sizes, is_wide, section_head};
 
@@ -35,44 +35,6 @@ const READING: &str = "Reading";
 
 pub(crate) fn reading_line(id: impl Into<ElementId>, theme: &Theme) -> Stateful<Div> {
     design::spinner_after(quiet_line(READING, theme).id(id), theme)
-}
-
-pub(crate) fn more_button(
-    id: &'static str,
-    ladder: &Ladder,
-    theme: &Theme,
-    pressed: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
-    div()
-        .id(format!("{id}-line"))
-        .motion(design::slides())
-        .p(design::space::BLOCK)
-        .child(design::button(id, "Show more", ladder, theme, pressed).small())
-}
-
-pub(crate) fn listing_state<T, V>(
-    pages: &Paged<T, V>,
-    named: &str,
-    nothing: &'static str,
-    theme: &Theme,
-) -> Option<AnyElement> {
-    if let Some(refusal) = pages.failed() {
-        return Some(
-            div()
-                .px(design::space::BLOCK)
-                .py(design::space::SM)
-                .child(design::quiet(design::sentence(refusal), theme))
-                .into_any_element(),
-        );
-    }
-    match (pages.is_loading(), pages.rows().is_empty()) {
-        (true, _) => {
-            let reading = reading_line(format!("tasks-reading-{named}"), theme);
-            Some(reading.into_any_element())
-        }
-        (false, true) => Some(quiet_line(nothing, theme).into_any_element()),
-        (false, false) => None,
-    }
 }
 
 pub(crate) fn count(read: usize, goes_on: bool) -> String {
@@ -164,9 +126,8 @@ fn find_field(view: &List, look: &Look, cx: &mut Context<List>) -> Option<Div> {
 
 fn yours(view: &List, room: Rems, look: &Look, cx: &mut Context<List>) -> Option<Stateful<Div>> {
     if let Some(refusal) = view.yours.failed() {
-        let said = design::quiet(design::sentence(refusal), &look.theme);
-        let side = rem(look.sizes.side);
-        return Some(div().id("asks").flex_none().p(side).child(said));
+        let retry = cx.listener(|view: &mut List, _: &ClickEvent, _, cx| view.read_yours(cx));
+        return Some(refused("asks", refusal, look, retry));
     }
     let ages = view.yours.ages.iter();
     let shown = Asks {
@@ -231,7 +192,7 @@ fn line(view: &List, at: usize, painting: &Painting, cx: &mut Context<List>) -> 
         Line::Asks => yours(view, painting.room, look, cx).map(Stateful::into_any_element),
         Line::Head(section) => head(view, *section, look, cx).map(Stateful::into_any_element),
         Line::Day => Some(day::columns(view, look, cx).into_any_element()),
-        Line::State(section) => state(view, *section, look),
+        Line::State(section) => state(view, *section, look, cx),
         Line::Task {
             section,
             place,
@@ -249,7 +210,7 @@ fn line(view: &List, at: usize, painting: &Painting, cx: &mut Context<List>) -> 
             };
             Some(task(drawn, painting, cx).into_any_element())
         }
-        Line::More(section) => Some(more(*section, look, cx).into_any_element()),
+        Line::More(section) => more(view, *section, look, cx).map(Stateful::into_any_element),
         Line::Room(rows) => {
             let room = div().h(day::room_under(*rows, &look.sizes));
             Some(room.into_any_element())
@@ -285,20 +246,63 @@ fn head(
     }
 }
 
-fn state(view: &List, section: Section, look: &Look) -> Option<AnyElement> {
-    let listing = match section {
-        Section::Of(word) => view.section(word),
-        Section::Found => view.finding.as_ref()?.found.as_ref(),
-        Section::Finished => return day::failed(view, look).map(Div::into_any_element),
-    };
-    let (named, nothing) = (section.named(), section.says_nothing());
-    listing_state(&listing?.pages, named, nothing, &look.theme)
+fn refused(
+    named: &str,
+    refusal: &Error,
+    look: &Look,
+    retry: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let said = design::sentence(refusal);
+    design::refused(named, said, &look.ladder, &look.theme, retry)
+        .flex_none()
+        .px(rem(look.sizes.side))
 }
 
-fn more(section: Section, look: &Look, cx: &mut Context<List>) -> Stateful<Div> {
+fn state(view: &List, section: Section, look: &Look, cx: &mut Context<List>) -> Option<AnyElement> {
+    let named = section.named();
+    let (failed, is_being_read, holds_none) = match section {
+        Section::Finished => (view.finished.failed(), view.finished.is_being_read(), false),
+        Section::Of(_) | Section::Found => {
+            let pages = &view.listing(section)?.pages;
+            (pages.failed(), pages.is_loading(), pages.rows().is_empty())
+        }
+    };
+    if let Some(refusal) = failed {
+        let retry =
+            cx.listener(move |view: &mut List, _: &ClickEvent, _, cx| view.read_again(section, cx));
+        let refused = refused(&format!("tasks-{named}"), refusal, look, retry);
+        return Some(refused.into_any_element());
+    }
+    let theme = &look.theme;
+    if is_being_read {
+        let reading = reading_line(format!("tasks-reading-{named}"), theme);
+        return Some(reading.into_any_element());
+    }
+    holds_none.then(|| quiet_line(section.says_nothing(), theme).into_any_element())
+}
+
+fn more(
+    view: &List,
+    section: Section,
+    look: &Look,
+    cx: &mut Context<List>,
+) -> Option<Stateful<Div>> {
+    let further = match section {
+        Section::Finished => view.finished.further(),
+        Section::Of(_) | Section::Found => view.listing(section)?.pages.further(),
+    };
     let pressed =
         cx.listener(move |view: &mut List, _: &ClickEvent, _, cx| view.more_in(section, cx));
-    more_button(section.more_id(), &look.ladder, &look.theme, pressed).flex_none()
+    let id = section.more_id();
+    let of = format!("tasks {}", section.said().to_lowercase());
+    let more = design::show_more(further, (id, &of), &look.ladder, &look.theme, pressed)?;
+    let line = div()
+        .id(format!("{id}-line"))
+        .motion(design::slides())
+        .flex_none()
+        .py(design::space::SM)
+        .child(more);
+    Some(line)
 }
 
 const NO_TASKS_YET: &str =

@@ -1,5 +1,5 @@
-//! The opened task's head: it alone says the title, which opens the task separately, and it holds the
-//! way to the details.
+//! The opened task's head: it alone says the title, which opens the task separately where the task does
+//! not fill the screen already, and it holds the way to the details.
 use view::prelude::Role;
 
 use super::*;
@@ -40,13 +40,19 @@ fn an_opened_task_says_its_title_once_whatever_stands_beside_it() {
 
 #[test]
 fn the_title_opens_the_task_separately_and_the_way_to_its_details_stands_over_it() {
-    for (size, touch, row) in [(PHONE, true, "task-page-title"), (PANE, false, "task-head")] {
-        let mut cx = alone(size, touch);
-        assert!(holds(cx.node(row), "task-details-open"), "{row}");
-        assert_eq!(cx.interactivity("task-title").role, Some(Role::Heading));
-        assert_eq!(cx.interactivity("task-page-open").role, Some(Role::Button));
-        press(&mut cx, "task-page-open");
-        let opened = "duck://example-0a1b2c3d/@ducktape-industries/task/1111";
-        assert_eq!(cx.host().visited(LinkPlace::Beside), [opened]);
-    }
+    let mut cx = alone(PANE, false);
+    assert!(holds(cx.node("task-head"), "task-details-open"));
+    assert_eq!(cx.interactivity("task-title").role, Some(Role::Heading));
+    assert_eq!(cx.interactivity("task-page-open").role, Some(Role::Button));
+    press(&mut cx, "task-page-open");
+    let opened = "duck://example-0a1b2c3d/@ducktape-industries/task/1111";
+    assert_eq!(cx.host().visited(LinkPlace::Beside), [opened]);
+}
+
+#[test]
+fn on_a_phone_which_the_task_fills_already_the_title_takes_no_press() {
+    let cx = alone(PHONE, true);
+    assert!(holds(cx.node("task-page-title"), "task-details-open"));
+    assert_eq!(cx.interactivity("task-title").role, Some(Role::Heading));
+    assert!(cx.find("task-page-open").is_none());
 }

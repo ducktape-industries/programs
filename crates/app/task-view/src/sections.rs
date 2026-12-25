@@ -119,6 +119,22 @@ impl List {
         cx.notify();
     }
 
+    /// What a listing that failed is asked again by: a page that did not come is read as the next is.
+    pub(crate) fn read_again(&mut self, section: Section, cx: &mut Context<Self>) {
+        match section {
+            Section::Finished => self.read_the_day_again(cx),
+            Section::Of(_) | Section::Found => self.more_in(section, cx),
+        }
+    }
+
+    pub(crate) fn listing(&self, section: Section) -> Option<&Listing> {
+        match section {
+            Section::Of(word) => self.section(word),
+            Section::Found => self.finding.as_ref()?.found.as_ref(),
+            Section::Finished => None,
+        }
+    }
+
     pub(crate) fn more_in(&mut self, section: Section, cx: &mut Context<Self>) {
         let pages = match section {
             Section::Of(word) => {

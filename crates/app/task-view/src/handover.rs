@@ -6,7 +6,8 @@ use view::prelude::*;
 use view::{Div, Stateful, StyleRefinement, relative};
 
 use crate::flight::{FLIGHT, flies};
-use crate::{Head, Tasks};
+use crate::measures::OpenedLook;
+use crate::{Head, Tasks, facts};
 
 const APART: f32 = 84.;
 const CLEAR_OF_A_FACE: f32 = 8.;
@@ -122,10 +123,10 @@ pub(crate) fn faces(
     view: &Tasks,
     task: &Head,
     handed: &Handed,
-    ladder: &Ladder,
-    theme: &Theme,
+    look: &OpenedLook,
     cx: &mut Context<Tasks>,
 ) -> Stateful<Div> {
+    let OpenedLook { ladder, theme, .. } = look;
     let people = view.open.people.as_ref();
     let watched = handed
         .as_ref()
@@ -140,10 +141,10 @@ pub(crate) fn faces(
     let others: Vec<_> = others
         .map(|account| face(view, *account, ladder, theme))
         .collect();
-    let goes_on = people.is_some_and(|people| people.goes_on());
-    let more = goes_on.then(|| {
-        let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_people(cx));
-        design::button("more-people", "More", ladder, theme, more).small()
+    let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_people(cx));
+    let more = people.and_then(|people| {
+        let named = ("more-people", "people");
+        facts::more(people.further(), named, look, more)
     });
     div()
         .id("participants")

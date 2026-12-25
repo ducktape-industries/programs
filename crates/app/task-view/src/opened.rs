@@ -132,7 +132,7 @@ impl Tasks {
         );
     }
 
-    fn read_brief(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn read_brief(&mut self, cx: &mut Context<Self>) {
         let Some(task) = self.opened else {
             return;
         };

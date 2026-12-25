@@ -3,7 +3,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
-use view::design::{Hand, HandOver};
+use view::design::{Further, Hand, HandOver};
 use view::prelude::*;
 
 use crate::Row;
@@ -21,11 +21,19 @@ fn begins_at(now: u64) -> u64 {
     hour.saturating_sub(HOUR * (HOURS as u64 - 1))
 }
 
+/// The tasks as they were read, and which were asked for: one asked for and not among them is not the
+/// reader's to read.
+#[derive(PartialEq)]
+struct Told {
+    asked: BTreeSet<u32>,
+    rows: HashMap<u32, Rc<Row>>,
+}
+
 #[derive(Default)]
 pub(crate) struct Finished {
     from: u64,
     times: Reread<Vec<(u32, u64)>>,
-    rows: Reread<HashMap<u32, Rc<Row>>>,
+    rows: Reread<Told>,
     asked: BTreeSet<u32>,
     over: Option<usize>,
     kept_began: Option<u64>,
@@ -35,7 +43,11 @@ pub(crate) struct Finished {
 
 impl Finished {
     pub(crate) fn failed(&self) -> Option<&Error> {
-        self.times.failed()
+        self.times.failed().or(self.rows.failed())
+    }
+
+    pub(crate) fn is_being_read(&self) -> bool {
+        self.times.is_loading() || self.rows.is_loading()
     }
 
     pub(crate) fn begins(&self, hour: usize) -> u64 {
@@ -79,15 +91,26 @@ impl Finished {
         self.shown.max(FEW)
     }
 
-    pub(crate) fn goes_on(&self) -> bool {
-        self.listed().len() > self.room()
+    /// What stands under the rows: more of them, or those that belong there and are being read or did
+    /// not come.
+    pub(crate) fn further(&self) -> Further<'_> {
+        let Some(told) = self.rows.ready() else {
+            return Further::Ended;
+        };
+        let listed = self.listed();
+        let lacks_any =
+            (listed.iter().take(self.room())).any(|(task, _)| !told.asked.contains(task));
+        let refused = self.rows.refused().filter(|_| lacks_any);
+        let is_reading = lacks_any && refused.is_none();
+        let goes_on = lacks_any || listed.len() > self.room();
+        Further::of(goes_on, is_reading, refused)
     }
 
     pub(crate) fn shown_rows(&self) -> Vec<(Rc<Row>, u64)> {
-        let read = self.rows.ready();
+        let told = self.rows.ready();
         let shown = self.listed().into_iter().take(self.room());
         shown
-            .filter_map(|(task, time)| Some((read?.get(&task)?.clone(), time)))
+            .filter_map(|(task, time)| Some((told?.rows.get(&task)?.clone(), time)))
             .collect()
     }
 
@@ -142,11 +165,22 @@ impl List {
             self,
             |list| &mut list.finished.rows,
             |list, reading| {
-                let asked = list.finished.asked.iter().copied().collect();
-                read_numbered(reading.host(), asked)
+                let asked = list.finished.asked.clone();
+                let read = read_numbered(reading.host(), asked.iter().copied().collect());
+                async move {
+                    let rows = read.await?;
+                    Ok(Told { asked, rows })
+                }
             },
             Self::read_the_finished,
         );
+    }
+
+    pub(crate) fn read_the_day_again(&mut self, cx: &mut Context<Self>) {
+        match self.finished.times.failed() {
+            Some(_) => self.read_the_day(cx),
+            None => self.read_the_finished(cx),
+        }
     }
 
     pub(crate) fn settle_the_day(&mut self, cx: &mut Context<Self>) {
@@ -163,6 +197,9 @@ impl List {
     }
 
     pub(crate) fn more_finished(&mut self, cx: &mut Context<Self>) {
+        if let Further::Refused(_) = self.finished.further() {
+            return self.read_the_finished(cx);
+        }
         self.finished.shown = self.finished.room() + MORE;
         cx.notify();
     }

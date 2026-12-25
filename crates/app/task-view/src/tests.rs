@@ -1,6 +1,7 @@
 //! The task view against a fake host: what every test of it stands on. `list`, `lines` and `waits` drive
 //! the list, `opened`, `head`, `turns`, `stages` and `long` the opened task, `making` and `two_writers`
-//! what a person writes, `parts` what moves alone, `narrow` and `unseen` who reads it otherwise.
+//! what a person writes, `answers` what a press is answered with, `parts` what moves alone, `narrow`
+//! and `unseen` who reads it otherwise.
 use ::task::{
     BriefRow, Happened, PageRequest, PageResponse, Query, Reply, Stamp, Status, Step, TaskRow, What,
 };
@@ -16,6 +17,7 @@ use view::wire::Node;
 
 use super::*;
 
+mod answers;
 mod head;
 mod lines;
 mod list;

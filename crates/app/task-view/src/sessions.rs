@@ -2,7 +2,7 @@
 //! or linked to it by its harness link (StandingOf), a page at a time, how it stands, and what a
 //! working one's turn is doing (TurnsNow).
 use harness_contract::{ActivityState, Asking, BoundConversation, TurnNow, moved_at};
-use view::design::{rem, space};
+use view::design::{Further, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Paged, Stateful};
 use working_view::{Doing, Hold, Names, SaysWaits, Turns, Waits};
@@ -39,6 +39,15 @@ impl Sessions {
 
     fn goes_on(&self) -> bool {
         self.pages().any(|pages| pages.goes_on())
+    }
+
+    fn further(&self) -> Further<'_> {
+        let is_reading = self.pages().any(|pages| pages.is_reading_more());
+        let refused = self.pages().find_map(|pages| match pages.further() {
+            Further::Refused(refusal) => Some(refusal),
+            Further::Ended | Further::Offered | Further::Reading => None,
+        });
+        Further::of(self.goes_on(), is_reading, refused)
     }
 
     fn rows(&self) -> Vec<&BoundConversation> {
@@ -203,16 +212,17 @@ pub(crate) fn section(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) 
 }
 
 fn lines(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Div {
-    let OpenedLook { ladder, theme, .. } = look;
     let sessions = &view.open.sessions;
     let lines: Vec<_> = (sessions.rows().into_iter())
         .map(|row| line(view, row, look, cx))
         .collect();
-    let more = sessions.goes_on().then(|| {
-        let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| read_more(view, cx));
-        let more = design::button("more-sessions", "Show more", ladder, theme, more).small();
-        div().flex().py(space::SM).child(more)
-    });
+    let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| read_more(view, cx));
+    let more = facts::more(
+        sessions.further(),
+        ("more-sessions", "sessions"),
+        look,
+        more,
+    );
     div().flex().flex_col().children(lines).children(more)
 }
 
