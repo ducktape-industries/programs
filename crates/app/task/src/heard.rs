@@ -9,13 +9,13 @@ use ::program::{
 use conversations_contract::Address;
 use subscriptions_contract::{Announced, Announcement, lineage};
 
-use crate::discussed::{TASK, cover, notify, resource};
+use crate::discussed::{cover, notify, resource};
 use crate::rules::step;
 use crate::state::{
     CHANGES_LINKED, CLOSED, COMMITS_LINKED, HEARD, LEAVING, LINKS, LISTENED, PLACES_LINKED, TASKS,
     THREADS_LINKED,
 };
-use crate::{Happened, Op, PageRequest, Stamp, Status, TaskId, TaskRow, What};
+use crate::{Happened, Op, PageRequest, Stamp, Status, TaskId, TaskRow, What, task_talked_in};
 
 pub const STATUS: &str = "status";
 const PROGRESS: &str = "progress";
@@ -33,11 +33,21 @@ struct Heard {
 }
 
 #[derive(Default)]
-struct Reached {
+pub(crate) struct Reached {
     at: Option<String>,
     exact: Vec<String>,
     direct: Vec<String>,
     related: Vec<String>,
+    in_its_own_talk: bool,
+}
+
+impl Reached {
+    pub(crate) fn is_at(&self, ctx: &QueryCtx, id: TaskId, link: &str) -> Result<bool, Error> {
+        if self.direct.iter().any(|direct| direct == link) {
+            return Ok(true);
+        }
+        Ok(self.in_its_own_talk && is_its_own_talk(ctx, id, link)?)
+    }
 }
 
 fn seated(ctx: &QueryCtx) -> Option<ProgramId> {
@@ -234,17 +244,30 @@ fn unbridge(ctx: &ExecCtx) -> Result<(), Error> {
     Ok(())
 }
 
+fn talked_in(ctx: &QueryCtx, program: &str, tail: &[String]) -> Result<Option<TaskId>, Error> {
+    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+    task_talked_in(program, &tail, |one, other| ctx.same_program(one, other))
+}
+
 fn own_room(ctx: &QueryCtx, address: &str) -> Result<Option<TaskId>, Error> {
-    let Some(at) = place_at(ctx, address)? else {
+    let Some((program, tail)) = ducklink::parts(address) else {
         return Ok(None);
     };
-    let ours = ctx.same_program(&at.resource.program, &ctx.env().program)?;
-    let a_task_room = at.resource.kind == TASK;
-    let own = ours && a_task_room;
-    Ok(match own {
-        true => at.resource.id.parse().ok(),
-        false => None,
-    })
+    match ctx.same_program(&program, conversations_contract::PROGRAM)? {
+        true => talked_in(ctx, &program, &tail),
+        false => Ok(None),
+    }
+}
+
+pub(crate) fn is_its_own_talk(ctx: &QueryCtx, id: TaskId, link: &str) -> Result<bool, Error> {
+    let Ok(parsed) = ducklink::Link::parse(link) else {
+        return Ok(false);
+    };
+    let is_here = conversations_contract::this_chain(ctx).as_ref() == Some(&parsed.chain);
+    if !is_here {
+        return Ok(false);
+    }
+    Ok(talked_in(ctx, &parsed.program, &parsed.tail)? == Some(id))
 }
 
 fn reach(
@@ -293,7 +316,7 @@ pub(crate) fn announced(ctx: &ExecCtx, activity: Announcement) -> Result<(), Err
     for address in &activity.addresses {
         reach(ctx, &mut reached, address, true)?;
         if let Some(id) = own_room(ctx, address)? {
-            reached.entry(id).or_default();
+            reached.entry(id).or_default().in_its_own_talk = true;
         }
     }
     for related in &activity.related {
@@ -352,7 +375,7 @@ fn heard_on(
     let what = What::Happened { link, happened };
     step(ctx, &mut task, at, what.clone());
     crate::rules::put(ctx, &task)?;
-    let woken = crate::waits::woken(ctx, &task, activity, &reached.direct)?;
+    let woken = crate::waits::woken(ctx, &task, activity, reached)?;
     notify(ctx, &task, at, &what, woken.tells())?;
     crate::waits::wake(ctx, &task, activity, &address, woken, at)
 }

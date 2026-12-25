@@ -95,7 +95,7 @@ pub(crate) fn heading(id: &'static str, said: &'static str, look: &OpenedLook) -
 }
 
 fn waits_for(view: &Tasks, task: &Head, wait: &Wait) -> (String, bool) {
-    let place = view.place_of(&wait.link);
+    let place = view.place_of(task.id, wait);
     match wait.awaited {
         _ if view.is_mine(wait) => (format!("Waits for your answer {}", place.said()), false),
         _ if wait.unwoken => (untold(&view.who(task.owner)), true),
@@ -138,15 +138,17 @@ fn wait_line(
                 .text_color(theme.muted)
                 .child(since),
         );
+    let line = lined(look)
+        .id(format!("task-wait-{at}"))
+        .child(design::icon("clock", ladder.icon_row).text_color(theme.muted))
+        .child(words);
+    if view.is_in_the_flow(task.id, wait) {
+        return line;
+    }
     let link = wait.link.clone();
     let open =
         cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| cx.host().open_link_beside(&link));
-    let line = lined(look)
-        .id(format!("task-wait-{at}"))
-        .cursor_pointer()
-        .child(design::icon("clock", ladder.icon_row).text_color(theme.muted))
-        .child(words)
-        .child(design::chevron(ladder, theme));
+    let line = line.cursor_pointer().child(design::chevron(ladder, theme));
     design::pressed_row(line, ladder)
         .role(Role::Link)
         .aria_label(heard)

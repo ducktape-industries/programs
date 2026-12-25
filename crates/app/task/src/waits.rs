@@ -1,10 +1,11 @@
-//! A waiting task's waits: the links it waits on, each with the account whose own act there ends it.
-//! An activity settling one of them, or its account's act there, ends that wait; either way an agent
-//! owner is told through harness Tell, and the task is active again once its last wait is over.
+//! What a waiting task waits on: links, each over by an activity that settles it or by its account's act
+//! there, or messages of its own conversation, over by their account's next post anywhere in it. An
+//! agent owner is told of each through harness Tell, and the last one over makes the task active.
 use ::program::{AccountNumber, Error, ExecCtx, MessageId, Outcome, QueryCtx, Reply as Wanted};
 use subscriptions_contract::Announcement;
 
 use crate::discussed::{is_agent, resource};
+use crate::heard::Reached;
 use crate::rules::{set_status_at, step, stored};
 use crate::state::{AWAITED, MORE_WAITS, TASKS, TELLING, TOLD_OF, WAITS};
 use crate::{
@@ -60,17 +61,17 @@ pub(crate) fn woken(
     ctx: &QueryCtx,
     task: &TaskRow,
     activity: &Announcement,
-    direct: &[String],
+    reached: &Reached,
 ) -> Result<Woken, Error> {
-    let ends = |wait: &Wait| {
-        let on_it = direct.contains(&wait.link) && wait.state == WaitState::Waiting;
+    let mut ended = Vec::new();
+    for wait in all(ctx, task.id)? {
         let answered = wait.awaited.is_some() && wait.awaited == activity.by;
-        on_it && (activity.settles || answered)
-    };
-    let ended: Vec<String> = (all(ctx, task.id)?.into_iter())
-        .filter(ends)
-        .map(|wait| wait.link)
-        .collect();
+        let may_end = wait.state == WaitState::Waiting && (activity.settles || answered);
+        let ends = may_end && reached.is_at(ctx, task.id, &wait.link)?;
+        if ends {
+            ended.push(wait.link);
+        }
+    }
     let owner_acted = task.owner.is_some() && task.owner == activity.by;
     let asked = activity.asks && !owner_acted;
     let told = asked || !ended.is_empty();

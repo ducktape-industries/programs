@@ -1,5 +1,7 @@
 //! How a task, an account and a time are said on screen, the route that opens a task and the task a
 //! link names.
+use std::convert::Infallible;
+
 use view::accounts::Principal;
 use view::design;
 use view::faces::Faces;
@@ -117,10 +119,13 @@ pub fn task_linked(link: &str, chain: &str) -> Option<u32> {
 }
 
 pub(crate) fn is_within_the_task(link: &str, chain: &str, task: u32) -> bool {
-    let link = on_this_chain(link, chain);
-    let link = link.filter(|link| link.program == ::task_contract::PROGRAM);
-    let number = link.and_then(|link| link.tail.first()?.parse::<u32>().ok());
-    number == Some(task)
+    let Some(link) = on_this_chain(link, chain) else {
+        return false;
+    };
+    let tail: Vec<&str> = link.tail.iter().map(String::as_str).collect();
+    let is_same = |one: &str, other: &str| Ok::<_, Infallible>(one == other);
+    let talked_in = ::task_contract::task_talked_in(&link.program, &tail, is_same);
+    talked_in == Ok(Some(task))
 }
 
 #[cfg(test)]
@@ -181,8 +186,15 @@ mod tests {
         assert_eq!(task_linked(&task, "dachshund-00000000"), None);
         let within =
             |tail: &str| is_within_the_task(&format!("{at}/{tail}"), "duckpond-725bcad1", 1624);
-        assert!(within("task/1624") && within("task/1624/9"));
-        assert!(!within("task/1625") && !within("pages/1624"));
+        let talk = "conversations/%40ducktape-industries/task/task/1624";
+        for its_own in ["task/1624", "task/1624/9", talk, &format!("{talk}/9")] {
+            assert!(within(its_own), "{its_own}");
+        }
+        let anothers = talk.replace("1624", "1625");
+        let a_pages = talk.replace("task/task", "pages/page");
+        for other in ["task/1625", "pages/1624", &anothers, &a_pages] {
+            assert!(!within(other), "{other}");
+        }
     }
 
     #[test]

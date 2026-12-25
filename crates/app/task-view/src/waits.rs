@@ -9,7 +9,7 @@ use working_view::asks::{Ask, Asked, AskedHand, Pressed, icon_of};
 use crate::age::{self, Age};
 use crate::list::{List, Says};
 use crate::read::read_yours;
-use crate::words::{change_named, long_ago};
+use crate::words::{change_named, is_within_the_task, long_ago};
 use crate::{Row, Tasks, Wait, Word};
 
 pub(crate) const NOTHING_SAID: &str = "Nothing says what it waits for.";
@@ -23,6 +23,14 @@ pub(crate) struct Place {
 }
 
 impl Place {
+    fn within_the_task() -> Self {
+        Self {
+            icon: icon_of(::task_contract::PROGRAM),
+            called: "this task".to_owned(),
+            is_a_room: true,
+        }
+    }
+
     pub(crate) fn of(link: &str, labels: &Labels) -> Self {
         let program = ducklink::Link::parse(link).ok().map(|link| link.program);
         let kind = program.as_deref().and_then(|id| id.rsplit('/').next());
@@ -61,9 +69,12 @@ impl Place {
 }
 
 impl Tasks {
-    pub(crate) fn place_of(&self, link: &str) -> Place {
-        let place = Place::of(link, &self.open.labels);
-        match change_named(link) {
+    pub(crate) fn place_of(&self, task: u32, wait: &Wait) -> Place {
+        if self.is_in_the_flow(task, wait) {
+            return Place::within_the_task();
+        }
+        let place = Place::of(&wait.link, &self.open.labels);
+        match change_named(&wait.link) {
             Some(called) => Place { called, ..place },
             None => place,
         }
@@ -139,10 +150,19 @@ impl List {
         );
     }
 
+    fn asks_within_itself(&self, row: &Row) -> bool {
+        let chain = self.around.chain.as_deref();
+        let asked = chain.zip(row.wait.as_ref());
+        asked.is_some_and(|(chain, wait)| is_within_the_task(&wait.link, chain, row.id))
+    }
+
     fn ask_of(&self, row: &Row) -> Ask {
         let link = row.wait.as_ref().map(|wait| wait.link.as_str());
         let link = link.unwrap_or_default();
-        let place = Place::of(link, &self.labels);
+        let place = match self.asks_within_itself(row) {
+            true => Place::within_the_task(),
+            false => Place::of(link, &self.labels),
+        };
         Ask {
             id: row.id.to_string(),
             title: row.title.clone(),
@@ -177,6 +197,9 @@ impl List {
                 if let Some(task) = row(at).map(|row| row.id) {
                     self.pick(task, in_a_new_window, cx);
                 }
+            }
+            Pressed::Answer(at) if row(at).is_some_and(|row| self.asks_within_itself(row)) => {
+                self.pressed_yours(Pressed::Open(at, false), cx);
             }
             Pressed::Answer(at) => {
                 if let Some(wait) = row(at).and_then(|row| row.wait.as_ref()) {

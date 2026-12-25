@@ -8,7 +8,9 @@ use store::standings::{On, Stage, Standing};
 use crate::attributed::report;
 use crate::discussed::{bind_for, close_bound, follow, retell, take_back, tell, wake};
 use crate::filed::{Made, made_in, register_opened};
-use crate::heard::{announce_progress, announce_status, hear_link, hear_links, hears, unhear_link};
+use crate::heard::{
+    announce_progress, announce_status, hear_link, hear_links, hears, is_its_own_talk, unhear_link,
+};
 use crate::said::{Message, message};
 use crate::stages::ended;
 use crate::state::{
@@ -491,6 +493,21 @@ pub(crate) fn unlink(ctx: &ExecCtx, id: TaskId, link: String) -> Result<(), Erro
     Ok(())
 }
 
+fn may_be_waited_on(ctx: &QueryCtx, id: TaskId, linked: &str) -> Result<(), Error> {
+    if !hears(ctx, linked)? {
+        return Err(invalid(format!(
+            "a task waits only on something of this network, and {linked} names nothing here. {}",
+            links_here(ctx)
+        )));
+    }
+    match crate::state::CLOSED.get(ctx, &(id, linked.to_owned()))? {
+        Some(ended) => Err(wrong_state(format!(
+            "{linked} is over since task {id} linked it ({ended}): nothing is left to wait on there"
+        ))),
+        None => Ok(()),
+    }
+}
+
 pub(crate) fn await_on(
     ctx: &ExecCtx,
     id: TaskId,
@@ -506,21 +523,22 @@ pub(crate) fn await_on(
             task.status
         )));
     }
-    if !hears(ctx, &linked)? {
-        return Err(invalid(format!(
-            "a task waits only on something of this network, and {linked} names nothing here. {}",
-            links_here(ctx)
-        )));
-    }
-    if let Some(ended) = crate::state::CLOSED.get(ctx, &(id, linked.clone()))? {
-        return Err(wrong_state(format!(
-            "{linked} is over since task {id} linked it ({ended}): nothing is left to wait on there"
-        )));
+    let is_its_own_talk = is_its_own_talk(ctx, id, &linked)?;
+    match is_its_own_talk {
+        true if awaited.is_none() => {
+            return Err(invalid(format!(
+                "task {id} waits on its own conversation only for someone's answer: say whose in awaited"
+            )));
+        }
+        true => {}
+        false => may_be_waited_on(ctx, id, &linked)?,
     }
     if waits_so_already(ctx, id, (&linked, awaited), beside)? {
         return Ok(());
     }
-    link(ctx, id, linked.clone())?;
+    if !is_its_own_talk {
+        link(ctx, id, linked.clone())?;
+    }
     let at = stamp(ctx)?;
     set_status_at(ctx, id, Status::Waiting, at)?;
     let mut task = stored(ctx, id)?;

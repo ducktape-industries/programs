@@ -53,6 +53,14 @@ pub(super) fn hosting(answered: Arc<AtomicBool>) -> TestAppContext {
 }
 
 fn asking(asks: &'static [u32], answered: Arc<AtomicBool>) -> TestAppContext {
+    asking_by(asks, answered, waits)
+}
+
+fn asking_by(
+    asks: &'static [u32],
+    answered: Arc<AtomicBool>,
+    waits: impl Fn() -> Vec<(u32, ::task::Wait)> + 'static,
+) -> TestAppContext {
     let cx = hosted(false);
     cx.host().handle::<Asked<::task::Task>>(move |query| {
         let answered = answered.load(Ordering::SeqCst);
@@ -142,6 +150,39 @@ fn what_waits_on_the_reader_leads_the_list_and_answer_opens_where_to_answer() {
         assert!(!shows_task(&cx), "the place opens, not the task");
         press(&mut cx, "asks-told");
         assert!(shows_task(&cx));
+    }
+}
+
+#[test]
+fn a_question_asked_inside_a_task_is_answered_there() {
+    let wait = |link: &str| {
+        let wait = ::task::Wait {
+            link: format!("duck://example-0a1b2c3d/@ducktape-industries/{link}"),
+            awaited: Some(EDDY),
+            state: WaitState::Waiting,
+            at: at(21, NOW - 2 * HOUR),
+        };
+        vec![(ASKS_EDDY, wait)]
+    };
+    let in_the_talk = "conversations/%40ducktape-industries/task/task/1720/9";
+    let cases = [
+        ("task/1720/9", false),
+        ("task/1720/9", true),
+        (in_the_talk, false),
+        (in_the_talk, true),
+    ];
+    for (link, touch) in cases {
+        let cx = asking_by(&[ASKS_EDDY], Arc::default(), move || wait(link));
+        let mut cx = sees(cx, Some(EDDY), touch);
+        reads_in_order(&cx, &["Payment words", "Answer", "In this task,"]);
+        press(&mut cx, "asks-answer");
+        assert!(shows_task(&cx), "the task opens, where it is answered");
+        assert!(cx.host().visited(LinkPlace::Beside).is_empty());
+        has(&cx, &["Waits for your answer"]);
+        assert!(cx.find("task-answer").is_none(), "the field is under it");
+        details(&mut cx);
+        has(&cx, &["Waits for your answer in this task"]);
+        assert!(!cx.interactivity("task-wait-0").focusable);
     }
 }
 

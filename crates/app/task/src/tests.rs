@@ -2173,6 +2173,45 @@ fn a_wait_on_a_persons_reply_is_listed_for_them_and_their_own_post_there_tells_t
 }
 
 #[test]
+fn a_question_asked_inside_a_task_is_answered_by_a_post_anywhere_in_its_conversation() {
+    let itself = "duck://net-725bcad1/@ducktape-industries/task/1104";
+    let its_talk = "duck://net-725bcad1/@ducktape-industries/conversations/%40ducktape-industries/task/task/1104";
+    for link in [
+        format!("{itself}/4"),
+        itself.into(),
+        format!("{its_talk}/4"),
+    ] {
+        let host = host_numbered_from(1104);
+        let id = open_linking(&host, CHANGE);
+        assert!(
+            await_on(&host, id, &link, None).is_err(),
+            "{link} names no one"
+        );
+        await_on(&host, id, &link, Some(ORTHORY)).unwrap();
+        assert_eq!(
+            linked(&host, id),
+            [CHANGE],
+            "a task links no part of itself"
+        );
+        host.take_emitted();
+        let elsewhere = [
+            posted(resource(id), Some(5), 18),
+            posted(general(), None, ORTHORY),
+        ];
+        for post in elsewhere {
+            announce(&host, post).unwrap();
+            assert_eq!(wait_state(&host, id), Some(WaitState::Waiting), "{link}");
+        }
+        host.take_emitted();
+        announce(&host, posted(resource(id), Some(5), ORTHORY)).unwrap();
+        assert_eq!(woke(&host).0, [TECH], "{link}");
+        answer_tell(&host, Outcome::Applied { output: vec![] });
+        assert_eq!(wait_state(&host, id), None, "{link}");
+        assert_eq!(task(&host, id).status, Status::Active);
+    }
+}
+
+#[test]
 fn a_wait_on_a_block_ends_on_a_post_at_that_block_and_on_none_at_another_of_its_page() {
     for link in [BLOCK_TALK, BLOCK] {
         let host = host_numbered_from(1104);

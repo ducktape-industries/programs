@@ -92,7 +92,7 @@ fn at_work(view: &Tasks, task: &Head) -> Vec<(u64, String)> {
 fn at_a_wait(view: &Tasks, task: &Head, wait: &Wait) -> Vec<AtIt> {
     match (&view.chain, wait.unwoken) {
         (Some(chain), false) => {
-            let place = view.place_of(&wait.link);
+            let place = view.place_of(task.id, wait);
             hands::at_a_wait(&view.at_work, chain, task.owner, wait, &place)
         }
         _ => Vec::new(),
@@ -109,7 +109,7 @@ fn waited_for(view: &Tasks, task: &Head) -> String {
             .chain(at_it.iter().map(|at| at.agent));
         let mut who: Vec<String> = who.map(|account| view.who(Some(account))).collect();
         if who.is_empty() {
-            who.push(view.place_of(&wait.link).called);
+            who.push(view.place_of(task.id, wait).called);
         }
         for name in who {
             if !names.contains(&name) {
@@ -419,7 +419,7 @@ fn next(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) -
 }
 
 impl Tasks {
-    fn is_in_the_flow(&self, task: u32, wait: &Wait) -> bool {
+    pub(crate) fn is_in_the_flow(&self, task: u32, wait: &Wait) -> bool {
         let chain = self.chain.as_deref();
         chain.is_some_and(|chain| words::is_within_the_task(&wait.link, chain, task))
     }
