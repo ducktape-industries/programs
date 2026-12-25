@@ -525,16 +525,6 @@ pub(crate) async fn rejoin(ctx: &Ctx, id: u64, config: BlobId) -> Option<Result<
     None
 }
 
-pub(crate) fn summary_cut(ctx: &ExecCtx, id: u64, cut: String) -> Result<(), Error> {
-    let mut row = thread(ctx, id)?;
-    crate::summaries::clear(ctx, id);
-    crate::summaries::unanswered(ctx, &mut row, cut)?;
-    settle(ctx, &mut row)?;
-    THREADS.put(ctx, &id, &row);
-    answered(ctx, id);
-    Ok(())
-}
-
 pub(crate) enum Rejoin {
     Turn {
         upto: u64,

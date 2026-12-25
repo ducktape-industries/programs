@@ -1,7 +1,9 @@
-//! A turn the model refused (stop reason `refusal`) leaves the context and is asked once more,
-//! told to the conversation alone; a second refusal in a row gives its input up to the manager, and
-//! the place the conversation lives in hears that one, since no answer is coming there.
-use ::program::{Ctx, Error, ExecCtx};
+//! A turn the model refused (stop reason `refusal`) is not kept and is asked once more. Refused again, its conversation
+//! compacts and the same input is asked once from there; refused there too, or with nothing to compact, the input is given up.
+//! The place the conversation lives in hears in plain words that it was shortened, or that no answer is coming.
+use ::program::{Ctx, Error, ExecCtx, QueryCtx};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use conversations_contract::message::Status;
 use store::{Map, Set};
 
 use crate::state::ACTIVITY_ORIGINS;
@@ -10,10 +12,24 @@ use crate::{Body, Place, Said, ThreadRow, Wire, wire};
 
 pub(crate) const REFUSED_ONCE: Set<u64> = Set::new("refused-once/");
 pub(crate) const STOP_DETAILS: Map<u64, String> = Map::new("stop-details/");
+pub(crate) const FRESH_STARTS: Map<u64, FreshStart> = Map::new("fresh-start/");
 
-pub(crate) struct GaveUp {
+/// The one fresh start a conversation gets for an input the model refused twice in a row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshDeserialize, BorshSerialize, BorshSchema)]
+pub(crate) enum FreshStart {
+    /// It compacts before the input is asked again.
+    Due,
+    /// It compacted, and the input is asked from there.
+    Compacted,
+}
+
+pub(crate) const SHORTENED: &str = "the model would not answer here, so this conversation is being shortened and the last message is asked once more from there";
+pub(crate) const NOT_ANSWERED: &str = "the model would not answer the last message, so no answer to it is coming; the next message is answered as usual";
+
+pub(crate) struct Told {
     place: Place,
-    detail: String,
+    status: Status,
+    detail: &'static str,
 }
 
 pub(crate) fn stopped(ctx: &ExecCtx, thread: u64, wire: Wire, data: &[u8]) {
@@ -26,26 +42,68 @@ pub(crate) fn refused(
     ctx: &ExecCtx,
     thread: &mut ThreadRow,
     reply: &wire::Reply,
-) -> Result<Option<GaveUp>, Error> {
+) -> Result<Option<Told>, Error> {
     crate::tallies::turned(ctx, thread.id, &reply.usage)?;
     let refusal = described(ctx, thread, reply)?;
-    let asked_again = !REFUSED_ONCE.has(ctx, &thread.id);
-    if asked_again {
+    let had_its_fresh_start = FRESH_STARTS.has(ctx, &thread.id);
+    let first_in_a_row = !had_its_fresh_start && !REFUSED_ONCE.has(ctx, &thread.id);
+    if first_in_a_row {
         REFUSED_ONCE.insert(ctx, &thread.id);
         let text = format!(
             "{refusal}: what it said is left out of the conversation, and harness asks it once more"
         );
-        append(ctx, thread, Body::Notice { text: text.clone() })?;
-        crate::usage::model_retried(ctx, thread, &text)?;
+        asks_again(ctx, thread, text)?;
         return Ok(None);
     }
-    REFUSED_ONCE.remove(ctx, &thread.id);
-    let detail = format!(
-        "{refusal}, again after harness asked it once more: harness gives its input up and hands the conversation to its manager"
-    );
+    if crate::model_change::active(ctx, thread.id)? {
+        let text = format!("{refusal}, again after harness asked it once more");
+        give_up(ctx, thread, text)?;
+        return Ok(None);
+    }
     let place = lives_in(ctx, thread)?;
-    give_up(ctx, thread, detail.clone())?;
-    Ok(place.map(|place| GaveUp { place, detail }))
+    let compacts = !had_its_fresh_start && crate::turns::has_a_settled_prefix(ctx, thread)?;
+    let (status, detail) = match compacts {
+        true => {
+            FRESH_STARTS.put(ctx, &thread.id, &FreshStart::Due);
+            let text = format!(
+                "{refusal}, again after harness asked it once more: harness compacts the conversation and asks its input once from there"
+            );
+            asks_again(ctx, thread, text)?;
+            (Status::Note, SHORTENED)
+        }
+        false => {
+            append(ctx, thread, Body::Notice { text: refusal })?;
+            give_up(ctx, thread, NOT_ANSWERED.to_owned())?;
+            (Status::Failed, NOT_ANSWERED)
+        }
+    };
+    Ok(place.map(|place| Told {
+        place,
+        status,
+        detail,
+    }))
+}
+
+fn asks_again(ctx: &ExecCtx, thread: &mut ThreadRow, text: String) -> Result<(), Error> {
+    append(ctx, thread, Body::Notice { text: text.clone() })?;
+    crate::usage::model_retried(ctx, thread, &text)
+}
+
+pub(crate) fn compacts(ctx: &QueryCtx, thread: u64) -> Result<bool, Error> {
+    Ok(FRESH_STARTS.get(ctx, &thread)? == Some(FreshStart::Due))
+}
+
+pub(crate) fn compacted(ctx: &ExecCtx, thread: u64) -> Result<(), Error> {
+    if compacts(ctx, thread)? {
+        FRESH_STARTS.put(ctx, &thread, &FreshStart::Compacted);
+    }
+    Ok(())
+}
+
+pub(crate) fn cleared(ctx: &ExecCtx, thread: u64) {
+    REFUSED_ONCE.remove(ctx, &thread);
+    STOP_DETAILS.remove(ctx, &thread);
+    FRESH_STARTS.remove(ctx, &thread);
 }
 
 pub(crate) fn refused_after_calls(
@@ -59,8 +117,13 @@ pub(crate) fn refused_after_calls(
     append(ctx, thread, Body::Notice { text })
 }
 
-pub(crate) async fn tell(ctx: &Ctx, id: u64, gave_up: Option<GaveUp>) {
-    let Some(GaveUp { place, detail }) = gave_up else {
+pub(crate) async fn tell(ctx: &Ctx, id: u64, told: Option<Told>) {
+    let Some(Told {
+        place,
+        status,
+        detail,
+    }) = told
+    else {
         return;
     };
     let Ok(row) = crate::agents::thread(ctx, id) else {
@@ -79,8 +142,8 @@ pub(crate) async fn tell(ctx: &Ctx, id: u64, gave_up: Option<GaveUp>) {
             group: format!("refused {}", row.id),
             subject: format!("conversation {}", row.id),
             link: ducklink::path(&ctx.env().program, &tail),
-            status: conversations_contract::message::Status::Failed,
-            detail,
+            status,
+            detail: detail.to_owned(),
             concerns: Vec::new(),
         },
         by: None,

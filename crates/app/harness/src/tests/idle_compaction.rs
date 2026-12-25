@@ -383,31 +383,63 @@ fn refused_until_nothing_is_left_to_cover(chain: &MockChain, thread: u64, from: 
 }
 
 #[test]
-fn an_idle_compaction_refused_as_too_long_covers_less_until_it_gives_up_and_retry_asks_it_whole() {
+fn an_idle_compaction_refused_to_the_end_leaves_no_error_and_waits_for_the_next_input() {
     let world = schemed();
     let chain = &world.chain;
     let thread = resting_after_an_answer(&world, 150_000);
     let asked = first_ask(chain, 6, 200).expect("it compacts within the hour");
     let covered = refused_until_nothing_is_left_to_cover(chain, thread, asked);
     assert!(covered.len() > 1, "it is asked again: {covered:?}");
-    assert!(called(chain).is_empty());
-    let errors = final_errors(&world);
-    let [error] = errors.as_slice() else {
-        panic!("one final error: {errors:?}");
-    };
+    let over = asked + covered.len() as u64;
+    assert!(final_errors(&world).is_empty());
+    let told = notices(chain, thread);
     assert!(
-        error.text.contains("no settled prefix fits"),
-        "{}",
-        error.text
+        told.iter()
+            .any(|text| text.contains("no settled prefix fits")),
+        "{told:?}"
     );
-    chain
-        .submit(signed(ADA), PROGRAM, &Op::Retry { thread })
-        .unwrap();
-    let asking = thread_row(chain, thread).asking;
+    assert_eq!(
+        first_ask(chain, over + 1, over + 400),
+        None,
+        "the same words would be refused again, so it is not asked each hour"
+    );
+    world.mention("m2", "still there?");
+    let (_, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::TURN);
+}
+
+#[test]
+fn an_idle_compaction_refused_after_a_wait_the_model_named_leaves_no_error() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = resting_after_an_answer(&world, 150_000);
+    let asked = first_ask(chain, 6, 200).expect("it compacts within the hour");
+    chain.at(asked + 1, (asked + 1) * BLOCK_MS);
+    let reset = (asked + 4) * BLOCK_MS / 1000;
+    super::resume::limited_until(chain, &reset.to_string());
+    assert_eq!(final_errors(&world).len(), 1, "the wait is listed");
+    let again = first_ask(chain, asked + 2, asked + 10).expect("it is asked at the reset");
+    refused_until_nothing_is_left_to_cover(chain, thread, again);
+    assert!(final_errors(&world).is_empty());
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let row = thread_row(chain, thread);
     assert!(
-        matches!(asking, Asking::Compacting { through } if through == covered[0]),
-        "{asking:?}"
+        !crate::failures::unresolved(&ctx, &row).unwrap(),
+        "nothing of the ask that ended still counts as failing"
     );
+}
+
+#[test]
+fn an_idle_compaction_no_node_reached_is_asked_again_with_nobody_pressing() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = resting_with(&world, 150_000);
+    let asked = first_ask(chain, 5, 200).expect("it compacts within the hour");
+    let (request, _) = open_request(chain);
+    chain.at(asked + 1, (asked + 1) * BLOCK_MS);
+    super::compaction_progress::cut_with_no_event(chain, &request);
+    super::compaction_progress::asks_its_summary_again(&world, thread, &request);
+    assert!(called(chain).is_empty(), "nothing waited behind it");
 }
 
 #[test]

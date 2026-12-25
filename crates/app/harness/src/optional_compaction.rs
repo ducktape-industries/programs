@@ -1,7 +1,7 @@
 //! A compaction asked only because a thread's context reached its agent's `compact_at` while the
 //! next answer still fits the model's window: when no answer comes for it, the turn behind it is
 //! asked uncompacted, and the thread is due to compact again before the turn after that.
-use ::program::{Error, ExecCtx};
+use ::program::{Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::Map;
 
@@ -13,7 +13,7 @@ pub(crate) enum OptionalCompaction {
     Failed,
 }
 
-pub(crate) fn passed_over(ctx: &ExecCtx, thread: u64) -> Result<bool, Error> {
+pub(crate) fn passed_over(ctx: &QueryCtx, thread: u64) -> Result<bool, Error> {
     let kept = OPTIONAL.get(ctx, &thread)?;
     Ok(kept == Some(OptionalCompaction::Failed))
 }

@@ -400,7 +400,7 @@ itself): its notice is there already, and a report would be input that asks agai
 model call or tool call answer that was lost follows the same rule. A person who
 manages is sent nothing, reads `FinalErrors`, and no chat notice of a failure concerns them. Scheduler wakes, notifications and Resume don't ask spent work
 before its next retry is due. A valid answered turn resets the allowance. A step that gives up (a final
-answer, a summary no answer came for, a configuration harness can't read) is listed in
+answer, a summary request the provider turned down for good, a configuration harness can't read) is listed in
 `FinalErrors` the same way, and harness asks nothing more of that conversation, an idle
 compaction included, until new input comes. `Retry { thread }` picks up every open conversation of an active agent whose model ask
 failed, retrying, spent or given up, at once with a fresh allowance: the input the step gave up
@@ -415,15 +415,22 @@ A turn the model refuses (stop reason `refusal`) is not kept: what it said leave
 conversation, as the provider asks, and harness asks the model once more at once, with a notice
 in the conversation. Each notice carries what the provider said of the refusal: the stop
 reason, its `stop_details` as the provider sent them (the model wire's `Reply` carries them), and
-any text the model said. A second refusal in a row gives the input up as a final error:
-`FinalErrors` holds it, an agent manager gets the report, and the place the conversation lives in
-(its bound place, else the public room its turn's input came from) hears it as a failed notice,
-since no answer is coming there; the conversation answers its next input. A refusal after the
+any text the model said. After a second refusal in a row harness compacts the conversation
+(`src/refusals.rs`, `fresh-start/`) and asks the same input once from the summary, or from the note
+that stands for a summary the model refused too; the place the conversation lives in (its bound
+place, else the public room its turn's input came from) hears one plain notice that it is being shortened and
+the message asked once more, which promises no answer.
+Refused from there as well, or with nothing settled to compact, the input itself is what the model
+refuses: it is given up as a final error, `FinalErrors` holds it, an agent manager gets the report,
+and that place hears a failed notice, since no answer is coming there; the conversation answers its next
+input. Neither notice carries the provider's words, which the transcript keeps. During a model change the
+second refusal fails the change. A refusal after the
 turn's tool calls started keeps the turn's whole blocks for their results, with the same notice
 in the conversation, and goes on from them.
-A place hears harness only where a person there has something to learn: a failed refusal notice
+A place hears harness only where a person there has something to learn: a refusal notice (the
+conversation is being shortened, or no answer is coming)
 and an ended-unanswered notice (no answer is coming), and a `delivery` notice to an author the
-agent never reads. A turn that goes on by itself (a refusal asked again, a model call a lost node
+agent never reads. A turn that goes on by itself (a first refusal asked again, a model call a lost node
 cut asked again, tool calls' answers lost to an update failed back to the model) is told to the
 conversation and in its manager's report, never to the place. `WithdrawResumeNotices { limit }`
 (anyone) deletes the resumed-turn lines (`harness-resume-<conversation>-<block>`) harness once
@@ -435,8 +442,8 @@ provider's answer, as failed, cut, withdrawn, or as lost with its node once halo
 model there, each told to the conversation as it ended. A harness update cuts the run that waits on
 the call; the update's first run for that conversation waits on the same call again with model's
 `Rejoin`, so its end, however it comes, still reaches the conversation. A turn whose reply streamed
-whole is recorded as it is, and one whose call model no longer holds ends with the cut, asked
-again. `Close` withdraws the call a conversation waits on. A retry whose
+whole is recorded as it is, and a turn or a summary whose call model no longer holds ends with the
+cut, asked again. `Close` withdraws the call a conversation waits on. A retry whose
 booking the scheduler refused (a frame at the kernel's nesting cap) keeps its row, and
 the next op harness runs books it. The conversation keeps its model
 and provider. `Query::Route { thread }` and `Query::Routes` record the last answerer, not
@@ -972,13 +979,15 @@ their place whose words name those frames and say to look in the transcript befo
 notice says why, the manager is told as for a final error, and the turn is asked from there. The
 summary that stood before stays in front of the note, and a second refusal widens the note that stands
 (`unsummarized/` keeps where it began) and adds no other. An idle compaction and a model
-change have no need to shrink the context, so a refusal leaves nothing out there: the first is a final
-error, as below, and the second a failed change. A summary no answer came for (cut, broken,
-unreadable, or a failure of any other class, an unpaid account's and a timeout's among them) says nothing of the words and leaves nothing out. Where the next answer needs it to fit
-the window, the conversation is idle with a final error, and the next input compacts again; it is not treated
-as a context overflow. Where the context only reached `compact_at` and
-the next answer still fits, a notice says why, that one turn is asked uncompacted, and the summary is
-asked again before the turn after it. The text of either names what the provider said of a refusal
+change have no need to shrink the context, so a refusal leaves nothing out there: the first is passed over
+with a notice, no error (one its earlier asks left listed goes too), until a later turn runs, and the second is a failed change. A summary no answer came for (cut, broken,
+unreadable, or a failure of any other class, an unpaid account's and a timeout's among them) says nothing of the words and leaves nothing out. A call that ended
+with no answer (cut, lost, unreached) is asked again on the path a turn's is (`resume::again`). So is one
+whose stream failed or can't be read, unless a turn can go on without it: where the context only reached
+`compact_at` and the next answer still fits, a notice says why, that one turn is asked uncompacted, and the
+summary is asked again before the turn after it. One the provider turned down for good, with no such turn, leaves
+the conversation idle with a final error, and the next input compacts again; it is not treated
+as a context overflow. The text of either names what the provider said of a refusal
 (its `stop_details`, as for a refused turn) and the provider's request id
 (`request-id`, `x-request-id`) when the answer carries one. A summary refused with HTTP 429/5xx or a
 retryable egress failure keeps the model-call retry path. Only an actual overflow
@@ -1000,7 +1009,7 @@ compaction once due stays due until its summary lands, it gives up, the model ch
 conversation closes, so one whose call is withdrawn or lost, or whose request the model
 refused for its length, its size or its images, is asked again, ahead of input that came
 meanwhile. One that fails with such input waiting says why in a notice and the input is asked
-uncompacted; with none waiting it gives up as any step does. One with nothing settled to cover
+uncompacted; with none waiting it is asked again, or gives up, as any step does. One with nothing settled to cover
 just ends. A server tool use that a later turn or input
 leaves unanswered is left out of requests and no longer holds a summary back; if the API finds the summary request
 itself too long, the next one covers less. When nothing the model already answered is

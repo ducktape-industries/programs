@@ -133,9 +133,11 @@ fn idle_for(ctx: &QueryCtx, row: &ThreadRow) -> Result<Option<u64>, Error> {
     let the_agents_current = CURRENT.get(ctx, &row.agent)? == Some(row.id);
     let changing_model = crate::model_change::active(ctx, row.id)?;
     let failing = crate::failures::unresolved(ctx, row)?;
+    let passed_over = crate::optional_compaction::passed_over(ctx, row.id)?;
+    let would_end_the_same = failing || passed_over;
     let quiet = open && at_rest && no_call_running && nothing_unseen && nothing_held;
     let woken_later =
         work_is_under_way || a_stream_is_watched || bound_to_a_place || the_agents_current;
-    let compacts = quiet && large && woken_later && !changing_model && !failing;
+    let compacts = quiet && large && woken_later && !changing_model && !would_end_the_same;
     Ok(lifetime.filter(|_| compacts))
 }

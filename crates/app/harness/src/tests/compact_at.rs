@@ -316,24 +316,21 @@ fn a_summary_no_answer_came_for_passes_one_turn_and_is_asked_again_before_the_ne
 }
 
 #[test]
-fn a_summary_the_window_needs_that_no_answer_came_for_is_one_final_error() {
+fn a_summary_the_window_needs_that_no_answer_came_for_is_asked_again() {
     let world = world();
     let chain = &world.chain;
     let thread = due_to_compact_after(&world, WINDOW);
+    let (request, _) = open_request(chain);
     unanswered(chain, model_wire::Class::Provider, "req_needed");
-    let errors = super::compaction_progress::errors(&world);
-    let [error] = errors.as_slice() else {
-        panic!("one final error: {errors:?}");
-    };
-    let said = &error.text;
-    assert!(said.contains("stream was cut"), "{said}");
-    assert!(said.contains("request-id: req_needed"), "{said}");
-    let row = thread_row(chain, thread);
-    assert_eq!((row.asking, row.summary), (Asking::Idle, None));
+    let told = notices(chain, thread);
     assert!(
-        called(chain).is_empty(),
-        "a turn the window cannot hold is not asked"
+        told.iter()
+            .any(|text| text.contains("request-id: req_needed")),
+        "{told:?}"
     );
+    super::compaction_progress::asks_its_summary_again(&world, thread, &request);
+    let (_, asked) = next_turn(chain);
+    assert!(asked.contains("and now?"), "{asked}");
 }
 
 #[test]

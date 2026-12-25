@@ -3503,6 +3503,42 @@
       }
     ],
     [
+      "FreshStart",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Due",
+              "FreshStart__Due"
+            ],
+            [
+              1,
+              "Compacted",
+              "FreshStart__Compacted"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "FreshStart__Compacted",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "FreshStart__Due",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Gateway",
       {
         "struct": {
@@ -17475,6 +17511,10 @@
               [
                 "stop-details/",
                 "String"
+              ],
+              [
+                "fresh-start/",
+                "FreshStart"
               ],
               [
                 "usage-execution/",

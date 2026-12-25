@@ -1,3 +1,4 @@
+use super::stranded::{listed_world, updated};
 use super::*;
 
 fn compacting(world: &World) -> u64 {
@@ -41,6 +42,32 @@ pub(super) fn errors(world: &World) -> Vec<FinalError> {
         panic!()
     };
     page.items
+}
+
+pub(super) fn cut_with_no_event(chain: &MockChain, request: &Called) {
+    let end = model::Op::End {
+        id: request.id,
+        events: 0,
+        end: model::End::Cut("connection error: timed out".into()),
+    };
+    by_node(chain, &end).unwrap();
+}
+
+pub(super) fn asks_its_summary_again(world: &World, thread: u64, request: &Called) {
+    let chain = &world.chain;
+    assert!(
+        errors(world).is_empty(),
+        "a call asked again is no final error"
+    );
+    assert!(called(chain).is_empty(), "it is asked at the next block");
+    chain.at(chain.env(PROGRAM).height + 2, chain.env(PROGRAM).time);
+    let (again, head) = open_request(chain);
+    assert_ne!(again.id, request.id);
+    assert_eq!(path(&head), model_wire::SUMMARY);
+    chain.at(again.made + 1, chain.env(PROGRAM).time);
+    summarized(chain, "summary after retry");
+    assert!(thread_row(chain, thread).summary.is_some());
+    assert!(errors(world).is_empty());
 }
 
 fn retryable_summary(answered: Answer) {
@@ -122,7 +149,7 @@ fn a_silent_summary_waits_with_no_deadline() {
 }
 
 #[test]
-fn a_cut_summary_stream_reports_once_without_committing_its_terminal() {
+fn a_cut_summary_stream_commits_nothing_and_is_asked_again_ahead_of_the_input_held() {
     let world = world();
     let chain = &world.chain;
     let thread = compacting(&world);
@@ -130,7 +157,7 @@ fn a_cut_summary_stream_reports_once_without_committing_its_terminal() {
     let (request, _) = open_request(chain);
     chain.at(request.made + 1, 0);
     event(chain, &request, 0, summary("must not commit after cut"));
-    world.mention("held", "held input must not restart the cut summary");
+    world.mention("held", "held input waits for the summary");
     by_node(
         chain,
         &model::Op::End {
@@ -140,17 +167,48 @@ fn a_cut_summary_stream_reports_once_without_committing_its_terminal() {
         },
     )
     .unwrap();
-    let stopped = thread_row(chain, thread);
-    assert_eq!(stopped.summary, before.summary);
-    assert_eq!(stopped.base, before.base);
-    assert_eq!(stopped.compact_before, before.compact_before);
-    assert_eq!(stopped.asking, Asking::Idle);
-    assert_eq!(stopped.held, 0);
-    assert_eq!(stopped.seen, stopped.last_input);
-    assert_eq!(errors(&world).len(), 1);
-    chain.at(request.made + 3, 0);
-    assert!(called(chain).is_empty());
-    assert_eq!(errors(&world).len(), 1);
+    let waiting = thread_row(chain, thread);
+    assert_eq!(waiting.summary, before.summary);
+    assert_eq!(waiting.base, before.base);
+    assert_eq!(waiting.compact_before, before.compact_before);
+    assert_eq!((waiting.asking, waiting.held), (Asking::Idle, 0));
+    assert!(waiting.due(), "its input still waits for an answer");
+    asks_its_summary_again(&world, thread, &request);
+    let (turn, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::TURN);
+    assert!(body(chain, &turn).to_string().contains("held input waits"));
+}
+
+#[test]
+fn a_summary_no_node_reached_is_asked_again() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = compacting(&world);
+    let (request, _) = open_request(chain);
+    chain.at(request.made + 1, 0);
+    cut_with_no_event(chain, &request);
+    asks_its_summary_again(&world, thread, &request);
+}
+
+#[test]
+fn a_summary_a_harness_update_cut_off_and_model_no_longer_holds_is_asked_again() {
+    let world = listed_world();
+    let chain = &world.chain;
+    let thread = compacting(&world);
+    let (request, _) = open_request(chain);
+    updated(chain, request.made + 1);
+    chain.cancel_parked(PROGRAM);
+    cut_with_no_event(chain, &request);
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
+        .unwrap();
+    let told = notices(chain, thread);
+    assert!(
+        told.iter()
+            .any(|text| text.contains("harness's code changed")),
+        "{told:?}"
+    );
+    asks_its_summary_again(&world, thread, &request);
 }
 
 #[test]
@@ -237,7 +295,7 @@ fn a_summary_lands_however_long_its_events_take_and_only_the_completed_stream_co
 }
 
 #[test]
-fn a_gap_in_a_summary_stream_is_a_final_error_without_a_partial_summary() {
+fn a_gap_in_a_summary_stream_commits_no_partial_summary_and_is_asked_again() {
     let world = world();
     let chain = &world.chain;
     let thread = compacting(&world);
@@ -262,8 +320,7 @@ fn a_gap_in_a_summary_stream_is_a_final_error_without_a_partial_summary() {
     let after = thread_row(chain, thread);
     assert_eq!((after.summary, after.base), (before.summary, before.base));
     assert_eq!(after.asking, Asking::Idle);
-    assert_eq!(errors(&world).len(), 1);
-    assert!(called(chain).is_empty());
+    asks_its_summary_again(&world, thread, &request);
 }
 
 #[test]
@@ -292,7 +349,7 @@ fn a_summary_restart_discards_the_old_terminal_and_repeats_do_not_replace_the_ne
 }
 
 #[test]
-fn a_completed_stream_without_a_summary_reports_instead_of_retrying() {
+fn a_completed_stream_without_a_summary_is_asked_again() {
     let world = world();
     let chain = &world.chain;
     let thread = compacting(&world);
@@ -301,8 +358,7 @@ fn a_completed_stream_without_a_summary_reports_instead_of_retrying() {
     event(chain, &request, 0, b": progress\n\n".to_vec());
     finish(chain, &request, 1);
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
-    assert_eq!(errors(&world).len(), 1);
-    assert!(called(chain).is_empty());
+    asks_its_summary_again(&world, thread, &request);
 }
 
 #[test]
@@ -341,7 +397,7 @@ fn real_summary_overflow_still_backs_off_and_exhaustion_leaves_the_prefix_out() 
 }
 
 #[test]
-fn a_failed_summary_stream_is_visible_and_a_later_input_can_try_again() {
+fn a_failed_summary_stream_is_asked_again_and_its_turn_follows() {
     let world = world();
     let chain = &world.chain;
     let thread = compacting(&world);
@@ -359,12 +415,7 @@ fn a_failed_summary_stream_is_visible_and_a_later_input_can_try_again() {
     );
     finish(chain, &request, 1);
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
-    assert_eq!(errors(&world).len(), 1);
-    assert!(called(chain).is_empty());
-    world.mention("retry", "try again now");
-    let (next, _) = open_request(chain);
-    chain.at(next.made + 1, 0);
-    summarized(chain, "recovered");
+    asks_its_summary_again(&world, thread, &request);
     let (next, _) = open_request(chain);
     chain.at(next.made + 1, 0);
     model_says(
@@ -376,7 +427,7 @@ fn a_failed_summary_stream_is_visible_and_a_later_input_can_try_again() {
 }
 
 #[test]
-fn data_after_a_summary_terminal_is_a_final_error_not_a_committed_summary() {
+fn data_after_a_summary_terminal_commits_no_summary_and_is_asked_again() {
     let world = world();
     let chain = &world.chain;
     let thread = compacting(&world);
@@ -387,11 +438,11 @@ fn data_after_a_summary_terminal_is_a_final_error_not_a_committed_summary() {
     finish(chain, &request, 2);
     assert_eq!(thread_row(chain, thread).summary, None);
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
-    assert_eq!(errors(&world).len(), 1);
+    asks_its_summary_again(&world, thread, &request);
 }
 
 #[test]
-fn a_summary_after_a_tool_result_that_no_answer_came_for_waits_for_retry_which_asks_it_again() {
+fn a_summary_after_a_tool_result_that_no_answer_came_for_is_asked_again_by_itself() {
     let world = super::schedule::schemed();
     let chain = &world.chain;
     let thread = world.opened("m1", "one", Some(WINDOW));
@@ -434,24 +485,7 @@ fn a_summary_after_a_tool_result_that_no_answer_came_for_waits_for_retry_which_a
     );
     finish(chain, &request, 1);
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
-    assert_eq!(errors(&world).len(), 1);
-    assert!(
-        called(chain).is_empty(),
-        "a given-up step asks nothing by itself"
-    );
-    chain.at(request.made + 2, 0);
-    chain
-        .submit(signed(ADA), PROGRAM, &Op::Retry { thread })
-        .unwrap();
-    let (again, head) = open_request(chain);
-    assert_eq!(path(&head), model_wire::SUMMARY);
-    assert_eq!(body(chain, &again), body(chain, &request));
-    let told = notices(chain, thread);
-    let last = told.last().unwrap();
-    assert!(last.starts_with("re-asked by account "), "{last}");
-    chain.at(again.made + 1, 0);
-    summarized(chain, "summary after retry");
-    assert!(thread_row(chain, thread).summary.is_some());
+    asks_its_summary_again(&world, thread, &request);
     let (turn, _) = open_request(chain);
     chain.at(turn.made + 1, 0);
     model_says(

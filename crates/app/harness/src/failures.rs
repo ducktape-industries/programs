@@ -174,7 +174,7 @@ fn answered(ctx: &ExecCtx, thread: &ThreadRow) -> Result<bool, Error> {
         .any(|(_, frame)| matches!(frame.body, Body::Turn { .. })))
 }
 
-pub(crate) fn compacted(ctx: &ExecCtx, thread: &ThreadRow) -> Result<(), Error> {
+pub(crate) fn compaction_over(ctx: &ExecCtx, thread: &ThreadRow) -> Result<(), Error> {
     let gave_up = COMPACTION_GAVE_UP.has(ctx, &thread.id);
     let asked_while_idle = crate::idle_compaction::due(ctx, thread.id);
     let was_the_failed_ask = gave_up || asked_while_idle;
@@ -197,8 +197,7 @@ pub(crate) fn cleared(ctx: &ExecCtx, thread: &ThreadRow) -> Result<(), Error> {
     let key = (thread.agent, thread.id);
     MODEL_FAILURES.remove(ctx, &thread.id);
     COMPACTION_GAVE_UP.remove(ctx, &thread.id);
-    crate::refusals::REFUSED_ONCE.remove(ctx, &thread.id);
-    crate::refusals::STOP_DETAILS.remove(ctx, &thread.id);
+    crate::refusals::cleared(ctx, thread.id);
     if FINAL_ERRORS.get(ctx, &key)?.is_some() {
         FINAL_ERRORS.remove(ctx, &key);
     }

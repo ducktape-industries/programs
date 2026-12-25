@@ -470,6 +470,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::usage::CURSOR.table(),
     crate::usage::ATTEMPTS.table(),
     crate::refusals::STOP_DETAILS.table(),
+    crate::refusals::FRESH_STARTS.table(),
     crate::usage::EXECUTIONS.table(),
     crate::usage::PURPOSE.table(),
     crate::usage::FRAME_KEYS.table(),

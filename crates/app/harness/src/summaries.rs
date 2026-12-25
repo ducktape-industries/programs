@@ -1,11 +1,12 @@
 //! Summary streams retain only their terminal answer. A summary the model refuses leaves what it
-//! would have covered out of the context (`unsummarized`); one no answer came for is a final error,
-//! unless the turn behind it can go on uncompacted.
+//! would have covered out of the context (`unsummarized`), or passes over an idle compaction; one no
+//! answer came for lets the turn behind it go on uncompacted, else is asked again as a turn is.
 use ::program::{Error, ExecCtx};
 use abi::role::halo::http;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::Map;
 
+use crate::resume::Failure;
 use crate::{Event, ThreadRow, Wire, wire};
 
 const STREAMS: Map<u64, SummaryStream> = Map::new("summary-stream/");
@@ -91,8 +92,7 @@ pub(crate) fn read(
     wire: Wire,
     response: &http::Response,
 ) -> wire::Summarized {
-    let streamed = response.status == 200 && response.body.is_empty();
-    if !streamed {
+    if !came_as_a_stream(response) {
         return wire::summarized(wire, response);
     }
     match STREAMS.get(ctx, &thread) {
@@ -120,34 +120,80 @@ pub(crate) fn read(
     }
 }
 
+fn came_as_a_stream(response: &http::Response) -> bool {
+    response.status == 200 && response.body.is_empty()
+}
+
 pub(crate) fn refused(
     ctx: &ExecCtx,
     thread: &mut ThreadRow,
     through: u64,
     text: String,
 ) -> Result<(), Error> {
-    let asked_while_idle = crate::idle_compaction::due(ctx, thread.id);
-    let asked_to_change_model = crate::model_change::active(ctx, thread.id)?;
-    let the_context_need_not_shrink_yet = asked_while_idle || asked_to_change_model;
-    if the_context_need_not_shrink_yet {
-        return unanswered(ctx, thread, text);
+    if crate::model_change::active(ctx, thread.id)? {
+        return gives_up(ctx, thread, text);
+    }
+    if crate::idle_compaction::due(ctx, thread.id) {
+        crate::turns::unhold(ctx, thread)?;
+        return pass_over_while_idle(ctx, thread, could_not_compact(&text));
     }
     crate::unsummarized::leave_out(ctx, thread, through, text)
 }
 
-pub(crate) fn unanswered(ctx: &ExecCtx, thread: &mut ThreadRow, text: String) -> Result<(), Error> {
+pub(crate) fn failed(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    text: String,
+    response: &http::Response,
+) -> Result<Option<Failure>, Error> {
+    if came_as_a_stream(response) {
+        return unanswered(ctx, thread, Failure::broke(text));
+    }
+    let failure = Failure::answered(text, response);
+    let asked_again = failure.again.is_some() && !thread.closed;
+    match asked_again {
+        true => Ok(Some(failure)),
+        false => unanswered(ctx, thread, failure),
+    }
+}
+
+pub(crate) fn unanswered(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    failure: Failure,
+) -> Result<Option<Failure>, Error> {
     crate::turns::unhold(ctx, thread)?;
-    let text = format!("the conversation could not compact: {text}");
     let input_came_while_idle = crate::idle_compaction::due(ctx, thread.id) && thread.due();
     if input_came_while_idle {
-        crate::idle_compaction::ended(ctx, thread.id);
-        crate::optional_compaction::pass_over(ctx, thread.id);
-        return crate::turns::go_on_uncompacted(ctx, thread, text);
+        pass_over_while_idle(ctx, thread, could_not_compact(&failure.text))?;
+        return Ok(None);
     }
-    match crate::optional_compaction::failed(ctx, thread.id)? {
-        true => crate::turns::go_on_uncompacted(ctx, thread, text),
-        false => crate::turns::give_up_compacting(ctx, thread, text),
+    if crate::optional_compaction::failed(ctx, thread.id)? {
+        crate::turns::go_on_uncompacted(ctx, thread, could_not_compact(&failure.text))?;
+        return Ok(None);
     }
+    let asked_again = failure.again.is_some() && !thread.closed;
+    if asked_again {
+        return Ok(Some(failure));
+    }
+    gives_up(ctx, thread, failure.text)?;
+    Ok(None)
+}
+
+fn pass_over_while_idle(ctx: &ExecCtx, thread: &mut ThreadRow, text: String) -> Result<(), Error> {
+    crate::failures::compaction_over(ctx, thread)?;
+    crate::idle_compaction::ended(ctx, thread.id);
+    crate::optional_compaction::pass_over(ctx, thread.id);
+    crate::turns::go_on_uncompacted(ctx, thread, text)
+}
+
+fn gives_up(ctx: &ExecCtx, thread: &mut ThreadRow, text: String) -> Result<(), Error> {
+    crate::turns::unhold(ctx, thread)?;
+    crate::turns::give_up_compacting(ctx, thread, could_not_compact(&text))
+}
+
+fn could_not_compact(why: &str) -> String {
+    format!("the conversation could not compact: {why}")
 }
 
 const REQUEST_IDS: [&str; 2] = ["request-id", "x-request-id"];
