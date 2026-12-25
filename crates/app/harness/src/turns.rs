@@ -6,14 +6,16 @@ use ::program::{
     wrong_state,
 };
 use egress_contract::{self as egress, http};
+use std::collections::BTreeSet;
 use std::future::{Future, poll_fn};
 use std::task::Poll;
 
 use crate::agents::{Agent, manual, opening_files, running, thread};
 use crate::calls::{Placed, place, refusal, run_call, take_back_showing};
 use crate::conversations::{binding, retire};
+use crate::copies::{self, Unread};
 use crate::listening::seed;
-use crate::pictures::{self, Looks, Picture, Tried, Unshown};
+use crate::pictures::{self, Looks, Picture, Unshown};
 use crate::providers::{self, Reach};
 use crate::resume::{self, Failure};
 use crate::routes::{self, Picked};
@@ -1071,6 +1073,14 @@ enum Step {
         wire: Wire,
         unshown: Vec<Unshown>,
     },
+    Take(Vec<Unread>),
+}
+
+// what this drive looked at and took already: what did not read then is not asked for again
+#[derive(Default)]
+struct Tried {
+    pictures: pictures::Tried,
+    files: BTreeSet<(String, BlobId)>,
 }
 
 impl Step {
@@ -1079,7 +1089,7 @@ impl Step {
             Step::Learn { asked, .. } | Step::Compact { asked, .. } | Step::Ask { asked, .. } => {
                 Some(asked)
             }
-            Step::Again(_) | Step::Look { .. } => None,
+            Step::Again(_) | Step::Look { .. } | Step::Take(_) => None,
         }
     }
 }
@@ -1112,7 +1122,7 @@ pub(crate) async fn rest(ctx: &Ctx, id: u64) -> Result<(), Error> {
     crate::public_activity::settled(ctx, &row)?;
     crate::owed::rested(ctx, id).await?;
     let given_work_rests = crate::given::carries_untold(ctx, id)?;
-    let worth_hearing = given_work_rests || crate::at_work::may_have_room(ctx, &row)?;
+    let worth_hearing = given_work_rests || crate::at_work::may_have_room(ctx, &row).await?;
     if worth_hearing {
         let rested = crate::Op::Rested { thread: id };
         ctx.emit(&ctx.env().program, &rested, ::program::Reply::None);
@@ -1197,6 +1207,7 @@ async fn take_step(ctx: &Ctx, id: u64, step: Step) -> Result<Calls, Error> {
         Step::Ask { asked, upto, parts } => return ask(ctx, id, asked, upto, parts).await,
         Step::Again(failure) => resume::again(ctx, id, failure).await?,
         Step::Look { wire, unshown } => pictures::show(ctx, id, wire, unshown).await?,
+        Step::Take(unread) => copies::take_for(ctx, id, unread).await?,
     }
     Ok(Vec::new())
 }
@@ -1213,11 +1224,19 @@ async fn drive(
         .chain(rejoins.into_iter().map(Work::Rejoin))
         .map(|started| Box::pin(work(ctx, id, started)))
         .collect();
-    let mut tried = Tried::new();
+    let mut tried = Tried::default();
     loop {
         if let Some(step) = claim(ctx, id, &tried)? {
-            if let Step::Look { unshown, .. } = &step {
-                tried.extend(unshown.iter().map(|at| (at.seq, at.index)));
+            match &step {
+                Step::Look { unshown, .. } => {
+                    let looked = unshown.iter().map(|at| (at.seq, at.index));
+                    tried.pictures.extend(looked);
+                }
+                Step::Take(unread) => {
+                    let taken = unread.iter().map(|one| (one.path.clone(), one.file));
+                    tried.files.extend(taken);
+                }
+                Step::Learn { .. } | Step::Compact { .. } | Step::Ask { .. } | Step::Again(_) => {}
             }
             pending.push(Box::pin(work(ctx, id, Work::Step(step))));
         }
@@ -1274,6 +1293,12 @@ fn claim(ctx: &ExecCtx, id: u64, tried: &Tried) -> Result<Option<Step>, Error> {
         .get(ctx, &(id, thread.last_input))?
         .is_some_and(|frame| frame.body.heard_input() || matches!(frame.body, Body::Notice { .. }));
     let new_turn = idle && thread.open_calls == 0 && new_input;
+    let mut unread = copies::before_asking(ctx, &thread, &agent, new_turn)?;
+    unread.retain(|one| !tried.files.contains(&(one.path.clone(), one.file)));
+    if !unread.is_empty() {
+        let taking = pictures::looking(ctx, id)?;
+        return Ok((!taking).then_some(Step::Take(unread)));
+    }
     if new_turn {
         crate::public_activity::begin(ctx, &thread)?;
         crate::public_activity::clear_tools(ctx, id)?;
@@ -1366,7 +1391,7 @@ fn plan(
     if pictures::looking(ctx, thread.id)? {
         return Ok(None);
     }
-    let unshown = pictures::unshown(ctx, thread, asked.wire, tried)?;
+    let unshown = pictures::unshown(ctx, thread, asked.wire, &tried.pictures)?;
     if !unshown.is_empty() {
         let wire = asked.wire;
         return Ok(Some(Step::Look { wire, unshown }));

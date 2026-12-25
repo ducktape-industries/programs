@@ -54,6 +54,41 @@ drops a claim's rows before it asks, the one `Held` reads among them, and puts t
 nothing else keeps the blob. So bundles other accounts put naming the same blob, which may never be
 held, cost neither one anything.
 
+## Storages
+
+A network may keep the bodies no block reads, such as file chunks, in storages, so a validator's disk
+holds little more than the state. Core's README ("Stowed blobs") says what the kernel and each node do;
+this program holds the few rows the network decides with, and no row for a blob:
+
+- `List { storage }`, by the validators' vote, lists a place: its name, the label written in it, the
+  program that runs it, its halo node and its lane. `Unlist { name }` takes one off, and what it has
+  stays there, so listing the same place again opens it. One place is never listed twice.
+- `Copies { copies }`, by the vote too, says how many listed storages must have a body before a
+  validator deletes its own: 0, as a network begins, for never, and it brings every body back.
+- `Stand { label, stopped }` is how a storage does, said by the program it is listed with as that
+  changes. It also has every node ask the storages again.
+- `Offer { title }` is a program saying it runs storages, so the screens offer it.
+- `Stow { page }`, by a current validator's key, says the next page of the pass over what programs held
+  before the first storage was listed, as that validator's node found it: each blob's kind and length
+  comes from its body, which no block reads. This program keeps the id of the page each validator said
+  last, and once a quorum said the same one the kernel stows its blobs and the pass moves on. A page
+  carries how many kinds its pass covers, and a kind said since begins another. Nodes send it by
+  themselves.
+
+A program whose blocks read such bodies loses them at the first listing, so `List` refuses the
+network's first storage while there is one, and `Readers` names it. The kernel keeps who did from the
+version these storages came with, and a program that runs other code since is named no more.
+
+`Storages` answers the list with how each does, `Stowed` what the network keeps of blobs, and `Stowage`
+how far the node that answers is: what it still has, what it let go of and what each storage told it.
+Which storage has which body is each validator's to ask, on the storage's lane, and is never here.
+
+When the last program lets go of a body that a bundle still names, the kernel leaves the blob in this
+program's name, since the bundle keeps it readable. `Taken` does not count that as a program holding
+it, and `Taken` and `Release` give it up with the claim.
+
+## Bundles before the index
+
 `Index { limit }` indexes the bundles recorded before blobs kept these rows, `limit` of them a
 frame after the last one the walk reached, and returns whether it reached the last bundle. Until
 it has, `Held` and `Taken` read every bundle that names the blob, and `Release` does not see an

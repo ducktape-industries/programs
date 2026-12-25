@@ -553,6 +553,8 @@ pub(crate) async fn recover(
     id: u64,
 ) -> Result<(crate::turns::Calls, Vec<Rejoin>), Error> {
     let since = crate::cut_off::switched(ctx).await?;
+    let agent = thread(ctx, id)?.agent;
+    crate::copies::ready(ctx, crate::copies::settings(ctx, [agent])?).await?;
     lost_writes(ctx, id).await?;
     let mut rejoins = lost_streams(ctx, id, since).await?;
     let mut calls = crate::calls::unrelayed(ctx, id, since)?;

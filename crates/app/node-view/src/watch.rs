@@ -3,6 +3,7 @@
 use crate::health::History;
 use crate::peers::Peers;
 use crate::storage::Storage;
+use crate::stowed::Stowed;
 use crate::tip::Tip;
 use crate::traffic::Traffic;
 use crate::{Nodes, tell};
@@ -31,10 +32,12 @@ impl Nodes {
         self.traffic = Some(traffic);
         self.peers = Some(cx.new(|_| Peers::default()));
         self.storage = Some(cx.new(|_| Storage::default()));
+        self.stowed = Some(cx.new(|_| Stowed::default()));
         self.pane_moved(cx);
         self.read_the_members_and_the_disk(cx);
         self.watch_heads(cx);
         self.read(cx);
+        self.read_storages(cx);
     }
 
     pub(crate) fn network_changed(&mut self, cx: &mut Context<Self>) {
@@ -90,5 +93,6 @@ impl Nodes {
     fn read_the_members_and_the_disk(&mut self, cx: &mut Context<Self>) {
         tell(&self.peers, cx, Peers::read);
         tell(&self.storage, cx, Storage::read);
+        tell(&self.stowed, cx, Stowed::read);
     }
 }

@@ -61,9 +61,16 @@ pub(crate) type Reading = Box<dyn FnOnce(&[u8]) -> Result<Value, Error>>;
 
 pub(crate) type Following = Box<dyn FnOnce(&ExecCtx, &[u8]) -> Result<Run, Error>>;
 
+/// What follows the bytes of the files a run asked for, in their order.
+pub(crate) type Reads = Box<dyn FnOnce(&ExecCtx, Vec<Vec<u8>>) -> Result<Run, Error>>;
+
 pub(crate) enum Run {
     Gather(Vec<gather::Call>),
     Done(Value),
+    Files {
+        files: Vec<(String, Option<BlobId>)>,
+        then: Reads,
+    },
     Write(Vec<Write>),
     Read {
         writes: Vec<Write>,
@@ -148,12 +155,12 @@ pub(crate) trait ReadTool {
 
 pub(crate) type Runs = fn(&ExecCtx, &Seat, Value) -> Result<Run, Error>;
 
-pub(crate) type Reads = fn(&QueryCtx, &Seat, Value) -> Result<Value, Error>;
+pub(crate) type Answers = fn(&QueryCtx, &Seat, Value) -> Result<Value, Error>;
 
 #[derive(Clone, Copy)]
 pub(crate) enum Act {
     Run(Runs),
-    Read(Reads),
+    Read(Answers),
 }
 
 pub(crate) struct Entry {
@@ -267,7 +274,7 @@ pub(crate) const CATALOG: &[Entry] = &[
     entry::<files::SetList>(),
     entry::<files::Remove>(),
     entry::<files::Move>(),
-    entry::<files::Diff>(),
+    read_entry::<files::Diff>(),
     entry::<image::View>(),
     entry::<image::Generate>(),
     entry::<chat::Channels>(),

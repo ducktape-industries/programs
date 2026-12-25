@@ -94,6 +94,16 @@ title = "Compute"
 summary = "confined runs on members' machines, each claimed by a node that offers it"
 
 [[programs]]
+id = "ducktape-industries/storage-folder"
+title = "Storage in a folder"
+summary = "keeps the contents of files in a folder on a computer you choose, so a validator needs only a small disk"
+
+[[programs]]
+id = "ducktape-industries/storage-bucket"
+title = "Storage in a bucket"
+summary = "keeps the contents of files in a bucket such as R2 or S3, so a validator needs only a small disk"
+
+[[programs]]
 id = "ducktape-industries/forge-ci"
 title = "CI"
 summary = "runs a repository's workflows once someone turns them on, and reports each job on its commit"

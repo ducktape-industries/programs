@@ -1,0 +1,14 @@
+[package]
+name = "storage-words"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# What every program that runs storages speaks, whoever made it: the fields its places are set by,
+# each node's place, and the placement's words the program carries to the blobs program.
+[dependencies]
+abi = { workspace = true }
+blob = { workspace = true }
+borsh = { workspace = true }
+# `#[derive(Described)]`: each op and query told to agents with an example
+program = { path = "../../sdk/program" }

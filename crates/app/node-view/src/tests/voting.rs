@@ -98,7 +98,7 @@ fn programs_answer(cx: &TestAppContext, read_at: u64, scheduled: Vec<programs::P
     });
 }
 
-fn sheet_over(
+pub(super) fn sheet_over(
     cx: TestAppContext,
     signer: &[u8],
     needed: u64,

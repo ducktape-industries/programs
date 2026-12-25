@@ -94,6 +94,10 @@ impl Nodes {
             self.chain = chain;
             self.network_changed(cx);
         }
+        if self.storages.reader != session.account {
+            self.storages.reader = session.account;
+            cx.notify();
+        }
         let signer = design::unhex(&session.signer).filter(|key| !key.is_empty());
         if signer != self.voting.signer {
             self.voting.voices.clear();
@@ -212,7 +216,7 @@ impl Nodes {
         cx.notify();
     }
 
-    fn vote(&mut self, asked: Vec<Asked>, cx: &mut Context<Self>) {
+    pub(crate) fn vote(&mut self, asked: Vec<Asked>, cx: &mut Context<Self>) {
         self.voting.outcome = None;
         self.voting.pressed_on = self.open();
         let host = cx.host();
@@ -245,7 +249,7 @@ impl Nodes {
     }
 }
 
-async fn cast(host: &Host, motion: Motion) -> Result<String, String> {
+pub(crate) async fn cast(host: &Host, motion: Motion) -> Result<String, String> {
     let answer = host.ask::<Submit<Valset>>(Op::Vote(motion.clone())).await;
     match motion {
         Motion::Role { .. } => {

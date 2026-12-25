@@ -39,7 +39,8 @@ Missing facts or an unknown interval are not zero throughput and are shaded on t
 measured empty block can have zero throughput.
 
 Finalized-head events refresh node status, validator observations, every member's path, storage, the
-latest history window and, while this node's pane is open, its traffic. Historical windows stay put.
+latest history window, while this node's pane is open its traffic, and while the network lists a
+storage what this node let go of. Historical windows stay put.
 A live facts read finishes before a newer head is fetched, keeping the last completed range visible
 while updating. Explicit range changes and Refresh cancel that read rather than waiting for it.
 Stream failure or completion is explicit. There is no clock subscription or inferred silence
@@ -89,6 +90,43 @@ the row and confirmation show the full founding identity, epoch length, historic
 activation heights and both responder assignments. Nodes reads valset `Waiting`, and says it can't read
 a motion of a kind it does not know, with no Vote on that row alone.
 
+### Storage
+
+Between Height and History, where the network's `blobs` takes storages (an older one refuses
+`Storages`, and there is no block): where the contents of its files are. The rows come from
+`Storages` and are read again as they change; the amounts come from `Stowage`, which is the
+connected node's own word, so it is asked again at each new head while the network lists a storage,
+and never recorded as a read. Another node may have let go of more or less, so what one said goes as
+the app connects to the next.
+
+- With no storage it says what one is. A reader whose key votes gets Add storage; another reads that
+  the validators' vote adds one. While blocks of a program still read what a storage would take
+  (`Readers`), Add storage waits and the program to update first is named.
+- With storages: In storage (what this node let go of) and Not moved yet (what it still has), then a
+  row for each: Taking files, Has every file, Stopped with its reason, or Giving files back after the
+  rule went back to Never. A storage has every file once this node was told so of each one and the
+  pass over the files from before the first storage ended (`Stowing::Done`). One storage alone says
+  that losing it loses the files. A `List` other validators still vote on shows as a gathering row.
+- The rule, Validators delete a file once…, is Never or a number of storages, up to those listed.
+  Never asks first, with what this node fetches and the room it has.
+
+Add storage asks any program that offers itself to `blobs` (`Offers`) for its form
+(`storage_words`), so a kind someone publishes later shows here with no change to this view. One
+press runs the program on the picked node of the reader's, where it does not run yet, sets its
+place, waits until the node wrote, read and deleted a file there, and only then votes `List`, and
+`Copies` where the rule changes. A place that fails, or a `List` that is refused, says why in the
+form; leaving the form then drops every place it had set and stops what it had started. Once `List`
+is cast the form is over: the place stays while the votes gather or where no answer tells what became
+of it, places tried on another node or kind before it are taken back, and a `Copies` that fails shows
+as what the vote did. A place the chain keeps, as the network lists it, is never stopped. A secret
+field is sealed to that node's key and never read back: left empty, it stays as it was. A node has
+one place of each kind.
+
+A row opens its storage: what it has and lacks, its settings, Change settings and Try again for the
+account that set it, and Take out for a voter. Taking one out says how much only it may have (what
+this node let go of and no other listed storage was said to have), and lowers the rule where fewer
+storages are left, after `Unlist`, so no file is deleted on the word of the one that leaves.
+
 ## This node
 
 A `host.route` of `here` opens this pane, as soon as the node's status has landed; any other route
@@ -131,8 +169,9 @@ so an answer draws those parts and one that moves nothing they show draws none:
 | The blocks of the window, each head it follows the tip | `History` | the figures, the strip, the charts |
 | Every member's path and payload, each head | `Peers` | the list, a member's pane, the table's Out and In |
 | The table's page, each head while its pane is open | `Traffic` | the table |
-| Disk and state, each head | `Storage` | this node's pane, and its row by the whole percent |
-| Members, names, motions, the roster and web access, when their programs write | the root | every part |
+| Disk and state, each head | `Storage` | this node's pane, a storage's page by the room left, and this node's row by the whole percent |
+| What this node let go of, each head while the network lists a storage | `Stowed` | the Storage block and its pages |
+| Members, names, motions, the storages, the roster and web access, when their programs write | the root | every part |
 
 In the list a row is drawn again only when its own words move. An older window of blocks reads nothing
 at a head and rests, and so does the vote while no change is scheduled. The page's header, which says

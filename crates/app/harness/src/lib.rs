@@ -16,6 +16,7 @@ mod codec;
 pub mod config;
 mod context_shares;
 mod conversations;
+mod copies;
 mod covers;
 mod cut_off;
 mod deploy;

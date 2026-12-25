@@ -269,7 +269,7 @@ fn a_change_is_opened_commented_on_and_closed_by_its_number() {
 
 fn narrow(blob_bytes: u64) -> World {
     let mut seated = super::world();
-    seated.chain.seat::<forge::Forge>(forge::PROGRAM);
+    seated.chain.seat_awaiting::<forge::Forge>(forge::PROGRAM);
     let bounds = forge::Bounds {
         blob_bytes,
         max_object_size: 4 << 20,

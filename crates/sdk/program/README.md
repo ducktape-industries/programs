@@ -50,6 +50,10 @@ line without reading, copying or hashing its payload. It returns the host refusa
 when the id is not logically readable. Reusing a line replaces its old hold; repeating
 the same id on that line is idempotent. Prefix release removes only this program's
 lines. Attachment does not transfer or retire an upload bundle's independent custody.
+`blob_unread(kind)` says for good that no block of the program reads the bodies of that kind it
+holds. A network with a storage then keeps them there, and its validators need not: a query, or
+`Ctx::query_outside` from a block, reads one as before, and an op that reads one is refused.
+`blob_stowed(id)` answers what the network keeps of such a blob.
 
 `crosspond` is a program's door to other networks. `Program::CROSSPOND` (none by
 default) names the protocol roles (`crosspond/<name>`, `is_protocol_role`) the

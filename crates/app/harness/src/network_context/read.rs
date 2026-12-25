@@ -135,7 +135,7 @@ fn problem(path: &str, why: &str) -> Piece {
 }
 
 fn text(ctx: &QueryCtx, path: &str) -> Result<Option<String>, Error> {
-    match crate::agents::read(ctx, path, None) {
+    match crate::copies::read(ctx, path, None) {
         Ok((_, bytes)) => Ok(Some(String::from_utf8_lossy(&bytes).trim().to_owned())),
         Err(error) if error.code == code::NOT_FOUND => Ok(None),
         Err(error) => Ok(Some(format!(
@@ -146,6 +146,21 @@ fn text(ctx: &QueryCtx, path: &str) -> Result<Option<String>, Error> {
 }
 
 fn entries(ctx: &QueryCtx, folder: &str) -> Result<Vec<(String, String)>, Error> {
+    let mut entries = Vec::new();
+    for path in listed(ctx, folder)? {
+        let name = path.rsplit('/').next().unwrap_or_default();
+        let key = name.strip_suffix(".md").unwrap_or(name).to_owned();
+        let said = text(ctx, &path)?.unwrap_or_default();
+        let who = match key.parse::<AccountNumber>() {
+            Ok(number) => agent_name(ctx, number)?,
+            Err(_) => key.clone(),
+        };
+        entries.push((key, format!("{who}: {said}")));
+    }
+    Ok(entries)
+}
+
+fn listed(ctx: &QueryCtx, folder: &str) -> Result<Vec<String>, Error> {
     let asked = files_contract::Query::List {
         path: folder.to_owned(),
         at: None,
@@ -157,21 +172,26 @@ fn entries(ctx: &QueryCtx, folder: &str) -> Result<Vec<(String, String)>, Error>
         Err(refused) if refused.code == code::NOT_FOUND => return Ok(Vec::new()),
         Err(refused) => return Err(refused),
     };
-    let mut entries = Vec::new();
-    for entry in listing.items {
-        let files_contract::Node::File { .. } = entry.node else {
-            continue;
-        };
-        let name = entry.path.rsplit('/').next().unwrap_or_default();
-        let key = name.strip_suffix(".md").unwrap_or(name).to_owned();
-        let said = text(ctx, &entry.path)?.unwrap_or_default();
-        let who = match key.parse::<AccountNumber>() {
-            Ok(number) => agent_name(ctx, number)?,
-            Err(_) => key.clone(),
-        };
-        entries.push((key, format!("{who}: {said}")));
+    let files = listing.items.into_iter().filter_map(|entry| {
+        let file = matches!(entry.node, files_contract::Node::File { .. });
+        file.then_some(entry.path)
+    });
+    Ok(files.collect())
+}
+
+// the files a context is read from: its context.toml, and what its sections name once that reads
+pub(super) fn files(ctx: &QueryCtx, root: &str) -> Result<Vec<String>, Error> {
+    let mut files = vec![format!("{root}/{MANIFEST}")];
+    let Ok(sections) = sections(ctx, root)? else {
+        return Ok(files);
+    };
+    for section in sections {
+        files.extend(section.file.map(|file| format!("{root}/{file}")));
+        if let Some(folder) = section.folder {
+            files.extend(listed(ctx, &format!("{root}/{folder}"))?);
+        }
     }
-    Ok(entries)
+    Ok(files)
 }
 
 fn agent_name(ctx: &QueryCtx, number: AccountNumber) -> Result<String, Error> {

@@ -55,7 +55,12 @@ segments, four zero bytes (an empty segment, which paths forbid), then the encod
 blob id. Repeated chunks share a line. Planned puts stage temporary `c`-prefixed chunk
 holds before any path is released. Once the commit
 has installed its final path holds, it releases temporary custody in
-the same atomic execution. No content payload is copied or rehashed. `HoldHead` also
+the same atomic execution. No content payload is copied or rehashed. files says that no block
+of its reads a chunk (`blob_unread`), so where the network lists a storage (the blobs program)
+chunks move there, validators let go of theirs and a query still reads them; every other object
+stays with the validators. So a program reads what a file holds by a query or through `$reads`: an op
+that asks `Read`, `Grep`, `GrepAny`, `GrepFiles` or `LinkPreview` itself is refused `wrong_state` from
+then on, and one that asks `Stat`, `List` or `Spans` is answered as ever. `HoldHead` also
 attaches each file's chunks. What leaves a path lets go of that path's holds (Letting go,
 below), not another path, program or upload bundle's custody; existing upload bundles are
 not retired by Files. files keeps the newest contents of each path and, for good, the record of every commit: nothing

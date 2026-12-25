@@ -10,6 +10,7 @@ use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
 use abi::role::halo::{Event, Heads};
+use abi::role::reads;
 use abi::{HostOp, HostReply};
 
 use crate::since::{Ask, ask};
@@ -103,6 +104,32 @@ impl Ctx {
     ) -> Result<R, Error> {
         let answer = self.call_raw_as(account, target, abi::encode(op)).await?;
         abi::decode(&answer).map_err(crate::kernel::error_from)
+    }
+
+    // `query`, answered by one validator outside the block, through `$reads`, where a query reads
+    // what no block may: check an answer that must be true against what the chain keeps.
+    pub async fn query_outside<Q: BorshSerialize, R: BorshDeserialize>(
+        &self,
+        target: impl Into<ProgramId>,
+        query: &Q,
+    ) -> Result<R, Error> {
+        let asked = reads::Op::Read {
+            target: target.into(),
+            query: abi::encode(query),
+        };
+        let mut reading = self.call_raw(reads::PROGRAM, abi::encode(&asked));
+        let ticket = reading.ticket()?;
+        let answered = reading.await?;
+        let read: reads::Read = abi::decode(&answered).map_err(crate::kernel::error_from)?;
+        let reply = self.blob_get(read.entry.id);
+        self.blob_release_lines(crate::kernel::read_line(ticket));
+        let reply = reply.ok_or_else(|| {
+            Error::new(
+                crate::code::NOT_FOUND,
+                "the answer read outside the block is no longer held",
+            )
+        })?;
+        abi::decode(&reply.body).map_err(crate::kernel::error_from)
     }
 }
 

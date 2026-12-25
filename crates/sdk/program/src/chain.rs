@@ -388,6 +388,28 @@ impl MockChain {
         }
     }
 
+    /// Leaves a blob's body with storages alone, as a node may once they have it: from here on no
+    /// frame of any program reads it, and a query outside a block does.
+    pub fn stow_away(&self, id: &BlobId) {
+        let (height, _) = self.clock.get();
+        let held = self.held.borrow().get(id).cloned();
+        let blob = held.or_else(|| {
+            let mut seats = self.seats.values();
+            seats.find_map(|seat| seat.host.borrow().blobs.get(id).cloned())
+        });
+        let blob = blob.expect("a blob the network holds");
+        let stowed = abi::stowed::Stowed {
+            kind: blob.kind,
+            len: blob.body.len() as u64,
+            since: height,
+            holding: abi::stowed::HeldAs::Unread,
+        };
+        for seat in self.seats.values() {
+            let mut host = seat.host.borrow_mut();
+            host.stowed.insert(*id, stowed.clone());
+        }
+    }
+
     pub fn frames(&self) -> usize {
         self.parked.borrow().len()
     }

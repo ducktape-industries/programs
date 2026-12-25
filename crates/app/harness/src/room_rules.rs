@@ -15,7 +15,12 @@ pub enum Told {
     File { path: String, file: BlobId },
 }
 
-pub(crate) fn tell(ctx: &ExecCtx, thread: &mut ThreadRow, channel: &str) -> Result<(), Error> {
+struct Ruled {
+    name: String,
+    rules: Option<Told>,
+}
+
+fn ruled(ctx: &QueryCtx, channel: &str) -> Result<Option<Ruled>, Error> {
     let asked = chat_contract::Query::Channel {
         channel_id: channel.to_owned(),
     };
@@ -24,41 +29,71 @@ pub(crate) fn tell(ctx: &ExecCtx, thread: &mut ThreadRow, channel: &str) -> Resu
         other => return Err(unexpected_reply(chat_contract::PROGRAM, "Channel", &other)),
     };
     let Some(info) = info else {
-        return Ok(());
+        return Ok(None);
     };
     let rules = info
         .meta
         .get(chat_contract::RULES)
         .map(|rules| rules.trim());
-    let now = match rules.filter(|rules| !rules.is_empty()) {
+    let rules = match rules.filter(|rules| !rules.is_empty()) {
         Some(rules) => Some(told(ctx, rules)?),
         None => None,
+    };
+    Ok(Some(Ruled {
+        name: info.channel.name.clone(),
+        rules,
+    }))
+}
+
+// the file a room's rules are in, if a file holds them
+pub(crate) fn file(ctx: &QueryCtx, channel: &str) -> Result<Option<String>, Error> {
+    let rules = ruled(ctx, channel)?.and_then(|ruled| ruled.rules);
+    Ok(match rules {
+        Some(Told::File { path, .. }) => Some(path),
+        Some(Told::Text(_)) | None => None,
+    })
+}
+
+struct Words {
+    rules: RoomRules,
+    read: bool,
+}
+
+fn words(ctx: &QueryCtx, told: &Told) -> Words {
+    let (path, text, read) = match told {
+        Told::Text(text) => (None, text.clone(), true),
+        Told::File { path, .. } => {
+            let (text, read) = match crate::copies::read(ctx, path, None) {
+                Ok((_, bytes)) => (String::from_utf8_lossy(&bytes).into_owned(), true),
+                Err(error) => {
+                    let why = crate::calls::refusal(&error);
+                    (format!("({path} does not read: {why})"), false)
+                }
+            };
+            (Some(path.clone()), text, read)
+        }
+    };
+    let rules = RoomRules { path, text };
+    Words { rules, read }
+}
+
+pub(crate) fn tell(ctx: &ExecCtx, thread: &mut ThreadRow, channel: &str) -> Result<(), Error> {
+    let Some(Ruled { name, rules: now }) = ruled(ctx, channel)? else {
+        return Ok(());
     };
     let key = (thread.id, channel.to_owned());
     if RULES_TOLD.get(ctx, &key)? == now {
         return Ok(());
     }
-    let rules = match &now {
-        Some(Told::Text(text)) => Some(RoomRules {
-            path: None,
-            text: text.clone(),
-        }),
-        Some(Told::File { path, .. }) => {
-            let (_, bytes) = crate::agents::read(ctx, path, None)?;
-            Some(RoomRules {
-                path: Some(path.clone()),
-                text: String::from_utf8_lossy(&bytes).into_owned(),
-            })
-        }
-        None => None,
-    };
+    let words = now.as_ref().map(|told| words(ctx, told));
+    let read = words.as_ref().is_none_or(|words| words.read);
     let notice = HarnessNotice::Rules {
         channel: channel.to_owned(),
-        name: info.channel.name.clone(),
-        rules,
+        name,
+        rules: words.map(|words| words.rules),
     };
-    match &now {
-        Some(told) => RULES_TOLD.put(ctx, &key, told),
+    match now.filter(|_| read) {
+        Some(told) => RULES_TOLD.put(ctx, &key, &told),
         None => RULES_TOLD.remove(ctx, &key),
     }
     continue_turn(ctx, thread, Body::Harness { notice }, Vec::new())?;

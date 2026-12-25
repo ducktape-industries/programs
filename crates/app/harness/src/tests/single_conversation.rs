@@ -181,6 +181,25 @@ fn every_place_reaches_the_one_conversation_and_none_branches() {
 }
 
 #[test]
+fn a_message_right_after_the_setting_changed_goes_where_it_says_though_a_storage_has_it() {
+    let world = world();
+    let chain = &world.chain;
+    let main = answered(&world);
+    room(&world, "j-a");
+    commit(chain, ADA, CONFIG, &single(&scout()));
+    chain.stow_away(&copies::chunk(single(&scout()).as_bytes()));
+    let agent = world.agent;
+    world.post_owing(ADA, "j-a", "a1", &format!("<@{agent}> in j-a"));
+    copies::files_answer(chain);
+    let heard = posts(chain, main);
+    assert!(
+        heard.iter().any(|text| text.ends_with("in j-a")),
+        "{heard:?}"
+    );
+    assert_eq!(world.threads().len(), 1, "no conversation opens for it");
+}
+
+#[test]
 fn a_direct_message_from_an_author_it_does_not_answer_reaches_its_manager_with_its_text() {
     let world = world();
     let chain = &world.chain;

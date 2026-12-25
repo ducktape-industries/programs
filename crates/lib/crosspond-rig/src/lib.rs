@@ -72,7 +72,7 @@ pub fn certificate(
         .into_iter()
         .map(|vote| vote.attestation.signature)
         .collect();
-    let finalization: consensus::Certificate = Finalization {
+    let finalization: Finalization<Simplex, node::Digest> = Finalization {
         proposal,
         certificate: Certificate {
             signers,

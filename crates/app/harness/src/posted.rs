@@ -67,15 +67,54 @@ pub(crate) async fn announced(ctx: Ctx, activity: Announcement) -> Result<(), Er
     }
     let posted: Posted = borsh::from_slice(&activity.event)
         .map_err(|_| invalid("a post's activity carries conversations' borsh Posted"))?;
-    for hearing in passed(&ctx, posted)? {
+    let author = posted.author.clone();
+    let Some(Passed {
+        row,
+        takers,
+        not_taken,
+    }) = passed(&ctx, posted)?
+    else {
+        return Ok(());
+    };
+    let room = crate::rooms::room(&row);
+    let mut hearers: Vec<AccountNumber> = takers.iter().map(|taker| taker.account).collect();
+    let told = not_taken.iter().map(|told| told.tagger);
+    let waiters = crate::waits::waiting_in(&ctx, &room)?;
+    for hearer in told.chain(waiters.into_iter().map(|(waiter, _)| waiter)) {
+        if !hearers.contains(&hearer) {
+            hearers.push(hearer);
+        }
+    }
+    if !hearers.is_empty() {
+        crate::copies::before_hearing(&ctx, hearers, Some(&room)).await?;
+    }
+    let mut hearings = crate::agents::posted(&ctx, &row, &author, &takers)?;
+    if let Some(told) = not_taken {
+        hearings.extend(say_not_taken(&ctx, &row, told)?);
+    }
+    for hearing in hearings {
         crate::agents::settle(&ctx, hearing).await?;
     }
     Ok(())
 }
 
-fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Vec<crate::agents::Hearing>, Error> {
+/// A post in its place, and whose move it passes the turn to there.
+struct Passed {
+    row: MsgRow,
+    takers: Vec<Taker>,
+    not_taken: Option<NotTaken>,
+}
+
+/// The agents a post tags that take no turn, and the agent that tagged them, who hears so.
+struct NotTaken {
+    tagger: AccountNumber,
+    part: Part,
+    stopped: Vec<Stopped>,
+}
+
+fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
     let Some(row) = said(ctx, posted.author.clone(), &posted.message_id)? else {
-        return Ok(Vec::new());
+        return Ok(None);
     };
     let resource = crate::place_names::resource(ctx, posted.resource.clone())?;
     let threads = crate::agents::takes_threads(ctx, &resource.program)?;
@@ -136,13 +175,23 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Vec<crate::agents::Hearing>, 
     }
     handed(ctx, &part, by_agent, &turn)?;
     let takers = takers(ctx, turn, &carried, &answers)?;
-    let mut hearings = crate::agents::posted(ctx, &row, &posted.author, &takers)?;
-    if let Some(tagger) = by_agent {
-        let stopped = stopped(&place, &tags)?;
-        let written_for = carried.first().map_or(part, part_of);
-        hearings.extend(not_taken(ctx, &row, &written_for, tagger, stopped)?);
-    }
-    Ok(hearings)
+    let not_taken = match by_agent {
+        Some(tagger) => {
+            let stopped = stopped(&place, &tags)?;
+            let written_for = carried.first().map_or(part, part_of);
+            (!stopped.is_empty()).then_some(NotTaken {
+                tagger,
+                part: written_for,
+                stopped,
+            })
+        }
+        None => None,
+    };
+    Ok(Some(Passed {
+        row,
+        takers,
+        not_taken,
+    }))
 }
 
 fn takers(
@@ -203,16 +252,16 @@ fn stopped(place: &Gathered, tags: &[AccountNumber]) -> Result<Vec<Stopped>, Err
     Ok(stopped)
 }
 
-fn not_taken(
+fn say_not_taken(
     ctx: &ExecCtx,
     row: &MsgRow,
-    part: &Part,
-    tagger: AccountNumber,
-    stopped: Vec<Stopped>,
+    told: NotTaken,
 ) -> Result<Option<crate::agents::Hearing>, Error> {
-    if stopped.is_empty() {
-        return Ok(None);
-    }
+    let NotTaken {
+        tagger,
+        part,
+        stopped,
+    } = told;
     let Some(mut thread) = crate::wakes::hearing(ctx, tagger, &part.0, part.1)? else {
         return Ok(None);
     };

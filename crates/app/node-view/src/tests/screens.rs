@@ -174,7 +174,7 @@ fn sheet_traffic(_: traffic::Ask) -> Result<traffic::Page, Error> {
     })
 }
 
-fn sheet_storage(ask: storage::StorageAsk) -> Result<storage::StoragePage, Error> {
+pub(super) fn sheet_storage(ask: storage::StorageAsk) -> Result<storage::StoragePage, Error> {
     let counted = ask.namespace_limit > 0;
     let namespace = |name: &str, keys: u64, bytes: u64| storage::Namespace {
         namespace: name.into(),
@@ -230,6 +230,7 @@ fn sheet(touch: bool) -> TestAppContext {
     cx.host().handle::<ChainStorage>(sheet_storage);
     cx.host().handle::<ChainNetwork>(|()| Ok(sheet_network()));
     sheet_valset(&cx);
+    no_storages(&cx);
     cx.open::<Nodes>();
     cx.simulate_touch(touch);
     cx.run_until_parked();
@@ -268,6 +269,7 @@ fn open(state: &str) -> TestAppContext {
             cx.host().never::<ChainTraffic>();
             cx.host().never::<ChainStorage>();
             cx.host().never::<Query<Valset>>();
+            cx.host().never::<Query<blobs_contract::Contract>>();
             cx.open::<Nodes>();
             cx.run_until_parked();
             cx

@@ -6,14 +6,14 @@ use std::collections::BTreeMap;
 use ::program::{BlobId, Error, ExecCtx, HashKind, invalid, not_found};
 use abi::role::halo::http::{self, Response};
 use base64::Engine;
-use files_contract::{Change, Content, EntryInfo, Node, Query, Reply};
+use files_contract::{Change, Content, EntryInfo, Node};
 use identity_contract::AccountNumber;
 use model_wire::adapt::{self, Provider};
 use model_wire::{Block, ImageMask, Message, Offered, ServerTool, Target, UserBlock};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::files::{read_all, resolved, snapshot, snapshot_schema, stat};
+use super::files::{resolved, snapshot, snapshot_schema, stat, with_file, with_files};
 use super::{Run, Seat, Tool, blob, held_for, object};
 use crate::Wire;
 use crate::pictures::{self, Picture};
@@ -58,45 +58,38 @@ impl Tool for View {
         else {
             return Err(not_found(format!("there is no file at {path}")));
         };
-        let read = Query::Read {
-            path: path.clone(),
-            at: Some(at),
-            offset: 0,
-            len: u64::MAX,
-        };
-        let Reply::Contents(contents) =
-            crate::readers::query::<Query, Reply>(ctx, seat.agent, files_contract::PROGRAM, &read)?
-        else {
-            return Err(invalid("files answered a read with something else"));
-        };
-        let format = pictures::format(&contents.bytes);
-        let media = match format {
-            Some(format) => format.media(),
-            None if pictures::is_pdf(&contents.bytes) => model_wire::PDF,
-            None => {
-                return Err(invalid(format!(
-                    "{path} is not a png, jpeg, gif or webp image, nor a PDF"
-                )));
+        let (thread, call) = (seat.thread, seat.call.to_owned());
+        let seen = path.clone();
+        with_file(ctx, seat.agent, seen, Some(at), move |ctx, bytes| {
+            let format = pictures::format(&bytes);
+            let media = match format {
+                Some(format) => format.media(),
+                None if pictures::is_pdf(&bytes) => model_wire::PDF,
+                None => {
+                    return Err(invalid(format!(
+                        "{path} is not a png, jpeg, gif or webp image, nor a PDF"
+                    )));
+                }
+            };
+            let mut answer = json!({
+                "path": path,
+                "snapshot": blob(&at),
+                "size": size,
+                "media_type": media,
+            });
+            let side = format.and_then(|format| pictures::dimensions(&bytes, format));
+            if let Some((width, height)) = side {
+                answer["width"] = json!(width);
+                answer["height"] = json!(height);
             }
-        };
-        let mut answer = json!({
-            "path": path,
-            "snapshot": blob(&at),
-            "size": size,
-            "media_type": media,
-        });
-        let side = format.and_then(|format| pictures::dimensions(&contents.bytes, format));
-        if let Some((width, height)) = side {
-            answer["width"] = json!(width);
-            answer["height"] = json!(height);
-        }
-        let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
-        let picture = Picture {
-            name,
-            source: pictures::PictureSource::File { path, snapshot: at },
-        };
-        pictures::opened(ctx, seat.thread, seat.call, vec![picture]);
-        Ok(Run::Done(answer))
+            let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
+            let picture = Picture {
+                name,
+                source: pictures::PictureSource::File { path, snapshot: at },
+            };
+            pictures::opened(ctx, thread, &call, vec![picture]);
+            Ok(Run::Done(answer))
+        })
     }
 }
 
@@ -177,31 +170,45 @@ impl Tool for Generate {
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: GenerateArgs) -> Result<Run, Error> {
-        let given = given(ctx, seat.agent, &args)?;
-        let provider = choose_provider(ctx, seat, args.provider.as_deref())?;
-        let service = provider.word().to_owned();
-        let delivery = crate::let_go::drawing(seat.thread, seat.call);
-        let request = model_contract::Op::RequestFor {
-            provider: service.clone(),
-            capability: model_contract::Capability::Image,
-            head: http::Head {
-                method: http::Method::Get,
-                target: model_wire::LISTED.to_owned(),
-                headers: Vec::new(),
-            },
-            body: Vec::new(),
-            delivery: delivery.clone(),
-        };
-        let line = held_for(seat.thread, seat.call);
-        let then = move |ctx: &ExecCtx, output: &[u8]| {
-            let model = turn_model(provider, output, args.model.as_deref())?;
-            drawing(ctx, service, model, (line, delivery), args, given)
-        };
-        Ok(Run::Model {
-            request,
-            then: Box::new(then),
+        let (thread, agent) = (seat.thread, seat.agent);
+        let call = seat.call.to_owned();
+        with_files(ctx, agent, given(ctx, agent, &args)?, move |ctx, files| {
+            let given = pictured(&args, files)?;
+            let seat = Seat {
+                thread,
+                agent,
+                call: &call,
+                shown: None,
+            };
+            asked(ctx, &seat, args, given)
         })
     }
+}
+
+fn asked(ctx: &ExecCtx, seat: &Seat, args: GenerateArgs, given: Given) -> Result<Run, Error> {
+    let provider = choose_provider(ctx, seat, args.provider.as_deref())?;
+    let service = provider.word().to_owned();
+    let delivery = crate::let_go::drawing(seat.thread, seat.call);
+    let request = model_contract::Op::RequestFor {
+        provider: service.clone(),
+        capability: model_contract::Capability::Image,
+        head: http::Head {
+            method: http::Method::Get,
+            target: model_wire::LISTED.to_owned(),
+            headers: Vec::new(),
+        },
+        body: Vec::new(),
+        delivery: delivery.clone(),
+    };
+    let line = held_for(seat.thread, seat.call);
+    let then = move |ctx: &ExecCtx, output: &[u8]| {
+        let model = turn_model(provider, output, args.model.as_deref())?;
+        drawing(ctx, service, model, (line, delivery), args, given)
+    };
+    Ok(Run::Model {
+        request,
+        then: Box::new(then),
+    })
 }
 
 fn choose_provider(ctx: &ExecCtx, seat: &Seat, asked: Option<&str>) -> Result<Provider, Error> {
@@ -280,22 +287,29 @@ fn turn_model(
         .map_err(|why| invalid(format!("no image was drawn: {why}")))
 }
 
-fn given(ctx: &ExecCtx, agent: AccountNumber, args: &GenerateArgs) -> Result<Given, Error> {
-    let mut given = Given {
-        references: Vec::new(),
-        mask: None,
-    };
+// the files of the references, then of the mask
+fn given(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    args: &GenerateArgs,
+) -> Result<Vec<(String, Option<BlobId>)>, Error> {
+    let pictures = args.references.iter().chain(&args.mask);
     let names_no_picture = args.references.is_empty() && args.mask.is_none();
     if names_no_picture {
-        return Ok(given);
+        return Ok(Vec::new());
     }
     let Some(at) = resolved(ctx, agent, snapshot(&args.snapshot)?)? else {
         return Err(not_found(
             "files holds nothing yet, so no reference or mask can be read",
         ));
     };
-    let picture = |path: &String| -> Result<(String, String), Error> {
-        let bytes = read_all(ctx, agent, path, Some(&at))?;
+    Ok(pictures.map(|path| (path.clone(), Some(at))).collect())
+}
+
+fn pictured(args: &GenerateArgs, files: Vec<Vec<u8>>) -> Result<Given, Error> {
+    let mut files = files.into_iter();
+    let mut picture = |path: &String| -> Result<(String, String), Error> {
+        let bytes = files.next().unwrap_or_default();
         let Some(format) = pictures::format(&bytes) else {
             return Err(invalid(format!(
                 "no image was drawn: {path} is not a png, jpeg, gif or webp image"
@@ -303,6 +317,10 @@ fn given(ctx: &ExecCtx, agent: AccountNumber, args: &GenerateArgs) -> Result<Giv
         };
         let data = base64::engine::general_purpose::STANDARD.encode(&bytes);
         Ok((format.media().to_owned(), data))
+    };
+    let mut given = Given {
+        references: Vec::new(),
+        mask: None,
     };
     for path in &args.references {
         let (media, data) = picture(path)?;

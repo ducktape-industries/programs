@@ -445,6 +445,7 @@ impl Awaiting for Harness {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
         let op = crate::place_names::op(&ctx, op)?;
         crate::unbooked::book(&ctx).await?;
+        crate::copies::before(&ctx, &op).await?;
         match op {
             Op::IndexUsage { limit } => crate::usage::index(&ctx, limit).await,
             Op::FillUsageHours { limit } => crate::usage::hours::fill(&ctx, limit).await,

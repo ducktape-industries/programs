@@ -127,6 +127,7 @@ fn hold(ctx: &ExecCtx, root_key: &str, seq: u64, file: &Named) -> Result<(), Err
         return Ok(());
     };
     let chunks = chunks(spans_of(ctx, object)?);
+    ctx.blob_unread(files_contract::CHUNK);
     let line = line(root_key, seq, file);
     for id in std::iter::once(object).chain(chunks) {
         let mut on = line.clone();

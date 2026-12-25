@@ -1,3 +1,6 @@
+use ::program::ProgramId;
+use identity_contract::mock::Profiles as _;
+
 use super::*;
 
 fn uploaded(host: &MockHost, bytes: &[u8]) -> BlobId {
@@ -170,4 +173,55 @@ fn a_later_put_can_reuse_content_released_by_an_earlier_remove_in_the_same_commi
     commit(&host, ada(), head(&host), vec![remove("/shared/b")]).unwrap();
     assert!(!host.borrow().blobs.contains_key(&id));
     no_commit_holds(&host);
+}
+
+#[test]
+fn files_says_no_block_reads_a_chunk_and_of_no_other_object() {
+    let host = host();
+    let id = uploaded(&host, b"stowed");
+    commit(&host, ada(), None, vec![put_ids("/shared/a", 6, vec![id])]).unwrap();
+    let said = [(ProgramId::from(crate::PROGRAM), crate::CHUNK.to_owned())];
+    assert_eq!(host.borrow().unread, said.into());
+}
+
+#[test]
+fn a_program_s_op_is_refused_what_a_file_holds_once_a_storage_does_and_a_query_reads_it() {
+    let mut chain = ::program::MockChain::default();
+    chain.seat::<Files>(PROGRAM);
+    chain.seat::<Files>("reader");
+    chain.seat::<Roster>(programs::PROGRAM);
+    chain.hold(b"ada", 1);
+    chain.profile(profile(1, "ada"));
+    let id = chain.put_blob(CHUNK, b"stowed".to_vec()).unwrap();
+    let commit = Op::Commit {
+        base: None,
+        message: "work".into(),
+        changes: vec![put_ids("/shared/a", 6, vec![id])],
+    };
+    let ada = ::program::Origin::Signed(b"ada".to_vec());
+    chain.submit(ada, PROGRAM, &commit).unwrap();
+    let read = Query::Read {
+        path: "/shared/a".into(),
+        at: None,
+        offset: 0,
+        len: u64::MAX,
+    };
+    let stat = Query::Stat {
+        path: "/shared/a".into(),
+        at: None,
+    };
+    let in_an_op = |query: &Query| -> Result<Reply, Error> {
+        let op = chain.host("reader").exec(chain.env("reader"));
+        op.query(PROGRAM, query)
+    };
+    assert!(in_an_op(&read).is_ok());
+    chain.stow_away(&id);
+    let refused = in_an_op(&read).unwrap_err();
+    assert_eq!(refused.code, code::WRONG_STATE);
+    assert!(refused.message.contains("through $reads"), "{refused:?}");
+    assert!(in_an_op(&stat).is_ok());
+    let Reply::Contents(contents) = chain.query(PROGRAM, &read).unwrap() else {
+        panic!("Read answers contents");
+    };
+    assert_eq!(contents.bytes, b"stowed");
 }

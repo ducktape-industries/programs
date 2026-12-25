@@ -7,6 +7,7 @@ use ::program::{
     unexpected_reply,
 };
 use abi::role::halo::http;
+use files_contract::client::read_all;
 use identity_contract::AccountNumber;
 
 use crate::agents::{Agent, harnessed_agent};
@@ -74,14 +75,15 @@ fn split(text: &str) -> (&str, &str) {
     }
 }
 
-fn rule_text(ctx: &QueryCtx) -> Result<(String, String), Error> {
+async fn rule_text(ctx: &Ctx) -> Result<(String, String), Error> {
     let Some(context) = crate::network_context::root(ctx)? else {
         return Err(not_found(
             "rule: the network names no context, so no revise rule",
         ));
     };
     let path = format!("{context}/{RULE}");
-    let (_, bytes) = crate::agents::read(ctx, &path, None)
+    let (_, bytes) = read_all(ctx, &path, None)
+        .await
         .map_err(|error| not_found(format!("rule: {path}: {}", error.message)))?;
     Ok((path, String::from_utf8_lossy(&bytes).into_owned()))
 }
@@ -274,25 +276,28 @@ fn beside(path: &str, name: &str) -> String {
     }
 }
 
+// the files an agent's compaction instruction is read from: the network's, then its own
+pub(crate) fn compaction_files(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<String>, Error> {
+    let network =
+        crate::network_context::root(ctx)?.map(|context| format!("{context}/{COMPACTION}"));
+    let own = harnessed_agent(ctx, agent)?.map(|agent| beside(&agent.path, COMPACTION));
+    Ok(network.into_iter().chain(own).collect())
+}
+
 pub(crate) fn compaction_instruction(
     ctx: &QueryCtx,
     agent: AccountNumber,
 ) -> Result<Option<String>, Error> {
-    let network = match crate::network_context::root(ctx)? {
-        Some(context) => instruction_in(ctx, &format!("{context}/{COMPACTION}"))?,
-        None => None,
-    };
-    let own = match harnessed_agent(ctx, agent)? {
-        Some(agent) => instruction_in(ctx, &beside(&agent.path, COMPACTION))?,
-        None => None,
-    };
-    let parts: Vec<String> = network.into_iter().chain(own).collect();
+    let mut parts = Vec::new();
+    for path in compaction_files(ctx, agent)? {
+        parts.extend(instruction_in(ctx, &path)?);
+    }
     let joined = parts.join("\n\n");
     Ok((!joined.is_empty()).then_some(joined))
 }
 
 fn instruction_in(ctx: &QueryCtx, path: &str) -> Result<Option<String>, Error> {
-    match crate::agents::read(ctx, path, None) {
+    match crate::copies::read(ctx, path, None) {
         Ok((_, bytes)) => {
             let text = String::from_utf8_lossy(&bytes).trim().to_owned();
             Ok((!text.is_empty()).then_some(text))
@@ -302,8 +307,8 @@ fn instruction_in(ctx: &QueryCtx, path: &str) -> Result<Option<String>, Error> {
     }
 }
 
-fn before_revise(ctx: &QueryCtx, path: &str) -> Result<(BlobId, Option<Vec<u8>>), Error> {
-    match crate::agents::read(ctx, path, None) {
+async fn before_revise(ctx: &Ctx, path: &str) -> Result<(BlobId, Option<Vec<u8>>), Error> {
+    match read_all(ctx, path, None).await {
         Ok((snapshot, bytes)) => Ok((snapshot, Some(bytes))),
         Err(error) if error.code == code::NOT_FOUND => Ok((files_head(ctx)?, None)),
         Err(error) => Err(error),
@@ -326,10 +331,11 @@ pub(crate) async fn revise(
     model_of: Option<AccountNumber>,
 ) -> Result<(), Error> {
     let by = sending_agent(ctx)?.number;
-    let (snapshot, before) = before_revise(ctx, &path)?;
+    let (snapshot, before) = before_revise(ctx, &path).await?;
     let message = source_message(ctx, by, &source)?;
-    let (_, rule) = rule_text(ctx)?;
+    let (_, rule) = rule_text(ctx).await?;
     let agent = repassing(ctx, model_of, by)?;
+    crate::copies::ready(ctx, [agent.path.clone()]).await?;
     let text = String::from_utf8(before.unwrap_or_default())
         .map_err(|_| invalid(format!("{path} is not text")))?;
     let (front, body) = split(&text);

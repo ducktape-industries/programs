@@ -47,7 +47,7 @@ pub fn chunk_lengths(size: u64, chunks: usize) -> Vec<u64> {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "The network's shared disk: documents, data, tool files, captured answers, build outputs and anything people or agents keep. It keeps the newest contents of each path, and of every change a record: who made it, when, its message and the paths it touched. To keep an earlier version of a file, put it at a path of its own before you write over it. Use it to store and share anything that is not code under review (forge) or a document people edit together (pages), and to guard who may write a folder. The network's versioned filesystem: every commit is a snapshot. A path's writers are the policy of its nearest guard at or above it in the ownership program, else anyone. The namespace roots files' params name are written by the chain alone: write beneath them. Only the head is kept whole: a read at an older snapshot answers not_found (pruned on this node) once a newer commit let its objects go, unless no commit has changed the path since, when it reads from the head."
+    "The network's shared disk: documents, data, tool files, captured answers, build outputs and anything people or agents keep. It keeps the newest contents of each path, and of every change a record: who made it, when, its message and the paths it touched. To keep an earlier version of a file, put it at a path of its own before you write over it. Use it to store and share anything that is not code under review (forge) or a document people edit together (pages), and to guard who may write a folder. The network's versioned filesystem: every commit is a snapshot. A path's writers are the policy of its nearest guard at or above it in the ownership program, else anyone. The namespace roots files' params name are written by the chain alone: write beneath them. Only the head is kept whole: a read at an older snapshot answers not_found (pruned on this node) once a newer commit let its objects go, unless no commit has changed the path since, when it reads from the head. What a file holds is read outside a block, by a query (Read, Grep, GrepAny, GrepFiles, LinkPreview) or by a program's op through $reads: a network may keep contents in storages instead of on its validators (the blobs program), and an op that asks one of these itself is then refused wrong_state. What stands at a path, its size, its meta and its Spans answer an op as ever."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -437,7 +437,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Contents(crate::Contents))]
-    #[tool_query(description = "len bytes of a file from offset, with the file's size and whether the read reached its end (eof). The path is read through its symlinks.", example = examples::read)]
+    #[tool_query(description = "len bytes of a file from offset, with the file's size and whether the read reached its end (eof). The path is read through its symlinks. An op reads it through $reads: asked from a block it is refused once the network keeps contents in storages.", example = examples::read)]
     Read {
         path: String,
         at: Option<BlobId>,

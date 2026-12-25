@@ -6,7 +6,7 @@ use files_contract::{Change, EntryInfo, Node};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{chunked, commit, committed, message_schema, read_all, resolved, snapshot, stat};
+use super::{chunked, commit, committed, message_schema, resolved, snapshot, stat, with_file};
 use crate::tools::{Run, Seat, Tool, object};
 use text_reads::edits::{EditArg, applied, edit_schema, steps};
 
@@ -45,7 +45,8 @@ impl Tool for Edit {
             return Err(invalid("files_edit takes at least one edit"));
         }
         let steps = steps(args.edits)?;
-        let base = resolved(ctx, seat.agent, snapshot(&args.base)?)?;
+        let head = resolved(ctx, seat.agent, None)?;
+        let base = snapshot(&args.base)?.or(head);
         let (exec, meta) = match stat(ctx, seat.agent, &args.path, None)? {
             Some(EntryInfo {
                 node: Node::File { exec, .. },
@@ -60,20 +61,28 @@ impl Tool for Edit {
                 )));
             }
         };
-        let text = String::from_utf8(read_all(ctx, seat.agent, &args.path, None)?)
-            .map_err(|_| invalid(format!("{} is not text", args.path)))?;
-        let text = applied(text, steps, &args.path)?;
-        let put = Change::Put {
-            path: args.path,
-            exec,
-            meta,
-            content: chunked(
-                ctx,
-                &crate::tools::held_for(seat.thread, seat.call),
-                text.as_bytes(),
-            )?,
-        };
-        Ok(commit(seat, base, args.message, vec![put]))
+        let (thread, agent) = (seat.thread, seat.agent);
+        let call = seat.call.to_owned();
+        let path = args.path.clone();
+        with_file(ctx, agent, path, head, move |ctx, bytes| {
+            let text = String::from_utf8(bytes)
+                .map_err(|_| invalid(format!("{} is not text", args.path)))?;
+            let text = applied(text, steps, &args.path)?;
+            let held_for_the_call = crate::tools::held_for(thread, &call);
+            let put = Change::Put {
+                path: args.path,
+                exec,
+                meta,
+                content: chunked(ctx, &held_for_the_call, text.as_bytes())?,
+            };
+            let seat = Seat {
+                thread,
+                agent,
+                call: &call,
+                shown: None,
+            };
+            Ok(commit(&seat, base, args.message, vec![put]))
+        })
     }
 
     fn render(output: &[u8]) -> Result<Value, Error> {

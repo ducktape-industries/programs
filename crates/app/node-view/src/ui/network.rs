@@ -1,11 +1,11 @@
 //! The network's pane: its height, block time, throughput and validators, the newest blocks'
-//! intervals (`pulse`), the History of the window shown (each block's interval and transactions, the
-//! slow blocks' processing), and the vote.
+//! intervals (`pulse`), where its files are (`storages`), the History of the window shown (each
+//! block's interval and transactions, the slow blocks' processing), and the vote.
 use view::design::{Ladder, Series, Span};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use super::{processing, pulse};
+use super::{processing, pulse, storages};
 use crate::health::{History, Sample, Series as Window};
 use crate::row::Status;
 use crate::words::{self, EpochPlace};
@@ -20,11 +20,15 @@ const COUNT: Titled = ("count", "Transactions per block");
 const THROUGHPUT: Titled = ("throughput", "Transactions per second");
 
 pub(super) fn render(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Div {
+    if let Some(page) = storages::page(view, ladder, theme, cx) {
+        return div().child(page);
+    }
     let pane = div().id("nodes-network-pane").flex().flex_col();
     let pane = match view.tip().status.ready().is_some() {
         true => pane
             .child(summary(ladder, theme, cx))
             .children(pulse::strip(view, ladder, theme, cx))
+            .children(storages::block(view, ladder, theme, cx))
             .child(history(ladder, theme, cx)),
         false => pane.child(design::section(theme).child(design::waiting(
             "nodes-network-loading",

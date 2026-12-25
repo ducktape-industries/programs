@@ -1,6 +1,8 @@
 //! The `blobs` program's contract: core's `blob::contract`, whose ops, queries and rows a node
 //! speaks too, under the name the program runs by here.
-pub use blob::contract::{Bundle, Custody, Entry, Holding, Op, Query, Released, Reply, quorum};
+pub use blob::contract::{
+    Bundle, Custody, Entry, Holding, Op, Query, Released, Reply, quorum, storage,
+};
 
 pub const PROGRAM: &str = "blobs";
 
@@ -24,6 +26,9 @@ impl program::Interface for Contract {
 fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
-        ["Put", "Receipt", "Taken", "Release", "Index"]
+        [
+            "Put", "Receipt", "Taken", "Release", "Index", "List", "Unlist", "Copies", "Stow",
+            "Stand", "Offer"
+        ]
     );
 }

@@ -1,11 +1,12 @@
 //! How many of its conversations an agent keeps at work (`keep_at_work` in its settings file): as one
 //! comes to rest and fewer are, its current conversation is told once, and again only after a
 //! conversation of the agent opened or closed or the one told heard someone's word.
-use ::program::{Error, ExecCtx, QueryCtx};
+use ::program::{Ctx, Error, ExecCtx, QueryCtx};
 use identity_contract::AccountNumber;
 use store::Map;
 
 use crate::agents::{keep_at_work, running, thread};
+use crate::copies;
 use crate::state::THREADS;
 use crate::{Body, HarnessNotice, KeptAtWork, Op, ThreadRow, ToldOfRoom};
 
@@ -27,12 +28,14 @@ pub(crate) fn heard(ctx: &ExecCtx, row: &ThreadRow, body: &Body) -> Result<(), E
     Ok(())
 }
 
-pub(crate) fn may_have_room(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
+// asked as each call's result is recorded, so files is asked only once the conversation rests
+pub(crate) async fn may_have_room(ctx: &Ctx, row: &ThreadRow) -> Result<bool, Error> {
     let already_told = TOLD.has(ctx, &row.agent);
     let nothing_to_ask = already_told || !row.rests();
     if nothing_to_ask {
         return Ok(false);
     }
+    copies::ready(ctx, copies::settings(ctx, [row.agent])?).await?;
     let agent = running(ctx, row.agent)?;
     Ok(agent.is_some_and(|agent| keep_at_work(ctx, &agent.path).is_some()))
 }

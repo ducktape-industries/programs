@@ -158,7 +158,7 @@ pub(crate) async fn answered(
             }
             Waited::Asked { ask, body } => ask::answered(ctx, &asking, ask, &body).await?,
             Waited::Beat => return Err(Refused::new(500, format!("command {id} beat unasked"))),
-            Waited::Phase(_) | Waited::Kept(_) | Waited::KeptFiles(_) | Waited::Logged { .. } => {
+            Waited::Phase(_) | Waited::KeptFiles(_) | Waited::Logged { .. } => {
                 return Err(confined(id));
             }
         }

@@ -18,6 +18,7 @@ mod pulse;
 mod rows;
 mod screens;
 mod sections;
+mod storages;
 mod voting;
 
 const THIS: [u8; 2] = [0xab, 0xcd];
@@ -89,12 +90,20 @@ fn unreported(cx: &TestAppContext) {
     );
 }
 
+fn no_storages(cx: &TestAppContext) {
+    cx.host().refuse::<Query<blobs_contract::Contract>>(
+        abi::reason::INVALID_INPUT,
+        "blobs reads no such query",
+    );
+}
+
 fn node(cx: &mut TestAppContext) {
     cx.simulate_resize(1200., 680.);
     cx.host().handle::<ChainStatus>(|()| Ok(status()));
     cx.host().handle::<ChainFacts>(|page| Ok(facts(page)));
     unreported(cx);
     cx.host().handle::<ChainNetwork>(|()| Ok(seen(4200)));
+    no_storages(cx);
     serve_identity(cx, Vec::new(), Vec::new());
 }
 
@@ -440,6 +449,7 @@ fn a_live_bump_re_reads_and_a_snapshot_restores_the_screen() {
     restored.host().never::<ChainTraffic>();
     restored.host().never::<ChainStorage>();
     restored.host().never::<Query<Valset>>();
+    restored.host().never::<Query<blobs_contract::Contract>>();
     restored.host().never::<Query<identity::Identity>>();
     restored.restore::<Nodes>(&bytes).unwrap();
     restored.run_until_parked();

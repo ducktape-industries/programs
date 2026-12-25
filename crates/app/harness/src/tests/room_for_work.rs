@@ -18,7 +18,7 @@ fn hears(world: &World, room: &str, id: &str) {
     world.answered();
 }
 
-fn told(chain: &MockChain, thread: u64) -> Vec<(u64, u64)> {
+pub(super) fn told(chain: &MockChain, thread: u64) -> Vec<(u64, u64)> {
     let bodies = frames(chain, thread).into_iter();
     let bodies = bodies.chain(held(chain, thread));
     bodies

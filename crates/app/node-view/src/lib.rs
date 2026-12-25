@@ -14,6 +14,8 @@ mod peers;
 mod queries;
 mod row;
 mod storage;
+mod storages;
+mod stowed;
 mod tip;
 mod traffic;
 mod ui;
@@ -25,7 +27,8 @@ mod words;
 use health::History;
 use peers::Peers;
 use queries::Node;
-use storage::Storage;
+use storage::{Shown, Storage};
+use stowed::Stowed;
 use tip::Tip;
 use traffic::Traffic;
 use view::design::Pages;
@@ -59,6 +62,10 @@ pub struct Nodes {
     #[serde(skip)]
     pub(crate) storage: Told<Storage>,
     #[serde(skip)]
+    pub(crate) storages: storages::Storages,
+    #[serde(skip)]
+    pub(crate) stowed: Told<Stowed>,
+    #[serde(skip)]
     pub(crate) here: bool,
 }
 
@@ -73,6 +80,7 @@ pub(crate) enum Pick {
 pub(crate) enum Screen {
     Nodes,
     Picked(Pick),
+    Storage(storages::Page),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -164,6 +172,10 @@ impl Nodes {
         read_of(&self.storage)
     }
 
+    pub(crate) fn stowed(&self) -> Ref<'_, Stowed> {
+        read_of(&self.stowed)
+    }
+
     pub(crate) fn read(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
@@ -177,6 +189,10 @@ impl Nodes {
         let mut pages = Pages::root(Screen::Nodes);
         if self.opened {
             pages.push(Screen::Picked(self.pick.clone()));
+        }
+        let page = &self.storages.page;
+        if self.opened && self.pick == Pick::Network && *page != storages::Page::List {
+            pages.push(Screen::Storage(page.clone()));
         }
         pages
     }
@@ -213,9 +229,11 @@ impl Nodes {
     }
 
     pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
+        let on_the_network = self.pick == Pick::Network;
         match self.voting.confirming.is_empty() {
-            true => self.close_page(),
             false => self.voting.confirming.clear(),
+            true if on_the_network && self.storages_back(cx) => return,
+            true => self.close_page(),
         }
         self.pane_moved(cx);
         cx.notify();
@@ -246,9 +264,17 @@ impl Nodes {
         let member = self.member_shown(cx).map(<[u8]>::to_vec);
         let is_this = member.is_some() && member.as_deref() == self.tip().this();
         let is_member = member.is_some();
+        let lists_storages = self.storages.page == storages::Page::List;
+        let shown = match (is_member, is_this, lists_storages) {
+            (true, true, _) => Shown::Pane,
+            (false, _, false) => Shown::Room,
+            _ => Shown::Meter,
+        };
+        let this = self.tip().this().map(<[u8]>::to_vec);
         tell(&self.peers, cx, |peers, cx| peers.stand(is_member, cx));
         tell(&self.traffic, cx, |traffic, cx| traffic.stand(is_this, cx));
-        tell(&self.storage, cx, |storage, _| storage.stand(is_this));
+        tell(&self.storage, cx, |storage, _| storage.stand(shown));
+        tell(&self.stowed, cx, |stowed, cx| stowed.told_by(this, cx));
     }
 
     pub(crate) fn operator(&self, node: &Node) -> Option<String> {

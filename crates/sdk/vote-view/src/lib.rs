@@ -60,6 +60,22 @@ pub async fn submitted(
     }
 }
 
+/// What the network made of a vote as it was sent: `Unknown` where that can't be told, and why not
+/// where it never took it.
+pub async fn taken(
+    host: &Host,
+    motion: Motion,
+    answer: Result<Submitted, Error>,
+) -> Result<RoleVote, String> {
+    match answer {
+        Ok(Submitted::Applied { frame, until, .. }) => {
+            Ok(cast(host, valset_contract::PROGRAM, motion, frame, until).await)
+        }
+        Ok(Submitted::InDoubt { .. }) => Ok(RoleVote::Unknown),
+        answer => Err(design::failure(&answer).unwrap_or_else(|| RoleVote::Unknown.message())),
+    }
+}
+
 pub async fn bulked(
     host: &Host,
     first: &str,

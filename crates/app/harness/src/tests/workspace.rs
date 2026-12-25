@@ -721,3 +721,28 @@ fn a_read_naming_no_slice_answers_a_long_file_as_its_headings_and_whole_reads_it
         "{refused}"
     );
 }
+
+#[test]
+fn a_commit_whose_source_a_storage_has_reads_it_first() {
+    let world = forged(10_000);
+    let chain = &world.chain;
+    let at = "/home/Ada/ws/notes.md";
+    put(chain, at, "kept elsewhere\n", false, &[]);
+    chain.stow_away(&copies::chunk(b"kept elsewhere\n"));
+    let thread = world.opened("m1", "commit the notes", Some(WINDOW));
+    let commit = json!({
+        "repo": "notes",
+        "message": "notes",
+        "files": [{ "path": "notes.md", "source": at }],
+    });
+    turn(chain, 3, &[("c1", "forge_commit", commit)]);
+    assert!(copies::files_are_asked(chain));
+    copies::files_answer(chain);
+    let (text, failed) = result_of(chain, thread, "c1");
+    assert!(!failed, "{text}");
+    let [first] = log(chain, "notes").try_into().unwrap();
+    assert_eq!(
+        committed(chain, "notes", &first.oid, "", "notes.md"),
+        "kept elsewhere\n"
+    );
+}

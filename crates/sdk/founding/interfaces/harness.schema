@@ -2875,6 +2875,25 @@
       }
     ],
     [
+      "Copy",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "file",
+                "BlobId"
+              ],
+              [
+                "taken",
+                "Taken"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Does",
       {
         "struct": {
@@ -17236,6 +17255,10 @@
                 "u64"
               ],
               [
+                "file-copy/",
+                "Copy"
+              ],
+              [
                 "hidden/",
                 "Hidden"
               ],
@@ -17895,6 +17918,57 @@
                 "not-over-count/",
                 "u64"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Taken",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Kept",
+              "Taken__Kept"
+            ],
+            [
+              1,
+              "Failed",
+              "Taken__Failed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Taken__Failed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "code",
+                "String"
+              ],
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Taken__Kept",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "BlobId"
             ]
           }
         }

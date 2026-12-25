@@ -16,6 +16,7 @@ mod parts;
 mod peer;
 mod processing;
 mod pulse;
+mod storages;
 
 pub(crate) fn render(view: &Nodes, touch: bool, cx: &mut Context<Nodes>) -> impl IntoElement {
     let theme = *cx.global::<Theme>();
@@ -33,6 +34,20 @@ pub(crate) fn render(view: &Nodes, touch: bool, cx: &mut Context<Nodes>) -> impl
             )
             .caption(subtitle(view, &pick))
             .child(scroller("nodes-pane").child(pane(view, &pick, ladder, &theme, cx)))
+            .into_any_element()
+        }
+        (true, Screen::Storage(page)) => {
+            let close = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| view.back(cx));
+            let title = storages::title(view, &page);
+            let pane = pane(view, &Pick::Network, ladder, &theme, cx);
+            design::page(
+                "nodes-storage-page",
+                title,
+                Nav::back(2, close),
+                ladder,
+                &theme,
+            )
+            .child(scroller("nodes-pane").child(pane))
             .into_any_element()
         }
         (true, Screen::Nodes) => root(view, ladder, &theme, cx)

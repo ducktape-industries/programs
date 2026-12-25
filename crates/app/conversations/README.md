@@ -357,10 +357,11 @@ way, with nothing held the first time, so a message received once does not cross
 
 An `Attachment` block names a file of files by `path` and `snapshot`, and files lets a
 snapshot's objects go once the path gets a newer commit. So as a message is posted or edited,
-conversations asks files (`Stat` at that snapshot) for each attachment it newly names and holds the file
-object and its chunks on a line of the message's, noting them under `attached/`; an edit that
-drops the attachment, or deleting the message, lets go of them. One files can no longer name
-posts as before with nothing held. `Query::Attached { path, snapshot }` answers the held file
+conversations asks files (`Stat` at that snapshot) for each attachment it newly names and holds the
+file object and its chunks on a line of the message's, noting them under `attached/`, and says that
+no block of its reads a chunk, so a storage of the network may have them in the validators' place;
+an edit that drops the attachment, or deleting the message, lets go of them. One files can no longer
+name posts as before with nothing held. `Query::Attached { path, snapshot }` answers the held file
 object, or null, so a view reads the file by blob whatever files has let go since. Posters send
 the same blocks.
 

@@ -1,6 +1,6 @@
 //! The forge_* tools' writes: a tool's arguments as text, run as the op they make, judged by that
 //! op's needs and answered as the JSON the tool shows; forge_commit builds its commit itself.
-use ::program::{Error, ExecCtx, Need, Principal, QueryCtx, wrong_state};
+use ::program::{Ctx, Error, ExecCtx, Need, Principal, QueryCtx, wrong_state};
 use serde_json::{Value, json};
 use store::PageRequest;
 
@@ -49,9 +49,9 @@ pub(crate) fn needs(ctx: &QueryCtx, tool: &ToolOp) -> Result<Vec<Need>, Error> {
     }
 }
 
-pub(crate) fn run(ctx: &ExecCtx, tool: ToolOp) -> Result<ToolSaid, Error> {
+pub(crate) async fn run(ctx: &Ctx, tool: ToolOp) -> Result<ToolSaid, Error> {
     let said = match made(ctx, tool)? {
-        Made::Commit(args) => Commit::run(ctx, args)?,
+        Made::Commit(args) => Commit::run(ctx, args).await?,
         Made::Op(op) => answered(ctx, op)?,
     };
     Ok(ToolSaid {

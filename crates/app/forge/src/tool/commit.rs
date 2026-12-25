@@ -7,7 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::objects::ObjectStore;
 use crate::{Bounds, EntryKind, Query, Reply, Repo, Settings};
 use ::program::{
-    BlobId, Error, ExecCtx, HashKind, capacity, code, invalid, not_found, stale, wrong_state,
+    BlobId, Ctx, Error, ExecCtx, HashKind, all, capacity, code, invalid, not_found, stale,
+    wrong_state,
 };
 use files_contract::{EntryInfo, Node};
 use gitcore::merge::{Clash, Conflict};
@@ -317,15 +318,18 @@ fn under(dir: &str, inside: &str) -> String {
     }
 }
 
-fn put_of(
-    ctx: &ExecCtx,
+async fn put_of(
+    ctx: &Ctx,
     path: String,
-    entry: &EntryInfo,
-    at: Option<&BlobId>,
+    entry: EntryInfo,
+    at: Option<BlobId>,
 ) -> Result<Option<Put>, Error> {
-    let (mode, bytes) = match &entry.node {
-        Node::File { exec, .. } => (file_mode(*exec), read_all(ctx, &entry.path, at)?),
-        Node::Symlink { target } => (Mode::Symlink, target.clone().into_bytes()),
+    let (mode, bytes) = match entry.node {
+        Node::File { exec, .. } => {
+            let (_, bytes) = read_all(ctx, &entry.path, at).await?;
+            (file_mode(exec), bytes)
+        }
+        Node::Symlink { target } => (Mode::Symlink, target.into_bytes()),
         Node::Dir { .. } => return Ok(None),
     };
     Ok(Some(Put {
@@ -335,17 +339,17 @@ fn put_of(
     }))
 }
 
-fn sourced(
-    ctx: &ExecCtx,
+async fn sourced(
+    ctx: &Ctx,
     path: &str,
     source: &str,
-    at: Option<&BlobId>,
+    at: Option<BlobId>,
 ) -> Result<Vec<Put>, Error> {
     let source = match source.trim_end_matches('/') {
         "" => "/",
         trimmed => trimmed,
     };
-    let Some(entry) = stat(ctx, source, at)? else {
+    let Some(entry) = stat(ctx, source, at.as_ref())? else {
         let read = at.map_or("files holds nothing yet".to_owned(), |id| {
             format!("at snapshot {}", abi::hex(id.digest()))
         });
@@ -354,16 +358,15 @@ fn sourced(
         )));
     };
     if !matches!(entry.node, Node::Dir { .. }) {
-        return Ok(put_of(ctx, path.to_owned(), &entry, at)?
-            .into_iter()
-            .collect());
+        let put = put_of(ctx, path.to_owned(), entry, at).await?;
+        return Ok(put.into_iter().collect());
     }
     let prefix = match source {
         "/" => "/".to_owned(),
         dir => format!("{dir}/"),
     };
     let mut puts = Vec::new();
-    for entry in beneath(ctx, &prefix, at)? {
+    for entry in beneath(ctx, &prefix, at.as_ref())? {
         let Some(inside) = entry.path.strip_prefix(&prefix) else {
             return Err(unexpected_reply(
                 files_contract::PROGRAM,
@@ -371,11 +374,11 @@ fn sourced(
                 &entry.path,
             ));
         };
-        if let Some(put) = put_of(ctx, under(path, inside), &entry, at)? {
-            puts.push(put);
-        }
+        let path = under(path, inside);
+        puts.push(put_of(ctx, path, entry, at));
     }
-    Ok(puts)
+    let puts: Result<Vec<_>, Error> = all(puts).await.into_iter().collect();
+    Ok(puts?.into_iter().flatten().collect())
 }
 
 struct Edited {
@@ -399,8 +402,8 @@ struct Gathered {
     copied: Vec<Copied>,
 }
 
-fn gathered(
-    ctx: &ExecCtx,
+async fn gathered(
+    ctx: &Ctx,
     files: Vec<FileArg>,
     snapshot_arg: &Option<String>,
 ) -> Result<Gathered, Error> {
@@ -453,7 +456,7 @@ fn gathered(
             (None, Some(source), None, None) => {
                 gathered
                     .puts
-                    .extend(sourced(ctx, &path, &source, at.as_ref())?);
+                    .extend(sourced(ctx, &path, &source, at).await?);
             }
             (None, None, Some(copy), None) => gathered.copied.push(Copied {
                 path,
@@ -793,7 +796,7 @@ fn counted(bounds: &Bounds, objects: usize) -> Result<(), Error> {
 pub(crate) struct Commit;
 
 impl Commit {
-    pub(crate) fn run(ctx: &ExecCtx, args: CommitArgs) -> Result<Value, Error> {
+    pub(crate) async fn run(ctx: &Ctx, args: CommitArgs) -> Result<Value, Error> {
         let remove = args.remove.clone().unwrap_or_default();
         let changes_nothing = args.merge.is_none() && args.files.is_empty() && remove.is_empty();
         if changes_nothing {
@@ -805,7 +808,7 @@ impl Commit {
             mut puts,
             edited,
             copied,
-        } = gathered(ctx, args.files, &args.snapshot)?;
+        } = gathered(ctx, args.files, &args.snapshot).await?;
         let sources_change_nothing = args.merge.is_none()
             && puts.is_empty()
             && edited.is_empty()

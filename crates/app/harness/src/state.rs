@@ -388,6 +388,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     PICTURE_PARTS.table(),
     PICTURE_WORDS.table(),
     LOOKING.table(),
+    crate::copies::COPIES.table(),
     HIDDEN.table(),
     TOPICS.table(),
     ASKED_IN.table(),

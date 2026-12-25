@@ -15,6 +15,8 @@ what became of the op (`Decision`, by the motion): applied, refused and why, or 
 One refused is told to the hand here (`Host::failed`), since the vote's own op ran.
 The order of the receipts under the vote says nothing, and is not read. Missing evidence, or a
 valset that has no such query, is "not confirmed", never success. The reader never sends a vote.
+`submitted` answers one sentence for every vote that did not go through; `taken` tells one the
+network refused from one it may still carry out, for a view that would take back what it set for it.
 
 `bulked` reads several votes a view sent as one `op.bulk` the same way: the frame's receipt nests
 one receipt per step, and the bulk is done only when each vote in it was counted or its op applied.

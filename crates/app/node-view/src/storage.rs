@@ -115,12 +115,21 @@ pub(crate) struct Storage {
     pub(crate) observed: Reread<Observed>,
     pub(crate) after: Option<String>,
     outdated_count_at_ms: Option<u64>,
-    stands: bool,
+    shown: Shown,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(crate) enum Shown {
+    #[default]
+    Meter,
+    Room,
+    Pane,
 }
 
 #[derive(PartialEq)]
 enum Drawn {
     Pane(Option<Box<Observed>>, Option<Error>),
+    Room(Option<u64>),
     Meter(Option<u8>),
 }
 
@@ -139,8 +148,13 @@ impl Storage {
         );
     }
 
-    pub(crate) fn stand(&mut self, stands: bool) {
-        self.stands = stands;
+    pub(crate) fn stand(&mut self, shown: Shown) {
+        self.shown = shown;
+    }
+
+    pub(crate) fn room(&self) -> Option<u64> {
+        let disk = self.observed.ready()?.page.disk.as_ref()?;
+        Some(disk.available_bytes)
     }
 
     pub(crate) fn turn_to(&mut self, after: Option<String>, cx: &mut Context<Self>) {
@@ -171,12 +185,13 @@ impl Storage {
 
     fn drawn(&self) -> Drawn {
         let observed = self.observed.ready();
-        match self.stands {
-            true => Drawn::Pane(
+        match self.shown {
+            Shown::Pane => Drawn::Pane(
                 observed.cloned().map(Box::new),
                 self.observed.failed().cloned(),
             ),
-            false => Drawn::Meter(observed.and_then(Observed::percent_in_use)),
+            Shown::Room => Drawn::Room(self.room()),
+            Shown::Meter => Drawn::Meter(observed.and_then(Observed::percent_in_use)),
         }
     }
 }

@@ -7,9 +7,8 @@ use ::program::{BlobId, Error, ExecCtx, HashKind};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::files::{snapshot, snapshot_schema};
+use super::files::{snapshot, snapshot_schema, with_file};
 use super::{Run, Seat, Tool, object};
-use crate::agents::read;
 
 const HELD: &str = "on the network from this call on: the run that put it is recorded on the chain, so any later op may name it, and egress takes it as a request's body part. To make it code the network may run (kind program), send the blobs program {\"put\": {\"blobs\": [entry]}} with this answer's entry as it is: its len is the framed length the blobs program records, and a Put whose len is wrong is never held. Until a Put of it is held, the blobs program's Held query answers null for it.";
 
@@ -123,26 +122,31 @@ impl Tool for Put {
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: PutArgs) -> Result<Run, Error> {
-        let body = match args.bytes {
-            Bytes::Content(content) => content.into_bytes(),
+        let (kind, hash) = (args.kind, args.hash);
+        match args.bytes {
+            Bytes::Content(content) => put(ctx, &kind, hash, content.into_bytes()),
             Bytes::Source { path, at } => {
                 let at = snapshot(&at)?;
-                let source = |ctx: &::program::QueryCtx| read(ctx, &path, at);
-                crate::readers::read(ctx, seat.agent, ::files_contract::PROGRAM, source)?.1
+                with_file(ctx, seat.agent, path, at, move |ctx, body| {
+                    put(ctx, &kind, hash, body)
+                })
             }
-        };
-        let size = body.len();
-        let id = ctx.blob_put(args.hash.into(), args.kind.as_str(), body)?;
-        let (blob, in_network_call) = named(&id);
-        let framed_len = ::blob::header(&args.kind, size as u64).len() + size;
-        let entry = json!({ "id": in_network_call, "kind": args.kind, "len": framed_len });
-        Ok(Run::Done(json!({
-            "blob": blob,
-            "size": size,
-            "kind": args.kind,
-            "in_network_call": in_network_call,
-            "entry": entry,
-            "held": HELD,
-        })))
+        }
     }
+}
+
+fn put(ctx: &ExecCtx, kind: &str, hash: Hash, body: Vec<u8>) -> Result<Run, Error> {
+    let size = body.len();
+    let id = ctx.blob_put(hash.into(), kind, body)?;
+    let (blob, in_network_call) = named(&id);
+    let framed_len = ::blob::header(kind, size as u64).len() + size;
+    let entry = json!({ "id": in_network_call, "kind": kind, "len": framed_len });
+    Ok(Run::Done(json!({
+        "blob": blob,
+        "size": size,
+        "kind": kind,
+        "in_network_call": in_network_call,
+        "entry": entry,
+        "held": HELD,
+    })))
 }

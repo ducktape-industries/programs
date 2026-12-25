@@ -1,6 +1,6 @@
 //! Tools over `files`, the network's filesystem: reads at the head or at a snapshot, and
 //! commits the agent makes, which files allows where it allows the agent's account or harness.
-//! `edit.rs` is `files_edit`. `stat`, `read_all` and `beneath` serve it, `forge_commit` and pictures.
+//! `edit.rs` is `files_edit`. `stat` and `with_file` serve it, the image tools and `blob_put`.
 mod diff;
 mod edit;
 
@@ -43,14 +43,44 @@ pub(crate) fn stat(
     })
 }
 
-pub(crate) fn read_all(
+// a file's bytes, for a tool that answers outside the block; one that runs in a block asks
+// `with_files`
+pub(crate) fn read_here(
     ctx: &QueryCtx,
     agent: AccountNumber,
     path: &str,
     at: Option<&BlobId>,
 ) -> Result<Vec<u8>, Error> {
     crate::readers::read(ctx, agent, files_contract::PROGRAM, |ctx| {
-        files_contract::client::read_all(ctx, path, at)
+        let (_, bytes) = files_contract::client::read_here(ctx, path, at.copied())?;
+        Ok(bytes)
+    })
+}
+
+// the run the bytes of these files lead to
+pub(crate) fn with_files(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    files: Vec<(String, Option<BlobId>)>,
+    then: impl FnOnce(&ExecCtx, Vec<Vec<u8>>) -> Result<Run, Error> + 'static,
+) -> Result<Run, Error> {
+    crate::readers::read(ctx, agent, files_contract::PROGRAM, |_| {
+        Ok(Run::Files {
+            files,
+            then: Box::new(then),
+        })
+    })
+}
+
+pub(crate) fn with_file(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    path: String,
+    at: Option<BlobId>,
+    then: impl FnOnce(&ExecCtx, Vec<u8>) -> Result<Run, Error> + 'static,
+) -> Result<Run, Error> {
+    with_files(ctx, agent, vec![(path, at)], |ctx, files| {
+        then(ctx, files.concat())
     })
 }
 pub(super) use text_reads::sought::{
@@ -165,7 +195,7 @@ fn by_lines(
     pick: impl FnOnce(&str) -> Result<lines::Picked, Error>,
 ) -> Result<Value, Error> {
     let at = resolved(ctx, agent, at)?;
-    let text = String::from_utf8(read_all(ctx, agent, path, at.as_ref())?).map_err(|_| {
+    let text = String::from_utf8(read_here(ctx, agent, path, at.as_ref())?).map_err(|_| {
         invalid(format!(
             "{path} is not UTF-8 text: open an image or a PDF with image_view, read another file by offset and length"
         ))
@@ -243,7 +273,7 @@ impl ReadTool for Read {
             let bytes = if contents.eof {
                 contents.bytes.clone()
             } else {
-                read_all(ctx, seat.agent, &args.path, Some(&contents.snapshot))?
+                read_here(ctx, seat.agent, &args.path, Some(&contents.snapshot))?
             };
             if let Ok(text) = String::from_utf8(bytes) {
                 let slices = "by lines, by heading, or by offset and length";

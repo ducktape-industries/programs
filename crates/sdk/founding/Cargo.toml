@@ -68,6 +68,8 @@ sessions = { path = "../../app/sessions" }
 sidebar = { path = "../../app/sidebar" }
 sketch = { path = "../../app/sketch" }
 speech = { path = "../../halo-extension-speech/chain" }
+storage-bucket = { path = "../../halo-extension-storage-bucket/chain" }
+storage-folder = { path = "../../halo-extension-storage-folder/chain" }
 subscriptions = { path = "../../app/subscriptions" }
 task = { path = "../../app/task" }
 town = { path = "../../app/town" }

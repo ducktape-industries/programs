@@ -1,0 +1,728 @@
+{
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/storage-folder>>",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(String, Option<String>)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Option<String>"
+          ]
+        }
+      }
+    ],
+    [
+      "(String, Setting)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Setting"
+          ]
+        }
+      }
+    ],
+    [
+      "Field",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "hint",
+                "String"
+              ],
+              [
+                "secret",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Form",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
+              ],
+              [
+                "note",
+                "String"
+              ],
+              [
+                "lane",
+                "String"
+              ],
+              [
+                "on_the_node",
+                "bool"
+              ],
+              [
+                "fields",
+                "Vec<Open<Field>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kept",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "set_at",
+                "u64"
+              ],
+              [
+                "settings",
+                "Vec<(String, Setting)>"
+              ],
+              [
+                "label",
+                "Option<[u8; 32]>"
+              ],
+              [
+                "state",
+                "State"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Set",
+              "Op__Set"
+            ],
+            [
+              1,
+              "Drop",
+              "Op__Drop"
+            ],
+            [
+              2,
+              "Tried",
+              "Op__Tried"
+            ],
+            [
+              3,
+              "Stand",
+              "Op__Stand"
+            ],
+            [
+              4,
+              "Offer",
+              "Op__Offer"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__Drop",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Offer",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__Set",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "settings",
+                "Vec<(String, Setting)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Stand",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "label",
+                "[u8; 32]"
+              ],
+              [
+                "stopped",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Tried",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "settings",
+                "[u8; 32]"
+              ],
+              [
+                "label",
+                "Option<[u8; 32]>"
+              ],
+              [
+                "why",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Open<Field>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Form>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Place>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<State>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Option<Open<Place>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Place>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<[u8; 32]>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "[u8; 32]"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Place",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "set_at",
+                "u64"
+              ],
+              [
+                "label",
+                "Option<[u8; 32]>"
+              ],
+              [
+                "state",
+                "Open<State>"
+              ],
+              [
+                "settings",
+                "Vec<(String, Option<String>)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Form",
+              "Query__Form"
+            ],
+            [
+              1,
+              "Place",
+              "Query__Place"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Form",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Place",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Form",
+              "Reply__Form"
+            ],
+            [
+              1,
+              "Place",
+              "Reply__Place"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Form",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Open<Form>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Place",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Place>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Returns<Op>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": []
+          }
+        }
+      }
+    ],
+    [
+      "Setting",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Plain",
+              "Setting__Plain"
+            ],
+            [
+              1,
+              "Sealed",
+              "Setting__Sealed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Setting__Plain",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Setting__Sealed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "State",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Untried",
+              "State__Untried"
+            ],
+            [
+              1,
+              "Works",
+              "State__Works"
+            ],
+            [
+              2,
+              "Fails",
+              "State__Fails"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "State__Fails",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "State__Untried",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "State__Works",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/storage-folder>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<ducktape-industries/storage-folder>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tables<ducktape-industries/storage-folder>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "place/",
+                "Kept"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Vec<(String, Option<String>)>",
+      {
+        "sequence": {
+          "elements": "(String, Option<String>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(String, Setting)>",
+      {
+        "sequence": {
+          "elements": "(String, Setting)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Field>>",
+      {
+        "sequence": {
+          "elements": "Open<Field>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "[u8; 32]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 32,
+            "start": 32
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

@@ -23,6 +23,11 @@ halo-contract = { path = "../../system/halo/contract" }
 # whether the public web is on, and the votes that switch it
 egress-contract = { path = "../egress/contract" }
 hosting-view = { path = "../../sdk/hosting-view" }
+# the storages of the network's files, the words any program that runs one speaks, and the seal of a
+# secret setting to the node it runs on
+blobs-contract = { path = "../../system/blobs/contract" }
+storage-words = { path = "../../lib/storage-words" }
+delivery.workspace = true
 schedule-view = { path = "../../sdk/schedule-view" }
 serde.workspace = true
 futures.workspace = true
@@ -36,6 +41,8 @@ program = { path = "../../sdk/program" }
 # `examples/live.rs`: the view in the real app over the fake node
 rig = { path = "../../sdk/rig" }
 serde_json.workspace = true
+# a storage's node, whose key a secret setting is opened with
+ed25519-dalek = { workspace = true }
 
 [package.metadata.ducktape]
 ships = true

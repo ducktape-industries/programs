@@ -207,10 +207,12 @@ conversation keeps its model. A model call then sends each paragraph of the syst
 own system block, in order,
 then harness's own block, the ducktape resource manual: the agent's account and its
 manager, the conversation, and how writes, tool calls and chat replies work. Harness
-reads the file at the head at each model call, and each turn it records names the files
-snapshot it read. A conversation keeps the system blocks (opening files, prompt, manual,
-program list, tool-file notes) its first call after each summary sent, so its cached context
-stays valid: when they read differently at a later call, harness adds a post from the network
+reads the file at the head at each model call. Where a block can't, since only a storage may have
+the file's bytes, harness reads its own copy: the turn waits while the file as it is now is taken
+from the storage, once until it changes again, and one no storage gives is told with the reason.
+Each turn harness records names the files snapshot it read. A conversation keeps the system blocks
+(opening files, prompt, manual, program list, tool-file notes) its first call after each summary
+sent, so its cached context stays valid: when they read differently at a later call, harness adds a post from the network
 naming the changed lines (each such post replaces the one before it), and the call after the
 next summary sends them as they read then; a conversation keeps the `model`, `max_tokens`, `thinking`,
 `compact_at` and `provider` of the first configuration harness could read

@@ -1,12 +1,12 @@
 //! A per-file text diff at two explicit files snapshots, with metadata and ranged patch reads.
 
-use ::program::{AccountNumber, BlobId, Error, ExecCtx, invalid, not_found};
+use ::program::{AccountNumber, BlobId, Error, QueryCtx, invalid, not_found};
 use files_contract::{EntryInfo, Node};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{entry, named_snapshot, read_all, stat};
-use crate::tools::{Run, Seat, Tool, WHOLE_UP_TO, blob, lines, object};
+use super::{entry, named_snapshot, read_here, stat};
+use crate::tools::{ReadTool, Seat, WHOLE_UP_TO, blob, lines, object};
 
 #[derive(Deserialize)]
 pub(crate) struct Args {
@@ -28,7 +28,7 @@ fn size_of(entry: Option<&EntryInfo>) -> u64 {
 }
 
 fn contents(
-    ctx: &ExecCtx,
+    ctx: &QueryCtx,
     agent: AccountNumber,
     path: &str,
     at: &BlobId,
@@ -40,7 +40,7 @@ fn contents(
     match &entry.node {
         Node::Dir { .. } => Err(invalid(format!("{path} is a directory, not a file"))),
         Node::Symlink { target } => Ok(target.clone().into_bytes()),
-        Node::File { .. } => read_all(ctx, agent, path, Some(at)),
+        Node::File { .. } => read_here(ctx, agent, path, Some(at)),
     }
 }
 
@@ -68,7 +68,7 @@ fn patch(text: &str, pick: Option<(u64, u64)>, whole: bool) -> Result<Value, Err
     Ok(value)
 }
 
-impl Tool for Diff {
+impl ReadTool for Diff {
     const NAME: &'static str = "files_diff";
     const DOING: &'static str = "comparing a file";
     const ICON: &'static str = "file-diff";
@@ -88,7 +88,7 @@ impl Tool for Diff {
         )
     }
 
-    fn run(ctx: &ExecCtx, seat: &Seat, args: Args) -> Result<Run, Error> {
+    fn read(ctx: &QueryCtx, seat: &Seat, args: Args) -> Result<Value, Error> {
         let whole = args.whole.unwrap_or(false);
         let conflicting_slices = whole && args.lines.is_some();
         if conflicting_slices {
@@ -119,7 +119,7 @@ impl Tool for Diff {
         let too_large = largest_side > files_contract::client::PATCH_SIDE_BYTES;
         if too_large {
             value["oversize"] = json!("too large");
-            return Ok(Run::Done(value));
+            return Ok(value);
         }
         let old = contents(ctx, seat.agent, &args.path, &from, before.as_ref())?;
         let new = contents(ctx, seat.agent, &args.path, &to, after.as_ref())?;
@@ -129,13 +129,13 @@ impl Tool for Diff {
             || std::str::from_utf8(&new).is_err();
         value["binary"] = json!(binary);
         if binary {
-            return Ok(Run::Done(value));
+            return Ok(value);
         }
         let max_cost = usize::try_from(files_contract::client::PATCH_COST).unwrap_or(usize::MAX);
         let bytes = match gitcore::diff::unified(&old, &new, 0, max_cost) {
             Err(gitcore::Error::CapReached) => {
                 value["oversize"] = json!("too different");
-                return Ok(Run::Done(value));
+                return Ok(value);
             }
             unified => {
                 unified.map_err(|error| invalid(format!("cannot diff {}: {error}", args.path)))?
@@ -144,6 +144,6 @@ impl Tool for Diff {
         let text = String::from_utf8(bytes)
             .map_err(|error| invalid(format!("the text patch is not UTF-8: {error}")))?;
         value["patch"] = patch(&text, args.lines, whole)?;
-        Ok(Run::Done(value))
+        Ok(value)
     }
 }

@@ -55,6 +55,9 @@ pub(crate) const COMMIT_CHUNKS: &[u8] = b"c";
 pub(crate) const SNAPSHOT_LINE: &[u8] = b"s";
 
 pub(crate) fn hold_chunks(ctx: &ExecCtx, chunks: &[BlobId], prefix: &[u8]) -> Result<(), Error> {
+    if !chunks.is_empty() {
+        ctx.blob_unread(CHUNK);
+    }
     for id in chunks {
         let mut line = prefix.to_vec();
         line.extend_from_slice(&abi::encode(id));
@@ -234,7 +237,7 @@ pub(crate) fn read(
     let mut bytes = Vec::new();
     for Span { blob, from, len } in pieces {
         let piece = ctx
-            .blob_read(blob, from, len)
+            .blob_read_stowed(blob, from, len)?
             .ok_or_else(|| corrupt(CHUNK, blob.digest(), "the network holds no such chunk"))?;
         if piece.len() as u64 != len {
             return Err(corrupt(

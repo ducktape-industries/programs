@@ -2,7 +2,7 @@
 //! with its fixed answer); results enter as inputs of their own, held until their reply is recorded,
 //! a nil tool's only on failure. A tool may show partial input and take it back if the reply restarts.
 use ::program::{
-    BlobId, Cause, Ctx, Error, ExecCtx, HashKind, QueryCtx, Ticket, unauthorized, wrong_state,
+    BlobId, Cause, Ctx, Error, ExecCtx, HashKind, QueryCtx, Ticket, all, unauthorized, wrong_state,
 };
 use abi::role::reads;
 use serde_json::Value;
@@ -1076,6 +1076,8 @@ enum Performed {
 }
 
 async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
+    let agent = thread(ctx, id)?.agent;
+    crate::copies::ready(ctx, crate::copies::settings(ctx, [agent])?).await?;
     let owner = thread(ctx, id)?;
     let Some(row) = CALLS.get(ctx, &(id, call.to_owned()))? else {
         return Ok(Performed::Result((
@@ -1157,6 +1159,19 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
                 ));
             }
             Ok(Run::Done(value)) => return Ok(Performed::Result((value.to_string(), false))),
+            Ok(Run::Files { files, then }) => {
+                mark(ctx, id, call, CallState::Writing)?;
+                crate::resume::awaiting(ctx, id, call);
+                let read = files
+                    .iter()
+                    .map(|(path, at)| files_contract::client::read_all(ctx, path, *at));
+                let bytes: Result<Vec<_>, Error> = all(read).await.into_iter().collect();
+                next = bytes.and_then(|read| {
+                    let bytes = read.into_iter().map(|(_, bytes)| bytes).collect();
+                    then(ctx, bytes)
+                });
+                continue;
+            }
             Ok(Run::Streamed { request, about }) => {
                 let opened =
                     watches::open(ctx, &owner, call, &row.tool, request, about, &does).await;

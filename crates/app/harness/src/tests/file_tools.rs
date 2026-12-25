@@ -372,6 +372,19 @@ fn a_model_call_reads_no_tool_file_again_until_its_folder_changes() {
 }
 
 #[test]
+fn a_query_of_an_agents_tools_asks_nothing_a_halo_built_before_storages_does_not_know() {
+    let world = tooled();
+    let chain = &world.chain;
+    commit(chain, ADA, "/shared/tools/channel_name.toml", CHANNEL);
+    let asked = || chain.host(PROGRAM).borrow().work.blob_stowed;
+    let before = asked();
+    let listed = agent_tools(&world);
+    let read = listed.tools.iter().any(|tool| tool.name == "channel_name");
+    assert!(read, "{:?}", listed.problems);
+    assert_eq!(asked(), before);
+}
+
+#[test]
 fn a_tool_folder_is_checked_again_when_a_programs_code_changes() {
     let world = tooled();
     let chain = &world.chain;

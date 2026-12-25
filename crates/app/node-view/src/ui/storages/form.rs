@@ -1,0 +1,333 @@
+//! The form that adds a storage or changes one, whatever fields its kind asks for, and the pickers
+//! of the Storage block.
+use view::design::{Kind, Ladder, PickerChoice};
+use view::prelude::*;
+use view::{Div, Stateful};
+
+use super::{clicked, node_words, told};
+use crate::storages::{Page, Picked};
+use crate::{Nodes, words};
+
+fn labelled(label: &'static str, control: impl IntoElement, ladder: &Ladder, theme: &Theme) -> Div {
+    let label = div()
+        .text_type(ladder.caption)
+        .text_color(theme.muted)
+        .child(label);
+    div()
+        .flex()
+        .flex_col()
+        .gap(design::space::XS)
+        .child(label)
+        .child(control)
+}
+
+fn picker(
+    view: &Nodes,
+    picked: Picked,
+    label: &'static str,
+    (shown, active): (String, usize),
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Div {
+    let id = picked.id();
+    let opening = cx.listener(move |view: &mut Nodes, _: &(), window, cx| {
+        view.toggle_picker(picked, active, window, cx);
+    });
+    let open = move |window: &mut Window, app: &mut App| opening(&(), window, app);
+    let picking = view.storages.picking.as_ref();
+    let picking = picking.filter(|picking| picking.picked == picked);
+    let control = design::picker(id, label, shown, ladder, theme, open).open(picking.is_some());
+    let waits = picking.is_some_and(|picking| picking.over.is_none());
+    let placed = cx.listener(|view: &mut Nodes, bounds: &Bounds<Pixels>, window, cx| {
+        view.place_picker(*bounds, window, cx);
+    });
+    let anchor = sensor(
+        SharedString::from(format!("{id}-anchor")),
+        div().size_full(),
+    )
+    .absolute()
+    .inset_0()
+    .on_bounds(placed);
+    let held = div()
+        .relative()
+        .child(control)
+        .children(waits.then_some(anchor));
+    labelled(label, held, ladder, theme)
+}
+
+pub(super) fn copies(
+    view: &Nodes,
+    chosen: u32,
+    most: usize,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Div {
+    let shown = (words::once(chosen), (chosen as usize).min(most));
+    picker(view, Picked::Copies, words::ONCE, shown, ladder, theme, cx)
+}
+
+fn choice(
+    picked: Picked,
+    index: usize,
+    label: String,
+    chosen: bool,
+    cx: &mut Context<Nodes>,
+) -> PickerChoice {
+    let pick = cx.listener(move |view: &mut Nodes, _: &(), window, cx| {
+        view.pick_choice(picked, index, window, cx);
+    });
+    let id = SharedString::from(format!("{}-{index}", picked.id()));
+    let pressed = move |window: &mut Window, app: &mut App| pick(&(), window, app);
+    design::picker_choice(id, label, pressed).picked(chosen)
+}
+
+fn choices(view: &Nodes, picked: Picked, cx: &mut Context<Nodes>) -> Vec<PickerChoice> {
+    match picked {
+        Picked::Kind => {
+            let chosen = view.draft_offered().map(|kind| &kind.program);
+            let kinds = view.kinds().iter().enumerate();
+            let kinds = kinds.map(|(index, kind)| {
+                let title = kind.form.title.clone();
+                let chosen = Some(&kind.program) == chosen;
+                choice(picked, index, title, chosen, cx).caption(kind.form.note.clone())
+            });
+            kinds.collect()
+        }
+        Picked::Node => {
+            let chosen = view.draft_own().map(|own| &own.node.key);
+            let nodes = view.free_nodes().into_iter().enumerate();
+            let nodes = nodes.map(|(index, own)| {
+                let key = &own.node.key;
+                choice(
+                    picked,
+                    index,
+                    node_words(view, key),
+                    Some(key) == chosen,
+                    cx,
+                )
+            });
+            nodes.collect()
+        }
+        Picked::Copies => {
+            let listed = view.kept().map_or(0, |kept| kept.each.len());
+            let (chosen, most) = match view.storages.page {
+                Page::Form => (view.draft_copies(), listed + 1),
+                _ => (view.kept().map_or(0, |kept| kept.copies), listed),
+            };
+            let numbers = 0..=most as u32;
+            let numbers = numbers.map(|number| {
+                let label = words::once(number);
+                choice(picked, number as usize, label, number == chosen, cx)
+            });
+            numbers.collect()
+        }
+    }
+}
+
+pub(super) fn picker_list(
+    view: &Nodes,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Option<AnyElement> {
+    let picking = view.storages.picking.as_ref()?;
+    let over = picking.over?;
+    let picked = picking.picked;
+    let label = match picked {
+        Picked::Kind => words::KIND,
+        Picked::Node => words::RUNS_ON,
+        Picked::Copies => words::ONCE,
+    };
+    let moved = cx.processor(|view: &mut Nodes, index: usize, _, cx| {
+        view.move_in_picker(index, cx);
+    });
+    let closing = cx.listener(|view: &mut Nodes, _: &(), window, cx| {
+        view.close_picker(window, cx);
+    });
+    let (search, rows) = (&view.storages.search, &view.storages.choices);
+    let list = design::picker_list(picked.id(), label, over, search, rows, ladder, theme)
+        .placeholder(words::SEARCH)
+        .active(picking.active)
+        .on_move(moved)
+        .on_dismiss(move |window, app| closing(&(), window, app));
+    let choices = choices(view, picked, cx).into_iter();
+    let list = choices.fold(list, design::PickerList::choice);
+    Some(list.into_any_element())
+}
+
+pub(super) fn render(
+    view: &Nodes,
+    section: Stateful<Div>,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Stateful<Div> {
+    let draft = &view.storages.draft;
+    let adds = draft.changes.is_none();
+    let title = match &draft.changes {
+        Some(name) => format!("{} of {name}", words::CHANGE_SETTINGS),
+        None => words::ADD_STORAGE.to_owned(),
+    };
+    let section = section.child(super::head(title, ladder, theme));
+    let offered = &*view.storages.offered;
+    if adds {
+        if let Some(refusal) = offered.failed() {
+            let why = design::quiet(design::sentence(refusal), theme);
+            return section.child(why).child(cancel_alone(ladder, theme, cx));
+        }
+        if offered.ready().is_none() {
+            let reading = words::READING_KINDS;
+            let waiting = design::waiting("nodes-storage-kinds", reading, theme);
+            return section
+                .child(waiting)
+                .child(cancel_alone(ladder, theme, cx));
+        }
+        if view.kinds().is_empty() {
+            let none = design::quiet(words::NO_KIND, theme);
+            return section.child(none).child(cancel_alone(ladder, theme, cx));
+        }
+    }
+    let mut parts: Vec<AnyElement> = Vec::new();
+    if adds {
+        parts.extend(whose(view, ladder, theme, cx));
+    }
+    parts.extend(fields(view, ladder, theme));
+    if adds {
+        parts.extend(rule(view, ladder, theme, cx));
+    }
+    let problem = draft
+        .problem
+        .clone()
+        .map(|problem| told(problem, theme.danger, ladder).id("nodes-storage-problem"));
+    let step = match draft.voting {
+        true => words::VOTING_IT_IN,
+        false => words::TRYING,
+    };
+    let trying = draft
+        .busy()
+        .then(|| design::waiting("nodes-storage-trying", step, theme));
+    section
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(design::space::LG)
+                .children(parts),
+        )
+        .children(problem)
+        .children(trying)
+        .child(foot(view, adds, ladder, theme, cx))
+        .children(picker_list(view, ladder, theme, cx))
+}
+
+fn whose(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Vec<AnyElement> {
+    let input = Input::new("nodes-storage-name", &view.storages.draft.name, words::NAME);
+    let name = design::field(input, ladder, theme).label(words::NAME);
+    let kind = view.draft_offered();
+    let at = view.kinds().iter().position(|each| Some(each) == kind);
+    let shown = kind.map_or_else(String::new, |kind| kind.form.title.clone());
+    let shown = (shown, at.unwrap_or_default());
+    let note = kind.map(|kind| kind.form.note.clone());
+    let note = note.filter(|note| !note.is_empty());
+    let kinds = picker(view, Picked::Kind, words::KIND, shown, ladder, theme, cx)
+        .children(note.map(|note| design::row_caption(note, ladder, theme)));
+    let mut parts = vec![name.into_any_element(), kinds.into_any_element()];
+    let Some(own) = view.draft_own() else {
+        let none = told(words::NO_NODE_FOR_IT, theme.muted, ladder);
+        parts.push(labelled(words::RUNS_ON, none, ladder, theme).into_any_element());
+        return parts;
+    };
+    let key = &own.node.key;
+    let at = view
+        .free_nodes()
+        .iter()
+        .position(|each| each.node.key == *key);
+    let shown = (node_words(view, key), at.unwrap_or_default());
+    let nodes = picker(view, Picked::Node, words::RUNS_ON, shown, ladder, theme, cx);
+    parts.push(nodes.into_any_element());
+    if !own.node.refuses.is_empty() {
+        let refused = own.node.refuses.iter();
+        let refused = refused.map(|grant| halo_contract::asks_to(*grant).to_lowercase());
+        let refused = refused.collect::<Vec<_>>().join(", ");
+        let refused = words::refuses(&refused);
+        parts.push(told(refused, theme.danger, ladder).into_any_element());
+    }
+    let members = view.nodes.ready().map_or(&[][..], Vec::as_slice);
+    let validates = members
+        .iter()
+        .any(|node| node.key == *key && node.validator);
+    let on_the_node = kind.is_some_and(|kind| kind.form.on_the_node);
+    if validates && on_the_node {
+        parts.push(design::quiet(words::FREES_NOTHING, theme).into_any_element());
+    }
+    parts
+}
+
+fn fields(view: &Nodes, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
+    let Some(target) = view.draft_target() else {
+        return Vec::new();
+    };
+    let asks = target.form.asks();
+    let fields = asks.iter().zip(&view.storages.draft.fields);
+    let shown = fields.map(|(field, typed)| {
+        let id = SharedString::from(format!("nodes-storage-field-{}", field.name));
+        let input = Input::new(id, typed, field.title.clone()).secure(field.secret);
+        let kept = field.secret && target.before(&field.name).is_some();
+        let hint = match kept {
+            true => words::KEPT_SECRET.to_owned(),
+            false => field.hint.clone(),
+        };
+        let shown = design::field(input, ladder, theme).label(field.title.clone());
+        match hint.is_empty() {
+            true => shown.into_any_element(),
+            false => shown.caption(hint).into_any_element(),
+        }
+    });
+    shown.collect()
+}
+
+fn rule(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Vec<AnyElement> {
+    let listed = view.kept().map_or(0, |kept| kept.each.len());
+    let chosen = view.draft_copies();
+    let mut parts = vec![copies(view, chosen, listed + 1, ladder, theme, cx).into_any_element()];
+    if (chosen, listed) == (1, 0) {
+        parts.push(design::quiet(words::ONE_ONLY, theme).into_any_element());
+    }
+    parts
+}
+
+fn cancel_alone(ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Div {
+    let press = clicked(cx, |view, cx| view.drop_draft(cx));
+    let (id, label) = ("nodes-storage-cancel", words::CANCEL);
+    let cancel = super::button(id, label, Kind::Outline, press, ladder, theme);
+    super::verbs([cancel.into_any_element()])
+}
+
+fn foot(view: &Nodes, adds: bool, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Div {
+    let refused = view
+        .draft_own()
+        .is_none_or(|own| !own.node.refuses.is_empty());
+    let label = if adds {
+        words::ADD_STORAGE
+    } else {
+        words::SAVE
+    };
+    let press = clicked(cx, |view, cx| view.send_draft(cx));
+    let send = super::button(
+        "nodes-storage-send",
+        label,
+        Kind::Primary,
+        press,
+        ladder,
+        theme,
+    )
+    .enabled(!(adds && refused))
+    .busy(view.storages.draft.busy());
+    let press = clicked(cx, |view, cx| view.drop_draft(cx));
+    let (id, label) = ("nodes-storage-cancel", words::CANCEL);
+    let cancel = super::button(id, label, Kind::Outline, press, ladder, theme)
+        .enabled(!view.storages.draft.voting);
+    super::verbs([send.into_any_element(), cancel.into_any_element()])
+}

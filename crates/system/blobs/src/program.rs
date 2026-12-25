@@ -1,10 +1,12 @@
 //! The program: every op and every query, each handed to its rule.
 
+use abi::open::Open;
+
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 
 use crate::rules::{bundle, held, index, put, receipt, release, taken};
-use crate::{Op, PROGRAM, Query, Reply};
+use crate::{Op, PROGRAM, Query, Reply, storages};
 
 pub struct Blobs;
 
@@ -39,6 +41,12 @@ impl Program for Blobs {
             Op::Taken { blobs } => taken(ctx, blobs),
             Op::Release { from, to, kind } => release(ctx, from, to, kind),
             Op::Index { limit } => index(ctx, limit),
+            Op::List { storage } => storages::list(ctx, storage),
+            Op::Unlist { name } => storages::unlist(ctx, name),
+            Op::Copies { copies } => storages::copies(ctx, copies),
+            Op::Stow { page } => storages::stow(ctx, page),
+            Op::Stand { label, stopped } => storages::stand(ctx, label, stopped),
+            Op::Offer { title } => storages::offer(ctx, title),
         }
     }
 
@@ -46,6 +54,11 @@ impl Program for Blobs {
         Ok(match query {
             Query::Held { blob } => Reply::Held(held(ctx, blob)?),
             Query::Bundle { n } => Reply::Bundle(bundle(ctx, n)?),
+            Query::Storages => Reply::Storages(Open::of(&storages::storages(ctx)?)),
+            Query::Stowed { blobs } => Reply::Stowed(storages::stowed(ctx, blobs)?),
+            Query::Offers => Reply::Offers(storages::offers(ctx)?),
+            Query::Stowage => Reply::Stowage(ctx.blob_stowage()?),
+            Query::Readers => Reply::Readers(ctx.blob_readers()),
         })
     }
 }

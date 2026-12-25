@@ -17,7 +17,7 @@ use crate::state::{
     CALL_PICTURES, HELD_PICTURES, HIDDEN, LOOKING, PICTURE_PARTS, PICTURE_WORDS, PICTURES, RUNNING,
     THREADS, WITHHELD,
 };
-use crate::tools::files::{read_all, resolved, stat};
+use crate::tools::files::{read_here, resolved, stat};
 use crate::turns::held_on;
 use crate::{Frame, PART, ThreadRow, Wire, wire};
 
@@ -407,8 +407,9 @@ pub(crate) fn looks(
     Ok(looks)
 }
 
-// whether a Look of this conversation's pictures is still out: one this code made; an older
-// one, whose fetch a harness update cut off, is let go
+// whether a read this conversation's next request waits on, of its pictures (`show`) or its files
+// (`copies::take_for`), is still out: one this code made; an older one a harness update cut off
+// is let go
 pub(crate) fn looking(ctx: &ExecCtx, thread: u64) -> Result<bool, Error> {
     let Some(made) = LOOKING.get(ctx, &thread)? else {
         return Ok(false);
@@ -956,7 +957,7 @@ fn file(
         return Err(missing.to_owned());
     };
     fits(size, limits)?;
-    let bytes = read_all(ctx, agent, path, at.as_ref()).map_err(unread)?;
+    let bytes = read_here(ctx, agent, path, at.as_ref()).map_err(unread)?;
     Ok((bytes, size, read_at_head))
 }
 

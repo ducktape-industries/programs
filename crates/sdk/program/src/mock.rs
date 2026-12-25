@@ -6,11 +6,13 @@
 //! handle: the contexts made over it and the test see one host.
 //! [`MockHost::env`] is the env a test starts from.
 
-use std::cell::{Ref, RefCell, RefMut};
+use std::cell::{Cell, Ref, RefCell, RefMut};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
+use abi::open::Open;
 use abi::role;
+use abi::stowed::{HeldAs, Readers, Stowage, Stowed, Unstowed};
 use abi::{
     Blob, BlobHeader, BlobId, CryptoOp, CryptoReply, Entry, HashKind, HostOp, HostReply, Message,
     Scheme,
@@ -27,6 +29,11 @@ use crate::{
 /// program (the asker's chain, height, time and roles; `program` the one
 /// asked, `origin` the asker, no sender) and the request's bytes.
 pub type Sibling = Box<dyn Fn(Env, &[u8]) -> Result<Vec<u8>, Error>>;
+
+thread_local! {
+    /// Whether an op asked, itself or through the programs between, the query a program answers.
+    static ASKED_BY_AN_OP: Cell<bool> = const { Cell::new(false) };
+}
 
 pub type Owners = Box<dyn Fn(Env, &str) -> Result<Vec<u8>, Error>>;
 
@@ -50,6 +57,13 @@ pub struct MockState {
     // `blobs` with no entry here has unknown holders and is never released
     pub holders: BTreeMap<BlobId, BTreeSet<ProgramId>>,
     pub lines: BTreeMap<(ProgramId, Vec<u8>), BlobId>,
+    /// The kinds each program says no block of its reads.
+    pub unread: BTreeSet<(ProgramId, String)>,
+    /// What the network keeps of its stowed blobs, which a test of a network with a storage sets.
+    pub stowed: BTreeMap<BlobId, Stowed>,
+    pub stowage: Stowage,
+    /// The programs whose blocks read bodies a storage would have refused them.
+    pub readers: Vec<ProgramId>,
     pub in_custody: BTreeMap<BlobId, Blob>,
     pub puts: Vec<Vec<u8>>,
     /// The last `set_return_data`.
@@ -86,6 +100,7 @@ pub struct Work {
     pub blob_gets: u64,
     pub blob_stats: u64,
     pub blob_reads: u64,
+    pub blob_stowed: u64,
     // The pieces of blobs a node decodes for these reads, and the bytes in them, as core prices them:
     // the one decoded last is read again for nothing.
     pub blob_pieces: u64,
@@ -146,6 +161,8 @@ pub(crate) struct Written {
     blobs: BTreeMap<BlobId, Blob>,
     holders: BTreeMap<BlobId, BTreeSet<ProgramId>>,
     lines: BTreeMap<(ProgramId, Vec<u8>), BlobId>,
+    unread: BTreeSet<(ProgramId, String)>,
+    stowed: BTreeMap<BlobId, Stowed>,
     sent: (Vec<u8>, Vec<Message>, Vec<Vec<u8>>),
     waits: (Vec<Called>, bool, Vec<Resumed>),
 }
@@ -157,6 +174,7 @@ thread_local! {
 /// The programs answering a query on this stack, as the kernel keeps them, until it is dropped.
 struct Answering {
     the_askers: Vec<ProgramId>,
+    asked_by_an_op: bool,
 }
 
 impl Answering {
@@ -175,13 +193,19 @@ impl Answering {
         }
         stack.push(program.clone());
         ANSWERING.set(stack);
-        Ok(Answering { the_askers })
+        let asked_by_an_op = ASKED_BY_AN_OP.get();
+        ASKED_BY_AN_OP.set(in_op || asked_by_an_op);
+        Ok(Answering {
+            the_askers,
+            asked_by_an_op,
+        })
     }
 }
 
 impl Drop for Answering {
     fn drop(&mut self) {
         ANSWERING.set(std::mem::take(&mut self.the_askers));
+        ASKED_BY_AN_OP.set(self.asked_by_an_op);
     }
 }
 
@@ -397,6 +421,8 @@ impl MockHost {
             blobs: mock.blobs.clone(),
             holders: mock.holders.clone(),
             lines: mock.lines.clone(),
+            unread: mock.unread.clone(),
+            stowed: mock.stowed.clone(),
             sent: (
                 mock.output.clone(),
                 mock.emissions.clone(),
@@ -412,6 +438,8 @@ impl MockHost {
         mock.blobs = written.blobs;
         mock.holders = written.holders;
         mock.lines = written.lines;
+        mock.unread = written.unread;
+        mock.stowed = written.stowed;
         (mock.output, mock.emissions, mock.events) = written.sent;
         (mock.calls, mock.deferred, mock.resumes) = written.waits;
     }
@@ -458,6 +486,7 @@ impl MockHost {
     }
 
     pub(crate) fn serve(&self, env: &Env, in_op: bool, op: HostOp) -> HostReply {
+        let in_a_block = in_op || ASKED_BY_AN_OP.get();
         let refused_as_a_halo_refuses = self.borrow().placed && !served_to_a_placed_run(&op);
         if refused_as_a_halo_refuses {
             return HostReply::Refused(abi::Refusal::new(
@@ -507,6 +536,14 @@ impl MockHost {
                 mock.work.scanned += entries.len() as u64;
                 HostReply::Entries(entries)
             }
+            HostOp::BlobGet(id) | HostOp::BlobRead { id, .. }
+                if in_a_block && mock.is_unread(&id) =>
+            {
+                HostReply::Refused(abi::Refusal::new(
+                    code::WRONG_STATE,
+                    "held as one no block reads: read it outside a block, through $reads",
+                ))
+            }
             HostOp::BlobGet(id) => {
                 mock.work.blob_gets += 1;
                 let blob = mock.blobs.get(&id).cloned().or(in_custody);
@@ -516,10 +553,42 @@ impl MockHost {
             HostOp::BlobStat(id) => {
                 mock.work.blob_stats += 1;
                 let blob = mock.blobs.get(&id).or(in_custody.as_ref());
-                HostReply::BlobHeader(blob.map(|blob| BlobHeader {
+                let held = blob.map(|blob| BlobHeader {
                     kind: blob.kind.clone(),
                     len: blob.body.len() as u64,
-                }))
+                });
+                let stowed = mock.stowed.get(&id).map(|stowed| BlobHeader {
+                    kind: stowed.kind.clone(),
+                    len: stowed.len,
+                });
+                HostReply::BlobHeader(held.or(stowed))
+            }
+            HostOp::BlobStowed(id) => {
+                mock.work.blob_stowed += 1;
+                let stowed = mock.stowed.get(&id);
+                HostReply::Value(stowed.map(|stowed| abi::encode(&Open::of(stowed))))
+            }
+            HostOp::BlobStowage if in_a_block => HostReply::Refused(abi::Refusal::new(
+                code::WRONG_STATE,
+                "a node's own word, which no block hears",
+            )),
+            HostOp::BlobStowage => HostReply::Value(Some(abi::encode(&Open::of(&mock.stowage)))),
+            HostOp::BlobUnread { .. } | HostOp::BlobStow { .. } if !in_op => HostReply::Refused(
+                abi::Refusal::new(code::UNSUPPORTED, "a query does not write"),
+            ),
+            HostOp::BlobUnread { kind } => {
+                mock.unread.insert((env.program.clone(), kind));
+                HostReply::Done
+            }
+            HostOp::BlobStow { blobs } => {
+                for blob in blobs {
+                    mock.stow(blob, env.height);
+                }
+                HostReply::Done
+            }
+            HostOp::BlobReaders => {
+                let programs = mock.readers.clone();
+                HostReply::Value(Some(abi::encode(&Open::of(&Readers { programs }))))
             }
             HostOp::BlobRead { id, offset, len } => {
                 mock.work.blob_reads += 1;
@@ -775,6 +844,27 @@ fn served_to_a_placed_run(op: &HostOp) -> bool {
 }
 
 impl MockState {
+    fn is_unread(&self, id: &BlobId) -> bool {
+        self.stowed.get(id).is_some_and(Stowed::unread)
+    }
+
+    fn stow(&mut self, Unstowed { id, kind, len }: Unstowed, height: u64) {
+        let Some(holders) = self.holders.get(&id) else {
+            return;
+        };
+        let says = |holder: &ProgramId| self.unread.contains(&(holder.clone(), kind.clone()));
+        if holders.is_empty() || !holders.iter().all(says) {
+            return;
+        }
+        let stowed = Stowed {
+            kind,
+            len,
+            since: height,
+            holding: HeldAs::Unread,
+        };
+        self.stowed.insert(id, stowed);
+    }
+
     fn hold_on(&mut self, program: &ProgramId, line: Vec<u8>, id: BlobId) {
         if let Some(old) = self
             .lines
@@ -791,6 +881,7 @@ impl MockState {
         if unheld && !on_a_line {
             self.holders.remove(id);
             self.blobs.remove(id);
+            self.stowed.remove(id);
         }
     }
 

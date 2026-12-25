@@ -96,39 +96,6 @@ pub(crate) fn running(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Ag
         .and_then(|profile| runs_here(profile, &ctx.env().program)))
 }
 
-pub(crate) fn read(
-    ctx: &QueryCtx,
-    path: &str,
-    mut at: Option<BlobId>,
-) -> Result<(BlobId, Vec<u8>), Error> {
-    let mut bytes = Vec::new();
-    loop {
-        let asked = files_contract::Query::Read {
-            path: path.to_owned(),
-            at,
-            offset: bytes.len() as u64,
-            len: u64::MAX,
-        };
-        let contents = match ctx.query(files_contract::PROGRAM, &asked)? {
-            files_contract::Reply::Contents(contents) => contents,
-            other => return Err(unexpected_reply(files_contract::PROGRAM, "Read", &other)),
-        };
-        let stalled = contents.bytes.is_empty() && !contents.eof;
-        bytes.extend(contents.bytes);
-        if contents.eof {
-            return Ok((contents.snapshot, bytes));
-        }
-        if stalled {
-            return Err(::program::corrupt(
-                "file",
-                path.as_bytes(),
-                "files answered no bytes before the end of the file",
-            ));
-        }
-        at = Some(contents.snapshot);
-    }
-}
-
 pub(crate) fn configured(ctx: &QueryCtx, path: &str) -> Result<Configured, Error> {
     Ok(configured_pinned(ctx, path)?.0)
 }
@@ -141,7 +108,7 @@ pub(crate) fn opening_files(ctx: &QueryCtx, at: BlobId, paths: &[String]) -> Vec
 }
 
 fn opening_file(ctx: &QueryCtx, at: BlobId, path: &str) -> Option<String> {
-    match read(ctx, path, Some(at)) {
+    match crate::copies::read(ctx, path, Some(at)) {
         Ok((_, bytes)) => {
             let text = String::from_utf8_lossy(&bytes).trim().to_owned();
             (!text.is_empty()).then_some(text)
@@ -163,7 +130,7 @@ pub(crate) fn configured_file(
     ctx: &QueryCtx,
     path: &str,
 ) -> Result<(Configured, Pin, crate::config::ToolContinuation), Error> {
-    let (snapshot, bytes) = match read(ctx, path, None) {
+    let (snapshot, bytes) = match crate::copies::read(ctx, path, None) {
         Ok(read) => read,
         Err(error) => {
             let reason = format!("{}: {}", error.code, error.message);
@@ -216,12 +183,19 @@ pub(crate) fn also_posts_in(ctx: &QueryCtx, path: &str) -> Vec<String> {
     }
 }
 
+pub(crate) fn opens_with(ctx: &QueryCtx, path: &str) -> Vec<String> {
+    match prompt(ctx, path) {
+        Some(parsed) => parsed.pin.opens_with,
+        None => Vec::new(),
+    }
+}
+
 pub(crate) fn keep_at_work(ctx: &QueryCtx, path: &str) -> Option<u64> {
     prompt(ctx, path)?.keep_at_work
 }
 
 fn prompt(ctx: &QueryCtx, path: &str) -> Option<crate::config::PromptConfig> {
-    let (_, bytes) = read(ctx, path, None).ok()?;
+    let (_, bytes) = crate::copies::read(ctx, path, None).ok()?;
     crate::config::PromptConfig::parse(&bytes).ok()
 }
 
@@ -316,7 +290,7 @@ pub(crate) fn settings_of(
     let Some(agent) = harnessed_agent(ctx, number)? else {
         return Ok(None);
     };
-    let Ok((_, bytes)) = read(ctx, &agent.path, None) else {
+    let Ok((_, bytes)) = crate::copies::read(ctx, &agent.path, None) else {
         return Ok(None);
     };
     Ok(crate::config::Settings::parse(&bytes).ok())
@@ -1484,7 +1458,7 @@ fn posted_row(
     }
 }
 
-fn message_channel(ctx: &QueryCtx, change: &Change) -> Result<Option<String>, Error> {
+pub(crate) fn message_channel(ctx: &QueryCtx, change: &Change) -> Result<Option<String>, Error> {
     Ok(posted_row(ctx, change)?.map(|row| crate::rooms::room(&row)))
 }
 

@@ -7,7 +7,11 @@ use ::program::{
     Error, ExecCtx, QueryCtx, Range, already_exists, invalid, not_found, unauthorized,
     unexpected_reply, wrong_state,
 };
+use abi::stowed::HeldAs;
 use abi::{AccountNumber, BlobId};
+use blob::contract::storage::{
+    COPIES, SAID, STANDINGS, STORAGES, STOWING, Standing, Storage, Stowing,
+};
 use blob::contract::{
     BUNDLES, Bundle, Custody, Entry, Holding, INDEX, NEXT, bundle_key, index_key, index_prefix,
     indexed_bundle, quorum,
@@ -16,6 +20,7 @@ use store::{Indexed, Map};
 use valset_contract as validators;
 
 use crate::Released;
+use crate::storages::OFFERS;
 
 pub(crate) const RELEASE_PAGE: u64 = 1024;
 
@@ -36,6 +41,12 @@ const OWN: &[Table] = &[
     table_at::<()>(CLAIMS),
     table_at::<Holding>(HELD),
     CLAIMS_INDEXED.table(),
+    table_at::<Storage>(STORAGES),
+    table_at::<Standing>(STANDINGS),
+    table_at::<u32>(COPIES),
+    table_at::<Stowing>(STOWING),
+    table_at::<BlobId>(SAID),
+    table_at::<String>(OFFERS),
 ];
 
 fn putter_prefix(putter: AccountNumber) -> Vec<u8> {
@@ -114,14 +125,7 @@ fn named_as_put(ctx: &QueryCtx, entry: &Entry) -> Result<(), Error> {
 }
 
 pub(crate) fn receipt(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
-    let key = ctx.env().signer()?;
-    let seated = validators(ctx)?;
-    let current = seated.contains(&key);
-    if !current {
-        return Err(unauthorized(
-            "only a current validator's key receipts a bundle",
-        ));
-    }
+    let (key, seated) = by_a_validator(ctx)?;
     let Some(mut bundle) = bundle(ctx, n)? else {
         return Err(not_found(format!("no bundle {n}")));
     };
@@ -189,13 +193,16 @@ pub(crate) fn taken(ctx: &ExecCtx, blobs: Vec<BlobId>) -> Result<(), Error> {
                 }
             }
         }
-        let readable_without_its_bundles = ctx.blob_stat(blob).is_some();
-        if !readable_without_its_bundles {
+        let stowed = ctx.blob_stowed(blob).and_then(|stowed| stowed.read());
+        let left_to_uploads = stowed.is_some_and(|stowed| stowed.holding == HeldAs::Uploaded);
+        let held_by_a_program = ctx.blob_stat(blob).is_some() && !left_to_uploads;
+        if !held_by_a_program {
             for (key, row) in claims {
                 ctx.set(key, row);
             }
             continue;
         }
+        ctx.blob_release(blob);
         for (n, put) in custody {
             unname(ctx, n, put, |entry| entry.id == blob);
         }
@@ -264,6 +271,7 @@ pub(crate) fn release(ctx: &ExecCtx, from: u64, to: u64, kind: String) -> Result
             let claimed = ctx.get(&key).is_some();
             if claimed {
                 ctx.delete(key);
+                ctx.blob_release(entry.id);
                 released += 1;
             }
         }
@@ -345,6 +353,16 @@ pub(crate) fn held(ctx: &QueryCtx, blob: BlobId) -> Result<Option<Holding>, Erro
         }));
     }
     Ok(None)
+}
+
+/// The key that signed this frame, a current validator's, and every current validator's.
+pub(crate) fn by_a_validator(ctx: &QueryCtx) -> Result<(Vec<u8>, Vec<Vec<u8>>), Error> {
+    let key = ctx.env().signer()?;
+    let seated = validators(ctx)?;
+    if seated.contains(&key) {
+        return Ok((key, seated));
+    }
+    Err(unauthorized("only a current validator's key may do this"))
 }
 
 fn validators(ctx: &QueryCtx) -> Result<Vec<Vec<u8>>, Error> {

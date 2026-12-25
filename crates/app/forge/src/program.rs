@@ -397,6 +397,13 @@ impl Awaiting for Forge {
                     None => crate::line::entered(&ctx, &repo, n).await,
                 }
             }
+            Op::Tool(ref tool) => {
+                ctx.sender_account()?;
+                crate::ops::writable(&ctx, &op)?;
+                let said = crate::tool::run(&ctx, tool.clone()).await?;
+                ctx.set_return_data(abi::encode(&said));
+                Ok(())
+            }
             op => <Forge as Program>::execute(&ctx, op),
         }
     }
@@ -435,7 +442,6 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             crate::line::set_depth(ctx, &repo, depth).map(|()| None)
         }
         Op::Watch { deliver } => return watch(ctx, deliver).map(|()| None),
-        Op::Tool(tool) => return crate::tool::run(ctx, tool).map(|said| Some(abi::encode(&said))),
         Op::Create { repo, hash } => create(ctx, actor, &repo, hash).map(|()| None),
         Op::Configure { repo, settings } => configure(ctx, &repo, settings).map(|()| None),
         Op::SettingsEdit {
@@ -647,6 +653,9 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
         } => crate::line::enter(ctx, actor, &repo, n, &expected_from).map(|()| None),
         Op::MergeLeave { repo, n } => crate::line::leave(ctx, actor, &repo, n).map(Some),
         Op::MergeStage { repo, into } => crate::line::stage(ctx, &repo, &into).map(|()| None),
+        Op::Tool(_) => Err(::program::invalid(
+            "a tool may await files, so forge runs it in its awaiting execute",
+        )),
         Op::MergeStageRefused {
             repo,
             into,

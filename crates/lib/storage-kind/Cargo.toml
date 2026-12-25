@@ -1,0 +1,20 @@
+[package]
+name = "storage-kind"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# A program that runs storages, less what is its own: `chain`, the places nodes' owners set and the
+# placement's words carried to blobs, and `placed`, the bodies taken, given and deleted over whatever
+# place a `Bodies` reaches.
+[dependencies]
+abi = { workspace = true }
+blob = { workspace = true }
+blobs-contract = { path = "../../system/blobs/contract" }
+borsh = { workspace = true }
+describe = { path = "../../sdk/describe" }
+halo-contract = { path = "../../system/halo/contract" }
+halo-queue = { path = "../halo-queue" }
+program = { path = "../../sdk/program" }
+storage-words = { path = "../storage-words" }
+store = { path = "../../sdk/store" }

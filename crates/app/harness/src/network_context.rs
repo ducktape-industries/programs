@@ -90,23 +90,41 @@ pub(crate) fn manifest_reads(ctx: &QueryCtx, path: &str, text: &str) -> Result<(
         .map_err(|malformed| invalid(format!("write: the new text does not parse: {malformed}")))
 }
 
-fn context_now(ctx: &ExecCtx) -> Result<Option<ContextTold>, Error> {
-    let network = NETWORK.to_owned();
-    let Some(context) = NETWORK_CONTEXT.get(ctx, &network)? else {
+// the context's root and its folder's tree, where harness keeps no reading of that tree
+fn changed(ctx: &QueryCtx) -> Result<Option<(String, BlobId)>, Error> {
+    let Some(root) = root(ctx)? else {
         return Ok(None);
     };
-    let kept = CONTEXT_KEPT.get(ctx, &network)?;
-    let Some(tree) = read::tree(ctx, &context.root)? else {
-        return Ok(kept);
+    let Some(tree) = read::tree(ctx, &root)? else {
+        return Ok(None);
     };
-    let still_kept = kept
-        .as_ref()
-        .is_some_and(|kept| kept.tree == tree && kept.root == context.root);
-    if still_kept {
-        return Ok(kept);
+    let still_kept = CONTEXT_KEPT
+        .get(ctx, &NETWORK.to_owned())?
+        .is_some_and(|kept| kept.tree == tree && kept.root == root);
+    Ok((!still_kept).then_some((root, tree)))
+}
+
+// the files a changed context is read from
+pub(crate) fn untold(ctx: &QueryCtx) -> Result<Vec<String>, Error> {
+    match changed(ctx)? {
+        Some((root, _)) => read::files(ctx, &root),
+        None => Ok(Vec::new()),
     }
-    let now = read::context(ctx, &context.root, tree)?;
-    CONTEXT_KEPT.put(ctx, &network, &now);
+}
+
+fn context_now(ctx: &ExecCtx) -> Result<Option<ContextTold>, Error> {
+    if root(ctx)?.is_none() {
+        return Ok(None);
+    }
+    let network = NETWORK.to_owned();
+    let Some((root, tree)) = changed(ctx)? else {
+        return CONTEXT_KEPT.get(ctx, &network);
+    };
+    let now = read::context(ctx, &root, tree)?;
+    let read_whole = crate::copies::unread(ctx, read::files(ctx, &root)?)?.is_empty();
+    if read_whole {
+        CONTEXT_KEPT.put(ctx, &network, &now);
+    }
     Ok(Some(now))
 }
 

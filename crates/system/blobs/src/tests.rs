@@ -9,6 +9,7 @@ use crate::{Blobs, Bundle, Custody, Entry, Holding, Op, PROGRAM, Query, Released
 use blob::contract::index_key;
 
 mod putters;
+mod storages;
 
 fn key(n: u8) -> Vec<u8> {
     vec![n; 32]

@@ -9,6 +9,8 @@ use std::cell::{Cell, RefCell};
 use std::ops::Deref;
 use std::rc::Rc;
 
+use abi::open::Open;
+use abi::stowed::{Readers, Stowage, Stowed, Unstowed};
 use abi::{
     Blob, BlobHeader, BlobId, CryptoOp, CryptoReply, Entry, HashKind, HostOp, HostReply, Message,
     Root, Scheme,
@@ -97,6 +99,13 @@ mod ffi {
             Ok(reply) => reply,
             Err(fault) => panic!("{fault}"),
         }
+    }
+}
+
+fn carried<T>(row: &[u8]) -> Open<T> {
+    match abi::decode(row) {
+        Ok(framed) => framed,
+        Err(refusal) => panic!("host answered a row with no frame: {}", refusal.sentence),
     }
 }
 
@@ -263,6 +272,51 @@ impl QueryCtx {
     pub fn blob_read(&self, id: BlobId, offset: u64, len: u64) -> Option<Vec<u8>> {
         match self.host(ask!(HostOp::BlobRead { id, offset, len })) {
             HostReply::Value(bytes) => bytes,
+            other => protocol("value", other),
+        }
+    }
+
+    // `blob_read` for a kind this program says no block of its reads (`blob_unread`): a block is
+    // refused the body once the network keeps it in storages, and told so here.
+    pub fn blob_read_stowed(
+        &self,
+        id: BlobId,
+        offset: u64,
+        len: u64,
+    ) -> Result<Option<Vec<u8>>, Error> {
+        self.valued(ask!(HostOp::BlobRead { id, offset, len }))
+    }
+
+    // What the network keeps of a stowed blob: one a program holding it says no block of its reads,
+    // on a network with a storage. None for any other blob. A query that asks it traps on a halo
+    // built before protocol version Stowed, which runs queries itself.
+    pub fn blob_stowed(&self, id: BlobId) -> Option<Open<Stowed>> {
+        match self.valued(ask!(HostOp::BlobStowed(id))) {
+            Ok(row) => row.map(|row| carried(&row)),
+            Err(error) => panic!("{error:?}"),
+        }
+    }
+
+    // How the node that answers is with the bodies no block reads, which a block is refused.
+    pub fn blob_stowage(&self) -> Result<Open<Stowage>, Error> {
+        let row = self.valued(ask!(HostOp::BlobStowage))?;
+        let none = || Open::of(&Stowage::default());
+        Ok(row.map_or_else(none, |row| carried(&row)))
+    }
+
+    // The programs whose blocks read bodies every holder says no block reads, by the code they run
+    // now: once the network lists a storage they are refused them.
+    pub fn blob_readers(&self) -> Open<Readers> {
+        match self.valued(ask!(HostOp::BlobReaders)) {
+            Ok(row) => row.map_or_else(|| Open::of(&Readers::default()), |row| carried(&row)),
+            Err(error) => panic!("{error:?}"),
+        }
+    }
+
+    fn valued(&self, asked: Ask) -> Result<Option<Vec<u8>>, Error> {
+        match self.host(asked) {
+            HostReply::Value(value) => Ok(value),
+            HostReply::Refused(refusal) => Err(crate::kernel::error_from(refusal)),
             other => protocol("value", other),
         }
     }
@@ -468,6 +522,23 @@ impl ExecCtx {
             id,
             line: line.into(),
         })) {
+            HostReply::Done => Ok(()),
+            HostReply::Refused(refusal) => Err(crate::kernel::error_from(refusal)),
+            other => protocol("done", other),
+        }
+    }
+
+    // Says for good that no block of this program reads the bodies of this kind it holds, those it
+    // holds already too: a network with a storage may keep them there instead of on every
+    // validator. A query reads them as before.
+    pub fn blob_unread(&self, kind: impl Into<String>) {
+        self.done(ask!(HostOp::BlobUnread { kind: kind.into() }))
+    }
+
+    // Has each of these blobs kept as its holders' words of `blob_unread` say. The program in the
+    // blobs role alone, which vouches for the kinds and lengths: no body is read for it.
+    pub fn blob_stow(&self, blobs: Vec<Unstowed>) -> Result<(), Error> {
+        match self.host(ask!(HostOp::BlobStow { blobs })) {
             HostReply::Done => Ok(()),
             HostReply::Refused(refusal) => Err(crate::kernel::error_from(refusal)),
             other => protocol("done", other),

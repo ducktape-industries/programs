@@ -88,6 +88,192 @@ pub(crate) const VOTE_AND_ENACT: &str = "Vote and enact";
 pub(crate) const NOT_NOW: &str = "Not now";
 pub(crate) const DISMISS: &str = "Dismiss";
 
+pub(crate) const READING_STORAGES: &str = "Reading where files are kept";
+pub(crate) const STOWAGE_READ: &str = "what this node let go of";
+pub(crate) const NO_STORAGES: &str = "This network has none: every validator keeps every file.";
+pub(crate) const A_STORAGE: &str = "A storage keeps the contents of files, so a validator needs only a small disk. It can be a bucket such as R2 or S3, a folder on another computer, or any other kind someone has made.";
+pub(crate) const VOTERS_ADD: &str =
+    "A storage is added by the validators' vote. You hold none here.";
+pub(crate) const ADD_STORAGE: &str = "Add storage";
+pub(crate) const ADD_ANOTHER: &str = "Add another";
+pub(crate) const IN_STORAGE: &str = "In storage";
+pub(crate) const OFF_THIS_NODE: &str = "off this node's disk";
+pub(crate) const NOT_MOVED: &str = "Not moved yet";
+pub(crate) const STILL_HERE: &str = "still on this node";
+pub(crate) const BACK_HERE: &str = "Back on this node";
+pub(crate) const ONLY_IN_STORAGE: &str = "Only in storage";
+pub(crate) const ON_THIS_NODE: &str = "On this node";
+pub(crate) const MOVED: &str = "Files moved off this node";
+pub(crate) const COUNTING: &str =
+    "Older files are still being looked at, so these numbers still grow.";
+pub(crate) const WORKS_MEANWHILE: &str = "Everything works as usual meanwhile.";
+pub(crate) const TAKING: &str = "Taking files";
+pub(crate) const GIVING: &str = "Giving files back";
+pub(crate) const FULL: &str = "Has every file";
+pub(crate) const STOPPED: &str = "Stopped";
+pub(crate) const GATHERING: &str = "Vote gathering";
+pub(crate) const NOTHING_MOVES: &str = "No file moves until the vote passes.";
+pub(crate) const ONCE: &str = "Validators delete a file once";
+pub(crate) const NEVER: &str = "Validators keep every file";
+pub(crate) const ONE_ONLY: &str =
+    "With one storage, losing it loses the older files. You can add a second later.";
+pub(crate) const NAME: &str = "Name";
+pub(crate) const KIND: &str = "Kind";
+pub(crate) const RUNS_ON: &str = "Runs on";
+pub(crate) const HAS: &str = "Has";
+pub(crate) const LACKS: &str = "Lacks";
+pub(crate) const SEARCH: &str = "Search";
+pub(crate) const CANCEL: &str = "Cancel";
+pub(crate) const SAVE: &str = "Save";
+pub(crate) const CHANGE_SETTINGS: &str = "Change settings";
+pub(crate) const TRY_AGAIN: &str = "Try again";
+pub(crate) const TAKE_OUT: &str = "Take out";
+pub(crate) const TAKE_OUT_ANYWAY: &str = "Take out anyway";
+pub(crate) const BRING_BACK: &str = "Bring back";
+pub(crate) const BRING_BACK_ASKED: &str = "Keep every file on validators again?";
+pub(crate) const TRYING: &str =
+    "The node is trying it: it writes, reads and deletes one file there.";
+pub(crate) const VOTING_IT_IN: &str = "The place works. Voting it onto the list.";
+pub(crate) const KEPT_SECRET: &str = "Stays as it was unless you fill it in again.";
+pub(crate) const FREES_NOTHING: &str =
+    "This one takes the disk of a validator, so that validator frees none of it.";
+pub(crate) const NO_KIND: &str = "No app here runs a storage yet. Add one in Apps, then come back.";
+pub(crate) const READING_KINDS: &str = "Reading the kinds of storage";
+pub(crate) const NO_NODE_FOR_IT: &str =
+    "None of your nodes can run it. A storage runs on a node you own, one of each kind on a node.";
+pub(crate) const NAME_IT: &str = "Give it a name.";
+pub(crate) const UNREAD_PLACE: &str =
+    "The node found something this page is too old to read. Update Nodes and try again.";
+pub(crate) const UNHEARD_PLACE: &str =
+    "The node stopped answering before it said whether the place works.";
+pub(crate) const TAKING_BACK: &str = "taking back a storage that was not added";
+pub(crate) const STAYS_THERE: &str = "What it has stays there as it is.";
+pub(crate) const OPENS_MEANWHILE: &str =
+    "Files open as usual meanwhile, and the storage can be taken out once all of them are back.";
+
+pub(crate) fn only_listed(why: &str) -> String {
+    format!("The storage was voted for. When validators delete a file stays as it was. {why}")
+}
+
+pub(crate) fn once(copies: u32) -> String {
+    match copies {
+        0 => "Never, validators keep every file".to_owned(),
+        1 => "1 storage has it".to_owned(),
+        copies => format!("{copies} storages have it"),
+    }
+}
+
+pub(crate) fn rule(copies: u32) -> String {
+    match copies {
+        0 => NEVER.to_owned(),
+        copies => format!("{ONCE} {}", once(copies)),
+    }
+}
+
+pub(crate) fn votes(cast: usize, needed: u64) -> String {
+    format!("{cast} of {needed} votes. {NOTHING_MOVES}")
+}
+
+pub(crate) fn not_filled(title: &str) -> String {
+    format!("{title} is not filled in.")
+}
+
+pub(crate) fn name_taken(name: &str) -> String {
+    format!("This network has a storage called {name} already.")
+}
+
+pub(crate) fn update_first(programs: &[String]) -> String {
+    let short = |program: &String| {
+        let name = program.rsplit('/').next();
+        name.unwrap_or(program).to_owned()
+    };
+    let names: Vec<String> = programs.iter().map(short).collect();
+    let (names, reads, them) = match names.as_slice() {
+        [one] => (one.clone(), "reads", "it"),
+        _ => (names.join(", "), "read", "them"),
+    };
+    format!(
+        "{names} still {reads} files in a way that stops working once a storage keeps them. Update {them} in Apps, then add the storage."
+    )
+}
+
+pub(crate) fn refuses(does: &str) -> String {
+    format!("This node does not allow it to {does}.")
+}
+
+pub(crate) fn only_one(name: &str) -> String {
+    format!("Only {name} has these files. If it is lost, they are lost.")
+}
+
+pub(crate) fn has(held: u64, lacked: u64) -> String {
+    match lacked {
+        0 => format!("Has {}", bytes(held)),
+        lacked => format!("Has {}, lacks {}", bytes(held), bytes(lacked)),
+    }
+}
+
+pub(crate) fn pieces(blobs: u64, held: u64) -> String {
+    let pieces = design::plural(blobs, "piece", "pieces");
+    format!("{} in {pieces}", bytes(held))
+}
+
+pub(crate) fn stopped_meanwhile(free: Option<u64>, stands_in: Option<&str>) -> String {
+    let free = free.map_or_else(String::new, |free| {
+        format!(", and this node has {} free", bytes(free))
+    });
+    let older = match stands_in {
+        Some(name) => format!("Older files open from {name}."),
+        None => "Older files do not open meanwhile.".to_owned(),
+    };
+    format!(
+        "The network keeps running and new files still upload. They stay on validators until this works again{free}. {older}"
+    )
+}
+
+pub(crate) fn taken_out(name: &str) -> String {
+    format!("Take storage {name} off the list")
+}
+
+pub(crate) fn taken_out_safe(other: Option<&str>) -> String {
+    let who = other.unwrap_or("This node");
+    format!("{who} has every file, so nothing is lost and every file still opens.")
+}
+
+pub(crate) fn taken_out_lost(name: &str, alone: u64) -> String {
+    format!(
+        "Up to {} of what is in it is nowhere else. Those files stop opening until {name} is added again.",
+        bytes(alone)
+    )
+}
+
+pub(crate) fn keep_them_open(other: Option<&str>) -> String {
+    let wait = other.map_or_else(String::new, |other| {
+        format!("wait until {other} has every file, or ")
+    });
+    format!("To keep them open, {wait}bring every file back to the validators first.")
+}
+
+pub(crate) fn fewer(left: u32, now: u32) -> String {
+    match left {
+        0 => format!("{NEVER} from then on."),
+        left => format!(
+            "Validators will delete a file once {}, instead of {now}.",
+            once(left)
+        ),
+    }
+}
+
+pub(crate) fn not_enough(free: u64) -> String {
+    format!("This node has {} free, which is not enough.", bytes(free))
+}
+
+pub(crate) fn fetches(back: u64) -> String {
+    format!(
+        "Each validator fetches the files it let go of from the storage, {} for this node.",
+        bytes(back)
+    )
+}
+
 pub(crate) fn door(open: bool) -> Door {
     match open {
         true => Door {

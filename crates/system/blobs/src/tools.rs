@@ -3,7 +3,9 @@
 use ::program::schema::Return;
 use ::program::tools::{Described, Tool, example};
 use abi::BlobId;
+use abi::stowed::Unstowed;
 
+use crate::storage::{Label, Page, Storage};
 use crate::{Entry, Op, Query};
 
 pub(crate) struct Ops;
@@ -34,9 +36,11 @@ fn blob() -> BlobId {
     BlobId::Sha256([0; 32])
 }
 
+const LABEL: Label = [0; 32];
+
 impl Described for Ops {
     const RETURNS: &'static [Return] = <crate::Contract as ::program::Interface>::RETURNS;
-    const ABOUT: &'static str = "How content too large for an op gets onto the network and stays there until a program takes it: program code, file chunks, request bodies. The bytes travel beside the frame that puts them (an agent's blob_put sends both); Put records them in custody by id, kind and framed length, and the op that uses them names the blob's id. Custody of blobs: an account puts a numbered bundle of blobs by id, framed length and kind, each current validator's node key receipts it once its node holds every blob, and a quorum of receipts marks the bundle held; once a program holds a blob, its putter ends its bundles' custody of it with Taken, or of every blob of a kind across a range of its bundles with Release.";
+    const ABOUT: &'static str = "How content too large for an op gets onto the network and stays there until a program takes it: program code, file chunks, request bodies. The bytes travel beside the frame that puts them (an agent's blob_put sends both); Put records them in custody by id, kind and framed length, and the op that uses them names the blob's id. Custody of blobs: an account puts a numbered bundle of blobs by id, framed length and kind, each current validator's node key receipts it once its node holds every blob, and a quorum of receipts marks the bundle held; once a program holds a blob, its putter ends its bundles' custody of it with Taken, or of every blob of a kind across a range of its bundles with Release. Storages: places outside the validators' disks, each run by a program on one halo node, that keep the bodies no block reads, such as file chunks. The validators' vote lists one (List), takes one off (Unlist) and says how many must have a body before a validator deletes its own (Copies, 0 for never, which also brings every body back). Storages answers which the network lists and how each does, and Stowage how far the node you ask is. Which storage has which body is never on chain: each validator asks the storages itself.";
 
     fn tools() -> Vec<Tool> {
         vec![
@@ -77,6 +81,60 @@ impl Described for Ops {
                 "Index the bundles recorded before blobs indexed each one as it was put, at most limit of them after the last this walk reached, so Release finds them and Held and Taken read only the rows they are about. Anyone, and an upgrade walks it by itself; running it again after the end changes nothing. Returns whether the walk reached the last bundle.",
                 Op::Index { limit: 1024 },
             ),
+            op(
+                "List",
+                "List a storage, or change what the one of this name is: its name, the label its program wrote into the place, the program that runs it, the halo node it runs on and the lane it answers on there. From then on it has every body no block reads, those held before too, and blocks are refused them. A place already listed under another name is refused, and so is the network's first storage while blocks of a program still read such bodies (Readers). The validators' vote alone.",
+                Op::List {
+                    storage: Storage {
+                        name: "nas".into(),
+                        label: LABEL,
+                        program: "ducktape-industries/storage-folder".into(),
+                        node: vec![0; 32],
+                        lane: "ducktape-industries/storage-folder/bodies".into(),
+                    },
+                },
+            ),
+            op(
+                "Unlist",
+                "Take the storage of this name off the list: nothing asks it for a body any more and its copies count no more, so bodies that it alone has cannot be read until its place is listed again. Nothing it has is deleted. Read Stowage first: what validators let go of (gone) against what each other storage has. The validators' vote alone.",
+                Op::Unlist { name: "nas".into() },
+            ),
+            op(
+                "Copies",
+                "Say how many listed storages must have a body before a validator deletes its own; 0, as a network begins, is never, and brings every deleted body back to the validators. The validators' vote alone.",
+                Op::Copies { copies: 1 },
+            ),
+            op(
+                "Stow",
+                "The next page of the pass over what programs held before the network's first storage, as the validator's node found it: the blobs past after, which is where stowing in Storages stands, up to last (null for the end), at most 64, each with the kind and length of its body, that a holder says no block reads. Once a quorum of the validators said the same page, those bodies may be in storages alone. A current validator's node key, whose node sends it by itself.",
+                Op::Stow {
+                    page: Page {
+                        after: None,
+                        last: None,
+                        kinds: 1,
+                        blobs: vec![Unstowed {
+                            id: blob(),
+                            kind: "chunk".into(),
+                            len: 1024,
+                        }],
+                    },
+                },
+            ),
+            op(
+                "Stand",
+                "Why the storage of this label stopped taking and giving bodies, or null as it starts working. Only the program the storage is listed with.",
+                Op::Stand {
+                    label: LABEL,
+                    stopped: Some("the disk is not mounted".into()),
+                },
+            ),
+            op(
+                "Offer",
+                "Say that the sending program runs storages, under this title, so the storages screen offers it; null takes it back. A program alone.",
+                Op::Offer {
+                    title: Some("Folder".into()),
+                },
+            ),
         ]
     }
 }
@@ -93,6 +151,33 @@ impl Described for Queries {
                 "Bundle",
                 "Bundle n: who put it and at what height, its blobs (each by id, framed length and kind), and its custody (the keys that receipted it, or the height it was held since); null for no such bundle.",
                 Query::Bundle { n: 0 },
+            ),
+            query(
+                "Storages",
+                "Every storage the network lists, each with what its program last said of how it does: null where it said nothing, else the block it said so and why it stopped, if it did. copies is how many storages must have a body before a validator deletes its own (0 for never), and stowing how far the pass over what was held before the first storage is (null where none was ever listed).",
+                Query::Storages,
+            ),
+            query(
+                "Stowed",
+                "What the network keeps of each blob, at most 64 a query: its kind, its length, the block its custody began (since) and who holds it (Unread where no block reads it, Read where one does, Uploaded where only a bundle names it); null for a blob a block may read as any other.",
+                Query::Stowed {
+                    blobs: vec![blob()],
+                },
+            ),
+            query(
+                "Offers",
+                "The programs that run storages, each with its title.",
+                Query::Offers,
+            ),
+            query(
+                "Stowage",
+                "How the node that answers is with the bodies no block reads: here counts those still on its disk or on their way back, gone those it deleted, and storages what each storage told it that it has, with why it did not answer when last asked. Another validator may be further or less far.",
+                Query::Stowage,
+            ),
+            query(
+                "Readers",
+                "The programs whose blocks read bodies every holder says no block reads, by the code each runs now. The network's first storage is not listed while there is one: update it to read them by a query or $reads.",
+                Query::Readers,
             ),
         ]
     }

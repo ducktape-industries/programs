@@ -129,3 +129,33 @@ fn a_summary_brings_the_rules_back_with_the_next_message() {
     assert_eq!(rules, &as_text(FRENCH));
     assert!(last.ends_with("once more"), "{last}");
 }
+
+#[test]
+fn a_file_with_storages_alone_is_told_once_it_reads_and_the_message_never_waits_for_a_dead_one() {
+    let world = world();
+    let chain = &world.chain;
+    let chunk = copies::chunk(b"Be brief.");
+    commit(chain, ADA, FILE, "Be brief.");
+    set_rules(&world, FILE);
+    chain.stow_away(&chunk);
+    chain.drop_blob(&chunk);
+    let hears = |id: &str, text: &str| {
+        world.post_owing(ADA, "general", id, &format!("<@{}> {text}", world.agent));
+        copies::files_answer(chain);
+        world.answered();
+    };
+    hears("m1", "first");
+    let heard = posts(&world);
+    let [rules, first] = &heard[..] else {
+        panic!("{heard:?}")
+    };
+    let unread = from_file(FILE, &format!("({FILE} does not read: "));
+    assert!(rules.starts_with(&unread), "{rules}");
+    assert!(first.ends_with("first"), "{first}");
+
+    chain.put_blob(files::CHUNK, b"Be brief.".to_vec()).unwrap();
+    hears("m2", "second");
+    hears("m3", "third");
+    let told = told(&world);
+    assert_eq!(told[1..], [from_file(FILE, "Be brief.")], "once it reads");
+}

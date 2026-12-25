@@ -14,8 +14,8 @@ use serde_json::{Map, Value, json};
 use store::PageRequest;
 
 use super::{Run, Seat, Write, object};
-use crate::agents::read;
 use crate::calls::refusal;
+use crate::copies::read;
 use crate::pictures::{self, Format, Picture};
 use crate::schema::{self, Interface, Keeps, schema_of};
 use crate::state::Streamed;
@@ -919,6 +919,16 @@ impl Loaded {
     }
 }
 
+// the tool files the agent's next list of tools is read from; `load` tells what does not list
+pub(crate) fn unlisted(ctx: &QueryCtx, agent: AccountNumber) -> Vec<String> {
+    let roster = schema::roster(ctx).unwrap_or_default();
+    let folders = folders(ctx, agent).unwrap_or_else(|_| vec![SHARED.to_owned()]);
+    let files = folders
+        .iter()
+        .map(|within| folder::unlisted(ctx, within, &roster).unwrap_or_default());
+    files.flatten().collect()
+}
+
 pub(crate) fn load(ctx: &dyn Keeps, agent: AccountNumber, roster: &[(String, BlobId)]) -> Loaded {
     let mut loaded = Loaded::default();
     let mut seen = BTreeSet::new();
@@ -1541,8 +1551,8 @@ fn stored(
         Some(at) => held_at(ctx, agent, &path, at)?,
         None => None,
     };
-    if let (Some(at), Some(held)) = (head, &held)
-        && *held == bytes
+    if let (Some(at), Some(file)) = (head, held)
+        && files_contract::client::is_file(ctx, file, bytes)?
     {
         return then(ctx, at);
     }
@@ -1591,13 +1601,12 @@ fn held_at(
     agent: AccountNumber,
     path: &str,
     at: &BlobId,
-) -> Result<Option<Vec<u8>>, Error> {
-    let file = super::files::stat(ctx, agent, path, Some(at))?
-        .is_some_and(|entry| matches!(entry.node, files_contract::Node::File { .. }));
-    match file {
-        true => super::files::read_all(ctx, agent, path, Some(at)).map(Some),
-        false => Ok(None),
-    }
+) -> Result<Option<BlobId>, Error> {
+    let entry = super::files::stat(ctx, agent, path, Some(at))?;
+    Ok(entry.and_then(|entry| match entry.node {
+        files_contract::Node::File { file, .. } => Some(file),
+        files_contract::Node::Dir { .. } | files_contract::Node::Symlink { .. } => None,
+    }))
 }
 
 fn shown(

@@ -372,6 +372,15 @@ fn an_attachment_files_cannot_name_posts_with_nothing_held() {
 }
 
 #[test]
+fn conversations_says_no_block_reads_an_attachments_chunks() {
+    let (mut chat, named) = with_files();
+    filed(&chat, &named, "/chat/general/m1/plan.txt", b"hi");
+    posted(&mut chat, vec![attachment("plan.txt")]);
+    let said = (crate::PROGRAM.into(), files_contract::CHUNK.to_owned());
+    assert!(chat.store.borrow().unread.contains(&said));
+}
+
+#[test]
 fn a_deleted_message_takes_its_own_files_out_of_files_and_no_other() {
     let (mut chat, named) = with_files();
     let own = "/chat/general/m1/plan.txt";
