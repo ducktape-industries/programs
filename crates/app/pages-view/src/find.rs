@@ -64,10 +64,14 @@ impl Pages {
     pub(crate) fn find_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: Cx) {
         let opens = asks_to_find(window, &event.keystroke) & self.doc.is_some();
         if opens {
-            self.open_page.find.get_or_insert_with(PageFind::default);
-            self.focus_off(FIELD, window);
-            cx.notify();
+            self.find_open(window, cx);
         }
+    }
+
+    pub(crate) fn find_open(&mut self, window: &mut Window, cx: Cx) {
+        self.open_page.find.get_or_insert_with(PageFind::default);
+        self.focus_off(FIELD, window);
+        cx.notify();
     }
 
     pub(crate) fn find_close(&mut self, window: &mut Window, cx: Cx) {

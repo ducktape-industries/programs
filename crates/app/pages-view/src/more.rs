@@ -1,6 +1,6 @@
-//! The open page's ⋯ menu, where the header keeps Copy as markdown and whether the others on a page
-//! see where this person is: it opens under its button once the button says where it is, holds the
-//! keys while open, and gives them back to the button.
+//! The open page's ⋯ menu, where the header keeps Find in page, Copy as markdown and whether the
+//! others on a page see where this person is: it opens under its button once the button says where it
+//! is, holds the keys while open, and gives them back to the button, or to the find bar it opened.
 use view::Point;
 use view::prelude::*;
 
@@ -10,6 +10,7 @@ pub(crate) const BUTTON: &str = "pages-more";
 pub(crate) const ANCHOR: &str = "pages-more-anchor";
 pub(crate) const OVERLAY: &str = "pages-more-overlay";
 pub(crate) const MENU: &str = "pages-more-menu";
+pub(crate) const FIND_ITEM: &str = "pages-more-menu/find";
 pub(crate) const COPY_ITEM: &str = "pages-more-menu/copy-markdown";
 pub(crate) const PLACE_ITEM: &str = "pages-more-menu/my-place";
 
@@ -56,6 +57,11 @@ impl Pages {
         }
     }
 
+    pub(crate) fn pick_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_page.page_menu = None;
+        self.find_open(window, cx);
+    }
+
     pub(crate) fn pick_my_place(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_page_menu(window, cx);
         self.turn_my_place(cx);
@@ -76,7 +82,7 @@ mod tests {
     use view::testing::TestAppContext;
     use view::wire::Node;
 
-    use super::{ANCHOR, BUTTON, COPY_ITEM, MENU, OVERLAY};
+    use super::{ANCHOR, BUTTON, COPY_ITEM, FIND_ITEM, MENU, OVERLAY};
     use crate::Pages;
     use crate::doc::Doc;
     use crate::sync::{Sync, Tree};
@@ -156,7 +162,8 @@ mod tests {
         assert_eq!(menu(cx), None, "not before the button says where it is");
         cx.simulate_bounds(ANCHOR, (900., 10.), (32., 32.));
         cx.run_until_parked();
-        assert_eq!(menu(cx), Some(((932., 42.), vec![COPY_ITEM.to_owned()])));
+        let items = [FIND_ITEM, COPY_ITEM].map(str::to_owned);
+        assert_eq!(menu(cx), Some(((932., 42.), items.to_vec())));
         assert_eq!(focused(cx), Some(MENU), "the menu takes the keys");
     }
 
@@ -173,7 +180,7 @@ mod tests {
         assert_eq!(menu(&cx), None);
         opened_under_the_button(&mut cx);
         let written = cx.host().requests::<Submit<pages::Pages>>().len();
-        cx.simulate_key_down(MENU, "enter");
+        cx.simulate_click(COPY_ITEM);
         cx.run_until_parked();
         let markdown = cx.update(&pages, |view, _, _| {
             view.doc.as_ref().map(|doc| doc.markdown())
@@ -190,6 +197,17 @@ mod tests {
         assert_eq!(cx.answers(), [(1, "Copied")]);
         assert_eq!(menu(&cx), None);
         assert_eq!(focused(&cx), Some(BUTTON));
+    }
+
+    #[test]
+    fn find_in_page_is_the_first_of_the_more_menu_and_takes_the_keys_to_the_find_bar() {
+        let mut cx = TestAppContext::new();
+        opened(&mut cx);
+        opened_under_the_button(&mut cx);
+        cx.simulate_key_down(MENU, "enter");
+        cx.run_until_parked();
+        assert_eq!(menu(&cx), None);
+        assert_eq!(focused(&cx), Some(crate::find::FIELD));
     }
 
     #[test]

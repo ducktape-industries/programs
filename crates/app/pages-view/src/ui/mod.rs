@@ -429,10 +429,20 @@ fn page_menu(view: &Pages, cx: Cx, k: &Kit) -> Option<design::Menu> {
     view.doc.as_ref()?;
     let menu = view.open_page.page_menu?;
     let at = menu.at?;
+    let find =
+        cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| view.pick_find(window, cx));
     let copy =
         cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| view.copy_markdown(window, cx));
     let moved =
         cx.processor(|view: &mut Pages, index: usize, _, cx| view.move_in_page_menu(index, cx));
+    let find = design::menu_item(
+        more::FIND_ITEM,
+        words::FIND_IN_PAGE,
+        &k.ladder,
+        &k.theme,
+        find,
+    )
+    .icon("search");
     let copy = design::menu_item(
         more::COPY_ITEM,
         words::COPY_MARKDOWN,
@@ -451,6 +461,7 @@ fn page_menu(view: &Pages, cx: Cx, k: &Kit) -> Option<design::Menu> {
     let menu = design::menu(more::MENU, words::PAGE_ACTIONS, at, &k.theme)
         .active(menu.active)
         .on_move(moved)
+        .item(find)
         .item(copy);
     Some(match place {
         Some(place) => menu.item(place),
