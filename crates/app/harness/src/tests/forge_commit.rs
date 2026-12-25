@@ -404,7 +404,7 @@ fn a_first_commit_over_forges_bounds_fails_and_leaves_no_repository() {
     turn(chain, 3, &[("c1", three)]);
     let (text, failed) = result_of(chain, thread, "c1");
     assert!(failed && text.starts_with(code::CAPACITY), "{text}");
-    assert!(text.contains("too many objects"), "{text}");
+    assert!(text.contains("commit fewer files at a time"), "{text}");
     let asked = forge::Query::Repo {
         repo: "notes".into(),
     };

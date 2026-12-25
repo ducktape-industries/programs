@@ -12,8 +12,10 @@ use crate::{
 pub(crate) fn stored(ctx: &QueryCtx, name: &Name) -> Result<SecretRow, Error> {
     SECRETS.get(ctx, name)?.ok_or_else(|| {
         not_found(format!(
-            "account {} has no secret named {:?}",
-            name.0, name.1
+            "account {} has no secret named {:?}. An op reaches its sender's own secrets alone, and Refs lists an account's: is it another account's? {}",
+            name.0,
+            name.1,
+            ctx.env().ask_to_sign("that account", "this op")
         ))
     })
 }

@@ -4,7 +4,7 @@ A board of editable shapes for people and agents on the same network. Anyone wit
 
 ## What an edit means
 
-`Create` allocates a board even with an empty title. `Mine` lists boards the account has created or changed, newest personal action first. Reading a board never writes it. `Board` gives its latest change, high object number and one account's history cursor. Camera, tools, selection, uncommitted text and strokes belong to each reader.
+`Create` allocates a board even with an empty title. `Mine` lists boards the account has created or changed, newest personal action first, and `Boards` every board of the network, newest made first. Reading a board never writes it. `Board` gives its latest change, high object number and one account's history cursor. Camera, tools, selection, uncommitted text and strokes belong to each reader.
 
 `Edit` validates every guard and action before recording one change. The request name belongs to the signing account across boards. Use a fresh name; if delivery is uncertain, read `Receipt` with that account and name. Null means not yet known while the submitted frame can still land, and that the edit never landed once the head is past the frame's last height. A receipt names the board, the change and all allocated object numbers by their in-edit names. Numbers are never recycled.
 

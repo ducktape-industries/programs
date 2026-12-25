@@ -148,6 +148,7 @@ fn a_display_name_neither_replaces_a_login_nor_crosses_a_registration() {
     let stranger = Origin::Signed(OTHER_KEY.to_vec());
     let refused = chain.submit(stranger, PROGRAM, &rename).unwrap_err();
     assert_eq!(refused.code, code::UNAUTHORIZED);
+    assert!(refused.message.ends_with(" to send this op"), "{refused}");
     chain.submit(owner.clone(), PROGRAM, &rename).unwrap();
     let labelled = one_account(&chain);
     assert_eq!(labelled.label.as_deref(), Some("Studio"));
@@ -160,6 +161,7 @@ fn a_display_name_neither_replaces_a_login_nor_crosses_a_registration() {
     assert_eq!(again.label, labelled.label);
     let stale = chain.submit(owner.clone(), PROGRAM, &rename).unwrap_err();
     assert_eq!(stale.code, code::WRONG_STATE);
+    assert!(stale.message.contains("Status answers"), "{stale}");
     remove_as(&chain, OWNER_KEY, "anthropic", "stable").unwrap();
     add_as(&chain, OWNER_KEY, NODE, "stable", BASE).unwrap();
     let another = one_account(&chain);

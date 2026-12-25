@@ -46,7 +46,7 @@ pub enum Query {
     #[tool_query(description="Board title, change and last object number plus this account's undo and redo targets. Null when missing.",example=crate::examples::board)]
     Board { board: u64, account: u64 },
     #[ask(Reply::Boards(PageResponse<crate::Board>))]
-    #[tool_query(description="Boards made or edited by this account, newest activity by this account first. A read never changes this list.",example=crate::examples::mine)]
+    #[tool_query(description="Boards made or edited by this account, newest activity by this account first. A read never changes this list. Boards lists everyone's.",example=crate::examples::mine)]
     Mine { account: u64, page: PageRequest },
     #[ask(Reply::Objects(PageResponse<Snapshot>))]
     #[tool_query(description="A page by number, word, group, incoming connections or change, or the drawing through the last object at open. Supply question guards even on first read. Fields empty checks the entire object. Life is always checked. Changed reads the after-images of that change.",example=crate::examples::objects)]
@@ -80,6 +80,9 @@ pub enum Query {
     #[ask(Reply::LinkPreviews(Labels))]
     #[tool_query(description="Board and change link titles.",example=crate::examples::labels)]
     LinkPreviews(store::labels::LinkPreviews),
+    #[ask(Reply::Boards(PageResponse<crate::Board>))]
+    #[tool_query(description="Every board of this network, whoever made it, newest made first: where to look for one by its title.",example=crate::examples::boards)]
+    Boards { page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

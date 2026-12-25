@@ -78,7 +78,7 @@ fn split(text: &str) -> (&str, &str) {
 async fn rule_text(ctx: &Ctx) -> Result<(String, String), Error> {
     let Some(context) = crate::network_context::root(ctx)? else {
         return Err(not_found(
-            "rule: the network names no context, so no revise rule",
+            "rule: this network names no context (SetContext), so it has no revise rule: write the file with files instead",
         ));
     };
     let path = format!("{context}/{RULE}");

@@ -100,7 +100,33 @@ the line waits for is `Errored`, and the run says the same words.
 
 ## A workflow file
 
-`name`, `on`, `notify` and `[[jobs]]`. Any other key makes the file a run with an error and no check.
+TOML, such as this `.forge/workflows/tests.toml`, which runs a repository's tests on each change and
+on each push to `main`:
+
+```toml
+name = "tests"
+
+[on]
+change = ["opened", "updated"]
+push = ["main"]
+
+[[jobs]]
+id = "unit"
+steps = ["python3 -m unittest"]
+```
+
+Its one check is the status `tests.toml#unit`. The file is read where it is committed: on a push, at
+the pushed commit; on a change, as the merge would leave it, so a file on `main` runs for each change
+into `main`. It starts nothing until the repository is turned on (`Enroll`).
+
+To let nothing into a branch while the check fails, forge's `RequireStatus { repo, context:
+"tests.toml#unit", reporter, required: true }` names it, `reporter` being forge-ci's account, which
+identity's `OfProgram` answers. From then on a change lands by forge's `MergeAsk`, once the check
+passed on the commit the merge makes, and no push moves the repository's head branch or a protected
+one (`Protect`).
+
+`name`, `on`, `notify` and `[[jobs]]`. Any other key makes the file a run with an error and no check:
+the commit's status `<file>` is `Errored`, and `Runs` of the event answers why.
 
 | `on` | starts the file |
 |---|---|
@@ -119,9 +145,9 @@ first three; an event added later says here which it is.
 
 | A job's key | |
 |---|---|
-| `id`, `steps` | its name, and shell lines run in order in one shell that stops at the first that fails |
-| `runs-on` | the labels its machine must have; `pods`, which named the runner before compute, asks for none |
-| `image` | the toolchain, by the name its runner offers it under |
+| `id`, `steps` | its name, and shell lines run in order in one shell that starts at the root of the repository's checkout and stops at the first that fails |
+| `runs-on` | the labels its machine must have, each one a machine on this network offers (compute's `Offers`); left out or empty, any machine; `pods`, which named the runner before compute, asks for none |
+| `image` | the toolchain, by the name its runner offers it under; left out, the machine's own tools |
 | `env` | variables; a dispatch adds its payload as `DISPATCH_PAYLOAD`, and a payload that is not UTF-8 text is a run with an error |
 | `inputs` | `{path, files}`, a file of files, or `{path, forge: {repo, rev}}`, a commit of a forge repository, one commit deep; `rev` is a branch, a full ref or a commit id, read once as the run starts |
 | `needs` | jobs of this file that must pass first, whose outputs are placed for it |

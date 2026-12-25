@@ -1,7 +1,7 @@
 //! One function per message [`Op`](crate::Op), each named by the program's match. Each checks
 //! first (`rules`, and whether the resource's program lets the sender post), then writes, so a
 //! refused op leaves the store as it found it.
-use identity_contract::RequireAccount as _;
+use identity_contract::{AsksAccount as _, RequireAccount as _};
 
 use ::program::{Error, ExecCtx, invalid, unauthorized, wrong_state};
 
@@ -422,6 +422,13 @@ pub(crate) fn edit(
     )
 }
 
+fn ask_its_author(ctx: &ExecCtx, row: &MsgRow) -> Result<String, Error> {
+    match row.author.account() {
+        Some(author) => ctx.ask_account_to_sign(author, "this op"),
+        None => Ok("The network itself wrote this one, and nobody signs for it".to_owned()),
+    }
+}
+
 pub(crate) fn delete(
     ctx: &ExecCtx,
     sender: &Principal,
@@ -438,8 +445,9 @@ pub(crate) fn delete(
             let resource = Resource::of_key(root_key)
                 .ok_or_else(|| invalid(format!("{root_key} names no resource")))?;
             if !crate::gate::moderates(ctx, &resource)? {
+                let next = ask_its_author(ctx, &old)?;
                 return Err(unauthorized(format!(
-                    "its author deletes a message, whoever operates the network any, or {} in its own resources",
+                    "a message is deleted by its author, by an account that operates the network (identity's Operators), or by whoever moderates the place, through an op of {} (chat's is DeleteMessage, a room's owner's). {next}",
                     resource.program
                 )));
             }

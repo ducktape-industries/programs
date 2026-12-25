@@ -44,7 +44,11 @@ Programs that let their
 name's holder set something ask `by_the_vote_or_the_names_holder`, and one that lets the holder
 of another name act for it (release publishing a program's code) asks `by_the_vote_or_the_holder_of`,
 and one that puts new code under another name as its own account (release's automatic Set) first asks
-`may_set`, since a Set from an account that neither holds the name nor may update it is refused. These checks and the types are `programs-contract`, which whatever
+`may_set`, since a Set from an account that neither holds the name nor may update it is refused. The
+first two end a refusal with who holds the name and whom to ask to sign, and, where the vote or a key
+with no account yet holds the name of a program that fills no role, with the `Own` that hands it on
+first, since no vote reaches such a program. Of a name the program asking sees nobody hold (a free one,
+or one a read list keeps from it) they say so and send to the names that run. These checks and the types are `programs-contract`, which whatever
 speaks to this program links; the wasm is built from the crate's `program/` and `describe/` crates.
 
 New code is prepared first. A compiler can be kept busy for hours by a small module, so on a
@@ -86,6 +90,12 @@ running program's code a page of programs at a time, and `CarriedBy { program, s
 named out of one program's code. Each is read by its header and its own bytes, so a reader that
 wants what a program is for (`ducktape.tools`), its shapes (`ducktape.schema`) or its guide loads
 no code: connect's MCP door answers `network_schema` from them.
+
+`Query::Written { code }` answers what a held code says of itself before it runs, from its
+`ducktape.requires` section: the id it was written as and the programs and roles it cannot run
+without. Any free id takes any code, but a program's screen and whatever calls it ask for the id
+the code was written as and follow only a `Rename` away from it, so a code put up under another id
+runs and nobody finds it.
 
 `Query::Landed { page }` lists the changes that have landed, newest first: each one's height,
 the time of the block that took it in, the name it landed under, the change itself (`Change`, so
@@ -433,13 +443,14 @@ by hand.
 (`crates/sdk/program/src/requires.rs`), what it needs of a network at its first block: the roles and
 the programs it cannot run without, by id only a program it calls by that id, and for node code
 the grants, reachable programs and optional grants halo's row holds. The part is
-`<program>.requires`, the `ducktape.requires` section. No list elsewhere
+`<program>.requires`, the `ducktape.requires` section, which names the program's `NAME` too, the id
+its view and its callers ask for. No list elsewhere
 repeats them: the catalog a founding packs, the grants it seeds and the votes an older network is
 asked for are all read from there. A program needs nothing sent by hand after its first block: it
 opens its own lanes and registers its own hooks in `init`. A `Set` over running code runs no `init`,
 so a lane that code newly needs is opened by the placed code that serves it, as it loads
 ([halo](../halo/README.md)). The part `<program>.tool-files`, the `ducktape.tool-files` section, is
-the agent tools it brings ([tool-files.md](../../../docs/tool-files.md)).
+the agent tools it brings ([Tool files](../../app/harness/README.md#tool-files)).
 
 harness's `network_schema` reads both sections of the code a program runs.
 With no program it lists every program that runs with its `about`; with a
@@ -685,9 +696,14 @@ named by it:
 answer. Word the
 sentence for the person or agent who reads it in a refusal and knows nothing
 else of your program: what was asked, why not and what to do next, no
-internals. Where only someone else may send the op, end it with
-`env.ask_to_sign("account 7", "this op")`, which says whom to ask and through
-which program of this network.
+internals. Where only someone else may send the op, end it with whom to ask
+and through which program of this network. For an account that is
+`ctx.ask_account_to_sign(7, "this op")?` (`identity_contract::AsksAccount`),
+which says instead that nobody signs for an account of a program's own, a
+resource's or another network's; for an owner kept as an ownership `Party`,
+`ownership_contract::signer::asked_to_sign(ctx, &party, "this op")?`; and for
+the validators' vote `env.ask_to_vote(role)`, with which `env.authority()?`
+ends its own refusal. For anyone else it is `env.ask_to_sign(who, "this op")`.
 
 Bytes that do not decode as your `Op` or `Query` are refused `invalid_input`
 before `execute` runs ("poll: Op did not decode: …"); `init`'s params go

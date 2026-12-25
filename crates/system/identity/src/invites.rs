@@ -5,6 +5,7 @@ use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Scheme, already_exists,
 use ::program::{not_found, unauthorized};
 use store::Set;
 
+use crate::refusals::sent_by;
 use crate::rules::{add_key, create};
 use crate::{Consent, INVITE_NAMESPACE, InviteUse, PageRequest, PageResponse};
 use identity_contract::tables::INVITES;
@@ -31,8 +32,10 @@ pub(crate) fn withdraw(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
     let maker = acting(ctx)?;
     match INVITES.get(ctx, &key)? {
         None => Err(standing_none()),
-        Some(made) if made != maker => Err(unauthorized(
-            "only the account that made an invite withdraws it",
+        Some(made) if made != maker => Err(sent_by(
+            ctx,
+            made,
+            format!("account {made} made this invite and alone withdraws it"),
         )),
         Some(made) => {
             gone(ctx, made, key);

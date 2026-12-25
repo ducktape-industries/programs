@@ -1,7 +1,8 @@
 //! Whom each account blocks: a program that delivers something from one account to another asks
 //! here first, so every program refuses the same people.
-use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found};
+use ::program::{Error, ExecCtx, QueryCtx, invalid};
 
+use crate::refusals::no_account;
 use crate::rules::{ACCOUNTS, acting};
 use crate::tables::BLOCKS;
 use crate::{AccountNumber, Card, PageRequest, PageResponse};
@@ -12,7 +13,7 @@ pub(crate) fn block(ctx: &ExecCtx, account: AccountNumber, blocked: bool) -> Res
         return Err(invalid("an account does not block itself"));
     }
     if !ACCOUNTS.has(ctx, &account) {
-        return Err(not_found(format!("account {account}")));
+        return Err(no_account(account));
     }
     match blocked {
         true => BLOCKS.insert(ctx, &(by, account)),
@@ -33,7 +34,7 @@ pub(crate) fn made_by(
     let made = BLOCKS.range_of(ctx, &by, page)?;
     let carded = made.items.into_iter().map(|(_, account)| {
         let held = ACCOUNTS.get(ctx, &account)?;
-        let held = held.ok_or_else(|| not_found(format!("account {account}")))?;
+        let held = held.ok_or_else(|| no_account(account))?;
         Ok((account, held.card))
     });
     Ok(PageResponse {

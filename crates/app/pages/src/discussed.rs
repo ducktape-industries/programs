@@ -318,7 +318,7 @@ pub(crate) fn may_post(
     if let Some(readers) = crate::kept::readers(ctx, page)? {
         return Ok(readers.contains(account));
     }
-    Ok(rules::may_edit(*account, &row.place).is_ok())
+    Ok(rules::is_open_to(*account, &row.place))
 }
 
 pub(crate) fn label(

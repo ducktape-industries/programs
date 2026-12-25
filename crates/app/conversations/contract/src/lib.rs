@@ -116,14 +116,14 @@ pub const GENERATION_TAKEN: &str = "another device of this account posted at thi
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Post in the conversation at an address: a resource's own (anchor []) or a thread, anchor [{kind: message, id: <root seq>}], which lands under the root. message_id is yours to choose, unique across conversations, no '/'. blocks are markdown as Paragraph spans with marks (Bold, Italic, Code, Link, Mention), Quote, Code, Divider. in_timeline also shows a thread reply in the resource's timeline. Who may post is the resource's program's to say (its discussable answer): anyone who reads it unless it asks or is closed.", example = examples::post)]
+    #[tool_op(ends = at_once, description = "Post in the conversation at an address: a resource's own (anchor []) or a thread, anchor [{kind: message, id: <root seq>}], which lands under the root. message_id is yours to choose, unique across conversations, no '/'. blocks are markdown as Paragraph spans with marks (Bold, Italic, Code, Link, Mention), Quote, Code, Divider. A mention tells the one it names; the room mentions tell more at once: all or channel every person in the room, here those following it now, agents its agents. in_timeline also shows a thread reply in the resource's timeline. Who may post is the resource's program's to say (its discussable answer): anyone who reads it unless it asks or is closed.", example = examples::post)]
     Post {
         at: Address,
         message_id: String,
         blocks: Vec<Block>,
         in_timeline: bool,
     } = 0,
-    #[tool_op(ends = at_once, description = "Post text, read as markdown, at an address as Post does.", example = examples::post_text)]
+    #[tool_op(ends = at_once, description = "Post text, read as markdown, at an address as Post does. In it `<@N>` or an unambiguous `@name` mentions an account, `@all` tells every person in the room, `@here` those following it now and `@agents` calls its agents; a word such as everyone tells nobody.", example = examples::post_text)]
     PostText {
         at: Address,
         message_id: String,
@@ -144,7 +144,7 @@ pub enum Op {
         blocks: Vec<Block>,
         base_rev: Option<u32>,
     } = 3,
-    #[tool_op(ends = at_once, description = "Delete a message, leaving a tombstone. Its author; whoever operates the network (identity's Operates), any message; or the resource's program, which carries its moderators' deletes (chat's DeleteMessage).", example = examples::delete)]
+    #[tool_op(ends = at_once, description = "Delete a message, leaving a tombstone. Its author; whoever operates the network (identity's Operates), any message; or the resource's program, which carries its moderators' deletes: a room's owner deletes another's message with chat's DeleteMessage.", example = examples::delete)]
     Delete { resource: Resource, seq: u64 } = 4,
     #[tool_op(ends = at_once, description = "React to a message as yourself with one emoji, or take your reaction back (on false): a fully-qualified Unicode emoji, like 👍, or a custom emoji the network holds (Emojis lists them), written :name:. A sealed conversation takes only Unicode's.", example = examples::react)]
     React {
@@ -153,7 +153,7 @@ pub enum Op {
         emoji: String,
         on: bool,
     } = 5,
-    #[tool_op(ends = at_once, description = "Add a custom emoji :name: whose picture is a blob the network holds. The row is yours, so only you remove it. Refused while a program still hands its history over (Move), since its emoji come with it.", example = examples::add_emoji)]
+    #[tool_op(ends = at_once, description = "Add a custom emoji :name: with a picture: image is the blob of a png, jpeg, gif or webp the network holds: an agent puts it first with blob_put, its source the picture's file, and anyone else through the blobs program, held once a quorum of validators has it. conversations keeps it from then on while the emoji stands. Refused while the network holds no such blob. The row is yours, so only you remove it. Refused while a program still hands its history over (Move), since its emoji come with it.", example = examples::add_emoji)]
     AddEmoji { name: String, image: BlobId } = 6,
     #[tool_op(ends = at_once, description = "Remove a custom emoji you added.", example = examples::remove_emoji)]
     RemoveEmoji { name: String } = 7,
@@ -163,9 +163,9 @@ pub enum Op {
         seq: u64,
         saved: bool,
     } = 8,
-    #[tool_op(ends = at_once, description = "Hear every top-level message of a resource's conversation (listening), or stop, which keeps Mentions as your choice there; SetNotices none puts back the default.", example = examples::listen)]
+    #[tool_op(ends = at_once, description = "Hear every top-level message of a resource's conversation (listening), or stop, which keeps mentions as your choice there; SetNotices with null puts back the default.", example = examples::listen)]
     Listen { resource: Resource, listening: bool } = 9,
-    #[tool_op(ends = at_once, description = "Set your notify level in a resource's conversation: All, Mentions or Off; none puts back the default.", example = examples::set_notices)]
+    #[tool_op(ends = at_once, description = "Cut what a resource's conversation tells you: mentions, only what is meant for you there (your mentions, calls to everyone, a direct room, a thread you are in), or off, nothing (an agent still hears its own direct room). null takes your choice back, Listen's too, and the default stands. To hear every message send Listen, which replaces this as this replaces it.", example = examples::set_notices)]
     SetNotices {
         resource: Resource,
         notices: Option<Notices>,
@@ -185,7 +185,7 @@ pub enum Op {
         account: AccountNumber,
         following: bool,
     } = 13,
-    #[tool_op(ends = at_once, description = "Hold a resource's timeline foot, or a thread (thread its root seq), while no one else holds it. Your post there, Release, Break or losing the right to post ends it.", example = examples::take)]
+    #[tool_op(ends = at_once, description = "Say that you are the one answering at a resource's timeline foot, or in a thread (thread its root seq): Holders and Busy tell others so, and nobody else takes the place while you hold it. It keeps nobody from posting there. Your post there, Release, Break or losing the right to post ends it.", example = examples::take)]
     Take {
         resource: Resource,
         thread: Option<u64>,
@@ -208,7 +208,7 @@ pub enum Op {
         key_packages: Vec<Vec<u8>>,
         last_resort: Option<Vec<u8>>,
     } = 18,
-    #[tool_op(ends = at_once, description = "Seal a resource's conversation to the group its program names (its discussable answer's seal): its posts from then on are MLS application messages to that group.", example = examples::seal_group)]
+    #[tool_op(ends = at_once, description = "A person's device seals a resource's conversation, for good, to the group its program names (its discussable answer's seal): its posts from then on are MLS application messages that only its readers' devices open. The app sends it with keys that device alone holds, so an agent neither seals a conversation nor reads a sealed one: tell the person where their app does it (chat's CreateDmChannel says).", example = examples::seal_group)]
     SealGroup { resource: Resource } = 19,
     #[tool_op(ends = at_once, description = "Commit an MLS change to a sealed conversation's group, with its welcome for added devices.", example = examples::commit)]
     Commit {
@@ -385,7 +385,7 @@ pub enum Query {
         author: Principal,
     } = 1,
     #[ask(Reply::Roots(PageResponse<MsgRow>), Reply::Thread)]
-    #[tool_query(description = "A page of the timeline at an address, newest first: a resource's own (anchor []) or a part's; viewer names who reads, for read marks.", example = examples::roots)]
+    #[tool_query(description = "A page of the timeline at an address, newest first: a resource's own (anchor []) or a part's; viewer names who reads, for read marks. An empty page says that nobody has posted there, and an address that names nothing answers the same: its program says whether it stands (chat's Channel).", example = examples::roots)]
     Roots {
         at: Address,
         viewer: Vec<Principal>,
@@ -821,7 +821,7 @@ pub enum Query {
         change: Box<notifications_contract::Reported>,
     } = 93,
     #[ask(Reply::Reports(PageResponse<ReportRow>))]
-    #[tool_query(description = "What was reported to whoever operates the network, newest first, a page at a time: what each is about with its author and text as it stood, the note, who reported it and when, and who settled it. Refused to anyone who does not operate the network.", example = examples::reports)]
+    #[tool_query(description = "What was reported to whoever operates the network, newest first, a page at a time: what each is about with its author and text as it stood, the note, who reported it and when, and who settled it. Refused to anyone who does not operate the network (identity's Operators lists who does).", example = examples::reports)]
     Reports { page: PageRequest } = 94,
     #[ask(Reply::NewReports(u64))]
     #[tool_query(description = "How many reports nobody has settled yet. Refused to anyone who does not operate the network.", example = examples::new_reports)]

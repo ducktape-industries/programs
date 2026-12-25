@@ -386,6 +386,39 @@ fn repeated_prepare_and_grant_repair_preserve_leader_tip_and_replay_queue() {
 }
 
 #[test]
+fn preparing_again_a_town_no_node_could_lead_has_the_nodes_try_once_more() {
+    let (town, sessions) = prepare_hosts();
+    prepare(&town).unwrap();
+    deliver_declaration(&town, &sessions);
+    let node = [7; 32];
+    let mut row = session_row(&sessions);
+    row.leader = Some(node.to_vec());
+    let key = (town::PROGRAM.into(), town::ROOM.into());
+    let role = MockHost::env(sessions::PROGRAM);
+    sessions::SESSIONS.put(&sessions.exec(role), &key, &row);
+    let fail = sessions_contract::Op::Fail {
+        session: abi::session::Session {
+            program: town::PROGRAM.into(),
+            room: town::ROOM.into(),
+        },
+        code: abi::BlobId::Sha256([3; 32]),
+        reason: abi::session::unled::CODE_MISSING.into(),
+        detail: "this network names no such blob".into(),
+    };
+    let leader = MockHost::env(sessions::PROGRAM).signed(node, None);
+    sessions
+        .attempt(|| sessions::Sessions::execute(&sessions.exec(leader), fail))
+        .unwrap();
+    prepare(&town).unwrap();
+    let sent = town.take_emissions();
+    let sent: Vec<sessions_contract::Op> = (sent.iter())
+        .map(|message| abi::decode(&message.payload).unwrap())
+        .collect();
+    let again = matches!(sent[..], [sessions_contract::Op::Declare { .. }]);
+    assert!(again, "{sent:?}");
+}
+
+#[test]
 fn matching_grants_do_not_suppress_a_missing_role_declaration() {
     let (town, sessions) = prepare_hosts();
     prepare(&town).unwrap();

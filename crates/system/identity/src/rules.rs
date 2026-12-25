@@ -10,6 +10,7 @@ use store::{Item, Map, Renamed, Set};
 
 use crate::devices::STOPPED;
 use crate::finding::keep;
+use crate::refusals::{no_account, not_its_steward, sent_by, voted};
 use crate::{
     Account, AccountNumber, Admission, CONSENT_NAMESPACE, Card, Category, Consent, Control,
     Crossing, FOREIGN, Founder, Genesis, Key, Life, LinkId, Look, Op, PageRequest, PageResponse,
@@ -57,7 +58,7 @@ pub(crate) fn kept(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Accou
 }
 
 pub(crate) fn account(ctx: &QueryCtx, number: AccountNumber) -> Result<Account, Error> {
-    kept(ctx, number)?.ok_or_else(|| not_found(format!("account {number}")))
+    kept(ctx, number)?.ok_or_else(|| no_account(number))
 }
 
 pub(crate) fn narrowed_to(
@@ -942,13 +943,18 @@ fn no_resources_account(account: &Account) -> Result<(), Error> {
 
 fn managing(ctx: &ExecCtx, manager: AccountNumber, number: AccountNumber) -> Result<(), Error> {
     if the_vote_rules(ctx, manager, number)? {
-        return ctx.env().authority().map_err(|_| ruled_by_the_vote(number));
+        return ctx
+            .env()
+            .authority()
+            .map_err(|_| ruled_by_the_vote(ctx, number));
     }
     let acting = acting(ctx)?;
     if acting != manager {
-        return Err(unauthorized(format!(
-            "account {acting} does not manage account {number}"
-        )));
+        return Err(sent_by(
+            ctx,
+            manager,
+            format!("account {acting} does not manage account {number}: account {manager} does"),
+        ));
     }
     Ok(())
 }
@@ -967,10 +973,13 @@ fn not_managed(number: AccountNumber) -> Error {
     wrong_state(format!("account {number} is not a program account"))
 }
 
-fn ruled_by_the_vote(number: AccountNumber) -> Error {
-    unauthorized(format!(
-        "account {number} manages itself or its manager is revoked: only the validators' vote changes its standing"
-    ))
+fn ruled_by_the_vote(ctx: &QueryCtx, number: AccountNumber) -> Error {
+    voted(
+        ctx,
+        format!(
+            "account {number} manages itself or its manager is revoked: only the validators' vote changes its standing"
+        ),
+    )
 }
 
 fn the_vote_rules(
@@ -991,7 +1000,10 @@ fn governed(ctx: &QueryCtx, account: &Account) -> Result<(), Error> {
         return Ok(());
     };
     match the_vote_rules(ctx, manager, number)? {
-        true => ctx.env().authority().map_err(|_| ruled_by_the_vote(number)),
+        true => ctx
+            .env()
+            .authority()
+            .map_err(|_| ruled_by_the_vote(ctx, number)),
         false => Ok(()),
     }
 }
@@ -1122,7 +1134,13 @@ fn remove_own(
     key: &[u8],
 ) -> Result<Removal, Error> {
     let held = |wanted: &[u8]| keys.iter().find(|held| held.key == wanted);
-    let remover = held(signer).ok_or_else(|| unauthorized("the signer is not on this account"))?;
+    let remover = held(signer).ok_or_else(|| {
+        sent_by(
+            ctx,
+            number,
+            format!("only a key of account {number} removes one of its keys"),
+        )
+    })?;
     let Some(removed) = held(key) else {
         return gone_before(ctx, number, key);
     };
@@ -1239,9 +1257,11 @@ fn holds_keys_for(ctx: &ExecCtx, account: &Account) -> Result<(), Error> {
             let acting = acting(ctx)?;
             match acting == number {
                 true => Ok(()),
-                false => Err(unauthorized(format!(
-                    "account {acting} is not account {number}: a user's keys are its own"
-                ))),
+                false => Err(sent_by(
+                    ctx,
+                    number,
+                    format!("account {acting} is not account {number}, whose keys are its own"),
+                )),
             }
         }
         Control::Program {
@@ -1468,17 +1488,7 @@ fn stewarded(ctx: &QueryCtx, account: &Account) -> Result<(), Error> {
     if default.allows(Some(&owner), &ctx.env().actor()) {
         return Ok(());
     }
-    Err(unauthorized(match owner {
-        Party::Account(owner) if owner == number => {
-            format!("account {number} is changed by itself alone")
-        }
-        Party::Account(manager) => {
-            format!("account {number} is changed by its manager, account {manager}, or by itself")
-        }
-        Party::Program(_) => {
-            format!("account {number} is changed by the validators' vote or by itself")
-        }
-    }))
+    Err(not_its_steward(ctx, number, &owner))
 }
 
 pub(crate) fn foreign_named(
@@ -1623,9 +1633,12 @@ fn suspendable(
     let account = account(ctx, number)?;
     let run = match account.control {
         Control::Program { .. } => governed(ctx, &account).and_then(|()| stewarded(ctx, &account)),
-        Control::User { .. } => Err(unauthorized(format!(
-            "user {number} is suspended and resumed by an operator of the network or the validators' vote"
-        ))),
+        Control::User { .. } => Err(voted(
+            ctx,
+            format!(
+                "user {number} is suspended and resumed by an operator of the network or the validators' vote"
+            ),
+        )),
         Control::System { .. } | Control::Foreign { .. } => {
             stewarded(ctx, &account)?;
             return Err(not_managed(number));
@@ -1755,7 +1768,9 @@ pub(crate) fn set_script(
     if let Some(Script { calls, .. }) = &script
         && !OF_PROGRAM.has(ctx, calls)
     {
-        return Err(not_found(format!("program {calls} has no account")));
+        return Err(not_found(format!(
+            "no program runs as {calls}: name one by its whole id, as the network's list of programs gives it"
+        )));
     }
     *current = script;
     save(ctx, account)
@@ -1914,7 +1929,7 @@ pub(crate) fn set_manager(
     }
     let named = ACCOUNTS
         .get(ctx, &manager)?
-        .ok_or_else(|| not_found(format!("account {manager}")))?;
+        .ok_or_else(|| no_account(manager))?;
     if named.revoked() {
         return Err(wrong_state(format!(
             "account {manager} is revoked and manages nothing"

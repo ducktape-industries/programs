@@ -12,6 +12,7 @@ mod calls;
 mod cards;
 mod carried;
 mod channels;
+mod clock;
 mod codec;
 pub mod config;
 mod context_shares;
@@ -217,6 +218,17 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("height", Value::count(*height)),
                 field("program", Value::text(target)),
             ],
+        ),
+        Op::BookAt { time, target, .. } => (
+            format!("Book a run of {target} for {}", clock::utc(*time)),
+            vec![
+                field("time", Value::text(clock::utc(*time))),
+                field("program", Value::text(target)),
+            ],
+        ),
+        Op::NoteToSelf { text } => (
+            "Answer a note back to its sender".to_owned(),
+            vec![field("text", Value::text(text))],
         ),
         Op::Unbook { entry } => (
             format!("Cancel booked run {entry}"),

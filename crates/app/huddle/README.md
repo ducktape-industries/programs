@@ -168,6 +168,11 @@ first and what it was (`answered/<call>/<account>`, kept as long as the knock
 is); one who invites somebody at the door has answered it. A Join of a call that
 ended says so before anything else, and one the caller took out is told that.
 
+A refusal that another op gets past names it: a Join nobody asked for says to
+knock, an Admit of someone no longer at the door to invite them, and an End or
+a TakeOut from anyone but the caller whom to ask to sign it
+(`identity_contract::AsksAccount`).
+
 Only ops write Call.joined: Start puts its
 caller in, Join puts the sender in (sent again, it changes nothing), Leave
 takes them out and the last Leave ends the call, and End ends it for

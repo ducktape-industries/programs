@@ -134,9 +134,8 @@ fn stated() -> Option<Vec<u8>> {
         optional: Vec::new(),
     };
     let stated = requires::Stated {
-        programs: Vec::new(),
-        roles: Vec::new(),
         halo: Some(halo),
+        ..requires::Stated::default()
     };
     Some(requires::write(&stated))
 }

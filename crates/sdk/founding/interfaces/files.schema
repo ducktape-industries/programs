@@ -712,6 +712,25 @@
       }
     ],
     [
+      "GuardKey",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "guarded",
+                "String"
+              ],
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Hit",
       {
         "struct": {
@@ -1959,6 +1978,26 @@
       }
     ],
     [
+      "Option<GuardKey>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "GuardKey"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Leaf>",
       {
         "enum": {
@@ -3195,6 +3234,11 @@
               49,
               "Listing",
               "Query__Listing"
+            ],
+            [
+              50,
+              "GuardKey",
+              "Query__GuardKey"
             ]
           ]
         }
@@ -3623,6 +3667,21 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__GuardKey",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
               ]
             ]
           }
@@ -4350,6 +4409,11 @@
               43,
               "LastChanges",
               "Reply__LastChanges"
+            ],
+            [
+              44,
+              "GuardKey",
+              "Reply__GuardKey"
             ]
           ]
         }
@@ -4537,6 +4601,18 @@
                 "hits",
                 "PageResponse<PatternHit>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__GuardKey",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<GuardKey>"
             ]
           }
         }

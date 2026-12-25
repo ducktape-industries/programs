@@ -735,6 +735,19 @@
       }
     ],
     [
+      "Open<Written>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Option<Asked>",
       {
         "enum": {
@@ -829,6 +842,26 @@
               1,
               "Some",
               "Provenance"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
             ]
           ]
         }
@@ -1361,6 +1394,11 @@
               24,
               "CarriedBy",
               "Query__CarriedBy"
+            ],
+            [
+              25,
+              "Written",
+              "Query__Written"
             ]
           ]
         }
@@ -1697,6 +1735,21 @@
       }
     ],
     [
+      "Query__Written",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "code",
+                "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Refusal",
       {
         "struct": {
@@ -1830,6 +1883,11 @@
               21,
               "CarriedBy",
               "Reply__CarriedBy"
+            ],
+            [
+              22,
+              "Written",
+              "Reply__Written"
             ]
           ]
         }
@@ -2140,6 +2198,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<View>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Written",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Open<Written>"
             ]
           }
         }
@@ -2907,6 +2977,29 @@
           "fields": {
             "unnamed_fields": [
               "Refusal"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Written",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "Option<String>"
+              ],
+              [
+                "programs",
+                "Vec<String>"
+              ],
+              [
+                "roles",
+                "Vec<String>"
+              ]
             ]
           }
         }

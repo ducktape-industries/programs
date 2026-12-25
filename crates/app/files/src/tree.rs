@@ -382,6 +382,8 @@ impl TreeEdit {
         ctx: &ExecCtx,
         from: &[String],
         to: &[String],
+        by: Option<AccountNumber>,
+        roots: &Roots,
     ) -> Result<Left, Error> {
         let (from_name, from_dirs) = split(from)?;
         let (to_name, to_dirs) = split(to)?;
@@ -397,7 +399,7 @@ impl TreeEdit {
         if !source.children.contains_key(from_name) {
             return Err(gone());
         }
-        let target = self.open(ctx, to_dirs, Create::Never)?;
+        let target = self.open(ctx, to_dirs, Create::Missing(by, roots))?;
         if target.children.contains_key(to_name) {
             return Err(already_exists(format!("{} exists", join(to))));
         }

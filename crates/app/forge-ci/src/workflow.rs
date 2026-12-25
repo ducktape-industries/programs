@@ -58,6 +58,7 @@ fn by_trigger() -> bool {
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 struct JobFile {
     id: String,
+    #[serde(default)]
     runs_on: Vec<String>,
     #[serde(default)]
     image: String,
@@ -386,6 +387,16 @@ steps = ["true"]
     fn the_old_runners_label_asks_for_no_machine() {
         let parsed = parse(TWO_JOBS).expect("parses");
         assert_eq!(parsed.jobs[0].runs_on, ["trusted"]);
+    }
+
+    #[test]
+    fn the_workflow_file_the_guide_shows_reads_and_asks_for_no_machine() {
+        let guide = include_str!("../README.md");
+        let shown = guide.split("```toml\n").nth(1).expect("a file shown");
+        let (file, _) = shown.split_once("```").expect("a file shown whole");
+        let parsed = parse(file).expect("parses");
+        assert_eq!(parsed.jobs[0].id, "unit");
+        assert!(parsed.jobs[0].runs_on.is_empty());
     }
 
     #[test]

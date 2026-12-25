@@ -96,7 +96,10 @@ fn a_message_after_a_voice_is_answered_at_once_and_the_words_ask_again_when_they
     done(chain);
     chain.at(4, 0);
     let told = told_of_the_voice(chain);
-    assert!(told.starts_with("harness written-down\n"), "{told}");
+    assert!(
+        told.starts_with("harness written-down time=1970-01-01T00:00:00Z\n"),
+        "{told}"
+    );
     assert!(told.contains(&format!("\"{HEARD}\"")), "{told}");
     done(chain);
     chain.at(5, 0);

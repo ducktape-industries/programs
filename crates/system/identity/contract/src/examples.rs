@@ -8,7 +8,7 @@ use crate::{
 };
 
 fn key() -> Vec<u8> {
-    vec![0; 32]
+    b"an-example-public-key-32-bytes!!".to_vec()
 }
 
 pub(crate) fn create() -> Op {

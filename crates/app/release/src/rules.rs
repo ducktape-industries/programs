@@ -165,8 +165,9 @@ fn held_at_length(ctx: &QueryCtx, code: &Code) -> Result<(), Error> {
         return Ok(());
     }
     Err(not_found(format!(
-        "{:?} of {} bytes is not held here: publish only prebuilt code held at its length",
-        code.blob, code.len
+        "blob {} of {} bytes is not held here: publish only prebuilt code held at its length",
+        abi::hex(code.blob.digest()),
+        code.len
     )))
 }
 

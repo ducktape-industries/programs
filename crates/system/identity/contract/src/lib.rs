@@ -17,7 +17,7 @@ pub use abi::kernel::identity::{
 };
 use abi::open::{Later, Open};
 pub use abi::{AccountNumber, FOREIGN};
-pub use acting::{account_of, by_itself};
+pub use acting::{account_of, by_itself, nobody_signs_for};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{BlobId, Scheme};
 pub use program::{Ownership, Party};
@@ -857,9 +857,9 @@ pub enum Op {
     },
     #[tool_op(ends = at_once, description = "The program bound to the halo role, acting as itself, alone, for a node it lists by key. active gives an Ed25519 key that never held an account a program account halo manages (Agent, no script, named machine- and the key's first 8 hex digits, the key labelled halo node), and lets the account halo manages for the key act again; not active stops it acting, its key kept. active refuses, saying why, a key that is no Ed25519 key, a key that held an account before and one whose account is revoked. A key on an account halo does not manage changes nothing, and so does the same state twice. Returns the account halo manages for the key, or null.", returns = Option<AccountNumber>, example = examples::node_account)]
     NodeAccount { key: Vec<u8>, active: bool },
-    #[tool_op(ends = at_once, description = "Make an invite: key is the 32-byte Ed25519 public key of the secret a device of yours made and hands, with the node's access info, to whom it invites. It stands under your account until CreateInvited or AddKeyInvited uses it up or you withdraw it; while it stands, a node's halo takes a device that proves that secret over the node's key and its own (node_seal::reach). Any account that acts may.", example = examples::invite)]
+    #[tool_op(ends = at_once, description = "Make an invite: key is the 32-byte Ed25519 public key of the secret a device of yours made and hands, with the node's access info, to whom it invites. The app sends this for a person, in Settings under Invites, and shows the link or QR code to hand over: ask them to make it there, since whoever holds the secret can come in with it. It stands under your account until CreateInvited or AddKeyInvited uses it up or you withdraw it; while it stands, a node's halo takes a device that proves that secret over the node's key and its own (node_seal::reach). Any account that acts may.", example = examples::invite)]
     Invite { key: Vec<u8> },
-    #[tool_op(ends = at_once, description = "Withdraw an invite before it is used. The account that made it alone.", example = examples::withdraw_invite)]
+    #[tool_op(ends = at_once, description = "Withdraw an invite before it is used, by the key it stands under, which Invites lists for its maker. The account that made it alone.", example = examples::withdraw_invite)]
     WithdrawInvite { key: Vec<u8> },
     #[tool_op(ends = at_once, description = "Create as Create does, using up the invite key names in the same op: refused unless it stands and proof is the invite secret's Ed25519 signature, under INVITE_NAMESPACE, over InviteUse { network, scheme, the signing key }. Returns the new account's number.", returns = AccountNumber, example = examples::create_invited)]
     CreateInvited {
@@ -1380,6 +1380,35 @@ impl CallsAccount for program::QueryCtx {
     fn called(&self, number: AccountNumber) -> Result<String, program::Error> {
         let name = profile_of(self, number)?.map(|profile| profile.name);
         Ok(name.unwrap_or_else(|| format!("account {number}")))
+    }
+}
+
+/// Whom a refusal for want of an account's signature sends the refused to.
+pub trait AsksAccount {
+    fn why_nobody_signs(&self, number: AccountNumber) -> Result<Option<String>, program::Error>;
+
+    fn ask_account_to_sign(
+        &self,
+        number: AccountNumber,
+        what: &str,
+    ) -> Result<String, program::Error>;
+}
+
+impl AsksAccount for program::QueryCtx {
+    fn why_nobody_signs(&self, number: AccountNumber) -> Result<Option<String>, program::Error> {
+        let held = profile_of(self, number)?;
+        Ok(held.and_then(|held| nobody_signs_for(number, &held.kind)))
+    }
+
+    fn ask_account_to_sign(
+        &self,
+        number: AccountNumber,
+        what: &str,
+    ) -> Result<String, program::Error> {
+        Ok(self.why_nobody_signs(number)?.unwrap_or_else(|| {
+            let signer = format!("account {number}");
+            self.env().ask_to_sign(&signer, what)
+        }))
     }
 }
 

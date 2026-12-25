@@ -16,6 +16,7 @@ describe = { path = "../../sdk/describe" }
 halo-queue = { path = "../../lib/halo-queue" }
 # the lanes model opens under its own name on halo
 halo-contract = { path = "../../system/halo/contract" }
+identity-contract = { path = "../../system/identity/contract" }
 model-wire = { path = "../../lib/model-wire" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
@@ -28,7 +29,6 @@ store = { path = "../../sdk/store" }
 [dev-dependencies]
 ownership = { path = "../../system/ownership" }
 blob = { workspace = true }
-identity-contract = { path = "../../system/identity/contract" }
 access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }
 halo = { path = "../../system/halo" }

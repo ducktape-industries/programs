@@ -1,7 +1,8 @@
-//! The network's custom emoji: each `:name:` names a picture blob the network holds. Anyone adds
-//! one, and the row is its adder's so only they remove it. A reaction names one as `:name:`.
+//! The network's custom emoji: each `:name:` names a picture blob, held on a line of the emoji's own
+//! while it stands. Anyone adds one, and the row is its adder's so only they remove it. A reaction
+//! names one as `:name:`.
 use ::program::{
-    BlobId, Error, ExecCtx, QueryCtx, already_exists, invalid, not_found, wrong_state,
+    BlobId, Error, ExecCtx, QueryCtx, already_exists, code, invalid, not_found, wrong_state,
 };
 
 use crate::rules;
@@ -23,6 +24,7 @@ pub(crate) fn add(
     if EMOJIS.has(ctx, &name) {
         return Err(already_exists(format!(":{name}: is already an emoji")));
     }
+    ctx.blob_hold_on(image, line(&name))?;
     let emoji = Emoji {
         name: name.clone(),
         image,
@@ -39,7 +41,31 @@ pub(crate) fn remove(ctx: &ExecCtx, name: String) -> Result<(), Error> {
     };
     EMOJIS.put(ctx, &name, &emoji);
     EMOJIS.remove(ctx, &name);
+    ctx.blob_release_lines(line(&name));
     Ok(())
+}
+
+fn line(name: &str) -> Vec<u8> {
+    format!("e{name}/").into_bytes()
+}
+
+pub(crate) fn hold_unless_gone(ctx: &ExecCtx, name: &str, image: BlobId) -> Result<(), Error> {
+    match ctx.blob_hold_on(image, line(name)) {
+        Err(refusal) if refusal.code == code::NOT_FOUND => Ok(()),
+        held => held,
+    }
+}
+
+pub(crate) fn hold_page(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let batch = EMOJIS.batch(ctx, after.as_deref(), limit)?;
+    for (name, emoji) in batch.rows {
+        hold_unless_gone(ctx, &name, emoji.image)?;
+    }
+    Ok(batch.next)
 }
 
 pub(crate) fn page(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Emoji>, Error> {

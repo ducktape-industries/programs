@@ -27,6 +27,7 @@ fn founding(name: &str, cap: Class, pinned: bool) -> Founded {
 
 fn chain() -> MockChain {
     let mut chain = MockChain::default();
+    identity_contract::mock::answer_identity(&chain);
     chain.seat_awaiting::<Valset>(valset::PROGRAM);
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<Halo>(PROGRAM);

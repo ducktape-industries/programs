@@ -371,6 +371,14 @@ impl Program for Forge {
             Query::MergeStanding { repo, n } => {
                 Reply::MergeStanding(crate::merging::standing(ctx, &bounds, repo, *n)?.into())
             }
+            Query::Access { repo } => {
+                let [push, settings] = crate::admits::access(ctx, repo)?;
+                Reply::Access {
+                    height,
+                    push,
+                    settings,
+                }
+            }
         })
     }
 }

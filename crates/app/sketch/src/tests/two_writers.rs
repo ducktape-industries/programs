@@ -187,7 +187,7 @@ fn a_shape_two_people_delete_is_deleted_once() {
         3,
         edit("second", vec![delete(1, 1)]),
         program::code::ALREADY_EXISTS,
-        "read the receipt of this request",
+        "you sent a request named \"second\" before, so nothing was done now: Receipt answers what that one did, and a new action takes a new name",
     );
 }
 

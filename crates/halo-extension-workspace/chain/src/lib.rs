@@ -418,7 +418,9 @@ fn forget(ctx: &ExecCtx, id: u64) {
 }
 
 fn from_its_runner(ctx: &QueryCtx, agent: AccountNumber) -> Result<(), Error> {
-    let requester = ctx.env().sending_program()?;
+    let requester = ctx.env().sending_program().map_err(|_| {
+        unauthorized("a workspace call is made for an agent by the program its script calls: an agent calls through a tool file whose step names workspace, as harness's guide shows under \"### Calling a workspace\"")
+    })?;
     let runs_it = match runner_of(ctx, agent)? {
         Some(runner) => ctx.same_program(&requester, &runner)?,
         None => false,

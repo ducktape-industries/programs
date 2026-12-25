@@ -774,3 +774,82 @@ fn a_booked_run_reports_past_a_closed_heir_to_the_conversation_open_now() {
     assert_eq!(ran_as_you(second), 0, "{:?}", frames(chain, second));
     assert_eq!(ran_as_you(first), 0);
 }
+
+fn note_at(time: &str) -> Value {
+    let op = json!({ "note_to_self": { "text": "Which tasks are still open?" } });
+    json!({ "time": time, "program": PROGRAM, "op": op })
+}
+
+fn booked_for(chain: &MockChain, entry: u64) -> Option<u64> {
+    let asked = Query::BookedFor { entry };
+    let Reply::BookedFor(time) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("harness answers when a run is booked for")
+    };
+    time
+}
+
+#[test]
+fn a_note_booked_for_a_time_wakes_its_conversation_in_the_first_block_at_it() {
+    const NINE: u64 = 86_400_000;
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "nine in the morning, Seoul time", Some(WINDOW));
+    let nine = note_at("1970-01-02T09:00:00+09:00");
+    turn(&world, 3, &[("b1", "schedule_run", nine)]);
+    let entry = entry_of(chain, thread, "b1");
+    turn(&world, 5, &[("l1", "schedule_list", json!({}))]);
+    let listed = answered(chain, thread, "l1");
+    let row = &listed["runs"][0];
+    assert_eq!(
+        (&row["time"], &row["height"]),
+        (&json!("1970-01-02T00:00:00Z"), &Value::Null)
+    );
+    assert_eq!(booked_for(chain, entry), Some(NINE));
+    said(chain, 7, "Booked.");
+
+    chain.at(90, NINE - 1);
+    assert_eq!(booking(chain, entry).unwrap().ran, None, "it is not nine");
+    chain.at(92, NINE);
+    chain.at(93, NINE);
+    let booked = booking(chain, entry).unwrap();
+    let ran = booked.ran.expect("the run ran");
+    assert_eq!(
+        (booked.height, ran.height),
+        (92, 92),
+        "its row names the block it ran in"
+    );
+    assert_eq!(booked_for(chain, entry), None);
+    let [report] = reports(chain, thread).try_into().expect("one report");
+    assert!(report.contains("Which tasks are still open?"), "{report}");
+    assert_eq!(called(chain).len(), 1, "the note asks the model");
+    let (request, _) = open_request(chain);
+    let sent = provider_body(chain, &request).to_string();
+    assert!(
+        sent.contains(" answered time=1970-01-02T00:00:00Z\\n"),
+        "it says the day it wakes on: {sent}"
+    );
+}
+
+#[test]
+fn a_run_booked_for_no_time_to_come_is_refused_saying_what_time_it_is() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "book three runs", Some(WINDOW));
+    let mut twice = note_at("1970-01-02T09:00:00+09:00");
+    twice["in"] = json!(5);
+    let runs = [
+        ("b1", "schedule_run", note_at("1969-12-31T23:59:00Z")),
+        ("b2", "schedule_run", note_at("tomorrow at nine")),
+        ("b3", "schedule_run", twice),
+    ];
+    turn(&world, 3, &runs);
+    let over = refused(chain, thread, "b1");
+    assert!(
+        over.contains("is over: it is 1970-01-01T00:00:00Z now"),
+        "{over}"
+    );
+    let unread = refused(chain, thread, "b2");
+    assert!(unread.contains("is no time: write its date"), "{unread}");
+    let two = refused(chain, thread, "b3");
+    assert!(two.contains("booked for one moment"), "{two}");
+}

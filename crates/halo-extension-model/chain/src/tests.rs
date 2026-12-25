@@ -503,6 +503,10 @@ fn any_account_adds_under_its_bases_provider_and_moves_or_removes_only_its_own()
     );
     let not_theirs = remove_as(&chain, OTHER_KEY, "anthropic", "team").unwrap_err();
     assert_eq!(not_theirs.code, code::UNAUTHORIZED);
+    assert!(
+        not_theirs.message.ends_with(" to send this op"),
+        "{not_theirs}"
+    );
     let nodes_owner = remove_as(&chain, OWNER_KEY, "anthropic", "mine").unwrap_err();
     assert_eq!(
         nodes_owner.code,

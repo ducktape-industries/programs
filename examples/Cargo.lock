@@ -822,6 +822,7 @@ dependencies = [
  "borsh",
  "describe",
  "ducklink",
+ "identity-contract",
  "ownership-contract",
  "program",
  "store",

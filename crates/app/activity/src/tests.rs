@@ -4,7 +4,7 @@ use ::program::{Env, MockHost, Program, Work, code, hook};
 
 use store::PageRequest;
 
-use crate::{Activity, Day, Frame, Op, PROGRAM, Query, Reply, Used};
+use crate::{Activity, Day, Frame, Op, PROGRAM, Query, Reply, Sent, Used};
 
 mod frames;
 mod view;
@@ -95,6 +95,28 @@ fn an_account_reads_what_it_did_newest_first() {
     let newest_first: Vec<Frame> = [4, 3, 1, 0].iter().map(|at| frame(&records[*at])).collect();
     assert_eq!(acted, newest_first);
     assert_eq!(next, None);
+}
+
+#[test]
+fn what_an_account_sent_reads_as_its_frames_without_the_key() {
+    let (host, records) = told();
+    let page = PageRequest::first(3);
+    let Reply::Sent(sent) = ask(&host, Query::Sent { account: 5, page }) else {
+        panic!("Sent answers its own rows")
+    };
+    let rows: Vec<Sent> = sent.items.iter().map(|row| row.read().unwrap()).collect();
+    let newest_first = [4, 3, 1].map(|at| {
+        let frame = frame(&records[at]);
+        Sent {
+            height: frame.height,
+            position: frame.position,
+            time: frame.time,
+            program: frame.target,
+            applied: frame.applied,
+        }
+    });
+    assert_eq!(rows, newest_first);
+    assert!(sent.next.is_some());
 }
 
 #[test]

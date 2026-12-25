@@ -164,7 +164,8 @@ impl Shown {
             | Reply::Namespace { .. }
             | Reply::Lands(_)
             | Reply::MayUpdate(_)
-            | Reply::CarriedBy(_) => reply,
+            | Reply::CarriedBy(_)
+            | Reply::Written(_) => reply,
         }
     }
 }

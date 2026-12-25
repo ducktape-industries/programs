@@ -7,7 +7,7 @@ use ::program::{
     AccountNumber, Error, ExecCtx, Origin, QueryCtx, Reply as Answer, invalid, stale, unauthorized,
     wrong_state,
 };
-use identity_contract::{Reading, ReadingAccount as _};
+use identity_contract::{AsksAccount as _, Reading, ReadingAccount as _};
 
 use crate::address;
 use crate::names::{NAMES, shown};
@@ -73,10 +73,15 @@ pub(crate) fn kept_for(
         .collect()
 }
 
-pub(crate) fn writes_in(by: AccountNumber, keeper: Option<AccountNumber>) -> Result<(), Error> {
+pub(crate) fn writes_in(
+    ctx: &QueryCtx,
+    by: AccountNumber,
+    keeper: Option<AccountNumber>,
+) -> Result<(), Error> {
     match keeper {
         Some(owner) if owner != by => Err(unauthorized(format!(
-            "what sits in account {owner}'s Personal Workspace is theirs alone to change"
+            "what sits in account {owner}'s Personal Workspace is theirs alone to change. {}",
+            ctx.ask_account_to_sign(owner, "this op")?
         ))),
         _ => Ok(()),
     }
@@ -128,8 +133,8 @@ pub(crate) fn keep(ctx: &ExecCtx, hooks: Hooks) -> Result<(), Error> {
 pub(crate) fn filing(ctx: &QueryCtx, by: AccountNumber, filing: &Filing) -> Result<(), Error> {
     let from = kept(ctx, &Child::Entry(filing.address.clone()))?;
     let to = keeper(ctx, &filing.parent)?;
-    writes_in(by, from)?;
-    writes_in(by, to)?;
+    writes_in(ctx, by, from)?;
+    writes_in(ctx, by, to)?;
     if from != to {
         crossing(ctx, &filing.address, to)?;
     }
@@ -156,7 +161,7 @@ pub(crate) fn stays_kept(ctx: &QueryCtx, filing: &Filing) -> Result<(), Error> {
 
 pub(crate) fn taking_out(ctx: &QueryCtx, by: AccountNumber, filed: &str) -> Result<(), Error> {
     let from = kept(ctx, &Child::Entry(filed.to_owned()))?;
-    writes_in(by, from)?;
+    writes_in(ctx, by, from)?;
     if from.is_some() {
         crossing(ctx, filed, None)?;
     }
@@ -200,7 +205,7 @@ fn alone(ctx: &QueryCtx, address: &str, owner: AccountNumber) -> Result<(), Erro
     match held_alone {
         true => Ok(()),
         false => Err(wrong_state(format!(
-            "{address} is not account {owner}'s alone, so it does not go into their Personal Workspace"
+            "{address} is not account {owner}'s alone: only what that account made, holds itself and nobody else has changed goes into its Personal Workspace. Make a new one as account {owner} and file that there; this one stays where it is"
         ))),
     }
 }

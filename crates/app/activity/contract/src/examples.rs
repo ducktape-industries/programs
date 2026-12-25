@@ -32,6 +32,13 @@ pub(crate) fn acted() -> Query {
     }
 }
 
+pub(crate) fn sent() -> Query {
+    Query::Sent {
+        account: 21,
+        page: page(),
+    }
+}
+
 pub(crate) fn days() -> Query {
     Query::Days {
         account: 21,

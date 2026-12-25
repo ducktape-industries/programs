@@ -9,7 +9,7 @@ use program::{not_found, stale, wrong_state};
 fn entry(ctx: &QueryCtx, board: u64, number: u64) -> Result<Entry, Error> {
     ENTRIES
         .get(ctx, &(board, number))?
-        .ok_or_else(|| not_found("no such edit"))
+        .ok_or_else(|| not_found(format!("sketch {board} has no edit {number} to undo")))
 }
 
 fn append(ctx: &ExecCtx, board: u64, cursor: &mut Cursor, number: u64) -> Result<(), Error> {
@@ -79,7 +79,7 @@ fn restore(
     let mut after = before.clone();
     let conflict = || {
         stale(format!(
-            "action {number} overlaps later work on object {id}"
+            "change {number} cannot be taken back or brought back: object {id} was changed since; set the values you want with an Edit"
         ))
     };
     if let Some(initial) = delta.before {
@@ -163,7 +163,9 @@ pub(crate) fn reverse(
     let change = read::change(ctx, id, number)?;
     let own = change.by == by && change.reason == Reason::Edit;
     if !own {
-        return Err(wrong_state("name your own original action"));
+        return Err(wrong_state(format!(
+            "change {number} is not an edit of your own: Reverse takes back what you drew, never another account's change nor an undo"
+        )));
     }
     let undone = entry(ctx, id, number)?.undone;
     let stands = undone != redo;

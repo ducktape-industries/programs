@@ -524,43 +524,31 @@ fn committing(
     }
 }
 
-fn list_set(ctx: &ExecCtx, path: String, list: Option<WriteList>) -> Option<super::Write> {
-    let checker = ::program::access_checker(&ctx.env().roles)?.clone();
+fn list_set(
+    ctx: &ExecCtx,
+    path: String,
+    list: Option<WriteList>,
+) -> Result<Option<super::Write>, Error> {
+    let Some(checker) = ::program::access_checker(&ctx.env().roles).cloned() else {
+        return Ok(None);
+    };
     let set = access_contract::Op::Set {
         program: files_contract::PROGRAM.into(),
         key: path,
-        list: list.map(Ownership::from),
+        list: list.map(Ownership::try_from).transpose()?,
     };
-    Some(super::Write {
+    Ok(Some(super::Write {
         target: checker,
         payload: abi::encode(&set),
         rollback: false,
-    })
+    }))
 }
 
 fn writers(list: &WriteList) -> ownership_contract::Writers {
     match list {
         WriteList::Creator => ownership_contract::Writers::Owner,
-        WriteList::Listed { accounts, programs } => ownership_contract::Writers::Listed(
-            accounts
-                .iter()
-                .map(|number| ownership_contract::Party::Account(*number))
-                .chain(
-                    programs
-                        .iter()
-                        .cloned()
-                        .map(ownership_contract::Party::Program),
-                )
-                .collect(),
-        ),
+        WriteList::Listed(parties) => ownership_contract::Writers::Listed(parties.owned()),
         WriteList::Anyone => ownership_contract::Writers::Anyone,
-    }
-}
-
-fn owned_party(party: &Party) -> ownership_contract::Party {
-    match party {
-        Party::Account(number) => ownership_contract::Party::Account(*number),
-        Party::Program(program) => ownership_contract::Party::Program(program.clone()),
     }
 }
 
@@ -640,7 +628,7 @@ fn set_list(
 ) -> Result<Run, Error> {
     let write = list.as_ref().map(writers);
     let guarded = guarded_at(ctx, agent, &path)?;
-    let mut writes: Vec<super::Write> = list_set(ctx, path.clone(), list).into_iter().collect();
+    let mut writes: Vec<super::Write> = list_set(ctx, path.clone(), list)?.into_iter().collect();
     let files_op = |op: files_contract::Op| super::Write {
         target: files_contract::PROGRAM.into(),
         payload: abi::encode(&op),
@@ -683,8 +671,8 @@ fn change_list(
     ctx: &ExecCtx,
     agent: AccountNumber,
     path: String,
-    add: Vec<Party>,
-    remove: Vec<Party>,
+    add: Parties,
+    remove: Parties,
 ) -> Result<Run, Error> {
     if !guarded_at(ctx, agent, &path)? {
         return Err(invalid(format!(
@@ -700,8 +688,7 @@ fn change_list(
         ownership_contract::Reply::Policy(policy) => policy,
         other => return Err(unexpected(&role, "Effective", &other)),
     };
-    let owned_parties = |parties: &[Party]| parties.iter().map(owned_party).collect::<Vec<_>>();
-    let (come, gone) = (owned_parties(&add), owned_parties(&remove));
+    let (come, gone) = (add.owned(), remove.owned());
     let like = match governs {
         Some(policy) => {
             let write = policy.write.amended_for_item(&come, &gone);
@@ -709,17 +696,20 @@ fn change_list(
         }
         None => None,
     };
-    let checker = ::program::access_checker(&ctx.env().roles).cloned();
-    let in_access = checker.map(|target| super::Write {
-        target,
-        payload: abi::encode(&access_contract::Op::Amend {
+    let mut writes: Vec<super::Write> = Vec::new();
+    if let Some(checker) = ::program::access_checker(&ctx.env().roles) {
+        let amend = access_contract::Op::Amend {
             program: files_contract::PROGRAM.into(),
             key: path.clone(),
-            add,
-            remove,
-        }),
-        rollback: false,
-    });
+            add: add.in_access()?,
+            remove: remove.in_access()?,
+        };
+        writes.push(super::Write {
+            target: checker.clone(),
+            payload: abi::encode(&amend),
+            rollback: false,
+        });
+    }
     let amend = ownership_contract::Op::AmendItem {
         program: files_contract::PROGRAM.into(),
         key: files_contract::guard_key(&path),
@@ -728,7 +718,6 @@ fn change_list(
         remove: gone,
         like,
     };
-    let mut writes: Vec<super::Write> = in_access.into_iter().collect();
     writes.push(owned(ctx, &amend)?);
     Ok(answered(writes, json!({ "write": "changed" })))
 }
@@ -762,28 +751,19 @@ pub(crate) struct WriteArgs {
 #[serde(tag = "who", rename_all = "snake_case")]
 pub(crate) enum WriteList {
     Creator,
-    Listed {
-        #[serde(default)]
-        accounts: Vec<u64>,
-        #[serde(default)]
-        programs: Vec<String>,
-    },
+    Listed(Parties),
     Anyone,
 }
 
-impl From<WriteList> for Ownership {
-    fn from(list: WriteList) -> Ownership {
-        match list {
+impl TryFrom<WriteList> for Ownership {
+    type Error = Error;
+
+    fn try_from(list: WriteList) -> Result<Ownership, Error> {
+        Ok(match list {
             WriteList::Creator => Ownership::Owner,
-            WriteList::Listed { accounts, programs } => Ownership::Listed(
-                accounts
-                    .into_iter()
-                    .map(Party::Account)
-                    .chain(programs.into_iter().map(Party::Program))
-                    .collect(),
-            ),
+            WriteList::Listed(parties) => Ownership::Listed(parties.in_access()?),
             WriteList::Anyone => Ownership::Anyone,
-        }
+        })
     }
 }
 
@@ -795,10 +775,11 @@ fn write_list_schema() -> Value {
             "who": {
                 "type": "string",
                 "enum": ["creator", "listed", "anyone"],
-                "description": "creator: its owner alone; listed: its owner and the accounts and programs listed; anyone: everyone"
+                "description": "creator: its owner alone; listed: its owner and the accounts, programs and groups listed; anyone: everyone"
             },
             "accounts": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "description": "with listed: account numbers that may write it" },
             "programs": { "type": "array", "items": { "type": "string" }, "description": "with listed: programs, by id, whose writes may change it, whatever account they act as" },
+            "groups": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "description": "with listed: ownership's groups, by number, whose members may write it as each is then; ownership create_group makes one" },
         },
         "required": ["who"],
     })
@@ -827,17 +808,34 @@ fn left_by_the_agent(ctx: &QueryCtx, agent: AccountNumber, path: &str) -> Result
 }
 
 #[derive(Default, Deserialize)]
-#[serde(default)]
-struct Parties {
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct Parties {
     accounts: Vec<u64>,
     programs: Vec<String>,
+    groups: Vec<u64>,
 }
 
 impl Parties {
-    fn each(self) -> Vec<Party> {
+    fn owned(&self) -> Vec<ownership_contract::Party> {
+        let accounts = self.accounts.iter().copied();
+        let programs = self.programs.iter().cloned();
+        let groups = self.groups.iter().copied();
+        accounts
+            .map(ownership_contract::Party::Account)
+            .chain(programs.map(ownership_contract::Party::Program))
+            .chain(groups.map(ownership_contract::Party::Group))
+            .collect()
+    }
+
+    fn in_access(self) -> Result<Vec<Party>, Error> {
+        if let Some(group) = self.groups.first() {
+            return Err(invalid(format!(
+                "the program filling this network's access role gates files too and takes no group: name the members of group {group} as accounts instead (ownership Group answers them)"
+            )));
+        }
         let programs = self.programs.into_iter().map(Party::Program);
         let accounts = self.accounts.into_iter().map(Party::Account);
-        accounts.chain(programs).collect()
+        Ok(accounts.chain(programs).collect())
     }
 }
 
@@ -848,6 +846,7 @@ fn parties_schema(who: &str) -> Value {
         "properties": {
             "accounts": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "description": "account numbers" },
             "programs": { "type": "array", "items": { "type": "string" }, "description": "programs, by id" },
+            "groups": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "description": "ownership's groups, by number" },
         },
     })
 }
@@ -900,7 +899,7 @@ impl Tool for SetList {
             }
             (None, add, remove) => {
                 let (add, remove) = (add.unwrap_or_default(), remove.unwrap_or_default());
-                change_list(ctx, seat.agent, path, add.each(), remove.each())
+                change_list(ctx, seat.agent, path, add, remove)
             }
             (Some(_), ..) => Err(invalid(
                 "`write` says the whole list, `add` and `remove` change the one that stands: one or the other",
@@ -932,7 +931,7 @@ impl Tool for Write {
     const NAME: &'static str = "files_write";
     const DOING: &'static str = "writing a file";
     const ICON: &'static str = "pencil";
-    const DESCRIPTION: &'static str = "Write a text file to the network's filesystem, creating its directories, in one commit. A file already there keeps its meta, and its mode unless executable is given; files_edit changes part of a file without re-sending the rest. The whole file is replaced, so one another account changed last is written over only with base: without it the write is refused, naming who changed it, when, and the snapshot to read and give as base. Anyone writes a path that no write list covers; where the path or a folder above it carries a write list, the nearest list decides: its owner alone, its owner and the accounts and programs it lists, or anyone. A program on a list allows that program's own writes; an agent's write harness carries is the agent's alone. A refusal names the list and whom it allows. /home, /shared and each /home/<name> folder itself are the network's; write inside them. Give write to set who may write the path in the same call, as files_set_list does: the file is written first, then its guard and list are set, so a refusal there fails the call with the file already written.";
+    const DESCRIPTION: &'static str = "Write a text file to the network's filesystem, creating its directories, in one commit. A file already there keeps its meta, and its mode unless executable is given; files_edit changes part of a file without re-sending the rest. The whole file is replaced, so one another account changed last is written over only with base: without it the write is refused, naming who changed it, when, and the snapshot to read and give as base. Anyone writes a path that no write list covers; where the path or a folder above it carries a write list, the nearest list decides: its owner alone, its owner and the accounts, programs and groups it lists, or anyone. A program on a list allows that program's own writes; an agent's write harness carries is the agent's alone. A refusal names the list and whom it allows. /home, /shared and each /home/<name> folder itself are the network's; write inside them. Give write to set who may write the path in the same call, as files_set_list does: the file is written first, then its guard and list are set, so a refusal there fails the call with the file already written.";
     const WRITES: bool = true;
     type Args = WriteArgs;
 
@@ -1079,4 +1078,27 @@ impl Tool for Move {
     fn render(output: &[u8]) -> Result<Value, Error> {
         committed(output)
     }
+}
+
+#[test]
+fn a_group_is_named_alike_in_a_whole_list_and_in_a_change_of_one_and_the_access_role_takes_none() {
+    let group = ownership_contract::Party::Group(4);
+    let listed = json!({ "who": "listed", "accounts": [17], "groups": [4] });
+    let list: WriteList = serde_json::from_value(listed).unwrap();
+    let parties = vec![ownership_contract::Party::Account(17), group.clone()];
+    assert_eq!(writers(&list), ownership_contract::Writers::Listed(parties));
+    let refused = Ownership::try_from(list).unwrap_err();
+    assert!(refused.message.contains("group 4"), "{}", refused.message);
+
+    let let_in = json!({ "path": "/shared/plans", "add": { "groups": [4] } });
+    let SetListArgs { add, .. } = serde_json::from_value(let_in).unwrap();
+    let add = add.unwrap();
+    assert_eq!(add.owned(), [group]);
+    let refused = add.in_access().unwrap_err();
+    assert!(refused.message.contains("group 4"), "{}", refused.message);
+    let unread = serde_json::from_value::<Parties>(json!({ "teams": [4] }));
+    assert!(
+        unread.is_err(),
+        "a party it cannot name is refused, never left out"
+    );
 }

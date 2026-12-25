@@ -289,8 +289,10 @@ is the validators' vote; the first account when several hold it), who is seated 
 hex digits of its network id>` and open to every poster. Anyone may send it; chat sends itself the
 op, opens the room as its own account and then hands the room's ownership record to the holder
 (ownership `Transfer`, which links it to the holder's default policy for a room, else their
-Only me). A pond room open already is brought to that shape, a name changed by hand included;
-ownership allows that write only while the room's record is chat's or the room has none. CreateChannel refuses a `pond@<link>` id.
+Only me). A pond room open already is its holder's from then on: linked to its peer, it is kept as it is
+whoever sends the op again, a name its holder changed included, and one its holder unlinked is refused `unauthorized`,
+naming the holder and the `Link` to ask them for. Only while the room's record is chat's, or it has none, is it brought to
+that shape. CreateChannel refuses a `pond@<link>` id.
 
 The two ways a pond room comes to be both go through it. crosspond's door welcome, `Op::Pond {
 greeting, link }`, which chat takes only from crosspond, opens the room on the joined network and

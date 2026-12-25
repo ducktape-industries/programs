@@ -134,7 +134,10 @@ fn a_knock_answered_as_it_is_withdrawn_lets_no_one_in() {
     let withdrawn = line.state();
     line.turn_away(ADA, CY).unwrap();
     assert_eq!(line.state(), withdrawn);
-    assert_eq!(why(line.admit(ADA, CY)), "Cy is not at the door");
+    assert_eq!(
+        why(line.admit(ADA, CY)),
+        "Cy is not at the door: invite them instead"
+    );
     assert_eq!(line.state(), withdrawn);
 }
 

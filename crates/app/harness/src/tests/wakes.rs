@@ -182,7 +182,7 @@ fn an_unnamed_booking_wakes_the_current_conversation_and_never_a_closed_one() {
         "height": 30, "target": PROGRAM, "payload": resume, "thread": null
     } } });
     turn(&world, 6, &[("b1", "network_call", book)]);
-    assert_eq!(answered(chain, bound, "b1")["len"], json!(8));
+    assert!(answered(chain, bound, "b1")["returned"].is_u64());
     let woken = wakes_of(chain, canonical);
     let pending = woken
         .iter()

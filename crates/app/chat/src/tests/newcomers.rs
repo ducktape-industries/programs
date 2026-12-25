@@ -206,6 +206,8 @@ fn the_vote_or_a_member_of_the_networks_owners_names_the_room() {
     for op in [naming(Some("general")), naming(None)] {
         let refused = send(&mut chat, &BO, op).unwrap_err();
         assert_eq!(refused.code, code::UNAUTHORIZED);
+        let next = "Ask one of them to send this op";
+        assert!(refused.to_string().ends_with(next), "{refused}");
     }
     owned_by(&chat, None);
     let refused = send(&mut chat, &ADA, naming(Some("general"))).unwrap_err();

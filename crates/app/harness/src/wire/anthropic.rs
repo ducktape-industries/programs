@@ -125,16 +125,16 @@ pub(crate) fn image_side(width: u32, height: u32) -> Result<(), String> {
     }
 }
 
-fn blocks(body: &Body, looks: &[Look], foreign: bool) -> Vec<Value> {
-    match body {
+fn blocks(frame: &Frame, looks: &[Look], foreign: bool) -> Vec<Value> {
+    match &frame.body {
         Body::Heard { items } => {
-            let text = super::heard::heard_words(items);
+            let text = super::heard::heard_at(items, frame.time);
             let mut blocks: Vec<Value> = text_block(&text).into_iter().collect();
             blocks.extend(looks.iter().flat_map(seen));
             blocks
         }
         Body::Harness { notice } => {
-            let text = super::notice::notice_words(notice);
+            let text = super::notice::notice_at(notice, frame.time);
             let mut blocks: Vec<Value> = text_block(&text).into_iter().collect();
             blocks.extend(looks.iter().flat_map(seen));
             blocks
@@ -331,7 +331,7 @@ pub(crate) fn message(
         .iter()
         .flat_map(|frame| {
             let shown = looks.get(&frame.seq).unwrap_or(&none);
-            blocks(&frame.body, shown, foreign.contains(&frame.seq))
+            blocks(frame, shown, foreign.contains(&frame.seq))
         })
         .partition(|block| block["type"] == "tool_result");
     content.extend(beside);

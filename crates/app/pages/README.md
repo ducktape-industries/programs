@@ -129,7 +129,7 @@ this one.
 ## Ops: who may call each
 
 - `CreatePage { page, place, parent, title }` — any account into `Shared`; into `Home(a)`, only
-  account `a`. The id is the caller's; a taken one is refused. With a `parent`, a live
+  account `a`. The id is the caller's; a taken one is refused, naming a free one. With a `parent`, a live
   page of the same place, the page is filed last under that page's entry in the workspace for its
   maker, in the same act (hierarchy's `register_made`, `crates/app/hierarchy/README.md`), so one
   made under a page of its maker's Personal Workspace is the maker's alone from its first moment,

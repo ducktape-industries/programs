@@ -42,14 +42,14 @@ fn a_change_over_the_code_it_expects_lands_and_one_over_any_other_is_refused_nam
     let after = over(&store, 20, set(second), Some(boot)).unwrap_err();
     assert_eq!(after.code, code::WRONG_STATE, "{}", after.message);
     assert!(
-        after.message.contains(&format!("{first:?}")),
+        after.message.contains(&abi::hex(first.digest())),
         "{}",
         after.message
     );
     let under = over(&store, 5, set(second), Some(boot)).unwrap_err();
     assert_eq!(under.code, code::WRONG_STATE, "{}", under.message);
     assert!(
-        under.message.contains(&format!("{first:?}")),
+        under.message.contains(&abi::hex(first.digest())),
         "{}",
         under.message
     );

@@ -42,9 +42,9 @@ pub struct Params {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = later, description = "Turn a repository's workflows on here. Whoever may change the repository's settings in forge. change, an open change of it, starts at its head as Start starts it; every other change starts with its next push, or with Start. Sent where they are on already it starts nothing, and whoever turned them on first stays named. Returns how many runs that started, and ends when their checks have.", returns = u64, example = crate::examples::enroll)]
+    #[tool_op(ends = later, description = "Turn a repository's workflows on here: the TOML files under .forge/workflows/ at each commit, which \"A workflow file\" in this program's guide shows whole. A check waits queued while no machine that has its labels is offered (compute's Offers). Whoever may change the repository's settings in forge. change, an open change of it, starts at its head as Start starts it; every other change starts with its next push, or with Start. Sent where they are on already it starts nothing, and whoever turned them on first stays named. Returns how many runs that started, and ends when their checks have.", returns = u64, example = crate::examples::enroll)]
     Enroll { repo: String, change: Option<u64> } = 0,
-    #[tool_op(ends = later, description = "Run the workflows that take a trigger at a commit (a full id, or a branch for its newest commit), beside what already ran there; a workflow whose triggered run still goes there starts no second one. Whoever may push to the repository; refused where the repository is not turned on, and at a commit a merge line is checking, whose own checks decide it. Ends when the checks it asks for have, or says that none run.", example = crate::examples::trigger)]
+    #[tool_op(ends = later, description = "Run the workflows that take a trigger at a commit (a full id, or a branch for its newest commit), beside what already ran there; a workflow whose triggered run still goes there starts no second one. The runs start in the next block, and Checks at that commit lists them. Whoever may push to the repository; refused where the repository is not turned on, and at a commit a merge line is checking, whose own checks decide it. Ends when the checks it asks for have, or says that none run.", example = crate::examples::trigger)]
     Trigger { repo: String, commit: String } = 1,
     #[tool_op(ends = later, description = "Run one check again, as a new attempt of its job in the same run: one that ended, one that runs, or one no runner has claimed yet, whose own attempt is taken back. A check whose newer attempt still goes starts no other: name that attempt to take it back. Whoever may push to the repository; refused where a newer run took that one's place, and while the check waits for a job or a run before it. Start starts a whole change. Ends when every check of that run has.", example = crate::examples::rerun)]
     Rerun { check: u64 } = 2,
@@ -104,7 +104,7 @@ pub enum Query {
     #[tool_query(description = "The repositories whose workflows run here, a page at a time.", example = crate::examples::repos)]
     Repos { page: PageRequest } = 1,
     #[ask(Reply::Run(Option<Open<crate::Run>>))]
-    #[tool_query(description = "One workflow file run for one event: what started it, and why it queued no check where it did not.", example = crate::examples::run)]
+    #[tool_query(description = "One workflow file run for one event: what started it, and why it queued no check where it did not, such as a file that does not read. Runs lists an event's runs.", example = crate::examples::run)]
     Run { id: u64 } = 2,
     #[ask(Reply::Runs(PageResponse<Open<crate::Run>>))]
     #[tool_query(description = "The runs one event of a repository started, oldest first, a page at a time: a push to a branch, a change opened or updated, a dispatch by its name, a merge line's squash of a change, or a trigger.", example = crate::examples::runs)]
@@ -114,10 +114,10 @@ pub enum Query {
         page: PageRequest,
     } = 3,
     #[ask(Reply::Check(Option<Open<crate::Check>>))]
-    #[tool_query(description = "One check: its state, why it ended so, its log, where it runs, what it needed and what it produced.", example = crate::examples::check)]
+    #[tool_query(description = "One check: its state, why it ended so, its log, where it runs, what it needed and what it produced. One that stays queued waits for a machine that has its job's labels and toolchain: compute's Offers says what each has.", example = crate::examples::check)]
     Check { id: u64 } = 4,
     #[ask(Reply::Checks(PageResponse<Open<crate::Check>>))]
-    #[tool_query(description = "The checks of a commit, oldest first, a page at a time.", example = crate::examples::checks)]
+    #[tool_query(description = "The checks of a commit, oldest first, a page at a time. A run that queued none (its file does not read, say) is in Runs alone, which says why.", example = crate::examples::checks)]
     Checks {
         repo: String,
         commit: String,

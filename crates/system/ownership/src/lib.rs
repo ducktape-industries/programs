@@ -3,6 +3,7 @@
 //! admits a change only where the key's policy admits the actor.
 mod kept;
 mod program;
+mod refusals;
 mod rules;
 #[cfg(test)]
 mod tests;
@@ -256,12 +257,17 @@ pub fn describe(op: &Op) -> describe::Description {
 }
 
 fn named(key: &[u8]) -> describe::Value {
+    match visible_text_of(key) {
+        Some(name) => describe::Value::text(name),
+        None => describe::Value::bytes(key),
+    }
+}
+
+fn visible_text_of(key: &[u8]) -> Option<&str> {
     let unended = key.strip_suffix(&[0, 0]).unwrap_or(key);
     let seen = |letter: char| letter.is_alphanumeric() || letter.is_ascii_graphic();
-    match std::str::from_utf8(unended) {
-        Ok(name) if !name.is_empty() && name.chars().all(seen) => describe::Value::text(name),
-        _ => describe::Value::bytes(key),
-    }
+    let name = std::str::from_utf8(unended).ok()?;
+    (!name.is_empty() && name.chars().all(seen)).then_some(name)
 }
 
 fn scoped(scope: &Scope) -> String {

@@ -1100,7 +1100,7 @@ fn code_lands_only_over_the_code_it_was_made_over() {
     let Why::Refused(why) = made_over_it.why else {
         panic!("{:?}", made_over_it.why);
     };
-    assert!(why.sentence.contains(&format!("{first:?}")), "{why:?}");
+    assert!(why.sentence.contains(&abi::hex(first.digest())), "{why:?}");
     let still = [(30, "boot".to_owned())];
     assert_eq!(
         to_come(&store, 10),

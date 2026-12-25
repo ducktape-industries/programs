@@ -5,7 +5,7 @@ use std::path::Path;
 use ::program::kernel::error_from;
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, unauthorized, wrong_state};
 use abi::role::halo::MAX_PAGE;
-use identity_contract::AccountNumber;
+use identity_contract::{AccountNumber, AsksAccount as _};
 use store::Map;
 
 use crate::{Calling, Opened, PageRequest, PageResponse, Reach, Reached, held, stopping};
@@ -151,8 +151,9 @@ fn owned_by_the_sender(ctx: &Ctx, node: &[u8]) -> Result<AccountNumber, Error> {
     let sender = ctx.sender_account()?;
     if sender != owner {
         return Err(unauthorized(format!(
-            "node {} is account {owner}'s, and only its owner sets how far an agent reaches on it, not account {sender}",
-            abi::hex(node)
+            "node {} is account {owner}'s, and only its owner sets how far an agent reaches on it, not account {sender}. {}",
+            abi::hex(node),
+            ctx.ask_account_to_sign(owner, "this op")?
         )));
     }
     Ok(owner)

@@ -291,11 +291,19 @@ pub(crate) fn join(ctx: &ExecCtx, sender: Principal, id: &str, joined: bool) -> 
         return unseat(ctx, &channel, sender);
     }
     if !rules::seats_by_anyone(&channel, joined) {
+        let next = ask_its_owner(ctx, id, "a SetMembership of your account there")?;
         return Err(unauthorized(format!(
-            "{id} is members-only: its owner, or whom the owner lists, seats who joins it"
+            "{id} is members-only: its owner, or whom the owner lists, seats who joins it. {next}"
         )));
     }
     seat_joining(ctx, &channel, sender.clone(), &sender)
+}
+
+fn ask_its_owner(ctx: &ExecCtx, id: &str, what: &str) -> Result<String, Error> {
+    match ownership_contract::recorded_owner(ctx, crate::owned_key(id))? {
+        Some(owner) => ownership_contract::signer::asked_to_sign(ctx, &owner, what),
+        None => Ok(ctx.env().ask_to_sign("its owner", what)),
+    }
 }
 
 pub(crate) fn seat_joining(

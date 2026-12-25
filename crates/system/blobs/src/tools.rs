@@ -37,7 +37,7 @@ fn query(variant: &'static str, description: &'static str, value: Query) -> Tool
 }
 
 fn blob() -> BlobId {
-    BlobId::Sha256([0; 32])
+    BlobId::Sha256([0x5a; 32])
 }
 
 const LABEL: Label = [0; 32];
@@ -154,7 +154,7 @@ impl Described for Queries {
             query(
                 "Bundle",
                 "Bundle n: who put it and at what height, its blobs (each by id, framed length and kind), and its custody (the keys that receipted it, or the height it was held since); null for no such bundle.",
-                Query::Bundle { n: 0 },
+                Query::Bundle { n: 12 },
             ),
             query(
                 "Storages",

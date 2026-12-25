@@ -2,6 +2,14 @@
 
 How an outside AI agent product works on a ducktape network as an agent account of its own. Claude, ChatGPT and any other product that takes outside tools as a remote MCP server with OAuth connect the same way: the person names it on a page the product opens, approves it once in their app, and from then on the product acts as that account and as nothing else.
 
+## Letting a product in
+
+Whoever sets this up for a person does the first step and tells them the second, since the product signs in from the person's own browser.
+
+1. connect runs on a node of the person's own. halo's `SlotsOf` says where it runs; where it runs on none of theirs, the node's owner sends halo `PlaceOn` with that node and `ducktape-industries/connect`, and the door opens some seconds later.
+2. The person adds the door's address in their product: the address they open this network's node at, which no program here knows, followed by `/v1/lane/ducktape-industries/connect/mcp/http/mcp`. On the node's own computer that is an `http://127.0.0.1:<port>` address. In Claude Code it is `claude mcp add --transport http --scope user <a name> <address>` and then `claude mcp login <a name>`; in Codex, `codex mcp add <a name> --url <address>`. A product that calls from its own cloud needs an https address (Serving it, below). The Outside agents page of the app shows the finished line.
+3. Their browser opens a page that asks what to call the product here, and then their app shows a card to approve. From then on it works here as an account they manage, until they disconnect it.
+
 ## How a connection goes
 
 A person adds their node's MCP address to their agent product: `http://127.0.0.1:53211/v1/lane/ducktape-industries/connect/mcp/http/mcp` for a product on the same computer, such as Claude Code or Codex, or `https://pond.example.org/v1/lane/ducktape-industries/connect/mcp/http/mcp` for one that calls from its own cloud, such as Claude or ChatGPT. The contract's `resource` and `issuer` build that address, for the door and for every view that shows it. The product finds the door's OAuth metadata there, registers itself (or names its client metadata document), and opens the door's authorize page in the person's browser.

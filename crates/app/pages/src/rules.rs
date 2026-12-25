@@ -3,9 +3,10 @@
 use std::collections::BTreeSet;
 
 use ::program::{
-    AccountNumber, Error, ExecCtx, QueryCtx, already_exists, corrupt, invalid, not_found, stale,
-    unauthorized,
+    AccountNumber, Error, ExecCtx, QueryCtx, Range, already_exists, corrupt, invalid, not_found,
+    stale, unauthorized,
 };
+use identity_contract::AsksAccount as _;
 use store::{PageRequest, PageResponse, PageRows};
 
 use crate::history::{self, Touched};
@@ -26,13 +27,20 @@ pub(crate) fn misfit(misfit: Misfit) -> Error {
     invalid(misfit.to_string())
 }
 
-pub(crate) fn may_edit(sender: AccountNumber, place: &Place) -> Result<(), Error> {
+pub(crate) fn is_open_to(sender: AccountNumber, place: &Place) -> bool {
     match place {
-        Place::Shared => Ok(()),
-        Place::Home(owner) if *owner == sender => Ok(()),
-        Place::Home(owner) => Err(unauthorized(format!(
-            "only account {owner} edits its own pages"
+        Place::Shared => true,
+        Place::Home(owner) => *owner == sender,
+    }
+}
+
+fn may_edit(ctx: &ExecCtx, sender: AccountNumber, place: &Place) -> Result<(), Error> {
+    match place {
+        Place::Home(owner) if *owner != sender => Err(unauthorized(format!(
+            "only account {owner} edits its own pages. {}",
+            ctx.ask_account_to_sign(*owner, "this op")?
         ))),
+        Place::Shared | Place::Home(_) => Ok(()),
     }
 }
 
@@ -105,6 +113,17 @@ pub(crate) fn standing(ctx: &QueryCtx, row: Page) -> Result<Option<Page>, Error>
     }))
 }
 
+fn taken(ctx: &QueryCtx, page: PageId) -> Result<Error, Error> {
+    let newest = Range::prefix(PAGES.prefix()).reverse().limit(1);
+    let highest = PAGES.scan(ctx, newest)?.pop().map(|(id, _)| id);
+    let free = highest.and_then(|id| id.checked_add(1));
+    let instead = match free {
+        Some(free) => format!("{free} and every number above it is free"),
+        None => "choose another number".to_owned(),
+    };
+    Ok(already_exists(format!("page {page} is taken: {instead}")))
+}
+
 pub(crate) fn create_page(
     ctx: &ExecCtx,
     page: PageId,
@@ -113,9 +132,9 @@ pub(crate) fn create_page(
     title: String,
 ) -> Result<(), Error> {
     let sender = ctx.sender_account()?;
-    may_edit(sender, &place)?;
+    may_edit(ctx, sender, &place)?;
     if PAGES.has(ctx, &page) {
-        return Err(already_exists(format!("page {page} is taken")));
+        return Err(taken(ctx, page)?);
     }
     if let Some(parent) = parent {
         let above =
@@ -157,7 +176,7 @@ pub(crate) fn create_page(
 pub(crate) fn editor(ctx: &ExecCtx, page: PageId) -> Result<(AccountNumber, Page), Error> {
     let sender = ctx.sender_account()?;
     let row = live(ctx, page)?.ok_or_else(|| not_found(format!("there is no page {page}")))?;
-    may_edit(sender, &row.place)?;
+    may_edit(ctx, sender, &row.place)?;
     Ok((sender, row))
 }
 
@@ -182,7 +201,8 @@ pub(crate) fn remove_page(ctx: &ExecCtx, page: PageId) -> Result<Removal, Error>
         (true, false) => return Err(no_page()),
         (false, false) => {
             return Err(unauthorized(format!(
-                "only account {keeper} removes page {page}"
+                "only account {keeper} removes page {page}. {}",
+                ctx.ask_account_to_sign(keeper, "this op")?
             )));
         }
         (false, true) => {}
@@ -484,8 +504,9 @@ impl Editing<'_> {
         placeable(&kind)?;
         if BLOCKS.has(self.ctx, &(self.page, block)) {
             return Err(already_exists(format!(
-                "page {} already has a block {block}",
-                self.page
+                "page {} already has a block {block}: {} is free",
+                self.page,
+                next_block(self.ctx, self.page)?
             )));
         }
         self.holds_children(parent)?;

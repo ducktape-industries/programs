@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use ::program::requires::{self, Stated};
 use ::program::{AccountNumber, BlobId, Env, Principal, ProgramId, Roles};
 use ::program::{
     Error, ExecCtx, QueryCtx, Reply as Wanted, already_exists, corrupt, decoded, invalid,
@@ -17,8 +18,8 @@ use store::{Item, KeyCodec, LISTED, Map, PageRequest, PageResponse, Renamed, Set
 use crate::{
     Asked, Built, Carried, Change, ChangeEnded, CodeSection, Entry, Founding, Genesis, Holder,
     Landed, NOTICE, Op, Pending, Preparation, Provenance, Running, Scheduled, Section,
-    SectionLayout, Sectioned, Source, Standing, Unlanded, View, Why, address_of, as_handed,
-    held_code, holds, role_bound, settled,
+    SectionLayout, Sectioned, Source, Standing, Unlanded, View, Why, Written, address_of,
+    as_handed, held_code, holds, role_bound, settled,
 };
 use crate::{announced, held};
 use programs_contract::tables::{PROGRAMS, ROLES};
@@ -123,7 +124,8 @@ fn actor(env: &Env, name: &str) -> Result<Option<AccountNumber>, Error> {
 fn fills_no_role(ctx: &QueryCtx, name: &str) -> Result<(), Error> {
     if role_bound(&roles_at(ctx, ctx.env().height)?, name) {
         return Err(unauthorized(format!(
-            "{name} fills a role the kernel calls: its holder only sets its code, and only the validators' vote removes, renames or publishes it"
+            "{name} fills a role the kernel calls: its holder only sets its code, and only the validators' vote removes, renames or publishes it. {}",
+            by_a_vote(ctx)
         )));
     }
     Ok(())
@@ -133,9 +135,14 @@ fn sends_as_other_accounts(ctx: &QueryCtx, name: &str) -> Result<bool, Error> {
     Ok(the_votes_alone(&roles_at(ctx, ctx.env().height)?, name))
 }
 
-fn kept_by_the_vote(name: &str) -> String {
+fn by_a_vote(ctx: &QueryCtx) -> String {
+    ctx.env().ask_to_vote(abi::role::PROGRAMS)
+}
+
+fn kept_by_the_vote(ctx: &QueryCtx, name: &str) -> String {
     format!(
-        "{name} fills a role that sends as other accounts: only the validators' vote changes it, and it stays the vote's"
+        "{name} fills a role that sends as other accounts: only the validators' vote changes it, and it stays the vote's. {}",
+        by_a_vote(ctx)
     )
 }
 
@@ -162,26 +169,19 @@ pub(crate) fn holder_of(ctx: &QueryCtx, name: &str) -> Result<Option<Holder>, Er
     Ok(present.then_some(Holder::Vote))
 }
 
-fn belongs(name: &str, holder: &Holder) -> String {
+fn belongs(ctx: &QueryCtx, name: &str, holder: &Holder) -> String {
     match holder {
         Holder::Vote => format!(
-            "{name} belongs to the validators' vote: only the vote changes it, and only the vote hands it to an account (`Own`)"
-        ),
-        Holder::Account(account) => format!(
-            "{name} belongs to account {account}: only account {account} or the validators' vote changes it, and either hands it on (`Own`)"
-        ),
-        Holder::Accounts(accounts) => {
-            let listed: Vec<String> = accounts.iter().map(u64::to_string).collect();
-            let listed = listed.join(", ");
-            format!(
-                "{name} belongs to accounts {listed}: only one of them or the validators' vote changes it, and any of them hands it on (`Own`)"
-            )
-        }
-        Holder::Group(group) => format!(
-            "{name} belongs to group #{group}: only an account the group lists (ownership `Members`) or the validators' vote changes it, and any of them hands it on (`Own`)"
+            "{name} belongs to the validators' vote: only the vote changes it, or hands it to an account (`Own`). {}",
+            by_a_vote(ctx)
         ),
         Holder::Key(_) => format!(
-            "{name} belongs to the first account its holder's key makes or joins, and it has none yet: only the validators' vote changes it, and hands it on (`Own`)"
+            "{name} belongs to {holder}, and there is none yet: only the validators' vote changes it, or hands it on (`Own`). {}",
+            by_a_vote(ctx)
+        ),
+        Holder::Account(_) | Holder::Accounts(_) | Holder::Group(_) => format!(
+            "{name} belongs to {holder}, who changes it or hands it on (`Own`). {}",
+            programs_contract::asked_of_the_holder(ctx, holder)
         ),
     }
 }
@@ -208,7 +208,7 @@ fn held_by(ctx: &QueryCtx, name: &str, account: AccountNumber) -> Result<(), Err
     if holds(ctx, &holder, account)? {
         return Ok(());
     }
-    Err(unauthorized(belongs(name, &holder)))
+    Err(unauthorized(belongs(ctx, name, &holder)))
 }
 
 fn made_in_its_namespace(ctx: &QueryCtx, name: &str, account: AccountNumber) -> Result<(), Error> {
@@ -226,7 +226,7 @@ fn made_in_its_namespace(ctx: &QueryCtx, name: &str, account: AccountNumber) -> 
         .map_or(name, |(namespace, _)| namespace);
     Err(unauthorized(format!(
         "{name} is a new name under {namespace}/, which only its holder makes: {}",
-        belongs(&format!("{namespace}/"), &holder)
+        belongs(ctx, &format!("{namespace}/"), &holder)
     )))
 }
 
@@ -269,11 +269,12 @@ pub(crate) fn own_namespace(ctx: &ExecCtx, namespace: String, to: Holder) -> Res
     if let Some(account) = actor(&ctx.env(), &shown)? {
         let Some(holder) = held_namespace(ctx, &namespace)? else {
             return Err(unauthorized(format!(
-                "nobody holds {shown}: only the validators' vote hands out a namespace nobody holds"
+                "nobody holds {shown}: only the validators' vote hands out a namespace nobody holds. {}",
+                by_a_vote(ctx)
             )));
         };
         if !holds(ctx, &holder, account)? {
-            return Err(unauthorized(belongs(&shown, &holder)));
+            return Err(unauthorized(belongs(ctx, &shown, &holder)));
         }
     }
     NAMESPACES.put(ctx, &namespace, &as_handed(ctx, to)?);
@@ -286,7 +287,7 @@ pub(crate) fn own(ctx: &ExecCtx, program: ProgramId, to: Holder) -> Result<(), E
     let sends_as_others = sends_as_other_accounts(ctx, &program)?;
     let kept_by_the_vote_alone = hands_it_to_an_account && sends_as_others;
     if kept_by_the_vote_alone {
-        return Err(unauthorized(kept_by_the_vote(&program)));
+        return Err(unauthorized(kept_by_the_vote(ctx, &program)));
     }
     if let Some(account) = actor(&ctx.env(), &program)? {
         let Some(holder) = holder_of(ctx, &program)? else {
@@ -295,7 +296,7 @@ pub(crate) fn own(ctx: &ExecCtx, program: ProgramId, to: Holder) -> Result<(), E
             )));
         };
         if !holds(ctx, &holder, account)? {
-            return Err(unauthorized(belongs(&program, &holder)));
+            return Err(unauthorized(belongs(ctx, &program, &holder)));
         }
     }
     OWNERS.put(ctx, &program, &as_handed(ctx, to)?);
@@ -371,7 +372,8 @@ fn is_not_with_the_right(ctx: &QueryCtx, change: &Change) -> Result<(), Error> {
     for name in change.names() {
         if acts_with_the_right(ctx, &name)? {
             return Err(unauthorized(format!(
-                "{name} may put new code under every name that runs: only the validators' vote changes it while it may"
+                "{name} may put new code under every name that runs: only the validators' vote changes it while it may. {}",
+                by_a_vote(ctx)
             )));
         }
     }
@@ -412,16 +414,18 @@ fn by_account(ctx: &QueryCtx, scheduled: &Scheduled, account: AccountNumber) -> 
     let name = scheduled.change.program();
     if matches!(scheduled.change, Change::SetHook(_) | Change::RemoveHook(_)) {
         return Err(unauthorized(format!(
-            "only the validators' vote sets or removes a hook, as on {name}"
+            "only the validators' vote sets or removes a hook, as on {name}. {}",
+            by_a_vote(ctx)
         )));
     }
     if sends_as_other_accounts(ctx, name)? {
-        return Err(unauthorized(kept_by_the_vote(name)));
+        return Err(unauthorized(kept_by_the_vote(ctx, name)));
     }
     let declares = matches!(&scheduled.change, Change::Publish { roles, .. } if !roles.is_empty());
     if declares {
         return Err(unauthorized(format!(
-            "only the validators' vote publishes {name} to fill a role"
+            "only the validators' vote publishes {name} to fill a role. {}",
+            by_a_vote(ctx)
         )));
     }
     let sets_code_alone = matches!(scheduled.change, Change::Set(_));
@@ -579,8 +583,9 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
     let unhooks = matches!(scheduled.change, Change::Remove(_)) && hooks.contains(name);
     if by.is_some() && unhooks {
         return Err(unauthorized(format!(
-            "{name} is a hook at {}: only the validators' vote removes it",
-            scheduled.height
+            "{name} is a hook at {}: only the validators' vote removes it. {}",
+            scheduled.height,
+            by_a_vote(ctx)
         )));
     }
     if !gone {
@@ -809,7 +814,10 @@ fn code_under(roster: &Roster, name: &str) -> Option<BlobId> {
 }
 
 fn named(code: Option<BlobId>) -> String {
-    code.map_or_else(|| "nothing".into(), |code| format!("code {code:?}"))
+    code.map_or_else(
+        || "nothing".into(),
+        |code| format!("code {}", abi::hex(code.digest())),
+    )
 }
 
 pub(crate) fn found_under(
@@ -1113,8 +1121,9 @@ pub(crate) fn cancel(ctx: &ExecCtx, height: u64, program: ProgramId) -> Result<(
     }
     if by.is_some() && !BY.has(ctx, &key) {
         return Err(unauthorized(format!(
-            "the validators' vote changes {} at {height}: only the vote cancels it",
-            key.1
+            "the validators' vote changes {} at {height}: only the vote cancels it. {}",
+            key.1,
+            by_a_vote(ctx)
         )));
     }
     if let Some(account) = by {
@@ -1932,6 +1941,17 @@ pub(crate) fn section_in(ctx: &QueryCtx, code: BlobId, name: &str) -> Section {
         Ok(None) => Section::Absent,
         Err(error) => Section::Unread(error.message),
     }
+}
+
+pub(crate) fn written(ctx: &QueryCtx, code: BlobId) -> Result<Written, Error> {
+    let section = ::program::section::read(ctx, code, requires::SECTION)?;
+    let stated =
+        section.map_or_else(|| Ok(Stated::default()), |section| requires::read(&section))?;
+    Ok(Written {
+        id: stated.id,
+        programs: stated.programs,
+        roles: stated.roles,
+    })
 }
 
 pub(crate) fn carried(

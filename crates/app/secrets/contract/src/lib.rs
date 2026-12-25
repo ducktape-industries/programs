@@ -171,7 +171,7 @@ pub struct AskEntry {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Where a person keeps a credential, an API key, a token or a password, and has it delivered to a device of theirs or of someone they let read it. Use it to store one, say who may read it and ask for one on a device. It holds the refs of secrets (secret/<owner>/<name>), the ownership policy id each names for reading, where each value is held, and the asks a person's device makes for one, which one judge rules. No value comes here in the clear: the vault, this program's halo code, keeps the values and answers each approved delivery sealed to the device that asked. No program is handed a value, and nothing signs with one. An owner's ops act on a secret of the sender's own; the vault's and an asking key's are signed by that key."
+    "Where a person keeps a credential, an API key, a token or a password, and has it delivered to a device of theirs or of someone they let read it. Use it to store one, say who may read it and ask for one on a device. It holds the refs of secrets (secret/<owner>/<name>), the ownership policy id each names for reading, where each value is held, and the asks a person's device makes for one, which one judge rules. A secret is its maker's, so the person whose it is makes it, puts the value in and gets it back on this program's own screen, duck://<network>/@ducktape-industries/secrets, on a device of theirs. An agent sends them there, or asks them through approvals to sign a Create, and never asks for the value: a secret an agent makes is the agent's own. No value comes here in the clear: the vault, this program's halo code, keeps the values and answers each approved delivery sealed to the device that asked. No program is handed a value, and nothing signs with one. An owner's ops act on a secret of the sender's own; the vault's and an asking key's are signed by that key."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -199,7 +199,7 @@ pub enum Op {
         name: String,
         accounts: Vec<AccountNumber>,
     } = 5,
-    #[tool_op(ends = later, description = "Leave one of your secrets' value, sealed to the vault's node key (the node Vault answers), for the vault to take. The value takes the next number, and Value says whether the vault holds it, has yet to take it or could not take it. The sealed value stays on chain only until then. It ends as the vault says it holds the value, or cannot take it and why.", example = crate::examples::store)]
+    #[tool_op(ends = later, description = "Leave one of your secrets' value, sealed to the vault's node key (the node Vault answers), for the vault to take. The device of the person who types the value seals it and sends this, on this program's own screen. The value takes the next number, and Value says whether the vault holds it, has yet to take it or could not take it. The sealed value stays on chain only until then. It ends as the vault says it holds the value, or cannot take it and why.", example = crate::examples::store)]
     Store {
         name: String,
         node: Vec<u8>,

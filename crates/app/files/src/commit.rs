@@ -229,7 +229,7 @@ fn check_meta(meta: &BTreeMap<String, String>) -> Result<(), Error> {
 
 fn there_already(segments: &[String]) -> Error {
     stale(format!(
-        "{} is there already, and a commit with no base writes over nothing: give the snapshot you read it at as base",
+        "{} is there already, and a commit with no base writes over nothing: give the snapshot you read it at as base, the id LastChange answers for it",
         join(segments)
     ))
 }
@@ -373,7 +373,8 @@ fn apply(
             entries.push(entry(&segments, DiffKind::Removed));
         }
         Step::Rename { from, to } => {
-            let left = edit.rename(ctx, &from, &to)?;
+            let left = edit.rename(ctx, &from, &to, by, roots)?;
+            made(edit, entries);
             crate::extensions::rename(ctx, &from, &to, edit)?;
             let_go.leave(ctx, edit, &from, left)?;
             entries.push(entry(&from, DiffKind::Removed));

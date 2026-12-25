@@ -419,9 +419,10 @@ fn own_voices(ctx: &ExecCtx, validators: &[Vec<u8>], signer: &[u8]) -> Result<Ve
     let sender = ctx.env().sender.as_ref().and_then(Principal::account);
     let voices = voices(ctx, validators, signer, || Ok(sender))?;
     if voices.is_empty() {
-        return Err(unauthorized(
-            "only a validator, or the manager of one, votes",
-        ));
+        return Err(unauthorized(format!(
+            "only a validator's node key, or the account that manages the account that key is on, votes. {}. Validators lists the keys, and identity's OfKey the account a key is on",
+            ctx.env().ask_to_sign("each of them", "this op")
+        )));
     }
     Ok(voices)
 }

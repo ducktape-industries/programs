@@ -468,3 +468,109 @@ fn inserting_approval_and_reversing_it_keeps_the_other_note_and_arrow_label() {
     assert_eq!(get(&h, 5).links(), 2);
     assert!(get(&h, 6).alive());
 }
+
+#[test]
+fn every_board_is_listed_newest_made_first_whoever_made_it() {
+    let h = start();
+    for (by, title) in [(2, "Second"), (1, "Third")] {
+        let op = Op::Create {
+            request: title.into(),
+            title: title.into(),
+        };
+        send(&h, by, op).unwrap();
+    }
+    send(&h, 1, edit("later", vec![shape("C", 1)])).unwrap();
+    let page = |after| match ask(
+        &h,
+        Query::Boards {
+            page: PageRequest::resume(after, 2),
+        },
+    )
+    .unwrap()
+    {
+        Reply::Boards(page) => page,
+        other => panic!("{other:?}"),
+    };
+    let ids = |page: &PageResponse<Board>| page.items.iter().map(|b| b.id).collect::<Vec<_>>();
+    let first = page(None);
+    assert_eq!(ids(&first), [3, 2]);
+    let last = page(first.next);
+    assert_eq!(ids(&last), [1]);
+    assert_eq!(last.next, None);
+}
+
+#[test]
+fn a_refusal_names_what_stood_in_the_way_and_what_to_do_next() {
+    let h = start();
+    send(&h, 1, edit("move", vec![set(1, 1, area(9))])).unwrap();
+    let nowhere = Action::Add {
+        name: "to".into(),
+        kind: Kind::Arrow,
+        values: vec![
+            Value::Start(end(1)),
+            Value::End(End::Bound {
+                target: Target::New("C".into()),
+                side: Side::Left,
+            }),
+        ],
+        points: vec![],
+    };
+    let bare = Action::Add {
+        name: "bare".into(),
+        kind: Kind::Rectangle,
+        values: vec![Value::Text("no place".into())],
+        points: vec![],
+    };
+    let twice = vec![
+        set(1, 2, Value::Color(Color::Red)),
+        set(1, 2, Value::Text("Till".into())),
+    ];
+    let missing = Op::Edit {
+        request: "elsewhere".into(),
+        edit: Edit {
+            board: 9,
+            guards: vec![],
+            actions: vec![shape("A", 1)],
+        },
+    };
+    for (op, said) in [
+        (
+            edit("move", vec![set(1, 2, area(1))]),
+            "a new action takes a new name",
+        ),
+        (
+            edit("ahead", vec![set(1, 5, area(1))]),
+            "since 5 is past sketch 1's last change, 2",
+        ),
+        (
+            edit("none", vec![set(8, 2, area(1))]),
+            "sketch 1 has no object 8",
+        ),
+        (
+            edit("named", vec![nowhere]),
+            "no Add of this edit is named \"C\"",
+        ),
+        (
+            edit("bare", vec![bare]),
+            "Rectangle needs an Area among its values",
+        ),
+        (
+            edit("kind", vec![set(1, 2, Value::Start(end(2)))]),
+            "Rectangle takes no Start",
+        ),
+        (
+            edit("size", vec![set(1, 2, Value::Size(0))]),
+            "Size is a multiplier of at least 1",
+        ),
+        (edit("twice", twice), "put all its changes in one"),
+        (missing, "Boards lists the ones there are"),
+    ] {
+        let refusal = send(&h, 1, op.clone()).unwrap_err();
+        assert!(refusal.message.contains(said), "{op:?}: {refusal:?}");
+    }
+    let others = send(&h, 2, reverse("theirs", Reversal::Specific(2))).unwrap_err();
+    assert!(
+        others.message.contains("not an edit of your own"),
+        "{others:?}"
+    );
+}

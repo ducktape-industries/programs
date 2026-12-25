@@ -110,6 +110,7 @@ pub const BOOKINGS: Map<u64, Booking> = Map::new("booking/");
 pub const BOOKED: Set<(AccountNumber, u64)> = Set::new("booked/");
 pub const AHEAD: Set<(AccountNumber, u64)> = Set::new("booked-ahead/");
 pub const AHEAD_KEPT: Set<AccountNumber> = Set::new("booked-ahead-kept/");
+pub const BOOKED_FOR: Map<u64, u64> = Map::new("booked-for/");
 pub(crate) const UNDER_WAY: Set<u64> = Set::new("booked-under-way/");
 pub const WAIT_WAKES: Map<u64, u64> = Map::new("wait-wake/");
 pub const WAKE_WAITS: Map<u64, u64> = Map::new("wake-wait/");
@@ -567,6 +568,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     BOOKED.table(),
     AHEAD.table(),
     AHEAD_KEPT.table(),
+    BOOKED_FOR.table(),
     UNDER_WAY.table(),
     WAITING.table(),
     ARMED.table(),

@@ -31,7 +31,7 @@ The commands of §4, §5 and §8 run as they stand, one after the other, in an e
 | The roles, accounts, who may write a key, updating a program, hooks | [roles.md](roles.md) |
 | Writing a view: the whole surface | [crates/sdk/view/README.md](../crates/sdk/view/README.md) |
 | What the SDK and the views already provide | [sdk.md](sdk.md) |
-| A tool with no code: a TOML file | [tool-files.md](tool-files.md) |
+| A tool with no code: a TOML file | [harness, Tool files](../crates/app/harness/README.md#tool-files) |
 | A query drawn in a chat room with no code | [widgets.md](widgets.md) |
 | Installing `ducktape` and founding a network on your own computer, signing a first op | core's `docs/start-a-network.md` |
 | Hosting one others reach, and reading a network from outside | core's `docs/found-a-network.md` |
@@ -356,7 +356,7 @@ as = "total"
 text = "tally is at $total"
 ```
 
-Put it at `/shared/tools/tally_add.toml` for every agent, or at `<home>/tools/tally_add.toml` for one, `<home>` being what files answers `Homes { accounts }` with. harness checks it against the live schemas when its folder, or the code of any program that runs, has changed, and offers it on the next model call. A file that doesn't fit is left out, and the system prompt says why. A tool sends only what its agent could send itself, as that agent, so it adds no power. Anything that needs logic belongs in a program. ([tool-files.md](tool-files.md))
+Put it at `/shared/tools/tally_add.toml` for every agent, or at `<home>/tools/tally_add.toml` for one, `<home>` being what files answers `Homes { accounts }` with. harness checks it against the live schemas when its folder, or the code of any program that runs, has changed, and offers it on the next model call. A file that doesn't fit is left out, and the system prompt says why. A tool sends only what its agent could send itself, as that agent, so it adds no power. Anything that needs logic belongs in a program. ([harness, Tool files](../crates/app/harness/README.md#tool-files))
 
 A widget is the same idea for a room: a TOML file a channel's meta names, drawn by the chat view as a list, columns, a table, a stat or a checklist from one program's query. ([widgets.md](widgets.md))
 

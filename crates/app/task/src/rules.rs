@@ -21,8 +21,6 @@ use crate::{
     TaskId, TaskRow, Wait, WaitState, What,
 };
 
-const DUCK: &str = "duck://";
-
 const STATUSES: [Status; 5] = [
     Status::Todo,
     Status::Active,
@@ -135,17 +133,19 @@ fn titled(title: String) -> Result<String, Error> {
     Ok(title)
 }
 
-fn address(link: String) -> Result<String, Error> {
+fn address(ctx: &QueryCtx, link: String) -> Result<String, Error> {
     let link = link.trim().to_owned();
-    let names_a_resource = link.len() > DUCK.len();
-    let is_a_duck_link = link.starts_with(DUCK);
-    if !is_a_duck_link {
-        return Err(invalid(format!("{link:?} is not a duck:// address")));
+    match ducklink::Link::parse(&link) {
+        Ok(_) => Ok(link),
+        Err(refused) => Err(invalid(format!("{} {}", refused.sentence, links_here(ctx)))),
     }
-    if !names_a_resource {
-        return Err(invalid("a duck:// address names a resource"));
-    }
-    Ok(link)
+}
+
+fn links_here(ctx: &QueryCtx) -> String {
+    let network = conversations_contract::this_chain(ctx);
+    let network = network.map_or("<name>-<salt>".to_owned(), |here| here.authority());
+    let task = format!("duck://{network}/@{}/1", crate::PROGRAM);
+    format!("A link to something on this network starts duck://{network}/, like {task} for task 1.")
 }
 
 fn keep_link(
@@ -222,7 +222,7 @@ pub(crate) fn open(ctx: &ExecCtx, opening: Opening) -> Result<TaskId, Error> {
     let links = opening
         .links
         .into_iter()
-        .map(address)
+        .map(|link| address(ctx, link))
         .collect::<Result<Vec<_>, Error>>()?;
     let made = match opening.parent {
         Some(parent) => made_in(ctx, parent)?,
@@ -440,7 +440,7 @@ pub(crate) fn retitle(ctx: &ExecCtx, id: TaskId, title: String) -> Result<(), Er
 
 pub(crate) fn link(ctx: &ExecCtx, id: TaskId, link: String) -> Result<(), Error> {
     let mut task = stored(ctx, id)?;
-    let link = address(link)?;
+    let link = address(ctx, link)?;
     if LINKS.has(ctx, &(id, link.clone())) {
         return Ok(());
     }
@@ -487,7 +487,7 @@ pub(crate) fn await_on(
     awaited: Option<AccountNumber>,
     beside: bool,
 ) -> Result<(), Error> {
-    let linked = address(to)?;
+    let linked = address(ctx, to)?;
     let task = stored(ctx, id)?;
     if task.status.is_finished() {
         return Err(wrong_state(format!(
@@ -497,7 +497,8 @@ pub(crate) fn await_on(
     }
     if !hears(ctx, &linked)? {
         return Err(invalid(format!(
-            "{linked} is no address of this network that task hears: a task waits only on one it hears"
+            "a task waits only on something of this network, and {linked} names nothing here. {}",
+            links_here(ctx)
         )));
     }
     if let Some(ended) = crate::state::CLOSED.get(ctx, &(id, linked.clone()))? {
@@ -534,7 +535,7 @@ pub(crate) fn set_link_kind(
     to: String,
     kind: String,
 ) -> Result<(), Error> {
-    let linked = address(to)?;
+    let linked = address(ctx, to)?;
     let kind = kind.trim().to_owned();
     let key = (id, linked.clone());
     let kind_before = LINK_KINDS.get(ctx, &key)?.unwrap_or_default();

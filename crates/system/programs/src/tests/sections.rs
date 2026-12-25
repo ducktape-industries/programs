@@ -1,11 +1,12 @@
 // `Query::Sections`: where each custom section lies in each running program's code.
 
+use ::program::requires::{self, Stated};
 use ::program::section::{CUSTOM, MODULE};
-use ::program::{BlobId, MockChain, Roles};
+use ::program::{BlobId, MockChain, Roles, code};
 
 use crate::{
     CODE_KIND, Carried, CodeSection, Entry, Genesis, PROGRAM, Programs, Query, Reply, Section,
-    SectionLayout, Sectioned,
+    SectionLayout, Sectioned, Written,
 };
 
 fn module(customs: &[(&str, &[u8])]) -> Vec<u8> {
@@ -248,4 +249,36 @@ fn sections_pages_and_rejects_truncated_section_bodies() {
     assert_eq!(last.items[0].program, "c");
     assert_eq!(last.items.len(), 1);
     assert_eq!(last.next, None);
+}
+
+#[test]
+fn a_code_that_runs_nowhere_says_which_id_it_was_written_as_and_what_it_needs() {
+    let chain = running([]);
+    let stated = Stated {
+        id: Some("dana/poll".into()),
+        programs: vec!["dana/people".into()],
+        roles: vec!["scheduler".into()],
+        halo: None,
+    };
+    let says = module(&[(requires::SECTION, &requires::write(&stated))]);
+    let says = chain.put_blob(CODE_KIND, says).unwrap();
+    let silent = chain.put_blob(CODE_KIND, module(&[])).unwrap();
+    let asked = |code| {
+        let reply: Reply = chain.query(PROGRAM, &Query::Written { code })?;
+        let Reply::Written(written) = reply else {
+            panic!("Written answers Written: {reply:?}")
+        };
+        Ok::<_, ::program::Error>(written.read().unwrap())
+    };
+    let written = Written {
+        id: stated.id.clone(),
+        programs: stated.programs.clone(),
+        roles: stated.roles.clone(),
+    };
+    assert_eq!(asked(says).unwrap(), written);
+    assert_eq!(asked(silent).unwrap().id, None);
+    assert_eq!(
+        asked(BlobId::Sha256([9; 32])).unwrap_err().code,
+        code::NOT_FOUND
+    );
 }

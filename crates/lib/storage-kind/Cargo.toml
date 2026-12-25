@@ -15,6 +15,7 @@ borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 halo-contract = { path = "../../system/halo/contract" }
 halo-queue = { path = "../halo-queue" }
+identity-contract = { path = "../../system/identity/contract" }
 program = { path = "../../sdk/program" }
 storage-words = { path = "../storage-words" }
 store = { path = "../../sdk/store" }

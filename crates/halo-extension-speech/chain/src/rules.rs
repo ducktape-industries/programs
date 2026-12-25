@@ -7,6 +7,7 @@ use ::program::{
 use abi::role::halo::MAX_PAGE;
 use awaits_contract::{Ending, Ends as _, WorkEnd};
 use halo_queue::Delivery;
+use identity_contract::AsksAccount as _;
 use scheduler_contract::Schedule as _;
 use serde_json::{Map as Object, Value, json};
 use store::{Item, Map, Set};
@@ -491,10 +492,12 @@ fn owners_own(ctx: &Ctx, what: &str) -> Result<(), Error> {
     }
     Err(match managers(ctx)? {
         Some(Managers::Group(group)) => unauthorized(format!(
-            "speech's {what} is set by a member of the network's owners, group {group}"
+            "speech's {what} is set by a member of the network's owners, group {group}. {}",
+            ctx.env().ask_to_sign("one of them", "this op")
         )),
         Some(Managers::Account(owner)) => unauthorized(format!(
-            "speech's {what} is its owner's, account {owner}, to set"
+            "speech's {what} is its owner's, account {owner}, to set. {}",
+            ctx.ask_account_to_sign(owner, "this op")?
         )),
         None => wrong_state(format!(
             "speech's {what} is the network's owners' to set, and none are named yet: ownership's NameOwners names their group"
@@ -509,7 +512,7 @@ fn may_open(ctx: &Ctx, by: AccountNumber) -> Result<(), Error> {
     match openers.contains(&by) || manages(ctx, by)? {
         true => Ok(()),
         false => Err(unauthorized(format!(
-            "account {by} may not open a speech session: speech's owners name who may"
+            "account {by} may not open a speech session: speech's owners let it with SetOpener"
         ))),
     }
 }

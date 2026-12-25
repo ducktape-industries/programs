@@ -122,7 +122,8 @@ and decode a `forge::Reply` from the concatenated `Respond` bytes.
 | Query example | Reply data besides `height` |
 | --- | --- |
 | `Repos { page }` | `page<RepoInfo>`: name, hash, owner, settings, ref count, last activity |
-| `Repo { repo: r }` | repo record (its owner among it) and founded bounds; who else writes is the policy its custody row links to (ownership `Record`) |
+| `Repo { repo: r }` | repo record (the account that created it as `owner`) and founded bounds; whose it is now, and who else writes, is `Access`' |
+| `Access { repo: r }` | `push` and `settings`: the key of the ownership program each answers to and its row there (`Record`: owner, policy), `None` where nothing guards it |
 | `Refs { repo: r, page }` | `page<RefInfo>`: full ref name and target OID |
 | `RefNames { repo: r, prefix: "refs/heads/release/".into(), page }` | `page<RefName>`: the refs whose name starts with `prefix` (`""`: every ref), in byte-name order, each name as a `String` (a byte that is not UTF-8 reads as U+FFFD; `Refs` keeps the bytes) and its target OID; one key range, not a filter |
 | `RefsUnder { repo: r, prefix: b"refs/heads/".to_vec(), page }` | `RefsUnder(PageRows<RefInfo>)`: the refs whose name starts with the bytes `prefix`, in byte-name order. Its cursor is a ref name, so a push between two pages leaves it good, and its answer holds no height, so a reader who follows it hears only its own refs move |
@@ -306,33 +307,43 @@ they refuse by (`src/merging.rs`), so no reader works that out from a comparison
 Authors are always the account the frame acts as (`ctx.sender_account()`), never
 the payload: a signed frame's key's account, a program's own, or the agent a
 program sends the op for (harness, for the agents it runs); the chain itself and a key
-that holds no account are refused. Who writes a repository or a change is the ownership
-policy of the owned row the op writes, and an item handed over (ownership `Transfer`) is
-its new owner's. The lists in the access program named below count only on a network where
-a program fills the access role, beside that policy; a founding fills none. Any account may open/review. The author edits title/body/review requests,
-or whoever the change's list at `forge::change_key(repo, n)` in the access
-program allows, and so re-points it (`ChangeRepoint`); a `Rebase` needs the
-change's key and the repository's; the author, or a repository writer, closes; repository writers merge.
-A repository's writers are whoever its list in the access program allows, at
-`forge::repo_key(repo)`: its owner alone unless the owner sets a list there
-(`access_contract::Op::Amend` for one who comes or goes, `Set` for the whole list). A repository created before forge kept that default (it has no row in
-`REPOS_DEFAULTING_TO_OWNER`, `d/`) takes anyone's writes until its owner sets a list. `Push`, `Receive`, `Merge`, `SquashMerge`, `MergeAsk`, `Stage`, `DeleteBranch`, `Prune`, `Retarget` and
-a `ChangeClose` by anyone but the change's author need that key; `Configure`,
-`SettingsEdit`, `Protect`, `RequireReview`, `RequireStatus`, `SetMergeDepth` and `Archive` need
-`forge::settings_key(repo)`: its owner alone unless the owner sets a list there; on a repository from before the default it follows the
-repository's list unless the owner sets one of its own. While the ownership role is bound
-beside access, a write needs both: the access list and the policy of the owned row it writes (the
-repository's custody row, or a change's authorship row), which with no default of its owner's is
-their "Only me". So a list set with `access_contract::Op::Set` alone admits no one new to a repository made
-since; its owner also lets those writers in on the row's policy (`AmendItem`, as forge-view's Grant
-does, or a `SetDefault` before the repository is made).
-A repository owned by an ownership group (several accounts, or a network's `owners`) is one
-whose custody row (`forge::owned_repo_key(repo)`) and settings row
-(`forge::owned_settings_key(repo)`) its owner transfers to `Party::Group(id)`
-(ownership `Transfer`). Any account the group lists then manages both; to let a second group
-push, one of them makes the group a policy listing it (`CreateFor`) and relinks the custody row
-to it. The `owner` a repository's row keeps stays the account that created it; `OwnedRepos` lists
-the repository under whom ownership records.
+that holds no account are refused. Any account may open a change or review one. A change's author
+edits its title, body and review requests and re-points it (`ChangeRepoint`); a `Rebase` needs the
+change's key and the repository's; the author, or whoever may push to the repository, closes it; whoever
+may push merges.
+
+Who may write what is ownership's: each row an op writes is an owned key there, with an owner and the
+policy it is linked to. A repository has two, which `Access { repo }` answers. `Push`, `Receive`, `Merge`,
+`SquashMerge`, `MergeAsk`, `Stage`, `DeleteBranch`, `Prune`, `Retarget` and a `ChangeClose` by anyone but
+the change's author answer to its push key (`forge::owned_repo_key(repo)`); `Configure`, `SettingsEdit`,
+`Protect`, `RequireReview`, `RequireStatus`, `SetMergeDepth` and `Archive` to its settings key
+(`forge::owned_settings_key(repo)`). Both start as the creator's, linked to their default policy, which is
+"Only me" until they set another. A repository created before the settings row has the push key alone, and
+`Access` answers it for both: whoever is let in there may push and change the settings.
+
+- **To let someone in**, or to stop letting them, the owner sends ownership's `AmendItem { program, key,
+  name, add: [Account(bo)], remove, like: None }` for the push key, `program` being this program's id: whoever
+  is in already stays in. The settings key, where the repository has one, takes an `AmendItem` of its own,
+  only where they may change the settings too.
+- **To hand a repository over**, its owner sends `Transfer` for each key it has: one left behind stays
+  under its old owner. A repository of several accounts, or of a network's `owners`, is one whose keys
+  went to `Party::Group(id)`: any account the group lists then manages both, and to let a second group push,
+  one of them makes the group a policy listing it (`CreateFor`) and relinks the push key to it. The `owner` a
+  repository's row keeps stays the account that created it; `OwnedRepos` lists the repository under whom
+  ownership records.
+- **To suggest a change where one may not push**, commit it to a repository of one's own, a new one
+  started from the other's commit id (`ToolOp::Commit` with `from`) or any other, and open the change in theirs
+  from that commit: `ChangeOpen { from: Oid(commit), .. }`. Every repository reads the same objects, so nothing is
+  copied. Such a change names a commit and no branch, so a newer commit reaches it by `ChangeRepoint`.
+
+On a network where a program fills the access role, a write needs that program's leave beside the
+policy (a founding fills none, and forge-view's Grant sets both). Its lists are kept at
+`forge::repo_key(repo)`, `forge::settings_key(repo)` and `forge::change_key(repo, n)`, changed by
+`access_contract::Op::Amend` for one who comes or goes and set whole by `Set`, and let in the owner
+alone where none is set. A repository created before forge kept that default (it has no row in
+`REPOS_DEFAULTING_TO_OWNER`, `d/`) takes anyone's writes there until its owner sets a list, and its
+settings follow the repository's list unless they have one of their own.
+
 A repository may sit in a space: its name is ~account/name, where account is the number of an
 account the identity role holds (a person, an agent, a program's own account, an account of a
 linked network), so forge knows no kind of identity, only what the role's `Profile` answers.
@@ -550,6 +561,7 @@ side's diff to the base placed it (gitcore's README). Edits of the two sides tha
 touch (adjacent lines, two insertions at one point), a binary file or a mode both changed, a
 change against a delete and a file against another kind are conflicts: the op
 is refused `wrong_state` and writes nothing. The refusal message has one sentence,
+which says how to settle it (a merge commit on the source, by `forge_commit`),
 then a JSON object on the immediately following line, then one escaped plain line
 per conflict hunk or nontext conflict. The JSON object's `conflicts` list has
 string `path` values. Text entries have `kind` (`both-changed` or `add-add`) and

@@ -67,6 +67,7 @@ fn only_the_nodes_owner_sets_an_agents_reach_on_it() {
     let world = world();
     let refused = set(&world.chain, OTHER_KEY, Some(Reach::Unconfined)).unwrap_err();
     assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
+    assert!(refused.message.ends_with(" to send this op"), "{refused}");
     assert_eq!(reach_of(&world.chain), nothing_opened());
 }
 

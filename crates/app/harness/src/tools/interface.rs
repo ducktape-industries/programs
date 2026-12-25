@@ -275,7 +275,8 @@ impl Tool for Call {
 #[derive(Deserialize)]
 pub(crate) struct EncodeArgs {
     program: String,
-    op: Value,
+    op: Option<Value>,
+    payload: Option<String>,
 }
 
 pub(crate) struct Encode;
@@ -284,7 +285,7 @@ impl ReadTool for Encode {
     const NAME: &'static str = "network_encode";
     const DOING: &'static str = "preparing a change";
     const ICON: &'static str = "wrench";
-    const DESCRIPTION: &'static str = "An op of a program as the bytes its live code decodes, without sending it: written from JSON by the schema that code carries, as network_call writes the op it sends. For an op that carries another program's op as bytes, such as an approvals ask's target payload or a validators' vote's role op. Answers the bytes as hex and their length.";
+    const DESCRIPTION: &'static str = "An op of a program as the bytes its live code decodes, without sending it: written from JSON by the schema that code carries, as network_call writes the op it sends. For an op that carries another program's op as bytes, such as an approvals ask's target payload or a validators' vote's role op. Answers the bytes as hex and their length. With payload in place of op, the way back: such bytes, as hex, read as the op they are, which says what an approvals request or a vote asks before you or a person answers it.";
     type Args = EncodeArgs;
 
     fn schema() -> Value {
@@ -296,17 +297,34 @@ impl ReadTool for Encode {
                     "description": "a program id, such as files or ducktape-industries/approvals"
                 },
                 "op": {
-                    "description": "the op, in the program's op shape, as network_call takes it"
+                    "description": "the op, in the program's op shape, as network_call takes it; give this or payload"
+                },
+                "payload": {
+                    "type": "string",
+                    "description": "instead of op: an op's bytes as hex, as a request's target or a vote holds them, answered as the op"
                 }
             },
-            "required": ["program", "op"]
+            "required": ["program"]
         })
     }
 
     fn read(ctx: &QueryCtx, _: &Seat, args: EncodeArgs) -> Result<Value, Error> {
         let interface = schema_of(ctx, &args.program)?;
-        let bytes = interface.encode_op(&spoken(&args.op)).map_err(refused)?;
-        Ok(json!({ "hex": abi::hex(&bytes), "len": bytes.len() }))
+        match (args.op, args.payload) {
+            (Some(op), None) => {
+                let bytes = interface.encode_op(&spoken(&op)).map_err(refused)?;
+                Ok(json!({ "hex": abi::hex(&bytes), "len": bytes.len() }))
+            }
+            (None, Some(payload)) => {
+                let bytes = design::unhex(&payload)
+                    .ok_or_else(|| invalid("payload is an op's bytes as hex digits"))?;
+                let op = interface.decode_op(&bytes).map_err(refused)?;
+                Ok(json!({ "op": op }))
+            }
+            _ => Err(invalid(
+                "network_encode takes op, to write as bytes, or payload, to read as an op: give one",
+            )),
+        }
     }
 }
 

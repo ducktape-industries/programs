@@ -550,6 +550,43 @@ fn a_blank_title_or_a_link_that_is_not_a_duck_address_is_refused() {
 }
 
 #[test]
+fn a_link_that_opens_nothing_is_refused_with_how_one_is_written_here() {
+    let host = host_numbered_from(1104);
+    open(&host, "t").unwrap();
+    let without_salt = "duck://net/@ducktape-industries/pages/7";
+    let path = "@ducktape-industries/pages/7";
+    let written =
+        "starts duck://net-725bcad1/, like duck://net-725bcad1/@ducktape-industries/task/1";
+    for link in [without_salt, path] {
+        let linked = Op::Link {
+            task: 1104,
+            link: link.into(),
+        };
+        let marked = Op::SetLinkKind {
+            task: 1104,
+            link: link.into(),
+            kind: "Budget".into(),
+        };
+        let opened = Op::Create {
+            title: "Budget".into(),
+            owner: None,
+            requester: None,
+            now: String::new(),
+            links: vec![link.into()],
+        };
+        for op in [opened, linked, marked] {
+            let refused = send(&host, TECH, op).unwrap_err();
+            assert!(refused.message.contains(written), "{}", refused.message);
+        }
+        let refused = await_on(&host, 1104, link, None).unwrap_err();
+        assert!(refused.message.contains(written), "{}", refused.message);
+    }
+    let elsewhere = "duck://duckpond-725bcad1/@ducktape-industries/pages/7";
+    let refused = await_on(&host, 1104, elsewhere, None).unwrap_err();
+    assert!(refused.message.contains(written), "{}", refused.message);
+}
+
+#[test]
 fn hand_sets_the_owner_and_has_harness_bind_the_conversation_for_its_sender() {
     let host = host_numbered_from(1104);
     open(&host, "t").unwrap();

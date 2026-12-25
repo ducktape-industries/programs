@@ -4,6 +4,8 @@
 use ::program::{Env, Error, MockChain, MockHost, Origin, Program as _, code};
 use abi::carrier::{self, halo};
 use abi::open::Later;
+use identity_contract::mock::Profiles as _;
+use identity_contract::{Kind, Profile};
 
 use super::{
     BOOKED, COMPUTE_CODE, PLACER, ROSTER_ASKED, STRANGER, Scheduler, UNROSTERED, as_key, asking,
@@ -20,6 +22,7 @@ pub(super) const OUTSIDER: u8 = 31;
 pub(super) const OPERATOR: u64 = 43;
 pub(super) const OPERATOR_KEY: u8 = 33;
 const PROGRAMS: [&str; 3] = ["compute", "egress", "model"];
+const BY_THE_VOTE: &str = "The validators' vote does it too. Ask each validator to send this op as a vote of the role halo";
 
 pub(super) fn placed() -> MockChain {
     placed_over(chain())
@@ -348,6 +351,27 @@ fn a_refused_place_says_why_the_nodes_computer_cannot_until_it_tells_what_it_can
 }
 
 #[test]
+fn a_place_refused_for_a_grant_its_owner_keeps_back_says_how_it_is_allowed_and_then_lands() {
+    let chain = placed();
+    owned_by(&chain, 20, OPERATOR);
+    let row = Grants {
+        grants: vec![Capability::Process, Capability::Shell],
+        targets: Vec::new(),
+    };
+    enacted(&chain, &granting("compute", Some(row))).unwrap();
+    let refused = place(&chain, OPERATOR_KEY, 20, "compute").unwrap_err();
+    let how = "its owner lets it take shell with ChangeAllowed";
+    assert!(refused.message.contains(how), "{}", refused.message);
+    let allowing = Op::ChangeAllowed {
+        node: key(20),
+        add: vec![Capability::Shell],
+        remove: Vec::new(),
+    };
+    (chain.submit(as_key(OPERATOR_KEY), PROGRAM, &allowing)).unwrap();
+    place(&chain, OPERATOR_KEY, 20, "compute").unwrap();
+}
+
+#[test]
 fn a_new_node_takes_every_default_grant_but_shell_and_only_its_owner_places_until_it_attaches() {
     let chain = placed();
     owned_by(&chain, 20, OPERATOR);
@@ -364,6 +388,8 @@ fn a_new_node_takes_every_default_grant_but_shell_and_only_its_owner_places_unti
     assert_eq!(hosting(&chain, 29), None);
     let refused = place(&chain, DEPLOYER, 20, "compute").unwrap_err();
     assert_eq!(refused.code, code::UNAUTHORIZED);
+    let ask = format!("Ask account {OPERATOR} to send this op");
+    assert!(refused.message.ends_with(&ask), "{refused}");
     let voted = Op::PlaceOn {
         node: key(20),
         program: "compute".into(),
@@ -408,6 +434,8 @@ fn a_new_node_takes_every_default_grant_but_shell_and_only_its_owner_places_unti
     ] {
         let refused = rule(&chain, OPERATOR_KEY, 0, asked).unwrap_err();
         assert_eq!(refused.code, code::UNAUTHORIZED);
+        let stand = format!("{:?}, reserved true", owners_terms(20, OPERATOR).labels);
+        assert!(refused.message.contains(&stand), "{}", refused.message);
     }
     let by_a_stranger = attach(&chain, DEPLOYER, 20, true).unwrap_err();
     assert_eq!(by_a_stranger.code, code::UNAUTHORIZED);
@@ -686,6 +714,8 @@ fn its_owner_or_the_vote_unlist_a_node_with_its_slots_and_no_one_else_does() {
     for by in [DEPLOYER, OUTSIDER] {
         let refused = chain.submit(as_key(by), PROGRAM, &unlist(20)).unwrap_err();
         assert_eq!(refused.code, code::UNAUTHORIZED);
+        let ask = format!("Ask account {OPERATOR} to send this op. {BY_THE_VOTE}");
+        assert!(refused.message.ends_with(&ask), "{refused}");
     }
     assert_eq!(placements_on(&chain, 20, None, 10).0.len(), 2);
     let unlisted = took(&chain, OPERATOR_KEY, &unlist(20)).unwrap();
@@ -701,6 +731,42 @@ fn its_owner_or_the_vote_unlist_a_node_with_its_slots_and_no_one_else_does() {
     assert!(owned(&chain, OPERATOR).is_empty());
     let unlisted = enacted(&chain, &unlist(21)).unwrap_err();
     assert_eq!(unlisted.code, code::NOT_FOUND);
+}
+
+#[test]
+fn an_owner_nobody_signs_for_is_not_sent_to_be_asked_and_the_votes_way_stands() {
+    let chain = placed();
+    hosted(&chain, 20);
+    chain.profile(Profile {
+        number: OPERATOR,
+        name: "speech".into(),
+        kind: Kind::System("speech".into()),
+    });
+    let nobody =
+        format!("Nobody signs for account {OPERATOR} here: it is the program speech's own");
+    let refused = |op: &Op| {
+        let refused = chain.submit(as_key(OUTSIDER), PROGRAM, op).unwrap_err();
+        assert_eq!(refused.code, code::UNAUTHORIZED);
+        refused.message
+    };
+    let placing = Op::PlaceOn {
+        node: key(20),
+        program: "compute".into(),
+        folder: None,
+    };
+    for op in [placing, Op::Unlist { node: key(20) }] {
+        let refused = refused(&op);
+        let ways = format!("{nobody}. {BY_THE_VOTE}");
+        assert!(refused.ends_with(&ways), "{refused}");
+    }
+    let allowing = Op::Allow {
+        node: key(20),
+        grants: Vec::new(),
+    };
+    for op in [allowing, Op::Claim { node: key(20) }] {
+        let refused = refused(&op);
+        assert!(refused.ends_with(&nobody), "{refused}");
+    }
 }
 
 fn owned(chain: &MockChain, owner: u64) -> Vec<Vec<u8>> {

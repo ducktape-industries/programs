@@ -11,9 +11,9 @@ use crate::rules::{
     lands, let_update, lets_update, listed_views, own, own_namespace, preparations, prepared,
     program_at, renames_at, roles_at, running, schedule_over, schedule_over_in, schedule_told,
     scheduled_page, section_in, sections, signers, sources, standing, told, unlanded_page,
-    upgraded, views_at, waiting,
+    upgraded, views_at, waiting, written,
 };
-use crate::{Genesis, Op, PROGRAM, Query, Reply};
+use crate::{Genesis, Op, Open, PROGRAM, Query, Reply};
 
 pub struct Programs;
 
@@ -197,6 +197,7 @@ impl Program for Programs {
                 let read = |code| sections.iter().map(move |name| section_in(ctx, code, name));
                 Reply::CarriedBy(entry.map(|entry| read(entry.code).collect()))
             }
+            Query::Written { code } => Reply::Written(Open::of(&written(ctx, code)?)),
         };
         Ok(shown.only(reply))
     }

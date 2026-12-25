@@ -7,7 +7,7 @@ use ::program::abi::open::Open;
 use ::program::{AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, code, hook};
 use store::{Item, Map, PageRequest, PageResponse, Renamed};
 
-use crate::{Day, Frame, Used};
+use crate::{Day, Frame, Sent, Used};
 
 pub(crate) const ACTED: Map<(AccountNumber, u64, u32), Frame> =
     Map::packed("a/", "acted/").brought_by("frames in packs");
@@ -135,6 +135,23 @@ pub(crate) fn acted(
     page: &PageRequest,
 ) -> Result<PageResponse<Frame>, Error> {
     Ok(ACTED.range_of(ctx, &account, page)?.map(|(_, frame)| frame))
+}
+
+pub(crate) fn sent(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    page: &PageRequest,
+) -> Result<PageResponse<Open<Sent>>, Error> {
+    let frames = acted(ctx, account, page)?;
+    Ok(frames.map(|frame| {
+        Open::of(&Sent {
+            height: frame.height,
+            position: frame.position,
+            time: frame.time,
+            program: frame.target,
+            applied: frame.applied,
+        })
+    }))
 }
 
 pub(crate) fn days(

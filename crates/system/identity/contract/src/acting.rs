@@ -1,7 +1,8 @@
-//! Which account a program acts as, and whether a run is the program's own message to itself.
+//! Which account a program acts as, whether a run is the program's own message to itself, and for
+//! which accounts nobody can be asked to sign.
 use program::{AccountNumber, Error, Origin, Principal, ProgramId, QueryCtx, unexpected_reply};
 
-use crate::{Query, Reply};
+use crate::{Category, Kind, Query, Reply};
 
 pub fn account_of(ctx: &QueryCtx, program: &ProgramId) -> Result<Option<AccountNumber>, Error> {
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
@@ -23,4 +24,23 @@ pub fn by_itself(ctx: &QueryCtx) -> Result<bool, Error> {
     let own = account_of(ctx, &env.program)?;
     let as_itself = matches!(env.sender, Some(Principal::Account(number)) if Some(number) == own);
     Ok(as_itself)
+}
+
+pub fn nobody_signs_for(number: AccountNumber, kind: &Kind) -> Option<String> {
+    let why = match kind {
+        Kind::User
+        | Kind::Program {
+            category: Category::Agent | Category::Other(_),
+            ..
+        } => return None,
+        Kind::Program {
+            category: Category::Resource,
+            ..
+        } => {
+            "it is a resource's, and only the program that keeps the resource acts as it".to_owned()
+        }
+        Kind::System(program) => format!("it is the program {program}'s own"),
+        Kind::Foreign { .. } => "it is an account of another network".to_owned(),
+    };
+    Some(format!("Nobody signs for account {number} here: {why}"))
 }

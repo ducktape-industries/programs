@@ -12,13 +12,19 @@ pub(crate) fn prepare(ctx: &ExecCtx) -> Result<(), Error> {
     // All fallible reads precede writes. The current role row, not a local
     // prepared flag, decides whether a declaration is already in force.
     let role = ctx.env().role(abi::role::SESSIONS)?.clone();
-    let asked = sessions_contract::Query::Session(session::Session {
+    let town = session::Session {
         program: ctx.env().program.clone(),
         room: ROOM.into(),
-    });
+    };
+    let asked = sessions_contract::Query::Session(town.clone());
     let current = match ctx.query::<_, sessions_contract::Reply>(role.clone(), &asked)? {
         sessions_contract::Reply::Session(row) => row,
         other => return Err(program::unexpected_reply(&role, "Session", &other)),
+    };
+    let asked = sessions_contract::Query::Failure(town);
+    let failed = match ctx.query::<_, sessions_contract::Reply>(role.clone(), &asked)? {
+        sessions_contract::Reply::Failure(failure) => failure.is_some(),
+        other => return Err(program::unexpected_reply(&role, "Failure", &other)),
     };
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     let asked = identity::Query::OfProgram {
@@ -44,7 +50,7 @@ pub(crate) fn prepare(ctx: &ExecCtx) -> Result<(), Error> {
     let declared_already = current.is_some_and(|row| row.declared == declared);
     let players_granted = player_grant.as_ref() == Some(&players);
     let leader_granted = leader_grant == Some(sessions_contract::leading());
-    let unchanged = declared_already && players_granted && leader_granted;
+    let unchanged = declared_already && !failed && players_granted && leader_granted;
     if unchanged {
         return Ok(());
     }

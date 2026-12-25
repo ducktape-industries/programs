@@ -24,7 +24,7 @@ fn as_crosspond(store: &MockHost) -> Env {
     crosspond_sending_as(itself)
 }
 
-fn issue(store: &MockHost, link: u64, account: u64, name: &str) -> u64 {
+pub(super) fn issue(store: &MockHost, link: u64, account: u64, name: &str) -> u64 {
     let op = Op::Foreign {
         link,
         account,

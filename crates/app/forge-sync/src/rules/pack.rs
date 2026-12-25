@@ -64,7 +64,7 @@ pub(crate) fn pack(
     let (placed, _) = halo_queue::slots(ctx, None, 1)?;
     if placed.is_empty() {
         return Err(wrong_state(
-            "this network builds no packs: forge-sync is placed on none of its nodes",
+            "no node of the network that holds the repository runs forge-sync, which packs the code a mirror takes: the owner of a node there places it with halo's PlaceOn, and Sync starts the mirror again",
         ));
     }
     let heard = protocol::heard::<ForgeSync>(ctx, peer.link)?;

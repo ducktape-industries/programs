@@ -57,6 +57,8 @@ model-wire = { path = "../../lib/model-wire" }
 base64 = { workspace = true }
 # an image is shown scaled to the side the model looks at, as a JPEG when that is fewer bytes
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+# a time a run is booked for, as a model writes it
+chrono = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 toml = { workspace = true }

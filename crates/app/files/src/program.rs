@@ -7,7 +7,7 @@ use abi::role::halo::Capability;
 
 use crate::commit::commit;
 use crate::queries;
-use crate::{Op, Query, Reply};
+use crate::{GuardKey, Op, Query, Reply, guard_key};
 
 pub struct Files;
 
@@ -276,6 +276,15 @@ impl Program for Files {
                 Ok(Reply::Guarded(match crate::sight::hidden(ctx, &path)? {
                     true => None,
                     false => crate::guards::guarded(ctx, &path)?,
+                }))
+            }
+            Query::GuardKey { path } => {
+                Ok(Reply::GuardKey(match crate::sight::hidden(ctx, &path)? {
+                    true => None,
+                    false => crate::guards::guarded(ctx, &path)?.map(|guarded| GuardKey {
+                        key: guard_key(&guarded),
+                        guarded,
+                    }),
                 }))
             }
             Query::Homes { accounts } => Ok(Reply::Homes(crate::homes::homes(ctx, accounts)?)),

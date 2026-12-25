@@ -2,7 +2,8 @@
 
 the hook the kernel tells of every frame a block carries
 ([roles.md](../../../docs/roles.md), "Hooks"): it keeps each frame an account acted in (its
-place, time, signer, target and whether it applied) newest first by that account (`Acted`), and
+place, time, signer, target and whether it applied) newest first by that account (`Sent`, and
+`Acted` with each signer's whole key), and
 counts the account's frames by program (`UsedBy` answers the accounts asked, `Used` pages through
 all) and by the hour of each UTC day (`Days`), so a
 reader adds a day up by its own midnights. Every frame, and every frame by signing key, is the

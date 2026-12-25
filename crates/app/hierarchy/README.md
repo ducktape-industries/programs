@@ -148,10 +148,12 @@ whose resources go in, not secrecy: a node that reads the chain's blocks reads i
   others. `file_by_path` passes over another account's kept folders, and a registration's `under`
   never files into one, since the registering program is not its owner; `register_made` files into
   its maker's own.
-- **Going in.** An entry goes in only when its program says the owner alone holds it. The program
-  names, as itself, with `keep {hooks}`, a query of its own the workspace asks as
-  `[alone.query] ++ borsh((rest, account))`, answered `[alone.reply] ++ borsh(bool)`, where `rest`
-  is the address after the program's id. A program that names none keeps its resources out.
+- **Going in.** An entry goes in only when its program says the owner alone holds it: they made it,
+  hold it themselves and nobody else has changed it, so what an agent made for them stays out and
+  the refusal says to make a new one as that account. The program names, as itself, with
+  `keep {hooks}`, a query of its own the workspace asks as `[alone.query] ++ borsh((rest, account))`,
+  answered `[alone.reply] ++ borsh(bool)`, where `rest` is the address after the program's id. A
+  program that names none keeps its resources out.
 - **Told.** When whom an entry is kept for changes (`file`, `unfile`, or a program's members-only
   `register` taking it out), the workspace sends its program the op
   `[kept] ++ borsh(rest)`, so the program reads `kept` for who reads it now, keeps that as a row of

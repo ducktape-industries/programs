@@ -1197,7 +1197,7 @@ fn a_heard_post_names_the_client_its_poster_signed_from() {
     let text = sent["messages"][0]["content"][0]["text"].as_str().unwrap();
     assert!(
         text.starts_with(&format!(
-            "heard owed=1 from=Ada/{} client=ducktape-app/1 (linux; cef) why=mention at=\"general\" post=ducktape-industries/chat:room:general seq=1\n",
+            "heard owed=1 from=Ada/{} client=ducktape-app/1 (linux; cef) why=mention at=\"general\" post=ducktape-industries/chat:room:general seq=1 time=",
             world.ada
         )),
         "{text}"
@@ -1245,7 +1245,7 @@ fn a_chat_that_answers_no_clients_still_wakes_the_agent_naming_none() {
     let text = sent["messages"][0]["content"][0]["text"].as_str().unwrap();
     assert!(
         text.starts_with(&format!(
-            "heard owed=1 from=Ada/{} why=mention at=\"general\" post=ducktape-industries/chat:room:general seq=1\n",
+            "heard owed=1 from=Ada/{} why=mention at=\"general\" post=ducktape-industries/chat:room:general seq=1 time=",
             world.ada
         )),
         "{text}"
@@ -1308,7 +1308,7 @@ fn a_mention_by_its_manager_asks_the_model_in_the_agents_conversation() {
     let text = sent["messages"][0]["content"][0]["text"].as_str().unwrap();
     assert!(
         text.starts_with(&format!(
-            "heard owed=1 from=Ada/{} why=mention at=\"general\" post=ducktape-industries/chat:room:general seq=1\n",
+            "heard owed=1 from=Ada/{} why=mention at=\"general\" post=ducktape-industries/chat:room:general seq=1 time=",
             world.ada
         )),
         "{text}"

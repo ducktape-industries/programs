@@ -268,7 +268,7 @@ pub(crate) fn create_folder(
     spot: &Spot,
 ) -> Result<FolderId, Error> {
     let by = writer(ctx)?;
-    writes_in(by, keeper(ctx, &under(parent))?)?;
+    writes_in(ctx, by, keeper(ctx, &under(parent))?)?;
     let id = make_folder(ctx, by, named(name)?, description, parent, spot)?;
     ctx.set_return_data(abi::encode(&id));
     Ok(id)
@@ -290,7 +290,7 @@ pub(crate) fn create_kept(
 pub(crate) fn rename_folder(ctx: &ExecCtx, folder: FolderId, name: &str) -> Result<(), Error> {
     let by = writer(ctx)?;
     let mut row = stored_folder(ctx, folder)?;
-    writes_in(by, keeper(ctx, &Parent::Folder(folder))?)?;
+    writes_in(ctx, by, keeper(ctx, &Parent::Folder(folder))?)?;
     let name = named(name)?;
     if row.name == name {
         return Ok(());
@@ -310,7 +310,7 @@ pub(crate) fn describe_folder(
 ) -> Result<(), Error> {
     let by = writer(ctx)?;
     let mut row = stored_folder(ctx, folder)?;
-    writes_in(by, keeper(ctx, &Parent::Folder(folder))?)?;
+    writes_in(ctx, by, keeper(ctx, &Parent::Folder(folder))?)?;
     let description = description.trim();
     if row.description == description {
         return Ok(());
@@ -328,7 +328,7 @@ fn moves_within_its_keeping(
     parent: Option<FolderId>,
 ) -> Result<(), Error> {
     if let Some(owner) = KEPT_FOLDERS.get(ctx, &folder)? {
-        writes_in(by, Some(owner))?;
+        writes_in(ctx, by, Some(owner))?;
         return match parent {
             None => Ok(()),
             Some(_) => Err(invalid(format!(
@@ -338,8 +338,8 @@ fn moves_within_its_keeping(
     }
     let from = keeper(ctx, &Parent::Folder(folder))?;
     let to = keeper(ctx, &under(parent))?;
-    writes_in(by, from)?;
-    writes_in(by, to)?;
+    writes_in(ctx, by, from)?;
+    writes_in(ctx, by, to)?;
     match from == to {
         true => Ok(()),
         false => Err(invalid(format!(
@@ -387,7 +387,7 @@ pub(crate) fn delete_folder(ctx: &ExecCtx, folder: FolderId) -> Result<(), Error
         None => return Err(gone(ctx, folder)?),
     };
     let kept = keeper(ctx, &Parent::Folder(folder))?;
-    writes_in(by, kept)?;
+    writes_in(ctx, by, kept)?;
     let held_by_it = Holder::Folder(folder);
     let in_order = ORDER.prefix_of(&held_by_it);
     let holds_anything = first_key(ctx, &held_by_it, in_order)?.is_some();
@@ -555,7 +555,7 @@ pub(crate) fn unfile_kept(ctx: &ExecCtx, addresses: &[String]) -> Result<(), Err
 
 fn out_of_what_holds_it(ctx: &ExecCtx, by: AccountNumber, filed: &str) -> Result<(), Error> {
     let owner = kept(ctx, &Child::Entry(filed.to_owned()))?;
-    writes_in(by, owner)?;
+    writes_in(ctx, by, owner)?;
     let (Some(_), Some(from)) = (owner, filed_under(ctx, filed)?) else {
         return take_out(ctx, filed);
     };

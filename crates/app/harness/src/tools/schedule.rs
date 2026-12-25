@@ -1,5 +1,5 @@
-//! Tools over runs the agent books for a later block: harness books each with the scheduler and,
-//! as its block ends, sends its op as the agent; what it did comes back to the conversation that
+//! Tools over runs the agent books for a later time or block: harness books each with the scheduler
+//! and, as its block ends, sends its op as the agent; what it did comes back to the conversation that
 //! booked it. The agent lists its runs and cancels one before it runs.
 use ::program::{Error, ExecCtx, invalid, unexpected_reply};
 use serde::Deserialize;
@@ -7,13 +7,14 @@ use serde_json::{Value, json};
 
 use super::interface::encoded;
 use super::{LISTED, Run, Seat, Tool, ahead, cursor_schema, object, write};
-use crate::bookings::newest;
+use crate::bookings::{booked_for, newest};
 use crate::schema::schema_of;
 use crate::{Booking, Op, PROGRAM, Ran};
 use borsh_json::discover::program_input as program_schema;
 
 #[derive(Deserialize)]
 pub(crate) struct BookArgs {
+    time: Option<String>,
     height: Option<u64>,
     #[serde(rename = "in")]
     blocks: Option<u64>,
@@ -23,15 +24,29 @@ pub(crate) struct BookArgs {
 
 pub(crate) struct Book;
 
-fn when(ctx: &ExecCtx, height: Option<u64>, blocks: Option<u64>) -> Result<u64, Error> {
-    match (height, blocks) {
-        (Some(height), None) => Ok(height),
-        (None, Some(blocks)) => ahead(ctx, blocks),
-        (Some(_), Some(_)) => Err(invalid(
-            "a run is booked at a height or in a number of blocks, not both: give height or in",
+fn booked(ctx: &ExecCtx, seat: &Seat, args: BookArgs) -> Result<Op, Error> {
+    let payload = encoded(ctx, &args.program, &args.op)?;
+    let (target, thread) = (args.program, Some(seat.thread));
+    let at = |height| Op::Book {
+        height,
+        target: target.clone(),
+        payload: payload.clone(),
+        thread,
+    };
+    match (args.time, args.height, args.blocks) {
+        (Some(time), None, None) => Ok(Op::BookAt {
+            time: crate::clock::ahead(ctx, &time)?,
+            target,
+            payload,
+            thread,
+        }),
+        (None, Some(height), None) => Ok(at(height)),
+        (None, None, Some(blocks)) => Ok(at(ahead(ctx, blocks)?)),
+        (None, None, None) => Err(invalid(
+            "a run needs its moment: a time such as 2027-01-04T09:00:00+09:00, in, a number of blocks from the block the call runs in, or a height",
         )),
-        (None, None) => Err(invalid(
-            "a run needs its block: a height, or in, a number of blocks from the block the call runs in",
+        _ => Err(invalid(
+            "a run is booked for one moment: give time, in or height, not two of them",
         )),
     }
 }
@@ -41,15 +56,16 @@ impl Tool for Book {
     const DOING: &'static str = "booking a change";
     const ICON: &'static str = "calendar-clock";
     const OWN_AFFAIR: bool = true;
-    const DESCRIPTION: &'static str = "Book an op to run as your own account at a later block: a program and an op as network_call takes them, and its block: a `height`, or `in`, a number of blocks counted from the block the call runs in, which stays right however long the reply that makes the call took to come. As that block ends, harness sends the op as you, and what it did, or why it was refused, arrives in this conversation as a message, so a run booked for a block wakes you then. What it did reads as network_call's answer does: an HTTP request the program bound to the egress role answers whole as `status`, `headers` and `body`, any other output in `returned` in the shape network_schema's `returns` gives for the op, and output that does not read so as `unread`, why it does not, with its length in bytes (`len`) and their `sha256`, never the bytes themselves. A refused run is not tried again. Answers the run's entry number, which schedule_list shows and schedule_cancel takes.";
+    const DESCRIPTION: &'static str = "Book an op to run as your own account later: a program and an op as network_call takes them, and its moment: a `time`, which holds however fast or slow blocks come, or `in`, a number of blocks counted from the block the call runs in, or a `height`. As that block ends, harness sends the op as you, and what it did, or why it was refused, arrives in this conversation as a message, so a run booked wakes you then. A post booked so says words you know already. For what you have to look up or decide then, book harness `note_to_self` with what to do as its text: its answer is those words, posted nowhere and notifying nobody, but readable on chain by anyone, so put no secret in them. A run runs once: for something every day, book the next each time you wake. What it did reads as network_call's answer does: an HTTP request the program bound to the egress role answers whole as `status`, `headers` and `body`, any other output in `returned` in the shape network_schema's `returns` gives for the op, and output that does not read so as `unread`, why it does not, with its length in bytes (`len`) and their `sha256`, never the bytes themselves. A refused run is not tried again. Answers the run's entry number, which schedule_list shows and schedule_cancel takes.";
     const WRITES: bool = true;
     type Args = BookArgs;
 
     fn schema() -> Value {
         object(
             json!({
-                "height": { "type": "integer", "description": "the block to run at, later than the current one; give this or in" },
-                "in": { "type": "integer", "minimum": 1, "description": "instead of height: how many blocks after the block this call runs in, counted when it runs" },
+                "time": { "type": "string", "description": "when to run: the date, the time of day and how far its zone is from UTC, like 2027-01-04T09:00:00+09:00. The run comes in the first block at or past it. Each message you hear says when it came (time=, in UTC)" },
+                "in": { "type": "integer", "minimum": 1, "description": "instead of time: how many blocks after the block this call runs in, counted when it runs; valset's block_time says how many milliseconds one takes" },
+                "height": { "type": "integer", "description": "instead of time: the block to run at, later than the current one" },
                 "program": program_schema(),
                 "op": { "description": "the op, in the program's op shape" },
             }),
@@ -58,14 +74,7 @@ impl Tool for Book {
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: BookArgs) -> Result<Run, Error> {
-        let height = when(ctx, args.height, args.blocks)?;
-        let payload = encoded(ctx, &args.program, &args.op)?;
-        let book = Op::Book {
-            height,
-            target: args.program,
-            payload,
-            thread: Some(seat.thread),
-        };
+        let book = booked(ctx, seat, args)?;
         Ok(write(ctx.env().program.clone(), abi::encode(&book)))
     }
 
@@ -104,19 +113,22 @@ fn told(ran: &Ran) -> Value {
     answer.flatten().unwrap_or_else(|| json!(ran.text))
 }
 
-fn listed(ctx: &ExecCtx, booking: &Booking) -> Value {
+fn listed(ctx: &ExecCtx, booking: &Booking) -> Result<Value, Error> {
+    let time = booked_for(ctx, booking.entry)?.map(crate::clock::utc);
     let ran = booking
         .ran
         .as_ref()
         .map(|ran| json!({ "height": ran.height, "failed": ran.failed, "text": told(ran) }));
-    json!({
+    let height = time.is_none().then_some(booking.height);
+    Ok(json!({
         "entry": booking.entry,
         "booked": booking.booked,
-        "height": booking.height,
+        "time": time,
+        "height": height,
         "program": booking.target,
         "op": op_of(ctx, booking),
         "ran": ran,
-    })
+    }))
 }
 
 impl Tool for List {
@@ -124,14 +136,14 @@ impl Tool for List {
     const DOING: &'static str = "reading its bookings";
     const ICON: &'static str = "calendar-clock";
     const OWN_AFFAIR: bool = true;
-    const DESCRIPTION: &'static str = "Your booked runs, newest first, limit of them (20 if omitted), with pending_only only the ones still waiting: each one's entry number, the block it was booked at and the block it runs at (`height`), its program and op, and once it ran, what it did (`ran`: its block, whether it was refused, and `text`: what the op answered, read as network_call reads it, or why it was refused), or null while it waits. `next` reads the older ones.";
+    const DESCRIPTION: &'static str = "Your booked runs, newest first, limit of them (20 if omitted), with pending_only only the ones still waiting: each one's entry number, the block it was booked in, when it runs (`time`, for one booked for a time that waits still, else `height`, the block), its program and op, and once it ran, what it did (`ran`: its block, whether it was refused, and `text`: what the op answered, read as network_call reads it, or why it was refused), or null while it waits. `next` reads the older ones.";
     type Args = ListArgs;
 
     fn schema() -> Value {
         object(
             json!({
                 "limit": { "type": "integer", "minimum": 1, "description": "how many runs; 20 if omitted" },
-                "pending_only": { "type": "boolean", "description": "only the runs still waiting for their block" },
+                "pending_only": { "type": "boolean", "description": "only the runs that wait still" },
                 "cursor": cursor_schema(),
             }),
             &[],
@@ -146,7 +158,8 @@ impl Tool for List {
         let from = args.cursor.as_deref().map(below).transpose()?;
         let pending = args.pending_only.unwrap_or(false);
         let (found, older) = newest(ctx, seat.agent, from, limit, pending)?;
-        let runs: Vec<Value> = found.iter().map(|booking| listed(ctx, booking)).collect();
+        let runs = found.iter().map(|booking| listed(ctx, booking));
+        let runs = runs.collect::<Result<Vec<Value>, Error>>()?;
         let next = older.map(|entry| abi::hex(&entry.to_be_bytes()));
         Ok(Run::Done(json!({ "runs": runs, "next": next })))
     }

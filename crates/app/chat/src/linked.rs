@@ -916,16 +916,44 @@ pub(crate) fn open_pond(ctx: &ExecCtx, link: LinkId) -> Result<(), Error> {
             row.name
         )));
     };
-    let owner = holder_of_links(ctx, &crosspond)?;
     let id = crate::pond_channel_id(link);
-    let name = format!("pond/{}-{}", row.name, first_eight_hex_digits(&row.network));
     let peer = Peer {
         link,
         channel_id: crate::pond_channel_id(theirs),
     };
+    if let Some(holder) = held_by_another(ctx, &id)? {
+        return kept_as_its_holder_has_it(ctx, &id, &peer, &holder);
+    }
+    let owner = holder_of_links(ctx, &crosspond)?;
+    let name = format!("pond/{}-{}", row.name, first_eight_hex_digits(&row.network));
     crate::ops::open_pond(ctx, &owner, &id, name)?;
     PEERS.put(ctx, &id, &peer);
     record_handed_to(ctx, &id, &owner)
+}
+
+fn held_by_another(ctx: &ExecCtx, id: &str) -> Result<Option<ownership_contract::Party>, Error> {
+    let chat = ownership_contract::Party::Account(ctx.sender_account()?);
+    let owner = ownership_contract::recorded_owner(ctx, crate::owned_key(id))?;
+    Ok(owner.filter(|owner| *owner != chat))
+}
+
+fn kept_as_its_holder_has_it(
+    ctx: &ExecCtx,
+    id: &String,
+    peer: &Peer,
+    holder: &ownership_contract::Party,
+) -> Result<(), Error> {
+    if PEERS.get(ctx, id)?.as_ref() == Some(peer) {
+        return Ok(());
+    }
+    let link = format!(
+        "a Link of {id} to {} over link {}",
+        peer.channel_id, peer.link
+    );
+    let next = ownership_contract::signer::asked_to_sign(ctx, holder, &link)?;
+    Err(unauthorized(format!(
+        "{id} is open already, not linked to its peer, and {holder} holds it: whoever may rename a room links it. {next}"
+    )))
 }
 
 fn holder_of_links(ctx: &QueryCtx, crosspond: &ProgramId) -> Result<Principal, Error> {

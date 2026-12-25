@@ -190,7 +190,7 @@ Every run is asked of its halo as one `Steps` ask; a halo whose `process.takes` 
   caller and answers the call when the run ends, so a signed `run` is refused `wrong_state`. The
   run is the account the calling program acts for, or the program's own account. An account
   runs through a program that calls compute for it: harness runs an agent's tool step that names
-  `compute` (harness's tool files).
+  `compute` (harness's guide, "### Running on a compute machine").
 - `check`: a program's call, by the contract a CI program keeps with whoever runs its checks
   (`forge_ci_contract::runner`). An offered check is one run of the calling program's own account.
   compute claims the check once, with the run's `duck://` address, as a node is first handed the run,

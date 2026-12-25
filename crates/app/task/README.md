@@ -147,7 +147,7 @@ The task view's questions stand on the node: a page of each open section and of 
 Anyone may call every op on any task except `Announced` (the subscriptions role only), `Forged` and `Posted` (refused: task hears forge and conversations through the subscriptions role), and `SetThreads`, task's own setting, which only the validators' vote or an account holding task's name (programs `Owner`) sends.
 
 - `Create { title, owner, requester, now, links }`: `Open` with an empty brief.
-- `Open { title, owner, requester, now, links, brief }`: anyone. A blank title, or a link that is not a duck:// address naming something, is refused. Returns the task's number. It files nothing in the workspace.
+- `Open { title, owner, requester, now, links, brief }`: anyone. A blank title is refused, and so is a link `ducklink` does not read (one without its network's salt, or a bare path), saying how a link to something on this network starts. Returns the task's number. It files nothing in the workspace.
 - `OpenUnder { title, owner, requester, now, links, brief, parent }`: anyone. `Open`, the task filed under `parent` in the workspace, and the message `parent` names linked (Where it sits in the workspace, above). A parent not in its one spelling refuses the whole open; where the workspace holds no filing under `parent` the task stays Ungrouped.
 - `CarryOn`: anyone: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it.
 - `RegisterExisting { list }`: anyone. Walks the tasks in number order, `list.limit` a call, registers each for everyone with the program filling the hierarchy role and, on the call that reaches the end, sends `RegistersAll`. Answers the cursor for `list.after`, null once the walk is done.
@@ -165,11 +165,11 @@ Anyone may call every op on any task except `Announced` (the subscriptions role 
 - `SetStages { task, stages, at }`, `ReachStage { task, at }`: anyone. The same over whatever stands, for a writer from before them.
 - `Hand { task, owner, conversation }`: an account whom harness lets bind that conversation (its agent, or whom its lists admit, such as its manager). Refused for a finished task.
 - `Retitle { task, title }`: anyone; a blank title is refused.
-- `Link { task, link }`, `Unlink { task, link }`: anyone. Linking one already linked, or unlinking one not linked, writes nothing. An open task's link is named by its owner as it is kept or dropped.
+- `Link { task, link }`, `Unlink { task, link }`: anyone. `Link` judges a link as `Open` does. Linking one already linked, or unlinking one not linked, writes nothing. An open task's link is named by its owner as it is kept or dropped.
 - `Note { task, text }`: anyone; a blank note is refused.
 - `FileByStatus { limit }`: anyone. Files up to `limit` more `t/` rows, from where the last call stopped, in `bn/` and `bc/` under the task's status, and a finished one in `f/`, skipping one filed already, so a status moved before the walk reaches a task is counted once; returns whether it reached the end, and the call after that starts a new walk. An upgrade walks it by itself (`src/upgrade.rs`).
 - `SetThreads { on }`: only the validators' vote or an account holding task's name. Sends conversations `Switch { Threads, on }` as task, and task keeps nothing of it: conversations holds the switch. Off, a reply in a thread at `task/<n>` is refused and the app offers none; threads already there stay readable. They are off from init until it turns them on.
-- `SetLinkKind { task, link, kind }`: anyone. Links the address first when it is not linked (a `Linked` step), then marks it with the trimmed kind, a blank kind clearing the mark; each change is a `Kind` step and unchanged writes nothing. A link that is not a duck:// address naming something is refused.
+- `SetLinkKind { task, link, kind }`: anyone. Links the address first when it is not linked (a `Linked` step), then marks it with the trimmed kind, a blank kind clearing the mark; each change is a `Kind` step and unchanged writes nothing. A link is judged as `Open` judges it.
 
 ## Queries
 

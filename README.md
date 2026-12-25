@@ -12,7 +12,7 @@ that link core alongside the SDK use that same revision so their ABI types agree
 - [Roles and accounts](docs/roles.md)
 - [SDK](docs/sdk.md)
 - [Building an agent workspace](docs/ducktape-for-self-improvement.md)
-- [Tool files](docs/tool-files.md)
+- [Tool files](crates/app/harness/README.md#tool-files)
 - [Widgets](docs/widgets.md)
 
 ## Crates

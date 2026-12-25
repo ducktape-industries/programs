@@ -1743,6 +1743,25 @@
       }
     ],
     [
+      "Guarded",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "record",
+                "Option<Record>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "HashKind",
       {
         "enum": {
@@ -5285,6 +5304,26 @@
       }
     ],
     [
+      "Option<Record>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Record"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Resource>",
       {
         "enum": {
@@ -6734,8 +6773,28 @@
               70,
               "MergeStanding",
               "Query__MergeStanding"
+            ],
+            [
+              71,
+              "Access",
+              "Query__Access"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Access",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -8054,6 +8113,29 @@
       }
     ],
     [
+      "Record",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owner",
+                "Party"
+              ],
+              [
+                "policy",
+                "u64"
+              ],
+              [
+                "kind",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "RefDecided",
       {
         "struct": {
@@ -8455,8 +8537,36 @@
               67,
               "MergeStanding",
               "Reply__MergeStanding"
+            ],
+            [
+              68,
+              "Access",
+              "Reply__Access"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Access",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "push",
+                "Guarded"
+              ],
+              [
+                "settings",
+                "Guarded"
+              ]
+            ]
+          }
         }
       }
     ],

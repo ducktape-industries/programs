@@ -6,7 +6,7 @@ use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx};
 
 use crate::agents::{attributed, card, close, setup};
-use crate::bookings::{book, run_booked, unbook};
+use crate::bookings::{Due, book, run_booked, unbook};
 use crate::conversations::{fork_thread, new_thread, open_thread};
 use crate::streams::streamed;
 use crate::unheard::{Unheard, hear};
@@ -323,6 +323,7 @@ impl Program for Harness {
             Query::Bookings { agent, page } => {
                 Ok(Reply::Bookings(bookings::bookings(ctx, agent, &page)?))
             }
+            Query::BookedFor { entry } => Ok(Reply::BookedFor(bookings::booked_for(ctx, entry)?)),
             Query::Booking { entry } => Ok(Reply::Booking(bookings::booking(ctx, entry)?)),
             Query::UnderWay { thread, page } => Ok(Reply::UnderWay(crate::under_way::under_way(
                 ctx, thread, &page,
@@ -578,7 +579,14 @@ impl Awaiting for Harness {
                 target,
                 payload,
                 thread,
-            } => book(&ctx, height, target, payload, thread).await,
+            } => book(&ctx, Due::At(height), target, payload, thread).await,
+            Op::BookAt {
+                time,
+                target,
+                payload,
+                thread,
+            } => book(&ctx, Due::For(time), target, payload, thread).await,
+            Op::NoteToSelf { text } => crate::bookings::noted(&ctx, &text),
             Op::Unbook { entry } => unbook(&ctx, entry).await,
             Op::RunBooked => run_booked(&ctx).await,
             Op::Resume { thread } => resume::resume(ctx, thread).await,

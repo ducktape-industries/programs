@@ -20,10 +20,14 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         }
     };
     if request.trim().is_empty() {
-        return Err(invalid("name this request"));
+        return Err(invalid(
+            "request is blank: give this op a name you have not used on any sketch, so one sent twice lands once",
+        ));
     }
     if RECEIPTS.has(ctx, &(by, request.clone())) {
-        return Err(already_exists("read the receipt of this request"));
+        return Err(already_exists(format!(
+            "you sent a request named {request:?} before, so nothing was done now: Receipt answers what that one did, and a new action takes a new name"
+        )));
     }
     let tick = next(CLOCK.get(ctx)?.unwrap_or_default())?;
     let creates = matches!(op, Op::Create { .. });
@@ -77,9 +81,11 @@ fn create(ctx: &ExecCtx, title: String) -> Result<Receipt, Error> {
 }
 
 pub(crate) fn object(ctx: &QueryCtx, board: u64, id: u64) -> Result<Object, Error> {
-    OBJECTS
-        .get(ctx, &(board, id))?
-        .ok_or_else(|| not_found(format!("no object {id} on sketch {board}")))
+    OBJECTS.get(ctx, &(board, id))?.ok_or_else(|| {
+        not_found(format!(
+            "sketch {board} has no object {id}: Objects lists the ones it has"
+        ))
+    })
 }
 
 /// The account that made a change of a board, as a refusal names it.
@@ -147,7 +153,10 @@ pub(crate) fn guards(
 
 fn past(board: &Board, since: u64) -> Result<(), Error> {
     if since > board.change {
-        return Err(invalid("the referenced change does not exist"));
+        return Err(invalid(format!(
+            "since {since} is past sketch {}'s last change, {}: name the change you read it at",
+            board.id, board.change
+        )));
     }
     Ok(())
 }
@@ -158,31 +167,37 @@ fn resolve(value: &mut Value, names: &BTreeMap<String, u64>) -> Result<(), Error
         return Ok(());
     };
     if let Target::New(name) = target {
-        *target = Target::Object(
-            *names
-                .get(name)
-                .ok_or_else(|| invalid("unknown name in this edit"))?,
-        );
+        let added = names.get(name).copied().ok_or_else(|| {
+            invalid(format!(
+                "no Add of this edit is named {name:?}: New points at an object the same edit adds, Object at one the sketch has"
+            ))
+        })?;
+        *target = Target::Object(added);
     }
     Ok(())
 }
 
 fn validate(kind: Kind, value: &Value) -> Result<(), Error> {
-    let allowed = kind.takes(value)
-        && match value {
-            Value::Links(_) | Value::Life(_) => false,
-            Value::Area(area) => {
-                area.origin.x.checked_add_unsigned(area.width).is_some()
-                    && area.origin.y.checked_add_unsigned(area.height).is_some()
-            }
-            Value::Weight(n) | Value::Size(n) => *n != 0,
-            Value::Group(Some(key)) => !key.is_empty(),
-            _ => true,
-        };
-    if !allowed {
-        return Err(invalid(format!("invalid {:?} on {kind:?}", value.field())));
+    let field = value.field();
+    if !kind.takes(value) {
+        return Err(invalid(format!("{kind:?} takes no {field:?}")));
     }
-    Ok(())
+    let wrong = match value {
+        Value::Links(_) => Some("is counted by the sketch, never set"),
+        Value::Life(_) => Some("is not set: Add makes an object and Delete takes it away"),
+        Value::Area(area) => {
+            let ends = area.origin.x.checked_add_unsigned(area.width).is_some()
+                && area.origin.y.checked_add_unsigned(area.height).is_some();
+            (!ends).then_some("ends past the largest coordinate")
+        }
+        Value::Weight(0) | Value::Size(0) => Some("is a multiplier of at least 1"),
+        Value::Group(Some(key)) if key.is_empty() => Some("is null or a name, never blank"),
+        _ => None,
+    };
+    match wrong {
+        Some(wrong) => Err(invalid(format!("{field:?} {wrong}"))),
+        None => Ok(()),
+    }
 }
 
 fn write(
@@ -200,7 +215,7 @@ fn write(
         resolve(&mut value, names)?;
         let field = value.field();
         if !written.insert(field) {
-            return Err(invalid("set each field only once"));
+            return Err(invalid(format!("{field:?} is named twice for one object")));
         }
         if obj.value(field) != Some(&value) {
             obj.write(Cell {
@@ -222,9 +237,10 @@ fn add(
     names: &BTreeMap<String, u64>,
 ) -> Result<Delta, Error> {
     if (kind == Kind::Stroke) != (points > 0) {
-        return Err(invalid(
-            "only a stroke has points and it needs at least one",
-        ));
+        return Err(invalid(match kind {
+            Kind::Stroke => "a Stroke needs its points, at least one",
+            _ => "only a Stroke has points: leave them empty for every other kind",
+        }));
     }
     let mut after = Object {
         id,
@@ -261,9 +277,13 @@ fn add(
         after.area().is_some()
     };
     if !complete {
-        return Err(invalid(
-            "supply both ends for a connector or an area for a shape",
-        ));
+        return Err(invalid(format!(
+            "{kind:?} needs {} among its values",
+            match kind.connector() {
+                true => "Start and End",
+                false => "an Area",
+            }
+        )));
     }
     Ok(Delta {
         before: None,
@@ -383,7 +403,7 @@ fn renamed(ctx: &QueryCtx, board: &Board, title: &str, since: u64) -> Result<(),
 
 fn once(slot: &mut Option<String>, title: String) -> Result<(), Error> {
     match slot.replace(title) {
-        Some(_) => Err(invalid("rename only once")),
+        Some(_) => Err(invalid("an edit names its sketch once")),
         None => Ok(()),
     }
 }
@@ -396,7 +416,7 @@ fn apply(ctx: &ExecCtx, by: u64, request: &str, edit: Edit) -> Result<Receipt, E
     });
     guards(ctx, &board, &edit.guards, &deletes.collect())?;
     if edit.actions.is_empty() {
-        return Err(invalid("name at least one action"));
+        return Err(invalid("actions is empty: an edit holds at least one"));
     }
     let seq = next(board.change)?;
     let mut names = BTreeMap::new();
@@ -406,7 +426,9 @@ fn apply(ctx: &ExecCtx, by: u64, request: &str, edit: Edit) -> Result<Receipt, E
             let duplicate = names.insert(name.clone(), board.last).is_some();
             let bad_name = name.is_empty() || duplicate;
             if bad_name {
-                return Err(invalid("give each new object a distinct nonempty name"));
+                return Err(invalid(format!(
+                    "each Add takes a name of its own within the edit, not blank: {name:?} is not"
+                )));
             }
         }
     }
@@ -452,8 +474,11 @@ fn apply(ctx: &ExecCtx, by: u64, request: &str, edit: Edit) -> Result<Receipt, E
         let Some(change) = change else {
             continue;
         };
-        if changes.insert(change.after.id, change).is_some() {
-            return Err(invalid("combine changes to one object"));
+        let id = change.after.id;
+        if changes.insert(id, change).is_some() {
+            return Err(invalid(format!(
+                "object {id} is in two actions of this edit: put all its changes in one"
+            )));
         }
     }
     let title = title.filter(|after| *after != board.title);
@@ -581,7 +606,10 @@ pub(crate) fn reconnect(
             let created = o.cell(Field::Life).is_some_and(|c| c.origin == *number);
             let removing = created && !o.alive() && o.links() != 0;
             if removing {
-                return Err(stale(format!("another connection needs object {}", o.id)));
+                return Err(stale(format!(
+                    "undoing this takes object {} away, and a line drawn since ends on it: move that line first",
+                    o.id
+                )));
             }
         }
     }

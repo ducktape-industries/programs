@@ -33,7 +33,7 @@ fn service_name(service: &str) -> Result<(), Error> {
 pub(crate) fn registered(ctx: &QueryCtx, name: &str) -> Result<ServiceRow, Error> {
     SERVICES
         .get(ctx, &name.to_owned())?
-        .ok_or_else(|| not_found(format!("no service named {name} is registered")))
+        .ok_or_else(|| not_found(format!("no service named {name} is registered: Services lists those that are, and http asks any address of the web")))
 }
 
 pub(crate) fn steered(ctx: &ExecCtx, name: &str) -> Result<(), Error> {
@@ -204,7 +204,8 @@ fn keys_of(ctx: &ExecCtx, name: &str, nodes: Vec<Vec<u8>>) -> Result<(), Error> 
 fn voted(ctx: &QueryCtx, name: &str) -> Result<(), Error> {
     if ctx.env().authority().is_err() {
         return Err(unauthorized(format!(
-            "{name} is egress's own service: only the validators' vote chooses who serves it"
+            "{name} is egress's own service: only the validators' vote chooses who serves it. {}",
+            ctx.env().ask_to_vote(abi::role::EGRESS)
         )));
     }
     Ok(())
@@ -567,7 +568,9 @@ pub(crate) async fn request(
     delivery: Delivery,
     wait: Option<u64>,
 ) -> Result<(), Error> {
-    ctx.env().sending_program()?;
+    ctx.env().sending_program().map_err(|_| {
+        unauthorized("a request is answered to the program that asks for it: an agent sends one with network_call, which harness makes such a call")
+    })?;
     let called = matches!(ctx.env().cause, Cause::Call { .. });
     if !called {
         return Err(wrong_state(

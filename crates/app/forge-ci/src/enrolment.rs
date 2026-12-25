@@ -11,12 +11,17 @@ use crate::forge::Heads;
 use crate::state::{ENROLLED, LAST_RUN};
 use crate::{asks, checks, events, forge};
 
+fn owner_of(repo: &str) -> String {
+    format!("the owner of {repo} (forge's Access)")
+}
+
 fn whoever_may_turn_it(ctx: &ExecCtx, repo: &str) -> Result<u64, Error> {
     let by = ctx.sender_account()?;
     match forge::admits(ctx, repo, by, Right::Settings)? {
         true => Ok(by),
         false => Err(unauthorized(format!(
-            "only an account that may change {repo}'s settings in forge turns its workflows on or off"
+            "only an account that may change {repo}'s settings in forge turns its workflows on or off. {}",
+            ctx.env().ask_to_sign(&owner_of(repo), "this op")
         ))),
     }
 }
@@ -141,7 +146,8 @@ pub(crate) fn may_run(ctx: &ExecCtx, repo: &str) -> Result<u64, Error> {
     }
     if !forge::admits(ctx, repo, by, Right::Push)? {
         return Err(unauthorized(format!(
-            "only an account that may push to {repo} starts its checks"
+            "only an account that may push to {repo} starts its checks. {}",
+            ctx.env().ask_to_sign(&owner_of(repo), "this op")
         )));
     }
     Ok(by)

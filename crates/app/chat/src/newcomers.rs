@@ -73,7 +73,8 @@ fn by_the_vote_or_an_owner(ctx: &ExecCtx) -> Result<(), Error> {
     match acts_for(ctx, &Party::Group(group), account)? {
         true => Ok(()),
         false => Err(unauthorized(format!(
-            "account {account} is no member of group {group}, the network's owners, who name the room newcomers are seated in"
+            "account {account} is no member of group {group}, the network's owners, who name the room newcomers are seated in. {}",
+            ctx.env().ask_to_sign("one of them", "this op")
         ))),
     }
 }

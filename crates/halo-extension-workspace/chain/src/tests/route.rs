@@ -353,6 +353,7 @@ fn a_routed_call_not_made_through_harness_is_refused() {
         )
         .unwrap_err();
     assert_eq!(direct.code, code::UNAUTHORIZED);
+    assert!(direct.message.contains("tool file"), "{direct}");
     let unqueued = claimed(&chain, &NODE_A, 1).unwrap_err();
     assert_eq!(unqueued.code, code::NOT_FOUND);
 }

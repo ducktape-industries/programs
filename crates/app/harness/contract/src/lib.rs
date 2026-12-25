@@ -89,7 +89,7 @@ pub mod op {
         ::program::Described,
     )]
     #[tool_about(
-        "What runs agents on the network itself, with no server outside it. Use it to see what agents are doing, open or hand work to an agent's conversation, book an op for a later block, or revise an agent's prompt. Agents that consensus runs: each agent's conversations (threads) with its model, each turn asked of model by its agent's provider, the runs agents book, and the work their calls started whose end is still to come. An agent is a program account whose script calls harness and names its configuration file in files."
+        "What runs agents on the network itself, with no server outside it. Use it to make an agent or give agents a tool (its guide says how, step by step), see what agents are doing and why one does not answer, open or hand work to an agent's conversation, book an op for a later block, or revise an agent's prompt. Agents that consensus runs: each agent's conversations (threads) with its model, each turn asked of model by its agent's provider, the runs agents book, and the work their calls started whose end is still to come. An agent is a program account whose script calls harness and names its configuration file in files."
     )]
     #[borsh(use_discriminant = true)]
     #[repr(u8)]
@@ -112,7 +112,7 @@ pub mod op {
         ForkThread { agent: AccountNumber },
         #[tool_op(ends = at_once, description = "Open a conversation for an agent bound to a place (a chat channel or a thread): what's heard there goes to it. Any account; where the agent has one open there already, that one stands and its id is answered. An agent whose configuration says single_conversation already hears every place in its one conversation, so it binds nothing and answers that one, opening it if the agent has none. Returns the conversation's id.", returns = u64, example = examples::open_thread)]
         OpenThread { agent: AccountNumber, place: Place },
-        #[tool_op(ends = at_once, description = "As an agent harness runs: run an op of target as yourself at a later height, waking thread with what it did. Returns the booking's entry.", example = examples::book)]
+        #[tool_op(ends = at_once, description = "As an agent harness runs: run an op of target as yourself at a later height, waking thread with what it did. BookAt books one for a time of day instead. Returns the booking's entry.", returns = u64, example = examples::book)]
         Book {
             height: u64,
             target: String,
@@ -165,7 +165,8 @@ pub mod op {
         Retry { thread: u64 },
         #[tool_op(
             ends = at_once,
-            description = "Request an in-place model change. Who may is as for Close: the agent itself always; otherwise its manager, for a program agent a member of the network's owners group, or, where a program fills the access role, whom the conversation's write list there names; and once its manager claims the agent's conversations (ClaimConversations), only whom that row's policy admits. Anyone else asks one of those, or puts this op to one of them through approvals. The expected kept settings prevent stale replacement: refused naming the model the conversation keeps now, or who asked for the change under way. Asking for the settings it keeps already, or for the change under way, changes nothing. A destination provider harness has no route for is refused; the destination is applied only after its answered turn, and a change that fails leaves the conversation asking on its kept settings. Existing tools, history and waits remain in this conversation."
+            description = "Request an in-place model change. Who may is as for Close: the agent itself always; otherwise its manager, for a program agent a member of the network's owners group, or, where a program fills the access role, whom the conversation's write list there names; and once its manager claims the agent's conversations (ClaimConversations), only whom that row's policy admits. Anyone else asks one of those, or puts this op to one of them through approvals. The expected kept settings prevent stale replacement: refused naming the model the conversation keeps now, or who asked for the change under way. Asking for the settings it keeps already, or for the change under way, changes nothing. A destination provider harness has no route for is refused; the destination is applied only after its answered turn, and a change that fails leaves the conversation asking on its kept settings. The conversation keeps its tools, its history and the work under way for it.",
+            example = examples::change_model
         )]
         ChangeModel {
             thread: u64,
@@ -226,9 +227,9 @@ pub mod op {
             description = "Add the conversations bound to a chat channel before ChannelTallies began to it, at most limit conversations a block, and split each branch made before then into what it copied and what it spent, at most limit of its frames a block, continuing in later blocks until done. Anyone may."
         )]
         IndexChannels { limit: u64 },
-        #[tool_op(ends = at_once, description = "Name the files folder the network's context is read from: its context.toml lists sections, each [[section]] with a name and a file (its text) or a folder (one entry per agent, named <account>.md; an agent suspended or retired is left out until it is resumed). Every agent harness runs is told it whole when a conversation starts or after a summary, and what changed before its next turn once it changes, waking no one; a folder that goes missing leaves the last context read. The validators' vote, or an account holding the name harness runs under in programs (programs Owner).", example = examples::set_context)]
+        #[tool_op(ends = at_once, description = "Name the files folder the network's context is read from: its context.toml lists sections, each [[section]] with a name and a file (its text) or a folder (one entry per agent, named <account>.md; an agent suspended or retired is left out until it is resumed). Every agent harness runs is told it whole when a conversation starts or after a summary, and what changed before its next turn once it changes, waking no one; a folder that goes missing leaves the last context read. An account holding the name harness runs under in programs (programs Owner) sends it; where the validators' vote holds that name, have the vote hand it to an account first (programs Own).", example = examples::set_context)]
         SetContext { root: String },
-        #[tool_op(ends = at_once, description = "Name a sealed model gateway: an egress service that opens a turn sealed to key (core node-seal), asks model (the model each turn names) on the accounts it holds and seals the answer to the one-time key the turn names, so a conversation kept outside harness asks a model (Ask) with words no node reads. The validators' vote, or an account holding the name harness runs under in programs (programs Owner): a person's device trusts the key a gateway names.", example = examples::set_gateway)]
+        #[tool_op(ends = at_once, description = "Name a sealed model gateway: an egress service that opens a turn sealed to key (core node-seal), asks model (the model each turn names) on the accounts it holds and seals the answer to the one-time key the turn names, so a conversation kept outside harness asks a model (Ask) with words no node reads. An account holding the name harness runs under in programs (programs Owner) sends it, as for SetContext: a person's device trusts the key a gateway names.", example = examples::set_gateway)]
         SetGateway {
             name: String,
             service: String,
@@ -255,13 +256,15 @@ pub mod op {
         },
         #[tool_op(
             ends = at_once,
-            description = "Name the programs harness tells as a conversation's frames settle: as it compacts, as it closes, and as a closed one still records a frame. Each extension is sent Settled { thread } after its deliver prefix (the tag of its own op that takes it), through the scheduler the block after, so nothing it does runs in a harness frame; what settled is the conversation's own row to read (base, or every frame once closed). The list replaces the one before, whoever named it: ChangeExtensions adds and removes one and leaves the rest. An empty list tells no one. The validators' vote, or an account holding the name harness runs under in programs (programs Owner)."
+            description = "Name the programs harness tells as a conversation's frames settle: as it compacts, as it closes, and as a closed one still records a frame. Each extension is sent Settled { thread } after its deliver prefix (the tag of its own op that takes it), through the scheduler the block after, so nothing it does runs in a harness frame; what settled is the conversation's own row to read (base, or every frame once closed). The list replaces the one before, whoever named it: ChangeExtensions adds and removes one and leaves the rest. An empty list tells no one. An account holding the name harness runs under in programs (programs Owner) sends it, as for SetContext.",
+            example = examples::set_extensions
         )]
         SetExtensions { extensions: Vec<Extension> } = 61,
         #[tool_op(
         ends = at_once,
         description = "Rewrite a prompt file whole as the agent that sends it, one way among any writer's: harness reads the source chat message itself (as the agent reads it), the network context's revise.md rule whole and the file, and a model asked afresh, without the conversation that asked, writes the file's whole new text under that rule; the front matter stays byte for byte, and harness commits it as the sending agent on the snapshot it read, so the file's write list judges it as any write of the agent's own, the commit naming the source, the reason and the model's note. An agent harness runs sends it; a person writes a file with files. model_of names the agent whose model repasses it, the sender if omitted. Refused naming the step (resolve, source, rule, repass, write), or stale if the file changed meanwhile. A file not there yet is written new from an empty text. Each conversation that reads the file is told what changed before its next turn, as for any write. Returns the new snapshot, the snapshot it read as replaced, the body's length before and after, and the note.",
-        returns = Revised
+        returns = Revised,
+        example = examples::revise
     )]
         Revise {
             path: String,
@@ -442,7 +445,7 @@ pub mod op {
         },
         #[tool_op(
             ends = at_once,
-            description = "End the custody blobs still keeps for harness of the reads it was answered, in harness's own bundles numbered from up to to: a page of them a block, booking itself for the next block until the last. The kernel now ends each answered read's custody itself, so this is for the bundles put before it did; name as to a bundle no later than that, since a read still being answered loses the bytes it waits for. Refused until harness's walk \"reads held by their frames\" has ended, as an older conversation's read has only that bundle until then. The validators' vote, or an account holding the name harness runs under in programs (programs Owner)."
+            description = "End the custody blobs still keeps for harness of the reads it was answered, in harness's own bundles numbered from up to to: a page of them a block, booking itself for the next block until the last. The kernel now ends each answered read's custody itself, so this is for the bundles put before it did; name as to a bundle no later than that, since a read still being answered loses the bytes it waits for. Refused until harness's walk \"reads held by their frames\" has ended, as an older conversation's read has only that bundle until then. An account holding the name harness runs under in programs (programs Owner) sends it, as for SetContext."
         )]
         EndReadCustody { from: u64, to: u64 },
         #[tool_op(
@@ -463,7 +466,7 @@ pub mod op {
             agent: AccountNumber,
             brought: awaits_contract::CallBrought,
         },
-        #[tool_op(ends = at_once, description = "Change which programs harness tells as a conversation's frames settle (SetExtensions says when and how), one by one: each of add joins the list, or takes the place of the deliver prefix kept for its program, and each program of remove leaves it, there or not. Every other program stays as it is. The validators' vote, or an account holding the name harness runs under in programs (programs Owner).", example = examples::change_extensions)]
+        #[tool_op(ends = at_once, description = "Change which programs harness tells as a conversation's frames settle (SetExtensions says when and how), one by one: each of add joins the list, or takes the place of the deliver prefix kept for its program, and each program of remove leaves it, there or not. Every other program stays as it is. An account holding the name harness runs under in programs (programs Owner) sends it, as for SetContext.", example = examples::change_extensions)]
         ChangeExtensions {
             add: Vec<Extension>,
             remove: Vec<String>,
@@ -481,6 +484,30 @@ pub mod op {
             price: Option<Price>,
             source: String,
         },
+        #[tool_op(ends = at_once, description = "As an agent harness runs: run an op of target as yourself in the first block at or past time (milliseconds since 1970), waking thread with what it did. It holds however fast or slow blocks come. Until it ran, its row in Bookings has the block it was booked in as its height, and BookedFor says its time. Returns the booking's entry.", returns = u64, example = examples::book_at)]
+        BookAt {
+            time: u64,
+            target: String,
+            payload: Vec<u8>,
+            thread: Option<u64>,
+        },
+        #[tool_op(ends = at_once, description = "Answer text back to whoever sends it, and do nothing else: it is posted nowhere and notifies nobody, but anyone can read it on chain (Bookings, Frames), so put no secret in it. Booked for later (schedule_run, Book, BookAt), it is how an agent wakes itself with words of its own, such as what to look up and post then. Empty text is refused. Anyone may.", returns = String, example = examples::note_to_self)]
+        NoteToSelf { text: String },
+    }
+
+    impl Op {
+        /// The program and op a booking sends when it runs.
+        pub fn books(&self) -> Option<(&String, &Vec<u8>)> {
+            match self {
+                Op::Book {
+                    target, payload, ..
+                }
+                | Op::BookAt {
+                    target, payload, ..
+                } => Some((target, payload)),
+                _ => None,
+            }
+        }
     }
 }
 
@@ -1635,7 +1662,7 @@ pub enum Query {
     #[tool_query(description = "The line a conversation's agent last set with thread_topic, or null.", example = examples::topic)]
     Topic { thread: u64 },
     #[ask(Reply::Threads(PageResponse<ThreadRow>))]
-    #[tool_query(description = "An agent's conversations bound to a place.", example = examples::bound)]
+    #[tool_query(description = "An agent's conversations bound to a place, by place: one bound to several comes once for each, whole. BoundPlaces names the places of one, and Sessions lists each conversation once.", example = examples::bound)]
     Bound {
         agent: AccountNumber,
         page: PageRequest,
@@ -1654,7 +1681,7 @@ pub enum Query {
     #[tool_query(description = "One tool call of a conversation, by its id, or null.", example = examples::call)]
     Call { thread: u64, call: String },
     #[ask(Reply::Bookings(PageResponse<Booking>))]
-    #[tool_query(description = "The runs an agent booked.", example = examples::bookings)]
+    #[tool_query(description = "The runs an agent booked. One booked for a time (BookAt) that waits still has the block it was booked in as its height: BookedFor says its time.", example = examples::bookings)]
     Bookings {
         agent: AccountNumber,
         page: PageRequest,
@@ -1716,7 +1743,7 @@ pub enum Query {
     },
     #[ask(Reply::ModelChange(Option<ModelChange>))]
     #[tool_query(
-        description = "The latest in-place model change request and its pending, prepared, applied or failed outcome."
+        description = "The latest in-place model change request and its pending, prepared, applied or failed outcome.", example = examples::model_change
     )]
     ModelChange { thread: u64 },
     #[ask(Reply::Activity(PageResponse<Activity>))]
@@ -1757,7 +1784,7 @@ pub enum Query {
     Tool { thread: u64, call: String },
     #[ask(Reply::Usage(UsagePage))]
     #[tool_query(
-        description = "Timestamped model and execution evidence for an agent in [from,to), in milliseconds since Unix epoch. Pages contain records, not lifetime totals. Model tokens belong to the response, never to each tool it produced. Unknown summary usage and duration remain unavailable. Anyone may."
+        description = "Timestamped model and execution evidence for an agent in [from,to), in milliseconds since Unix epoch. Pages contain records, not lifetime totals. Model tokens belong to the response, never to each tool it produced. Unknown summary usage and duration remain unavailable. Anyone may.", example = examples::usage
     )]
     Usage {
         agent: u64,
@@ -1767,7 +1794,7 @@ pub enum Query {
     },
     #[ask(Reply::UsageEgress(PageResponse<UsageEgress>))]
     #[tool_query(
-        description = "A page of actual HTTP egress requests for the usage record execution identity. No request bodies or response payloads. Answer time measures the request round trip, not completion of work accepted by a streaming service. Unknown status/outcome stays unavailable. Anyone may."
+        description = "A page of actual HTTP egress requests for the usage record execution identity. No request bodies or response payloads. Answer time measures the request round trip, not completion of work accepted by a streaming service. Unknown status/outcome stays unavailable. Anyone may.", example = examples::usage_egress
     )]
     UsageEgress {
         conversation: u64,
@@ -1776,7 +1803,7 @@ pub enum Query {
     },
     #[ask(Reply::Meter(PageResponse<MeterRow>))]
     #[tool_query(
-        description = "Tokens each conversation spent in one UTC hour (hours since the Unix epoch: a time in milliseconds divided by 3600000), as input, output, cache read and cache write; every agent's, or one agent's. Attributed model answers and reported summary usage, added as harness records them. Anyone may."
+        description = "Tokens each conversation spent in one UTC hour (hours since the Unix epoch: a time in milliseconds divided by 3600000), as input, output, cache read and cache write; every agent's, or one agent's. Attributed model answers and reported summary usage, added as harness records them. Anyone may.", example = examples::meter
     )]
     Meter {
         hour: u64,
@@ -1785,7 +1812,7 @@ pub enum Query {
     },
     #[ask(Reply::UsageHours(PageResponse<UsageHour>))]
     #[tool_query(
-        description = "Reported model tokens summed per hour, per agent and model, over the hours that meet [from,to) in milliseconds since Unix epoch, oldest hour first: each with its call count and the model's provider once a conversation's kept model named it. Summaries count under their model. Anyone may."
+        description = "Reported model tokens summed per hour, per agent and model, over the hours that meet [from,to) in milliseconds since Unix epoch, oldest hour first: each with its call count and the model's provider once a conversation's kept model named it. Summaries count under their model. Anyone may.", example = examples::usage_hours
     )]
     UsageHours {
         from: u64,
@@ -1794,7 +1821,7 @@ pub enum Query {
     } = 57,
     #[ask(Reply::UsageThreadHours(PageResponse<ThreadHour>))]
     #[tool_query(
-        description = "One agent's reported model tokens summed per hour and conversation over the hours that meet [from,to) in milliseconds since Unix epoch, oldest hour first, each with its call count. Anyone may."
+        description = "One agent's reported model tokens summed per hour and conversation over the hours that meet [from,to) in milliseconds since Unix epoch, oldest hour first, each with its call count. Anyone may.", example = examples::usage_thread_hours
     )]
     UsageThreadHours {
         agent: u64,
@@ -1804,7 +1831,7 @@ pub enum Query {
     },
     #[ask(Reply::UsageStats(UsageStats))]
     #[tool_query(
-        description = "One agent's usage summed over the UTC hours that meet [from,to) in milliseconds since Unix epoch: overall, or per model, tool, egress service and method, failure reason or conversation (facets). Each sum counts responses and their tokens, summaries, tool runs, refusals, retries, model failures and egress requests with their outcomes, statuses and durations (count, total and a spread of slots for percentiles). With step (a whole number of hours) the sums are split into buckets of step from the hour of from, oldest first, a page holding at most limit buckets (whole days of a bucket read from day sums); without it, one sum per facet over the range, the most tokens then the most calls first. complete says every record saved before the stats began is in them. spreads true keeps each timing's spread of slots; left out or false, every spread comes back empty and its count and total stand. A page at a time. Anyone may."
+        description = "One agent's usage summed over the UTC hours that meet [from,to) in milliseconds since Unix epoch: overall, or per model, tool, egress service and method, failure reason or conversation (facets). Each sum counts responses and their tokens, summaries, tool runs, refusals, retries, model failures and egress requests with their outcomes, statuses and durations (count, total and a spread of slots for percentiles). With step (a whole number of hours) the sums are split into buckets of step from the hour of from, oldest first, a page holding at most limit buckets (whole days of a bucket read from day sums); without it, one sum per facet over the range, the most tokens then the most calls first. complete says every record saved before the stats began is in them. spreads true keeps each timing's spread of slots; left out or false, every spread comes back empty and its count and total stand. A page at a time. Anyone may.", example = examples::usage_stats
     )]
     UsageStats {
         agent: u64,
@@ -1817,7 +1844,7 @@ pub enum Query {
     },
     #[ask(Reply::UsageCalls(UsagePage))]
     #[tool_query(
-        description = "One agent's usage records in [from,to) in milliseconds since Unix epoch, newest first, those of one facet (a model, tool, egress service and method, failure reason or conversation) or all. A page walks at most limit records, so it may hold fewer, or none, and still have next. Anyone may."
+        description = "One agent's usage records in [from,to) in milliseconds since Unix epoch, newest first, those of one facet (a model, tool, egress service and method, failure reason or conversation) or all. A page walks at most limit records, so it may hold fewer, or none, and still have next. Anyone may.", example = examples::usage_calls
     )]
     UsageCalls {
         agent: u64,
@@ -1870,7 +1897,7 @@ pub enum Query {
     SealedAnswer { thread: u64 },
     #[ask(Reply::UsageByAgent(UsageByAgent))]
     #[tool_query(
-        description = "Every agent's usage summed over the UTC hours that meet [from,to) in milliseconds since Unix epoch, one row per agent by account number: the overall sum UsageStats answers for one agent, its timings without their spread of slots. A page walks at most limit agents, so it may hold fewer rows (an agent with nothing in the range is left out) and still have next. complete says every record saved before the stats began is in them. Anyone may."
+        description = "Every agent's usage summed over the UTC hours that meet [from,to) in milliseconds since Unix epoch, one row per agent by account number: the overall sum UsageStats answers for one agent, its timings without their spread of slots. A page walks at most limit agents, so it may hold fewer rows (an agent with nothing in the range is left out) and still have next. complete says every record saved before the stats began is in them. Anyone may.", example = examples::usage_by_agent
     )]
     UsageByAgent {
         from: u64,
@@ -1879,7 +1906,7 @@ pub enum Query {
     },
     #[ask(Reply::FinalErrors(PageResponse<FinalError>))]
     #[tool_query(
-        description = "Every agent's conversations whose model asks go unanswered, by agent then conversation: the rows FinalErrors answers for one agent, a page at a time. Anyone may."
+        description = "Every agent's conversations whose model asks go unanswered, by agent then conversation: the rows FinalErrors answers for one agent, a page at a time. Anyone may.", example = examples::all_final_errors
     )]
     AllFinalErrors { page: PageRequest },
     #[ask(Reply::Extensions(Vec<Extension>))]
@@ -1889,7 +1916,7 @@ pub enum Query {
     Extensions,
     #[ask(Reply::Inherited(u64))]
     #[tool_query(
-        description = "The last frame a conversation inherited from the one it forked (ForkThread): its own frames come after it. 0 for one that inherited none. Anyone may."
+        description = "The last frame a conversation inherited from the one it forked (ForkThread): its own frames come after it. 0 for one that inherited none. Anyone may.", example = examples::inherited
     )]
     Inherited { thread: u64 },
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
@@ -1966,7 +1993,7 @@ pub enum Query {
     },
     #[ask(Reply::Carried(PageResponse<CarriedOp>))]
     #[tool_query(
-        description = "The ops the command of a workspace call sent as its agent, under the conversation's tool call that routed the call (thread and call), oldest first, a page at a time: each one's block, the workspace call, its program and op, and what it answered or why it was refused. Anyone may."
+        description = "The ops the command of a workspace call sent as its agent, under the conversation's tool call that routed the call (thread and call), oldest first, a page at a time: each one's block, the workspace call, its program and op, and what it answered or why it was refused. Anyone may.", example = examples::carried
     )]
     Carried {
         thread: u64,
@@ -2109,6 +2136,9 @@ pub enum Query {
     #[ask(Reply::Prices(PageRows<ModelPrice>))]
     #[tool_query(description = "What providers charge for their models, as SetPrice was told it, by provider, model and the time each price holds from, a page at a time: with the hours UsageHours answers it says what the tokens would cost at the providers' public prices, which an account on a subscription is not charged. A model no row names has no price known here. Anyone may.", example = examples::prices)]
     Prices { page: PageRequest },
+    #[ask(Reply::BookedFor(Option<u64>))]
+    #[tool_query(description = "When a run booked for a time (BookAt) that waits still is to run, in milliseconds since 1970; null for one booked for a height, and for one that ran.", example = examples::booked_for)]
+    BookedFor { entry: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2201,6 +2231,7 @@ pub enum Reply {
     OpenedAt(PageRows<ThreadPlace>),
     LinksOf(PageRows<(u64, String)>),
     Prices(PageRows<ModelPrice>),
+    BookedFor(Option<u64>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2359,6 +2390,8 @@ fn op_variants_only_append() {
             "ChangeExtensions",
             "HearKept",
             "SetPrice",
+            "BookAt",
+            "NoteToSelf",
         ]
     );
 }
@@ -2489,6 +2522,7 @@ fn query_variants_only_append() {
             "OpenedAt",
             "LinksOf",
             "Prices",
+            "BookedFor",
         ]
     );
 }

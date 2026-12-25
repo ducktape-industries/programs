@@ -43,7 +43,9 @@ fn refusal(ctx: &QueryCtx, holder: &Holder, root_key: &str, thread: Option<u64>)
         None => root_key.to_owned(),
     };
     let who = rules::handle(ctx, &holder.principal);
-    format!("busy: {who} holds {at}")
+    format!(
+        "busy: {who} holds {at}, until they post there, Release it, or someone who may post there sends Break: a hold keeps nobody from posting"
+    )
 }
 
 pub(crate) fn release(

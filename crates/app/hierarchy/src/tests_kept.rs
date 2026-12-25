@@ -244,7 +244,15 @@ fn only_what_its_program_says_is_the_owners_alone_goes_in() {
         "pages has named no keep hooks yet"
     );
     pages_keeps(&host);
-    assert!(file(&host, ORTHORY, SHARED, Parent::Folder(folder)).is_err());
+    let refused = file(&host, ORTHORY, SHARED, Parent::Folder(folder)).unwrap_err();
+    let refused = refused.to_string();
+    for words in [
+        format!("{SHARED} is not account {ORTHORY}'s alone"),
+        "only what that account made".to_owned(),
+        format!("Make a new one as account {ORTHORY}"),
+    ] {
+        assert!(refused.contains(&words), "{refused}");
+    }
     assert!(file(&host, ORTHORY, ROOM, Parent::Folder(folder)).is_err());
     assert!(file(&host, TECH, MINE, Parent::Folder(folder)).is_err());
     host.take_emitted();
@@ -300,7 +308,8 @@ fn what_sits_in_a_kept_folder_is_changed_by_its_owner_alone() {
         folder,
         name: "mine now".into(),
     };
-    assert!(send(&host, TECH, rename).is_err());
+    let refusal = send(&host, TECH, rename).unwrap_err();
+    assert!(refusal.message.contains("Ask account 15 "), "{refusal:?}");
     let inside = Op::CreateFolder {
         name: "inside".into(),
         description: String::new(),

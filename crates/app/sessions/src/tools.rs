@@ -183,7 +183,7 @@ impl Described for Queries {
             ),
             told(
                 "Failure",
-                "Why nobody leads a session: the last node's failure to run the code its program runs now; null while a node leads it or none failed. Once no member has a turn left to lead it, declaring the session again has every member try it afresh.",
+                "Why nobody leads a session: the last node's failure to run the code its program runs now; null while a node leads it or none failed. Once no member has a turn left to lead it, declaring the session again has every member try it afresh; the room's program does so as someone sends its op that opens the room.",
                 Query::Failure(town()),
                 "Failure",
             ),

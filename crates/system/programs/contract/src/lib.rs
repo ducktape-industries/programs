@@ -2,11 +2,16 @@
 pub mod examples;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mock;
+#[cfg(test)]
+mod tests;
 
 use ::program::{Principal, unauthorized};
 pub use abi::kernel::programs::{Entry, Genesis, Stored};
+pub use abi::open::Open;
 use abi::{ProgramId, Roles};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use core::fmt;
+use identity_contract::AsksAccount as _;
 pub use program::source::Source;
 use program::{AccountNumber, Error, QueryCtx, invalid, not_found, unexpected_reply};
 pub use store::{PageRequest, PageResponse, PageRows};
@@ -178,6 +183,18 @@ pub enum Holder {
     Key(Vec<u8>),
 }
 
+impl fmt::Display for Holder {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Vote => f.write_str("the validators' vote"),
+            Self::Account(account) => f.write_str(&one_of(&[*account])),
+            Self::Accounts(accounts) => f.write_str(&one_of(accounts)),
+            Self::Group(group) => write!(f, "an account ownership group {group} lists"),
+            Self::Key(_) => f.write_str("the first account its holder's key makes or joins"),
+        }
+    }
+}
+
 const ROLES_THAT_SEND_AS_OTHER_ACCOUNTS: [&str; 1] = [abi::role::CROSSPOND];
 
 pub fn the_votes_alone(roles: &Roles, program: &str) -> bool {
@@ -187,6 +204,89 @@ pub fn the_votes_alone(roles: &Roles, program: &str) -> bool {
 
 pub fn role_bound(roles: &Roles, program: &str) -> bool {
     roles.iter().any(|(_, filled)| filled == program)
+}
+
+pub fn one_of(accounts: &[AccountNumber]) -> String {
+    match accounts {
+        [account] => format!("account {account}"),
+        accounts => {
+            let listed: Vec<String> = accounts.iter().map(u64::to_string).collect();
+            format!("one of the accounts {}", listed.join(", "))
+        }
+    }
+}
+
+pub fn asked_of_accounts(ctx: &QueryCtx, accounts: &[AccountNumber]) -> String {
+    let mut signers = Vec::new();
+    let mut nobody = Vec::new();
+    for account in accounts {
+        match ctx.why_nobody_signs(*account) {
+            Ok(Some(why)) => nobody.push(why),
+            _ => signers.push(*account),
+        }
+    }
+    match signers.is_empty() {
+        true => nobody.join(". "),
+        false => ctx.env().ask_to_sign(&one_of(&signers), "this op"),
+    }
+}
+
+pub fn asked_of_the_holder(ctx: &QueryCtx, holder: &Holder) -> String {
+    match holder {
+        Holder::Account(account) => asked_of_accounts(ctx, &[*account]),
+        Holder::Accounts(accounts) => asked_of_accounts(ctx, accounts),
+        Holder::Group(_) => ctx.env().ask_to_sign(&holder.to_string(), "this op"),
+        Holder::Key(_) => format!("{holder} is not there yet, so nobody signs for it"),
+        Holder::Vote => ctx
+            .env()
+            .ask_to_sign("each validator", "this op as their vote"),
+    }
+}
+
+fn who_may(ctx: &QueryCtx, name: &str, holder: Option<&Holder>, what: &str) -> String {
+    let env = ctx.env();
+    let program = &env.program;
+    let role = env.roles.iter().find(|(_, filled)| *filled == program);
+    let by_vote = role.map(|(role, _)| env.ask_to_vote(role));
+    let handed_on = || {
+        let own = format!(
+            "programs Own, which hands {name} to an account, as a vote of the role programs"
+        );
+        let own = env.ask_to_sign("each validator", &own);
+        format!(
+            "no vote reaches {program}, which fills no role. {own}; its new holder then sends this op"
+        )
+    };
+    match (holder, by_vote) {
+        (None, Some(by_vote)) => format!(
+            "only an account that holds the name {name} or the validators' vote {what}, and {program} sees nobody who holds it: Programs and Views of programs list the names that run. {by_vote}"
+        ),
+        (None, None) => format!(
+            "only an account that holds the name {name} {what}, and {program} sees nobody who holds it: Programs and Views of programs list the names that run, and a new name is held by the account that sets it first"
+        ),
+        (Some(Holder::Vote), Some(by_vote)) => {
+            format!("only the validators' vote, which holds the name {name}, {what}. {by_vote}")
+        }
+        (Some(Holder::Vote), None) => format!(
+            "only an account that holds the name {name} {what}. The validators' vote holds it now, and {}",
+            handed_on()
+        ),
+        (Some(key @ Holder::Key(_)), Some(by_vote)) => format!(
+            "only the validators' vote {what} for now: the name {name} is for {key}, and there is none yet. {by_vote}"
+        ),
+        (Some(key @ Holder::Key(_)), None) => format!(
+            "only {key}, which the name {name} is for, {what}. There is none yet, and {}",
+            handed_on()
+        ),
+        (Some(held), Some(by_vote)) => format!(
+            "only {held}, which holds the name {name}, or the validators' vote {what}. {}. {by_vote}",
+            asked_of_the_holder(ctx, held)
+        ),
+        (Some(held), None) => format!(
+            "only {held}, which holds the name {name}, {what}. {}",
+            asked_of_the_holder(ctx, held)
+        ),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -294,7 +394,7 @@ pub mod op {
         ::program::Described,
     )]
     #[tool_about(
-        "How a network changes its own code. Use it to see which programs run and from which commit, and to deploy a new program or upgrade one: build its wasm (compute), put it as a blob, then schedule it here under a name you hold; a name someone else holds, or a system program, needs their signature or the validators' vote, asked through approvals. The roster of programs and views a network runs, and the changes scheduled to it: by the validators' vote, or by the account that holds a name, at least 60 blocks ahead."
+        "How a network changes its own code. Use it to see which programs run and from which commit, and to deploy a new program or upgrade one: build its wasm (compute), put it as a blob, then schedule it here under the id it was written as (Written answers it for a code you were handed), a name you hold or a free one; a name someone else holds, or a system program, needs their signature or the validators' vote, asked through approvals. The roster of programs and views a network runs, and the changes scheduled to it: by the validators' vote, or by the account that holds a name, at least 60 blocks ahead."
     )]
     #[borsh(use_discriminant = true)]
     #[repr(u8)]
@@ -303,12 +403,12 @@ pub mod op {
         Cancel { height: u64, program: ProgramId } = 1,
         #[tool_op(ends = at_once, description = "Use it to let someone else deploy under a program name. Hand a name on: to an account, to several accounts any of which acts as its holder, or to the validators' vote. Its holder or the vote.", example = crate::examples::own)]
         Own { program: ProgramId, holder: Holder },
-        #[tool_op(ends = later, description = "Schedule a change for a later height, refused unless expected names what is under its name both just before its height and once every change already waiting for that name has landed: a code, or null for nothing. New code lands over that alone: if the change that was to bring it does not land, this one ends in Unlanded too. The change: Set or Remove a program (a Set's code a held blob of kind program), SetView or RemoveView a view with no program behind it, Rename a program or view to a new owner/name id with its state, account, roles, hook and holder; SetHook, RemoveHook and a Publish that declares roles are the validators' vote's. Code lands at its height or, on a network that has new code prepared first, once enough validators signed that they prepared it (Preparations), and until then the old code runs. An account's change lands at least 60 blocks after the block that carries it, only for a name it holds or a free one, which it then holds (a new id is owner/name, never under the kernel's owner kernel/, and no two ids write the same with / as -); of a program that fills a role an account only Sets the code, and only the vote removes, renames or publishes it. A deploy's rollback code is its expected, so two deploys of one program never both land.", example = crate::examples::schedule_over)]
+        #[tool_op(ends = later, description = "Schedule a change for a later height, refused unless expected names what is under its name both just before its height and once every change already waiting for that name has landed: a code, or null for nothing. New code lands over that alone: if the change that was to bring it does not land, this one ends in Unlanded too. The change: Set or Remove a program (a Set's code a held blob of kind program, under the id Written answers for it, since its screen and the programs that call it ask for that id alone; a Rename after it lands keeps them working), SetView or RemoveView a view with no program behind it, Rename a program or view to a new owner/name id with its state, account, roles, hook and holder; SetHook, RemoveHook and a Publish that declares roles are the validators' vote's. Code lands at its height or, on a network that has new code prepared first, once enough validators signed that they prepared it (Preparations), and until then the old code runs. An account's change lands at least 60 blocks after the block that carries it, only for a name it holds or a free one, which it then holds (a new id is owner/name, never under the kernel's owner kernel/, and no two ids write the same with / as -); of a program that fills a role an account only Sets the code, and only the vote removes, renames or publishes it. A deploy's rollback code is its expected, so two deploys of one program never both land.", example = crate::examples::schedule_over)]
         ScheduleOver {
             scheduled: Scheduled,
             expected: Option<abi::BlobId>,
         },
-        #[tool_op(ends = later, description = "Use it to deploy a new program or upgrade one, under a name you hold. Schedule a change as ScheduleOver does, at the block that lies blocks after the one carrying this op, so its height can't go stale while the op waits to land: an account's change needs blocks of at least 60 and is refused naming that floor below it, the vote's at least 1. Its end comes when the change lands, or with why it did not.", example = crate::examples::schedule_over_in)]
+        #[tool_op(ends = later, description = "Use it to deploy a new program or upgrade one, under a name you hold. A code you were handed goes under the id it was written as: ask Written for it first. Schedule a change as ScheduleOver does, at the block that lies blocks after the one carrying this op, so its height can't go stale while the op waits to land: an account's change needs blocks of at least 60 and is refused naming that floor below it, the vote's at least 1. Its end comes when the change lands, or with why it did not.", example = crate::examples::schedule_over_in)]
         ScheduleOverIn {
             blocks: u64,
             change: Change,
@@ -440,6 +540,9 @@ pub enum Query {
         program: ProgramId,
         sections: Vec<String>,
     } = 24,
+    #[ask(Reply::Written(Open<Written>))]
+    #[tool_query(description = "Ask it before you put up a code you were handed: what the code, a blob of kind program held here, says of itself, whether it runs or not. id is the program id it was written as: its screen and the programs that call it ask for that id alone, so put it up under that one; null for a code that does not say, as one packed before December 2026. programs and roles are the ids that must run and the roles that must be filled here for it to work. Refused for a code not held here.", example = crate::examples::written)]
+    Written { code: abi::BlobId } = 25,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -485,6 +588,15 @@ pub enum Reply {
     ListedViews(PageRows<View>),
     Carried(PageRows<Carried>),
     CarriedBy(Option<Vec<Section>>),
+    Written(Open<Written>),
+}
+
+// What a code says of itself in its `ducktape.requires` section.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Written {
+    pub id: Option<ProgramId>,
+    pub programs: Vec<ProgramId>,
+    pub roles: Vec<String>,
 }
 
 // A change that waits to bring code, and the validators that prepared it.
@@ -603,26 +715,29 @@ pub fn by_the_vote_or_the_holder_of(ctx: &QueryCtx, name: &str, what: &str) -> R
         return Ok(());
     }
     let account = env.sender.as_ref().and_then(Principal::account);
-    let held = match account {
-        Some(account) => holder_lists(ctx, name, account)?,
-        None => false,
+    let holder = holder_of(ctx, name)?;
+    let held = match (&holder, account) {
+        (Some(holder), Some(account)) => holds(ctx, holder, account)?,
+        _ => false,
     };
     if held {
         return Ok(());
     }
-    Err(unauthorized(format!(
-        "only the validators' vote or an account holding the name {name} (programs Owner) {what}"
-    )))
+    let refused = who_may(ctx, name, holder.as_ref(), what);
+    Err(unauthorized(refused))
+}
+
+fn holder_of(ctx: &QueryCtx, name: &str) -> Result<Option<Holder>, Error> {
+    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
+    let asked = Query::Owner(name.to_owned());
+    match ctx.query::<Query, Reply>(programs.clone(), &asked)? {
+        Reply::Owner { holder, .. } => Ok(holder),
+        other => Err(unexpected_reply(&programs, "Owner", &other)),
+    }
 }
 
 pub fn holder_lists(ctx: &QueryCtx, name: &str, account: AccountNumber) -> Result<bool, Error> {
-    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    let asked = Query::Owner(name.to_owned());
-    let holder = match ctx.query::<Query, Reply>(programs.clone(), &asked)? {
-        Reply::Owner { holder, .. } => holder,
-        other => return Err(unexpected_reply(&programs, "Owner", &other)),
-    };
-    match holder {
+    match holder_of(ctx, name)? {
         Some(holder) => holds(ctx, &holder, account),
         None => Ok(false),
     }

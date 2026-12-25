@@ -342,7 +342,7 @@ fn chosen(ctx: &QueryCtx, asked_by: &AskedBy) -> Result<(Vec<u8>, String, Servic
     match least {
         Some((_, node)) => ready_on(ctx, &node),
         None => Err(not_found(
-            "no ranker is ready on a node whose rank slot's terms take this ask",
+            "no ranker is ready to take this ask: Rankers lists the pool, which a new network starts without, and AddRanker adds one. Until then read the items themselves",
         )),
     }
 }

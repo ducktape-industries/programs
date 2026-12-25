@@ -364,12 +364,12 @@ fn a_ranker_not_ready_and_a_malformed_ask_are_refused_and_queue_nothing() {
     );
     assert_eq!(
         refusal(&chain, ask(None, one())),
-        "no ranker is ready on a node whose rank slot's terms take this ask"
+        "no ranker is ready to take this ask: Rankers lists the pool, which a new network starts without, and AddRanker adds one. Until then read the items themselves"
     );
     said(&chain, NODE, "jev", State::Failed("no key".into())).unwrap();
     assert_eq!(
         refusal(&chain, ask(None, one())),
-        "no ranker is ready on a node whose rank slot's terms take this ask"
+        "no ranker is ready to take this ask: Rankers lists the pool, which a new network starts without, and AddRanker adds one. Until then read the items themselves"
     );
     said(&chain, NODE, "jev", State::Ready).unwrap();
     assert_eq!(
@@ -901,7 +901,7 @@ fn a_key_jev_refuses_fails_its_ranker_and_its_ask_goes_to_the_next_ready_one() {
     let named = refusal(&chain, ask(None, vec![item(1)]));
     assert_eq!(
         named,
-        "no ranker is ready on a node whose rank slot's terms take this ask"
+        "no ranker is ready to take this ask: Rankers lists the pool, which a new network starts without, and AddRanker adds one. Until then read the items themselves"
     );
 }
 

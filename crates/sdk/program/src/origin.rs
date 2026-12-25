@@ -66,8 +66,13 @@ impl Env {
         if by_validators {
             return Ok(());
         }
+        let role = (self.roles.iter()).find(|(_, filled)| **filled == self.program);
+        let asked = match role {
+            Some((role, _)) => self.ask_to_vote(role),
+            None => format!("No vote reaches {}, which fills no role", self.program),
+        };
         Err(unauthorized(format!(
-            "only the validators' vote ({validators}) may do this, not {}",
+            "only the validators' vote ({validators}) may do this, not {}. {asked}",
             self.told()
         )))
     }
@@ -90,6 +95,7 @@ mod tests {
     fn env(origin: Origin) -> Env {
         Env {
             origin,
+            sender: None,
             ..MockHost::env("m")
         }
     }
@@ -111,7 +117,7 @@ mod tests {
         let program = env(Origin::Program("gov".into()));
         for refused in [signed.kernel(), signed.authority()] {
             let said = refused.unwrap_err().message;
-            assert!(said.ends_with("may do this, not a signed frame"), "{said}");
+            assert!(said.contains("may do this, not a signed frame"), "{said}");
         }
         for (refused, who) in [
             (signed.sending_program().unwrap_err(), "a signed frame"),
@@ -146,13 +152,24 @@ mod tests {
             ];
             for refusal in refused {
                 let said = refusal.message;
-                assert!(said.ends_with("may do this, not account 21"), "{said}");
+                assert!(said.contains("may do this, not account 21"), "{said}");
             }
         }
         assert_eq!(
             carried.signer().unwrap_err().message,
             "only a frame signed with a key may do this: account 21's op came through a program and holds none"
         );
+    }
+
+    #[test]
+    fn an_op_of_the_vote_says_how_the_vote_is_asked_and_where_none_can_reach() {
+        let refused = |program: &str| MockHost::env(program).authority().unwrap_err().message;
+        let filling = refused("blobs");
+        let ask = "Ask each validator to send this op as a vote of the role blobs";
+        assert!(filling.ends_with(ask), "{filling}");
+        let alone = refused("m");
+        let unreached = "No vote reaches m, which fills no role";
+        assert!(alone.ends_with(unreached), "{alone}");
     }
 
     #[test]

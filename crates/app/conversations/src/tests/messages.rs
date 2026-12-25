@@ -256,6 +256,28 @@ fn a_delete_leaves_a_tombstone_that_holds_its_thread() {
 }
 
 #[test]
+fn a_refused_delete_names_the_author_to_ask_or_says_nobody_signs_for_it() {
+    let mut chat = Talk::with_room(Posting::Anyone);
+    chat.post(&ADA, "m1", "a person's", None);
+    chat.post(&FORGE, "forge:m2", "a program's", None);
+    let asks = [
+        (1, "Ask account 1 to send this op"),
+        (
+            2,
+            "Nobody signs for account 900 here: it is the program forge's own",
+        ),
+    ];
+    for (seq, next) in asks {
+        let ctx = chat.next(&BO);
+        let refused = chat
+            .store
+            .refused(|| crate::Conversations::execute(&ctx, delete(seq)));
+        assert_eq!(refused.code, code::UNAUTHORIZED);
+        assert!(refused.message.ends_with(next), "{refused}");
+    }
+}
+
+#[test]
 fn search_needs_every_word_and_tags_page_newest_first() {
     let mut chat = Talk::with_room(Posting::Anyone);
     chat.post(&BO, "m1", "Hello #World", None);

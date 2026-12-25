@@ -223,6 +223,30 @@ pub(crate) fn submit_review(
     })
 }
 
+const NOTHING_TO_MERGE: &str =
+    "the target already holds everything the source has: there is nothing to merge";
+
+fn shown(revision: &Revision) -> String {
+    match revision {
+        Revision::Ref(name) => String::from_utf8_lossy(name).into_owned(),
+        Revision::Oid(oid) => oid.clone(),
+    }
+}
+
+fn conflicting(target: &str, source: Option<&Revision>, then: &str) -> String {
+    let files = "that writes each file named here as it should be (the forge_commit tool's merge)";
+    let merge = match source {
+        None => format!("on top of the source {files}"),
+        Some(Revision::Oid(commit)) => {
+            format!("on top of {commit} {files} and point the change at it with ChangeRepoint")
+        }
+        Some(branch) => format!("into {} {files}", shown(branch)),
+    };
+    format!(
+        "both sides changed the same place, so nothing was written: commit a merge of {target} {merge}, and {then}"
+    )
+}
+
 pub(crate) struct MergeRequest {
     pub into: Vec<u8>,
     pub from: Revision,
@@ -253,7 +277,7 @@ pub(crate) fn merge_heads(
         .transpose()?;
     heads_still_at_merge_inputs(ctx, repo, hash, ends, (expected_into, expected_from))?;
     if result == expected_into || expected_from == expected_into {
-        return Err(wrong_state("merge does not advance the target"));
+        return Err(wrong_state(NOTHING_TO_MERGE));
     }
     require_review(ctx, repo, change.as_ref(), expected_from)?;
     crate::line::refuse_outside_the_line(ctx, repo)?;
@@ -281,13 +305,34 @@ pub(crate) fn require_review(
     if !crate::state::REVIEW_REQUIRED.has(ctx, &repo.to_owned()) {
         return Ok(());
     }
-    let change = change.ok_or_else(|| wrong_state("this repository requires a reviewed change"))?;
+    let change = change.ok_or_else(|| {
+        wrong_state(format!(
+            "{repo} merges only what a reviewer approved: open a change from this source (ChangeOpen) naming one, and merge it by its number once they approve"
+        ))
+    })?;
     if reviewed(ctx, repo, change, &source)? {
         return Ok(());
     }
-    Err(wrong_state(
-        "merge requires an Approve from a named reviewer other than the author that covers the source head",
-    ))
+    Err(wrong_state(unapproved(repo, change)))
+}
+
+fn unapproved(repo: &str, change: &Change) -> String {
+    let asked: Vec<String> = change
+        .reviewers
+        .iter()
+        .filter(|reviewer| **reviewer != change.author)
+        .filter_map(|reviewer| Some(format!("account {}", reviewer.account()?)))
+        .collect();
+    let n = change.n;
+    match asked.is_empty() {
+        true => format!(
+            "{repo} merges only what a reviewer approved, and change {n} names none but its author: name one with ChangeEdit, who then approves it with ReviewSubmit"
+        ),
+        false => format!(
+            "{repo} merges only what a reviewer approved, and change {n} waits for an Approve (ReviewSubmit) of its source as it is now from {}",
+            asked.join(" or ")
+        ),
+    }
 }
 
 pub(crate) fn reviewed(
@@ -337,14 +382,14 @@ fn heads_still_at_merge_inputs(
     let from_head = resolve(ctx, repo, from, hash)?;
     if into_head != expected_into {
         return Err(stale(format!(
-            "{target} is at {}, not expected_into {}; recompute the merge",
+            "{target} is at {}, not expected_into {}: it moved, so ask MergeStanding again for the op and heads that merge it now",
             into_head.to_hex(),
             expected_into.to_hex()
         )));
     }
     if from_head != expected_from {
         return Err(stale(format!(
-            "the source is at {}, not expected_from {}; recompute the merge",
+            "the source is at {}, not expected_from {}: it moved, so read what is new there, then ask MergeStanding again for the op and heads that merge it now",
             from_head.to_hex(),
             expected_from.to_hex()
         )));
@@ -362,12 +407,9 @@ fn open_change_on_endpoints(
     let change = load_change(ctx, repo, n)?;
     require_open(ctx, &change)?;
     if change.into != into || !same_source(hash, &change.from, from)? {
-        let source = match &change.from {
-            Revision::Ref(name) => String::from_utf8_lossy(name),
-            Revision::Oid(oid) => oid.into(),
-        };
         return Err(invalid(format!(
-            "merge endpoints differ from the change: change {n} goes from {source} into {} now",
+            "change {n} merges {} into {}: give those as from and into, as Change answers them",
+            shown(&change.from),
             String::from_utf8_lossy(&change.into)
         )));
     }
@@ -457,7 +499,7 @@ pub(crate) fn squash(
     };
     heads_still_at_merge_inputs(ctx, repo, hash, ends, (expected_into, expected_from))?;
     if expected_from == expected_into {
-        return Err(wrong_state("merge does not advance the target"));
+        return Err(wrong_state(NOTHING_TO_MERGE));
     }
     require_review(ctx, repo, change.as_ref(), expected_from)?;
     crate::line::refuse_outside_the_line(ctx, repo)?;
@@ -500,10 +542,12 @@ fn build_squash(ctx: &ExecCtx, hash: Hash, of: SquashOf) -> Result<Oid, Error> {
     let base = gitcore::walk::squash_base(&objects, &of.source, &of.target, walk)
         .map_err(refusal_of)?
         .ok_or_else(|| {
-            wrong_state("the branches share no history: no merge base to squash from")
+            wrong_state(
+                "the branches share no history, so what the source changed cannot be told: make its changes again on a branch started from the target",
+            )
         })?;
     if base == of.source {
-        return Err(wrong_state("merge does not advance the target"));
+        return Err(wrong_state(NOTHING_TO_MERGE));
     }
     let committer = squash_signature_at_block_time(ctx, require_named(of.committer)?)?;
     let author = match of.change.and_then(|change| change.author.account()) {
@@ -518,7 +562,15 @@ fn build_squash(ctx: &ExecCtx, hash: Hash, of: SquashOf) -> Result<Oid, Error> {
         committer,
         message,
     };
-    write_squash(objects, &bounds, hash, made)
+    let conflict = || {
+        let source = of.change.map(|change| &change.from);
+        let then = match source {
+            Some(_) => "MergeStanding gives the op and heads that merge the change then",
+            None => "merge that commit",
+        };
+        conflicting("the target", source, then)
+    };
+    write_squash(objects, &bounds, hash, made, conflict)
 }
 
 pub(crate) fn squash_for_line(
@@ -554,6 +606,7 @@ fn write_squash(
     bounds: &Bounds,
     hash: Hash,
     squash: Squashed,
+    conflict: impl FnOnce() -> String,
 ) -> Result<Oid, Error> {
     let base = root_tree(&objects, &squash.base)?;
     let ours = root_tree(&objects, &squash.ours)?;
@@ -563,7 +616,7 @@ fn write_squash(
         gitcore::merge::trees(&objects, Some(&base), &ours, &theirs, cost).map_err(refusal_of)?;
     if !merge.conflicts.is_empty() {
         return Err(wrong_state(crate::merge_conflict_message(
-            "the squash conflicts, so nothing was written",
+            &conflict(),
             &merge.conflicts,
             cap(bounds.blob_bytes),
         )));
@@ -632,7 +685,11 @@ pub(crate) fn rebase(
     let walk = cap(bounds.log_walk);
     let base = gitcore::walk::squash_base(&objects, &head, &onto, walk)
         .map_err(refusal_of)?
-        .ok_or_else(|| wrong_state("the change and onto share no history: no merge base"))?;
+        .ok_or_else(|| {
+            wrong_state(
+                "the change and onto share no history, so what it changed cannot be told: make its changes again on a branch started from onto",
+            )
+        })?;
     if base == head {
         return Err(wrong_state(
             "onto already holds the change: nothing to rebase",
@@ -656,7 +713,11 @@ pub(crate) fn rebase(
         committer,
         message: rebase_title_and_body(&change),
     };
-    let id = write_squash(objects, &bounds, hash, made)?;
+    let conflict = || {
+        let then = "the change holds onto then and needs no rebase";
+        conflicting("onto", Some(&change.from), then)
+    };
+    let id = write_squash(objects, &bounds, hash, made, conflict)?;
     match &change.from {
         Revision::Ref(branch) => set_ref(ctx, repo, branch, &id)?,
         Revision::Oid(_) => change.from = Revision::Oid(id.to_hex()),
@@ -904,9 +965,10 @@ fn check_endpoints(into: &[u8], from: &Revision) -> Result<(), Error> {
 
 pub(crate) fn check_branch(name: &[u8]) -> Result<(), Error> {
     if !name.starts_with(b"refs/heads/") || !gitcore::server::valid_ref_name(name) {
-        return Err(invalid(
-            "change endpoints must name branches under refs/heads/",
-        ));
+        return Err(invalid(format!(
+            "a branch is named whole here, like refs/heads/main, not {:?}",
+            String::from_utf8_lossy(name)
+        )));
     }
     Ok(())
 }
@@ -920,7 +982,7 @@ fn check_comments(draft: &ReviewDraft) -> Result<(), Error> {
             && (comment.side == Side::New || draft.base_oid.is_some());
         if !anchored {
             return Err(invalid(
-                "comments need a positive line, nonblank body, and an old-side base",
+                "a line comment needs a line from 1 up and words, and on the old side the review needs base_oid too",
             ));
         }
         if !anchors.insert((&comment.path, comment.side, comment.line)) {

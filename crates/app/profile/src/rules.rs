@@ -95,7 +95,8 @@ fn a_member_of_the_owners(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
     match ctx.query::<OwnershipQuery, OwnershipReply>(&ownership, &asked)? {
         OwnershipReply::InGroup(true) => Ok(account),
         OwnershipReply::InGroup(false) => Err(unauthorized(format!(
-            "account {account} is no member of group {group}, whose members write the profile"
+            "account {account} is no member of group {group}, whose members write the profile. {}",
+            ctx.env().ask_to_sign("one of them", "this op")
         ))),
         other => Err(unexpected_reply(&ownership, "InGroup", &other)),
     }

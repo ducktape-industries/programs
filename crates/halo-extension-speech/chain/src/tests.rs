@@ -742,6 +742,7 @@ fn the_setup_is_a_json_object_its_owner_replaces() {
     let setup = |text: &str| Op::SetSetup { setup: text.into() };
     let stranger = world.send(CHIEF, &setup("{}")).unwrap_err();
     assert_eq!(stranger.code, code::UNAUTHORIZED);
+    assert!(stranger.message.ends_with(" to send this op"), "{stranger}");
     let not_an_object = world.send(EDDY, &setup("[1]")).unwrap_err();
     assert_eq!(not_an_object.code, code::INVALID_INPUT);
     let replaced = r#"{"model":"gpt-live-1","instructions":"Be brief."}"#;
@@ -942,6 +943,7 @@ fn once_the_owner_names_openers_only_they_and_the_owner_open_a_session() {
     let asked = world.in_flight().len();
     let refused = world.open(CHIEF, "after", None).unwrap_err();
     assert_eq!(refused.code, code::UNAUTHORIZED);
+    assert!(refused.message.ends_with("SetOpener"), "{refused}");
     assert_eq!(world.in_flight().len(), asked);
     world.open(EDDY, "owner", None).unwrap();
     world.send(EDDY, &openers(vec![world.chief])).unwrap();

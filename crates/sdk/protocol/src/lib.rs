@@ -351,14 +351,22 @@ pub struct Sending<'o, P: Protocol> {
     pub about: Vec<AccountNumber>,
 }
 
+fn no_shared_version(heard: &[Version], link: LinkId, role: &str) -> String {
+    match heard.is_empty() {
+        true => format!(
+            "the network over link {link} has not told what it speaks for {role} yet. It is asked once this network takes {role} from that link, and takes this network's packets once it takes {role} from its own end: whoever sets crosspond's ports (its Holder) names the link in Port {{ role, from }}, on each of the two networks. The answer comes some blocks later (crosspond Hears)"
+        ),
+        false => format!(
+            "the network over link {link} speaks no version of {role} that this program speaks: one of the two networks runs too old a program for the role, and puts the newer one up first"
+        ),
+    }
+}
+
 fn enveloped<P: Protocol>(heard: &[Version], link: LinkId, op: &P::Op) -> Result<Envelope, Error> {
     let Some(version) = chosen::<P>(heard) else {
         return Err(Error::new(
             program::code::NOT_YET,
-            format!(
-                "link {link} has proved no version of {} this program speaks: it sends once crosspond hears one",
-                P::ROLE
-            ),
+            no_shared_version(heard, link, P::ROLE),
         ));
     };
     let record = written_in::<P>(&version)?;

@@ -51,6 +51,16 @@ pub struct Used {
     pub frames: u64,
 }
 
+/// An op an account sent, as [`Frame`] keeps it, without the key that signed it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Sent {
+    pub height: u64,
+    pub position: u32,
+    pub time: u64,
+    pub program: ProgramId,
+    pub applied: bool,
+}
+
 /// One UTC day an account acted on: the day, counted from 1970, and its frames by hour.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Day {
@@ -74,7 +84,7 @@ pub struct Day {
 #[repr(u8)]
 pub enum Query {
     #[ask(Reply::Frames(PageResponse<Frame>))]
-    #[tool_query(description = "The frames an account acted in, newest first: height, position, time, signer, target program and whether it applied.", example = examples::acted)]
+    #[tool_query(description = "The frames an account acted in, newest first: height, position, time, signer, target program and whether it applied. signer is a whole public key, for some keys thousands of digits a row: read Sent unless the key is what you need.", example = examples::acted)]
     Acted {
         account: AccountNumber,
         page: PageRequest,
@@ -94,6 +104,12 @@ pub enum Query {
     #[ask(Reply::UsedBy(Vec<Used>))]
     #[tool_query(description = "How many frames each of these accounts sent each program, account by account in the order asked and each one's programs in the order of the ids they first had; an account that sent none has no row.", example = examples::used_by)]
     UsedBy { accounts: Vec<AccountNumber> },
+    #[ask(Reply::Sent(PageResponse<Open<Sent>>))]
+    #[tool_query(description = "What an account did, newest first: each op it sent, by its block (height), its place in that block (position), its time in milliseconds since 1970, the program it went to and whether it applied. Use it to see what someone has been doing or whether an op they said they sent went through. Why one did not apply is the node's to say: harness's network_activity tool with its height and position.", example = examples::sent)]
+    Sent {
+        account: AccountNumber,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -102,6 +118,7 @@ pub enum Reply {
     Used(PageResponse<Used>),
     Days(PageResponse<Open<Day>>),
     UsedBy(Vec<Used>),
+    Sent(PageResponse<Open<Sent>>),
 }
 
 #[test]

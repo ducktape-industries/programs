@@ -250,8 +250,10 @@ pub(crate) fn held(ctx: &QueryCtx, platforms: &[Platform]) -> Result<(), Error> 
                 .is_some_and(|header| header.len == binary.len);
             if !held {
                 return Err(not_found(format!(
-                    "{:?} of {} bytes ({}) is not held here: hold every binary before the vote",
-                    binary.blob, binary.len, platform.name
+                    "blob {} of {} bytes ({}) is not held here: hold every binary before the vote",
+                    abi::hex(binary.blob.digest()),
+                    binary.len,
+                    platform.name
                 )));
             }
         }

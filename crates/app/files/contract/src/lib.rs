@@ -52,7 +52,7 @@ pub fn chunk_lengths(size: u64, chunks: usize) -> Vec<u64> {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Make one snapshot of changes: Put (a file's chunks, each a 1 MiB blob of kind chunk put through the node's blob upload first, the last shorter), Mkdir, Remove, Move, Symlink. With base the snapshot you read, it is refused as stale if a path it touches changed since; with base null it only creates, refused if anything is at a path it touches. Each path is written where the policy of its nearest guard, on it or a folder above it, admits you (Guard), by anyone where there is none, and where a program fills the access role only as its write list there admits you too. SetOwnership is retired. Refused whole when a Put brings a new file larger than the network's limit (FileLimit), naming the file. Returns the new snapshot's id.", returns = BlobId, example = examples::commit)]
+    #[tool_op(ends = at_once, description = "Make one snapshot of changes: Put (a file's chunks, each a 1 MiB blob of kind chunk put through the node's blob upload first, the last shorter), Mkdir, Remove, Move, Symlink. Put, Mkdir, Move and Symlink make the folders above their path that are not there. With base the snapshot you read (LastChange answers one for a path), it is refused as stale if a path it touches changed since; with base null it only makes what is not there, so a rewrite, a Remove or a Move names a base. Each path is written where the policy of its nearest guard, on it or a folder above it, admits you (Guard), by anyone where there is none, and where a program fills the access role only as its write list there admits you too. SetOwnership is retired. Refused whole when a Put brings a new file larger than the network's limit (FileLimit), naming the file. Returns the new snapshot's id.", returns = BlobId, example = examples::commit)]
     Commit {
         base: Option<BlobId>,
         message: String,
@@ -60,7 +60,7 @@ pub enum Op {
     } = 1,
     #[tool_op(ends = at_once, description = "From a program only: drop the watch it kept from before. files tells no watcher: each commit is announced at the subscriptions role, at the duck:// path of every path it names. A non-empty deliver is refused.", example = examples::watch)]
     Watch { deliver: Vec<u8> } = 4,
-    #[tool_op(ends = at_once, description = "Guard a path: from then on the ownership program's policy for it decides who writes it and everything beneath it that keeps no guard of its own. Its owner alone guards it: the account that made it, for a namespace root's folders the account or program files' params name. The guard starts on the owner's default policy for files.path; change it with ownership Relink. A path its owner guards again keeps its guard and policy as they are.", example = examples::guard)]
+    #[tool_op(ends = at_once, description = "Guard a path: from then on the ownership program's policy for it decides who writes it and everything beneath it that keeps no guard of its own. Its owner alone guards it: the account that made it, for a namespace root's folders the account or program files' params name. The guard starts on the owner's default policy for files.path, their Only me where they set none, so they alone write there. To let others write, make a policy that lists them with ownership Create and put the path under it with ownership Relink, by the key GuardKey answers. A path its owner guards again keeps its guard and policy as they are.", example = examples::guard)]
     Guard { path: String },
     #[tool_op(ends = at_once, description = "Drop a path's guard, so the guard above it decides again, else anyone. Whom the guard's policy admits. A path with no guard of its own is left as it is.", example = examples::unguard)]
     Unguard { path: String },
@@ -468,7 +468,7 @@ pub enum Query {
         prefix: String,
     },
     #[ask(Reply::Guarded(Option<String>))]
-    #[tool_query(description = "The nearest guarded path at or above path, whose policy in the ownership program decides who writes it, or null where anyone does.", example = examples::guarded)]
+    #[tool_query(description = "The nearest guarded path at or above path, whose policy in the ownership program decides who writes it, or null where anyone does. GuardKey answers the key that policy is asked and changed by.", example = examples::guarded)]
     Guarded { path: String } = 11,
     #[ask(Reply::Owner(Option<Party>))]
     #[tool_query(description = "Who owns path by files' rule, and so alone may guard it: the account that made it, for a home folder the account it is recorded to, for a program's root that program; null where nothing owns it.", example = examples::owner)]
@@ -642,6 +642,15 @@ pub enum Query {
     #[ask(Reply::Rows(PageRows<EntryRow>))]
     #[tool_query(description = "The entries of a directory at the head as a person reads them: its folders first, then the rest, each by name, a page at a time. Else it is Folder: the answer changes only when what stands right in the directory does, and a page goes on by name, whatever was committed since the page before it.", example = examples::listing)]
     Listing { path: String, page: PageRequest },
+    #[ask(Reply::GuardKey(Option<GuardKey>))]
+    #[tool_query(description = "Who may write path starts here: the guarded path that decides it, itself or the nearest above, and that path's key in the ownership program. Ownership's Effective, asked with this program and that key, answers the policy: its owner, who always may write, and whom else it lets. Relink, with the same key, puts the path under another policy of its owner's. null where nothing guards path, so anyone writes it, and for a path in a sealed folder the reader may not read.", example = examples::guard_key)]
+    GuardKey { path: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct GuardKey {
+    pub guarded: String,
+    pub key: Vec<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -708,6 +717,7 @@ pub enum Reply {
     PersonalContents(PageRows<Open<PersonalContent>>),
     Changes(PageRows<DiffEntry>),
     LastChanges(Vec<Option<BlobId>>),
+    GuardKey(Option<GuardKey>),
 }
 
 /// files as its callers speak to it.

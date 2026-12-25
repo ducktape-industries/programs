@@ -627,7 +627,7 @@ fn a_mirror_takes_its_hash_and_head_from_the_other_repository_and_starts_its_fir
     let (host, world) = host();
     world.borrow_mut().local = None;
     let refused = run(&host, signed(STRANGER), mirror_op()).unwrap_err();
-    assert!(refused.message.contains("only the validators' vote"));
+    assert!(refused.message.contains("which holds the name"));
     run(&host, signed(HOLDER), mirror_op()).unwrap();
     let asked = sent(&host).crosspond;
     assert_eq!(
@@ -714,7 +714,7 @@ fn a_sync_walks_both_sides_a_page_at_a_time_and_lands_each_page_part_by_part_and
     reading(&host);
     sent(&host);
     let busy = run(&host, signed(STRANGER), sync_op()).unwrap_err();
-    assert!(busy.message.contains("only the validators' vote"));
+    assert!(busy.message.contains("which holds the name"));
     answer(
         &host,
         2,
@@ -948,7 +948,7 @@ fn a_stuck_sync_restarts_cancelling_its_fetch_and_letting_its_pack_go_and_late_w
     told_parts(&host, 3, &[FIRST]).unwrap();
     requested(&host, FIRST, 77);
     let refused = run(&host, signed(STRANGER), sync_op()).unwrap_err();
-    assert!(refused.message.contains("only the validators' vote"));
+    assert!(refused.message.contains("which holds the name"));
     run(&host, signed(HOLDER), sync_op()).unwrap();
     let restarted = sent(&host).crosspond;
     assert!(matches!(
@@ -1025,7 +1025,7 @@ fn a_mirror_pointed_elsewhere_stops_its_sync_and_asks_the_new_repository() {
         repo: OTHER_REPO.into(),
     };
     let refused = run(&host, signed(STRANGER), to()).unwrap_err();
-    assert!(refused.message.contains("only the validators' vote"));
+    assert!(refused.message.contains("which holds the name"));
     run(&host, signed(HOLDER), to()).unwrap();
     let told = sent(&host).crosspond;
     assert_eq!(
@@ -1054,7 +1054,7 @@ fn an_ended_mirror_leaves_an_archived_repository_a_later_one_of_its_name_takes_u
         local: LOCAL.into(),
     };
     let refused = run(&host, signed(STRANGER), end()).unwrap_err();
-    assert!(refused.message.contains("only the validators' vote"));
+    assert!(refused.message.contains("which holds the name"));
     run(&host, signed(HOLDER), end()).unwrap();
     let ended = sent(&host);
     assert!(matches!(
@@ -1339,7 +1339,7 @@ fn a_pack_no_node_can_build_is_refused_and_one_built_for_a_closed_link_is_droppe
     let (host, world) = host();
     let placed = std::mem::take(&mut world.borrow_mut().placed);
     let refused = ask_pack(&host, REPO, 5).unwrap_err();
-    assert!(refused.message.contains("builds no packs"));
+    assert!(refused.message.contains("PlaceOn"));
     world.borrow_mut().placed = placed;
     let n = ask_pack(&host, REPO, 5).unwrap();
     world.borrow_mut().closed = true;

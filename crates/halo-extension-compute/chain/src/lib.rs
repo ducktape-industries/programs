@@ -22,7 +22,7 @@ pub use checks::{CHECK_OF, RUN_OF, UNCLAIMED};
 pub use contract::*;
 use forge_ci_contract::runner::Asked;
 use halo_queue::claimed_owner;
-use identity_contract::{self as identity, AccountNumber};
+use identity_contract::{self as identity, AccountNumber, AsksAccount as _};
 use serde_json::json;
 use std::collections::BTreeMap;
 use store::{Indexed, Map, Set};
@@ -179,6 +179,7 @@ impl Awaiting for Compute {
                 wait,
                 unclaimed,
             } => {
+                asked_by_a_program(&ctx)?;
                 let run = Run {
                     account: asker(&ctx)?,
                     body,
@@ -327,6 +328,12 @@ fn expired(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     halo_queue::expire_saying(ctx, id, last_word)
 }
 
+fn asked_by_a_program(ctx: &QueryCtx) -> Result<(), Error> {
+    ctx.env().sending_program().map(drop).map_err(|_| {
+        wrong_state("a run answers the program that asks for it: an agent asks through a tool file whose last step names compute, as harness's guide shows under \"### Running on a compute machine\"")
+    })
+}
+
 fn asker(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
     if let Ok(account) = ctx.sender_account() {
         return Ok(account);
@@ -352,8 +359,9 @@ async fn offered(ctx: &Ctx, node: Vec<u8>, offer: Option<Offer>) -> Result<(), E
     let owner = halo_queue::owner_of(ctx, &node)?;
     if ctx.sender_account()? != owner {
         return Err(unauthorized(format!(
-            "only node {}'s owner, account {owner}, offers its runs",
-            abi::hex(&node)
+            "only node {}'s owner, account {owner}, offers its runs. {}",
+            abi::hex(&node),
+            ctx.ask_account_to_sign(owner, "this op")?
         )));
     }
     migrate::OFFERED.remove(ctx, &node);
@@ -478,8 +486,9 @@ fn said_at_once(ctx: &ExecCtx, node: &[u8], runs: Option<u32>) -> Result<(), Err
     let owner = halo_queue::owner_of(ctx, node)?;
     if ctx.sender_account()? != owner {
         return Err(unauthorized(format!(
-            "only node {}'s owner, account {owner}, says how many runs it runs at once",
-            abi::hex(node)
+            "only node {}'s owner, account {owner}, says how many runs it runs at once. {}",
+            abi::hex(node),
+            ctx.ask_account_to_sign(owner, "this op")?
         )));
     }
     match runs {
@@ -778,15 +787,18 @@ fn theirs(ctx: &ExecCtx, id: u64, ask: &[u8], requester: &ProgramId) -> Result<(
     match asker {
         true => Ok(()),
         false => Err(unauthorized(format!(
-            "run {id} is account {}'s, asked through {requester}: only they cancel it",
-            run.account
+            "run {id} is account {}'s, asked through {requester}: only they cancel it. {}",
+            run.account,
+            ctx.ask_account_to_sign(run.account, "this op")?
         ))),
     }
 }
 
 async fn cancel(ctx: &Ctx, id: u64) -> Result<(), Error> {
     match state(ctx, id)? {
-        None => Err(not_found(format!("no open run {id}"))),
+        None => Err(not_found(format!(
+            "no open run {id}: it ended, or never was"
+        ))),
         Some(State::Queued(queued)) => {
             theirs(ctx, id, &queued.ask, &queued.requester)?;
             let run = run_of(&queued.ask)?;
@@ -875,7 +887,7 @@ fn writable(ctx: &QueryCtx, account: AccountNumber, files_kept: &[KeptFile]) -> 
         };
         if !admits {
             return Err(unauthorized(format!(
-                "account {account} may not write {}: the write list at {guard} leaves it out",
+                "account {account} may not write {}: the write list at {guard} leaves it out, so keep to a folder it may write or one whose write list names compute",
                 file.path
             )));
         }

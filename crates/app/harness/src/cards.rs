@@ -75,7 +75,7 @@ pub(crate) fn one(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Box<Ag
 fn agent_card(ctx: &QueryCtx, number: AccountNumber) -> Result<AgentCard, Error> {
     let setup = card(ctx, number)?.ok_or_else(|| {
         not_found(format!(
-            "account {number} is no agent whose script calls harness"
+            "account {number} is no agent harness runs: an agent is a program account whose script calls harness (identity SetScript) with its settings file"
         ))
     })?;
     drawn(ctx, number, setup)

@@ -1202,6 +1202,51 @@ fn a_pond_room_whose_links_the_vote_holds_is_roots_and_its_record_the_votes() {
 }
 
 #[test]
+fn a_pond_room_open_already_is_kept_as_its_holder_has_it_whoever_opens_it_again() {
+    let open = Op::OpenPond { link: LINK };
+    let pond = crate::pond_channel_id(LINK);
+    let chain = chain();
+    chain.submit(signed(BO), crate::PROGRAM, &open).unwrap();
+    let rename = Op::RenameChannel {
+        channel_id: pond.clone(),
+        name: "our friends".into(),
+    };
+    chain.submit(signed(ADA), crate::PROGRAM, &rename).unwrap();
+    let renamed = pond_room(&chain);
+    for key in [BO, ADA] {
+        chain.submit(signed(key), crate::PROGRAM, &open).unwrap();
+        assert_eq!(pond_room(&chain), renamed);
+    }
+
+    let unlink = Op::Link {
+        channel_id: pond,
+        peer: None,
+    };
+    chain.submit(signed(ADA), crate::PROGRAM, &unlink).unwrap();
+    let refused = chain.submit(signed(BO), crate::PROGRAM, &open).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    let next = "Ask account 1 to send a Link of pond@";
+    assert!(refused.message.contains(next), "{refused}");
+}
+
+#[test]
+fn a_pond_room_the_vote_holds_opens_again_for_anyone() {
+    let chain = chain();
+    let held_by_the_vote = role::Op::Hold {
+        holder: role::Holder::Vote,
+    };
+    let vote = Origin::Program(MockHost::role(abi::role::VALIDATORS));
+    chain
+        .submit(vote, crosspond::PROGRAM, &held_by_the_vote)
+        .unwrap();
+    let open = Op::OpenPond { link: LINK };
+    chain.submit(signed(BO), crate::PROGRAM, &open).unwrap();
+    let opened = pond_room(&chain);
+    chain.submit(signed(BO), crate::PROGRAM, &open).unwrap();
+    assert_eq!(pond_room(&chain), opened);
+}
+
+#[test]
 fn the_welcome_greets_a_pond_room_someone_opened_first() {
     let chain = chain();
     let open = Op::OpenPond { link: LINK };

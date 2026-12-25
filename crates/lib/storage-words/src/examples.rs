@@ -1,10 +1,10 @@
 // A working value of each op and query, for an agent to edit.
 use crate::{Label, Op, Query, Setting};
 
-const LABEL: Label = [0; 32];
+const LABEL: Label = [9; 32];
 
 fn node() -> Vec<u8> {
-    vec![0; 32]
+    vec![7; 32]
 }
 
 pub(crate) fn set() -> Op {
@@ -20,7 +20,7 @@ pub(crate) fn drop_place() -> Op {
 
 pub(crate) fn tried() -> Op {
     Op::Tried {
-        settings: [0; 32],
+        settings: [5; 32],
         label: Some(LABEL),
         why: None,
     }

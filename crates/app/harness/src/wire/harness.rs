@@ -117,17 +117,17 @@ fn user_block(shown: Shown) -> UserBlock {
     }
 }
 
-fn user_blocks(body: &Body, looks: &[Look]) -> Vec<UserBlock> {
+fn user_blocks(frame: &Frame, looks: &[Look]) -> Vec<UserBlock> {
     let shows = || looks.iter().flat_map(shown);
-    match body {
+    match &frame.body {
         Body::Heard { items } => {
-            let text = super::heard::heard_words(items);
+            let text = super::heard::heard_at(items, frame.time);
             let mut blocks = vec![UserBlock::Text { text }];
             blocks.extend(shows().map(user_block));
             blocks
         }
         Body::Harness { notice } => {
-            let text = super::notice::notice_words(notice);
+            let text = super::notice::notice_at(notice, frame.time);
             let mut blocks = vec![UserBlock::Text { text }];
             blocks.extend(shows().map(user_block));
             blocks
@@ -273,7 +273,7 @@ pub(crate) fn message(
         Role::User => vec![Message::User {
             blocks: frames
                 .iter()
-                .flat_map(|frame| user_blocks(&frame.body, looks.get(&frame.seq).unwrap_or(&none)))
+                .flat_map(|frame| user_blocks(frame, looks.get(&frame.seq).unwrap_or(&none)))
                 .collect(),
         }],
         Role::Assistant => frames

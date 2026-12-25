@@ -162,6 +162,12 @@ pub(crate) fn carried() -> Query {
     }
 }
 
+pub(crate) fn written() -> Query {
+    Query::Written {
+        code: abi::BlobId::Sha256([7; 32]),
+    }
+}
+
 pub(crate) fn carried_by() -> Query {
     Query::CarriedBy {
         program: chat(),

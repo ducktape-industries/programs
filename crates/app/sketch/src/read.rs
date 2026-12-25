@@ -1,21 +1,31 @@
 //! Page current objects by index, or replay complete commits through a fixed head in one stream.
 use crate::{state::*, *};
-use program::{invalid, not_found};
+use program::{Range, invalid, not_found};
 
 pub(crate) fn board(ctx: &QueryCtx, id: u64) -> Result<Board, Error> {
-    BOARDS
-        .get(ctx, &id)?
-        .ok_or_else(|| not_found(format!("no sketch {id}")))
+    BOARDS.get(ctx, &id)?.ok_or_else(|| {
+        not_found(format!(
+            "there is no sketch {id}: Boards lists the ones there are"
+        ))
+    })
 }
 pub(crate) fn change(ctx: &QueryCtx, id: u64, number: u64) -> Result<Change, Error> {
     CHANGES
         .get(ctx, &(id, number))?
-        .ok_or_else(|| not_found("no such change"))
+        .ok_or_else(|| not_found(format!("sketch {id} has no change {number}")))
 }
 pub(crate) fn delta(ctx: &QueryCtx, id: u64, n: u64, index: u64) -> Result<Delta, Error> {
-    DELTAS
-        .get(ctx, &(id, n, index))?
-        .ok_or_else(|| not_found("no such changed object"))
+    DELTAS.get(ctx, &(id, n, index))?.ok_or_else(|| {
+        not_found(format!(
+            "change {n} of sketch {id} keeps no object at {index}"
+        ))
+    })
+}
+
+fn another_listing() -> Error {
+    invalid(
+        "after is no cursor of this listing: start with after null, then pass the next it answers",
+    )
 }
 
 fn snapshot(ctx: &QueryCtx, id: u64, object: Object, ink: bool) -> Result<Snapshot, Error> {
@@ -103,7 +113,10 @@ impl Replay {
         let head = board(ctx, id)?;
         let invalid_range = since > through || through > head.change;
         if invalid_range {
-            return Err(invalid("require since <= through <= board change"));
+            return Err(invalid(format!(
+                "since {since} to through {through} is no span of sketch {id}: since is at most through, and through at most its last change, {}",
+                head.change
+            )));
         }
         let listing = page.listing(
             ctx,
@@ -111,9 +124,7 @@ impl Replay {
         )?;
         let (mut count, mut first) = match listing.after() {
             None => (0u64, 0u64),
-            Some(bytes) => {
-                abi::decode::<(u64, u64)>(bytes).map_err(|_| invalid("change cursor"))?
-            }
+            Some(bytes) => abi::decode::<(u64, u64)>(bytes).map_err(|_| another_listing())?,
         };
         let total = through - since;
         let mut remaining = listing.limit();
@@ -127,7 +138,7 @@ impl Replay {
             let row = change(ctx, id, number)?;
             let len = if details { row.objects } else { 0 };
             if first > len {
-                return Err(invalid("object cursor"));
+                return Err(another_listing());
             }
             let end = first.saturating_add(remaining).min(len);
             let mut objects = Vec::new();
@@ -152,6 +163,19 @@ impl Replay {
         let next = (count < total).then(|| abi::encode(&(count, first)));
         Ok(listing.page(items, next))
     }
+}
+
+fn newest_made(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Board>, Error> {
+    let listing = page.listing(ctx, BOARDS.key(&()))?;
+    let whole = Range::prefix(BOARDS.prefix());
+    let end = listing
+        .after()
+        .map_or(whole.end, |after| Some(after.to_vec()));
+    let scan = Range::new(whole.start, end)
+        .reverse()
+        .limit(listing.limit().saturating_add(1));
+    let rows = BOARDS.scan(ctx, scan)?.into_iter();
+    Ok(listing.reply_descending(rows.map(|(id, board)| (BOARDS.key(&id), board))))
 }
 
 fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
@@ -188,6 +212,7 @@ pub(crate) fn query(ctx: &QueryCtx, q: Query) -> Result<Reply, Error> {
             MINE.range_of(ctx, &account, &page)?
                 .try_map(|(_, _, id)| board(ctx, id))?,
         ),
+        Query::Boards { page } => Reply::Boards(newest_made(ctx, &page)?),
         Query::Receipt { account, request } => {
             Reply::Receipt(RECEIPTS.get(ctx, &(account, request))?)
         }
@@ -203,9 +228,9 @@ pub(crate) fn query(ctx: &QueryCtx, q: Query) -> Result<Reply, Error> {
             object,
             page,
         } => {
-            let points = INK
-                .get(ctx, &(board, object))?
-                .ok_or_else(|| not_found("no such stroke"))?;
+            let points = INK.get(ctx, &(board, object))?.ok_or_else(|| {
+                not_found(format!("object {object} of sketch {board} is no stroke"))
+            })?;
             Reply::Points(
                 page.listing(ctx, INK.key(&(board, object)))?
                     .slice(&points)?,

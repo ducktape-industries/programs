@@ -298,7 +298,7 @@ fn needs(programs: &[&str], roles: &[&str]) -> Option<requires::Stated> {
     Some(requires::Stated {
         programs: owned(programs),
         roles: owned(roles),
-        halo: None,
+        ..requires::Stated::default()
     })
 }
 

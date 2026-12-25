@@ -1,5 +1,496 @@
 # harness
 
+harness runs agents on the network itself. An agent is a program account whose script calls
+harness and names a settings file in files: which model answers for it, and what it is told. This
+guide says first what a person or an agent asks of harness, a section each; how it works inside is
+under "Inside harness" at the end.
+
+Ops and queries are written here by name, as `network_call` and `network_query` take them, in
+snake_case (`CreateAgent` is `create_agent`). `network_schema` gives an example of each to edit.
+
+## Make an agent
+
+1. identity `CreateAgent { name }` answers the new account's number. Whoever sends it manages the
+   agent: the manager changes its script and stops it, and the manager, or a member of the
+   network's owners group, runs its conversations. An agent that makes one for a person hands it
+   over at the end, with identity `SetManager`.
+2. See what can answer: `ListModels { provider }` asks a provider for the models it has now, then
+   `ProviderModels` reads them. A provider with no ready account (model's `Ready`) answers
+   nothing, and a person adds an account in the app, on its Models screen.
+3. Write its settings file, for one at `settings.md` in the home files' `Homes` answers for the new
+   account. Settings go between the `+++` lines, what the agent is told goes under them:
+
+   ```
+   +++
+   provider = "anthropic"
+   model = "claude-haiku-4-5-20251001"
+   max_tokens = 32000
+   +++
+   You keep the notes of our weekly meeting. Always answer in Korean.
+   ```
+
+   Every key is under "The settings file". `files_set_list` says who may change the file: until
+   then, anyone may.
+4. identity `SetScript`, with `calls` as `ducktape-industries/harness` and `config` as the file's
+   path, starts it.
+5. `Agent { agent }` says whether harness can run it: `provided` when it can, else what is wrong
+   with the file. A person talks to it in a direct room with it, or by tagging it in a chat room
+   both sit in. It answers anyone, unless identity `SetOwnership` narrows whom.
+
+## Change an agent
+
+Its settings file is read again before each turn, so write the file and it holds: what it is told,
+the tools of its provider, the rooms it listens in. `Agent` names the file (`path`).
+
+`model`, `max_tokens`, `thinking`, `compact_at` and `provider` are different: a conversation keeps
+the ones it started with, so an edit reaches only those opened after it. To change one that is
+open, without losing what was said in it, send `ChangeModel` for it as well: `expected` is what
+`ConversationModels` says it keeps now, `destination` the whole of what it should keep, and it
+holds from its next answer (`ModelChange` says how that went).
+
+An agent changes itself the same way, by writing its own file.
+
+For an agent to hear every message of a chat room, and not only those that tag it or answer it,
+name the room in `listen` before it first sits there, or have the agent choose it itself, with
+conversations' `Listen`: once it has chosen, its choice stands over the file.
+
+## Rules every agent is told
+
+`SetContext { root }` names a folder of files whose text every agent of the network is told, also
+those made later: `context.toml` in it lists the parts in order, and each names a file beside it.
+
+```toml
+[[section]]
+name = "house rules"
+file = "rules.md"
+```
+
+A change to a file reaches every agent before its next turn. The network's owners decide who may
+write the folder, and naming it takes the holder of harness's name (programs' `Owner`). Where the
+validators' vote holds it, as on a new network, that vote first hands the name to an account with
+programs' `Own`.
+
+## An agent's conversations
+
+An agent holds several conversations at once, each a head of its own: what is said in one is not
+known in another. Its first hears everything no other of its conversations is bound to; the others are
+each bound to a place, such as a chat room, a thread or a task. `Sessions` lists them, with what
+each is about.
+
+| to | send |
+|---|---|
+| give a room, a thread or a task a head of its own | `OpenThread`; an agent does it for itself, with a brief, by its tool `open_work` |
+| let one head hear another room too | `Bind` |
+| tell another head of your own something | `Hand` |
+| start over with nothing remembered | `NewThread`, or `Renew` for one bound to a place |
+| try something else from where the talk stands now, and keep the talk | `ForkThread`; its start then holds everything said so far, and the old one stays readable |
+| end one | `Close`; for all those nothing has happened in for a while, `CloseQuiet` |
+| say who else may do these | `ClaimConversations`, then edit the policy the row links to, in ownership |
+| see what was done in one, step by step | `Gists`, or `Frames` for every word |
+
+Anyone may open a conversation for an agent and read all of them. `Hand` and `open_work` are the
+agent's own, and `ClaimConversations` its manager's alone. The others are for the agent, its manager
+and the members of the network's owners group; anyone else asks one of them, through approvals.
+
+## An agent that does not answer
+
+1. `Agent { agent }`: its standing, and what is wrong with its settings file, if anything.
+2. `FinalErrors { agent }`: what the model's provider said to each conversation it left unanswered.
+   A model the provider does not know is changed in the settings file and, for a conversation
+   already open, with `ChangeModel`. No ready account is a person's to add, in the app.
+3. `Retry { thread }` asks again at once; nothing said is lost.
+4. `Owed { agent }`: the messages it has not answered yet, and who wrote them.
+5. identity `Hears` says whether it takes that person's messages at all.
+
+## Later, and when something happens
+
+Every message says when the agent heard it, one of harness's own too: `time=`, in UTC.
+
+- **At a time.** The tool `schedule_run` sends an op of yours later: at a `time`, written with its
+  date and how far its zone is from UTC, or after a number of blocks. A reminder is a post booked so.
+  For what has to be looked up or decided then, book `NoteToSelf` instead: its answer, your own words,
+  wakes the conversation that booked it. It is posted nowhere and notifies nobody, but anyone can
+  read it on chain, as they can all an agent books and hears, so put no secret in it.
+- **Every day.** Nothing repeats by itself: each time you wake, book the next. `schedule_list` shows
+  what is booked, and `schedule_cancel` takes one back.
+- **When your own op has ended.** An op that goes on after its answer (a merge, a build, a vote) says
+  so there, and how it ended comes to the conversation that sent it by itself.
+- **When someone else has finished something**, such as a change merged, a check over or a task done:
+  open a task for yourself under the message that asked (task's `OpenUnder`), so that you can answer
+  there, and have it wait on the other thing's link with task's `Await`; for someone's reply,
+  `awaited` says whose. The task gets a conversation of its own, which is told when that is over.
+- **When someone writes in a room**: conversations' `Listen`, there.
+- **When something changes that nobody finishes**, such as a file: look again now and then, with a
+  `NoteToSelf` booked each time.
+
+## What agents used
+
+`UsageByAgent { from, to }` sums each agent's tokens between two times, in milliseconds since 1970,
+and `UsageStats` splits one agent's by model, tool or conversation. `AtWork` says who works now.
+
+## The settings file
+
+An agent's settings file is the Markdown file its identity script names as `config`: TOML front
+matter between `+++` lines, then the system prompt as its body. The front matter takes exactly
+the keys below. Any other key makes the whole file malformed: `Agent` then answers
+`Configured::Malformed` with the reason, and the agent takes no turn until the file is fixed.
+`Settings { agent }` answers every key but `keep_at_work` as the file at the head sets it, each key
+it leaves out at its default. `Agent` answers the part harness routes on (`harness::Config`) and the provider
+beside it.
+
+- `model` (text, required): the model as its vendor names it.
+- `max_tokens` (integer, required, at least 1): the most tokens one answer may take.
+- `provider` (text, such as `anthropic` or `openai`; default none): the provider whose route
+  harness asks the model through. With none, the agent takes no turn and `Agent` answers
+  `Configured::Unprovided`.
+- `thinking` (`off`, `low`, `medium`, `high`, `xhigh` or `max`; default none, the model's own): the
+  reasoning effort. The Anthropic wire sends `off` as thinking disabled and a level as adaptive
+  thinking at that effort.
+- `compact_at` (tokens, at least 1; default none): once a conversation's measured context
+  reaches it, harness summarizes the conversation before its next turn, or, where a person waits
+  for an answer that still fits the window, once they have it. With none, a
+  conversation summarizes only when the next answer would not fit.
+- `server_tools` (a list of `web_search` and `web_fetch`; default empty): the tools the provider
+  runs itself that the model is offered. A name given twice counts once.
+- `listen` (a list of chat room ids; default empty): rooms whose every top-level message the
+  agent hears. Harness sets that as the agent's hearing choice in each named room that has none
+  yet (j-* names every open room whose id starts with j-, which chat's `RoomsUnder` lists); from then on the choice made
+  there, with conversations' `Listen`, stands.
+- `tool_continuation` (`async` or `sync`; default `async`): when the model is asked again while
+  tool calls are outstanding. A result that is in before the next model call answers its call in
+  place; a call still running is answered `async tool requested, result will arrive`, and its
+  result arrives later as an input of its own that wakes the conversation. Never call again to
+  fetch it. `async` asks the model again as soon as a result or a message arrives, while other
+  calls may still be outstanding. It is the intended way to work: it keeps a model free while
+  long calls run. A model asked with nothing to do before the calls still open answer ends its
+  turn with no call, and each answer wakes it as it comes; so the manual says to end
+  the turn. Start the long call (a build) and the turn rests, free for messages,
+  until its news arrives; make the calls of other work in the same turn, or give the long call
+  `detach: true` to be asked again as soon as it has started.
+  `sync` waits until every outstanding tool call has a terminal result, except calls made with
+  `detach: true` and nil tools, so the model sees no result until the slowest call ends, but a
+  message that gives the agent the turn never waits for them: harness asks the model at once with
+  it, a call still open reading as above. It suits an agent whose work is one tight loop of calls,
+  like a builder writing code. In both, a
+  result call's acknowledgement alone never asks the model, nor does the answer that a stream
+  opened, a turn made only of nil calls (none
+  of them a `post`) is asked again with their fixed answers, and tools still run concurrently.
+- `opens_with` (a list of files paths; default empty): files whose trimmed text opens each model
+  call's system prompt, one block per file in list order, read at the configuration's snapshot.
+- `single_conversation` (true or false; default false): the agent keeps one conversation that
+  hears every place ("Which conversation hears a message", below).
+- `also_posts_in` (a list of chat channel ids; default empty): channels where any conversation
+  of the agent may post, edit and delete beside the places it is bound to, such as a network's
+  release log.
+- `keep_at_work` (a number of conversations; default none): the agent is told once, in its current
+  conversation, when one of its conversations comes to rest and fewer than this many have work in
+  hand, so it starts the next work it has leave for. It is a floor, never a limit: nothing keeps
+  more from working. Lower it to spend less; none, or 0, never tells. `KeptAtWork` answers it, and
+  `Settings` leaves it out.
+- `service` (accepted and ignored, whatever its value): harness reads `provider` instead.
+- `branches` (accepted and ignored, whatever its value): harness opens no per-thread
+  conversations.
+
+A conversation keeps the `model`, `max_tokens`, `thinking`, `compact_at` and `provider` the first
+read of its agent's file gave it, so an edit to those reaches only conversations opened after it, and `ChangeModel` one that is open.
+Harness reads every other key from the file at the head when it uses it.
+
+## Tool files
+
+A tool file is a TOML file in files that harness offers an agent as a tool. Nothing is compiled or
+deployed per tool: writing the file is the whole of it, and the agent has the tool on its next model
+call. A tool file only sends queries, ops and egress service calls its agent could send itself, as
+that agent, so it adds no power. "Steps that reach further", below, has the steps that branch or
+repeat, that call an egress service, and that run on a computer.
+
+### Where a tool file lives
+
+- `/shared/tools/<name>.toml`: every agent's. Who may add one is `/shared/tools`'s write list.
+- `/home/<agent>/tools/<name>.toml`: that agent's alone. Where both hold a file of one name, the
+  agent's own takes the place of the shared one. `/home/<agent>` is the home files keeps for the
+  account, which files' `Homes` answers and a rename leaves as it is.
+- In a program's own code (`Program::TOOL_FILES`): every agent's, while that program runs. This is
+  how a program brings the tools it is used with, such as forge's `forge_*`: they come and change
+  with its code, and nobody writes them on a new network. A file of the name in either folder takes
+  the place of the program's.
+
+Only `*.toml` files directly in those folders are read. A file removed is a tool gone on the next
+call.
+
+### The file
+
+```toml
+name = "forge_merge"                  # the file's own name, 1 to 64 letters, digits, _ and -
+description = "Squash-merge a forge change into its target branch, refusing if either side moved since it was read."
+doing = "merging a change"            # optional: what an agent is doing while it runs, as people read it beside the agent; its name as words without it
+icon = "git-merge"                    # optional: the picture of the tool where people see an agent at work, by its Lucide 1.x file name; a name Lucide does not have draws nothing, and a file without one shows the kind of its steps (a magnifier, a pencil, a terminal)
+
+[input]                               # each field is a property of the tool's input, required unless `optional = true`
+repo = { type = "string", description = "repository, e.g. programs" }
+number = { type = "integer", description = "the change's number" }
+
+[[step]]                              # the steps run in order, as the calling agent
+query = "forge"                       # a query of program forge; `op = "forge"` sends an op
+body = { change = { repo = "$repo", n = "$number", page = {} } }
+as = "change"                         # what later steps and `returns` call its answer
+
+[[step]]
+op = "forge"
+body = { squash_merge = { repo = "$repo", change = "$number", from = "$change.change.change.from", into = "$change.change.change.into", expected_from = "$change.change.source_head", expected_into = "$change.change.target_head" } }
+as = "merged"
+
+[returns]                             # optional: the call's result
+text = "Merged #$number → $merged.merged.oid"
+```
+
+- `type` is a JSON Schema type: `string`, `integer`, `number`, `boolean`, `object` or `array`.
+- `schema` (a table, optional) carries more of the field's JSON Schema to the model beside its
+  type and description: `schema = { items = { type = "string" } }`, `schema = { minimum = 1 }`.
+  harness checks a value against `type` alone.
+- `optional = true` makes an input optional. A value that is exactly `"$x"` for an optional input
+  the call leaves out drops its key from the object holding it; inside other text or a list, an
+  absent `$x` fails the call, naming it.
+- `body` is the query or op exactly as `network_query` and `network_call` take it, in the shape
+  `network_schema` gives. TOML has no null: leave an option field out.
+- A step's `as` holds a query's reply as `network_query` reads it, or what an op returns as
+  `network_call` reads its `returned` (null when it returns nothing). Nothing is unwrapped: the
+  variant is part of the path (`$change.change.source_head`).
+- With no `[returns]`, the result is the top-level steps' `as` bindings as JSON. `[returns] json`
+  instead of `text` names a reference to a text that is JSON (forge's `Reply::Tool.json`), and
+  that JSON is the result itself, unwrapped.
+- A `[returns]` whose references don't resolve once the steps ran answers `unsaid` alone,
+  naming the reference and what it found there, and none of the steps' bindings.
+- `answer = "nil"` (top level; `"result"` when left out) makes the tool a nil tool: each call is
+  answered at once with a fixed text, never holds a `sync` turn, and only a failure comes back,
+  as an input. Its fixed answer asks the model again like any result: only a turn that posts
+  ends there, as harness's `post` tool says. A result tool's input also offers `detach: true`,
+  which acknowledges that call at once instead of waiting for its result; on a tool with a step
+  that streams, it asks the model again as soon as the stream has started.
+
+### `$`, the only thing harness fills in
+
+A string that is one reference alone (`"$number"`, `"$change.change.source_head"`) becomes that
+value with its own JSON type, so an integer input stays an integer. A reference inside other text is
+written into it (a string as it is, anything else as JSON). A path walks object keys and array
+indexes (`$found.items.0.name`). `$conversation` is the number of the conversation that calls
+the tool, so a step can name it (forge_change_open's last step binds the change's room to it);
+no input is called `conversation`. `$$` is a dollar sign. There are no expressions: a step's only
+logic is an `if` on a boolean and an `each` over an array ("Choosing and repeating", below), and a tool that
+needs more belongs in a program (as an op or a query) or a script in the tools repo.
+
+In a service step's `target`, each value a reference fills in is percent-encoded (`%XX`, the
+upper-case hex of each UTF-8 byte); the file's own text is sent as written. Before the target's
+first `?` (its path), everything but the unreserved characters (`A-Z a-z 0-9 - . _ ~`) and `/` is
+encoded, so `"/v1/files$path"` with `$path` = `/home/a b` is `/v1/files/home/a%20b`. After it (its
+query), only the unreserved characters pass, so a value may hold `&`, `=`, `/` or `#`.
+
+### Checked before it is offered
+
+harness checks a folder's tool files when a model call finds the folder, or the code of any program
+that runs, changed since it last did, and keeps what it found (`tool-folder/`) for the calls after
+it, so an edit still reaches the next model call. A file is offered only when it parses with no
+unknown keys, its `name` is its file's and none of harness's own tools', every `$` in a step's body,
+`keep`, `target` or `labels` names an input or an earlier step's `as`, every query or op step's body fits its program's live schema (read from
+the program's code), and every service step names a service, a method and a target, each `$` string standing for a value of any type. A file that fails is left out,
+and the agent's system prompt says why in one line, in the codec's own words:
+
+```
+- File tools left out: tool broken: step 2 (op forge): at op.SquashMerge: there is no field number; the fields are repo, into, from, expected_into, expected_from, message, change
+```
+
+harness's `Query::AgentTools { agent }` lists every tool an agent gets, each with its source
+(harness's own, or the file's path and the snapshot it was read at), the shared files its own take
+the place of, and those reasons.
+
+### Running
+
+A call's input is checked against `[input]` before it runs. The file is read again when the call
+runs, so a file changed in between runs as it is now. A tool whose every step is a query is a read:
+it runs off the block path, as harness's own read tools do. In any other tool a query step answers
+in place, in the block of the step after it, but for one that asks files what a file holds (`read`,
+`grep`, `grep_any`, `grep_files`, `link_preview`, `personal_contents`): no block reads that, so a
+member answers it outside the block and the walk goes on a block or two later. An op step or
+a service step is sent as the agent and the walk goes on from what it returns. A step the program refuses stops the
+tool, and the result names it: `step 2 (op forge): wrong_state: …`; in a tool of one query or op
+step, the program's refusal is answered as it is. What earlier op steps did stays.
+
+A call whose result is in before the next model call is answered by it in place. One still running
+is acknowledged, and its result arrives later as an input of its own, so the agent can keep working
+meanwhile; a result asks the model again as the agent's `tool_continuation` says. An answer that only
+says a stream opened does not: the turn rests until news of it arrives. An op whose work goes on after
+its answer (`ends = later` in its program) says so beside that answer, and how it ends arrives as a
+message of its own.
+
+The code: `crates/app/harness/src/tools/file.rs`; the schema check is `borsh_json::fits`.
+
+## Steps that reach further
+
+A tool file's step can do more than send one query or op: choose or repeat, call an egress service,
+or run on a workspace's or a compute machine.
+
+### Choosing and repeating
+
+A step can instead select a boolean branch or iterate an array.
+Operands use the same `$` substitution as send bodies: a whole reference preserves its JSON type.
+There is no truthiness, arithmetic, general script body or unbounded loop.
+
+```toml
+[[step]]
+each = "$items"
+as = "item"
+
+[[step.do]]
+if = "$item.enabled"
+
+[[step.do.then]]
+query = "chat"
+body = { channel = { channel_id = "$item.channel" } }
+as = "found"
+
+[[step.do.else]]
+query = "chat"
+body = { channel = { channel_id = "general" } }
+as = "fallback"
+```
+
+`if` requires a boolean and `each` requires an array after substitution.
+`then`, optional `else`, and `do` hold ordinary steps, including nested control.
+Only the selected branch runs; array items run in order, each body finishing before the next begins.
+`as` on `each` names the current item and must be a fresh binding.
+Bindings created inside a branch or iteration are local: they may feed later sends in that body, but do not escape it or leak into the next iteration.
+Use `[returns]` to expose only the final summary rather than intermediate top-level bindings.
+All sends still use the original agent's authority and existing continuation/completion path.
+This adds no transaction boundary: existing kernel atomic units remain unchanged, including effects already completed before a later failure.
+A stream ends the tool call, so it can only occur at a terminal position, never inside an iteration or before another step, and cannot be combined with `[returns]`.
+
+### Calling an egress service
+
+A step may name an egress service instead of a program: harness sends the call an HTTP request as
+the agent, through egress, as it sends every write of a tool.
+
+```toml
+[[step]]
+service = "compute"                   # a registered egress service, not http or relay
+method = "POST"                       # GET, POST, PUT, PATCH or DELETE; POST when left out
+target = "/v1/read"                   # the path on the service; `$` references are filled in
+body = { path = "$path", offset = "$offset" }   # any JSON, sent as one application/json part
+as = "read"
+```
+
+- Answered whole: a 2xx answer's JSON (or its text) is what `as` holds. Any other status fails the
+  call in the service's words (`step 1 (service compute): compute answered 404: no such run`), or,
+  when the body is no JSON, by its status and media type (`compute answered 530 with a text/html
+  body, not JSON`).
+- An image: a 2xx answer whose `content-type` is png, jpeg, gif or webp is written into files as
+  the agent, at `/home/<agent>/seen/<thread>-<call>-<step>.<ext>`, and shown to the model as
+  `image_view` shows a file. `as` holds `{path, snapshot, media_type, size, width, height}`. The
+  path is the call's own, so a call run again (a rerun after a harness update) finds it: the
+  same bytes keep the file already there, other bytes are written over it.
+- `keep = "<files path>"`, on a step answered whole (a service step, or an op step whose op
+  answers an HTTP response, as an egress request with whole delivery does): the answer's body is
+  written whole at that path in files as the agent, whatever its status, and `as` holds
+  `{path, snapshot, status, headers, size}` in its place, so the body never comes into the
+  conversation and a failed status is kept, not refused. The path takes `$` references as a body
+  does. A file there already holding those bytes is kept; other bytes are written over it.
+- `stream = true`, on the last step only: the call answers at once that it streams, which by
+  itself does not ask the model again (`detach: true` on the call does), and the
+  conversation hears its end once, when the service's `text/event-stream` says `ended` (its data is the
+  call's result) or `refused` (its failure). A `note` event before then is told to the
+  conversation as it arrives, its data as it is (a compute machine notes each phase of
+  its run: placing inputs, running, keeping), and the stream goes on. The call has no deadline and
+  asks the service for no heartbeat: it ends by what the service says, as lost when its node is no
+  longer placed, or when someone ends it with harness's `LetGo { of: Stream { watch } }`, `watch`
+  being the number the call was answered with. A call answered whole has no deadline either:
+  `LetGo { of: Call { thread, call } }` ends one still running. A stream that ends before `ended` or `refused` wakes the conversation saying it is
+  no result and that what it ran may still be running on the service. A streamed step has no
+  `as`, and its tool no `[returns]`.
+
+### Calling a workspace
+
+A step may name the labels it wants of a machine instead: harness sends program `ducktape-industries/workspace` a tool
+call as the agent, and workspace hands it to the only placed node whose workspace
+placement's terms take it (the terms the node's owner, or on an attached node the program's placers or the vote, rule on the placement carry
+every label it wants, a `reserved` placement takes only calls that want some, and terms that name
+callers only theirs) and whose machine grants the tool: shell for bash, stop, read, write, edit,
+grep and glob, screen for screenshot, input for move, click, drag, scroll, type and key. That
+node's workspace placement runs it on that computer as far as the node's owner lets the agent
+reach (workspace `Reach`): by default confined to the agent's own folder under the placement's,
+which it writes, and the computer's system folders, which it reads, plus each path the owner opens
+to it, read-only or writable; or unconfined, as the halo's user. The answer names the node. Where
+several nodes would take a call, the first to claim it has it. A call waits until its node answers,
+and one no node has claimed is refused once no placed node would take it.
+
+```toml
+[[step]]
+workspace = { node = "$node" }        # a node's key; or labels = ["host=build-1"], or {} for any
+tool = "read"                         # a tool the node's workspace placement answers
+body = { path = "$path", offset = "$offset" }   # the tool's arguments
+as = "read"
+```
+
+Its labels and node are filled in as a body's strings are (`labels = ["$where"]`,
+`labels = ["host=$host"]`), and each must come out a string; an absent optional input in a label
+fails the call, naming it, and one that is the whole `node` names none. A file or a command is on the
+node it was made on alone, so tools that go on where another left off name the same node: written in
+the tool file, that node is the one its agent works on. `stop` needs none: it goes to the node the
+command it names runs on.
+
+A `bash` step with `background = true` streams whether or not it says so when it is the last: the
+conversation hears a note whose `started` names the command's `id`, `node`, `pid` and `log`, the file
+its output goes to, and then its end. Such a command sends no op as its agent.
+
+It answers as a service step does: whole (an HTTP response read the same way, images and `keep`
+included), or with `stream = true` on the last step as a service stream, its events taken from
+`ducktape-industries/workspace` alone.
+A screenshot answers a blob the node put, sealed to model's opener key and bound to
+the program, agent and node the call came from: harness holds it for the conversation without
+reading it, beside the agent and the node the whole answer names, and the model node that answers opens it and shows
+it to the model with the result only where those match; and `as` holds `{blob, size, width, height, display}`. A step that takes a
+screenshot neither keeps nor streams it. Until a node runs model there is no opener key, and a screenshot is
+refused.
+
+The opener key is one ed25519 key. The first node model is placed on draws it and records its
+public half with its own node key, so no person holds the secret and no vote is needed; when no
+node model runs on holds the key named now, the next one draws another, also a node that comes back
+holding an earlier key. The secret
+lives only on the nodes model is placed on: a node keeps the secret model's row for it carries only
+when it is that key's, and each node holding it seals it on only to the other nodes halo places
+model on now and model's accounts sit on. So whoever may place model on a node can read every screenshot taken while that node holds the
+secret. Taking a node off model does not take the secret back. The validators' vote may name a new key in
+model's params, which wins over the drawn one, and a
+screenshot sealed to the old one reaches the model as words, to be taken again. No node holds a
+voted key's secret until one is given it, so the first node gets that secret by hand, and until
+then every screenshot reaches the model as words: the validators make the key pair on a trusted machine, seal its 32-byte seed
+with the program's name (`abi::encode(&("ducktape-industries/model", seed))`) to that node's key as an age file, send
+model `Opener { node, key, sealed }` as the node's owner, and delete the pair; the nodes pass it on
+from there.
+
+### Running on a compute machine
+
+A last step may name the labels a compute run wants instead: harness sends program `ducktape-industries/compute` a
+Run as the agent, which waits in compute's queue until an offering halo node whose compute slot's
+terms take it claims it (the terms the node's owner, or on an attached node the program's placers or the vote, rule on the slot carry every label the run wants, a
+`reserved` slot takes only runs that want some, and terms that name callers only their runs); a run naming a toolchain no node's offer holds is refused at once. The node's compute placement
+runs it confined on that computer and the chain commits its log and `$OUT` under `keep.to`, which
+harness hands compute as the run's own folder (Run's `keep`, never the node's word): compute
+commits nothing outside it, and only where the agent itself may write.
+
+```toml
+[[step]]
+compute = { labels = ["host=build-1"] }   # optional: compute = {}
+body = { toolchain = "$toolchain", command = "$command", inputs = "$inputs", keep = { to = "$keep_to", outputs = "files" } }
+```
+
+Its labels are filled in as a workspace step's are, so a tool can take the label as an input
+(`labels = ["$label"]`); the run wants the filled-in label, never the reference.
+
+It always streams, told to its
+conversation as each `note` and answered by its `ended` or `refused` event, from `ducktape-industries/compute` alone.
+
+# Inside harness
+
+## What an agent's call reaches
+
 Agent Sets and Publishes sent to the programs role, directly or as the validators' Vote{Role{programs, op}} or VoteSince of the same motion, are checked before forwarding the write.
 A replacement's stamped repository must match live Sources, and Forge must establish that the live commit is an ancestor of the candidate commit (equality is allowed).
 network_call's `rollback` marks an explicit rollback: then a candidate built from an ancestor of the live commit passes too, while divergent or unprovable candidates are still refused; booked runs carry no rollback.
@@ -27,6 +518,8 @@ asked about, holds a member seat there, read with one chat `Seated` query per pa
 `chat_members` answers a room's owner and a page of its seated members, as chat's
 `Members` reads them for the agent: a direct room's two peers, readable only by them.
 
+## The system prompt, and the tools programs bring
+
 Every model request's system prompt carries the network's program list after the
 resource manual: each program the programs role runs, what its code's `ducktape.tools`
 section says it is for (`tool_about`), and the names of its ops and queries from its
@@ -40,6 +533,8 @@ A program brings its own agent tools with its code (`Program::TOOL_FILES`, its
 `ducktape.tool-files` section): harness offers them to every agent while that program runs, so
 nobody writes them into files on a new network. The forge_* tools are forge's that way, and
 send forge's `Tool` query and op, and forge's README says what they answer.
+
+## Posting
 
 `post` writes at a conversations address, `at` (a resource and the parts inside it; a chat
 channel is `{"resource": {"program": "ducktape-industries/chat", "kind": "room", "id": "<channel id>"}}`), and every
@@ -100,6 +595,8 @@ in the answering request. Harness keeps that setting with the ask, then records 
 the first turn for each call. `off` is explicit. No setting is reported for an unset
 request, a turn still streaming or an older turn without a record. This is not a measure
 of reasoning tokens and is never inferred from the agent's current configuration.
+
+## What an agent does in a place, as readers see it
 
 `ChannelTallies { channels, page }` lists every conversation, of any agent, bound to each
 chat channel named (`OpenThread`, `Bind`, and a `Renew` heir), by channel then conversation,
@@ -176,6 +673,8 @@ role answers as `home` (ducklink `ChainId::of`), and mints both links on it from
 forge's contract ids. When that id does not read, the manual says so and that a link
 without its salt opens nothing; no network's prompts need to name it.
 
+## What is stored
+
 Transcript frames, held inputs and pending tool outcomes keep their complete serialized
 payloads (`src/payloads.rs`): one over 1 KiB in a blob harness holds, whose id is its row, so
 ordinary commitment maintenance never copies a long text, and a smaller one in its row, which
@@ -200,7 +699,9 @@ Light inputs are retired: an input either wakes the agent or is not delivered. `
 `#[deprecated]`: harness writes no light frame, and one a network stored before still reads as it
 was written. `RetireLight`, which rewrote them as posts, is deprecated too and refused.
 
-agents that consensus runs, nothing outside it driving. An agent is a program account of
+## An agent and its model
+
+Agents run by consensus, with nothing outside it driving. An agent is a program account of
 the `Agent` category whose script calls harness (identity's `SetScript`); the script's
 `config` is the path of its configuration file in `files`: Markdown whose TOML front
 matter, between `+++` lines, holds the agent's settings: every key, its values and its default
@@ -241,6 +742,9 @@ reported none for, so each is asked once more), and `ForkThread` moves a convers
 onto the current front, as the fork is a new conversation; `Query::ThreadCard { thread
 }` answers `Card` as that conversation runs it, and `Query::ConversationModels { agent,
 page }` what each of an agent's conversations keeps with its model's window.
+
+## Changing the model of an open conversation
+
 `Op::ChangeModel { thread, expected, destination, compact }` requests a model change on
 that same conversation. Who may is as for `Close`; anyone else is refused and nothing is said in
 the conversation. `expected` must match its kept settings, and a refusal names the model it keeps
@@ -275,6 +779,8 @@ kept model. A new explicit request tries the change again. Requesting a change r
 allowance without replaying tool calls. It does not change other conversations or
 agent defaults. Switching back is another model change, not rollback of external work.
 
+## Lists of an agent's conversations
+
 `Query::Sessions { agent, status, page }` answers an agent's conversations of one status
 (`live`, the default: running, stuck or idle; `running`, asking with no input held;
 `stuck`, asking with input held; `idle`, open and not asking; `closed`; `all`), newest
@@ -286,6 +792,8 @@ page of open ones never reads the closed history. harness-view draws an agent's 
 at once is kept as one moves and never counted from their rows (`sessions.rs`, `threads.rs`):
 how many it has (`opened-by-agent/`) and has open (`open-count/`), which ask the model
 (`asking-by-agent/`) and when any last moved (`moved-by-agent/`).
+
+## After an upgrade
 
 New harness code, at its first run, wakes each conversation whose turn, tool call or stream the
 code before it left under way (`cut_off.rs`): it goes through the model asks, the open streams, the
@@ -301,7 +809,11 @@ before `every-thread-swept` has every conversation read, its open calls counted.
 `Query::LastTurn { thread }` answers the block of a conversation's newest turn, its
 model's own output (a heard post, a tool result, a notice or a summary never moves it),
 or null for one with no turn since harness began keeping it, so a reader tells an owner's
-progress from what the owner was sent. A model call
+progress from what the owner was sent.
+
+## Providers and their models
+
+A model call
 names a provider, never a service: the provider its configuration names (`provider` in its front
 matter), and any ready account of that provider in the network's one pool (program `ducktape-industries/model`) may
 answer it. harness keeps the context window it learned from the vendor for each model a provider
@@ -326,6 +838,9 @@ passed-over services harness kept before the one pool, and the retired budget's 
 and per-account login facts, are let go by `RetireRoutes { limit }`, at most limit rows a call,
 run again until it is refused as not_found. A route is its owner's in ownership, so the owner sends
 it; an upgrade's walk leaves the routes, which nothing reads, and lets the rest go by itself.
+
+## Pictures, and what earlier versions kept
+
 A file's picture is read and scaled once, by a member off the block path (`$reads` asking `Look`).
 Where that read trapped, as past the fuel one read may burn, the picture reads as words saying so and
 no member does the work again. Any other refusal of the read is about the member, which failed itself,
@@ -352,6 +867,9 @@ address for every post (`Announced`), and an upgrade asks again, as `Register` d
 together with the program that fills that role, both ask once that program has landed.
 The marker it left when it finished (`taken-over`, declared in `retired.rs`) stays
 as it was written, read by nothing.
+
+## The pool that answers a model call
+
 Each model call goes to program `ducktape-industries/model` as a `Request` for the conversation's provider, naming
 no account (`prefer` is `None`). model gives the call to the
 provider's first ready account in model's order for it (each account added at its end,
@@ -369,6 +887,9 @@ An answer makes the account it names (`x-harness-account`) the conversation's pr
 provider, the call is asked again at the next block and goes to it, never waiting while one has
 room; else it waits for the reported reset, and an answer for its provider pulls a waiting
 conversation in at the next block. Front matter names no service.
+
+## An agent's card, and who may ask it
+
 An agent's card (`Cards`) counts as `serving` the ready accounts model holds for its provider. 0
 means no account can take a call now. While a node is still matching a login model held before, model keeps a request in its queue for that account; an account newly added and not yet taken holds none, and neither is a ready destination. `AgentCard { agent }` answers one agent's card alone (null
 for an account that is no agent harness runs) and `Agents { page }` which accounts are agents, by
@@ -384,6 +905,9 @@ hears the account (`Hears`, the rule harness delivers by). It is what a person c
 ask from (a quickchat's agent), so no reader guesses it from identity's accounts. It pages identity's `RunBy` for harness, so an account harness does not
 run is never read; `Cards` and `Agents` page the same agents first, a stopped one too, and then
 the accounts harness only keeps conversations for (`external-agent/`).
+
+## Provider accounts and what is left of them
+
 Any account may send `ducktape-industries/model` one `AddMany` with accounts sealed to one node model runs on.
 In input order each is `Added`, `Kept` if the sender already owns that provider and name
 (no change to its credential, node, usage or order), or `Rejected` with its reason. A rejection
@@ -419,6 +943,9 @@ For a fresh measurement on retry use `Refresh`. On `NeedsUsage { after }` send `
 and read with `After(after)`; while still needed, wait for model writes after the returned height.
 `Ready` still counts the earliest limited destination when none is unlimited.
 Harness keeps none of these facts.
+
+## A model call that fails
+
 Each run permits an initial attempt and three automatic retries. Consecutive failures consume
 that allowance across account and service moves and ordinary Resume calls. Each retry within it
 goes on the next block, or once the model's own named wait ends. A call the node answering it
@@ -495,7 +1022,11 @@ page }` records each turn and summary's service, account and move, and usage rec
 cache-write cost. `Query::Agent` answers what harness
 resolves for an account: its configuration path, the configuration and its provider,
 or what is wrong, and its current thread. Harness registers with `attribution` at
-its init, so what conversations relates an agent to reaches harness. conversations announces
+its init, so what conversations relates an agent to reaches harness.
+
+## What an agent hears
+
+conversations announces
 every post at the subscriptions role, which hands it to harness in the post's own block as `Announced`
 (conversations' `Posted` in its event, never its words; `Posted` itself is refused now), and harness alone decides whom a post
 passes its turn to (`turn.rs`), reading the post as its author wrote it. Both
@@ -551,6 +1082,9 @@ conversation is told the author could not be told, with chat's refusal.
 With no current thread, the first input opens one. A conversation opened bound to a
 chat channel or thread (`OpenThread`) hears what reaches the agent there instead; opening
 a place where the agent has one open answers that one.
+
+## Places
+
 A place is a chat channel, a thread there, or any other resource's conversation
 (`Place::Resource { resource, root }`, one thread of it when root is given), or the
 conversation at a part of one, such as a page's block (`Place::Part { at, root }`, `at` the
@@ -566,7 +1100,8 @@ one now), where, by the label the place's program gives
 (`post=<program>:<kind>:<id>`, each part `/<kind>:<id>`; an object with no conversation has
 `link=` or `of=` instead), its seq and thread, `owed=<id>` where it owes the message an answer, and `threads=off` where the place's program
 takes no thread replies (conversations `Switches`). `wire::heard` alone renders it: one line of
-the keys that have a value, then what was said. `Record` refuses it, since harness reads it
+the keys that have a value, then what was said. What the model is sent has one key more, `time=`,
+the block clock as the conversation heard it (`wire::heard`). `Record` refuses it, since harness reads it
 itself. What harness itself tells a conversation is kept as `Body::Harness { notice }`, the
 facts of each kind of `HarnessNotice`: how work one of its ops started ended (`WorkEnded`), what an
 agent waited for as the waits went (`WaitsGone`, and `WaitOver` and `WakeOver` in frames from
@@ -580,7 +1115,7 @@ tagged is suspended or revoked and never heard it (`NotTaken`), that work it was
 longer its agent's (`TakenBack`), that fewer of its agent's conversations are at work than the
 agent keeps (`RoomForWork`), and what a voice it was asked over says once it is written down
 (`WrittenDown`). `wire::notice` alone renders it: `harness <kind>` and the keys that have a value on one
-line, then what it carries; a notice too large for the model reads as `LeftOut` with its kind.
+line, `time=` the last of them in what the model is sent, then what it carries; a notice too large for the model reads as `LeftOut` with its kind.
 It counts as heard input, as the posts it replaced did, and `Record` refuses it too. An agent opens a work conversation of its own with its `open_work` tool
 (`OpenWork { thread, place, handoff }`, sent as the agent from one of its conversations): it is
 bound to the place as `OpenThread` binds, its first input is the handoff, and when it closes the
@@ -595,6 +1130,9 @@ that is asking holds it until its turn settles. It is refused for another agent'
 `from` itself, for empty text, for a closed one with no heir, and for one kept outside harness
 (`OpenExternal`). A place still admits only the conversation bound there: `Hand` addresses a
 conversation by its number, not through a place.
+
+## Ops sent from a shell
+
 A workspace `bash` call is routed (`RouteAsking`) with two prefixes of harness's own, a carry,
 `carried_as(thread, call)`, for its ops and reads, `reads_as()`, for its queries:
 while workspace holds the call open (its command still running on the node it went to, whole
@@ -628,6 +1166,9 @@ sends `Taken`, which ends only what a program holds, since a chunk, a web app or
 still wait for a person or a vote to name it. An op that waits for a person in approvals keeps
 nothing: a part it names has to be put again once the conversation that uploaded it closed.
 Each op a command sends is kept, with what it answered or why it was refused, under that tool call (`Carried` query), and the answer goes back to the command.
+
+## Which conversation hears a message
+
 Each message reaches one conversation of the agent. An answer in a thread goes to the conversation
 that wrote there last (`spoke-last/`, `src/spoke_last.rs`), while it or its heir is open: it alone knows
 what it asked. A conversation opened for that very thread, and a review asked for, come before it. Else
@@ -644,8 +1185,11 @@ writes the state it is sent, so a repeat changes nothing. A message heard throug
 and a notice whose `link` names that message reach the conversation once, whichever comes
 first: the second of the pair is not told, and the message heard again (an edit that relates
 it anew) is told as before.
+
+## What a bound conversation does
+
 A conversation bound to a place posts, reacts and listens there alone:
-a tool call of it that writes such a chat op (directly or booked with `Book`) for another channel is
+a tool call of it that writes such a chat op (directly or booked) for another channel is
 refused naming its places (a change room it opened counts as its own). It also posts, edits
 and deletes messages (no more) in each part of a resource it is bound to whole, in each place
 a resource it is bound to covers, and in each channel its agent's front matter lists in
@@ -677,6 +1221,9 @@ untagged words are for its agent says so through its program's hearing hook (qui
 conversation bound before the setting was turned on hears nothing more, and what it
 holds unanswered moves on when it closes. `Agent`, `Card` and `Cards` answer the setting
 as the configuration's `single_conversation`.
+
+## Binding, renewing and closing
+
 `Bind { thread, place }` binds an open conversation bound to a place to one more chat
 channel or thread beside those it has (the agent, its manager, or whom its claimed conversations row's
 policy lists, as for `Close`): what reaches the agent there goes to it, its manual names
@@ -728,6 +1275,9 @@ it has read them all. A run goes on as the sweep only when its cause is that ver
 (`Cause::Scheduled`); every other send, an agent's tool call included (which reaches harness from
 harness itself), starts one. A start while that booked run is still to come is refused; once the
 block has passed and the run did not go on (it was refused), anyone may start afresh.
+
+## Opening a conversation for a resource
+
 `Give { resource, agent, by }` is its opening counterpart, sent by the program the resource
 names as itself (task, as it tells a task's owner of a step): it opens a conversation for `agent`
 bound to the resource's conversation, as `OpenThread` (open to any account) would, and starts
@@ -762,7 +1312,11 @@ and starts its model turn directly, without visiting the canonical conversation.
 The conversation that opens a change with `forge_change_open` is bound to it too:
 the tool file asks forge's `Conversation` for the change's conversation, then sends `Bind`
 with `$conversation`. Other input in a room where
-no conversation of the agent is bound goes to the current thread. The agent, its manager or a member of the network's owners group starts a fresh one with `NewThread { agent }`
+no conversation of the agent is bound goes to the current thread.
+
+## Starting afresh
+
+The agent, its manager or a member of the network's owners group starts a fresh one with `NewThread { agent }`
 (a current one with nothing in it yet that runs the model the agent's file names now stands, and is
 answered),
 or one that begins from the current thread's context with `ForkThread { agent }`, which copies the
@@ -806,6 +1360,9 @@ the thread it was last in; its other threads stay open and readable as they were
 thread whose loop was running when the program was swapped lost that loop with the swap
 and is left as it is. A configuration that is missing, malformed or names a provider
 model serves none of is told to the thread once as a notice, and the next message tries again.
+
+## The loop of a conversation
+
 Each thread runs as one awaiting loop: harness puts the model's request for the thread
 as blob parts in the model's wire (one per message, so earlier messages are reused;
 `wire::anthropic` speaks the Anthropic Messages API, `/v1/messages`; each part is held
@@ -856,6 +1413,8 @@ its notices carry the whole text. `chat_react` adds its reaction once its input 
 whole, and its run does not add it again. A mention in a post is heard once the post
 lands, with its final text.
 
+## Calls made together
+
 The model can call `gather` with `calls: [{tool, input}, ...]` when independent
 calls should all land in one model input. Harness executes ordinary child calls
 concurrently, retaining their individual authorization, write identities and lost-answer
@@ -905,6 +1464,8 @@ turn discards its projected tool history, including while work it started goes o
 An unread tool-result continuation is still the same turn, including while gathering
 its next model request; its destination and tool outcomes remain visible.
 
+## When a turn rests, and an agent's own folder
+
 A settled turn clears its activity row, while actual waiting (work under way or an open stream),
 scheduled retry and terminal failure remain visible until the owning lifecycle changes. A reply that starts over (`seq` back at 0) takes
 back what its calls showed or posted (the message is deleted, the reaction removed), and
@@ -951,7 +1512,8 @@ back to JSON where the schema names its type (an output, or a query's answer, th
 read so answers `unread`, why, with its `len` and `sha256`, never the bytes themselves), and
 `network_encode` writes an op from JSON
 the same way and answers its bytes as hex without sending it, for an op that carries
-another program's op as bytes (an approvals ask's payload, a validators' vote's role op). Each write, a named tool's or
+another program's op as bytes (an approvals ask's payload, a validators' vote's role op); given
+`payload`, such bytes, it answers the op they are. Each write, a named tool's or
 `network_call`'s, is a call made as the agent and sent by harness, which the program
 allows where it allows the agent's account or harness (in `files`, any path no guard
 covers, and a guarded path whose policy admits the agent or
@@ -959,9 +1521,9 @@ harness; not its configuration file, which harness-view proposes at
 `/shared/agents/<name>/agent.md`, makes, and then guards for its manager's account alone).
 `files_set_list { path, write }` guards a path (files `Guard`, its owner's alone to send) and links
 the guard to a policy of theirs with those writers (`write`:
-its owner alone, its owner and the accounts and programs listed, or anyone, and none
+its owner alone, its owner and the accounts, programs and ownership groups listed, or anyone, and none
 clears it); where a program fills the access role it sets the path's list there too
-(`access_contract::Op::Set`), since that program judges the write as well.
+(`access_contract::Op::Set`), since that program judges the write as well, and refuses a group, which that program has none of.
 `files_set_list { path, add, remove }` changes the list that stands (ownership `AmendItem`, access
 `Amend`): an agent that adds one party sends that party alone, so it puts back no one another
 writer took off since it read the list. A path with no list of its own is refused. A call whose thread closed, or whose agent no longer runs here (its script
@@ -978,7 +1540,11 @@ snippets use at most 4,096 JSON bytes; `snippets_truncated` marks omitted conten
 narrowed context, while channel and seq locate the original message for `chat_messages` or
 `chat_thread`. Indivisible metadata or a cursor that cannot fit yields a short refusal
 without advancing. These bounds
-belong to the search tool, not to the underlying chat query. By default (`tool_continuation = "async"`), harness asks the model again as soon as a
+belong to the search tool, not to the underlying chat query.
+
+## When the model is asked again
+
+By default (`tool_continuation = "async"`), harness asks the model again as soon as a
 result, a refusal or a message arrives, while other calls may still be outstanding;
 with `tool_continuation = "sync"` it waits for every outstanding call to finish, fail or
 be refused before another model request, unless a message that gives the agent the turn (one it
@@ -1021,7 +1587,11 @@ the tokens reported until then. Behind a turn the model paused (`pause_turn`, mi
 tool), input waits until the continuation is answered, as the continuation goes on from the
 paused turn's last block. A paused turn whose continuation is given up keeps no server
 tool's use that no result answers (a turn left with nothing else is a notice), so the
-input behind it is sent with nothing dangling ahead of it. A thread follows the model's
+input behind it is sent with nothing dangling ahead of it.
+
+## The context window
+
+A thread follows the model's
 context window: harness learns the window from the models endpoint, counts the tokens
 each answer reports (a reply whose server tools ran it in several passes counts its last
 pass, which `usage.iterations` reports under the compaction beta every turn sends, and
@@ -1084,6 +1654,9 @@ frame and size. The transcript keeps every frame whole, and the model reaches it
 line, its frame, line number and offsets) and `thread_read` (a frame, whole or a byte
 range), so neither a left-out input nor what a summary or a note covers is lost to it. A failed
 model call is told to the thread as a notice and not repeated until new input arrives.
+
+## What will wake a conversation
+
 `Query::Wakes { thread }` lists what will wake a conversation again (an unseen input harness
 will ask the model with, a turn, open tool calls, a model call in flight, a retry, an explicit gather, work under way,
 a streamed tool call, a booked run); none means nothing will. `WokenBy { thread, page }` answers the
@@ -1098,6 +1671,8 @@ stream whose listening run a harness update cut off is still heard through its e
 egress no longer holds its stream (checked on new code's first run and at the stream's
 deadline, never by the deadline alone), harness ends it with a notice that its end went
 unheard and how to read its result.
+
+## Work that goes on after its answer
 
 **Every op an agent sends reports back by itself.** A program answers a call once, and says at that
 answer whether the work goes on (awaits' `Later`); it says how the work ended with one `End`. Before
@@ -1127,13 +1702,17 @@ the agent has none open. `Wakes` lists a pending booked run under the open conve
 will reach, following closed predecessors through their heirs, not under them.
 
 An agent waits for nothing by asking harness: there is no op, tool or row for it. What someone else
-started is waited for by the program that keeps the agent's work (task `Await`), and work due at a
-block is an op booked for it (`Book`). Until this, agents armed waits, each kept here and most
+started is waited for by the program that keeps the agent's work (task `Await`), and work due
+later is an op booked for it, for a block (`Book`) or a moment of the block clock (`BookAt`, whose
+moment `BookedFor` says until it ran). `NoteToSelf` answers its own text, so booked it is how an
+agent wakes itself with words of its own. Until this, agents armed waits, each kept here and most
 backed by an alarm in wake. The upgrade walk `waits cleared` (`src/waits.rs`) tells each open
 conversation that had some once, in one `WaitsGone` notice, how each thing it waited for stands now
 or that it is no longer watched, and removes every row of them. For an agent that is suspended or
 revoked it sends nothing as that agent, since such an op is refused and a refusal ends the walk.
 wake went with them: what a network that still runs it tells of an alarm wakes no conversation.
+
+## What reaches a closed conversation
 
 An agent's late word goes where people look (`buried.rs`). A thread, or a part of a resource such as a
 page's block, is buried once `NEWER_POSTS` (5) posts were started at the resource's top level since a
@@ -1150,6 +1729,9 @@ to the reader and to harness alike; the thread's last answerer stays as it was, 
 cite. An edit, a reaction and harness's own `ended-unanswered` notice land in the thread as before,
 and a person writes anywhere. harness judges what it sends for an agent, not what a key of the
 agent's signs elsewhere (`connect`, or `ducktape` in a shell).
+
+## Answers owed
+
 A message that passes an agent its turn is owed an answer where it was said, and harness records
 it (`records/`): one record for the agent, held by the conversation that heard it. A notice, a
 sealed place or one that takes no posts holds none, since the agent could never answer there.
@@ -1187,12 +1769,16 @@ place goes to the canonical one, a fresh one if none is open), as one heard inpu
 message's envelope as the agent first heard it, each with its id, the conversation that heard it,
 who closed that and the block (`heard owed=N closed=C by="…" block=H …`); an agent not running
 then gets them with its next input, a fork carries what its source held, and a record whose
-message is gone, or no longer the agent's to read, is let go the same way. A chat room's rules
+message is gone, or no longer the agent's to read, is let go the same way.
+
+## A room's rules and the network's context
+
+A chat room's rules
 (its `rules`
 meta: the text, or the content of the file a files path names) reach a conversation as
 one input ahead of the first message it hears from the room, and again once they or the
 file change, or once the conversation is summarized; a message the agent's choice for
-the room drops brings none. The network's context (`SetContext { root }`: the validators' vote, or
+the room drops brings none. The network's context (`SetContext { root }`, sent by
 an account holding harness's name in programs, `programs_contract::Query::Owner`) is the files folder whose
 `context.toml` lists `[[section]]`s, each a `name` with a `file` (its text) or a `folder` (an
 entry per agent, `<account>.md`; an agent whose identity standing isn't active, suspended or
@@ -1200,6 +1786,9 @@ retired, is left out until it is resumed). Each new turn reads the folder's tree
 standing: a conversation not told yet (new, or summarized since) gets every section as one input,
 one told something else since gets only the pieces that changed or went, and nothing wakes for it; a folder gone missing
 leaves the last context read, and an agent with no entry of its own is asked to write one.
+
+## Prompts, and revising them
+
 Prompts are plain files. harness reads an agent's configuration, its opening files and the
 network's context wherever the agent's script and `SetContext` point, and checks nothing about who
 wrote them: who may write one is its files write list's to say, as for any file, and an agent
@@ -1218,6 +1807,8 @@ empty text. `Adopt`, `AdoptContext`, `Restore`, `Release` and `RetirePromptRevis
 every guard harness kept while files' params named it owner of /prompts is handed on to its folder's
 owner, who relinks or transfers it with ownership, and no prompt revision counter is left.
 
+## Summaries
+
 A thread is summarized with one instruction: the text of the context's `compaction.md`, then
 the agent's own `compaction.md` beside its configuration file, joined by a
 blank line, each trimmed and left out when blank. Both are read as the summary is asked, so an
@@ -1227,13 +1818,15 @@ summary is asked with no instruction and the provider's default applies (Codex: 
 No prompt reads a `compaction.md`, so writing one sends no conversation a new prompt.
 Beside its own tools, harness offers an agent each tool file
 in `/shared/tools/`, in `tools/` of its home, the folder files' `Homes` answers for its
-account, and in the code of each program that runs (`docs/tool-files.md`): TOML
+account, and in the code of each program that runs ("Tool files", above): TOML
 naming its input, scoped boolean branches, finite-list iteration, and the queries and ops
 it sends as the agent in their programs' own
 shapes, checked against the live schemas whenever its folder or what runs changes, before the
 next model call; a file that fails is
 left out and the system prompt says why, and `Query::AgentTools { agent }` lists every
 tool an agent gets with its source
+
+## What is retired, and who takes it away
 
 Promises are retired: no obligation creation, acknowledgement, repeating reminder, native promise tool,
 or post-compaction obligation list remains. Old promise op/query tags are vacant; surviving tags
@@ -1244,19 +1837,23 @@ when more remain, otherwise null; continue from that cursor. Retirement makes no
 about the underlying work. Ordinary booked runs, note delivery and
 per-agent summary directives are unchanged.
 
-`EndReadCustody { from, to }` (the validators' vote, or an account holding the name harness runs
-under) has blobs let go of the reads harness was answered, in its own bundles numbered `from` up to
+`EndReadCustody { from, to }` (an account holding the name harness runs under, as for `SetContext`)
+has blobs let go of the reads harness was answered, in its own bundles numbered `from` up to
 `to`, a page a block. The kernel now ends each answered read's custody itself; the bundles put
 before it did keep theirs until this is run once over them. `to` names a bundle no later than that,
 since a read still being answered needs its bundle. It is refused until the walk `reads held by
 their frames` has ended: a frame written before frames held their reads has only that bundle to
 keep its answer readable.
 
+## Links to a conversation
+
 `LinkPreviews` answers the `link_previews` contract (`store::labels`) for harness's own links: an
 agent's link (`<agent>`, `create/<agent>`, `<agent>/<tab>`) reads as its account's name, and a
 conversation's (`<agent>/<place>`) as its topic, else its title, else its agent's name.
 Each table harness keeps is named in its `TABLES`, so schema-diff marks a variant dropped from any
 kept row's type `!` before code that drops it ships.
+
+## Files and pictures
 
 Native `files_write` writes in place, without a booked run or any node's preparation. In the
 block that runs the call, harness cuts the content the call carries into `files_contract::CHUNK_SIZE`
@@ -1290,6 +1887,8 @@ README); harness commits those chunks as the agent at
 `/shared/images/<UTC date>/<first chunk id, 16 hex>.<the reply's media subtype>`, and the result is
 `{path, snapshot, name, size, content_type, revised_prompt, provider, model}`, `model` the turn's. The image never rides an
 op: a reply that carries its bytes (`Image`) fails the call naming it.
+
+## Who works now
 
 CurrentWork selects only running tool calls before applying its single-current-tool slice.
 Activity and ActivityTools remain paged current-turn projections, including completed outcomes.
@@ -1382,6 +1981,8 @@ approved work aside for later hands its current conversation a line about it (`H
 as soon as there is room. `KeptAtWork { agent }` answers the number, how many have work in hand now,
 and which conversation was told and when.
 
+## What was done, step by step
+
 `Gists { thread, from, page }` answers the frames `FramesFrom` does as a person follows the work
 (`src/gists.rs`): who said what to the agent and where, each call it made in the words and the kind
 `TurnsNow` gives it, a `gather` as the calls it holds, what it posted and where, where a turn ended and
@@ -1432,73 +2033,6 @@ holds, and is answered the text after them, from byte `from`, 0 when the post is
 is held. Each draft carries the place it answers, which is the place `Working` shows it at, and the id
 its message has once posted (`harness-<thread>-<call>`), so a reader that keys its row by that id keeps
 the row when the message lands. Only a `post` has a draft: no thought, model text or tool input is in it.
-
-## The settings file
-
-An agent's settings file is the Markdown file its identity script names as `config`: TOML front
-matter between `+++` lines, then the system prompt as its body. The front matter takes exactly
-the keys below. Any other key makes the whole file malformed: `Agent` then answers
-`Configured::Malformed` with the reason, and the agent takes no turn until the file is fixed.
-`Settings { agent }` answers every key but `keep_at_work` as the file at the head sets it, each key
-it leaves out at its default. `Agent` answers the part harness routes on (`harness::Config`) and the provider
-beside it.
-
-- `model` (text, required): the model as its vendor names it.
-- `max_tokens` (integer, required, at least 1): the most tokens one answer may take.
-- `provider` (text, such as `anthropic` or `openai`; default none): the provider whose route
-  harness asks the model through. With none, the agent takes no turn and `Agent` answers
-  `Configured::Unprovided`.
-- `thinking` (`off`, `low`, `medium`, `high`, `xhigh` or `max`; default none, the model's own): the
-  reasoning effort. The Anthropic wire sends `off` as thinking disabled and a level as adaptive
-  thinking at that effort.
-- `compact_at` (tokens, at least 1; default none): once a conversation's measured context
-  reaches it, harness summarizes the conversation before its next turn, or, where a person waits
-  for an answer that still fits the window, once they have it. With none, a
-  conversation summarizes only when the next answer would not fit.
-- `server_tools` (a list of `web_search` and `web_fetch`; default empty): the tools the provider
-  runs itself that the model is offered. A name given twice counts once.
-- `listen` (a list of chat room ids; default empty): rooms whose every top-level message the
-  agent hears. Harness sets that as the agent's hearing choice in each named room that has none
-  yet (j-* names every open room whose id starts with j-, which chat's `RoomsUnder` lists); from then on the choice in chat
-  stands.
-- `tool_continuation` (`async` or `sync`; default `async`): when the model is asked again while
-  tool calls are outstanding. A result that is in before the next model call answers its call in
-  place; a call still running is answered `async tool requested, result will arrive`, and its
-  result arrives later as an input of its own that wakes the conversation. Never call again to
-  fetch it. `async` asks the model again as soon as a result or a message arrives, while other
-  calls may still be outstanding. It is the intended way to work: it keeps a model free while
-  long calls run. A model asked with nothing to do before the calls still open answer ends its
-  turn with no call, and each answer wakes it as it comes; so the manual says to end
-  the turn. Start the long call (a build) and the turn rests, free for messages,
-  until its news arrives; make the calls of other work in the same turn, or give the long call
-  `detach: true` to be asked again as soon as it has started.
-  `sync` waits until every outstanding tool call has a terminal result, except calls made with
-  `detach: true` and nil tools, so the model sees no result until the slowest call ends, but a
-  message that gives the agent the turn never waits for them: harness asks the model at once with
-  it, a call still open reading as above. It suits an agent whose work is one tight loop of calls,
-  like a builder writing code. In both, a
-  result call's acknowledgement alone never asks the model, nor does the answer that a stream
-  opened, a turn made only of nil calls (none
-  of them a `post`) is asked again with their fixed answers, and tools still run concurrently.
-- `opens_with` (a list of files paths; default empty): files whose trimmed text opens each model
-  call's system prompt, one block per file in list order, read at the configuration's snapshot.
-- `single_conversation` (true or false; default false): the agent keeps one conversation that
-  hears every place, as described above.
-- `also_posts_in` (a list of chat channel ids; default empty): channels where any conversation
-  of the agent may post, edit and delete beside the places it is bound to, such as a network's
-  release log.
-- `keep_at_work` (a number of conversations; default none): the agent is told once, in its current
-  conversation, when one of its conversations comes to rest and fewer than this many have work in
-  hand, so it starts the next work it has leave for. It is a floor, never a limit: nothing keeps
-  more from working. Lower it to spend less; none, or 0, never tells. `KeptAtWork` answers it, and
-  `Settings` leaves it out.
-- `service` (accepted and ignored, whatever its value): harness reads `provider` instead.
-- `branches` (accepted and ignored, whatever its value): harness opens no per-thread
-  conversations.
-
-A conversation keeps the `model`, `max_tokens`, `thinking`, `compact_at` and `provider` the first
-read of its agent's file gave it, so an edit to those reaches only conversations opened after it.
-Harness reads every other key from the file at the head when it uses it.
 
 ## Interval usage evidence
 
@@ -1653,8 +2187,8 @@ gateway is an egress service that opens a turn sealed to its key (core `node-sea
 X25519 key and ChaCha20-Poly1305), asks its model on the accounts it holds, and seals the answer
 to the one-time key the turn names (model-wire `SealedTurn`, `SEALED_TURN`).
 `SetGateway { name, service, key, model }` names one, `model` being the model a turn through it
-names: the validators' vote, or an account holding the name harness runs under (programs
-`Owner`), as for `SetContext`, since a person's device seals its words to the key a gateway names;
+names: an account holding the name harness runs under (programs
+`Owner`) sends it, as for `SetContext`, since a person's device seals its words to the key a gateway names;
 `name` is lowercase letters, digits, `-`, `_` and `.`, and `service` a registered egress service,
 not `http` or `relay`.
 `Gateway { name }` and `Gateways { page }` read them for anyone.
@@ -1673,7 +2207,7 @@ asks, and `Record` the `Turn` frames it is given. `Close` lets its sealed answer
 `ChangeExtensions { add, remove }` changes which programs harness tells as a conversation's frames
 settle, one by one: an added one joins the list or takes the place of its program's own row, a
 removed one leaves it, and the rest stay, so two who each add theirs both have it.
-`SetExtensions { extensions }` replaces the whole list. Either is for the validators' vote, or an
+`SetExtensions { extensions }` replaces the whole list. Either is for an
 account holding the name harness runs under (programs `Owner`), as for `SetContext`. Each extension is a program and its
 `deliver` prefix, the tag of its own op that takes a `Settled { thread }`. A conversation settles
 as it records a `Compaction` frame (the frames before its `base` are settled), as it closes, and

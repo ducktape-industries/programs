@@ -333,6 +333,16 @@ fn an_expired_foreign_forged_or_resident_issued_invite_is_refused() {
 }
 
 #[test]
+fn who_may_not_vote_is_told_whom_to_ask() {
+    let store = founded();
+    let refused = store.refused(|| {
+        let ballot = Op::Vote(Motion::Door { open: true });
+        Valset::execute(&store.exec(env(Origin::Signed(key(9)))), ballot)
+    });
+    assert!(refused.message.contains("Ask each of them"), "{refused:?}");
+}
+
+#[test]
 fn an_open_door_admits_without_an_invite() {
     let store = founded();
     pass(&store, &[1, 2], Motion::Door { open: true });

@@ -4,7 +4,7 @@ use ::program::{Error, ExecCtx, Program, QueryCtx, hook};
 
 use store::Renamed;
 
-use crate::rules::{NAMES, acted, count_days, days, keep, unkept, used, used_by};
+use crate::rules::{NAMES, acted, count_days, days, keep, sent, unkept, used, used_by};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Activity;
@@ -59,6 +59,7 @@ impl Program for Activity {
         Ok(match query {
             Query::Frames { .. } => return Err(unkept("every frame")),
             Query::Acted { account, page } => Reply::Frames(acted(ctx, account, &page)?),
+            Query::Sent { account, page } => Reply::Sent(sent(ctx, account, &page)?),
             Query::Used { page } => Reply::Used(used(ctx, &page)?),
             Query::UsedBy { accounts } => Reply::UsedBy(used_by(ctx, &accounts)?),
             Query::Days { account, page } => Reply::Days(days(ctx, account, &page)?),

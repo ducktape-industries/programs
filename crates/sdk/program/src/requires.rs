@@ -1,5 +1,5 @@
-//! What a program needs before it can work, stated in its own code: the roles and the programs it
-//! cannot run without, by role what it reaches through one, and what its node code is granted. The
+//! What a program needs before it can work, stated in its own code: the id its screen and its callers
+//! ask for, the roles and the programs it cannot run without, and what its node code is granted. The
 //! [`SECTION`] section's readers pass over a statement, a kind and its bytes, whose kind is new to them.
 use abi::role::halo::Capability;
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -8,6 +8,7 @@ use crate::{Error, Program, invalid};
 
 pub const SECTION: &str = "ducktape.requires";
 
+const ID: &str = "id";
 const PROGRAM: &str = "program";
 const ROLE: &str = "role";
 const HALO: &str = "halo";
@@ -36,6 +37,7 @@ pub struct Halo {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Stated {
+    pub id: Option<String>,
     pub programs: Vec<String>,
     pub roles: Vec<String>,
     pub halo: Option<StatedHalo>,
@@ -50,6 +52,7 @@ pub struct StatedHalo {
 
 pub fn of<P: Program>() -> Stated {
     Stated {
+        id: Some(P::NAME.to_owned()),
         programs: owned(P::REQUIRES.programs),
         roles: owned(P::REQUIRES.roles),
         halo: P::REQUIRES.halo.map(|halo| StatedHalo {
@@ -65,10 +68,11 @@ fn owned(ids: &[&str]) -> Vec<String> {
 }
 
 pub fn write(stated: &Stated) -> Vec<u8> {
+    let id = (stated.id.iter()).map(|id| (ID, abi::encode(id)));
     let programs = (stated.programs.iter()).map(|id| (PROGRAM, abi::encode(id)));
     let roles = (stated.roles.iter()).map(|role| (ROLE, abi::encode(role)));
     let halo = (stated.halo.iter()).map(|halo| (HALO, abi::encode(halo)));
-    let statements: Vec<(&str, Vec<u8>)> = programs.chain(roles).chain(halo).collect();
+    let statements: Vec<(&str, Vec<u8>)> = id.chain(programs).chain(roles).chain(halo).collect();
     abi::encode(&statements)
 }
 
@@ -79,6 +83,7 @@ pub fn read(section: &[u8]) -> Result<Stated, Error> {
     let mut stated = Stated::default();
     for (kind, bytes) in statements {
         match kind.as_str() {
+            ID => stated.id = Some(abi::decode(&bytes).map_err(|_| unread("id"))?),
             PROGRAM => (stated.programs).push(abi::decode(&bytes).map_err(|_| unread("program"))?),
             ROLE => (stated.roles).push(abi::decode(&bytes).map_err(|_| unread("role"))?),
             HALO => stated.halo = Some(abi::decode(&bytes).map_err(|_| unread("halo"))?),
@@ -94,6 +99,7 @@ mod tests {
 
     fn stated() -> Stated {
         Stated {
+            id: Some("o/poll".into()),
             programs: vec!["o/files".into()],
             roles: vec!["scheduler".into()],
             halo: Some(StatedHalo {

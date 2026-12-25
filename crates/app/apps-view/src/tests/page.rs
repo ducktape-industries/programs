@@ -123,12 +123,12 @@ fn section(
         let takes = takes.any(|byte| code_asked == code(*byte));
         return Some(requires::write(&Stated {
             programs: needy.then(|| RANK.to_owned()).into_iter().collect(),
-            roles: Vec::new(),
             halo: takes.then(|| StatedHalo {
                 grants: does.to_vec(),
                 targets: Vec::new(),
                 optional: Vec::new(),
             }),
+            ..Stated::default()
         }));
     }
     if name != CALLS_SECTION {

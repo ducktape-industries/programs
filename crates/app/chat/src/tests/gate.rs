@@ -121,6 +121,44 @@ fn a_channel_is_its_openers_to_rename_archive_and_unseat_until_it_lists_others()
 }
 
 #[test]
+fn a_refused_join_names_the_owner_to_ask_or_says_nobody_signs_for_it() {
+    let mut chain = chain();
+    chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    let program = Origin::Program(conversations::PROGRAM.into());
+    let of_the_program = crate::namespace::id(conversations::PROGRAM, "log");
+    let rooms = [
+        (
+            signed(ADA),
+            "team".to_owned(),
+            "Ask account 1 to send a SetMembership of your account there".to_owned(),
+        ),
+        (
+            program,
+            of_the_program,
+            format!(
+                "Nobody signs for account 902 here: it is the program {}'s own",
+                conversations::PROGRAM
+            ),
+        ),
+    ];
+    for (opener, room, next) in rooms {
+        let create = Op::CreateChannel {
+            channel_id: room.clone(),
+            name: room.clone(),
+            post_policy: PostPolicy::MembersOnly,
+        };
+        chain.submit(opener, crate::PROGRAM, &create).unwrap();
+        let join = Op::Join {
+            channel_id: room,
+            joined: true,
+        };
+        let refused = chain.submit(signed(BO), crate::PROGRAM, &join).unwrap_err();
+        assert_eq!(refused.code, code::UNAUTHORIZED);
+        assert!(refused.message.ends_with(&next), "{refused}");
+    }
+}
+
+#[test]
 fn a_channels_meta_is_set_and_removed_by_whoever_may_rename_it() {
     let chain = chain();
     let unauthorized = Err(code::UNAUTHORIZED.to_owned());

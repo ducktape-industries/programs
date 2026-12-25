@@ -1,7 +1,7 @@
 use ::program::Principal;
 use conversations::{Address, Label, Resource};
 
-use super::heard_words;
+use super::{heard_at, heard_words};
 use crate::envelope::{Closed, Envelope, HeardInput, HeardWhy, Named, Spot, Via};
 
 fn room() -> Spot {
@@ -199,4 +199,20 @@ fn the_network_writes_as_itself() {
     envelope.author = Principal::Root;
     envelope.name = String::new();
     assert!(heard_words(&[heard(envelope)]).starts_with("heard from=network "));
+}
+
+#[test]
+fn the_model_reads_when_each_message_came_as_the_last_of_its_keys() {
+    let told = || heard(said(HeardWhy::Listen, None, true));
+    let text = heard_at(&[told(), told()], 1_798_173_065_000);
+    let read: Vec<&str> = text.split("\n\n").collect();
+    assert_eq!(read.len(), 2, "{text}");
+    for message in read {
+        let (keys, words) = message.split_once('\n').unwrap();
+        assert!(
+            keys.ends_with(" seq=4744 time=2026-12-25T04:31:05Z"),
+            "{keys}"
+        );
+        assert_eq!(words, "how does this work?");
+    }
 }

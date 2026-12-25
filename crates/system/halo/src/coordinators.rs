@@ -2,9 +2,10 @@
 //! node key and the host:port it takes halo links on over UDP, and each change raises the sequence
 //! by one, from where the founding left it.
 
-use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized};
+use ::program::{Error, ExecCtx, QueryCtx, invalid};
 use halo_contract::tables::COORDINATORS;
 
+use crate::placements::voted;
 use crate::{Coordinator, Coordinators, MAX_PAGE};
 
 const KEY: usize = 32;
@@ -17,7 +18,10 @@ pub(crate) fn found(ctx: &ExecCtx, founded: Coordinators) -> Result<(), Error> {
 
 pub(crate) fn name(ctx: &ExecCtx, list: Vec<Coordinator>) -> Result<(), Error> {
     ctx.env().authority().map_err(|_| {
-        unauthorized("the network's coordinators are named by the validators' vote")
+        voted(
+            ctx,
+            "the network's coordinators are named by the validators' vote",
+        )
     })?;
     listable(&list)?;
     let held = coordinators(ctx)?;

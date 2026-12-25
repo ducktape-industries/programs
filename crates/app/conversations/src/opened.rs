@@ -386,8 +386,17 @@ pub(crate) fn admits(ctx: &QueryCtx, root_key: &str, sender: &Principal) -> Resu
             match ask::<bool>(ctx, &resource.program, &tags, fields, "may_post")? {
                 true => Ok(()),
                 false => Err(unauthorized(format!(
-                    "{} says you may not post in {} {}",
-                    resource.program, resource.kind, resource.id
+                    "{} says you may not post in {} {}. {}",
+                    resource.program,
+                    resource.kind,
+                    resource.id,
+                    ctx.env().ask_to_sign(
+                        &format!("whoever owns the {}", resource.kind),
+                        &format!(
+                            "the op of {} that lets you in, where it has one",
+                            resource.program
+                        )
+                    )
                 ))),
             }
         }

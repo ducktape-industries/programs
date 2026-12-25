@@ -230,7 +230,7 @@ pub enum Op {
         sealed: Vec<u8>,
         label: String,
     },
-    #[tool_op(ends = at_once, description = "Change the public display name of a registration you added. An empty label shows its original name. Does not replace the login or change the account order, limits or usage.", example = crate::examples::label)]
+    #[tool_op(ends = at_once, description = "Change the public display name of a registration you added: provider and name as they stand in the account Status answers, and number that row's registration. An empty label shows its original name. Does not replace the login or change the account order, limits or usage.", example = crate::examples::label)]
     Label { account: Registered, label: String },
     #[tool_op(ends = at_once, description = "The holding node reports up to one halo page of registrations it opened and checked against the declared provider, name and credential kind, ready or failed. A replaced registration is ignored.", example = crate::examples::checked)]
     Checked(Vec<(Registered, State)>),

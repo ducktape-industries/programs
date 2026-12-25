@@ -20,6 +20,7 @@ mod blocked;
 mod confined;
 mod details;
 mod drafts;
+mod emoji_pictures;
 mod emojis;
 mod gate;
 mod heads;

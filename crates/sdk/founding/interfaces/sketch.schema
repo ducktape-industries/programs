@@ -1757,6 +1757,11 @@
               6,
               "LinkPreviews",
               "Query__LinkPreviews"
+            ],
+            [
+              7,
+              "Boards",
+              "Query__Boards"
             ]
           ]
         }
@@ -1775,6 +1780,21 @@
               [
                 "account",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Boards",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }

@@ -670,13 +670,12 @@ fn halo_answers(cx: &TestAppContext, held: Held) {
         let net = net.borrow();
         let states = net.web.as_ref().map_or(&[][..], |web| web.states);
         let stated = requires::Stated {
-            programs: Vec::new(),
-            roles: Vec::new(),
             halo: Some(requires::StatedHalo {
                 grants: vec![Grant::Submit],
                 targets: Vec::new(),
                 optional: states.to_vec(),
             }),
+            ..requires::Stated::default()
         };
         let section = (!states.is_empty()).then(|| requires::write(&stated));
         Ok(Some(Sectioned { section }))

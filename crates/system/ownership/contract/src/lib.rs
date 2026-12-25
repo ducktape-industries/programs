@@ -3,6 +3,7 @@ pub mod adopt;
 pub mod examples;
 mod owners;
 mod rules;
+pub mod signer;
 
 pub use abi::kernel::ownership::{Guard, Write, follows_key, record_key};
 use access_contract::Party as Lister;
@@ -182,13 +183,13 @@ pub enum Op {
     Retire { policy: PolicyId },
     #[tool_op(ends = at_once, description = "Retire policy from and let policy to govern its items from then on (they stay linked to from: Record and Linked still name from, Effective follows the switch): two different policies, both the sender's, to not retired, from not switched to a third one before and not a built-in (Open, Only me). One switched to to already changes nothing.", example = crate::examples::switch)]
     Switch { from: PolicyId, to: PolicyId },
-    #[tool_op(ends = at_once, description = "Link an item the sender owns (program's owned key) to another of its owner's policies, not retired.", example = crate::examples::relink)]
+    #[tool_op(ends = at_once, description = "Link an item the sender owns to another of its owner's policies, not retired: from then on that policy says who beside the owner writes it. key is the item's key as its program keeps it, in hex: the program's own queries answer it, Linked lists it for each item of a policy, and a refused write of the item names it.", example = crate::examples::relink)]
     Relink {
         program: ProgramId,
         key: Vec<u8>,
         policy: PolicyId,
     },
-    #[tool_op(ends = at_once, description = "Hand an item the sender owns (program's owned key) to another party that exists (an account, a program, a group or the validators' vote). It leaves its former owner's policy, which no longer lets anyone write it whatever they make of that policy later, and links to the new owner's as a new item of theirs would: their most specific default (SetDefault), else their built-in Only me. An item that is that party's already stays as it is.", example = crate::examples::transfer)]
+    #[tool_op(ends = at_once, description = "Hand an item the sender owns (key is the item's key as its program keeps it, in hex: the program's own queries answer it, Linked lists it for each item of a policy, and a refused write of the item names it) to another party that exists (an account, a program, a group or the validators' vote). It leaves its former owner's policy, which no longer lets anyone write it whatever they make of that policy later, and links to the new owner's as a new item of theirs would: their most specific default (SetDefault), else their built-in Only me. An item that is that party's already stays as it is.", example = crate::examples::transfer)]
     Transfer {
         program: ProgramId,
         key: Vec<u8>,
@@ -270,7 +271,7 @@ pub enum Op {
         name: Option<String>,
         manager: Option<Party>,
     },
-    #[tool_op(ends = at_once, description = "Let parties write one item the sender owns (program's owned key), or stop letting them, without touching the other items on its policy: whoever its policy lists now, less remove, plus add. The item links to like where that is a policy of its owner's that says exactly this now and is not retired, and otherwise to a new policy of its owner's called name. With nobody left on the list its owner alone writes it. An item anyone writes stays so: link it to a narrower policy (Relink). Where nothing changes, nothing is made.", example = crate::examples::amend_item)]
+    #[tool_op(ends = at_once, description = "Let parties write one item the sender owns, or stop letting them, without touching the other items on its policy: whoever its policy lists now, less remove, plus add. key is the item's key as its program keeps it, in hex: the program's own queries answer it, Linked lists it for each item of a policy, and a refused write of the item names it. The item links to like where that is a policy of its owner's that says exactly this now and is not retired, and otherwise to a new policy of its owner's called name. With nobody left on the list its owner alone writes it. An item anyone writes stays so: link it to a narrower policy (Relink). Where nothing changes, nothing is made.", example = crate::examples::amend_item)]
     AmendItem {
         program: ProgramId,
         key: Vec<u8>,

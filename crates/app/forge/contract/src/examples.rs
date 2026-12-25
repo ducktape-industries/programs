@@ -807,6 +807,10 @@ pub(crate) fn merge_standing() -> Query {
     Query::MergeStanding { repo: repo(), n: 1 }
 }
 
+pub(crate) fn access() -> Query {
+    Query::Access { repo: repo() }
+}
+
 pub(crate) fn let_checks_go() -> Op {
     Op::LetChecksGo {
         after: None,

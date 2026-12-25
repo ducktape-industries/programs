@@ -76,7 +76,10 @@ fn code_len(ctx: &QueryCtx, code: BlobId) -> Result<u64, Error> {
 }
 
 fn missing(code: BlobId) -> Error {
-    not_found(format!("the code blob {code:?} is not held here"))
+    let id = abi::hex(code.digest());
+    not_found(format!(
+        "code {id} is not held here: put it as a blob of kind program first"
+    ))
 }
 
 fn customs(

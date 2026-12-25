@@ -74,6 +74,9 @@ pub(crate) const MOVES: &[Move] = &[
         crate::attached::fill(ctx, after, 200)
     })
     .refilling(&[HOLDING.table()]),
+    Move::new("pictures of the custom emoji held", |ctx, after| {
+        crate::custom_emoji::hold_page(ctx, after, 100)
+    }),
     Move::new(WORDS.walk(), |ctx, after| WORDS.bring(ctx, after)).into(&[WORDS.packs_table()]),
     Move::new(ROOM_WORDS.walk(), |ctx, after| ROOM_WORDS.bring(ctx, after))
         .into(&[ROOM_WORDS.packs_table()]),

@@ -69,7 +69,7 @@ impl Described for Ops {
             ),
             op(
                 "Endpoint",
-                "Name a service's endpoint: a code id (a blob already put, which Coded lists services by; a node runs egress's live code, so it chooses no server) and the grants a node's egress placement needs to answer it, with the base url a forwarding endpoint sends the service's requests under (catalog: on a registered service reads only the serving node's release offers with a whole POST to / and JSON {after?, limit?}), or endpoint null to clear it. The service's owner, or whom the service's policy admits; for relay and crosspond, the validators' vote. It is what a node answers a service by: one without an endpoint is answered by no node. http takes none and refuses this op: its requests name their own url, a node answers them with the http grant, and Servers is its switch. Any other service no one chose Servers or an Assign list for is answered by any node whose egress placement holds those grants.",
+                "Name a service's endpoint: a code id (a blob already put, which Coded lists services by; a node runs egress's live code whatever it names, so give the code programs Program answers for egress) and the grants a node's egress placement needs to answer it, with the base url a forwarding endpoint sends the service's requests under (catalog: on a registered service reads only the serving node's release offers with a whole POST to / and JSON {after?, limit?}), or endpoint null to clear it. The service's owner, or whom the service's policy admits; for relay and crosspond, the validators' vote. It is what a node answers a service by: one without an endpoint is answered by no node. http takes none and refuses this op: its requests name their own url, a node answers them with the http grant, and Servers is its switch. Any other service no one chose Servers or an Assign list for is answered by any node whose egress placement holds those grants.",
                 Op::Endpoint {
                     service: "pods".into(),
                     endpoint: Some(Endpoint {
@@ -84,10 +84,10 @@ impl Described for Ops {
                 "Fetch or send anything on the web: a page, a feed, an API, a webhook. A program sends it as a call it awaits, and an agent sends it with network_call, which harness makes such a call; a person's own frame is refused. An HTTP request to the public internet (service http, a full http:// or https:// target; refused, saying how the validators' vote turns it on, while the network has the web off) or to a registered service (a target path), its body parts blobs put first. The elected node answers whole, or as events egress delivers to the caller after the bytes of deliver. It stays open until its node answers, its caller withdraws it or its node loses egress's placement; wait names a number of blocks after which it ends instead (null: none).",
                 Op::Request {
                     request: Request::Http {
-                        service: "pods".into(),
+                        service: "http".into(),
                         head: http::Head {
                             method: http::Method::Get,
-                            target: "/v1/pods".into(),
+                            target: "https://example.com/".into(),
                             headers: Vec::new(),
                         },
                         body: Vec::new(),

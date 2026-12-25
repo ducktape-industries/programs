@@ -261,6 +261,19 @@
       }
     ],
     [
+      "Open<Sent>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Option<(u64, String)>",
       {
         "enum": {
@@ -413,6 +426,29 @@
       }
     ],
     [
+      "PageResponse<Open<Sent>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Sent>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Used>",
       {
         "struct": {
@@ -465,6 +501,11 @@
               5,
               "UsedBy",
               "Query__UsedBy"
+            ],
+            [
+              6,
+              "Sent",
+              "Query__Sent"
             ]
           ]
         }
@@ -514,6 +555,25 @@
         "struct": {
           "fields": {
             "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Sent",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
               [
                 "page",
                 "PageRequest"
@@ -578,6 +638,11 @@
               3,
               "UsedBy",
               "Reply__UsedBy"
+            ],
+            [
+              4,
+              "Sent",
+              "Reply__Sent"
             ]
           ]
         }
@@ -602,6 +667,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Frame>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Sent",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<Sent>>"
             ]
           }
         }
@@ -643,6 +720,37 @@
               ],
               [
                 "CountDays",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Sent",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "position",
+                "u32"
+              ],
+              [
+                "time",
+                "u64"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "applied",
                 "bool"
               ]
             ]
@@ -802,6 +910,19 @@
       {
         "sequence": {
           "elements": "Open<Day>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Sent>>",
+      {
+        "sequence": {
+          "elements": "Open<Sent>",
           "length_range": {
             "end": 4294967295,
             "start": 0

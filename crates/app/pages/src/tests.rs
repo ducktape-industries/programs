@@ -1,12 +1,15 @@
 //! pages natively over `program::MockHost`: two people typing in one block both land, positions
 //! keep their order, and the log and feed keep only what an anchor window can still name.
 use ::program::{Env, Error, MockHost, Program, QueryCtx, code};
+use identity_contract::mock::{HostIdentity as _, Roster};
+use identity_contract::{Kind as Whose, Profile};
 
 use crate::text::{apply, transform};
 use crate::*;
 
 const ADA: u64 = 1;
 const BO: u64 = 2;
+const HARNESS: u64 = 14;
 const PAGE: PageId = 7;
 
 fn env(account: u64, height: u64) -> Env {
@@ -14,6 +17,22 @@ fn env(account: u64, height: u64) -> Env {
         height,
         ..MockHost::env(PROGRAM).signed([account as u8; 32], Some(account))
     }
+}
+
+fn among_accounts() -> MockHost {
+    let host = MockHost::default();
+    let accounts = [
+        (ADA, "Ada", Whose::User),
+        (BO, "Bo", Whose::User),
+        (HARNESS, "harness", Whose::System("harness".into())),
+    ];
+    let profiles = accounts.map(|(number, name, kind)| Profile {
+        number,
+        name: name.into(),
+        kind,
+    });
+    host.identity(Roster::from(profiles.to_vec()));
+    host
 }
 
 fn run(host: &MockHost, account: u64, height: u64, op: Op) -> Result<Vec<u64>, Error> {
@@ -411,8 +430,34 @@ fn a_style_over_words_moves_with_text_typed_before_it_since() {
 }
 
 #[test]
-fn a_home_page_is_edited_only_by_its_account() {
+fn a_number_in_use_is_refused_naming_a_free_one() {
     let host = MockHost::default();
+    shared_page(&host);
+    let another = |page| Op::CreatePage {
+        page,
+        place: Place::Shared,
+        parent: None,
+        title: "More notes".into(),
+    };
+    run(&host, BO, 2, another(PAGE + 5)).unwrap();
+    let taken = run(&host, BO, 2, another(PAGE)).unwrap_err();
+    assert_eq!(taken.code, code::ALREADY_EXISTS);
+    assert!(
+        taken
+            .message
+            .contains("13 and every number above it is free"),
+        "{taken:?}"
+    );
+    run(&host, BO, 2, another(13)).unwrap();
+    run(&host, BO, 3, edit(vec![paragraph(4, None, "one")])).unwrap();
+    let taken = run(&host, BO, 3, edit(vec![paragraph(4, None, "two")])).unwrap_err();
+    assert_eq!(taken.code, code::ALREADY_EXISTS);
+    assert!(taken.message.contains("block 4: 5 is free"), "{taken:?}");
+}
+
+#[test]
+fn a_home_page_is_edited_only_by_its_account() {
+    let host = among_accounts();
     let made = Op::CreatePage {
         page: PAGE,
         place: Place::Home(ADA),
@@ -421,6 +466,10 @@ fn a_home_page_is_edited_only_by_its_account() {
     };
     let by_another = host.refused(|| run(&host, BO, 1, made.clone()));
     assert_eq!(by_another.code, code::UNAUTHORIZED);
+    assert!(
+        by_another.message.contains("Ask account 1 "),
+        "{by_another:?}"
+    );
     run(&host, ADA, 1, made).unwrap();
     let written = edit(vec![paragraph(1, None, "x")]);
     let refusal = host.refused(|| run(&host, BO, 2, written.clone()));
@@ -597,7 +646,7 @@ fn an_edit_carried_into_a_mention_lands_at_its_end_and_the_mention_stays_whole()
 
 #[test]
 fn a_removed_page_alone_leaves_its_place_and_takes_no_more_writes() {
-    let host = MockHost::default();
+    let host = among_accounts();
     shared_page(&host);
     let other = Op::CreatePage {
         page: 8,
@@ -634,8 +683,24 @@ fn a_removed_page_alone_leaves_its_place_and_takes_no_more_writes() {
 }
 
 #[test]
+fn a_page_a_program_made_as_itself_sends_nobody_to_ask_for_a_signature() {
+    let host = among_accounts();
+    let made = Op::CreatePage {
+        page: PAGE,
+        place: Place::Shared,
+        parent: None,
+        title: "Digest".into(),
+    };
+    run(&host, HARNESS, 1, made).unwrap();
+    let refused = run(&host, BO, 2, Op::RemovePage { page: PAGE }).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    let says = "only account 14 removes page 7. Nobody signs for account 14 here";
+    assert!(refused.message.starts_with(says), "{refused:?}");
+}
+
+#[test]
 fn only_its_account_removes_a_home_page() {
-    let host = MockHost::default();
+    let host = among_accounts();
     let home = Op::CreatePage {
         page: PAGE,
         place: Place::Home(BO),
@@ -665,6 +730,10 @@ fn only_its_account_removes_a_home_page() {
     assert_eq!(behind(&host), 1);
     let by_another = run(&host, ADA, 4, Op::RemovePage { page: PAGE }).unwrap_err();
     assert_eq!(by_another.code, code::UNAUTHORIZED);
+    assert!(
+        by_another.message.contains("Ask account 2 "),
+        "{by_another:?}"
+    );
     run(&host, BO, 5, Op::RemovePage { page: PAGE }).unwrap();
     assert_eq!(behind(&host), 0);
 }

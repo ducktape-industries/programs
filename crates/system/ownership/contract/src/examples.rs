@@ -12,7 +12,7 @@ fn files() -> String {
 }
 
 fn key() -> Vec<u8> {
-    b"f/notes.md".to_vec()
+    b"guarded//home/ada/notes\0\0".to_vec()
 }
 
 fn me() -> Party {
@@ -103,7 +103,7 @@ pub(crate) fn adopt() -> Op {
         items: vec![Adopted {
             key: key(),
             owner: me(),
-            kind: Some("file".into()),
+            kind: Some("files.path".into()),
             rule: Rule::OwnerOnly,
         }],
     }
@@ -112,7 +112,7 @@ pub(crate) fn adopt() -> Op {
 pub(crate) fn moved() -> Op {
     Op::Moved {
         from_key: key(),
-        to_key: b"f/notes-old.md".to_vec(),
+        to_key: b"guarded//home/ada/old-notes\0\0".to_vec(),
     }
 }
 
@@ -181,7 +181,7 @@ pub(crate) fn withdraw() -> Op {
 pub(crate) fn take() -> Op {
     Op::Take {
         from: files(),
-        keys: vec![(key(), b"p/notes.md".to_vec())],
+        keys: vec![(key(), b"p/notes\0\0".to_vec())],
     }
 }
 

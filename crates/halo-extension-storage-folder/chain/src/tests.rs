@@ -114,6 +114,8 @@ fn a_nodes_owner_alone_sets_its_place_and_its_key_alone_says_what_it_found() {
     assert_eq!(refused.code, code::UNAUTHORIZED);
     says(&chain, OWNER, &set(Some("files"))).unwrap();
     assert_eq!(state(&chain), State::Untried);
+    let ask = format!("Ask account {} to send this op", place(&chain).unwrap().by);
+    assert!(refused.message.ends_with(&ask), "{refused}");
     let found = tried(&chain, MINE, None);
     assert!(says(&chain, OWNER, &found).is_err());
     says(&chain, &NODE, &found).unwrap();
@@ -124,10 +126,35 @@ fn a_nodes_owner_alone_sets_its_place_and_its_key_alone_says_what_it_found() {
 }
 
 #[test]
+fn a_setting_the_form_does_not_ask_for_is_told_what_it_asks_for() {
+    let chain = world();
+    let other = Op::Set {
+        node: NODE.to_vec(),
+        settings: vec![("path".to_owned(), Setting::Plain("files".into()))],
+    };
+    let refused = says(&chain, OWNER, &other).unwrap_err();
+    let asks = "this kind of storage has no path: Form says what it asks for, folder";
+    assert_eq!(refused.message, asks);
+}
+
+#[test]
+fn a_node_nobody_owns_has_no_place_and_says_how_it_gets_an_owner() {
+    let chain = world();
+    let unowned = Op::Set {
+        node: vec![8; 32],
+        settings: Vec::new(),
+    };
+    let refused = says(&chain, OWNER, &unowned).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    assert!(refused.message.contains("nobody owns it"), "{refused}");
+}
+
+#[test]
 fn a_field_left_out_stays_and_no_settings_at_all_try_the_place_again() {
     let chain = world();
     let refused = says(&chain, OWNER, &set(None)).unwrap_err();
-    assert_eq!(refused.message, "Folder is not filled in");
+    let unfilled = "Folder is not filled in (settings name it folder)";
+    assert_eq!(refused.message, unfilled);
     says(&chain, OWNER, &set(Some("files"))).unwrap();
     let too_long = tried(&chain, MINE, Some(&"x".repeat(REASON + 1)));
     let refused = says(&chain, &NODE, &too_long).unwrap_err();
@@ -176,6 +203,8 @@ fn blobs_hears_of_a_listed_place_from_its_node_and_the_vote_takes_it_out_before_
     let node = NODE.to_vec();
     let refused = says(&chain, OWNER, &Op::Drop { node: node.clone() }).unwrap_err();
     assert_eq!(refused.code, code::WRONG_STATE);
+    let ask = "Ask each validator to send Unlist of blobs, as a vote of the role blobs";
+    assert!(refused.message.ends_with(ask), "{refused}");
     voted(
         &chain,
         &Blobs::Unlist {

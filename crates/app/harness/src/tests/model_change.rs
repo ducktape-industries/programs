@@ -110,8 +110,11 @@ fn who_changes_a_model_is_the_same_where_no_program_fills_the_access_role() {
     super::conversations::names_owners(&world, vec![world.ada]);
     let thread = world.opened("m1", "pending", Some(WINDOW));
     let refused = asked(&world, BO, thread, false).unwrap_err().message;
-    let owners = "its manager, a member of the network's owners group or whom";
-    assert!(refused.contains(owners), "{refused}");
+    let owners = format!(
+        "its manager (account {}), a member of the network's owners group or whom",
+        world.ada
+    );
+    assert!(refused.contains(&owners), "{refused}");
 }
 
 #[test]
@@ -136,7 +139,9 @@ fn existing_history_stays_and_pin_changes_only_after_destination_answers() {
     assert_eq!(sent["system"][0]["text"], "Keep this opening.");
     let last = &sent["messages"].as_array().unwrap().last().unwrap();
     assert_eq!(last["role"], "user");
-    assert!(last.to_string().contains("harness model-change\\nmodel "));
+    let told = last.to_string();
+    assert!(told.contains("harness model-change time="), "{told}");
+    assert!(told.contains("Z\\nmodel "), "{told}");
     assert_eq!(kept(chain, thread), Some(settings(MODEL)));
     chain.at(5, 0);
     answer(
@@ -202,7 +207,9 @@ fn request_during_active_model_waits_for_that_actual_answer() {
     assert_eq!(sent["model"], "claude-next");
     let last = &sent["messages"].as_array().unwrap().last().unwrap();
     assert_eq!(last["role"], "user");
-    assert!(last.to_string().contains("harness model-change\\nmodel "));
+    let told = last.to_string();
+    assert!(told.contains("harness model-change time="), "{told}");
+    assert!(told.contains("Z\\nmodel "), "{told}");
 }
 
 #[test]

@@ -413,6 +413,7 @@ fn only_the_nodes_owner_offers_its_runs() {
     let made = offer(&["host=a"], false);
     let stranger = offered(&chain, OTHER_KEY, NODE, Some(made.clone())).unwrap_err();
     assert_eq!(stranger.code, code::UNAUTHORIZED);
+    assert!(stranger.message.ends_with(" to send this op"), "{stranger}");
     offered(&chain, OWNER_KEY, NODE, Some(made.clone())).unwrap();
     let query = Query::Offer {
         node: NODE.to_vec(),
@@ -1782,6 +1783,7 @@ fn a_run_is_a_programs_call_and_a_keys_own_frame_is_refused() {
         .submit(Origin::Signed(person.to_vec()), PROGRAM, &op)
         .unwrap_err();
     assert_eq!(refused.code, code::WRONG_STATE);
+    assert!(refused.message.contains("tool file"), "{refused}");
 }
 
 #[test]

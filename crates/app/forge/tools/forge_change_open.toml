@@ -9,7 +9,7 @@ optional = true
 type = "string"
 
 [input.from]
-description = "what is to be merged: a branch (fix/login), a ref (refs/heads/fix/login) or a commit id"
+description = "what is to be merged: a branch (fix/login) or ref (refs/heads/fix/login) of this repository, or a commit id, such as one you committed to a repository of your own because you may not push here"
 type = "string"
 
 [input.into]

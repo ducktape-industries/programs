@@ -10,14 +10,15 @@ pub const WEB: Item<Web> = Item::new(abi::web::WEB);
 pub const FILE: &str = "web.tar.zst";
 
 pub fn held_archive(ctx: &QueryCtx, archive: BlobId) -> Result<(), Error> {
+    let id = abi::hex(archive.digest());
     let Some(header) = ctx.blob_stat(archive) else {
         return Err(not_found(format!(
-            "{archive:?} is not held here: put the web app's archive as a {KIND} blob first"
+            "blob {id} is not held here: put the web app's archive as a {KIND} blob first"
         )));
     };
     if header.kind != KIND {
         return Err(invalid(format!(
-            "{archive:?} is a {} blob, not a {KIND} one",
+            "blob {id} is a {} blob, not a {KIND} one: put the archive as kind {KIND}",
             header.kind
         )));
     }

@@ -244,3 +244,19 @@ fn a_handed_text_names_the_conversation_that_handed_it_and_its_place_when_it_has
         "harness handed from=4854 post=ducktape-industries/chat:room:j-w block=900\nSTEER: rebase first."
     );
 }
+
+#[test]
+fn the_model_reads_when_a_notice_came_as_the_last_of_its_keys() {
+    let ran = HarnessNotice::Ran {
+        entry: 12,
+        booked: 100,
+        height: 160,
+        target: "forge".into(),
+        failed: false,
+        answer: "Which tasks are still open?".into(),
+    };
+    assert_eq!(
+        notice_at(&ran, 1_798_173_065_000),
+        "harness run entry=12 booked=100 block=160 target=forge answered time=2026-12-25T04:31:05Z\nWhich tasks are still open?"
+    );
+}

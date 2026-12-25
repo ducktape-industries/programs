@@ -308,6 +308,14 @@ pub enum Right {
     Settings,
 }
 
+/// The ownership key an act on a repository answers to, and its row there; none where nothing
+/// guards it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Guarded {
+    pub key: Vec<u8>,
+    pub record: Option<ownership_contract::Record>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct FolderFile {
     pub name: Vec<u8>,

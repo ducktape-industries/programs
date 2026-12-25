@@ -8,6 +8,7 @@ use awaits_contract::{Ending, Ends as _, WorkEnd};
 use blob::contract::storage::{Label, REASON, Storage};
 use blob::contract::{Op as Blobs, Query as BlobsQuery, Reply as BlobsReply};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use identity_contract::AsksAccount as _;
 use program::answers::Answers;
 use program::requires::{Halo, Requires};
 use program::schema::{Calls, Table};
@@ -151,9 +152,15 @@ fn owned(ctx: &ExecCtx, node: &[u8]) -> Result<u64, Error> {
     if owner == Some(sender) {
         return Ok(sender);
     }
+    let node = abi::hex(node);
+    let Some(owner) = owner else {
+        return Err(unauthorized(format!(
+            "only the owner of node {node} says where it keeps bodies, and nobody owns it: halo's Node answers whether it is listed and which account it asks to claim it"
+        )));
+    };
     Err(unauthorized(format!(
-        "only the owner of node {} says where it keeps bodies",
-        abi::hex(node)
+        "only account {owner}, the owner of node {node}, says where it keeps bodies. {}",
+        ctx.ask_account_to_sign(owner, "this op")?
     )))
 }
 
@@ -203,9 +210,15 @@ fn dropped(ctx: &ExecCtx, node: Vec<u8>) -> Result<(), Error> {
         None => None,
     };
     if let Some(storage) = storage {
+        let role = abi::role::BLOBS;
+        let unlist = format!(
+            "Unlist of {}, as a vote of the role {role}",
+            ctx.env().role(role)?
+        );
         return Err(wrong_state(format!(
-            "the network keeps files in it as {}: the validators' vote takes it out first",
-            storage.name
+            "the network keeps files in it as {}, and only the validators' vote takes it out. {}",
+            storage.name,
+            ctx.env().ask_to_sign("each validator", &unlist)
         )));
     }
     untried(ctx, &node, Some(&kept), "the place was dropped")?;
@@ -222,20 +235,33 @@ pub(crate) fn filled(
     let fields = form.asks();
     let known = |name: &str| fields.iter().any(|field| field.name == name);
     if let Some((name, _)) = now.iter().find(|(name, _)| !known(name)) {
-        return Err(invalid(format!("this kind of storage has no {name}")));
+        let names: Vec<&str> = fields.iter().map(|field| field.name.as_str()).collect();
+        return Err(invalid(format!(
+            "this kind of storage has no {name}: Form says what it asks for, {}",
+            names.join(", ")
+        )));
     }
     let mut filled = Vec::new();
     for field in &fields {
         let named = |(name, _): &&(String, Setting)| *name == field.name;
         let set = now.iter().find(named).or_else(|| before.iter().find(named));
         let value = match set {
-            Some((_, Setting::Plain(_))) if field.secret => Err("is sealed to the node"),
-            Some((_, Setting::Sealed(_))) if !field.secret => Err("is no secret"),
+            Some((_, Setting::Plain(_))) if field.secret => {
+                Err("is a secret, so it comes sealed to the node's key")
+            }
+            Some((_, Setting::Sealed(_))) if !field.secret => {
+                Err("is no secret, so it comes plain")
+            }
             Some((_, Setting::Plain(value))) if value.trim().is_empty() => Err("is empty"),
             Some((_, value)) => Ok(value.clone()),
             None => Err("is not filled in"),
         };
-        let value = value.map_err(|why| invalid(format!("{} {why}", field.title)))?;
+        let value = value.map_err(|why| {
+            invalid(format!(
+                "{} {why} (settings name it {})",
+                field.title, field.name
+            ))
+        })?;
         filled.push((field.name.clone(), value));
     }
     Ok(filled)

@@ -7,7 +7,7 @@ use ::program::{
     wrong_state,
 };
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::{Reading, ReadingAccount as _};
+use identity_contract::{AsksAccount as _, Reading, ReadingAccount as _};
 use store::{Item, KeyCodec, LISTED, Map, PageResponse, Row};
 
 /// A program's rows of whom its resources are kept for. The program names them among its own
@@ -188,9 +188,10 @@ impl Keepers {
         match self.of(ctx, id)? {
             Keeper::Shared => Ok(()),
             Keeper::Of(owner) if owner == by => Ok(()),
-            Keeper::Of(_) => Err(unauthorized(format!(
-                "{} sits in another account's Personal Workspace: its owner alone changes it",
-                address(ctx, id)
+            Keeper::Of(owner) => Err(unauthorized(format!(
+                "{} sits in another account's Personal Workspace: its owner alone changes it. {}",
+                address(ctx, id),
+                ctx.ask_account_to_sign(owner, "this op")?
             ))),
             Keeper::Unknown => Err(wrong_state(format!(
                 "no program fills the {ROLE} role to say whether {} is kept: it changes once one does",

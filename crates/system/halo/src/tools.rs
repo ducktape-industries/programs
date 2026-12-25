@@ -96,7 +96,7 @@ impl Described for Ops {
             op(
                 "Unplace",
                 "Take a slot away with its terms: the node's owner, the node's own key, or, on a node its owner attached, the program's placers or the validators' vote. One taken away already changes nothing.",
-                Op::Unplace { id: 0 },
+                Op::Unplace { id: 3 },
             ),
             op(
                 "Claim",
@@ -121,7 +121,7 @@ impl Described for Ops {
                 "Terms",
                 "Rule one slot's terms, or clear them: the labels a want names it by, whether it takes only wants naming one of them (reserved), and the accounts that may call it (anyone when none). On a node its owner attached, the program's placers or the validators' vote rule them whole; the node's owner changes only who may call, to one or more accounts. ChangeTerms changes one label or caller and leaves the rest.",
                 Op::Terms {
-                    id: 0,
+                    id: 3,
                     terms: Some(Terms {
                         labels: vec!["host=a".into()],
                         reserved: false,
@@ -232,7 +232,7 @@ impl Described for Ops {
                 "ChangeTerms",
                 "Change one slot's terms label by label and caller by caller and leave the rest as they are; reserved null keeps it. Who may change what is as for Terms. Refused when it takes a caller off a slot anyone may call, which lists none.",
                 Op::ChangeTerms {
-                    id: 0,
+                    id: 3,
                     add_labels: vec!["host=a".into()],
                     remove_labels: Vec::new(),
                     reserved: None,
@@ -314,12 +314,12 @@ impl Described for Queries {
             query(
                 "Placement",
                 "One slot by id with its program's code in the programs roster and its grants, or null.",
-                Query::Placement { id: 0 },
+                Query::Placement { id: 3 },
             ),
             query(
                 "Terms",
                 "One slot's terms as its owner or the chain ruled them, or null: none ruled.",
-                Query::Terms { id: 0 },
+                Query::Terms { id: 3 },
             ),
             query(
                 "Machine",

@@ -300,7 +300,7 @@ pub(crate) fn settings_of(
 pub(crate) fn agent_named(ctx: &QueryCtx, number: AccountNumber) -> Result<Agent, Error> {
     harnessed_agent(ctx, number)?.ok_or_else(|| {
         not_found(format!(
-            "account {number} is no agent whose script calls harness"
+            "account {number} is no agent harness runs: an agent is a program account whose script calls harness (identity SetScript) with its settings file"
         ))
     })
 }
@@ -608,9 +608,9 @@ pub(crate) fn manual(
          once {newer} newer posts were started at the top level since a person last wrote \
          there: harness refuses your post there, and what you would say goes at the top level \
          (the channel, the page) with the thread's link, which counts as said in it. {links}\n\
-         - Hearing: what reaches you from each chat room is what you chose there, in chat as \
-         yourself: Listen (every top-level message), SetNotices with no notices (mentions, the \
-         default), Mentions (mentions only) or Off (nothing). A message wakes one agent at \
+         - Hearing: what reaches you from each chat room is what you chose there, sent as \
+         yourself to conversations: listen (every top-level message), or set_notices with no \
+         notices (mentions, the default), mentions (mentions only) or off (nothing). A message wakes one agent at \
          most: the first agent it tags. Untagged, a person's message wakes you at the top level \
          of a chat room where you listen, and in a thread you started, replied in or were \
          mentioned in when it answers you (it follows a message that tagged you or that you \

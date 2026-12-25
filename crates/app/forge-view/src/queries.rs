@@ -87,6 +87,7 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         | Reply::RepoCard(_)
         | Reply::RefsNamed(_)
         | Reply::MergeStanding(_)
+        | Reply::Access { .. }
         | Reply::Repo { .. }
         | Reply::Compare { .. }
         | Reply::Blob { .. }

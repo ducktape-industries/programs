@@ -20,7 +20,8 @@ account of that name which writes in it first, so ask again after writing in one
 Homes made before files recorded them are recorded by the first commit after, each to the
 account its guard's record names, else to the only such account with its name. `Put`, `Mkdir`
 and `Symlink` write their path, `Remove` deletes it, and `Move` writes both ends and moves the
-lists at and below the old path to the new one (`access_contract::Op::Move`). Each commit
+lists at and below the old path to the new one (`access_contract::Op::Move`). All but `Remove`
+make the folders above their path that are not there, as the account that commits. Each commit
 is announced at the subscriptions role once, at the own duck:// path of every path it names
 (kind `changed`, settling, by its author, event `borsh(SnapshotRow)`), outside a
 sealed personal folder; a subscriber's refusal never fails the commit. `Watch` with a
@@ -29,7 +30,10 @@ drops every one left. A
 write is allowed by the ownership policy of the nearest guard at or above the path (a
 `files.path` row, which the path's owner makes with `Guard` and which starts on their default
 policy, "Only me" where they set none), and with none by anyone. A guard asked for again, or
-dropped again, is as it was: a second device may ask for what the first did. A file beneath a
+dropped again, is as it was: a second device may ask for what the first did. `GuardKey { path }`
+names the guard that decides a path and its key in ownership, `guarded/<path>` and two zero
+bytes: `Effective` with that key answers who writes there, and `Relink` with it puts the path under
+another policy of its owner's. A file beneath a
 chat message (`/chat/<channel>/<message>/…`) is guarded for its creator as it is written, as the
 message reads it where it stands. Where a program fills the access role, the nearest list there
 must admit the writer too: the path's owner sets one with

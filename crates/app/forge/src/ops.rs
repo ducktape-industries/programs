@@ -100,7 +100,7 @@ fn in_its_space(ctx: &QueryCtx, actor: &Principal, account: AccountNumber) -> Re
     match its_own || the_kernel_asked_access || ctx.env().kernel().is_ok() {
         true => Ok(()),
         false => Err(unauthorized(format!(
-            "~{account}/ is account {account}'s space: it alone creates a repository there"
+            "~{account}/ is account {account}'s space, where it alone creates a repository: name this one in your own space, or in none"
         ))),
     }
 }
@@ -109,7 +109,10 @@ pub(crate) fn configure(ctx: &ExecCtx, name: &str, settings: Settings) -> Result
     let mut repo = load_repo(ctx, name)?;
     let head_is_a_ref = server::valid_ref_name(&settings.head);
     if !head_is_a_ref {
-        return Err(invalid("head names a ref under refs/"));
+        return Err(invalid(format!(
+            "head names a branch whole, like refs/heads/main, not {:?}",
+            String::from_utf8_lossy(&settings.head)
+        )));
     }
     repo.settings = settings;
     save_repo(ctx, name, &repo)

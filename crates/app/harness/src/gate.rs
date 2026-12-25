@@ -5,7 +5,7 @@ use ::program::{
     Error, ExecCtx, Need, Ownership, Party, Principal, QueryCtx, Resource, code, unauthorized,
     unexpected_reply,
 };
-use identity_contract::{AccountNumber, Kind};
+use identity_contract::{AccountNumber, AsksAccount as _, Kind};
 
 use crate::agents::harnessed_agent;
 use crate::state::{CONVERSATIONS, THREADS};
@@ -72,7 +72,8 @@ fn unclaimed(
     opened_under: Option<AccountNumber>,
     act: Act,
 ) -> Result<(), Error> {
-    if account == agent || manager(ctx, agent, opened_under)? == Some(account) {
+    let manager = manager(ctx, agent, opened_under)?;
+    if account == agent || manager == Some(account) {
         return Ok(());
     }
     let owners = match act {
@@ -90,8 +91,13 @@ fn unclaimed(
         ),
         Owners::MayNot => ("", ""),
     };
+    let who = manager.map_or_else(String::new, |manager| format!(" (account {manager})"));
+    let ask = match manager {
+        Some(manager) => ctx.ask_account_to_sign(manager, "this op")?,
+        None => ctx.env().ask_to_sign("one of them", "this op"),
+    };
     Err(unauthorized(format!(
-        "account {account} may not act on agent {agent}'s conversations: the agent, its manager{named} or whom the manager's policy lists once it claims them (ClaimConversations) may{unnamed}"
+        "account {account} may not act on agent {agent}'s conversations: the agent, its manager{who}{named} or whom the manager's policy lists once it claims them (ClaimConversations) may{unnamed}. {ask}"
     )))
 }
 
@@ -243,6 +249,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::StreamedBatch { .. }
         | Op::OpenThread { .. }
         | Op::Book { .. }
+        | Op::BookAt { .. }
+        | Op::NoteToSelf { .. }
         | Op::Unbook { .. }
         | Op::RunBooked
         | Op::Resume { .. }

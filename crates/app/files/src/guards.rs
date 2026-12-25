@@ -5,6 +5,8 @@ use ::program::{
     Error, ExecCtx, Party, QueryCtx, Range, Reply, not_found, unauthorized, wrong_state,
 };
 
+use identity_contract::AsksAccount as _;
+
 use crate::gate::resource;
 use crate::paths::{Roots, change_path, join};
 use crate::state::{GUARDED, PathGuard};
@@ -150,8 +152,12 @@ pub(crate) fn guard(ctx: &ExecCtx, path: String) -> Result<(), Error> {
         Party::Program(program) => ctx.sent_by(program).is_ok(),
     };
     if !theirs {
+        let next = match &owner {
+            Party::Account(number) => ctx.ask_account_to_sign(*number, "this op")?,
+            Party::Program(program) => format!("Only {program} itself sends this op"),
+        };
         return Err(unauthorized(format!(
-            "{path} is {}'s: its owner alone guards it",
+            "{path} is {}'s: its owner alone guards it. {next}",
             party(&owner)
         )));
     }

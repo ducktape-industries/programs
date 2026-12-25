@@ -5,7 +5,7 @@ use forge_contract::tool::{CommitArgs, CopyArg, FileArg};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::objects::ObjectStore;
-use crate::{Bounds, EntryKind, Query, Reply, Repo, Settings};
+use crate::{Bounds, EntryKind, Query, Reply, Repo};
 use ::program::{
     BlobId, Ctx, Error, ExecCtx, HashKind, all, capacity, code, invalid, not_found, stale,
     wrong_state,
@@ -161,7 +161,7 @@ fn split(path: &str) -> Result<(Vec<&str>, &str), Error> {
     let bad = |part: &&str| matches!(*part, "" | "." | ".." | ".git") || part.contains('\0');
     if parts.iter().any(bad) {
         return Err(invalid(format!(
-            "{path:?} is not a file path inside a repository"
+            "{path:?} is not a file path inside a repository; to take everything another branch or repository holds, start a new branch from its commit id with from"
         )));
     }
     let (name, dirs) = parts.split_last().expect("a split yields a part");
@@ -605,16 +605,35 @@ fn tree_of(store: &ObjectStore, id: &Oid) -> Result<Oid, Error> {
     }
 }
 
+fn begun(ctx: &ExecCtx, name: &str, from: Option<&str>) -> Result<(Repo, Bounds), Error> {
+    let sha256 = Hash::Sha256.zero().to_hex().len();
+    let hash = match from.map(|from| (from, revision(from))) {
+        Some((from, crate::Revision::Ref(_))) => {
+            return Err(not_found(format!(
+                "{name} is not there yet, so it has no {from} to start at: give from as a full commit id, which may be one of another repository"
+            )));
+        }
+        Some((_, crate::Revision::Oid(commit))) if commit.len() == sha256 => HashKind::Sha256,
+        _ => HashKind::Sha1,
+    };
+    let create = crate::Op::Create {
+        repo: name.to_owned(),
+        hash,
+    };
+    crate::program::ran(ctx, create)?;
+    Ok(found(ctx, name)?.expect("a repository just created is there"))
+}
+
 fn merging(
     ctx: &ExecCtx,
     repo: &str,
     hash: Hash,
-    held: &Option<(Repo, Bounds)>,
+    bounds: &Bounds,
     (into, branch): (Option<Oid>, &[u8]),
     rev: &str,
 ) -> Result<Merged, Error> {
     let branch = String::from_utf8_lossy(branch);
-    let (Some(ours), Some((_, bounds))) = (into, held) else {
+    let Some(ours) = into else {
         return Err(not_found(format!(
             "{branch} has no commit for {rev} to merge into: start the branch with from"
         )));
@@ -819,12 +838,12 @@ impl Commit {
                 "the sources hold no files and nothing is removed, so the commit changes nothing",
             ));
         }
-        let held = found(ctx, &args.repo)?;
-        let (kind, default) = match &held {
-            Some((repo, _)) => (repo.hash, repo.settings.head.clone()),
-            None => (HashKind::Sha1, Settings::default().head),
+        let (repo, bounds) = match found(ctx, &args.repo)? {
+            Some(held) => held,
+            None => begun(ctx, &args.repo, args.from.as_deref())?,
         };
-        let hash = crate::hash_of(kind);
+        let default = repo.settings.head;
+        let hash = crate::hash_of(repo.hash);
         let none = Objects::new();
         let reading = Reading {
             ctx,
@@ -833,10 +852,7 @@ impl Commit {
             made: &none,
         };
         let branch = branch_ref(args.branch.as_deref(), &default)?;
-        let [head, default_head] = match held {
-            Some(_) => reading.heads([&branch, &default])?,
-            None => [None; 2],
-        };
+        let [head, default_head] = reading.heads([&branch, &default])?;
         if let Some(base) = &args.base
             && Some(oid(hash, base)?) != head
         {
@@ -854,12 +870,6 @@ impl Commit {
                     String::from_utf8_lossy(&branch)
                 )));
             }
-            (Some(from), None) if held.is_none() => {
-                return Err(not_found(format!(
-                    "there is no repository {} for {from} to be in",
-                    args.repo
-                )));
-            }
             (Some(from), None) => {
                 let at = commit_of(ctx, &args.repo, revision(from))?;
                 Some(oid(hash, &at)?)
@@ -868,7 +878,7 @@ impl Commit {
         let merged = match &args.merge {
             Some(rev) => {
                 let into = (parent, branch.as_slice());
-                Some(merging(ctx, &args.repo, hash, &held, into, rev)?)
+                Some(merging(ctx, &args.repo, hash, &bounds, into, rev)?)
             }
             None => None,
         };
@@ -909,9 +919,7 @@ impl Commit {
             settled(merged, &puts, &remove)?;
             unmarked(ctx, merged, &puts)?;
         }
-        if let Some((_, bounds)) = &held {
-            sized(bounds, &puts)?;
-        }
+        sized(&bounds, &puts)?;
 
         let mut objects = Objects::new();
         let mut edits = Edits::default();
@@ -966,20 +974,11 @@ impl Commit {
             message,
         };
         let commit = kept(&mut objects, hash, Kind::Commit, commit.serialize())?;
-        if let Some((_, bounds)) = &held {
-            counted(bounds, objects.len())?;
-        }
+        counted(&bounds, objects.len())?;
 
         let pack = pack::write(objects.into_values(), hash).map_err(|e| invalid(e.to_string()))?;
         let pack = ctx.blob_put(HashKind::Sha256, crate::PACK_KIND, pack)?;
         let old = head.unwrap_or_else(|| hash.zero());
-        if held.is_none() {
-            let create = crate::Op::Create {
-                repo: args.repo.clone(),
-                hash: kind,
-            };
-            crate::program::ran(ctx, create)?;
-        }
         let push = crate::Op::Push {
             repo: args.repo,
             request: request(old, commit, &branch),

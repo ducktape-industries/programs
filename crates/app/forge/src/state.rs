@@ -203,9 +203,10 @@ pub fn resolve(ctx: &QueryCtx, name: &str, revision: &Revision, hash: Hash) -> R
         Revision::Oid(hex) => parse_oid(hash, hex),
         Revision::Ref(reference) => {
             if !gitcore::server::valid_ref_name(reference) {
-                return Err(invalid(
-                    "revision must name a full ref: supply the full ref name under refs/",
-                ));
+                return Err(invalid(format!(
+                    "a revision names a ref whole, like refs/heads/main for a branch or refs/tags/v1 for a tag, not {:?}",
+                    String::from_utf8_lossy(reference)
+                )));
             }
             let missing = || {
                 let shown = String::from_utf8_lossy(reference);
@@ -217,8 +218,12 @@ pub fn resolve(ctx: &QueryCtx, name: &str, revision: &Revision, hash: Hash) -> R
 }
 
 pub fn parse_oid(hash: Hash, hex: &str) -> Result<Oid, Error> {
-    let oid = Oid::from_hex(hash, hex)
-        .map_err(|_| invalid("oid has the wrong length or hex for this repo"))?;
+    let oid = Oid::from_hex(hash, hex).map_err(|_| {
+        let digits = hash.zero().to_hex().len();
+        invalid(format!(
+            "{hex:?} is not a full object id of this repository: give all {digits} hex digits, as Refs, Log and Change answer them"
+        ))
+    })?;
     if oid.is_zero() {
         return Err(invalid("an object id cannot be zero"));
     }

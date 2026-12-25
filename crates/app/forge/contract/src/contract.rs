@@ -195,7 +195,7 @@ pub enum Op {
         branch: Vec<u8>,
         train: Option<Train>,
     },
-    #[tool_op(ends = at_once, description = "Require, for a change to merge in this repository, that one of its named reviewers other than its author approve it: that reviewer's newest verdict but a Comment is an Approve, and what they read covers the source head. The target may have moved since. Or stop requiring it. Whoever the repository settings policy admits.", example = crate::examples::require_review)]
+    #[tool_op(ends = at_once, description = "Require, for a change to merge in this repository, that one of its named reviewers other than its author approve it: that reviewer's newest verdict but a Comment is an Approve, and what they read covers the source head. The target may have moved since. It holds merges alone (Merge, SquashMerge, MergeAsk): whoever may push still moves a branch by a push, with nobody's approval, except its head and the protected ones once the repository requires a status too (RequireStatus). Or stop requiring it. Whoever the repository settings policy admits.", example = crate::examples::require_review)]
     RequireReview { repo: String, required: bool },
     #[tool_op(ends = at_once, description = "Require that the commit a merge line lands in this repository (MergeAsk) carry a Passed status in context reported by reporter (a status is its reporter's, so the requirement names whose; forge's own account stands for whatever program fills the role ci), or stop requiring it with required false; while one is required, SquashMerge and Merge refuse, and MergeAsk refuses a change whose own head carries it Failed. Whoever the repository settings policy admits.", example = crate::examples::require_status)]
     RequireStatus {
@@ -254,7 +254,7 @@ pub enum Op {
         description = "The next page of what forge's rows from earlier builds need. An upgrade starts it and forge books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
     )]
     CarryOn,
-    #[tool_op(ends = later, description = "Take what one run holds of a git push, of any size: the entries of a held pack from the byte pack.from on (0 the first time), then refs in order. A pack's entries come each after every object it names and after the base of its delta, which it names by its id, never by its place in the pack; git's own order puts commits first, and git over duck:// makes this one. shallow names the commits pushed without their parents. Each ref moves from old to new (a full oid; null for no ref) where Push would move it, and one that may not says why in refused, moving nothing. Returns Received: next is the byte to send the same op from again, or null once the whole pack is in; no ref moves before that. refs answers the first of those asked, as many as the run came to: send the rest again, without the pack. With no refs it stores a part of a push sent in several, or a Merge result. forge keeps what it stored until a ref reaches it, however long that takes, or until you drop it with Unstage. Refused whole when it brings a new file larger than the network's limit (FileLimit), naming the file. Whoever the repository's policy admits. Ends when the last check it started has, where CI runs some for it.", returns = Received, example = crate::examples::receive)]
+    #[tool_op(ends = later, description = "Take what one run holds of a git push, of any size: the entries of a held pack from the byte pack.from on (0 the first time), then refs in order. A pack's entries come each after every object it names and after the base of its delta, which it names by its id, never by its place in the pack; git's own order puts commits first, and git over duck:// makes this one. shallow names the commits pushed without their parents. Each ref moves from old to new (a full oid; null for no ref) where Push would move it, and one that may not says why in refused, moving nothing (stale info: it is not at old). A tag is a ref too: refs/tags/v1.0 from null to a commit forge holds, with pack null. Returns Received: next is the byte to send the same op from again, or null once the whole pack is in; no ref moves before that. refs answers the first of those asked, as many as the run came to: send the rest again, without the pack. With no refs it stores a part of a push sent in several, or a Merge result. forge keeps what it stored until a ref reaches it, however long that takes, or until you drop it with Unstage. Refused whole when it brings a new file larger than the network's limit (FileLimit), naming the file. Whoever the repository's policy admits. Ends when the last check it started has, where CI runs some for it.", returns = Received, example = crate::examples::receive)]
     Receive {
         repo: String,
         pack: Option<PackFrom>,
@@ -783,6 +783,9 @@ pub enum Query {
     #[ask(Reply::MergeStanding(Open<MergeStanding>))]
     #[tool_query(description = "How change n of repo merges where it stands. way names the op that merges it now with the heads it expects: Merge (the target fast-forwards, its result the source's commit), SquashMerge, or MergeAsk where the repository requires statuses; or it is Waiting in its merge line, or Blocked, with why. Beside it, whether the repository merges only what a named reviewer approved, and why the change, still open, last left its merge line. It judges the change, not you: whether you may merge is Admits', and whether a squash conflicts is found by the op that builds it.", example = crate::examples::merge_standing)]
     MergeStanding { repo: String, n: u64 },
+    #[ask(Reply::Access { height: u64, push: Guarded, settings: Guarded })]
+    #[tool_query(description = "Who owns repo and whom it lets in: the key of the ownership program that a push answers to and the one a change of its settings does, each with its owner and the policy it is linked to, null where nothing guards it and anyone may. A repository from before settings had a key of their own answers the push key twice: whoever is let in there may change its settings too, and it is handed over once. Its owner lets someone in there, or stops letting them, with ownership's AmendItem of that key, program being this one, and hands it over with Transfer: the repository goes whole only with every key it has. Whether one account may is Admits'.", example = crate::examples::access)]
+    Access { repo: String },
 }
 
 impl Query {
@@ -856,6 +859,7 @@ impl Query {
             | Query::RepoCard { .. }
             | Query::RefsNamed { .. }
             | Query::MergeStanding { .. }
+            | Query::Access { .. }
             | Query::Commits { .. } => None,
         }
     }
@@ -920,6 +924,7 @@ impl Query {
             | Query::RepoCard { .. }
             | Query::RefsNamed { .. }
             | Query::MergeStanding { .. }
+            | Query::Access { .. }
             | Query::Commits { .. } => None,
         }
     }
@@ -1171,6 +1176,11 @@ pub enum Reply {
         page: PageResponse<Open<MergeTested>>,
     },
     MergeStanding(Open<MergeStanding>),
+    Access {
+        height: u64,
+        push: Guarded,
+        settings: Guarded,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

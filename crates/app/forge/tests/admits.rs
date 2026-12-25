@@ -3,8 +3,7 @@
 mod common;
 use common::*;
 
-use forge::Right;
-use forge::tables::CUSTODY;
+use forge::{Guarded, Right};
 
 const REPO: &str = "project";
 
@@ -16,6 +15,14 @@ fn admitted(sandbox: &MemorySandbox, account: u64, right: Right) -> bool {
     };
     match abi::decode(&ask(sandbox, &query).unwrap()).unwrap() {
         Reply::Admits { admitted, .. } => admitted,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn access(sandbox: &MemorySandbox) -> [Guarded; 2] {
+    let query = Query::Access { repo: REPO.into() };
+    match abi::decode(&ask(sandbox, &query).unwrap()).unwrap() {
+        Reply::Access { push, settings, .. } => [push, settings],
         other => panic!("{other:?}"),
     }
 }
@@ -101,16 +108,23 @@ fn a_repository_admits_its_owner_alone_until_its_owner_lists_another() {
         "ownership still refuses whom access now admits"
     );
 
-    let listed = ownership::Op::Create {
-        name: "writers".into(),
-        write: ownership::Writers::Listed(vec![ownership::Party::Account(number(WRITER))]),
+    let let_in = |guarded: &Guarded| {
+        let amend = ownership::Op::AmendItem {
+            program: forge::PROGRAM.into(),
+            key: guarded.key.clone(),
+            name: "writers".into(),
+            add: vec![ownership::Party::Account(number(WRITER))],
+            remove: Vec::new(),
+            like: None,
+        };
+        as_owner(&sandbox, &amend);
     };
-    let relink = ownership::Op::Relink {
-        program: forge::PROGRAM.into(),
-        key: CUSTODY.key(&REPO.to_owned()),
-        policy: abi::decode(&as_owner(&sandbox, &listed)).unwrap(),
-    };
-    as_owner(&sandbox, &relink);
+    let [push, settings] = access(&sandbox);
+    let owner = ownership::Party::Account(number(OWNER));
+    for guarded in [&push, &settings] {
+        assert_eq!(guarded.record.as_ref().unwrap().owner, owner);
+    }
+    let_in(&push);
     agrees_with_what_forge_does(
         &sandbox,
         main,
@@ -119,6 +133,22 @@ fn a_repository_admits_its_owner_alone_until_its_owner_lists_another() {
             (OWNER, Right::Settings, true),
             (WRITER, Right::Push, true),
             (WRITER, Right::Settings, false),
+        ],
+    );
+
+    let settings_list = forge::settings_key(REPO);
+    sandbox
+        .list_on(OWNER, &settings_list, &[person(WRITER)])
+        .unwrap();
+    let_in(&settings);
+    agrees_with_what_forge_does(
+        &sandbox,
+        main,
+        [
+            (OWNER, Right::Push, true),
+            (OWNER, Right::Settings, true),
+            (WRITER, Right::Push, true),
+            (WRITER, Right::Settings, true),
         ],
     );
 }

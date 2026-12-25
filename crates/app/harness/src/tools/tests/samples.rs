@@ -99,7 +99,7 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
             "files_set_list",
             vec![
                 json!({ "path": "/shared/jobs", "write": { "who": "anyone" } }),
-                json!({ "path": "/shared/jobs", "write": { "who": "listed", "accounts": [], "programs": [] } }),
+                json!({ "path": "/shared/jobs", "write": { "who": "listed", "accounts": [], "programs": [], "groups": [4] } }),
                 json!({ "path": "/shared/jobs", "write": null }),
                 json!({ "path": "/shared/jobs", "add": { "accounts": [17], "programs": ["ducktape-industries/compute"] }, "remove": { "accounts": [56] } }),
                 json!({ "path": "/shared/jobs", "write": null, "add": null, "remove": { "accounts": [], "programs": [] } }),
@@ -222,6 +222,7 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
             "network_encode",
             vec![
                 json!({ "program": "forge", "op": { "change_close": { "repo": "tech-wake", "n": 999999 } } }),
+                json!({ "program": "forge", "payload": "00" }),
             ],
         ),
         (

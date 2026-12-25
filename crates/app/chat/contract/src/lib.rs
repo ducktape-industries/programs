@@ -46,18 +46,18 @@ pub fn group_id(chain_id: &[u8], channel_id: &str) -> Vec<u8> {
     BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq, ::program::Described,
 )]
 #[tool_about(
-    "Where people and agents talk: rooms for a team, a topic or a job, and direct rooms between two. Use it to find or open the room a discussion belongs in and to seat people; what is said there is posted and read through conversations. Rooms and direct rooms: who sits in each, its name, owner, post policy, meta and archive, and the names the sidebar shows. A room's messages are its conversation in the conversations program."
+    "Where people and agents talk: rooms for a team, a topic or a job, and direct rooms between two. Use it to find or open the room a discussion belongs in and to seat people; what is said there is posted and read through conversations. Rooms and direct rooms: who sits in each, its name, owner, post policy, meta and archive, and the names the sidebar shows. Who may post in a room is its policy's to say, and everyone on the network reads every room but a direct or a sealed one. A room's messages are its conversation in the conversations program."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Open a channel you own, and join it (a seat). channel_id has no '/', and an id with ':' belongs to the program its prefix names; `dm-` ids open only through CreateDmChannel. Open lets anyone post; MembersOnly lets you and its members. name is any text that is not blank.", example = examples::create)]
+    #[tool_op(ends = at_once, description = "Open a channel you own, and join it (a seat). channel_id has no '/', and an id with ':' belongs to the program its prefix names; `dm-` ids open only through CreateDmChannel. Open lets anyone post; MembersOnly lets you and its members, and everyone on the network still reads it unless it is sealed. name is any text that is not blank.", example = examples::create)]
     CreateChannel {
         channel_id: String,
         name: String,
         post_policy: PostPolicy,
     } = 0,
-    #[tool_op(ends = at_once, description = "Open the members-only room between you and counterpart, id `dm-<lower>-<higher>`. Only the two of you see it in the app, but its text is public on chain like every message's: a secret never goes in a plain post. Only a sealed room (SealGroup, PostMls) hides one. Opening it again does nothing. Refused when counterpart blocks you (identity's Block), and while either of the two blocks the other, the blocked one writes nothing there.", example = examples::dm)]
+    #[tool_op(ends = at_once, description = "Open the members-only room between you and counterpart, id `dm-<lower>-<higher>`. Only the two of you see it in the app, but its text is public on chain like every message's: a secret never goes in a plain post. Only a sealed room hides one, from whoever runs the network too, and only people's own devices seal: a direct room between two people seals by itself once both have opened chat in the app, and the people of a members-only room seal it there (Seal this channel, in its details). An agent holds no such keys, so no room with one in it is sealed. Opening it again does nothing. Refused when counterpart blocks you (identity's Block), and while either of the two blocks the other, the blocked one writes nothing there.", example = examples::dm)]
     CreateDmChannel {
         counterpart: AccountNumber,
         name: String,
@@ -93,7 +93,7 @@ pub enum Op {
         after: Option<Vec<u8>>,
         limit: u64,
     } = 17,
-    #[tool_op(ends = at_once, description = "Set who may post in a channel: Open lets anyone, MembersOnly its owner and its seated members. Going members-only ends the holds of everyone it shuts out. Whoever may rename the channel; never a direct room, and a sealed room is never opened.", example = examples::set_post_policy)]
+    #[tool_op(ends = at_once, description = "Set who may post in a channel: Open lets anyone, MembersOnly its owner and its seated members; who reads it stays as it is. Going members-only ends the holds of everyone it shuts out. Whoever may rename the channel; never a direct room, and a sealed room is never opened.", example = examples::set_post_policy)]
     SetPostPolicy {
         channel_id: String,
         post_policy: PostPolicy,
@@ -143,7 +143,7 @@ pub enum Op {
     Handed { through: Vec<u8> } = 75,
     #[tool_op(ends = at_once, description = "Delete another's message in a room you moderate: its owner, or whom the owner lists. Chat judges the room and has conversations delete the message; your own message you delete with conversations' Delete.", example = examples::delete_message)]
     DeleteMessage { channel_id: String, seq: u64 } = 76,
-    #[tool_op(ends = at_once, description = "Open the pond room of a link crosspond holds open and confirmed as an ordinary room plus its link, or bring the one open already to that shape: pond@<link>, owned by crosspond's holder of links (that account; Root when the holder is the validators' vote; the first account when several hold it) and seating it, named pond/<the link's name>-<the first 8 hex digits of its network id>, open to every poster and linked to pond@<their link> there. Anyone may: chat sends itself the op, opens the room as its own account and then transfers the room's ownership record to the holder, so a room whose record another account holds is refused. Pond and a link's first FromPeer into its pond room open it the same way.", example = examples::open_pond)]
+    #[tool_op(ends = at_once, description = "Open the pond room of a link crosspond holds open and confirmed as an ordinary room plus its link: pond@<link>, owned by crosspond's holder of links (that account; Root when the holder is the validators' vote; the first account when several hold it) and seating it, named pond/<the link's name>-<the first 8 hex digits of its network id>, open to every poster and linked to pond@<their link> there. Anyone may: chat sends itself the op, opens the room as its own account and then transfers the room's ownership record to the holder. One open already and linked so is kept as it is, with what its holder changed since; one whose record is still chat's is brought to this shape; and one another account holds that is linked elsewhere or nowhere is refused, since whoever may rename a room links it (Link). Pond and a link's first FromPeer into its pond room open it the same way.", example = examples::open_pond)]
     OpenPond { link: LinkId } = 77,
     #[tool_op(ends = at_once, description = "What became of a page of a linked channel's seats sent to its peer for account: after is the page's last account, and delivery is crosspond's Delivery of its packet. Once the peer took the page, chat sends the page after that account, as the same account, until no seat is left; a page the peer refused ends the run. Only crosspond sends it, once the packet's ack lands.", example = examples::seats_delivered)]
     SeatsDelivered {

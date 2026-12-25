@@ -12,7 +12,7 @@ use store::{PageRequest, PageResponse};
 
 use crate::calls::{refusal, relayable};
 use crate::conversations::{current, heir};
-use crate::state::{AHEAD, AHEAD_KEPT, BOOKED, BOOKINGS, THREADS, UNDER_WAY};
+use crate::state::{AHEAD, AHEAD_KEPT, BOOKED, BOOKED_FOR, BOOKINGS, THREADS, UNDER_WAY};
 use crate::tools::interface::answered;
 use crate::turns::{append, continue_turn, converse};
 use crate::{Body, Booking, HarnessNotice, OwnRun, Ran, ThreadRow};
@@ -102,9 +102,14 @@ fn unran(booking: &Booking) -> Result<(), Error> {
     )))
 }
 
+pub(crate) enum Due {
+    At(u64),
+    For(u64),
+}
+
 pub(crate) async fn book(
     ctx: &Ctx,
-    height: u64,
+    due: Due,
     target: String,
     payload: Vec<u8>,
     thread: Option<u64>,
@@ -120,8 +125,14 @@ pub(crate) async fn book(
     }
     runs(ctx, agent)?;
     relayable(ctx, &target, &payload, false)?;
-    let due = scheduler::When::Height(height);
-    let entry = crate::own_runs::book(ctx, due, OwnRun::Booked).await?;
+    let (when, height) = match due {
+        Due::At(height) => (scheduler::When::Height(height), height),
+        Due::For(time) => (scheduler::When::Time(time), ctx.env().height),
+    };
+    let entry = crate::own_runs::book(ctx, when, OwnRun::Booked).await?;
+    if let Due::For(time) = due {
+        BOOKED_FOR.put(ctx, &entry, &time);
+    }
     let booking = Booking {
         entry,
         agent,
@@ -136,6 +147,16 @@ pub(crate) async fn book(
     BOOKINGS.put(ctx, &entry, &booking);
     BOOKED.insert(ctx, &(agent, entry));
     ctx.set_return_data(abi::encode(&entry));
+    Ok(())
+}
+
+pub(crate) fn noted(ctx: &ExecCtx, text: &str) -> Result<(), Error> {
+    if text.trim().is_empty() {
+        return Err(invalid(
+            "a note to yourself carries text: say what you are to do when it wakes you",
+        ));
+    }
+    ctx.set_return_data(abi::encode(&text));
     Ok(())
 }
 
@@ -159,9 +180,19 @@ pub(crate) async fn unbook(ctx: &Ctx, entry: u64) -> Result<(), Error> {
     ctx.call_raw(bound_scheduler(ctx)?, abi::encode(&cancel))
         .await?;
     no_more_ahead(ctx, &booking)?;
+    BOOKED_FOR.remove(ctx, &entry);
     BOOKINGS.remove(ctx, &entry);
     BOOKED.remove(ctx, &(booking.agent, entry));
     Ok(())
+}
+
+fn begun(ctx: &ExecCtx, mut booking: Booking) -> Booking {
+    if BOOKED_FOR.has(ctx, &booking.entry) {
+        BOOKED_FOR.remove(ctx, &booking.entry);
+        booking.height = ctx.env().height;
+        BOOKINGS.put(ctx, &booking.entry, &booking);
+    }
+    booking
 }
 
 pub(crate) async fn run_booked(ctx: &Ctx) -> Result<(), Error> {
@@ -177,6 +208,7 @@ pub(crate) async fn run_booked(ctx: &Ctx) -> Result<(), Error> {
     };
     let booking = kept(ctx, entry)?;
     unran(&booking)?;
+    let booking = begun(ctx, booking);
     let relays = relayable(ctx, &booking.target, &booking.payload, false);
     let may_be_sent = relays.and_then(|()| {
         crate::buried::refused(ctx, booking.agent, &booking.target, &booking.payload)
@@ -226,6 +258,7 @@ pub(crate) async fn answered_late(
 pub(crate) async fn refused(ctx: &Ctx, entry: u64, why: String) -> Result<(), Error> {
     let booking = kept(ctx, entry)?;
     unran(&booking)?;
+    let booking = begun(ctx, booking);
     let ran = Ran {
         height: ctx.env().height,
         failed: true,
@@ -368,6 +401,10 @@ pub(crate) fn newest(
     let last = entries.last().copied().filter(|_| more);
     let rows = entries.into_iter().map(|entry| booked(ctx, entry));
     Ok((rows.collect::<Result<Vec<_>, _>>()?, last))
+}
+
+pub(crate) fn booked_for(ctx: &QueryCtx, entry: u64) -> Result<Option<u64>, Error> {
+    BOOKED_FOR.get(ctx, &entry)
 }
 
 pub(crate) fn booking(ctx: &QueryCtx, entry: u64) -> Result<Option<Booking>, Error> {

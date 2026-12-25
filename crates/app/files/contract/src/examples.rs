@@ -174,6 +174,12 @@ pub fn guarded() -> Query {
     }
 }
 
+pub fn guard_key() -> Query {
+    Query::GuardKey {
+        path: "/home/ada/notes/today.md".into(),
+    }
+}
+
 pub fn owner() -> Query {
     Query::Owner {
         path: "/home/ada/notes".into(),

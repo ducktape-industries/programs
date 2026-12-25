@@ -177,6 +177,25 @@ pub(crate) fn book() -> Op {
     }
 }
 
+pub(crate) fn book_at() -> Op {
+    Op::BookAt {
+        time: 1_798_243_200_000,
+        target: crate::PROGRAM.into(),
+        payload: abi::encode(&note_to_self()),
+        thread: Some(144),
+    }
+}
+
+pub(crate) fn note_to_self() -> Op {
+    Op::NoteToSelf {
+        text: "Post in general which tasks are still open, then book tomorrow's.".into(),
+    }
+}
+
+pub(crate) fn booked_for() -> Query {
+    Query::BookedFor { entry: 7 }
+}
+
 pub(crate) fn unbook() -> Op {
     Op::Unbook { entry: 7 }
 }
@@ -909,5 +928,143 @@ pub(crate) fn usage_names() -> Query {
         facets: crate::UsageFacets::Tools,
         after: None,
         limit: None,
+    }
+}
+
+pub(crate) fn model_change() -> Query {
+    Query::ModelChange { thread: 144 }
+}
+
+pub(crate) fn usage() -> Query {
+    Query::Usage {
+        agent: 21,
+        from: 1_797_897_600_000,
+        to: 1_797_984_000_000,
+        page: page(),
+    }
+}
+
+pub(crate) fn usage_egress() -> Query {
+    Query::UsageEgress {
+        conversation: 144,
+        call: "toolu_01SGfQ".into(),
+        page: page(),
+    }
+}
+
+pub(crate) fn meter() -> Query {
+    Query::Meter {
+        hour: 499_416,
+        agent: Some(21),
+        page: page(),
+    }
+}
+
+pub(crate) fn usage_hours() -> Query {
+    Query::UsageHours {
+        from: 1_797_897_600_000,
+        to: 1_797_984_000_000,
+        page: page(),
+    }
+}
+
+pub(crate) fn usage_thread_hours() -> Query {
+    Query::UsageThreadHours {
+        agent: 21,
+        from: 1_797_897_600_000,
+        to: 1_797_984_000_000,
+        page: page(),
+    }
+}
+
+pub(crate) fn usage_stats() -> Query {
+    Query::UsageStats {
+        agent: 21,
+        from: 1_797_897_600_000,
+        to: 1_797_984_000_000,
+        facets: crate::UsageFacets::Models,
+        step: None,
+        spreads: None,
+        page: page(),
+    }
+}
+
+pub(crate) fn usage_calls() -> Query {
+    Query::UsageCalls {
+        agent: 21,
+        from: 1_797_897_600_000,
+        to: 1_797_984_000_000,
+        facet: Some(crate::UsageFacet::Tool {
+            name: "post".into(),
+        }),
+        page: page(),
+    }
+}
+
+pub(crate) fn usage_by_agent() -> Query {
+    Query::UsageByAgent {
+        from: 1_797_897_600_000,
+        to: 1_797_984_000_000,
+        page: page(),
+    }
+}
+
+pub(crate) fn all_final_errors() -> Query {
+    Query::AllFinalErrors { page: page() }
+}
+
+pub(crate) fn inherited() -> Query {
+    Query::Inherited { thread: 144 }
+}
+
+pub(crate) fn carried() -> Query {
+    Query::Carried {
+        thread: 144,
+        call: "toolu_01SGfQ".into(),
+        page: page(),
+    }
+}
+
+pub(crate) fn change_model() -> Op {
+    Op::ChangeModel {
+        thread: 144,
+        expected: crate::ModelKept {
+            model: "claude-haiku-4-5-20251001".into(),
+            max_tokens: 32_000,
+            thinking: None,
+            compact_at: None,
+            provider: "anthropic".into(),
+            service: None,
+        },
+        destination: crate::ModelKept {
+            model: "claude-opus-5-5".into(),
+            max_tokens: 32_000,
+            thinking: Some(crate::config::Thinking::High),
+            compact_at: None,
+            provider: "anthropic".into(),
+            service: None,
+        },
+        compact: false,
+    }
+}
+
+pub(crate) fn set_extensions() -> Op {
+    Op::SetExtensions {
+        extensions: vec![crate::Extension {
+            program: "ducktape-industries/town".into(),
+            deliver: vec![3],
+        }],
+    }
+}
+
+pub(crate) fn revise() -> Op {
+    Op::Revise {
+        path: "/home/ada/ada.md".into(),
+        source: crate::PromptSource {
+            channel: "launch".into(),
+            seq: 31,
+        },
+        reason: "Mina asked for shorter answers".into(),
+        model_of: None,
     }
 }

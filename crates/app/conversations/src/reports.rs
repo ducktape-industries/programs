@@ -68,9 +68,10 @@ fn readable(
 pub(crate) fn settle(ctx: &ExecCtx, number: u64) -> Result<(), Error> {
     let by = ctx.sender_account()?;
     if !ctx.operates_the_network(by)? {
-        return Err(unauthorized(
-            "whoever operates the network settles what is reported to them",
-        ));
+        return Err(unauthorized(format!(
+            "an account that operates the network settles what is reported to it: identity's Operators lists them. {}",
+            ctx.env().ask_to_sign("one of them", "this op")
+        )));
     }
     let mut row = REPORTS
         .get(ctx, &newest_first(number))?
@@ -149,7 +150,9 @@ pub(crate) fn new_reports(ctx: &QueryCtx, reader: &Reader) -> Result<u64, Error>
 fn read_by_an_operator(ctx: &QueryCtx, reader: &Reader) -> Result<(), Error> {
     match reader.operates(ctx)? {
         true => Ok(()),
-        false => Err(unauthorized("reports answer whoever operates the network")),
+        false => Err(unauthorized(
+            "reports answer an account that operates the network: identity's Operators lists them, so ask one of them",
+        )),
     }
 }
 

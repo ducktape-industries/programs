@@ -65,7 +65,10 @@ fn both_merge_apis_require_an_open_change_and_an_approved_source() {
     for raw in [false, true] {
         let (mut rig, story) = setup();
         rig.refused(&merge(&story, raw, None));
-        rig.refused(&merge(&story, raw, Some(1)));
+        let refused = rig.refused(&merge(&story, raw, Some(1)));
+        let reviewer = rig.principal(b"reviewer").account().unwrap();
+        let waits_for = format!("account {reviewer}");
+        assert!(refused.message.contains(&waits_for), "{refused:?}");
         let stale = Story {
             objects: MemoryObjects::new(Hash::Sha1),
             root: story.root.clone(),

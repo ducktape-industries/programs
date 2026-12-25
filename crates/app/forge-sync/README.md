@@ -8,11 +8,11 @@ Every step handles one page of refs or one part of a pack, and forge takes a par
 
 ## A mirror's life
 
-`Mirror { local, link, repo }` is sent by the vote or by the holder of forge-sync's name, and starts the first sync. What the repository is, its hash and its head branch, is the other network's to say and never typed here: every sync begins by asking it. The first answer makes `local` in this forge as forge-sync's own repository with that hash and head, with force and delete allowed so the mirror can follow the other repository exactly. Later answers keep the head right. forge-sync is the only account that writes there, so the mirror's refs only ever come from what the other chain proved.
+`Mirror { local, link, repo }` is sent by the vote or by the holder of forge-sync's name, and starts the first sync. What the repository is, its hash and its head branch, is the other network's to say and never typed here: every sync begins by asking it. The first answer makes `local` in this forge as forge-sync's own repository with that hash and head, with force and delete allowed so the mirror can follow the other repository exactly. Later answers keep the head right. No sync after the first starts by itself: a mirror stands where its last sync left it (`synced`) until someone sends `Sync`. forge-sync is the only account that writes there, so the mirror's refs only ever come from what the other chain proved.
 
 `Repoint { local, link, repo }` gives a mirror another link or another repository and syncs from there. `End { local }` forgets the mirror and archives its repository; a later `Mirror` of that name takes the repository up again, if the hash still fits. The hash, the head and whether the repository exists or is archived are forge's facts: forge-sync reads them from forge when it needs them and keeps no copy.
 
-The other network must speak version 2 of the protocol, since version 1 cannot say what a repository is. Over a link that speaks only version 1, `Mirror`, `Repoint` and `Sync` are refused `not_yet`.
+The other network must speak version 2 of the protocol, since version 1 cannot say what a repository is. Over a link that speaks only version 1, `Mirror`, `Repoint` and `Sync` are refused `not_yet`, and so they are until each network takes the role from the link (crosspond's `Port`) and the other has told its version. The network that holds the repository runs forge-sync on at least one node (halo's `PlaceOn`), or no pack is built there and the sync fails, saying so.
 
 ## A sync, from the mirroring network
 

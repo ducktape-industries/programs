@@ -151,6 +151,65 @@ fn a_path_is_guarded_by_its_owner_alone() {
 }
 
 #[test]
+fn the_key_answered_for_a_path_is_the_one_its_policy_is_asked_and_changed_by() {
+    let chain = chain();
+    write(&chain, ADA, "/shared/plan/a").unwrap();
+    let key = |path: &str| {
+        let asked = Query::GuardKey { path: path.into() };
+        let Reply::GuardKey(found) = chain.query(PROGRAM, &asked).unwrap() else {
+            panic!("GuardKey answers a guard's key");
+        };
+        found
+    };
+    assert_eq!(key("/shared/plan/a"), None, "anyone writes it");
+    guard(&chain, ADA, "/shared/plan").unwrap();
+    let found = key("/shared/plan/a").unwrap();
+    assert_eq!(found.guarded, "/shared/plan");
+    let policy = |key: Vec<u8>| {
+        let asked = ownership::Query::Effective {
+            program: PROGRAM.into(),
+            key,
+        };
+        let ownership::Reply::Policy(Some(policy)) =
+            chain.query(ownership::PROGRAM, &asked).unwrap()
+        else {
+            panic!("the guard keeps a policy");
+        };
+        policy
+    };
+    assert_eq!(policy(found.key.clone()).write, ownership::Writers::Owner);
+    let team = ownership::Op::Create {
+        name: "team".into(),
+        write: ownership::Writers::Listed(vec![ownership::Party::Account(2)]),
+    };
+    let made = chain
+        .submit(signed(ADA), ownership::PROGRAM, &team)
+        .unwrap();
+    let relink = ownership::Op::Relink {
+        program: PROGRAM.into(),
+        key: found.key.clone(),
+        policy: abi::decode(&made).unwrap(),
+    };
+    chain
+        .submit(signed(ADA), ownership::PROGRAM, &relink)
+        .unwrap();
+    assert_eq!(policy(found.key).name, "team");
+    write(&chain, BO, "/shared/plan/b").unwrap();
+}
+
+#[test]
+fn a_guard_refused_to_another_names_whom_to_ask() {
+    let chain = chain();
+    write(&chain, ADA, "/shared/notes.md").unwrap();
+    let op = Op::Guard {
+        path: "/shared/notes.md".into(),
+    };
+    let refusal = chain.submit(signed(BO), PROGRAM, &op).unwrap_err();
+    assert_eq!(refusal.code, code::UNAUTHORIZED);
+    assert!(refusal.message.contains("Ask account 1 "), "{refusal:?}");
+}
+
+#[test]
 fn the_nearest_guards_policy_decides_each_write_beneath_it() {
     let chain = chain();
     write(&chain, ADA, "/docs/a").unwrap();

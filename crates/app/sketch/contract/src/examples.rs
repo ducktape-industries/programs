@@ -100,6 +100,12 @@ pub fn mine() -> Query {
     }
 }
 
+pub fn boards() -> Query {
+    Query::Boards {
+        page: PageRequest::default(),
+    }
+}
+
 pub fn objects() -> Query {
     Query::Objects {
         board: 7,

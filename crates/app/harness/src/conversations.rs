@@ -618,7 +618,7 @@ pub(crate) fn hand(ctx: &ExecCtx, from: u64, to: u64, text: String) -> Result<()
     }
     if told.id == from {
         return Err(invalid(format!(
-            "conversation {from} hands text to another conversation of its agent, not to itself"
+            "conversation {from} hands text to another conversation of its agent, not to itself: book harness note_to_self with schedule_run to wake yourself later"
         )));
     }
     if crate::external::is_external(ctx, told.id) {
@@ -870,16 +870,13 @@ fn carries_on_in_place(
     write: &crate::tools::Write,
 ) -> Result<bool, Error> {
     let to_harness = ctx.same_program(&write.target, &ctx.env().program)?;
-    let booked = match abi::decode::<crate::Op>(&write.payload) {
-        Ok(crate::Op::Book {
-            target, payload, ..
-        }) if to_harness => Some((target, payload)),
-        _ => None,
-    };
-    let (target, payload) = match &booked {
-        Some((target, payload)) => (target, payload),
-        None => (&write.target, &write.payload),
-    };
+    let own = to_harness
+        .then(|| abi::decode::<crate::Op>(&write.payload).ok())
+        .flatten();
+    let (target, payload) = own
+        .as_ref()
+        .and_then(crate::Op::books)
+        .unwrap_or((&write.target, &write.payload));
     let Some(said) = crate::buried::saying(ctx, target, payload)? else {
         return Ok(false);
     };
@@ -1004,13 +1001,11 @@ fn written_in(
     let Ok(op) = abi::decode::<crate::Op>(&write.payload) else {
         return Ok(None);
     };
-    match op {
-        crate::Op::Book {
-            target, payload, ..
-        } if ctx.same_program(&target, conversations_contract::PROGRAM)? => {
-            room_written(ctx, agent, &payload)
+    match op.books() {
+        Some((target, payload)) if ctx.same_program(target, conversations_contract::PROGRAM)? => {
+            room_written(ctx, agent, payload)
         }
-        _ => Ok(None),
+        Some(_) | None => Ok(None),
     }
 }
 

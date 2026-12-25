@@ -297,7 +297,7 @@ pub(crate) fn enter(
     let source = resolve(ctx, repo, &change.from, hash)?;
     if source != expected {
         return Err(stale(format!(
-            "change {n}'s source is at {}, not expected_from {}",
+            "change {n}'s source is at {}, not expected_from {}: it moved, so read what is new there and ask at the head it has now",
             source.to_hex(),
             expected.to_hex()
         )));

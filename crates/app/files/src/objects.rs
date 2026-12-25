@@ -101,7 +101,7 @@ pub(crate) fn put_snapshot(ctx: &ExecCtx, snapshot: &SnapshotObj) -> Result<Blob
 
 pub(crate) fn pruned(kind: &str, id: &BlobId) -> Error {
     not_found(format!(
-        "{kind} {} is pruned on this node; an archival node keeps history",
+        "{kind} {} is pruned on this node: files keeps the newest contents of each path alone, and only an archival node, where the network has one, keeps older ones",
         abi::hex(id.digest())
     ))
 }

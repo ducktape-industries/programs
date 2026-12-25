@@ -68,9 +68,11 @@ fn squash_refuses_every_hunk_and_nontext_conflict_without_writing() {
     );
     assert_eq!(error.code, code::WRONG_STATE);
     let mut lines = error.message.lines();
-    assert_eq!(
-        lines.next(),
-        Some("the squash conflicts, so nothing was written")
+    let first = lines.next().unwrap();
+    assert!(first.contains("nothing was written"), "{first}");
+    assert!(
+        first.contains("commit a merge of the target on top of the source"),
+        "{first}"
     );
     let diagnostic: Value = serde_json::from_str(lines.next().unwrap()).unwrap();
     let range = |start, count, text| json!({ "start": start, "count": count, "text": text });

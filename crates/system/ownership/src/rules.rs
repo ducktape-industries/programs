@@ -11,8 +11,10 @@ use abi::role;
 use identity_contract as identity;
 use identity_contract::account_of;
 use ownership_contract::Guard;
+use ownership_contract::signer::asked_to_sign;
 use store::{Indexed, Item, Map, PageRequest, PageResponse, PageRows, Renamed, Set};
 
+use crate::refusals::{refuse_write, shown};
 use crate::{
     Adopted, DEFAULTS, GROUP_STAMPS, GROUPS, Group, GroupId, KeyEvent, LINKED, Linked, MEMBERS,
     ONLY_ME, ONLY_ME_POLICIES, OPEN, OPEN_POLICY, OWNED, POLICIES, POLICY_STAMPS, Party, Policy,
@@ -166,15 +168,8 @@ pub(crate) fn guard(ctx: &ExecCtx, guard: Guard) -> Result<(), Error> {
             (_, _, Some(record)) => {
                 let policy = effective(ctx, record.policy)?;
                 if !admits(ctx, &policy, &record.owner, &actor)? {
-                    let kind = record.kind.as_deref().unwrap_or("key");
-                    return Err(unauthorized(format!(
-                        "{actor} may not write {}'s {kind} {}: its policy {} (#{}) is {}'s, who may link it to one that lists {actor}",
-                        at.0,
-                        design::preview(&at.1),
-                        policy.name,
-                        policy.id,
-                        record.owner
-                    )));
+                    let built_in = is_built_in(ctx, &policy)?;
+                    return refuse_write(ctx, &actor, &at, &record, &policy, built_in);
                 }
                 if !write.kept {
                     dropped.push((at, record));
@@ -252,19 +247,18 @@ fn is(ctx: &QueryCtx, party: &Party, actor: &Party) -> Result<bool, Error> {
     }
 }
 
+fn profile_of(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<identity::Profile>, Error> {
+    let identity = ctx.env().role(role::IDENTITY)?.clone();
+    match ctx.query(identity.clone(), &identity::Query::Profile { number })? {
+        identity::Reply::Profile(profile) => Ok(profile),
+        other => Err(::program::unexpected_reply(&identity, "Profile", &other)),
+    }
+}
+
 fn exists(ctx: &QueryCtx, party: &Party) -> Result<bool, Error> {
     match party {
         Party::Program(program) => Ok(account_of(ctx, program)?.is_some()),
-        Party::Account(number) => {
-            let identity = ctx.env().role(role::IDENTITY)?.clone();
-            match ctx.query(
-                identity.clone(),
-                &identity::Query::Profile { number: *number },
-            )? {
-                identity::Reply::Profile(profile) => Ok(profile.is_some()),
-                other => Err(::program::unexpected_reply(&identity, "Profile", &other)),
-            }
-        }
+        Party::Account(number) => Ok(profile_of(ctx, *number)?.is_some()),
         Party::Vote => Ok(true),
         Party::Group(group) => Ok(GROUPS.has(ctx, group)),
     }
@@ -326,8 +320,10 @@ fn mine(ctx: &ExecCtx, id: PolicyId, me: &Party) -> Result<Policy, Error> {
     let policy = policy(ctx, id)?;
     if !acts_as(ctx, &policy.owner, me)? {
         return Err(unauthorized(format!(
-            "policy {} (#{id}) is {}'s",
-            policy.name, policy.owner
+            "policy {} (#{id}) is {}'s to change. {}",
+            policy.name,
+            policy.owner,
+            asked_to_sign(ctx, &policy.owner, "this op")?
         )));
     }
     Ok(policy)
@@ -576,12 +572,18 @@ fn owned_record(
 ) -> Result<Record, Error> {
     let at = (program.clone(), key.to_vec());
     let record = kept_at(ctx, &at)?
-        .ok_or_else(|| not_found(format!("{program} keeps no owned {}", design::preview(key))))?;
+        .ok_or_else(|| {
+            not_found(format!(
+                "{program} keeps no item at key {}: {program}'s own queries answer an item's key, and Linked lists the keys of a policy's items",
+                abi::hex(key)
+            ))
+        })?;
     if !acts_as(ctx, &record.owner, me)? {
         return Err(unauthorized(format!(
-            "{program}'s {} is {}'s",
-            design::preview(key),
-            record.owner
+            "{} of {program} is {}'s to link or hand over. {}",
+            shown(key),
+            record.owner,
+            asked_to_sign(ctx, &record.owner, "this op")?
         )));
     }
     Ok(record)
@@ -600,8 +602,8 @@ pub(crate) fn relink(
     let policy = policy(ctx, id)?;
     if policy.owner != record.owner {
         return Err(invalid(format!(
-            "an item links to its owner's policies, and #{id} is {}'s",
-            policy.owner
+            "an item links to a policy of its owner's: this item is {}'s and policy #{id} is {}'s. AmendItem lets a party write an item with no policy made first",
+            record.owner, policy.owner
         )));
     }
     if policy.retired {
@@ -1002,18 +1004,21 @@ pub(crate) fn create_for(
     name: String,
     write: Writers,
 ) -> Result<(), Error> {
-    acted_as(ctx, &owner, &me(ctx)?)?;
+    acted_as(ctx, &owner, &me(ctx)?, "it makes its own policies")?;
     let id = made(ctx, &owner, name, write)?;
     ctx.set_return_data(abi::encode(&id));
     Ok(())
 }
 
-fn acted_as(ctx: &QueryCtx, party: &Party, me: &Party) -> Result<(), Error> {
+fn acted_as(ctx: &ExecCtx, party: &Party, me: &Party, instead: &str) -> Result<(), Error> {
     if !exists(ctx, party)? {
         return Err(not_found(format!("there is no {party}")));
     }
     if !acts_as(ctx, party, me)? {
-        return Err(unauthorized(format!("{me} does not act as {party}")));
+        return Err(unauthorized(format!(
+            "{me} does not act as {party}: {instead}. {}",
+            asked_to_sign(ctx, party, "this op")?
+        )));
     }
     Ok(())
 }
@@ -1025,7 +1030,12 @@ pub(crate) fn create_group(
     members: Vec<AccountNumber>,
 ) -> Result<(), Error> {
     manages_groups(&manager)?;
-    acted_as(ctx, &manager, &me(ctx)?)?;
+    acted_as(
+        ctx,
+        &manager,
+        &me(ctx)?,
+        "make the group with yourself as its manager, then hand it over with AmendGroup",
+    )?;
     let id = NEXT_GROUP.update(ctx, |next| *next += 1)?;
     GROUPS.put(ctx, &id, &Group { id, name, manager });
     stamp_group(ctx, id)?;
@@ -1055,8 +1065,10 @@ fn managed(ctx: &ExecCtx, id: GroupId, me: &Party) -> Result<Group, Error> {
     let group = group(ctx, id)?;
     if !acts_as(ctx, &group.manager, me)? {
         return Err(unauthorized(format!(
-            "group {} (#{id}) is managed by {}",
-            group.name, group.manager
+            "group {} (#{id}) is its manager's to change, {}. {}",
+            group.name,
+            group.manager,
+            asked_to_sign(ctx, &group.manager, "this op")?
         )));
     }
     Ok(group)
@@ -1123,9 +1135,11 @@ fn member_added(ctx: &ExecCtx, id: GroupId, account: AccountNumber) -> Result<()
 
 pub(crate) fn name_owners(ctx: &ExecCtx, id: GroupId) -> Result<(), Error> {
     if me(ctx)? != Party::Vote {
-        return Err(unauthorized(
-            "the group that owns this network is named by the validators' vote",
-        ));
+        return Err(unauthorized(format!(
+            "the group that owns this network is named by the validators' vote for the {} role. {}",
+            role::OWNERSHIP,
+            asked_to_sign(ctx, &Party::Vote, "that vote")?
+        )));
     }
     group(ctx, id)?;
     OWNERS.put(ctx, &id);

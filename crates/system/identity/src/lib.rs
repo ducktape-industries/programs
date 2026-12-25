@@ -22,6 +22,7 @@ mod kept;
 mod operators;
 mod program;
 mod recovery;
+mod refusals;
 mod rules;
 #[cfg(test)]
 mod tests;

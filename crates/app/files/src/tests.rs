@@ -484,6 +484,56 @@ fn a_path_read_at_a_snapshot_names_the_newest_commit_that_changed_it_since() {
 }
 
 #[test]
+fn a_commit_with_no_base_over_what_is_there_is_told_to_name_one() {
+    let host = host();
+    commit(&host, ada(), None, vec![put(&host, "/shared/x", "1")]).unwrap();
+    for change in [
+        put(&host, "/shared/x", "2"),
+        Change::Remove {
+            path: "/shared/x".into(),
+        },
+        Change::Move {
+            from: "/shared/x".into(),
+            to: "/shared/y".into(),
+        },
+    ] {
+        let op = Op::Commit {
+            base: None,
+            message: String::new(),
+            changes: vec![change],
+        };
+        let refusal = refused(&host, ada(), op);
+        assert_eq!(refusal.code, code::STALE);
+        for said in ["/shared/x is there already", "LastChange"] {
+            assert!(refusal.message.contains(said), "{}", refusal.message);
+        }
+    }
+}
+
+#[test]
+fn a_move_makes_the_folders_above_where_it_lands_as_a_put_does() {
+    let host = host();
+    commit(&host, ada(), None, vec![put(&host, "/shared/x", "1")]).unwrap();
+    let base = head(&host);
+    let moved = Change::Move {
+        from: "/shared/x".into(),
+        to: "/shared/data/2026/x".into(),
+    };
+    commit(&host, bo(), base, vec![moved]).unwrap();
+    assert_eq!(text(&host, "/shared/data/2026/x", None).unwrap(), "1");
+    let owner = |path: &str| match ask(&host, Query::Owner { path: path.into() }).unwrap() {
+        Reply::Owner(owner) => owner,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(owner("/shared/data/2026/x"), Some(Party::Account(1)));
+    assert_eq!(
+        owner("/shared/data"),
+        Some(Party::Account(2)),
+        "made by the move"
+    );
+}
+
+#[test]
 fn a_stale_refusal_names_the_commit_that_moved_the_path_or_a_folder_above_it() {
     let host = host();
     let first = commit(&host, ada(), None, vec![put(&host, "/shared/d/x", "1")]).unwrap();
@@ -621,13 +671,6 @@ fn directories_are_made_moved_and_removed_and_each_rule_refuses_alone() {
                 to: "/shared/d/e".into(),
             },
             code::INVALID_INPUT,
-        ),
-        (
-            Change::Move {
-                from: "/shared/d/x".into(),
-                to: "/shared/nowhere/x".into(),
-            },
-            code::NOT_FOUND,
         ),
         (put(&host, "/shared/d/x/y", "x"), code::WRONG_STATE),
     ];

@@ -8,7 +8,7 @@ use ::program::{
     unexpected_reply, wrong_state,
 };
 
-use identity_contract::{CallsAccount as _, Moderation as _};
+use identity_contract::{AsksAccount as _, CallsAccount as _, Moderation as _};
 
 use crate::heard::announce_progress;
 use awaits_contract::WorkEnd;
@@ -103,14 +103,16 @@ pub(crate) fn start_in(
 ) -> Result<(), Error> {
     if !admitted_at(ctx, &place, me)? {
         return Err(unauthorized(format!(
-            "channel {} is not a room you may post in",
+            "a call is held only in a room you may post in, and {} is none: it is not there, it is archived, or its owner has not seated you",
             place.channel
         )));
     }
     if let Some(held) = HERE.get(ctx, &spot(&place))? {
         let held_call = open(ctx, &held)?;
         if !held_call.over() {
-            return Err(already_exists(format!("call {held} is live there already")));
+            return Err(already_exists(format!(
+                "call {held} is live there already: join it"
+            )));
         }
     }
     let rung = started(ctx, me, id.clone(), invited, now)?;
@@ -233,7 +235,8 @@ pub(crate) fn take_out(
     let mut call = open(ctx, &id)?;
     if call.caller != me {
         return Err(unauthorized(format!(
-            "only its caller takes people out of call {id}"
+            "only its caller takes people out of call {id}. {}",
+            ctx.ask_account_to_sign(call.caller, "this op")?
         )));
     }
     if call.over() {
@@ -311,7 +314,10 @@ pub(crate) fn decline(ctx: &ExecCtx, me: u64, id: String) -> Result<(), Error> {
 pub(crate) fn end(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), Error> {
     let mut call = open(ctx, &id)?;
     if call.caller != me {
-        return Err(unauthorized(format!("only its caller ends call {id}")));
+        return Err(unauthorized(format!(
+            "only its caller ends call {id}; leave it, and it goes on without you. {}",
+            ctx.ask_account_to_sign(call.caller, "this op")?
+        )));
     }
     match call.over() {
         true => Ok(()),
@@ -367,14 +373,18 @@ pub(crate) fn admit(
     let knock = KNOCKS.get(ctx, &(id.clone(), account))?;
     let Some(knock) = knock else {
         let who = ctx.called(account)?;
-        return Err(not_found(format!("{who} is not at the door")));
+        return Err(not_found(format!(
+            "{who} is not at the door: invite them instead"
+        )));
     };
     let knocker = Knocker { account, knock };
     match standing(ctx, &id, &knocker)? {
         Standing::Waiting => {}
         Standing::RanOut | Standing::Admitted => {
             let who = ctx.called(account)?;
-            return Err(wrong_state(format!("{who} no longer waits at the door")));
+            return Err(wrong_state(format!(
+                "{who} no longer waits at the door: invite them instead"
+            )));
         }
         Standing::TurnedAway => {
             let (by, who) = answered(ctx, &id, account)?;
@@ -509,7 +519,9 @@ fn not_ended(call: &Call) -> Result<(), Error> {
 fn in_the_call(call: &Call, me: u64, does: &str) -> Result<(), Error> {
     match call.joined.contains(&me) {
         true => Ok(()),
-        false => Err(unauthorized(format!("only someone in a call {does}"))),
+        false => Err(unauthorized(format!(
+            "only someone in a call {does}, and you are not in this one: join it first"
+        ))),
     }
 }
 
@@ -517,7 +529,7 @@ fn kept_out(ctx: &QueryCtx, id: &str, call: &Call, account: u64) -> Result<Error
     let taken_out = OUT.has(ctx, &(id.to_owned(), account));
     Ok(unauthorized(match taken_out {
         true => format!("{} took you out of the call", ctx.called(call.caller)?),
-        false => "you may not be in this call".to_owned(),
+        false => "nobody asked you into this call: knock, and someone in it lets you in".to_owned(),
     }))
 }
 

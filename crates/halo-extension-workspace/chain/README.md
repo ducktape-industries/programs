@@ -48,15 +48,18 @@ The files are the agent's to remove, as everything in its folder is.
 
 ## Attach a computer
 
-1. The node's owner, or the validators' vote, places workspace on the node (halo `PlaceOn`).
-2. The owner allows the node the grants its tools need (halo `Allow`). A new node takes every default
-   grant but `shell`, so an owner who wants agents to run commands there says so.
+1. The owner allows the node the grants its tools need (halo `ChangeAllowed`). A new node takes every
+   default grant but `shell`, so an owner who wants agents to run commands there says so, and halo
+   refuses to place workspace on a node that takes no `shell`.
+2. The node's owner, or the validators' vote, places workspace on the node (halo `PlaceOn`).
 3. The placement's terms (halo `Terms`) give it its labels, say whether it is `reserved` (it then
    takes only calls that want one of them), and name the accounts it takes, anyone's when they name
    none. The node's owner sets them; on a node its owner attached, workspace's placers or the
    validators' vote do, and the owner says only whose calls it takes.
 4. The owner says how far each agent reaches with `Reach` and `ChangeReach`. Until then an agent is confined, with
    nothing opened.
+5. The agent gets a tool that calls the node: a tool file whose step names workspace, which harness's
+   guide shows under "### Calling a workspace".
 
 ## How far an agent reaches
 

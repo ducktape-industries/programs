@@ -251,6 +251,7 @@ fn emoji_handed(
             emoji.name, emoji.added_by
         )));
     }
+    crate::custom_emoji::hold_unless_gone(ctx, &emoji.name, emoji.image)?;
     ctx.set(key.clone(), abi::encode(&emoji));
     taken.push((key.clone(), key));
     Ok(())

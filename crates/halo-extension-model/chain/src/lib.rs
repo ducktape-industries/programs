@@ -25,6 +25,7 @@ use attempts::{UNREACHED, UNSENT};
 use awaits_contract::Several;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use contract::*;
+use identity_contract::AsksAccount as _;
 pub use lapses::{ACCESS, LAPSES, Lapse};
 use model_wire::adapt::{Credential, Provider};
 use readings::EVIDENCE;
@@ -744,11 +745,14 @@ fn account_provider(account: &Addition) -> Result<&'static str, Error> {
 fn remove(ctx: &ExecCtx, key: Key) -> Result<(), Error> {
     let kept = ACCOUNTS
         .get(ctx, &key)?
-        .ok_or_else(|| not_found(format!("no {} account {}", key.0, key.1)))?;
+        .ok_or_else(|| status::unknown(&key))?;
     if ctx.sender_account()? != kept.owner {
         return Err(unauthorized(format!(
-            "{} account {} is removed by account {}, which added it",
-            key.0, key.1, kept.owner
+            "{} account {} is removed by account {}, which added it. {}",
+            key.0,
+            key.1,
+            kept.owner,
+            ctx.ask_account_to_sign(kept.owner, "this op")?
         )));
     }
     let before = registered(&key, number(ctx, &key)?);
@@ -779,7 +783,7 @@ fn remove(ctx: &ExecCtx, key: Key) -> Result<(), Error> {
 
 fn may_order(ctx: &ExecCtx, key: &Key) -> Result<(), Error> {
     if ACCOUNTS.get(ctx, key)?.is_none() {
-        return Err(not_found(format!("no {} account {}", key.0, key.1)));
+        return Err(status::unknown(key));
     }
     let Some(group) = ownership_contract::network_owners_or(ctx, &OWNERS)? else {
         return Err(wrong_state(
@@ -789,8 +793,10 @@ fn may_order(ctx: &ExecCtx, key: &Key) -> Result<(), Error> {
     let sender = ctx.sender_account()?;
     if !ownership_contract::acts_for(ctx, &ownership_contract::Party::Group(group), sender)? {
         return Err(unauthorized(format!(
-            "{} account {} is moved by a member of owners group {group} alone",
-            key.0, key.1
+            "{} account {} is moved by a member of owners group {group} alone. {}",
+            key.0,
+            key.1,
+            ctx.env().ask_to_sign("one of them", "this op")
         )));
     }
     Ok(())
@@ -802,7 +808,7 @@ fn ahead(ctx: &ExecCtx, key: Key, of: &str) -> Result<(), Error> {
     let mut order = names(&ordered(ctx, &provider)?);
     let place = |of: &str| {
         let found = order.iter().position(|held| held == of);
-        found.ok_or_else(|| not_found(format!("no {provider} account {of}")))
+        found.ok_or_else(|| status::unknown(&(provider.clone(), of.to_owned())))
     };
     let (from, before) = (place(&name)?, place(of)?);
     if from <= before {

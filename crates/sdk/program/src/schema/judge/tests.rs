@@ -138,7 +138,7 @@ fn what_code_needs_is_read_from_its_requires_section_and_none_where_it_carries_n
     let stated = Stated {
         programs: vec!["ducktape-industries/files".to_owned()],
         roles: vec!["scheduler".to_owned()],
-        halo: None,
+        ..Stated::default()
     };
     let read = |stated: &Stated| needs(Ok(Some(requires::write(stated))), "the new code");
     assert_eq!(read(&stated), Ok(Some(stated.clone())));
@@ -167,7 +167,7 @@ fn an_absent_callee_stops_code_that_needs_it_or_states_no_needs() {
     let states = |programs: &[&String], roles: &[&str]| Stated {
         programs: programs.iter().map(|id| (*id).clone()).collect(),
         roles: roles.iter().map(|role| (*role).to_owned()).collect(),
-        halo: None,
+        ..Stated::default()
     };
     let by_id = states(&[&files], &[]);
     let needs = Some(&by_id);

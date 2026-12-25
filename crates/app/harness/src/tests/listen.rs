@@ -279,11 +279,13 @@ fn a_post_from_another_network_wakes_a_listening_agent_only_when_it_tags_it_and_
         .submit_acting("crosspond", chief, chat::PROGRAM, &tagged)
         .unwrap();
     assert_eq!(called(chain).len(), 1, "the post woke the agent");
-    let heard = format!(
-        "heard owed=2 from=there/chief/{chief} why=mention at=\"general\" post=ducktape-industries/chat:room:general seq=3\n<@{}> anyone here?",
-        world.agent
+    let heard = last_said(chain);
+    let who = format!(
+        "heard owed=2 from=there/chief/{chief} why=mention at=\"general\" post=ducktape-industries/chat:room:general seq=3 time="
     );
-    assert!(last_said(chain).ends_with(&heard), "{}", last_said(chain));
+    assert!(heard.contains(&who), "{heard}");
+    let words = format!("\n<@{}> anyone here?", world.agent);
+    assert!(heard.ends_with(&words), "{heard}");
     let authors: Vec<Principal> = (frames(chain, thread).into_iter())
         .filter_map(|body| match body {
             Body::Heard { items } => items.first().map(|told| told.envelope.author.clone()),

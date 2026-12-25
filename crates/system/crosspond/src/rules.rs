@@ -269,7 +269,10 @@ fn link(ctx: &QueryCtx, id: LinkId) -> Result<LinkRow, Error> {
 fn open_link(ctx: &QueryCtx, id: LinkId) -> Result<LinkRow, Error> {
     let row = link(ctx, id)?;
     if row.closed {
-        return Err(wrong_state(format!("link {id} to {} is closed", row.name)));
+        return Err(wrong_state(format!(
+            "link {id} to {} is closed for good: Links tells which are open, and Open makes a new one",
+            row.name
+        )));
     }
     Ok(row)
 }
@@ -284,10 +287,24 @@ fn open_or_untold(ctx: &QueryCtx, id: LinkId) -> Result<LinkRow, Error> {
 fn peer_of(id: LinkId, row: &LinkRow) -> Result<LinkId, Error> {
     row.peer.ok_or_else(|| {
         not_yet(format!(
-            "link {id} to {} is not confirmed yet: its Confirm names the other end's link",
+            "link {id} to {} is not confirmed yet: the other network has yet to link back, by its own Open or an open door, or the two do not reach each other, which Link's refused then says",
             row.name
         ))
     })
+}
+
+fn kept_from(ctx: &QueryCtx, holder: &Holder) -> String {
+    let by_vote = ctx.env().ask_to_vote(abi::role::CROSSPOND);
+    let accounts = match holder {
+        Holder::Vote => return format!("only the validators' vote does this here. {by_vote}"),
+        Holder::Account(account) => std::slice::from_ref(account),
+        Holder::Accounts(accounts) => accounts.as_slice(),
+    };
+    format!(
+        "only {}, whom the validators' vote named for it (Hold), or the vote does this. {}. {by_vote}",
+        programs_contract::one_of(accounts),
+        programs_contract::asked_of_accounts(ctx, accounts)
+    )
 }
 
 fn steward(ctx: &QueryCtx) -> Result<(), Error> {
@@ -300,9 +317,7 @@ fn steward(ctx: &QueryCtx) -> Result<(), Error> {
     let holds = account.is_some_and(|account| holder.lists(account));
     match holds {
         true => Ok(()),
-        false => Err(unauthorized(format!(
-            "only the validators' vote or the holder it named ({holder:?}) may do this"
-        ))),
+        false => Err(unauthorized(kept_from(ctx, &holder))),
     }
 }
 

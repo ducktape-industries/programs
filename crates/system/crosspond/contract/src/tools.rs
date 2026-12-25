@@ -114,7 +114,7 @@ impl Described for Ops {
         vec![
             op(
                 "Open",
-                "Open a new link to another network, by its id (the digest of its genesis block, a label), its name (the one its validators sign under), its epoch length in blocks, and the epoch, certificate kind and validator keys trusted from now on; peer is the other end's link when it opened first (the Try step), or null (the Init step, which a Confirm then completes). The one kind is Ed25519SimplexFinalize: ed25519 signatures over `<name>_FINALIZE` in a simplex finalization certificate. Every Open is a new link with a new handle, even to a network already linked; refused already_exists for a peer that network paired with a link here before, open or closed, so no packet of it runs twice. Its Opened row names the network, the peer and the hash of the validators it pins, for the other end to prove. The validators' vote, or the holder it named (Hold); invalid_input for an empty or doubled validator set or an epoch of no blocks. Returns the link's handle.",
+                "Open a new link to another network, by its id (the digest of its genesis block, a label), its name (the one its validators sign under), its epoch length in blocks, and the epoch, certificate kind and validator keys trusted from now on; peer is the other end's link when it opened first (the Try step), or null (the Init step, which a Confirm then completes). The one kind is Ed25519SimplexFinalize: ed25519 signatures over `<name>_FINALIZE` in a simplex finalization certificate. Every Open is a new link with a new handle, even to a network already linked; refused already_exists for a peer that network paired with a link here before, open or closed, so no packet of it runs twice. Its Opened row names the network, the peer and the hash of the validators it pins, for the other end to prove. The validators' vote, or the holder it named (Hold); invalid_input for an empty or doubled validator set or an epoch of no blocks. Returns the link's handle. Nothing crosses it yet: Relays, Port and the other network's own side come after, in the order the guide's section `## Linking with another network` gives, with what to ask the people there for.",
                 Op::Open {
                     network: NETWORK,
                     name: "othernet".into(),
@@ -142,7 +142,7 @@ impl Described for Ops {
             ),
             op(
                 "Port",
-                "Set the links whose packets may run on the program bound to role here, kept sorted and once each; an empty from closes the port. The validators' vote, or the holder it named.",
+                "Set the links whose packets may run on the program bound to role here, kept sorted and once each; from is the whole list, so read Ported first and keep the links it names; an empty from closes the port. The validators' vote, or the holder it named.",
                 Op::Port {
                     role: "chat".into(),
                     from: vec![LINK],
@@ -759,7 +759,7 @@ impl Described for Queries {
         vec![
             query(
                 "Link",
-                "A link's row: the other network's id, the other end's link (null until confirmed), the other network's name and epoch length, the epoch trusted and the height its header proves, the next sequence numbers in and out, refused (why letters over the link do not get through, null while they do), whether it is closed, and the validator set it trusts; null for a handle no link has.",
+                "A link's row: the other network's id, the other end's link (null until confirmed), the other network's name and epoch length, the epoch trusted and the height its header proves, the next sequence numbers in and out, refused (why the last letters over the link did not get through, null once they do: a link just opened or paired may name a reason until its next letter, so read it again before you call the link broken), whether it is closed, and the validator set it trusts; null for a handle no link has.",
                 Query::Link { link: LINK },
             ),
             query(
@@ -808,7 +808,7 @@ impl Described for Queries {
             ),
             query(
                 "Links",
-                "Every link by handle after `after`, closed ones too, at most `limit` (64 if omitted or larger): the other network's id and name, whether the link is closed, refused (why letters over it do not get through, null while they do) and roles, each role this network takes packets for over it, whether a port names the link or it joined while the door named the role; next is the link to go on after. Link answers one link's whole row.",
+                "Every link by handle after `after`, closed ones too, at most `limit` (64 if omitted or larger): the other network's id and name, whether the link is closed, refused (why its last letters did not get through, as Link says it) and roles, each role this network takes packets for over it, whether a port names the link or it joined while the door named the role; next is the link to go on after. Link answers one link's whole row.",
                 Query::Links {
                     after: None,
                     limit: Some(8),

@@ -436,13 +436,12 @@ fn an_app_that_runs_any_command_is_stopped_from_here_and_never_started() {
 
 fn states_calling_out_and_the_screen(cx: &TestAppContext) {
     let stated = requires::Stated {
-        programs: Vec::new(),
-        roles: Vec::new(),
         halo: Some(requires::StatedHalo {
             grants: CALLS_OUT.to_vec(),
             targets: vec!["blobs".into()],
             optional: vec![Capability::Screen],
         }),
+        ..requires::Stated::default()
     };
     cx.host().handle::<BlobSection>(move |asked| {
         assert_eq!(asked.name, requires::SECTION);

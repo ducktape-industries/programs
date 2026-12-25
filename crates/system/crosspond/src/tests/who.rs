@@ -61,6 +61,26 @@ fn only_the_validators_vote_opens_repins_closes_and_sets_ports() {
     }
 }
 
+#[test]
+fn a_refused_steward_op_names_whom_to_ask_and_how() {
+    let chain = chain();
+    let close = Op::Close { link: 1 };
+    let of_the_vote = submit(&chain, USER, &close).unwrap_err().message;
+    assert!(
+        of_the_vote.contains("as a vote of the role crosspond"),
+        "{of_the_vote}"
+    );
+    let to_alice = Op::Hold {
+        holder: Holder::Account(ALICE),
+    };
+    vote(&chain, &to_alice).unwrap();
+    let of_alice = submit(&chain, USER, &close).unwrap_err().message;
+    assert!(
+        of_alice.contains(&format!("only account {ALICE}")),
+        "{of_alice}"
+    );
+}
+
 fn holder(chain: &MockChain) -> Holder {
     let Reply::Holder(holder) = chain.query(PROGRAM, &Query::Holder).unwrap() else {
         panic!("Holder answers the holder");

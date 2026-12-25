@@ -14,7 +14,7 @@ pub(crate) fn create() -> Op {
         title: "Inline video playback in chat".into(),
         owner: Some(21),
         requester: Some(18),
-        now: "reading files-view's player".into(),
+        now: "Trying two ways to play a video in place; the simpler one goes in next".into(),
         links: vec!["duck://example-0a1b2c3d/@ducktape-industries/pages/7".into()],
     }
 }
@@ -22,7 +22,7 @@ pub(crate) fn create() -> Op {
 pub(crate) fn set_now() -> Op {
     Op::SetNow {
         task: 1104,
-        now: "waiting on review of change 1500".into(),
+        now: "Videos play in chat; pages come next".into(),
     }
 }
 
@@ -74,7 +74,7 @@ pub(crate) fn open() -> Op {
         title: "Inline video playback in chat".into(),
         owner: Some(21),
         requester: Some(18),
-        now: "reading files-view's player".into(),
+        now: "Trying two ways to play a video in place; the simpler one goes in next".into(),
         links: vec!["duck://example-0a1b2c3d/@ducktape-industries/pages/7".into()],
         brief: "Videos in chat play in place, without opening a file window.".into(),
     }
@@ -322,7 +322,7 @@ pub(crate) fn file_by_status() -> Op {
 }
 
 pub(crate) fn set_threads() -> Op {
-    Op::SetThreads { on: false }
+    Op::SetThreads { on: true }
 }
 
 pub(crate) fn newest_in_status() -> Query {
@@ -367,7 +367,7 @@ pub(crate) fn open_under() -> Op {
         title: "File a new task under the room it was asked in".into(),
         owner: Some(21),
         requester: Some(15),
-        now: "reading task's Open and the workspace's File".into(),
+        now: "Finding where a new task gets its place; then it goes under its room".into(),
         links: vec!["duck://example-0a1b2c3d/@ducktape-industries/pages/1796200001".into()],
         brief: "A task made in a work room sits under that room in Workspace.".into(),
         parent: "@ducktape-industries/chat/general/42".into(),

@@ -55,18 +55,30 @@ fn named(ctx: &ExecCtx, key: &Key, label: &str) {
     LABELS.put(ctx, key, &label.to_owned());
 }
 
+pub(super) fn unknown(key: &Key) -> Error {
+    not_found(format!(
+        "no {} account {}: Accounts lists each by the name it was added under, which a label does not change",
+        key.0, key.1
+    ))
+}
+
 pub(super) fn rename(ctx: &ExecCtx, account: Registered, label: &str) -> Result<(), Error> {
     let key = account.key();
-    let current = ACCOUNTS
-        .get(ctx, &key)?
-        .ok_or_else(|| not_found(format!("no {} account {}", key.0, key.1)))?;
+    let current = ACCOUNTS.get(ctx, &key)?.ok_or_else(|| unknown(&key))?;
     if ctx.sender_account()? != current.owner {
-        return Err(unauthorized(
-            "the account's registrant changes its display name",
-        ));
+        return Err(unauthorized(format!(
+            "{} account {} is named by account {}, which added it. {}",
+            key.0,
+            key.1,
+            current.owner,
+            ctx.ask_account_to_sign(current.owner, "this op")?
+        )));
     }
     if number(ctx, &key)? != account.number {
-        return Err(wrong_state("the registration has changed"));
+        return Err(wrong_state(format!(
+            "the number given is not the one {} account {} is registered under now: Status answers that as registration",
+            key.0, key.1
+        )));
     }
     named(ctx, &key, label);
     Ok(())

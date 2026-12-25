@@ -789,6 +789,34 @@ fn a_group_holds_a_name_for_each_account_ownership_lists_in_it() {
 }
 
 #[test]
+fn a_refusal_names_whom_to_ask_and_how() {
+    let (store, blobs) = founded_with_blobs();
+    let code = readable(&store, &blobs, b"wasm");
+    let of_the_vote = refusal(&store, by(DAN), at(EARLIEST, set("boot", code))).message;
+    assert!(
+        of_the_vote.contains("to send this op as a vote of the role programs"),
+        "{of_the_vote}"
+    );
+    run(&store, vote(), own("boot", Holder::Account(CAROL))).unwrap();
+    let of_carol = refusal(&store, by(DAN), at(EARLIEST, set("boot", code))).message;
+    assert!(
+        of_carol.contains(&format!("belongs to account {CAROL}, who")),
+        "{of_carol}"
+    );
+    let over = Op::ScheduleOver {
+        scheduled: Scheduled {
+            height: EARLIEST,
+            change: set("boot", code),
+        },
+        expected: None,
+    };
+    let stale = store
+        .refused(|| Programs::execute(&store.exec(by(CAROL)), over))
+        .message;
+    assert!(!stale.contains("BlobId("), "{stale}");
+}
+
+#[test]
 fn a_program_that_sends_as_other_accounts_changes_by_the_vote_alone() {
     let store = MockHost::default();
     let mut founded = genesis(

@@ -6306,6 +6306,16 @@
               109,
               "SetPrice",
               "Op__SetPrice"
+            ],
+            [
+              110,
+              "BookAt",
+              "Op__BookAt"
+            ],
+            [
+              111,
+              "NoteToSelf",
+              "Op__NoteToSelf"
             ]
           ]
         }
@@ -6503,6 +6513,33 @@
             "named_fields": [
               [
                 "height",
+                "u64"
+              ],
+              [
+                "target",
+                "String"
+              ],
+              [
+                "payload",
+                "Vec<u8>"
+              ],
+              [
+                "thread",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__BookAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "time",
                 "u64"
               ],
               [
@@ -7014,6 +7051,21 @@
               [
                 "agent",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__NoteToSelf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
               ]
             ]
           }
@@ -12103,6 +12155,11 @@
               120,
               "Prices",
               "Query__Prices"
+            ],
+            [
+              121,
+              "BookedFor",
+              "Query__BookedFor"
             ]
           ]
         }
@@ -12272,6 +12329,21 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__BookedFor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "entry",
+                "u64"
               ]
             ]
           }
@@ -14707,6 +14779,11 @@
               103,
               "Prices",
               "Reply__Prices"
+            ],
+            [
+              104,
+              "BookedFor",
+              "Reply__BookedFor"
             ]
           ]
         }
@@ -14815,6 +14892,18 @@
           "fields": {
             "unnamed_fields": [
               "PageRows<Open<WorkNow>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__BookedFor",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<u64>"
             ]
           }
         }
@@ -15993,6 +16082,10 @@
                 "u64"
               ],
               [
+                "Book",
+                "u64"
+              ],
+              [
                 "AdoptOwners",
                 "Option<Vec<u8>>"
               ],
@@ -16055,6 +16148,14 @@
               [
                 "DrainOwed",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "BookAt",
+                "u64"
+              ],
+              [
+                "NoteToSelf",
+                "String"
               ]
             ]
           }
@@ -18426,6 +18527,10 @@
               [
                 "booked-ahead-kept/",
                 "()"
+              ],
+              [
+                "booked-for/",
+                "u64"
               ],
               [
                 "booked-under-way/",

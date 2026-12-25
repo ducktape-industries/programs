@@ -13,6 +13,10 @@ existing program again leaves its account unchanged.
 
 ## Invites
 
+A person invites someone, or a device of theirs, in the app: Settings, then Invites, makes the link
+and its QR code and withdraws one nobody used. An agent asks them to, and makes none itself, since
+the invite works for whoever holds its secret.
+
 A device that holds no key of an account yet reaches a node from outside only if the node's halo
 takes it, and the node takes such a stranger only on an invite (spec page 1795990001, D6 and D7).
 `Invite { key }` keeps the 32-byte Ed25519 public key of a secret one of your devices made under
@@ -37,6 +41,17 @@ keep a list of its own: chat refuses a direct message to someone who blocks its 
 attribution drops the notice, huddle rings no one who blocks the caller, and conversations
 leaves a blocked author's messages out of what the blocker reads. `Blocked { by, page }` lists
 whom an account blocks. The list is public, as all of the chain is.
+
+## What a refusal says
+
+An op on an account the sender may not change says who changes it, itself, its manager or the
+validators' vote, and ends with whom to ask for their signature and the program that takes the
+request, the one that fills the approvals role (`program`'s `Env::ask_to_sign`). For a program's own
+account, a resource's and another network's it says instead that nobody signs for it here
+(`identity_contract::nobody_signs_for`). Any other program that sends someone to an account says
+both through `ctx.ask_account_to_sign(number, what)` (`identity_contract::AsksAccount`), which asks
+identity first. A number no account has is sent to `Named`, which finds one by its name.
+`src/refusals.rs` words them.
 
 ## Operators
 

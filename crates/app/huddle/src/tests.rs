@@ -974,6 +974,33 @@ fn a_knock_that_ran_out_is_not_answered() {
     line.admit(ADA, CY).expect("admitted");
 }
 
+#[test]
+fn a_refusal_names_the_op_that_gets_there() {
+    let mut line = Line::default();
+    line.start(ADA, &[]);
+    let join = || Op::Join { call: CALL.into() };
+    let invite = || Op::Invite {
+        call: CALL.into(),
+        accounts: vec![DEE],
+    };
+    let mut told = |who, op, way: &str| {
+        let refused = line.send(who, op).expect_err("refused").message;
+        assert!(refused.contains(way), "{refused}");
+    };
+    told(CY, join(), "knock, and someone in it lets you in");
+    told(CY, invite(), "join it first");
+    told(CY, Op::End { call: CALL.into() }, "account 1");
+    let admit = || Op::Admit {
+        call: CALL.into(),
+        account: CY,
+    };
+    told(ADA, admit(), "invite them instead");
+    line.knock(CY).expect("a knock");
+    line.now = KNOCK_SECS;
+    let ran_out = line.admit(ADA, CY).expect_err("ran out").message;
+    assert!(ran_out.contains("invite them instead"), "{ran_out}");
+}
+
 /// One let in who withdraws before they join says no, as a Decline does:
 /// their row goes, and nothing rings them.
 #[test]

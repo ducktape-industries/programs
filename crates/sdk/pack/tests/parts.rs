@@ -272,6 +272,7 @@ fn a_founding_grants_each_programs_node_code_what_its_own_code_states() {
             targets: vec!["blobs".into()],
             optional: vec![Capability::Screen],
         }),
+        ..Stated::default()
     };
     let stated = [
         ("bells/bell".to_owned(), bell),
