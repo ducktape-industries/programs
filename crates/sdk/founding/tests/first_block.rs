@@ -405,6 +405,7 @@ fn a_network_founded_without_a_team_takes_it_later_as_one_bulk() {
         .unwrap();
     let channel = starting_team::ONBOARDING.room.to_owned();
     let place = harness::Place::Channel { channel }.key();
+    files_answer(&chain);
     let heard = asked(
         &chain,
         harness::ask::ThreadAt {
@@ -413,6 +414,13 @@ fn a_network_founded_without_a_team_takes_it_later_as_one_bulk() {
         },
     );
     assert!(heard.is_some(), "chief hears it is to greet the founder");
+}
+
+fn files_answer(chain: &MockChain) {
+    let asked = || (chain.reads().iter()).any(|(_, open)| open.target == files::PROGRAM);
+    while asked() {
+        chain.answer_reads().unwrap();
+    }
 }
 
 fn at_the_top(chain: &MockChain) -> Vec<String> {
