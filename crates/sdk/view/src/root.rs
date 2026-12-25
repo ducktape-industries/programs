@@ -1135,6 +1135,7 @@ mod follow_tests {
             let again = cx.listener(|view: &mut Recount, _: &ClickEvent, _, cx| {
                 if view.blanks_first {
                     *view.value = Loadable::Idle;
+                    cx.notify();
                 }
                 view.read(cx);
             });
