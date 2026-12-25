@@ -4,7 +4,7 @@ use ::program::{Error, QueryCtx, already_exists, invalid, wrong_state};
 
 use crate::light::{self, Checked};
 use crate::state::{LinkRow, Trusted};
-use crate::{Door, Header, LinkId, NetworkId, Op, Opened, Relay, StateProof};
+use crate::{Beginning, Door, Header, LinkId, NetworkId, Op, Opened, Relay, StateProof};
 
 pub(crate) type Pairing = (NetworkId, LinkId, [u8; 32]);
 
@@ -13,6 +13,8 @@ pub(crate) struct Joining {
     pub(crate) name: String,
     pub(crate) genesis: u64,
     pub(crate) epoch_length: u64,
+    pub(crate) beginning: Option<Beginning>,
+    pub(crate) links: Vec<Header>,
     pub(crate) header: Header,
     pub(crate) peer: LinkId,
     pub(crate) opened: StateProof,
@@ -21,7 +23,7 @@ pub(crate) struct Joining {
 }
 
 impl Joining {
-    pub(crate) fn of(op: Op) -> Option<Joining> {
+    pub(crate) fn of(op: Op) -> Result<Joining, Error> {
         match op {
             Op::Join {
                 network,
@@ -33,18 +35,44 @@ impl Joining {
                 opened,
                 halos,
                 halos_proof,
-            } => Some(Joining {
+            } => Ok(Joining {
                 network,
                 name,
                 genesis,
                 epoch_length,
+                beginning: None,
+                links: Vec::new(),
                 header,
                 peer,
                 opened,
                 halos,
                 halos_proof,
             }),
-            _ => None,
+            Op::JoinFounded {
+                network,
+                name,
+                genesis,
+                beginning,
+                links,
+                header,
+                peer,
+                opened,
+                halos,
+                halos_proof,
+            } => Ok(Joining {
+                network,
+                name,
+                genesis,
+                epoch_length: beginning.epoch_length,
+                beginning: Some(beginning),
+                links,
+                header,
+                peer,
+                opened,
+                halos,
+                halos_proof,
+            }),
+            _ => Err(invalid("crosspond admits a Join and no other op")),
         }
     }
 }
@@ -100,6 +128,8 @@ pub(crate) fn admitted(
         name,
         genesis,
         epoch_length,
+        beginning,
+        links,
         header,
         peer,
         opened,
@@ -119,13 +149,15 @@ pub(crate) fn admitted(
             "a network joins naming the halos that relay it, its own Halos row",
         ));
     }
-    if light::genesis(ctx, name.as_bytes(), genesis) != network {
+    if light::genesis(ctx, &name, genesis, beginning.as_ref()) != network {
         return Err(invalid(format!(
             "network {} is not the genesis of {name} at time {genesis}",
             hex(&network)
         )));
     }
-    let validators = light::seated(&header.validators)?;
+    let first = beginning.filter(Beginning::names_validators);
+    let trusted = first.map_or_else(|| header.validators.clone(), |first| first.validators);
+    let validators = light::seated(&trusted)?;
     let mut row = LinkRow {
         network,
         peer: Some(peer),
@@ -143,6 +175,9 @@ pub(crate) fn admitted(
         closed: false,
         asked: None,
     };
+    for link in &links {
+        row.trusted = light::check(ctx, &row, link)?.trusted;
+    }
     let Checked {
         trusted,
         header,

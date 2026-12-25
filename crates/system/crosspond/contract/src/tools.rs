@@ -6,8 +6,8 @@ use ::program::tools::{Described, Tool, example};
 use awaits_contract::{CallBrought, CallCame, WorkEnd};
 
 use crate::{
-    Acked, CertificateKind, Door, Header, Holder, LinkId, NetworkId, Op, Query, READS_CARDS, Relay,
-    StandingRow, StateProof, Way,
+    Acked, Beginning, CertificateKind, Door, Header, Holder, LinkId, NetworkId, Op, Query,
+    READS_CARDS, Relay, StandingRow, StateProof, Way,
 };
 
 pub const ENDS: &str = "\
@@ -24,7 +24,7 @@ pub const ENDS: &str = "\
     Learn at_once\nRecorded at_once\nUnrecorded at_once\nStands at_once\nStand at_once\n\
     Stuck at_once\nClosed at_once\nEnd at_once\nTold at_once\nLater at_once\n\
     Settle at_once\nWatch at_once\nBringCard at_once\nBringCards at_once\n\
-    Run at_once\nEnded at_once\n\
+    Run at_once\nEnded at_once\nJoinFounded at_once\n\
     Wrote at_once\n";
 
 pub struct Ops;
@@ -104,6 +104,7 @@ impl Described for Ops {
         returns::<u64>("SendFor"),
         returns::<u64>("SendAbout"),
         returns::<LinkId>("Join"),
+        returns::<LinkId>("JoinFounded"),
         returns::<LinkId>("Link"),
         returns::<u64>("Request"),
     ];
@@ -220,12 +221,35 @@ impl Described for Ops {
             ),
             op(
                 "Join",
-                "Open a new link here on the other network's own proof, with no vote, while the Door is set (the Try step): network must be the genesis digest of name (the name its validators sign under) at its genesis time (unix ms); header is checked as Header checks one, under the validators it carries; opened proves, under that header's crosspond root, the Opened row of the other network's link peer: open to this network, with no peer yet, pinning the hash of this network's own validators; and halos_proof that the other network's Halos row holds exactly halos, none fewer than one. The new link trusts that header's epoch and validators, knows peer as its other end, takes packets for the Door's roles and names those halos as its Relays; the Door's welcome, if any, then goes to the program filling its role with the new link's handle appended, a refusal there absorbed. A Join never blocks another: a twin of a network is another link. Anyone; refused wrong_state while the Door is shut, already_exists for a peer that network paired with a link here before, invalid_input for a proof that does not hold. Returns the link's handle.",
+                "Open a new link here on the other network's own proof, with no vote, while the Door is set (the Try step): network must be the genesis digest of name (the name its validators sign under) at its genesis time (unix ms), as it is for a network founded before its genesis block said what it began with (any other sends JoinFounded); header is checked as Header checks one, under the validators it carries; opened proves, under that header's crosspond root, the Opened row of the other network's link peer: open to this network, with no peer yet, pinning the hash of this network's own validators; and halos_proof that the other network's Halos row holds exactly halos, none fewer than one. The new link trusts that header's epoch and validators, knows peer as its other end, takes packets for the Door's roles and names those halos as its Relays; the Door's welcome, if any, then goes to the program filling its role with the new link's handle appended, a refusal there absorbed. A Join never blocks another: a twin of a network is another link. Anyone; refused wrong_state while the Door is shut, already_exists for a peer that network paired with a link here before, invalid_input for a proof that does not hold. Returns the link's handle.",
                 Op::Join {
                     network: NETWORK,
                     name: "othernet".into(),
                     genesis: 1_790_000_000_000,
                     epoch_length: 64,
+                    header: header(),
+                    peer: 5,
+                    opened: proof(),
+                    halos: vec![Relay {
+                        key: vec![3; 32],
+                        at: "relay.othernet.example:9100".into(),
+                    }],
+                    halos_proof: proof(),
+                },
+            ),
+            op(
+                "JoinFounded",
+                "Open a new link here as Join does, for a network whose genesis block says what it began with, so its id is made from that too: beginning is the protocol version and the consensus epoch length it was founded with and, from version 21, the validators it was founded with, and network must be the digest of the genesis block that beginning, name and the genesis time make. From version 21 the new link trusts those first validators and header must follow from them, so no other network joins under its id: links are the headers that hand over from them to the validators that sign header, oldest first, and none while enough of the first ones still sign it. Before version 21 beginning.validators and links are empty and header is checked under the validators it carries, as a Join's is. A network's relay sends this by itself once its link has the other end's relays. opened, halos, halos_proof, what the new link takes, the Door's welcome, who may send it, the refusals and the answer are Join's.",
+                Op::JoinFounded {
+                    network: NETWORK,
+                    name: "othernet".into(),
+                    genesis: 1_790_000_000_000,
+                    beginning: Beginning {
+                        version: 21,
+                        epoch_length: 64,
+                        validators: vec![vec![4; 32]],
+                    },
+                    links: Vec::new(),
                     header: header(),
                     peer: 5,
                     opened: proof(),
@@ -268,7 +292,7 @@ impl Described for Ops {
             ),
             op(
                 "Genesis",
-                "Keep this network's genesis for its relay's Join, on a network whose crosspond came after its founding and so holds none: time is the network's genesis time, as `ducktape status` shows it, which must derive this network's own id from its name; epoch_length is its consensus epoch length, which consensus keeps and no program reads. Sent again with the same time, it replaces the epoch length. The validators' vote, or the holder it named; invalid_input for a time that is not this network's or an epoch of no blocks.",
+                "Keep this network's genesis for its relay's Join, on a network whose crosspond came after its founding and so holds none: time is the network's genesis time, as `ducktape status` shows it, which must give this network's own id, from its name alone or with what valset records it began with; epoch_length is its consensus epoch length, which consensus keeps. Sent again with the same time, it replaces the epoch length. The validators' vote, or the holder it named; invalid_input for a time that is not this network's or an epoch of no blocks.",
                 Op::Genesis {
                     time: 1_793_681_541_919,
                     epoch_length: 64,

@@ -3,21 +3,19 @@
 //! root a header gave; and a network's genesis id.
 use ::light::{Refused, Trust};
 use ::program::{Error, QueryCtx, Scheme, code, invalid, stale};
-use commonware_codec::{Encode, varint::UInt};
 
 use crate::state::{Accepted, LinkRow, Trusted};
-use crate::{Header, LinkId, NetworkId, Opened, PROGRAM, Relay, StateProof, halos_key, opened_key};
+use crate::{
+    Beginning, Header, LinkId, NetworkId, Opened, PROGRAM, Relay, StateProof, halos_key, opened_key,
+};
 
-pub(crate) fn genesis(ctx: &QueryCtx, name: &[u8], time: u64) -> NetworkId {
-    let parent = ctx.sha256(name.to_vec());
-    let block = [
-        UInt(0u64).encode().as_ref(),
-        parent.as_slice(),
-        UInt(time).encode().as_ref(),
-        UInt(0u32).encode().as_ref(),
-    ]
-    .concat();
-    ctx.sha256(block)
+pub(crate) fn genesis(
+    ctx: &QueryCtx,
+    name: &str,
+    time: u64,
+    beginning: Option<&Beginning>,
+) -> NetworkId {
+    ::light::genesis(&Host(ctx), name.as_bytes(), time, beginning)
 }
 
 struct Host<'a>(&'a QueryCtx);
@@ -73,6 +71,24 @@ pub(crate) fn check(ctx: &QueryCtx, link: &LinkRow, header: &Header) -> Result<C
         },
         time: accepted.time,
     })
+}
+
+pub(crate) fn led(
+    ctx: &QueryCtx,
+    name: &str,
+    beginning: &Beginning,
+    header: &Header,
+) -> Result<(), Error> {
+    let began = Trust {
+        network: name.to_owned(),
+        epoch_length: beginning.epoch_length,
+        epoch: 0,
+        validators: seated(&beginning.validators)?,
+    };
+    began
+        .accept_by(&Host(ctx), header)
+        .map(drop)
+        .map_err(refused)
 }
 
 pub(crate) fn held(

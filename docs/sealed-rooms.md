@@ -62,6 +62,11 @@ one only once none is left. KeyPackages are kept under the MLS key they were mad
 replaces its entry is never added with a stale one. chat-view (through mls-view) keeps 8 one-time ones and a last-resort one, and
 publishes 8 more when conversations offers it only its last resort.
 
+Suite 1 (X25519) stays for every sealed room and direct room until draft-ietf-mls-pq-ciphersuites is
+final: a room keeps the suite it was opened with, so one opened on the draft would keep a number that
+changes. The hybrid suite then comes under the number it gives, in `mls_member::SUITE` and the check of
+`mls_groups` that refuses any other, and in the same release of the app, which holds the rooms' keys itself.
+
 A package stands until its device's MLS key changes or its device leaves, and nobody refuses one for
 its age: not the program, not the committer, not the device that joins by it. The program insists
 that a commit add every reader who can be added, so were a device to refuse an old package the

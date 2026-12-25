@@ -160,6 +160,14 @@ pub fn describe(op: &Op) -> describe::Description {
             header,
             peer,
             ..
+        }
+        | Op::JoinFounded {
+            network: id,
+            name,
+            beginning: Beginning { epoch_length, .. },
+            header,
+            peer,
+            ..
         } => (
             format!("Link {name} here on its own proof"),
             vec![

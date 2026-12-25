@@ -9,14 +9,14 @@ use crate::{Op, Place, Rows, light};
 
 use crate::queries::{Owed, Relays, Waits, link_of, owed_page, page, waits};
 use crate::state::{
-    AWAITED, CARRIAGES, CLAIMS, CLOSED, DOOR, FORMATS, GENESIS, HALOS, HEARD, HEARING, HOME,
-    JOINED, LETTERS, LINKS, LOWS, MEETING, MEETS, NAMED, OPEN_TO, OPENED, OUTBOX, PAIRED,
+    AWAITED, BEGINNING, CARRIAGES, CLAIMS, CLOSED, DOOR, FORMATS, GENESIS, HALOS, HEARD, HEARING,
+    HOME, JOINED, LETTERS, LINKS, LOWS, MEETING, MEETS, NAMED, OPEN_TO, OPENED, OUTBOX, PAIRED,
     PEER_READS, PORTS, READS, RECEIPTS, RECORDING, RELAYS, REPEATED, REPORTED, SETTLED_AT, SPOKE,
     SPOKEN, STANDS, STANDS_FROM, STOOD, TAKEN, UNCLAIMED, UNTOLD, WRITTEN, WROTE, Wrote,
 };
 use crate::{
-    AccountNumber, Carriage, Door, Genesis, Link, LinkId, MAX_PAGE, NetworkId, Opened, Relay,
-    Taken, Version,
+    AccountNumber, Beginning, Carriage, Door, Genesis, Header, Link, LinkId, MAX_PAGE, NetworkId,
+    Opened, Relay, Taken, Version,
 };
 
 pub fn introduction_key() -> Vec<u8> {
@@ -86,6 +86,14 @@ pub fn home(ctx: &QueryCtx, program: &str) -> Result<NetworkId, Error> {
 
 pub fn genesis(ctx: &QueryCtx, program: &str) -> Result<Option<Genesis>, Error> {
     GENESIS.row_of(ctx, program)
+}
+
+pub fn beginning(ctx: &QueryCtx, program: &str) -> Result<Option<Beginning>, Error> {
+    BEGINNING.row_of(ctx, program)
+}
+
+pub fn leads(ctx: &QueryCtx, name: &str, beginning: &Beginning, header: &Header) -> bool {
+    !beginning.names_validators() || light::led(ctx, name, beginning, header).is_ok()
 }
 
 pub fn halos(ctx: &QueryCtx, program: &str) -> Result<Vec<Relay>, Error> {
@@ -526,11 +534,7 @@ pub fn moved(
 }
 
 pub fn admits(ctx: &QueryCtx, program: &str, op: Op, ours: &[Vec<u8>]) -> Result<(), Error> {
-    let Some(joining) = Joining::of(op) else {
-        return Err(::program::invalid(
-            "crosspond admits a Join and no other op",
-        ));
-    };
+    let joining = Joining::of(op)?;
     let held = Held {
         door: door(ctx, program)?,
         home: home(ctx, program)?,

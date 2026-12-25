@@ -296,6 +296,29 @@
       }
     ],
     [
+      "Beginning",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "version",
+                "u64"
+              ],
+              [
+                "epoch_length",
+                "u64"
+              ],
+              [
+                "validators",
+                "Vec<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Being",
       {
         "enum": {
@@ -1677,6 +1700,11 @@
               64,
               "Ended",
               "Op__Ended"
+            ],
+            [
+              65,
+              "JoinFounded",
+              "Op__JoinFounded"
             ]
           ]
         }
@@ -2203,6 +2231,57 @@
               [
                 "epoch_length",
                 "u64"
+              ],
+              [
+                "header",
+                "Header"
+              ],
+              [
+                "peer",
+                "u64"
+              ],
+              [
+                "opened",
+                "StateProof"
+              ],
+              [
+                "halos",
+                "Vec<Relay>"
+              ],
+              [
+                "halos_proof",
+                "StateProof"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__JoinFounded",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "genesis",
+                "u64"
+              ],
+              [
+                "beginning",
+                "Beginning"
+              ],
+              [
+                "links",
+                "Vec<Header>"
               ],
               [
                 "header",
@@ -5411,6 +5490,10 @@
                 "u64"
               ],
               [
+                "JoinFounded",
+                "u64"
+              ],
+              [
                 "Link",
                 "u64"
               ],
@@ -6053,6 +6136,10 @@
                 "Genesis"
               ],
               [
+                "beginning",
+                "Beginning"
+              ],
+              [
                 "offered/",
                 "Anchor"
               ],
@@ -6526,6 +6613,19 @@
       {
         "sequence": {
           "elements": "Coordinator",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Header>",
+      {
+        "sequence": {
+          "elements": "Header",
           "length_range": {
             "end": 4294967295,
             "start": 0

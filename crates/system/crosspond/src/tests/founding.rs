@@ -1,10 +1,11 @@
 use ::program::Env;
+use abi::version::Version;
 use commonware_cryptography::Digestible as _;
 
 use super::*;
 use crate::queries::{genesis, offered};
-use crate::rules::{closing::close, open_offered};
-use crate::state::{GENESIS, HOME, LINKS, OPENED, PORTS, RELAYS};
+use crate::rules::{closing::close, open_offered, take_genesis};
+use crate::state::{BEGINNING, GENESIS, HOME, LINKS, OPENED, PORTS, RELAYS};
 
 const FOUNDED: u64 = 1_700_000_000_000;
 
@@ -15,6 +16,46 @@ fn env_at(height: u64) -> Env {
         chain_id: b"sealpond".to_vec(),
         ..MockHost::env(PROGRAM).root()
     }
+}
+
+fn block_id(version: Version) -> NetworkId {
+    let beginning = beginning(version, &[1, 2]);
+    Block::founded(b"sealpond", FOUNDED, &beginning).digest().0
+}
+
+fn genesis_of(seeds: &[u64]) -> Genesis {
+    let validators = seat_keys(seeds).into_iter().map(|key| Member {
+        key,
+        address: None,
+        halo: String::new(),
+    });
+    Genesis {
+        validators: validators.collect(),
+        member_cap: 8,
+        queries: valset_contract::QueryPolicy::Signed,
+    }
+}
+
+fn seat_validators(host: &MockHost, params: &impl BorshSerialize) {
+    let valset = MockHost::default();
+    let env = MockHost::env(VALIDATORS).root();
+    Valset::init(&valset.exec(env), &abi::encode(params)).unwrap();
+    host.sibling::<Valset>(VALIDATORS, &valset);
+}
+
+fn founded_at(version: Version) -> MockHost {
+    let host = alone();
+    let founding = abi::protocol::Founding {
+        genesis: block_id(version),
+        epoch_length: 64,
+        version: version as u64,
+    };
+    seat_validators(&host, &(genesis_of(&[1, 2]), founding));
+    host
+}
+
+fn newborn() -> MockHost {
+    founded_at(Version::Rooted)
 }
 
 fn home(host: &MockHost, env: Env) -> Option<NetworkId> {
@@ -39,22 +80,91 @@ fn anchor() -> Anchor {
 
 #[test]
 fn at_founding_crosspond_takes_its_networks_genesis_digest_as_its_id_and_keeps_its_name_and_time() {
-    let host = alone();
+    let host = newborn();
     Crosspond::init(&host.exec(env_at(0)), &[]).unwrap();
-    let genesis = Block::genesis(b"sealpond", FOUNDED).digest();
-    assert_eq!(home(&host, env_at(0)), Some(genesis.0));
+    assert_eq!(home(&host, env_at(0)), Some(block_id(Version::Rooted)));
     let kept = GENESIS.get(&host.query(env_at(0))).unwrap();
     let expected = crate::Genesis {
         name: "sealpond".into(),
         time: FOUNDED,
-        epoch_length: None,
+        epoch_length: Some(64),
     };
     assert_eq!(kept, Some(expected));
 }
 
 #[test]
-fn crosspond_opens_its_relay_lane_as_it_starts_and_leaves_one_already_open() {
+fn at_founding_crosspond_takes_the_id_its_nodes_genesis_block_gives() {
+    for version in [Version::First, Version::Stowed, Version::Rooted] {
+        let host = founded_at(version);
+        Crosspond::init(&host.exec(env_at(0)), &[]).unwrap();
+        assert_eq!(
+            home(&host, env_at(0)),
+            Some(block_id(version)),
+            "{version:?}"
+        );
+        let kept = BEGINNING.get(&host.query(env_at(0))).unwrap();
+        assert_eq!(kept, Some(beginning(version, &[1, 2])), "{version:?}");
+    }
+}
+
+#[test]
+fn a_founding_the_validators_role_keeps_no_record_of_is_refused() {
     let host = alone();
+    seat_validators(&host, &genesis_of(&[1, 2]));
+    let refused = Crosspond::init(&host.exec(env_at(0)), &[]).unwrap_err();
+    assert_eq!(refused.code, code::WRONG_STATE);
+    assert_eq!(home(&host, env_at(0)), None);
+}
+
+#[test]
+fn an_id_an_earlier_build_made_from_the_name_and_time_becomes_its_genesis_blocks() {
+    let made = Block::genesis(b"sealpond", FOUNDED).digest().0;
+    for version in [Version::First, Version::Rooted] {
+        let host = founded_at(version);
+        let ctx = host.exec(env_at(9));
+        HOME.put(&ctx, &made);
+        let kept = crate::Genesis {
+            name: "sealpond".into(),
+            time: FOUNDED,
+            epoch_length: Some(64),
+        };
+        GENESIS.put(&ctx, &kept);
+        for _ in 0..2 {
+            moves::walked(|| host.exec(env_at(9)), crate::upgrade::MOVES);
+            assert_eq!(
+                home(&host, env_at(9)),
+                Some(block_id(version)),
+                "{version:?}"
+            );
+            let began = BEGINNING.get(&host.query(env_at(9))).unwrap();
+            assert_eq!(began, Some(beginning(version, &[1, 2])), "{version:?}");
+        }
+    }
+}
+
+#[test]
+fn an_upgrade_leaves_the_id_of_a_network_with_no_record_of_its_founding() {
+    let host = alone();
+    seat_validators(&host, &genesis_of(&[1, 2]));
+    HOME.put(&host.exec(env_at(9)), &HERE);
+    moves::walked(|| host.exec(env_at(9)), crate::upgrade::MOVES);
+    assert_eq!(home(&host, env_at(9)), Some(HERE));
+    assert_eq!(BEGINNING.get(&host.query(env_at(9))).unwrap(), None);
+}
+
+#[test]
+fn a_founded_network_takes_its_genesis_again_and_no_other_time() {
+    let host = founded_at(Version::Rooted);
+    Crosspond::init(&host.exec(env_at(0)), &[]).unwrap();
+    take_genesis(&host.exec(env_at(9)), FOUNDED, 64).unwrap();
+    assert_eq!(home(&host, env_at(9)), Some(block_id(Version::Rooted)));
+    let refused = take_genesis(&host.exec(env_at(9)), FOUNDED + 1, 64).unwrap_err();
+    assert_eq!(refused.code, code::INVALID_INPUT);
+}
+
+#[test]
+fn crosspond_opens_its_relay_lane_as_it_starts_and_leaves_one_already_open() {
+    let host = newborn();
     Crosspond::init(&host.exec(env_at(0)), &[]).unwrap();
     let asked: Vec<halo::Op> = (host.take_emitted().into_iter())
         .filter(|emitted| emitted.message.target == halo::PROGRAM)
@@ -73,7 +183,7 @@ fn crosspond_opens_its_relay_lane_as_it_starts_and_leaves_one_already_open() {
 
 #[test]
 fn the_genesis_query_answers_the_name_time_and_epoch_length_founding_kept() {
-    let host = alone();
+    let host = newborn();
     let ctx = host.query(env_at(0));
     assert_eq!(genesis(&ctx).unwrap(), None);
     let founding = Founding {
@@ -92,14 +202,14 @@ fn the_genesis_query_answers_the_name_time_and_epoch_length_founding_kept() {
 
 #[test]
 fn at_founding_params_that_are_no_founding_are_refused() {
-    let host = alone();
+    let host = newborn();
     let refused = Crosspond::init(&host.exec(env_at(0)), &[1, 2, 3]).unwrap_err();
     assert_eq!(refused.code, code::INVALID_INPUT);
 }
 
 #[test]
 fn at_founding_each_anchored_link_opens_with_no_peer_its_relays_and_its_ports() {
-    let host = alone();
+    let host = newborn();
     let founding = Founding {
         epoch_length: Some(64),
         links: vec![anchor()],
@@ -127,7 +237,7 @@ fn at_founding_each_anchored_link_opens_with_no_peer_its_relays_and_its_ports() 
 
 #[test]
 fn published_after_founding_crosspond_takes_its_id_from_its_params() {
-    let host = alone();
+    let host = newborn();
     let refused = Crosspond::init(&host.exec(env_at(5)), &[]).unwrap_err();
     assert_eq!(refused.code, code::INVALID_INPUT);
     let refused = Crosspond::init(&host.exec(env_at(5)), &[1, 2, 3]).unwrap_err();
@@ -157,7 +267,7 @@ fn held_at(height: u64) -> Env {
 
 #[test]
 fn at_founding_an_offered_link_is_kept_and_opens_nothing() {
-    let host = alone();
+    let host = newborn();
     founded_offering(&host);
     let ctx = host.query(env_at(0));
     assert_eq!(LINKS.get(&ctx, &1).unwrap(), None);
@@ -167,7 +277,7 @@ fn at_founding_an_offered_link_is_kept_and_opens_nothing() {
 
 #[test]
 fn link_opens_an_offered_link_as_founding_opens_an_anchored_one_and_not_twice_while_open() {
-    let host = alone();
+    let host = newborn();
     founded_offering(&host);
     open_offered(&host.exec(held_at(5)), THERE).unwrap();
     let ctx = host.query(env_at(5));
@@ -184,7 +294,7 @@ fn link_opens_an_offered_link_as_founding_opens_an_anchored_one_and_not_twice_wh
 
 #[test]
 fn after_its_link_closes_an_offered_link_opens_again_as_a_new_link() {
-    let host = alone();
+    let host = newborn();
     founded_offering(&host);
     open_offered(&host.exec(held_at(5)), THERE).unwrap();
     close(&host.exec(held_at(6)), 1).unwrap();
@@ -197,7 +307,7 @@ fn after_its_link_closes_an_offered_link_opens_again_as_a_new_link() {
 
 #[test]
 fn link_to_a_network_no_offer_names_is_not_found() {
-    let host = alone();
+    let host = newborn();
     founded_offering(&host);
     let refused = open_offered(&host.exec(held_at(5)), HERE).unwrap_err();
     assert_eq!(refused.code, code::NOT_FOUND);

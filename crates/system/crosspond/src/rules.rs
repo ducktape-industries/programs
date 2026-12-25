@@ -16,6 +16,7 @@ use ::program::{
 };
 use abi::Refusal;
 use abi::open::Open;
+use abi::protocol;
 use identity_contract as identity;
 use valset_contract as validators;
 
@@ -27,14 +28,15 @@ use crate::hosts;
 use crate::light::{self, Checked};
 use crate::queries::home;
 use crate::state::{
-    AWAITED, CARDS, DOOR, GENESIS, HALOS, HOLDER, HOME, JOINED, LATER, LETTERS, LINKED, LINKS,
-    LOWS, LinkRow, NAMED, NEXT_LINK, OFFERED, OPEN_NOTED, OPEN_TO, OPENED, OUTBOX, PAIRED, PEOPLE,
-    PERIODS, PORTS, PRUNED, Parked, READS, RECEIPTS, RELAYS, REPLIES, SENT, SETTLED, SETTLED_AT,
-    SINCE, STATUSES, STOOD, Step, TAKEN, TO, TOLD, Trusted, UNTOLD, WRITTEN_AT, written_now,
+    AWAITED, BEGINNING, CARDS, DOOR, GENESIS, HALOS, HOLDER, HOME, JOINED, LATER, LETTERS, LINKED,
+    LINKS, LOWS, LinkRow, NAMED, NEXT_LINK, OFFERED, OPEN_NOTED, OPEN_TO, OPENED, OUTBOX, PAIRED,
+    PEOPLE, PERIODS, PORTS, PRUNED, Parked, READS, RECEIPTS, RELAYS, REPLIES, SENT, SETTLED,
+    SETTLED_AT, SINCE, STATUSES, STOOD, Step, TAKEN, TO, TOLD, Trusted, UNTOLD, WRITTEN_AT,
+    written_now,
 };
 use crate::{
-    AccountNumber, Anchor, BORSH_LENGTH, CertificateKind, Changed, Crossing, Delivery, Door,
-    Founding, Genesis, Header, LinkId, MAX_PAGE, NetworkId, Opened, Packet, People, Picture,
+    AccountNumber, Anchor, BORSH_LENGTH, Beginning, CertificateKind, Changed, Crossing, Delivery,
+    Door, Founding, Genesis, Header, LinkId, MAX_PAGE, NetworkId, Opened, Packet, People, Picture,
     READS_CHANGES, Relay, Settled, StateProof, Status, Taken, Welcome, cards_room, max_packet,
 };
 
@@ -58,7 +60,10 @@ fn found(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
             ))
         })?,
     };
-    keep_genesis(ctx, env.time, founding.epoch_length)?;
+    let ours = founded(ctx)
+        .ok_or_else(|| wrong_state("the validators role keeps no record of this founding"))?;
+    HOME.put(ctx, &ours.genesis);
+    keep_genesis(ctx, ours.genesis, env.time, Some(ours.epoch_length))?;
     for anchor in founding.links {
         anchored(ctx, anchor)?;
     }
@@ -85,22 +90,55 @@ fn published(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
-fn keep_genesis(ctx: &ExecCtx, time: u64, epoch_length: Option<u64>) -> Result<(), Error> {
-    let env = ctx.env();
-    let name = String::from_utf8(env.chain_id.clone())
-        .map_err(|_| invalid("a network's name is UTF-8"))?;
-    let derived = light::genesis(ctx, &env.chain_id, time);
-    let held = HOME.get(ctx)?;
-    let another_network = held.is_some_and(|home| home != derived);
-    if another_network {
-        let home = held.unwrap_or(derived);
+fn founded(ctx: &QueryCtx) -> Option<protocol::Founding> {
+    use validators::{Query, Reply};
+    let valset = ctx.env().role(abi::role::VALIDATORS).ok()?.clone();
+    match ctx.query::<Query, Reply>(&valset, &Query::ProtocolStart) {
+        Ok(Reply::ProtocolStart(Some(protocol::Start::Created(founding)))) => Some(founding),
+        _ => None,
+    }
+}
+
+fn named_here(ctx: &QueryCtx) -> Result<String, Error> {
+    String::from_utf8(ctx.env().chain_id.clone()).map_err(|_| invalid("a network's name is UTF-8"))
+}
+
+fn began(ctx: &QueryCtx, founding: &protocol::Founding) -> Result<Beginning, Error> {
+    let mut began = Beginning {
+        version: founding.version,
+        epoch_length: founding.epoch_length,
+        validators: Vec::new(),
+    };
+    if began.names_validators() {
+        began.validators = seated(ctx)?;
+    }
+    Ok(began)
+}
+
+fn keep_genesis(
+    ctx: &ExecCtx,
+    home: NetworkId,
+    time: u64,
+    epoch_length: Option<u64>,
+) -> Result<(), Error> {
+    let name = named_here(ctx)?;
+    let began = founded(ctx)
+        .map(|founding| began(ctx, &founding))
+        .transpose()?;
+    let derived = light::genesis(ctx, &name, time, began.as_ref());
+    let unnamed = light::genesis(ctx, &name, time, None);
+    if home == derived {
+        if let Some(began) = began {
+            BEGINNING.put(ctx, &began);
+        }
+    } else if home != unnamed {
         return Err(invalid(format!(
-            "this network is {}, and {name} at time {time} is {}: that is not its genesis time",
+            "this network is {}, and {name} at time {time}, founded with what valset records and the \
+             validators seated now, is {}",
             hex(&home),
             hex(&derived)
         )));
     }
-    HOME.put(ctx, &derived);
     GENESIS.put(
         ctx,
         &Genesis {
@@ -117,7 +155,26 @@ pub(crate) fn take_genesis(ctx: &ExecCtx, time: u64, epoch_length: u64) -> Resul
     if epoch_length == 0 {
         return Err(invalid("an epoch is at least one block long"));
     }
-    keep_genesis(ctx, time, Some(epoch_length))
+    keep_genesis(ctx, home(ctx)?, time, Some(epoch_length))
+}
+
+pub(crate) fn take_home(ctx: &ExecCtx) -> Result<(), Error> {
+    let (Some(held), Some(founding)) = (HOME.get(ctx)?, founded(ctx)) else {
+        return Ok(());
+    };
+    if held == founding.genesis {
+        return Ok(());
+    }
+    HOME.put(ctx, &founding.genesis);
+    let Some(kept) = GENESIS.get(ctx)? else {
+        return Ok(());
+    };
+    let began = began(ctx, &founding)?;
+    let derived = light::genesis(ctx, &kept.name, kept.time, Some(&began));
+    if derived == founding.genesis {
+        BEGINNING.put(ctx, &began);
+    }
+    Ok(())
 }
 
 pub(crate) fn open_offered(ctx: &ExecCtx, network: NetworkId) -> Result<(), Error> {
@@ -269,13 +326,17 @@ fn next_link(ctx: &ExecCtx) -> Result<LinkId, Error> {
     Ok(id)
 }
 
-fn ours(ctx: &QueryCtx) -> Result<[u8; 32], Error> {
+fn seated(ctx: &QueryCtx) -> Result<Vec<Vec<u8>>, Error> {
     use validators::{Query, Reply};
     let valset = ctx.env().role(abi::role::VALIDATORS)?.clone();
     match ctx.query::<Query, Reply>(&valset, &Query::Validators)? {
-        Reply::Validators(keys) => Ok(pinned(ctx, &light::seated(&keys)?)),
+        Reply::Validators(keys) => light::seated(&keys),
         other => Err(unexpected_reply(&valset, "Validators", &other)),
     }
+}
+
+fn ours(ctx: &QueryCtx) -> Result<[u8; 32], Error> {
+    Ok(pinned(ctx, &seated(ctx)?))
 }
 
 fn fresh(ctx: &QueryCtx, id: LinkId, row: &LinkRow) -> Result<(), Error> {

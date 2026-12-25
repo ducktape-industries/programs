@@ -66,6 +66,7 @@ const LIVE_OPS: &[(&str, i64)] = &[
     ("CarryOn", 62),
     ("Run", 63),
     ("Ended", 64),
+    ("JoinFounded", 65),
 ];
 
 const RETIRED_OPS: [i64; 2] = [6, 8];

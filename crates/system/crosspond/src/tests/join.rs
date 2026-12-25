@@ -1,3 +1,6 @@
+use abi::version::Version;
+use commonware_cryptography::Digestible as _;
+
 use super::*;
 
 fn built_with(packets: Vec<Packet>, opened: Option<Opened>) -> Built {
@@ -550,4 +553,108 @@ fn a_joined_link_trusts_from_the_block_its_join_header_was_signed_in() {
     });
     let since = trust.and_then(|trust| trust.since);
     assert_eq!(since, Some(1_000 + EPOCH_LENGTH));
+}
+
+struct Began {
+    network: NetworkId,
+    beginning: Beginning,
+}
+
+fn began(version: Version, seeds: &[u64]) -> Began {
+    let beginning = Beginning {
+        epoch_length: EPOCH_LENGTH,
+        ..beginning(version, seeds)
+    };
+    let block = Block::founded(THERE_NAME.as_bytes(), GENESIS, &beginning);
+    Began {
+        network: block.digest().0,
+        beginning,
+    }
+}
+
+fn join_founded(
+    chain: &MockChain,
+    began: &Began,
+    links: Vec<Header>,
+    built: &Built,
+) -> Result<Vec<u8>, Error> {
+    let op = Op::JoinFounded {
+        network: began.network,
+        name: THERE_NAME.into(),
+        genesis: GENESIS,
+        beginning: began.beginning.clone(),
+        links,
+        header: built.header.clone(),
+        peer: THERE_LINK,
+        opened: built.opened.clone(),
+        halos: joining_relays(),
+        halos_proof: built.relays.clone(),
+    };
+    submit(chain, STRANGER, &op)
+}
+
+fn standing(seeds: &[u64]) -> Epoch {
+    Epoch {
+        lows: vec![(THERE_LINK, 2)],
+        ..Epoch::seated(seeds, Vec::new())
+    }
+}
+
+#[test]
+fn a_network_joins_under_the_id_that_names_what_it_was_founded_with() {
+    for version in [Version::First, Version::Stowed, Version::Rooted] {
+        let chain = chain();
+        door(&chain, Some(&[PORT]));
+        let began = began(version, &[1, 2, 3]);
+        let built = built(vec![post(1)]);
+        join_founded(&chain, &began, Vec::new(), &built).unwrap();
+        let link = link_of(&chain, LINK).expect("the join wrote a link");
+        assert_eq!((link.network, link.peer), (began.network, Some(THERE_LINK)));
+        assert_eq!(link.trusted, 1);
+        assert_eq!(link.validators, sorted(&[1, 2, 3]));
+        deliver_joined(&chain, &built).unwrap();
+        assert_eq!(texts(&chain), ["post 1"], "{version:?}");
+    }
+}
+
+#[test]
+fn no_other_validators_join_under_an_id_that_names_its_first_ones() {
+    let chain = chain();
+    door(&chain, Some(&[PORT]));
+    let real = began(Version::Rooted, &[1, 2, 3]);
+    let theirs = began(Version::Rooted, &[7, 8, 9]);
+    let impostor = there(vec![standing(&[7, 8, 9])]).pop().expect("one epoch");
+    join_founded(&chain, &real, Vec::new(), &impostor).unwrap_err();
+    let posing = Began {
+        network: real.network,
+        beginning: theirs.beginning,
+    };
+    let why = refused(join_founded(&chain, &posing, Vec::new(), &impostor));
+    assert!(why.contains("is not the genesis"), "{why}");
+    let why = refused(join_with(
+        &chain,
+        &impostor,
+        real.network,
+        impostor.opened.clone(),
+    ));
+    assert!(why.contains("is not the genesis"), "{why}");
+    assert_eq!(link_of(&chain, LINK), None);
+}
+
+#[test]
+fn a_network_whose_first_validators_left_joins_through_the_headers_that_followed_them() {
+    let chain = chain();
+    door(&chain, Some(&[PORT]));
+    let began = began(Version::Rooted, &[1]);
+    let built = there(vec![standing(&[1, 4, 5]), standing(&[4, 5, 6])]);
+    let [between, newest] = &built[..] else {
+        panic!("two epochs were built");
+    };
+    join_founded(&chain, &began, Vec::new(), newest).unwrap_err();
+    assert_eq!(link_of(&chain, LINK), None);
+    let links = vec![between.header.clone()];
+    join_founded(&chain, &began, links, newest).unwrap();
+    let link = link_of(&chain, LINK).expect("the join wrote a link");
+    assert_eq!(link.trusted, 2);
+    assert_eq!(link.validators, sorted(&[4, 5, 6]));
 }

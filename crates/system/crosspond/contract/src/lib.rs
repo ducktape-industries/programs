@@ -11,6 +11,7 @@ pub use abi::chain::{
     BLOCK_ENVELOPE, BORSH_LENGTH, BORSH_TAG, BORSH_U64, FRAME_ENVELOPE, PROGRAM_ID,
 };
 use abi::open::Open;
+pub use abi::protocol::Beginning;
 pub use abi::prove::{CertificateKind, Header, LONGEST_OP_PROOF, StateProof};
 pub use abi::role::halo::{Coordinator, Coordinators};
 use abi::{BLOCK_BYTES, BlobId, Refusal};
@@ -660,6 +661,29 @@ pub enum Op {
         packet: [u8; 32],
         brought: CallBrought,
     } = 64,
+    JoinFounded {
+        network: NetworkId,
+        name: String,
+        genesis: u64,
+        beginning: Beginning,
+        links: Vec<Header>,
+        header: Header,
+        peer: LinkId,
+        opened: StateProof,
+        halos: Vec<Relay>,
+        halos_proof: StateProof,
+    } = 65,
+}
+
+impl Op {
+    pub fn joins(&self) -> Option<(NetworkId, LinkId)> {
+        match self {
+            Op::Join { network, peer, .. } | Op::JoinFounded { network, peer, .. } => {
+                Some((*network, *peer))
+            }
+            _ => None,
+        }
+    }
 }
 
 /// What one network's crosspond says to the other's of a packet the other sent it, by the packet's

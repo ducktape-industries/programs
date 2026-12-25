@@ -85,6 +85,19 @@ pub(super) fn joining() -> NetworkId {
     sha256(&block)
 }
 
+pub(super) fn beginning(version: abi::version::Version, seeds: &[u64]) -> Beginning {
+    let mut beginning = Beginning {
+        version: version as u64,
+        epoch_length: 64,
+        validators: Vec::new(),
+    };
+    if beginning.names_validators() {
+        beginning.validators = seat_keys(seeds);
+        beginning.validators.sort();
+    }
+    beginning
+}
+
 pub(super) fn joining_relays() -> Vec<Relay> {
     vec![Relay {
         key: vec![3; 32],

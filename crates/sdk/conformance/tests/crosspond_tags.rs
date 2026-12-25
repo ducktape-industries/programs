@@ -1,8 +1,8 @@
 use abi::Refusal;
 use crosspond_contract::{
-    Acked, CertificateKind, Door, Header, Holder, LinkId, Op, Opened, Packet, Proven, ProvenAck,
-    ProvenLow, Query, Relay, Reply, Settled, StateProof, Status, commitment_key, halos_key,
-    low_key, opened_key, relays_key, settled_key,
+    Acked, Beginning, CertificateKind, Door, Header, Holder, LinkId, Op, Opened, Packet, Proven,
+    ProvenAck, ProvenLow, Query, Relay, Reply, Settled, StateProof, Status, commitment_key,
+    halos_key, low_key, opened_key, relays_key, settled_key,
 };
 
 fn tag(value: &impl borsh::BorshSerialize) -> u8 {
@@ -325,6 +325,25 @@ fn the_crosspond_role_takes_its_ops_at_their_tags() {
                     key: vec![3; 32],
                     at: "halo.example:9100".into(),
                 }],
+            },
+        ),
+        (
+            65,
+            Op::JoinFounded {
+                network,
+                name: "testpond".into(),
+                genesis: 1,
+                beginning: Beginning {
+                    version: 21,
+                    epoch_length: 64,
+                    validators: vec![vec![2; 32]],
+                },
+                links: vec![header()],
+                header: header(),
+                peer: 9,
+                opened: proof(),
+                halos: Vec::new(),
+                halos_proof: proof(),
             },
         ),
     ];

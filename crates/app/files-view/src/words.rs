@@ -341,8 +341,8 @@ pub fn naming(naming: Naming) -> &'static str {
 /// What a removal's form says it does.
 pub fn removes(path: &str, folder: bool) -> String {
     match folder {
-        true => format!("{path} and everything in it go from the next snapshot on."),
-        false => format!("Delete {path}? Earlier snapshots keep this file."),
+        true => format!("Delete {path} and everything in it? Deleted files can't be restored."),
+        false => format!("Delete {path}? A deleted file can't be restored."),
     }
 }
 

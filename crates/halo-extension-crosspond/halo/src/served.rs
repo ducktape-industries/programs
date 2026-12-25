@@ -214,11 +214,7 @@ async fn paired(
 }
 
 async fn joined(ctx: &Ctx, network: NetworkId, peer: LinkId, op: Op) -> Result<(), Refusal> {
-    let named = matches!(
-        &op,
-        Op::Join { network: joining, peer: their, .. } if *joining == network && *their == peer
-    );
-    if !named {
+    if op.joins() != Some((network, peer)) {
         return Err(Refusal::new(
             reason::UNAUTHORIZED,
             "a pairing stream lands only the Join of the network and link it names",
@@ -350,6 +346,7 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::SendFor { .. }
         | Op::Relays { .. }
         | Op::Join { .. }
+        | Op::JoinFounded { .. }
         | Op::Door { .. }
         | Op::Confirm { .. }
         | Op::Halos { .. }

@@ -2,7 +2,8 @@
 //! network, the packets owed over each link with their status and its acks' low-water mark,
 //! receipts and settled rows of packets taken, the ports, each link's relays, the runs whose
 //! replies settle, the ops owed back on acks, what each link opened to, the door and its joins,
-//! this network's own halos, its genesis name and time, the links its founding offered, the packet
+//! this network's own halos, its genesis name and time and what its genesis block says it began
+//! with, the links its founding offered, the packet
 //! shape this network reads and each peer proved it reads, the cards committed beside packets, and
 //! the cards taken from each link that wait for their pictures, the protocol versions each
 //! protocol role speaks here, those an earlier build kept as told and those each link proved it speaks
@@ -150,6 +151,7 @@ pub(crate) const WROTE: Map<(LinkId, Vec<u8>), Wrote> = Map::new("wrote/");
 pub(crate) const STOOD: Map<LinkId, u64> = Map::new("stood/");
 pub(crate) const REPEATED: Set<LinkId> = Set::new("repeated/");
 pub(crate) const GENESIS: Item<Genesis> = Item::new("genesis");
+pub(crate) const BEGINNING: Item<crate::Beginning> = Item::new("beginning");
 pub(crate) const OFFERED: Map<NetworkId, Anchor> = Map::new("offered/");
 pub(crate) const INTRODUCTION: Item<crate::Introduction> = Item::new("introduction");
 pub(crate) const READS: Item<u8> = Item::new("reads");

@@ -280,30 +280,7 @@ impl Awaiting for Crosspond {
             Op::DeliverPictures { link, pictures } => deliver_pictures(&ctx, link, pictures),
             Op::Hold { holder } => hold(&ctx, holder),
             Op::Relays { link, relays } => set_relays(&ctx, link, relays),
-            Op::Join {
-                network,
-                name,
-                genesis,
-                epoch_length,
-                header,
-                peer,
-                opened,
-                halos,
-                halos_proof,
-            } => {
-                let joining = Joining {
-                    network,
-                    name,
-                    genesis,
-                    epoch_length,
-                    header,
-                    peer,
-                    opened,
-                    halos,
-                    halos_proof,
-                };
-                join(&ctx, joining)
-            }
+            op @ (Op::Join { .. } | Op::JoinFounded { .. }) => join(&ctx, Joining::of(op)?),
             Op::Door { door: shape } => door(&ctx, shape),
             Op::Confirm {
                 link,

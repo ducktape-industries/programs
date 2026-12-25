@@ -9,9 +9,9 @@ use abi::{AccountNumber, BlobId, NetworkId};
 use crosspond::Genesis;
 use crosspond::placed::{self, Answered};
 use crosspond_contract::{
-    Header, Link, LinkId, Op, Packet, Picture, Place, READS_CARDS, Relay, Row, Rows, Taken, Way,
-    cards_key, commitment_key, halos_key, low_key, max_landing, max_packet, opened_key, people_key,
-    settled_key,
+    Beginning, Header, Link, LinkId, Op, Packet, Picture, Place, READS_CARDS, Relay, Row, Rows,
+    Taken, Way, cards_key, commitment_key, halos_key, low_key, max_landing, max_packet, opened_key,
+    people_key, settled_key,
 };
 use program::{Ctx, Error};
 
@@ -398,21 +398,58 @@ async fn join(
              head tries again",
         ));
     };
-    let join = Op::Join {
-        network,
-        name,
-        genesis: time,
-        epoch_length,
-        header,
-        peer: link,
-        opened,
-        halos,
-        halos_proof,
+    let join = match placed::beginning(ctx, &crosspond)? {
+        None => Op::Join {
+            network,
+            name,
+            genesis: time,
+            epoch_length,
+            header,
+            peer: link,
+            opened,
+            halos,
+            halos_proof,
+        },
+        Some(beginning) => Op::JoinFounded {
+            links: led(ctx, &name, &beginning, &header).await?,
+            network,
+            name,
+            genesis: time,
+            beginning,
+            header,
+            peer: link,
+            opened,
+            halos,
+            halos_proof,
+        },
     };
     match there.ask(ctx, &Ask::Join(Box::new(join))).await? {
         Told::Landed(landed) => landed.map_err(program::kernel::error_from),
         _ => Err(program::wrong_state("the relay answered Join with another")),
     }
+}
+
+async fn led(
+    ctx: &Ctx,
+    name: &str,
+    beginning: &Beginning,
+    header: &Header,
+) -> Result<Vec<Header>, Error> {
+    let mut links = Vec::new();
+    if placed::leads(ctx, name, beginning, header) {
+        return Ok(links);
+    }
+    let mut trusting = Trusting {
+        epoch: 0,
+        validators: seated(&beginning.validators),
+    };
+    let page = async |_: &mut Vec<Header>, after: Option<u64>| hosted::changes(ctx, after).await;
+    let land = async |links: &mut Vec<Header>, header| {
+        links.push(header);
+        Ok(())
+    };
+    catch_up(&mut links, &mut trusting, page, land).await?;
+    Ok(links)
 }
 
 /// One link as this end writes over it: its handle here, the other network's name and the newest
