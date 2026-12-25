@@ -128,8 +128,9 @@ Closing writes each block's shape as it stands (or `Removed`); opening writes ea
 before the edit (or `New`). Both are read from the rows kept before the change, so a closed run
 never carries another author's edit, and a refused edit writes nothing. Two people typing in
 different blocks keep one run each; taking turns in one block splits their runs. A run nobody closes
-stays open, and `Freeze` closes every open run on its page. Old apps, new apps and agents leave the
-same history, since the rule is the program's and `Edit` is unchanged.
+stays open, however long ago its last edit was, so an open run does not say that its author is at
+work (`Presence` says who is on the page), and `Freeze` closes every open run on its page. Old apps,
+new apps and agents leave the same history, since the rule is the program's and `Edit` is unchanged.
 
 Each block keeps its own history beside its page's: every `Edit` writes, for each block it
 changes, the run's row in `blockrun/` and the author's row in `author/`, both with the edit's
@@ -406,7 +407,8 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
   block; null for a removed or missing page or block), `Held { limit }` (the next rows of the hand stream) and
   `Holds { message_id }` (whether a note by that message id has not been handed yet).
 - `Editing { page, list }` (in block order, each block an open run holds with that run's
-  author: who is editing which block now, as History's runs say). `EditingOf { page, blocks,
+  author, however long ago its last edit was: a run says which edits belong together, never that
+  its author is at work now, which only `Presence`'s tracks say of a person). `EditingOf { page, blocks,
   list }` answers the same for the blocks given, in the order asked, leaving out one no open run
   holds: what a reader asks of a few blocks alone.
 - `BlockRuns { page, block, list }` (the runs that edited one block, the one opened last first,
@@ -622,7 +624,7 @@ shows, and the title of each page asked for. A `[[` menu lists the first pages o
 the ones `Search` finds by title, and an `@` menu the people identity finds by name; every other
 name drawn is asked of identity for the accounts drawn alone. Of the open page the view keeps its
 row (`Page`), which says that it moved, that it was deleted or that this account may no longer read
-it; its pictures, each on its file, so one replaced is drawn anew; its editors (`Editing`), the
+it; its pictures, each on its file, so one replaced is drawn anew; the
 comment counts of its blocks (conversations `Parts`), whether anyone commented on the page itself
 (`Started`, since `Parts` lists no page's own conversation) and who works for each block
 (harness `MarksInParts`). While an agent's mark at a block runs a tool of the kind that looks, a
@@ -633,7 +635,8 @@ as the block nears the screen, and again when that block's comments move.
 
 The History side reads the page's runs by their heads (`RunHeads`), the blocks of the run opened as
 far as it is scrolled (`RunBlocks`) and, while a version is compared with, who changed each block
-since (`ChangedSince`).
+since (`ChangedSince`). A block of a run is one text, so it wraps in a narrow side: what was cut and
+what was written in it, or what kind of block it is where it never held a word.
 
 A line of the page is drawn again only when what it is drawn from moved, so a letter, a scroll or
 an edit that arrives costs what is on screen and never what the page holds.

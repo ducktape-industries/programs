@@ -63,7 +63,6 @@ fn every_kind() -> Tree {
 fn opened(width: f32, touch: bool) -> (TestAppContext, Entity<Pages>) {
     paged(width, touch, |view| {
         view.doc = Some(Doc::of(page(), Sync::of(1, 0, every_kind()), 100));
-        *view.open_page.editing = Loadable::Ready(Vec::new());
         *view.open_page.talk.parts = Loadable::Ready(Vec::new());
     })
 }
@@ -109,13 +108,6 @@ const MOVES: &[fn(&mut Pages)] = &[
     },
     |view| view.show_comments(PLAIN),
     |view| view.open_page.talk.open = None,
-    |view| {
-        *view.open_page.editing = Loadable::Ready(vec![pages::Editor {
-            block: LAST,
-            by: 17,
-        }])
-    },
-    |view| *view.open_page.editing = Loadable::Ready(Vec::new()),
     |view| view.open_page.focus = Focus::on(Some(PLAIN)),
     |view| view.open_page.focus = Focus::on(Some(LAST)),
     |view| view.open_page.focus = Focus::on(None),
@@ -151,6 +143,16 @@ const MOVES: &[fn(&mut Pages)] = &[
 fn follows_every_move((mut cx, pages): (TestAppContext, Entity<Pages>)) {
     cx.memo_checks(true);
     cx.simulate_range("pages-rows", 0..12);
+    cx.update(&pages, |view, _, cx| {
+        view.hears_editing(17, LAST, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(&pages, |view, _, cx| {
+        view.open_page.present = Default::default();
+        cx.notify();
+    });
+    cx.run_until_parked();
     for moves in MOVES {
         cx.update(&pages, |view, _, cx| {
             moves(view);

@@ -5,11 +5,10 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 use std::rc::Rc;
 
-use identity_contract::Being;
 use mention_view::MentionChoice;
 use pages_contract::{BlockId, Marked, PageId, Style, TITLE};
 use view::accounts::Principal;
-use view::faces::{Faces, Known};
+use view::faces::Faces;
 use view::prelude::*;
 
 use crate::Pages;
@@ -149,14 +148,6 @@ async fn commenters(host: Host, page: PageId, block: BlockId) -> Result<Vec<u64>
     Ok(by.collect())
 }
 
-async fn editing(host: Host, page: Option<PageId>) -> Result<Vec<pages_contract::Editor>, Error> {
-    let Some(page) = page else {
-        return Ok(Vec::new());
-    };
-    host.query_all(|list| pages_contract::ask::Editing { page, list })
-        .await
-}
-
 fn block_of(part: &conversations_contract::PartHead) -> Option<BlockId> {
     match part.anchor.as_slice() {
         [part] if part.kind == pages_contract::discussed::BLOCK => part.id.parse().ok(),
@@ -166,7 +157,6 @@ fn block_of(part: &conversations_contract::PartHead) -> Option<BlockId> {
 
 impl Pages {
     pub(crate) fn read_discussion(&mut self, cx: &mut Context<Self>) {
-        self.read_editing(cx);
         self.read_presence(cx);
         self.read_parts(cx);
         self.read_spoken_on(cx);
@@ -176,15 +166,6 @@ impl Pages {
 
     pub(crate) fn stored(&self) -> Rc<conversations_contract::view::Stored> {
         self.stored.ready().cloned().unwrap_or_default()
-    }
-
-    fn read_editing(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
-            self,
-            |view| &mut view.open_page.editing,
-            |view, reading| editing(reading.host(), view.shown_page()),
-            Self::read_editing,
-        );
     }
 
     pub(crate) fn read_parts(&mut self, cx: &mut Context<Self>) {
@@ -282,23 +263,6 @@ impl Pages {
         let on_page = *self.open_page.talk.is_page_spoken_on.ready()?;
         let on_blocks: usize = self.discussed_blocks().values().sum();
         (!on_page && on_blocks > 0).then_some(on_blocks)
-    }
-
-    pub(crate) fn agents_editing(&self) -> Vec<pages_contract::Editor> {
-        let open = self
-            .open_page
-            .editing
-            .ready()
-            .map(Vec::as_slice)
-            .unwrap_or_default();
-        let acts_unseen = |by: u64| {
-            let being = self.faces().of(by).being;
-            matches!(being, Known::Is(Being::Agent { .. } | Being::Program))
-        };
-        (open.iter())
-            .filter(|editor| acts_unseen(editor.by))
-            .cloned()
-            .collect()
     }
 
     pub(crate) fn open_message(

@@ -220,13 +220,11 @@ pub(crate) fn reading(
 }
 
 impl Pages {
-    pub(crate) fn sections(&self, agents: &[Editor]) -> BTreeMap<BlockId, BTreeSet<u64>> {
+    pub(crate) fn sections(&self) -> BTreeMap<BlockId, BTreeSet<u64>> {
         let Some(doc) = &self.doc else {
             return BTreeMap::new();
         };
-        let mut editors = self.people_editing();
-        editors.extend(agents.iter().cloned());
-        sections(doc, &editors, self.me)
+        sections(doc, &self.people_editing(), self.me)
     }
 
     pub(crate) fn settle_headings(&mut self, moved: &Moved) {

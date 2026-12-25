@@ -3,9 +3,11 @@
 //! rows on screen are drawn.
 use view::design::{self, rem, space};
 use view::prelude::*;
-use view::{Div, FontWeight, Paged, Stateful, Textarea};
+use view::{
+    Div, FontWeight, HighlightStyle, Paged, Stateful, StrikethroughStyle, StyledText, Textarea,
+};
 
-use pages_contract::{RunHead, RunState, Version};
+use pages_contract::{RunHead, Version};
 
 use crate::history::{Line, Row, Viewed, difference};
 use crate::{Cx, Kit, Pages, words};
@@ -339,7 +341,6 @@ fn run_row(view: &Pages, run: &RunHead, goes_on: bool, cx: Cx, k: &Kit) -> AnyEl
         cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.expand(number, cx));
     let who = view.name_of(run.by);
     let wearer = view.faces().of(run.by);
-    let editing = run.state == RunState::Open;
     div()
         .id(ElementId::Name(format!("pages-run-{number}").into()))
         .p(space::SM)
@@ -379,15 +380,6 @@ fn run_row(view: &Pages, run: &RunHead, goes_on: bool, cx: Cx, k: &Kit) -> AnyEl
                         theme.accent,
                         theme.accent_soft,
                     ))
-                })
-                .when(editing, |row| {
-                    row.child(design::badge(
-                        ElementId::Name(format!("pages-run-{number}-editing").into()),
-                        words::EDITING,
-                        &k.ladder,
-                        theme.warning,
-                        theme.warning_soft,
-                    ))
                 }),
         )
         .into_any_element()
@@ -395,12 +387,39 @@ fn run_row(view: &Pages, run: &RunHead, goes_on: bool, cx: Cx, k: &Kit) -> AnyEl
 
 fn line_of(view: &Pages, line: &Line, k: &Kit) -> AnyElement {
     let theme = k.theme;
-    let before = line.before.clone().unwrap_or_default();
     let stands = view.doc.as_ref().map(|doc| &doc.sync.heard);
     let after = stands.and_then(|now| line.after(now));
-    let gone = after.is_none();
-    let after = after.unwrap_or_default();
-    let (kept, cut, added, rest) = difference(&before, &after);
+    let [before, now] = words::changed(line.before.as_ref(), after.as_ref());
+    let (kept, cut, added, rest) = difference(&before, &now);
+    let happened = match (line.before.is_none(), after.is_none()) {
+        (true, true) => words::ADDED_AND_REMOVED,
+        (true, false) => words::ADDED,
+        (false, true) => words::REMOVED,
+        (false, false) => "",
+    };
+    let gap = match happened.is_empty() | (before.is_empty() & now.is_empty()) {
+        true => "",
+        false => " ",
+    };
+    let gone = HighlightStyle {
+        color: Some(theme.warning),
+        strikethrough: Some(StrikethroughStyle {
+            thickness: px(1.),
+            color: None,
+        }),
+        ..HighlightStyle::default()
+    };
+    let new = HighlightStyle {
+        color: Some(theme.foreground),
+        background_color: Some(theme.accent_soft),
+        ..HighlightStyle::default()
+    };
+    let from = happened.len() + gap.len() + kept.len();
+    let between = from + cut.len();
+    let looks = [(from..between, gone), (between..between + added.len(), new)];
+    let said = [happened, gap, kept, cut, added, rest].concat();
+    let said = StyledText::new(said)
+        .with_highlights(looks.into_iter().filter(|(part, _)| !part.is_empty()));
     div()
         .id(ElementId::Name(
             format!("pages-run-line-{}", line.block).into(),
@@ -409,33 +428,8 @@ fn line_of(view: &Pages, line: &Line, k: &Kit) -> AnyElement {
         .border_l_2()
         .border_color(theme.border)
         .whitespace_normal()
-        .flex()
-        .flex_wrap()
         .text_size(design::text::SECONDARY)
-        .when(line.before.is_none(), |row| {
-            row.child(
-                div()
-                    .text_color(theme.muted)
-                    .pr(space::XS)
-                    .child(words::ADDED),
-            )
-        })
-        .when(gone, |row| {
-            row.child(
-                div()
-                    .text_color(theme.muted)
-                    .pr(space::XS)
-                    .child(words::REMOVED),
-            )
-        })
-        .child(div().text_color(theme.muted).child(kept.to_owned()))
-        .child(
-            div()
-                .line_through()
-                .text_color(theme.warning)
-                .child(cut.to_owned()),
-        )
-        .child(div().bg(theme.accent_soft).child(added.to_owned()))
-        .child(div().text_color(theme.muted).child(rest.to_owned()))
+        .text_color(theme.muted)
+        .child(said)
         .into_any_element()
 }

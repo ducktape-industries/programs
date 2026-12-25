@@ -16,7 +16,6 @@ use crate::{Pages, offer, present, sections, sight, store};
 
 #[derive(Default)]
 pub(crate) struct OpenPage {
-    pub(crate) editing: Reread<Vec<pages_contract::Editor>>,
     pub(crate) present: present::Present,
     pub(crate) working: Reread<Vec<harness_contract::Mark>>,
     pub(crate) turns: working_view::Turns,

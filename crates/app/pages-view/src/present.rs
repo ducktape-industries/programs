@@ -1,6 +1,6 @@
 //! Who else is on the open page now and on which block: each person's view says its own over the
-//! page's live tracks, never on chain, and hears the others'. An agent opens no page, so what one
-//! edits stays the chain's to say (`discussion.rs`).
+//! page's live tracks, never on chain, and hears the others'. An agent opens no page: its work shows
+//! at the block it answers for (`working.rs`) and in each edit as it lands (`fresh.rs`).
 use std::collections::BTreeMap;
 
 use pages_contract::presence::{self, Here, Presence, Said};

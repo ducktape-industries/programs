@@ -620,14 +620,6 @@ fn inside(
         .children(held)
 }
 
-fn live_editor(view: &Pages, id: u64, marks: &Marks) -> Option<u64> {
-    let section = marks.sections.get(&id);
-    let other = |by: &u64| Some(*by) != view.me;
-    let at_the_head = |by: &u64| section.is_some_and(|section| section.contains(by));
-    let agent = marks.agents.get(&id).copied();
-    agent.filter(other).filter(|by| !at_the_head(by))
-}
-
 fn section_marks(view: &Pages, head: u64, editing: &BTreeSet<u64>, k: &Kit) -> Stateful<Div> {
     let theme = k.theme;
     let faces = editing.iter().map(|by| {
@@ -763,26 +755,15 @@ fn working_marks(id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Vec<Stateful<Div>> 
 }
 
 fn lane(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<Stateful<Div>> {
-    let theme = k.theme;
     let count = marks.comments.get(&id).copied().unwrap_or_default();
     let section = marks.sections.get(&id);
     let byline = marks.bylines.get(&id);
-    let live = live_editor(view, id, marks);
     let section = section.map(|section| section_marks(view, id, section, k));
     let quiet = (count == 0) & !offers_comment(view, id, k);
-    if byline.is_none() & live.is_none() & quiet & section.is_none() {
+    if byline.is_none() & quiet & section.is_none() {
         return None;
     }
     let byline = byline.map(|byline| faces(view, id, byline, k));
-    let live = live.map(|by| {
-        let name = view.name_of(by);
-        div()
-            .id(ElementId::Name(format!("pages-row-{id}-face").into()))
-            .flex_none()
-            .role(Role::Image)
-            .aria_label(words::editing(&name))
-            .child(design::face(view.faces().of(by), k.ladder.avatar, &theme))
-    });
     let comments = comments(view, id, marks, cx, k);
     Some(
         div()
@@ -795,7 +776,6 @@ fn lane(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<Statefu
             .items_center()
             .gap(space::XS)
             .children(byline.into_iter().flatten())
-            .children(live)
             .children(comments)
             .children(section),
     )
@@ -1975,10 +1955,10 @@ mod row_tests {
                 view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree()), 100));
                 view.open_page.focus = Focus::on((state == 1).then_some(5));
                 view.accounts.meet([agent(17)]);
-                *view.open_page.editing = match state == 2 {
-                    true => Loadable::Ready(vec![pages::Editor { block: 5, by: 17 }]),
-                    false => Loadable::Idle,
-                };
+                view.open_page.present = Default::default();
+                if state == 2 {
+                    view.hears_editing(17, 5, cx);
+                }
                 view.open_page.history.changed = Rc::new(match state == 3 {
                     true => [(5, 17)].into(),
                     false => Default::default(),
@@ -2558,7 +2538,7 @@ mod row_tests {
             view.me = Some(15);
             view.doc = Some(Doc::of(page(), Sync::of(1, 0, table()), 100));
             view.accounts.meet([agent(17)]);
-            *view.open_page.editing = Loadable::Ready(vec![pages::Editor { block: 5, by: 17 }]);
+            view.hears_editing(17, 5, cx);
             cx.notify();
         });
         cx.run_until_parked();
@@ -3046,13 +3026,8 @@ mod row_tests {
                 view.me = Some(15);
                 view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree()), 100));
                 view.accounts.meet([agent(17)]);
-                *view.open_page.editing = Loadable::Ready(vec![
-                    pages::Editor { block: 5, by: 17 },
-                    pages::Editor {
-                        block: pages::TITLE,
-                        by: 15,
-                    },
-                ]);
+                view.hears_editing(17, 5, cx);
+                view.hears_editing(15, pages::TITLE, cx);
                 cx.notify();
             });
             cx.run_until_parked();
@@ -3063,8 +3038,6 @@ mod row_tests {
             }
             let mine = format!("pages-section-{title}-by-15");
             assert!(cx.find(&mine).is_none(), "at {width}");
-            let laned = width == 1800.;
-            assert_eq!(cx.find("pages-row-5-face").is_some(), laned, "at {width}");
         }
     }
 
@@ -3239,10 +3212,6 @@ mod row_tests {
             view.chain = CHAIN.into();
             view.doc = Some(Doc::of(page(), Sync::of(1, 0, two_blocks()), 100));
             view.accounts.meet([agent(17)]);
-            *view.open_page.editing = Loadable::Ready(vec![
-                pages::Editor { block: 5, by: 17 },
-                pages::Editor { block: 6, by: 17 },
-            ]);
             set(view);
             cx.notify();
         });
@@ -3322,7 +3291,6 @@ mod row_tests {
         ]);
         discussed_on(width, touch, |view| {
             view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree), 100));
-            *view.open_page.editing = Loadable::Ready(Vec::new());
             *view.open_page.talk.parts = Loadable::Ready(Vec::new());
         })
     }
@@ -3626,17 +3594,14 @@ mod row_tests {
         let row = row.style().clone();
         let words = Some(words_in(720.).into());
         for (width, laned) in [(864., true), (2000., true), (863., false), (600., false)] {
-            let cx = discussed(width, |view| {
-                let editors = (28..38).map(agent);
-                view.accounts = Accounts::holding(editors.chain([person(17, "ada")]));
+            let (mut cx, pages) = paged(width, false, |view| {
+                view.accounts = agent_named();
                 let held = harness::Mark {
                     state: harness::ActivityState::Held,
                     ..at_work(5, 17)
                 };
                 view.open_page.working =
                     view::Reread::from(Loadable::Ready(vec![held, at_work(5, 18)]));
-                *view.open_page.editing =
-                    Loadable::Ready((28..38).map(|by| pages::Editor { block: 5, by }).collect());
                 view.open_page.talk.commenters = [(
                     5,
                     crate::discussion::Commenters {
@@ -3647,6 +3612,13 @@ mod row_tests {
                 .into();
                 *view.open_page.talk.parts = Loadable::Ready(vec![heard(5, 2)]);
             });
+            cx.update(&pages, |view, _, cx| {
+                for by in 28..38 {
+                    view.hears_editing(by, 5, cx);
+                }
+                cx.notify();
+            });
+            cx.run_until_parked();
             assert!(cx.has_text("received, waiting its turn"), "{width}");
             let under = cx.style("pages-row-5-working");
             assert_eq!(under.flex_wrap, row.flex_wrap, "{width}");

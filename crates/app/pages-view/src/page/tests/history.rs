@@ -1,6 +1,6 @@
 //! What the side draws and asks for of a page's history follows what is on screen, whatever the page
 //! or one run of it holds.
-use super::left::{at_plans_of, line_id};
+use super::left::{Send, at_plans_of, line_id};
 use super::*;
 
 type Asked = view::methods::Query<pages::Pages>;
@@ -111,13 +111,50 @@ fn pages_of_the_run(cx: &TestAppContext) -> usize {
 }
 
 #[test]
+fn a_run_is_new_where_someone_else_wrote_it_and_an_open_one_says_nobody_is_editing() {
+    let (mut cx, pages, chain) = at_plans_of(SHORT);
+    cx.simulate_resize(1800., 1000.);
+    cx.host().handle::<Asked>(move |query| {
+        Ok(match query {
+            Query::RunHeads { .. } => {
+                let mine = pages::RunHead {
+                    by: 15,
+                    state: pages::RunState::Open,
+                    ..ran(9)
+                };
+                return heads(vec![mine, ran(8)], None);
+            }
+            Query::Versions { .. } => Reply::Versions(answered(Vec::new())),
+            Query::Cursor { .. } => Reply::Cursor(7),
+            query => return chain.answer(query),
+        })
+    });
+    cx.host().handle::<Send>(|_| {
+        Ok(Submitted::Applied {
+            frame: FRAME,
+            until: UNTIL,
+            output: Vec::new(),
+        })
+    });
+    cx.update(&pages, |view, _, cx| view.show_history(cx));
+    cx.run_until_parked();
+    assert!(cx.find("pages-run-8-new").is_some());
+    assert!(cx.find("pages-run-9-open").is_some());
+    assert!(cx.find("pages-run-9-new").is_none(), "the reader's own");
+    assert!(!cx.has_text("Editing"));
+}
+
+#[test]
 fn a_run_opens_on_what_is_on_screen_and_is_read_as_far_as_it_is_scrolled() {
     let [short, long] = [SHORT, LONG].map(|lines| {
         let mut cx = beside_its_history(lines);
         assert_eq!(pages_of_the_run(&cx), 0, "none is read before it is opened");
         cx.simulate_click("pages-run-9-open");
         let opened = (lowered(&cx), pages_of_the_run(&cx));
-        assert!(cx.has_text("was"), "what the first line said");
+        assert!(
+            cx.has_text("wasline 0"),
+            "what the first line said and says"
+        );
         assert!(cx.find("pages-run-line-1059").is_none());
         cx.simulate_range(ROWS, 50..64);
         assert!(
@@ -151,4 +188,84 @@ fn a_page_compared_with_a_version_draws_the_lines_that_changed_since() {
         lowered(&cx)
     });
     assert_eq!(short, long, "nodes lowered");
+}
+
+#[test]
+fn a_line_of_a_run_is_one_text_and_a_block_without_words_says_what_it_is() {
+    use pages::{After, Before, Kind};
+    let (mut cx, pages, chain) = at_plans_of(SHORT);
+    cx.simulate_resize(1800., 1000.);
+    let blocks = [
+        (
+            Before::Shape(hash_of(0)),
+            After::Shape(hash_of(1)),
+            "Buy milkbread today",
+        ),
+        (Before::New, After::Shape(hash_of(2)), "Added Divider"),
+        (Before::New, After::Shape(hash_of(3)), "Added Empty line"),
+        (
+            Before::Shape(hash_of(4)),
+            After::Removed,
+            "Removed Table cell",
+        ),
+        (Before::New, After::Removed, "Added, then removed"),
+    ];
+    let shapes = [
+        (Kind::Paragraph, "Buy milk today"),
+        (Kind::Paragraph, "Buy bread today"),
+        (Kind::Divider, ""),
+        (Kind::Paragraph, ""),
+        (Kind::Cell, ""),
+    ];
+    let (count, held) = (blocks.len() as u64, blocks.clone());
+    cx.host().handle::<Asked>(move |query| {
+        Ok(match query {
+            Query::RunHeads { .. } => {
+                let run = pages::RunHead {
+                    blocks: count,
+                    ..ran(9)
+                };
+                return heads(vec![run], None);
+            }
+            Query::RunBlocks { .. } => {
+                let ran = held.iter().enumerate();
+                let ran = ran.map(|(at, (before, after, _))| pages::RunBlock {
+                    block: 1 + at as u64,
+                    before: before.clone(),
+                    after: after.clone(),
+                });
+                Reply::RunBlocks(PageRows {
+                    items: ran.collect(),
+                    next: None,
+                })
+            }
+            Query::Versions { .. } => Reply::Versions(answered(Vec::new())),
+            Query::Shapes { hashes, .. } => {
+                let kept = hashes.into_iter().map(|hash| {
+                    let at = shapes.iter().zip(0..).find(|(_, at)| hash_of(*at) == hash);
+                    let ((kind, text), _) = at.expect("a shape of this test");
+                    pages::KeptShape {
+                        hash,
+                        shape: Some(pages::Shape {
+                            parent: None,
+                            pos: vec![1],
+                            kind: kind.clone(),
+                            text: (*text).into(),
+                            marks: Vec::new(),
+                            checked: false,
+                        }),
+                    }
+                });
+                Reply::Shapes(answered(kept.collect()))
+            }
+            query => return chain.answer(query),
+        })
+    });
+    cx.update(&pages, |view, _, cx| view.show_history(cx));
+    cx.run_until_parked();
+    cx.simulate_click("pages-run-9-open");
+    cx.run_until_parked();
+    for (.., said) in blocks {
+        assert!(cx.has_text(said), "{said}");
+    }
 }

@@ -321,7 +321,7 @@ pub enum After {
     Shape(Hash),
 }
 
-/// Whether a run's author is still editing its blocks.
+/// Whether an edit by a run's author would still join it, however long ago the last one was.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum RunState {
     /// Its author's edits still extend it.
@@ -393,7 +393,7 @@ pub struct ChangedBlock {
     pub by: AccountNumber,
 }
 
-/// A block someone is editing now: the author whose open run of edits holds it.
+/// A block an open run of edits holds, and that run's author, who may have left long ago.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Editor {
     pub block: BlockId,
@@ -532,7 +532,7 @@ pub enum Query {
     #[tool_query(description = "A page of the pages of a place in id order, each with the page it is under and its title; a removed page is left out, so a page of answers may hold fewer than its limit and still go on.", example = crate::examples::placed)]
     Placed { place: Place, list: PageRequest } = 3,
     #[ask(Reply::Runs(PageResponse<crate::Run>))]
-    #[tool_query(description = "A page of one page's runs, the one edited last first: each is one author's edits over a set of blocks from one seq to another, with each block's shape hash before (new: the run made it) and after (open: still being edited, so read it from blocks; removed). A run may hold thousands of blocks: run_heads names each run without them, and run_blocks pages through one run's.", example = crate::examples::runs)]
+    #[tool_query(description = "A page of one page's runs, the one edited last first: each is one author's edits over a set of blocks from one seq to another, with each block's shape hash before (new: the run made it) and after (open: the run is not closed, so read it from blocks; removed). A run may hold thousands of blocks: run_heads names each run without them, and run_blocks pages through one run's.", example = crate::examples::runs)]
     Runs { page: PageId, list: PageRequest } = 4,
     #[ask(Reply::Versions(PageResponse<crate::Version>))]
     #[tool_query(description = "A page of one page's frozen versions, newest first: each with its number, the page seq it froze at, who froze it and its note.", example = crate::examples::versions)]
@@ -565,10 +565,10 @@ pub enum Query {
         list: PageRequest,
     } = 9,
     #[ask(Reply::Editing(PageResponse<crate::Editor>))]
-    #[tool_query(description = "A page of the blocks of a page someone is editing now, in block order: each with the author whose open run of edits holds it, until another author edits the block, the author moves to other blocks, or the page is frozen.", example = crate::examples::editing)]
+    #[tool_query(description = "A page of the blocks of a page that an open run of edits holds, in block order, each with that run's author. A run stays open, however long ago its last edit was, until another author edits one of its blocks, its author edits elsewhere on the page, or the page is frozen, so this says whose edits belong together and not who is at work now.", example = crate::examples::editing)]
     Editing { page: PageId, list: PageRequest } = 12,
     #[ask(Reply::BlockRuns(PageResponse<crate::BlockRun>))]
-    #[tool_query(description = "A page of the runs that edited one block, the one opened last first: each with its author, the seq it opened at, the seq of its last edit to this block, whether it is open, and this block's shape hash before it (new: the run made it) and after it (open: still being edited, so read it from blocks; removed).", example = crate::examples::block_runs)]
+    #[tool_query(description = "A page of the runs that edited one block, the one opened last first: each with its author, the seq it opened at, the seq of its last edit to this block, whether it is open, and this block's shape hash before it (new: the run made it) and after it (open: the run is not closed, so read it from blocks; removed).", example = crate::examples::block_runs)]
     BlockRuns {
         page: PageId,
         block: BlockId,
@@ -629,7 +629,7 @@ pub enum Query {
     #[tool_query(description = "For conversations: the conversation place an object pages tells attribution about sits at: a page <page> and a version <page>.v<n> at the page's own conversation, a block <page>.<block> at the page's [block:<block>] part, where its comments are; null for a removed or missing page or block, and for a page kept in a Personal Workspace to any reader but its keeper, conversations and the chain.", example = crate::examples::place_of)]
     PlaceOf { kind: String, id: String } = 28,
     #[ask(Reply::Editing(PageResponse<crate::Editor>))]
-    #[tool_query(description = "Of the blocks of a page given, the ones someone is editing now, in the order asked, each with the author whose open run of edits holds it, a page at a time. What a reader asks for the blocks a block wrote.", example = crate::examples::editing_of)]
+    #[tool_query(description = "Of the blocks of a page given, the ones an open run of edits holds, however long ago its last edit was, in the order asked, each with that run's author, a page at a time. What a reader asks for the blocks a block wrote.", example = crate::examples::editing_of)]
     EditingOf {
         page: PageId,
         blocks: Vec<BlockId>,
@@ -669,7 +669,7 @@ pub enum Query {
     #[tool_query(description = "A page of one page's runs without their blocks, the one edited last first: each with its author, the seqs it goes from and to, whether it is open, the first block it edited and how many blocks it holds. What a list of runs shows; run_blocks reads the blocks of the one opened.", example = crate::examples::run_heads)]
     RunHeads { page: PageId, list: PageRequest } = 38,
     #[ask(Reply::RunBlocks(PageRows<crate::RunBlock>))]
-    #[tool_query(description = "A page of the blocks of one run of a page, in the order the run first edited them, each with its shape's hash before the run (new: the run made it) and after it (open: still being edited, so read it from blocks; removed): read the shapes with shapes. A run the page has none by answers no block.", example = crate::examples::run_blocks)]
+    #[tool_query(description = "A page of the blocks of one run of a page, in the order the run first edited them, each with its shape's hash before the run (new: the run made it) and after it (open: the run is not closed, so read it from blocks; removed): read the shapes with shapes. A run the page has none by answers no block.", example = crate::examples::run_blocks)]
     RunBlocks {
         page: PageId,
         run: u64,

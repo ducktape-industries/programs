@@ -15,6 +15,22 @@ use crate::Pages;
 use crate::hand::field_id;
 use pages_contract::presence::{self, Here};
 
+impl Pages {
+    pub(crate) fn hears_editing(&mut self, by: u64, block: u64, cx: &mut Context<Self>) {
+        let here = Here {
+            block,
+            editing: true,
+        };
+        let other = super::Other {
+            here: Some(here),
+            turn: 0,
+            _hearing: cx.spawn(async |_, _| {}),
+        };
+        let others = &mut self.open_page.present.others;
+        others.insert((by, format!("track-{by}")), other);
+    }
+}
+
 const OPEN: u64 = 7;
 const ROOM: &str = "page/7";
 const ADA: u64 = 1;

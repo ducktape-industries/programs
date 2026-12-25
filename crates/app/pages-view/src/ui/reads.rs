@@ -34,20 +34,17 @@ pub(super) struct Marks {
     pub(super) sections: BTreeMap<BlockId, BTreeSet<u64>>,
     pub(super) bylines: Rc<BTreeMap<BlockId, Byline>>,
     pub(super) working: BTreeMap<BlockId, Vec<Shown>>,
-    pub(super) agents: BTreeMap<BlockId, u64>,
     pub(super) here: BTreeMap<Beside, Vec<Person>>,
     pub(super) still: bool,
 }
 
 impl Marks {
     pub(super) fn of(view: &Pages, working: BTreeMap<BlockId, Vec<Shown>>) -> Self {
-        let agents = view.agents_editing();
         Self {
             comments: view.discussed_blocks(),
-            sections: view.sections(&agents),
+            sections: view.sections(),
             bylines: Rc::clone(view.open_page.bylines.told()),
             working,
-            agents: agents.iter().map(|agent| (agent.block, agent.by)).collect(),
             here: view.people_here(),
             still: false,
         }
@@ -65,14 +62,12 @@ impl Marks {
             sections: kept(&self.sections, blocks),
             bylines: Rc::new(kept(&self.bylines, blocks)),
             working: kept(&self.working, blocks),
-            agents: kept(&self.agents, blocks),
             here: here.map(|(at, people)| (*at, people.clone())).collect(),
             still: true,
         }
     }
 
     fn people(&self) -> impl Iterator<Item = (Beside, u64)> + '_ {
-        let at_block = |(block, by): (&BlockId, &u64)| ((*block, 0), *by);
         let bylines = self.bylines.iter().flat_map(|(block, byline)| {
             let wrote = std::iter::once(byline.author).chain(byline.changer);
             let people = wrote.chain(byline.commenters.iter().copied());
@@ -82,7 +77,7 @@ impl Marks {
             .flat_map(|(block, editing)| editing.iter().map(move |by| ((*block, 0), *by)));
         let here = (self.here.iter())
             .flat_map(|(at, people)| people.iter().map(move |person| (*at, person.account)));
-        (bylines.chain(sections).chain(here)).chain(self.agents.iter().map(at_block))
+        bylines.chain(sections).chain(here)
     }
 }
 
@@ -225,7 +220,6 @@ impl Reads {
             lines.at(apart(&stood.bylines, &marks.bylines));
         }
         lines.at(apart(&stood.working, &marks.working));
-        lines.at(apart(&stood.agents, &marks.agents));
         lines.beside(apart(&stood.here, &marks.here));
         if !Rc::ptr_eq(&was.changed, &self.changed) {
             lines.at(apart(&was.changed, &self.changed));

@@ -3,6 +3,8 @@ use pages_contract::Kind;
 use view::design;
 use view::host::Ended;
 
+use crate::history::Content;
+
 pub(crate) const NAME: &str = "Pages";
 pub(crate) const PAGES: &str = "Pages";
 pub(crate) const NEW_PAGE: &str = "New page";
@@ -31,13 +33,13 @@ pub(crate) const COMMENTS: &str = "Comments";
 pub(crate) const CLOSE: &str = "Close";
 pub(crate) const REMOVED: &str = "Removed";
 pub(crate) const ADDED: &str = "Added";
+pub(crate) const ADDED_AND_REMOVED: &str = "Added, then removed";
 pub(crate) const COMMENT: &str = "Comment";
 pub(crate) const HISTORY: &str = "History";
 pub(crate) const NO_HISTORY: &str = "No edits yet";
 pub(crate) const FREEZE_NOTE: &str = "What this version is, @name to tell someone";
 pub(crate) const SINCE: &str = "Changes since";
 pub(crate) const NEW: &str = "New";
-pub(crate) const EDITING: &str = "Editing";
 pub(crate) const VIEW: &str = "View";
 pub(crate) const BACK: &str = "Back";
 pub(crate) const TURN_INTO: &str = "Turn into";
@@ -147,6 +149,24 @@ pub(crate) fn chosen(block: String, count: usize) -> String {
     match count {
         0 | 1 => block,
         many => design::heard([block, format!("{} chosen", blocks(many))]),
+    }
+}
+
+pub(crate) fn changed(before: Option<&Content>, after: Option<&Content>) -> [String; 2] {
+    let is_wordless = |held: &Content| held.text.trim().is_empty();
+    let both = [before, after];
+    if both.iter().flatten().all(|held| is_wordless(held)) {
+        return both.map(|held| held.map(|held| wordless(&held.kind)).unwrap_or_default());
+    }
+    both.map(|held| held.map(|held| held.text.clone()).unwrap_or_default())
+}
+
+fn wordless(kind: &Kind) -> String {
+    match kind {
+        Kind::Paragraph => "Empty line".to_owned(),
+        Kind::Row => "Table row".to_owned(),
+        Kind::Cell => "Table cell".to_owned(),
+        kind => self::kind(kind),
     }
 }
 

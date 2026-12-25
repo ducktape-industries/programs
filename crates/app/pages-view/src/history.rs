@@ -15,6 +15,7 @@ use view::methods::{Submit, Submitted};
 use view::prelude::*;
 use view::{Reading, TextField};
 
+use crate::block::Kind;
 use crate::sync::{Node, Says, Tree};
 use crate::{Pages, Side};
 
@@ -46,12 +47,19 @@ pub(crate) struct Opened {
     pub(crate) lines: Paged<Line, Pages>,
 }
 
-/// One block of a run as the side draws it: its text before, and how the run left it.
+/// One block of a run as the side draws it: what it held before, and how the run left it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Line {
     pub(crate) block: BlockId,
-    pub(crate) before: Option<String>,
+    pub(crate) before: Option<Content>,
     pub(crate) left: Left,
+}
+
+/// What a block was at one moment: its kind and its text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Content {
+    pub(crate) kind: Kind,
+    pub(crate) text: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -59,15 +67,18 @@ pub(crate) enum Left {
     /// The run is open: the block reads as it stands.
     Open,
     Removed,
-    Text(String),
+    Content(Content),
 }
 
 impl Line {
-    pub(crate) fn after(&self, now: &Tree) -> Option<String> {
+    pub(crate) fn after(&self, now: &Tree) -> Option<Content> {
         match &self.left {
-            Left::Open => now.nodes().get(&self.block).map(|node| node.text.clone()),
+            Left::Open => now.nodes().get(&self.block).map(|node| Content {
+                kind: node.kind.clone(),
+                text: node.text.clone(),
+            }),
             Left::Removed => None,
-            Left::Text(text) => Some(text.clone()),
+            Left::Content(content) => Some(content.clone()),
         }
     }
 }
@@ -322,7 +333,8 @@ async fn unseen(host: &Host, account: u64, page: PageId) -> Result<BTreeSet<u64>
     let list = PageRequest::default();
     let newest = host.query(pages_contract::ask::RunHeads { page, list });
     let newest = newest.await?.items.into_iter();
-    let after = newest.filter(|run| run.to_seq > through);
+    let others = newest.filter(|run| run.by != account);
+    let after = others.filter(|run| run.to_seq > through);
     Ok(after.map(|run| run.run).collect())
 }
 
@@ -340,17 +352,22 @@ fn named_hashes(blocks: &[RunBlock]) -> Vec<Hash> {
 }
 
 fn line_of(block: RunBlock, shapes: &BTreeMap<Hash, Shape>) -> Line {
-    let text_of = |hash: &Hash| shapes.get(hash).map(|shape| shape.text.clone());
+    let content_of = |hash: &Hash| {
+        shapes.get(hash).map(|shape| Content {
+            kind: shape.kind.clone(),
+            text: shape.text.clone(),
+        })
+    };
     Line {
         block: block.block,
         before: match &block.before {
             Before::New => None,
-            Before::Shape(hash) => text_of(hash),
+            Before::Shape(hash) => content_of(hash),
         },
         left: match &block.after {
             After::Open => Left::Open,
             After::Removed => Left::Removed,
-            After::Shape(hash) => text_of(hash).map_or(Left::Removed, Left::Text),
+            After::Shape(hash) => content_of(hash).map_or(Left::Removed, Left::Content),
         },
     }
 }
@@ -742,7 +759,12 @@ mod tests {
             let after = line.after(&now);
             (line.before, after)
         });
-        let said = |text: &str| Some(text.to_owned());
+        let said = |text: &str| {
+            Some(Content {
+                kind: Kind::Paragraph,
+                text: text.to_owned(),
+            })
+        };
         assert_eq!(
             drawn,
             [(said("was"), said("is")), (None, None), (None, said("was"))]
