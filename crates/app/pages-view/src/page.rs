@@ -832,7 +832,7 @@ mod tests {
     }
 
     #[test]
-    fn a_page_that_moves_reads_its_history_from_the_top_down_to_its_open_runs_and_keeps_the_rest() {
+    fn a_page_that_moves_holds_as_many_runs_as_were_read_from_the_top_and_reads_on_from_there() {
         use pages::RunState::{Closed, Open};
         let mut cx = TestAppContext::new();
         let host = cx.host();
@@ -870,22 +870,22 @@ mod tests {
         moved.store(true, std::sync::atomic::Ordering::SeqCst);
         cx.host().stand::<pages::Pages>().moved();
         cx.run_until_parked();
-        let listed = pages.read(|view| {
-            let runs = view.open_page.history.runs();
-            runs.iter()
-                .map(|run| (run.run, run.to_seq, run.state))
-                .collect::<Vec<_>>()
-        });
+        let listed = || {
+            pages.read(|view| {
+                let runs = view.open_page.history.runs().iter();
+                let runs = runs.map(|run| (run.run, run.to_seq, run.state));
+                runs.collect::<Vec<_>>()
+            })
+        };
+        let newest = [(12, 12, Closed), (9, 11, Closed), (5, 5, Closed)];
         assert_eq!(
-            listed,
-            vec![
-                (12, 12, Closed),
-                (9, 11, Closed),
-                (5, 5, Closed),
-                (3, 3, Closed)
-            ],
-            "the run that grew and closed is replaced, not repeated, and the run read further down stays"
+            listed(),
+            newest,
+            "the run that grew and closed is replaced, not repeated, and three runs were read"
         );
+        cx.update(&pages, |view, _, cx| view.more_runs(cx));
+        cx.run_until_parked();
+        assert_eq!(listed(), [&newest[..], &[(3, 3, Closed)]].concat());
     }
 
     fn part_at(block: u64, head: u64) -> conversations::PartHead {
