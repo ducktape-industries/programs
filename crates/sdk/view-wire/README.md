@@ -676,12 +676,14 @@ again after the wipe. Dust rises only where what held the node stays, so a row s
 and a screen that is left go without it.
 
 `height` eases how tall a container stands when what it holds changes. The host draws it in a frame of
-the height reached so far and cuts what is past the frame, so nothing in it is squeezed and what stands
-below it moves with it. One that also has an `enter` opens from nothing the first time it is drawn. One
-that holds nothing has no height, and shows what it held, inert, until it has closed; filled again on
-its way it opens from where it is. The node has an id, and is as tall as its content and never as its
-parent. One that holds another on its way goes with it. A `height` with no duration is applied at once
-and remembered, so the node can later close from it.
+the height reached so far and cuts what is past the frame, so nothing in it is squeezed and what
+stands below it moves with it, a node with `moves` too: while a height is on its way none slides by
+itself, and one that a frame lays elsewhere then is there at once. One that also has an `enter` opens
+from nothing the first time it is drawn. One that holds nothing has no height, and shows what it held,
+inert, until it has closed; filled again it opens from where it is, however wide it is by then. The
+node has an id, and is as tall as its content and never as its parent. One that holds another on its
+way goes with it. A `height` with no duration is applied at once and remembered, so the node can later
+close from it.
 
 `press` brings the node's `active` look and takes it away in its timing, or as `change` does where it
 names none. Its `ripple` is the mark of the press: the background of the ripple's style spreads over

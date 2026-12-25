@@ -54,7 +54,6 @@ impl Look {
 #[derive(Clone, PartialEq)]
 struct Came {
     is_new: bool,
-    settles: bool,
     turned_before_the_reader: Option<u64>,
 }
 
@@ -110,8 +109,6 @@ impl Render for Now {
 impl Now {
     fn body(&mut self, sleepers: usize, look: &Look, cx: &mut Context<Self>) -> AnyElement {
         let Look { theme, ladder, .. } = look;
-        let laying = self.lays.drawn();
-        let settling = self.settles.drawn();
         let Some(lines) = &self.lines else {
             return reading("now-reading", theme).into_any_element();
         };
@@ -162,15 +159,11 @@ impl Now {
         let unseen = self.came.turns(rows, cx);
         let came = |account: u64, may_be_new: bool| Came {
             is_new: may_be_new & unseen.contains_key(&account),
-            settles: settling == Some(account),
             turned_before_the_reader: turned.get(&account).map(|moved: &Moved<bool>| moved.times),
         };
 
         let at_work: Vec<_> = (busy.iter())
-            .map(|busy| {
-                let is_moved = laying == Some(busy.agent);
-                self.at_work_row(busy, came(busy.agent, true), is_moved, look, cx)
-            })
+            .map(|busy| self.at_work_row(busy, came(busy.agent, true), look, cx))
             .collect();
         let is_split = !at_work.is_empty() | !asleep.is_empty();
         let rule = (is_split & !rest.is_empty()).then(|| rule(look));

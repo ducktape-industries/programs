@@ -20,7 +20,7 @@ mod tests;
 mod ui;
 mod walk;
 
-use hands::{Hands, Soon};
+use hands::Hands;
 
 const SHOWING: &str = "now";
 const LINES: u64 = 4;
@@ -50,10 +50,6 @@ pub struct Now {
     stood: Option<u64>,
     #[serde(skip)]
     walk: walk::Walk,
-    #[serde(skip)]
-    lays: Soon<u64>,
-    #[serde(skip)]
-    settles: Soon<u64>,
     #[serde(skip)]
     is_narrow: bool,
     #[serde(skip)]
@@ -126,7 +122,6 @@ impl SaysWork for Now {
                 hands.let_go();
             }
         }
-        self.settles = Soon::default();
     }
 }
 

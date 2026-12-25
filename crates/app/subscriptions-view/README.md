@@ -21,14 +21,18 @@ though the Desk leaves it out: it is what everyone else sees of them.
   what it does, on the title or on a line opens the thing. A press on `3 things at once` lays the cards out in lines,
   and those at one thing share its line: how many, its title once, and a card for each under it, as many rows of them as
   they need. A thing worked on alone has its card at the head of its line and what that card does beside it.
-- **The title over the cards.** On a phone the cards stand right under the title, which is as tall as its own words, and
-  nothing moves under a hand: from the moment a finger or a pointer comes to the cards until it goes, the title keeps
-  the room it had (`Hands::title_keeps`). A longer one met on the way ends in an ellipsis within that room and shows
-  whole as the hand goes, when the cards slide to where it leaves them. They slide by themselves in that render alone
-  (`settles`), since a row that slides carries them already and would take them twice as far. A press moves them too, by
-  a line at most, so the title takes the air over the cards and what the picked card does takes a press as well: a
-  second press where the first was still opens the thing. In a window the cards stand beside the title, which keeps the
-  room of the longest that agent has.
+- **Laying out and gathering** is one movement, down and back up: the lines open to their height as the title and the
+  cards shut, each cut at its edge (`design::unfolded`), and what stands under the row goes with it. No card flies to
+  its line, since eighteen of them would cross each other and the words. Turned back halfway it goes on from where it
+  is, and work that begins or ends meanwhile only changes how far it goes. Once they lie there, the lines under one
+  that ends slide up into its place.
+- **The title over the cards.** On a phone the cards stand right under the title, which is as tall as its own words,
+  and nothing moves under a hand: from the moment a finger or a pointer comes to the cards until it goes, the title
+  keeps the room it had (`Hands::title_keeps`). A longer one met on the way ends in an ellipsis within that room and
+  shows whole as the hand goes, when the cards go with it to where it leaves them: the title's own height eases, and
+  nothing else moves them. A press may change that height too, by a line at most, so the title takes the air over the
+  cards and what the picked card does takes a press as well: a second press where the first was still opens the thing.
+  In a window the cards stand beside the title, which keeps the room of the longest that agent has.
 - **However many** (`design::Spread`). Every card of an agent stands in the room its row has, a phone's width beside the
   face or half a window, so the cards are always as many as the count says. They stand whole while they fit, then
   closer, and more than that are held as a hand of cards is: the picked one whole under the hand, the few beside it

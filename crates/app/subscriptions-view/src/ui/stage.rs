@@ -64,23 +64,22 @@ fn places_of_each_thing(works: &[(&Work, Doing)]) -> Vec<Vec<usize>> {
     lines
 }
 
-fn go_with_their_row_or_settle(name: String, settles: bool) -> Motion {
-    Motion {
-        moves: Some(Moves {
-            timing: design::CHANGE,
-            name: Some(name),
-            slides: settles,
-            ..Default::default()
-        }),
+fn card_id(work: &Work) -> String {
+    format!("now-card-{}", work.conversation)
+}
+
+fn by_its_name(work: &Work) -> Option<Moves> {
+    Some(Moves {
+        timing: design::CHANGE,
+        name: Some(card_id(work)),
         ..Default::default()
-    }
+    })
 }
 
 struct Hands<'a> {
     agent: u64,
     works: Vec<(&'a Work, Doing)>,
     place: usize,
-    is_moved: bool,
 }
 
 impl Now {
@@ -88,7 +87,6 @@ impl Now {
         &self,
         busy: &Busy,
         came: Came,
-        is_moved: bool,
         look: &Look,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
@@ -103,46 +101,56 @@ impl Now {
             agent,
             works: busy.works.iter().map(|work| (work, doing(work))).collect(),
             place: held.map_or(0, |held| held.place(conversations)),
-            is_moved,
         };
         let is_alone = hands.works.len() == 1;
         let is_laid = !is_alone & held.is_some_and(|held| held.is_laid);
         let who = self.accounts.names().spoken(&Principal::Account(agent));
+        let head = self.who_works(&hands, is_laid, look, cx);
+        let gathered = (!is_laid).then(|| self.gathered(&hands, look, cx));
+        let (words, cards) = gathered.unzip();
+        let title = design::unfolded("title", words);
         let words = design::beside(div())
             .flex()
             .flex_col()
-            .child(self.who_works(&hands, is_laid, look, cx));
-        let words = match is_laid {
-            true => words.child(self.laid_out(&hands, look, cx)),
-            false => {
-                let words = words.child(self.picked_title(&hands, look, cx));
-                match (measures.is_narrow, is_alone) {
-                    (true, true) => words.child(self.one_hand(&hands, look, cx).mt(space::SM)),
-                    (true, false) => {
-                        let cards = format!("now-cards-{agent}");
-                        let motion = go_with_their_row_or_settle(cards.clone(), came.settles);
-                        words.child(self.many_hands(&hands, look, cx).id(cards).motion(motion))
-                    }
-                    (false, true) => words.min_h(rem(measures.face)).justify_center(),
-                    (false, false) => words,
-                }
-            }
-        };
-        let beside = (!is_laid & !measures.is_narrow).then(|| {
-            let hands = match is_alone {
-                true => self.one_hand(&hands, look, cx),
-                false => self.many_hands(&hands, look, cx),
-            };
-            hands.flex_none().self_center().ml(space::SM)
-        });
+            .when(is_alone & !measures.is_narrow, |words| {
+                words.min_h(rem(measures.face)).justify_center()
+            })
+            .child(head)
+            .child(title);
+        let cards = design::unfolded("cards", cards.flatten()).w_auto();
+        let picked = div()
+            .flex()
+            .child(words)
+            .child(cards.flex_none().self_center().mt(rem(-CARD_RISES)));
+        let lines = is_laid.then(|| self.laid_out(&hands, look, cx));
+        let lines = design::unfolded("lines", lines).w_auto().mx(-space::SM);
         self.row(agent, &came, look)
             .py(rem(measures.above))
             .role(Role::Group)
             .aria_label(format!("{who}, at work"))
             .text_color(theme.foreground)
             .child(self.face_at_work(agent, came.turned_before_the_reader, look))
-            .child(words)
-            .children(beside)
+            .child(design::beside(div()).child(picked).child(lines))
+    }
+
+    fn gathered(
+        &self,
+        hands: &Hands<'_>,
+        look: &Look,
+        cx: &mut Context<Self>,
+    ) -> (Div, Option<Div>) {
+        let title = div().id("picked").flex().flex_col().motion(design::folds());
+        let title = title.child(self.picked_title(hands, look, cx));
+        let cards = match hands.works.len() {
+            1 => self.one_hand(hands, look, cx),
+            _ => self.many_hands(hands, look, cx),
+        };
+        let words = div().flex().flex_col().child(title);
+        match (look.measures.is_narrow, hands.works.len()) {
+            (true, 1) => (words.child(cards.mt(space::SM)), None),
+            (true, _) => (words.child(cards), None),
+            (false, _) => (words, Some(cards.ml(space::SM).pt(rem(CARD_RISES)))),
+        }
     }
 
     fn who_works(
@@ -283,8 +291,8 @@ impl Now {
     fn one_hand(&self, hands: &Hands<'_>, look: &Look, cx: &mut Context<Self>) -> Div {
         let measures = &look.measures;
         let (work, doing) = &hands.works[0];
-        let card = self.card(work, doing, true, true, look, cx);
-        let card = card.flex_none().w(measures.card().wide).h(rem(CARD_TALL));
+        let card = self.card(&hands.works[0], true, true, by_its_name(work), look, cx);
+        let card = card.w_full().h(rem(CARD_TALL));
         let card = match &work.link {
             Some(link) => card
                 .cursor_pointer()
@@ -294,6 +302,7 @@ impl Now {
                 .on_click(opens(link, cx)),
             None => card,
         };
+        let card = div().flex_none().w(measures.card().wide).child(card);
         let said = self.does(hands.agent, doing, look).min_w_0();
         let hand = div()
             .flex()
@@ -328,15 +337,16 @@ impl Now {
         let mut strip = design::under_hand(strip, label, &over, ladder, theme, on_hand)
             .spread(spread.clone())
             .at(Some(hands.place));
-        for (place, (work, doing)) in hands.works.iter().enumerate() {
+        for (place, hand) in hands.works.iter().enumerate() {
+            let (work, doing) = hand;
             let is_picked = place == hands.place;
             let rises = f64::from(design::rises(place, Some(hands.place))) * CARD_RISES;
             let card = self
                 .card(
-                    work,
-                    doing,
+                    hand,
                     is_picked,
                     spread.wide(place).0 >= AN_ICON_FITS.0,
+                    by_its_name(work),
                     look,
                     cx,
                 )
@@ -383,20 +393,16 @@ impl Now {
 
     fn laid_out(&self, hands: &Hands<'_>, look: &Look, cx: &mut Context<Self>) -> Div {
         let lines = places_of_each_thing(&hands.works);
-        let lines: Vec<_> = (lines.iter().enumerate())
-            .map(|(turn, places)| {
-                let turn = hands.is_moved.then_some(turn);
-                self.laid_line(hands, places, turn, look, cx)
-            })
+        let lines: Vec<_> = (lines.iter())
+            .map(|places| self.laid_line(hands, places, look, cx))
             .collect();
-        div().flex().flex_col().mt(space::XXS).children(lines)
+        div().flex().flex_col().pt(space::XXS).children(lines)
     }
 
     fn laid_line(
         &self,
         hands: &Hands<'_>,
         places: &[usize],
-        turn: Option<usize>,
         look: &Look,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
@@ -409,10 +415,16 @@ impl Now {
         let hovered = theme.surface;
         let (work, doing) = &hands.works[places[0]];
         let cards = places.iter().map(|&place| {
-            let (work, doing) = &hands.works[place];
-            self.card(work, doing, place == hands.place, true, look, cx)
-                .flex_none()
-                .size(rem(CARD_LAID))
+            self.card(
+                &hands.works[place],
+                place == hands.place,
+                true,
+                None,
+                look,
+                cx,
+            )
+            .flex_none()
+            .size(rem(CARD_LAID))
         });
         let mut cards: Vec<_> = cards.collect();
         let title = look
@@ -451,12 +463,7 @@ impl Now {
                 (things_name(work, count), head.into_any_element(), words)
             }
         };
-        let words = words
-            .id("words")
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .motion(design::appears_in_turn(turn, design::stands()));
+        let words = words.flex_1().min_w_0().flex();
         let above = match measures.is_narrow {
             true => 9.,
             false => 5.,
@@ -466,7 +473,6 @@ impl Now {
             .flex()
             .items_start()
             .gap(space::LG)
-            .mx(-space::SM)
             .px(space::SM)
             .py(rem(above))
             .hover(move |style| style.bg(hovered))
@@ -476,24 +482,28 @@ impl Now {
             .child(words);
         match &work.link {
             Some(link) => {
+                let motion = Motion {
+                    moves: design::slides().moves,
+                    ..design::changes()
+                };
                 let line = line
                     .cursor_pointer()
-                    .motion(design::ripples(theme.accent, design::changes()))
+                    .motion(design::ripples(theme.accent, motion))
                     .role(Role::Button)
                     .focusable()
                     .on_click(opens(link, cx));
                 design::pressed_row(line, ladder)
             }
-            None => line,
+            None => line.motion(design::slides()),
         }
     }
 
     fn card(
         &self,
-        work: &Work,
-        doing: &Doing,
+        (work, doing): &(&Work, Doing),
         is_picked: bool,
         has_room: bool,
+        moves: Option<Moves>,
         look: &Look,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
@@ -518,17 +528,12 @@ impl Now {
             .flex_none()
             .into_any_element(),
         };
-        let id = format!("now-card-{}", work.conversation);
         let motion = Motion {
-            moves: Some(Moves {
-                timing: design::CHANGE,
-                name: Some(id.clone()),
-                ..Default::default()
-            }),
+            moves,
             ..design::ripples(ink, design::changes())
         };
         div()
-            .id(id)
+            .id(card_id(work))
             .flex()
             .items_center()
             .justify_center()

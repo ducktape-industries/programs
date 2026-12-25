@@ -6,42 +6,68 @@ use crate::wire::{ElementIdWire, Live, Node, Pose, StyleId, Styles, TooltipRespo
 use gpui::{AbsoluteLength, DefiniteLength, Fill, Hsla, Length, Refineable as _, StyleRefinement};
 use std::collections::HashMap;
 
-pub(crate) type EasedLooks = HashMap<Vec<ElementIdWire>, StyleRefinement>;
+/// Where a node stands as the host follows it from one frame to the next: its path, or its path in the
+/// nearest node that holds it by a name (`Moves::name`).
+type Followed = (Option<String>, Vec<ElementIdWire>);
+
+pub(crate) type EasedLooks = HashMap<Followed, StyleRefinement>;
+
+#[derive(Default)]
+struct Eased {
+    looks: EasedLooks,
+    names: HashMap<String, usize>,
+}
 
 pub(crate) fn eased_looks(root: Option<&Node>, styles: &Styles) -> EasedLooks {
-    let mut looks = EasedLooks::new();
+    let mut eased = Eased::default();
     if let Some(root) = root {
-        gather_eased(root, styles, &mut Vec::new(), &mut looks);
+        eased.gather(root, styles, &mut Vec::new(), None);
     }
+    let Eased { mut looks, names } = eased;
+    looks.retain(|(name, _), _| name.as_ref().is_none_or(|name| names[name] == 1));
     looks
 }
 
-fn gather_eased(
-    node: &Node,
-    styles: &Styles,
-    path: &mut Vec<ElementIdWire>,
-    looks: &mut EasedLooks,
-) {
-    let id = node.identity().cloned();
-    let is_named = id.is_some();
-    path.extend(id);
-    let motion = (node.interactivity()).and_then(|interactivity| interactivity.motion.as_ref());
-    let eases = motion.is_some_and(|motion| motion.change.is_some());
-    let look = node.style().and_then(|id| styles.get(id));
-    if let (true, true, Some(look)) = (is_named, eases, look) {
-        looks.insert(path.clone(), look.clone());
-    }
-    for child in node.children() {
-        gather_eased(child, styles, path, looks);
-    }
-    if is_named {
-        path.pop();
+impl Eased {
+    fn gather(
+        &mut self,
+        node: &Node,
+        styles: &Styles,
+        path: &mut Vec<ElementIdWire>,
+        held_by: Option<(&str, usize)>,
+    ) {
+        let id = node.identity().cloned();
+        let is_named = id.is_some();
+        path.extend(id);
+        let motion = (node.interactivity()).and_then(|interactivity| interactivity.motion.as_ref());
+        let moves = motion.and_then(|motion| motion.moves.as_ref());
+        let name = moves.and_then(|moves| moves.name.as_deref());
+        let name = name.filter(|_| is_named);
+        if let Some(name) = name {
+            *self.names.entry(name.to_owned()).or_default() += 1;
+        }
+        let held_by = name.map(|name| (name, path.len())).or(held_by);
+        let eases = motion.is_some_and(|motion| motion.change.is_some());
+        let look = node.style().and_then(|id| styles.get(id));
+        if let (true, true, Some(look)) = (is_named, eases, look) {
+            self.looks.insert((None, path.clone()), look.clone());
+            if let Some((name, holds)) = held_by {
+                let by_name = (Some(name.to_owned()), path[holds..].to_vec());
+                self.looks.insert(by_name, look.clone());
+            }
+        }
+        for child in node.children() {
+            self.gather(child, styles, path, held_by);
+        }
+        if is_named {
+            path.pop();
+        }
     }
 }
 
 pub(crate) fn assert_lengths_ease(was: &EasedLooks, now: &EasedLooks) {
-    for (path, to) in now {
-        let Some(from) = was.get(path) else {
+    for (node, to) in now {
+        let Some(from) = was.get(node) else {
             continue;
         };
         for ((name, from), (_, to)) in lengths(from).into_iter().zip(lengths(to)) {
@@ -50,7 +76,7 @@ pub(crate) fn assert_lengths_ease(was: &EasedLooks, now: &EasedLooks) {
             };
             assert!(
                 has_an_in_between(from, to),
-                "the {name} of {path:?} eases from {from:?} to {to:?}, and nothing is between two \
+                "the {name} of {node:?} eases from {from:?} to {to:?}, and nothing is between two \
                  units: the host jumps from one to the other, so tell both in one (README, \"What moves, \
                  and when it rests\")"
             );
@@ -324,6 +350,37 @@ mod tests {
     #[should_panic(expected = "nothing is between two units")]
     fn rems_that_ease_to_pixels_are_refused() {
         eased_between(gpui::rems(0.5), gpui::px(3.));
+    }
+
+    fn carried_between(from: impl Into<Length>, to: impl Into<Length>, held: usize) {
+        let [from, to] = [("row", from.into()), ("line", to.into())].map(|(place, wide)| {
+            let cards = move || {
+                let card = |at: usize| {
+                    let motion = Motion {
+                        moves: crate::design::carried("card").moves,
+                        ..crate::design::changes()
+                    };
+                    div().id(("card", at)).w(wide).motion(motion)
+                };
+                let cards = (0..held).map(card);
+                div().id(place).children(cards).into_any_element()
+            };
+            let (tree, styles, _) = lower::<(), _>(|_| cards());
+            eased_looks(Some(&tree), &styles)
+        });
+        assert_lengths_ease(&from, &to);
+    }
+
+    #[test]
+    #[should_panic(expected = "nothing is between two units")]
+    fn a_share_that_eases_to_rems_where_a_name_took_the_node_is_refused() {
+        carried_between(gpui::relative(1.), gpui::rems(2.), 1);
+    }
+
+    #[test]
+    fn a_name_two_nodes_carry_takes_neither_anywhere() {
+        carried_between(gpui::relative(1.), gpui::rems(2.), 2);
+        carried_between(gpui::rems(1.), gpui::rems(2.), 1);
     }
 
     #[test]

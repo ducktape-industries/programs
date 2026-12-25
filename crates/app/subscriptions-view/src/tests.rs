@@ -288,10 +288,11 @@ fn lines_and_height_the_title_is_kept_at(cx: &TestAppContext) -> (usize, f32) {
 const AS_TALL_AS_ITS_WORDS: (usize, f32) = (2, 0.);
 const ONE_LINE: (usize, f32) = (1, 24.);
 
-fn cards_slide_by_themselves(cx: &TestAppContext) -> bool {
-    let motion = cx.interactivity(&format!("now-cards-{ADA}")).motion.clone();
-    let moves = motion.and_then(|motion| motion.moves);
-    moves.expect("the cards go by their name").slides
+fn opens_and_shuts(cx: &TestAppContext, agent: u64, part: &str) -> (Option<Timing>, bool) {
+    let part = held(cx.node(&format!("now-{agent}")), part).expect("drawn open and shut");
+    let motion = part.interactivity().and_then(|own| own.motion.as_ref());
+    let height = motion.and_then(|motion| motion.height.clone());
+    (height, !part.children().is_empty())
 }
 
 fn slides_by(cx: &TestAppContext, key: &str) -> Option<Timing> {
@@ -480,7 +481,6 @@ fn the_cards_stand_right_under_a_title_of_one_line_and_stay_there_under_a_finger
         [OF_TWO_LINES, OF_TWO_LINES, "Faster lists"]
     );
     assert_eq!(kept(&cx), AS_TALL_AS_ITS_WORDS);
-    assert!(cards_slide_by_themselves(&cx));
 
     laid(&mut cx, 2);
     a_finger(&mut cx, view::TouchPhase::Started, 70.);
@@ -562,32 +562,36 @@ fn a_pointer_over_the_cards_of_a_narrow_pane_keeps_the_title_until_it_leaves_or_
 }
 
 #[test]
-fn the_cards_slide_by_themselves_where_a_press_moved_them_and_with_their_row_otherwise() {
+fn the_cards_go_with_the_title_over_them_as_a_press_makes_it_taller() {
     let net = ada_at_titles_of_one_line_and_two();
-    net.begins(work(8, HAL, "Keeps the lights on"));
-    net.begins(work(9, HAL, "Counts the stars"));
     let mut cx = on_a_phone(&net);
-    assert_eq!(rows(&cx)[0], [HAL, ADA], "he began before her");
-    assert!(!cards_slide_by_themselves(&cx));
-    cx.simulate_click("now-hand-11");
-    assert!(cards_slide_by_themselves(&cx));
-    cx.simulate_click(&format!("now-count-{HAL}"));
-    assert!(cx.find("now-line-8").is_some());
-    assert!(
-        !cards_slide_by_themselves(&cx),
-        "her row slides down as his things are laid out over her"
-    );
-    cx.simulate_click("now-hand-12");
-    assert!(cards_slide_by_themselves(&cx));
-    for ended in [8, 9] {
-        net.ends(ended);
+    for picked in [10, 11] {
+        cx.simulate_click(&format!("now-hand-{picked}"));
+        assert_eq!(
+            opens_and_shuts(&cx, ADA, "picked"),
+            (Some(design::FOLD), true)
+        );
+        let title = held(cx.node(&format!("now-{ADA}")), "title").expect("a title");
+        assert!(held(title, "now-strip").is_some(), "they stand under it");
     }
-    work_moves(&mut cx);
-    assert_eq!(rows(&cx)[0], [ADA]);
-    assert!(
-        !cards_slide_by_themselves(&cx),
-        "and up as he goes from over her"
-    );
+}
+
+#[test]
+fn a_card_goes_between_a_row_of_cards_and_standing_alone() {
+    for is_a_phone in [false, true] {
+        let net = Net::of(a_busy_network());
+        net.begins(work(9, HAL, "Counts the stars"));
+        let mut cx = match is_a_phone {
+            true => on_a_phone(&net),
+            false => opened(&net),
+        };
+        net.begins(work(10, HAL, "Keeps the lights on"));
+        work_moves(&mut cx);
+        assert!(cx.find(&format!("now-strip-{HAL}")).is_some());
+        net.ends(9);
+        work_moves(&mut cx);
+        assert!(cx.find(&format!("now-strip-{HAL}")).is_none());
+    }
 }
 
 #[test]
@@ -620,28 +624,45 @@ fn a_press_on_the_count_lays_the_cards_out_and_another_gathers_them() {
     let net = ada_at_three_things();
     let mut cx = opened(&net);
     let count = format!("now-count-{ADA}");
-    let goes = |cx: &TestAppContext| {
-        let motion = cx.interactivity("now-card-11").motion.clone();
-        let moves = motion.and_then(|motion| motion.moves);
-        let moves = moves.expect("a card goes by its name");
-        (moves.name, moves.timing, moves.slides)
-    };
-    let by_its_name = (Some("now-card-11".to_owned()), design::CHANGE, false);
-    assert_eq!(goes(&cx), by_its_name);
+    assert!(cx.find("now-line-10").is_none());
     cx.simulate_click(&count);
-    assert_eq!(
-        goes(&cx),
-        by_its_name,
-        "to its line, and with its row after"
-    );
     assert!(cx.find(&format!("now-strip-{ADA}")).is_none());
     assert_eq!(label(&cx, "now-line-10"), "Ship the film: thinking");
+    let closes_up = slides_by(&cx, "now-line-11");
+    assert_eq!(closes_up, Some(design::CHANGE), "as a line over it ends");
     cx.simulate_click("now-line-10");
     cx.run_until_parked();
     assert_eq!(cx.host().visited(LinkPlace::Here), [THE_FILM]);
     cx.simulate_click(&count);
     assert!(cx.find("now-line-10").is_none());
     assert!(cx.find(&format!("now-strip-{ADA}")).is_some());
+}
+
+#[test]
+fn the_lines_open_as_the_title_and_the_cards_shut_and_nothing_flies_from_one_to_the_other() {
+    let net = ada_at_three_things();
+    for (is_a_phone, gathered) in [(false, ["title", "cards"]), (true, ["title", "title"])] {
+        let mut cx = match is_a_phone {
+            true => on_a_phone(&net),
+            false => opened(&net),
+        };
+        let goes = |cx: &TestAppContext| {
+            let motion = cx.interactivity("now-card-11").motion.clone();
+            motion.and_then(|motion| motion.moves).is_some()
+        };
+        for is_laid in [false, true, false] {
+            for part in gathered {
+                let shut = (Some(design::FOLD), !is_laid);
+                assert_eq!(opens_and_shuts(&cx, ADA, part), shut, "{part}");
+            }
+            assert_eq!(
+                opens_and_shuts(&cx, ADA, "lines"),
+                (Some(design::FOLD), is_laid)
+            );
+            assert_eq!(goes(&cx), !is_laid, "a card in its line takes no name");
+            cx.simulate_click(&format!("now-count-{ADA}"));
+        }
+    }
 }
 
 #[test]

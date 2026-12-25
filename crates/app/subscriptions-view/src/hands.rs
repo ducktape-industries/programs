@@ -73,26 +73,6 @@ enum Took {
     Opens(usize),
 }
 
-pub(crate) struct Soon<What>(Option<(What, bool)>);
-
-impl<What> Default for Soon<What> {
-    fn default() -> Self {
-        Self(None)
-    }
-}
-
-impl<What: Copy> Soon<What> {
-    pub(crate) fn begin(&mut self, what: What) {
-        self.0 = Some((what, false));
-    }
-
-    pub(crate) fn drawn(&mut self) -> Option<What> {
-        let (what, was_drawn) = self.0.take()?;
-        self.0 = (!was_drawn).then_some((what, true));
-        Some(what)
-    }
-}
-
 impl Now {
     pub(crate) fn hand_on_work(&mut self, agent: u64, hand: Hand, cx: &mut Context<Self>) {
         let busy = self.at_work.busy().into_iter().flatten();
@@ -103,10 +83,7 @@ impl Now {
         let took = self.hands.entry(agent).or_default().takes(&held, hand);
         let link = match took {
             Took::Nothing => return,
-            Took::Draws => {
-                self.settles.begin(agent);
-                return cx.notify();
-            }
+            Took::Draws => return cx.notify(),
             Took::Opens(place) => busy.works[place].link.clone(),
         };
         if let Some(link) = link {
@@ -132,8 +109,6 @@ impl Now {
         let hands = self.hands.entry(agent).or_default();
         hands.is_laid = !hands.is_laid;
         hands.let_go();
-        self.settles = Soon::default();
-        self.lays.begin(agent);
         cx.notify();
     }
 
@@ -142,28 +117,5 @@ impl Now {
             let lines = (tall / line).round() as usize;
             hands.title_stands = Some(TitleRoom { tall, lines });
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn what_was_just_moved_is_told_to_two_renders_and_no_more() {
-        let mut soon = Soon::default();
-        assert_eq!(soon.drawn(), None);
-        soon.begin(21);
-        assert_eq!(
-            [soon.drawn(), soon.drawn(), soon.drawn()],
-            [Some(21), Some(21), None]
-        );
-        soon.begin(21);
-        soon.drawn();
-        soon.begin(66);
-        assert_eq!(
-            [soon.drawn(), soon.drawn(), soon.drawn()],
-            [Some(66), Some(66), None]
-        );
     }
 }

@@ -1581,7 +1581,9 @@ Both ends of a length that eases are told in one unit: a share of the box, or pi
 has nothing between two units, so it draws the first until the curve is past its end and the second
 from there, even where one of them is nothing (`px(0.)` for a ground that was `relative(0.13)` in): an
 eased length jumps once as the motion ends, and a sprung one jumps to and fro each time the spring
-passes its end. A test's frame that eases such a length fails (`src/testing/motion.rs`).
+passes its end. Laid out so, a node that was as wide as a small place is for that long as wide as the
+large one it stands in now. A test's frame that eases such a length fails (`src/testing/motion.rs`),
+also where a `name` took the node to another place.
 
 A ground that only clears is painted once for each shade it passes through (`design::a_step_a_shade`): an
 eased curve would paint the pane at the display's rate until the ground is gone, and show nothing more.
