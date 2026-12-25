@@ -34,6 +34,17 @@ pub(super) fn screen(
         ladder,
         theme,
     );
+    if chat.is_unheld(&room.id) {
+        let page = match chat.dm_pair() {
+            Some(_) => page.caption(chat.room_name(&room.id)),
+            None => page,
+        };
+        let said = words::unheld(dm);
+        return page
+            .children(person(chat, cx, theme, ladder))
+            .child(quiet("chat-details-unheld", said, theme, ladder))
+            .into_any_element();
+    }
     let (Some(info), true) = (chat.info(&room.id), chat.details.is_some()) else {
         return page
             .child(waiting(

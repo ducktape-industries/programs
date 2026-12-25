@@ -338,3 +338,79 @@ fn a_phones_pick_opens_the_room_in_the_pages_place_and_back_returns_to_the_rooms
     cx.run_until_parked();
     view.read(|chat| assert_eq!(chat.room.as_ref().unwrap().id, dm_id(8)));
 }
+
+const READING: &str = "Reading the channel";
+const NOTHING_SAID: &str = "No messages here yet.";
+const NOTHING_THERE: &str = "There's nothing at this link.";
+
+fn the_first_message_makes_it(cx: &mut TestAppContext) {
+    let mut rooms = held();
+    rooms.push(dm(10, 1, 0));
+    answer(cx, rooms, Vec::new());
+    cx.host().stand::<::chat::Chat>().moved();
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_direct_rooms_details_before_its_first_message_name_its_two_people_on_a_desktop() {
+    let (mut cx, view) = desk(held(), Vec::new());
+    cx.simulate_click("chat-sidebar-new-dm");
+    cx.simulate_click("chat-dm-pick-10");
+    cx.run_until_parked();
+    cx.simulate_click("chat-room-details");
+    cx.run_until_parked();
+    assert!(cx.has_text("Conversation details"), "{:?}", cx.texts());
+    assert!(cx.has_text(NOTHING_SAID), "{:?}", cx.texts());
+    assert!(cx.has_text("People") & cx.has_text("eddy") & cx.has_text("ada"));
+    let pair = view.read(|chat| chat.dm_pair());
+    assert_eq!(pair, Some([7, 10].map(Principal::Account)));
+    assert!(cx.find("chat-details-close").is_some());
+    assert!(cx.find("chat-details-notices").is_none());
+    the_first_message_makes_it(&mut cx);
+    view.read(|chat| assert!(!chat.is_unheld(&dm_id(10))));
+    assert!(!cx.has_text(NOTHING_SAID), "{:?}", cx.texts());
+    assert!(cx.find("chat-details-notices").is_some());
+}
+
+#[test]
+fn a_direct_rooms_details_before_its_first_message_name_its_person_on_a_phone() {
+    let (mut cx, _) = hand(held(), Vec::new());
+    cx.simulate_click("chat-rooms-new-dm");
+    cx.simulate_click("chat-dm-pick-10");
+    cx.run_until_parked();
+    cx.simulate_click("chat-room-details");
+    cx.run_until_parked();
+    assert!(cx.has_text(NOTHING_SAID), "{:?}", cx.texts());
+    assert!(!cx.has_text(READING));
+    assert!(cx.find("chat-details-profile").is_some());
+    assert!(cx.find("chat-details-notices-head").is_none());
+    the_first_message_makes_it(&mut cx);
+    assert!(!cx.has_text(NOTHING_SAID), "{:?}", cx.texts());
+    assert!(cx.find("chat-details-notices-head").is_some());
+}
+
+#[test]
+fn the_details_of_a_link_to_nothing_say_so() {
+    let (mut cx, view) = hand(held(), Vec::new());
+    cx.update(&view, |chat, _, cx| chat.open_at("nowhere".into(), 0, cx));
+    cx.run_until_parked();
+    cx.simulate_click("chat-room-details");
+    cx.run_until_parked();
+    assert!(cx.has_text(NOTHING_THERE), "{:?}", cx.texts());
+    assert!(!cx.has_text(READING));
+    assert!(cx.find("chat-details-profile").is_none());
+}
+
+#[test]
+fn a_direct_room_whose_person_is_still_being_read_is_never_called_a_link_to_nothing() {
+    let (mut cx, view) = hand(held(), Vec::new());
+    cx.host().never::<Ask<Identity>>();
+    let afar = chat::foreign_dm_channel_id(7, 40, 1);
+    cx.update(&view, |chat, _, cx| chat.open_at(afar, 0, cx));
+    cx.run_until_parked();
+    cx.simulate_click("chat-room-details");
+    cx.run_until_parked();
+    view.read(|chat| assert!(chat.dm_pair().is_none()));
+    assert!(cx.has_text(NOTHING_SAID), "{:?}", cx.texts());
+    assert!(!cx.has_text(NOTHING_THERE));
+}

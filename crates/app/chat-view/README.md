@@ -120,7 +120,9 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   each, which one they are back at. A place returned to lands nowhere again.
 - Details (`ui/side.rs`, `ui/phone/details.rs`, `ui/channel_meta.rs`; `members.rs` reads who sits in
   the room a page at a time as they are scrolled, on a phone how many do (`MemberCounts`), and which
-  of the people found to add sit there already (`InRoom`)), search (`search.rs`), the
+  of the people found to add sit there already (`InRoom`); a room chat answers it does not hold
+  (`listed.rs`, `is_unheld`: a direct room before its first message, a link to nothing) is told apart
+  from one still being read, and its details say so and list a direct room's two people), search (`search.rs`), the
   inbox (`inbox/`: an entity one reader's saved messages live in, read while it is open, another's once
   the reader changes, which reads names, faces, rooms and the chain's time from chat as it is drawn),
   huddles (`huddles.rs`) and widgets (`widget/`, `ui/widget.rs`) are chat's panes; a text widget reads its

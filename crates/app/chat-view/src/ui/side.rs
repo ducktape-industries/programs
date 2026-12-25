@@ -97,8 +97,7 @@ pub(super) fn thread_kept(
 }
 
 pub(super) fn details_title(chat: &Chat) -> &'static str {
-    let info = chat.room_info();
-    match info.is_some_and(|info| chat_contract::is_direct(&info.channel.id)) {
+    match chat_contract::is_direct(&chat.room_id()) {
         true => words::CONVERSATION_DETAILS,
         false => words::CHANNEL_DETAILS,
     }
@@ -119,6 +118,9 @@ pub fn details(
         .flex()
         .flex_col()
         .bg(theme.background);
+    if chat.is_unheld(&chat.room_id()) {
+        return pane.child(unheld(chat, cx, theme, ladder));
+    }
     let details = chat.details.as_ref().filter(|_| chat.room_info().is_some());
     let Some(seats) = details.and_then(|details| details.seats.as_ref()) else {
         return pane;
@@ -132,6 +134,42 @@ pub fn details(
             .flex_1()
             .min_h(px(0.)),
     )
+}
+
+/// What the details say of a room the network does not hold: a direct room before its first message
+/// has its two people already, and a link to nothing has nobody.
+fn unheld(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> Div {
+    let said = words::unheld(chat_contract::is_direct(&chat.room_id()));
+    let people = chat.dm_pair().map(|pair| {
+        let people = (1..).zip(pair);
+        let rows: Vec<_> = people
+            .map(|(index, principal)| member(chat, index, principal, false, cx, theme))
+            .collect();
+        div()
+            .flex()
+            .flex_col()
+            .gap(design::space::SM)
+            .px(design::space::BLOCK)
+            .pt(design::space::MD)
+            .child(section(words::PEOPLE, theme))
+            .children(rows)
+    });
+    let header = details_header(details_title(chat), cx, theme, ladder);
+    div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .child(design::section(theme).child(header))
+        .child(
+            div()
+                .id("chat-details-unheld")
+                .px(design::space::BLOCK)
+                .pt(design::space::MD)
+                .text_size(design::text::CAPTION)
+                .text_color(theme.muted)
+                .child(said),
+        )
+        .children(people)
 }
 
 fn details_line(

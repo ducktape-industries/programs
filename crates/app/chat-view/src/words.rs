@@ -206,6 +206,15 @@ pub(crate) const CHANNEL_DETAILS: &str = "Channel details";
 pub(crate) const CONVERSATION_DETAILS: &str = "Conversation details";
 pub(crate) const THREAD: &str = "Thread";
 
+/// What the details of a room chat does not hold say: a direct room is made by its first message,
+/// any other was only ever a link.
+pub(crate) fn unheld(dm: bool) -> &'static str {
+    match dm {
+        true => "No messages here yet.",
+        false => "There's nothing at this link.",
+    }
+}
+
 pub(crate) fn unreadable_names(why: &str) -> String {
     format!("Couldn’t read who’s who, so people show without their names: {why}")
 }

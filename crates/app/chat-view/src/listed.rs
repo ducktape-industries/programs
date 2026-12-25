@@ -45,17 +45,25 @@ pub(crate) fn unlisted(
 pub(crate) struct Named {
     reader: Option<Principal>,
     ids: BTreeSet<String>,
-    rooms: Vec<ChannelInfo>,
+    /// each room as chat last answered it, `None` where the network holds no such room; one still
+    /// being read is not here
+    rooms: BTreeMap<String, Option<ChannelInfo>>,
     _following: Option<Task<()>>,
 }
 
 impl Named {
     pub(crate) fn get(&self, id: &str) -> Option<&ChannelInfo> {
-        self.rooms.iter().find(|info| info.channel.id == id)
+        self.rooms.get(id)?.as_ref()
     }
 }
 
 impl Chat {
+    /// Whether chat answered that the network holds no such room: a direct room before its first
+    /// message, or a link to nothing. One still being read is not told so.
+    pub(crate) fn is_unheld(&self, id: &str) -> bool {
+        matches!(self.named.rooms.get(id), Some(None)) & self.info(id).is_none()
+    }
+
     pub(crate) fn settle_named(&mut self, cx: &mut Context<Self>) {
         let list = self.channels.ready().map(Vec::as_slice);
         let shown = self.inbox.as_ref().filter(|_| self.inbox_open);
@@ -70,12 +78,10 @@ impl Chat {
         if asked {
             return;
         }
-        let held = std::mem::take(&mut self.named.rooms);
-        let still = held
-            .into_iter()
-            .filter(|info| ids.contains(&info.channel.id));
+        let mut rooms = std::mem::take(&mut self.named.rooms);
+        rooms.retain(|id, _| ids.contains(id));
         self.named = Named {
-            rooms: still.collect(),
+            rooms,
             _following: (!ids.is_empty()).then(|| follow(&reader, &ids, cx)),
             reader,
             ids,
@@ -96,7 +102,11 @@ fn follow(reader: &Option<Principal>, ids: &BTreeSet<String>, cx: &mut Context<C
         },
         |chat, read, cx| match read {
             Ok(rooms) => {
-                chat.named.rooms = rooms;
+                let mut held: BTreeMap<String, ChannelInfo> = (rooms.into_iter())
+                    .map(|info| (info.channel.id.clone(), info))
+                    .collect();
+                let answered = |id: &String| (id.clone(), held.remove(id));
+                chat.named.rooms = chat.named.ids.iter().map(answered).collect();
                 cx.notify();
             }
             Err(refusal) => cx.log_refused("the rooms the screen names", &refusal),

@@ -78,6 +78,15 @@ impl crate::Chat {
         Some((name, agent(names, &peer)))
     }
 
+    /// The two people of the open direct room, as its id names them, in the order its seats list them.
+    pub(crate) fn dm_pair(&self) -> Option<[Principal; 2]> {
+        let (room, me) = (self.room.as_ref()?, self.my_account()?);
+        let peer = direct_peer_of(self.names(), me, &room.id)?;
+        let mut pair = [Principal::Account(me), peer];
+        pair.sort();
+        Some(pair)
+    }
+
     pub(crate) fn room_name(&self, id: &str) -> String {
         if !crate::place::is_room(id) {
             return self.place_title(id);
