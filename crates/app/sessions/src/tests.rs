@@ -1,6 +1,6 @@
-use ::program::{Env, MockHost};
+use ::program::{Env, MockHost, Work};
 use abi::session::{
-    Committed, Declared, Event, Failure, Input, Log, Row, Sent, Session, Standing, Tick, unled,
+    Committed, Declared, Event, Failure, Input, Log, Row, Sent, Session, Standing, Tick, Tip, unled,
 };
 use abi::{BlobId, Root, Scheme};
 use identity_contract as identity;
@@ -39,6 +39,7 @@ fn session() -> Session {
 
 fn host() -> MockHost {
     let host = MockHost::default();
+    <crate::Sessions as ::program::Program>::init(&host.exec(at(0)), &[]).expect("founded");
     members_are(&host, &[NODE, OTHER]);
     town_runs(&host, true);
     acts(&host, identity::Acting::Now);
@@ -100,11 +101,20 @@ fn row(host: &MockHost) -> Row {
 }
 
 fn committed(host: &MockHost, index: u64) -> Committed {
-    let ctx = host.query(at(1));
-    COMMITS
-        .get(&ctx, &(("town".into(), "plaza".into()), index))
-        .expect("the commit decodes")
-        .expect("the commit is kept")
+    use ::program::Program;
+    let asked = Query::Commits {
+        session: session(),
+        after: index.checked_sub(1),
+        limit: 1,
+    };
+    match crate::Sessions::query(&host.query(at(1)), asked) {
+        Ok(Reply::Commits(mut page)) => {
+            let (at, committed) = page.pop().expect("a commit is kept");
+            assert_eq!(at, index, "the commit is kept");
+            committed
+        }
+        other => panic!("the role answered {other:?}"),
+    }
 }
 
 fn moved(account: u64, seq: u64) -> Input {
@@ -288,7 +298,7 @@ fn a_forged_tick_voids_its_commit_and_the_ones_after_and_bars_its_node() {
     assert_eq!(committed(&host, 1).standing, Standing::Voided { by: 0 });
     let row = row(&host);
     assert_eq!(row.leader, None);
-    assert_eq!(row.redo, vec![0, 1]);
+    assert_eq!(row.redo, vec![0], "and commit 1 after it");
     assert_eq!(row.tip.next, 0);
     assert_eq!(row.tip.present, Vec::<u64>::new());
     let ctx = host.query(at(1));
@@ -485,7 +495,7 @@ fn a_commit_to_be_committed_again_is_kept_whoever_passed_it() {
     };
     host.borrow_mut().replayed = Some(Root([9; 32]));
     run(&host, at(50).signed([9; 32], Some(4)), forged).expect("commit 2 is forged");
-    assert_eq!(row(&host).redo, [2, 3, 4]);
+    assert_eq!(row(&host).redo, [2]);
     for key in [NODE, OTHER] {
         check(&host, key, 5).expect("every commit is dealt with");
     }
@@ -507,12 +517,17 @@ fn a_commit_to_be_committed_again_is_kept_whoever_passed_it() {
         check(&host, key, 8).expect("nothing is left to commit again");
     }
     assert_eq!((kept(&host), wrote(&host)), (vec![7], 1));
+    assert_eq!(rows_under(&host, "voided/"), 0, "a run goes with its last");
 }
 
 fn wrote(host: &MockHost) -> usize {
+    rows_under(host, "wrote/")
+}
+
+fn rows_under(host: &MockHost, prefix: &str) -> usize {
     let host = host.borrow();
-    let rows = |key: &&Vec<u8>| key.starts_with(b"wrote/");
-    host.state.keys().filter(rows).count()
+    let under = |key: &&Vec<u8>| key.starts_with(prefix.as_bytes());
+    host.state.keys().filter(under).count()
 }
 
 fn unsigned(host: &MockHost, commit: u64, position: u64) -> Result<(), ::program::Error> {
@@ -550,7 +565,7 @@ fn an_unsigned_input_voids_its_commit_which_is_committed_again_with_only_who_cam
     );
     assert_eq!(committed(&host, 1).standing, Standing::Voided { by: 0 });
     let voided = row(&host);
-    assert_eq!((voided.leader, voided.redo), (None, vec![0, 1]));
+    assert_eq!((voided.leader, voided.redo), (None, vec![0]));
     claimed(&host, OTHER, 31).expect("another member takes over");
     run(
         &host,
@@ -644,7 +659,7 @@ fn a_voided_commits_made_up_input_bars_who_wrote_it_and_not_who_repeated_it() {
     lifted(&host, NODE).expect("the vote lifts what its forged tick barred");
     proofs_hold(&host, false);
     unsigned(&host, 3, 0).expect("the second range holds a made-up input");
-    assert_eq!(row(&host).redo, vec![2, 3]);
+    assert_eq!(row(&host).redo, vec![2]);
     let mut at_fault = vec![NODE.to_vec(), OTHER.to_vec()];
     at_fault.sort();
     assert_eq!(barred(&host), at_fault);
@@ -682,7 +697,7 @@ fn a_leader_that_made_up_an_input_in_a_voided_commit_leads_no_longer() {
     proofs_hold(&host, false);
     unsigned(&host, 0, 1).expect("the commit it forged holds a made-up input too");
     let left = row(&host);
-    assert_eq!((left.leader, left.redo), (None, vec![0, 1]));
+    assert_eq!((left.leader, left.redo), (None, vec![0]));
     assert_eq!(barred(&host), [NODE.to_vec()]);
     claimed(&host, OTHER, 34).expect("another member takes over at once");
 }
@@ -1095,4 +1110,151 @@ fn a_node_says_why_it_cannot_lead_and_what_no_key_signed_as_carrier_entries() {
             input: 0
         }
     );
+}
+
+fn settles(host: &MockHost, commit: u64) {
+    host.borrow_mut().replayed = Some(Root([9; 32]));
+    let op = Op::Settle {
+        session: session(),
+        commit,
+        position: 0,
+        state: Vec::new(),
+    };
+    run(host, at(50).signed([9; 32], Some(4)), op).expect("its first tick is forged");
+}
+
+fn a_settlement_before(tail: u64) -> (Work, usize) {
+    let host = host();
+    declared(&host);
+    claimed(&host, NODE, 5).expect("a member claims");
+    commits(&host, 8, first_log(&host)).expect("the forged commit");
+    for height in 9..9 + tail {
+        let to = row(&host).tip.next + 9;
+        commits(&host, height, played(&host, to, Vec::new())).expect("its leader goes on");
+    }
+    host.borrow_mut().work = Work::default();
+    settles(&host, 0);
+    let key = SESSIONS.key(&("town".to_owned(), "plaza".to_owned()));
+    let host = host.borrow();
+    (host.work, host.state[&key].len())
+}
+
+#[test]
+fn a_forged_tick_is_settled_for_the_same_work_whatever_number_of_commits_follows_it() {
+    assert_eq!(a_settlement_before(500), a_settlement_before(3));
+}
+
+fn log_kept(host: &MockHost, index: u64) -> Log {
+    let id = committed(host, index).commit.log;
+    abi::decode(&host.borrow().blobs[&id].body).expect("the log decodes")
+}
+
+fn the_next_is_committed_again(host: &MockHost) -> u64 {
+    claimed(host, OTHER, 51).expect("another member leads");
+    let next = row(host).redo[0];
+    let again = Op::Commit(log_kept(host, next));
+    run(host, at(52).signed(OTHER, None), again).expect("it is committed again");
+    next
+}
+
+fn all_are_committed_again(host: &MockHost) -> Vec<u64> {
+    let mut again = Vec::new();
+    while !row(host).redo.is_empty() {
+        again.push(the_next_is_committed_again(host));
+    }
+    assert_eq!(row(host).tip.next, 50, "where the first leader ended");
+    again
+}
+
+fn standings(host: &MockHost) -> Vec<Standing> {
+    let commits = 0..row(host).commits;
+    commits
+        .map(|index| committed(host, index).standing)
+        .collect()
+}
+
+const FORGED: Standing = Standing::Forged {
+    position: 0,
+    replayed: Root([9; 32]),
+};
+
+#[test]
+fn a_forged_tick_found_before_a_voided_run_voids_what_stands_on_both_sides_of_it() {
+    use Standing::{Standing as Stands, Voided};
+    let host = host();
+    five_commits(&host);
+    settles(&host, 2);
+    assert_eq!([(); 2].map(|()| the_next_is_committed_again(&host)), [2, 3]);
+    settles(&host, 1);
+    let voided = [
+        Stands,
+        FORGED,
+        FORGED,
+        Voided { by: 2 },
+        Voided { by: 2 },
+        Voided { by: 1 },
+        Voided { by: 1 },
+    ];
+    assert_eq!(standings(&host), voided);
+    assert_eq!(row(&host).redo, [1, 5, 4]);
+    assert_eq!(all_are_committed_again(&host), [1, 5, 6, 4]);
+    assert_eq!(standings(&host)[..7], voided);
+    assert_eq!(standings(&host)[7..], [Stands, Stands, Stands, Stands]);
+}
+
+#[test]
+fn commits_found_forged_from_the_last_to_the_first_are_committed_again_in_order() {
+    let host = host();
+    five_commits(&host);
+    for forged in [4, 3, 0] {
+        settles(&host, forged);
+    }
+    let voided = Standing::Voided { by: 0 };
+    let found = [FORGED, voided.clone(), voided, FORGED, FORGED];
+    assert_eq!(standings(&host), found);
+    assert_eq!(all_are_committed_again(&host), [0, 1, 2, 3, 4]);
+}
+
+fn voided_by_an_earlier_build(host: &MockHost, from: u64) {
+    let ctx = host.exec(at(50));
+    let key = ("town".to_owned(), "plaza".to_owned());
+    let first = committed(host, from).commit;
+    let present = log_kept(host, from).present;
+    let mut row = row(host);
+    for index in from..row.commits {
+        let standing = match index == from {
+            true => FORGED,
+            false => Standing::Voided { by: from },
+        };
+        let voided = Committed {
+            standing,
+            ..committed(host, index)
+        };
+        COMMITS.put(&ctx, &(key.clone(), index), &voided);
+    }
+    row.redo = (from..row.commits).collect();
+    row.leader = None;
+    row.tip = Tip {
+        next: first.from,
+        root: first.prev_root,
+        present,
+    };
+    SESSIONS.put(&ctx, &key, &row);
+    let walk = crate::upgrade::MOVES[0].name.to_owned();
+    store::REACHED.remove(&ctx, &walk);
+}
+
+#[test]
+fn what_an_earlier_build_voided_one_by_one_is_committed_again_once() {
+    for its_walk_ended in [true, false] {
+        let host = host();
+        five_commits(&host);
+        voided_by_an_earlier_build(&host, 2);
+        if its_walk_ended {
+            moves::walked(|| host.exec(at(50)), crate::upgrade::MOVES);
+        }
+        assert_eq!(the_next_is_committed_again(&host), 2);
+        settles(&host, 1);
+        assert_eq!(all_are_committed_again(&host), [1, 5, 3, 4]);
+    }
 }

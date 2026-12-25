@@ -9294,6 +9294,7 @@ dependencies = [
  "borsh",
  "describe",
  "identity-contract",
+ "moves",
  "program",
  "programs",
  "programs-contract",

@@ -339,6 +339,46 @@
       }
     ],
     [
+      "MoveReached",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Cursor",
+              "MoveReached__Cursor"
+            ],
+            [
+              1,
+              "End",
+              "MoveReached__End"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "MoveReached__Cursor",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MoveReached__End",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -388,8 +428,21 @@
               8,
               "Checked",
               "Op__Checked"
+            ],
+            [
+              9,
+              "CarryOn",
+              "Op__CarryOn"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__CarryOn",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -1273,6 +1326,18 @@
               [
                 "settled/",
                 "u64"
+              ],
+              [
+                "voided/",
+                "VoidedRun"
+              ],
+              [
+                "moves/",
+                "MoveReached"
+              ],
+              [
+                "moves_booked",
+                "u64"
               ]
             ]
           }
@@ -1426,6 +1491,29 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "VoidedRun",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "end",
+                "u64"
+              ],
+              [
+                "none_stands_below",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],

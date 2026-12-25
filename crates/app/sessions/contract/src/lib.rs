@@ -49,6 +49,8 @@ pub enum Op {
     },
     /// A validator disputes no commit of the session below `commits`.
     Checked { session: Session, commits: u64 },
+    /// The next page of what an upgrade began over older rows.
+    CarryOn,
 }
 
 /// The sessions role's queries.
@@ -146,7 +148,7 @@ fn op_variants_only_append() {
         describe::variants::<Op>(),
         [
             "Declare", "Claim", "Commit", "Release", "Settle", "Unsigned", "Lift", "Fail",
-            "Checked"
+            "Checked", "CarryOn"
         ]
     );
 }

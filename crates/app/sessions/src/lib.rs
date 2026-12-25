@@ -4,6 +4,7 @@ mod rules;
 #[cfg(test)]
 mod tests;
 mod tools;
+mod upgrade;
 
 use ::program::{Error, ExecCtx, Need, Program, QueryCtx, carrier_unasked};
 use abi::carrier;
@@ -26,6 +27,15 @@ impl Program for Sessions {
 
     fn tools() -> ::program::tools::Tools {
         ::program::tools::Tools::of::<tools::Ops, tools::Queries>()
+    }
+
+    fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+        moves::founded(ctx, upgrade::MOVES);
+        Ok(())
+    }
+
+    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+        upgrade::carry_on(ctx)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -56,6 +66,7 @@ impl Program for Sessions {
                 detail,
             } => rules::fail(ctx, session, code, reason, detail),
             Op::Checked { session, commits } => rules::checked(ctx, session, commits),
+            Op::CarryOn => upgrade::carry_on(ctx),
         }
     }
 
@@ -206,6 +217,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Checked { session, commits } => (
             format!("Dispute none of a session's first {commits} commits"),
             vec![room(session)],
+        ),
+        Op::CarryOn => (
+            "Move sessions' older rows on by a page".to_owned(),
+            Vec::new(),
         ),
     };
     describe::Description { title, fields }

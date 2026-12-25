@@ -108,6 +108,7 @@ scheduler: index of programs named let go
 scheduler: walk of that index let go
 secrets: open asks apart
 secrets: asks as choices
+sessions: commits voided one by one
 task: listed by status
 task: old link rows let go
 task: links heard

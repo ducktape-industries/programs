@@ -21,7 +21,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use identity_contract as identity;
 use programs_contract as roster;
-use store::{Map, Set};
+use store::{Map, MoveReached, REACHED, Set};
 
 use valset_contract as validators;
 
@@ -39,7 +39,9 @@ pub const FAILURES: Map<Key, Failed> = Map::new("failure/");
 const OPENINGS: Map<(Key, u64), u64> = Map::new("opening/");
 pub const CHECKED: Map<(Key, Vec<u8>), u64> = Map::new("checked/");
 pub const SETTLED: Map<Key, u64> = Map::new("settled/");
+const VOIDED: Map<(Key, u64), VoidedRun> = Map::new("voided/");
 const CODE_LINES: &[u8] = b"code/";
+pub(crate) const VOIDED_ALONE: &str = "commits voided one by one";
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     SESSIONS.table(),
@@ -50,6 +52,9 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     OPENINGS.table(),
     CHECKED.table(),
     SETTLED.table(),
+    VOIDED.table(),
+    moves::TABLES[0],
+    moves::TABLES[1],
 ];
 
 /// The last failure to lead a session, and the nodes that failed on its code since it was opened.
@@ -57,6 +62,14 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
 pub struct Failed {
     pub last: Failure,
     pub tried: Vec<Vec<u8>>,
+}
+
+/// Commits in a row up to `end` that commit `by`'s settlement voided; none up to `none_stands_below` stands.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+struct VoidedRun {
+    by: u64,
+    end: u64,
+    none_stands_below: u64,
 }
 
 fn key_of(session: &Session) -> Key {
@@ -405,6 +418,7 @@ pub fn commit(ctx: &ExecCtx, log: Log) -> Result<u64, Error> {
         }
         None => keys_acted(ctx, &log, taken_since)?,
     }
+    row.redo = after_the_next(ctx, &key, std::mem::take(&mut row.redo))?;
     let index = row.commits;
     OPENINGS.put(ctx, &(key.clone(), index + 1), &row.since);
     let end_root = log.ticks.last().map_or(row.tip.root, |tick| tick.root);
@@ -438,9 +452,6 @@ pub fn commit(ctx: &ExecCtx, log: Log) -> Result<u64, Error> {
         root: end_root,
         present,
     };
-    if !row.redo.is_empty() {
-        row.redo.remove(0);
-    }
     FAILURES.remove(ctx, &key);
     SESSIONS.put(ctx, &key, &row);
     Ok(index)
@@ -508,15 +519,16 @@ fn log_of(ctx: &QueryCtx, commit: &Commit) -> Result<Log, Error> {
 
 fn disputed(ctx: &QueryCtx, key: &Key, row: &Row, index: u64) -> Result<Committed, Error> {
     let settled = SETTLED.get(ctx, key)?.unwrap_or(0);
-    let over = index < settled && !row.redo.contains(&index);
+    let over = index < settled && !waits_to_be_committed_again(ctx, key, row, index)?;
     if over {
         return Err(wrong_state(format!(
             "commit {index} is settled for good: more than two thirds of the validators checked it"
         )));
     }
-    COMMITS
+    let kept = COMMITS
         .get(ctx, &(key.clone(), index))?
-        .ok_or_else(|| not_found(format!("commit {index} is not kept")))
+        .ok_or_else(|| not_found(format!("commit {index} is not kept")))?;
+    as_it_stands(ctx, key, index, kept)
 }
 
 pub fn settle(
@@ -572,9 +584,10 @@ pub fn unsigned(
     let key = key_of(&session);
     let mut row = row(ctx, &session)?;
     let settled = disputed(ctx, &key, &row, index)?;
+    let waits = waits_to_be_committed_again(ctx, &key, &row, index)?;
     let voided = match settled.standing {
         Standing::Standing => false,
-        Standing::Forged { .. } | Standing::Voided { .. } if row.redo.contains(&index) => true,
+        Standing::Forged { .. } | Standing::Voided { .. } if waits => true,
         Standing::Forged { .. } | Standing::Voided { .. } | Standing::Unsigned { .. } => {
             return Err(wrong_state(format!(
                 "commit {index} is already found unsigned, or committed again"
@@ -624,6 +637,131 @@ pub fn unsigned(
     Ok(())
 }
 
+fn voided_run_of(ctx: &QueryCtx, key: &Key, index: u64) -> Result<Option<(u64, VoidedRun)>, Error> {
+    let mut range = VOIDED.prefix_of(key);
+    range.end = Some(VOIDED.key(&(key.clone(), index + 1)));
+    let nearest = VOIDED.scan(ctx, range.reverse().limit(1))?;
+    let mut runs = nearest.into_iter().map(|((_, first), run)| (first, run));
+    Ok(runs.find(|(_, run)| index < run.end))
+}
+
+fn next_voided_run(
+    ctx: &QueryCtx,
+    key: &Key,
+    from: u64,
+) -> Result<Option<(u64, VoidedRun)>, Error> {
+    let mut range = VOIDED.prefix_of(key);
+    range.start = VOIDED.key(&(key.clone(), from));
+    let next = VOIDED.scan(ctx, range.limit(1))?;
+    let mut runs = next.into_iter().map(|((_, first), run)| (first, run));
+    Ok(runs.next())
+}
+
+fn standing_runs(
+    ctx: &QueryCtx,
+    key: &Key,
+    from: u64,
+    commits: u64,
+) -> Result<Vec<(u64, u64)>, Error> {
+    let mut runs = Vec::new();
+    let mut first = from;
+    while first < commits {
+        let (end, goes_on_at) = match next_voided_run(ctx, key, first)? {
+            Some((voided, run)) => (voided, run.none_stands_below),
+            None => (commits, commits),
+        };
+        if first < end {
+            runs.push((first, end));
+        }
+        first = goes_on_at;
+    }
+    Ok(runs)
+}
+
+fn as_it_stands(
+    ctx: &QueryCtx,
+    key: &Key,
+    index: u64,
+    kept: Committed,
+) -> Result<Committed, Error> {
+    if kept.standing != Standing::Standing {
+        return Ok(kept);
+    }
+    let standing = match voided_run_of(ctx, key, index)? {
+        Some((_, run)) => Standing::Voided { by: run.by },
+        None => Standing::Standing,
+    };
+    Ok(Committed { standing, ..kept })
+}
+
+fn waits_to_be_committed_again(
+    ctx: &QueryCtx,
+    key: &Key,
+    row: &Row,
+    index: u64,
+) -> Result<bool, Error> {
+    let first = voided_run_of(ctx, key, index)?.map_or(index, |(first, _)| first);
+    Ok(row.redo.iter().any(|next| (first..=index).contains(next)))
+}
+
+fn after_the_next(ctx: &QueryCtx, key: &Key, mut redo: Vec<u64>) -> Result<Vec<u64>, Error> {
+    let Some(next) = redo.first_mut() else {
+        return Ok(redo);
+    };
+    let run = voided_run_of(ctx, key, *next)?;
+    let after = *next + 1;
+    match run.is_some_and(|(_, run)| after < run.end) {
+        true => *next = after,
+        false => {
+            redo.remove(0);
+        }
+    }
+    Ok(redo)
+}
+
+pub(crate) fn voided_alone_page(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+) -> Result<Option<Vec<u8>>, Error> {
+    let batch = COMMITS.batch(ctx, after.as_deref(), 100)?;
+    a_run_for_each_voided(ctx, batch.rows)?;
+    Ok(batch.next)
+}
+
+fn a_run_for_each_voided(
+    ctx: &ExecCtx,
+    commits: Vec<((Key, u64), Committed)>,
+) -> Result<(), Error> {
+    for ((key, index), committed) in commits {
+        let by = match committed.standing {
+            Standing::Standing => continue,
+            Standing::Voided { by } => by,
+            Standing::Forged { .. } | Standing::Unsigned { .. } => index,
+        };
+        if voided_run_of(ctx, &key, index)?.is_some() {
+            continue;
+        }
+        let end = index + 1;
+        let alone = VoidedRun {
+            by,
+            end,
+            none_stands_below: end,
+        };
+        VOIDED.put(ctx, &(key, index), &alone);
+    }
+    Ok(())
+}
+
+fn before_that_walk_ends(ctx: &ExecCtx, key: &Key, from: u64) -> Result<(), Error> {
+    let walked = REACHED.get(ctx, &VOIDED_ALONE.to_owned())?;
+    if walked == Some(MoveReached::End) {
+        return Ok(());
+    }
+    let mut range = COMMITS.prefix_of(key);
+    range.start = COMMITS.key(&(key.clone(), from));
+    a_run_for_each_voided(ctx, COMMITS.scan(ctx, range)?)
+}
+
 fn void(
     ctx: &ExecCtx,
     key: &Key,
@@ -634,20 +772,18 @@ fn void(
     standing: Standing,
 ) -> Result<(), Error> {
     settled.standing = standing;
-    let mut redo = vec![index];
-    for later in index + 1..row.commits {
-        let Some(mut committed) = COMMITS.get(ctx, &(key.clone(), later))? else {
-            continue;
+    before_that_walk_ends(ctx, key, index)?;
+    let runs = standing_runs(ctx, key, index, row.commits)?;
+    for (first, end) in &runs {
+        let run = VoidedRun {
+            by: index,
+            end: *end,
+            none_stands_below: row.commits,
         };
-        if committed.standing != Standing::Standing {
-            continue;
-        }
-        committed.standing = Standing::Voided { by: index };
-        COMMITS.put(ctx, &(key.clone(), later), &committed);
-        redo.push(later);
+        VOIDED.put(ctx, &(key.clone(), *first), &run);
     }
-    redo.extend(row.redo.iter().copied());
-    row.redo = redo;
+    let firsts = runs.into_iter().map(|(first, _)| first);
+    row.redo = firsts.chain(row.redo).collect();
     match OPENINGS.get(ctx, &(key.clone(), index))? {
         Some(opening) => OPENINGS.put(ctx, &(key.clone(), row.commits), &opening),
         None => OPENINGS.remove(ctx, &(key.clone(), row.commits)),
@@ -711,14 +847,26 @@ fn let_go(ctx: &ExecCtx, key: &Key, row: &Row, settled: u64) -> Result<(), Error
     let kept_from = settled.min(last).min(committed_again);
     let lowest = COMMITS.prefix_of(key).limit(RELEASED_AT_ONCE);
     let kept = COMMITS.scan(ctx, lowest)?.into_iter();
-    for ((_, index), _) in kept.take_while(|((_, index), _)| *index < kept_from) {
-        let row = (key.clone(), index);
+    let let_go: Vec<u64> = kept
+        .map(|((_, index), _)| index)
+        .take_while(|index| *index < kept_from)
+        .collect();
+    for index in &let_go {
+        let row = (key.clone(), *index);
         let line = COMMITS.key(&row);
         ctx.blob_release_lines([CODE_LINES, line.as_slice()].concat());
         ctx.blob_release_lines(line);
         OPENINGS.remove(ctx, &row);
         WROTE.remove(ctx, &row);
         COMMITS.remove(ctx, &row);
+    }
+    let Some(last) = let_go.last() else {
+        return Ok(());
+    };
+    let lowest = VOIDED.prefix_of(key).limit(RELEASED_AT_ONCE);
+    let runs = VOIDED.scan(ctx, lowest)?.into_iter();
+    for (row, _) in runs.take_while(|(_, run)| run.end <= last + 1) {
+        VOIDED.remove(ctx, &row);
     }
     Ok(())
 }
@@ -755,12 +903,11 @@ pub fn commits(
     let key = key_of(session);
     let start = after.map_or(0, |after| after + 1);
     let mut range = COMMITS.prefix_of(&key);
-    range.start = COMMITS.key(&(key, start));
+    range.start = COMMITS.key(&(key.clone(), start));
     let rows = COMMITS.scan(ctx, range.limit(u64::from(limit)))?;
-    Ok(rows
-        .into_iter()
-        .map(|((_, index), row)| (index, row))
-        .collect())
+    rows.into_iter()
+        .map(|((_, index), kept)| Ok((index, as_it_stands(ctx, &key, index, kept)?)))
+        .collect()
 }
 
 pub fn sessions(
