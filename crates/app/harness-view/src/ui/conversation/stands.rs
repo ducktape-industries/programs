@@ -1,6 +1,7 @@
 //! The agent whose conversation it is and how that stands, with what it does this moment; a hand on
 //! the hours shows the hour it is over instead. Other agents at the same work stand in a line under
 //! it.
+use harness_contract::moved_at;
 use identity_contract::Look as Wears;
 use view::design::{Face, Rim, Stirs, rem, space};
 use view::faces::{Picture, Wearer, Worn};
@@ -174,8 +175,9 @@ impl Stood {
                     true => "Closed",
                     false => "At rest",
                 };
-                let since = format!("since {}", at(bearing.row.last_time));
-                plain(said.to_owned(), Ink::Muted, Some(since))
+                let since =
+                    moved_at(bearing.row.last_time).map(|last| format!("since {}", at(last)));
+                plain(said.to_owned(), Ink::Muted, since)
             }
         })
     }

@@ -19,6 +19,7 @@ use crate::threads::{ASKING, MOVED, asking_kept};
 use crate::tools::LISTED;
 use crate::{
     Asking, Conversing, Session, SessionRow, SessionStatus, SessionsOf, ThreadRow, Window, WorkNow,
+    moved_at,
 };
 
 pub(crate) fn opened(ctx: &ExecCtx, agent: AccountNumber, id: u64) -> Result<(), Error> {
@@ -197,10 +198,11 @@ fn between_two_asks(ctx: &QueryCtx, retried: fn(&Retry) -> bool) -> Result<BTree
 }
 
 pub(crate) fn moved(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<u64>, Error> {
-    match MOVED.get(ctx, &agent)? {
-        Some(moved) => Ok(Some(moved)),
-        None => Ok(newest(ctx, agent)?.map(|row| row.last_time)),
-    }
+    let last = match MOVED.get(ctx, &agent)? {
+        Some(moved) => Some(moved),
+        None => newest(ctx, agent)?.map(|row| row.last_time),
+    };
+    Ok(last.and_then(moved_at))
 }
 
 pub(crate) fn moved_page(

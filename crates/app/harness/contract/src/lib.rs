@@ -2317,6 +2317,10 @@ pub struct CarriedOp {
     pub answer: Option<workspace::CarriedAnswer>,
 }
 
+pub fn moved_at(last_time: u64) -> Option<u64> {
+    (last_time > 0).then_some(last_time)
+}
+
 pub fn streamed_batch_as(thread: u64) -> Vec<u8> {
     let mut deliver = abi::encode(&Op::StreamedBatch {
         thread,

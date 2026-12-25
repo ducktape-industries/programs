@@ -1,6 +1,7 @@
 //! The rows a person comes to a conversation by, alike on every list of an agent's: what the work is,
 //! how it stands and the last thing said of it. A piece of work of the day is told as its shelf says,
 //! and any other conversation by what is read of it alone.
+use harness_contract::moved_at;
 use store::standings::Stage;
 use view::design::{Ladder, Presses, Rows, Type, rem, space};
 use view::prelude::*;
@@ -55,6 +56,12 @@ impl Aside {
 impl From<String> for Aside {
     fn from(words: String) -> Aside {
         Aside::Words(words)
+    }
+}
+
+impl From<Option<String>> for Aside {
+    fn from(ago: Option<String>) -> Aside {
+        ago.map_or_else(|| "".into(), Aside::Ago)
     }
 }
 
@@ -131,7 +138,7 @@ impl Way {
         let lead = &row.lead;
         let link = work.link(&row.about);
         let (title, _) = super::work::called(view, &row.about, lead);
-        let ago = row.ago.clone().map_or_else(|| "".into(), Aside::Ago);
+        let ago = Aside::from(row.ago.clone());
         let (Told { said, ink, aside }, why) = match &row.stands {
             Stands::Working => {
                 let act = record.doing(lead.conversation).act();
@@ -192,12 +199,16 @@ impl Way {
                 let aside = format!("{}, after {took}", at(answered.at));
                 told("Answered", Ink::Plain, aside)
             }
-            How::Rests if row.closed => told("Closed", Ink::Muted, at(row.last_time)),
-            How::Rests => told(
-                "At rest",
-                Ink::Muted,
-                format!("since {}", at(row.last_time)),
-            ),
+            How::Rests => {
+                let last = moved_at(row.last_time).map(at);
+                match row.closed {
+                    true => told("Closed", Ink::Muted, last.unwrap_or_default()),
+                    false => {
+                        let since = last.map(|last| format!("since {last}"));
+                        told("At rest", Ink::Muted, since.unwrap_or_default())
+                    }
+                }
+            }
         };
         let place = harness_contract::Place::of_key(&row.place);
         let named = link.and_then(|link| record.labels.label(link));
@@ -223,7 +234,7 @@ impl Way {
         let standing = link.and_then(|link| record.standings.answer(link));
         let at = |time: u64| when(record.now, time, "yesterday");
         let stage = standing.map(|standing| (&standing.stage, standing.since));
-        let ago = Aside::Ago(session.ago.clone());
+        let ago = Aside::from(session.ago.clone());
         let failing = session.failing.as_ref();
         let Told { said, ink, aside } = match (failing, stage) {
             _ if session.closed => told("Closed", Ink::Muted, ago),

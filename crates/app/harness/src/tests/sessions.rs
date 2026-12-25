@@ -398,7 +398,7 @@ fn the_numbers_of_a_status_are_the_sessions_it_pages_and_what_they_do_is_counted
             open: 2,
             asking: vec![asking],
             newest: Some(closed),
-            last_time: last_time.max(),
+            last_time: last_time.max().and_then(crate::moved_at),
         }
     );
     assert_eq!(conversations_opened(&world), 3);
@@ -513,6 +513,22 @@ fn a_turn_moves_what_its_agent_does_now_in_one_answer_and_no_agents_setup() {
     CURRENT.remove(&run, &world.agent);
     drop(run);
     assert_eq!(rows_the_setups_read(&world), read);
+}
+
+#[test]
+fn an_agent_nobody_has_written_to_last_moved_at_no_time() {
+    let world = world();
+    let chain = &world.chain;
+    let unsaid = bind(&world, "a");
+    assert_eq!(row(&world, unsaid).last_time, 0);
+    let moved = || (conversing(&world).last_time, now(&world).last_time);
+    assert_eq!(moved(), (None, None));
+    MOVED.put(
+        &chain.host(PROGRAM).exec(chain.env(PROGRAM)),
+        &world.agent,
+        &0,
+    );
+    assert_eq!(moved(), (None, None));
 }
 
 #[test]

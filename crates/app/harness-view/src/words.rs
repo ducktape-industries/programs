@@ -4,7 +4,7 @@
 use conversations_contract::view::called;
 use harness_contract::{
     AgentSetup, Asking, Body, Configured, Flow, Frame, Partial, Place, ServerTool, Spoken, Stop,
-    Thinking, ThreadRow, Usage, Window,
+    Thinking, ThreadRow, Usage, Window, moved_at,
 };
 use identity_contract::Ownership;
 use ownership_contract::{Party, Writers};
@@ -647,14 +647,12 @@ pub(crate) fn status(shown: &Transcript, serving: Option<usize>) -> Status {
                 ),
             },
         ),
-        _ => (
-            idle_words(shown),
-            format!(
-                "{frames} · last at {}, {}",
-                design::clock(row.last_time),
-                design::day(row.last_time)
-            ),
-        ),
+        _ => {
+            let last = moved_at(row.last_time).map_or_else(String::new, |last| {
+                format!(" · last at {}, {}", design::clock(last), design::day(last))
+            });
+            (idle_words(shown), format!("{frames}{last}"))
+        }
     };
     Status {
         state: Some(state),

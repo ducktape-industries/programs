@@ -107,6 +107,7 @@ How it stands is `record::How`. "Stopped" is said in red only of what stays so u
 model again; one harness asks again by itself says that instead. It waits for whom its thing's program
 names, else for the newest work its calls started that goes on, and work that is over waits for
 nothing. A question an agent asked only in words is recorded nowhere, so it reads as the answer it is.
+A conversation nothing was ever written in is at rest since no time, and says none.
 
 The moments of the way (`src/way.rs`) are what harness marks as it writes each frame (`Moments`: asked,
 posted, ended, made, refused), so a page reads some tens of rows of a conversation of thousands of

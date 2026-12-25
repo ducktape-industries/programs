@@ -1,7 +1,7 @@
 //! The sessions of the opened task: each agent conversation bound to its seat (harness BoundHere)
 //! or linked to it by its harness link (StandingOf), a page at a time, how it stands, and what a
 //! working one's turn is doing (TurnsNow).
-use harness_contract::{ActivityState, Asking, BoundConversation, TurnNow};
+use harness_contract::{ActivityState, Asking, BoundConversation, TurnNow, moved_at};
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Paged};
@@ -191,11 +191,9 @@ pub(crate) fn section(
         let wearer = view.face(row.agent);
         let model = (row.kept.as_ref())
             .map_or_else(|| "no model yet".to_owned(), |kept| kept.model.clone());
-        let meta = format!(
-            "{} · {model} · last active {}",
-            standing.word(),
-            design::date(row.last_time)
-        );
+        let last = moved_at(row.last_time);
+        let last = last.map(|last| format!(" · last active {}", design::date(last)));
+        let meta = format!("{} · {model}{}", standing.word(), last.unwrap_or_default());
         let tint = match standing {
             Standing::Working(_) => theme.agent,
             Standing::Waiting(_) | Standing::Resting => theme.muted,

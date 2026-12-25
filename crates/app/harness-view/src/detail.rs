@@ -1,7 +1,7 @@
 //! The open agent's setup and conversations, read while its page or a part of it stands: which it
 //! lists, open or closed, stays as it was picked for as long as no other agent is opened. `Session`
 //! is all a row says of one of its conversations: only a move of that draws the row.
-use harness_contract::{FinalError, ThreadRow};
+use harness_contract::{FinalError, ThreadRow, moved_at};
 use view::prelude::*;
 
 use crate::read::{self, Detail, Rooms, Shown};
@@ -18,7 +18,7 @@ pub(crate) struct Session {
     pub(crate) works: bool,
     pub(crate) failing: Option<FinalError>,
     pub(crate) topic: Option<String>,
-    pub(crate) ago: String,
+    pub(crate) ago: Option<String>,
 }
 
 impl Session {
@@ -33,7 +33,7 @@ impl Session {
             works: thread_state(thread) == State::Working,
             failing: detail.failing.get(&id).cloned(),
             topic: detail.topics.get(&id).cloned(),
-            ago: design::ago(now, thread.last_time),
+            ago: moved_at(thread.last_time).map(|last| design::ago(now, last)),
         }
     }
 }
@@ -137,8 +137,9 @@ impl Detailed {
     fn age(&mut self, cx: &mut Context<Self>) {
         let (now, tip) = (self.now, self.tip);
         let threads = self.data.ready().map(|detail| &detail.threads);
-        let mut threads = threads.into_iter().flatten();
-        if threads.any(|thread| read_otherwise(now, tip, thread.last_time)) {
+        let threads = threads.into_iter().flatten();
+        let mut moved = threads.filter_map(|thread| moved_at(thread.last_time));
+        if moved.any(|last| read_otherwise(now, tip, last)) {
             self.now = tip;
             cx.notify();
         }

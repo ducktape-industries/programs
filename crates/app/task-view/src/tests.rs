@@ -1657,6 +1657,42 @@ fn the_sessions_take_the_width_they_are_dragged_to_within_their_bounds() {
 }
 
 #[test]
+fn a_session_nothing_was_said_in_tells_no_time_of_it() {
+    let mut cx = opened_with(false, false);
+    cx.host()
+        .handle::<Asked<harness::Harness>>(|query| match query {
+            harness::Query::TurnsNow { .. } => Ok(harness::Reply::TurnsNow(Vec::new())),
+            query => {
+                let unsaid = harness::BoundConversation {
+                    last_time: 0,
+                    ..session(44, 21, harness::Asking::Idle)
+                };
+                let said = session(45, 17, harness::Asking::Idle);
+                let items = match query {
+                    harness::Query::BoundHere { .. } => vec![unsaid, said],
+                    _ => Vec::new(),
+                };
+                Ok(harness::Reply::BoundHere(harness::PageResponse {
+                    height: 1,
+                    items,
+                    next: None,
+                }))
+            }
+        });
+    cx.host().stream::<HostRoute>().send("1111".into());
+    cx.simulate_resize(1600., 900.);
+    cx.run_until_parked();
+    assert!(cx.find("session-44").is_some(), "{:?}", cx.texts());
+    let texts = cx.texts().into_iter();
+    let timed: Vec<_> = texts.filter(|text| text.contains("last active")).collect();
+    let told = design::date(NOW);
+    assert!(
+        matches!(&timed[..], [only] if only.contains(&told)),
+        "{timed:?}"
+    );
+}
+
+#[test]
 fn pressing_a_session_opens_its_conversation_in_a_pane() {
     let mut cx = routed(false, "1111");
     cx.simulate_resize(1600., 900.);

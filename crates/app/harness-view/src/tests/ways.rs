@@ -164,6 +164,23 @@ fn every_conversation_an_agent_holds_says_how_it_stands() {
 }
 
 #[test]
+fn a_conversation_nothing_was_said_in_tells_no_time_of_it() {
+    let row = "thread-42";
+    for phone in [true, false] {
+        let mut unsaid = told(Vec::new());
+        let invoices = unsaid.threads.iter_mut().find(|row| row.id == INVOICES);
+        invoices.expect("the invoices' conversation").last_time = 0;
+        let mut cx = all_of(unsaid, phone);
+        tells(&cx, row, &["Send invoices", "At rest"]);
+        tells_none(&cx, row, &["ago"]);
+        presses(&mut cx, &[row, "conversation-tab-progress"]);
+        assert_eq!(written(&cx, "conversation-state"), ["At rest"]);
+        let aside = cx.find("conversation-aside");
+        assert!(aside.is_none(), "{:?}", cx.texts());
+    }
+}
+
+#[test]
 fn a_row_is_heard_with_its_age_in_words() {
     let heard = |cx: &TestAppContext, row: &str| {
         let label = cx.interactivity(row).aria.label.as_deref();
