@@ -464,13 +464,9 @@ fn put_on_desk_makes_a_tap_on_an_app_put_it_there_or_take_it_off_until_done() {
 }
 
 #[test]
-fn back_and_the_dock_end_putting_apps_on_desk() {
+fn the_dock_ends_putting_apps_on_desk() {
     let Workspace { mut cx, .. } = phone();
     turned_to(&mut cx, "resources");
-    tap(&mut cx, "apps-put");
-    cx.simulate_back();
-    cx.run_until_parked();
-    assert!(cx.find("put-chat").is_none(), "{:?}", cx.texts());
     tap(&mut cx, "apps-put");
     assert!(cx.find("put-chat").is_some(), "{:?}", cx.texts());
     turned_to(&mut cx, "desk");

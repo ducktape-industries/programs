@@ -209,10 +209,9 @@ impl Sidebar {
 
     fn step_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let is_under_a_sheet = self.over.menu().is_some() | self.over.asking().is_some();
-        match (is_under_a_sheet, self.phone.puts_on_desk) {
-            (true, _) => self.step_out(window, cx),
-            (false, true) => self.put_apps_on_desk(false, cx),
-            (false, false) => self.enter(None, cx),
+        match is_under_a_sheet {
+            true => self.step_out(window, cx),
+            false => self.enter(None, cx),
         }
     }
 
@@ -236,7 +235,7 @@ impl Sidebar {
             Some(menu) => Some(menu),
             None => self.ask_sheet(tongue, ladder, theme, cx),
         };
-        let steps_back = sheet.is_some() | entered.is_some() | self.phone.puts_on_desk;
+        let steps_back = sheet.is_some() | entered.is_some();
         let back = steps_back
             .then(|| cx.listener(|view, _: &BackEvent, window, cx| view.step_back(window, cx)));
         let screen = div()

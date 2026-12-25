@@ -644,7 +644,7 @@ app's dock.
   computer: Back and the dock's Resources show the programs again, and Open opens the program. A
   program with no list opens. The programs unfolded on a computer stay as they are. Put on Desk, beside the
   place's name, turns every tile's corner into a + or, on an app that is on Desk, a check, and a tap on a
-  tile then puts that app on Desk or takes it off, until Done, Back or another place of the dock. A tile has
+  tile then puts that app on Desk or takes it off, until Done or another place of the dock. A tile has
   no room for a second thing to tap, so one button turns what the whole tile does. A long press on a tile
   opens the app's menu on a sheet at any time. On Desk an app's row says App under its name.
 - An op the network refused is said on every place, and a tap takes it away.
