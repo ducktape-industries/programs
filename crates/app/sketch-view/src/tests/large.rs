@@ -90,6 +90,11 @@ fn on_the_paper(cx: &mut TestAppContext, of: &Entity<Sketches>, p: Point) -> vie
     view::Point { x: px(x), y: px(y) }
 }
 
+fn at_the_start_of(cx: &mut TestAppContext, of: &Entity<Sketches>, id: u64) -> view::Point<Pixels> {
+    let area = cx.update(of, |v, _, _| v.editor.paper.scene.area(id).unwrap());
+    on_the_paper(cx, of, area.origin)
+}
+
 fn runs_drawn_anew(cx: &mut TestAppContext) -> BTreeSet<String> {
     let lowered = cx.memos_lowered().into_iter();
     let is_run = |id: &String| id.starts_with("shapes-") || id.starts_with("words-");
@@ -122,28 +127,33 @@ fn opening_a_board_sends_a_few_times_what_it_shows_however_many_pages_it_takes()
 #[test]
 fn a_hand_over_a_large_board_sends_what_it_touches() {
     let works = |count| {
-        let (mut cx, _) = beside(boxes(count));
+        let (mut cx, view) = beside(boxes(count));
         cx.memo_checks(false);
         kept::go(&mut cx, "7");
-        let middle = |by: f32| view::Point {
-            x: px(PAPER.0 / 2. + by),
-            y: px(PAPER.1 / 2.),
-        };
-        moves_to(&mut cx, middle(0.));
+        let held = at_the_start_of(&mut cx, &view, 221);
+        moves_to(&mut cx, held);
         let passes = sent(&cx);
-        presses_at(&mut cx, middle(0.));
+        presses_at(&mut cx, held);
         let picks = sent(&cx);
-        moves_to(&mut cx, middle(9.));
+        let there = view::Point {
+            x: held.x + px(9.),
+            y: held.y,
+        };
+        moves_to(&mut cx, there);
         let drags = sent(&cx);
         let up = MouseUpEvent {
             button: MouseButton::Left,
-            position: middle(9.),
+            position: there,
             ..Default::default()
         };
         cx.simulate_mouse_up("paper", up);
         let drops = sent(&cx);
+        let half_away = view::Point {
+            x: px(PAPER.0 / 2.),
+            y: px(PAPER.1 / 2.),
+        };
         let wheel = ScrollEvent {
-            delta: ScrollDelta::Pixels(middle(0.)),
+            delta: ScrollDelta::Pixels(half_away),
             modifiers: Modifiers::default(),
             ..Default::default()
         };
@@ -170,9 +180,9 @@ fn a_drag_draws_anew_the_runs_it_bends_and_a_pan_none() {
     objects[39] = painted(40, Kind::Arrow, ends, vec![]);
     let (mut cx, view) = beside(objects);
     kept::go(&mut cx, "7");
-    let start = on_the_paper(&mut cx, &view, Point { x: 100, y: 60 });
+    let start = on_the_paper(&mut cx, &view, Point { x: 20, y: 110 });
     presses_at(&mut cx, start);
-    let there = on_the_paper(&mut cx, &view, Point { x: 100, y: 200 });
+    let there = on_the_paper(&mut cx, &view, Point { x: 20, y: 250 });
     moves_to(&mut cx, there);
     let bent = ["shapes-0", "shapes-34", "words-0", "words-34"].map(String::from);
     assert_eq!(runs_drawn_anew(&mut cx), BTreeSet::from(bent));
@@ -215,18 +225,20 @@ fn words_too_small_to_read_are_marks_until_the_paper_comes_closer() {
 
 #[test]
 fn the_open_list_of_objects_stands_as_a_hand_passes_over_the_paper() {
-    let (mut cx, _) = beside(boxes(400));
+    let (mut cx, view) = beside(boxes(400));
     kept::go(&mut cx, "7");
     cx.simulate_focus("paper");
     cx.simulate_key_down("paper", "enter");
     cx.run_until_parked();
-    let middle = view::Point {
-        x: px(PAPER.0 / 2.),
-        y: px(PAPER.1 / 2.),
-    };
-    moves_to(&mut cx, middle);
-    let kept = cx.memos_kept();
-    assert!(kept.contains(&"objects".to_owned()), "{kept:?}");
+    cx.simulate_viewport(10);
+    for id in [221, 222] {
+        let there = at_the_start_of(&mut cx, &view, id);
+        moves_to(&mut cx, there);
+        let is_drawn = cx.reports().iter().any(|tick| tick.rendered);
+        assert!(is_drawn, "the hand came over {id}");
+    }
+    let (kept, anew) = (cx.memos_kept(), cx.memos_lowered_for());
+    assert!(kept.contains(&"objects".to_owned()), "{anew:?}");
 }
 
 fn laid_out(scene: &scene::Scene) -> Vec<(scene::Rank, Vec<u64>)> {
@@ -254,19 +266,21 @@ fn a_change_is_laid_out_in_its_run_alone_and_as_a_board_laid_out_anew_has_it() {
         row
     };
     let rows = boxes(400);
-    for (id, value) in [
-        (60, Value::Text("Read it again".into())),
-        (89, Value::Layer(2)),
-        (90, at(50_000, 0, 10, 10)),
-        (34, Value::Life(false)),
-        (39, at(400, 400, 200, 120)),
+    let runs: Vec<_> = scene.laid.runs().map(|((_, id), _)| id).collect();
+    assert_eq!(runs, [0, 89, 178]);
+    for (id, value, changed) in [
+        (60, Value::Text("Read it again".into()), 1),
+        (89, Value::Layer(2), 3),
+        (90, at(50_000, 0, 10, 10), 1),
+        (178, Value::Life(false), 1),
+        (39, at(400, 400, 200, 120), 1),
     ] {
         let before: Vec<_> = scene.laid.runs().collect();
         let row = write(rows[id as usize - 1].clone(), value);
         scene.apply([row]);
         let after: Vec<_> = scene.laid.runs().collect();
         let moved = after.iter().filter(|run| !before.contains(run)).count();
-        assert!(moved <= 2, "{id} changed {moved} runs");
+        assert_eq!(moved, changed, "{id}");
     }
     let mut anew = scene::Scene::default();
     let standing = scene.objects.values().map(|object| Snapshot {
