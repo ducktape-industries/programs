@@ -76,7 +76,8 @@ fn changed(view: &Files, row: &SnapshotRow, snapshot: &Snapshot, cx: Cx, k: &Kit
     let lines = view::keyed(shown, |entry| format!("files/change:{}", entry.path));
     let lines = lines.enumerate().map(|(at, (id, entry))| {
         let kind = words::diff_kind(entry.kind);
-        let path = design::one_line(data(entry.path.clone(), k), &k.ladder);
+        let path = design::one_line(data(entry.path.clone(), k), &k.ladder)
+            .when(!k.ladder.narrow, Styled::text_ellipsis_middle);
         let caption = design::row_caption(kind, &k.ladder, &k.theme);
         let row = design::row(id, &k.ladder, &k.theme)
             .min_h(k.ladder.row_tall)

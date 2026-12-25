@@ -210,10 +210,10 @@ fn changes(view: &Files, row: &SnapshotRow, snapshot: &Snapshot, cx: Cx, k: &Kit
                 design::cell(design::Column::Fixed(design::widths::LABEL), kind)
                     .text_color(k.theme.muted),
             )
-            .child(design::cell(
-                design::Column::Share(1.),
-                data(entry.path.clone()),
-            ));
+            .child(
+                design::cell(design::Column::Share(1.), data(entry.path.clone()))
+                    .text_ellipsis_middle(),
+            );
         let opens = entry.kind != DiffKind::Removed;
         made.option(at, row.when(opens, |row| pointed_row(row, k)), false)
     });

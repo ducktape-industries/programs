@@ -364,6 +364,19 @@ fn a_file_a_snapshot_changed_opens_and_one_it_removed_stays_still() {
 }
 
 #[test]
+fn a_changed_path_too_long_for_its_row_keeps_its_name_and_loses_its_middle() {
+    let mut cx = desktop(&seeded());
+    open_snapshot(&mut cx, 2);
+    let row = cx.node("files/change:/shared/readme.txt").children();
+    let path = row[1].style().expect("the path's cell has a style");
+    let mut middle = view::div().text_ellipsis_middle();
+    assert_eq!(
+        cx.styles()[path].text.text_overflow,
+        middle.style().text.text_overflow
+    );
+}
+
+#[test]
 fn a_snapshot_of_many_changes_shows_the_rest_at_a_press() {
     let net = seeded();
     let dev = net.me();
