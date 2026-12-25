@@ -183,7 +183,7 @@ fn a_patched_sanitized_tree_is_a_sanitized_tree() {
             let Ok(mut styles) = sanitized(&mut frame) else {
                 return;
             };
-            let mut root = frame
+            let root = frame
                 .root
                 .take()
                 .expect("gen_frame_with always sets a root");
@@ -193,8 +193,8 @@ fn a_patched_sanitized_tree_is_a_sanitized_tree() {
             for _ in 0..rng.next_range(PATCHES_PER_TREE + 1) {
                 let patch = gen_patch(&mut rng, &staged, hostile);
                 styles.extend(take_styles()).unwrap();
-                let mut candidate = staged.clone();
-                let applied = view_wire::apply(&mut candidate, vec![patch.clone()], &styles);
+                let (candidate, applied) =
+                    taken_as_whole(&staged, vec![patch.clone()], &styles, &ctx);
                 if matches!(
                     applied.as_ref().map_err(Refused::reason),
                     Err(Refused::Duplicate(_))
@@ -208,11 +208,13 @@ fn a_patched_sanitized_tree_is_a_sanitized_tree() {
                 if applied.as_ref().is_err_and(field_refusal) {
                     continue;
                 }
-                staged = candidate;
                 assert!(
                     hostile || applied.is_ok(),
                     "{ctx}: a well-behaved patch was refused: {applied:?}\n{patch:#?}"
                 );
+                if applied.is_ok() {
+                    staged = candidate;
+                }
                 patches.push(patch);
             }
             let patched = Frame {
@@ -229,7 +231,7 @@ fn a_patched_sanitized_tree_is_a_sanitized_tree() {
                     return;
                 }
             };
-            let outcome = view_wire::apply(&mut root, decoded.patches, &styles);
+            let (root, outcome) = taken_as_whole(&root, decoded.patches, &styles, &ctx);
             if matches!(
                 outcome.as_ref().map_err(Refused::reason),
                 Err(Refused::Duplicate(_))
@@ -302,8 +304,9 @@ fn a_diff_applied_to_the_old_tree_is_the_new_tree_for_random_pairs() {
                     for _ in 0..1 + rng.next_range(EDITS_PER_PAIR) {
                         let patch = gen_patch(&mut rng, &edited, false);
                         styles.extend(take_styles()).unwrap();
-                        let mut candidate = edited.clone();
-                        match view_wire::apply(&mut candidate, vec![patch], &styles) {
+                        let (candidate, taken) =
+                            taken_as_whole(&edited, vec![patch], &styles, &ctx);
+                        match taken {
                             Ok(_) => edited = candidate,
                             Err(refused) if field_refusal(&refused) => {}
                             Err(refused) if matches!(refused.reason(), Refused::Duplicate(_)) => {
@@ -323,8 +326,8 @@ fn a_diff_applied_to_the_old_tree_is_the_new_tree_for_random_pairs() {
             assert_eq!(old, old_before, "{ctx}: diff moved the old tree");
             assert_eq!(new, new_before, "{ctx}: diff moved the new tree");
             let count = patches.len();
-            let mut applied = old;
-            match view_wire::apply(&mut applied, patches, &styles) {
+            let (applied, taken) = taken_as_whole(&old, patches, &styles, &ctx);
+            match taken {
                 Ok(_) => assert_eq!(applied, new, "{ctx}: {count} patches"),
                 Err(refused) => panic!("{ctx}: {count} patches refused: {refused}"),
             }

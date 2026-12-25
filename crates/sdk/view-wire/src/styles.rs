@@ -227,13 +227,11 @@ impl Interner {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Styles {
     held: Vec<Arc<StyleRefinement>>,
-    host: Vec<Arc<StyleRefinement>>,
 }
 
 impl Styles {
     fn entry(&self, id: StyleId) -> Option<&Arc<StyleRefinement>> {
-        let held = self.held.get(id.0 as usize);
-        held.or_else(|| self.host.get((u32::MAX - id.0) as usize))
+        self.held.get(id.0 as usize)
     }
 
     /// The style `id` names. The sanitizer refuses a tree that names a
@@ -270,15 +268,6 @@ impl Styles {
                 .iter()
                 .zip(&self.held)
                 .all(|(old, new)| Arc::ptr_eq(old, new))
-    }
-
-    /// Adds a style of the host's own and answers the id that names it: for
-    /// a node the host puts in the tree it draws (the box around a view's
-    /// root). It is no entry of the tree's table: it is neither bounded nor
-    /// counted, and its id is one no frame's node may name.
-    pub fn host(&mut self, style: Arc<StyleRefinement>) -> StyleId {
-        self.host.push(style);
-        StyleId(u32::MAX - (self.host.len() - 1) as u32)
     }
 
     pub(crate) fn truncate(&mut self, len: usize) {

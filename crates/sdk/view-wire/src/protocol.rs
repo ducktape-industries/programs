@@ -466,7 +466,7 @@ pub struct Frame {
     /// `None` otherwise means "what you have, with `patches` applied".
     pub root: Option<Node>,
     /// Edits to the tree the host holds, in order, when `root` is `None`
-    /// and `unchanged` is clear. The host applies them with [`apply`].
+    /// and `unchanged` is clear. The host applies them with [`Held::apply`].
     pub patches: Vec<Patch>,
     /// What the view asked for while producing this frame.
     pub requests: Vec<Request>,
@@ -486,6 +486,17 @@ pub struct Frame {
 }
 
 impl Frame {
+    /// The nodes it brings: its tree, or each patch's.
+    pub fn arriving(&self) -> impl Iterator<Item = &Node> {
+        let patched = self.patches.iter().filter_map(Patch::node);
+        self.root.iter().chain(patched)
+    }
+
+    pub fn arriving_mut(&mut self) -> impl Iterator<Item = &mut Node> {
+        let patched = self.patches.iter_mut().filter_map(Patch::node_mut);
+        self.root.iter_mut().chain(patched)
+    }
+
     /// A capability that a node the frame carries needs ([`Node::capabilities`])
     /// and `declared` leaves out, looked for in the tree, in every patch and
     /// in every tooltip's content; `None` when the view declared each. A
@@ -503,19 +514,11 @@ impl Frame {
                         .find_map(|child| find(child, declared))
                 })
         }
-        let patched = self.patches.iter().filter_map(|patch| match patch {
-            Patch::Replace { node, .. }
-            | Patch::Props { node, .. }
-            | Patch::Insert { node, .. } => Some(node),
-            Patch::Remove { .. } | Patch::Move { .. } => None,
-        });
         let tooltips = self
             .tooltip_responses
             .iter()
             .filter_map(|response| response.content.as_deref());
-        self.root
-            .iter()
-            .chain(patched)
+        self.arriving()
             .chain(tooltips)
             .find_map(|node| find(node, declared))
     }

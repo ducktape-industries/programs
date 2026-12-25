@@ -1,5 +1,5 @@
-//! Patches: the mutation list a view sends instead of a whole tree, the
-//! host-side [`apply`], and the [`diff`] that produces one.
+//! Patches: the mutation list a view sends instead of a whole tree, which
+//! the host takes with [`Held::apply`], and the [`diff`] that produces one.
 
 use crate::*;
 use serde::{Deserialize, Serialize};
@@ -28,8 +28,29 @@ pub enum Patch {
     Move { path: Vec<u32>, from: u32, to: u32 },
 }
 
+impl Patch {
+    /// The node it brings.
+    pub fn node(&self) -> Option<&Node> {
+        match self {
+            Self::Replace { node, .. } | Self::Props { node, .. } | Self::Insert { node, .. } => {
+                Some(node)
+            }
+            Self::Remove { .. } | Self::Move { .. } => None,
+        }
+    }
+
+    pub fn node_mut(&mut self) -> Option<&mut Node> {
+        match self {
+            Self::Replace { node, .. } | Self::Props { node, .. } | Self::Insert { node, .. } => {
+                Some(node)
+            }
+            Self::Remove { .. } | Self::Move { .. } => None,
+        }
+    }
+}
+
 impl Node {
-    fn detach(&mut self) -> Vec<Node> {
+    pub(crate) fn detach(&mut self) -> Vec<Node> {
         match self.child_list_mut() {
             Some(list) => std::mem::take(list),
             None => self
@@ -40,7 +61,7 @@ impl Node {
         }
     }
 
-    fn attach(&mut self, children: Vec<Node>) -> Option<()> {
+    pub(crate) fn attach(&mut self, children: Vec<Node>) -> Option<()> {
         if let Some(list) = self.child_list_mut() {
             *list = children;
             return Some(());
@@ -56,81 +77,8 @@ impl Node {
     }
 }
 
-pub fn apply(
-    root: &mut Node,
-    patches: Vec<Patch>,
-    styles: &Styles,
-) -> Result<SanitizeReport, Refused> {
-    for patch in patches {
-        apply_one(root, patch)?;
-    }
-    sanitize_tree(root, styles)
-}
-
-fn apply_one(root: &mut Node, patch: Patch) -> Result<(), &'static str> {
-    let (path, edit) = match patch {
-        Patch::Replace { path, node } => (path, Edit::Replace(node)),
-        Patch::Props { path, node } => (path, Edit::Props(node)),
-        Patch::Insert { path, index, node } => (path, Edit::Insert(index, node)),
-        Patch::Remove { path, index } => (path, Edit::Remove(index)),
-        Patch::Move { path, from, to } => (path, Edit::Move(from, to)),
-    };
-    let mut target = root;
-    for index in path {
-        if matches!(target, Node::Unknown { .. }) {
-            return Ok(());
-        }
-        target = target
-            .children_mut()
-            .get_mut(index as usize)
-            .ok_or("a path to no node")?;
-    }
-    if matches!(target, Node::Unknown { .. }) && !matches!(edit, Edit::Replace(_)) {
-        return Ok(());
-    }
-    match edit {
-        Edit::Replace(node) => *target = node,
-        Edit::Props(mut node) => {
-            let children = target.detach();
-            node.attach(children).ok_or("props of another arity")?;
-            *target = node;
-        }
-        Edit::Insert(index, node) => {
-            let list = target.child_list_mut().ok_or("a list edit on no list")?;
-            if index as usize > list.len() {
-                return Err("an index past the list");
-            }
-            list.insert(index as usize, node);
-        }
-        Edit::Remove(index) => {
-            let list = target.child_list_mut().ok_or("a list edit on no list")?;
-            if index as usize >= list.len() {
-                return Err("an index past the list");
-            }
-            list.remove(index as usize);
-        }
-        Edit::Move(from, to) => {
-            let list = target.child_list_mut().ok_or("a list edit on no list")?;
-            if from as usize >= list.len() || to as usize >= list.len() {
-                return Err("an index past the list");
-            }
-            let node = list.remove(from as usize);
-            list.insert(to as usize, node);
-        }
-    }
-    Ok(())
-}
-
-enum Edit {
-    Replace(Node),
-    Props(Node),
-    Insert(u32, Node),
-    Remove(u32),
-    Move(u32, u32),
-}
-
-/// The patches that turn `old` into `new`: `apply(old, diff(old, new))`
-/// leaves `old == new`. Both are borrowed mutably only to compare a node's
+/// The patches that turn `old` into `new`: [`Held::apply`] of them leaves
+/// `old == new`. Both are borrowed mutably only to compare a node's
 /// own fields with its children set aside; each is put back as it was.
 ///
 /// A list of children is matched by position over the runs it shares with

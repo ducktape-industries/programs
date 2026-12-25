@@ -5,7 +5,7 @@ use gpui::{StyleRefinement, Styled, px};
 use view_wire::{Frame, GroupRefinement, Node, Patch, Style, StyleId, Styles, decode, encode};
 
 mod common;
-use common::{PLAIN, table};
+use common::{PLAIN, patched, table};
 
 fn container(style: StyleId) -> Node {
     Node::Container(view_wire::ContainerNode {
@@ -127,7 +127,7 @@ fn actual_gpui_styled_payloads_roundtrip_and_patch_without_replacing_children() 
     }))
     .unwrap();
     view_wire::sanitize(&mut frame, &mut styles).unwrap();
-    view_wire::apply(&mut old, frame.patches, &styles).unwrap();
+    patched(&mut old, frame.patches, &styles).unwrap();
     assert_eq!(old, changed);
     assert_eq!(styles[StyleId(3)], row.clone().p(px(24.)).w(px(0.)));
     let Node::Container(container) = old else {

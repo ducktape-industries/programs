@@ -1,6 +1,7 @@
 use super::focus::{self, Focus};
 use super::{
-    FakeHost, assert_frame_accessible, assert_taken_whole, button, chain_to, input, keys, texts,
+    FakeHost, assert_frame_accessible, assert_taken_whole, button, chain_to, input, keys,
+    take_patches, texts,
 };
 use std::collections::HashMap;
 
@@ -405,7 +406,7 @@ impl TestAppContext {
         if let Some(root) = &frame.root {
             self.tree = Some(root.clone());
         } else if !frame.patches.is_empty() {
-            assert_taken_whole(wire::apply(
+            assert_taken_whole(take_patches(
                 self.tree.as_mut().expect("patch needs previous tree"),
                 frame.patches.clone(),
                 &self.styles,

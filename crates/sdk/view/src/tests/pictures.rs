@@ -61,7 +61,7 @@ impl Host {
             self.tree = taken.root;
         } else if !frame.patches.is_empty() {
             let tree = self.tree.as_mut().expect("a patch frame has a tree");
-            wire::apply(tree, frame.patches.clone(), &self.styles)
+            crate::testing::take_patches(tree, frame.patches.clone(), &self.styles)
                 .expect("the host takes the patches");
         }
         let (held, drawn) = (&mut self.held, &mut self.drawn);

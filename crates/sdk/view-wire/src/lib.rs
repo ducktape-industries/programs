@@ -129,7 +129,7 @@ pub use node::{
 mod accessibility;
 pub use accessibility::{Fault, FaultKind, audit};
 mod patch;
-pub use patch::{Kept, Patch, RowAt, Rows, apply, diff, diff_keeping, diff_taking};
+pub use patch::{Kept, Patch, RowAt, Rows, diff, diff_keeping, diff_taking};
 
 pub mod interactivity;
 pub mod keyboard;
@@ -142,10 +142,14 @@ pub use protocol::{
     TextInputAction, VirtualKeyboard, code,
 };
 
+mod filed;
 mod frame_sanitize;
 pub mod identity;
+pub use filed::Place;
+mod held;
 pub(crate) use frame_sanitize::finite;
 pub use frame_sanitize::{MAX_DEPTH, Refused, sanitize, sanitize_tree};
+pub use held::{Held, Moved};
 
 mod codec;
 pub(crate) use codec::bounded_vec;

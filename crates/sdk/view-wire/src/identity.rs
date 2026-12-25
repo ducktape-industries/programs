@@ -3,10 +3,10 @@
 //! One rule, run by everything that walks a tree. The view's lowering,
 //! the host's renderer and its walks file every node by it ([`segment`],
 //! [`row`]), so a path means one node on both sides. Whether two nodes
-//! meet is the host's to say, since the view is not trusted: its
-//! sanitizer claims every id ([`Scopes`]) and refuses a frame that claims
-//! one twice, naming the id and its scope. A view's tests run that same
-//! sanitizer on every frame, so a duplicate fails its test in those words.
+//! meet is the host's to say, since the view is not trusted: the tree it
+//! holds files every name ([`crate::Held`]), and a frame that files one
+//! twice is refused, naming the id and its scope. A view's tests take
+//! every frame that same way, so a duplicate fails its test in those words.
 //!
 //! - An id is unique among the identified nodes under its nearest
 //!   identified ancestor, as gpui's `GlobalElementId` is: an id-less
@@ -29,7 +29,6 @@
 //! either one silently is the bug, so neither is.
 
 use crate::{ElementIdWire, Node};
-use std::collections::HashSet;
 use std::fmt;
 
 /// The id a node is filed under: its own, else, as row `row` of a list,
@@ -86,51 +85,5 @@ impl fmt::Display for Shown<'_> {
             ElementIdWire::Integer(index) => write!(f, "{index}"),
             id => write!(f, "{id:?}"),
         }
-    }
-}
-
-/// The sanitizer's walk: the scopes open while a tree is walked and the
-/// path of the node being walked. One set holds every id claimed in the
-/// walk, beside the number of the scope it was claimed in.
-#[derive(Default)]
-pub struct Scopes {
-    claimed: HashSet<(usize, ElementIdWire)>,
-    open: Vec<usize>,
-    opened: usize,
-    path: Vec<ElementIdWire>,
-}
-
-impl Scopes {
-    /// Enters a node filed under `segment` ([`segment`]): claims it in the
-    /// scope it is in and opens its own. `Ok(false)` for a node filed under
-    /// no id, which opens nothing.
-    pub fn enter(&mut self, segment: Option<ElementIdWire>) -> Result<bool, DuplicateIdentity> {
-        let Some(id) = segment else {
-            return Ok(false);
-        };
-        let scope = self.open.last().copied().unwrap_or(0);
-        if !self.claimed.insert((scope, id.clone())) {
-            return Err(DuplicateIdentity {
-                id,
-                scope: self.path.clone(),
-            });
-        }
-        self.opened += 1;
-        self.open.push(self.opened);
-        self.path.push(id);
-        Ok(true)
-    }
-
-    /// Leaves the node [`Scopes::enter`] entered.
-    pub fn leave(&mut self, entered: bool) {
-        if entered {
-            self.open.pop();
-            self.path.pop();
-        }
-    }
-
-    /// The path of the node being walked: its id last, when it has one.
-    pub fn path(&self) -> &[ElementIdWire] {
-        &self.path
     }
 }

@@ -42,7 +42,7 @@ fn a_diff_applied_to_the_old_tree_is_the_new_tree() {
         ["insert", "insert", "move", "props", "remove", "remove"],
         "{patches:#?}"
     );
-    apply(&mut applied, patches, &held()).unwrap();
+    patched(&mut applied, patches, &held()).unwrap();
     assert_eq!(applied, new);
     let mut untouched = old.clone();
     diff(&mut untouched, &mut new);
@@ -89,7 +89,7 @@ fn a_keyed_list_edited_in_its_middle_sends_only_the_edit() {
             .collect();
         assert_eq!(kinds, [want], "{patches:#?}");
         let mut applied = old;
-        apply(&mut applied, patches, &held()).unwrap();
+        patched(&mut applied, patches, &held()).unwrap();
         assert_eq!(applied, new, "{want}");
     }
 }
@@ -152,7 +152,7 @@ fn a_node_that_gains_or_loses_its_interactivity_is_one_props_patch() {
         assert_eq!(path, &[0]);
         assert_eq!(node.interactivity().and_then(|i| i.on_click), carried);
         assert!(node.children().is_empty());
-        apply(&mut applied, patches, &held()).unwrap();
+        patched(&mut applied, patches, &held()).unwrap();
         assert_eq!(applied, new);
     }
     assert!(diff(&mut plain(), &mut plain()).is_empty());
@@ -185,7 +185,7 @@ fn an_unkeyed_child_shown_beside_its_siblings_is_one_insert() {
         let bytes = encode(&patches).len();
         assert!(bytes < 1_000, "{want}: {bytes} bytes");
         let mut applied = old;
-        apply(&mut applied, patches, &held()).unwrap();
+        patched(&mut applied, patches, &held()).unwrap();
         assert_eq!(applied, new, "{want}");
     };
     for shown in [notice(), banner()] {
@@ -226,7 +226,7 @@ fn a_list_matches_its_ends_by_position_and_its_middle_by_key() {
     ]);
     let patches = diff(&mut old.clone(), &mut new.clone());
     let mut applied = old.clone();
-    apply(&mut applied, patches.clone(), &held()).unwrap();
+    patched(&mut applied, patches.clone(), &held()).unwrap();
     assert_eq!(applied, new);
     assert!(
         patches
@@ -281,7 +281,7 @@ fn a_taking_diff_moves_the_carried_subtrees_out() {
 #[test]
 fn a_patch_the_tree_cannot_take_is_refused() {
     let tree = column(vec![keyed("a", "one")]);
-    let refused = |patch: Patch| apply(&mut tree.clone(), vec![patch], &held()).unwrap_err();
+    let refused = |patch: Patch| patched(&mut tree.clone(), vec![patch], &held()).unwrap_err();
     assert_eq!(
         refused(Patch::Remove {
             path: vec![7],
@@ -321,7 +321,7 @@ fn an_applied_patch_frame_is_a_sanitized_tree() {
     let mut tree = column((0..9).map(|i| keyed(&i.to_string(), "x")).collect());
     sanitize_tree(&mut tree, &held()).unwrap();
     let long = "y".repeat(1 << 20);
-    apply(
+    patched(
         &mut tree,
         vec![
             Patch::Insert {

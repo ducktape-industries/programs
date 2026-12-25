@@ -7,6 +7,9 @@ use view_wire::{
     TextTransform, decode, encode,
 };
 
+mod common;
+use common::patched;
+
 const LATER: [u8; 5] = [0x81, 0x7f, 0x92, 0x01, 0x02];
 
 fn text(transform: Option<TextTransform>) -> Node {
@@ -180,7 +183,7 @@ fn a_patch_into_an_unknown_node_changes_nothing() {
             index: 0,
         },
     ];
-    view_wire::apply(&mut root, patches, &styles).unwrap();
+    patched(&mut root, patches, &styles).unwrap();
     assert_eq!(root, held);
 }
 

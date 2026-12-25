@@ -10,6 +10,17 @@ fn text(content: &str) -> Node {
     })
 }
 
+fn patched(
+    root: &mut Node,
+    patches: Vec<Patch>,
+    styles: &Styles,
+) -> Result<SanitizeReport, Refused> {
+    let held = Held::new(std::mem::replace(root, Node::empty()));
+    let (held, _, cuts) = held.apply(patches, styles)?;
+    *root = held.into_root();
+    Ok(cuts)
+}
+
 fn field(key: &str, value: &str, placeholder: &str) -> Node {
     Node::Field {
         id: ElementIdWire::Name(key.into()),

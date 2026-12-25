@@ -1035,6 +1035,17 @@ before its own Notifications and Settings. A pressed cell hands its route to the
 shows is the view's alone. A manifest without the line, or with one that does not read, names no
 place, and the phone keeps its own dock; a host before level 96 reads the line past.
 
+## The tree a host holds
+
+A host keeps each view's tree as a `Held`. A tree that comes whole goes in by `Held::new`, and a frame's
+patches fall into it where they lie (`Held::apply`), judged as they do: a frame it refuses takes the tree
+with it, so a host that wants the one before keeps that. The `Moved` that comes back names what they
+moved, and a host asks nothing of the rest, so a letter costs its line in a page of any length.
+
+A node is filed under its path: the ids down to it, and for a row without an id its place in the list
+(`identity`). `Held::find` answers by the path, and `Held::at` says where that node stands, by which
+two of them compare in the order of the document. A path two nodes claim names neither.
+
 ## Scenarios
 
 `scenarios/*.txt` (feature `scenario`, `src/scenario.rs`) are transcripts of

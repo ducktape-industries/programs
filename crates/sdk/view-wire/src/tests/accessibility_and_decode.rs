@@ -16,7 +16,7 @@ fn a_sensor_round_trips_diffs_by_props_and_claims_its_key() {
         matches!(patches.as_slice(), [Patch::Props { path, .. }] if path.is_empty()),
         "{patches:?}"
     );
-    apply(&mut old, patches, &held()).unwrap();
+    patched(&mut old, patches, &held()).unwrap();
     assert_eq!(old, new);
 
     let mut duplicate = Frame {

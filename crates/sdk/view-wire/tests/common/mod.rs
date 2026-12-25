@@ -1,7 +1,7 @@
 //! The table of a test whose nodes' styles are not what it is about: one
 //! empty style, which every such node names as [`PLAIN`].
 #![allow(dead_code)]
-use view_wire::{Frame, Refused, SanitizeReport, Style, StyleId, Styles};
+use view_wire::{Frame, Held, Node, Patch, Refused, SanitizeReport, Style, StyleId, Styles};
 
 pub const PLAIN: StyleId = StyleId(0);
 
@@ -31,4 +31,19 @@ pub fn sanitize(frame: &mut Frame) -> Result<SanitizeReport, Refused> {
         frame.styles = plain();
     }
     view_wire::sanitize(frame, &mut Styles::default()).map_err(|refused| refused.reason().clone())
+}
+
+/// `root` after the patches of a frame, taken as a host takes them. What it
+/// refuses, not where; a refused tree is gone.
+pub fn patched(
+    root: &mut Node,
+    patches: Vec<Patch>,
+    styles: &Styles,
+) -> Result<SanitizeReport, Refused> {
+    let held = Held::new(std::mem::replace(root, Node::empty()));
+    let (held, _, cuts) = held
+        .apply(patches, styles)
+        .map_err(|refused| refused.reason().clone())?;
+    *root = held.into_root();
+    Ok(cuts)
 }

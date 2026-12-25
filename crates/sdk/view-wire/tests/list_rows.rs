@@ -3,7 +3,7 @@
 use view_wire::{ListAlignment, ListSizingBehavior, Node, Patch, TextNode};
 
 mod common;
-use common::{PLAIN, held};
+use common::{PLAIN, held, patched};
 
 fn list(start: usize, len: usize, edited: Option<usize>) -> Node {
     Node::List {
@@ -68,7 +68,7 @@ fn every_window_move_patches_to_the_new_list() {
                 let mut old = list(a, n, None);
                 let mut new = list(b, m, edited);
                 let patches = view_wire::diff(&mut old, &mut new);
-                view_wire::apply(&mut old, patches, &held()).unwrap();
+                patched(&mut old, patches, &held()).unwrap();
                 assert_eq!(old, new, "{a}+{n} -> {b}+{m}, edited {edited:?}");
             }
         }

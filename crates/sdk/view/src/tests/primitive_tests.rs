@@ -94,7 +94,7 @@ fn patches_reconstruct_the_rendered_tree_and_picture_bytes_are_not_retained() {
     assert!(!frame.unchanged);
     assert!(!frame.patches.is_empty());
     styles.extend(frame.styles).unwrap();
-    wire::apply(&mut mounted, frame.patches, &styles).unwrap();
+    crate::testing::take_patches(&mut mounted, frame.patches, &styles).unwrap();
     mounted.for_each_mut(&mut |node| {
         if let wire::Node::Image { data, .. } = node {
             *data = None;
@@ -223,7 +223,7 @@ fn a_page_switch_sends_the_bytes_a_copying_diff_sends_and_keeps_the_tree_whole()
     let sent = driver.tick_with(vec![], wire::encode);
     assert_eq!(sent, wire::encode(&expected), "the bytes the host gets");
     styles.extend(expected.styles).unwrap();
-    wire::apply(&mut held, expected.patches, &styles).unwrap();
+    crate::testing::take_patches(&mut held, expected.patches, &styles).unwrap();
     assert_eq!(held, rows);
     assert_eq!(
         driver.last_root.as_ref(),
@@ -236,7 +236,7 @@ fn a_page_switch_sends_the_bytes_a_copying_diff_sends_and_keeps_the_tree_whole()
     let back = driver.tick_with(vec![], wire::Frame::clone);
     assert!(!back.unchanged && !back.patches.is_empty());
     styles.extend(back.styles).unwrap();
-    wire::apply(&mut held, back.patches, &styles).unwrap();
+    crate::testing::take_patches(&mut held, back.patches, &styles).unwrap();
     assert_eq!(
         held, overview,
         "the frame after a switch still patches to the rendered tree"

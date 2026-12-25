@@ -288,3 +288,137 @@ pub(super) fn has_duplicate_typed_siblings(node: &Node) -> bool {
     }
     walk(node, None, &mut HashSet::new())
 }
+
+/// What a patch does to the node at its path, or false where it does not fit.
+type Edit = Box<dyn FnOnce(&mut Node) -> bool>;
+
+/// One patch put into a tree with nothing else done to it, or false where it does not fit.
+fn put(root: &mut Node, patch: Patch) -> bool {
+    let (path, edit): (_, Edit) = match patch {
+        Patch::Replace { path, node } => {
+            let edit = move |at: &mut Node| {
+                *at = node;
+                true
+            };
+            (path, Box::new(edit))
+        }
+        Patch::Props { path, mut node } => {
+            let edit = move |at: &mut Node| {
+                let is_list = node.child_list_mut().is_some();
+                let fits = is_list | (node.children().len() == at.children().len());
+                let children: Vec<Node> = at
+                    .children_mut()
+                    .iter_mut()
+                    .map(|child| std::mem::replace(child, Node::empty()))
+                    .collect();
+                match node.child_list_mut() {
+                    Some(list) => *list = children,
+                    None => {
+                        let slots = node.children_mut().iter_mut();
+                        slots.zip(children).for_each(|(slot, child)| *slot = child);
+                    }
+                }
+                *at = node;
+                fits
+            };
+            (path, Box::new(edit))
+        }
+        Patch::Insert { path, index, node } => {
+            let edit = move |at: &mut Node| {
+                let list = at.child_list_mut();
+                let list = list.filter(|list| index as usize <= list.len());
+                list.map(|list| list.insert(index as usize, node)).is_some()
+            };
+            (path, Box::new(edit))
+        }
+        Patch::Remove { path, index } => {
+            let edit = move |at: &mut Node| {
+                let list = at.child_list_mut();
+                let list = list.filter(|list| (index as usize) < list.len());
+                list.map(|list| list.remove(index as usize)).is_some()
+            };
+            (path, Box::new(edit))
+        }
+        Patch::Move { path, from, to } => {
+            let edit = move |at: &mut Node| {
+                let list = at.child_list_mut();
+                let list = list.filter(|list| (from.max(to) as usize) < list.len());
+                let moved = list.map(|list| {
+                    let node = list.remove(from as usize);
+                    list.insert(to as usize, node);
+                });
+                moved.is_some()
+            };
+            (path, Box::new(edit))
+        }
+    };
+    let mut at = root;
+    for index in path {
+        let Some(child) = at.children_mut().get_mut(index as usize) else {
+            return false;
+        };
+        at = child;
+    }
+    edit(at)
+}
+
+/// `root` after `patches`, put in and sanitized whole, beside what the host's own taking of them
+/// answers: the two agree on the tree, on its names and on whether it is refused, and what the
+/// host calls moved is all that is not as it was.
+pub(super) fn taken_as_whole(
+    root: &Node,
+    patches: Vec<Patch>,
+    styles: &Styles,
+    ctx: &str,
+) -> (Node, Result<SanitizeReport, Refused>) {
+    let mut whole = root.clone();
+    let fits = patches.iter().all(|patch| put(&mut whole, patch.clone()));
+    let mut sanitized = whole.clone();
+    let is_taken = fits && sanitize_tree(&mut sanitized, styles).is_ok();
+    let before = Held::new(root.clone());
+    let taken = before.clone().apply(patches, styles);
+    assert_eq!(
+        taken.is_ok(),
+        is_taken,
+        "{ctx}: a part and the whole are judged alike: {:?}",
+        taken.as_ref().err()
+    );
+    match taken {
+        Err(refused) => (whole, Err(refused)),
+        Ok((after, moved, cuts)) => {
+            assert_eq!(after.root(), &sanitized, "{ctx}");
+            assert_eq!(after, Held::new(sanitized), "{ctx}: filed as a whole tree");
+            check_moved(&before, &after, &moved, ctx);
+            check_moved(&before, &after, &Moved::between(&before, &after), ctx);
+            (after.into_root(), Ok(cuts))
+        }
+    }
+}
+
+fn own_nodes(tree: &Held, path: &[ElementIdWire]) -> Vec<Node> {
+    let mut own = Vec::new();
+    tree.each_own(path, &mut |_, node| {
+        let mut node = node.clone();
+        for child in node.children_mut() {
+            *child = Node::empty();
+        }
+        own.push(node);
+    });
+    own
+}
+
+fn check_moved(before: &Held, after: &Held, moved: &Moved, ctx: &str) {
+    let mut names = HashSet::new();
+    for tree in [before, after] {
+        tree.each(&mut |place, _| {
+            names.insert(place.path.clone());
+        });
+    }
+    for name in names.iter().filter(|name| !moved.touches(name)) {
+        assert_eq!(
+            own_nodes(before, name),
+            own_nodes(after, name),
+            "{ctx}: {name:?} moved and was not said to"
+        );
+    }
+}

@@ -112,6 +112,18 @@ pub(crate) fn assert_taken_whole(taken: Result<crate::wire::SanitizeReport, crat
     }
 }
 
+/// The patches of a frame put into `tree` as the host puts them in.
+pub(crate) fn take_patches(
+    tree: &mut Node,
+    patches: Vec<crate::wire::Patch>,
+    styles: &crate::wire::Styles,
+) -> Result<crate::wire::SanitizeReport, crate::wire::Refused> {
+    let held = crate::wire::Held::new(std::mem::replace(tree, Node::empty()));
+    let (held, _, cuts) = held.apply(patches, styles)?;
+    *tree = held.into_root();
+    Ok(cuts)
+}
+
 pub(crate) fn assert_frame_accessible(root: Option<&Node>, tooltips: &[TooltipResponse]) {
     let tooltips = tooltips
         .iter()

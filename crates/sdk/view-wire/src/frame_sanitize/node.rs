@@ -1,10 +1,9 @@
 use super::*;
 
-pub(super) fn sanitize_node(
+pub(crate) fn sanitize_node(
     node: &mut Node,
     depth: usize,
     walk: &mut Walk,
-    scopes: &mut identity::Scopes,
     row: Option<usize>,
 ) -> Result<(), Refused> {
     if depth >= MAX_DEPTH {
@@ -12,79 +11,57 @@ pub(super) fn sanitize_node(
         walk.cut(|cuts| &mut cuts.depth, usize::from(cut != Node::empty()));
         return Ok(());
     }
-    let entered = scopes.enter(identity::segment(node.identity().cloned(), row))?;
-    let opened_sheet = matches!(node, Node::Sheet { .. });
-    if opened_sheet {
+    let name = identity::segment(node.identity().cloned(), row);
+    let is_named = name.is_some();
+    if let Some(name) = name {
+        name.validate_host()?;
+        walk.place.path.push(name);
+    }
+    let opens_sheet = matches!(node, Node::Sheet { .. });
+    if opens_sheet {
         if walk.in_tooltip {
             return Err("a sheet inside a tooltip".into());
         }
         if walk.in_sheet {
             return Err("a sheet inside a sheet".into());
         }
-        if std::mem::replace(&mut walk.sheet_seen, true) {
+        if walk.sheet.replace(walk.place.clone()).is_some() {
             return Err("a second sheet in one frame".into());
         }
         walk.in_sheet = true;
     }
-    if let Node::Container(crate::ContainerNode {
-        interactivity: Some(interactivity),
-        ..
-    })
-    | Node::UniformList {
-        interactivity: Some(interactivity),
-        ..
+    sanitize_own(node, depth, walk)?;
+    for child in 0..node.children().len() {
+        let row = identity::row(node, child);
+        walk.place.at.push(child as u32);
+        sanitize_node(&mut node.children_mut()[child], depth + 1, walk, row)?;
+        walk.place.at.pop();
     }
-    | Node::List {
-        interactivity: Some(interactivity),
-        ..
-    }
-    | Node::ResizeHandle {
-        interactivity: Some(interactivity),
-        ..
-    }
-    | Node::Image {
-        interactivity: Some(interactivity),
-        ..
-    }
-    | Node::Svg {
-        interactivity: Some(interactivity),
-        ..
-    } = node
-    {
-        sanitize_interactivity(interactivity, walk)?;
-        if interactivity.on_back.is_some() && depth > 0 {
-            return Err("on_back below the root".into());
-        }
-        let aria = &mut interactivity.aria;
-        if aria.active_descendant {
-            aria.active_descendant = !std::mem::replace(&mut walk.active_descendant, true);
-        }
-    }
-    if let Some(id) = entered.then(|| scopes.path().last()).flatten() {
-        id.validate_host()?;
-    }
-    sanitize_fields(node, walk, scopes.path())?;
-    let takes_focus = node
-        .interactivity()
-        .is_some_and(|i| (i.focusable || i.focus_handle.is_some()) && i.role.is_some());
-    let claimed_outside =
-        takes_focus.then(|| std::mem::replace(&mut walk.active_descendant, false));
-    sanitize_children(node, depth, walk, scopes)?;
-    if let Some(claimed) = claimed_outside {
-        walk.active_descendant = claimed;
-    }
-    if opened_sheet {
+    if opens_sheet {
         walk.in_sheet = false;
     }
-    scopes.leave(entered);
+    if is_named {
+        walk.place.path.pop();
+    }
     Ok(())
 }
 
-fn sanitize_fields(
-    node: &mut Node,
-    walk: &mut Walk,
-    authored_path: &[ElementIdWire],
-) -> Result<(), Refused> {
+/// What `node` itself says, its children left as they are but for the ones it has no place for.
+pub(crate) fn sanitize_own(node: &mut Node, depth: usize, walk: &mut Walk) -> Result<(), Refused> {
+    if let Some(interactivity) = node.interactivity_mut() {
+        sanitize_interactivity(interactivity, walk)?;
+        let is_below_root = depth > 0;
+        if interactivity.on_back.is_some() & is_below_root {
+            return Err("on_back below the root".into());
+        }
+        if interactivity.aria.active_descendant {
+            walk.claims.push(walk.place.clone());
+        }
+    }
+    sanitize_fields(node, walk)
+}
+
+fn sanitize_fields(node: &mut Node, walk: &mut Walk) -> Result<(), Refused> {
     match node {
         Node::ResizeHandle { style, hold, .. } => {
             walk.style(*style)?;
@@ -105,12 +82,10 @@ fn sanitize_fields(
             ..
         } => {
             walk.style(*style)?;
-            uniform_list_path(id, path, authored_path)?;
+            uniform_list_path(id, path, &walk.place.path)?;
             *measure_index = (*measure_index).min(count.saturating_sub(1));
-            let rows: usize = children.iter().map(Node::count).sum();
-            uniform_list_rows(*count, indices, children);
-            let kept: usize = children.iter().map(Node::count).sum();
-            walk.cut(|cuts| &mut cuts.nodes, rows - kept);
+            let cut = cut_uniform_rows(*count, indices, children);
+            walk.cut(|cuts| &mut cuts.nodes, cut);
         }
         Node::List {
             path,
@@ -122,7 +97,7 @@ fn sanitize_fields(
             children,
             ..
         } => {
-            if path != authored_path {
+            if *path != walk.place.path {
                 return Err("list authored path is invalid".into());
             }
             for id in path.iter() {
@@ -292,17 +267,23 @@ fn uniform_list_path(
     Ok(())
 }
 
-fn uniform_list_rows(count: usize, indices: &mut Vec<u32>, children: &mut Vec<Node>) {
-    let mut kept_indices = Vec::with_capacity(indices.len());
-    let mut kept_children = Vec::with_capacity(children.len());
-    for (index, child) in indices.drain(..).zip(children.drain(..)) {
-        if (index as usize) < count {
-            kept_indices.push(index);
-            kept_children.push(child);
-        }
+fn cut_uniform_rows(count: usize, indices: &mut Vec<u32>, children: &mut Vec<Node>) -> usize {
+    let is_paired = indices.len() == children.len();
+    let is_within = |index: &u32| (*index as usize) < count;
+    if is_paired & indices.iter().all(is_within) {
+        return 0;
     }
-    *indices = kept_indices;
-    *children = kept_children;
+    let (rows, unpaired) = (children.len(), indices.len());
+    let mut cut: usize = children
+        .drain(rows.min(unpaired)..)
+        .map(|row| row.count())
+        .sum();
+    indices.truncate(children.len());
+    let paired = indices.drain(..).zip(children.drain(..));
+    let (kept, past): (Vec<_>, Vec<_>) = paired.partition(|(index, _)| is_within(index));
+    cut += past.iter().map(|(_, row)| row.count()).sum::<usize>();
+    (*indices, *children) = kept.into_iter().unzip();
+    cut
 }
 
 fn list_commands(commands: &mut [ListCommand], item_count: usize) {
@@ -326,25 +307,4 @@ fn list_commands(commands: &mut [ListCommand], item_count: usize) {
             | ListCommand::PauseFollowingTail => {}
         }
     }
-}
-
-fn sanitize_children(
-    node: &mut Node,
-    depth: usize,
-    walk: &mut Walk,
-    scopes: &mut identity::Scopes,
-) -> Result<(), Refused> {
-    for child in 0..node.children().len() {
-        let row = identity::row(node, child);
-        walk.at.push(child as u32);
-        sanitize_node(
-            &mut node.children_mut()[child],
-            depth + 1,
-            walk,
-            scopes,
-            row,
-        )?;
-        walk.at.pop();
-    }
-    Ok(())
 }

@@ -8,7 +8,7 @@ use view_wire::{
 };
 
 mod common;
-use common::{PLAIN, plain, table};
+use common::{PLAIN, patched, plain, table};
 
 fn text(style: StyleId) -> Node {
     Node::Text(TextNode {
@@ -71,7 +71,7 @@ fn a_style_two_nodes_share_is_one_entry_and_a_new_one_crosses_alone() {
     let mut tree = whole.root.unwrap();
     let mut patch: Frame = decode(&encode(&patch)).unwrap();
     view_wire::sanitize(&mut patch, &mut held).unwrap();
-    view_wire::apply(&mut tree, patch.patches, &held).unwrap();
+    patched(&mut tree, patch.patches, &held).unwrap();
     assert_eq!(held.len(), 2);
     assert_eq!(held[first], row);
     assert_eq!(held[added], bold);
@@ -215,8 +215,7 @@ fn a_node_that_names_a_style_its_table_does_not_hold_is_refused() {
             node: root.clone(),
         };
         assert_eq!(
-            view_wire::apply(&mut tree, vec![patch], &held)
-                .map_err(|refused| refused.reason().clone()),
+            patched(&mut tree, vec![patch], &held),
             Err(REFUSED),
             "{root:?}"
         );
@@ -260,14 +259,10 @@ fn a_node_that_names_a_style_its_table_does_not_hold_is_refused() {
             node: text(absent),
         }]
     };
-    assert_eq!(
-        view_wire::apply(&mut tree.clone(), props(), &held)
-            .map_err(|refused| refused.reason().clone()),
-        Err(REFUSED)
-    );
+    assert_eq!(patched(&mut tree.clone(), props(), &held), Err(REFUSED));
     held.extend(vec![Style::new(&StyleRefinement::default().w(px(4.)))])
         .unwrap();
-    view_wire::apply(&mut tree, props(), &held).unwrap();
+    patched(&mut tree, props(), &held).unwrap();
 }
 
 #[test]
@@ -294,10 +289,7 @@ fn a_whole_frame_replaces_the_table_the_host_holds() {
         path: Vec::new(),
         node: text(StyleId(1)),
     };
-    assert_eq!(
-        view_wire::apply(&mut tree, vec![old], &held).map_err(|refused| refused.reason().clone()),
-        Err(REFUSED)
-    );
+    assert_eq!(patched(&mut tree, vec![old], &held), Err(REFUSED));
 }
 
 #[test]
@@ -340,27 +332,10 @@ fn a_refused_frame_leaves_the_table_the_host_holds() {
 }
 
 #[test]
-fn a_hosts_own_style_is_no_entry_of_the_trees_table() {
+fn a_table_extends_the_one_it_grew_from_and_no_other_that_holds_the_same() {
     let mut held = Styles::default();
     held.extend(plain()).unwrap();
     let before = held.clone();
-    let frame = std::sync::Arc::new(StyleRefinement::default().size_full());
-    let mut drawn = held.clone();
-    let id = drawn.host(frame.clone());
-    assert_eq!(id, StyleId(u32::MAX));
-    assert_eq!(drawn[id], *frame);
-    assert_eq!(drawn.len(), 1);
-    let mut tree = text(PLAIN);
-    let named = Patch::Props {
-        path: Vec::new(),
-        node: text(id),
-    };
-    assert_eq!(
-        view_wire::apply(&mut tree, vec![named], &drawn)
-            .map_err(|refused| refused.reason().clone()),
-        Err(REFUSED)
-    );
-
     held.extend(vec![Style::new(&StyleRefinement::default().w(px(4.)))])
         .unwrap();
     assert!(held.extends(&before) && !before.extends(&held));

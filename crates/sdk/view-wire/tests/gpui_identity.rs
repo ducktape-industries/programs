@@ -2,12 +2,10 @@
 //! among siblings.
 use gpui::{ElementId, SharedString};
 use std::sync::Arc;
-use view_wire::{
-    ElementIdAtom, ElementIdWire, Frame, MAX_ELEMENT_ID_DEPTH, Node, Refused, apply, diff,
-};
+use view_wire::{ElementIdAtom, ElementIdWire, Frame, MAX_ELEMENT_ID_DEPTH, Node, Refused, diff};
 
 mod common;
-use common::{PLAIN, held, sanitize};
+use common::{PLAIN, held, patched, sanitize};
 
 fn text(id: ElementIdWire, content: &str) -> Node {
     Node::Text(view_wire::TextNode {
@@ -53,7 +51,7 @@ fn typed_ids_drive_keyed_patch_moves_without_stringification() {
             .iter()
             .any(|patch| matches!(patch, view_wire::Patch::Move { .. }))
     );
-    apply(&mut applied, patches, &held()).expect("typed keyed patch should apply");
+    patched(&mut applied, patches, &held()).expect("typed keyed patch should apply");
     assert_eq!(applied, new);
 }
 
@@ -119,9 +117,8 @@ fn numeric_and_name_ids_remain_distinct_in_one_scope() {
 
 #[test]
 fn patch_inserting_a_collision_hidden_by_a_wrapper_is_refused() {
-    let mut root = container(vec![text(ElementIdWire::Name("same".into()), "one")]);
-    let result = apply(
-        &mut root,
+    let root = container(vec![text(ElementIdWire::Name("same".into()), "one")]);
+    let result = view_wire::Held::new(root).apply(
         vec![view_wire::Patch::Insert {
             path: vec![],
             index: 1,
