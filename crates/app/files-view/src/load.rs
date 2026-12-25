@@ -7,7 +7,7 @@ use view::{Paged, Reading};
 
 use files_contract::BlobId;
 
-use crate::state::{Folder, Opened, Route, parent_of};
+use crate::state::{FOLDER_PAGE, Folder, Opened, Route, parent_of};
 use crate::{Files, queries};
 
 const SETTLED: &str = "screens-settled";
@@ -103,7 +103,10 @@ impl Files {
 
     pub(crate) fn more_entries(&mut self, cx: &mut Context<Self>) {
         self.listed.1 += 1;
-        self.reread_folder(cx);
+        if self.folder.ready().is_some_and(|folder| folder.goes_on) {
+            self.reread_folder(cx);
+        }
+        cx.notify();
     }
 
     fn reread_folder(&mut self, cx: &mut Context<Self>) {
@@ -172,8 +175,14 @@ impl Files {
             return;
         }
         self.snapshot = Loadable::Idle;
+        self.changes_shown = FOLDER_PAGE as usize;
         let read = queries::snapshot(cx.host(), id);
         cx.load(self, read, |view| &mut view.snapshot);
+    }
+
+    pub(crate) fn more_changes(&mut self, cx: &mut Context<Self>) {
+        self.changes_shown += FOLDER_PAGE as usize;
+        cx.notify();
     }
 
     pub(crate) fn read_reader(&mut self, cx: &mut Context<Self>) {

@@ -4,9 +4,9 @@
 use ::program::{Error, Need, Ownership, Party, QueryCtx, Resource};
 
 use crate::commit::needs as commit_needs;
+use crate::objects::{At, Folders};
 use crate::paths::{Keeper, Roots, change_path};
 use crate::state::HEAD;
-use crate::tree::TreeEdit;
 use crate::{AccountNumber, Op};
 
 pub(crate) fn needs(op: &Op) -> Vec<Need> {
@@ -64,7 +64,12 @@ pub(crate) fn resource(ctx: &QueryCtx, key: &str) -> Result<Resource, Error> {
 }
 
 fn created(ctx: &QueryCtx, segments: &[String]) -> Result<Option<AccountNumber>, Error> {
-    let head = HEAD.get(ctx)?.map(|row| row.root);
-    let along = TreeEdit::over(head).access_along(ctx, segments)?;
-    Ok(along.last().cloned().flatten().and_then(|row| row.creator))
+    let Some(head) = HEAD.get(ctx)? else {
+        return Ok(None);
+    };
+    let access = match Folders::of(ctx).above(&head.root, segments, At::Head)? {
+        Some((folder, name)) => folder.access(&name)?,
+        None => None,
+    };
+    Ok(access.and_then(|row| row.creator))
 }

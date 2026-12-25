@@ -3,7 +3,10 @@
 a replicated filesystem as a program: a commit edits one tree of directories, files and
 symlinks and names the result by a snapshot; each tree records, beside every entry, the
 account number that first made it with `Put`, `Mkdir` or `Symlink` (and the directories
-that write made); a move carries it with the entry and a remove drops it. Who writes a
+that write made); a move carries it with the entry and a remove drops it. A folder is one blob,
+its entries in name order: a read finds one name there and passes the others over, a commit reads
+each folder above its paths once and copies the entries it leaves as they are, so what a big folder
+costs is its bytes. Who writes a
 path is its guard's ownership policy to say (`Guard`, below), and on a network where a
 program fills the access role that program's too, with the path as the key: files answers a path's
 owner, its creator in the head tree, and for a home folder the account it is recorded to

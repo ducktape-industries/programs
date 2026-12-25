@@ -9,7 +9,9 @@
 //!
 //! Reads the rows a page hands it, the review being written (its open
 //! composer) and the window's width; writes the composer (Stage, Cancel)
-//! and opens one at a pressed gutter number.
+//! and opens one at a pressed gutter number. A page's rows are laid out
+//! once and kept ([`Block::laid`]) until what they show changes: a frame
+//! goes through the rows on screen, not the file or the diff.
 use std::cell::RefCell;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -25,12 +27,12 @@ use super::review;
 use crate::Forge;
 use crate::id;
 use crate::list::OVERDRAW;
-use crate::select::{Published, path_of};
+use crate::select::{Published, path_of, reads_on};
 use crate::sources::SourceText;
 use crate::state::Anchor;
 use crate::words::path_text;
 use crate::words::{self, file_status, why_no_lines};
-use forge_contract::{FileDiff, LineKind};
+use forge_contract::{FileDiff, LineKind, Reply};
 
 const GUTTER: Rems = design::rem(40.);
 const MARKER: Rems = design::rem(16.);
@@ -88,7 +90,7 @@ pub(super) enum Item {
 
 pub(super) type Head = Rc<dyn Fn(&Forge, &mut Context<Forge>) -> AnyElement>;
 
-#[derive(Default)]
+#[derive(Default, Hash)]
 pub(super) struct Notes {
     pub(super) commentable: bool,
     pub(super) published: Vec<Published>,
@@ -119,12 +121,50 @@ impl Notes {
     }
 }
 
-pub(super) fn diff_rows(files: &[&FileDiff], notes: &Notes) -> Vec<Item> {
-    let mut rows = Vec::new();
-    for file in files {
-        file_rows(file, notes, &mut rows);
+/// A commit's page: its head, then the diff as far as it is read.
+pub(super) fn commit_rows(forge: &Forge, reply: Option<&Reply>) -> Rc<Laid> {
+    match reply {
+        Some(reply) => diff_of(forge, reply, None, &Notes::default(), true),
+        None => (forge.lines).laid("commit", || vec![Item::Head]),
     }
-    rows
+}
+
+/// The rows of the diff in `reply`, or of its one file `only`, and what readers wrote on them.
+pub(super) fn diff_rows(
+    forge: &Forge,
+    reply: &Reply,
+    only: Option<&[u8]>,
+    notes: &Notes,
+) -> Rc<Laid> {
+    diff_of(forge, reply, only, notes, false)
+}
+
+fn diff_of(
+    forge: &Forge,
+    reply: &Reply,
+    only: Option<&[u8]>,
+    notes: &Notes,
+    has_head: bool,
+) -> Rc<Laid> {
+    let Reply::Diff {
+        base, head, page, ..
+    } = reply
+    else {
+        return forge.lines.laid("no diff", Vec::new);
+    };
+    let read = (page.items.len(), &page.next);
+    let what = ("diff", base, head, read, only, notes, has_head);
+    forge.lines.laid(what, || {
+        let mut rows: Vec<Item> = has_head.then_some(Item::Head).into_iter().collect();
+        let is_shown = |file: &&FileDiff| only.is_none() || path_of(file).as_deref() == only;
+        for file in page.items.iter().filter(is_shown) {
+            file_rows(file, notes, &mut rows);
+        }
+        if reads_on(page, only) {
+            rows.push(Item::Hunk(words::READING_THE_REST.to_owned()));
+        }
+        rows
+    })
 }
 
 fn file_rows(file: &FileDiff, notes: &Notes, rows: &mut Vec<Item>) {
@@ -152,7 +192,8 @@ fn file_rows(file: &FileDiff, notes: &Notes, rows: &mut Vec<Item>) {
         .collect();
     let source = Rc::new(SourceText {
         key: format!(
-            "diff:{}:{}:{}",
+            "diff:{}:{}:{}:{}",
+            texts.len(),
             path_text(&path),
             file.old_oid.as_deref().unwrap_or_default(),
             file.new_oid.as_deref().unwrap_or_default(),
@@ -242,8 +283,57 @@ fn cells(line: &str) -> usize {
         .sum()
 }
 
+/// A page's rows, and what drawing them has to know of every one.
+pub(super) struct Laid {
+    rows: Vec<Item>,
+    files: Vec<usize>,
+    signature: u64,
+    composer: Option<usize>,
+    first_marked: Option<usize>,
+    has_markers: bool,
+    cells: usize,
+}
+
+impl Laid {
+    fn of(rows: Vec<Item>) -> Laid {
+        let is_file = |row: &Item| matches!(row, Item::File { .. });
+        let is_composer = |row: &Item| matches!(row, Item::Composer(_));
+        let is_marked =
+            |row: &Item| line_of(row).is_some_and(|line| matches!(line.ground, Ground::Marked));
+        let has_marker = |row: &Item| line_of(row).is_some_and(|line| line.marker.is_some());
+        let files = (rows.iter().enumerate())
+            .filter(|(_, row)| is_file(row))
+            .map(|(at, _)| at)
+            .collect();
+        Laid {
+            files,
+            signature: signature(&rows),
+            composer: rows.iter().position(is_composer),
+            first_marked: rows.iter().position(is_marked),
+            has_markers: rows.iter().any(has_marker),
+            cells: widest(&rows),
+            rows,
+        }
+    }
+
+    /// Where each file's row stands.
+    pub(super) fn files(&self) -> &[usize] {
+        &self.files
+    }
+}
+
+fn line_of(row: &Item) -> Option<&Line> {
+    match row {
+        Item::Line(line) => Some(line),
+        _ => None,
+    }
+}
+
 #[derive(Default)]
-pub(crate) struct Block(RefCell<Option<Held>>);
+pub(crate) struct Block {
+    held: RefCell<Option<Held>>,
+    laid: RefCell<Option<(u64, Rc<Laid>)>>,
+}
 
 struct Held {
     page: u64,
@@ -253,7 +343,7 @@ struct Held {
 
 impl Block {
     fn state(&self, page: u64, signature: u64, count: usize, reveal: Option<usize>) -> ListState {
-        let mut held = self.0.borrow_mut();
+        let mut held = self.held.borrow_mut();
         if let Some(held) = held.as_ref()
             && held.page == page
             && held.signature == signature
@@ -263,13 +353,14 @@ impl Block {
         let kept = held
             .as_ref()
             .filter(|held| held.page == page)
-            .map(|held| held.state.logical_scroll_top().item_ix);
+            .map(|held| held.state.logical_scroll_top());
         let state = ListState::new(count, ListAlignment::Top, OVERDRAW);
-        if let Some(at) = reveal.or(kept) {
-            state.scroll_to(ListOffset {
-                item_ix: at,
-                offset_in_item: px(0.),
-            });
+        let revealed = reveal.map(|at| ListOffset {
+            item_ix: at,
+            offset_in_item: px(0.),
+        });
+        if let Some(at) = revealed.or(kept) {
+            state.scroll_to(at);
         }
         *held = Some(Held {
             page,
@@ -280,11 +371,33 @@ impl Block {
     }
 
     pub(super) fn scroll_to(&self, at: usize) {
-        if let Some(held) = self.0.borrow().as_ref() {
+        if let Some(held) = self.held.borrow().as_ref() {
             held.state.scroll_to(ListOffset {
                 item_ix: at,
                 offset_in_item: px(0.),
             });
+        }
+    }
+
+    /// The rows of `what`, laid out when it is not what was drawn last.
+    pub(super) fn laid(&self, what: impl Hash, rows: impl FnOnce() -> Vec<Item>) -> Rc<Laid> {
+        let what = page_of(what);
+        let kept = self.laid.borrow().as_ref().and_then(|(held, laid)| {
+            let is_shown = *held == what;
+            is_shown.then(|| laid.clone())
+        });
+        kept.unwrap_or_else(|| {
+            let laid = Rc::new(Laid::of(rows()));
+            *self.laid.borrow_mut() = Some((what, laid.clone()));
+            laid
+        })
+    }
+
+    pub(crate) fn drop_unshown(&self) {
+        let mut laid = self.laid.borrow_mut();
+        let is_unshown = (laid.as_ref()).is_some_and(|(_, laid)| Rc::strong_count(laid) == 1);
+        if is_unshown {
+            *laid = None;
         }
     }
 }
@@ -321,7 +434,7 @@ fn signature(rows: &[Item]) -> u64 {
 pub(super) struct Shown {
     pub(super) key: &'static str,
     pub(super) page: u64,
-    pub(super) rows: Vec<Item>,
+    pub(super) rows: Rc<Laid>,
     pub(super) head: Option<Head>,
     pub(super) wrapped: bool,
 }
@@ -346,42 +459,22 @@ pub(super) fn block(
     let Shown {
         key,
         page,
-        rows,
+        rows: laid,
         head,
         wrapped,
     } = shown;
     let reveals_mark = (forge.nav().marked.as_ref()).is_some_and(|mark| mark.reveals);
-    let composer = (rows.iter())
-        .position(|row| matches!(row, Item::Composer(_)))
-        .map(|at| at.saturating_sub(1));
-    let first_marked = || {
-        rows.iter().position(|row| {
-            matches!(
-                row,
-                Item::Line(Line {
-                    ground: Ground::Marked,
-                    ..
-                })
-            )
-        })
+    let composer = laid.composer.map(|at| at.saturating_sub(1));
+    let reveal = composer.or(laid.first_marked.filter(|_| reveals_mark));
+    let state = (forge.lines).state(page, laid.signature, laid.rows.len(), reveal);
+    let marker = match laid.has_markers {
+        true => MARKER,
+        false => design::space::SM,
     };
-    let reveal = composer.or_else(|| reveals_mark.then(first_marked).flatten());
-    let state = forge
-        .lines
-        .state(page, signature(&rows), rows.len(), reveal);
-    let marked = rows.iter().any(|row| {
-        matches!(
-            row,
-            Item::Line(Line {
-                marker: Some(_),
-                ..
-            })
-        )
-    });
     let rem = cx.rem_size();
     let look = Look {
         key,
-        lead: (GUTTER + if marked { MARKER } else { design::space::SM }).to_pixels(rem),
+        lead: (GUTTER + marker).to_pixels(rem),
         window: cx.measure(|size| size.width),
         wrapped,
         ladder: *ladder,
@@ -389,19 +482,19 @@ pub(super) fn block(
     };
     let width = match wrapped {
         true => look.window,
-        false => look
-            .window
-            .max(look.lead + widest(&rows, ladder, rem) + design::space::BLOCK.to_pixels(rem)),
+        false => look.window.max(
+            look.lead + advance(laid.cells, ladder, rem) + design::space::BLOCK.to_pixels(rem),
+        ),
     };
-    let rows = Rc::new(rows);
-    let paint = cx.processor(
-        move |forge: &mut Forge, index: usize, _, cx| match &rows[index] {
-            Item::Head => head
-                .as_ref()
-                .map_or_else(|| div().into_any_element(), |head| head(forge, cx)),
-            row => draw(row, index, &look, forge, cx),
-        },
-    );
+    let paint =
+        cx.processor(
+            move |forge: &mut Forge, index: usize, _, cx| match &laid.rows[index] {
+                Item::Head => head
+                    .as_ref()
+                    .map_or_else(|| div().into_any_element(), |head| head(forge, cx)),
+                row => draw(row, index, &look, forge, cx),
+            },
+        );
     let list = view::list(id(format!("{key}-rows")), state, paint).size_full();
     parts::long(div().id(id(key)), ladder, cx)
         .overflow_x_scroll()
@@ -409,17 +502,19 @@ pub(super) fn block(
         .into_any_element()
 }
 
-fn widest(rows: &[Item], ladder: &Ladder, rem: Pixels) -> Pixels {
-    let most = rows
-        .iter()
+fn widest(rows: &[Item]) -> usize {
+    rows.iter()
         .filter_map(|row| match row {
             Item::Line(line) => Some(cells(&line.text)),
             Item::Hunk(text) => Some(cells(text)),
             _ => None,
         })
         .max()
-        .unwrap_or(0);
-    ladder.code.size.to_pixels(rem) * (most as f32 * ADVANCE)
+        .unwrap_or(0)
+}
+
+fn advance(cells: usize, ladder: &Ladder, rem: Pixels) -> Pixels {
+    ladder.code.size.to_pixels(rem) * (cells as f32 * ADVANCE)
 }
 
 fn draw(
@@ -764,7 +859,29 @@ fn composer_card(forge: &Forge, look: &Look, cx: &mut Context<Forge>) -> Statefu
 
 #[cfg(test)]
 mod tests {
-    use super::cells;
+    use super::{Block, Item, cells};
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    #[test]
+    fn rows_are_laid_out_once_until_what_they_show_changes() {
+        let (block, made) = (Block::default(), Cell::new(0));
+        let lay = |what: u8| {
+            block.laid(what, || {
+                made.set(made.get() + 1);
+                vec![Item::Head]
+            })
+        };
+        let first = lay(1);
+        assert!(Rc::ptr_eq(&first, &lay(1)));
+        assert_eq!(made.get(), 1);
+        block.drop_unshown();
+        assert!(Rc::ptr_eq(&first, &lay(1)), "a frame still shows it");
+        drop(lay(2));
+        block.drop_unshown();
+        drop(lay(2));
+        assert_eq!(made.get(), 3, "one nothing shows is not kept");
+    }
 
     #[test]
     fn a_wide_character_takes_two_cells_and_a_tab_four() {

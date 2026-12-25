@@ -72,6 +72,7 @@ pub(crate) const READING_CHANGES: &str = "Reading the changes";
 pub(crate) const READING_CHANGE: &str = "Reading this change";
 pub(crate) const READING_CONVERSATION: &str = "Reading the conversation";
 pub(crate) const READING_DIFF: &str = "Reading the diff";
+pub(crate) const READING_THE_REST: &str = "Reading the rest of the diff";
 pub(crate) const READING_PEOPLE: &str = "Reading the people";
 pub(crate) const MORE_PEOPLE: &str = "Show more people";
 pub(crate) const MORE_REPOSITORIES: &str = "Show more repositories";

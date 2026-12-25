@@ -129,9 +129,11 @@ impl Forge {
             .iter()
             .filter(|file| crate::select::path_of(file).as_ref() == open)
             .any(|file| !file.hunks.is_empty());
-        match has_lines {
-            true => Ok(diff::LINES_OF_CHANGE),
-            false => Err(Without::End),
+        let reads_on = crate::select::reads_on(page, open.map(Vec::as_slice));
+        match (has_lines, reads_on) {
+            (true, _) => Ok(diff::LINES_OF_CHANGE),
+            (false, true) => Err(Without::Yet),
+            (false, false) => Err(Without::End),
         }
     }
 

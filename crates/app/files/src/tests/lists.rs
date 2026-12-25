@@ -239,6 +239,19 @@ fn a_name_that_reads_as_another_accounts_home_gets_one_of_its_own() {
 }
 
 #[test]
+fn a_home_nobody_made_is_the_one_accounts_named_so_whoever_has_a_name_that_holds_it() {
+    let chain = chain();
+    for (number, name) in [(4, "Ada"), (5, "ada lovelace"), (6, "little ada")] {
+        chain.profile(profile(number, name));
+    }
+    let theirs = Some(Party::Account(1));
+    assert_eq!(owner(&chain, "/home/ada"), theirs);
+    assert_eq!(owner(&chain, "/home/ad"), None);
+    chain.profile(profile(7, "ada"));
+    assert_eq!(owner(&chain, "/home/ada"), None, "two are named so");
+}
+
+#[test]
 fn a_numbered_home_somebody_else_makes_is_recorded_to_the_account_its_number_names() {
     let chain = chain();
     write(&chain, ADA, "/home/ada/a").unwrap();

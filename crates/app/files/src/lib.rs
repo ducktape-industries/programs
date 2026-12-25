@@ -7,6 +7,7 @@ mod commit;
 mod cursor;
 mod extensions;
 mod file_limit;
+mod folder;
 mod gate;
 mod guards;
 mod hold;

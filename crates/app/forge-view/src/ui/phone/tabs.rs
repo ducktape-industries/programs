@@ -766,43 +766,44 @@ fn ref_list(
     theme: &Theme,
 ) -> Stateful<Div> {
     const LIST: &str = "forge-refs-list";
-    let lines: Rc<Vec<RefLine>> = Rc::new(
-        listed
-            .rows()
-            .iter()
-            .map(|info| RefLine::of(forge, info))
-            .collect(),
-    );
+    let rows = listed.rows().len();
     let routes = RefRoutes {
         compare: Rc::new(
             cx.processor(|forge, name: Vec<u8>, window, cx| forge.start_change(name, window, cx)),
         ),
         may_compare: forge.writes_repo(),
     };
-    let at = list::cursor(forge, LIST)
-        .0
-        .min(lines.len().saturating_sub(1));
+    let at = list::cursor(forge, LIST).0.min(rows.saturating_sub(1));
     let walked = list::walked(forge, LIST);
     let (ladder, theme) = (*ladder, *theme);
-    let pressed = lines.clone();
+    let pressed = query.clone();
     let (list, items) = list::list(
         LIST,
         "Refs",
-        lines.len(),
+        rows,
         Some(&forge.refs_scroll),
         forge,
         cx,
-        move |forge, index, _, cx| forge.pick_ref(pressed[index].name.clone(), cx),
+        move |forge, index, _, cx| {
+            let listed = forge.refs.get(&pressed);
+            let picked = listed.and_then(|listed| listed.rows().get(index));
+            if let Some(name) = picked.map(|info| info.name.clone()) {
+                forge.pick_ref(name, cx);
+            }
+        },
     );
     let paint = cx.processor(
         move |forge: &mut Forge, range: std::ops::Range<usize>, _, _| {
-            if let Some(listed) = forge.refs.get(&query) {
+            let listed = forge.refs.get(&query);
+            if let Some(listed) = listed {
                 listed.show(range.clone());
             }
-            let row = |index: usize| match lines.get(index) {
-                Some(line) => {
+            let rows = listed.map_or(&[][..], Paged::rows);
+            let row = |index: usize| match rows.get(index) {
+                Some(info) => {
+                    let line = RefLine::of(forge, info);
                     let active = walked && index == at;
-                    ref_row(line, &routes, (&items, index, active), &ladder, &theme)
+                    ref_row(&line, &routes, (&items, index, active), &ladder, &theme)
                 }
                 None => parts::reading_on("forge-refs-more", words::READING_REFS, &ladder, &theme),
             };

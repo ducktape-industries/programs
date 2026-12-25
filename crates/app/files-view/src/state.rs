@@ -434,6 +434,7 @@ pub struct Files {
     pub(crate) file: Reread<Opened>,
     pub(crate) history: Option<Paged<SnapshotRow, Files>>,
     pub(crate) snapshot: Loadable<Snapshot>,
+    pub(crate) changes_shown: usize,
     pub(crate) accounts: Accounts,
     pub(crate) roots: Reread<Roots>,
     pub(crate) chain: String,
@@ -478,6 +479,7 @@ impl Default for Files {
             file: Reread::default(),
             history: None,
             snapshot: Loadable::Idle,
+            changes_shown: FOLDER_PAGE as usize,
             accounts: Accounts::default(),
             roots: Reread::default(),
             chain: String::new(),
@@ -579,6 +581,18 @@ impl Files {
         self.folder.ready().filter(|folder| folder.path == path)
     }
 
+    pub(crate) fn rows_of<'a>(&self, folder: &'a Folder) -> (&'a [EntryRow], bool) {
+        let all = folder.shown();
+        let rows = first_of(all, self.listed.1 * FOLDER_PAGE as usize);
+        let goes_on = folder.goes_on | (rows.len() < all.len());
+        (rows, goes_on & !all.is_empty())
+    }
+
+    pub(crate) fn changes_of<'a>(&self, snapshot: &'a Snapshot) -> (&'a [DiffEntry], bool) {
+        let rows = first_of(&snapshot.changes, self.changes_shown);
+        (rows, rows.len() < snapshot.changes.len())
+    }
+
     pub(crate) fn file_at(&self, path: &str) -> Option<&Opened> {
         self.file.ready().filter(|file| file.path == path)
     }
@@ -614,6 +628,10 @@ impl Files {
             _ => None,
         }
     }
+}
+
+fn first_of<T>(rows: &[T], most: usize) -> &[T] {
+    &rows[..rows.len().min(most)]
 }
 
 /// A path's last segment: a folder's or a file's name; `/` for the root.

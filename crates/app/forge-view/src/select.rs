@@ -3,7 +3,7 @@
 use std::rc::Rc;
 use view::prelude::*;
 
-use crate::queries::PAGE;
+use crate::queries::{PAGE, SCREEN};
 use crate::state::{
     self, Anchor, ChangeTab, Dropdown, Forge, Menu, Nav, Progress, RepoTab, Scope, SettingsForm,
     Sheet, Talk,
@@ -59,6 +59,16 @@ pub(crate) fn path_of(file: &FileDiff) -> Option<Vec<u8>> {
     file.new_path.clone().or_else(|| file.old_path.clone())
 }
 
+/// Whether what `only` shows of a diff (every file, where it names none) may still grow: the diff
+/// goes on, and the file is past the pages read or the last of them, which a page may cut.
+pub(crate) fn reads_on(page: &PageResponse<FileDiff>, only: Option<&[u8]>) -> bool {
+    let read_whole = |only: &[u8]| {
+        let mut read = page.items.iter().rev().skip(1);
+        read.any(|file| path_of(file).as_deref() == Some(only))
+    };
+    page.next.is_some() && !only.is_some_and(read_whole)
+}
+
 /// A revision's name as bytes: a ref's full name, or a commit's hex.
 pub(crate) fn revision_name(revision: &Revision) -> Vec<u8> {
     match revision {
@@ -110,7 +120,7 @@ pub(crate) struct Standings<'a> {
 }
 
 /// A published line comment of the open change, at its anchor.
-#[derive(Clone)]
+#[derive(Clone, Hash)]
 pub(crate) struct Published {
     pub anchor: Anchor,
     pub author: String,
@@ -193,17 +203,24 @@ impl Forge {
         self.may_write() && info.repo.owner == me
     }
 
+    /// What a read shows now: its whole once that has landed or was refused, else its first page.
+    fn shown(&self, query: &Query) -> Option<&Loadable<Rc<Reply>>> {
+        let whole = self.whole.get(query);
+        let whole = whole.filter(|slot| slot.ready().is_some() || slot.failed().is_some());
+        whole.or_else(|| self.data.get(query)).map(|slot| &**slot)
+    }
+
     pub(crate) fn stage(&self, query: &Query) -> Stage<'_> {
-        match self.data.get(query).map(|slot| &**slot) {
+        match self.shown(query) {
             Some(Loadable::Ready(reply) | Loadable::Reloading(reply, _)) => Stage::Ready(reply),
             Some(Loadable::Failed(refusal)) => Stage::Failed(refusal),
             _ => Stage::Loading,
         }
     }
 
-    /// A landed reply, shared: for a screen that keeps a layout of it.
+    /// The reply a read shows, shared: for a screen that keeps a layout of it.
     pub(crate) fn shared(&self, query: &Query) -> Option<Rc<Reply>> {
-        self.data.get(query)?.ready().cloned()
+        self.shown(query)?.ready().cloned()
     }
 
     pub(crate) fn ready(&self, query: &Query) -> Option<&Reply> {
@@ -503,7 +520,7 @@ impl Forge {
             repo: self.repo_name(),
             from: self.revision(),
             exclude: None,
-            page: PAGE,
+            page: SCREEN,
         }
     }
 

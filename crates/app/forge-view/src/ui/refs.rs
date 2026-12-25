@@ -79,7 +79,6 @@ pub(crate) fn render(
         may_write: forge.may_write(),
         walked: crate::ui::components::walked(forge, LIST),
         active: (at, cell),
-        standings: names.iter().map(|name| forge.standing(name)).collect(),
     };
     let (list, items) = crate::ui::components::grid(
         LIST,
@@ -115,7 +114,11 @@ pub(crate) fn render(
             };
             listed.show(range.start..range.end.min(rows));
             let row = |index: usize| match listed.rows().get(index) {
-                Some(info) => ref_row(info, index, &marks, &items, &start, &theme, &ladder),
+                Some(info) => {
+                    let standing = forge.standing(&info.name);
+                    let at = (index, standing);
+                    ref_row(info, at, &marks, &items, &start, &theme, &ladder)
+                }
                 None if index < rows => reading_on("forge-refs-more", words::READING_REFS, &theme),
                 None => div()
                     .id(id("forge-refs-forbidden"))
@@ -141,12 +144,11 @@ struct Marks {
     may_write: bool,
     walked: bool,
     active: (usize, usize),
-    standings: Vec<Option<String>>,
 }
 
 fn ref_row(
     info: &RefInfo,
-    index: usize,
+    (index, standing): (usize, Option<String>),
     marks: &Marks,
     items: &design::Items,
     start: &Route<Vec<u8>>,
@@ -191,8 +193,8 @@ fn ref_row(
                 .text_color(theme.muted)
                 .child(short_hex(&info.target)),
         )
-        .cell(match marks.standings.get(index).and_then(Option::as_ref) {
-            Some(standing) => quiet(standing.clone(), theme),
+        .cell(match standing {
+            Some(standing) => quiet(standing, theme),
             None => div().into_any_element(),
         })
         .cell(div().flex_1());

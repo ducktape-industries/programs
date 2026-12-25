@@ -84,17 +84,27 @@ and paths as text for a reader that wants them so.
 The cursor is bound to the original query arguments; changing only `limit` is
 allowed. Page sizes are bounded by the founded `Bounds.page_size`.
 
-`Changes` counts matching records before applying the page size. Its cursor
-resumes after the last returned change number across forge writes. Each page
-reads current records at its answering height, not a frozen snapshot: closed
-changes stop matching an open filter, edits are visible on later numbers, and
-new change numbers can appear beyond the cursor. Numbers at or before the
-cursor are not revisited, even if their involvement changes. A next cursor
-means another matching record existed when that page was read.
+A cursor stands at a row, and goes on across forge's writes: each page reads the
+rows as they are at its answering height, not a frozen snapshot, and a row added
+before the cursor is not seen. So a reader is not sent back to the first page, and
+one who keeps an answer open is not answered again, because of a write to
+something else. Two kinds of listing can be sent back, with `stale` on
+continuation, and are then read from their first page:
 
-Other listing cursors are pinned to forge's accepted-write count. A forge write
-returns `stale` on continuation, so restart those lists; empty blocks do not.
-A walk that must outlast forge's writes reads `RefsAfter`, whose cursor is a ref name.
+- `Repos`, `RepoCards` and `OwnedRepos`, whose order is the last activity: every
+  op moves the repository it names, so their cursors are pinned to forge's
+  accepted-write count. Empty blocks leave them good.
+- A `Log` asked by a ref: once the ref names another commit, its history is
+  another one. `Tree`, `Lines`, `Diff`, `DiffStat` and `Folder` name what they
+  read by its id, and what a commit holds never changes.
+
+`Changes` counts matching records before applying the page size. Its cursor
+resumes after the last returned change number: closed changes stop matching an
+open filter, edits are visible on later numbers, and new change numbers can
+appear beyond the cursor. Numbers at or before the cursor are not revisited,
+even if their involvement changes. A next cursor means another matching record
+existed when that page was read.
+
 Review-request pages can be empty **with a next cursor**: continue until
 `next == None`.
 
@@ -136,7 +146,7 @@ and decode a `forge::Reply` from the concatenated `Respond` bytes.
 | `Diff { repo: r, base: Some(a), head: b, path: None, page }` | normalized endpoints, total matching file count, `page<FileDiff>`: `limit` files a page, or with a `path` `limit` lines of that file, and at most `Bounds.blob_bytes` line bytes or what one question reads (Bounds, below) |
 | `DiffStat { repo: r, base: Some(a), head: b, page }` | what `Diff` with no path answers, less the hunks, each changed file once and `limit` files a page, or as many as one question reads: `page<FileStat>`, each file's path as a `String` (its new path, or its old one for a delete), status, kinds, sizes, content class and line counts |
 | `Compare { repo: r, from: feature, into: main }` | resolved endpoints, merge base, ahead/behind, mergeability; each side is walked from its tip to where the two histories meet, within `Bounds.log_walk` commits |
-| `Compares { repo: r, into: main, from: vec![feature, clean] }` | `into` resolved, and for each of `from` in order a `Compared`: `Tally::Counted(Comparison)` as `Compare` answers it, or `Tally::Refused(why)` for a branch past the walk bound or no such ref. All are counted on one read budget, so the answer may come to the first of `from` alone, one at least, and its asker sends the rest again, as the view's list of branches does |
+| `Compares { repo: r, into: main, from: vec![feature, clean] }` | `into` resolved, and for each of `from` in order a `Compared`: `Tally::Counted(Comparison)` as `Compare` answers it, or `Tally::Refused(why)` for a branch past the walk bound or no such ref. One walk down their histories counts as many as 128 of them, and the first half, and half again, where they are more than `Bounds.log_walk` commits ahead together, so the answer may come to the first of `from` alone, one at least, and its asker sends the rest again, as the view's list of branches does |
 | `MergeStanding { repo: r, n: 1 }` | `MergeStanding(Open<MergeStanding>)`: `way`, the op that merges the change where it stands, by its name and with the heads it expects (`Merge` where the target fast-forwards, `SquashMerge` where the two diverged, `MergeAsk` where the repository requires statuses), `Waiting` in its merge line, or `Blocked { why }`; `review_required`; and `left`, as `MergeLeft` answers it, while the change is open. It judges the change and not the reader (`Admits` does). It does not build the squash, so one that conflicts is refused by the op; where a review is required and the approval is of an earlier commit, it does work out again what the source merged of its target since, within `Bounds.log_walk` and `Bounds.merge_cost`, as the merge ops do. Its answer does not name the height it was read at, so a reader who follows it hears only what moves it |
 | `Changes { repo: r, filter: ChangeFilter { state: Some(ChangeState::Open), ..Default::default() }, page }` | `page<ChangeSummary>` with author, endpoints, counts and historical verdict totals |
 | `ChangesListed { repo: r, filter, page }` | `ChangesListed(PageRows<ChangeSummary>)`: as `Changes` filters them, from the newest opened. A page reads at most `limit` changes, so one that few match answers fewer, even none, with a `next`; its cursor is a change number and outlasts forge's writes |
@@ -1066,7 +1076,7 @@ side. Beside each commit read there, one of the other's history is read, and the
 answer is no once all that is left to walk lies in both. `tree_walk` bounds
 object reads in tree/blob/diff queries and in a `Folder` at one commit; a log has a derived read
 budget (`3 * log_walk + 2`), and so have a compare and a `Folder` with `into`, which walk two
-histories (`2 * log_walk + tree_walk`).
+histories (`2 * log_walk + tree_walk`), and `Compares`, which walks many at once (twice that).
 `diff_bytes` bounds aggregate object bytes read, including metadata; existing
 `merge_cost` bounds the Myers edit distance searched per file (in a merge, each side's to the
 base, and twice it between the sides): the common head and

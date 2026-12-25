@@ -3,7 +3,7 @@
 //! `FindByExtension` answers a page of it, of the rows whose path has a file in the head.
 use ::program::{BlobId, Error, ExecCtx, QueryCtx, Range, invalid};
 
-use crate::objects::{At, tree};
+use crate::objects::{At, Folders, folder};
 use crate::paths::{join, segments};
 use crate::queries::info;
 use crate::sight::Sight;
@@ -11,7 +11,7 @@ use crate::state::{
     BY_EXTENSION, COUNT, DIFFS, EXTENSION_OF, EXTENSION_WALK, ExtensionWalk, HEAD, Indexed,
     RECORDED_FROM, newest_first,
 };
-use crate::tree::{InTheTree, TreeEdit};
+use crate::tree::TreeEdit;
 use crate::{DiffKind, EntryInfo, Node, Op, PageRequest, PageResponse};
 
 const UNDATED: u64 = 0;
@@ -107,17 +107,16 @@ pub(crate) fn rename(
 ) -> Result<(), Error> {
     let (old, new) = (join(from), join(to));
     let unindexed = !EXTENSION_OF.has(ctx, &old);
-    let mut tree = InTheTree::of(ctx, moved_to);
     for (path, row) in at_or_beneath(ctx, &old)? {
         let landed = format!("{new}{}", &path[old.len()..]);
-        let moved = tree.has_a_file_at(&segments(&landed)?)?;
+        let moved = moved_to.has_a_file_at(&segments(&landed)?)?;
         let node = unindex(ctx, &path, &row)?.filter(|_| moved);
         let extension = extension_of_path(&landed).map(str::to_owned);
         if let (Some(node), Some(extension)) = (node, extension) {
             index(ctx, landed, extension, row.created, node)?;
         }
     }
-    if let (true, Some(node)) = (unindexed, moved_to.file(ctx, to)?) {
+    if let (true, Some(node)) = (unindexed, moved_to.file(to)?) {
         gained_an_extension(ctx, new, node)?;
     }
     rewind(ctx, to)
@@ -192,16 +191,17 @@ fn walk_tree(
         return Ok(ExtensionWalk::Done);
     };
     for _ in 0..limit {
-        let Some((folder, id)) = folder_from(ctx, &head.root, &next)? else {
+        let Some((at, id)) = folder_from(ctx, &head.root, &next)? else {
             return history_from(ctx, until);
         };
-        let mut path = folder.clone();
-        for (name, node) in tree(ctx, &id)?.entries {
-            path.push(name);
+        let mut path = at.clone();
+        for entry in folder(ctx, &id, At::Head)?.nodes() {
+            let (name, node) = entry?;
+            path.push(name.to_owned());
             found_in_tree(ctx, join(&path), node)?;
             path.pop();
         }
-        match crate::hold::next_folder(ctx, &head.root, &folder)? {
+        match crate::hold::next_folder(ctx, &head.root, &at)? {
             Some((after, _)) => next = after,
             None => return history_from(ctx, until),
         }
@@ -233,7 +233,7 @@ fn folder_from(
 ) -> Result<Option<(Vec<String>, BlobId)>, Error> {
     let mut id = *root;
     for name in from {
-        let below = tree(ctx, &id)?.entries.get(name).cloned();
+        let below = folder(ctx, &id, At::Head)?.node(name)?;
         let Some(Node::Dir { tree: child, .. }) = below else {
             return crate::hold::next_folder(ctx, root, from);
         };
@@ -302,8 +302,8 @@ pub(crate) fn find(
         .map(|(key, node)| (BY_EXTENSION.key(&key), (key.2, node)));
     let mut found = listing.reply(rows);
     let sight = Sight::of(ctx);
-    let root = TreeEdit::over(Some(head.root));
-    let mut tree = InTheTree::of(ctx, &root);
+    let folders = Folders::of(ctx);
+    let tree = TreeEdit::over(&folders, Some(head.root));
     let mut seen = Vec::with_capacity(found.items.len());
     for (path, node) in std::mem::take(&mut found.items) {
         let at = segments(&path)?;

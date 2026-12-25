@@ -1,8 +1,9 @@
 //! Typed reads. Most of forge's lists are read whole: one read follows `next` until the program
-//! stops offering one and hands the screen a single reply. A list that grows with a repository or
-//! the network (its history, its refs, its changes, the repositories, a change's conversation) is
-//! read a page at a time as it is scrolled ([`page`]). A typed refusal becomes an `Error`, so the
-//! four states of a `Loadable` slot stay honest.
+//! stops offering one and hands the screen a single reply. A diff lands with its first page, and
+//! the rest is read behind it ([`rest`]). A list that grows with a repository or the network (its
+//! history, its refs, its changes, the repositories, a change's conversation) is read a page at a
+//! time as it is scrolled ([`page`]). A typed refusal becomes an `Error`, so the four states of a
+//! `Loadable` slot stay honest.
 use std::rc::Rc;
 use view::host::{Page, all_pages, malformed};
 use view::prelude::*;
@@ -13,24 +14,47 @@ use forge_contract::{PageRequest, PageResponse, Query, Reply};
 use ownership_contract::Writers;
 
 pub(crate) const PAGE: PageRequest = PageRequest::every();
+/// A page of the repositories, which are all drawn, or of history, whose commits carry their whole
+/// messages: forge's largest page of them is more than a screen waits for.
+pub(crate) const SCREEN: PageRequest = PageRequest::first(50);
 const LINES: u64 = 50;
 
-/// One read of forge, `next` followed: the pages after the first fold into
-/// it. A cursor refused `stale` (an op landed between two pages) starts the
-/// read over from its first page ([`all_pages`]). The reply is shared: a
-/// screen that lays it out keeps the layout beside it, not a copy of it.
+/// One read of forge: a diff's first page, or every page of anything else.
 pub(crate) async fn fetch(host: Host, query: Query) -> Result<Rc<Reply>, Error> {
+    match query {
+        Query::Diff { .. } => host.ask::<Forge>(query).await.map(Rc::new),
+        _ => followed(host, query, None).await,
+    }
+}
+
+/// `first` with every page after it.
+pub(crate) async fn rest(host: Host, query: Query, first: Rc<Reply>) -> Result<Rc<Reply>, Error> {
+    followed(host, query, Some(first)).await
+}
+
+/// `next` followed from `first`, or from the page asked where none is at hand: the pages after it
+/// fold into it. A cursor refused `stale` starts the read over from its first page ([`all_pages`]),
+/// which is then asked. The reply is shared: a screen that lays it out keeps the layout beside it,
+/// not a copy of it.
+async fn followed(
+    host: Host,
+    query: Query,
+    mut first: Option<Rc<Reply>>,
+) -> Result<Rc<Reply>, Error> {
     let pages = all_pages(|after| {
+        let held = first.take();
         let ask = match after {
             None => Some(query.clone()),
             Some(after) => with_cursor(&query, after),
         }
+        .filter(|_| held.is_none())
         .map(|query| host.ask::<Forge>(query));
         async move {
-            let Some(ask) = ask else {
-                return Ok((Vec::new(), None));
+            let page = match (held, ask) {
+                (Some(held), _) => (*held).clone(),
+                (None, Some(ask)) => ask.await?,
+                (None, None) => return Ok((Vec::new(), None)),
             };
-            let page = ask.await?;
             let next = next_cursor(&page).cloned();
             Ok((vec![page], next))
         }
@@ -44,6 +68,10 @@ pub(crate) async fn fetch(host: Host, query: Query) -> Result<Rc<Reply>, Error> 
         })
         .map(Rc::new)
         .ok_or_else(|| malformed("forge answered no page".into()))
+}
+
+pub(crate) fn goes_on(reply: &Reply) -> bool {
+    next_cursor(reply).is_some()
 }
 
 pub(crate) async fn page<T>(

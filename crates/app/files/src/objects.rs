@@ -12,6 +12,7 @@ use ::program::{
 };
 use borsh::{BorshDeserialize, BorshSerialize};
 
+use crate::folder::Folder;
 pub(crate) use crate::{CHUNK, FILE, FileObj};
 use crate::{CHUNK_SIZE, Node, Span, Spans, chunk_len};
 
@@ -156,36 +157,64 @@ pub(crate) fn spans(
     }))
 }
 
-pub(crate) fn tree_at(ctx: &QueryCtx, id: &BlobId, at: At) -> Result<Tree, Error> {
-    get(ctx, TREE, id, at)
+pub(crate) fn folder(ctx: &QueryCtx, id: &BlobId, at: At) -> Result<Folder, Error> {
+    Folder::read(id, body(ctx, TREE, id, at)?)
 }
 
-/// The trees one question reads, each once: the paths it asks for share the folders above them.
-pub(crate) struct Trees<'a> {
+/// The folders one question or one commit reads, each once: the paths it names share those above
+/// them.
+pub(crate) struct Folders<'a> {
     ctx: &'a QueryCtx,
-    read: RefCell<BTreeMap<BlobId, Rc<Tree>>>,
+    read: RefCell<BTreeMap<BlobId, Rc<Folder>>>,
 }
 
-impl<'a> Trees<'a> {
+impl<'a> Folders<'a> {
     pub(crate) fn of(ctx: &'a QueryCtx) -> Self {
-        Trees {
+        Folders {
             ctx,
             read: RefCell::default(),
         }
     }
 
-    pub(crate) fn at(&self, id: &BlobId, at: At) -> Result<Rc<Tree>, Error> {
-        if let Some(tree) = self.read.borrow().get(id) {
-            return Ok(tree.clone());
+    pub(crate) fn at(&self, id: &BlobId, at: At) -> Result<Rc<Folder>, Error> {
+        if let Some(folder) = self.read.borrow().get(id) {
+            return Ok(folder.clone());
         }
-        let tree = Rc::new(tree_at(self.ctx, id, at)?);
-        self.read.borrow_mut().insert(*id, tree.clone());
-        Ok(tree)
+        let folder = Rc::new(folder(self.ctx, id, at)?);
+        self.read.borrow_mut().insert(*id, folder.clone());
+        Ok(folder)
     }
-}
 
-pub(crate) fn tree(ctx: &QueryCtx, id: &BlobId) -> Result<Tree, Error> {
-    tree_at(ctx, id, At::Head)
+    pub(crate) fn above(
+        &self,
+        root: &BlobId,
+        path: &[String],
+        at: At,
+    ) -> Result<Option<(Rc<Folder>, String)>, Error> {
+        let Some((name, folders)) = path.split_last() else {
+            return Ok(None);
+        };
+        let mut folder = self.at(root, at)?;
+        for name in folders {
+            let Some(Node::Dir { tree, .. }) = folder.node(name)? else {
+                return Ok(None);
+            };
+            folder = self.at(&tree, at)?;
+        }
+        Ok(Some((folder, name.clone())))
+    }
+
+    pub(crate) fn node(
+        &self,
+        root: &BlobId,
+        path: &[String],
+        at: At,
+    ) -> Result<Option<Node>, Error> {
+        match self.above(root, path, at)? {
+            Some((folder, name)) => folder.node(&name),
+            None => Ok(None),
+        }
+    }
 }
 
 pub(crate) fn chunk_count(size: u64) -> u64 {

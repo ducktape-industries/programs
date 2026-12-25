@@ -1,4 +1,4 @@
-//! `Query::Compares`: every branch against one head in one read, each counted on its own bound,
+//! `Query::Compares`: every branch against one head in one walk, each counted on its own bound,
 //! and `Compare` walking only where the two histories part.
 
 mod common;
@@ -125,26 +125,62 @@ fn compare_walks_only_where_the_histories_part() {
     assert!(compare(&narrow, "far").is_err());
 }
 
-// Two histories of at most eight commits and four objects are one question's reads: thirty branches
-// come in several answers, each a page of the ones before it left.
+// These bounds let the question read forty objects: thirty branches fit in one answer only where the
+// head's commits are read once for all of them.
 #[test]
-fn branches_past_one_questions_reads_are_answered_by_the_next() {
+fn many_branches_are_answered_by_one_walk_of_the_head() {
     let sandbox = branches(Bounds {
         log_walk: 8,
         tree_walk: 4,
         ..bounds()
     });
-    let near = compare(&sandbox, "near").unwrap();
-    let mut left = vec!["near"; 30];
-    let mut answers = 0;
-    while !left.is_empty() {
-        let compared = compares(&sandbox, &left);
-        assert!(!compared.is_empty());
-        for item in &compared {
-            assert_eq!(item.tally, Tally::Counted(near.clone()));
-        }
-        left.drain(..compared.len());
-        answers += 1;
+    let told = ["near", "far"].map(|name| compare(&sandbox, name).unwrap());
+    let compared = compares(&sandbox, &["near", "far"].repeat(15));
+    assert_eq!(compared.len(), 30);
+    for (item, told) in compared.iter().zip(told.iter().cycle()) {
+        assert_eq!(item.tally, Tally::Counted(told.clone()));
     }
-    assert!(answers > 1, "one answer held all thirty");
+}
+
+// Five branches of four commits each past main's one, and a walk of eight.
+#[test]
+fn branches_past_one_walk_are_answered_by_the_next() {
+    let sandbox = MemorySandbox::default();
+    let narrow = Bounds {
+        log_walk: 8,
+        ..bounds()
+    };
+    Forge::init(&sandbox.exec(1), &abi::encode(&narrow)).unwrap();
+    create(&sandbox, "project", HashKind::Sha1);
+    let mut source = MemoryObjects::new(Hash::Sha1);
+    let main = file_commit(&mut source, &[], 1, &[("f", b"1")]);
+    let names = ["a", "b", "c", "d", "e"];
+    let zero = Hash::Sha1.zero();
+    let mut refs = vec![(zero, main, "refs/heads/main".to_owned())];
+    for (branch, name) in names.iter().enumerate() {
+        let mut tip = main;
+        for step in 0..4 {
+            let time = 2 + 4 * branch as i64 + step;
+            tip = file_commit(&mut source, &[tip], time, &[("f", name.as_bytes())]);
+        }
+        refs.push((zero, tip, format!("refs/heads/{name}")));
+    }
+    let refs: Vec<(Oid, Oid, &str)> = (refs.iter())
+        .map(|(old, new, name)| (*old, *new, name.as_str()))
+        .collect();
+    let pack = pack_of(&source, &all_ids(&source));
+    push(&sandbox, OWNER, "project", &refs, &pack).unwrap();
+    let mut left = &names[..];
+    let mut answers = Vec::new();
+    while !left.is_empty() {
+        let compared = compares(&sandbox, left);
+        for (item, name) in compared.iter().zip(left) {
+            let told = compare(&sandbox, name).unwrap();
+            assert_eq!((told.ahead, told.behind), (4, 0));
+            assert_eq!(item.tally, Tally::Counted(told), "{name}");
+        }
+        left = &left[compared.len()..];
+        answers.push(compared.len());
+    }
+    assert_eq!(answers, [2, 2, 1]);
 }

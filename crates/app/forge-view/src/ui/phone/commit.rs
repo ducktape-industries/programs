@@ -12,13 +12,13 @@ use view::design::{Ladder, Nav};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use super::lines::{self, Item, Notes, Shown};
+use super::lines::{self, Laid, Shown};
 use super::parts::{self, Row};
 use crate::Forge;
 use crate::id;
 use crate::select::{path_of, summary_of, totals};
 use crate::words::{self, path_text, ref_label};
-use forge_contract::{CommitInfo, FileDiff, Reply};
+use forge_contract::{CommitInfo, FileDiff, PageResponse, Reply};
 use view::design::short_hex;
 
 pub(super) fn render(
@@ -66,22 +66,9 @@ fn body(
     let reply = forge
         .commit_diff_query(oid)
         .and_then(|query| forge.shared(&query));
-    let files: Vec<&FileDiff> = match reply.as_deref() {
-        Some(Reply::Diff { page, .. }) => page.items.iter().collect(),
-        _ => Vec::new(),
-    };
-    let rows: Vec<Item> = std::iter::once(Item::Head)
-        .chain(lines::diff_rows(&files, &Notes::default()))
-        .collect();
-    let heads: Rc<Vec<usize>> = Rc::new(
-        rows.iter()
-            .enumerate()
-            .filter(|(_, row)| matches!(row, Item::File { .. }))
-            .map(|(at, _)| at)
-            .collect(),
-    );
-    let (held, sizes) = (oid.to_owned(), *ladder);
-    let head: lines::Head = Rc::new(move |forge, cx| head(forge, &held, &heads, cx, &sizes));
+    let rows = lines::commit_rows(forge, reply.as_deref());
+    let (held, drawn, sizes) = (oid.to_owned(), rows.clone(), *ladder);
+    let head: lines::Head = Rc::new(move |forge, cx| head(forge, &held, &drawn, cx, &sizes));
     let shown = Shown {
         key: "forge-commit-diff",
         page: lines::page_of(oid),
@@ -95,7 +82,7 @@ fn body(
 fn head(
     forge: &Forge,
     oid: &str,
-    heads: &[usize],
+    rows: &Laid,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
 ) -> AnyElement {
@@ -131,7 +118,9 @@ fn head(
             cx,
             (ladder, &theme),
         ) {
-            Ok(Reply::Diff { page, .. }) => file_rows(&page.items, heads, cx, ladder, &theme),
+            Ok(Reply::Diff {
+                page, total_files, ..
+            }) => file_rows((page, *total_files), rows, cx, ladder, &theme),
             Ok(_) => Vec::new(),
             Err(state) => vec![state],
         },
@@ -201,13 +190,13 @@ fn facts(commit: &CommitInfo, ladder: &Ladder, theme: &Theme) -> Div {
 }
 
 fn file_rows(
-    files: &[FileDiff],
-    heads: &[usize],
+    (page, total): (&PageResponse<FileDiff>, u64),
+    rows: &Laid,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Vec<AnyElement> {
-    if files.is_empty() {
+    if page.items.is_empty() {
         let none = design::empty_state(
             id("forge-commit-empty"),
             "git-commit-horizontal",
@@ -218,15 +207,16 @@ fn file_rows(
         );
         return vec![none.into_any_element()];
     }
-    let (added, deleted) = totals(files);
-    let head = design::section_head(id("forge-commit-files-head"), "Files", ladder, theme).child(
-        parts::delta(&format!("{} · ", files.len()), added, deleted, theme),
-    );
-    let rows = files
-        .iter()
-        .zip(heads)
+    let (added, deleted) = totals(&page.items);
+    let said = match page.next.is_none() {
+        true => parts::delta(&format!("{total} · "), added, deleted, theme).into_any_element(),
+        false => div().child(total.to_string()).into_any_element(),
+    };
+    let head = design::section_head(id("forge-commit-files-head"), "Files", ladder, theme);
+    let rows = (page.items.iter())
+        .zip(rows.files())
         .map(|(file, at)| file_row(file, *at, cx, ladder, theme).into_any_element());
-    std::iter::once(head.into_any_element())
+    std::iter::once(head.child(said).into_any_element())
         .chain(rows)
         .collect()
 }

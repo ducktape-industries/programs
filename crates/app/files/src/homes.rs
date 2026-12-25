@@ -4,10 +4,14 @@
 use std::collections::BTreeMap;
 
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, unexpected_reply};
-use identity_contract::{Kind, Profile, Query as Identity, Reply as Known, Standing};
+use abi::open::Open;
+use identity_contract::{
+    Face, Kind, Profile, Query as Identity, Reply as Known, Standing, name as found_by,
+};
 use store::PageRequest;
 use unicode_normalization::UnicodeNormalization;
 
+use crate::objects::Folders;
 use crate::paths::{Keeper, Roots, join, segments};
 use crate::state::{GUARDED, HEAD, HOME_OF, HOMES, HOMES_RECORDED};
 use crate::tree::TreeEdit;
@@ -34,7 +38,7 @@ fn made_for_nobody(ctx: &QueryCtx, root: &str, home: &str) -> Result<bool, Error
 fn would_be(ctx: &QueryCtx, root: &str, home: &str) -> Result<Option<AccountNumber>, Error> {
     let named_for = match numbered(home) {
         Some(number) => Some(number),
-        None => alone(&each_by_name(ctx)?, home),
+        None => the_only_one_named(ctx, home)?,
     };
     let Some(theirs) = named_for else {
         return Ok(None);
@@ -97,6 +101,41 @@ fn name_of(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<String>, Err
     match ctx.query::<Identity, Known>(&identity, &asked)? {
         Known::Profile(profile) => Ok(profile.map(|profile| profile.name)),
         other => Err(unexpected_reply(&identity, "Profile", &other)),
+    }
+}
+
+fn the_only_one_named(ctx: &QueryCtx, name: &str) -> Result<Option<AccountNumber>, Error> {
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let sought = found_by::key(name);
+    let mut theirs = Vec::new();
+    let mut page = PageRequest::every();
+    loop {
+        let asked = Identity::Named {
+            starts: name.to_owned(),
+            programs: true,
+            page: page.clone(),
+        };
+        let found = match ctx.query::<Identity, Known>(&identity, &asked)? {
+            Known::Found(found) => found,
+            other => return Err(unexpected_reply(&identity, "Named", &other)),
+        };
+        let faces: Vec<Face> = found.items.iter().filter_map(Open::read).collect();
+        let longer_names_began = faces.last().is_none_or(|last| {
+            let last = found_by::key(&last.name);
+            !found_by::words(&last).any(|word| word == sought)
+        });
+        let here = faces
+            .into_iter()
+            .filter(|face| !matches!(face.kind, Kind::Foreign { .. }));
+        theirs.extend(here.filter(|face| face.name == name));
+        let every_one_was_seen = longer_names_began || found.next.is_none();
+        if every_one_was_seen {
+            return Ok(match theirs.as_slice() {
+                [one] => Some(one.number),
+                _ => None,
+            });
+        }
+        page.after = found.next;
     }
 }
 
@@ -174,7 +213,7 @@ pub(crate) fn settle(
 
 fn made(ctx: &QueryCtx, folder: &[String]) -> Result<bool, Error> {
     let head = HEAD.get(ctx)?.map(|row| row.root);
-    TreeEdit::over(head).holds(ctx, folder)
+    TreeEdit::over(&Folders::of(ctx), head).holds(folder)
 }
 
 pub(crate) fn record_those_made_before(ctx: &ExecCtx, roots: &Roots) -> Result<(), Error> {

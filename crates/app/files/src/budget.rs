@@ -1,6 +1,6 @@
-//! What a page of a grep spends of `store::Budget`, at prices measured in files' own wasm: what it
-//! opened and walked counts beside the bytes it read, so a page over many small files or folders ends
-//! too. Where it ends the next begins, at a file, at a line of one or at a folder.
+//! What a page of a grep spends of `store::Budget`, at prices measured in files' own wasm or above
+//! them: what it opened and walked counts beside the bytes it read, so a page over many small files or
+//! folders ends too. Where it ends the next begins, at a file, at a line of one or at a folder.
 use store::Budget;
 
 use crate::grep::Spans;

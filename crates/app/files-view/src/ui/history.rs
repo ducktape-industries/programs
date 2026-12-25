@@ -85,6 +85,10 @@ fn snapshots(
         .into_any_element()
 }
 
+pub(super) fn more_changes(cx: Cx, k: &Kit) -> AnyElement {
+    super::folder::more("files-more-changes", Files::more_changes, cx, k)
+}
+
 pub(super) fn older(cx: Cx, k: &Kit) -> AnyElement {
     let press = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.older_snapshots(cx));
     design::button("files-older", words::OLDER, &k.ladder, &k.theme, press).into_any_element()
@@ -167,11 +171,11 @@ pub(super) fn snapshot(view: &Files, id: BlobId, cx: Cx, k: &Kit) -> AnyElement 
             .child(line(words::SNAPSHOT, data(abi::hex(row.id.digest())), k)),
     )
     .child(heading("files/changes-head", words::CHANGES, None, k))
-    .child(changes(row, snapshot, k))
+    .child(changes(view, row, snapshot, cx, k))
     .into_any_element()
 }
 
-fn changes(row: &SnapshotRow, snapshot: &Snapshot, k: &Kit) -> AnyElement {
+fn changes(view: &Files, row: &SnapshotRow, snapshot: &Snapshot, cx: Cx, k: &Kit) -> AnyElement {
     if let Some(note) = words::changes_note(row, &snapshot.changes) {
         return design::quiet(note, &k.theme)
             .id("files-changes-note")
@@ -179,28 +183,28 @@ fn changes(row: &SnapshotRow, snapshot: &Snapshot, k: &Kit) -> AnyElement {
             .py(space::MD)
             .into_any_element();
     }
-    let lines = view::keyed(&snapshot.changes, |entry| {
-        format!("files/change:{}", entry.path)
-    })
-    .map(|(id, entry)| {
-        design::table_row(id, &k.ladder, &k.theme)
-            .px(space::BLOCK)
-            .child(
-                design::cell(
-                    design::Column::Fixed(design::widths::LABEL),
-                    words::diff_kind(entry.kind),
+    let (shown, goes_on) = view.changes_of(snapshot);
+    let lines =
+        view::keyed(shown, |entry| format!("files/change:{}", entry.path)).map(|(id, entry)| {
+            design::table_row(id, &k.ladder, &k.theme)
+                .px(space::BLOCK)
+                .child(
+                    design::cell(
+                        design::Column::Fixed(design::widths::LABEL),
+                        words::diff_kind(entry.kind),
+                    )
+                    .text_color(k.theme.muted),
                 )
-                .text_color(k.theme.muted),
-            )
-            .child(design::cell(
-                design::Column::Share(1.),
-                data(entry.path.clone()),
-            ))
-    });
+                .child(design::cell(
+                    design::Column::Share(1.),
+                    data(entry.path.clone()),
+                ))
+        });
     div()
         .id("files-changes")
         .flex()
         .flex_col()
         .children(lines)
+        .children(goes_on.then(|| more_changes(cx, k)))
         .into_any_element()
 }

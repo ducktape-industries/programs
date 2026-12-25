@@ -1104,6 +1104,57 @@ fn reviewers_are_added_from_the_people_sheet_and_removed_by_their_chip() {
 }
 
 #[test]
+fn a_diff_of_several_pages_opens_on_its_first_under_a_finger() {
+    let mut cx = TestAppContext::new();
+    configure(&mut cx, "wide");
+    cx.host().handle_or_hold::<Ask>(|query| {
+        let is_answered = !asks_the_rest(&query);
+        is_answered.then(|| Ok(answer_in_pages(&query)))
+    });
+    let mut cx = seat_phone(cx);
+    press(&mut cx, "forge-repo-project");
+    let mut cx = change_of(cx);
+    press(&mut cx, "forge-change-tab-files");
+    press(&mut cx, "forge-all-files");
+    let said = cx.texts();
+    assert!(
+        said.iter().any(|text| text.ends_with("264 files")),
+        "{said:?}"
+    );
+    assert!(cx.find("forge-diff-rows").is_some(), "{said:?}");
+}
+
+#[test]
+fn a_commit_whose_diff_is_refused_part_way_shows_why_and_no_row_being_read() {
+    fn rows(cx: &TestAppContext) -> usize {
+        match cx.find("forge-commit-diff-rows") {
+            Some(wire::Node::List { item_count, .. }) => *item_count,
+            other => panic!("the commit is no list: {other:?}"),
+        }
+    }
+    let mut cx = TestAppContext::new();
+    configure(&mut cx, "wide");
+    cx.host()
+        .handle::<Ask>(|query| match asks_the_rest(&query) {
+            true => Err(refusal("refused-capacity")),
+            false => Ok(answer_in_pages(&query)),
+        });
+    let mut cx = seat_phone(cx);
+    press(&mut cx, "forge-repo-project");
+    press(&mut cx, "forge-tab-commits");
+    press(
+        &mut cx,
+        "forge-commit-26607f522099476177a45a8058a93108fba5a84d",
+    );
+    let why = refusal("refused-capacity").message;
+    assert!(cx.has_text(&why), "{:?}", cx.texts());
+    assert_eq!(rows(&cx), 1, "its head, which says why");
+    cx.host().handle::<Ask>(|query| Ok(answer_in_pages(&query)));
+    press(&mut cx, "forge-commit-files-retry");
+    assert!(rows(&cx) > 264, "every file, read again");
+}
+
+#[test]
 fn all_files_shows_every_file_on_one_page() {
     let mut cx = change("default");
     press(&mut cx, "forge-change-tab-files");

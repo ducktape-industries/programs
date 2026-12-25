@@ -2,11 +2,12 @@
 //! `Query` that asked it, `sync` issues what the screen lacks and drops what it no longer shows,
 //! and a list that may grow is held as far as it is scrolled.
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use view::Paged;
 use view::prelude::*;
 
-use crate::queries::{self, PAGE};
+use crate::queries::{self, PAGE, SCREEN};
 use crate::state::{ChangeTab, Filter, Forge, RepoTab, Talk};
 use forge_contract::{ChangeFilter, ChangeState, Query, Reply};
 use view::accounts::{Accounts, Found};
@@ -16,7 +17,7 @@ use view::methods::HostBadge;
 type Lists<T> = BTreeMap<Query, Paged<T, Forge>>;
 
 pub(crate) fn repos_query() -> Query {
-    Query::RepoCards { page: PAGE }
+    Query::RepoCards { page: SCREEN }
 }
 
 impl Forge {
@@ -37,6 +38,7 @@ impl Forge {
         self.ask_labels(cx);
         if reader_changed {
             self.data.clear();
+            self.whole.clear();
             self.writers.clear();
             self.logs.clear();
             self.cards.clear();
@@ -159,6 +161,50 @@ impl Forge {
         );
     }
 
+    /// What landed with its first page alone reads on by itself, behind what is shown.
+    fn read_on_what_was_cut(&mut self, cx: &mut Context<Self>) {
+        let (read, whole) = (&self.data, &self.whole);
+        let is_cut = |query: &Query, slot: &Reread<Rc<Reply>>| {
+            let goes_on = slot.ready().is_some_and(|reply| queries::goes_on(reply));
+            goes_on && !whole.contains_key(query)
+        };
+        let cut: Vec<Query> = read
+            .iter()
+            .filter(|(query, slot)| is_cut(query, slot))
+            .map(|(query, _)| query.clone())
+            .collect();
+        for query in cut {
+            self.whole.insert(query.clone(), Reread::default());
+            self.read_rest(query, cx);
+        }
+    }
+
+    /// Between two commits a diff is the same whenever it is read, so once it is read to its end
+    /// nothing more is heard of its later pages.
+    fn read_rest(&mut self, query: Query, cx: &mut Context<Self>) {
+        if !self.whole.contains_key(&query) {
+            return;
+        }
+        let Some(first) = self.data.get(&query).and_then(|slot| slot.ready()).cloned() else {
+            return;
+        };
+        let (at, asked) = (query.clone(), query.clone());
+        let (again, read) = (query.clone(), query);
+        cx.reread_then(
+            self,
+            move |forge| forge.whole.entry(at.clone()).or_default(),
+            move |_, reading| queries::rest(reading.host(), asked, first),
+            move |forge, cx| forge.read_rest(again, cx),
+            move |forge, cx| {
+                let landed = forge.whole.get_mut(&read);
+                if let Some(whole) = landed.filter(|slot| slot.ready().is_some()) {
+                    whole.rest();
+                }
+                forge.sync(cx);
+            },
+        );
+    }
+
     fn read_talk(&mut self, talk: Talk, cx: &mut Context<Self>) {
         let (at, viewer) = (queries::change_conversation(&talk), self.viewer());
         let page = move |reading: &Reading, after| {
@@ -240,6 +286,7 @@ impl Forge {
 
     pub(crate) fn retry(&mut self, query: Query, cx: &mut Context<Self>) {
         self.data.remove(&query);
+        self.whole.remove(&query);
         self.logs.remove(&query);
         self.cards.remove(&query);
         self.refs.remove(&query);
@@ -262,7 +309,9 @@ impl Forge {
         let needed = self.needed();
         let keys: BTreeSet<&Query> = needed.iter().collect();
         self.data.retain(|query, _| keys.contains(query));
+        self.whole.retain(|query, _| keys.contains(query));
         self.diff_cache.drop_unshared();
+        self.lines.drop_unshown();
         self.logs.retain(|query, _| keys.contains(query));
         self.cards.retain(|query, _| keys.contains(query));
         self.refs.retain(|query, _| keys.contains(query));
@@ -270,6 +319,7 @@ impl Forge {
         for query in needed {
             self.read(query, cx);
         }
+        self.read_on_what_was_cut(cx);
         self.settle_badge(cx);
         self.sync_writers(cx);
         self.settle_ci(cx);

@@ -10,7 +10,7 @@ use ::program::{
 
 use crate::lines::LetGo;
 use crate::objects::{
-    At, COMMIT_CHUNKS, FileObj, SnapshotObj, check_chunks, digest, hold_chunks, put_file,
+    At, COMMIT_CHUNKS, FileObj, Folders, SnapshotObj, check_chunks, digest, hold_chunks, put_file,
     put_snapshot,
 };
 use crate::paths::{Roots, change_path, join};
@@ -18,7 +18,7 @@ use crate::state::{
     CHANGED, COUNT, DIFFS, FILE_LIMIT, HEAD, HISTORY, RECORDED_FROM, SNAPSHOTS, TOUCHED,
     changed_after, minted, newest_first, recorded_since,
 };
-use crate::tree::{TreeEdit, node_at};
+use crate::tree::TreeEdit;
 use crate::workspace::Told;
 use crate::{Change, Content, DiffEntry, DiffKind, Node, SnapshotRow};
 
@@ -91,7 +91,8 @@ pub(crate) fn commit(
     let by = author.account();
     let roots = Roots::read(ctx)?;
     let limit = FILE_LIMIT.get(ctx)?;
-    let mut edit = TreeEdit::over(head.as_ref().map(|row| row.root));
+    let folders = Folders::of(ctx);
+    let mut edit = TreeEdit::over(&folders, head.as_ref().map(|row| row.root));
     for step in &steps {
         if let Step::Put {
             segments,
@@ -120,7 +121,7 @@ pub(crate) fn commit(
                 roots.beneath(segments)?;
             }
         }
-        unchanged_since_base(ctx, base, head.as_ref(), &step.paths())?;
+        unchanged_since_base(ctx, &folders, base, head.as_ref(), &step.paths())?;
         named.extend(step.paths().into_iter().map(<[String]>::to_vec));
         guard(ctx, by, alone, &roots, &step)?;
         apply(ctx, by, &roots, &mut edit, &mut let_go, &mut entries, step)?;
@@ -267,6 +268,7 @@ fn moved_since(
 
 fn unchanged_since_base(
     ctx: &QueryCtx,
+    folders: &Folders,
     base: Option<u64>,
     head: Option<&SnapshotRow>,
     touched: &[&[String]],
@@ -276,7 +278,7 @@ fn unchanged_since_base(
     };
     let Some(base) = base else {
         for segments in touched {
-            if node_at(ctx, &head.root, segments, At::Head)?.is_some() {
+            if folders.node(&head.root, segments, At::Head)?.is_some() {
                 return Err(there_already(segments));
             }
         }
@@ -348,8 +350,8 @@ fn apply(
             size,
             chunks,
         } => {
-            let kind = written(ctx, edit, &segments)?;
-            let over_a_file = edit.file(ctx, &segments)?.is_some();
+            let kind = written(edit, &segments)?;
+            let over_a_file = edit.has_a_file_at(&segments)?;
             let created = crate::extensions::created(ctx, &segments, over_a_file)?;
             replaced(ctx, edit, let_go, &segments)?;
             crate::lost::forget(ctx, &segments);
@@ -389,7 +391,7 @@ fn apply(
             }
         }
         Step::Symlink { segments, target } => {
-            let kind = written(ctx, edit, &segments)?;
+            let kind = written(edit, &segments)?;
             replaced(ctx, edit, let_go, &segments)?;
             edit.put(ctx, &segments, Node::Symlink { target }, by, roots)?;
             made(edit, entries);
@@ -405,7 +407,7 @@ fn replaced(
     let_go: &mut LetGo,
     segments: &[String],
 ) -> Result<(), Error> {
-    if !edit.holds(ctx, segments)? {
+    if !edit.holds(segments)? {
         return Ok(());
     }
     match edit.take(ctx, segments)? {
@@ -414,8 +416,8 @@ fn replaced(
     }
 }
 
-fn written(ctx: &QueryCtx, edit: &TreeEdit, segments: &[String]) -> Result<DiffKind, Error> {
-    Ok(match edit.holds(ctx, segments)? {
+fn written(edit: &TreeEdit, segments: &[String]) -> Result<DiffKind, Error> {
+    Ok(match edit.holds(segments)? {
         true => DiffKind::Modified,
         false => DiffKind::Added,
     })

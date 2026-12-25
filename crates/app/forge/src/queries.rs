@@ -9,7 +9,7 @@ use gitcore::wire::upload::{Command, capability_advertisement, ls_refs_response,
 use store::{KeyCodec, Listing};
 
 use gitcore::walk::{Closed, closure as close, history as walk_history, shallow_history};
-use gitcore::{Link, Objects};
+use gitcore::{Link, Objects, Oid};
 
 use crate::objects::{Held, ObjectStore, object_not_held, oid_of};
 use crate::ops::{cap, refusal_of};
@@ -165,19 +165,37 @@ pub(crate) fn refs_named(
     Ok(found)
 }
 
-/// A forge listing is rewritten only by a forge op, so a cursor is pinned
-/// to the count of ops accepted when it was answered and is good until
-/// forge next writes: a walk crosses the blocks that wrote nothing here,
-/// and a push mid-walk restarts it, even one in the block that answered
-/// the cursor (the preconfirmed layer answers at the height its ops run
-/// at, so a height alone would not tell).
-pub(crate) fn listing(ctx: &QueryCtx, page: PageRequest, scope: Vec<u8>) -> Result<Listing, Error> {
+/// Repositories in the order of their last activity: an op moves the one it names to the front, past
+/// a cursor handed out before it, so a cursor is pinned to the count of ops accepted when it was
+/// answered and is good until forge next writes: a walk crosses the blocks that wrote nothing here,
+/// and a push mid-walk restarts it, even one in the block that answered the cursor (the preconfirmed
+/// layer answers at the height its ops run at, so a height alone would not tell). Every other
+/// listing's rows stay where they are, so its cursor is no more than the row it stands at.
+pub(crate) fn by_activity(
+    ctx: &QueryCtx,
+    page: PageRequest,
+    scope: Vec<u8>,
+) -> Result<Listing, Error> {
     let writes = writes(ctx)?;
     let listing = page.listing(ctx, scope)?.pinned(writes);
     if listing.cursor_pin.is_some_and(|pinned| pinned != writes) {
         return Err(stale("the listing changed; restart it"));
     }
     Ok(listing)
+}
+
+/// What is listed is read down from `commits`, which a ref may have named: the cursor is bound to
+/// them, so it is stale once the ref names another.
+pub(crate) fn down_from(
+    ctx: &QueryCtx,
+    page: PageRequest,
+    mut scope: Vec<u8>,
+    commits: &[Oid],
+) -> Result<Listing, Error> {
+    for commit in commits {
+        scope.extend_from_slice(commit.as_bytes());
+    }
+    page.listing(ctx, scope)
 }
 
 pub(crate) fn advertise(ctx: &QueryCtx, name: &str, service: Service) -> Result<Vec<u8>, Error> {

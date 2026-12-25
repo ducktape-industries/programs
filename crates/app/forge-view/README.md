@@ -31,7 +31,7 @@ and `ownership`'s with `policy-view` for who can edit.
   also carries a "Who can change settings" row for it on the Settings tab.
 
 ## What a change adds and removes
-The Files tab counts its lines up from nothing as the change's diff arrives, once, and draws a bar
+The Files tab counts its lines up from nothing once the change's diff is read, and draws a bar
 that shares what was added against what was removed (`ui/counts.rs`, the SDK's `design::rolling_up`);
 a file's row does the same for its own, the first ten one after another. A side with nothing is left
 out. On the desktop a row counts only until the list is scrolled: a virtual list makes its rows
@@ -208,7 +208,11 @@ account is nobody else (`view::Whose`).
 What grows with the network or a repository is read a page at a time (`view::Paged`), further as the
 list's end comes into view, on "Show more" where a list is drawn whole, and to its end while a filter
 is typed: repositories, refs, changes, commits, and a change's conversation from its newest line back.
-A figure over a list not read to its end says "+". A repository's screen counts from its one
+A figure over a list not read to its end says "+". A diff opens with its first page and its count of
+files, its last row says that the rest is being read, and what it adds and removes is said once all of
+it is. A cursor forge sends back (`stale`) starts that reading over behind what is shown. Between two
+commits a diff never changes, so one read to its end is followed by its first page alone. A
+repository's screen counts from its one
 `RepoCard`, reads the ref it browses by name, and lists refs only where they show; the Refs tab reads
 the standing of the branches it lists in one `Compares`, and in the next the branches its answer did
 not come to. Accounts are read by number as they are drawn (`view::accounts`), and by name in the pickers of people. A change's conversation carries its checks: forge's

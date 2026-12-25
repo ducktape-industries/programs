@@ -43,7 +43,7 @@ fn holds(
     segments: &[String],
     chunks: &[BlobId],
 ) -> Result<bool, Error> {
-    let Some(Node::File { file, .. }) = head.file(ctx, segments)? else {
+    let Some(Node::File { file, .. }) = head.file(segments)? else {
         return Ok(false);
     };
     Ok(file_at(ctx, &file, At::Head).is_ok_and(|held| held.chunks == chunks))

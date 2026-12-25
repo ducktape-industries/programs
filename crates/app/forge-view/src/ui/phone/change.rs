@@ -27,7 +27,8 @@ use crate::ui::{counts, segments};
 use crate::words::{self, path_text};
 use ::markdown::phone as document;
 use forge_contract::{
-    Change, ChangeState, CheckState, Content, FileDiff, Principal, Reply, Review, Verdict,
+    Change, ChangeState, CheckState, Content, FileDiff, PageResponse, Principal, Reply, Review,
+    Verdict,
 };
 use view::design::short_hex;
 
@@ -747,7 +748,7 @@ fn files(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
             ))
             .into_any_element();
     };
-    let (files, total) = match parts::stage(
+    let (page, total) = match parts::stage(
         forge,
         &query,
         "forge-diff",
@@ -757,10 +758,11 @@ fn files(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
     ) {
         Ok(Reply::Diff {
             page, total_files, ..
-        }) => (&page.items, *total_files),
+        }) => (page, *total_files),
         Ok(_) => return column.into_any_element(),
         Err(state) => return column.child(state).into_any_element(),
     };
+    let files = &page.items;
     if files.is_empty() {
         return column
             .child(design::empty_state(
@@ -774,7 +776,7 @@ fn files(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
             .into_any_element();
     }
     column
-        .child(files_head(files, total, cx, ladder, theme))
+        .child(files_head(page, total, cx, ladder, theme))
         .child(file_list(files, forge, cx, ladder, theme))
         .child(parts::quiet(
             id("forge-files-footer"),
@@ -786,15 +788,15 @@ fn files(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
 }
 
 /// `N files · +a −d` in the data face, and All files (every file on one
-/// page).
+/// page). What the files add and remove is said once every one is read.
 fn files_head(
-    files: &[FileDiff],
+    page: &PageResponse<FileDiff>,
     total: u64,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Div {
-    let (added, deleted) = crate::select::totals(files);
+    let changed = crate::select::totals(&page.items);
     let all = cx.listener(|forge, _: &ClickEvent, _, cx| forge.open_all_files(cx));
     let said = div()
         .id(id("forge-files-title"))
@@ -803,20 +805,21 @@ fn files_head(
         .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(design::plural(total, "file", "files"));
-    let changed = (added, deleted);
     design::wraps(div().flex().gap(design::space::SM), ladder)
         .items_center()
         .px(design::space::BLOCK)
         .py(design::space::MD)
         .child(said)
-        .child(counts::delta(
-            "forge-files",
-            changed,
-            ladder.secondary,
-            Some(0),
-            theme,
-        ))
-        .child(counts::share("forge-files-share", changed, theme))
+        .when(page.next.is_none(), |head| {
+            head.child(counts::delta(
+                "forge-files",
+                changed,
+                ladder.secondary,
+                Some(0),
+                theme,
+            ))
+            .child(counts::share("forge-files-share", changed, theme))
+        })
         .child(design::button(id("forge-all-files"), words::ALL_FILES, ladder, theme, all).small())
 }
 

@@ -2,14 +2,15 @@
 //! newer put let go answers pruned. A list, find or grep answers a page whose cursor stays on the
 //! snapshot it walked. A diff folds the changes each commit recorded.
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, VecDeque};
-use std::ops::RangeInclusive;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::ops::{Bound, RangeInclusive};
 
 use ::program::{BlobId, Error, QueryCtx, corrupt, invalid, not_found, stale};
 
 use crate::budget::Spent;
 use crate::cursor::Walk;
-use crate::objects::{At, Trees, digest, file_at, read as read_file, tree_at};
+use crate::folder::{Folder, Nodes};
+use crate::objects::{At, Folders, digest, file_at, folder as folder_at, read as read_file};
 use crate::paths::{Roots, join, segments};
 use crate::sight::Sight;
 use crate::state::{
@@ -58,7 +59,7 @@ fn age(ctx: &QueryCtx, row: &SnapshotRow) -> Result<At, Error> {
 
 fn walk(
     ctx: &QueryCtx,
-    trees: &Trees,
+    folders: &Folders,
     row: &SnapshotRow,
     segments: &[String],
 ) -> Result<(Followed, At), Error> {
@@ -74,14 +75,14 @@ fn walk(
         false => None,
     };
     if let Some(head) = head {
-        let followed = follow(trees, &head.root, segments, At::Head)?;
+        let followed = follow(folders, &head.root, segments, At::Head)?;
         let reached_without_a_symlink =
             matches!(&followed, Followed::Reached { path, .. } if path.as_slice() == segments);
         if reached_without_a_symlink {
             return Ok((followed, At::Head));
         }
     }
-    Ok((follow(trees, &row.root, segments, at)?, at))
+    Ok((follow(folders, &row.root, segments, at)?, at))
 }
 
 fn seen(sight: &Sight, followed: Followed) -> Result<Followed, Error> {
@@ -112,19 +113,19 @@ pub(crate) fn stat(
     let Some(row) = resolve(ctx, at)? else {
         return Ok((None, None));
     };
-    let trees = Trees::of(ctx);
-    let entry = stands_at(ctx, &trees, &Sight::of(ctx), &row, &segments)?;
+    let folders = Folders::of(ctx);
+    let entry = stands_at(ctx, &folders, &Sight::of(ctx), &row, &segments)?;
     Ok((Some(row.id), entry))
 }
 
 fn stands_at(
     ctx: &QueryCtx,
-    trees: &Trees,
+    folders: &Folders,
     sight: &Sight,
     row: &SnapshotRow,
     segments: &[String],
 ) -> Result<Option<EntryInfo>, Error> {
-    let (followed, at) = walk(ctx, trees, row, segments)?;
+    let (followed, at) = walk(ctx, folders, row, segments)?;
     Ok(match seen(sight, followed)? {
         Followed::Reached { path: real, node } => Some(info(ctx, join(&real), node, at)?),
         Followed::Dangling { path: link, target } => {
@@ -136,13 +137,13 @@ fn stands_at(
 
 pub(crate) fn entries(ctx: &QueryCtx, paths: &[String]) -> Result<Vec<Option<EntryRow>>, Error> {
     let head = resolve(ctx, None)?;
-    let (trees, sight) = (Trees::of(ctx), Sight::of(ctx));
+    let (folders, sight) = (Folders::of(ctx), Sight::of(ctx));
     (paths.iter())
         .map(|path| {
             let segments = segments(path)?;
             match &head {
                 Some(row) => {
-                    let entry = stands_at(ctx, &trees, &sight, row, &segments)?;
+                    let entry = stands_at(ctx, &folders, &sight, row, &segments)?;
                     Ok(entry.map(EntryRow::from))
                 }
                 None => Ok(None),
@@ -161,18 +162,46 @@ pub(crate) fn list(
     let row = resolve(ctx, at)?;
     let snapshot = row.as_ref().map(|row| row.id);
     let walk = Walk::open(ctx, page, &("list", &segments, snapshot))?;
-    let listed = listed(ctx, &segments, row.as_ref(), walk, by_name)?;
+    let listed = listed(ctx, &segments, row.as_ref(), walk, BY_NAME)?;
     Ok((snapshot, listed))
 }
 
-fn by_name(name: &str, _: &Node) -> String {
-    name.to_owned()
+/// One run of a listing: its entries stand in the order of their names, each past the last by its
+/// `mark`, which its cursors begin with.
+struct Run {
+    mark: &'static str,
+    holds: fn(&Node) -> bool,
 }
 
-fn folders_first(name: &str, node: &Node) -> String {
-    match node {
-        Node::Dir { .. } => format!("0{name}"),
-        _ => format!("1{name}"),
+const BY_NAME: &[Run] = &[Run {
+    mark: "",
+    holds: |_| true,
+}];
+
+const FOLDERS_FIRST: &[Run] = &[
+    Run {
+        mark: "0",
+        holds: is_a_folder,
+    },
+    Run {
+        mark: "1",
+        holds: |node| !is_a_folder(node),
+    },
+];
+
+fn is_a_folder(node: &Node) -> bool {
+    matches!(node, Node::Dir { .. })
+}
+
+impl Run {
+    fn past<'f>(&self, folder: &'f Folder, cursor: Option<&str>) -> Option<Nodes<'f>> {
+        let Some(cursor) = cursor else {
+            return Some(folder.nodes());
+        };
+        match cursor.strip_prefix(self.mark) {
+            Some(name) => Some(folder.nodes_after(name)),
+            None => (cursor < self.mark).then(|| folder.nodes()),
+        }
     }
 }
 
@@ -184,7 +213,7 @@ pub(crate) fn folder(
     let segments = segments(path)?;
     let head = resolve(ctx, None)?;
     let walk = Walk::open(ctx, page, &("folder", &segments))?;
-    let listed = listed(ctx, &segments, head.as_ref(), walk, by_name)?;
+    let listed = listed(ctx, &segments, head.as_ref(), walk, BY_NAME)?;
     Ok(rows(listed))
 }
 
@@ -196,7 +225,7 @@ pub(crate) fn listing(
     let segments = segments(path)?;
     let head = resolve(ctx, None)?;
     let walk = Walk::open(ctx, page, &("listing", &segments))?;
-    let listed = listed(ctx, &segments, head.as_ref(), walk, folders_first)?;
+    let listed = listed(ctx, &segments, head.as_ref(), walk, FOLDERS_FIRST)?;
     Ok(rows(listed))
 }
 
@@ -209,7 +238,7 @@ fn listed(
     segments: &[String],
     row: Option<&SnapshotRow>,
     walk: Walk,
-    place: fn(&str, &Node) -> String,
+    runs: &[Run],
 ) -> Result<PageResponse<EntryInfo>, Error> {
     let found = match row {
         Some(row) => {
@@ -231,32 +260,33 @@ fn listed(
         }
         return Ok(walk.page(Vec::new(), None));
     };
-    let mut rest: Vec<(String, String, Node)> = tree_at(ctx, &dir, at)?
-        .entries
-        .into_iter()
-        .map(|(name, node)| (place(&name, &node), name, node))
-        .filter(|(place, ..)| walk.after.as_ref().is_none_or(|after| place > after))
-        .collect();
-    rest.sort_by(|(a, ..), (b, ..)| a.cmp(b));
+    let folder = folder_at(ctx, &dir, at)?;
     let mut items = Vec::new();
     let mut last = None;
-    let mut more = false;
-    for (place, name, node) in rest {
-        let mut child = real.clone();
-        child.push(name);
-        let path = join(&child);
-        if matches!(node, Node::Dir { .. }) && sight.hides_folder(&path)? {
-            continue;
+    for run in runs {
+        for entry in run
+            .past(&folder, walk.after.as_deref())
+            .into_iter()
+            .flatten()
+        {
+            let (name, node) = entry?;
+            if !(run.holds)(&node) {
+                continue;
+            }
+            let mut child = real.clone();
+            child.push(name.to_owned());
+            let path = join(&child);
+            if is_a_folder(&node) && sight.hides_folder(&path)? {
+                continue;
+            }
+            if items.len() == walk.limit {
+                return Ok(walk.page(items, last));
+            }
+            items.push(info(ctx, path, node, at)?);
+            last = Some(format!("{}{name}", run.mark));
         }
-        if items.len() == walk.limit {
-            more = true;
-            break;
-        }
-        items.push(info(ctx, path, node, at)?);
-        last = Some(place);
     }
-    let next = last.filter(|_| more);
-    Ok(walk.page(items, next))
+    Ok(walk.page(items, None))
 }
 
 fn directory(
@@ -265,7 +295,7 @@ fn directory(
     segments: &[String],
     at: At,
 ) -> Result<Option<(Vec<String>, BlobId)>, Error> {
-    match follow(&Trees::of(ctx), root, segments, at)? {
+    match follow(&Folders::of(ctx), root, segments, at)? {
         Followed::Reached {
             path: real,
             node: Node::Dir { tree, .. },
@@ -289,7 +319,7 @@ pub(crate) fn read(
     let segments = segments(path)?;
     let row = resolve(ctx, at)?
         .ok_or_else(|| not_found(format!("nothing is at {path}: no commit yet")))?;
-    let (followed, at) = walk(ctx, &Trees::of(ctx), &row, &segments)?;
+    let (followed, at) = walk(ctx, &Folders::of(ctx), &row, &segments)?;
     let (size, bytes) = match seen(&Sight::of(ctx), followed)? {
         Followed::Reached {
             node: Node::File { file: id, size, .. },
@@ -349,7 +379,7 @@ fn through_links(ctx: &QueryCtx, root: &BlobId, prefix: &str, at: At) -> Result<
     let Followed::Reached {
         path: mut real,
         node: Node::Dir { .. },
-    } = follow(&Trees::of(ctx), root, &folders, at)?
+    } = follow(&Folders::of(ctx), root, &folders, at)?
     else {
         return Ok(prefix.to_owned());
     };
@@ -400,7 +430,8 @@ pub(crate) fn find(
 }
 
 fn find_in(ctx: &QueryCtx, dir: &BlobId, base: &str, finding: &mut Finding) -> Result<(), Error> {
-    for (name, node) in tree_at(ctx, dir, finding.at)?.entries {
+    for entry in folder_at(ctx, dir, finding.at)?.nodes() {
+        let (name, node) = entry?;
         if finding.more {
             return Ok(());
         }
@@ -661,9 +692,10 @@ fn search(
 }
 
 fn grep_in(ctx: &QueryCtx, dir: &BlobId, base: &str, grepping: &mut Grepping) -> Result<(), Error> {
-    let entries = tree_at(ctx, dir, grepping.at)?.entries;
-    grepping.budget.folder(entries.len() as u64);
-    for (name, node) in entries {
+    let folder = folder_at(ctx, dir, grepping.at)?;
+    grepping.budget.folder(folder.count());
+    for entry in folder.nodes() {
+        let (name, node) = entry?;
         if grepping.done {
             return Ok(());
         }
@@ -1033,7 +1065,15 @@ fn fold(
     kind: DiffKind,
 ) {
     if kind == DiffKind::Removed {
-        folded.retain(|path, _| !(path.len() > segments.len() && path.starts_with(&segments)));
+        let past = (Bound::Excluded(&segments), Bound::Unbounded);
+        let beneath: Vec<Vec<String>> = (folded.range::<Vec<String>, _>(past))
+            .map(|(path, _)| path)
+            .take_while(|path| path.starts_with(&segments))
+            .cloned()
+            .collect();
+        for path in beneath {
+            folded.remove(&path);
+        }
     }
     folded
         .entry(segments)
@@ -1062,17 +1102,17 @@ fn diff_trees(
     if from == to {
         return Ok(());
     }
-    let mut from = tree_at(ctx, from, ages.0)?.entries;
-    let mut to = tree_at(ctx, to, ages.1)?.entries;
-    let mut names: Vec<String> = from.keys().chain(to.keys()).cloned().collect();
-    names.sort();
-    names.dedup();
+    let (from, to) = (folder_at(ctx, from, ages.0)?, folder_at(ctx, to, ages.1)?);
+    let mut names = BTreeSet::new();
+    for entry in from.nodes().chain(to.nodes()) {
+        names.insert(entry?.0);
+    }
     for name in names {
         let path = format!("{base}/{name}");
         if !may_hold(&path, prefix) {
             continue;
         }
-        match (from.remove(&name), to.remove(&name)) {
+        match (from.node(name)?, to.node(name)?) {
             (Some(old), None) => side(ctx, &path, &old, DiffKind::Removed, prefix, ages.0, out)?,
             (None, Some(new)) => side(ctx, &path, &new, DiffKind::Added, prefix, ages.1, out)?,
             (Some(old), Some(new)) if old == new => {}
@@ -1115,7 +1155,8 @@ fn children(
     let Node::Dir { tree: dir, .. } = node else {
         return Ok(());
     };
-    for (name, child) in tree_at(ctx, dir, at)?.entries {
+    for entry in folder_at(ctx, dir, at)?.nodes() {
+        let (name, child) = entry?;
         let path = format!("{base}/{name}");
         if may_hold(&path, prefix) {
             side(ctx, &path, &child, kind, prefix, at, out)?;

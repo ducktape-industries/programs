@@ -24,8 +24,11 @@ pub(crate) async fn folder(
     pages: usize,
 ) -> Result<Folder, Error> {
     if let Some(sealed) = Protection::at(&host, reader, &path, &clear).await? {
-        let listed = crate::sealing::folder(&host, device.as_ref(), &sealed, &path).await?;
-        let guard = guard(&host, sealed.folder(), reader).await?;
+        let read = futures::try_join!(
+            crate::sealing::folder(&host, device.as_ref(), &sealed, &path),
+            guard(&host, sealed.folder(), reader),
+        );
+        let (listed, guard) = read?;
         return Ok(Folder {
             path,
             base: listed.base,
@@ -35,12 +38,27 @@ pub(crate) async fn folder(
             sealed: Some(listed.seal),
         });
     }
-    let base = base(&host, &path).await?;
+    let read = futures::try_join!(listed(&host, &path, pages), guard(&host, &path, reader));
+    let ((base, entries, goes_on), guard) = read?;
+    Ok(Folder {
+        path,
+        base,
+        entries: Arc::new(entries),
+        goes_on,
+        guard,
+        sealed: None,
+    })
+}
+
+type Listed = (Option<BlobId>, Vec<EntryRow>, bool);
+
+async fn listed(host: &Host, path: &str, pages: usize) -> Result<Listed, Error> {
+    let base = base(host, path).await?;
     let mut entries = Vec::new();
     let mut after = None;
     for _ in 0..pages {
         let asked = files_contract::ask::Listing {
-            path: path.clone(),
+            path: path.to_owned(),
             page: PageRequest::resume(after, FOLDER_PAGE),
         };
         let page = host.query(asked).await?;
@@ -50,31 +68,19 @@ pub(crate) async fn folder(
             break;
         }
     }
-    let guard = guard(&host, &path, reader).await?;
-    Ok(Folder {
-        path,
-        base,
-        entries: Arc::new(entries),
-        goes_on: after.is_some(),
-        guard,
-        sealed: None,
-    })
+    Ok((base, entries, after.is_some()))
 }
 
 async fn guard(host: &Host, path: &str, reader: Option<u64>) -> Result<Option<Guard>, Error> {
     if path == ROOT {
         return Ok(None);
     }
-    let at = host
-        .query(files_contract::ask::Guarded {
-            path: path.to_owned(),
-        })
-        .await?;
-    let owner = host
-        .query(files_contract::ask::Owner {
-            path: path.to_owned(),
-        })
-        .await?;
+    let path = path.to_owned();
+    let read = futures::try_join!(
+        host.query(files_contract::ask::Guarded { path: path.clone() }),
+        host.query(files_contract::ask::Owner { path }),
+    );
+    let (at, owner) = read?;
     let admits = match &at {
         Some(at) => {
             let reader = reader.map(ownership_contract::Party::Account);
@@ -178,23 +184,11 @@ async fn open_file(
 ) -> Result<Opened, Error> {
     let base = base(host, path).await?;
     let entry = open_entry(host, path.to_owned()).await?;
-    let (bytes, whole, drawn, chunks) = match entry.as_ref().map(|entry| &entry.node) {
-        Some(files_contract::NodeRow::File { file, .. }) => {
-            let held = file_reads::whole(host, file).await?;
-            let first = file_reads::range(host, file, 0, PREVIEW).await?;
-            let whole = first.len() as u64 == held.size;
-            let drawn = match Drawn::kept_for(kept, file) {
-                Some(kept) => Some(kept),
-                None => drawn_of(host, file, path, &first, whole, shows).await?,
-            };
-            (first, whole, drawn, chunks_of(&held))
-        }
-        _ => (Vec::new(), true, None, None),
-    };
-    let guard = match entry {
-        Some(_) => guard(host, path, reader).await?,
-        None => None,
-    };
+    let read = futures::try_join!(
+        content(host, path, entry.as_ref(), kept, shows),
+        guard_of(host, path, entry.as_ref(), reader),
+    );
+    let ((bytes, whole, drawn, chunks), guard) = read?;
     let mut opened = Opened {
         path: path.to_owned(),
         base,
@@ -209,6 +203,40 @@ async fn open_file(
     };
     opened.read_doc();
     Ok(opened)
+}
+
+type Content = (Vec<u8>, bool, Option<Drawn>, Option<Vec<[u8; 32]>>);
+
+async fn content(
+    host: &Host,
+    path: &str,
+    entry: Option<&EntryRow>,
+    kept: Option<(BlobId, Drawn)>,
+    shows: Shows,
+) -> Result<Content, Error> {
+    let Some(files_contract::NodeRow::File { file, .. }) = entry.map(|entry| &entry.node) else {
+        return Ok((Vec::new(), true, None, None));
+    };
+    let held = file_reads::whole(host, file).await?;
+    let first = file_reads::range(host, file, 0, PREVIEW).await?;
+    let whole = first.len() as u64 == held.size;
+    let drawn = match Drawn::kept_for(kept, file) {
+        Some(kept) => Some(kept),
+        None => drawn_of(host, file, path, &first, whole, shows).await?,
+    };
+    Ok((first, whole, drawn, chunks_of(&held)))
+}
+
+async fn guard_of(
+    host: &Host,
+    path: &str,
+    entry: Option<&EntryRow>,
+    reader: Option<u64>,
+) -> Result<Option<Guard>, Error> {
+    match entry {
+        Some(_) => guard(host, path, reader).await,
+        None => Ok(None),
+    }
 }
 
 pub(crate) async fn head(host: &Host, file: &BlobId) -> Result<(Vec<u8>, bool), Error> {

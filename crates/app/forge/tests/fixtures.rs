@@ -408,12 +408,19 @@ fn replay(tape: &mut Tape) {
         settings: Settings::default(),
     })
     .unwrap();
+    let walk = Query::Repos {
+        page: PageRequest::default(),
+    };
+    let before_any_write = store::Cursor {
+        pin: 0,
+        scope: walk.scope(),
+        after: Vec::new(),
+    };
     tape.refusal(
         &rig,
         "refused-stale",
-        Query::Refs {
-            repo: REPO.into(),
-            page: PageRequest::resume(page.next.clone(), 1),
+        Query::Repos {
+            page: PageRequest::resume(Some(abi::encode(&before_any_write)), 1),
         },
     );
     tape.refusal(

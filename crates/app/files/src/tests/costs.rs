@@ -1,8 +1,9 @@
 //! What a question may cost: a grep's page ends by what it opened and sought in, however few bytes
-//! that was, and the pages lose and repeat nothing; paths asked together read each folder above them
-//! once; and the newest changes of paths read nothing of what a commit changed beside them.
+//! that was, and the pages lose and repeat nothing; paths asked or committed together read each
+//! folder above them once; and the newest changes of paths read nothing of what a commit changed
+//! beside them.
 use super::*;
-use crate::objects::{TREE, Tree, put_on, tree};
+use crate::objects::{At, TREE, Tree, folder as stored, put_on};
 use crate::state::{DIFFS, HEAD};
 
 const MANY: usize = 12_000;
@@ -36,7 +37,8 @@ fn folder(host: &MockHost, entries: BTreeMap<String, Node>) -> Node {
 fn stands_at_many(host: &MockHost, entries: BTreeMap<String, Node>) {
     let ctx = host.exec(ada());
     let mut head = HEAD.get(&ctx).unwrap().unwrap();
-    let mut root = tree(&ctx, &head.root).unwrap();
+    let held = stored(&ctx, &head.root, At::Head).unwrap();
+    let mut root: Tree = abi::decode(held.bytes()).unwrap();
     root.entries.insert("many".into(), folder(host, entries));
     head.root = put_on(&ctx, TREE, abi::encode(&root), b"root".to_vec()).unwrap();
     HEAD.put(&ctx, &head);
@@ -139,6 +141,28 @@ fn paths_asked_together_read_each_folder_above_them_once() {
     assert_eq!(stand.collect::<Vec<_>>(), paths);
     let (folders, files) = (3, paths.len() as u64);
     assert_eq!(host.borrow().work.blob_gets, folders + files);
+}
+
+fn blobs_read_to_commit(host: &MockHost, changes: Vec<Change>) -> u64 {
+    host.borrow_mut().work = Default::default();
+    commit(host, ada(), None, changes).unwrap();
+    host.borrow().work.blob_gets
+}
+
+#[test]
+fn a_commit_reads_each_folder_above_its_paths_once_however_many_they_are() {
+    let host = host();
+    commit(&host, ada(), None, vec![put(&host, "/shared/deep/a", "x")]).unwrap();
+    let link = |n: usize| Change::Symlink {
+        path: format!("/shared/deep/{n}"),
+        target: "a".into(),
+    };
+    let folders = 3;
+    assert_eq!(blobs_read_to_commit(&host, vec![link(0)]), folders);
+    let many = (1..100).map(link).collect();
+    assert_eq!(blobs_read_to_commit(&host, many), folders);
+    let one_more = vec![put(&host, "/shared/deep/b", "y")];
+    assert_eq!(blobs_read_to_commit(&host, one_more), folders);
 }
 
 #[test]

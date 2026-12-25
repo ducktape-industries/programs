@@ -271,6 +271,33 @@ fn a_snapshot_lists_what_it_changed() {
 }
 
 #[test]
+fn a_snapshot_of_many_changes_shows_the_rest_at_a_press() {
+    let net = seeded();
+    let dev = net.me();
+    let files = (0..=crate::state::FOLDER_PAGE)
+        .map(|n| put(&net, &format!("/home/dev/docs/a{n:03}.txt"), b"one"))
+        .collect();
+    commit(&net, dev, "Fill a folder", files);
+    let mut cx = desktop(&net);
+    cx.simulate_click("files/tab/history");
+    cx.run_until_parked();
+    let is_listed = |seq: &u64| cx.find(&format!("files/snapshot/{seq}")).is_some();
+    let newest = (1..).take_while(is_listed).last().expect("a snapshot");
+    cx.simulate_click(&format!("files/snapshot/{newest}"));
+    cx.run_until_parked();
+    let last = "files/change:/home/dev/docs/a100.txt";
+    assert!(cx.find("files/change:/home/dev/docs/a000.txt").is_some());
+    assert!(cx.find(last).is_none(), "it is past the first hundred");
+    cx.simulate_click("files-more-changes");
+    cx.run_until_parked();
+    assert!(cx.find(last).is_some(), "{:?}", cx.texts());
+    assert!(
+        cx.find("files-more-changes").is_none(),
+        "nothing is past it"
+    );
+}
+
+#[test]
 fn the_first_snapshot_says_everything_in_it_is_new() {
     let net = seeded();
     let mut cx = desktop(&net);

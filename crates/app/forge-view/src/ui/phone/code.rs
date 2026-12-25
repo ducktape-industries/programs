@@ -321,11 +321,10 @@ fn body(
             let shown = Shown {
                 key: "forge-blob-lines",
                 page: lines::page_of((oid, marked)),
-                rows: lines::file_lines(
-                    &shown.rows,
-                    forge.blob_cache.source(oid, name, &blob.bytes),
-                    marked,
-                ),
+                rows: forge.lines.laid(("blob", oid, name, marked), || {
+                    let source = forge.blob_cache.source(oid, name, &blob.bytes);
+                    lines::file_lines(&shown.rows, source, marked)
+                }),
                 head: None,
                 wrapped: forge.wrap,
             };

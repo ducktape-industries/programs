@@ -18,8 +18,8 @@ use crate::ops::{
     receive, resource, stage, touch,
 };
 use crate::queries::{
-    advertise, closure, entries, history, listing, protected_branches, ref_names, refs, refs_after,
-    refs_named, refs_under, repos, shallow, upload,
+    advertise, by_activity, closure, down_from, entries, history, protected_branches, ref_names,
+    refs, refs_after, refs_named, refs_under, repos, shallow, upload,
 };
 use crate::reads::{
     blob, comparison, comparisons, diff, lines, log, owned_repos, repo_card, repo_cards, tree,
@@ -104,8 +104,9 @@ impl Program for Forge {
         let height = ctx.env().height;
         let bounds = load_bounds(ctx)?;
         let scope = query.scope();
-        let listing =
-            |page: &PageRequest| listing(ctx, page.bounded(bounds.page_size as u64), scope.clone());
+        let bounded = |page: &PageRequest| page.bounded(bounds.page_size as u64);
+        let listing = |page: &PageRequest| bounded(page).listing(ctx, scope.clone());
+        let by_activity = |page: &PageRequest| by_activity(ctx, bounded(page), scope.clone());
         Ok(match &query {
             Query::Tool(tool) => Reply::Tool {
                 height,
@@ -133,11 +134,11 @@ impl Program for Forge {
             }
             Query::Repos { page } => Reply::Repos {
                 height,
-                page: repos(ctx, &listing(page)?)?,
+                page: repos(ctx, &by_activity(page)?)?,
             },
             Query::RepoCards { page } => Reply::RepoCards {
                 height,
-                page: repo_cards(ctx, &bounds, &listing(page)?)?,
+                page: repo_cards(ctx, &bounds, &by_activity(page)?)?,
             },
             Query::Repo { repo } => Reply::Repo {
                 height,
@@ -163,7 +164,7 @@ impl Program for Forge {
                 repo,
                 from,
                 exclude.as_ref(),
-                &listing(page)?,
+                |commits| down_from(ctx, bounded(page), scope.clone(), commits),
             )?,
             Query::Tree {
                 repo,
@@ -196,14 +197,7 @@ impl Program for Forge {
             }
             Query::Changes { repo, filter, page } => Reply::Changes {
                 height,
-                page: crate::change_lists::matching(
-                    ctx,
-                    repo,
-                    filter,
-                    &page
-                        .bounded(bounds.page_size as u64)
-                        .listing(ctx, scope.clone())?,
-                )?,
+                page: crate::change_lists::matching(ctx, repo, filter, &listing(page)?)?,
             },
             Query::Change { repo, n, page } => change(ctx, height, repo, *n, &listing(page)?)?,
             Query::Review { repo, n, id } => Reply::Review {
@@ -292,7 +286,7 @@ impl Program for Forge {
             },
             Query::OwnedRepos { owner, page } => Reply::OwnedRepos {
                 height,
-                page: owned_repos(ctx, &bounds, owner, &listing(page)?)?,
+                page: owned_repos(ctx, &bounds, owner, &by_activity(page)?)?,
             },
             Query::Bounds => Reply::Bounds { height, bounds },
             Query::FileLimit => Reply::FileLimit {
@@ -358,14 +352,12 @@ impl Program for Forge {
                 refs_after(ctx, height, &bounds, repo, after.as_deref(), *limit)?
             }
             Query::ChangesListed { repo, filter, page } => {
-                let listing = page.bounded(bounds.page_size as u64).listing(ctx, scope)?;
-                let page = crate::change_lists::newest(ctx, repo, filter, &listing)?;
+                let page = crate::change_lists::newest(ctx, repo, filter, &listing(page)?)?;
                 Reply::ChangesListed(page)
             }
             Query::RepoCard { repo } => Reply::RepoCard(repo_card(ctx, &bounds, repo.clone())?),
             Query::RefsUnder { repo, prefix, page } => {
-                let listing = page.bounded(bounds.page_size as u64).listing(ctx, scope)?;
-                Reply::RefsUnder(refs_under(ctx, repo, prefix, &listing)?.into())
+                Reply::RefsUnder(refs_under(ctx, repo, prefix, &listing(page)?)?.into())
             }
             Query::RefsNamed { repo, names } => Reply::RefsNamed(refs_named(ctx, repo, names)?),
             Query::MergeStanding { repo, n } => {

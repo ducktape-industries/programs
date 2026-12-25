@@ -357,35 +357,42 @@ fn a_walk_past_the_bound_asks_for_smaller_steps() {
 }
 
 #[test]
-fn a_cursor_outlives_empty_blocks_and_a_forge_write_restarts_it() {
+fn a_log_goes_on_across_forge_writes_until_the_ref_it_was_asked_by_moves() {
     use common::story::*;
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
-    let story = Story::pushed(&mut rig);
-    let log = |after| Query::Log {
+    let mut story = Story::pushed(&mut rig);
+    let log = |from: &forge::Revision, after| Query::Log {
         repo: REPO.into(),
-        from: forge::Revision::Oid(story.feature.clone()),
+        from: from.clone(),
         exclude: None,
-        page: PageRequest {
-            after,
-            limit: Some(1),
-        },
+        page: PageRequest::resume(after, 1),
     };
-    let page = |rig: &Rig, after| match abi::decode(&rig.query(&log(after)).unwrap()).unwrap() {
-        Reply::Log { page, .. } => page,
-        _ => panic!("a log"),
+    let page = |rig: &Rig, from: &forge::Revision, after| {
+        let bytes = rig.query(&log(from, after)).unwrap();
+        let Reply::Log { page, .. } = abi::decode(&bytes).unwrap() else {
+            panic!("a log");
+        };
+        page
     };
-    let first = page(&rig, None);
-    assert_eq!(first.items[0].oid, story.feature);
+    let (feature, root) = (story.feature.clone(), story.root.clone());
+    let (named, commit) = (reference("feature"), forge::Revision::Oid(feature.clone()));
+    let first = [&named, &commit].map(|from| page(&rig, from, None));
+    for listed in &first {
+        assert_eq!(listed.items[0].oid, feature);
+    }
+    let [by_ref, by_commit] = first.map(|listed| listed.next);
     rig.advance();
-    rig.advance();
-    let second = page(&rig, first.next.clone());
-    assert_eq!(second.items[0].oid, story.root);
     rig.execute(&Op::Configure {
         repo: REPO.into(),
         settings: Settings::default(),
     })
     .unwrap();
-    assert_eq!(rig.query(&log(first.next)).unwrap_err().code, code::STALE);
+    assert_eq!(page(&rig, &named, by_ref.clone()).items[0].oid, root);
+    assert_eq!(page(&rig, &commit, by_commit.clone()).items[0].oid, root);
+    story.push_follow_up(&mut rig, "more.txt", b"more\n");
+    let moved = rig.query(&log(&named, by_ref)).unwrap_err();
+    assert_eq!(moved.code, code::STALE);
+    assert_eq!(page(&rig, &commit, by_commit).items[0].oid, root);
 }
 
 #[test]
@@ -409,23 +416,30 @@ fn a_log_leaves_out_what_its_exclude_reaches() {
 }
 
 #[test]
-fn a_forge_write_at_the_answering_height_restarts_the_walk() {
+fn a_walk_of_repositories_outlives_empty_blocks_and_a_forge_write_restarts_it() {
     use common::story::*;
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
-    let story = Story::pushed(&mut rig);
-    let log = |after| Query::Log {
-        repo: REPO.into(),
-        from: reference("feature"),
-        exclude: None,
-        page: PageRequest {
-            after,
-            limit: Some(1),
-        },
+    rig.execute(&Op::Create {
+        repo: "second".into(),
+        hash: HashKind::Sha1,
+    })
+    .unwrap();
+    let repos = |after| Query::Repos {
+        page: PageRequest::resume(after, 1),
     };
-    let Reply::Log { page, .. } = abi::decode(&rig.query(&log(None)).unwrap()).unwrap() else {
-        panic!("a log");
+    let page = |rig: &Rig, after| {
+        let bytes = rig.query(&repos(after)).unwrap();
+        let Reply::Repos { page, .. } = abi::decode(&bytes).unwrap() else {
+            panic!("repositories");
+        };
+        page
     };
-    assert_eq!(page.items[0].oid, story.feature);
+    let first = page(&rig, None);
+    rig.advance();
+    rig.advance();
+    let second = page(&rig, first.next);
+    assert_ne!(first.items[0].name, second.items[0].name);
+    let here = page(&rig, None).next;
     let (actor, height) = (rig.actor.clone(), rig.height);
     signed_op(
         &rig.sandbox,
@@ -437,7 +451,7 @@ fn a_forge_write_at_the_answering_height_restarts_the_walk() {
         },
     )
     .unwrap();
-    assert_eq!(rig.query(&log(page.next)).unwrap_err().code, code::STALE);
+    assert_eq!(rig.query(&repos(here)).unwrap_err().code, code::STALE);
 }
 
 #[test]

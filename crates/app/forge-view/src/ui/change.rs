@@ -9,7 +9,7 @@ use view::prelude::*;
 use view::{Anchor, AnchoredPositionMode, Div, FontWeight, Point, Stateful};
 
 use crate::Forge;
-use crate::select::{path_of, revision_name};
+use crate::select::{Stage, path_of, revision_name};
 use crate::state::{ChangeTab, Scope, change_key, is_narrow, verdict_label};
 use crate::turned::Turned;
 use crate::ui::changes::state_chip;
@@ -387,8 +387,9 @@ fn file_tree(
         .border_r_1()
         .border_color(theme.border);
     let Some(shared) = forge.shared(query) else {
+        let is_reading = matches!(forge.stage(query), Stage::Loading);
         return column
-            .child(waiting(words::READING_DIFF, theme))
+            .children(is_reading.then(|| waiting(words::READING_DIFF, theme)))
             .into_any_element();
     };
     let Reply::Diff {
@@ -397,6 +398,7 @@ fn file_tree(
     else {
         return column.into_any_element();
     };
+    let is_whole = page.next.is_none();
     let (added, deleted) = crate::select::totals(&page.items);
     let all = cx.listener(|forge, _: &ClickEvent, _, cx| forge.single_file(None, cx));
     let header = div()
@@ -416,14 +418,18 @@ fn file_tree(
                 .text_size(design::text::CAPTION)
                 .text_color(theme.muted),
         )
-        .child(counts::delta(
-            "forge-files",
-            (added, deleted),
-            ladder.caption,
-            Some(0),
-            theme,
-        ))
-        .child(counts::share("forge-files-share", (added, deleted), theme))
+        .when(is_whole, |header| {
+            let changed = (added, deleted);
+            header
+                .child(counts::delta(
+                    "forge-files",
+                    changed,
+                    ladder.caption,
+                    Some(0),
+                    theme,
+                ))
+                .child(counts::share("forge-files-share", changed, theme))
+        })
         .when(forge.nav().diff_path.is_some(), |header| {
             header.child(
                 div().id(id("forge-files-all-box")).flex_none().child(

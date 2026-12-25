@@ -58,27 +58,37 @@ fn repository(blob_bytes: u64) -> (MemorySandbox, Oid, Oid) {
     (sandbox, c1, c2)
 }
 
-fn pages(
+fn page(
     sandbox: &MemorySandbox,
     (base, head): (Oid, Oid),
+    path: Option<&str>,
+    page: PageRequest,
+) -> (Vec<FileDiff>, Option<Vec<u8>>) {
+    let query = Query::Diff {
+        repo: "project".into(),
+        base: Some(base.to_hex()),
+        head: head.to_hex(),
+        path: path.map(|path| path.as_bytes().to_vec()),
+        page,
+    };
+    let Reply::Diff { page, .. } = abi::decode(&ask(sandbox, &query).unwrap()).unwrap() else {
+        panic!("a diff answers Diff");
+    };
+    (page.items, page.next)
+}
+
+fn pages(
+    sandbox: &MemorySandbox,
+    between: (Oid, Oid),
     path: Option<&str>,
     limit: u64,
 ) -> Vec<Vec<FileDiff>> {
     let mut pages = Vec::new();
     let mut after = None;
     loop {
-        let query = Query::Diff {
-            repo: "project".into(),
-            base: Some(base.to_hex()),
-            head: head.to_hex(),
-            path: path.map(|path| path.as_bytes().to_vec()),
-            page: PageRequest::resume(after, limit),
-        };
-        let Reply::Diff { page, .. } = abi::decode(&ask(sandbox, &query).unwrap()).unwrap() else {
-            panic!("a diff answers Diff");
-        };
-        pages.push(page.items);
-        let Some(next) = page.next else {
+        let (files, next) = page(sandbox, between, path, PageRequest::resume(after, limit));
+        pages.push(files);
+        let Some(next) = next else {
             return pages;
         };
         after = Some(next);
@@ -119,6 +129,30 @@ fn pages_stop_at_blob_bytes_of_lines_and_join_back_into_the_whole_diff() {
         .any(|pair| pair[0].last().map(|f| &f.new_path) == pair[1].first().map(|f| &f.new_path));
     assert!(cut_inside_a_file);
     assert_eq!(joined(pages), whole);
+}
+
+#[test]
+fn a_diff_goes_on_across_forge_writes() {
+    let whole = whole_diff();
+    let (sandbox, base, head) = repository(TIGHT);
+    let mut read = Vec::new();
+    let mut after = None;
+    loop {
+        let (files, next) = page(
+            &sandbox,
+            (base, head),
+            None,
+            PageRequest::resume(after, 128),
+        );
+        read.push(files);
+        let Some(next) = next else {
+            break;
+        };
+        create(&sandbox, &format!("another-{}", read.len()), HashKind::Sha1);
+        after = Some(next);
+    }
+    assert!(read.len() > 1);
+    assert_eq!(joined(read), whole);
 }
 
 #[test]

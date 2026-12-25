@@ -5,9 +5,10 @@ use std::collections::BTreeMap;
 
 use ::program::{BlobId, Error, ExecCtx, Principal, Reply, not_found, unauthorized};
 
+use crate::folder::Folder;
 use crate::objects::{
-    At, CHUNK, COMMIT_CHUNKS, FILE, FileObj, SNAPSHOT, SNAPSHOT_LINE, TREE, Tree, body, decoded,
-    hold_chunks, put_file, put_on, tree,
+    At, CHUNK, COMMIT_CHUNKS, FILE, FileObj, SNAPSHOT, SNAPSHOT_LINE, TREE, body, decoded, folder,
+    hold_chunks, put_file, put_on,
 };
 use crate::paths::{Roots, join, segments};
 use crate::state::HEAD;
@@ -101,24 +102,23 @@ pub(crate) fn hold_next(ctx: &ExecCtx, after: Option<String>) -> Result<Option<S
         }
         Some(after) => next_folder(ctx, &head.root, &segments(&after)?)?,
     };
-    let Some((folder, id)) = next else {
+    let Some((at, id)) = next else {
         return Ok(None);
     };
-    let bytes = body(ctx, TREE, &id, At::Head)?;
-    let dir: Tree = decoded(TREE, &id, &bytes)?;
-    let lines = crate::lines::of(ctx, &folder)?;
-    put_on(ctx, TREE, bytes, crate::lines::own(&lines))?;
-    let mut path = folder.clone();
-    for (name, node) in &dir.entries {
-        let Node::File { file, .. } = node else {
+    let held = folder(ctx, &id, At::Head)?;
+    let lines = crate::lines::of(ctx, &at)?;
+    put_on(ctx, TREE, held.bytes().to_vec(), crate::lines::own(&lines))?;
+    let mut path = at.clone();
+    for entry in held.nodes() {
+        let (name, Node::File { file, .. }) = entry? else {
             continue;
         };
         let its_lines = crate::lines::child(ctx, &lines, name)?;
-        path.push(name.clone());
-        hold_file(ctx, file, &path, &its_lines)?;
+        path.push(name.to_owned());
+        hold_file(ctx, &file, &path, &its_lines)?;
         path.pop();
     }
-    Ok(Some(join(&folder)))
+    Ok(Some(join(&at)))
 }
 
 fn hold_file(ctx: &ExecCtx, file: &BlobId, path: &[String], lines: &[u8]) -> Result<(), Error> {
@@ -152,16 +152,16 @@ pub(crate) fn next_folder(
     root: &BlobId,
     after: &[String],
 ) -> Result<Option<(Vec<String>, BlobId)>, Error> {
-    let mut trees = vec![tree(ctx, root)?];
+    let mut trees = vec![folder(ctx, root, At::Head)?];
     for name in after {
-        let below = trees.last().and_then(|dir| dir.entries.get(name)).cloned();
-        let Some(Node::Dir { tree: id, .. }) = below else {
+        let below = trees.last().map(|dir| dir.node(name)).transpose()?;
+        let Some(Node::Dir { tree, .. }) = below.flatten() else {
             break;
         };
-        trees.push(tree(ctx, &id)?);
+        trees.push(folder(ctx, &tree, At::Head)?);
     }
     if trees.len() > after.len() {
-        if let Some((name, id)) = first_folder(&trees[after.len()], None) {
+        if let Some((name, id)) = first_folder(&trees[after.len()], "")? {
             let mut path = after.to_vec();
             path.push(name);
             return Ok(Some((path, id)));
@@ -170,7 +170,7 @@ pub(crate) fn next_folder(
     }
     while let Some(dir) = trees.pop() {
         let depth = trees.len();
-        if let Some((name, id)) = first_folder(&dir, Some(&after[depth])) {
+        if let Some((name, id)) = first_folder(&dir, &after[depth])? {
             let mut path = after[..depth].to_vec();
             path.push(name);
             return Ok(Some((path, id)));
@@ -179,12 +179,11 @@ pub(crate) fn next_folder(
     Ok(None)
 }
 
-fn first_folder(dir: &Tree, after: Option<&String>) -> Option<(String, BlobId)> {
-    dir.entries
-        .iter()
-        .filter(|(name, _)| after.is_none_or(|after| *name > after))
-        .find_map(|(name, node)| match node {
-            Node::Dir { tree, .. } => Some((name.clone(), *tree)),
-            Node::File { .. } | Node::Symlink { .. } => None,
-        })
+fn first_folder(dir: &Folder, after: &str) -> Result<Option<(String, BlobId)>, Error> {
+    for entry in dir.nodes_after(after) {
+        if let (name, Node::Dir { tree, .. }) = entry? {
+            return Ok(Some((name.to_owned(), tree)));
+        }
+    }
+    Ok(None)
 }

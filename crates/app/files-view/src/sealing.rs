@@ -365,10 +365,8 @@ pub(crate) async fn entry(
     let Ok(writing) = ready.open(host).await? else {
         return Ok(shut());
     };
-    let named = writing.list(host, &below).await?;
-    let found = named.iter().find(|named| named.name == name);
-    Ok(match found {
-        Some(found) => At::Entry(shown(parent_of(path), found)),
+    Ok(match one(host, &writing, (below, name)).await? {
+        Some(found) => At::Entry(shown(parent_of(path), &found)),
         None => At::Nothing,
     })
 }
@@ -392,21 +390,20 @@ pub(crate) async fn file(
     };
     let stored = format!("{}/{}", writing.path(&below)?, writing.id(&name)?);
     let base = crate::queries::base(host, &stored).await?;
-    let named = writing.list(host, &below).await?;
-    let Some(found) = named.iter().find(|named| named.name == name) else {
+    let Some(found) = one(host, &writing, (below, name)).await? else {
         return Ok(None);
     };
-    let entry = shown(parent_of(path), found);
+    let entry = shown(parent_of(path), &found);
     let (bytes, whole, drawn) = match &found.entry.node {
         NodeRow::File { file, size, .. } => {
-            let (first, whole) = writing.read(host, found, PREVIEW).await?;
+            let (first, whole) = writing.read(host, &found, PREVIEW).await?;
             let wants_all = Drawn::wants_all(path, &first, whole, shows);
             let drawn = match (Drawn::kept_for(kept, file), wants_all, whole) {
                 (Some(kept), _, _) => Some(kept),
                 (None, false, _) => None,
                 (None, true, true) => Drawn::of(path, first.clone(), shows),
                 (None, true, false) => {
-                    let (all, _) = writing.read(host, found, *size).await?;
+                    let (all, _) = writing.read(host, &found, *size).await?;
                     Drawn::of(path, all, shows)
                 }
             };
@@ -417,6 +414,15 @@ pub(crate) async fn file(
     Ok(Some((base, entry, bytes, whole, drawn)))
 }
 
+async fn one(
+    host: &Host,
+    writing: &Writing<'_>,
+    asked: (Vec<String>, String),
+) -> Result<Option<Named>, Error> {
+    let found = writing.find(host, &[asked]).await?;
+    Ok(found.into_iter().next().flatten())
+}
+
 async fn find(
     host: &Host,
     writing: &Writing<'_>,
@@ -425,8 +431,7 @@ async fn find(
 ) -> Result<(Vec<String>, Named), Error> {
     let (below, name) =
         split(folder, path).ok_or_else(|| Error::new("invalid", words::SEALED_ITSELF))?;
-    let named = writing.list(host, &below).await?;
-    let found = named.into_iter().find(|named| named.name == name);
+    let found = one(host, writing, (below.clone(), name)).await?;
     found
         .map(|named| (below, named))
         .ok_or_else(|| Error::new("not_found", format!("{path} is not there any more")))

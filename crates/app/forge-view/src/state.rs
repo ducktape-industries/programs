@@ -73,6 +73,9 @@ pub struct Forge {
     pub(crate) editors: BTreeMap<String, Entity<crate::editor::Editor>>,
     #[serde(skip)]
     pub(crate) data: BTreeMap<Query, Reread<Rc<Reply>>>,
+    /// A reply that landed with its first page, once the rest of it is read.
+    #[serde(skip)]
+    pub(crate) whole: BTreeMap<Query, Reread<Rc<Reply>>>,
     #[serde(skip)]
     pub(crate) logs: BTreeMap<Query, Paged<CommitInfo, Forge>>,
     #[serde(skip)]

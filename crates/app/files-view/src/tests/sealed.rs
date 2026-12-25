@@ -308,6 +308,33 @@ fn sealed_finance(net: &Network) -> TestAppContext {
     cx
 }
 
+fn writes(cx: &mut TestAppContext, name: &str, text: &str) {
+    press(cx, "files/begin/new-file");
+    cx.simulate_input("files/write/name", name);
+    cx.simulate_input("files/write/text", text);
+    press(cx, "files/write/submit");
+}
+
+fn listings(cx: &TestAppContext) -> usize {
+    let asked = cx.host().requests::<Ask<files::Files>>();
+    let lists = |query: &&Query| matches!(query, Query::Folder { path, .. } if path == FOLDER);
+    asked.iter().filter(lists).count()
+}
+
+#[test]
+fn one_file_of_a_sealed_folder_is_found_without_listing_the_folder() {
+    let net = seeded();
+    let mut cx = sealed_finance(&net);
+    writes(&mut cx, "budget.md", "Q4: 12k");
+    writes(&mut cx, "plan.md", "Q1: 9k");
+    press(&mut cx, "files/crumb:/shared");
+    press(&mut cx, "files/entry/finance");
+    let before = listings(&cx);
+    press(&mut cx, "files/entry/plan.md");
+    assert!(shows(&cx, "Q1: 9k"), "{:?}", cx.texts());
+    assert_eq!(listings(&cx), before, "its own entry was asked, alone");
+}
+
 const FULL: &str = "the ledger is full";
 
 fn refuses_what_it_held(cx: &mut TestAppContext) {

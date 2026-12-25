@@ -1,13 +1,11 @@
 //! What stands where a form writes. A form that makes or moves something reads it at every press and
 //! writes over nothing; one that deletes or replaces goes over what the person saw, and where files
 //! say that moved, says who changed it and goes on from what stands now.
-use std::collections::BTreeMap;
-
 use files_contract::{BlobId, Change, Content, EntryRow, NodeRow, PageRequest};
 use view::Ended;
 use view::prelude::*;
 
-use crate::sealed::{Named, Writing};
+use crate::sealed::Writing;
 use crate::sealing::split;
 use crate::state::parent_of;
 use crate::upload::Upload;
@@ -55,24 +53,12 @@ impl Names<'_, '_> {
             let paths = paths.to_vec();
             return host.query(files_contract::ask::Entries { paths }).await;
         };
-        let mut listed: BTreeMap<Vec<String>, Vec<Named>> = BTreeMap::new();
-        let mut found = Vec::new();
-        for path in paths {
-            let (below, name) =
-                split(folder, path).ok_or_else(|| Error::new("invalid", words::SEALED_ITSELF))?;
-            if !listed.contains_key(&below) {
-                let stored = vec![writing.path(&below)?];
-                let there = host.query(files_contract::ask::Entries { paths: stored });
-                let named = match there.await?.into_iter().flatten().next() {
-                    Some(_) => writing.list(host, &below).await?,
-                    None => Vec::new(),
-                };
-                listed.insert(below.clone(), named);
-            }
-            let named = listed[&below].iter().find(|named| named.name == name);
-            found.push(named.map(|named| named.entry.clone()));
-        }
-        Ok(found)
+        let asked: Vec<_> = (paths.iter())
+            .map(|path| split(folder, path))
+            .collect::<Option<_>>()
+            .ok_or_else(|| Error::new("invalid", words::SEALED_ITSELF))?;
+        let found = writing.find(host, &asked).await?;
+        Ok(found.into_iter().map(|named| Some(named?.entry)).collect())
     }
 
     async fn at(&self, host: &Host, path: &str) -> Result<Option<EntryRow>, Error> {

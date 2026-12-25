@@ -8,7 +8,8 @@
 //! after the line ([`Notes`]) rather than growing the line's row.
 //! The rows of a diff are laid out once per reply and kept ([`DiffCache`])
 //! as indices into it: a frame paints the rows on screen, not the diff,
-//! and no line is copied out of the reply.
+//! and no line is copied out of the reply. A diff whose pages are still
+//! being read is drawn as far as it is read, its last row saying so.
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -16,7 +17,7 @@ use view::Rems;
 use view::prelude::*;
 
 use crate::Forge;
-use crate::select::path_of;
+use crate::select::{path_of, reads_on};
 use crate::state::Anchor;
 use crate::ui::components::{PRESS_TARGET, badge, empty_state, id, path_text, quiet};
 use crate::ui::staged;
@@ -56,6 +57,7 @@ struct Rows {
     count: usize,
     lines: usize,
     widest: Option<usize>,
+    reads_on: bool,
 }
 
 struct FileRows {
@@ -103,13 +105,13 @@ impl Rows {
             count: 0,
             lines: 0,
             widest: None,
+            reads_on: false,
         };
-        let page = match &*reply {
-            Reply::Diff { page, .. } => &page.items[..],
-            _ => &[],
+        let Reply::Diff { page, .. } = &*reply else {
+            return rows;
         };
         let mut longest = 0;
-        for (index, file) in page.iter().enumerate() {
+        for (index, file) in page.items.iter().enumerate() {
             if only.is_some_and(|only| path_of(file).as_deref() != Some(only)) {
                 continue;
             }
@@ -134,6 +136,8 @@ impl Rows {
             rows.files.push(laid);
             rows.count = row + usize::from(file.hunks.is_empty());
         }
+        rows.reads_on = reads_on(page, only);
+        rows.count += usize::from(rows.reads_on);
         rows
     }
 
@@ -144,7 +148,15 @@ impl Rows {
         }
     }
 
+    fn is_the_rest(&self, index: usize) -> bool {
+        self.reads_on && index + 1 == self.count
+    }
+
     fn painted(&self, index: usize) -> Painted {
+        if self.is_the_rest(index) {
+            let said = words::READING_THE_REST.into();
+            return Painted::banner(Kind::Hunk, said, Vec::new());
+        }
         let at = self.files.partition_point(|file| file.first_row <= index);
         let Some(laid) = at.checked_sub(1).map(|at| &self.files[at]) else {
             return Painted::banner(Kind::Hunk, String::new(), Vec::new());
@@ -181,6 +193,9 @@ impl Rows {
     }
 
     fn line_of_row(&self, index: usize) -> Option<usize> {
+        if self.is_the_rest(index) {
+            return None;
+        }
         let at = self.files.partition_point(|file| file.first_row <= index);
         let laid = &self.files[at.checked_sub(1)?];
         let hunk = laid.hunks.partition_point(|(first, _)| *first <= index);
@@ -475,7 +490,8 @@ pub(crate) fn render(
     };
     let only = forge.nav().diff_path.clone();
     let shown = |file: &FileDiff| only.is_none() || only.as_deref() == path_of(file).as_deref();
-    if !page.items.iter().any(shown) {
+    let has_none = !page.items.iter().any(shown) && !reads_on(page, only.as_deref());
+    if has_none {
         let glyph = match reviewable {
             true => "send",
             false => "git-commit-horizontal",

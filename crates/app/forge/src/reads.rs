@@ -1,5 +1,6 @@
 //! Object reads over the existing loose-object store; no pack parsing and
 //! no persistent writes.
+use crate::apart::{self, Apart};
 use crate::objects::{ObjectStore, object_not_held};
 use crate::ops::{cap, refusal_of};
 use crate::state::{
@@ -52,6 +53,10 @@ impl Reading<'_> {
             return Err(invalid("expected a commit object"));
         }
         self.result(Commit::parse(&object.body, self.hash))
+    }
+    fn apart(&self, into: Oid, from: &[Oid]) -> Result<Vec<Option<Apart>>, Error> {
+        let walk = cap(self.bounds.log_walk);
+        self.result(apart::apart(&self.store, into, from, walk))
     }
     pub fn tree(&self, id: &Oid) -> Result<Tree, Error> {
         let object = self
@@ -202,7 +207,7 @@ pub fn log(
     name: &str,
     from: &Revision,
     exclude: Option<&Revision>,
-    listing: &Listing,
+    listing: impl FnOnce(&[Oid]) -> Result<Listing, Error>,
 ) -> Result<Reply, Error> {
     let reads = bounds.log_walk.saturating_mul(3).saturating_add(2);
     let r = reading(ctx, name, bounds, reads)?;
@@ -211,6 +216,7 @@ pub fn log(
         Some(exclude) => vec![r.commit_id(resolve(ctx, name, exclude, r.hash)?)?],
         None => Vec::new(),
     };
+    let listing = listing(&[&[tip][..], &hidden].concat())?;
     let ids = match hidden.is_empty() {
         true => {
             let most = listing
@@ -423,8 +429,9 @@ pub fn comparison(
     Ok(Reply::Compare { height, comparison })
 }
 
-// Each of `from` against `into`, all on one budget: the answer ends before the first branch it does
-// not read, and a branch past the walk bound, or one that spends the budget by itself, is refused alone.
+// Each of `from` against `into`, all in one walk, which reads twice what one branch's does: the
+// branches it leaves to the next question may have been half of it. One past the walk bound, or that
+// is no commit, is refused alone.
 pub fn comparisons(
     ctx: &QueryCtx,
     height: u64,
@@ -433,15 +440,27 @@ pub fn comparisons(
     from: &[Revision],
     into: &Revision,
 ) -> Result<Reply, Error> {
-    let r = reading(ctx, name, bounds, compare_reads(bounds))?;
+    let r = reading(ctx, name, bounds, compare_reads(bounds).saturating_mul(2))?;
     let into = r.commit_id(resolve(ctx, name, into, r.hash)?)?;
+    let from = &from[..from.len().min(apart::TOGETHER)];
+    let tip = |from| r.commit_id(resolve(ctx, name, from, r.hash)?);
+    let tips: Vec<Result<Oid, Error>> = from.iter().map(tip).collect();
+    let held: Vec<Oid> = tips
+        .iter()
+        .filter_map(|tip| tip.as_ref().ok().copied())
+        .collect();
+    let mut apart = r.apart(into, &held)?.into_iter();
     let mut compared: Vec<Compared> = Vec::with_capacity(from.len());
-    for revision in from {
-        let comparison = counted(ctx, &r, name, revision, into);
-        let page_spent = !compared.is_empty() && r.store.is_spent();
-        if page_spent {
-            break;
-        }
+    for (revision, tip) in from.iter().zip(tips) {
+        let comparison = match tip {
+            Ok(tip) => {
+                let Some(apart) = apart.next() else {
+                    break;
+                };
+                stands(tip, into, apart)
+            }
+            Err(refusal) => Err(refusal),
+        };
         let tally = match comparison {
             Ok(comparison) => Tally::Counted(comparison),
             Err(refusal) => Tally::Refused(refusal.message),
@@ -458,8 +477,6 @@ pub fn comparisons(
     })
 }
 
-// `from` against `into`: each side's commits the other does not reach, walked from each tip down
-// to where the histories meet, not through either whole history.
 pub(crate) fn counted(
     ctx: &QueryCtx,
     r: &Reading<'_>,
@@ -468,8 +485,12 @@ pub(crate) fn counted(
     into: Oid,
 ) -> Result<Comparison, Error> {
     let from = r.commit_id(resolve(ctx, name, from, r.hash)?)?;
-    let walk = cap(r.bounds.log_walk);
-    let apart = r.result(gitcore::walk::apart(&r.store, &from, &into, walk))?;
+    let apart = r.apart(into, &[from])?.into_iter().next().flatten();
+    stands(from, into, apart)
+}
+
+fn stands(from: Oid, into: Oid, apart: Option<Apart>) -> Result<Comparison, Error> {
+    let apart = apart.ok_or_else(|| refusal_of(gitcore::Error::CapReached))?;
     let mergeability = match apart.base {
         None => Mergeability::Unrelated,
         Some(b) if b == from => Mergeability::UpToDate,
@@ -480,8 +501,8 @@ pub(crate) fn counted(
         from: from.to_hex(),
         into: into.to_hex(),
         base: apart.base.map(|o| o.to_hex()),
-        ahead: apart.ahead as u64,
-        behind: apart.behind as u64,
+        ahead: apart.ahead,
+        behind: apart.behind,
         mergeability,
     })
 }

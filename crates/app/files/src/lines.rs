@@ -1,17 +1,16 @@
 //! The lines a path's objects are held on, and how they are let go: what leaves the tree lets go
 //! of a page of them in its own commit and of the rest in files' own booked calls, and a node put
 //! at that path before those end has lines of its own, so nothing let go is what the head reads.
-use std::collections::BTreeMap;
-
 use ::program::{BlobId, Error, ExecCtx, QueryCtx, Range, Reply};
 use borsh::BorshDeserialize;
 
-use crate::objects::{FILE, FileObj, TREE, Tree, decoded};
+use crate::folder::Folder;
+use crate::objects::{FILE, FileObj, Folders, decoded};
 use crate::paths::{join, segments};
 use crate::state::{
     COUNT, HEAD, LEAVING, LINED_AGAIN, Leaving, Place, SWEEPING, Sweeping, changed_after,
 };
-use crate::tree::{InTheTree, Left, Stands, TreeEdit};
+use crate::tree::{Left, Stands, TreeEdit};
 use crate::{Node, Op};
 
 pub(crate) const LET_GO_A_CALL: u64 = 64;
@@ -121,7 +120,7 @@ impl LetGo {
         };
         let next = match waits {
             true => Some(Place::default()),
-            false => self.go_on(ctx, tree, &lines, &leaving, tree.stands(ctx, path)?)?,
+            false => self.go_on(ctx, tree, &lines, &leaving, tree.stands(path)?)?,
         };
         if let Some(next) = next {
             LEAVING.put(ctx, &lines, &Leaving { next, ..leaving });
@@ -160,14 +159,14 @@ impl LetGo {
 
 pub(crate) fn sweep_removed(ctx: &ExecCtx) -> Result<(), Error> {
     keep_what_another_build_wrote(ctx)?;
-    let tree = TreeEdit::over(HEAD.get(ctx)?.map(|row| row.root));
-    let mut head = InTheTree::of(ctx, &tree);
+    let folders = Folders::of(ctx);
+    let tree = TreeEdit::over(&folders, HEAD.get(ctx)?.map(|row| row.root));
     let mut page = LetGo::a_page();
     while page.left > 0 {
         let Some((lines, leaving)) = last_leaving(ctx)? else {
             break;
         };
-        let stands = head.at(&segments(&leaving.path)?)?;
+        let stands = tree.stands(&segments(&leaving.path)?)?;
         match page.go_on(ctx, &tree, &lines, &leaving, stands)? {
             Some(next) => LEAVING.put(ctx, &lines, &Leaving { next, ..leaving }),
             None => LEAVING.remove(ctx, &lines),
@@ -226,7 +225,7 @@ pub(crate) fn keep_what_another_build_wrote(ctx: &ExecCtx) -> Result<(), Error> 
 
 struct Walk<'a> {
     ctx: &'a ExecCtx,
-    tree: &'a TreeEdit,
+    tree: &'a TreeEdit<'a>,
     path: Vec<String>,
     left: u64,
 }
@@ -242,7 +241,7 @@ impl Walk<'_> {
         let stopped = match node {
             Node::Symlink { .. } => None,
             Node::File { file, .. } => self.file(lines, file, from.chunk, stands)?,
-            Node::Dir { tree, .. } => self.folder(lines, tree, from, stands)?,
+            Node::Dir { tree, .. } => self.folder(lines, tree, from)?,
         };
         if stopped.is_none() {
             self.ctx.blob_release_lines(own(lines));
@@ -282,23 +281,18 @@ impl Walk<'_> {
         lines: &[u8],
         tree: &BlobId,
         mut from: Place,
-        stands: Option<Stands>,
     ) -> Result<Option<Place>, Error> {
-        let folder: Tree = self.held(TREE, tree)?.unwrap_or_default();
-        let standing = match stands {
-            Some(Stands::Folder) => self.tree.standing_in(self.ctx, &self.path)?,
-            Some(Stands::File) | None => BTreeMap::new(),
+        let folder = match self.ctx.blob_get(*tree) {
+            Some(held) => Folder::read(tree, held.body)?,
+            None => return Ok(None),
         };
         let first = match from.beneath.is_empty() {
-            true => None,
-            false => Some(from.beneath.remove(0)),
+            true => String::new(),
+            false => from.beneath.remove(0),
         };
-        for (name, node) in &folder.entries {
-            let let_go_before = first.as_ref().is_some_and(|first| name < first);
-            if let_go_before {
-                continue;
-            }
-            let from = match first.as_ref() == Some(name) {
+        for entry in folder.nodes_from(&first) {
+            let (name, node) = entry?;
+            let from = match first == name {
                 true => std::mem::take(&mut from),
                 false => Place::default(),
             };
@@ -306,8 +300,9 @@ impl Walk<'_> {
                 return Ok(Some(beneath(name, from)));
             }
             let its_lines = child(self.ctx, lines, name)?;
-            self.path.push(name.clone());
-            let stopped = self.node(&its_lines, node, from, standing.get(name).copied())?;
+            self.path.push(name.to_owned());
+            let stands = self.tree.stands(&self.path)?;
+            let stopped = self.node(&its_lines, &node, from, stands)?;
             self.path.pop();
             if let Some(stopped) = stopped {
                 return Ok(Some(beneath(name, stopped)));

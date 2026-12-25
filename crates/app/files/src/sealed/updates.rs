@@ -1,17 +1,17 @@
 //! A personal folder's changed entries in stamp order, alone or with what their files hold, and
 //! replay-safe batches of sealed files.
-use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, wrong_state};
 use abi::open::Open;
 use store::Listing;
 
 use crate::delivery::Admission;
-use crate::objects::{At, file_at, read, tree_at};
+use crate::folder::Folder;
+use crate::objects::{At, Folders, file_at, read};
 use crate::paths::{change_path, join};
 use crate::sight::Sight;
 use crate::state::{APPLIED, FOLDER_UPDATES, HEAD, TOUCHED};
-use crate::tree::node_at;
 use crate::{
     CHUNK_SIZE, Change, EntryInfo, Node, PageRequest, PageResponse, PageRows, PersonalContent,
     PersonalUpdate, WriteMode,
@@ -65,7 +65,7 @@ fn touched(
 
 struct Children {
     folder: String,
-    nodes: BTreeMap<String, Node>,
+    held: Rc<Folder>,
 }
 
 impl Children {
@@ -73,21 +73,24 @@ impl Children {
         let head = HEAD
             .get(ctx)?
             .ok_or_else(|| wrong_state("folder has no snapshot"))?;
-        let nodes = match node_at(ctx, &head.root, &change_path(&folder)?, At::Head)? {
-            Some(Node::Dir { tree, .. }) => tree_at(ctx, &tree, At::Head)?.entries,
-            _ => BTreeMap::new(),
+        let folders = Folders::of(ctx);
+        let held = match folders.node(&head.root, &change_path(&folder)?, At::Head)? {
+            Some(Node::Dir { tree, .. }) => folders.at(&tree, At::Head)?,
+            _ => Rc::default(),
         };
-        Ok(Self { folder, nodes })
+        Ok(Self { folder, held })
     }
 
-    fn node(&self, path: &str) -> Option<&Node> {
-        let (folder, name) = path.rsplit_once('/')?;
-        self.nodes.get(name).filter(|_| folder == self.folder)
+    fn node(&self, path: &str) -> Result<Option<Node>, Error> {
+        match path.rsplit_once('/') {
+            Some((folder, name)) if folder == self.folder => self.held.node(name),
+            _ => Ok(None),
+        }
     }
 
     fn entry(&self, ctx: &QueryCtx, path: &str) -> Result<Option<EntryInfo>, Error> {
-        self.node(path)
-            .map(|node| crate::queries::info(ctx, path.to_owned(), node.clone(), At::Head))
+        self.node(path)?
+            .map(|node| crate::queries::info(ctx, path.to_owned(), node, At::Head))
             .transpose()
     }
 }
@@ -119,8 +122,8 @@ pub(crate) fn contents(
     let mut rows = rows.into_iter().peekable();
     let (mut items, mut last, mut carried) = (Vec::new(), None, 0);
     while let Some((_, (_, path))) = rows.peek() {
-        let first_chunk = match children.node(path) {
-            Some(Node::File { size, .. }) => (*size).min(CHUNK_SIZE),
+        let first_chunk = match children.node(path)? {
+            Some(Node::File { size, .. }) => size.min(CHUNK_SIZE),
             _ => 0,
         };
         carried += first_chunk;
@@ -133,9 +136,9 @@ pub(crate) fn contents(
             break;
         };
         let entry = children.entry(ctx, &path)?;
-        let bytes = match children.node(&path) {
+        let bytes = match children.node(&path)? {
             Some(Node::File { file, .. }) => {
-                read(ctx, &file_at(ctx, file, At::Head)?, 0, first_chunk)?
+                read(ctx, &file_at(ctx, &file, At::Head)?, 0, first_chunk)?
             }
             _ => Vec::new(),
         };

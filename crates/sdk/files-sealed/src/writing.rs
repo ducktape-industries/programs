@@ -230,7 +230,7 @@ impl<H: FilesHost> Opened<'_, H> {
         ]))
     }
 
-    fn beside(&self, id: &str) -> Result<String, Error> {
+    pub(crate) fn beside(&self, id: &str) -> Result<String, Error> {
         self.crypt()
             .dir_name_id(&self.names, id)
             .ok_or_else(|| fault("could not name an id"))

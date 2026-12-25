@@ -19,7 +19,9 @@ pub(super) fn folder(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
                 true => view.entries_list(path, &[], cx).0.into_any_element(),
                 false => entries(view, folder, writable, cx, k),
             };
-            let more = folder.goes_on.then(|| crate::ui::folder::more(cx, k));
+            let (_, goes_on) = view.rows_of(folder);
+            let more =
+                goes_on.then(|| crate::ui::folder::more("files-more", Files::more_entries, cx, k));
             div()
                 .flex()
                 .flex_col()
@@ -60,7 +62,8 @@ pub(super) fn folder(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
 }
 
 fn entries(view: &Files, folder: &Folder, writable: bool, cx: Cx, k: &Kit) -> AnyElement {
-    let (list, made) = view.entries_list(&folder.path, &folder.entries, cx);
+    let (shown, _) = view.rows_of(folder);
+    let (list, made) = view.entries_list(&folder.path, shown, cx);
     if folder.entries.is_empty() {
         let detail = words::empty_folder(writable);
         let empty = design::empty_scene(
@@ -74,7 +77,7 @@ fn entries(view: &Files, folder: &Folder, writable: bool, cx: Cx, k: &Kit) -> An
         return list.child(empty).into_any_element();
     }
     let sealed = folder.sealed.is_some();
-    let rows = view::keyed(folder.entries.iter(), |entry| entry_key(&entry.path));
+    let rows = view::keyed(shown, |entry| entry_key(&entry.path));
     let rows = rows.enumerate().map(|(at, (id, entry))| {
         let caption = words::shown_caption(&entry.node, sealed);
         let words = (name_of(&entry.path).to_owned(), caption);

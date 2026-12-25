@@ -3,11 +3,12 @@
 //! kit's look; nearest Expo screen
 //! `mobile/app/(tabs)/forge/[repo]/code/[...path].tsx`. Reads the snapshot
 //! on screen; writes Back.
-use files_contract::{BlobId, DiffEntry, SnapshotRow};
+use files_contract::{BlobId, SnapshotRow};
 use view::FontWeight;
 use view::design::{date, grouped};
 
 use super::*;
+use crate::state::Snapshot;
 
 pub(super) fn snapshot(view: &Files, id: BlobId, cx: Cx, k: &Kit) -> AnyElement {
     let shown = view.snapshot_at(id);
@@ -17,7 +18,7 @@ pub(super) fn snapshot(view: &Files, id: BlobId, cx: Cx, k: &Kit) -> AnyElement 
     };
     let body = match shown {
         Some(snapshot) => match &snapshot.row {
-            Some(row) => found(view, row, &snapshot.changes, k),
+            Some(row) => found(view, row, snapshot, cx, k),
             None => quiet("files-no-snapshot", words::NO_SUCH_SNAPSHOT, k),
         },
         None => match view.snapshot.failed() {
@@ -30,7 +31,7 @@ pub(super) fn snapshot(view: &Files, id: BlobId, cx: Cx, k: &Kit) -> AnyElement 
         .into_any_element()
 }
 
-fn found(view: &Files, row: &SnapshotRow, changes: &[DiffEntry], k: &Kit) -> AnyElement {
+fn found(view: &Files, row: &SnapshotRow, snapshot: &Snapshot, cx: Cx, k: &Kit) -> AnyElement {
     div()
         .flex()
         .flex_col()
@@ -62,20 +63,21 @@ fn found(view: &Files, row: &SnapshotRow, changes: &[DiffEntry], k: &Kit) -> Any
             &k.ladder,
             &k.theme,
         ))
-        .child(changed(row, changes, k))
+        .child(changed(view, row, snapshot, cx, k))
         .into_any_element()
 }
 
-fn changed(row: &SnapshotRow, changes: &[DiffEntry], k: &Kit) -> AnyElement {
-    if let Some(note) = words::changes_note(row, changes) {
+fn changed(view: &Files, row: &SnapshotRow, snapshot: &Snapshot, cx: Cx, k: &Kit) -> AnyElement {
+    if let Some(note) = words::changes_note(row, &snapshot.changes) {
         return quiet("files-changes-note", note, k);
     }
+    let (shown, goes_on) = view.changes_of(snapshot);
     div()
         .id("files-changes")
         .flex()
         .flex_col()
         .children(
-            view::keyed(changes, |entry| format!("files/change:{}", entry.path)).map(
+            view::keyed(shown, |entry| format!("files/change:{}", entry.path)).map(
                 |(id, entry)| {
                     let path = design::one_line(data(entry.path.clone(), k), &k.ladder);
                     design::row(id, &k.ladder, &k.theme)
@@ -88,5 +90,6 @@ fn changed(row: &SnapshotRow, changes: &[DiffEntry], k: &Kit) -> AnyElement {
                 },
             ),
         )
+        .children(goes_on.then(|| crate::ui::history::more_changes(cx, k)))
         .into_any_element()
 }

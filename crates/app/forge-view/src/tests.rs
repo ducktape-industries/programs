@@ -208,6 +208,7 @@ fn answer(query: &Query, mode: &str) -> Reply {
         Query::MergeStanding { .. } => Reply::MergeStanding(merge_standing(mode).into()),
         Query::RepoCards { .. } if mode == "empty" => reply("repo-cards-empty"),
         Query::RepoCards { .. } if mode == "many" => many_cards(),
+        Query::RepoCards { page } if mode == "many-cards" => paged_cards(page),
         Query::RepoCards { .. } => reply("repo-cards"),
         Query::Repo { .. } if mode == "unborn" => unborn(),
         Query::Repo { .. } => reply("repo"),
@@ -281,11 +282,26 @@ pub(crate) fn paged<T: Clone>(rows: Vec<T>, page: &PageRequest) -> forge::PageRo
             .expect("a cursor of this fake's");
         u64::from_be_bytes(at) as usize
     });
-    let end = rows.len().min(before + ROWS);
+    let most = page.bounded(ROWS as u64).limit() as usize;
+    let end = rows.len().min(before + most);
     forge::PageRows {
         items: rows[before..end].to_vec(),
         next: (end < rows.len()).then(|| (end as u64).to_be_bytes().to_vec()),
     }
+}
+
+fn paged_cards(asked: &PageRequest) -> Reply {
+    let mut answered = reply("repo-cards");
+    if let Reply::RepoCards { page, .. } = &mut answered {
+        let first = page.items[0].clone();
+        let named = |n: usize| forge::RepoCard {
+            name: format!("repository-{n:03}"),
+            ..first.clone()
+        };
+        let cards = paged((0..120).map(named).collect(), asked);
+        (page.items, page.next) = (cards.items, cards.next);
+    }
+    answered
 }
 
 fn changes(filter: &ChangeFilter, mode: &str) -> Vec<forge::ChangeSummary> {
@@ -448,6 +464,27 @@ fn release_diff(files: u64, lines: u64) -> Reply {
             next: None,
         },
     }
+}
+
+const READ_FIRST: usize = 128;
+
+fn asks_the_rest(query: &Query) -> bool {
+    let is_diff = matches!(query, Query::Diff { .. });
+    is_diff && query.page().is_some_and(|page| page.after.is_some())
+}
+
+/// The "wide" diff, 264 files of three lines each, in two pages.
+fn answer_in_pages(query: &Query) -> Reply {
+    let mut answered = answer(query, "wide");
+    if let Reply::Diff { page, .. } = &mut answered {
+        if asks_the_rest(query) {
+            page.items.drain(..READ_FIRST);
+        } else {
+            page.items.truncate(READ_FIRST);
+            page.next = Some(vec![1]);
+        }
+    }
+    answered
 }
 
 const FORGE: u64 = 900;
@@ -2911,6 +2948,19 @@ fn a_long_change_list_draws_the_changes_on_screen_and_opens_one_by_keyboard() {
     cx.simulate_key_down("forge-changes-list", "enter");
     cx.run_until_parked();
     view.read(|forge| assert_eq!(forge.nav().change, Some(250)));
+}
+
+#[test]
+fn the_repositories_are_read_a_screen_at_a_time_and_a_press_reads_on() {
+    let (mut cx, view) = booted("many-cards");
+    cx.run_until_parked();
+    let read = |view: &Entity<Forge>| {
+        view.read(|forge| forge.cards[&crate::sync::repos_query()].rows().len())
+    };
+    assert_eq!(read(&view), 50);
+    cx.simulate_click("forge-repos-more");
+    cx.run_until_parked();
+    assert_eq!(read(&view), 100);
 }
 
 #[test]

@@ -29,7 +29,7 @@ pub(super) fn render(
     theme: &Theme,
 ) -> AnyElement {
     let path = forge.nav().diff_path.clone();
-    let files = diff_files(forge);
+    let (files, total) = diff_files(forge);
     let n = forge.nav().change.unwrap_or_default();
     let title = match forge.change() {
         Some((change, ..)) => format!("{} · #{n}", change.title),
@@ -38,13 +38,13 @@ pub(super) fn render(
     let key = change_key(&forge.repo_name(), n);
     let page = match &path {
         None => design::page("forge-page-file", words::ALL_FILES, nav, ladder, theme)
-            .caption(format!("{title} · {} files", files.len())),
+            .caption(format!("{title} · {total} files")),
         Some(path) => {
             let at = files
                 .iter()
                 .position(|file| path_of(file).as_ref() == Some(path));
             let caption = match at {
-                Some(at) => format!("{title} · {} of {}", at + 1, files.len()),
+                Some(at) => format!("{title} · {} of {total}", at + 1),
                 None => title,
             };
             let name = path_text(path);
@@ -55,7 +55,7 @@ pub(super) fn render(
                     "forge-file-previous",
                     ("chevron-left", "Previous file"),
                     at.and_then(|at| at.checked_sub(1)),
-                    &files,
+                    files,
                     cx,
                     ladder,
                     theme,
@@ -64,7 +64,7 @@ pub(super) fn render(
                     "forge-file-next",
                     ("chevron-right", "Next file"),
                     at.map(|at| at + 1),
-                    &files,
+                    files,
                     cx,
                     ladder,
                     theme,
@@ -84,10 +84,12 @@ pub(super) fn render(
     .into_any_element()
 }
 
-fn diff_files(forge: &Forge) -> Vec<&FileDiff> {
+fn diff_files(forge: &Forge) -> (&[FileDiff], u64) {
     match forge.diff_query().and_then(|query| forge.ready(&query)) {
-        Some(Reply::Diff { page, .. }) => page.items.iter().collect(),
-        _ => Vec::new(),
+        Some(Reply::Diff {
+            page, total_files, ..
+        }) => (&page.items, *total_files),
+        _ => (&[], 0),
     }
 }
 
@@ -95,14 +97,12 @@ fn walk(
     key: &'static str,
     (glyph, name): (&str, &'static str),
     to: Option<usize>,
-    files: &[&FileDiff],
+    files: &[FileDiff],
     cx: &mut Context<Forge>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> impl IntoElement {
-    let next = to
-        .and_then(|to| files.get(to))
-        .and_then(|file| path_of(file));
+    let next = to.and_then(|to| files.get(to)).and_then(path_of);
     let enabled = next.is_some();
     let go = cx.listener(move |forge, _: &ClickEvent, _, cx| {
         if let Some(path) = &next {
@@ -151,19 +151,10 @@ fn body(
             return div().flex_1().children(state).into_any_element();
         }
     };
-    let Reply::Diff { page, .. } = reply else {
-        return div().flex_1().into_any_element();
-    };
-    let files: Vec<&FileDiff> = page
-        .items
-        .iter()
-        .filter(|file| path.is_none() || path_of(file).as_deref() == path)
-        .collect();
-    let notes = notes(forge);
     let shown = Shown {
         key: "forge-diff",
         page: lines::page_of((key, path)),
-        rows: lines::diff_rows(&files, &notes),
+        rows: lines::diff_rows(forge, reply, path, &notes(forge)),
         head: None,
         wrapped: ladder.narrow,
     };

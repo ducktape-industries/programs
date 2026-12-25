@@ -66,6 +66,11 @@ new ones. What one reader sent is told to nobody once another reads: a part carr
 A page opened through a path that has to be looked up first is the one `Opening` at a time: a page
 opened meanwhile ends it, and a session that changes looks it up again as its reader.
 
+A folder's entries and a snapshot's changes are drawn a hundred at a time, and Show more draws the
+next (`Files::rows_of`, `Files::changes_of`), whether files answer them in pages or a sealed folder's
+were all opened here to be put in the order of their clear names. One file of a sealed folder is asked
+for by the paths its name is kept at (`Opened::find`), never by listing the folder.
+
 A draw only reads. What follows from a change (the title, the place shown, whose policy the row
 names, the names links go by) is settled once by `Files::settle`, after the update that moved it.
 

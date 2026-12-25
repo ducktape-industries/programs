@@ -1,8 +1,8 @@
 //! The Change screens: the list, the detail header, the conversation, the
 //! reviewer's Files tab, and the one operation a review becomes.
 use super::{
-    answer, booted, booted_beside, change_screen, change_screen_as, disabled, focused, merges,
-    opened, opened_as, phone_tests, put_back, refusal,
+    READ_FIRST, answer, answer_in_pages, asks_the_rest, booted, booted_beside, change_screen,
+    change_screen_as, disabled, focused, merges, opened, opened_as, phone_tests, put_back, refusal,
 };
 use crate::api::{Ask, SubmitForge};
 use crate::state::ChangeTab;
@@ -615,6 +615,125 @@ fn a_release_sized_diff_opens_with_its_files_and_first_lines() {
         "{:?}",
         cx.texts()
     );
+}
+
+fn diff_lines(cx: &view::testing::TestAppContext) -> usize {
+    match cx.find("forge-diff") {
+        Some(wire::Node::UniformList { count, .. }) => *count,
+        other => panic!("the diff is no list: {other:?}"),
+    }
+}
+
+#[test]
+fn a_diff_of_several_pages_shows_its_first_while_the_rest_is_read() {
+    const ROWS_OF_A_FILE: usize = 5;
+    let (mut cx, view) = change_screen("wide", ChangeTab::Conversation);
+    cx.host().handle_or_hold::<Ask>(|query| {
+        let is_answered = !asks_the_rest(&query);
+        is_answered.then(|| Ok(answer_in_pages(&query)))
+    });
+    cx.simulate_click("forge-change-tab-files");
+    cx.run_until_parked();
+    let read = READ_FIRST * ROWS_OF_A_FILE;
+    assert!(cx.has_text("264 files"), "{:?}", cx.texts());
+    assert_eq!(diff_lines(&cx), read + 1);
+    assert!(
+        cx.find("forge-files-added").is_none(),
+        "what it adds is not read yet"
+    );
+    cx.simulate_range("forge-diff", read - 20..read + 1);
+    assert!(cx.has_text(words::READING_THE_REST), "{:?}", cx.texts());
+
+    let last = b"src/gen/file_263.rs".to_vec();
+    cx.update(&view, |forge, _, cx| {
+        forge.single_file(Some(last.clone()), cx)
+    });
+    cx.run_until_parked();
+    assert!(cx.has_text(words::READING_THE_REST), "{:?}", cx.texts());
+    assert!(!cx.has_text(words::NO_CHANGES), "{:?}", cx.texts());
+
+    cx.host().handle::<Ask>(|query| Ok(answer_in_pages(&query)));
+    cx.host().answer_held::<Ask>();
+    cx.run_until_parked();
+    assert_eq!(diff_lines(&cx), ROWS_OF_A_FILE, "the file, once it is read");
+    cx.update(&view, |forge, _, cx| forge.single_file(None, cx));
+    cx.run_until_parked();
+    assert_eq!(diff_lines(&cx), 264 * ROWS_OF_A_FILE);
+    assert_eq!(counted(&cx, "forge-files-added"), "+792");
+    assert!(!cx.has_text(words::READING_THE_REST), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_write_between_two_pages_of_a_diff_reads_it_over_behind_what_is_shown() {
+    let (mut cx, _view) = change_screen("wide", ChangeTab::Conversation);
+    let crossed = Rc::new(Cell::new(false));
+    cx.host().handle_or_hold::<Ask>(move |query| {
+        if asks_the_rest(&query) && !crossed.replace(true) {
+            return Some(Err(refusal("refused-stale")));
+        }
+        let is_held = crossed.get() && matches!(query, Query::Diff { .. });
+        (!is_held).then(|| Ok(answer_in_pages(&query)))
+    });
+    cx.simulate_click("forge-change-tab-files");
+    cx.run_until_parked();
+    let sentence = refusal("refused-stale").message;
+    assert!(!cx.has_text(&sentence), "{:?}", cx.texts());
+    assert_eq!(diff_lines(&cx), READ_FIRST * 5 + 1, "the first page stays");
+
+    cx.host().handle::<Ask>(|query| Ok(answer_in_pages(&query)));
+    cx.host().answer_held::<Ask>();
+    cx.run_until_parked();
+    assert_eq!(diff_lines(&cx), 264 * 5, "the whole, with no press");
+    let asked = cx.host().requests::<Ask>();
+    let diffs = asked
+        .iter()
+        .filter(|query| matches!(query, Query::Diff { .. }));
+    let cursored: Vec<bool> = diffs.map(asks_the_rest).collect();
+    assert_eq!(cursored, [false, true, false, true], "started over once");
+}
+
+#[test]
+fn a_diff_read_to_its_end_is_heard_of_by_its_first_page_alone() {
+    let (mut cx, _view) = change_screen("wide", ChangeTab::Conversation);
+    cx.host().handle::<Ask>(|query| Ok(answer_in_pages(&query)));
+    cx.simulate_click("forge-change-tab-files");
+    cx.run_until_parked();
+    assert_eq!(diff_lines(&cx), 264 * 5);
+    cx.host().handle::<Ask>(|query| {
+        let mut later = answer_in_pages(&query);
+        if let Reply::Diff { height, .. } = &mut later {
+            *height += 1;
+        }
+        Ok(later)
+    });
+    let forge = cx.host().stand::<forge_contract::Contract>();
+    let heard = forge.moved();
+    cx.run_until_parked();
+    let diffs = heard
+        .iter()
+        .filter(|query| matches!(query, Query::Diff { .. }));
+    let cursored: Vec<bool> = diffs.map(asks_the_rest).collect();
+    assert_eq!(cursored, [false], "{heard:?}");
+    assert_eq!(diff_lines(&cx), 264 * 5);
+}
+
+#[test]
+fn the_rest_of_a_diff_that_is_refused_says_why_and_reads_again() {
+    let (mut cx, _view) = change_screen("wide", ChangeTab::Conversation);
+    cx.host()
+        .handle::<Ask>(|query| match asks_the_rest(&query) {
+            true => Err(refusal("refused-capacity")),
+            false => Ok(answer_in_pages(&query)),
+        });
+    cx.simulate_click("forge-change-tab-files");
+    cx.run_until_parked();
+    let why = refusal("refused-capacity").message;
+    assert!(cx.has_text(&why), "{:?}", cx.texts());
+    assert!(!cx.has_text(words::READING_DIFF), "{:?}", cx.texts());
+    cx.host().handle::<Ask>(|query| Ok(answer_in_pages(&query)));
+    cx.simulate_click("forge-diff-retry");
+    cx.run_until_parked();
+    assert_eq!(diff_lines(&cx), 264 * 5);
 }
 
 fn file_rows_drawn(cx: &view::testing::TestAppContext) -> usize {

@@ -714,10 +714,15 @@ impl Forge {
         };
         let at = match self.stage(&query) {
             Stage::Loading => return,
-            Stage::Ready(Reply::Diff { page, .. }) => page
-                .items
-                .iter()
-                .position(|file| crate::select::path_of(file).as_ref() == Some(&path)),
+            Stage::Ready(Reply::Diff { page, .. }) => {
+                let at = (page.items.iter())
+                    .position(|file| crate::select::path_of(file).as_ref() == Some(&path));
+                let is_still_to_come = at.is_none() && page.next.is_some();
+                if is_still_to_come {
+                    return;
+                }
+                at
+            }
             Stage::Ready(_) | Stage::Failed(_) => None,
         };
         self.on_page.reveal = None;

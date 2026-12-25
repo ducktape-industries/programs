@@ -109,7 +109,7 @@ impl Slot {
         crypt::hex(&Sha256::digest(verifier))
     }
 
-    async fn candidate(&self, host: &Host, verifier: &[u8]) -> Result<Option<Secret>, Error> {
+    async fn holds(&self, host: &Host, verifier: &[u8]) -> Result<Option<Secret>, Error> {
         let Some(bytes) = self.read(host, &Self::label(verifier)).await? else {
             return Ok(None);
         };
@@ -117,16 +117,6 @@ impl Slot {
             .try_into()
             .map_err(|_| fault("a kept folder key has another length"))?;
         Ok(Some(secret))
-    }
-
-    async fn holds(
-        &self,
-        host: &Host,
-        device: &Device,
-        state: &State,
-    ) -> Result<Option<Secret>, Error> {
-        let kept = self.candidate(host, &state.personal.verifier).await?;
-        Ok(kept.filter(|secret| Key::restore(&device.network, state, *secret).is_ok()))
     }
 
     async fn asked(&self, host: &Host) -> Result<Option<ReceivingKey>, Error> {
@@ -151,7 +141,7 @@ pub async fn seal_rows(
 
 async fn kept(host: &Host, device: &Device, state: &State) -> Result<Option<Secret>, Error> {
     let slot = Slot::new(device, &state.folder, state.personal.epoch)?;
-    slot.holds(host, device, state).await
+    slot.holds(host, &state.personal.verifier).await
 }
 
 async fn kept_or_asked(host: &Host, device: &Device, state: &State) -> Result<Answer, Error> {
@@ -434,7 +424,7 @@ pub async fn held(
 ) -> Result<Option<Keys>, Error> {
     let _turn = turn(host, program).await?;
     let slot = Slot::new(device, &state.folder, state.personal.epoch)?;
-    let secret = match slot.holds(host, device, &state).await? {
+    let secret = match slot.holds(host, &state.personal.verifier).await? {
         Some(secret) => Some(secret),
         None => match slot.asked(host).await? {
             Some(receiving) => adopt_delivered(host, device, &state, &slot, &receiving).await?,

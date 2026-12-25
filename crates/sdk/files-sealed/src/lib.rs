@@ -377,6 +377,57 @@ impl<H: FilesHost> Opened<'_, H> {
             .ok_or_else(|| fault(format!("{}'s key does not open", named.entry.path)))
     }
 
+    fn name_of<'e>(
+        &self,
+        entry: &'e EntryRow,
+        id: &str,
+        beside: impl FnOnce(&str) -> Option<&'e EntryRow>,
+    ) -> Option<String> {
+        let crypt = self.crypt();
+        let opened = |entry: &EntryRow, id: &str| {
+            let sealed = entry.meta.get(NAME)?;
+            let names = self.names_at(epoch_of(&entry.meta)?)?;
+            crypt.open_name(&names, id, sealed)
+        };
+        match &entry.node {
+            NodeRow::Dir { .. } => {
+                let holds_its_name = crypt.dir_name_id(&self.names, id)?;
+                opened(beside(&holds_its_name)?, &holds_its_name)
+            }
+            _ => opened(entry, id)
+                .filter(|name| crypt.name_id(&self.names, name).as_deref() == Some(id)),
+        }
+    }
+
+    /// What stands under each clear name in the folder it is asked in, by the paths the names are
+    /// kept at: a folder's other entries are not read.
+    pub async fn find(
+        &self,
+        host: &H,
+        asked: &[(Vec<String>, String)],
+    ) -> Result<Vec<Option<Named>>, Error> {
+        let mut ids = Vec::new();
+        let mut paths = Vec::new();
+        for (below, name) in asked {
+            let (at, id) = (self.path(below)?, self.id(name)?);
+            paths.push(format!("{at}/{id}"));
+            paths.push(format!("{at}/{}", self.beside(&id)?));
+            ids.push(id);
+        }
+        let stands = host.query(ask::Entries { paths }).await?;
+        let found = asked.iter().zip(ids).zip(stands.chunks_exact(2));
+        let found = found.map(|(((_, name), id), stands)| {
+            let entry = stands[0].as_ref()?;
+            let held = self.name_of(entry, &id, |_| stands[1].as_ref())?;
+            (held == *name).then(|| Named {
+                name: held,
+                id,
+                entry: entry.clone(),
+            })
+        });
+        Ok(found.collect())
+    }
+
     pub async fn list(&self, host: &H, below: &[String]) -> Result<Vec<Named>, Error> {
         let path = self.path(below)?;
         let mut entries = Vec::new();
@@ -395,30 +446,13 @@ impl<H: FilesHost> Opened<'_, H> {
                 None => break,
             }
         }
-        let crypt = self.crypt();
         let id_of = |entry: &EntryRow| entry.path.rsplit('/').next().unwrap_or_default().to_owned();
-        let named = |entry: &EntryRow, id: &str| {
-            let sealed = entry.meta.get(NAME)?;
-            let names = self.names_at(epoch_of(&entry.meta)?)?;
-            crypt.open_name(&names, id, sealed)
-        };
         let beside: BTreeMap<String, &EntryRow> =
             entries.iter().map(|entry| (id_of(entry), entry)).collect();
         let mut shown = Vec::new();
         for entry in &entries {
             let id = id_of(entry);
-            let name = match &entry.node {
-                NodeRow::Dir { .. } => {
-                    let sibling = crypt.dir_name_id(&self.names, &id);
-                    let sibling = sibling
-                        .and_then(|sibling| beside.get(&sibling).map(|entry| (sibling, *entry)));
-                    sibling.and_then(|(sibling, entry)| named(entry, &sibling))
-                }
-                _ => named(entry, &id).filter(|name| {
-                    crypt.name_id(&self.names, name).as_deref() == Some(id.as_str())
-                }),
-            };
-            if let Some(name) = name {
+            if let Some(name) = self.name_of(entry, &id, |id| beside.get(id).copied()) {
                 shown.push(Named {
                     name,
                     id,

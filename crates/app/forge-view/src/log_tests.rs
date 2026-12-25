@@ -10,7 +10,8 @@ use view::wire::Node;
 
 const COMMITS: usize = 500;
 
-const PAGE_SIZE: u64 = 64;
+/// What forge puts in a page at most.
+const PAGE_SIZE: u64 = 128;
 
 fn long_log(query: &Query) -> Reply {
     let Query::Log { page, .. } = query else {
@@ -156,18 +157,18 @@ fn a_long_log_reads_the_pages_its_list_shows() {
     let pushed = (pages(&cx), listed(&cx));
 
     assert_eq!(opened.0, [0], "opening: the first page alone");
-    assert_eq!(opened.2, 65, "64 commits and the row that reads on");
+    assert_eq!(opened.2, 51, "50 commits and the row that reads on");
     assert_eq!(inside, 1, "rows inside the page held ask nothing");
-    assert_eq!(scrolled.0, [0, 64], "the end of the page: the next page");
-    assert_eq!(scrolled.1, 129);
+    assert_eq!(scrolled.0, [0, 50], "the end of the page: the next page");
+    assert_eq!(scrolled.1, 101);
     assert!(cx.has_text("Pushed: Commit 64"), "{:?}", cx.texts());
     assert_eq!(held.0, 2, "rows held ask nothing");
     assert_eq!(
         pushed.0,
-        [0, 64],
+        [0, 50],
         "a push moves the pages held where they stand"
     );
-    assert_eq!(pushed.1, 129);
+    assert_eq!(pushed.1, 101);
 }
 
 #[test]
@@ -186,7 +187,7 @@ fn the_row_past_the_commits_held_reads_on() {
     assert_eq!(cx.interactivity("forge-log-more").role, None);
     cx.simulate_theme(true);
     assert!(cx.has_text("Reading the history"), "{:?}", cx.texts());
-    assert_eq!(pages(&cx), [0, 64], "one page out");
+    assert_eq!(pages(&cx), [0, 50], "one page out");
 }
 
 #[test]
@@ -204,7 +205,8 @@ fn a_commit_past_the_first_page_is_read_by_itself_after_a_restore() {
     serve_long_log(&cx);
     cx.simulate_click("forge-tab-commits");
     cx.run_until_parked();
-    cx.simulate_range("forge-log", 50..64);
+    cx.simulate_range("forge-log", 40..51);
+    cx.simulate_range("forge-log", 56..70);
     let oid = format!("{:040x}", 64);
     cx.simulate_click(&format!("forge-commit-{oid}"));
     cx.run_until_parked();

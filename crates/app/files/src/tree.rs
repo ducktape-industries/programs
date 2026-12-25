@@ -2,41 +2,17 @@
 //! a touched path are opened and written back, each on its path's lines, and a moved or new node is
 //! put on the lines it starts there. A node's creator and write list sit beside it in its parent.
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use ::program::{
-    AccountNumber, BlobId, Error, ExecCtx, QueryCtx, already_exists, invalid, not_found,
-    wrong_state,
+    AccountNumber, BlobId, Error, ExecCtx, already_exists, invalid, not_found, wrong_state,
 };
 
 use crate::Node;
+use crate::folder::Folder;
 use crate::lines;
-use crate::objects::{
-    Access, At, FILE, TREE, Tree, Trees, body, decoded, put_file, put_on, tree, tree_at,
-};
+use crate::objects::{Access, At, FILE, Folders, TREE, body, folder, put_file, put_on};
 use crate::paths::{Roots, join};
-
-pub(crate) fn node_at(
-    ctx: &QueryCtx,
-    root: &BlobId,
-    segments: &[String],
-    at: At,
-) -> Result<Option<Node>, Error> {
-    let mut dir = *root;
-    for (depth, name) in segments.iter().enumerate() {
-        let Some(node) = tree_at(ctx, &dir, at)?.entries.remove(name) else {
-            return Ok(None);
-        };
-        let last = depth + 1 == segments.len();
-        if last {
-            return Ok(Some(node));
-        }
-        let Node::Dir { tree, .. } = node else {
-            return Ok(None);
-        };
-        dir = tree;
-    }
-    Ok(None)
-}
 
 pub(crate) const SYMLINKS_FOLLOWED_AT_MOST: usize = 40;
 
@@ -53,7 +29,7 @@ enum Reach {
 }
 
 pub(crate) fn follow(
-    trees: &Trees,
+    folders: &Folders,
     root: &BlobId,
     segments: &[String],
     at: At,
@@ -62,7 +38,7 @@ pub(crate) fn follow(
     let mut last_link = None;
     let mut links_followed = 0;
     loop {
-        let (depth, target) = match reach(trees, root, &path, at)? {
+        let (depth, target) = match reach(folders, root, &path, at)? {
             Reach::Reached(node) => return Ok(Followed::Reached { path, node }),
             Reach::Missing => {
                 return Ok(match last_link {
@@ -89,10 +65,10 @@ pub(crate) fn follow(
     }
 }
 
-fn reach(trees: &Trees, root: &BlobId, path: &[String], at: At) -> Result<Reach, Error> {
+fn reach(folders: &Folders, root: &BlobId, path: &[String], at: At) -> Result<Reach, Error> {
     let mut dir = *root;
     for (depth, name) in path.iter().enumerate() {
-        let Some(node) = trees.at(&dir, at)?.entries.get(name).cloned() else {
+        let Some(node) = folders.at(&dir, at)?.node(name)? else {
             return Ok(Reach::Missing);
         };
         let last = depth + 1 == path.len();
@@ -103,7 +79,7 @@ fn reach(trees: &Trees, root: &BlobId, path: &[String], at: At) -> Result<Reach,
             node => return Ok(Reach::Reached(node)),
         }
     }
-    let entries = trees.at(root, at)?.entries.len() as u64;
+    let entries = folders.at(root, at)?.count();
     Ok(Reach::Reached(Node::Dir {
         tree: *root,
         entries,
@@ -164,19 +140,68 @@ impl Slot {
     }
 }
 
+/// A folder being changed: as it is stored, and over that what each name holds now, if anything.
 struct Dir {
-    children: BTreeMap<String, Slot>,
-    access: BTreeMap<String, Access>,
+    stored: Rc<Folder>,
+    changed: BTreeMap<String, Option<Slot>>,
+    access: BTreeMap<String, Option<Access>>,
     lines: Vec<u8>,
 }
 
 impl Dir {
-    fn empty_on(lines: Vec<u8>) -> Dir {
+    fn over(stored: Rc<Folder>, lines: Vec<u8>) -> Dir {
         Dir {
-            children: BTreeMap::new(),
+            stored,
+            changed: BTreeMap::new(),
             access: BTreeMap::new(),
             lines,
         }
+    }
+
+    fn empty_on(lines: Vec<u8>) -> Dir {
+        Dir::over(Rc::default(), lines)
+    }
+
+    fn at(&self, name: &str) -> Result<Walk<'_>, Error> {
+        Ok(match self.changed.get(name) {
+            Some(Some(slot)) => Walk::Edited(slot),
+            Some(None) => Walk::Gone,
+            None => self.stored.node(name)?.map_or(Walk::Gone, Walk::of),
+        })
+    }
+
+    fn holds(&self, name: &str) -> Result<bool, Error> {
+        Ok(!matches!(self.at(name)?, Walk::Gone))
+    }
+
+    fn slot(&mut self, name: &str) -> Result<Option<&mut Slot>, Error> {
+        if !self.changed.contains_key(name) {
+            let stored = self.stored.node(name)?.map(Slot::Kept);
+            self.changed.insert(name.to_owned(), stored);
+        }
+        Ok(self.changed.get_mut(name).and_then(Option::as_mut))
+    }
+
+    fn put(&mut self, name: &str, slot: Slot) {
+        self.changed.insert(name.to_owned(), Some(slot));
+    }
+
+    fn take(&mut self, name: &str) -> Result<Option<Slot>, Error> {
+        match self.changed.insert(name.to_owned(), None) {
+            Some(changed) => Ok(changed),
+            None => Ok(self.stored.node(name)?.map(Slot::Kept)),
+        }
+    }
+
+    fn access(&self, name: &str) -> Result<Option<Access>, Error> {
+        match self.access.get(name) {
+            Some(changed) => Ok(changed.clone()),
+            None => self.stored.access(name),
+        }
+    }
+
+    fn give(&mut self, name: &str, access: Option<Access>) {
+        self.access.insert(name.to_owned(), access);
     }
 }
 
@@ -203,93 +228,51 @@ impl<'e> Walk<'e> {
             Walk::Gone => None,
         }
     }
-
-    fn within(&self, ctx: &QueryCtx) -> Result<BTreeMap<String, Walk<'e>>, Error> {
-        let id = match *self {
-            Walk::Edited(Slot::Open(dir)) => {
-                let children = dir.children.iter();
-                return Ok(children
-                    .map(|(name, slot)| (name.clone(), Walk::Edited(slot)))
-                    .collect());
-            }
-            Walk::Edited(Slot::Kept(Node::Dir { tree, .. })) => *tree,
-            Walk::Stored(tree) => tree,
-            Walk::Edited(Slot::Kept(Node::File { .. } | Node::Symlink { .. }))
-            | Walk::Leaf(_)
-            | Walk::Gone => return Ok(BTreeMap::new()),
-        };
-        let entries = tree(ctx, &id)?.entries.into_iter();
-        Ok(entries.map(|(name, node)| (name, Walk::of(node))).collect())
-    }
 }
 
-pub(crate) struct TreeEdit {
+pub(crate) struct TreeEdit<'a> {
+    folders: &'a Folders<'a>,
     root: Slot,
     made: Vec<Vec<String>>,
 }
 
-impl TreeEdit {
-    pub(crate) fn over(root: Option<BlobId>) -> TreeEdit {
+impl<'a> TreeEdit<'a> {
+    pub(crate) fn over(folders: &'a Folders<'a>, root: Option<BlobId>) -> TreeEdit<'a> {
         let root = match root {
             Some(tree) => Slot::Kept(Node::Dir { tree, entries: 0 }),
             None => Slot::Open(Dir::empty_on(lines::ROOT.to_vec())),
         };
         TreeEdit {
+            folders,
             root,
             made: Vec::new(),
         }
     }
 
-    pub(crate) fn access_along(
-        &self,
-        ctx: &QueryCtx,
-        segments: &[String],
-    ) -> Result<Vec<Option<Access>>, Error> {
-        let mut rows = Vec::with_capacity(segments.len());
-        let mut at = Walk::Edited(&self.root);
-        for name in segments {
-            let (row, next) = self.step(ctx, at, name)?;
-            rows.push(row);
-            at = next;
-        }
-        Ok(rows)
+    pub(crate) fn holds(&self, segments: &[String]) -> Result<bool, Error> {
+        Ok(!matches!(self.reach(segments)?, Walk::Gone))
     }
 
-    pub(crate) fn holds(&self, ctx: &QueryCtx, segments: &[String]) -> Result<bool, Error> {
-        Ok(!matches!(self.reach(ctx, segments)?, Walk::Gone))
-    }
-
-    pub(crate) fn file(&self, ctx: &QueryCtx, segments: &[String]) -> Result<Option<Node>, Error> {
-        Ok(match self.reach(ctx, segments)? {
+    pub(crate) fn file(&self, segments: &[String]) -> Result<Option<Node>, Error> {
+        Ok(match self.reach(segments)? {
             Walk::Edited(Slot::Kept(node @ Node::File { .. })) => Some(node.clone()),
             Walk::Leaf(node @ Node::File { .. }) => Some(node),
             _ => None,
         })
     }
 
-    pub(crate) fn stands(
-        &self,
-        ctx: &QueryCtx,
-        segments: &[String],
-    ) -> Result<Option<Stands>, Error> {
-        Ok(self.reach(ctx, segments)?.stands())
+    pub(crate) fn stands(&self, segments: &[String]) -> Result<Option<Stands>, Error> {
+        Ok(self.reach(segments)?.stands())
     }
 
-    pub(crate) fn standing_in(
-        &self,
-        ctx: &QueryCtx,
-        folder: &[String],
-    ) -> Result<BTreeMap<String, Stands>, Error> {
-        let entries = self.reach(ctx, folder)?.within(ctx)?.into_iter();
-        Ok(entries
-            .filter_map(|(name, at)| Some((name, at.stands()?)))
-            .collect())
+    pub(crate) fn has_a_file_at(&self, segments: &[String]) -> Result<bool, Error> {
+        Ok(self.stands(segments)? == Some(Stands::File))
     }
 
-    fn reach(&self, ctx: &QueryCtx, segments: &[String]) -> Result<Walk<'_>, Error> {
+    fn reach(&self, segments: &[String]) -> Result<Walk<'_>, Error> {
         let mut at = Walk::Edited(&self.root);
         for name in segments {
-            at = self.step(ctx, at, name)?.1;
+            at = self.step(at, name)?;
         }
         Ok(at)
     }
@@ -304,7 +287,12 @@ impl TreeEdit {
         dirs: &[String],
         create: Create<'_>,
     ) -> Result<&mut Dir, Error> {
-        open_dir(&mut self.root, &mut self.made, ctx, dirs, create)
+        let opening = Opening {
+            ctx,
+            folders: self.folders,
+            create,
+        };
+        open_dir(&mut self.root, &mut self.made, &opening, dirs)
     }
 
     pub(crate) fn place(
@@ -329,9 +317,8 @@ impl TreeEdit {
     ) -> Result<(), Error> {
         let (name, dirs) = split(segments)?;
         let parent = self.open(ctx, dirs, Create::Missing(by, roots))?;
-        parent.children.insert(name.clone(), Slot::Kept(node));
-        created(parent, segments, by, roots);
-        Ok(())
+        parent.put(name, Slot::Kept(node));
+        created(parent, segments, by, roots)
     }
 
     pub(crate) fn mkdir(
@@ -343,13 +330,12 @@ impl TreeEdit {
     ) -> Result<(), Error> {
         let (name, dirs) = split(segments)?;
         let parent = self.open(ctx, dirs, Create::Missing(by, roots))?;
-        if parent.children.contains_key(name) {
+        if parent.holds(name)? {
             return Err(already_exists(format!("{} exists", join(segments))));
         }
         let made = Dir::empty_on(lines::start(ctx, &parent.lines, name));
-        parent.children.insert(name.clone(), Slot::Open(made));
-        created(parent, segments, by, roots);
-        Ok(())
+        parent.put(name, Slot::Open(made));
+        created(parent, segments, by, roots)
     }
 
     pub(crate) fn take(
@@ -359,7 +345,7 @@ impl TreeEdit {
     ) -> Result<Option<Left>, Error> {
         let (name, dirs) = split(segments)?;
         let parent = self.open(ctx, dirs, Create::Never)?;
-        let Some(slot) = parent.children.remove(name) else {
+        let Some(slot) = parent.take(name)? else {
             return Ok(None);
         };
         let lines = lines::end(ctx, &parent.lines, name)?;
@@ -373,7 +359,7 @@ impl TreeEdit {
         };
         let (name, dirs) = split(segments)?;
         let parent = self.open(ctx, dirs, Create::Never)?;
-        parent.access.remove(name);
+        parent.give(name, None);
         Ok(left)
     }
 
@@ -396,32 +382,32 @@ impl TreeEdit {
         }
         let gone = || not_found(format!("nothing is at {}", join(from)));
         let source = self.open(ctx, from_dirs, Create::Never)?;
-        if !source.children.contains_key(from_name) {
+        if !source.holds(from_name)? {
             return Err(gone());
         }
         let target = self.open(ctx, to_dirs, Create::Missing(by, roots))?;
-        if target.children.contains_key(to_name) {
+        if target.holds(to_name)? {
             return Err(already_exists(format!("{} exists", join(to))));
         }
         let left = self.take(ctx, from)?.ok_or_else(gone)?;
         let source = self.open(ctx, from_dirs, Create::Never)?;
-        let access = source.access.remove(from_name);
+        let access = source.access(from_name)?;
+        source.give(from_name, None);
         let target = self.open(ctx, to_dirs, Create::Never)?;
         let landed_on = lines::start(ctx, &target.lines, to_name);
         hold(ctx, &left.node, &landed_on)?;
-        let moved = Slot::Kept(left.node.clone());
-        target.children.insert(to_name.clone(), moved);
-        if let Some(access) = access {
-            target.access.insert(to_name.clone(), access);
+        target.put(to_name, Slot::Kept(left.node.clone()));
+        if access.is_some() {
+            target.give(to_name, access);
         }
         Ok(left)
     }
 
     pub(crate) fn build(self, ctx: &ExecCtx) -> Result<(BlobId, u64), Error> {
         match self.root {
-            Slot::Kept(Node::Dir { tree: id, .. }) => {
-                let entries = tree(ctx, &id)?.entries.len() as u64;
-                Ok((id, entries))
+            Slot::Kept(Node::Dir { tree, .. }) => {
+                let entries = self.folders.at(&tree, At::Head)?.count();
+                Ok((tree, entries))
             }
             Slot::Kept(other) => Err(::program::corrupt(
                 TREE,
@@ -432,84 +418,21 @@ impl TreeEdit {
         }
     }
 
-    fn step<'e>(
-        &self,
-        ctx: &QueryCtx,
-        at: Walk<'e>,
-        name: &str,
-    ) -> Result<(Option<Access>, Walk<'e>), Error> {
+    fn step<'e>(&self, at: Walk<'e>, name: &str) -> Result<Walk<'e>, Error> {
         match at {
-            Walk::Edited(Slot::Open(dir)) => {
-                let next = dir.children.get(name).map_or(Walk::Gone, Walk::Edited);
-                Ok((dir.access.get(name).cloned(), next))
-            }
-            Walk::Edited(Slot::Kept(Node::Dir { tree, .. })) => stored(ctx, *tree, name),
-            Walk::Stored(tree) => stored(ctx, tree, name),
+            Walk::Edited(Slot::Open(dir)) => dir.at(name),
+            Walk::Edited(Slot::Kept(Node::Dir { tree, .. })) => self.stored(tree, name),
+            Walk::Stored(tree) => self.stored(&tree, name),
             Walk::Edited(Slot::Kept(Node::File { .. } | Node::Symlink { .. }))
             | Walk::Leaf(_)
-            | Walk::Gone => Ok((None, Walk::Gone)),
-        }
-    }
-}
-
-/// What stands at the paths of one tree, each folder on the way read once.
-pub(crate) struct InTheTree<'a> {
-    ctx: &'a QueryCtx,
-    tree: &'a TreeEdit,
-    folders: BTreeMap<Vec<String>, BTreeMap<String, Walk<'a>>>,
-}
-
-impl<'a> InTheTree<'a> {
-    pub(crate) fn of(ctx: &'a QueryCtx, tree: &'a TreeEdit) -> Self {
-        InTheTree {
-            ctx,
-            tree,
-            folders: BTreeMap::new(),
+            | Walk::Gone => Ok(Walk::Gone),
         }
     }
 
-    pub(crate) fn has_a_file_at(&mut self, path: &[String]) -> Result<bool, Error> {
-        Ok(self.at(path)? == Some(Stands::File))
+    fn stored<'e>(&self, dir: &BlobId, name: &str) -> Result<Walk<'e>, Error> {
+        let node = self.folders.at(dir, At::Head)?.node(name)?;
+        Ok(node.map_or(Walk::Gone, Walk::of))
     }
-
-    pub(crate) fn at(&mut self, path: &[String]) -> Result<Option<Stands>, Error> {
-        let Some((name, folder)) = path.split_last() else {
-            return Ok(None);
-        };
-        self.read(folder)?;
-        let entries = self.folders.get(folder);
-        let at = entries.and_then(|entries| entries.get(name));
-        Ok(at.and_then(Walk::stands))
-    }
-
-    fn read(&mut self, folder: &[String]) -> Result<(), Error> {
-        if self.folders.contains_key(folder) {
-            return Ok(());
-        }
-        let entries = match folder.split_last() {
-            None => Walk::Edited(&self.tree.root).within(self.ctx)?,
-            Some((name, above)) => {
-                self.read(above)?;
-                let entries = self.folders.get(above);
-                match entries.and_then(|entries| entries.get(name)) {
-                    Some(at) => at.within(self.ctx)?,
-                    None => BTreeMap::new(),
-                }
-            }
-        };
-        self.folders.insert(folder.to_vec(), entries);
-        Ok(())
-    }
-}
-
-fn stored<'e>(
-    ctx: &QueryCtx,
-    dir: BlobId,
-    name: &str,
-) -> Result<(Option<Access>, Walk<'e>), Error> {
-    let mut dir = tree(ctx, &dir)?;
-    let next = dir.entries.remove(name).map_or(Walk::Gone, Walk::of);
-    Ok((dir.access.remove(name), next))
 }
 
 fn hold(ctx: &ExecCtx, node: &Node, on: &[u8]) -> Result<(), Error> {
@@ -518,11 +441,11 @@ fn hold(ctx: &ExecCtx, node: &Node, on: &[u8]) -> Result<(), Error> {
             put_file(ctx, body(ctx, FILE, file, At::Head)?, on)?;
         }
         Node::Dir { tree, .. } => {
-            let bytes = body(ctx, TREE, tree, At::Head)?;
-            let children: Tree = decoded(TREE, tree, &bytes)?;
-            put_on(ctx, TREE, bytes, lines::own(on))?;
-            for (name, child) in &children.entries {
-                hold(ctx, child, &lines::first_named(on, name))?;
+            let children = folder(ctx, tree, At::Head)?;
+            put_on(ctx, TREE, children.bytes().to_vec(), lines::own(on))?;
+            for child in children.nodes() {
+                let (name, child) = child?;
+                hold(ctx, &child, &lines::first_named(on, name))?;
             }
         }
         Node::Symlink { .. } => {}
@@ -530,20 +453,27 @@ fn hold(ctx: &ExecCtx, node: &Node, on: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
-fn created(dir: &mut Dir, segments: &[String], by: Option<AccountNumber>, roots: &Roots) {
+fn created(
+    dir: &mut Dir,
+    segments: &[String],
+    by: Option<AccountNumber>,
+    roots: &Roots,
+) -> Result<(), Error> {
     let Some(creator) = by else {
-        return;
+        return Ok(());
     };
     let Some(name) = segments.last() else {
-        return;
+        return Ok(());
     };
-    if roots.is_namespace_root(segments) {
-        return;
+    let is_kept = roots.is_namespace_root(segments) || dir.access(name)?.is_some();
+    if !is_kept {
+        let access = Access {
+            creator: Some(creator),
+            write: None,
+        };
+        dir.give(name, Some(access));
     }
-    dir.access.entry(name.clone()).or_insert(Access {
-        creator: Some(creator),
-        write: None,
-    });
+    Ok(())
 }
 
 #[derive(Clone, Copy)]
@@ -558,32 +488,33 @@ fn split(segments: &[String]) -> Result<(&String, &[String]), Error> {
     })
 }
 
+/// What opening the folders on a path takes: where they are read, and who makes one that is missing.
+struct Opening<'o> {
+    ctx: &'o ExecCtx,
+    folders: &'o Folders<'o>,
+    create: Create<'o>,
+}
+
 fn open<'s>(
     slot: &'s mut Slot,
-    ctx: &QueryCtx,
+    opening: &Opening,
     path: &[String],
     above: &[u8],
 ) -> Result<&'s mut Dir, Error> {
     if let Slot::Kept(node) = slot {
-        let Node::Dir { tree: id, .. } = node else {
+        let Node::Dir { tree, .. } = node else {
             return Err(wrong_state(format!(
                 "{} is a {}, not a directory",
                 join(path),
                 node.kind()
             )));
         };
-        let stored = tree(ctx, id)?;
-        let children = stored.entries.into_iter();
-        *slot = Slot::Open(Dir {
-            children: children
-                .map(|(name, node)| (name, Slot::Kept(node)))
-                .collect(),
-            access: stored.access,
-            lines: match path.last() {
-                Some(name) => lines::child(ctx, above, name)?,
-                None => lines::ROOT.to_vec(),
-            },
-        });
+        let stored = opening.folders.at(tree, At::Head)?;
+        let lines = match path.last() {
+            Some(name) => lines::child(opening.ctx, above, name)?,
+            None => lines::ROOT.to_vec(),
+        };
+        *slot = Slot::Open(Dir::over(stored, lines));
     }
     match slot {
         Slot::Open(dir) => Ok(dir),
@@ -594,30 +525,25 @@ fn open<'s>(
 fn open_dir<'e>(
     root: &'e mut Slot,
     made: &mut Vec<Vec<String>>,
-    ctx: &ExecCtx,
+    opening: &Opening,
     dirs: &[String],
-    create: Create<'_>,
 ) -> Result<&'e mut Dir, Error> {
-    let mut dir = open(root, ctx, &[], &[])?;
+    let mut dir = open(root, opening, &[], &[])?;
     for (depth, name) in dirs.iter().enumerate() {
         let path = &dirs[..=depth];
-        let missing = !dir.children.contains_key(name);
-        if missing {
-            let Create::Missing(by, roots) = create else {
-                return Err(not_found(format!("no directory {}", join(path))));
+        let missing = || not_found(format!("no directory {}", join(path)));
+        if !dir.holds(name)? {
+            let Create::Missing(by, roots) = opening.create else {
+                return Err(missing());
             };
-            let empty = Dir::empty_on(lines::start(ctx, &dir.lines, name));
-            dir.children.insert(name.clone(), Slot::Open(empty));
-            created(dir, path, by, roots);
+            let empty = Dir::empty_on(lines::start(opening.ctx, &dir.lines, name));
+            dir.put(name, Slot::Open(empty));
+            created(dir, path, by, roots)?;
             made.push(path.to_vec());
         }
-        let Dir {
-            children, lines, ..
-        } = dir;
-        let slot = children
-            .get_mut(name)
-            .ok_or_else(|| not_found(format!("no directory {}", join(path))))?;
-        dir = open(slot, ctx, path, lines)?;
+        let lines = dir.lines.clone();
+        let slot = dir.slot(name)?.ok_or_else(missing)?;
+        dir = open(slot, opening, path, &lines)?;
     }
     Ok(dir)
 }
@@ -634,14 +560,11 @@ fn written(ctx: &ExecCtx, slot: Slot) -> Result<Node, Error> {
 
 fn write(ctx: &ExecCtx, dir: Dir) -> Result<(BlobId, u64), Error> {
     let mut entries = BTreeMap::new();
-    for (name, slot) in dir.children {
-        entries.insert(name, written(ctx, slot)?);
+    for (name, slot) in dir.changed {
+        let node = slot.map(|slot| written(ctx, slot)).transpose()?;
+        entries.insert(name, node);
     }
-    let count = entries.len() as u64;
-    let tree = Tree {
-        entries,
-        access: dir.access,
-    };
-    let id = put_on(ctx, TREE, abi::encode(&tree), lines::own(&dir.lines))?;
+    let (bytes, count) = dir.stored.with(&entries, &dir.access)?;
+    let id = put_on(ctx, TREE, bytes, lines::own(&dir.lines))?;
     Ok((id, count))
 }

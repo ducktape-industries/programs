@@ -12,10 +12,9 @@ use ::program::{
 use ownership_contract::{GroupId, PolicyId, Writers};
 use store::PageRequest;
 
-use crate::objects::At;
+use crate::objects::{At, Folders};
 use crate::paths::{change_path, join};
 use crate::state::{BESIDE, CHAIN, GUARDED, HEAD, PERSONAL, SEALED};
-use crate::tree::node_at;
 use crate::{Change, Layout, Node, SealedFolder, SealedState};
 
 use mls_groups::{Admits, Asked};
@@ -227,7 +226,7 @@ fn empty_guarded(ctx: &QueryCtx, path: &str) -> Result<Vec<String>, Error> {
     }
     let root = HEAD.get(ctx)?.map(|row| row.root);
     let node = match &root {
-        Some(root) => node_at(ctx, root, &segments, At::Head)?,
+        Some(root) => Folders::of(ctx).node(root, &segments, At::Head)?,
         None => None,
     };
     match node {

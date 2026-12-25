@@ -4,7 +4,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::Forge;
-use crate::queries::PAGE;
+use crate::queries::SCREEN;
 use crate::select::summary_of;
 use crate::turned::Turned;
 use crate::ui::branch::{self, Place};
@@ -23,7 +23,7 @@ pub(crate) fn query(
         repo: forge.repo_name(),
         from,
         exclude,
-        page: PAGE,
+        page: SCREEN,
     }
 }
 
