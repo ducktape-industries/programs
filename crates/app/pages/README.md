@@ -103,6 +103,10 @@ The view (`crates/app/pages-view`) is written, read and arranged without a point
 
 - **The menu a `/`, a `[[` or an `@` opens** is walked from the block's own field, which names it
   (`walks`): the row the arrows are on is what a reader hears, with its place among the others.
+  It stands under its line, and over it where the pane has no room below; the format bar and a
+  link's chip stand over theirs, and under it at the pane's top. None covers the line
+  (`ui::popup_by`): the menu is no taller than the larger side of its line holds wherever that line
+  is, and its rows scroll. It keeps the height of two rows even in a pane with less room than that.
 - **A table's room** is the page's width without what a toggle around it and the comments beside it
   take, in every line alike (`table_room`), so its last column is whole.
 - **A table wider than the page** slides to the column the keys come to or that is written in

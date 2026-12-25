@@ -55,8 +55,27 @@ pub(crate) fn measured<T: PartialEq + Clone + 'static>(
     })
 }
 
-pub(crate) fn popup(slot: Div, anchor: Anchor, frame: impl IntoElement) -> AnyElement {
-    popup_clear_of(slot, anchor, px(0.), frame)
+/// The side of a line of writing a popup stands on. A pane with no room there turns it to the
+/// line's other side, and it leaves the line to be read on both.
+#[derive(Clone, Copy)]
+pub(crate) enum Stands {
+    Over,
+    Under,
+}
+
+pub(crate) fn popup_by(
+    stands: Stands,
+    (tall, gap): (Pixels, Pixels),
+    frame: impl IntoElement,
+) -> AnyElement {
+    let middle = tall / 2.;
+    let clear = middle + gap;
+    let slot = div().absolute().left_0();
+    let (slot, anchor, above) = match stands {
+        Stands::Over => (slot.top(middle), Anchor::BottomLeft, clear),
+        Stands::Under => (slot.bottom(middle), Anchor::TopLeft, -clear),
+    };
+    popup_clear_of(slot, anchor, above, frame)
 }
 
 fn popup_clear_of(slot: Div, anchor: Anchor, above: Pixels, frame: impl IntoElement) -> AnyElement {

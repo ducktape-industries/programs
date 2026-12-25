@@ -10,8 +10,8 @@ use view::motion::Motion;
 use view::prelude::*;
 use view::wire::{Edge, Mark};
 use view::{
-    Anchor, Div, FontWeight, MouseDownEvent, MouseMoveEvent, MouseUpEvent, RowsMoved, Stateful,
-    StyledText, Textarea,
+    Div, FontWeight, MouseDownEvent, MouseMoveEvent, MouseUpEvent, RowsMoved, Stateful, StyledText,
+    Textarea,
 };
 
 use super::here;
@@ -27,7 +27,7 @@ use crate::page_lines::{Drawn, Line};
 use crate::sight::{Owed, Sight};
 use crate::slides::{self, Leaving, Spot};
 use crate::ui::light::reads_over;
-use crate::ui::{follows, fresh, offer};
+use crate::ui::{Stands, follows, fresh, offer};
 use crate::{Cx, Kit, MenuKind, Pages, words};
 use working_view::Shown;
 
@@ -337,14 +337,6 @@ fn rem(px: f64) -> view::Rems {
     design::rem(px)
 }
 
-fn above() -> Div {
-    div().absolute().bottom_full().left_0().mb(space::XS)
-}
-
-fn below() -> Div {
-    div().absolute().top_full().left_0().mt(space::XS)
-}
-
 fn selection_key(view: &mut Pages, event: &KeyDownEvent, window: &mut Window, cx: Cx) {
     if window.key_from_inside() {
         return;
@@ -503,6 +495,8 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     let people = (marks.here.get(&(id, 0))).filter(|_| !marks.still);
     let people = people.map(Vec::as_slice).unwrap_or_default();
     let first = first_line(&row.block.kind, &k.ladder);
+    let one = cx.rem_size();
+    let clear = (one * first.0, one * space::XS.0);
     line = line
         .children(here::beside(view, (id, 0), people, first, k))
         .children(edited.map(|edited| fresh::name_tag(view, edited, people, k)));
@@ -517,7 +511,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         (false, false) => has_bar.then(|| toolbar(row.block.kind.has_inline(), cx, k)),
     };
     if let Some(bar) = bar {
-        line = line.child(super::popup(above(), Anchor::BottomLeft, bar));
+        line = line.child(super::popup_by(Stands::Over, clear, bar));
     }
     if view
         .open_page
@@ -525,7 +519,11 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         .as_ref()
         .is_some_and(|menu| menu.row == id)
     {
-        line = line.child(menu(view, cx, k));
+        line = line.child(super::popup_by(
+            Stands::Under,
+            clear,
+            menu(view, first, cx, k),
+        ));
     }
     let link = view
         .open_page
@@ -535,7 +533,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     let is_alone = focused & !has_words & !linking & view.open_page.menu.is_none();
     if let Some((_, leads)) = link.filter(|_| is_alone) {
         let chip = super::linking::chip(view, id, leads, cx, k);
-        line = line.child(super::popup(above(), Anchor::BottomLeft, chip));
+        line = line.child(super::popup_by(Stands::Over, clear, chip));
     }
     let open = !row.is_folded();
     let card = (view.open_page.talk.open == Some(id))
@@ -1746,7 +1744,7 @@ fn toolbar(takes_marks: bool, cx: Cx, k: &Kit) -> Stateful<Div> {
     super::linking::raised(bar, k)
 }
 
-fn menu(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
+fn menu(view: &Pages, line: view::Rems, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
     let Some(open) = view.open_page.menu.as_ref() else {
         return div().into_any_element();
@@ -1765,6 +1763,7 @@ fn menu(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         .active(picked.unwrap_or_default(), choices.len())
         .on_press(move |press, window, app| pick(&press.index, window, app));
     let items = list.items();
+    let ladder = k.ladder;
     let looking = match open.kind {
         MenuKind::People => view.people.is_loading(),
         MenuKind::Pages => view.linkable.is_looking(),
@@ -1774,7 +1773,12 @@ fn menu(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     let rows = uniform_list("pages-menu-rows", choices.len(), move |range, _, _| {
         range
             .map(|index| {
-                let row = menu_item(&choices[index], index, picked == Some(index), &theme);
+                let row = menu_item(
+                    &choices[index],
+                    (index, picked == Some(index)),
+                    &theme,
+                    &ladder,
+                );
                 items.item(index, row, Role::ListBoxOption)
             })
             .collect::<Vec<_>>()
@@ -1789,9 +1793,12 @@ fn menu(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             let room = side / one - 2. * space::SM.0;
             view::Rems(room.clamp(0., most.0))
         };
+        let strips = 2. * ladder.header.0;
+        let beside = (pane.height / one - strips - line.0) / 2. - space::XS.0 - space::SM.0;
+        let two_rows = 2. * ladder.row.0;
         (
             inside(pane.width, rem(280.)),
-            inside(pane.height, rem(320.)),
+            view::Rems(beside.clamp(two_rows, rem(320.).0)),
         )
     });
     let frame = list
@@ -1816,10 +1823,15 @@ fn menu(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
                     .child(words::NO_MATCH),
             )
         });
-    super::popup(below(), Anchor::TopLeft, frame)
+    frame.into_any_element()
 }
 
-fn menu_item(choice: &Choice, index: usize, selected: bool, theme: &Theme) -> Stateful<Div> {
+fn menu_item(
+    choice: &Choice,
+    (index, selected): (usize, bool),
+    theme: &Theme,
+    ladder: &design::Ladder,
+) -> Stateful<Div> {
     let (glyph, label, hint, picture): (_, SharedString, _, _) = match choice {
         Choice::Block(label, glyph, _) => (Some(*glyph), (*label).into(), None, None),
         Choice::SubPage => (Some("file-plus"), words::SUB_PAGE.into(), None, None),
@@ -1832,7 +1844,7 @@ fn menu_item(choice: &Choice, index: usize, selected: bool, theme: &Theme) -> St
             person.picture.clone(),
         ),
     };
-    mention_view::Item {
+    let item = mention_view::Item {
         id: ElementId::Name(format!("pages-menu-{index}").into()),
         glyph: glyph.map(SharedString::from),
         label,
@@ -1848,7 +1860,11 @@ fn menu_item(choice: &Choice, index: usize, selected: bool, theme: &Theme) -> St
         },
         selected,
     }
-    .drawn(theme)
+    .drawn(theme);
+    match ladder.touch {
+        true => design::pressed_row(item.h(ladder.row).text_type(ladder.body), ladder),
+        false => item,
+    }
 }
 
 #[cfg(test)]
@@ -1910,6 +1926,7 @@ mod row_tests {
     use crate::doc::Doc;
     use crate::focus::Focus;
     use crate::sync::{Sync, Tree};
+    use crate::ui::blocks::first_line;
     use crate::{Menu, MenuKind, Pages};
 
     fn person(number: u64, name: &str) -> identity::Face {
@@ -2897,6 +2914,102 @@ mod row_tests {
         assert_eq!(drawn_deferred(cx.root(), false, "pages-menu"), Some(true));
         assert!(cx.interactivity("pages-menu").occlude);
         assert_eq!(drawn_deferred(cx.root(), false, "pages-row-6"), Some(false));
+    }
+
+    fn hung(node: &Node, key: &str) -> Option<(view::wire::Anchor, f32)> {
+        let holds = drawn_deferred(node, false, key).is_some();
+        let within = node.children().iter().find_map(|child| hung(child, key));
+        match node {
+            Node::Anchored {
+                anchor,
+                offset: Some([_, down]),
+                ..
+            } if holds & within.is_none() => Some((*anchor, *down)),
+            _ => within,
+        }
+    }
+
+    fn opens_a_menu(cx: &mut TestAppContext, pages: &Entity<Pages>, kind: MenuKind) {
+        cx.update(pages, |view, _, cx| {
+            view.open_page.focus = Focus::on(Some(5));
+            view.open_page.menu = Some(Menu {
+                row: 5,
+                kind,
+                from: 0,
+                highlight: Default::default(),
+            });
+            cx.notify();
+        });
+        cx.run_until_parked();
+    }
+
+    #[test]
+    fn a_menu_and_a_links_chip_leave_their_line_to_be_read_on_either_side_of_it() {
+        let (mut cx, pages) = opened_on_two_blocks();
+        let line = cx.update(&pages, |_, window, cx| {
+            let line = first_line(&Kind::Paragraph, &window.ladder());
+            f32::from(cx.rem_size() * line.0)
+        });
+        opens_a_menu(&mut cx, &pages, MenuKind::Blocks);
+        let (anchor, down) = hung(cx.root(), "pages-menu").expect("the menu hangs at its line");
+        assert_eq!(anchor, view::wire::Anchor::TopLeft);
+        assert!(down > line / 2., "{down} clears half of {line}");
+        cx.update(&pages, |view, _, cx| {
+            view.open_page.menu = None;
+            view.open_page.link_under = Some((5, "https://example.org".into()));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let (anchor, down) = hung(cx.root(), "pages-link-chip").expect("the chip hangs over it");
+        assert_eq!(anchor, view::wire::Anchor::BottomLeft);
+        assert!(-down > line / 2., "{down} clears half of {line}");
+    }
+
+    #[test]
+    fn a_menu_is_no_taller_than_one_side_of_its_line_always_holds() {
+        let (mut cx, pages) = opened_on_two_blocks();
+        opens_a_menu(&mut cx, &pages, MenuKind::Blocks);
+        let (line, head) = cx.update(&pages, |_, window, cx| {
+            let ladder = window.ladder();
+            let one = cx.rem_size();
+            let line = first_line(&Kind::Paragraph, &ladder);
+            (f32::from(one * line.0), f32::from(one * ladder.header.0))
+        });
+        for tall in [440., 600., 1000.] {
+            cx.simulate_resize(1000., tall);
+            cx.run_until_parked();
+            let menu = cx.style("pages-menu").max_size.height;
+            let menu = view::testing::drawn_px(menu).expect("the menu has a most");
+            let larger_side = (tall - head - line) / 2.;
+            assert!(menu < larger_side, "{menu} in {larger_side} of {tall}");
+        }
+    }
+
+    #[test]
+    fn a_name_too_long_for_its_menu_ends_in_dots() {
+        let (mut cx, pages) = opened_on_two_blocks();
+        opens_a_menu(&mut cx, &pages, MenuKind::TurnInto);
+        let lead = &cx.node("pages-menu-0").children()[0];
+        let name = lead.children().last().and_then(Node::style);
+        let name = name.expect("a choice's name has a style");
+        let mut cut = div().truncate();
+        assert_eq!(
+            cx.styles()[name].text.text_overflow,
+            cut.style().text.text_overflow
+        );
+    }
+
+    #[test]
+    fn a_menus_row_is_as_tall_under_a_finger_as_the_phones_other_rows() {
+        let (mut cx, pages) = opened_on_two_blocks();
+        cx.simulate_touch(true);
+        cx.simulate_resize(390., 844.);
+        opens_a_menu(&mut cx, &pages, MenuKind::TurnInto);
+        let tall = cx.style("pages-menu-0").size.height;
+        assert_eq!(
+            view::testing::drawn_px(tall),
+            view::testing::drawn_px(Some(design::TOUCH.row.into()))
+        );
     }
 
     fn opened_on_two_blocks() -> (TestAppContext, Entity<Pages>) {

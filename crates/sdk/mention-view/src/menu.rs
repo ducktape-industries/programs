@@ -99,6 +99,7 @@ impl Item {
                 theme.warning,
                 theme.warning_soft,
             )
+            .flex_none()
         });
         let (ground, ink) = match self.selected {
             true => (theme.accent_soft, theme.accent_foreground),
@@ -121,13 +122,15 @@ impl Item {
             .text_size(design::text::BODY)
             .child(
                 div()
+                    .flex_1()
+                    .min_w_0()
                     .flex()
                     .items_center()
                     .gap(design::space::SM)
                     .children(glyph)
                     .children(picture)
                     .children(network)
-                    .child(self.label),
+                    .child(div().min_w_0().truncate().child(self.label)),
             )
             .children(hint)
     }
