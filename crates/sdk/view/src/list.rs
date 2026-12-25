@@ -587,13 +587,19 @@ impl Inner {
     fn hold(&mut self, asked: Range<usize>) {
         let count = self.item_count;
         let asked = bounded_range(asked, count);
+        if asked.is_empty() {
+            return;
+        }
         let held = self.requested.clone();
-        let touches = asked.start <= held.end && held.start <= asked.end;
-        let (start, end) = (held.start.min(asked.start), held.end.max(asked.end));
-        self.requested = match touches {
-            true => start..end,
-            false => asked,
+        let apart = held.start.saturating_sub(asked.end) + asked.start.saturating_sub(held.end);
+        let is_a_jump = apart > self.most_rows_at_rest();
+        self.requested = match is_a_jump {
+            true => asked,
+            false => held.start.min(asked.start)..held.end.max(asked.end),
         };
+    }
+    fn most_rows_at_rest(&self) -> usize {
+        INITIAL_ROWS + 2 * margin_rows(self.overdraw)
     }
     fn push(&mut self, command: wire::ListCommand) {
         static REVISIONS: AtomicU64 = AtomicU64::new(0);
@@ -1237,6 +1243,134 @@ mod tests {
             2_001 - 1 - INITIAL_ROWS..2_001,
             "a list following its end keeps the newest"
         );
+    }
+
+    const UNSENT: f32 = 44.;
+    const OVERDRAW: f32 = 600.;
+
+    /// The app's own list at its foot, as gpui lays it out: what it draws, measures and lacks.
+    struct Laid {
+        tall: f32,
+        screen: f32,
+        measured: Vec<Option<f32>>,
+        sent: Range<usize>,
+    }
+
+    impl Laid {
+        fn takes(&mut self, sent: Range<usize>) {
+            let new = sent.clone().filter(|row| !self.sent.contains(row));
+            new.for_each(|row| self.measured[row] = None);
+            self.sent = sent;
+        }
+
+        fn rows_land_above(&mut self, rows: usize) {
+            self.measured.splice(0..0, vec![None; rows]);
+            self.sent = self.sent.start + rows..self.sent.end + rows;
+        }
+
+        fn asks(&mut self) -> Option<Range<usize>> {
+            let (mut at, mut laid) = (self.measured.len(), 0.);
+            let mut lacks: Option<Range<usize>> = None;
+            while (laid < self.screen + OVERDRAW) & (at > 0) {
+                at -= 1;
+                let measured = self.measured[at].filter(|_| laid >= self.screen);
+                let height = match (measured, self.sent.contains(&at)) {
+                    (Some(height), _) => height,
+                    (None, true) => self.tall,
+                    (None, false) => {
+                        lacks = Some(at..lacks.map_or(at + 1, |lacks| lacks.end));
+                        UNSENT
+                    }
+                };
+                self.measured[at] = Some(height);
+                laid += height;
+            }
+            lacks
+        }
+    }
+
+    fn sent(cx: &TestAppContext) -> Range<usize> {
+        match list_in(cx.root()) {
+            Some(wire::Node::List {
+                range_start,
+                children,
+                ..
+            }) => *range_start..*range_start + children.len(),
+            other => panic!("expected list, got {other:?}"),
+        }
+    }
+
+    fn asked(cx: &mut TestAppContext, rows: Range<usize>) {
+        let Some(wire::Node::List {
+            request_handler, ..
+        }) = list_in(cx.root())
+        else {
+            panic!("expected list")
+        };
+        let handler = *request_handler;
+        let request = wire::ListRequest {
+            start: rows.start,
+            end: rows.end,
+        };
+        cx.tick(vec![wire::Event::ListRequest { handler, request }]);
+    }
+
+    #[test]
+    fn rows_landing_above_as_the_host_asks_let_none_it_shows_go_and_the_list_comes_to_rest() {
+        let screens = (400..=840).step_by(40).map(|screen| screen as f32);
+        for (screen, tall) in screens.flat_map(|screen| [(screen, 22.), (screen, 30.)]) {
+            let (mut cx, view) = opened();
+            let state = ListState::new(48, ListAlignment::Bottom, px(OVERDRAW));
+            let shown = state.clone();
+            cx.update(&view, |view, _, cx| {
+                view.state = shown;
+                cx.notify();
+            });
+            cx.tick(vec![]);
+            let mut host = Laid {
+                tall,
+                screen,
+                measured: vec![None; 48],
+                sent: sent(&cx),
+            };
+            let mut lacks = host.asks();
+            assert!(lacks.is_some(), "it measures past the rows it opens on");
+            state.splice(0..0, 24);
+            cx.app_mut().notify();
+            cx.tick(vec![]);
+            host.rows_land_above(24);
+            host.takes(sent(&cx));
+            while let Some(rows) = lacks {
+                let (before, late) = (sent(&cx), rows.clone());
+                asked(&mut cx, rows);
+                let now = sent(&cx);
+                let lets_none_go = (now.start <= before.start) & (before.end <= now.end);
+                assert!(
+                    lets_none_go & (now != before),
+                    "{tall}px rows, {screen}px high: {before:?} asked for {late:?} is {now:?}"
+                );
+                host.takes(now);
+                lacks = host.asks();
+            }
+        }
+    }
+
+    #[test]
+    fn rows_asked_near_the_window_join_it_in_any_order_and_rows_far_from_it_are_a_jump() {
+        let window = |asks: [Range<usize>; 2]| {
+            let state = ListState::new(400, ListAlignment::Bottom, px(OVERDRAW));
+            for rows in asks {
+                state.request(&wire::ListRequest {
+                    start: rows.start,
+                    end: rows.end,
+                });
+            }
+            state.0.inner.borrow().requested.clone()
+        };
+        assert_eq!(window([350..351, 380..400]), 350..400);
+        assert_eq!(window([380..400, 350..351]), 350..400);
+        assert_eq!(window([100..120, 90..100]), 90..120, "a jump, and on");
+        assert_eq!(window([380..400, 460..470]), 376..400, "rows gone since");
     }
 
     #[test]

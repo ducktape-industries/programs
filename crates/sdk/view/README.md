@@ -254,7 +254,11 @@ Ours, defined in this crate:
   commands with `draw`), since gpui's paint
   closures cannot cross.
   A `list` lowers the window of rows the host asks for, and scrolls as far
-  as the rows the host has measured reach. A list whose rows are a whole
+  as the rows the host has measured reach. The host asks only for rows it
+  lacks: one on screen, or one it measures past it, named by the numbers the
+  rows had when it last drew. So an ask near the window joins it and lets no
+  row go; one farther from it than a window at rest is long is a jump, and
+  the window goes there. A list whose rows are a whole
   document (a page) is made with `ListState::lower_every_row`: it opens on a
   screenful round where it lands, holds a screenful more in each frame after
   until the host has every row, and the host measures the ones it has not
