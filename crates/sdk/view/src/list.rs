@@ -1,4 +1,4 @@
-use crate::kept_rows::{KeptRows, RowsMoved, SentRows, Stood, parted};
+use crate::kept_rows::{KeptRows, RowsMoved, SentRows, Stood};
 use crate::{AnyElement, App, Element, IntoElement, Lowering, Window, slots, wire};
 use gpui::{ElementId, Pixels, Size, StyleRefinement, Styled, px};
 use std::any::Any;
@@ -124,7 +124,7 @@ impl ListState {
         state
     }
     /// The host is to hold every row, so its reach is what they all measure: those it opens on in
-    /// the first frame and a screenful more in each one after. The list says what its rows read
+    /// the first frame and all the others in the next. The list says what its rows read
     /// ([`List::rows_read`]).
     pub fn lower_every_row(self) -> Self {
         self.0.inner.borrow_mut().every_row = true;
@@ -481,19 +481,20 @@ impl Inner {
     ) -> (Range<usize>, Vec<usize>, bool) {
         let opens = self.kept.is_empty();
         if self.every_row & !opens {
-            self.fills(INITIAL_ROWS);
+            self.requested = 0..self.item_count;
         }
         self.kept.hold(self.requested.clone());
         self.kept.moved(moved, app);
         self.kept.reads = Some(reads);
-        let room = match self.every_row {
+        let beside = match self.every_row {
             true => INITIAL_ROWS,
             false => usize::MAX,
         };
-        let (due, waits) = self.kept.due(&self.on_screen(), room);
+        let on_screen = self.on_screen();
+        let (due, waits) = self.kept.due(&on_screen, beside);
         let holds_all = self.requested.len() == self.item_count;
-        let fills = self.every_row & !holds_all;
-        (self.requested.clone(), due, waits | fills)
+        let lacks_some = self.every_row & !holds_all;
+        (self.requested.clone(), due, waits | lacks_some)
     }
     fn top(&self) -> ListOffset {
         self.anchor.unwrap_or_else(|| ListOffset {
@@ -578,11 +579,6 @@ impl Inner {
             }
         };
         bounded_range(from..to, self.item_count)
-    }
-    fn fills(&mut self, room: usize) {
-        let held = self.requested.clone();
-        let (above, below) = parted(held.start, self.item_count - held.end, room);
-        self.requested = held.start - above..held.end + below;
     }
     fn hold(&mut self, asked: Range<usize>) {
         let count = self.item_count;
@@ -685,10 +681,11 @@ impl List {
     /// Its rows stand: each is lowered once and again only when it moved, so a frame costs what
     /// moved and not what the list holds. `reads` is all that `render_item` draws a row from but
     /// what the view kit hears itself (the theme, the size a row measured, an entity it read), and
-    /// `moved` names the rows that differ between what they were last drawn from and `reads`. Rows
-    /// off the screen that moved together are lowered a screenful a frame and stand as they were
-    /// till then. A row's root has an id, and the list is drawn by the view itself, in no memo and
-    /// no part. In a debug build each row that stands is lowered again and held to what was sent.
+    /// `moved` names the rows that differ between what they were last drawn from and `reads`. Where
+    /// more than a screenful of them are off the screen, those are lowered in the next frame and
+    /// stand as they were till then. A row's root has an id, and the list is drawn by the view
+    /// itself, in no memo and no part. In a debug build each row that stands is lowered again and
+    /// held to what was sent.
     pub fn rows_read<D: 'static>(
         mut self,
         reads: D,

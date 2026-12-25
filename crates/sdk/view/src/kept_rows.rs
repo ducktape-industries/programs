@@ -1,6 +1,6 @@
 //! The rows of a list that stand: each is lowered once, sent, and stands as it was sent until what
-//! it was drawn from moves. A frame lowers the rows that moved, those on screen first and at most a
-//! screenful of the others, so it costs what moved and never what the list holds.
+//! it was drawn from moves. A frame lowers the rows that moved: those on screen first, and the next
+//! frame all the others, so it costs what moved and a move is over in two frames.
 use std::any::Any;
 use std::ops::Range;
 use std::rc::Rc;
@@ -44,21 +44,16 @@ impl Row {
     }
 }
 
-/// How `room` rows part between those above a screen and those below it: half each, and what one
-/// side leaves to the other.
-pub(crate) fn parted(above: usize, below: usize, room: usize) -> (usize, usize) {
-    let below = below.min(room - (room / 2).min(above));
-    (above.min(room - below), below)
-}
-
 /// The rows a list holds, `first` the number of the first of them; what became of those the host
-/// has, told it in the next frame; and what they were all last drawn from.
+/// has, told it in the next frame; whether some that moved were left for that frame; and what they
+/// were all last drawn from.
 #[derive(Default)]
 pub(crate) struct KeptRows {
     first: usize,
     rows: Vec<Row>,
     gone: Vec<Range<usize>>,
     let_go: Vec<Stood>,
+    some_wait: bool,
     pub reads: Option<Rc<dyn Any>>,
 }
 
@@ -172,8 +167,9 @@ impl KeptRows {
     }
 
     /// The rows to lower now, in order, and whether others wait: every one the host lacks or shows,
-    /// and `room` of the rest, the nearest to the screen.
-    pub fn due(&self, on_screen: &Range<usize>, room: usize) -> (Vec<usize>, bool) {
+    /// and the rest with them where they are no more than `beside`, else in the next frame, whatever
+    /// moves in it.
+    pub fn due(&mut self, on_screen: &Range<usize>, beside: usize) -> (Vec<usize>, bool) {
         let mut now = Vec::new();
         let mut waits = Vec::new();
         for (index, row) in (self.first..).zip(&self.rows) {
@@ -184,13 +180,13 @@ impl KeptRows {
                 (true, false) => waits.push(index),
             }
         }
-        let (above, below) = waits.split_at(waits.partition_point(|at| *at < on_screen.start));
-        let room = room.saturating_sub(now.len());
-        let (over, under) = parted(above.len(), below.len(), room);
-        now.extend(&above[above.len() - over..]);
-        now.extend(&below[..under]);
-        now.sort_unstable();
-        (now, over + under < waits.len())
+        let all_go = now.is_empty() | (waits.len() <= beside) | self.some_wait;
+        self.some_wait = !all_go;
+        if all_go {
+            now.append(&mut waits);
+            now.sort_unstable();
+        }
+        (now, self.some_wait)
     }
 
     /// The row `index` is lowered anew: what it stood with, the host's until it is told otherwise.

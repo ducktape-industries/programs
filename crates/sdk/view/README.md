@@ -264,11 +264,13 @@ Ours, defined in this crate:
   row go; one farther from it than a window at rest is long is a jump, and
   the window goes there. A list whose rows are a whole
   document (a page) is made with `ListState::lower_every_row`: it opens on a
-  screenful round where it lands, holds a screenful more in each frame after
-  until the host has every row, and the host measures the ones it has not
-  measured yet a view ahead per frame. So a few frames after the list opens
-  its reach is the document's real height and the list scrolls exactly to its
-  last row, while no frame lays out more than its view and one view ahead.
+  screenful round where it lands, the next frame holds every other row, and
+  the host measures the ones it has not measured yet a view ahead per frame.
+  So a few frames after the list opens its reach is the document's real
+  height and the list scrolls exactly to its last row, while no frame lays
+  out more than its view and one view ahead. The rest comes in one frame and
+  not in many: each frame costs the host something of its own, so how many
+  there are never follows how many rows the list holds.
   Such a list says what its rows read with `List::rows_read`
   ([rows that stand](#rows-that-stand)), since lowering all of them in each
   frame would cost what the document holds.
@@ -1441,8 +1443,9 @@ were last drawn from and answers `RowsMoved::Rows` with the numbers, as they are
 now, of the rows that draw something else, or `RowsMoved::All`. A frame lowers
 those and the rows a `splice` put in, and says nothing of the others: they stand
 as they were sent, moved with the rows around them. Rows on the screen are lowered at
-once, the rest a screenful a frame, so a change that moves every row holds no
-frame up.
+once. The rest go with them where they are a screenful or fewer, else all in the
+next frame, so a change that moves every row is on the screen at once and over in
+two frames, whatever the list holds.
 
 What the kit hears itself needs no naming: a global, the text size, the device,
 the reader's offset, an entity a row read that notifies, and the size where a row

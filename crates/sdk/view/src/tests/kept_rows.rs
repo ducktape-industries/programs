@@ -222,7 +222,7 @@ fn a_line_put_or_taken_is_sent_alone_and_none_below_it() {
 }
 
 #[test]
-fn a_document_opens_on_a_screenful_and_each_frame_after_holds_a_screenful_more() {
+fn a_document_opens_on_a_screenful_and_the_next_frame_holds_every_line() {
     for count in [300, 3_000] {
         let mut cx = TestAppContext::new();
         let view = cx.open::<Document>();
@@ -238,14 +238,17 @@ fn a_document_opens_on_a_screenful_and_each_frame_after_holds_a_screenful_more()
         });
         let first = cx.tick(vec![]);
         assert_eq!(held(&cx), 100..100 + SCREENFUL);
+        assert!(
+            first.lowered < 4 * SCREENFUL,
+            "{} of {count}",
+            first.lowered
+        );
         assert!(first.busy, "the rest follows");
         let second = cx.tick(vec![]);
-        assert_eq!(held(&cx), 100 - SCREENFUL / 2..100 + SCREENFUL * 3 / 2);
-        assert!(second.lowered < 4 * SCREENFUL, "{}", second.lowered);
-        cx.run_until_parked();
         assert_eq!(held(&cx), 0..count);
-        let most = cx.reports().iter().map(|tick| tick.lowered).max();
-        assert!(most.unwrap() < 4 * SCREENFUL, "{most:?} of {count}");
+        assert!(!second.busy, "of {count} none waits for a third frame");
+        let drawn = view.read(|view| view.drawn.take());
+        assert_eq!(drawn.len(), count, "each line once");
     }
 }
 
@@ -299,25 +302,46 @@ fn a_line_that_stands_answers_and_one_taken_leaves_no_route() {
 }
 
 #[test]
-fn what_every_line_reads_moves_those_on_screen_first_and_then_the_rest() {
-    let (mut cx, view) = opened(300);
+fn what_every_line_reads_moves_those_on_screen_first_and_the_rest_in_the_next_frame() {
+    for count in [300, 3_000] {
+        let (mut cx, view) = opened(count);
+        cx.memo_checks(false);
+        scrolls_to(&mut cx, 150..170, count);
+        view.read(|view| view.drawn.borrow_mut().clear());
+        let theme = Event::Theme {
+            dark: true,
+            colours: Vec::new(),
+            strong: None,
+        };
+        let first = cx.tick(vec![theme]);
+        let drawn = view.read(|view| view.drawn.take());
+        let on_screen: Vec<u64> = (150 - 12 + 1..=170 + 12).collect();
+        assert_eq!(drawn, on_screen, "the lines shown, and their margin");
+        assert!(first.busy, "the rest follows");
+        cx.update(&view, |view, _, cx| {
+            view.lines[160].words = "typed".into();
+            cx.notify();
+        });
+        let second = cx.tick(vec![]);
+        let rest = view.read(|view| view.drawn.take());
+        let others = count - on_screen.len();
+        assert_eq!(rest.len(), others + 1, "with the letter, each once");
+        assert!(!second.busy, "of {count} none waits for a third frame");
+    }
+}
+
+#[test]
+fn a_change_that_moves_a_few_lines_off_the_screen_is_one_frame() {
+    let (mut cx, view) = opened(3_000);
     cx.memo_checks(false);
-    scrolls_to(&mut cx, 150..170, 300);
-    view.read(|view| view.drawn.borrow_mut().clear());
-    let theme = Event::Theme {
-        dark: true,
-        colours: Vec::new(),
-        strong: None,
-    };
-    cx.tick(vec![theme]);
-    let drawn = view.read(|view| view.drawn.take());
-    let on_screen: Vec<u64> = (150 - 12 + 1..=170 + 12).collect();
-    assert_eq!(drawn, on_screen, "the lines shown, and their margin");
-    cx.run_until_parked();
-    let rest = view.read(|view| view.drawn.take());
-    assert_eq!(rest.len(), 300 - on_screen.len(), "each of the rest once");
-    let most = cx.reports().iter().map(|tick| tick.lowered).max();
-    assert!(most.unwrap() < 4 * SCREENFUL, "{most:?}");
+    scrolls_to(&mut cx, 150..170, 3_000);
+    let drawn = drawn_by(&mut cx, &view, |view| {
+        for at in [10, 160, 2_900] {
+            view.lines[at].words = "typed".into();
+        }
+    });
+    assert_eq!(drawn, [11, 161, 2_901]);
+    assert_eq!(cx.reports().len(), 1);
 }
 
 #[test]
