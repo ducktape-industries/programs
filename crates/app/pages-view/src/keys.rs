@@ -38,7 +38,7 @@ pub(crate) enum Act {
     MenuClose,
 }
 
-fn bare(key: Named) -> KeyClaim {
+pub(crate) fn bare(key: Named) -> KeyClaim {
     KeyClaim {
         key: Key::Named(key),
         modifiers: Modifiers::default(),

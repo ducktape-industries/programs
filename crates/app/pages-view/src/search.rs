@@ -14,6 +14,7 @@ use crate::{Cx, Pages};
 pub(crate) struct Hits {
     pub(crate) found: Loadable<Vec<Hit>>,
     pub(crate) more: Option<Vec<u8>>,
+    pub(crate) refused: Option<Error>,
 }
 
 impl Hits {
@@ -28,8 +29,9 @@ impl Hits {
                 self.more = page.next;
                 self.found = Loadable::Ready(shown);
             }
-            Err(_) if asked.is_some() => {
+            Err(refusal) if asked.is_some() => {
                 self.more = asked;
+                self.refused = Some(refusal);
                 self.found = Loadable::Ready(shown);
             }
             Err(refusal) => {
@@ -156,6 +158,7 @@ impl Pages {
             cx.notify();
         });
         let hits = self.hits.of_mut(mine);
+        hits.refused = None;
         hits.found = match hits.found.take() {
             Loadable::Ready(shown) | Loadable::Reloading(shown, _) => {
                 Loadable::Reloading(shown, task)
@@ -363,6 +366,8 @@ mod tests {
         cx.update(&pages, |view, _, cx| view.more_hits(false, cx));
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (vec![2], true));
+        let says_why = |cx: &TestAppContext| cx.texts().iter().any(|text| text.contains("is down"));
+        assert!(says_why(&cx), "{:?}", cx.texts());
         down.store(false, Ordering::SeqCst);
         cx.update(&pages, |view, _, cx| view.more_hits(false, cx));
         cx.run_until_parked();
@@ -378,10 +383,7 @@ mod tests {
         });
         assert!(failed);
         down.store(false, Ordering::SeqCst);
-        cx.update(&pages, |view, _, cx| {
-            view.search.reset("rules ");
-            view.search_changed(cx);
-        });
+        cx.simulate_click("pages-shared-hits-retry");
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (vec![2], true));
     }

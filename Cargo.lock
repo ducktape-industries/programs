@@ -434,6 +434,7 @@ dependencies = [
  "abi",
  "arena",
  "arena-contract",
+ "identity",
  "serde",
  "view",
 ]
@@ -9795,6 +9796,7 @@ dependencies = [
  "ducklink",
  "harness",
  "harness-contract",
+ "identity",
  "quickchat",
  "quickchat-ask",
  "quickchat-contract",

@@ -3,7 +3,7 @@
 //! kit's look; nearest Expo screen
 //! `mobile/app/(tabs)/forge/[repo]/code/[...path].tsx`. Reads the snapshot
 //! on screen; writes Back.
-use files_contract::{BlobId, SnapshotRow};
+use files_contract::{BlobId, DiffKind, SnapshotRow};
 use view::FontWeight;
 use view::design::{date, grouped};
 
@@ -53,7 +53,7 @@ fn found(view: &Files, row: &SnapshotRow, snapshot: &Snapshot, cx: Cx, k: &Kit) 
                 .child(key_value(words::BLOCK, data(grouped(row.height), k), k))
                 .child(key_value(
                     words::SNAPSHOT,
-                    data(abi::hex(row.id.digest()), k),
+                    crate::ui::history::snapshot_id(view, row.id, cx, k),
                     k,
                 )),
         )
@@ -72,24 +72,28 @@ fn changed(view: &Files, row: &SnapshotRow, snapshot: &Snapshot, cx: Cx, k: &Kit
         return quiet("files-changes-note", note, k);
     }
     let (shown, goes_on) = view.changes_of(snapshot);
+    let (list, made) = view.changes_list((shown, goes_on), cx);
+    let lines = view::keyed(shown, |entry| format!("files/change:{}", entry.path));
+    let lines = lines.enumerate().map(|(at, (id, entry))| {
+        let kind = words::diff_kind(entry.kind);
+        let path = design::one_line(data(entry.path.clone(), k), &k.ladder);
+        let caption = design::row_caption(kind, &k.ladder, &k.theme);
+        let row = design::row(id, &k.ladder, &k.theme)
+            .min_h(k.ladder.row_tall)
+            .aria_label(design::heard([kind.to_owned(), entry.path.clone()]))
+            .when(made.is_lit(at), |row| row.bg(k.theme.surface))
+            .child(design::row_words(path).child(caption));
+        let opens = entry.kind != DiffKind::Removed;
+        let row = row.when(opens, |row| {
+            design::pressed(row.child(design::chevron(&k.ladder, &k.theme)), &k.ladder)
+        });
+        made.option(at, row, false)
+    });
+    let lines: Vec<_> = lines.collect();
     div()
-        .id("files-changes")
         .flex()
         .flex_col()
-        .children(
-            view::keyed(shown, |entry| format!("files/change:{}", entry.path)).map(
-                |(id, entry)| {
-                    let path = design::one_line(data(entry.path.clone(), k), &k.ladder);
-                    design::row(id, &k.ladder, &k.theme)
-                        .min_h(k.ladder.row_tall)
-                        .child(design::row_words(path).child(design::row_caption(
-                            words::diff_kind(entry.kind),
-                            &k.ladder,
-                            &k.theme,
-                        )))
-                },
-            ),
-        )
+        .child(list.flex().flex_col().children(lines))
         .children(goes_on.then(|| crate::ui::history::more_changes(cx, k)))
         .into_any_element()
 }

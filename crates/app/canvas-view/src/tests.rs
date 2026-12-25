@@ -489,6 +489,13 @@ fn a_canvas_link_the_app_opens_shows_that_canvas() {
         page(&cx, PLAN_EDITOR),
         format!("https://grida.co/canvas?room={PLAN_ROOM}")
     );
+    cx.simulate_click("canvas/done");
+    cx.run_until_parked();
+    assert!(
+        cx.find(PLAN_EDITOR).is_none(),
+        "Done goes back to the viewer"
+    );
+    assert!(cx.find(PLAN_VIEWER).is_some() & cx.find("canvas/edit").is_some());
 }
 
 #[test]
@@ -712,6 +719,8 @@ fn under_a_finger_the_viewer_page_draws_the_frames_itself() {
         viewer::page(PLAN_ROOM, "plan.grida", true, &Theme::light())
     );
     assert!(cx.find("canvas/edit").is_none(), "a finger only views");
+    let next = cx.interactivity("canvas/next");
+    assert_eq!(next.aria.disabled, Some(true), "it holds no frame yet");
     assert!(
         cx.find("canvas/list").is_none(),
         "the title row leads to them"

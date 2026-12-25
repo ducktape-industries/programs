@@ -23,10 +23,12 @@ use gesture::{Batch, Drag, Gesture, Hand, Tool};
 use lens::{Lens, Sheet};
 use pending::{Paper, Settlement, Status};
 use read::{BoardRead, History, Settling};
+use said::Notice;
 use scene::Selection;
 use sketch_contract::{Board, Field, Head, Kind, PageRequest, Point, Snapshot, Value, ask};
 use std::collections::BTreeMap;
 use view::Paged;
+use view::accounts::Accounts;
 use view::prelude::*;
 
 #[derive(Default, Clone, Copy, PartialEq, Debug)]
@@ -123,7 +125,7 @@ struct Editor {
     jump: Option<Task<()>>,
     question: agent::Question,
     rejected: Vec<(pending::Draft, String)>,
-    notice: Option<String>,
+    notice: Option<Notice>,
     inline_edit: bool,
     is_recorded: bool,
 }
@@ -152,6 +154,7 @@ pub struct Sketches {
     mine: Option<Paged<Board, Sketches>>,
     creating: Creating,
     answers: design::Answers,
+    accounts: Accounts,
     keys_owed: design::KeysOwed<()>,
     walks: ui::Walks,
     told: ui::Aloud,
@@ -235,6 +238,7 @@ impl View for Sketches {
                 }
                 v.session.ready = true;
                 v.session.account = s.account;
+                v.accounts = Accounts::follow(cx, |v| &mut v.accounts);
                 v.session.chain = s.chain_id;
                 v.mine = None;
                 v.creating = Creating::No;

@@ -413,3 +413,49 @@ fn an_open_in_doubt_is_under_way_until_a_block_tells() {
     assert!(!says(&cx, "Opening the court"), "{:?}", cx.texts());
     assert!(cx.find("play").is_some(), "{:?}", cx.texts());
 }
+
+#[test]
+fn another_player_is_called_by_name() {
+    let mut cx = TestAppContext::new();
+    let _court = cx.host().stand::<Arena>();
+    answers(&mut cx, Court::Ready, None);
+    cx.host().handle::<Query<identity::Identity>>(|query| {
+        let ada = identity::Profile {
+            number: 24,
+            name: "Ada".into(),
+            kind: identity::Kind::User,
+        };
+        let answer = identity::mock::found(&[ada.into()], &query);
+        Ok(answer.unwrap_or_else(|| panic!("unexpected identity query: {query:?}")))
+    });
+    cx.host().handle::<SessionSendInput>(|_| {
+        Ok(Queued {
+            key: vec![8; 32],
+            seq: 11,
+        })
+    });
+    cx.open::<Pulse>();
+    cx.host().stream::<HostSession>().send(Session {
+        connected: true,
+        account: Some(23),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    cx.simulate_click("Join public");
+    cx.run_until_parked();
+    let mut game = Game::default();
+    game.join(23);
+    game.join(24);
+    let state = vec![SessionEntry {
+        key: COURT.to_vec(),
+        value: abi::encode(&game),
+    }];
+    cx.host().stream::<SessionWatch>().send(SessionItem::Reset {
+        tick: 10,
+        at_micros: 0,
+        state,
+    });
+    cx.run_until_parked();
+    let rival = cx.texts().into_iter().find(|line| line.contains("Ada 0"));
+    assert!(rival.is_some(), "{:?}", cx.texts());
+}

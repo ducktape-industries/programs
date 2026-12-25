@@ -675,7 +675,7 @@ impl Files {
                 if is_shown {
                     self.seal_form = None;
                 }
-                self.note = Some(Note::Committed(words::SEALED_DONE.into()));
+                self.did(Note::Committed(words::SEALED_DONE.into()), cx);
             }
             Err(why) if !is_shown => self.note = Some(Note::Refused(why.clone())),
             Err(_) => {}

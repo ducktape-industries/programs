@@ -1,0 +1,112 @@
+//! The address of a link on the open page: the field it is typed in, where typed words lead, and
+//! the link set, changed or taken off the words in hand.
+use pages_contract::BlockId;
+use view::prelude::*;
+
+use crate::Pages;
+
+pub(crate) const FIELD: &str = "pages-link-address";
+
+/// An address being typed for words of `row`, which `stands` says lead somewhere already.
+pub(crate) struct Linking {
+    pub(crate) row: BlockId,
+    pub(crate) address: TextField,
+    pub(crate) stands: bool,
+}
+
+impl Linking {
+    pub(crate) fn leads(&self) -> Option<String> {
+        leads(&self.address.text())
+    }
+}
+
+fn names_its_way(words: &str) -> bool {
+    words.contains("://") | words.starts_with('/') | words.starts_with("mailto:")
+}
+
+pub(crate) fn leads(typed: &str) -> Option<String> {
+    let typed = typed.trim();
+    let is_part = typed.is_empty() | typed.ends_with("://") | typed.contains(char::is_whitespace);
+    (!is_part).then(|| match names_its_way(typed) {
+        true => typed.to_owned(),
+        false => format!("https://{typed}"),
+    })
+}
+
+impl Pages {
+    pub(crate) fn link_words(&mut self, row: BlockId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = &self.doc else { return };
+        let Some((words, stands)) = doc.words_to_link(row) else {
+            return;
+        };
+        self.open_page.menu = None;
+        let inline = doc.row(row).map(|row| &row.block.inline);
+        let marked = stands.filter(|to| inline.is_some_and(|inline| inline.is_marked_to(to)));
+        let words = inline.and_then(|inline| inline.text.get(words));
+        let own = words.filter(|words| marked.is_none() & names_its_way(words.trim()));
+        if let Some(leads) = own.and_then(leads) {
+            return self.set_link(row, Some(leads), window, cx);
+        }
+        self.open_page.linking = Some(Linking {
+            row,
+            stands: marked.is_some(),
+            address: TextField::new(marked.unwrap_or_default()),
+        });
+        self.focus_off(FIELD, window);
+        cx.notify();
+    }
+
+    pub(crate) fn set_link(
+        &mut self,
+        row: BlockId,
+        leads: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_page.linking = None;
+        let linked = self
+            .doc
+            .as_mut()
+            .is_some_and(|doc| doc.link(row, leads.clone()));
+        if linked {
+            self.open_page.link_under = leads.map(|leads| (row, leads));
+            self.settle_labels(cx);
+            self.edited(cx);
+        }
+        self.focus_row(row, window);
+        cx.notify();
+    }
+
+    pub(crate) fn submit_link(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let typed =
+            (self.open_page.linking.as_ref()).and_then(|open| Some((open.row, open.leads()?)));
+        if let Some((row, leads)) = typed {
+            self.set_link(row, Some(leads), window, cx);
+        }
+    }
+
+    pub(crate) fn close_link(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(open) = self.open_page.linking.take() {
+            self.focus_row(open.row, window);
+            cx.notify();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_typed_address_leads_where_it_says_and_a_bare_name_is_a_site() {
+        let to = |typed: &str| leads(typed);
+        assert_eq!(
+            to(" ducktape.run ").as_deref(),
+            Some("https://ducktape.run")
+        );
+        assert_eq!(to("http://a.b/c").as_deref(), Some("http://a.b/c"));
+        assert_eq!(to("/shared/plan.md").as_deref(), Some("/shared/plan.md"));
+        assert_eq!(to("mailto:a@b.c").as_deref(), Some("mailto:a@b.c"));
+        assert_eq!((to(""), to("https://"), to("the plan")), (None, None, None));
+    }
+}

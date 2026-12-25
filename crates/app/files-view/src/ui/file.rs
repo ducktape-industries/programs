@@ -195,7 +195,7 @@ fn body(view: &Files, file: &Opened, node: &NodeRow, cx: Cx, k: &Kit) -> AnyElem
         .into_any_element()
 }
 
-fn video_screen(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
+pub(super) fn video_screen(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
     let quiet = move |sentence: String| {
         design::quiet(sentence, &theme)
@@ -237,9 +237,11 @@ fn video_screen(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
     };
     div()
         .id("files-video-screen")
+        .relative()
         .w_full()
         .h(VIDEO_H)
         .bg(theme.surface)
+        .cursor_pointer()
         .role(Role::Button)
         .aria_label(said)
         .focusable()
@@ -250,6 +252,11 @@ fn video_screen(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
                 .on_state(heard)
                 .size_full(),
         )
+        .when(paused, |screen| {
+            let plays = design::icon("circle-play", k.ladder.icon).text_color(theme.foreground);
+            let middle = div().absolute().inset_0().flex();
+            screen.child(middle.items_center().justify_center().child(plays))
+        })
         .into_any_element()
 }
 

@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use files::DiffKind;
+use view::methods::Submit;
 use view::testing::sweep;
 
 use super::*;
@@ -284,6 +285,45 @@ fn the_history_opens_a_snapshot_with_what_it_changed() {
     assert!(cx.has_text("Say more"));
     assert!(cx.has_text("/home/dev/notes.txt"), "{:?}", cx.texts());
     assert!(cx.has_text(words::diff_kind(DiffKind::Modified)));
+}
+
+#[test]
+fn a_file_a_snapshot_changed_opens() {
+    let net = seeded();
+    let mut cx = phone(&net);
+    tap(&mut cx, "files/place/history");
+    tap(&mut cx, "files/snapshot/2");
+    tap(&mut cx, "files/change:/shared/readme.txt");
+    assert!(cx.has_text("read me"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_deletes_button_says_delete_and_then_that_it_goes() {
+    let net = seeded();
+    let mut cx = phone(&net);
+    tap(&mut cx, "files/place/home");
+    tap(&mut cx, "files/entry/notes.txt");
+    tap(&mut cx, "files/actions");
+    tap(&mut cx, "files/begin/remove");
+    let says = |cx: &TestAppContext| {
+        let submit = cx.interactivity("files/write/submit");
+        (submit.aria.label.clone(), submit.aria.busy)
+    };
+    assert_eq!(says(&cx), (Some(words::DELETE.into()), false));
+    cx.host().never::<Submit<files::Files>>();
+    tap(&mut cx, "files/write/submit");
+    assert_eq!(says(&cx), (Some(words::DELETING.into()), true));
+}
+
+#[test]
+fn a_video_shows_its_first_picture() {
+    let net = seeded();
+    let clip = vec![put(&net, "/shared/clip.mov", &NOT_TEXT)];
+    commit(&net, net.me(), "A clip", clip);
+    let mut cx = phone(&net);
+    tap(&mut cx, "files/place/shared");
+    tap(&mut cx, "files/entry/clip.mov");
+    assert!(cx.find("files-video-poster").is_some(), "{:?}", cx.texts());
 }
 
 #[test]

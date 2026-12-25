@@ -146,13 +146,10 @@ impl Files {
     fn copy(&mut self, link: String, cx: &mut Context<Self>) {
         let ask = cx.host().ask::<ClipboardWrite>(link);
         cx.land(ask, |view, copied, cx| {
-            view.note = match copied {
-                Ok(()) => {
-                    view.answers.give(words::LINK_COPIED, cx);
-                    None
-                }
-                Err(refusal) => Some(Note::Refused(design::sentence(&refusal))),
-            };
+            match copied {
+                Ok(()) => view.did(Note::LinkCopied, cx),
+                Err(refusal) => view.note = Some(Note::Refused(design::sentence(&refusal))),
+            }
             cx.notify();
         })
         .detach();

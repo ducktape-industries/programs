@@ -43,7 +43,7 @@ fn a_history_that_could_not_be_read_says_so_in_its_panel_and_is_read_again_there
     assert!(says(&cx, GONE), "{:?}", cx.texts());
     broken.set(false);
     press(&mut cx, "retry-changes");
-    assert!(says(&cx, "#1 · account 2"), "{:?}", cx.texts());
+    assert!(says(&cx, "#1 · Ada · Edited 1 object"), "{:?}", cx.texts());
     assert!(!says(&cx, GONE));
 }
 
@@ -68,10 +68,10 @@ fn a_history_says_how_many_changes_it_holds_only_once_its_oldest_is_read() {
     press(&mut cx, "control-ellipsis");
     press(&mut cx, "history");
     let told = |cx: &TestAppContext| cx.interactivity("changes").aria.row_count;
-    assert!(says(&cx, "#2 · account 2"), "{:?}", cx.texts());
+    assert!(says(&cx, "#2 · Ada · Edited 1 object"), "{:?}", cx.texts());
     assert_eq!(told(&cx), None);
     press(&mut cx, "more-changes");
-    assert!(says(&cx, "#1 · account 2"), "{:?}", cx.texts());
+    assert!(says(&cx, "#1 · Ada · Edited 1 object"), "{:?}", cx.texts());
     assert_eq!(told(&cx), Some(2));
 }
 
@@ -294,6 +294,59 @@ fn a_change_found_while_a_label_is_typed_leaves_the_words() {
         .handle::<Asked<sketch::Sketch>>(move |query| Ok(node.borrow().answer(query)));
     cx.host().answer_held::<Asked<sketch::Sketch>>();
     cx.run_until_parked();
-    assert!(says(&cx, "Change 1 ·"), "{:?}", cx.texts());
+    assert!(says(&cx, "Change 1 · Ada"), "{:?}", cx.texts());
     assert_eq!(cx.field_text("label").as_deref(), Some("Packing"));
+}
+
+#[test]
+fn a_change_is_told_by_who_made_it_and_what_it_did() {
+    let names = view::accounts::Names::default();
+    let told = |reason, title: Option<&str>, objects| {
+        let mut change = commit(2, "drawn", 4).change;
+        change.reason = reason;
+        change.title = title.map(str::to_owned);
+        change.objects = objects;
+        crate::said::change(&change, &names)
+    };
+    assert_eq!(told(Reason::Edit, None, 1), "#4 · Edited 1 object");
+    assert_eq!(told(Reason::Edit, Some("Plan"), 0), "#4 · Named it Plan");
+    assert_eq!(told(Reason::Undo(3), None, 2), "#4 · Undid #3");
+    assert_eq!(told(Reason::Redo(3), None, 2), "#4 · Redid #3");
+}
+
+#[test]
+fn a_copy_from_more_is_answered_there_and_can_be_pasted_at_once() {
+    let held = Held::default();
+    held.borrow_mut().packets.push(commit(2, "drawn", 1));
+    let mut cx = on_board(&held);
+    cx.simulate_focus("paper");
+    cx.simulate_key_down("paper", "ctrl-a");
+    press(&mut cx, "control-ellipsis");
+    assert_eq!(cx.interactivity("paste").aria.disabled, Some(true));
+    press(&mut cx, "copy");
+    assert_eq!(cx.answers(), [(1, "Copied")]);
+    assert!(cx.interactivity("paste").on_click.is_some());
+}
+
+#[test]
+fn a_shelf_says_it_is_read_then_that_it_is_empty_and_that_a_board_is_on_its_way() {
+    const READING: &str = "Reading your boards";
+    const EMPTY: &str = "You have made no board yet.";
+    let held = Held::default();
+    let mut cx = handled(&held);
+    cx.host().never::<Asked<sketch::Sketch>>();
+    cx.open::<Sketches>();
+    go(&mut cx, "");
+    seat(&mut cx, 1);
+    assert!(cx.has_text(READING), "{:?}", cx.texts());
+    assert!(!cx.has_text(EMPTY));
+    let node = held.clone();
+    cx.host()
+        .handle::<Asked<sketch::Sketch>>(move |query| Ok(node.borrow().answer(query)));
+    cx.host().answer_held::<Asked<sketch::Sketch>>();
+    cx.run_until_parked();
+    assert!(!cx.has_text(READING));
+    assert!(cx.has_text(EMPTY), "{:?}", cx.texts());
+    press(&mut cx, "create");
+    assert!(cx.interactivity("create").aria.busy);
 }

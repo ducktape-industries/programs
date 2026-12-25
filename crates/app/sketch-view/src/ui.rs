@@ -35,6 +35,19 @@ impl Kit {
             .small()
             .into_any_element()
     }
+    fn copies(&self, enabled: bool, answer: Option<u64>, cx: Cx) -> AnyElement {
+        let tap = cx.listener(|v: &mut Sketches, pressed: &ClickEvent, w, cx| {
+            v.presses(pressed, w, cx, |v, cx| {
+                v.copy();
+                v.answers.give(COPY, cx);
+            })
+        });
+        design::button(COPY, "Copy", &self.l, &self.t, tap)
+            .result("Copied", answer)
+            .enabled(enabled)
+            .small()
+            .into_any_element()
+    }
     fn press(
         &self,
         id: String,
@@ -77,6 +90,17 @@ impl Kit {
             cx,
             act,
         )
+    }
+    fn creates(&self, view: &Sketches, cx: Cx) -> AnyElement {
+        let is_on_its_way = view.is_creating();
+        let tap = cx.listener(|v: &mut Sketches, pressed: &ClickEvent, w, cx| {
+            v.presses(pressed, w, cx, Sketches::create)
+        });
+        design::button("create", "New board", &self.l, &self.t, tap)
+            .enabled(view.can_create() | is_on_its_way)
+            .busy(is_on_its_way)
+            .small()
+            .into_any_element()
     }
     fn retry(&self, what: Unread, cx: Cx) -> AnyElement {
         self.button("retry", "Retry", true, cx, move |v, cx| {
@@ -132,6 +156,7 @@ impl Kit {
 }
 const MY_BOARDS: &str = "My boards";
 const COPY_LINK: &str = "control-link";
+const COPY: &str = "copy";
 
 fn row() -> Div {
     div().flex().items_center()
@@ -377,7 +402,7 @@ impl Sketches {
                     .text_color(k.t.muted)
                     .child("Anyone on this network can see and edit these boards."),
             );
-        pane = pane.child(k.button("create", "New board", self.can_create(), cx, Self::create));
+        pane = pane.child(k.creates(self, cx));
         let mine = self.mine.as_ref();
         if let Creating::Refused(why) = &self.creating {
             pane = pane.child(why.clone());
@@ -403,6 +428,20 @@ impl Sketches {
                 k.line(&made, at, id, title(board), None)
             });
             pane = pane.child(list.flex().flex_col().gap(space::SM).children(lines));
+        }
+        if mine.is_some_and(Paged::is_loading) {
+            pane = pane.child(design::waiting(
+                "boards-reading",
+                "Reading your boards",
+                &k.t,
+            ));
+        }
+        let has_none = mine.is_some_and(|mine| {
+            !mine.is_loading() & mine.failed().is_none() & mine.rows().is_empty()
+        });
+        if has_none {
+            let none = design::quiet("You have made no board yet.", &k.t);
+            pane = pane.child(none.id("boards-none"));
         }
         if let Some(mine) = mine.filter(|mine| mine.goes_on()) {
             pane = pane.child(k.button(
@@ -683,9 +722,9 @@ impl Sketches {
                 div().id("saving").child("Saving"),
                 &k.t,
             ))
-        } else if let Some(text) = &e.notice {
+        } else if let Some(notice) = &e.notice {
             strip
-                .child(text.clone())
+                .child(notice.words(self.accounts.names()))
                 .child(k.icon("x", "Dismiss", true, cx, |v, _| v.editor.notice = None))
         } else if e.question.opened.is_some() {
             strip

@@ -13,6 +13,7 @@ use arena_contract::practice::{self, Practice};
 use arena_contract::{CADENCE, COURT, Contract as Arena, Court, Lobby, RELAYS, ROOM, RUSH};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use view::accounts::{Accounts, Names, Principal};
 use view::design::{Said, Told};
 use view::prelude::*;
 use view::{AnimationFrame, AnimationFrameRequest};
@@ -27,6 +28,7 @@ pub struct Pulse {
 struct Ui {
     seat: Session,
     whose: view::Whose,
+    accounts: Accounts,
     lobby: Reread<Lobby>,
     opening: Option<Task<()>>,
     stage: Stage,
@@ -49,7 +51,7 @@ enum Stage {
     Practice(Box<Solo>),
 }
 
-fn pilot_name(id: u64, me: u64) -> String {
+fn pilot_name(id: u64, me: u64, names: &Names) -> String {
     if id == me {
         return "You".into();
     }
@@ -61,7 +63,7 @@ fn pilot_name(id: u64, me: u64) -> String {
             _ => {}
         }
     }
-    format!("#{id}")
+    names.member(&Principal::Account(id))
 }
 
 impl Stage {
@@ -201,6 +203,7 @@ impl View for Pulse {
             }
         })
         .detach();
+        self.ui.accounts = Accounts::follow(cx, |v| &mut v.ui.accounts);
         cx.observe_self(Self::animate).detach();
     }
 }
@@ -212,6 +215,7 @@ impl Pulse {
             == (held.account, &held.chain_id, &held.signer);
         let is_same_link = seat.connected == held.connected;
         if self.ui.whose.changes(&seat) {
+            self.ui.accounts = Accounts::follow(cx, |v| &mut v.ui.accounts);
             self.ui.opening = None;
             self.ui.warning = None;
         }

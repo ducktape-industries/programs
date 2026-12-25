@@ -17,12 +17,11 @@ pub(crate) struct Aloud {
 
 impl Files {
     pub(crate) fn aloud(&self, cx: &App) -> [Stateful<Div>; 4] {
-        let note = self.note.as_ref().map(|note| match note {
-            Note::Refused(_) => Said::alert(words::note(note)),
-            Note::Committed(_) | Note::Saved(_) | Note::GoneAlready(_) => {
-                Said::polite(words::note(note))
-            }
-        });
+        let refused = self
+            .note
+            .as_ref()
+            .filter(|note| matches!(note, Note::Refused(_)));
+        let note = refused.map(|note| Said::alert(words::note(note)));
         let opened = match self.page() {
             Route::File(path) => self.file_at(path).map(|_| words::opened(name_of(path))),
             Route::Snapshot(id) => self.snapshot_at(*id).and_then(|snapshot| {

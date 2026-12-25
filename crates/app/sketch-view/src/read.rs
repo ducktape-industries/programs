@@ -148,6 +148,7 @@ pub async fn change(host: Host, board: u64, number: u64) -> Result<Vec<Packet>, 
 
 use crate::{
     Panel, Sketches,
+    said::Notice,
     scene::{between, enclose},
 };
 impl Sketches {
@@ -184,7 +185,7 @@ impl Sketches {
             return;
         };
         if !(1..=self.editor.number()).contains(&n) {
-            self.editor.notice = Some("No such change".into());
+            self.editor.notice = Some(Notice::Said("No such change".into()));
             cx.notify();
             return;
         }
@@ -195,7 +196,7 @@ impl Sketches {
             match result {
                 Ok(packets) => {
                     let scene = &e.paper.scene;
-                    let author = packets.first().map(|p| p.change.by).unwrap_or_default();
+                    let by = packets.first().map(|p| p.change.by).unwrap_or_default();
                     let mut deleted = Vec::new();
                     let mut areas = Vec::new();
                     e.selected.clear();
@@ -214,18 +215,17 @@ impl Sketches {
                             }
                         }
                     }
-                    let suffix = if deleted.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" · Deleted: {}", deleted.join(", "))
-                    };
-                    e.notice = Some(format!("Change {n} · account {author}{suffix}"));
+                    e.notice = Some(Notice::Change {
+                        number: n,
+                        by,
+                        deleted,
+                    });
                     if e.panel.typing().is_none() {
                         e.panel = Panel::None;
                     }
                     e.fit_to(areas.into_iter().reduce(enclose));
                 }
-                Err(err) => e.notice = Some(err.message),
+                Err(err) => e.notice = Some(Notice::Said(err.message)),
             }
             cx.notify();
         }));

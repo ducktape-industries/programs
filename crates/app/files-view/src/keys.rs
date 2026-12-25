@@ -1,6 +1,6 @@
 //! Files by keys: the lists the arrows walk, where the person stands in each as folders change under
 //! them, and the keys that open a row's menu or go up a folder.
-use files_contract::{EntryRow, SnapshotRow};
+use files_contract::{DiffEntry, DiffKind, EntryRow, SnapshotRow};
 use view::design::{self, Presses, Rows, Stand};
 use view::prelude::*;
 use view::{Div, Keystroke, Paged, Stateful};
@@ -11,11 +11,13 @@ use crate::{Cx, Files, words};
 
 pub(crate) const ENTRIES: &str = "files-entries";
 const SNAPSHOTS: &str = "files-snapshots";
+const CHANGES: &str = "files-changes";
 
 #[derive(Default)]
 pub(crate) struct Keys {
     pub(crate) entries: Stand,
     pub(crate) snapshots: Stand,
+    changes: Stand,
     wanted: bool,
     menu_opened_the_form: bool,
 }
@@ -127,6 +129,31 @@ impl Files {
         let stand = &self.keys.snapshots;
         let list = design::options(SNAPSHOTS, words::HISTORY, stand, held, stands);
         design::partly(list, self.history.as_ref().is_some_and(Paged::goes_on))
+    }
+
+    pub(crate) fn changes_list(
+        &self,
+        (changes, goes_on): (&[DiffEntry], bool),
+        cx: Cx,
+    ) -> (Stateful<Div>, Rows) {
+        let held = changes.iter().map(|change| {
+            let row = Presses::of(change.path.clone());
+            if change.kind == DiffKind::Removed {
+                return row.idle();
+            }
+            let path = change.path.clone();
+            row.press(cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| {
+                view.open_path(path.clone(), cx)
+            }))
+        });
+        let held: Vec<_> = held.collect();
+        let stands = cx.processor(|view: &mut Files, stand: Stand, _, cx| {
+            view.keys.changes = stand;
+            cx.notify();
+        });
+        let stand = &self.keys.changes;
+        let list = design::options(CHANGES, words::CHANGES, stand, held, stands);
+        design::partly(list, goes_on)
     }
 
     fn key_in_the_folder(

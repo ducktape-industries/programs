@@ -16,6 +16,7 @@
 use std::collections::BTreeMap;
 
 use files_contract::{BlobId, Change, Content, NodeRow, Ownership, Party};
+use policy_view::item::{self, Found};
 use policy_view::link;
 use view::methods::{BlobBody, NewBlob, PutBlobs};
 use view::prelude::*;
@@ -150,6 +151,7 @@ pub(crate) struct Form {
     pub(crate) contents: Vec<Content>,
     pub(crate) list: ListChoice,
     pub(crate) listed: TextField,
+    pub(crate) writers: Vec<Party>,
     pub(crate) message: TextField,
     pub(crate) problem: Option<String>,
     pub(crate) refused: Option<String>,
@@ -194,6 +196,7 @@ impl Form {
             contents: Vec::new(),
             list: ListChoice::default(),
             listed: TextField::default(),
+            writers: Vec::new(),
             message: TextField::default(),
             problem: None,
             refused: None,
@@ -279,7 +282,51 @@ impl Form {
             self.contents.clear();
         }
         self.sending = true;
-        self.send(cx);
+        let names_writers = self.takes_list() & matches!(self.list, ListChoice::Listed);
+        match names_writers {
+            true => self.find_writers(cx),
+            false => self.send(cx),
+        }
+        cx.notify();
+    }
+
+    fn find_writers(&mut self, cx: &mut Context<Self>) {
+        let typed = names_in(&self.listed.text());
+        let problem = match built(self) {
+            Err(problem) => Some(problem),
+            Ok(_) => typed.is_empty().then(|| words::LIST_SOMEONE.to_owned()),
+        };
+        if let Some(problem) = problem {
+            return self.stop(problem);
+        }
+        let host = cx.host();
+        let work = async move {
+            let mut writers = Vec::new();
+            for name in typed {
+                match item::find(host.clone(), name.clone()).await {
+                    Ok(Found::Party(party, _)) => writers.extend(link::listed(&party)),
+                    Ok(Found::Nobody) => return Err(words::nobody_named(&name)),
+                    Ok(Found::Several) => return Err(words::several_named(&name)),
+                    Err(refusal) => return Err(design::sentence(&refusal)),
+                }
+            }
+            Ok(writers)
+        };
+        cx.see_out(work, |form, found, cx| form.found_writers(found, cx));
+    }
+
+    fn found_writers(&mut self, found: Result<Vec<Party>, String>, cx: &mut Context<Self>) {
+        if self.is_stopped {
+            return cx.emit(Wrote::Stopped);
+        }
+        match found {
+            Ok(writers) => {
+                self.writers = writers;
+                self.send(cx);
+            }
+            Err(problem) if self.is_closed => self.ends_unlanded(problem, cx),
+            Err(problem) => self.stop(problem),
+        }
         cx.notify();
     }
 
@@ -664,7 +711,7 @@ impl Files {
                     self.show_sheet(None, cx);
                 }
                 changes.iter().for_each(|change| self.follow(change));
-                self.note = Some(Note::Committed(message.clone()));
+                self.did(Note::Committed(message.clone()), cx);
                 self.read_all(cx);
             }
             Wrote::RefusedUnseen(_) if form.get().write.takes_text() => {
@@ -678,7 +725,7 @@ impl Files {
                     self.show_sheet(None, cx);
                 }
                 self.follow(&Change::Remove { path: path.clone() });
-                self.note = Some(Note::GoneAlready(path.clone()));
+                self.did(Note::GoneAlready(path.clone()), cx);
                 self.read_all(cx);
             }
             Wrote::RefusedUnseen(problem) => self.note = Some(Note::Refused(problem.clone())),
@@ -785,25 +832,15 @@ pub(crate) fn write_list(form: &Form) -> Result<Option<(String, Ownership)>, Str
         ListChoice::AsItsFolder => return Ok(None),
         ListChoice::OnlyMe => Ownership::Owner,
         ListChoice::Anyone => Ownership::Anyone,
-        ListChoice::Listed => {
-            let parties = parties(&form.listed.text());
-            if parties.is_empty() {
-                return Err(words::LIST_SOMEONE.into());
-            }
-            Ownership::Listed(parties)
-        }
+        ListChoice::Listed => Ownership::Listed(form.writers.clone()),
     };
     Ok(Some((path_in(folder, &form.name.text())?, list)))
 }
 
-pub(crate) fn parties(typed: &str) -> Vec<Party> {
-    typed
-        .split([',', ' '])
-        .filter(|word| !word.is_empty())
-        .map(|word| match word.parse::<u64>() {
-            Ok(number) => Party::Account(number),
-            Err(_) => Party::Program(word.to_owned()),
-        })
+pub(crate) fn names_in(typed: &str) -> Vec<String> {
+    (typed.split(',').map(str::trim))
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
         .collect()
 }
 

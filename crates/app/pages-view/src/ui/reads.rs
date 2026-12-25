@@ -112,7 +112,7 @@ pub(super) struct Reads {
     selected: Rc<Vec<u64>>,
     led_to: Option<BlockId>,
     struck: BTreeSet<BlockId>,
-    acted_on: [Option<BlockId>; 4],
+    acted_on: [Option<BlockId>; 6],
     caret: Option<BlockId>,
     under_a_finger: Option<BlockId>,
     folding: Option<BlockId>,
@@ -123,7 +123,7 @@ pub(super) struct Reads {
     embeds: BTreeMap<BlockId, bool>,
     stored: Option<Rc<Stored>>,
     labels: u64,
-    pictures: BTreeMap<String, Option<Picture>>,
+    pictures: BTreeMap<String, (bool, Option<Picture>)>,
     side_w: Option<f32>,
     placed: BTreeMap<Line, Placing>,
     slides_within: Option<Line>,
@@ -170,6 +170,8 @@ impl Reads {
                 open.menu.as_ref().map(|menu| menu.row),
                 open.link_under.as_ref().map(|(row, _)| *row),
                 open.talk.open,
+                open.copied,
+                open.linking.as_ref().map(|linking| linking.row),
             ],
             caret: open.focus.caret().map(|words| words.block),
             under_a_finger: open.in_hand.filter(|_| k.ladder.touch),
@@ -181,7 +183,8 @@ impl Reads {
             embeds: embeds.map(|((_, row), open)| (*row, *open)).collect(),
             stored: view.stored.ready().cloned(),
             labels: view.labels.moved(),
-            pictures: (pictures.map(|(path, picture)| (path.clone(), picture.shown.clone())))
+            pictures: pictures
+                .map(|(path, picture)| (path.clone(), (picture.is_read, picture.shown.clone())))
                 .collect(),
             side_w: super::side_w(view),
             placed: open.listed.placed(),

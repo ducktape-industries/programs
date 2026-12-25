@@ -108,6 +108,15 @@ pub(super) fn handled(held: &Held) -> TestAppContext {
     let node = held.clone();
     cx.host()
         .handle::<Asked<sketch::Sketch>>(move |query| Ok(node.borrow().answer(query)));
+    cx.host().handle::<Asked<identity::Identity>>(|query| {
+        let ada = identity::Profile {
+            number: 2,
+            name: "Ada".into(),
+            kind: identity::Kind::User,
+        };
+        let answer = identity::mock::found(&[ada.into()], &query);
+        Ok(answer.unwrap_or_else(|| panic!("unexpected identity query: {query:?}")))
+    });
     cx.host().never::<Submit<sketch::Sketch>>();
     cx.host().runs(&[quickchat::PROGRAM]);
     cx

@@ -5,7 +5,6 @@ use view::design::{self, SidePane, space};
 use view::prelude::*;
 use view::{Anchor, Div, Edges, Point, Stateful, relative};
 
-use crate::places::LevelAt;
 use crate::unsent::Saving;
 use crate::{Cx, Kit, Pages, Side, more, words};
 
@@ -18,6 +17,7 @@ mod fresh;
 mod here;
 pub(crate) mod history;
 mod light;
+mod linking;
 mod offer;
 pub(crate) mod phone;
 mod reads;
@@ -159,9 +159,7 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         let list = (folder.is_some() & !searching)
             .then(|| tree::list(view, format!("{id}-list"), label, mine, false, cx, k))
             .flatten();
-        let loading =
-            (view.places.level(LevelAt::of(mine, None))).is_some_and(|top| top.is_loading());
-        let empty = list.is_none() & !searching & !loading;
+        let unlisted = (list.is_none() & !searching).then(|| tree::unlisted(view, id, mine, k));
         let new = folder.clone().map(|folder| {
             let make = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
                 view.new_page(folder.clone(), cx)
@@ -182,15 +180,7 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
             .child(design::section_head(id, label, &k.ladder, &theme).children(new))
             .children(list)
             .children(hits)
-            .when(empty, |list| {
-                list.child(
-                    div()
-                        .px(space::BLOCK)
-                        .text_color(theme.muted)
-                        .text_size(design::text::SECONDARY)
-                        .child(words::NONE_YET),
-                )
-            })
+            .children(unlisted)
     };
     let changed =
         cx.listener(|view: &mut Pages, _: &view::wire::TextChange, _, cx| view.search_changed(cx));

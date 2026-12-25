@@ -51,8 +51,8 @@ fn cause(failure: &Failure) -> String {
     }
 }
 
-fn outcome(win: Victory, me: u64) -> String {
-    let name = pilot_name(win.winner(), me);
+fn outcome(win: Victory, me: u64, names: &Names) -> String {
+    let name = pilot_name(win.winner(), me, names);
     let by = match win {
         Victory::Core(_) => "core",
         Victory::Knockout(_) => "KO",
@@ -66,7 +66,7 @@ struct Race {
     read: String,
 }
 
-fn race(round: &Round, me: u64) -> Option<Race> {
+fn race(round: &Round, me: u64, names: &Names) -> Option<Race> {
     let rush = &round.rush;
     let pilots = &round.game.pilots;
     let score = rush.points(me, pilots.get(&me)?);
@@ -75,7 +75,7 @@ fn race(round: &Round, me: u64) -> Option<Race> {
         .filter(|(id, _)| **id != me)
         .map(|(&id, ship)| (rush.points(id, ship), id))
         .max();
-    let rival = rival.map(|(other, id)| format!("{} {other}", pilot_name(id, me)));
+    let rival = rival.map(|(other, id)| format!("{} {other}", pilot_name(id, me, names)));
     let of = |goal: String, between: &str| match &rival {
         Some(rival) => format!("You {goal}{between}{rival}"),
         None => format!("You {goal}"),
@@ -163,11 +163,12 @@ impl Render for Pulse {
 impl Pulse {
     fn told(&self, cx: &App) -> [Stateful<Div>; 2] {
         let standing = self.ui.stage.standing();
+        let names = self.ui.accounts.names();
         let won = standing.and_then(|(round, me)| {
             let win = round.rush.champion?;
-            Some(Said::polite(format!("{}.", outcome(win, me))))
+            Some(Said::polite(format!("{}.", outcome(win, me, names))))
         });
-        let score = standing.and_then(|(round, me)| race(round, me));
+        let score = standing.and_then(|(round, me)| race(round, me, names));
         let score = score.map(|score| Said::polite(score.read));
         [
             self.ui.outcomes.tells("arena-won", won, cx),
@@ -242,12 +243,13 @@ impl Pulse {
         });
         let mut bar = div().flex().items_center().gap(space::SM).children(named);
         let joined = self.joined();
+        let names = self.ui.accounts.names();
         if joined {
             let score = self
                 .ui
                 .stage
                 .standing()
-                .and_then(|(round, me)| race(round, me));
+                .and_then(|(round, me)| race(round, me, names));
             let leave = (!ladder.touch).then(|| self.leave_button(ladder, t, cx));
             let standing = div()
                 .id("arena-standing")
@@ -277,6 +279,7 @@ impl Pulse {
         let mut stage = div().relative().flex_1().min_h(least).overflow_hidden();
         let solo = cx.listener(|v: &mut Pulse, _: &ClickEvent, w, cx| v.practice(w, cx));
         let finished = self.ui.stage.result();
+        let names = self.ui.accounts.names();
         if let Some(win) = finished {
             let me = practice::PLAYER;
             stage = stage
@@ -286,7 +289,7 @@ impl Pulse {
                 .items_center()
                 .justify_center()
                 .gap(space::LG)
-                .child(div().font_weight(t.strong).child(outcome(win, me)));
+                .child(div().font_weight(t.strong).child(outcome(win, me, names)));
             if let Some((round, _)) = self.ui.stage.standing() {
                 let kos = round.game.pilots[&me].score;
                 let cores = round.rush.captures.get(&me).copied().unwrap_or_default();
@@ -304,7 +307,7 @@ impl Pulse {
                 .ui
                 .stage
                 .standing()
-                .and_then(|(round, me)| round.rush.champion.map(|win| outcome(win, me)));
+                .and_then(|(round, me)| round.rush.champion.map(|win| outcome(win, me, names)));
             if let Some(last) = last {
                 body = body.child(design::quiet(format!("Last round: {last}"), t));
             }

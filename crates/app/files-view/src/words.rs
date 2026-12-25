@@ -117,11 +117,19 @@ pub const SAME_PATH: &str = "It is at that path already.";
 
 pub const NAME: &str = "Name";
 pub const WHO_WRITES: &str = "Who may write it";
-pub const LISTED: &str = "Account numbers and programs";
-pub const LIST_SOMEONE: &str =
-    "List the account numbers and programs that may write it, like 7, 12, harness.";
+pub const LISTED: &str = "Names or account numbers, with commas between";
+pub const LIST_SOMEONE: &str = "Type who may write it: names or account numbers.";
 pub const AS_ITS_FOLDER_NOTE: &str =
     "No list of its own: the nearest list above it decides, and with none, anyone writes it.";
+
+pub fn nobody_named(name: &str) -> String {
+    format!("No account goes by {name}.")
+}
+
+pub fn several_named(name: &str) -> String {
+    format!("Several accounts go by {name}: type the number.")
+}
+
 pub const NEW_PATH: &str = "New path";
 pub const TEXT: &str = "Text";
 pub const MESSAGE: &str = "Message";
@@ -142,6 +150,7 @@ pub const EDIT_IN_PAGES: &str = "Edit in Pages";
 pub const SHOW_CODE: &str = "Code";
 pub const TARGET: &str = "Points to";
 pub const SNAPSHOT: &str = "Snapshot";
+pub const SNAPSHOT_ID: &str = "snapshot id";
 pub const AUTHOR: &str = "By";
 pub const TIME: &str = "Time";
 pub const BLOCK: &str = "Block";
@@ -301,15 +310,21 @@ pub fn form_title(write: &Write) -> String {
     }
 }
 
-/// The commit button: Commit; an upload's files going to the network,
-/// how far they are; then, sent, that it waits on its answer.
-pub fn commit(sending: bool, progress: Option<(u64, u64)>) -> String {
+pub fn turns(write: &Write) -> [&'static str; 2] {
+    match write {
+        Write::Remove { .. } => [DELETE, DELETING],
+        _ => [COMMIT, COMMITTING],
+    }
+}
+
+pub fn commit(write: &Write, sending: bool, progress: Option<(u64, u64)>) -> String {
+    let [rests, goes] = turns(write);
     match (sending, progress) {
         (true, Some((held, all))) if held < all => {
             format!("Sending {} of {}", grouped(held + 1), grouped(all))
         }
-        (true, _) => COMMITTING.into(),
-        (false, _) => COMMIT.into(),
+        (true, _) => goes.into(),
+        (false, _) => rests.into(),
     }
 }
 
@@ -401,6 +416,7 @@ pub fn note(note: &Note) -> String {
         Note::Committed(message) => format!("Committed: {message}"),
         Note::GoneAlready(path) => format!("{} was deleted already", name_of(path)),
         Note::Saved(name) => format!("Saved {name}"),
+        Note::LinkCopied => LINK_COPIED.to_owned(),
         Note::Refused(why) => why.clone(),
     }
 }

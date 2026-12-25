@@ -1314,6 +1314,30 @@ impl Doc {
         row.hand().draw_marks();
     }
 
+    pub(crate) fn words_to_link(
+        &self,
+        id: u64,
+    ) -> Option<(std::ops::Range<usize>, Option<String>)> {
+        let row = self.row(id).filter(|row| row.block.kind.has_inline())?;
+        let chosen = row.selection();
+        match row.block.inline.link_over(&chosen) {
+            Some((link, leads)) => Some((link, Some(leads))),
+            None => (!chosen.is_empty()).then_some((chosen, None)),
+        }
+    }
+
+    pub(crate) fn link(&mut self, id: u64, leads: Option<String>) -> bool {
+        let Some((words, _)) = self.words_to_link(id) else {
+            return false;
+        };
+        let Some(row) = self.row_mut(id) else {
+            return false;
+        };
+        row.block.inline.link(words, leads);
+        row.hand().draw_marks();
+        true
+    }
+
     pub(crate) fn toggle_open(&mut self, id: u64) {
         self.reshaped();
         let kind = self.row_mut(id).map(|row| &mut row.block.kind);

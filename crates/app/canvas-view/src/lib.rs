@@ -188,6 +188,7 @@ impl Render for Canvas {
             .flex_col()
             .child(div().flex_1().min_h_0().child(editor))
             .children(self.kept(window, cx))
+            .child(self.editing(window, cx))
             .into_any_element()
     }
 }
@@ -554,6 +555,7 @@ impl Canvas {
                 &theme,
                 press,
             )
+            .enabled(!frames.is_empty())
         };
         let list = (!ladder.touch).then(|| {
             let shelve = cx.listener(|view: &mut Canvas, event: &ClickEvent, window, cx| {
@@ -649,6 +651,28 @@ impl Canvas {
             .child(bar)
             .child(told)
             .into_any_element()
+    }
+
+    fn editing(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let theme = *cx.global::<Theme>();
+        let ladder = window.ladder();
+        let press = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| {
+            view.forget_pieces(cx);
+            view.viewing = true;
+            cx.notify();
+        });
+        let file = design::quiet(file_of(&self.room), &theme);
+        div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(design::space::XS)
+            .px(design::space::MD)
+            .py(design::space::SM)
+            .border_t_1()
+            .border_color(theme.border)
+            .child(div().flex_1().min_w_0().truncate().child(file))
+            .child(design::button("canvas/done", "Done", &ladder, &theme, press).small())
     }
 
     fn kept(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Stateful<Div>> {

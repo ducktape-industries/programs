@@ -291,7 +291,7 @@ impl Sketches {
             let shown = range.filter_map(|at| Some((at, *ids.get(at)?)));
             let lines = shown.filter_map(|(at, id)| {
                 let o = e.paper.scene.objects.get(&id)?;
-                let label = format!("#{id} · {:?} {}", o.kind, o.text());
+                let label = said::listed(o);
                 let said = Some(e.listed_said(id));
                 Some(kit.line(&made, at, format!("find-{id}"), label, said))
             });
@@ -316,13 +316,7 @@ impl Sketches {
         let single = e.selected.len() == 1;
         let mut pane = column();
         if k.compact {
-            pane = pane.child(k.tools(e, true, cx)).child(k.button(
-                "link",
-                "Copy board link",
-                true,
-                cx,
-                Self::share,
-            ));
+            pane = pane.child(k.tools(e, true, cx));
         }
         pane = pane
             .child(k.button("history", "Changes", true, cx, |v, cx| v.history(cx)))
@@ -363,10 +357,7 @@ impl Sketches {
                 e.fit_to(e.paper.scene.covering(&e.selected));
                 e.panel = Panel::None;
             }))
-            .child(k.button("copy", "Copy", has, cx, |v, _| {
-                v.copy();
-                v.close();
-            }))
+            .child(k.copies(has, self.answers.of(COPY, cx), cx))
             .child(k.button("paste", "Paste", e.copy.is_some(), cx, |v, cx| {
                 v.paste(cx);
                 v.close();
@@ -516,10 +507,7 @@ impl Sketches {
             let (list, made) = design::partly(list, changes.goes_on());
             let lines = changes.rows().iter().enumerate().map(|(at, row)| {
                 let n = row.number;
-                let label = format!(
-                    "#{n} · account {} · {:?} · {} objects",
-                    row.by, row.reason, row.objects
-                );
+                let label = said::change(row, self.accounts.names());
                 k.line(&made, at, format!("change-{n}"), label, None)
             });
             pane = pane.child(list.flex().flex_col().gap(space::SM).children(lines));

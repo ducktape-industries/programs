@@ -220,7 +220,7 @@ fn verbs(form: &Form, cx: Cx, k: &Kit) -> Div {
     let cancel = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.close_sheet(cx));
     let commit =
         cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.with_form(Form::submit, cx));
-    let verb = words::commit(form.sending, form.progress());
+    let verb = words::commit(&form.write, form.sending, form.progress());
     design::form_verbs(
         design::button(
             "files/write/cancel",
@@ -232,6 +232,8 @@ fn verbs(form: &Form, cx: Cx, k: &Kit) -> Div {
         .kind(design::Kind::Quiet),
         design::button("files/write/submit", verb, &k.ladder, &k.theme, commit)
             .kind(design::Kind::Primary)
-            .enabled(form.committable()),
+            .turns(words::turns(&form.write))
+            .enabled(form.committable())
+            .busy(form.sending),
     )
 }

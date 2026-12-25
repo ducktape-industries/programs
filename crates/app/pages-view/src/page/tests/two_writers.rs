@@ -17,19 +17,19 @@ use crate::hand::field_id;
 use crate::sync::{Tree, diff};
 use crate::unsent::Saving;
 
-const ADA: u64 = 15;
+pub(super) const ADA: u64 = 15;
 const BO: u64 = 16;
 const SHARED: PageId = 3;
 
 /// The pages program as the one node both screens ask, and the block it is at.
 #[derive(Clone)]
-struct Net(MockHost, Rc<Cell<u64>>);
+pub(super) struct Net(MockHost, Rc<Cell<u64>>);
 
 fn paragraph(block: BlockId, after: Option<BlockId>, text: &str) -> BlockEdit {
     put(block, None, after, Kind::Paragraph, text)
 }
 
-fn put(
+pub(super) fn put(
     block: BlockId,
     parent: Option<BlockId>,
     after: Option<BlockId>,
@@ -47,7 +47,7 @@ fn put(
 }
 
 impl Net {
-    fn holding(blocks: Vec<BlockEdit>) -> Self {
+    pub(super) fn holding(blocks: Vec<BlockEdit>) -> Self {
         let net = Net(MockHost::default(), Rc::new(Cell::new(3)));
         let made = Op::CreatePage {
             page: SHARED,
@@ -61,7 +61,7 @@ impl Net {
     }
 
     /// The paragraphs 5, 6 and on, one of each text.
-    fn of(texts: &[&str]) -> Self {
+    pub(super) fn of(texts: &[&str]) -> Self {
         let blocks = (5..).zip(texts);
         let after = |id: BlockId| Some(id - 1).filter(|id| *id >= 5);
         Net::holding(
@@ -124,7 +124,7 @@ impl Net {
         }
     }
 
-    fn tree(&self) -> Tree {
+    pub(super) fn tree(&self) -> Tree {
         let every = Query::Blocks {
             page: SHARED,
             list: PageRequest::every(),
@@ -150,14 +150,14 @@ fn texts_under(page: &Tree, parent: Option<BlockId>) -> Vec<String> {
 }
 
 /// One person's screen on the page, the ops it sends held back while `holds`.
-struct Desk {
-    cx: TestAppContext,
-    pages: Entity<Pages>,
+pub(super) struct Desk {
+    pub(super) cx: TestAppContext,
+    pub(super) pages: Entity<Pages>,
     holds: Rc<Cell<bool>>,
 }
 
 impl Desk {
-    fn of(net: &Net, by: u64) -> Self {
+    pub(super) fn of(net: &Net, by: u64) -> Self {
         let mut cx = TestAppContext::new();
         let host = cx.host();
         quiet(&host);
@@ -201,7 +201,7 @@ impl Desk {
         self.cx.run_until_parked();
     }
 
-    fn presses(&mut self, block: BlockId, key: &str) {
+    pub(super) fn presses(&mut self, block: BlockId, key: &str) {
         self.cx.simulate_field_key(&field_id(block), key);
         self.cx.run_until_parked();
     }
@@ -212,6 +212,10 @@ impl Desk {
     }
 
     fn puts_the_caret(&mut self, block: BlockId, at: usize) {
+        self.chooses(block, at..at);
+    }
+
+    pub(super) fn chooses(&mut self, block: BlockId, chosen: std::ops::Range<usize>) {
         let Node::Field {
             on_change: Some(handler),
             ..
@@ -235,7 +239,7 @@ impl Desk {
             revision,
             edit: None,
             text: field.text(),
-            cursor: TextRange::caret(at),
+            cursor: TextRange::from(chosen),
             preedit: None,
             tokens: field.tokens(),
             marks: None,

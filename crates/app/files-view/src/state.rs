@@ -1,6 +1,7 @@
 //! The state Files keeps: where the reader is (a stack of pages), who reads,
 //! and what each page read. Rows are the program's own types, worded only
 //! where they are drawn (`words.rs`, `ui/`).
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use files_contract::paths::Roots;
@@ -357,8 +358,8 @@ pub struct Snapshot {
     pub changes: Vec<DiffEntry>,
 }
 
-/// The line over the page: what the last write did, or, with no
-/// form open to show it in, why it did not land. Worded when drawn.
+/// The line over the page: what the last press did, which passes, or, with no
+/// form open to show it in, why it did not land, which stands. Worded when drawn.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Note {
     /// the commit landed: its message
@@ -370,6 +371,8 @@ pub enum Note {
     GoneAlready(String),
     /// the host saved the open file: its name
     Saved(String),
+    /// a link to what the menu was opened on is on the clipboard
+    LinkCopied,
 }
 
 /// What is open over the page.
@@ -440,6 +443,8 @@ pub struct Files {
     pub(crate) chain: String,
     pub(crate) note: Option<Note>,
     pub(crate) answers: design::Answers,
+    pub(crate) saving: BTreeSet<String>,
+    pub(crate) guarding: BTreeSet<String>,
     pub(crate) sheet: Option<Sheet>,
     pub(crate) come_back: Vec<view::Entity<crate::write::Form>>,
     pub(crate) whose: view::Whose,
@@ -486,6 +491,8 @@ impl Default for Files {
             chain: String::new(),
             note: None,
             answers: Default::default(),
+            saving: BTreeSet::new(),
+            guarding: BTreeSet::new(),
             sheet: None,
             come_back: Vec::new(),
             whose: Default::default(),

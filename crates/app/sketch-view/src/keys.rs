@@ -95,11 +95,11 @@ impl Sketches {
                 e.panel = Panel::Ends;
                 if e.listed().len() < 2 {
                     e.panel = Panel::None;
-                    e.notice = Some(NOTHING_TO_JOIN.to_owned());
+                    e.notice = Some(Notice::Said(NOTHING_TO_JOIN.to_owned()));
                 }
             }
             Tool::Draw(Kind::Stroke) | Tool::Erase => {
-                e.notice = Some(NEEDS_A_POINTER.to_owned());
+                e.notice = Some(Notice::Said(NEEDS_A_POINTER.to_owned()));
             }
             Tool::Draw(kind) => {
                 let at = e.free_place();

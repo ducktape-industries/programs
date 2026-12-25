@@ -3,7 +3,7 @@
 //! is listed beside the snapshot open, its rows marked. Reads the
 //! history, the authors' names and the snapshot on screen; writes the
 //! route.
-use files_contract::{BlobId, SnapshotRow};
+use files_contract::{BlobId, DiffKind, SnapshotRow};
 use view::design::{date, grouped};
 use view::{Div, Stateful};
 
@@ -168,11 +168,24 @@ pub(super) fn snapshot(view: &Files, id: BlobId, cx: Cx, k: &Kit) -> AnyElement 
             ))
             .child(line(words::TIME, date(row.time), k))
             .child(line(words::BLOCK, data(grouped(row.height)), k))
-            .child(line(words::SNAPSHOT, data(abi::hex(row.id.digest())), k)),
+            .child(line(words::SNAPSHOT, snapshot_id(view, row.id, cx, k), k)),
     )
     .child(heading("files/changes-head", words::CHANGES, None, k))
     .child(changes(view, row, snapshot, cx, k))
     .into_any_element()
+}
+
+pub(super) fn snapshot_id(view: &Files, id: BlobId, cx: Cx, k: &Kit) -> Div {
+    let hex = abi::hex(id.digest());
+    design::value_to_copy(
+        "files-snapshot-id",
+        words::SNAPSHOT_ID,
+        hex,
+        &k.ladder,
+        &k.theme,
+    )
+    .mono()
+    .copies(&view.answers, |view: &mut Files| &mut view.answers, cx)
 }
 
 fn changes(view: &Files, row: &SnapshotRow, snapshot: &Snapshot, cx: Cx, k: &Kit) -> AnyElement {
@@ -184,27 +197,30 @@ fn changes(view: &Files, row: &SnapshotRow, snapshot: &Snapshot, cx: Cx, k: &Kit
             .into_any_element();
     }
     let (shown, goes_on) = view.changes_of(snapshot);
-    let lines =
-        view::keyed(shown, |entry| format!("files/change:{}", entry.path)).map(|(id, entry)| {
-            design::table_row(id, &k.ladder, &k.theme)
-                .px(space::BLOCK)
-                .child(
-                    design::cell(
-                        design::Column::Fixed(design::widths::LABEL),
-                        words::diff_kind(entry.kind),
-                    )
+    let (list, made) = view.changes_list((shown, goes_on), cx);
+    let lines = view::keyed(shown, |entry| format!("files/change:{}", entry.path));
+    let lines = lines.enumerate().map(|(at, (id, entry))| {
+        let kind = words::diff_kind(entry.kind);
+        let row = design::table_row(id, &k.ladder, &k.theme)
+            .px(space::BLOCK)
+            .aria_label(design::heard([kind.to_owned(), entry.path.clone()]))
+            .when(made.is_lit(at), |row| row.bg(k.theme.surface))
+            .child(
+                design::cell(design::Column::Fixed(design::widths::LABEL), kind)
                     .text_color(k.theme.muted),
-                )
-                .child(design::cell(
-                    design::Column::Share(1.),
-                    data(entry.path.clone()),
-                ))
-        });
+            )
+            .child(design::cell(
+                design::Column::Share(1.),
+                data(entry.path.clone()),
+            ));
+        let opens = entry.kind != DiffKind::Removed;
+        made.option(at, row.when(opens, |row| pointed_row(row, k)), false)
+    });
+    let lines: Vec<_> = lines.collect();
     div()
-        .id("files-changes")
         .flex()
         .flex_col()
-        .children(lines)
+        .child(list.flex().flex_col().children(lines))
         .children(goes_on.then(|| more_changes(cx, k)))
         .into_any_element()
 }

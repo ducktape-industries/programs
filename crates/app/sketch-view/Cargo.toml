@@ -20,6 +20,7 @@ borsh.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
+identity = { path = "../../system/identity" }
 sketch = { path = "../sketch" }
 quickchat = { path = "../quickchat" }
 harness = { path = "../harness" }

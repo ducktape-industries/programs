@@ -419,6 +419,7 @@ mod tests {
     mod history;
     mod left;
     mod long;
+    mod marks;
     mod message_links;
     mod offer;
     mod opening;

@@ -270,6 +270,49 @@ fn a_snapshot_lists_what_it_changed() {
     );
 }
 
+fn open_snapshot(cx: &mut TestAppContext, seq: u64) {
+    cx.simulate_click("files/tab/history");
+    cx.run_until_parked();
+    cx.simulate_click(&format!("files/snapshot/{seq}"));
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_snapshots_id_is_copied_whole_by_a_press() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    open_snapshot(&mut cx, 2);
+    cx.simulate_click("files-snapshot-id");
+    cx.run_until_parked();
+    let copied = cx.host().requests::<ClipboardWrite>();
+    let [id] = copied.as_slice() else {
+        panic!("{copied:?}");
+    };
+    assert_eq!(id.len(), 64, "{id}");
+    assert!(cx.has_text(id), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_file_a_snapshot_changed_opens_and_one_it_removed_stays_still() {
+    let net = seeded();
+    let gone = Change::Remove {
+        path: "/home/dev/notes.txt".into(),
+    };
+    commit(&net, net.me(), "Drop my notes", vec![gone]);
+    let mut cx = desktop(&net);
+    open_snapshot(&mut cx, 4);
+    cx.simulate_click("files/change:/home/dev/notes.txt");
+    cx.run_until_parked();
+    assert!(cx.find("files-snapshot").is_some(), "{:?}", cx.texts());
+    cx.simulate_click("files/snapshot/2");
+    cx.run_until_parked();
+    cx.simulate_click("files/change:/shared/readme.txt");
+    cx.run_until_parked();
+    assert!(cx.has_text("read me"), "{:?}", cx.texts());
+    assert!(cx.find("files-snapshot").is_none());
+}
+
 #[test]
 fn a_snapshot_of_many_changes_shows_the_rest_at_a_press() {
     let net = seeded();
@@ -325,6 +368,17 @@ fn another_accounts_listed_home_offers_no_writes() {
         cx.find("files/guard").is_none(),
         "the home is ada's to guard"
     );
+}
+
+#[test]
+fn a_guard_is_seen_to_go_until_the_chain_answers() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    open_notes(&mut cx);
+    cx.host().never::<Submit<files::Files>>();
+    cx.simulate_click("files/guard");
+    cx.run_until_parked();
+    assert!(cx.interactivity("files/guard").aria.busy);
 }
 
 #[test]
@@ -421,8 +475,12 @@ fn a_new_folder_listed_for_accounts_and_programs_is_made_with_its_list() {
     cx.run_until_parked();
     commit_form(&mut cx);
     assert!(cx.has_text(words::LIST_SOMEONE), "{:?}", cx.texts());
+    cx.simulate_input("files/write/listed", "ada");
+    commit_form(&mut cx);
+    let nobody = words::nobody_named("ada");
+    assert!(cx.has_text(&nobody), "{:?}", cx.texts());
     let ada = net.person("ada");
-    let listed = format!("{ada}, {}", files::PROGRAM);
+    let listed = format!("ada, {}", files::PROGRAM);
     cx.simulate_input("files/write/listed", &listed);
     commit_form(&mut cx);
     assert!(cx.find("files/write").is_none(), "the form closes");
@@ -1783,7 +1841,7 @@ fn the_history_is_one_tab_stop_its_arrows_walk() {
 }
 
 #[test]
-fn a_reader_is_told_what_opened_and_that_a_write_landed() {
+fn a_reader_is_told_what_opened_and_once_that_a_write_landed() {
     let net = seeded();
     let mut cx = desktop(&net);
     open_notes(&mut cx);
@@ -1791,11 +1849,9 @@ fn a_reader_is_told_what_opened_and_that_a_write_landed() {
     assert_eq!(heard(&cx, "files-opened-told"), [opened]);
     begin(&mut cx, "remove");
     commit_form(&mut cx);
+    assert_eq!(cx.answers(), [(1, "Committed: Remove notes.txt")]);
     let told = heard(&cx, "files-note-told");
-    let [(Role::Status, said)] = told.as_slice() else {
-        panic!("{told:?}");
-    };
-    assert!(said.starts_with("Committed: "), "{said}");
+    assert!(told.is_empty(), "the line itself says it: {told:?}");
 }
 
 fn opened_under_the_row(cx: &mut TestAppContext) {
@@ -2333,6 +2389,22 @@ fn save_hands_the_host_the_files_name_and_chunks_and_says_it_saved() {
     );
     let said = words::note(&Note::Saved("dot.png".into()));
     assert!(shows(&cx, &said), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_save_is_seen_to_go_until_the_host_answers() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    cx.host().never::<methods::FileSave>();
+    open_dot(&mut cx);
+    cx.simulate_click("files/save");
+    cx.run_until_parked();
+    assert!(cx.interactivity("files/save").aria.busy);
+    cx.host().handle::<methods::FileSave>(|_| Ok(true));
+    cx.host().answer_held::<methods::FileSave>();
+    cx.run_until_parked();
+    assert!(!cx.interactivity("files/save").aria.busy);
+    assert_eq!(cx.answers(), [(1, "Saved dot.png")]);
 }
 
 #[test]

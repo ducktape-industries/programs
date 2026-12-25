@@ -1,12 +1,13 @@
 //! Pages under a finger: the pages as the root screen, a page over it with Back, the toolbar over
 //! the keyboard while a block is being written in (a block, bold, italic, code, link, a list, a
 //! to-do, a comment), and the page's discussions and history in sheets.
+use pages_contract::BlockId;
 use view::design::{self, Nav, space};
 use view::faces::Wearer;
 use view::prelude::*;
 use view::wire::Mark;
 
-use crate::block::Kind;
+use crate::block::{Kind, Shape};
 use crate::{Cx, Kit, Pages, Side, words};
 
 const DETENTS: [f32; 2] = [0.5, 1.0];
@@ -109,14 +110,14 @@ fn places(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             &k.ladder,
             &theme,
         ))
-        .children(shared)
+        .child(shared.unwrap_or_else(|| super::tree::unlisted(view, "pages-shared", false, k)))
         .child(design::section_head(
             "pages-mine",
             words::MINE,
             &k.ladder,
             &theme,
         ))
-        .children(mine);
+        .child(mine.unwrap_or_else(|| super::tree::unlisted(view, "pages-mine", true, k)));
     page.child(design::carried_within(view, list, cx).flex_1())
         .child(design::carried_said(view, cx))
         .children(super::note(view, cx, k))
@@ -180,18 +181,28 @@ fn page(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             .min_h_0()
             .child(super::blocks::paper(view, cx, k)),
     )
-    .children(
-        view.open_page
-            .focus
-            .row()
-            .is_some()
-            .then(|| keyboard_bar(cx, k)),
-    )
+    .children(under_the_page(view, cx, k))
     .into_any_element()
 }
 
-fn keyboard_bar(cx: Cx, k: &Kit) -> AnyElement {
+fn under_the_page(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
+    let linking = super::linking::bar(view, cx, k).map(|bar| {
+        bar.flex_none()
+            .border_t_1()
+            .border_color(k.theme.border)
+            .bg(k.theme.surface)
+            .into_any_element()
+    });
+    let row = view.open_page.focus.row();
+    linking.or_else(|| row.map(|row| keyboard_bar(view, row, cx, k)))
+}
+
+fn keyboard_bar(view: &Pages, row: BlockId, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
+    let to_link = (view.doc.as_ref()).and_then(|doc| doc.words_to_link(row));
+    let marks = (view.doc.as_ref())
+        .and_then(|doc| doc.row(row))
+        .is_some_and(|row| row.block.kind.has_inline() & !row.selection().is_empty());
     let tool = |id: &'static str, glyph: &'static str, label: &'static str, press: Press| {
         design::icon_button(
             id,
@@ -234,30 +245,34 @@ fn keyboard_bar(cx: Cx, k: &Kit) -> AnyElement {
         .border_color(theme.border)
         .bg(theme.surface)
         .child(tool("pages-bar-add", "plus", words::ADD_BLOCK, add))
-        .child(tool(
-            "pages-bar-bold",
-            "bold",
-            words::BOLD,
-            mark(Mark::Strong, cx),
-        ))
-        .child(tool(
-            "pages-bar-italic",
-            "italic",
-            words::ITALIC,
-            mark(Mark::Emphasis, cx),
-        ))
-        .child(tool(
-            "pages-bar-code",
-            "code",
-            words::CODE,
-            mark(Mark::Code, cx),
-        ))
-        .child(tool(
-            "pages-bar-link",
-            "link",
-            words::LINK,
-            mark(Mark::Link(String::new()), cx),
-        ))
+        .child(
+            tool(
+                "pages-bar-bold",
+                "bold",
+                words::BOLD,
+                mark(Mark::Strong, cx),
+            )
+            .enabled(marks),
+        )
+        .child(
+            tool(
+                "pages-bar-italic",
+                "italic",
+                words::ITALIC,
+                mark(Mark::Emphasis, cx),
+            )
+            .enabled(marks),
+        )
+        .child(tool("pages-bar-code", "code", words::CODE, mark(Mark::Code, cx)).enabled(marks))
+        .child(
+            tool(
+                "pages-bar-link",
+                "link",
+                words::LINK,
+                mark(Mark::Link(String::new()), cx),
+            )
+            .enabled(to_link.is_some()),
+        )
         .child(tool(
             "pages-bar-list",
             "list",

@@ -136,7 +136,8 @@ fn list(form: &Form, cx: Cx, k: &Kit) -> Option<Div> {
     let choices = div().flex().child(super::list_choices(form, cx, k));
     let below = match form.list {
         ListChoice::Listed => {
-            Some(design::field(super::listed_input(form), &k.ladder, &k.theme).into_any_element())
+            let input = super::listed_input(form).placeholder(words::LISTED);
+            Some(design::field(input, &k.ladder, &k.theme).into_any_element())
         }
         ListChoice::AsItsFolder => Some(
             div()
@@ -223,15 +224,7 @@ fn buttons(form: &Form, cx: Cx, k: &Kit) -> Div {
     let cancel = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.close_sheet(cx));
     let commit =
         cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.with_form(Form::submit, cx));
-    let turns = match &form.write {
-        Write::Remove { .. } => [words::DELETE, words::DELETING],
-        _ => [words::COMMIT, words::COMMITTING],
-    };
-    let verb = match (&form.write, form.sending) {
-        (Write::Remove { .. }, false) => words::DELETE.into(),
-        (Write::Remove { .. }, true) => words::DELETING.into(),
-        _ => words::commit(form.sending, form.progress()),
-    };
+    let verb = words::commit(&form.write, form.sending, form.progress());
     div()
         .flex()
         .flex_wrap()
@@ -250,7 +243,7 @@ fn buttons(form: &Form, cx: Cx, k: &Kit) -> Div {
         .child(
             design::button("files/write/submit", verb, &k.ladder, &k.theme, commit)
                 .kind(design::Kind::Primary)
-                .turns(turns)
+                .turns(words::turns(&form.write))
                 .enabled(form.committable())
                 .busy(form.sending),
         )

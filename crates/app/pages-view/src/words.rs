@@ -10,6 +10,8 @@ pub(crate) const SEARCH: &str = "Search pages";
 pub(crate) const SHARED: &str = "Shared";
 pub(crate) const MINE: &str = "Mine";
 pub(crate) const NONE_YET: &str = "No pages here yet";
+pub(crate) const READING_PAGES: &str = "Reading the pages";
+pub(crate) const SEARCHING: &str = "Searching";
 pub(crate) const NO_PAGES_MATCH: &str = "No pages match";
 pub(crate) const MORE_FOUND: &str = "More results";
 pub(crate) const MORE_PAGES: &str = "Show more pages";
@@ -46,6 +48,10 @@ pub(crate) const ITALIC: &str = "Italic";
 pub(crate) const STRIKE: &str = "Strikethrough";
 pub(crate) const CODE: &str = "Code";
 pub(crate) const LINK: &str = "Link";
+pub(crate) const LINK_ADDRESS: &str = "Link address";
+pub(crate) const COPY_LINK: &str = "Copy link address";
+pub(crate) const CHANGE_LINK: &str = "Change link";
+pub(crate) const UNLINK: &str = "Remove link";
 pub(crate) const LIST: &str = "Bulleted list";
 pub(crate) const TODO: &str = "To-do";
 pub(crate) const ADD_BLOCK: &str = "Add a block";
@@ -93,6 +99,7 @@ pub(crate) const SUB_PAGE: &str = "Sub-page";
 pub(crate) const EMBED: &str = "Embed";
 pub(crate) const COPY_MARKDOWN: &str = "Copy as markdown";
 pub(crate) const COPIED: &str = "Copied";
+pub(crate) const COPY_CODE: &str = "Copy code";
 pub(crate) const MORE_ACTIONS: &str = "More actions";
 pub(crate) const PAGE_ACTIONS: &str = "Page actions";
 
@@ -129,6 +136,7 @@ pub(crate) fn kind(kind: &Kind) -> String {
 
 const TABLE: &str = "Table";
 pub(crate) const IMAGE: &str = "Image";
+pub(crate) const NOT_SHOWN: &str = "This picture can't be shown here";
 
 pub(crate) fn block(kind: &str, text: &str) -> String {
     match text.trim() {

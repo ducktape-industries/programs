@@ -9,7 +9,7 @@ use view::methods::{ClipboardRead, ClipboardWrite};
 use view::prelude::*;
 use view::wire::{self, Mark, TextChange, TextMark, TextRange, WidgetCommand};
 
-use crate::block::Kind;
+use crate::block::{Kind, Shape};
 use crate::columns::Sizing;
 use crate::doc::{Caret, Drawn, Row, taken};
 use crate::find::Place;
@@ -49,7 +49,11 @@ impl Pages {
             return cx.notify();
         }
         self.typed(id, change);
-        let under = link_under(change).map(|url| (id, url));
+        let caret = Some(change.cursor.range()).filter(|chosen| chosen.is_empty());
+        let row = self.doc.as_ref().and_then(|doc| doc.row(id));
+        let worded = row.filter(|row| row.block.kind.has_inline());
+        let link = (worded.zip(caret)).and_then(|(row, caret)| row.block.inline.link_over(&caret));
+        let under = link.map(|(_, leads)| (id, leads));
         if self.open_page.link_under != under {
             self.open_page.link_under = under;
             self.settle_labels(cx);
@@ -169,17 +173,10 @@ impl Pages {
             }
             Act::Mark(mark) => {
                 doc.toggle_mark(id, mark, selection);
+                self.edited(cx);
                 None
             }
-            Act::Link => {
-                let url = doc.copy_words(id, selection.clone()).unwrap_or_default();
-                let url = match url.contains("://") | url.starts_with('/') {
-                    true => url,
-                    false => String::from("https://"),
-                };
-                doc.toggle_mark(id, Mark::Link(url), selection);
-                None
-            }
+            Act::Link => return self.link_words(id, window, cx),
             Act::Save => {
                 self.save(cx);
                 return cx.notify();
@@ -198,7 +195,7 @@ impl Pages {
             Act::Copy => {
                 let words = doc.copy_words(id, selection);
                 if let Some(words) = words.filter(|words| !words.is_empty()) {
-                    cx.host().notify::<ClipboardWrite>(words);
+                    self.take_to_clipboard(words, cx);
                 }
                 return;
             }
@@ -540,7 +537,9 @@ impl Pages {
             mark => crate::keys::Act::Mark(mark),
         };
         self.act(id, act, window, cx);
-        self.focus_row(id, window);
+        if self.open_page.linking.is_none() {
+            self.focus_row(id, window);
+        }
     }
 
     pub(crate) fn copy_selected(&mut self, cx: &mut Context<Self>) {
@@ -548,8 +547,28 @@ impl Pages {
         if self.open_page.selected.is_empty() {
             return;
         }
-        cx.host()
-            .notify::<ClipboardWrite>(doc.copy(self.open_page.selected.ids()));
+        let words = doc.copy(self.open_page.selected.ids());
+        self.take_to_clipboard(words, cx);
+    }
+
+    fn take_to_clipboard(&mut self, words: String, cx: &mut Context<Self>) {
+        let written = cx.host().ask::<ClipboardWrite>(words);
+        let landed = cx.land(written, |view, written, cx| {
+            if let Err(refusal) = written {
+                view.note = Some(view::design::sentence(&refusal));
+                cx.notify();
+            }
+        });
+        landed.detach();
+    }
+
+    pub(crate) fn copy_code(&mut self, id: u64, cx: &mut Context<Self>) {
+        let row = self.doc.as_ref().and_then(|doc| doc.row(id));
+        let Some(code) = row.map(|row| row.block.inline.text.clone()) else {
+            return;
+        };
+        self.open_page.copied = Some(id);
+        view::design::copies(code, code_copy(id), |view| &mut view.open_page.answers, cx);
     }
 
     pub(crate) fn delete_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -677,6 +696,7 @@ impl Pages {
         if self.open_page.pointer.is_on_no_block() {
             self.open_page.pointer = Pointer::Up;
             self.press_lands(None, cx);
+            self.open_page.linking = None;
             self.holds(None, cx);
         }
     }
@@ -701,6 +721,7 @@ impl Pages {
             .anchor()
             .or(self.open_page.focus.row());
         self.press_lands(Some(row), cx);
+        self.open_page.linking = None;
         let (pointer, span) = self.open_page.pointer.press(row, shift, anchor);
         self.open_page.pointer = pointer;
         self.holds(Some(row), cx);
@@ -881,7 +902,10 @@ impl Pages {
     pub(crate) fn follow(&mut self, url: String, cx: &mut Context<Self>) {
         match link_target(&url, &self.stored()) {
             Some(target) => self.go(target, cx),
-            None => cx.host().open_link(&url),
+            None => {
+                let file = file_link(&self.chain, &url);
+                cx.host().open_link(&file.unwrap_or(url));
+            }
         }
     }
 
@@ -997,23 +1021,6 @@ fn embed_link(text: &str) -> Option<String> {
     ducklink::Link::parse(link).ok().map(|_| link.to_owned())
 }
 
-fn link_under(change: &TextChange) -> Option<String> {
-    let caret = change.cursor.start;
-    let collapsed = change.cursor.start == change.cursor.end;
-    change
-        .marks
-        .iter()
-        .flatten()
-        .find_map(|mark| match &mark.mark {
-            Mark::Link(url)
-                if collapsed & (mark.range.start < caret) & (caret < mark.range.end) =>
-            {
-                Some(url.clone())
-            }
-            _ => None,
-        })
-}
-
 pub(crate) fn target_of(tail: &[&str]) -> Option<Target> {
     match tail {
         [page] => Some(Target::Page(ducklink::number(page)?)),
@@ -1043,6 +1050,16 @@ pub(crate) fn link_target(
     }
     let tail: Vec<&str> = link.tail.iter().map(|part| part.as_str()).collect();
     target_of(&tail)
+}
+
+pub(crate) fn code_copy(id: u64) -> String {
+    format!("pages-code-{id}-copy")
+}
+
+fn file_link(chain: &str, url: &str) -> Option<String> {
+    let path = url.strip_prefix('/')?;
+    let tail: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
+    ducklink::mint(chain, files_contract::PROGRAM, &tail)
 }
 
 pub(crate) fn picture_path(url: &str) -> Option<String> {

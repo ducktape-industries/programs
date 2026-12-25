@@ -19,6 +19,7 @@ mod hand;
 mod history;
 mod inline;
 mod keys;
+mod linking;
 mod lists;
 mod more;
 mod offer;

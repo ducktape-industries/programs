@@ -20,6 +20,7 @@ pub(crate) fn links(path: &str, cx: &mut Context<Files>) -> markdown::OnLink {
     )
 }
 
+pub(crate) const DONE: &str = "files-note";
 pub(crate) const PAGES: &str = "ducktape-industries/pages";
 
 pub(crate) fn in_pages(chain: &str, path: &str) -> Option<String> {
@@ -94,7 +95,10 @@ impl Files {
     }
 
     pub(crate) fn open_link(&mut self, route: &str, cx: &mut Context<Self>) {
-        let path = format!("/{route}");
+        self.open_path(format!("/{route}"), cx)
+    }
+
+    pub(crate) fn open_path(&mut self, path: String, cx: &mut Context<Self>) {
         if let Err(refusal) = files_contract::paths::segments(&path) {
             self.note = Some(Note::Refused(refusal.message));
             cx.notify();
@@ -198,6 +202,11 @@ impl Files {
     pub(crate) fn open_actions(&mut self, cx: &mut Context<Self>) {
         self.show_sheet(Some(Sheet::Actions), cx);
         cx.notify();
+    }
+
+    pub(crate) fn did(&mut self, done: Note, cx: &App) {
+        self.answers.give(DONE, cx);
+        self.note = Some(done);
     }
 
     pub(crate) fn close_sheet(&mut self, cx: &mut Context<Self>) {

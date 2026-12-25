@@ -3,13 +3,70 @@
 use crate::gesture::TOOLS;
 use crate::*;
 use design::Said;
-use sketch_contract::{End, Object};
+use sketch_contract::{Change, End, Object, Reason};
+use view::accounts::{Names, Principal};
 
 const CONNECTS: &str = "Enter chooses its ends";
 const PLACES: &str = "Enter places it";
 pub const NOT_FOUND: &str = "Board not found";
 
-fn kind(kind: Kind) -> &'static str {
+/// The strip's own line: words of the view's, or whose change was opened, named when drawn.
+pub enum Notice {
+    Said(String),
+    Change {
+        number: u64,
+        by: u64,
+        deleted: Vec<String>,
+    },
+}
+
+impl Notice {
+    pub fn words(&self, names: &Names) -> String {
+        match self {
+            Notice::Said(words) => words.clone(),
+            Notice::Change {
+                number,
+                by,
+                deleted,
+            } => {
+                let deleted = match deleted.is_empty() {
+                    true => String::new(),
+                    false => format!("Deleted: {}", deleted.join(", ")),
+                };
+                in_a_line([format!("Change {number}"), called(*by, names), deleted])
+            }
+        }
+    }
+}
+
+fn in_a_line(parts: [String; 3]) -> String {
+    let parts = parts.into_iter().filter(|part| !part.is_empty());
+    parts.collect::<Vec<_>>().join(" · ")
+}
+
+fn called(account: u64, names: &Names) -> String {
+    names.member(&Principal::Account(account))
+}
+
+pub fn change(change: &Change, names: &Names) -> String {
+    let did = match (&change.reason, &change.title) {
+        (Reason::Undo(undone), _) => format!("Undid #{undone}"),
+        (Reason::Redo(redone), _) => format!("Redid #{redone}"),
+        (Reason::Edit, Some(title)) if change.objects == 0 => format!("Named it {title}"),
+        (Reason::Edit, _) => {
+            let objects = design::plural(change.objects, "object", "objects");
+            format!("Edited {objects}")
+        }
+    };
+    in_a_line([format!("#{}", change.number), called(change.by, names), did])
+}
+
+pub fn listed(object: &Object) -> String {
+    let what = format!("{} {}", kind(object.kind), words(object));
+    format!("#{} · {}", object.id, what.trim_end())
+}
+
+pub fn kind(kind: Kind) -> &'static str {
     let named = TOOLS.iter().find(|(tool, ..)| *tool == Tool::Draw(kind));
     match (kind, named) {
         (Kind::Stroke, _) => "Freehand",
@@ -119,7 +176,8 @@ impl Sketches {
             return Some(Said::alert(refused));
         }
         let is_joining = e.hand.join.is_some();
-        let said = e.notice.clone();
+        let said = e.notice.as_ref();
+        let said = said.map(|notice| notice.words(self.accounts.names()));
         let is_sent = e.question.opened.is_some();
         let said = said.or(is_sent.then(|| "Question sent".to_owned()));
         let said = said.or(is_joining.then(|| "Choose the other end".to_owned()));

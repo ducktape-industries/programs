@@ -52,7 +52,8 @@ nothing typed waits for a press elsewhere.
 A new file or folder with a list of its own is one `op.bulk`: the commit, then the list on the
 access role where a program fills it, the guard and its policy (`policies::with_its_list`). They
 land together or not at all. A network that runs no bulk yet (`view::bulk`) makes neither, and the
-form says so.
+form says so. Who may write it is typed by name or number, with commas between. Each is found before
+the commit leaves (`Form::find_writers`), and a name nobody or several go by stops it in the form.
 
 ## Parts, and what each may touch
 
@@ -92,9 +93,10 @@ names, the names links go by) is settled once by `Files::settle`, after the upda
   (`Files::settle_keys`). A folder still being read draws its list with no rows, so the keys have
   where to stay.
 - **A row says all it draws** (`design::heard`), since a name replaces what is under it.
-- **What happens elsewhere is told in one place** (`aloud.rs`): a write that landed or was refused, a
-  file or snapshot opened beside its list, how a sealed folder stands, what a search found. A line it
-  tells is not a `Status` or `Alert` as well, or it is read twice. A form tells its own refusal
+- **What happens elsewhere is told in one place** (`aloud.rs`): a write that was refused, a file or
+  snapshot opened beside its list, how a sealed folder stands, what a search found. A line it tells is
+  not a `Status` or `Alert` as well, or it is read twice. What a press did (a write that landed, a file
+  saved, a link copied) is told by its own line, which passes (`Files::did`). A form tells its own refusal
   inside its sheet, which hides the page behind it.
 - **A form scrolls whole**, its title and buttons with it (`ui/form.rs`): the sheet gives a scroller its
   height only as its one child, and in large letters the buttons are far past the window's end.

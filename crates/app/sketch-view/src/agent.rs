@@ -107,7 +107,7 @@ impl Sketches {
                 .get(id)
                 .map(|o| {
                     if o.text().is_empty() {
-                        format!("{:?}", o.kind)
+                        crate::said::kind(o.kind).to_owned()
                     } else {
                         o.text().to_owned()
                     }

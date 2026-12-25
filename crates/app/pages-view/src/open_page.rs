@@ -9,7 +9,9 @@ use view::prelude::*;
 
 use crate::edit::Landing;
 use crate::pointer::{Pointer, Selection};
-use crate::{Menu, byline, columns, discussion, find, focus, fresh, history, more, page_lines};
+use crate::{
+    Menu, byline, columns, discussion, find, focus, fresh, history, linking, more, page_lines,
+};
 use crate::{Pages, offer, present, sections, sight, store};
 
 #[derive(Default)]
@@ -47,6 +49,8 @@ pub(crate) struct OpenPage {
     pub(crate) comments_drawn_h: Option<f32>,
     pub(crate) sight: sight::Sight,
     pub(crate) link_under: Option<(BlockId, String)>,
+    pub(crate) linking: Option<linking::Linking>,
+    pub(crate) copied: Option<BlockId>,
     pub(crate) pending: Vec<(BlockId, view::wire::WidgetCommand)>,
     pub(crate) pending_focus: Option<BlockId>,
     pub(crate) struck: BTreeSet<BlockId>,
@@ -61,10 +65,11 @@ pub(crate) struct Opening {
     pub(crate) _read: Task<()>,
 }
 
-/// A picture of the page, `None` until its file is read: it stands on the file, so one replaced is
-/// read again, and one that could not be read is asked for again as the file moves.
+/// A picture of the page, shown once its file is read and is one: it stands on the file, so one
+/// replaced is read again, and one that could not be read is asked for again as the file moves.
 pub(crate) struct Picture {
     pub(crate) shown: Option<store::Picture>,
+    pub(crate) is_read: bool,
     _kept: Task<()>,
 }
 
@@ -73,18 +78,21 @@ impl Picture {
         let of = path.clone();
         let kept = cx.keep(
             move |_, reading| store::picture(reading.host(), path.clone()),
-            move |view, read, cx| match read {
-                Ok(shown) => {
-                    if let Some(picture) = view.open_page.pictures.get_mut(&of) {
-                        picture.shown = shown;
-                        cx.notify();
-                    }
+            move |view, read, cx| {
+                let Some(picture) = view.open_page.pictures.get_mut(&of) else {
+                    return;
+                };
+                picture.is_read = true;
+                match read {
+                    Ok(shown) => picture.shown = shown,
+                    Err(refusal) => cx.log_refused("a picture of the page", &refusal),
                 }
-                Err(refusal) => cx.log_refused("a picture of the page", &refusal),
+                cx.notify();
             },
         );
         Self {
             shown: None,
+            is_read: false,
             _kept: kept,
         }
     }

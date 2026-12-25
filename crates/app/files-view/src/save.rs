@@ -23,17 +23,26 @@ impl Files {
         let Some(file) = self.file_to_save() else {
             return;
         };
+        let path = self.page().path();
+        if !self.saving.insert(path.clone()) {
+            return;
+        }
         let name = file.name.clone();
         let ask = cx.host().ask::<FileSave>(file);
         cx.land(ask, move |view, saved, cx| {
-            let note = match saved {
-                Ok(true) => Note::Saved(name),
-                Ok(false) => return,
-                Err(refusal) => Note::Refused(design::sentence(&refusal)),
-            };
-            view.note = Some(note);
+            view.saving.remove(&path);
             cx.notify();
+            match saved {
+                Ok(true) => view.did(Note::Saved(name), cx),
+                Ok(false) => {}
+                Err(refusal) => view.note = Some(Note::Refused(design::sentence(&refusal))),
+            }
         })
         .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn is_saving(&self) -> bool {
+        self.saving.contains(&self.page().path())
     }
 }

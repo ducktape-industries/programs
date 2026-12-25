@@ -144,13 +144,19 @@ impl Files {
         let Some(path) = self.guardable() else {
             return;
         };
+        if !self.guarding.insert(path.clone()) {
+            return;
+        }
+        cx.notify();
         let (host, whose) = (cx.host(), self.whose.clone());
+        let asked = path.clone();
         let work = async move {
             let guard = files_contract::Op::Guard { path };
             let answer = host.ask::<Submit<files_contract::Contract>>(guard).await;
             host.ended(files_contract::PROGRAM, answer).await
         };
         cx.hear(work, move |view, ended, cx| {
+            view.guarding.remove(&asked);
             if view.whose == whose {
                 view.written(&ended, cx);
             }
@@ -186,9 +192,10 @@ pub(crate) fn row(
         Some(_) => view.path_policy.row(ROW, ladder, theme)?,
         None => open_row(ladder, theme),
     };
-    let guarding = view.guardable().map(|_| {
+    let guarding = view.guardable().map(|path| {
         let press = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.guard(cx));
-        let guard = design::button(GUARD.to_owned(), words::GUARD, ladder, theme, press);
+        let guard = design::button(GUARD.to_owned(), words::GUARD, ladder, theme, press)
+            .busy(view.guarding.contains(&path));
         div()
             .px(design::space::BLOCK)
             .py(design::space::SM)

@@ -12,7 +12,7 @@ use crate::state::{Folder, Guard, Opened, Reader, child_of, file_glyph, name_of,
 use crate::tests::{PNG, file, founded_roots};
 use crate::upload::{puts, sent, uploads};
 use crate::words;
-use crate::write::{Form, ListChoice, Write, built, files_of, write_list};
+use crate::write::{Form, ListChoice, Write, built, files_of, names_in, write_list};
 use view::file_preview::{Preview, Shows};
 use view::methods::{BlobBody, NewBlob, Picked};
 
@@ -171,40 +171,35 @@ fn a_new_file_or_folder_sets_the_write_list_picked_once_it_is_made() {
     let new_folder = Write::NewFolder {
         folder: "/shared".into(),
     };
-    let picked = |write: Write, list: ListChoice, typed: &str| {
+    let picked = |write: Write, list: ListChoice, writers: Vec<Party>| {
         let mut form = form(write, "x", "", "");
         form.list = list;
-        form.listed = TextField::new(typed);
+        form.writers = writers;
         let (_, changes) = built(&form)?;
         assert_eq!(changes.len(), 1, "the commit makes the path alone");
         write_list(&form)
     };
     let set = |list: Ownership| ("/shared/x".to_owned(), list);
     assert_eq!(
-        picked(new_file.clone(), ListChoice::AsItsFolder, ""),
+        picked(new_file.clone(), ListChoice::AsItsFolder, Vec::new()),
         Ok(None),
         "no list of its own"
     );
     assert_eq!(
-        picked(new_file.clone(), ListChoice::OnlyMe, ""),
+        picked(new_file, ListChoice::OnlyMe, Vec::new()),
         Ok(Some(set(Ownership::Owner)))
     );
     assert_eq!(
-        picked(new_folder.clone(), ListChoice::Anyone, ""),
+        picked(new_folder.clone(), ListChoice::Anyone, Vec::new()),
         Ok(Some(set(Ownership::Anyone)))
     );
+    let writers = vec![Party::Account(9), Party::Program(files::PROGRAM.into())];
     assert_eq!(
-        picked(new_folder.clone(), ListChoice::Listed, " 9, harness 12 "),
-        Ok(Some(set(Ownership::Listed(vec![
-            Party::Account(9),
-            Party::Program("harness".into()),
-            Party::Account(12),
-        ]))))
+        picked(new_folder, ListChoice::Listed, writers.clone()),
+        Ok(Some(set(Ownership::Listed(writers))))
     );
-    assert_eq!(
-        picked(new_file, ListChoice::Listed, " , "),
-        Err(words::LIST_SOMEONE.into())
-    );
+    assert_eq!(names_in(" ada lovelace, 9 ,, "), ["ada lovelace", "9"]);
+    assert!(names_in(" , ").is_empty());
     let mut rename = form(
         Write::Rename {
             path: "/shared/a".into(),

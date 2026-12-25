@@ -29,6 +29,7 @@ pub(crate) enum Line {
         under: Option<PageId>,
         depth: usize,
         refused: Option<String>,
+        is_reading: bool,
     },
 }
 
@@ -294,6 +295,7 @@ impl Pages {
                 under,
                 depth,
                 refused,
+                is_reading: level.is_reading_more(),
             });
         }
     }
@@ -434,6 +436,7 @@ mod tests {
             under: Some(under),
             depth,
             refused: None,
+            is_reading: false,
         }
     }
 

@@ -61,9 +61,11 @@ impl crate::Editor {
 }
 
 impl Sketches {
+    pub fn is_creating(&self) -> bool {
+        matches!(self.creating, Creating::Sent(_))
+    }
     pub fn can_create(&self) -> bool {
-        let is_on_its_way = matches!(self.creating, Creating::Sent(_));
-        !is_on_its_way && self.session.seed.ready().is_some() && self.session.account.is_some()
+        !self.is_creating() && self.session.seed.ready().is_some() && self.session.account.is_some()
     }
     pub fn create(&mut self, cx: &mut Context<Self>) {
         if !self.can_create() {
@@ -277,11 +279,11 @@ impl Sketches {
             e.settling.insert(change, Settling::Reading { _read: read });
         }
     }
-    fn is_creating(&self, key: &str) -> bool {
+    fn is_creating_by(&self, key: &str) -> bool {
         matches!(&self.creating, Creating::Sent(request) if request == key)
     }
     fn created(&mut self, key: &str, board: u64, cx: &mut Context<Self>) {
-        if !self.is_creating(key) {
+        if !self.is_creating_by(key) {
             return;
         }
         self.creating = Creating::No;
@@ -318,7 +320,7 @@ impl Sketches {
         self.refresh(place, cx);
     }
     fn not_created(&mut self, key: &str, why: String) {
-        if !self.is_creating(key) {
+        if !self.is_creating_by(key) {
             return;
         }
         let is_on_the_shelf = self.session.route.board.is_none();

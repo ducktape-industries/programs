@@ -6,7 +6,7 @@ use super::{Ladder, TextType, heading, rem, space};
 use crate::faces::Wearer;
 use crate::interactivity::EventListener;
 use crate::prelude::*;
-use crate::{AnyElement, Div, FontWeight, Hsla, Rems, Stateful, StyleRefinement};
+use crate::{AnyElement, Div, FontWeight, Hsla, Rems, Stateful, StyleRefinement, relative};
 use gpui::SharedString;
 
 /// The view's own route stack, newest last: part of the view's state, so
@@ -815,13 +815,15 @@ impl PageHeader {
 impl gpui::prelude::FluentBuilder for PageHeader {}
 
 const TITLE_BAR: Rems = rem(50.);
+const STATE_SHARE: f32 = 0.5;
 
 impl IntoElement for PageHeader {
     type Element = Div;
     fn into_element(self) -> Self::Element {
         let (ladder, theme, id) = (self.ladder, self.theme, self.id);
         let state = self.state.map(|state| {
-            super::caption_lines(div().id(page_part_key(&id, "caption")).min_w_0(), &ladder)
+            super::caption_lines(div().id(page_part_key(&id, "caption")).flex_none(), &ladder)
+                .max_w(relative(STATE_SHARE))
                 .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(state)

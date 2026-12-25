@@ -88,7 +88,7 @@ impl Field {
         ]
     }
 
-    pub fn paint(self, round: &Round, me: u64, t: &Theme) -> Vec<AnyElement> {
+    pub fn paint(self, round: &Round, me: u64, names: &Names, t: &Theme) -> Vec<AnyElement> {
         if self.scale <= 0. {
             return Vec::new();
         }
@@ -112,7 +112,7 @@ impl Field {
             let [x, y] = self.screen(at);
             let name = screen::power_name(power);
             let label = match owner {
-                Some(id) => format!("{name} · {}", pilot_name(id, me)),
+                Some(id) => format!("{name} · {}", pilot_name(id, me, names)),
                 None => name.to_owned(),
             };
             labels.push(
@@ -193,7 +193,7 @@ impl Field {
                 art.sparks(xy(pos), age(game.step, step) / 3., ink, 86.);
             }
             let [x, y] = self.screen(at);
-            let name = pilot_name(id, me);
+            let name = pilot_name(id, me, names);
             let points = rush.points(id, ship);
             let below = at[1] < H - 72.;
             let offset = if below { 28. } else { -64. };

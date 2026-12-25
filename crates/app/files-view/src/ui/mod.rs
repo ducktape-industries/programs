@@ -11,7 +11,8 @@ use view::design::space;
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use crate::state::{ROOT, Route};
+use crate::actions::DONE;
+use crate::state::{Note, ROOT, Route};
 use crate::words;
 use crate::write::{Form, ListChoice};
 use crate::{Cx, Files, Kit};
@@ -231,15 +232,14 @@ fn note(view: &Files, cx: &App, k: &Kit) -> Option<Stateful<Div>> {
 }
 
 fn noted(view: &Files, cx: &App, line: impl FnOnce(String) -> Div) -> Option<Stateful<Div>> {
-    let Some(note) = &view.note else {
-        let said = words::LINK_COPIED;
-        let times = view.answers.of(said, cx)?;
-        return Some(design::done_line(said, times, line(said.to_owned())));
-    };
-    let line = line(words::note(note))
-        .id("files-note")
-        .motion(design::appears());
-    Some(line)
+    let note = view.note.as_ref()?;
+    let said = words::note(note);
+    let line = line(said.clone());
+    if let Note::Refused(_) = note {
+        return Some(line.id("files-note").motion(design::appears()));
+    }
+    let times = view.answers.of(DONE, cx)?;
+    Some(design::done_line(said, times, line))
 }
 
 const CRUMB_REACHES: view::Rems = design::rem(3.);
@@ -405,6 +405,7 @@ fn page_actions(view: &Files, cx: Cx, k: &Kit) -> Option<Div> {
         let save = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.save(cx));
         design::button("files/save", words::SAVE, &k.ladder, &k.theme, save)
             .kind(design::Kind::Outline)
+            .busy(view.is_saving())
     });
     let buttons = view.offered().into_iter().map(|write| {
         let id = format!("files/begin/{}", write.slug());
@@ -458,7 +459,5 @@ pub(crate) fn list_choices(form: &Form, cx: Cx, k: &Kit) -> Stateful<Div> {
 }
 
 pub(crate) fn listed_input(form: &Form) -> Input {
-    Input::new("files/write/listed", &form.listed, words::LISTED)
-        .w_full()
-        .placeholder("7, 12, harness")
+    Input::new("files/write/listed", &form.listed, words::LISTED).w_full()
 }

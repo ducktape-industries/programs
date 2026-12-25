@@ -500,8 +500,15 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         .children(edited.map(|edited| fresh::name_tag(view, edited, people, k)));
     let focused = view.open_page.focus.row() == Some(id);
     let has_words = !row.field.selection().is_empty();
-    if focused & has_words & !k.ladder.touch & view.open_page.menu.is_none() {
-        line = line.child(toolbar(cx, k));
+    let linking = view.open_page.linking.as_ref().map(|open| open.row) == Some(id);
+    let has_bar = focused & has_words & view.open_page.menu.is_none();
+    let bar = match (k.ladder.touch, linking) {
+        (true, _) => None,
+        (false, true) => super::linking::floating(view, cx, k),
+        (false, false) => has_bar.then(|| toolbar(row.block.kind.has_inline(), cx, k)),
+    };
+    if let Some(bar) = bar {
+        line = line.child(super::popup(above(), Anchor::BottomLeft, bar));
     }
     if view
         .open_page
@@ -516,30 +523,9 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         .link_under
         .as_ref()
         .filter(|(row, _)| *row == id);
-    if let Some((_, url)) = link.filter(|_| focused & !has_words & view.open_page.menu.is_none()) {
-        let shown = (view.labels.label(url).map(str::to_owned)).unwrap_or_else(|| url.clone());
-        let url = url.clone();
-        let follow = cx
-            .listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.follow(url.clone(), cx));
-        let chip = div()
-            .id("pages-link-chip")
-            .px(space::SM)
-            .py(space::XXS)
-            .flex()
-            .items_center()
-            .gap(space::XS)
-            .bg(theme.surface_raised)
-            .border_1()
-            .border_color(theme.border)
-            .shadow_md()
-            .occlude()
-            .cursor_pointer()
-            .role(Role::Button)
-            .focusable()
-            .on_click(follow)
-            .aria_label(words::opens(&shown))
-            .child(design::icon("arrow-up-right", k.ladder.icon_row).text_color(theme.link))
-            .child(div().text_color(theme.link).child(shown));
+    let is_alone = focused & !has_words & !linking & view.open_page.menu.is_none();
+    if let Some((_, leads)) = link.filter(|_| is_alone) {
+        let chip = super::linking::chip(view, id, leads, cx, k);
         line = line.child(super::popup(above(), Anchor::BottomLeft, chip));
     }
     let open = !row.is_folded();
@@ -1140,24 +1126,44 @@ fn body(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
                 Kind::Code { lang } if kind.is_a_picture() => {
                     return fence(view, row, lang, boxed.into_any_element(), cx, k);
                 }
-                Kind::Code { lang } => {
-                    boxed
-                        .bg(theme.surface)
-                        .p(space::MD)
-                        .when(!lang.is_empty(), |code| {
-                            code.child(
-                                div()
-                                    .text_size(design::text::CAPTION)
-                                    .text_color(theme.muted)
-                                    .child(lang.clone()),
-                            )
-                        })
-                }
+                Kind::Code { lang } => boxed
+                    .relative()
+                    .bg(theme.surface)
+                    .p(space::MD)
+                    .child(copy_code(view, row.id, cx, k))
+                    .when(!lang.is_empty(), |code| {
+                        code.child(
+                            div()
+                                .text_size(design::text::CAPTION)
+                                .text_color(theme.muted)
+                                .child(lang.clone()),
+                        )
+                    }),
                 _ => boxed,
             }
             .into_any_element()
         }
     }
+}
+
+fn copy_code(view: &Pages, id: u64, cx: Cx, k: &Kit) -> Div {
+    let control = crate::edit::code_copy(id);
+    let answer = view.open_page.answers.of(&control, cx);
+    let copy = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.copy_code(id, cx));
+    let button = design::icon_button(
+        ElementId::Name(control.into()),
+        design::done_icon("copy", words::COPIED, answer, k.ladder.icon_row, &k.theme),
+        words::COPY_CODE,
+        &k.ladder,
+        &k.theme,
+        copy,
+    );
+    div()
+        .absolute()
+        .top_0()
+        .right_0()
+        .bg(k.theme.surface)
+        .child(button)
 }
 
 fn todo_drop(kind: &Kind, ladder: &design::Ladder) -> Option<view::Rems> {
@@ -1574,14 +1580,23 @@ fn comment_room(view: &Pages, id: u64, count: usize, k: &Kit) -> Option<Div> {
     }
 }
 
-fn picture(view: &Pages, row: &Row, url: &str, cx: &App, k: &Kit) -> AnyElement {
+fn is_being_read(view: &Pages, url: &str) -> bool {
+    let pictures = &view.open_page.pictures;
+    crate::edit::picture_path(url)
+        .is_some_and(|path| pictures.get(&path).is_none_or(|picture| !picture.is_read))
+}
+
+fn picture(view: &Pages, row: &Row, url: &str, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
     let alt = row.block.inline.text.clone();
     let words = match alt.is_empty() {
         true => url.to_owned(),
         false => alt.clone(),
     };
-    let said = words::or_kind(&alt, &row.block.kind);
+    let said = words::opens(&words::or_kind(&alt, &row.block.kind));
+    let link = url.to_owned();
+    let opens =
+        cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.follow(link.clone(), cx));
     let quiet = move |words: String| {
         div()
             .flex_1()
@@ -1589,10 +1604,26 @@ fn picture(view: &Pages, row: &Row, url: &str, cx: &App, k: &Kit) -> AnyElement 
             .bg(theme.surface)
             .text_color(theme.muted)
             .child(words)
-            .into_any_element()
     };
     let Some(picture) = loaded(view, url) else {
-        return quiet(words);
+        let line = quiet(words).id(ElementId::Name(
+            format!("pages-image-{}-words", row.id).into(),
+        ));
+        let line = match url.is_empty() {
+            true => line,
+            false => line
+                .role(Role::Button)
+                .aria_label(said)
+                .focusable()
+                .cursor_pointer()
+                .on_click(opens),
+        };
+        return match is_being_read(view, url) {
+            true => design::spinner_after(line, &theme).into_any_element(),
+            false => line
+                .child(design::quiet(words::NOT_SHOWN, &theme))
+                .into_any_element(),
+        };
     };
     let (column, size) = (column_w(view), picture.size);
     let (width, height) = super::measured(view, cx, move |pane| {
@@ -1601,19 +1632,27 @@ fn picture(view: &Pages, row: &Row, url: &str, cx: &App, k: &Kit) -> AnyElement 
     let fallback = words.clone();
     blob_img(picture.blobs)
         .id(ElementId::Name(format!("pages-image-{}", row.id).into()))
-        .role(Role::Image)
+        .role(Role::Button)
         .aria_label(said)
+        .focusable()
+        .cursor_pointer()
+        .on_click(opens)
         .w(rem(f64::from(width)))
         .h(rem(f64::from(height)))
         .max_w_full()
         .flex_none()
         .object_fit(ObjectFit::Contain)
         .with_loading(move || div().size_full().bg(theme.surface).into_any_element())
-        .with_fallback(move || quiet(fallback.clone()))
+        .with_fallback(move || {
+            let words = quiet(fallback.clone());
+            words
+                .child(design::quiet(words::NOT_SHOWN, &theme))
+                .into_any_element()
+        })
         .into_any_element()
 }
 
-fn toolbar(cx: Cx, k: &Kit) -> AnyElement {
+fn toolbar(takes_marks: bool, cx: Cx, k: &Kit) -> Stateful<Div> {
     let theme = k.theme;
     let mark = |id: &'static str, glyph: &'static str, label: &'static str, mark: Mark, cx: Cx| {
         let press = cx.listener(move |view: &mut Pages, _: &ClickEvent, window, cx| {
@@ -1627,22 +1666,19 @@ fn toolbar(cx: Cx, k: &Kit) -> AnyElement {
             &theme,
             press,
         )
+        .enabled(takes_marks)
         .into_any_element()
     };
     let turn =
         cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| view.turn_into_menu(window, cx));
     let comment = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.start_comment(cx));
     let rule = || div().w(px(1.)).h(rem(18.)).bg(theme.border);
-    let frame = div()
+    let bar = div()
         .id("pages-format")
         .flex()
         .items_center()
         .gap(space::XXS)
         .p(space::XXS)
-        .bg(theme.surface_raised)
-        .border_1()
-        .border_color(theme.border)
-        .shadow_md()
         .child(
             design::button(
                 "pages-format-turn",
@@ -1697,9 +1733,8 @@ fn toolbar(cx: Cx, k: &Kit) -> AnyElement {
             &k.ladder,
             &theme,
             comment,
-        ))
-        .occlude();
-    super::popup(above(), Anchor::BottomLeft, frame)
+        ));
+    super::linking::raised(bar, k)
 }
 
 fn menu(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {

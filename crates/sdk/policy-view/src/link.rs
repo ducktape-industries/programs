@@ -238,7 +238,7 @@ pub fn writers(list: &List) -> Writers {
     }
 }
 
-fn listed(party: &Party) -> Option<Listed> {
+pub fn listed(party: &Party) -> Option<Listed> {
     match party {
         Party::Account(number) => Some(Listed::Account(*number)),
         Party::Program(program) => Some(Listed::Program(program.clone())),

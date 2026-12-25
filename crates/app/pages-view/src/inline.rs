@@ -203,6 +203,44 @@ impl Inline {
         self.join_touching();
     }
 
+    pub(crate) fn link_over(
+        &self,
+        range: &std::ops::Range<usize>,
+    ) -> Option<(std::ops::Range<usize>, String)> {
+        let holds = |link: &std::ops::Range<usize>| match range.is_empty() {
+            true => (link.start < range.start) & (range.start < link.end),
+            false => (link.start <= range.start) & (range.end <= link.end),
+        };
+        let mut marked = self.marks.iter().filter_map(|kept| match &kept.mark {
+            Mark::Link(leads) => {
+                let link = kept.range.start as usize..kept.range.end as usize;
+                Some((link, leads.clone()))
+            }
+            _ => None,
+        });
+        let written = || {
+            let mut bare = pages_contract::markdown::bare_links(&self.text).into_iter();
+            let link = bare.find(|link| holds(link))?;
+            let leads = self.text[link.clone()].to_owned();
+            Some((link, leads))
+        };
+        marked.find(|(link, _)| holds(link)).or_else(written)
+    }
+
+    pub(crate) fn is_marked_to(&self, leads: &str) -> bool {
+        (self.marks.iter()).any(|kept| matches!(&kept.mark, Mark::Link(to) if to == leads))
+    }
+
+    pub(crate) fn link(&mut self, range: std::ops::Range<usize>, leads: Option<String>) {
+        let any = Mark::Link(String::new());
+        if self.has(&any, range.clone()) {
+            self.toggle(any, range.clone());
+        }
+        if let Some(leads) = leads {
+            self.toggle(Mark::Link(leads), range);
+        }
+    }
+
     pub(crate) fn looks(&self, theme: &Theme) -> Vec<(std::ops::Range<usize>, HighlightStyle)> {
         let ends = (self.marks.iter()).flat_map(|mark| [mark.range.start, mark.range.end]);
         let mut cuts: Vec<usize> = ends.map(|at| at as usize).collect();
@@ -336,6 +374,35 @@ mod tests {
                 &[(0, 4, Mark::Strong), (7, 13, Mark::Strong)]
             )
         );
+    }
+
+    #[test]
+    fn a_link_is_changed_whole_and_taken_off_whole() {
+        let link = |leads: &str| Mark::Link(leads.to_owned());
+        let mut inline = marked("see the plan now", &[(4, 12, link("https://a"))]);
+        let caret = |at: usize| at..at;
+        assert_eq!(inline.link_over(&caret(4)), None);
+        assert_eq!(inline.link_over(&(2..12)), None);
+        let (whole, leads) = inline.link_over(&caret(6)).expect("the caret is in it");
+        assert_eq!((whole.clone(), leads.as_str()), (4..12, "https://a"));
+        assert_eq!(inline.link_over(&(8..12)), Some((whole.clone(), leads)));
+        let written = Inline::plain("see https://x.y/a, then");
+        let bare = Some((4..17, "https://x.y/a".to_owned()));
+        assert_eq!(written.link_over(&caret(9)), bare);
+        assert_eq!(written.link_over(&caret(20)), None);
+        assert!(!written.is_marked_to("https://x.y/a"));
+        inline.link(whole.clone(), Some("https://b".to_owned()));
+        assert_eq!(
+            inline.marks,
+            marked("see the plan now", &[(4, 12, link("https://b"))]).marks
+        );
+        inline.link(2..12, Some("https://c".to_owned()));
+        assert_eq!(
+            inline.marks,
+            marked("see the plan now", &[(2, 12, link("https://c"))]).marks
+        );
+        inline.link(2..12, None);
+        assert!(inline.marks.is_empty());
     }
 
     #[test]

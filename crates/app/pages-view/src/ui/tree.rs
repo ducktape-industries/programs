@@ -9,6 +9,7 @@ use view::design::{self, space};
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
+use crate::places::LevelAt;
 use crate::tree::{Found, Line, Pick};
 use crate::{Cx, Kit, Pages, words};
 
@@ -81,9 +82,14 @@ pub(crate) fn list(
                 under,
                 depth,
                 refused,
+                is_reading,
             } => {
                 let (refused, more) =
                     rest_row(mine, *under, *depth, refused.as_deref(), is_picked, k);
+                let more = match is_reading {
+                    true => design::spinner_after(more, &k.theme),
+                    false => more,
+                };
                 let more = items.item(index, more, Role::TreeItem);
                 carried.child(div().flex().flex_col().children(refused).child(more));
             }
@@ -92,27 +98,42 @@ pub(crate) fn list(
     Some(carried.on(list.build().flex().flex_col(), touch, cx))
 }
 
+pub(crate) fn unlisted(view: &Pages, id: &str, mine: bool, k: &Kit) -> Stateful<Div> {
+    let level = view.places.level(LevelAt::of(mine, None));
+    let is_read = level.map_or(mine, |level| !level.is_loading());
+    let named = |part: &str| ElementId::Name(format!("{id}-{part}").into());
+    let line = match is_read {
+        true => design::quiet(words::NONE_YET, &k.theme).id(named("none")),
+        false => design::waiting(named("reading"), words::READING_PAGES, &k.theme),
+    };
+    line.px(space::BLOCK)
+}
+
 pub(crate) fn hits(view: &Pages, id: String, mine: bool, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
     let hits = view.hits.of(mine);
-    let quiet = |said: String| {
-        div()
-            .px(space::BLOCK)
-            .text_color(theme.muted)
-            .text_size(design::text::SECONDARY)
-            .child(said)
-            .into_any_element()
+    let quiet = |said: String| design::quiet(said, &theme).px(space::BLOCK);
+    let searching = || {
+        let id = ElementId::Name(format!("{id}-reading").into());
+        design::waiting(id, words::SEARCHING, &theme).px(space::BLOCK)
     };
     let found = match &hits.found {
-        Loadable::Failed(refusal) => return quiet(refusal.to_string()),
+        Loadable::Failed(refusal) => {
+            let again =
+                cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.search_changed(cx));
+            let refused = design::refused(&id, design::sentence(refusal), &k.ladder, &theme, again);
+            return div().px(space::BLOCK).child(refused).into_any_element();
+        }
         loadable => loadable.ready(),
     };
     let Some(found) = found else {
-        return div().into_any_element();
+        return searching().into_any_element();
     };
     if found.is_empty() {
-        return quiet(words::NO_PAGES_MATCH.to_owned());
+        return quiet(words::NO_PAGES_MATCH.to_owned()).into_any_element();
     }
+    let refused = (hits.refused.as_ref()).map(|refusal| quiet(design::sentence(refusal)));
+    let reading = matches!(hits.found, Loadable::Reloading(..)).then(searching);
     let terms = ::words::search_terms(&view.hits.asked);
     let rows: Vec<AnyElement> = (found.iter())
         .map(|hit| hit_row(view, hit, &terms, cx, k))
@@ -140,6 +161,8 @@ pub(crate) fn hits(view: &Pages, id: String, mine: bool, cx: Cx, k: &Kit) -> Any
         .flex()
         .flex_col()
         .children(rows)
+        .children(reading)
+        .children(refused)
         .children(more)
         .into_any_element()
 }

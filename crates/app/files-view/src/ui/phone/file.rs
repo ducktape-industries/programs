@@ -1,12 +1,12 @@
 //! A file's screen: its name over its path, Save and its writes behind the title row's control,
-//! what it is and how big, then its picture, a markdown file, a `.spec.json` screen or a `.schema` record drawn, its text, where a link points,
+//! what it is and how big, then its picture or video, a markdown file, a `.spec.json` screen or a `.schema` record drawn, its text, where a link points,
 //! or that it is neither; nearest Expo screen `mobile/app/(tabs)/forge/[repo]/code/[...path].tsx`.
 use files_contract::NodeRow;
 use view::design::space;
 
 use super::*;
 use crate::state::{Opened, name_of};
-use crate::ui::file::screen_key;
+use crate::ui::file::{screen_key, video_screen};
 use view::file_preview::Preview;
 
 pub(super) fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
@@ -87,6 +87,10 @@ fn opened(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
             ))
             .into_any_element(),
         (_, Preview::Picture, ..) if !view.shows_source(&file.path) => picture(file, k),
+        (_, Preview::Video, ..) => div()
+            .p(space::BLOCK)
+            .child(video_screen(view, file, cx, k))
+            .into_any_element(),
         (_, _, Some(text), ..) => text_block(view, text, file, cx, k),
         (_, _, None, ..) => quiet("files-not-text", words::not_text(file.size()), k),
     };
