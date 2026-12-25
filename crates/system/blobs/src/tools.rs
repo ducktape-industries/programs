@@ -175,7 +175,7 @@ impl Described for Queries {
             ),
             query(
                 "Stowage",
-                "How the node that answers is with the bodies no block reads: here counts those still on its disk or on their way back, gone those it deleted, and storages what each storage told it that it has, with why it did not answer when last asked. Another validator may be further or less far.",
+                "How the node that answers is with the bodies no block reads: here counts those on its disk, gone those that are not (deleted, or still on their way back), and storages what each storage told it that it has, with why it did not answer when last asked. Another validator may be further or less far.",
                 Query::Stowage,
             ),
             query(

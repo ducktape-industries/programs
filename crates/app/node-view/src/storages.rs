@@ -138,8 +138,8 @@ impl Kept {
         full.next()
     }
 
-    /// The most that only this storage may have: what this node let go of and no other storage told
-    /// it to have.
+    /// The most that only this storage may have: what is not on this node's disk and no other storage
+    /// told it to have.
     pub(crate) fn alone(&self, name: &str, stowage: &Stowage) -> Amount {
         let others = self.each.iter().filter(|other| other.storage.name != name);
         let lacked = others.map(|other| lacks(stowage, &other.storage.label));

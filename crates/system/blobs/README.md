@@ -83,7 +83,7 @@ network's first storage while there is one, and `Readers` names it. The kernel k
 version these storages came with, and a program that runs other code since is named no more.
 
 `Storages` answers the list with how each does, `Stowed` what the network keeps of blobs, and `Stowage`
-how far the node that answers is: what it still has, what it let go of and what each storage told it.
+how far the node that answers is: what is on its disk, what is not (let go of, or still to come back) and what each storage told it.
 Which storage has which body is each validator's to ask, on the storage's lane, and is never here.
 
 When the last program lets go of a body that a bundle still names, the kernel leaves the blob in this
