@@ -103,7 +103,12 @@ pub fn slide_to<V: 'static>(
     at: fn(&mut V) -> &mut Slid,
     act: impl Fn(&mut V, &mut Window, &mut Context<V>) + 'static,
 ) -> AnyElement {
-    let act: Act<V> = std::rc::Rc::new(act);
+    let act: Act<V> = std::rc::Rc::new(
+        move |view: &mut V, window: &mut Window, cx: &mut Context<V>| {
+            act(view, window, cx);
+            cx.notify();
+        },
+    );
     let part = |part: &str| ElementId::Name(format!("{id}-{part}").into());
     let tall = match ladder.touch {
         true => TALL_TOUCH,
@@ -332,8 +337,12 @@ mod tests {
         assert_eq!(knob.aria.label.as_deref(), Some("Slide to leave"));
         cx.simulate_enter("Slide to leave");
         cx.run_until_parked();
-        let left = cx.update(&leaving, |leaving, _, _| leaving.left);
-        assert_eq!(left, 1);
+        let left = |cx: &mut TestAppContext| cx.update(&leaving, |leaving, _, _| leaving.left);
+        assert_eq!(left(&mut cx), 1);
+        cx.simulate_focus("leave-grip");
+        cx.simulate_key_down("leave-grip", "right");
+        cx.run_until_parked();
+        assert_eq!(left(&mut cx), 2, "and so does the arrow it goes along");
     }
 
     fn laid(way: f32) -> Slid {
