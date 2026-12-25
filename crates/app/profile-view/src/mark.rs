@@ -1,26 +1,7 @@
 //! The headless half of the view supplies the mark even when no profile pane is open.
-use profile_contract::{BlobId, Value};
+use logo_view::{Digest, logo};
 use view::Notifier;
 use view::prelude::*;
-
-pub(super) const LOGO: &str = "logo";
-pub(super) type Digest = [u8; 32];
-
-pub(super) async fn logo(host: Host) -> Result<Option<Digest>, Error> {
-    let entries = host
-        .query(profile_contract::ask::Entries {
-            names: vec![LOGO.into()],
-        })
-        .await?;
-    let value = entries.into_iter().next().and_then(|(_, entry)| entry);
-    Ok(match value.map(|entry| entry.value) {
-        Some(Value::Blob {
-            id: BlobId::Sha256(id),
-            media,
-        }) if media.starts_with("image/") => Some(id),
-        _ => None,
-    })
-}
 
 #[derive(Default)]
 pub struct Mark {

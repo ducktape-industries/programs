@@ -2294,6 +2294,7 @@ fn every_method() -> Vec<Sampled> {
                 }],
             },
         ),
+        exchange::<methods::ChainCoreSource>((), Some(vec![4, 5, 6])),
         exchange::<former::OpCorePut>(format!("sha256:{}", "05".repeat(32)), ()),
         exchange::<methods::ChainSlowBlocks>(
             methods::SlowBlocksAsk::default(),

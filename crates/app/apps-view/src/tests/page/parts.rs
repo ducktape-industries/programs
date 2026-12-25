@@ -1,6 +1,6 @@
 //! The page where one of the parts it is made of cannot be read, or is read of a program that runs by
 //! another name: what that costs, what stays, and what reads it again.
-use super::releases::{AT, ROW, arrival, new_code, on_release, told, two_came, votes};
+use super::releases::{AT, arrival, new_code, on_release, told, two_came, votes};
 use super::*;
 
 const THEIR_RELEASE: &str = "mallard/release";
@@ -27,7 +27,7 @@ fn what_others_sent_that_cannot_be_read_costs_only_itself_until_it_is_tried_agai
     });
     assert!(is_refused(&cx, "apps-sent"), "{:?}", cx.texts());
     reads(&cx, &["3 running · 2 to add · you hold a validator vote"]);
-    shows_none(&cx, &["apps-update-all", ROW]);
+    shows_none(&cx, &["apps-update-all"]);
     press(&mut cx, "app-ducktape-industries/chat");
     assert!(cx.find("apps-add").is_some(), "{:?}", cx.texts());
 
@@ -35,11 +35,10 @@ fn what_others_sent_that_cannot_be_read_costs_only_itself_until_it_is_tried_agai
     press(&mut cx, "apps-sent-retry");
     shows_none(&cx, &["apps-sent-refused"]);
     reads(&cx, &["Update all · 2"]);
-    assert!(cx.find(ROW).is_some(), "{:?}", cx.texts());
 }
 
 #[test]
-fn whose_updates_come_that_cannot_be_read_costs_only_its_row() {
+fn whose_updates_come_that_cannot_be_read_costs_only_their_names() {
     let (mut cx, chain) = on_chain(Network {
         otherwise: |cx| {
             cx.host()
@@ -49,12 +48,11 @@ fn whose_updates_come_that_cannot_be_read_costs_only_its_row() {
     });
     assert!(is_refused(&cx, "apps-followed"), "{:?}", cx.texts());
     reads(&cx, &["Update all · 2"]);
-    shows_none(&cx, &[ROW]);
 
     release_answers(&cx, chain);
     press(&mut cx, "apps-followed-retry");
     shows_none(&cx, &["apps-followed-refused"]);
-    assert!(cx.find(ROW).is_some(), "{:?}", cx.texts());
+    reads(&cx, &["Update all · 2"]);
 }
 
 fn puts_on_both(cx: &mut TestAppContext) {
@@ -245,7 +243,6 @@ fn release_is_asked_and_told_by_its_role_whatever_name_it_runs_by() {
             ..Releases::default()
         })
     });
-    assert!(cx.find(ROW).is_some(), "{:?}", cx.texts());
     press(&mut cx, "apps-update-all");
     let sent = cx.host().requests::<NamedSubmit>().into_iter();
     let sent = sent.filter(|sent| sent.target == THEIR_RELEASE);

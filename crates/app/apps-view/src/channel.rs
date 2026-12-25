@@ -3,13 +3,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use release_contract::{Follow, LinkId, Params, State, What};
+use releaser::Releaser;
 use serde::{Deserialize, Serialize};
-use view::methods::catalog::{CoreBinary, CoreOffer, CorePlatform, Offered};
+use view::methods::catalog::Offered;
 use view::prelude::*;
 
-use crate::core_row::{self, Newest};
 use crate::pack::{Pack, Runs};
-use crate::releaser::Releaser;
 use crate::{names, old_page, web_app};
 
 /// What release answered of what others sent this network, and of whom it follows.
@@ -59,7 +58,6 @@ pub enum Stands {
 pub struct Brought {
     pub channels: Channels,
     pub rows: Vec<Offered>,
-    pub core: Option<Newest>,
     codes: Vec<Came>,
 }
 
@@ -113,9 +111,8 @@ impl Channels {
     /// such vote.
     pub fn beside(mut self, pack: &Pack) -> Self {
         self.updates.retain(|update| {
-            let goes_by_vote = [web_app::ID, core_row::ID].contains(&update.app.as_str());
-            let item = pack.by_vote(&update.app);
-            !goes_by_vote || item.is_some_and(|item| item.goes.is_some())
+            let web = pack.by_vote(web_app::ID);
+            update.app != web_app::ID || web.is_some_and(|web| web.goes.is_some())
         });
         self
     }
@@ -140,8 +137,7 @@ impl Update {
 }
 
 pub async fn read(host: Host, account: Option<u64>) -> Result<Option<Sent>, Error> {
-    let roles = schedule_view::roles(&host).await?;
-    let Some(releaser) = Releaser::among(&roles) else {
+    let Some(releaser) = releaser::here(&host).await? else {
         return Ok(None);
     };
     let asker = account;
@@ -182,7 +178,7 @@ impl Sent {
         for newest in &mut latest {
             name_as_it_runs(&mut newest.arrival.released.what, renames);
         }
-        let (rows, core) = by_vote(&latest, runs);
+        let rows = web_app(&latest);
         let codes = latest.iter();
         let codes = codes.filter_map(|newest| came(&newest.arrival.released.what));
         let codes = codes.collect();
@@ -195,7 +191,6 @@ impl Sent {
                 updates: updates.collect(),
             },
             rows,
-            core,
             codes,
         }
     }
@@ -210,7 +205,7 @@ fn name_as_it_runs(what: &mut What, renames: &BTreeMap<String, String>) {
 fn update(newest: release_contract::Newest, runs: &BTreeMap<String, Runs>) -> Option<Update> {
     let arrived = newest.arrival;
     let what = &arrived.released.what;
-    let (app, code) = released_code(what);
+    let (app, code) = released_code(what)?;
     let runs_it = runs.get(&app).is_some_and(|runs| runs.code == code);
     let is_passed_over = runs_it || app == old_page::ID;
     if is_passed_over {
@@ -270,67 +265,24 @@ fn came(what: &What) -> Option<Came> {
     })
 }
 
-fn by_vote(
-    latest: &[release_contract::Newest],
-    runs: &BTreeMap<String, Runs>,
-) -> (Vec<Offered>, Option<Newest>) {
-    let (mut rows, mut newest_core) = (Vec::new(), None);
-    let valset_is_newer = latest.iter().any(|newest| {
-        let (app, code) = released_code(&newest.arrival.released.what);
-        let runs_another = runs.get(&app).is_some_and(|runs| runs.code != code);
-        app == valset_contract::PROGRAM && runs_another
+fn web_app(latest: &[release_contract::Newest]) -> Vec<Offered> {
+    let rows = latest.iter();
+    let rows = rows.filter_map(|newest| match &newest.arrival.released.what {
+        What::Web { code } => Some(web_app::row(schedule_view::code_id(&code.blob), code.len)),
+        What::Core { .. } | What::Program { .. } | What::View { .. } => None,
     });
-    for newest in latest {
-        match &newest.arrival.released.what {
-            What::Web { code } => {
-                let row = web_app::row(schedule_view::code_id(&code.blob), code.len);
-                rows.push(row);
-            }
-            What::Core {
-                protocol,
-                platforms,
-            } => {
-                rows.push(core_row::row());
-                newest_core = Some(Newest {
-                    valset_is_newer,
-                    ..released_core(*protocol, platforms)
-                });
-            }
-            What::Program { .. } | What::View { .. } => {}
-        }
-    }
-    (rows, newest_core)
+    rows.collect()
 }
 
-fn released_core(protocol: u64, platforms: &[release_contract::Platform]) -> Newest {
-    let binary = |code: &release_contract::Code| CoreBinary {
-        blob: schedule_view::code_id(&code.blob),
-        len: code.len,
-    };
-    let platforms = platforms.iter().map(|platform| CorePlatform {
-        name: platform.name.clone(),
-        node: binary(&platform.node),
-        halo: binary(&platform.halo),
-    });
-    Newest {
-        offer: CoreOffer {
-            platforms: platforms.collect(),
-            ..CoreOffer::default()
-        },
-        protocol: Some(protocol),
-        ..Newest::default()
-    }
-}
-
-fn released_code(what: &What) -> (String, String) {
+fn released_code(what: &What) -> Option<(String, String)> {
     let code_id = |code: &release_contract::Code| schedule_view::code_id(&code.blob);
-    match what {
+    Some(match what {
         What::Program { name, code, .. } | What::View { name, code } => {
             (name.clone(), code_id(code))
         }
         What::Web { code } => (web_app::ID.to_owned(), code_id(code)),
-        What::Core { .. } => (core_row::ID.to_owned(), String::new()),
-    }
+        What::Core { .. } => return None,
+    })
 }
 
 fn stands(state: &State) -> Option<Stands> {

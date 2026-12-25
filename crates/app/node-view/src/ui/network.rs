@@ -1,6 +1,6 @@
 //! The network's pane: its height, block time, throughput and validators, the newest blocks'
-//! intervals (`pulse`), where its files are (`storages`), the History of the window shown (each
-//! block's interval and transactions, the slow blocks' processing), and the vote.
+//! intervals (`pulse`), where its files are (`storages`), the History of the window shown, and where
+//! what else the whole network agrees on is changed.
 use view::design::{Ladder, Series, Span};
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -9,7 +9,7 @@ use super::{processing, pulse, storages};
 use crate::health::{History, Sample, Series as Window};
 use crate::row::Status;
 use crate::words::{self, EpochPlace};
-use crate::{Nodes, motions, tell};
+use crate::{Nodes, tell};
 
 const SECOND: f64 = 1_000.;
 
@@ -36,7 +36,12 @@ pub(super) fn render(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Cont
             theme,
         ))),
     };
-    div().child(pane.children(motions::sections(view, cx, theme, ladder)))
+    div().child(
+        pane.child(
+            design::section(theme)
+                .child(design::quiet(words::WHOLE_NETWORK, theme).id("nodes-whole-network")),
+        ),
+    )
 }
 
 pub(super) fn block_time(history: &History, status: &NodeStatus) -> (String, String) {
@@ -99,15 +104,9 @@ fn summary(ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Memo {
 fn summed_up(view: &Nodes, status: &NodeStatus, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     let (tip, health) = (view.tip(), view.history());
     let epoch = EpochPlace::of(status);
-    let motions = view
-        .voting
-        .motions
-        .ready()
-        .map(|motions| design::plural(motions.waiting.len() as u64, "motion", "motions"));
     let place = epoch
         .as_ref()
         .map(|epoch| format!("epoch {}", design::grouped(epoch.epoch)));
-    let after = place.into_iter().chain(motions);
     let block = div()
         .flex()
         .flex_wrap()
@@ -119,7 +118,7 @@ fn summed_up(view: &Nodes, status: &NodeStatus, ladder: &Ladder, theme: &Theme) 
             design::grouped(status.height),
             ladder.caption,
         ))
-        .children(after.map(|fact| format!(" · {fact}")));
+        .children(place.map(|fact| format!(" · {fact}")));
     let answering = tip.answering();
     let tone = match answering {
         true => design::Tone::Good,

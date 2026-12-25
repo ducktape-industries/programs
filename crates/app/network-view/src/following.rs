@@ -2,20 +2,16 @@
 //! open for that, and what a press on it sends (README).
 use futures::future::try_join_all;
 use release_contract::{Follow, LinkId, Op, STABLE};
+use releaser::Releaser;
 use schedule_view::{Reader, Step, Way, known};
-use serde::{Deserialize, Serialize};
 use valset_contract::Motion;
+use view::block_clock::BlockClock;
 use view::methods::NamedSubmit;
 use view::prelude::*;
 
 use crate::by_vote::Ballot;
-use crate::channel::Sent;
-use crate::releaser::Releaser;
 
-pub const ID: &str = "updates-from";
-pub const TITLE: &str = "Updates from";
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Following {
     pub networks: Vec<Network>,
     pub way: Option<Way>,
@@ -29,21 +25,21 @@ pub struct Following {
 }
 
 /// release's own account, whether it asks to put new code under what runs, and whether it may.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Installer {
     pub account: u64,
     pub asks: bool,
     pub may: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Network {
     pub link: LinkId,
     pub name: String,
     pub followed: Option<Followed>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Followed {
     pub channel: String,
     pub stands: Stands,
@@ -51,7 +47,7 @@ pub struct Followed {
     ring: Option<u64>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Stands {
     Sends,
     LinkClosed,
@@ -100,11 +96,10 @@ impl Network {
     }
 
     pub fn title(&self) -> String {
-        let named = self.followed.iter().map(|followed| &followed.channel);
-        let named = named.filter(|channel| *channel != STABLE);
-        named.fold(self.name.clone(), |name, channel| {
-            format!("{name}, {channel}")
-        })
+        match &self.followed {
+            Some(followed) => title(&self.name, &followed.channel),
+            None => self.name.clone(),
+        }
     }
 
     pub fn key(&self) -> String {
@@ -113,31 +108,17 @@ impl Network {
             None => self.link.to_string(),
         }
     }
-
-    fn sends(&self, link: LinkId, channel: &str) -> bool {
-        let followed = self.followed.as_ref();
-        self.link == link && followed.is_some_and(|followed| followed.channel == channel)
-    }
 }
 
 impl Following {
     pub fn caption(&self) -> String {
         let followed = self.networks.iter();
         let followed = followed.filter(|network| network.followed.is_some());
-        let named = followed.map(|network| match self.is_automatic(network) {
-            true => format!("{}, automatic", network.title()),
-            false => network.title(),
-        });
-        let named: Vec<String> = named.collect();
+        let named: Vec<String> = followed.map(Network::title).collect();
         match named.is_empty() {
-            true => "no network yet".to_owned(),
-            false => named.join(" · "),
+            true => "No network yet".to_owned(),
+            false => named.join(", "),
         }
-    }
-
-    pub fn network(&self, link: LinkId, channel: &str) -> Option<&Network> {
-        let mut networks = self.networks.iter();
-        networks.find(|network| network.sends(link, channel))
     }
 
     pub fn is_automatic(&self, network: &Network) -> bool {
@@ -281,7 +262,14 @@ fn whoever_it_tells(motion: &Motion) -> Motion {
     votes_for(release_contract::ROLE, abi::encode(&op))
 }
 
-async fn name(host: &Host, link: LinkId) -> Result<String, Error> {
+pub fn title(network: &str, channel: &str) -> String {
+    match channel {
+        STABLE => network.to_owned(),
+        channel => format!("{network}, {channel}"),
+    }
+}
+
+pub async fn name(host: &Host, link: LinkId) -> Result<String, Error> {
     let row = host.query(crosspond_contract::ask::Link { link }).await?;
     Ok(row.map_or_else(|| format!("link {link}"), |row| row.name))
 }
@@ -316,16 +304,13 @@ async fn ballots(host: &Host) -> Result<(u64, Vec<Ballot>), Error> {
     Ok((needed, ballots.collect()))
 }
 
-pub async fn read(
-    host: Host,
-    reader: Reader,
-    height: u64,
-    sent: Sent,
-) -> Result<Option<Following>, Error> {
+pub async fn read(host: Host, reader: Reader) -> Result<Option<Following>, Error> {
     let host = &host;
-    let Sent {
-        releaser, follows, ..
-    } = sent;
+    let Some(releaser) = releaser::here(host).await? else {
+        return Ok(None);
+    };
+    let follows = releaser.all(host, |page| release_contract::ask::Follows { page });
+    let follows = follows.await?;
     let followable = releaser.all(host, |page| release_contract::ask::Followable { page });
     let followable = known(followable.await)?;
     let is_stable = |link: &LinkId| {
@@ -358,7 +343,8 @@ pub async fn read(
     };
     let (needed, ballots) = ballots(host).await?;
     let voices = schedule_view::voices(host, &reader).await?;
-    let protocol = schedule_view::protocol(host).await?;
+    let height = BlockClock::read(host).await?.height;
+    let bulks = schedule_view::protocol(host).await?.bulks(height);
     Ok(Some(Following {
         networks,
         way: match (is_held, voices.is_empty()) {
@@ -371,17 +357,12 @@ pub async fn read(
         releaser,
         account: reader.account,
         voices,
-        bulks: protocol.bulks(height),
+        bulks,
         ballots,
     }))
 }
 
-pub async fn send(
-    host: Host,
-    following: Following,
-    network: Network,
-    act: Act,
-) -> Result<Vec<String>, Error> {
+pub async fn send(host: Host, following: Following, network: Network, act: Act) -> Vec<String> {
     let parts = following.left(&network, act);
     let goes_as_one = following.bulks && parts.len() > 1;
     if goes_as_one {
@@ -398,7 +379,7 @@ pub async fn send(
             let untaken = undone.untaken.into_iter().map(|(_, why)| why);
             [undone.why].into_iter().chain(untaken)
         });
-        return Ok(said.collect());
+        return said.collect();
     }
     for part in parts {
         let refused = match part {
@@ -409,8 +390,8 @@ pub async fn send(
             Part::Vote(motion) => schedule_view::cast(&host, motion).await.err(),
         };
         if let Some(why) = refused {
-            return Ok(vec![why]);
+            return vec![why];
         }
     }
-    Ok(Vec::new())
+    Vec::new()
 }

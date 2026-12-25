@@ -23,7 +23,7 @@ use store::{Item, Map, PageRequest, PageResponse, Set};
 use crate::schedule::next_epoch;
 use crate::{
     Ballot, Decision, Genesis, INVITE_NAMESPACE, Invite, Membership, Motion, Op, Outcome, PROGRAM,
-    Pending, QueryPolicy, Role, Runs, Setting, Voted, Waiting,
+    Pending, QueryPolicy, Role, Runs, Setting, Voted, Waiting, ready, turns,
 };
 
 pub(crate) const MEMBERS: Map<Vec<u8>, Membership> = Map::new("m/");
@@ -107,6 +107,7 @@ pub(crate) fn found_on(ctx: &ExecCtx, settings: &BTreeMap<String, Vec<u8>>) -> R
 
 pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
     let signer = ctx.env().signer()?;
+    let moves_votes = matches!(op, Op::Leave | Op::Vote(_) | Op::Unvote(_));
     match op {
         Op::Enroll {
             address,
@@ -120,12 +121,18 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         Op::ClearHalo => clear_halo(ctx, signer),
         Op::Declare { speaks } => declare(ctx, signer, speaks),
         Op::WithdrawInvite { nonce } => withdraw_invite(ctx, &signer, &nonce),
-        Op::Carry { .. } | Op::Lapse => Err(not_its_own()),
+        Op::Carry { .. } | Op::Lapse | Op::Tell => Err(not_its_own()),
+    }?;
+    if moves_votes {
+        crate::notices::tell_apart(ctx);
     }
+    Ok(())
 }
 
 pub(crate) fn not_its_own() -> Error {
-    unauthorized("valset alone sends a passed op on, and says when a vote can no longer pass")
+    unauthorized(
+        "valset alone sends a passed op on, says whose vote waits and when one can no longer pass",
+    )
 }
 
 pub(crate) fn memberships(ctx: &QueryCtx) -> Result<Vec<Membership>, Error> {
@@ -312,6 +319,7 @@ fn declare(ctx: &ExecCtx, key: Vec<u8>, mut speaks: Vec<String>) -> Result<(), E
 fn leave(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
     let held = member(ctx, &key)?;
     unseatable(ctx, &held)?;
+    ready::to_change_a_seat(ctx, &key, None)?;
     let seated = validators(ctx)?.len();
     remove(ctx, key)?;
     recount(ctx, seated)
@@ -321,6 +329,9 @@ fn vote(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion) -> Result<(), Error> {
     admissible(ctx, &motion)?;
     let validators = validators(ctx)?;
     let voices = own_voices(ctx, &validators, &signer)?;
+    if matches!(motion, Motion::UpgradeVouched(_)) {
+        ready::to_vouch_for_one(&voices)?;
+    }
     let record = abi::encode(&motion);
     let mut voters = VOTES.get(ctx, &record)?.unwrap_or_default();
     voters.retain(|held| validators.contains(held));
@@ -414,7 +425,13 @@ fn dropped(ctx: &ExecCtx, motion: &Motion, end: WorkEnd) -> Result<(), Error> {
     Unhindered(ctx).end(&named(ctx, motion), end)
 }
 
-pub(crate) fn lapsed(ctx: &ExecCtx) -> Result<(), Error> {
+pub(crate) fn lapse(ctx: &ExecCtx) -> Result<(), Error> {
+    lapsed(ctx)?;
+    crate::notices::tell_apart(ctx);
+    Ok(())
+}
+
+fn lapsed(ctx: &ExecCtx) -> Result<(), Error> {
     let schedule = crate::schedule::Schedule::read(ctx)?;
     let env = ctx.env();
     for (record, _) in VOTES.all(ctx)? {
@@ -459,7 +476,7 @@ fn passed_by_those_left(ctx: &ExecCtx) -> Result<Option<Motion>, Error> {
     Ok(passed)
 }
 
-fn motion_of(record: &[u8]) -> Result<Motion, Error> {
+pub(crate) fn motion_of(record: &[u8]) -> Result<Motion, Error> {
     abi::decode(record).map_err(|refusal| corrupt("votes/", record, refusal.sentence))
 }
 
@@ -582,31 +599,29 @@ pub(crate) fn voices(
     };
     let mut voices = Vec::new();
     for validator in validators {
-        if active_program_managed_by(ctx, validator, me)? {
+        if manager_of(ctx, validator)? == Some(me) {
             voices.push(validator.clone());
         }
     }
     Ok(voices)
 }
 
-fn active_program_managed_by(
-    ctx: &QueryCtx,
-    key: &[u8],
-    manager: AccountNumber,
-) -> Result<bool, Error> {
+pub(crate) fn manager_of(ctx: &QueryCtx, key: &[u8]) -> Result<Option<AccountNumber>, Error> {
     let Some(account) = account_of(ctx, key)? else {
-        return Ok(false);
+        return Ok(None);
     };
     let bound = &ctx.env().role(abi::role::IDENTITY)?.clone();
     let profile = match ctx.query(bound, &identity::Query::Profile { number: account })? {
         identity::Reply::Profile(profile) => profile,
         other => return Err(unexpected_reply(bound, "Profile", &other)),
     };
-    Ok(profile.is_some_and(|profile| {
-        matches!(
-            profile.kind,
-            Kind::Program { manager: by, standing: Standing::Active, .. } if by == manager
-        )
+    Ok(profile.and_then(|profile| match profile.kind {
+        Kind::Program {
+            manager,
+            standing: Standing::Active,
+            ..
+        } => Some(manager),
+        _ => None,
     }))
 }
 
@@ -686,14 +701,26 @@ fn admissible(ctx: &QueryCtx, motion: &Motion) -> Result<(), Error> {
         Motion::Door { open } => door_moves(ctx, *open),
         Motion::Role { role, .. } => ctx.env().role(role).map(drop),
         Motion::Queries { policy } => queries_move(ctx, *policy),
-        Motion::ImportProtocol(_) | Motion::Upgrade(_) => scheduled(ctx, motion),
+        Motion::ImportProtocol(_) => scheduled(ctx, motion),
+        Motion::Upgrade(upgrade) => {
+            scheduled(ctx, motion)?;
+            ready::to_begin(ctx, upgrade)
+        }
+        Motion::UpgradeVouched(_) => {
+            scheduled(ctx, motion)?;
+            ready::to_vouch(ctx)
+        }
         Motion::Core(core) => {
             scheduled(ctx, motion)?;
+            ready::to_replace(ctx, core)?;
             crate::schedule::held(ctx, &core.platforms)
         }
         Motion::CoreUpdate(update) => {
             scheduled(ctx, motion)?;
-            crate::schedule::held(ctx, &crate::schedule::asked(update)?.platforms)
+            let update = crate::schedule::asked(update)?;
+            let in_force = crate::schedule::in_force(ctx, ctx.env().height)?;
+            ready::to_run(update.source.0.as_ref(), in_force)?;
+            crate::schedule::held(ctx, &update.platforms)
         }
         Motion::Web { archive } => crate::serving::admits(ctx, archive),
         Motion::Setting(setting) => moves(ctx, setting),
@@ -728,7 +755,7 @@ fn put_in_force(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
             crate::schedule::import(ctx, proposal);
             lapsed(ctx)
         }
-        Motion::Upgrade(change) => {
+        Motion::Upgrade(change) | Motion::UpgradeVouched(change) => {
             crate::schedule::adopt(ctx, change)?;
             lapsed(ctx)
         }
@@ -737,7 +764,7 @@ fn put_in_force(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
             Ok(())
         }
         Motion::Core(core) => {
-            crate::schedule::choose(ctx, core)?;
+            crate::schedule::choose(ctx, core, None)?;
             lapsed(ctx)
         }
         Motion::Web { archive } => crate::serving::adopt(ctx, archive),
@@ -763,17 +790,20 @@ fn put_in_force(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
 }
 
 fn promotable(ctx: &QueryCtx, key: &[u8]) -> Result<(), Error> {
-    holding(ctx, key, Role::Resident).map(drop)
+    let held = holding(ctx, key, Role::Resident)?;
+    ready::to_change_a_seat(ctx, &held.key, Some(Role::Validator))
 }
 
 fn demotable(ctx: &QueryCtx, key: &[u8]) -> Result<(), Error> {
     let held = holding(ctx, key, Role::Validator)?;
-    unseatable(ctx, &held)
+    unseatable(ctx, &held)?;
+    ready::to_change_a_seat(ctx, &held.key, Some(Role::Resident))
 }
 
 fn removable(ctx: &QueryCtx, key: &[u8]) -> Result<(), Error> {
     let held = member(ctx, key)?;
-    unseatable(ctx, &held)
+    unseatable(ctx, &held)?;
+    ready::to_change_a_seat(ctx, &held.key, None)
 }
 
 fn member(ctx: &QueryCtx, key: &[u8]) -> Result<Membership, Error> {
@@ -826,7 +856,10 @@ pub(crate) fn runs(ctx: &ExecCtx, told: Open<Runs>) -> Result<(), Error> {
     member(ctx, &key)?;
     Runs::told(&told).map_err(error_from)?;
     RUNS.put(ctx, &key, &told);
-    Ok(())
+    match told.read() {
+        Some(told) => turns::told(ctx, &key, &told),
+        None => Ok(()),
+    }
 }
 
 pub(crate) fn validators_run(ctx: &QueryCtx) -> Result<Vec<Option<Runs>>, Error> {
@@ -839,7 +872,10 @@ pub(crate) fn validators_run(ctx: &QueryCtx) -> Result<Vec<Option<Runs>>, Error>
 fn reseat(ctx: &ExecCtx, key: Vec<u8>, role: Role) -> Result<(), Error> {
     let held = member(ctx, &key)?;
     MEMBERS.put(ctx, &key, &Membership { role, ..held });
-    Ok(())
+    match role {
+        Role::Validator => Ok(()),
+        Role::Resident => turns::unseated(ctx, &key),
+    }
 }
 
 fn remove(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
@@ -855,7 +891,7 @@ fn remove(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
     SPEAKS.remove(ctx, &key);
     RUNS.remove(ctx, &key);
     MEMBERS.remove(ctx, &key);
-    Ok(())
+    turns::unseated(ctx, &key)
 }
 
 fn room(ctx: &QueryCtx) -> Result<(), Error> {
@@ -961,11 +997,11 @@ fn queries_move(ctx: &QueryCtx, policy: QueryPolicy) -> Result<(), Error> {
     Ok(())
 }
 
-fn door_open(ctx: &QueryCtx) -> Result<bool, Error> {
+pub(crate) fn door_open(ctx: &QueryCtx) -> Result<bool, Error> {
     Ok(DOOR.get(ctx)?.unwrap_or(false))
 }
 
-fn quorum(validators: usize) -> usize {
+pub(crate) fn quorum(validators: usize) -> usize {
     validators - (validators - 1) / 3
 }
 

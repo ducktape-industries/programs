@@ -3,13 +3,11 @@ use std::collections::BTreeSet;
 use abi::open::Open;
 use programs::{Change, NOTICE, Op, Scheduled};
 use schedule_view::{Reader, Way, Whose};
-use valset::protocol::{Activation, Upgrade};
-use valset::{CoreUpdate, Motion};
-use view::methods::catalog::{CoreBinary, CorePlatform, Offered};
+use valset::Motion;
+use view::methods::catalog::Offered;
 
-use crate::by_vote::{ByVote, Goes};
-use crate::core_row;
-use crate::pack::{Asked, Cancelling, Checked, Gathering, Landing, Next, Pack, Runs, Stands};
+use crate::by_vote::ByVote;
+use crate::pack::{Cancelling, Checked, Gathering, Landing, Next, Pack, Runs, Stands};
 
 const ME: [u8; 32] = [9; 32];
 const HEIGHT: u64 = 1_000;
@@ -373,22 +371,6 @@ fn someone_elses_app_holds_the_whole_set() {
     );
 }
 
-fn by_vote(id: &str, goes: Goes) -> ByVote {
-    ByVote::new(id, Some(goes))
-}
-
-fn platform() -> CorePlatform {
-    let binary = |byte: u8| CoreBinary {
-        blob: code(byte),
-        len: 3,
-    };
-    CorePlatform {
-        name: "linux-x86_64".into(),
-        node: binary(4),
-        halo: binary(5),
-    }
-}
-
 fn beside(next: &Next) -> Vec<Motion> {
     let Next::Send { beside, .. } = next else {
         panic!("{next:?}");
@@ -403,7 +385,7 @@ fn beside(next: &Next) -> Vec<Motion> {
 #[test]
 fn what_goes_by_its_own_vote_is_voted_beside_the_apps_and_waits_for_no_block() {
     let archive = abi::BlobId::Sha256([8; 32]);
-    let web = vec![Motion::Web { archive }];
+    let votes = vec![Motion::Web { archive }];
     let mut pack = pack(3, true);
     pack.offered.push(Offered {
         view: true,
@@ -411,127 +393,35 @@ fn what_goes_by_its_own_vote_is_voted_beside_the_apps_and_waits_for_no_block() {
         ..offered("web", &[])
     });
     pack.runs.insert("web".into(), Runs::default());
-    pack.by_vote.push(by_vote("web", Goes::Web(code(8))));
+    let mut web = ByVote::new(Some(code(8)));
+    pack.web = Some(web.clone());
     let mut checked = checked();
     checked.apps.push(("web".into(), Whose::By(Way::Vote)));
     let at = HEIGHT + 500;
     pack.gathering = gathering_all(at, &[[2; 32]]);
     let next = pack.next(&checked);
-    assert_eq!((next.sends().len(), beside(&next)), (4, web.clone()));
+    assert_eq!((next.sends().len(), beside(&next)), (4, votes.clone()));
 
     pack.gathering = gathering_all(at, &[[2; 32], ME]);
     let waiting = valset::Waiting {
-        motion: Open::of(&web[0]),
+        motion: Open::of(&votes[0]),
         voters: vec![vec![2; 32]],
     };
-    assert!(pack.by_vote[0].takes(&waiting));
+    assert!(web.takes(&waiting));
+    pack.web = Some(web.clone());
     let next = pack.next(&checked);
-    assert_eq!((next.sends(), beside(&next)), (vec!["web"], web));
+    assert_eq!((next.sends(), beside(&next)), (vec!["web"], votes));
     let counted = Stands::Gathering {
         votes: 1,
         needed: 3,
     };
     assert_eq!(pack.stands("web"), counted);
 
-    pack.by_vote[0].ballots[0].voters.push(ME.to_vec());
+    web.voters = Some(vec![vec![2; 32], ME.to_vec()]);
+    pack.web = Some(web);
     assert_eq!(pack.next(&checked), Next::Votes(at));
     checked.apps.drain(..3);
     assert_eq!(pack.next(&checked), Next::Voted(vec!["web".into()]));
-}
-
-fn asked_alone(id: &str) -> Checked {
-    Checked {
-        asked: Asked::App(id.to_owned()),
-        apps: vec![(id.to_owned(), Whose::By(Way::Vote))],
-        ..Checked::default()
-    }
-}
-
-#[test]
-fn a_core_goes_by_its_own_vote_and_a_later_voter_joins_the_one_open_for_it() {
-    let mut pack = pack(3, true);
-    pack.offered.push(offered("core", &[]));
-    let goes = Goes::Core {
-        previous: 7,
-        platforms: vec![platform()],
-    };
-    pack.by_vote.push(by_vote("core", goes));
-    let made_on = |previous, platform: CorePlatform| {
-        Motion::CoreUpdate(Open::of(&CoreUpdate {
-            previous,
-            platforms: core_row::platforms(&[platform]).unwrap(),
-        }))
-    };
-    let core = |platform| made_on(7, platform);
-    let alone = asked_alone("core");
-    assert_eq!(beside(&pack.next(&alone)), [core(platform())]);
-
-    let mut another = platform();
-    another.node.blob = code(6);
-    for (motion, is_for_it) in [
-        (core(another), false),
-        (made_on(6, platform()), false),
-        (core(platform()), true),
-    ] {
-        let waiting = valset::Waiting {
-            motion: Open::of(&motion),
-            voters: vec![vec![2; 32]],
-        };
-        assert_eq!(pack.by_vote[0].takes(&waiting), is_for_it);
-    }
-    assert_eq!(beside(&pack.next(&alone)), [core(platform())]);
-    pack.by_vote[0].ballots[0].voters.push(ME.to_vec());
-    assert_eq!(pack.next(&alone), Next::Voted(vec!["core".into()]));
-}
-
-#[test]
-fn a_first_jump_leaves_every_vote_it_takes_time_to_be_cast() {
-    let mut pack = pack(3, false);
-    pack.offered = vec![offered("core", &[])];
-    pack.by_vote = vec![by_vote(
-        "core",
-        Goes::Version {
-            runs: 3,
-            since: 129,
-            next: 5,
-            epoch_length: 64,
-        },
-    )];
-    let votes_are_in = HEIGHT + 4 * NOTICE;
-    let next = pack.next(&asked_alone("core"));
-    let activation = |version, from| Activation { version, from };
-    let upgrade = Upgrade {
-        previous: activation(3, 129),
-        next: activation(5, (votes_are_in / 64 + 1) * 64 + 1),
-    };
-    assert_eq!(beside(&next), [Motion::Upgrade(upgrade)]);
-}
-
-#[test]
-fn a_first_jump_is_told_before_it_goes_unless_its_own_pane_told_it() {
-    let mut pack = pack(1, true);
-    pack.offered.push(offered("core", &[]));
-    let first_jump = Goes::Version {
-        runs: 3,
-        since: 129,
-        next: 5,
-        epoch_length: 64,
-    };
-    pack.by_vote = vec![by_vote("core", first_jump)];
-    let in_its_pane = asked_alone("core");
-    let with_all = Checked {
-        asked: Asked::All(vec!["core".into()]),
-        ..in_its_pane.clone()
-    };
-    assert_eq!(pack.next(&with_all).sends(), ["core"]);
-    assert!(pack.is_all_that_was_asked(&in_its_pane));
-    assert!(!pack.is_all_that_was_asked(&with_all));
-    let any_later_core = Goes::Core {
-        previous: 7,
-        platforms: vec![platform()],
-    };
-    pack.by_vote = vec![by_vote("core", any_later_core)];
-    assert!(pack.is_all_that_was_asked(&with_all));
 }
 
 fn taken_back(pack: &Pack, id: &str) -> Vec<String> {

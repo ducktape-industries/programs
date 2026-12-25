@@ -1,0 +1,13 @@
+[package]
+name = "logo-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+abi.workspace = true
+ducklink = { workspace = true }
+ownership-contract = { path = "../../system/ownership/contract" }
+profile-contract = { path = "../../app/profile/contract" }
+view = { path = "../view" }

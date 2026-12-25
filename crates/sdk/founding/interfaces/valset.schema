@@ -87,6 +87,25 @@
       }
     ],
     [
+      "Away",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "decision",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Ballot",
       {
         "enum": {
@@ -386,6 +405,10 @@
               [
                 "platforms",
                 "Vec<Platform>"
+              ],
+              [
+                "source",
+                "Later<Option<Open<Source>>>"
               ]
             ]
           }
@@ -405,6 +428,25 @@
               [
                 "outcome",
                 "Outcome"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Failed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "why",
+                "String"
               ]
             ]
           }
@@ -540,6 +582,25 @@
       }
     ],
     [
+      "Input",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "value",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Invite",
       {
         "struct": {
@@ -559,6 +620,36 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Later<Option<Open<Source>>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Open<Source>>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Option<WentBack>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<WentBack>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Option<u64>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<u64>"
+          ]
         }
       }
     ],
@@ -700,6 +791,11 @@
               11,
               "CoreUpdate",
               "Motion__CoreUpdate"
+            ],
+            [
+              12,
+              "UpgradeVouched",
+              "Motion__UpgradeVouched"
             ]
           ]
         }
@@ -860,6 +956,18 @@
       }
     ],
     [
+      "Motion__UpgradeVouched",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Upgrade"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Motion__Web",
       {
         "struct": {
@@ -970,6 +1078,614 @@
       }
     ],
     [
+      "NoticeActor",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Account",
+              "NoticeActor__Account"
+            ],
+            [
+              1,
+              "Key",
+              "NoticeActor__Key"
+            ],
+            [
+              2,
+              "Program",
+              "NoticeActor__Program"
+            ],
+            [
+              3,
+              "System",
+              "NoticeActor__System"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "NoticeActor__Account",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticeActor__Key",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticeActor__Program",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticeActor__System",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "NoticeCause",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Direct",
+              "NoticeCause__Direct"
+            ],
+            [
+              1,
+              "Message",
+              "NoticeCause__Message"
+            ],
+            [
+              2,
+              "Reply",
+              "NoticeCause__Reply"
+            ],
+            [
+              3,
+              "Call",
+              "NoticeCause__Call"
+            ],
+            [
+              4,
+              "Scheduled",
+              "NoticeCause__Scheduled"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "NoticeCause__Call",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ticket",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticeCause__Direct",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "NoticeCause__Message",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "NoticeMessageId"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticeCause__Reply",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "NoticeMessageId"
+              ],
+              [
+                "outcome",
+                "NoticeOutcome"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticeCause__Scheduled",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "entry",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticeChange",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "source",
+                "NoticeSource"
+              ],
+              [
+                "revision",
+                "u64"
+              ],
+              [
+                "recipient",
+                "u64"
+              ],
+              [
+                "reason",
+                "NoticeReason"
+              ],
+              [
+                "kind",
+                "NoticeKind"
+              ],
+              [
+                "detail",
+                "Vec<u8>"
+              ],
+              [
+                "actor",
+                "NoticeActor"
+              ],
+              [
+                "cause",
+                "NoticeCause"
+              ],
+              [
+                "height",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticeError",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "code",
+                "String"
+              ],
+              [
+                "message",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticeFiled",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "item",
+                "String"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "conversation",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticeKind",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Added",
+              "NoticeKind__Added"
+            ],
+            [
+              1,
+              "Withdrawn",
+              "NoticeKind__Withdrawn"
+            ],
+            [
+              2,
+              "TransferredIn",
+              "NoticeKind__TransferredIn"
+            ],
+            [
+              3,
+              "TransferredOut",
+              "NoticeKind__TransferredOut"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "NoticeKind__Added",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "NoticeKind__TransferredIn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticeKind__TransferredOut",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "to",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticeKind__Withdrawn",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "NoticeMessageId",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "seq",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticeObject",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticeOutcome",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Applied",
+              "NoticeOutcome__Applied"
+            ],
+            [
+              1,
+              "Rejected",
+              "NoticeOutcome__Rejected"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "NoticeOutcome__Applied",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "output",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticeOutcome__Rejected",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "NoticeError"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticeReason",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Mention",
+              "NoticeReason__Mention"
+            ],
+            [
+              1,
+              "Authorship",
+              "NoticeReason__Authorship"
+            ],
+            [
+              2,
+              "Ownership",
+              "NoticeReason__Ownership"
+            ],
+            [
+              3,
+              "Assignment",
+              "NoticeReason__Assignment"
+            ],
+            [
+              4,
+              "Credit",
+              "NoticeReason__Credit"
+            ],
+            [
+              5,
+              "Result",
+              "NoticeReason__Result"
+            ],
+            [
+              6,
+              "Report",
+              "NoticeReason__Report"
+            ],
+            [
+              7,
+              "Defined",
+              "NoticeReason__Defined"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "NoticeReason__Assignment",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "NoticeReason__Authorship",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "NoticeReason__Credit",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "NoticeReason__Defined",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticeReason__Mention",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "NoticeReason__Ownership",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "NoticeReason__Report",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "NoticeReason__Result",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "NoticeSource",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "object",
+                "NoticeObject"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticeWords",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
+              ],
+              [
+                "body",
+                "String"
+              ],
+              [
+                "link",
+                "Option<String>"
+              ],
+              [
+                "filed",
+                "Option<NoticeFiled>"
+              ],
+              [
+                "leave",
+                "Option<String>"
+              ],
+              [
+                "waits",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -1024,6 +1740,11 @@
               9,
               "Lapse",
               "Op__Lapse"
+            ],
+            [
+              10,
+              "Tell",
+              "Op__Tell"
             ]
           ]
         }
@@ -1126,6 +1847,14 @@
       }
     ],
     [
+      "Op__Tell",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Op__Unvote",
       {
         "struct": {
@@ -1192,6 +1921,32 @@
     ],
     [
       "Open<Runs>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Source>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Turns>",
       {
         "sequence": {
           "elements": "u8",
@@ -1357,6 +2112,26 @@
       }
     ],
     [
+      "Option<Failed>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Failed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Invite>",
       {
         "enum": {
@@ -1477,6 +2252,86 @@
       }
     ],
     [
+      "Option<NoticeFiled>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "NoticeFiled"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<NoticeWords>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "NoticeWords"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Source>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Source>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Turns>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Turns>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Start>",
       {
         "enum": {
@@ -1551,6 +2406,26 @@
               1,
               "Some",
               "Web"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<WentBack>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "WentBack"
             ]
           ]
         }
@@ -1932,6 +2807,21 @@
               22,
               "PreparationMemory",
               "Query__PreparationMemory"
+            ],
+            [
+              23,
+              "Turns",
+              "Query__Turns"
+            ],
+            [
+              24,
+              "Door",
+              "Query__Door"
+            ],
+            [
+              25,
+              "Words",
+              "Query__Words"
             ]
           ]
         }
@@ -2028,6 +2918,14 @@
     ],
     [
       "Query__Decisions",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Door",
       {
         "struct": {
           "fields": "empty"
@@ -2181,6 +3079,14 @@
       }
     ],
     [
+      "Query__Turns",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Query__Upgrades",
       {
         "struct": {
@@ -2238,6 +3144,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Words",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "change",
+                "NoticeChange"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2356,6 +3277,21 @@
               21,
               "PreparationMemory",
               "Reply__PreparationMemory"
+            ],
+            [
+              22,
+              "Turns",
+              "Reply__Turns"
+            ],
+            [
+              23,
+              "Door",
+              "Reply__Door"
+            ],
+            [
+              24,
+              "Words",
+              "Reply__Words"
             ]
           ]
         }
@@ -2411,6 +3347,21 @@
           "fields": {
             "unnamed_fields": [
               "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Door",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "open",
+                "bool"
+              ]
             ]
           }
         }
@@ -2597,6 +3548,18 @@
       }
     ],
     [
+      "Reply__Turns",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Turns>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Upgrades",
       {
         "struct": {
@@ -2658,6 +3621,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Web>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Words",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<NoticeWords>"
             ]
           }
         }
@@ -2754,6 +3729,14 @@
               [
                 "protocol",
                 "u64"
+              ],
+              [
+                "leaves",
+                "Later<Option<u64>>"
+              ],
+              [
+                "went_back",
+                "Later<Option<WentBack>>"
               ]
             ]
           }
@@ -2840,6 +3823,33 @@
             "named_fields": [
               [
                 "bytes",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Source",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repository",
+                "String"
+              ],
+              [
+                "commit",
+                "BlobId"
+              ],
+              [
+                "inputs",
+                "Vec<Input>"
+              ],
+              [
+                "executes",
                 "u64"
               ]
             ]
@@ -2969,6 +3979,10 @@
                 "Core"
               ],
               [
+                "protocol/turns",
+                "Turns"
+              ],
+              [
                 "protocol/updated",
                 "bool"
               ],
@@ -3035,6 +4049,68 @@
               [
                 "preparation_memory",
                 "Moving<Option<u64>>"
+              ],
+              [
+                "told/",
+                "Told"
+              ],
+              [
+                "reports",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Told",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "motion",
+                "Vec<u8>"
+              ],
+              [
+                "to",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Turns",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "decision",
+                "u64"
+              ],
+              [
+                "version",
+                "u64"
+              ],
+              [
+                "signed",
+                "bool"
+              ],
+              [
+                "failed",
+                "Option<Failed>"
+              ],
+              [
+                "away",
+                "Vec<Away>"
+              ],
+              [
+                "source",
+                "Option<Open<Source>>"
               ]
             ]
           }
@@ -3065,6 +4141,32 @@
       {
         "sequence": {
           "elements": "Adoption",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Away>",
+      {
+        "sequence": {
+          "elements": "Away",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Input>",
+      {
+        "sequence": {
+          "elements": "Input",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -3178,6 +4280,19 @@
       }
     ],
     [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<u8>",
       {
         "sequence": {
@@ -3269,6 +4384,29 @@
               [
                 "before",
                 "Option<BlobId>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WentBack",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "core",
+                "BlobId"
+              ],
+              [
+                "decision",
+                "Option<u64>"
+              ],
+              [
+                "why",
+                "String"
               ]
             ]
           }

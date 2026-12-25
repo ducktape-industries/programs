@@ -3,6 +3,7 @@
 
 use ::program::{Env, Error, MockChain, MockHost, Origin, Program as _, code};
 use abi::carrier::{self, halo};
+use abi::open::Later;
 
 use super::{
     BOOKED, COMPUTE_CODE, PLACER, ROSTER_ASKED, STRANGER, Scheduler, UNROSTERED, as_key, asking,
@@ -840,6 +841,8 @@ fn each_listed_nodes_halo_says_what_it_runs_and_the_row_leaves_with_the_node() {
             commit: Some(abi::BlobId::Sha1([commit; 20])),
             core,
             protocol: 3,
+            leaves: Later(None),
+            went_back: Later(None),
         })
     };
     let own = told(2, None);

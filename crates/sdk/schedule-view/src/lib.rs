@@ -221,7 +221,7 @@ pub async fn holds_name(host: &Host, reader: &Reader, name: &str) -> Result<bool
     }
 }
 
-async fn updates_every_name(host: &Host, name: &str) -> Result<bool, Error> {
+pub async fn updates_every_name(host: &Host, name: &str) -> Result<bool, Error> {
     let program = name.to_owned();
     let asked = identity_contract::ask::OfProgram { program };
     let Some(account) = host.query(asked).await? else {

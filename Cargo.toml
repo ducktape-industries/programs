@@ -75,28 +75,28 @@ gpui = { package = "view-gpui", path = "crates/vendor/view-gpui" }
 
 # ---- the kernel ABI a program and the host share: ducktape's own
 # `crates/kernel/abi`, at the rev the host below is pinned to
-abi = { git = "duck://duckpond-725bcad1/forge/core", rev = "ca27ddac954d9e31e07a88e5426e2efde2d712d5" }
+abi = { git = "duck://duckpond-725bcad1/forge/core", rev = "5aa2f3888b2fd8a551989cd83b6064ce962683c5" }
 
 # ---- what any reader of a program links too: the codec over the interface a code carries, the
 # `duck://` grammar and git's objects, packs and walks
-borsh-json = { git = "duck://duckpond-725bcad1/forge/core", rev = "ca27ddac954d9e31e07a88e5426e2efde2d712d5" }
-ducklink = { git = "duck://duckpond-725bcad1/forge/core", rev = "ca27ddac954d9e31e07a88e5426e2efde2d712d5" }
-gitcore = { git = "duck://duckpond-725bcad1/forge/core", rev = "ca27ddac954d9e31e07a88e5426e2efde2d712d5" }
+borsh-json = { git = "duck://duckpond-725bcad1/forge/core", rev = "5aa2f3888b2fd8a551989cd83b6064ce962683c5" }
+ducklink = { git = "duck://duckpond-725bcad1/forge/core", rev = "5aa2f3888b2fd8a551989cd83b6064ce962683c5" }
+gitcore = { git = "duck://duckpond-725bcad1/forge/core", rev = "5aa2f3888b2fd8a551989cd83b6064ce962683c5" }
 
 # ---- the blobs contract the blobs program records and the programs that read
 # held blobs ask it by; the key schemes, and the node other crates' tests use
-blob = { git = "duck://duckpond-725bcad1/forge/core", rev = "ca27ddac954d9e31e07a88e5426e2efde2d712d5" }
-runtime = { git = "duck://duckpond-725bcad1/forge/core", rev = "ca27ddac954d9e31e07a88e5426e2efde2d712d5" }
-keyscheme = { git = "duck://duckpond-725bcad1/forge/core", rev = "ca27ddac954d9e31e07a88e5426e2efde2d712d5" }
-light = { git = "duck://duckpond-725bcad1/forge/core", rev = "ca27ddac954d9e31e07a88e5426e2efde2d712d5", default-features = false }
-state = { git = "duck://duckpond-725bcad1/forge/core", rev = "ca27ddac954d9e31e07a88e5426e2efde2d712d5" }
-node-wire = { git = "duck://duckpond-725bcad1/forge/core", rev = "ca27ddac954d9e31e07a88e5426e2efde2d712d5" }
-node = { git = "duck://duckpond-725bcad1/forge/core", rev = "ca27ddac954d9e31e07a88e5426e2efde2d712d5" }
-consensus = { git = "duck://duckpond-725bcad1/forge/core", rev = "ca27ddac954d9e31e07a88e5426e2efde2d712d5" }
+blob = { git = "duck://duckpond-725bcad1/forge/core", rev = "5aa2f3888b2fd8a551989cd83b6064ce962683c5" }
+runtime = { git = "duck://duckpond-725bcad1/forge/core", rev = "5aa2f3888b2fd8a551989cd83b6064ce962683c5" }
+keyscheme = { git = "duck://duckpond-725bcad1/forge/core", rev = "5aa2f3888b2fd8a551989cd83b6064ce962683c5" }
+light = { git = "duck://duckpond-725bcad1/forge/core", rev = "5aa2f3888b2fd8a551989cd83b6064ce962683c5", default-features = false }
+state = { git = "duck://duckpond-725bcad1/forge/core", rev = "5aa2f3888b2fd8a551989cd83b6064ce962683c5" }
+node-wire = { git = "duck://duckpond-725bcad1/forge/core", rev = "5aa2f3888b2fd8a551989cd83b6064ce962683c5" }
+node = { git = "duck://duckpond-725bcad1/forge/core", rev = "5aa2f3888b2fd8a551989cd83b6064ce962683c5" }
+consensus = { git = "duck://duckpond-725bcad1/forge/core", rev = "5aa2f3888b2fd8a551989cd83b6064ce962683c5" }
 # ---- the bytes a network's state is committed in, which crosspond checks another network's by
-state-proof = { git = "duck://duckpond-725bcad1/forge/core", rev = "ca27ddac954d9e31e07a88e5426e2efde2d712d5" }
+state-proof = { git = "duck://duckpond-725bcad1/forge/core", rev = "5aa2f3888b2fd8a551989cd83b6064ce962683c5" }
 # ---- age files and their ASCII armor: chat-view's armored data
-delivery = { git = "duck://duckpond-725bcad1/forge/core", rev = "ca27ddac954d9e31e07a88e5426e2efde2d712d5" }
+delivery = { git = "duck://duckpond-725bcad1/forge/core", rev = "5aa2f3888b2fd8a551989cd83b6064ce962683c5" }
 
 # ---- external
 commonware-codec = { version = "2026.11.0", default-features = false }
@@ -116,7 +116,7 @@ lz4_flex = { version = "0.11", default-features = false, features = ["std", "saf
 # seal (crates/lib/seal): HPKE base mode and XChaCha20-Poly1305 bodies for sealed rooms,
 # on the RustCrypto releases the lock already holds
 chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
-mldsa = { git = "duck://duckpond-725bcad1/forge/core", rev = "ca27ddac954d9e31e07a88e5426e2efde2d712d5", features = ["signer"] }
+mldsa = { git = "duck://duckpond-725bcad1/forge/core", rev = "5aa2f3888b2fd8a551989cd83b6064ce962683c5", features = ["signer"] }
 ml-kem = { version = "0.3.4", default-features = false }
 x-wing = { version = "0.1.1", default-features = false, features = ["zeroize"] }
 hpke-rs = { version = "0.7", features = ["libcrux"] }
@@ -191,6 +191,12 @@ opt-level = 3
 [profile.release.package.members-view]
 opt-level = 3
 [profile.release.package.node-view]
+opt-level = 3
+[profile.release.package.network-view]
+opt-level = 3
+[profile.release.package.logo-view]
+opt-level = 3
+[profile.release.package.releaser]
 opt-level = 3
 [profile.release.package.explorer-view]
 opt-level = 3
@@ -278,10 +284,11 @@ inherits = "release"
 strip = "debuginfo"
 
 [patch.crates-io]
-# core's state and consensus crates call what core added to its vendored commonware-storage and
+# core's crates call what core added to its vendored commonware-runtime, commonware-storage and
 # commonware-consensus (its vendor/README.md), so a build that links them takes the same copies
-commonware-storage = { git = "duck://duckpond-725bcad1/forge/core", rev = "ca27ddac954d9e31e07a88e5426e2efde2d712d5" }
-commonware-consensus = { git = "duck://duckpond-725bcad1/forge/core", rev = "ca27ddac954d9e31e07a88e5426e2efde2d712d5" }
+commonware-runtime = { git = "duck://duckpond-725bcad1/forge/core", rev = "5aa2f3888b2fd8a551989cd83b6064ce962683c5" }
+commonware-storage = { git = "duck://duckpond-725bcad1/forge/core", rev = "5aa2f3888b2fd8a551989cd83b6064ce962683c5" }
+commonware-consensus = { git = "duck://duckpond-725bcad1/forge/core", rev = "5aa2f3888b2fd8a551989cd83b6064ce962683c5" }
 # fence-view's vendored rusty-mermaid (crates/vendor/rusty-mermaid-*/README.ducktape.md), so
 # rusty-mermaid-diagrams' registry dependencies resolve to the same copies
 rusty-mermaid-core = { path = "crates/vendor/rusty-mermaid-core" }

@@ -7,7 +7,8 @@ use crate::{Motion, Op, PageRequest, Query, Voted};
 
 pub const ENDS: &str = "\
     Enroll at_once\nLeave at_once\nVote later\nSetHalo at_once\nClearHalo at_once\n\
-    Declare at_once\nWithdrawInvite at_once\nUnvote at_once\nCarry at_once\nLapse at_once\n";
+    Declare at_once\nWithdrawInvite at_once\nUnvote at_once\nCarry at_once\nLapse at_once\n\
+    Tell at_once\n";
 
 pub struct Ops;
 
@@ -45,7 +46,7 @@ impl Described for Ops {
             ),
             told(
                 "Vote",
-                "Use it for any change only the validators together may make, such as upgrading a system program (a Role op to programs) or admitting a member; where the validators are people, ask each of them through approvals: a Role op as a vote target, any other motion (Promote, Demote, Remove, Door, ...) as an op target naming valset with this Vote encoded. Vote for a motion, as a validator's node key or as the account that manages the active program account a validator's node key sits on (each validator it manages votes). A motion passes once more than two thirds of the seated validators voted for it (n - (n - 1) / 3 of n), and is enacted at once: Promote a resident, Demote or Remove a member but never the last validator, open or close the Door, set which Queries the network answers (Signed or Open; a motion naming the current policy is refused), import a ledger's protocol history once, choose a later protocol and its activation block with Upgrade, move every node and halo to a new core with CoreUpdate (previous, the number the Decisions query answers now, and each platform's node and halo binary, every one held here at its length; it is refused, and its votes are void, once any later decision passed; the protocol version stays as it is, until an Upgrade begins a newer one that core executes), name binaries for the latest adopted protocol version alone with Core, refused while a CoreUpdate is the latest decision, put up the web app every node serves under /app with Web (its archive held here as a blob of kind web; the one it replaces stays held, so a vote for that one goes back), move a Setting (Limits: the fuel one frame may spend, one for each instruction it runs and about one for each nanosecond a node works for it, the memory_bytes one run may hold and the block_fuel one block may spend, all three at once, or null to run without limits, never below what a vote itself needs to run; BlockTime: the milliseconds between blocks; PreparationMemory: the bytes a validator's node may use to prepare one new code; these three in force from the first block of the next epoch; MemberCap: the most members the network admits, 1 to 1024, at once; each refused while the protocol this epoch ends on does not enforce it, and for what already stands), or send a Role's program op as the vote. Answers how it stands: counted with votes and needed, or enacted. For a Role op enacted means it was sent: what became of it is the vote's end, and Decision answers it for the same motion. A vote stays until the motion passes, Unvote takes it back, its validator loses its seat or a later decision leaves the motion no way to pass. The vote's end comes to its caller when the motion passes, with what its op came to in the role's program, or when it can't pass any more, with why.",
+                "Use it for any change only the validators together may make, such as upgrading a system program (a Role op to programs) or admitting a member; where the validators are people, ask each of them through approvals: a Role op as a vote target, any other motion (Promote, Demote, Remove, Door, ...) as an op target naming valset with this Vote encoded. Vote for a motion, as a validator's node key or as the account that manages the active program account a validator's node key sits on (each validator it manages votes, except on UpgradeVouched, which an account that manages several is refused). A motion passes once more than two thirds of the seated validators voted for it (n - (n - 1) / 3 of n), and is enacted at once: Promote a resident, Demote or Remove a member but never the last validator, open or close the Door, set which Queries the network answers (Signed or Open; a motion naming the current policy is refused), import a ledger's protocol history once, choose a later protocol and its activation block with Upgrade (refused while fewer than a quorum of the validators' nodes say they execute it, naming the others; where the protocol in force is older than the one nodes began to say it at, vote UpgradeVouched instead, and only if the node you validate with executes that version: a node that does not stops there. It speaks for one node, so whoever manages several validators votes it with each node's own key, ducktape vote protocol upgrade on each), move every node and halo to a new core with CoreUpdate (previous, the number the Decisions query answers now, and each platform's node and halo binary, every one held here at its length; it is refused, and its votes are void, once any later decision passed; the protocol version stays as it is, until an Upgrade begins a newer one that core executes), name binaries for the latest adopted protocol version alone with Core, refused while a CoreUpdate is the latest decision, put up the web app every node serves under /app with Web (its archive held here as a blob of kind web; the one it replaces stays held, so a vote for that one goes back), move a Setting (Limits: the fuel one frame may spend, one for each instruction it runs and about one for each nanosecond a node works for it, the memory_bytes one run may hold and the block_fuel one block may spend, all three at once, or null to run without limits, never below what a vote itself needs to run; BlockTime: the milliseconds between blocks; PreparationMemory: the bytes a validator's node may use to prepare one new code; these three in force from the first block of the next epoch; MemberCap: the most members the network admits, 1 to 1024, at once; each refused while the protocol this epoch ends on does not enforce it, and for what already stands), or send a Role's program op as the vote. Answers how it stands: counted with votes and needed, or enacted. For a Role op enacted means it was sent: what became of it is the vote's end, and Decision answers it for the same motion. A vote stays until the motion passes, Unvote takes it back, its validator loses its seat or a later decision leaves the motion no way to pass. The vote's end comes to its caller when the motion passes, with what its op came to in the role's program, or when it can't pass any more, with why.",
                 Op::Vote(Motion::Door { open: true }),
             ),
             told(
@@ -89,6 +90,11 @@ impl Described for Ops {
                 "Lapse",
                 "valset's own, booked for the block a protocol motion begins at: each open motion that can no longer pass ends. Refused from anyone else.",
                 Op::Lapse,
+            ),
+            told(
+                "Tell",
+                "This program's own, refused from anyone else: it books one for the next block after an op that moved a vote or a seat, and the run tells each account that manages a validator still to vote, through the notifications role. The run is apart from the vote, so nothing it is refused costs a vote.",
+                Op::Tell,
             ),
         ]
     }
@@ -197,8 +203,38 @@ pub(crate) fn preparation_memory() -> Query {
     Query::PreparationMemory
 }
 
+pub(crate) fn turns() -> Query {
+    Query::Turns
+}
+
 pub(crate) fn ballots() -> Query {
     Query::Ballots {
         page: PageRequest::default(),
+    }
+}
+
+pub(crate) fn door() -> Query {
+    Query::Door
+}
+
+pub(crate) fn words() -> Query {
+    use notifications_contract::{Actor, Cause, Change, Kind, Object, Reason, Reported, Source};
+    Query::Words {
+        change: Box::new(Reported(Change {
+            seq: 12,
+            source: Source {
+                program: crate::PROGRAM.into(),
+                object: Object::new(crate::OBJECT, "07".repeat(32))
+                    .expect("an object has a kind and an id"),
+            },
+            revision: 1,
+            recipient: 18,
+            reason: Reason::Assignment,
+            kind: Kind::Added,
+            detail: Vec::new(),
+            actor: Actor::Account(21),
+            cause: Cause::Direct,
+            height: 4_200_000,
+        })),
     }
 }

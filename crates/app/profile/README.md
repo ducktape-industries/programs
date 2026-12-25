@@ -6,7 +6,7 @@
 
 The program ships `profile-view`. Its headless half reads `Entries` for `logo` on connection and again after changes. It passes the digest of the stored picture or an explicit clear to shells advertising `host.network_mark`. A failed read is not a clear. Other shells can still use the profile screen. The shell does not need to understand this program's entries or watch its tables.
 
-The screen reads `Kinds`, `Owners` and ownership's `InGroup` before offering edits. The program still authorizes each write. Picking a file puts its bytes on the network; only after the network holds the blob does the view submit `Set`. Pictures are drawn from the network, never from the file picker. `Clear` removes the logo without changing any other entry.
+The screen is `logo-view` (crates/sdk/logo-view), which Network settings (crates/app/network-view) shows too. It reads `Kinds`, `Owners` and ownership's `InGroup` before offering edits. The program still authorizes each write. Picking a file puts its bytes on the network; only after the network holds the blob does the view submit `Set`. Pictures are drawn from the network, never from the file picker. `Clear` removes the logo without changing any other entry.
 
 ## Entries
 

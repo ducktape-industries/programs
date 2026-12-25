@@ -40,7 +40,7 @@ fn upgrading(store: &MockHost, version: u64) {
         },
     };
     let voter = MockHost::env(valset::PROGRAM).signed(vec![VALIDATOR; 32], None);
-    let vote = valset::Op::Vote(Motion::Upgrade(upgrade));
+    let vote = valset::Op::Vote(Motion::UpgradeVouched(upgrade));
     valset::Valset::execute(&valset.exec(Env { height: 1, ..voter }), vote).unwrap();
     store.sibling::<valset::Valset>(MockHost::role(abi::role::VALIDATORS), &valset);
 }

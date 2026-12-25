@@ -13,7 +13,7 @@ use valset::protocol::{Founding, Start};
 use valset::{Motion, Valset};
 use view::methods::catalog::{CatalogPage, Offered};
 use view::methods::{
-    BlobBody, BlobSection, ChainCatalog, ChainCore, ChainDoor, ChainPacked, ChainStatus, HaloDoor,
+    BlobBody, BlobSection, ChainCatalog, ChainDoor, ChainPacked, ChainStatus, HaloDoor,
     HostMethods, HostSession, Hosted, NewBlob, NodeStatus, OpPut, PUTS_OFFERED, PutBlobs, Putting,
     Sectioned, Session, Submit, refusal,
 };
@@ -179,8 +179,6 @@ fn node(cx: &TestAppContext, voices: bool, namespace: Option<Holder>) {
     });
     cx.host()
         .refuse::<ChainPacked>(refusal::UNKNOWN_REQUEST, "no such method");
-    cx.host()
-        .refuse::<ChainCore>(refusal::UNKNOWN_REQUEST, "no such method");
     cx.host()
         .ends::<OpPut>(|put| Ok(Putting::Held(vec![[7; 32]; put.blobs.len()])));
     let waiting = Waiting::default();

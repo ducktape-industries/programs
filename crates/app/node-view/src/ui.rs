@@ -1,7 +1,6 @@
 //! How Nodes reads on screen, in Compute's form: on a desktop the network and its members beside
 //! the one picked; on a phone the list, and the one picked as its own page with Back. The list and each
 //! block of a pane is a part, drawn again only when what it reads moves.
-use valset_contract::Motion;
 use view::design::{Ladder, Nav};
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -50,10 +49,10 @@ pub(crate) fn render(view: &Nodes, touch: bool, cx: &mut Context<Nodes>) -> impl
             .child(scroller("nodes-pane").child(pane))
             .into_any_element()
         }
-        (true, Screen::Nodes) => root(view, ladder, &theme, cx)
+        (true, Screen::Nodes) => root(view, ladder, &theme)
             .child(list::render(ladder, &theme, cx))
             .into_any_element(),
-        (false, _) => root(view, ladder, &theme, cx)
+        (false, _) => root(view, ladder, &theme)
             .child(desktop(view, ladder, &theme, cx))
             .into_any_element(),
     };
@@ -83,12 +82,8 @@ fn outcome_here(view: &Nodes) -> bool {
     refused || pressed_here
 }
 
-fn root(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> design::Page {
-    design::page("nodes-page", words::NODES, Nav::Child, ladder, theme)
-        .caption(state(view))
-        .when_some(door(view, ladder, theme, cx), |page, door| {
-            page.trailing(door)
-        })
+fn root(view: &Nodes, ladder: &Ladder, theme: &Theme) -> design::Page {
+    design::page("nodes-page", words::NODES, Nav::Child, ladder, theme).caption(state(view))
 }
 
 fn state(view: &Nodes) -> String {
@@ -123,39 +118,6 @@ fn state(view: &Nodes) -> String {
         parts.push(format!("block {}", design::grouped(status.height)));
     }
     parts.join(" · ")
-}
-
-fn door(
-    view: &Nodes,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Nodes>,
-) -> Option<Stateful<Div>> {
-    if !view.voting.votes() {
-        return None;
-    }
-    let button = |open: bool, cx: &mut Context<Nodes>| {
-        let press = cx.listener(move |view: &mut Nodes, _: &ClickEvent, _, cx| {
-            view.press(Motion::Door { open }, cx)
-        });
-        let id = if open {
-            "nodes-door-open"
-        } else {
-            "nodes-door-close"
-        };
-        design::button(id, words::door(open).label, ladder, theme, press)
-            .kind(design::Kind::Outline)
-            .small()
-            .enabled(view.voting.pressable())
-    };
-    Some(
-        div()
-            .id("nodes-door")
-            .flex()
-            .gap(design::space::XS)
-            .child(button(true, cx))
-            .child(button(false, cx)),
-    )
 }
 
 fn desktop(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Div {

@@ -1,10 +1,9 @@
 //! Nodes under a finger: the list as the root page and the one picked as its own page with Back,
-//! the door in the header, a vote that enacts asked first, a vote's outcome on the page it was
-//! pressed on, and the width sweep at 360, 390 and 430.
-use super::voting::{sheet_view, submitted};
+//! a vote that enacts asked first, a vote's outcome on the page it was pressed on, and the width
+//! sweep at 360, 390 and 430.
+use super::voting::{one_vote_for_the_resident, sheet, submitted};
 use super::*;
-use abi::open::Open;
-use valset::{Motion, Op, Voted, Waiting};
+use valset::{Motion, Op, Voted};
 use view::methods::Submit;
 use view::testing;
 
@@ -15,13 +14,7 @@ fn phone(cx: &mut TestAppContext) {
 }
 
 fn voter() -> TestAppContext {
-    let waiting = Waiting {
-        motion: Open::of(&Motion::Promote {
-            key: RESIDENT.to_vec(),
-        }),
-        voters: vec![OTHER.to_vec()],
-    };
-    let (mut cx, _) = sheet_view(&THIS, 2, vec![waiting], Vec::new());
+    let mut cx = sheet(&THIS, 2, one_vote_for_the_resident());
     phone(&mut cx);
     cx
 }
@@ -74,36 +67,20 @@ fn a_row_opens_its_page_and_back_returns_to_the_list() {
 }
 
 #[test]
-fn a_reader_who_does_not_vote_has_no_door() {
-    let (mut cx, _) = ready();
-    phone(&mut cx);
-    assert!(cx.find("nodes-door").is_none());
-}
-
-#[test]
-fn the_door_is_in_the_header_and_votes_its_motion() {
-    let mut cx = voter();
-    assert!(cx.find("nodes-door-open").is_some() && cx.find("nodes-door-close").is_some());
-    click(&mut cx, "nodes-door-open");
-    assert_eq!(submitted(&cx), [Op::Vote(Motion::Door { open: true })]);
-    assert!(cx.has_text("Vote counted: 1 of 2"));
-}
-
-#[test]
 fn a_vote_that_enacts_asks_first_and_back_sends_nothing() {
     let mut cx = voter();
-    click(&mut cx, "nodes-network");
-    click(&mut cx, "nodes-motion-vote-0");
+    click(&mut cx, "nodes-row-3");
+    click(&mut cx, "nodes-promote");
     assert!(cx.has_text(crate::words::ENACTS_NOW));
     assert!(cx.back_handler().is_some());
     cx.simulate_back();
     cx.run_until_parked();
     assert!(cx.find("nodes-confirm").is_none() && submitted(&cx).is_empty());
     assert!(
-        cx.find("nodes-health").is_some(),
+        cx.find("nodes-peer").is_some(),
         "Back took the question, not the page"
     );
-    click(&mut cx, "nodes-motion-vote-0");
+    click(&mut cx, "nodes-promote");
     click(&mut cx, "nodes-confirm-yes");
     let promote = Motion::Promote {
         key: RESIDENT.to_vec(),
@@ -112,21 +89,10 @@ fn a_vote_that_enacts_asks_first_and_back_sends_nothing() {
 }
 
 #[test]
-fn a_landed_vote_says_so_on_the_screen_it_was_pressed_on_only() {
+fn a_landed_vote_says_so_on_the_page_it_was_pressed_on_only() {
     let mut cx = voter();
     cx.host()
         .handle::<Submit<Valset>>(|_| Ok(testing::applied(abi::encode(&Voted::Enacted))));
-    click(&mut cx, "nodes-door-open");
-    assert!(cx.has_text("Enacted"));
-    click(&mut cx, "nodes-row-1");
-    assert!(
-        cx.find("nodes-outcome").is_none(),
-        "the list's, not the page's"
-    );
-    cx.simulate_back();
-    cx.run_until_parked();
-    assert!(cx.has_text("Enacted"), "the list kept its message");
-    click(&mut cx, "nodes-outcome-dismiss");
     click(&mut cx, "nodes-row-1");
     click(&mut cx, "nodes-demote");
     assert!(cx.has_text("Enacted"));
@@ -147,7 +113,7 @@ fn every_screen_fits_a_phone_360_390_and_430_wide() {
         assert_eq!(cx.back_handler(), None, "nothing to go back to");
         assert!(cx.find("nodes-row-0").is_some(), "the members");
         click(cx, "nodes-network");
-        assert!(cx.find("nodes-motion-vote-0").is_some(), "Vote");
+        assert!(cx.find("nodes-health").is_some(), "the network's page");
         cx.simulate_back();
         cx.run_until_parked();
         click(cx, "nodes-row-0");

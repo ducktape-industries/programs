@@ -45,17 +45,6 @@ fn an_older_window_rests_while_blocks_land() {
 }
 
 #[test]
-fn the_vote_rests_while_blocks_land() {
-    let mut cx = voting::sheet(&THIS, 2, Vec::new(), Vec::new());
-    assert!(cx.find("nodes-vote").is_some());
-    let heads = cx.host().stream::<ChainHeads>();
-    the_node_is_at(&cx, 4201);
-    heads.send(head());
-    let drawn = drawn_until_parked(&mut cx);
-    assert_drawn(&drawn, &["nodes-status"], &["nodes-vote"]);
-}
-
-#[test]
 fn a_block_that_moves_only_the_traffic_draws_only_the_traffic() {
     let (mut cx, heads) = ready();
     cx.host().handle::<ChainTraffic>(traffic_page);

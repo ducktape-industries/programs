@@ -1,0 +1,52 @@
+[package]
+name = "network-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+abi.workspace = true
+futures.workspace = true
+serde.workspace = true
+# a vote's own name in a link: the hash of its motion's bytes, as valset takes it
+sha2.workspace = true
+view = { path = "../../sdk/view" }
+vote-view = { path = "../../sdk/vote-view" }
+schedule-view = { path = "../../sdk/schedule-view" }
+# what egress's code asks of a node before the web can be on
+hosting-view = { path = "../../sdk/hosting-view" }
+logo-view = { path = "../../sdk/logo-view" }
+valset-contract = { path = "../../system/valset/contract" }
+programs-contract = { path = "../../system/programs/contract" }
+identity-contract = { path = "../../system/identity/contract" }
+halo-contract = { path = "../../system/halo/contract" }
+egress-contract = { path = "../egress/contract" }
+# the networks updates come from
+release-contract = { path = "../release/contract" }
+releaser = { path = "../../sdk/releaser" }
+crosspond-contract = { path = "../../system/crosspond/contract" }
+profile-contract = { path = "../profile/contract" }
+
+[dev-dependencies]
+valset = { path = "../../system/valset" }
+programs = { path = "../../system/programs" }
+identity = { path = "../../system/identity" }
+release = { path = "../release" }
+crosspond = { path = "../../system/crosspond" }
+ownership = { path = "../../system/ownership" }
+profile = { path = "../profile" }
+# the section a program's code states what it needs in
+program = { path = "../../sdk/program" }
+serde_json.workspace = true
+
+[package.metadata.ducktape]
+ships = true
+rides = "valset"
+asks_first = ["release"]

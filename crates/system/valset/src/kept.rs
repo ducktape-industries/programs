@@ -1,18 +1,20 @@
 //! Every table the program keeps, named in its interface with the row it holds.
 
+use crate::notices::{REPORTS, TOLD};
 use crate::rules::{
     BLOCK_TIME, CAP, DECIDED, DOOR, HALOLESS, MEMBERS, PREPARATION, QUERIES, RUNS, SENT, SPEAKS,
     SPENDING, SPENT, VOTES,
 };
 use crate::schedule::{DECISIONS, UPDATED};
 use ::program::schema::Table;
-use valset_contract::protocol::{CHANGES, CORES, LATEST, START};
+use valset_contract::protocol::{CHANGES, CORES, LATEST, START, TURNS};
 
 pub(crate) const TABLES: &[Table] = &[
     START.table(),
     CHANGES.table(),
     LATEST.table(),
     CORES.table(),
+    TURNS.table(),
     UPDATED.table(),
     DECISIONS.table(),
     MEMBERS.table(),
@@ -30,4 +32,6 @@ pub(crate) const TABLES: &[Table] = &[
     SPENDING.table(),
     BLOCK_TIME.table(),
     PREPARATION.table(),
+    TOLD.table(),
+    REPORTS.table(),
 ];

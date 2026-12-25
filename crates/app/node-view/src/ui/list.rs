@@ -194,17 +194,10 @@ fn network_row(
     };
     let answering = tip.answering();
     let tone = if answering { Tone::Good } else { Tone::Danger };
-    let mut caption = vec![
+    let caption = [
         format!("block {}", design::grouped(status.height)),
         format!("{:.1} s blocks", status.block_time_ms as f64 / 1000.),
     ];
-    if let Some(motions) = view.voting.motions.ready() {
-        caption.push(design::plural(
-            motions.waiting.len() as u64,
-            "motion",
-            "motions",
-        ));
-    }
     let meter = EpochPlace::of(status).map(|epoch| {
         meter(design::meter(
             "nodes-network-epoch",

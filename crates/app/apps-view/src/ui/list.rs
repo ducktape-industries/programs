@@ -5,7 +5,7 @@ use view::{Div, Stateful};
 
 use super::words::{NOT_ALLOWED, OFFERS_NOTHING, state};
 use super::{On, danger, problems, unread};
-use crate::shelf::{Offering, is_an_app};
+use crate::shelf::Offering;
 use crate::{Apps, Busy, Filter, Group};
 
 const FOLLOWS_NOTHING: &str =
@@ -40,7 +40,7 @@ fn head(on: On, cx: &mut Context<Apps>) -> Div {
 }
 
 fn filters(on: On, cx: &mut Context<Apps>) -> Stateful<Div> {
-    let apps = on.shelf.apps();
+    let apps = on.shelf.rows();
     let running = apps.iter().filter(|app| on.shelf.runs(app)).count();
     let choice = |id: &'static str, name: &str, count: usize| {
         let label = format!("{name} {}", design::grouped(count as u64));
@@ -80,15 +80,15 @@ fn row(on: On, app: &str, is_picked: bool, cx: &mut Context<Apps>) -> Stateful<D
     let id = |prefix: &str| ElementId::Name(format!("{prefix}-{app}").into());
     let name = on.shelf.title(app).to_owned();
     let summary = on.shelf.summary(app);
-    let status = state(on, app);
-    let status = status.map(|(word, tone)| design::status(id("app-state"), word, tone, theme));
+    let (word, tone) = state(on, app);
+    let status = design::status(id("app-state"), word, tone, theme);
     let words = design::row_words(design::row_title(name.clone(), ladder, theme))
         .child(design::row_caption(summary, ladder, theme));
     let row = design::row(id("app"), ladder, theme)
         .min_h(ladder.row_tall)
         .flex_shrink_0()
         .child(words)
-        .children(status);
+        .child(status);
     let (row, toggled) = match is_picked {
         true => (row.bg(theme.accent_soft), view::Toggled::True),
         false => (row, view::Toggled::False),
@@ -178,11 +178,7 @@ pub fn side(on: On, chosen: Option<&str>, cx: &mut Context<Apps>) -> Stateful<Di
         if listed.is_empty() {
             continue;
         }
-        let counted = match group {
-            Group::Updates => listed.len(),
-            _ => listed.iter().filter(|row| is_an_app(row)).count(),
-        };
-        let counted = (counted > 0).then(|| design::grouped(counted as u64));
+        let counted = design::grouped(listed.len() as u64);
         side = side.child(
             design::section_head(
                 format!("apps-group-{}", group_name(group)),
@@ -191,7 +187,7 @@ pub fn side(on: On, chosen: Option<&str>, cx: &mut Context<Apps>) -> Stateful<Di
                 theme,
             )
             .flex_shrink_0()
-            .children(counted),
+            .child(counted),
         );
         for app in listed {
             side = side.child(row(on, app, chosen == Some(app), cx));

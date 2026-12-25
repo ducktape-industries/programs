@@ -1,0 +1,256 @@
+//! Whom a waiting vote is told to: the accounts that manage the validators still to vote, each by a
+//! notice this program words, withdrawn as they vote and once nothing waits for them. An op that moves
+//! a vote or a seat books the telling as a run of its own, so what refuses there never costs the vote.
+use std::collections::BTreeMap;
+
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Reply};
+use abi::kernel::validators::PREPARATION_BYTES;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use identity_contract::CallsAccount as _;
+use notifications_contract::{
+    Actor, Change, Object, Reason, Relation, Report, Strength, Words, WordsAsk, for_the_seat,
+};
+use scheduler_contract::run_apart;
+use store::{Item, Map};
+
+use crate::rules::{
+    MEMBERS, VOTES, account_of, block_time, manager_of, member_cap, motion_of, preparation_memory,
+    validators,
+};
+use crate::schedule::Schedule;
+use crate::{Motion, OBJECT, Op, QueryPolicy, Setting};
+
+pub(crate) const TOLD: Map<Vec<u8>, Told> = Map::new("told/");
+pub(crate) const REPORTS: Item<u64> = Item::new("reports");
+
+const YOUR_VOTE: &str = "Your vote is needed.";
+
+/// A motion whose vote someone was told of, and who.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct Told {
+    pub(crate) motion: Vec<u8>,
+    pub(crate) to: Vec<AccountNumber>,
+}
+
+struct Waits {
+    now: Told,
+    proposed_by: Actor,
+}
+
+pub(crate) fn tell_apart(ctx: &ExecCtx) {
+    if notifications_contract::seated(ctx.env()).is_some() {
+        run_apart(ctx, ctx.env().program.clone(), abi::encode(&Op::Tell));
+    }
+}
+
+pub(crate) fn tell(ctx: &ExecCtx) -> Result<(), Error> {
+    let mut told: BTreeMap<Vec<u8>, Told> = TOLD.all(ctx)?.into_iter().collect();
+    for Waits { now, proposed_by } in still_to_vote(ctx)? {
+        let id = ctx.sha256(now.motion.clone()).to_vec();
+        if told.remove(&id).as_ref() != Some(&now) {
+            report(ctx, &id, proposed_by, &now.to)?;
+            TOLD.put(ctx, &id, &now);
+        }
+    }
+    for id in told.into_keys() {
+        report(ctx, &id, Actor::Program(ctx.env().program.clone()), &[])?;
+        TOLD.remove(ctx, &id);
+    }
+    Ok(())
+}
+
+fn still_to_vote(ctx: &QueryCtx) -> Result<Vec<Waits>, Error> {
+    let votes = VOTES.all(ctx)?;
+    if votes.is_empty() {
+        return Ok(Vec::new());
+    }
+    let managed: Vec<(Vec<u8>, AccountNumber)> = validators(ctx)?
+        .into_iter()
+        .filter_map(|key| match manager_of(ctx, &key) {
+            Ok(manager) => Some(Ok((key, manager?))),
+            Err(refusal) => Some(Err(refusal)),
+        })
+        .collect::<Result<_, Error>>()?;
+    let schedule = Schedule::read(ctx)?;
+    let env = ctx.env();
+    let mut waiting = Vec::new();
+    for (motion, voters) in votes {
+        let read = motion_of(&motion)?;
+        let can_pass = schedule.permits(&env.chain_id, env.height, &read);
+        let left = managed.iter().filter(|(key, _)| !voters.contains(key));
+        let mut to: Vec<AccountNumber> = left.map(|(_, manager)| *manager).collect();
+        to.sort();
+        to.dedup();
+        let calls_for_someone = can_pass.is_ok() && !to.is_empty();
+        let Some(first) = voters.first().filter(|_| calls_for_someone) else {
+            continue;
+        };
+        let manager = managed.iter().find(|(key, _)| key == first);
+        waiting.push(Waits {
+            now: Told { motion, to },
+            proposed_by: match manager {
+                Some((_, manager)) => Actor::Account(*manager),
+                None => Actor::Key(first.clone()),
+            },
+        });
+    }
+    Ok(waiting)
+}
+
+fn report(ctx: &ExecCtx, id: &[u8], actor: Actor, to: &[AccountNumber]) -> Result<(), Error> {
+    let Some(seat) = notifications_contract::seated(ctx.env().clone()) else {
+        return Ok(());
+    };
+    let strength = Strength::of_act_by(&actor, true);
+    let revision = REPORTS.get(ctx)?.unwrap_or_default() + 1;
+    REPORTS.put(ctx, &revision);
+    let relations = to.iter().map(|recipient| Relation {
+        recipient: *recipient,
+        reason: Reason::Assignment,
+        detail: Vec::new(),
+    });
+    let report = Report {
+        object: Object::new(OBJECT, abi::hex(id))?,
+        revision,
+        actor,
+        relations: relations
+            .map(|related| related.noted(Some(strength)))
+            .collect(),
+        transfers: Vec::new(),
+    };
+    let ask = WordsAsk::of(
+        |change| crate::Query::Words { change },
+        &crate::Reply::Words(None),
+    )?;
+    let op = notifications_contract::Op::ReportWorded { report, ask };
+    ctx.emit(&seat, &op, Reply::Wanted);
+    Ok(())
+}
+
+pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Error> {
+    for_the_seat(ctx)?;
+    let object = &change.source.object;
+    let id = Some(object).filter(|object| object.kind() == OBJECT);
+    let id = id.and_then(|object| abi::unhex(object.id()));
+    let Some(id) = id else {
+        return Ok(None);
+    };
+    let Some(told) = TOLD.get(ctx, &id)? else {
+        return Ok(None);
+    };
+    let motion = motion_of(&told.motion)?;
+    let env = ctx.env();
+    let can_pass = Schedule::read(ctx)?.permits(&env.chain_id, env.height, &motion);
+    if can_pass.is_err() {
+        return Ok(None);
+    }
+    let votes = VOTES.get(ctx, &told.motion)?.unwrap_or_default();
+    let by = match votes.first() {
+        Some(proposer) => voter(ctx, proposer)?,
+        None => return Ok(None),
+    };
+    let Proposed { called, instead } = proposed(ctx, &motion)?;
+    let body = instead.map(|instead| format!("{instead} {YOUR_VOTE}"));
+    let item = [OBJECT.to_owned(), object.id().to_owned()];
+    Ok(Some(Words {
+        waits: true,
+        ..Words::of(
+            &ctx.env().program,
+            &item,
+            called.clone(),
+            format!("{by} proposes {called}"),
+            body.unwrap_or_else(|| YOUR_VOTE.to_owned()),
+        )
+    }))
+}
+
+struct Proposed {
+    called: String,
+    instead: Option<String>,
+}
+
+fn proposed(ctx: &QueryCtx, motion: &Motion) -> Result<Proposed, Error> {
+    let called = |called: &str| (called.to_owned(), None);
+    let (called, instead) = match motion {
+        Motion::Promote { key } => (format!("{} as a validator", computer(ctx, key)?), None),
+        Motion::Demote { key } => {
+            let instead = "It stays in the network as an ordinary computer.";
+            let computer = computer(ctx, key)?;
+            (
+                format!("that {computer} stops being a validator"),
+                Some(instead.to_owned()),
+            )
+        }
+        Motion::Remove { key } => {
+            let computer = computer(ctx, key)?;
+            (format!("removing {computer} from the network"), None)
+        }
+        Motion::Door { open: true } => called("letting any computer join"),
+        Motion::Door { open: false } => called("letting computers join by invite only"),
+        Motion::Role { role, .. } => (format!("a change the {role} program makes"), None),
+        Motion::Queries { policy } => called(match policy {
+            QueryPolicy::Signed => "that only readers with a key are answered",
+            QueryPolicy::Open => "letting anyone read this network",
+        }),
+        Motion::ImportProtocol(_) => called("recording this network's first rules"),
+        Motion::Upgrade(change) | Motion::UpgradeVouched(change) => {
+            let version = change.next.version;
+            let from = change.next.from;
+            let begins = format!("Version {version} begins at block {from}.");
+            ("new rules".to_owned(), Some(begins))
+        }
+        Motion::Core(_) | Motion::CoreUpdate(_) => {
+            called("a new version of the network's software")
+        }
+        Motion::Web { .. } => called("a new web app"),
+        Motion::Setting(Setting::Limits(Some(_))) => called("new work limits"),
+        Motion::Setting(Setting::Limits(None)) => called("running without work limits"),
+        Motion::Setting(Setting::MemberCap { members }) => {
+            let now = member_cap(ctx)?;
+            let instead = format!("{members} instead of {now}.");
+            ("a new computer limit".to_owned(), Some(instead))
+        }
+        Motion::Setting(Setting::BlockTime { millis }) => {
+            let now = block_time(ctx)?.now.map(seconds);
+            let instead = now
+                .map(|now| format!(" instead of {now}"))
+                .unwrap_or_default();
+            let instead = format!("{} seconds{instead}.", seconds(*millis));
+            ("a new block time".to_owned(), Some(instead))
+        }
+        Motion::Setting(Setting::PreparationMemory { bytes }) => {
+            let now = preparation_memory(ctx)?.now.unwrap_or(PREPARATION_BYTES);
+            let instead = format!("{} MB instead of {} MB.", bytes >> 20, now >> 20);
+            let called = "a new memory limit for preparing updates";
+            (called.to_owned(), Some(instead))
+        }
+    };
+    Ok(Proposed { called, instead })
+}
+
+pub(crate) fn seconds(millis: u64) -> String {
+    let whole = millis / 1000;
+    match millis % 1000 {
+        0 => whole.to_string(),
+        rest => {
+            let rest = format!("{rest:03}");
+            format!("{whole}.{}", rest.trim_end_matches('0'))
+        }
+    }
+}
+
+fn voter(ctx: &QueryCtx, key: &[u8]) -> Result<String, Error> {
+    match manager_of(ctx, key)? {
+        Some(manager) => ctx.called(manager),
+        None => computer(ctx, key),
+    }
+}
+
+fn computer(ctx: &QueryCtx, key: &[u8]) -> Result<String, Error> {
+    if let Some(account) = account_of(ctx, key)? {
+        return ctx.called(account);
+    }
+    let member = MEMBERS.get(ctx, &key.to_vec())?;
+    let address = member.and_then(|member| member.address);
+    Ok(address.unwrap_or_else(|| abi::hex(key).chars().take(8).collect()))
+}

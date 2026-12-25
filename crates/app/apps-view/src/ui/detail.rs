@@ -5,11 +5,9 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use super::words::{counted, state};
-use super::{
-    On, adding, codes, computers, danger, group, heading, problems, released, update, warning,
-};
+use super::{On, adding, codes, danger, group, heading, problems, released, update, warning};
 use crate::pack::{Checked, Stands};
-use crate::{Apps, Busy, following, old_page};
+use crate::{Apps, Busy, old_page};
 
 pub const NOT_ON_A_NODE: &str = "Not allowed on a node yet";
 const UP_TO_DATE: &str = "Up to date with what this node offers.";
@@ -111,7 +109,6 @@ fn groups(on: On, app: &str, cx: &mut Context<Apps>) -> Vec<Div> {
     groups.extend(update::groups(on, app, cx));
     groups.extend(adding::groups(on, app, cx));
     groups.extend(otherwise_named(on, app));
-    groups.extend(computers::section(on, app));
     if !is_asked_there {
         groups.extend(waits(on, app, cx));
     }
@@ -128,16 +125,12 @@ pub fn pane(on: On, app: &str, cx: &mut Context<Apps>) -> Stateful<Div> {
         theme,
         ..
     } = on;
-    let following = shelf.following.as_ref();
-    if let Some(following) = following.filter(|_| app == following::ID) {
-        return super::following::pane(on, following, cx);
-    }
-    let status = state(on, app);
-    let status = status.map(|(word, tone)| design::status("app-detail-state", word, tone, theme));
+    let (word, tone) = state(on, app);
+    let status = design::status("app-detail-state", word, tone, theme);
     let line = design::status_line(
         design::row_title(shelf.title(app).to_owned(), ladder, theme)
             .font_weight(FontWeight::MEDIUM),
-        status.map(IntoElement::into_any_element),
+        Some(status.into_any_element()),
         None,
         Some(app.to_owned().into()),
         ladder,

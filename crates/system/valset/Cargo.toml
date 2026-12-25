@@ -9,6 +9,8 @@ valset-contract = { path = "contract" }
 approvals-contract = { path = "../../app/approvals/contract" }
 awaits-contract = { path = "../awaits/contract" }
 identity-contract = { path = "../identity/contract" }
+# the notifications role's interface: whom a waiting vote is told to
+notifications-contract = { path = "../../app/attribution/contract" }
 abi = { workspace = true }
 describe = { path = "../../sdk/describe" }
 borsh = { workspace = true }

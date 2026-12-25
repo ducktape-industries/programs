@@ -2,16 +2,15 @@
 //! what the network runs, what the networks it follows sent, and what is planned for all of it (README).
 use std::collections::BTreeMap;
 
+use releaser::Releaser;
 use schedule_view::Reader;
 use serde::{Deserialize, Serialize};
-use view::methods::catalog::{CoreOffer, Offered};
+use view::methods::catalog::Offered;
 use view::prelude::*;
 
 use crate::channel::{Channels, Sent, Update};
-use crate::core_row::{self, Newest};
-use crate::following::{self, Following};
 use crate::pack::{Offers, Pack, Runs, Stands};
-use crate::releaser::Releaser;
+use crate::senders::Senders;
 use crate::{names, pack, web_app};
 
 /// What the connected node offers.
@@ -55,14 +54,10 @@ pub enum Offering {
 pub struct Shelf {
     pub pack: Pack,
     pub channels: Option<Channels>,
-    pub following: Option<Following>,
+    pub senders: Option<Senders>,
     pub offering: Offering,
     pub sent_unread: Option<Error>,
-    pub following_unread: Option<Error>,
-}
-
-pub fn is_an_app(id: &str) -> bool {
-    ![core_row::ID, following::ID].contains(&id)
+    pub senders_unread: Option<Error>,
 }
 
 impl Roster {
@@ -81,7 +76,6 @@ impl Parts {
         let Some(sent) = sent else {
             let offers = Offers {
                 apps: catalog.apps.into_iter().chain(catalog.web).collect(),
-                newest: None,
                 brought: None,
             };
             return (roster, offers, None);
@@ -92,22 +86,13 @@ impl Parts {
         apps.splice(0..0, brought.rows);
         let offers = Offers {
             apps,
-            newest: brought.core,
             brought: Some(here),
         };
         (roster, offers, Some(brought.channels))
     }
 
     pub async fn plan(self, host: Host, reader: Reader) -> Result<Plan, Error> {
-        let (roster, mut offers, channels) = self.offers();
-        offers.newest = match (offers.newest, &channels) {
-            (Some(sent), _) => Some(as_sent(&host, sent).await),
-            (None, Some(_)) => None,
-            (None, None) => newest(&host, &offers.apps, &roster.runs).await,
-        };
-        let is_the_nodes = channels.is_none() && offers.newest.is_some();
-        let row = is_the_nodes.then(core_row::row);
-        offers.apps.splice(0..0, row);
+        let (roster, offers, channels) = self.offers();
         let pack = pack::read(&host, &reader, roster, offers).await?;
         Ok(Plan {
             channels: channels.map(|channels| channels.beside(&pack)),
@@ -139,23 +124,16 @@ impl Shelf {
     }
 
     pub fn runs(&self, id: &str) -> bool {
-        id == following::ID || self.pack.runs.contains_key(id)
+        self.pack.runs.contains_key(id)
     }
 
     pub fn title<'a>(&'a self, id: &'a str) -> &'a str {
-        if id == following::ID {
-            return following::TITLE;
-        }
         let offer = self.pack.offer(id);
         let offer = offer.or_else(|| self.pack.runs_otherwise_named(id));
         offer.map_or(id, |offer| offer.title.as_str())
     }
 
     pub fn summary(&self, id: &str) -> String {
-        let following = self.following.as_ref().filter(|_| id == following::ID);
-        if let Some(following) = following {
-            return following.caption();
-        }
         let offer = self.pack.offer(id);
         offer.map_or_else(|| id.to_owned(), |offer| offer.summary.clone())
     }
@@ -165,20 +143,17 @@ impl Shelf {
     }
 
     pub fn sender(&self, update: &Update) -> Option<String> {
-        let network = self.following.as_ref()?;
-        let network = network.network(update.link, &update.channel)?;
-        Some(network.title())
+        let senders = self.senders.as_ref()?;
+        senders.title(update.link, &update.channel)
     }
 
     pub fn goes_on_by_itself(&self, update: &Update) -> bool {
         let roles = self.pack.roles.iter().cloned().collect();
         let is_the_votes = programs_contract::the_votes_alone(&roles, &update.app);
         let goes_by_vote = is_the_votes || self.pack.by_vote(&update.app).is_some();
-        let following = self.following.as_ref();
-        let is_automatic = following.is_some_and(|following| {
-            let network = following.network(update.link, &update.channel);
-            network.is_some_and(|network| following.is_automatic(network))
-        });
+        let senders = self.senders.as_ref();
+        let is_automatic =
+            senders.is_some_and(|senders| senders.is_automatic(update.link, &update.channel));
         is_automatic && !goes_by_vote
     }
 
@@ -205,17 +180,7 @@ impl Shelf {
         let not_offered = released
             .map(|update| update.app.as_str())
             .filter(|id| self.pack.offer(id).is_none());
-        let mut rows: Vec<&str> = offered.chain(not_offered).collect();
-        let after_the_core = usize::from(rows.first() == Some(&core_row::ID));
-        if self.following.is_some() {
-            rows.insert(after_the_core, following::ID);
-        }
-        rows
-    }
-
-    pub fn apps(&self) -> Vec<&str> {
-        let rows = self.rows().into_iter();
-        rows.filter(|id| is_an_app(id)).collect()
+        offered.chain(not_offered).collect()
     }
 
     pub fn updates(&self) -> usize {
@@ -274,34 +239,7 @@ pub async fn read_again(host: &Host, reader: &Reader, shown: Pack) -> Result<Pac
     let roster = roster(host.clone()).await?;
     let offers = Offers {
         apps: shown.as_the_node_offers(),
-        newest: shown.newest,
         brought: shown.brought,
     };
     pack::read(host, reader, roster, offers).await
-}
-
-/// The core the connected node's own channel offers, and its row where the app can say one.
-async fn newest(host: &Host, offered: &[Offered], runs: &BTreeMap<String, Runs>) -> Option<Newest> {
-    let valset = offered
-        .iter()
-        .find(|app| app.id == valset_contract::PROGRAM);
-    let live = runs.get(valset_contract::PROGRAM);
-    let differs = |(offered, runs): (&Offered, &Runs)| offered.code != runs.code;
-    Some(Newest {
-        valset_is_newer: valset.zip(live).is_some_and(differs),
-        ..core_row::newest(host).await?
-    })
-}
-
-/// The core a followed network sent, on what the connected node says of itself.
-async fn as_sent(host: &Host, sent: Newest) -> Newest {
-    let here = core_row::newest(host).await.unwrap_or_default().offer;
-    Newest {
-        offer: CoreOffer {
-            node: here.node,
-            executes: here.executes,
-            ..sent.offer
-        },
-        ..sent
-    }
 }

@@ -1,13 +1,7 @@
-//! Typed reads of valset, folded into one row per key; and what the vote needs of the programs
-//! role.
-use std::cell::Cell;
-use std::collections::BTreeMap;
-
-use programs_contract::Entry;
+//! Typed reads of valset, folded into one row per key; and the votes that wait, with whose voices a key
+//! casts.
 use serde::{Deserialize, Serialize};
 use valset_contract::{Membership, Motion, PageRequest, Role, ask};
-use view::host::all_pages;
-use view::methods::ProgramDescribe;
 use view::prelude::*;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -77,20 +71,20 @@ pub(crate) async fn nodes(host: Host) -> Result<Vec<Node>, Error> {
 pub(crate) struct Motions {
     pub(crate) needed: u64,
     pub(crate) waiting: Vec<Waiting>,
-    /// each waiting op for a role, as the program bound to the role says it
-    pub(crate) said: BTreeMap<(String, Vec<u8>), String>,
+}
+
+impl Motions {
+    pub(crate) fn voters(&self, motion: &Motion) -> &[Vec<u8>] {
+        let row = |row: &&Waiting| row.motion.as_ref() == Some(motion);
+        let row = self.waiting.iter().find(row);
+        row.map_or(&[], |row| row.voters.as_slice())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Waiting {
     pub(crate) motion: Option<Motion>,
     pub(crate) voters: Vec<Vec<u8>>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Schedule {
-    pub(crate) height: u64,
-    pub(crate) changes: Vec<programs_contract::Pending>,
 }
 
 pub(crate) async fn voices(host: Host, key: Vec<u8>) -> Result<Vec<Vec<u8>>, Error> {
@@ -116,59 +110,5 @@ pub(crate) async fn motions(host: Host) -> Result<Motions, Error> {
             break needed;
         }
     };
-    let ops = waiting.iter().filter_map(|row| match &row.motion {
-        Some(Motion::Role { role, op }) => Some((role, op)),
-        _ => None,
-    });
-    let ops: Vec<_> = ops.collect();
-    let roles = match ops.is_empty() {
-        true => abi::Roles::default(),
-        false => host.query(programs_contract::ask::Roles).await?,
-    };
-    let mut said = BTreeMap::new();
-    for (role, op) in ops {
-        let Some(program) = roles.get(role) else {
-            continue;
-        };
-        let asked = host.ask::<ProgramDescribe>((program.clone(), op.clone()));
-        if let Some(carried) = asked.await.ok().flatten() {
-            said.insert((role.clone(), op.clone()), crate::words::carried(&carried));
-        }
-    }
-    Ok(Motions {
-        needed,
-        waiting,
-        said,
-    })
-}
-
-pub(crate) async fn roster(host: Host) -> Result<Vec<Entry>, Error> {
-    let (height, _) = host
-        .query(programs_contract::ask::Program(
-            programs_contract::PROGRAM.into(),
-        ))
-        .await?;
-    host.query(programs_contract::ask::At(height)).await
-}
-
-pub(crate) async fn scheduled(host: Host) -> Result<Schedule, Error> {
-    let height = Cell::new(0);
-    let changes: Vec<programs_contract::Pending> = all_pages(|after| {
-        let page = PageRequest {
-            after,
-            ..PageRequest::every()
-        };
-        let asked = host.query(programs_contract::ask::Scheduled { page });
-        let height = &height;
-        async move {
-            let page = asked.await?;
-            height.set(page.height);
-            Ok((page.items, page.next))
-        }
-    })
-    .await?;
-    Ok(Schedule {
-        height: height.get(),
-        changes,
-    })
+    Ok(Motions { needed, waiting })
 }

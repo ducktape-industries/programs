@@ -4,13 +4,16 @@ What every view shares is in [Writing a view](../../sdk/view/README.md).
 
 Nodes is laid out as Compute is: on a desktop the list beside the one picked, on a phone the list
 as the root page and the one picked as its own page with Back (the phone's own Back too). The page
-header names the view, how many validators are in sync, the residents and the block, and holds
-Open the door and Close the door for a reader whose key votes.
+header names the view, how many validators are in sync, the residents and the block.
+
+The view rides halo, the program of a network's computers, and is about computers alone. What the whole
+network agrees on, the votes that wait and the changes programs has scheduled are in Network settings
+(crates/app/network-view), which valset carries, and the network's pane says so.
 
 ## The list
 
-The network first (its chain id, Connected or Not live, the block, the block time,
-the motions waiting and an epoch meter), then Validators and Residents with their counts. A
+The network first (its chain id, Connected or Not live, the block, the block time
+and an epoch meter), then Validators and Residents with their counts. A
 member's row says its key, its state (In sync, N behind, Quiet, or Doesn't propose for a
 resident), this node, where it is reached, the newest block it signed as `chain.network` has it,
 the path to it as `chain.traffic` has it for every member, and who operates it; this node's row carries a Storage meter
@@ -60,36 +63,6 @@ are remembered, locally and since the node started; missing records are neither 
 nor proof a block was fast, and no overall processing percentiles are inferred. An older host or a
 refused range leaves facts-derived history available and shows processing as unavailable.
 
-For a reader whose key votes, the motions that wait (each with Vote) and the scheduled changes
-(each with Propose cancel) follow History. A vote that would enact asks first; its outcome shows on
-the screen it was pressed on. Web access follows them where the network runs egress, beside the
-three ways to the web it does not switch (a service someone registered, a computer an agent works on,
-and the server tools in an agent's own setup):
-
-- On where a node serves `http` now (egress `ServingPage`), and one button votes its `Servers` to
-  `Nobody`;
-- Needs a node where `Servers` names someone and halo offers egress `http`, but no node serves it;
-- Off otherwise, an old `Assign` list whose nodes no longer run egress among it. The button votes
-  what egress's running code states and halo's row lacks (`hosting_view::row`), then `Servers`
-  `Anyone` where it names no one, which replaces such a list. That vote alone turns nothing on where
-  halo offers egress no `http`, as on a network founded before egress stated it. Where the running
-  code does not state `http` either, there is no button: egress is updated first. Nor is there one
-  where that code asks halo for a grant this page cannot name: a press votes for nothing it does not
-  say, so this page is updated first.
-
-It is read again when egress writes who serves, when halo's rows or slots move and after a vote. A
-press that takes several votes asks once, naming each, and sends them in order. A vote whose answer
-never came is in doubt until the last block that could carry it has passed, and is then told as that
-block leaves it (`Host::ended`). A role vote shows the operation’s own result, including a refusal even when the vote passed.
-A role vote someone opened reads in the words the program filling that role gives its operation
-(`program.describe` over the code it runs), never in words this view was built with; one that program
-cannot word says only which role it is for. A vote the page itself offers keeps the page's words. A
-protocol vote names either the first import and earliest requested block or the old and new versions
-and exact activation block. Before a vote,
-the row and confirmation show the full founding identity, epoch length, historical
-activation heights and both responder assignments. Nodes reads valset `Waiting`, and says it can't read
-a motion of a kind it does not know, with no Vote on that row alone.
-
 ### Storage
 
 Between Height and History, where the network's `blobs` takes storages (an older one refuses
@@ -106,7 +79,8 @@ the app connects to the next.
   row for each: Taking files, Has every file, Stopped with its reason, or Giving files back after the
   rule went back to Never. A storage has every file once this node was told so of each one and the
   pass over the files from before the first storage ended (`Stowing::Done`). One storage alone says
-  that losing it loses the files. A `List` other validators still vote on shows as a gathering row.
+  that losing it loses the files. A `List` other validators still vote on shows as a gathering row,
+  read from valset `Waiting`.
 - The rule, Validators delete a file once…, is Never or a number of storages, up to those listed.
   Never asks first, with what this node fetches and the room it has.
 
@@ -150,9 +124,16 @@ connectivity. A host or node without either method shows it as unreported, not z
 ## Another member
 
 What the connected node hears of it: the newest block it signed and how far under the tip, the
-path to it, and the payload out and in across its lanes, with a note that a node reports its disk and
-history only to a client connected to it. A voter's Promote, Demote and Remove for that member are
-here.
+path to it, and the payload out and in across its lanes, with a note that
+a node reports its disk and history only to a client connected to it.
+
+A reader whose key votes for a validator (valset `Voices`) has Promote, or Demote and Remove, on each
+member's page, this node's too. A press joins the vote already open for the same thing (valset `Waiting`),
+one that would enact asks first, and its outcome shows on the page it was pressed on. No press is
+offered before the votes are read, and where valset refuses that read the page says why. A vote whose
+answer never came is in doubt until the last block that could carry it has passed, and is then told
+as that block leaves it (`Host::ended`). A role vote, as a storage's are, shows the operation's own
+result, a refusal included even when the vote passed.
 
 `chain.traffic` cannot be asked for one peer, so `peers.rs` reads its peers to the last page at every
 head, for the paths the list shows, and its lanes to the last page as the view opens and while any
@@ -171,8 +152,8 @@ so an answer draws those parts and one that moves nothing they show draws none:
 | The table's page, each head while its pane is open | `Traffic` | the table |
 | Disk and state, each head | `Storage` | this node's pane, a storage's page by the room left, and this node's row by the whole percent |
 | What this node let go of, each head while the network lists a storage | `Stowed` | the Storage block and its pages |
-| Members, names, motions, the storages, the roster and web access, when their programs write | the root | every part |
+| Members, names, the votes open and the storages, when their programs write | the root | every part |
 
 In the list a row is drawn again only when its own words move. An older window of blocks reads nothing
-at a head and rests, and so does the vote while no change is scheduled. The page's header, which says
+at a head and rests. The page's header, which says
 the block, is drawn with every frame.

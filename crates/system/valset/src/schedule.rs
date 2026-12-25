@@ -8,12 +8,12 @@ use abi::version::Version;
 use store::Item;
 use valset_contract::Adopted;
 use valset_contract::protocol::{
-    Activation, Adoption, CHANGES, CORES, Core, Founding, Import, LATEST, Platform, START, Start,
-    Upgrade, after_opening, opening,
+    Activation, Adoption, CHANGES, CORES, Core, Founding, Import, LATEST, Platform, START, Source,
+    Start, Upgrade, after_opening, opening,
 };
 
 use crate::announced::announce;
-use crate::{CoreUpdate, Genesis, Motion, Op, Open, PROGRAM, Runs, rules};
+use crate::{CoreUpdate, Genesis, Motion, Op, Open, PROGRAM, Runs, rules, turns};
 
 /// Set while a `CoreUpdate` is the last decision, so that no `Core` left open replaces its binaries.
 pub(crate) const UPDATED: Item<bool> = Item::new("protocol/updated");
@@ -116,7 +116,9 @@ impl Schedule {
     ) -> Result<(), Error> {
         match motion {
             Motion::ImportProtocol(proposal) => self.importing(network, height, proposal),
-            Motion::Upgrade(change) => self.upgrading(height, change),
+            Motion::Upgrade(change) | Motion::UpgradeVouched(change) => {
+                self.upgrading(height, change)
+            }
             Motion::Core(core) => self.naming(core.version),
             Motion::CoreUpdate(update) => self.updating(height, asked(update)?.previous),
             _ => Ok(()),
@@ -291,10 +293,12 @@ pub(crate) fn asked(update: &Open<CoreUpdate>) -> Result<CoreUpdate, Error> {
 }
 
 pub(crate) fn update(ctx: &ExecCtx, update: &Open<CoreUpdate>) -> Result<(), Error> {
-    let platforms = asked(update)?.platforms;
+    let CoreUpdate {
+        platforms, source, ..
+    } = asked(update)?;
     let (latest, _) = Schedule::read(ctx)?.settled(ctx.env().height)?;
     let version = latest.version;
-    choose(ctx, Core { version, platforms })?;
+    choose(ctx, Core { version, platforms }, source.0)?;
     UPDATED.put(ctx, &true);
     Ok(())
 }
@@ -302,23 +306,22 @@ pub(crate) fn update(ctx: &ExecCtx, update: &Open<CoreUpdate>) -> Result<(), Err
 fn goes_on(ctx: &ExecCtx, upgrade: &Upgrade) -> Result<(), Error> {
     let (from, version) = (upgrade.previous.version, upgrade.next.version);
     let Some(core) = CORES.get(ctx, &from)? else {
-        return Ok(());
+        return turns::go_on(ctx, None);
     };
     let executes_it = executes(&core, &rules::validators_run(ctx)?).is_some_and(|it| it >= version);
     if !executes_it {
-        return Ok(());
+        return turns::go_on(ctx, None);
     }
-    hold(ctx, Core { version, ..core })?;
+    hold(ctx, &Core { version, ..core })?;
     ctx.blob_release_lines(core_line(from));
-    Ok(())
+    turns::go_on(ctx, Some(version))
 }
 
 fn executes(core: &Core, validators: &[Option<Runs>]) -> Option<u64> {
-    let named = |blob: &abi::BlobId| core.platforms.iter().any(|it| it.node.blob == *blob);
     validators
         .iter()
         .flatten()
-        .filter(|told| told.core.as_ref().is_some_and(named))
+        .filter(|told| turns::runs(core, told))
         .map(|told| told.protocol)
         .min()
 }
@@ -327,13 +330,15 @@ fn core_line(version: u64) -> String {
     format!("core/{version:020}/")
 }
 
-pub(crate) fn choose(ctx: &ExecCtx, core: Core) -> Result<(), Error> {
-    hold(ctx, core.clone())?;
+pub(crate) fn choose(ctx: &ExecCtx, core: Core, source: Option<Open<Source>>) -> Result<(), Error> {
+    hold(ctx, &core)?;
+    decided(ctx)?;
+    turns::begin(ctx, &core, source)?;
     announce(ctx, &Adopted::Core(core));
-    decided(ctx)
+    Ok(())
 }
 
-fn hold(ctx: &ExecCtx, core: Core) -> Result<(), Error> {
+fn hold(ctx: &ExecCtx, core: &Core) -> Result<(), Error> {
     let line = core_line(core.version);
     ctx.blob_release_lines(line.clone());
     for platform in &core.platforms {
@@ -343,13 +348,13 @@ fn hold(ctx: &ExecCtx, core: Core) -> Result<(), Error> {
             ctx.blob_hold_on(binary.blob, held)?;
         }
     }
-    CORES.put(ctx, &core.version, &core);
+    CORES.put(ctx, &core.version, core);
     Ok(())
 }
 
 pub(crate) fn lapses(ctx: &ExecCtx, motion: &Motion) -> Result<(), Error> {
     let height = match motion {
-        Motion::Upgrade(upgrade) => upgrade.next.from,
+        Motion::Upgrade(upgrade) | Motion::UpgradeVouched(upgrade) => upgrade.next.from,
         Motion::ImportProtocol(proposal) => proposal.requested,
         _ => return Ok(()),
     };

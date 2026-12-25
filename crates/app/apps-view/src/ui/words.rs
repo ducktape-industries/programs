@@ -4,8 +4,8 @@ use view::prelude::*;
 
 use super::On;
 use crate::channel::{self, Update};
+use crate::old_page;
 use crate::pack::Stands;
-use crate::{core_row, following, old_page};
 
 pub const OFFERS_NOTHING: &str = "The node this app is connected to offers no apps.";
 pub const NOT_ALLOWED: &str = "Not allowed yet";
@@ -39,8 +39,15 @@ pub fn when(on: On, block: u64) -> String {
 }
 
 pub fn counted(votes: u64, needed: u64) -> String {
-    let needed = many(needed as usize, "vote", "votes");
-    format!("{} of {needed}, more needed", design::grouped(votes))
+    let so_far = match votes {
+        0 => "No votes yet".to_owned(),
+        votes => format!("{} in", many(votes as usize, "vote", "votes")),
+    };
+    match (votes, needed.saturating_sub(votes)) {
+        (_, 0) => so_far,
+        (0, needed) => format!("{so_far}, {} needed", design::grouped(needed)),
+        (_, more) => format!("{so_far}, {} more needed", design::grouped(more)),
+    }
 }
 
 fn arrival_state(update: &Update) -> (&'static str, Tone) {
@@ -59,21 +66,15 @@ fn arrival_state(update: &Update) -> (&'static str, Tone) {
 
 fn packed(stands: Stands, app: &str) -> &'static str {
     match (stands, app) {
-        (Stands::Gathering { .. }, core_row::ID) => "Waiting for votes",
         (Stands::Gathering { .. }, _) => "Vote gathering",
         (Stands::Lands(_), old_page::ID) => "Removing",
-        (Stands::Lands(_) | Stands::Moving, _) => "Updating",
-        (Stands::Elsewhere, _) => "Not from here",
+        (Stands::Lands(_), _) => "Updating",
         (_, old_page::ID) => "Replaced",
         _ => "Update",
     }
 }
 
-pub fn state(on: On, app: &str) -> Option<(&'static str, Tone)> {
-    (app != following::ID).then(|| state_of_an_app(on, app))
-}
-
-fn state_of_an_app(on: On, app: &str) -> (&'static str, Tone) {
+pub fn state(on: On, app: &str) -> (&'static str, Tone) {
     let (view, shelf) = (on.view, on.shelf);
     let checked = view.checked.as_ref();
     let stays_behind = checked.is_some_and(|checked| checked.unfit.contains_key(app));
@@ -95,9 +96,6 @@ fn state_of_an_app(on: On, app: &str) -> (&'static str, Tone) {
             None => ("Not added", Tone::Quiet),
         };
     }
-    if shelf.pack.has_rules_to_begin(app) {
-        return ("New rules waiting", Tone::Quiet);
-    }
     match (view.lacks(app).is_some(), view.needs_a_node(app)) {
         (true, _) => (NOT_ALLOWED, Tone::Warning),
         (false, true) => ("Needs a node", Tone::Warning),
@@ -107,7 +105,7 @@ fn state_of_an_app(on: On, app: &str) -> (&'static str, Tone) {
 
 pub fn caption(on: On) -> Option<String> {
     let shelf = on.shelf;
-    let apps = shelf.apps();
+    let apps = shelf.rows();
     let running = apps.iter().filter(|app| shelf.runs(app)).count();
     let updates = shelf.updates();
     let waits = apps.iter().filter(|app| !shelf.is_update(app));

@@ -21,7 +21,6 @@ mod traffic;
 mod ui;
 mod voting;
 mod watch;
-mod web;
 mod words;
 
 use health::History;
@@ -91,7 +90,7 @@ pub(crate) enum Unheard {
 
 impl View for Nodes {
     const NAME: &'static str = "Nodes";
-    const DESCRIPTION: &'static str = "The network this app talks to: its height and history, every member, with how far each validator's signature is from the tip, this node's storage and traffic, and the validators' vote.";
+    const DESCRIPTION: &'static str = "The network this app talks to: its height and history, every member, with how far each validator's signature is from the tip, this node's storage and traffic, and the validators' vote on one computer: promote, demote or remove it.";
     const ICON: &'static str = "icons/server.svg";
     const TINT: Tint = Tint::Blue;
     const GROUP: &'static str = "Monitor";
@@ -295,20 +294,6 @@ impl Nodes {
         let manager = names.member(&Principal::Account(manager));
         let named = !manager.is_empty();
         named.then(|| format!("operated by {manager} ({})", agent.name))
-    }
-
-    // What the chain passed since the schedule was read has landed or waits, and only the next read
-    // tells which.
-    pub(crate) fn scheduled(&self) -> Option<Vec<&programs_contract::Pending>> {
-        let schedule = self.voting.scheduled.ready()?;
-        if schedule.changes.is_empty() {
-            return Some(Vec::new());
-        }
-        let tip = self.tip().status.ready().map_or(0, |status| status.height);
-        let known = |change: &&programs_contract::Pending| {
-            change.height > tip || change.height <= schedule.height
-        };
-        Some(schedule.changes.iter().filter(known).collect())
     }
 }
 

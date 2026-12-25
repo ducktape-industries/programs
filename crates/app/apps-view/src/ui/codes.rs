@@ -6,7 +6,7 @@ use view::prelude::*;
 use super::{On, code, heading};
 use crate::adding::with_needs;
 use crate::channel::{Stands, Update};
-use crate::{Apps, core_row, old_page};
+use crate::{Apps, old_page};
 
 fn why_held(update: &Update) -> Option<String> {
     match &update.stands {
@@ -22,8 +22,7 @@ fn rows(on: On, app: &str) -> Vec<Div> {
         theme,
         ..
     } = on;
-    let has_no_code = [old_page::ID, core_row::ID].contains(&app);
-    if has_no_code {
+    if app == old_page::ID {
         return Vec::new();
     }
     let pack = &shelf.pack;

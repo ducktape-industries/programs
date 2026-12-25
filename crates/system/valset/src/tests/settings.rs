@@ -17,11 +17,11 @@ fn limits(limits: Option<Limits>) -> Motion {
     Motion::Setting(Setting::Limits(limits))
 }
 
-fn named(limits: Option<Limits>) -> BTreeMap<String, Vec<u8>> {
+pub(super) fn named(limits: Option<Limits>) -> BTreeMap<String, Vec<u8>> {
     BTreeMap::from([(asked::LIMITS.to_owned(), abi::encode(&limits))])
 }
 
-fn genesis(validators: &[u8]) -> Genesis {
+pub(super) fn genesis(validators: &[u8]) -> Genesis {
     Genesis {
         validators: validators.iter().map(|n| member(*n)).collect(),
         member_cap: 16,
@@ -29,7 +29,7 @@ fn genesis(validators: &[u8]) -> Genesis {
     }
 }
 
-fn founding(version: u64) -> Founding {
+pub(super) fn founding(version: u64) -> Founding {
     Founding {
         genesis: [1; 32],
         epoch_length: EPOCH_LENGTH,
@@ -106,6 +106,23 @@ fn a_vote_taken_back_in_its_own_epoch_leaves_what_was_in_force() {
     assert_eq!(limits_at(&store, 4), (own, None));
 }
 
+fn its_node_executes(store: &MockHost, protocol: u64) {
+    use abi::carrier::{Act, valset};
+    let runs = crate::Runs {
+        commit: None,
+        core: None,
+        protocol,
+        leaves: crate::Later(None),
+        went_back: crate::Later(None),
+    };
+    let mut at = env(Origin::Signed(key(1)));
+    at.height = 4;
+    let act = Act::Valset(valset::Act::Runs(crate::Open::of(&runs)));
+    store
+        .attempt(|| Valset::carrier(&store.exec(at), act))
+        .unwrap();
+}
+
 #[test]
 fn a_network_takes_a_vote_on_limits_only_where_its_protocol_enforces_them() {
     let store = MockHost::default();
@@ -128,6 +145,7 @@ fn a_network_takes_a_vote_on_limits_only_where_its_protocol_enforces_them() {
             from: 9,
         },
     };
+    its_node_executes(&store, upgrade.next.version);
     vote_at(&store, 5, Motion::Upgrade(upgrade)).unwrap();
     refused(7);
     assert_eq!(limits_at(&store, 8), (None, None));
@@ -333,6 +351,7 @@ fn a_cap_and_a_block_time_wait_for_the_protocol_whose_nodes_read_them() {
             from: 9,
         },
     };
+    its_node_executes(&store, upgrade.next.version);
     vote_at(&store, 5, Motion::Upgrade(upgrade)).unwrap();
     refused(7);
     assert_eq!(pace_at(&store, 8), (None, None));

@@ -1,15 +1,16 @@
-//! The pane of Updates from: a row for each network this one can take updates from, with following
-//! it and the switch that installs what it sends by itself (README).
+//! The pane of Updates from: a row for each network this one can take updates from, with following it
+//! and the switch that installs what it sends by itself (README).
+use view::Div;
 use view::prelude::*;
-use view::{Div, FontWeight, Stateful};
 
-use super::{On, danger};
-use crate::following::{self, Act, Followed, Following, Network, Press, Stands};
-use crate::pack;
-use crate::{Apps, Busy};
+use super::{On, group, quiet, vote, waits_for};
+use crate::following::{Act, Followed, Following, Network, Press, Stands};
+use crate::{Busy, NetworkSettings};
 
 const NO_LONGER_LINKED: &str = "No longer linked, so nothing comes from here";
-const AFTER_UPDATE_ALL: &str = "Available after Update all";
+const AFTER_AN_UPDATE: &str = "By itself once Programs and Release are updated in Apps";
+const ABOUT: &str = "New versions of this network’s software and apps come from the networks it follows. An automatic one installs what fits by itself; what does not fit waits in Apps.";
+const NONE: &str = "This network can take no updates from another yet.";
 
 #[derive(Clone, Copy)]
 struct Shown<'a> {
@@ -39,14 +40,6 @@ fn turn(shown: Shown) -> Act {
     }
 }
 
-fn comes_with_update_all(shown: Shown) -> bool {
-    let shelf = shown.on.shelf;
-    let release = shown.following.releaser.program.as_str();
-    let needs = [programs_contract::PROGRAM, release];
-    let waits = |id: &&str| shelf.packed(id) == Some(pack::Stands::Differs);
-    is_too_old(shown.following) && needs.iter().any(waits)
-}
-
 fn notes(shown: Shown) -> Vec<String> {
     let Some(followed) = &shown.network.followed else {
         return votes(shown, Act::Follow).into_iter().collect();
@@ -54,7 +47,7 @@ fn notes(shown: Shown) -> Vec<String> {
     let stands = match &followed.stands {
         Stands::LinkClosed => Some(NO_LONGER_LINKED.to_owned()),
         Stands::Refused(why) => Some(format!("It does not send its updates here: {why}")),
-        Stands::Sends => comes_with_update_all(shown).then(|| AFTER_UPDATE_ALL.to_owned()),
+        Stands::Sends => is_too_old(shown.following).then(|| AFTER_AN_UPDATE.to_owned()),
     };
     let turning = votes(shown, turn(shown)).filter(|_| has_a_switch(followed));
     let unfollowing = votes(shown, Act::Unfollow);
@@ -85,7 +78,7 @@ fn button(
     shown: Shown,
     act: Act,
     label: &'static str,
-    cx: &mut Context<Apps>,
+    cx: &mut Context<NetworkSettings>,
 ) -> Option<AnyElement> {
     let Shown {
         on,
@@ -99,7 +92,7 @@ fn button(
     let link = network.link;
     let pressed = {
         let network = network.clone();
-        cx.listener(move |view: &mut Apps, _: &ClickEvent, _, cx| {
+        cx.listener(move |view: &mut NetworkSettings, _: &ClickEvent, _, cx| {
             view.follow(network.clone(), act, cx);
         })
     };
@@ -122,7 +115,7 @@ fn word(on: On, word: &'static str) -> AnyElement {
     word.into_any_element()
 }
 
-fn switch(shown: Shown, cx: &mut Context<Apps>) -> AnyElement {
+fn switch(shown: Shown, cx: &mut Context<NetworkSettings>) -> AnyElement {
     let Shown {
         on,
         following,
@@ -139,7 +132,7 @@ fn switch(shown: Shown, cx: &mut Context<Apps>) -> AnyElement {
     }
     let turned = {
         let network = network.clone();
-        cx.listener(move |view: &mut Apps, _: &ClickEvent, _, cx| {
+        cx.listener(move |view: &mut NetworkSettings, _: &ClickEvent, _, cx| {
             view.follow(network.clone(), act, cx);
         })
     };
@@ -149,7 +142,7 @@ fn switch(shown: Shown, cx: &mut Context<Apps>) -> AnyElement {
     design::switch(id, label, is_on, enabled, on.ladder, on.theme, turned).into_any_element()
 }
 
-fn controls(shown: Shown, cx: &mut Context<Apps>) -> Vec<AnyElement> {
+fn controls(shown: Shown, cx: &mut Context<NetworkSettings>) -> Vec<AnyElement> {
     let Some(followed) = &shown.network.followed else {
         let follow = button(shown, Act::Follow, "Follow", cx);
         let theme = shown.on.theme;
@@ -165,7 +158,7 @@ fn controls(shown: Shown, cx: &mut Context<Apps>) -> Vec<AnyElement> {
     unfollow.into_iter().chain(switch).collect()
 }
 
-fn row(shown: Shown, cx: &mut Context<Apps>) -> Div {
+fn row(shown: Shown, cx: &mut Context<NetworkSettings>) -> Div {
     let On { ladder, theme, .. } = shown.on;
     let title = design::row_title(shown.network.title(), ladder, theme);
     let notes = notes(shown).into_iter().map(|words| {
@@ -183,11 +176,12 @@ fn row(shown: Shown, cx: &mut Context<Apps>) -> Div {
         .children(controls(shown, cx))
 }
 
-pub fn pane(on: On, following: &Following, cx: &mut Context<Apps>) -> Stateful<Div> {
-    let (ladder, theme) = (on.ladder, on.theme);
-    let title = (!ladder.touch).then(|| {
-        design::row_title(following::TITLE, ladder, theme).font_weight(FontWeight::MEDIUM)
-    });
+pub fn sections(on: On, cx: &mut Context<NetworkSettings>) -> Vec<Div> {
+    let following = match waits_for(&on.view.following, on) {
+        Ok(Some(following)) => following,
+        Ok(None) => return vec![quiet(NONE, on)],
+        Err(waits) => return vec![waits],
+    };
     let shown = |network| Shown {
         on,
         following,
@@ -199,27 +193,17 @@ pub fn pane(on: On, following: &Following, cx: &mut Context<Apps>) -> Stateful<D
         div()
             .flex()
             .justify_end()
-            .text_type(ladder.caption)
-            .text_color(theme.muted)
+            .text_type(on.ladder.caption)
+            .text_color(on.theme.muted)
             .child("Automatic")
     });
     let mut rows = Vec::new();
     for network in &following.networks {
         rows.push(row(shown(network), cx));
     }
-    let said = on.view.said_of_following().iter();
-    let said = said.map(|why| danger(why.clone(), on));
-    let section = design::section(theme)
-        .children(title)
-        .children(head)
-        .children(rows)
-        .children(said);
-    div()
-        .id("apps-detail")
-        .flex()
-        .flex_col()
-        .flex_1()
-        .min_w(px(0.))
-        .overflow_y_scroll()
-        .child(section)
+    let about = group().child(quiet(ABOUT, on));
+    let body = about.children(head).children(rows);
+    let is_anothers = following.way.is_none();
+    let decides = is_anothers.then(|| vote::who_decides(on));
+    [body].into_iter().chain(decides).collect()
 }

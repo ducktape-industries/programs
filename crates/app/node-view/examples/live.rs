@@ -1,12 +1,11 @@
 //! `cargo run -p node-view --example live`: Nodes in the real app over a
 //! fake node whose validators are the dev key and a node key on the dev
-//! account's agent, beside a resident; the dev key votes, so the vote is
-//! on screen with a promotion and a change of valset's code waiting.
-use programs::{Change, Entry, Scheduled};
+//! account's agent, beside a resident; the dev key votes, and the
+//! resident's promotion waits.
 use valset::{Motion, Op};
 
 fn main() {
-    rig::run(valset::PROGRAM, |net| {
+    rig::run(halo_contract::PROGRAM, |net| {
         let me = net.me();
         net.submit(me, valset::PROGRAM, &Op::Vote(Motion::Door { open: true }))?;
         let enroll = |host: &str| Op::Enroll {
@@ -25,31 +24,7 @@ fn main() {
         let promote = Motion::Promote {
             key: net.key_of(ada),
         };
-        net.submit(me, valset::PROGRAM, &Op::Vote(promote))?;
-        let running: programs::Reply = net.query(
-            programs::PROGRAM,
-            &programs::Query::Program(valset::PROGRAM.into()),
-        )?;
-        let expected = match running {
-            programs::Reply::Program { entry, .. } => entry.map(|entry| entry.code),
-            _ => None,
-        };
-        let change = programs::Op::ScheduleOver {
-            scheduled: Scheduled {
-                height: net.height() + 300,
-                change: Change::Set(Entry {
-                    program: valset::PROGRAM.into(),
-                    code: abi::BlobId::Sha256([0x7e; 32]),
-                    params: Vec::new(),
-                }),
-            },
-            expected,
-        };
-        let programs = Motion::Role {
-            role: abi::role::PROGRAMS.into(),
-            op: abi::encode(&change),
-        };
-        net.submit(me, valset::PROGRAM, &Op::Vote(programs))
+        net.submit(me, valset::PROGRAM, &Op::Vote(promote))
             .map(drop)
     })
 }

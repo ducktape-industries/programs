@@ -1,26 +1,22 @@
 //! Apps: every app this node's pack offers beside what the network runs, and the one act each takes
 //! in its own pane: adding it, updating it, or taking a change back before it lands (README).
-use std::collections::VecDeque;
-
 use hosting_view::{Door, Hosted, Press, Row};
 use programs_contract::Op;
 use schedule_view::{Reader, Way};
 use serde::{Deserialize, Serialize};
 use view::Task;
-use view::methods::{ChainHeads, HaloAt, HostSession, PutBlobs, Session, Submit};
+use view::methods::{ChainHeads, HaloAt, HostSession, Session, Submit};
 use view::prelude::*;
 
 pub mod adding;
 pub mod by_vote;
 pub mod channel;
-pub mod core_row;
-pub mod following;
 mod names;
 pub mod nodes;
 mod old_page;
 pub mod pack;
 mod picked;
-pub mod releaser;
+mod senders;
 mod shelf;
 mod ui;
 mod web_app;
@@ -29,10 +25,10 @@ mod web_app;
 mod tests;
 
 use channel::{Channels, Sent};
-use following::{Act, Following, Network};
 use nodes::Nodes;
 use pack::{Asked, Checked, Next, Pack};
 use picked::{Picked, Shown};
+use senders::Senders;
 use shelf::{Catalog, Offering, Parts, Plan, Roster, Shelf, read_again};
 
 const CHANGED: &str =
@@ -58,11 +54,9 @@ enum Group {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Busy {
     Checking,
-    Bringing { done: usize, of: usize },
     Updating,
     Fetching { all: bool },
     Stopping,
-    Following { link: u64, act: Act },
     TakingBack,
     Allowing,
     Adding,
@@ -73,12 +67,6 @@ struct Said {
     act: Busy,
     app: Option<String>,
     problems: Vec<String>,
-}
-
-struct Bringing {
-    app: Option<String>,
-    checked: Checked,
-    left: VecDeque<String>,
 }
 
 fn is_out<T>(read: &Loadable<T>) -> bool {
@@ -97,7 +85,7 @@ pub struct Apps {
     #[serde(skip)]
     plan: Reread<Plan>,
     #[serde(skip)]
-    following: Reread<Option<Following>>,
+    senders: Reread<Option<Senders>>,
     selected: Option<String>,
     filter: Filter,
     opened: bool,
@@ -203,7 +191,7 @@ impl Apps {
 
     fn reread_what_is_made_of_it(&mut self, cx: &mut Context<Self>) {
         self.reread_plan(cx);
-        self.reread_following(cx);
+        self.reread_senders(cx);
     }
 
     fn parts(&self) -> Option<Parts> {
@@ -237,33 +225,32 @@ impl Apps {
         );
     }
 
-    fn reread_following(&mut self, cx: &mut Context<Self>) {
+    fn reread_senders(&mut self, cx: &mut Context<Self>) {
         let Some(parts) = self.parts() else {
             return;
         };
         let is_read = self.sent.ready().is_some();
         let sent = parts.sent.filter(|_| is_read);
-        let height = parts.roster.height;
         cx.reread_then(
             self,
-            |view| &mut view.following,
-            |view, reading| {
-                let (host, reader) = (reading.host(), view.reader.clone());
+            |view| &mut view.senders,
+            |_, reading| {
+                let host = reading.host();
                 async move {
                     match sent {
-                        Some(sent) => following::read(host, reader, height, sent).await,
+                        Some(sent) => senders::read(&host, sent).await,
                         None => Ok(None),
                     }
                 }
             },
-            Self::reread_following,
+            Self::reread_senders,
             Self::lay_out,
         );
     }
 
     fn laid_out(&self) -> Option<Shelf> {
         let parts = self.parts()?;
-        let is_out = is_out(&self.plan) || is_out(&self.following);
+        let is_out = is_out(&self.plan) || is_out(&self.senders);
         if is_out {
             return None;
         }
@@ -282,10 +269,10 @@ impl Apps {
         Some(Shelf {
             pack: plan.pack,
             channels: plan.channels,
-            following: self.following.ready().cloned().flatten(),
+            senders: self.senders.ready().cloned().flatten(),
             offering,
             sent_unread,
-            following_unread: self.following.failed().cloned(),
+            senders_unread: self.senders.failed().cloned(),
         })
     }
 
@@ -341,7 +328,7 @@ impl Apps {
             self.roster.ask_anew();
             self.sent.ask_anew();
             self.plan.ask_anew();
-            self.following.ask_anew();
+            self.senders.ask_anew();
             self.reread_the_network(cx);
         }
     }
@@ -445,18 +432,10 @@ impl Apps {
     }
 
     fn said(&self, acts: &[Busy]) -> &[String] {
-        self.said_where(|act| acts.contains(&act))
-    }
-
-    fn said_of_following(&self) -> &[String] {
-        self.said_where(|act| matches!(act, Busy::Following { .. }))
-    }
-
-    fn said_where(&self, is_one: impl Fn(Busy) -> bool) -> &[String] {
         let picked = self.app();
         let is_shown = |said: &&Said| {
             let is_here = said.app.is_none() || said.app == picked;
-            is_one(said.act) && is_here
+            acts.contains(&said.act) && is_here
         };
         let said = self.said.as_ref().filter(is_shown);
         said.map_or(&[], |said| &said.problems)
@@ -535,16 +514,6 @@ impl Apps {
         self.act(busy, releaser::send(cx.host(), bulks, calls), cx);
     }
 
-    fn follow(&mut self, network: Network, act: Act, cx: &mut Context<Self>) {
-        let shelf = self.shelf.as_ref();
-        let Some(following) = shelf.and_then(|shelf| shelf.following.clone()) else {
-            return;
-        };
-        let link = network.link;
-        let work = following::send(cx.host(), following, network, act);
-        self.act(Busy::Following { link, act }, work, cx);
-    }
-
     fn check(&mut self, asked: Asked, cx: &mut Context<Self>) {
         let Some(pack) = self.pack().cloned() else {
             return;
@@ -560,10 +529,7 @@ impl Apps {
         let work = async move { pack::check(&host, &reader, &pack, asked).await };
         let checking = cx.land(work, |view, answer: Result<Checked, Error>, cx| {
             match answer {
-                Ok(checked) => {
-                    let left = checked.brings.clone().into();
-                    view.bring(Bringing { app, checked, left }, cx);
-                }
+                Ok(checked) => view.finish_the_check(app, checked, cx),
                 Err(refusal) => view.stops_checking(app, design::sentence(&refusal)),
             }
             cx.notify();
@@ -579,26 +545,6 @@ impl Apps {
             app,
             problems: vec![problem],
         });
-    }
-
-    fn bring(&mut self, mut bringing: Bringing, cx: &mut Context<Self>) {
-        let of = bringing.checked.brings.len();
-        let done = of - bringing.left.len();
-        let Some(binary) = bringing.left.pop_front() else {
-            return self.finish_the_check(bringing.app, bringing.checked, cx);
-        };
-        self.busy = Some(Busy::Bringing { done, of });
-        let host = cx.host();
-        let blobs = vec![pack::core_to_put(binary)];
-        let work = host.put(PutBlobs { blobs });
-        let brings = cx.land(work, move |view, held, cx| {
-            match held {
-                Ok(_) => view.bring(bringing, cx),
-                Err(refusal) => view.stops_checking(bringing.app, design::sentence(&refusal)),
-            }
-            cx.notify();
-        });
-        self.acting = Some(brings);
     }
 
     fn finish_the_check(&mut self, app: Option<String>, checked: Checked, cx: &mut Context<Self>) {
@@ -725,10 +671,7 @@ impl Apps {
             view.busy = None;
             let problems = answer.unwrap_or_else(|refusal| vec![design::sentence(&refusal)]);
             let is_done = problems.is_empty();
-            let only_looked = matches!(
-                busy,
-                Busy::Checking | Busy::Bringing { .. } | Busy::Fetching { .. }
-            );
+            let only_looked = matches!(busy, Busy::Checking | Busy::Fetching { .. });
             if is_done && !only_looked {
                 cx.haptic(Haptic::Done);
             }

@@ -16,6 +16,7 @@ use crate::{
 
 mod ends;
 mod founding;
+mod notices;
 mod protocol;
 mod settings;
 mod web;
@@ -1202,6 +1203,7 @@ fn two_votes_for_a_core_are_told_apart_by_their_binaries() {
         let vote = Op::Vote(Motion::CoreUpdate(crate::Open::of(&crate::CoreUpdate {
             previous: 4,
             platforms,
+            source: crate::Later(None),
         })));
         crate::describe(&vote).fields
     };
@@ -1259,6 +1261,8 @@ fn each_members_node_says_what_it_runs_and_the_row_leaves_with_the_member() {
             commit: Some(abi::BlobId::Sha1([commit; 20])),
             core: Some(abi::BlobId::Sha256([7; 32])),
             protocol: 3,
+            leaves: crate::Later(None),
+            went_back: crate::Later(None),
         })
     };
     let newer = |commit: u8| {

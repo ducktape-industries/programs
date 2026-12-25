@@ -6,9 +6,9 @@ pub mod web;
 pub use abi::carrier::Runs;
 pub use abi::carrier::valset::{Grant, INVITE_NAMESPACE, Invite, registered_halo};
 pub use abi::kernel::validators::{Genesis, Limits, MAX_MEMBERS, Member, QueryPolicy};
-pub use abi::open::Open;
+pub use abi::open::{Later, Open};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use protocol::{Activation, Adoption, Core, Import, Platform, Start, Upgrade};
+use protocol::{Activation, Adoption, Core, Import, Platform, Source, Start, Turns, Upgrade};
 pub use store::{PageRequest, PageResponse};
 use web::Web;
 
@@ -41,6 +41,8 @@ pub enum Op {
     },
     /// Ends each open motion that can no longer pass, in a run valset booked.
     Lapse,
+    /// Valset's own: tells the managers of the validators still to vote what waits for them.
+    Tell,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -75,9 +77,12 @@ pub enum Motion {
         archive: abi::BlobId,
     },
     Setting(Setting),
-    /// A core for every node and halo to become now. The protocol version stays: an `Upgrade` vote
-    /// begins the newer one that core executes.
+    /// A core for every node and halo to become, the validators in turn (`Query::Turns`). The protocol
+    /// version stays: an `Upgrade` vote begins the newer one that core executes.
     CoreUpdate(Open<CoreUpdate>),
+    /// An `Upgrade` where nodes do not yet say what they execute (below `Version::Running`): who votes
+    /// it says that their own node executes the version, so one vote never counts for two validators.
+    UpgradeVouched(Upgrade),
 }
 
 /// What the validators' vote moves of what the network runs on.
@@ -106,6 +111,7 @@ pub struct NextLimits {
 pub struct CoreUpdate {
     pub previous: u64,
     pub platforms: Vec<Platform>,
+    pub source: Later<Option<Open<Source>>>,
 }
 
 /// The milliseconds between blocks a vote has coming, and the block they begin at.
@@ -158,6 +164,8 @@ pub enum Adopted {
 }
 
 pub const PROGRAM: &str = "valset";
+
+pub const OBJECT: &str = "vote";
 
 pub const MAX_EXTENSION: usize = abi::role::halo::MAX_NAME;
 pub const MAX_SPOKEN: usize = abi::role::halo::MAX_PAGE as usize;
@@ -283,7 +291,7 @@ pub enum Query {
     #[tool_query(description = "A page of what each member's node says it runs, in key order: the commit it was built from (null where the build names none), the voted core it became (null when it runs a binary a person put there), and the highest protocol version it executes. A member whose node has said nothing is absent.", example = crate::tools::running)]
     Running { page: PageRequest },
     #[ask(Reply::Decisions(u64))]
-    #[tool_query(description = "How many times the network has decided what its nodes run or which protocol version they follow: each Upgrade, Core and CoreUpdate that passed. A CoreUpdate names this number as its previous, so one voted before a later decision never passes after it.", example = crate::tools::decisions)]
+    #[tool_query(description = "How many times the network has decided what its nodes run or which protocol version they follow: each Upgrade, UpgradeVouched, Core and CoreUpdate that passed. A CoreUpdate names this number as its previous, so one voted before a later decision never passes after it.", example = crate::tools::decisions)]
     Decisions,
     #[ask(Reply::MemberCap { members: u32 })]
     #[tool_query(description = "The most members, validators and residents together, the network admits. A vote moves it at once; one below today's membership removes no one and only refuses the next to join.", example = crate::tools::member_cap)]
@@ -294,6 +302,17 @@ pub enum Query {
     #[ask(Reply::PreparationMemory { now: u64, next: Option<NextPreparationMemory> })]
     #[tool_query(description = "The memory a validator's node may use to prepare one new program code before it signs that it did: now, its bytes; next, what a vote has coming (its bytes) and from, the block it begins at, or null while nothing is coming. Code that needs more is prepared by no node and never lands, so read it when programs' Preparations shows a code nobody signs.", example = crate::tools::preparation_memory)]
     PreparationMemory,
+    #[ask(Reply::Turns(Option<Open<Turns>>))]
+    #[tool_query(description = "How far the network is with the core it adopted last: the decision that adopted it (as Decisions counts them) and the version it stands under in Core; signed, whether a validator has signed a final block as that core; failed, the first validator that went back from it before any had, and why; away, the validators that said they leave to become it and are not back, in the order they said it; and source, where its binaries come from and what builds them again. While signed is false one validator alone may be away, and after failed none goes until another vote. Null while no core was adopted, or where the version in force has no word for what a node runs, when every node moves at once.", example = crate::tools::turns)]
+    Turns,
+    #[ask(Reply::Door { open: bool })]
+    #[tool_query(description = "Whether any computer may enroll: open, or closed, when enrolling takes an invite a validator signed.", example = crate::tools::door)]
+    Door,
+    #[ask(Reply::Words(Option<Box<notifications_contract::Words>>))]
+    #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the words of the notice change names, as this program reported it (a vote that waits for the validators the recipient manages: who proposes it, what it changes, and its link); null once that vote waits no more.", example = crate::tools::words)]
+    Words {
+        change: Box<notifications_contract::Reported>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -337,6 +356,11 @@ pub enum Reply {
         now: u64,
         next: Option<NextPreparationMemory>,
     },
+    Turns(Option<Open<Turns>>),
+    Door {
+        open: bool,
+    },
+    Words(Option<Box<notifications_contract::Words>>),
 }
 
 /// A motion waiting for votes, in its own bytes, and the validators still seated that cast one.
@@ -422,7 +446,8 @@ fn op_variants_only_append() {
             "WithdrawInvite",
             "Unvote",
             "Carry",
-            "Lapse"
+            "Lapse",
+            "Tell"
         ]
     );
 }

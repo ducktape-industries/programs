@@ -1,5 +1,5 @@
-//! The program that fills release's role here, whatever name it runs by: what it is asked and told
-//! (README).
+//! The program that fills release's role on a network, whatever name it runs by: what a page asks and
+//! tells it (README).
 use program::Ask;
 use release_contract::{Contract as Release, Op, PageRequest, PageResponse, Query, ROLE, Reply};
 use schedule_view::Step;
@@ -67,6 +67,11 @@ impl Releaser {
             body: encode(op),
         }
     }
+}
+
+pub async fn here(host: &Host) -> Result<Option<Releaser>, Error> {
+    let roles = schedule_view::roles(host).await?;
+    Ok(Releaser::among(&roles))
 }
 
 pub async fn send(host: Host, bulks: bool, calls: Vec<Call>) -> Result<Vec<String>, Error> {

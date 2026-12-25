@@ -15,20 +15,18 @@ crate-type = ["cdylib", "rlib"]
 # `abi::hex` is how a key reaches the screen.
 abi.workspace = true
 view = { path = "../../sdk/view" }
-vote-view = { path = "../../sdk/vote-view" }
 identity-contract = { path = "../../system/identity/contract" }
-programs-contract = { path = "../../system/programs/contract" }
 valset-contract = { path = "../../system/valset/contract" }
+vote-view = { path = "../../sdk/vote-view" }
+programs-contract = { path = "../../system/programs/contract" }
 halo-contract = { path = "../../system/halo/contract" }
-# whether the public web is on, and the votes that switch it
-egress-contract = { path = "../egress/contract" }
 hosting-view = { path = "../../sdk/hosting-view" }
+schedule-view = { path = "../../sdk/schedule-view" }
 # the storages of the network's files, the words any program that runs one speaks, and the seal of a
 # secret setting to the node it runs on
 blobs-contract = { path = "../../system/blobs/contract" }
 storage-words = { path = "../../lib/storage-words" }
 delivery.workspace = true
-schedule-view = { path = "../../sdk/schedule-view" }
 serde.workspace = true
 futures.workspace = true
 
@@ -36,8 +34,6 @@ futures.workspace = true
 identity = { path = "../../system/identity" }
 programs = { path = "../../system/programs" }
 valset = { path = "../../system/valset" }
-# the section a program's code states what it needs in
-program = { path = "../../sdk/program" }
 # `examples/live.rs`: the view in the real app over the fake node
 rig = { path = "../../sdk/rig" }
 serde_json.workspace = true
@@ -46,4 +42,4 @@ ed25519-dalek = { workspace = true }
 
 [package.metadata.ducktape]
 ships = true
-rides = "valset"
+rides = "halo"

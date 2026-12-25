@@ -54,4 +54,4 @@ already, since no Set completes a row. `Row::votes` is what a view may send of t
 where one grant among them is unknown to the build, for which `Row::unnamed` gives the words. A view
 that shows what a running program's grants let a person do reads `row` (what halo keeps, and what
 the code states and halo lacks) and
-votes the missing part from there, as Nodes does for egress's `http`.
+votes the missing part from there, as Network settings does for egress's `http`.

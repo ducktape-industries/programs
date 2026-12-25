@@ -20,7 +20,7 @@ use view::methods::{
     BlobSection, Call, HostRandom, NamedChanges, NamedQuery, NamedSubmit, Submit, Submitted,
 };
 
-use super::voting::{sheet_over, submitted};
+use super::voting::{connected_to, sheet_over, submitted};
 use super::*;
 
 const BUCKET: &str = "ducktape-industries/storage-bucket";
@@ -295,7 +295,7 @@ fn shown_to(signer: &[u8], world: World) -> (TestAppContext, Shared) {
     let world = Rc::new(RefCell::new(world));
     blobs(&cx, &world);
     kind(&cx, &world);
-    let (cx, _) = sheet_over(cx, signer, 1, Vec::new(), Vec::new());
+    let (cx, _) = sheet_over(cx, signer, 1, Vec::new());
     halo_is(&cx, &world);
     cx.host()
         .handle::<BlobSection>(|_| Ok(Some(view::methods::Sectioned { section: None })));
@@ -713,6 +713,27 @@ fn taking_out_the_last_one_says_what_stops_opening_and_one_beside_a_full_one_tha
 }
 
 #[test]
+fn the_votes_left_of_a_press_are_never_sent_to_another_network() {
+    let (mut cx, _) = shown(listing(1, 10, 10));
+    click(&mut cx, "nodes-storage-r2");
+    click(&mut cx, "nodes-storage-out");
+    cx.host().never::<Submit<Valset>>();
+    click(&mut cx, "nodes-storage-yes");
+    let out = BlobsOp::Unlist { name: "r2".into() };
+    assert_eq!(voted(&cx), std::slice::from_ref(&out));
+    connected_to(&mut cx, "Other network");
+    let counted = Voted::Counted {
+        votes: 1,
+        needed: 2,
+    };
+    cx.host()
+        .handle::<Submit<Valset>>(move |_| Ok(view::testing::applied(abi::encode(&counted))));
+    cx.host().answer_held::<Submit<Valset>>();
+    cx.run_until_parked();
+    assert_eq!(voted(&cx), [out]);
+}
+
+#[test]
 fn a_second_that_still_fills_does_not_stand_in() {
     let (mut cx, _) = shown(with_second(listing(1, 10, 10), 7));
     click(&mut cx, "nodes-storage-r2");
@@ -758,7 +779,7 @@ fn a_storage_whose_vote_waits_is_shown_gathering_it() {
     let world = Rc::new(RefCell::new(empty()));
     blobs(&cx, &world);
     kind(&cx, &world);
-    let (cx, _) = sheet_over(cx, &THIS, 3, vec![Open::of(&waiting)], Vec::new());
+    let (cx, _) = sheet_over(cx, &THIS, 3, vec![Open::of(&waiting)]);
     assert!(cx.has_text(words::GATHERING) && cx.has_text(&words::votes(1, 3)));
 }
 

@@ -74,7 +74,8 @@ founding facts against the ledger, not a table of network names.
 
 Once that version is active, `Upgrade` extends the latest (version, first block)
 with a higher version and an exact start after the opening that settles the vote.
-The vote changes no program code.
+The vote changes no program code. Below `Version::Running` it is refused, and `UpgradeVouched` takes its
+place (Whose turn it is to move).
 Anyone can read `ProtocolStart` and page through `Upgrades` in activation order.
 `ProtocolAt { height }` answers the version in force at one block, as enacted so far.
 The start is immutable; each new adoption occupies its own first-block key.
@@ -98,8 +99,8 @@ version waits for it instead. Nodes tell what they run from `Version::Running` o
 
 A vote for a core is about the network as it stood when it opened, and the core it names may be unable
 to run what the network decided since. So a `CoreUpdate` names the decision it was made on, as an
-`Upgrade` does: `previous` is what `Decisions` answered, the count of every `Upgrade`, `Core` and
-`CoreUpdate` that passed. Once the count moves on, the vote is refused, whoever still sends it, and
+`Upgrade` does: `previous` is what `Decisions` answered, the count of every `Upgrade`,
+`UpgradeVouched`, `Core` and `CoreUpdate` that passed. Once the count moves on, the vote is refused, whoever still sends it, and
 `Waiting` stops listing it. What it holds travels as `Open<CoreUpdate>`, since pages and nodes built at
 other times read it: a field added later is one an earlier reader passes over.
 
@@ -116,6 +117,45 @@ validators for `CoreUpdate`. Once a vote chose binaries, valset announces them a
 subscriptions role (`valset/core`, the contract's `Adopted`), and release ends the arrival they
 came in. `Motions` lists neither, as it lists no protocol vote, and `Ballots`,
 older than `CoreUpdate`, lists `Core` alone; `Waiting` lists every kind.
+
+## Whose turn it is to move
+
+A network stops when more than a third of its validators are away at once, so they become a new core in
+turn. The row `Turns` (`protocol/turns`, core's `abi::protocol::Turns`) says how far they are, and a
+node reads it as each block applies (core `noded`, `leaving.rs`). A `Core` or `CoreUpdate` that passes
+starts it with that decision's number. A validator that is about to go tells `Runs` with `leaves` set to
+the number, which puts it last in `away`; once it signs again it tells `Runs` with none, which takes it
+out. The first to tell the core it now runs sets `signed`. Until then only one may be away, so of two
+that say it in one block the first goes and the other's word changes nothing, and a core that does not
+work costs one validator. `failed` keeps why that one went back, and nobody else goes until another vote:
+another core, or the same one again. A validator that never comes back keeps its place in `away`, so the
+others go on by voting the core again, or by voting that validator out, which takes it off the list. Only a
+seated validator is counted, so no other member takes the first place. An `Upgrade` carries the row on
+with the core, and removes it where the core does not go on.
+
+A version begins only where a quorum of the validators says it executes it: a node that does not stops at
+its first block, and with too many of those the network stops with it, until each installs a newer build.
+The vote is judged so when it is cast and again when it would pass, and the refusal names the validators
+that do not execute it. While an adopted version has not begun, no seat changes so that fewer than a
+quorum there would execute it, and the core it has is replaced only once it began, whether that core went
+on into it or a `Core` vote named it: the quorum was counted on what the nodes run now, and nothing says
+whether a core voted in between executes the version. All of this rests on what nodes say. A network
+below `Version::Running`, whose nodes have no word for it, keeps no row and every node moves at once.
+There valset cannot tell who executes a version, and each validator can tell of its own node, so an
+`Upgrade` is refused and `UpgradeVouched`, the same change, is voted instead: who votes it says that
+their own node executes the version. What a node executes is a fact about that one node, while an
+account's vote counts for every validator it manages, so an `UpgradeVouched` that would count for more
+than one is refused: each votes with its own node's key (`ducktape vote protocol upgrade` on each). It
+passes with a quorum of such votes, so its first jump asks what every later one does. From
+`Version::Running` on it is refused, since there the nodes answer for themselves.
+
+On any network a `CoreUpdate` whose `source` says it executes less than the version in force is refused.
+That number is the word of whoever opened the vote, so a vote without a source, or a `Core`, is not held
+to it.
+
+`CoreUpdate` also carries `source`: the repository, the commit and the build inputs its files come from
+and the newest version they execute, so that whoever votes can build them again (`ducktape core check`).
+A vote without it, from an app older than the field, passes all the same.
 
 ## The web app
 
@@ -136,6 +176,24 @@ the archive, and release's ring account asks the validators for the vote; a netw
 release votes for its node's pack's on the Apps page (`crates/app/apps-view`). `web::FILE`
 names the archive in a pack, whose founding procedure casts this vote on a new network. `Motions`
 omits it, as it omits protocol votes; `Ballots` lists it.
+
+## Who is told that a vote waits
+
+A vote waits until enough validators answer it, so each one it waits for has to hear of it. This program
+owns that fact, and tells it through the notifications role (`src/notices.rs`): each motion that can still
+pass is one object, `vote/<the hex of its bytes' sha256>`, related to every account that manages a
+validator still to vote. An op that moves a vote or a seat books the telling for the next block, as an op
+of this program's own (`Tell`), and that run reads the accounts anew. So a notice goes back as its
+recipient votes, as the motion passes or is taken back, and a new validator hears what waits already. A
+motion that can pass no more, since the block it names has come, is worded no longer from that block on
+(`Words` answers none, as `Waiting` leaves it out), and its notice goes back as `Lapse` ends it. The
+notice names who voted first as the one who proposes it. A validator whose node key sits on no managed
+agent has nobody to tell. The words are read from here when a notice is shown (`Words`), and its link
+opens the vote in this program's own view. The network votes the same where nothing fills the
+notifications role, where what fills it refuses a report, and where the identity program refuses to say
+who manages whom: the telling is a run of its own, so a notice never costs a vote.
+
+`Door` answers whether any computer may enroll.
 
 ## Settings
 

@@ -48,8 +48,8 @@ pub fn parts(on: On, cx: &mut Context<Apps>) -> Vec<Stateful<Div>> {
         (
             "apps-followed",
             "Whose updates come here could not be read",
-            shelf.following_unread.as_ref(),
-            Apps::reread_following,
+            shelf.senders_unread.as_ref(),
+            Apps::reread_senders,
         ),
     ];
     let mut lines = Vec::new();

@@ -9,9 +9,7 @@ use crate::shelf::Shelf;
 
 mod adding;
 mod codes;
-mod computers;
 mod detail;
-mod following;
 mod list;
 mod released;
 mod unread;
@@ -88,10 +86,7 @@ fn shown(on: On, touch: bool, cx: &mut Context<Apps>) -> AnyElement {
         let name = on.shelf.title(&app).to_owned();
         let back = Nav::back(1, back(cx));
         let page = design::page("apps-app-page", name, back, on.ladder, on.theme);
-        let page = match app == crate::following::ID {
-            true => page,
-            false => page.caption(app.clone()),
-        };
+        let page = page.caption(app.clone());
         return page.child(detail::pane(on, &app, cx)).into_any_element();
     }
     let page = match words::caption(on) {

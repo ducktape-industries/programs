@@ -13,19 +13,14 @@ use view::prelude::*;
 use super::detail::{NOT_ON_A_NODE, checked};
 use super::words::{UNTIL_THEN, counted, joined, many, when};
 use super::{On, danger, group, heading, problems, warning};
-use crate::by_vote::Goes;
 use crate::pack::{Asked, Checked, Next, Pack, Stands};
-use crate::{Apps, Busy, core_row, old_page};
+use crate::{Apps, Busy, old_page};
 
 const BEFORE: &str = "Updating first checks that the new code fits what runs here. If more has to change than this app, you are asked once more.";
 const THE_OLD_PAGE: &str =
     "This page adds, updates and takes back every app, so the old one, which could only add, goes.";
 const DOES_NOT_FIT: &str =
     "The new code does not fit what runs here, so this app stays on the code it runs.";
-const COMPUTERS_RESTART: &str = "the network pauses for a moment while each computer restarts into the new version, then goes on by itself.";
-const OLDER_COMPUTERS_STOP: &str =
-    "A computer still on an older version stops following it until it is updated.";
-
 fn together_words(checked: Option<&Checked>, app: &str) -> &'static str {
     let goes_later = checked.is_some_and(|checked| checked.later.contains_key(app));
     match goes_later {
@@ -92,10 +87,7 @@ fn move_words(on: On, offer: &Offered, next: &Next, lands_at: Option<u64>) -> St
         (Stands::Lands(at), None) => format!("updates {}", when(on, at)),
         (Stands::Gathering { votes, .. }, _) => counted(votes, pack.needed),
         (Stands::Same | Stands::NotOffered, _) => "runs the new code".to_owned(),
-        (Stands::Moving, _) => "its computers restart into it".to_owned(),
-        (Stands::Differs | Stands::Elsewhere | Stands::Unread | Stands::OtherwiseNamed, _) => {
-            "waits".to_owned()
-        }
+        (Stands::Differs | Stands::Unread | Stands::OtherwiseNamed, _) => "waits".to_owned(),
     }
 }
 
@@ -222,31 +214,20 @@ fn left_behind_words(on: On, checked: &Checked) -> Option<String> {
     })
 }
 
-fn goes_up_words(pack: &Pack, goes: &Goes) -> String {
-    let passes_alone = pack.voices.len() as u64 >= pack.needed;
-    match (goes, passes_alone) {
-        (Goes::Web(_), true) => "The web app goes up at once.".to_owned(),
-        (Goes::Web(_), false) => "The web app goes up as soon as the vote passes.".to_owned(),
-        (Goes::Core { .. }, true) => format!("When you update, {COMPUTERS_RESTART}"),
-        (Goes::Core { .. }, false) => {
-            format!("Once enough validators have updated it here, {COMPUTERS_RESTART}")
-        }
-        (Goes::Version { .. }, true) => format!(
-            "When you update, the network moves to the newest version by itself a little later. {OLDER_COMPUTERS_STOP}"
-        ),
-        (Goes::Version { .. }, false) => format!(
-            "Once enough validators have updated it here, the network moves to the newest version. {OLDER_COMPUTERS_STOP}"
-        ),
+fn goes_up_words(pack: &Pack) -> &'static str {
+    match pack.voices.len() as u64 >= pack.needed {
+        true => "The web app goes up at once.",
+        false => "The web app goes up as soon as the vote passes.",
     }
 }
 
 fn before_words(on: On, app: &str) -> String {
     let pack = &on.shelf.pack;
-    let goes = pack.by_vote(app).filter(|item| item.after.is_none());
-    match goes.and_then(|item| item.goes.as_ref()) {
-        Some(goes) => goes_up_words(pack, goes),
-        None if app == old_page::ID => THE_OLD_PAGE.to_owned(),
-        None => BEFORE.to_owned(),
+    let goes_up = pack.by_vote(app).is_some_and(|web| web.goes.is_some());
+    match goes_up {
+        true => goes_up_words(pack).to_owned(),
+        false if app == old_page::ID => THE_OLD_PAGE.to_owned(),
+        false => BEFORE.to_owned(),
     }
 }
 
@@ -277,21 +258,12 @@ fn checked_words(pack: &Pack, steps: &[(Op, Way)]) -> String {
     format!("{fits} {by}")
 }
 
-fn one_at_a_time_words(on: On, apps: usize) -> String {
-    let together = format!(
-        "These {} apps update together, all of them or none.",
-        design::grouped(apps as u64)
-    );
-    match on.shelf.pack.by_vote(core_row::ID) {
-        Some(_) => format!(
-            "{together} This network can do that once {} is updated. Update that alone first.",
-            on.shelf.title(core_row::ID)
-        ),
-        None => format!(
-            "{together} This network can do that from protocol {}, so its validators vote that first. Then update them here.",
-            abi::version::Version::Bulk as u64
-        ),
-    }
+fn one_at_a_time_words(apps: usize) -> String {
+    format!(
+        "These {} apps update together, all of them or none. This network can do that from protocol {}, which its validators begin in Network settings. Then update them here.",
+        design::grouped(apps as u64),
+        abi::version::Version::Bulk as u64
+    )
 }
 
 fn next_words(on: On, is_started: bool, next: &Next) -> Option<String> {
@@ -306,7 +278,7 @@ fn next_words(on: On, is_started: bool, next: &Next) -> Option<String> {
             "You cannot update {}: its holder or the validators' vote does.",
             named(apps)
         ),
-        Next::NeedsBulk(apps) => one_at_a_time_words(on, *apps),
+        Next::NeedsBulk(apps) => one_at_a_time_words(*apps),
         Next::Votes(at) => format!(
             "Your votes are in. Other validators vote by updating the same apps here before {}.",
             pack.clock.at(*at)
@@ -321,10 +293,7 @@ fn next_words(on: On, is_started: bool, next: &Next) -> Option<String> {
                 true => format!("What is left updates together {}.", when(on, at)),
                 false => checked_words(pack, steps),
             });
-            let goes_up = beside
-                .iter()
-                .filter_map(|(id, _)| pack.by_vote(id)?.goes.as_ref());
-            let goes_up = goes_up.map(|goes| goes_up_words(pack, goes));
+            let goes_up = beside.iter().map(|_| goes_up_words(pack).to_owned());
             let words: Vec<String> = schedules.into_iter().chain(goes_up).collect();
             words.join(" ")
         }
@@ -336,11 +305,6 @@ fn sends_label(on: On, sends: &[&str], app: &str) -> String {
         [old_page::ID] if app == old_page::ID => "Remove".to_owned(),
         [old_page::ID] => format!("Remove {}", on.shelf.title(old_page::ID)),
         [app] => format!("Update {}", on.shelf.title(app)),
-        many_more if many_more.contains(&core_row::ID) => format!(
-            "Update {} and {}",
-            on.shelf.title(core_row::ID),
-            many(many_more.len() - 1, "app", "apps")
-        ),
         many => format!("Update {} apps", design::grouped(many.len() as u64)),
     }
 }
@@ -384,20 +348,7 @@ fn send(on: On, sends: &[&str], app: &str, cx: &mut Context<Apps>) -> AnyElement
 }
 
 fn is_checking(on: On) -> bool {
-    matches!(on.view.busy, Some(Busy::Checking | Busy::Bringing { .. }))
-}
-
-fn bringing_words(on: On, app: &str) -> Option<String> {
-    let Some(Busy::Bringing { done, of }) = on.view.busy else {
-        return None;
-    };
-    (app == core_row::ID).then(|| {
-        format!(
-            "Bringing the new version onto the network: {} of {}.",
-            design::grouped(done as u64),
-            many(of, "file", "files")
-        )
-    })
+    on.view.busy == Some(Busy::Checking)
 }
 
 fn waits_for_a_check(pack: &Pack, app: &str) -> bool {
@@ -427,7 +378,7 @@ fn acts(
     let left_behind = checked.and_then(|checked| left_behind_words(on, checked));
     let cast = listed.and_then(|listed| cast_words(on, listed));
     let quiet = later.into_iter().flatten().chain(left_behind);
-    let quiet = quiet.chain(cast).chain(bringing_words(on, app));
+    let quiet = quiet.chain(cast);
     let said = view.said(&[Busy::Checking, Busy::Updating, Busy::TakingBack]);
     let sends = next.sends();
     let start = is_unchecked.then(|| start(on, app, cx));
@@ -464,9 +415,7 @@ pub fn groups(on: On, app: &str, cx: &mut Context<Apps>) -> Vec<Div> {
         return vec![unplanned];
     }
     let shelf = on.shelf;
-    let stands = shelf.packed(app);
-    let has_nothing_to_press = matches!(stands, None | Some(Stands::Moving | Stands::Elsewhere));
-    if has_nothing_to_press {
+    if shelf.packed(app).is_none() {
         return Vec::new();
     }
     let pack = &shelf.pack;

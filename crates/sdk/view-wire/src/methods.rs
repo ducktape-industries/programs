@@ -2517,6 +2517,7 @@ methods! {
     /// `chain.door`: where one halo answers this app, and which halo it is; `None` where no halo
     /// stands there.
     ChainDoor, "chain.door", HaloAt, Option<HaloDoor>;
+    ChainCoreSource, "chain.core_source", (), Option<Vec<u8>>;
     ChainTxs, "chain.txs", TxRange, TxPage;
     FilePreview, "file.preview", PreviewFiles, bool;
     ClipboardImage, "clipboard.image", SaveFile, ();

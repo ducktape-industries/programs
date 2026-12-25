@@ -1,15 +1,10 @@
 //! Every word the view shows more than once or that tests read back: the reads' states, the list's
-//! and panes' heads, the pulse, the epoch, the vote's labels and captions, and why cells are empty.
-//! What a motion does in words is `voting.rs`'s, a validator's status word `row.rs`'s.
-use programs_contract::Pending as Scheduled;
-use view::accounts::{Names, Principal};
-use view::methods::Description;
+//! and panes' heads, the pulse, the epoch, the vote's labels, and why cells are empty.
+//! What a vote does in words is `voting.rs`'s, a validator's status word `row.rs`'s.
 use view::methods::traffic::{PeerObservation, PeerPath};
 use view::prelude::*;
 
 use crate::Unheard;
-use crate::queries::{Schedule, Waiting};
-use crate::voting::Voting;
 
 pub(crate) const NODES: &str = "Nodes";
 pub(crate) const NO_VALUE: &str = "—";
@@ -52,36 +47,7 @@ pub(crate) const NO_NETWORK: &str =
 pub(crate) const NOT_VOTING: &str =
     "This node isn't voting right now, so it can't see the validators' votes.";
 
-pub(crate) const MOTIONS: &str = "Motions";
-pub(crate) const WAITING: &str = "waiting for votes";
-pub(crate) const UNREAD_MOTION: &str = "A vote this screen can't read";
-pub(crate) const READING_MOTIONS: &str = "Reading the motions";
-pub(crate) const NO_MOTION: &str = "No motion waits for votes.";
-pub(crate) const VOTE: &str = "Vote";
-pub(crate) const SCHEDULED: &str = "Scheduled changes";
-pub(crate) const READING_SCHEDULE: &str = "Reading the schedule";
-pub(crate) const NO_CHANGE: &str = "No change is scheduled.";
-pub(crate) const PROPOSE_CANCEL: &str = "Propose cancel";
-pub(crate) const WEB: &str = "Web access";
-pub(crate) const READING_WEB: &str = "Reading web access";
-pub(crate) const ON: &str = "On";
-pub(crate) const OFF: &str = "Off";
-pub(crate) const WEB_IS_ON: &str = "Agents here can open public web addresses.";
-pub(crate) const WEB_IS_OFF: &str = "Agents here can’t open public web addresses.";
-pub(crate) const NEEDS_NODE: &str = "Needs a node";
-pub(crate) const WEB_NEEDS_NODE: &str = "Web access is on, but no node here answers for it yet.";
-pub(crate) const WEB_NEEDS_UPDATE: &str = "egress, which opens web addresses for agents here, is too old for this. Update it in Apps first.";
-pub(crate) const WEB_PAGE_TOO_OLD: &str = "egress asks for something this page is too old to name, so it can’t be turned on from here. Update Nodes in Apps first.";
-pub(crate) const TURN_ON: &str = "Turn on";
-pub(crate) const TURN_OFF: &str = "Turn off";
-pub(crate) const WEB_TURNS_ON: &str = "Turn web access on: agents here can open public web addresses, through every node that runs egress with the web permission, other people’s computers among them";
-pub(crate) const WEB_TURNS_OFF: &str = "Turn web access off: agents here can’t open public web addresses. Services someone registered still reach the web; taking a node’s web permission away stops them on that node";
-pub(crate) const WEB_SERVICES: &str = "Services someone registered still reach the web; taking a node’s web permission away stops them on that node.";
-pub(crate) const WEB_COMPUTERS: &str =
-    "Commands an agent runs on a computer still reach the web through that computer.";
-pub(crate) const WEB_AGENTS: &str =
-    "An agent’s own web search is separate: open the agent in Agents, then Setup, Server tools.";
-pub(crate) const CHANGE_ELSEWHERE: &str = "Change a program in Explorer, Programs.";
+pub(crate) const WHOLE_NETWORK: &str = "What the whole network agrees on, like who may join and its software version, is in Settings, Networks, Network settings.";
 pub(crate) const ENACTS_NOW: &str =
     "Your vote reaches the quorum: this happens now, and a vote can't be taken back.";
 pub(crate) const VOTE_AND_ENACT: &str = "Vote and enact";
@@ -274,24 +240,6 @@ pub(crate) fn fetches(back: u64) -> String {
     )
 }
 
-pub(crate) fn door(open: bool) -> Door {
-    match open {
-        true => Door {
-            label: "Open the door",
-            meaning: "anyone enrolls without an invite",
-        },
-        false => Door {
-            label: "Close the door",
-            meaning: "enrolling takes an invite",
-        },
-    }
-}
-
-pub(crate) struct Door {
-    pub(crate) label: &'static str,
-    pub(crate) meaning: &'static str,
-}
-
 pub(crate) fn pulse(answering: bool) -> &'static str {
     match answering {
         true => "Connected",
@@ -394,59 +342,6 @@ impl EpochPlace {
     }
 }
 
-pub(crate) fn carried(said: &Description) -> String {
-    let fields = said.fields.iter().map(|field| {
-        let value = view::described::text(&field.value);
-        format!("{} {value}", field.label)
-    });
-    let parts: Vec<String> = std::iter::once(said.title.clone()).chain(fields).collect();
-    parts.join(" · ")
-}
-
-pub(crate) fn waiting_caption(voting: &Voting, waiting: &Waiting, needed: u64) -> String {
-    let voted = |voice: &&Vec<u8>| waiting.voters.contains(voice);
-    let cast = voting.voices.iter().filter(voted).count();
-    format!(
-        "{} of {needed} · {}",
-        waiting.voters.len(),
-        yours(cast, voting.voices.len())
-    )
-}
-
-fn yours(cast: usize, voices: usize) -> String {
-    match (cast, voices) {
-        (0, 1) => "yours has not voted".into(),
-        (1, 1) => "yours voted".into(),
-        (cast, voices) => format!("{cast} of your {voices} voted"),
-    }
-}
-
 pub(crate) fn operator_unread(refusal: &Error) -> String {
     format!("operator unreadable: {}", design::sentence(refusal))
-}
-
-pub(crate) fn scheduled_caption(
-    change: &Scheduled,
-    schedule: &Schedule,
-    names: &Names,
-    status: Option<&NodeStatus>,
-) -> String {
-    let by = match change.by {
-        Some(account) => names.member(&Principal::Account(account)),
-        None => "vote".into(),
-    };
-    let Some(status) = status else {
-        return format!("by {by}");
-    };
-    if change.height <= schedule.height {
-        return format!("by {by} · due, waits to land");
-    }
-    let blocks = change.height.saturating_sub(status.height);
-    match change.by {
-        Some(_) => format!(
-            "by {by} · validators can cancel for {} min",
-            (blocks * status.block_time_ms).div_ceil(60_000)
-        ),
-        None => format!("by {by} · in {}", design::plural(blocks, "block", "blocks")),
-    }
 }

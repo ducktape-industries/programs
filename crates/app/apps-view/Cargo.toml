@@ -17,6 +17,8 @@ abi.workspace = true
 view = { path = "../../sdk/view" }
 # whose a name is to change, and sending changes that way
 schedule-view = { path = "../../sdk/schedule-view" }
+# the program that fills release's role, asked and told by it
+releaser = { path = "../../sdk/releaser" }
 # whether new code may replace live code (schema::judge), as release judges its arrivals
 program = { path = "../../sdk/program" }
 # the part of an app that runs on a node: what its code asks for there that halo's rows do not allow,
@@ -26,8 +28,6 @@ halo-contract = { path = "../../system/halo/contract" }
 futures.workspace = true
 # the name each linked network goes by
 crosspond-contract = { path = "../../system/crosspond/contract" }
-# release's own account, which the vote lets install by itself
-identity-contract = { path = "../../system/identity/contract" }
 programs-contract = { path = "../../system/programs/contract" }
 valset-contract = { path = "../../system/valset/contract" }
 release-contract = { path = "../release/contract" }

@@ -4,12 +4,15 @@
 //! node key sits on: any of that user's devices votes for it.
 mod announced;
 mod kept;
+mod notices;
 mod program;
+mod ready;
 mod rules;
 mod schedule;
 mod serving;
 #[cfg(test)]
 mod tests;
+mod turns;
 
 pub use program::Valset;
 pub use valset_contract::*;
@@ -79,6 +82,7 @@ pub fn describe(op: &Op) -> describe::Description {
             voted("Send on what passed", &motion)
         }
         Op::Lapse => ("End what can no longer pass".into(), vec![]),
+        Op::Tell => ("Tell who still has to vote".into(), vec![]),
     };
     describe::Description { title, fields }
 }
@@ -94,6 +98,25 @@ fn binaries(platforms: &[protocol::Platform]) -> Vec<describe::Field> {
             })
         })
         .collect()
+}
+
+fn built_from(source: Option<&Open<protocol::Source>>) -> Vec<describe::Field> {
+    use describe::{Value, field};
+    let Some(source) = source else {
+        return Vec::new();
+    };
+    let Some(read) = source.read() else {
+        return vec![field("source", Value::bytes(source.bytes()))];
+    };
+    let inputs = read.inputs.iter();
+    [
+        field("repository", Value::text(&read.repository)),
+        field("commit", Value::Hash(read.commit.digest().to_vec())),
+        field("executes up to version", Value::count(read.executes)),
+    ]
+    .into_iter()
+    .chain(inputs.map(|input| field(&input.name, Value::text(&input.value))))
+    .collect()
 }
 
 fn voted(act: &str, motion: &Motion) -> (String, Vec<describe::Field>) {
@@ -157,20 +180,33 @@ fn voted(act: &str, motion: &Motion) -> (String, Vec<describe::Field>) {
                 Some(update) => [field("previous decision", Value::count(update.previous))]
                     .into_iter()
                     .chain(binaries(&update.platforms))
+                    .chain(built_from(update.source.0.as_ref()))
                     .collect(),
                 None => vec![field("core", Value::bytes(update.bytes()))],
             },
         ),
         Motion::Upgrade(change) => (
             format!("adopt protocol {}", change.next.version),
-            vec![
-                field("previous version", Value::count(change.previous.version)),
-                field("previous start", Value::count(change.previous.from)),
-                field("first block", Value::count(change.next.from)),
-            ],
+            activation(change),
+        ),
+        Motion::UpgradeVouched(change) => (
+            format!(
+                "adopt protocol {}, which this validator's node executes",
+                change.next.version
+            ),
+            activation(change),
         ),
     };
     (format!("{act} · {verb}"), fields)
+}
+
+fn activation(change: &protocol::Upgrade) -> Vec<describe::Field> {
+    use describe::{Value, field};
+    vec![
+        field("previous version", Value::count(change.previous.version)),
+        field("previous start", Value::count(change.previous.from)),
+        field("first block", Value::count(change.next.from)),
+    ]
 }
 
 fn queries_word(policy: QueryPolicy) -> &'static str {

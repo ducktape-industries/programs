@@ -4,13 +4,14 @@ use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx};
 use abi::{carrier, kernel};
 
+use crate::notices::tell;
 use crate::rules::{
-    MEMBERS, Moving, RUNS, account_of, answered, block_time, carry, decision, execute,
-    halo_cleared, lapsed, member_cap, memberships, not_its_own, preparation_memory, query_policy,
+    MEMBERS, Moving, RUNS, account_of, answered, block_time, carry, decision, door_open, execute,
+    halo_cleared, lapse, member_cap, memberships, not_its_own, preparation_memory, query_policy,
     runs, settings, speaking, speaks, spending, validators, voices, waiting,
 };
 use crate::{
-    Membership, NextBlockTime, NextLimits, NextPreparationMemory, Op, PROGRAM, Query, Reply,
+    Membership, NextBlockTime, NextLimits, NextPreparationMemory, Op, Open, PROGRAM, Query, Reply,
     Running,
 };
 
@@ -175,8 +176,19 @@ impl Program for Valset {
                 });
                 Reply::PreparationMemory { now, next }
             }
+            Query::Turns => Reply::Turns(
+                crate::protocol::TURNS
+                    .get(ctx)?
+                    .map(|turns| Open::of(&turns)),
+            ),
             Query::Core { version } => Reply::Core(crate::protocol::CORES.get(ctx, &version)?),
             Query::Web => Reply::Web(crate::web::WEB.get(ctx)?),
+            Query::Door => Reply::Door {
+                open: door_open(ctx)?,
+            },
+            Query::Words { change } => {
+                Reply::Words(crate::notices::words(ctx, &change.0)?.map(Box::new))
+            }
         })
     }
 }
@@ -186,8 +198,9 @@ impl Awaiting for Valset {
         let from_itself = ctx.sent_by_program(&ctx.env().program)?;
         match op {
             Op::Carry { role, op } if from_itself => carry(&ctx, role, op).await,
-            Op::Lapse if from_itself => lapsed(&ctx),
-            Op::Carry { .. } | Op::Lapse => Err(not_its_own()),
+            Op::Lapse if from_itself => lapse(&ctx),
+            Op::Tell if from_itself => tell(&ctx),
+            Op::Carry { .. } | Op::Lapse | Op::Tell => Err(not_its_own()),
             op => execute(&ctx, op),
         }
     }

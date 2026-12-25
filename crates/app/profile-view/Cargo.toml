@@ -9,10 +9,8 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-abi.workspace = true
-ducklink = { workspace = true }
-ownership-contract = { path = "../../system/ownership/contract" }
-profile-contract = { path = "../profile/contract" }
+# the logo, and its owners' acts on it
+logo-view = { path = "../../sdk/logo-view" }
 serde.workspace = true
 view = { path = "../../sdk/view" }
 
@@ -21,5 +19,6 @@ ships = true
 rides = "profile"
 
 [dev-dependencies]
+profile-contract = { path = "../profile/contract" }
 ownership = { path = "../../system/ownership" }
 profile = { path = "../profile" }

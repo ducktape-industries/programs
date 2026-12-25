@@ -90,7 +90,7 @@ followed network sent stands in the place of the pack's code for that app (`chan
 `Brought::over`), and is checked, sent and taken back as the pack's is.
 
 The view needs no other app. It knows release by the role and never by a name: it asks programs what
-fills `crosspond/release`, and asks and tells that program (`releaser.rs`), so a network may run a
+fills `crosspond/release`, and asks and tells that program (crates/sdk/releaser), so a network may run a
 release of its own.
 
 ## What is read, and what a refusal costs
@@ -101,14 +101,13 @@ The page is put together from five reads (`lib.rs`, `shelf.rs`):
   (`chain.packed`);
 - what runs (programs `Roster`, `Renames`, `Roles`);
 - what others sent (release `Latest`, `Follows`);
-- what is planned over those three: what is scheduled, the open votes, the protocol, the core the node's
-  channel offers, the clock;
-- whose updates come here, over what runs and what others sent.
+- what is planned over those three: what is scheduled, the open votes, the protocol, the clock;
+- the networks whose updates come here, by name, over what others sent (`senders.rs`).
 
 No question about its catalog stands at the node, so what it offers is read as the page opens, for
 another reader and as the link to the node comes back, since a node that was updated has another
 catalog. The rest are programs' answers, and those stand: the node says when one moved, and the page
-also reads them after each press and as a block a change waits for passes. The clock and the core are
+also reads them after each press and as a block a change waits for passes. The clock is
 asked with them. The last two reads are made of the first three, so they start once none of those is on
 its way, and the page changes once both are in: an app that has just landed is not shown as one to
 update between two reads.
@@ -119,11 +118,11 @@ own part of the page, which a line over the list says with a Try again of its ow
 - without what the node offers, no app is there to add, and what others sent is listed and put on as
   ever. The tabs and their numbers are left out, since they would count none. A node that offers no
   app at all leaves the page the same, and says that in place of a refusal;
-- without what others sent there is no update from them, and no Updates from, which would offer to
-  follow a network that is followed already. Apps are added as ever;
+- without what others sent there is no update from them. Apps are added as ever;
 - without what is planned the list stands and nothing is added, updated or taken back, since it may be
   scheduled already. An app whose code differs from the pack's reads "Not checked";
-- without whose updates come here, only that row is missing;
+- without whose updates come here, an update names no network it came from, nor says that it installs by
+  itself;
 - without what runs nothing tells an app that runs from one to add, so there is no list, and Try again
   reads the whole page.
 
@@ -259,16 +258,20 @@ block it waits on passes (`chain.heads`) and offers those apps again.
 
 ### What goes up by a vote of its own
 
-The web app and the network's own core are updates like the apps, in the same list and by the same
-presses, but programs lands neither. Each goes up as the validators' vote on it passes (`by_vote.rs`),
-in the same frame as the apps, which land at their block. So each is the reader's where the reader has a
-voice. It turns no app's update into a vote and holds none back: whether apps can go together is asked
-of the apps alone, and its vote goes beside them where the reader has a voice and the network runs
-bulks, or by a press of its own after them. A vote stands until it passes, so it waits for no block
-where every vote starts level: the page joins the vote for the same thing that is furthest along, and
-opens one where there is none. An app, a node or a valset too old for one of them lists no row for it,
-and the rest updates as it did. The page asks the app what it answers (`host.methods`) before it asks
-for either, so nobody is told to update an app that has no newer one to get.
+The web app is an update like the apps, in the same list and by the same presses, but programs does not
+land it. It goes up as the validators' vote on it passes (`by_vote.rs`), in the same frame as the apps,
+which land at their block. So it is the reader's where the reader has a voice. It turns no app's update
+into a vote and holds none back: whether apps can go together is asked of the apps alone, and its vote
+goes beside them where the reader has a voice and the network runs bulks, or by a press of its own after
+them. A vote stands until it passes, so it waits for no block where every vote starts level: the page
+joins the vote for the same thing that is furthest along, and opens one where there is none. An app, a
+node or a valset too old for it lists no row for it, and the rest updates as it did. The page asks the
+app what it answers (`host.methods`) before it asks, so nobody is told to update an app that has no
+newer one to get.
+
+The network's own core is not here. It is one thing for the whole network, restarts its computers and
+belongs to no app, so Network settings (crates/app/network-view) updates it by a press of its own, and
+"Update all" never takes it along. An app that needs a newer one says so and names that page.
 
 ### The web app
 
@@ -277,47 +280,6 @@ The pack also holds the web app. The node lists what its pack holds with each bl
 kind and passes over every kind it does not know. It is an update waiting where the archive the
 network serves (valset `Web`) is another, or where the network has voted for none. Its vote is
 `Vote(Web)`. An open page works with programs older than itself, as an app does.
-
-### The network's own core
-
-Network software, first in the list, is the core every node and halo of the network runs. It is not in
-the pack: the connected node says what its release channel offers (`chain.core`), and offers nothing
-older than itself, since a core that cannot execute the network's protocol would stop it. The page
-sets that beside the binaries the validators voted (valset `Core`) and what each member's node says it
-runs (valset `Running`), and says how many computers run the newest in place of codes nobody reads. An
-update waits where the voted binaries are others, or none were voted and some validator runs another
-build.
-
-Its vote is `Vote(CoreUpdate)`, which names the binaries and no protocol version: the version stays, and a
-newer one that core executes begins by an `Upgrade` vote of its own. The vote carries the decision it
-was made on (valset `Decisions`, read with the rest), so one left open does nothing once the network
-decided otherwise, and the next check opens another.
-
-Where every validator's node executes a newer version than the network runs, the row says "New rules
-waiting" and its pane that they have not begun, since whoever pressed Update would else think it is all
-done.
-
-An update of the core takes no app with it and waits for none. No version a core brings needs an app's
-update (core `abi::version`), so a network whose apps are its own or older takes a core like any other,
-and an app that needs the newer core shows as an update again once the core is there. The one app that
-can go first is valset, where the network's own does not know this vote (`ByVote::after`): Update then
-offers valset's, the pane names it, and the core is offered once it has landed. A valset that old, with
-no newer one here, lists no row for the core.
-
-Update brings each platform's binaries onto the network once the apps are judged, one `op.put` at a
-time, and votes after the last. A binary the network holds is answered at once, so a press that stopped
-half way, or another validator's, goes on from the binary it was at.
-
-Its pane says before the press that the network pauses while its computers restart, so the press sends
-the vote without asking again.
-
-A network whose protocol is older than `Version::Running` does not hear what its nodes run, and nodes
-built before it take no voted core by themselves, so its first jump is an `Upgrade` vote to the version
-the connected node executes. The page offers it only where that node is one of the reader's own validators and runs
-the newer version already: a vote that passes then means more than two thirds of the validators can
-execute it. It goes alone where the network runs no bulks yet. A computer left on an older version stops
-following the network from there. The core's pane says so before the press; "Update all" does not, so it
-shows that and asks once more.
 
 ## From the networks it follows
 
@@ -334,7 +296,7 @@ pane says who sent it, by the name their link goes by (crosspond `Link`), its re
 and Update and "Update all" put it on as above. release needs no right for that and holds none while
 nothing is automatic.
 
-- What is not here yet, a core or web app no one said go to or a fetch that failed, is fetched first
+- What is not here yet, a web app no one said go to or a fetch that failed, is fetched first
   (release `Go`), where release takes a go from the reader. "Update all" has those fetched and puts on
   what is here by one press; the next puts on what was fetched, where release does not do it by itself.
 - What is being fetched is stopped, that one alone, by Stop fetching in its pane (release `Withdraw`),
@@ -349,44 +311,13 @@ A press that sets or takes back what a network sent tells release nothing: relea
 programs and valset. `Whole` is the frame's last step: vote-view names each change programs refused
 only where that one undid it.
 
-release puts up neither a core nor a web app: once it holds the bytes, the pane and "Update all" put
-each to the validators' vote here, as above, and bring nothing onto the network again. A core's
-release says the protocol it runs, so one older than the network's is no update. Its row goes once
-the vote has passed.
+release puts up no web app: once it holds the bytes, the pane and "Update all" put it to the
+validators' vote here, as above, and bring nothing onto the network again. Its row goes once the vote
+has passed. A core it brought is no app: Network settings shows it.
 
-## Following a network
-
-Where release runs and can follow another network, or follows one, the list holds one row that is no
-app: Updates from (`following.rs`). Its caption names who is followed and which of them installs by
-itself. Its pane has a line for each network release could follow (release `Followable`) or follows:
-
-- **Follow** takes the channel everybody is meant to follow (release `STABLE`), with automatic off. Its
-  updates then wait for a press.
-- **Automatic** is a switch for each network followed. On, a new release from it installs by itself.
-  It reads as on only where release also has the right to do that (programs `MayUpdate`), so a channel
-  release calls auto without it reads as off, and turning it on votes for the right, after having
-  release ask for it where it does not.
-- **Unfollow** stands in every state: while a vote waits, while the network's programs is too old for
-  the switch, after the link closed.
-
-These are for whoever holds release's name (schedule-view `holds_name`), or else for the validators'
-vote. Anyone else reads the same lines with a word in place of the switch.
-
-Turning it on is the vote's alone, whoever holds release's name, since what the network sends is then
-installed with nobody here looking. It is two votes in one frame: release's `Settings`, by which
-release asks programs for the right, then the one that gives it (`LetUpdate`), which programs refuses
-while release does not ask. So a vote that passes after the channel was turned off again gives
-nothing. Once release has the right, a second network takes the first of the two alone. Turning it off
-is `Settings` alone, and release gives the right back as the last automatic channel goes. So a holder
-with no voice may turn a network off and unfollow it, and reads By hand where it is off.
-
-Votes count together only where they are the same bytes, and `Follow` and `Settings` name the
-account release tells of what waits. So the page joins an open vote that differs from the reader's
-in that account alone. A line says how many votes are in, and one's own vote rests only the act it
-was cast for.
-
-Where the network's programs or release is older than installing by itself, the switch rests, and says
-that it comes with "Update all" where that app's update waits.
+Who is followed, and whether what they send installs by itself, is one setting for the whole network, so
+Network settings changes it. The page reads only the names of those followed and whether each installs by
+itself (`senders.rs`), to say which updates need no press.
 
 ## An app's part on a node
 
@@ -446,7 +377,3 @@ What a press was refused for stands in the pane it was pressed in, and not on th
 What "Update all" could not have fetched is about no one app, so it stands over the list. Both stay
 while no account is told, and go once another account is here, with the page as it was read for the last
 one and with what is left of a press under way, so nobody signs the rest of what another began.
-
-Network software and Updates from are rows, not apps. Both stand under All and Running, and search
-finds them by their words, but the tabs, the groups and the caption count neither. An update of the
-core is still one of the updates counted, so their number is the one "Update all" shows.

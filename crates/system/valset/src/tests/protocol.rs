@@ -1,9 +1,12 @@
 use super::*;
+use crate::Later;
 use crate::protocol::{
     Activation, Adoption, Binary, Core, Founding, History, Import, Platform, Start, Upgrade,
     after_opening,
 };
 use crate::{CoreUpdate, Setting, rules};
+
+mod turns;
 
 fn initial() -> Founding {
     Founding {
@@ -91,23 +94,23 @@ fn a_future_vote_cannot_rewrite_history_or_occupy_the_opening() {
         from: 9,
     };
     let upgrade = Upgrade { previous, next };
-    assert!(vote_at(&store, 3, Motion::Upgrade(upgrade)).is_err());
+    assert!(vote_at(&store, 3, Motion::UpgradeVouched(upgrade)).is_err());
     vote_at(&store, 3, Motion::ImportProtocol(Box::new(import()))).unwrap();
-    assert!(vote_at(&store, 4, Motion::Upgrade(upgrade)).is_err());
+    assert!(vote_at(&store, 4, Motion::UpgradeVouched(upgrade)).is_err());
     let opening = Activation { from: 8, ..next };
     assert!(
         vote_at(
             &store,
             5,
-            Motion::Upgrade(Upgrade {
+            Motion::UpgradeVouched(Upgrade {
                 previous,
                 next: opening
             })
         )
         .is_err()
     );
-    vote_at(&store, 5, Motion::Upgrade(upgrade)).unwrap();
-    assert!(vote_at(&store, 5, Motion::Upgrade(upgrade)).is_err());
+    vote_at(&store, 5, Motion::UpgradeVouched(upgrade)).unwrap();
+    assert!(vote_at(&store, 5, Motion::UpgradeVouched(upgrade)).is_err());
     let later = Upgrade {
         previous: next,
         next: Activation {
@@ -115,7 +118,7 @@ fn a_future_vote_cannot_rewrite_history_or_occupy_the_opening() {
             from: 13,
         },
     };
-    vote_at(&store, 9, Motion::Upgrade(later)).unwrap();
+    vote_at(&store, 9, Motion::UpgradeVouched(later)).unwrap();
     let page = PageRequest {
         after: None,
         limit: Some(1),
@@ -200,7 +203,7 @@ fn closed_upgrades_leave_the_cursor_on_the_next_examined_vote() {
     run(&store, 1, start.clone()).unwrap();
     run(&store, 2, start).unwrap();
     let change = |version, from| {
-        Motion::Upgrade(Upgrade {
+        Motion::UpgradeVouched(Upgrade {
             previous: Activation {
                 version: 2,
                 from: 5,
@@ -353,7 +356,12 @@ fn the_version_in_force_at_a_block_follows_every_enacted_upgrade() {
     };
     for (voted, version, from) in [(5, 3, 9), (9, 5, 13)] {
         let next = Activation { version, from };
-        vote_at(&store, voted, Motion::Upgrade(Upgrade { previous, next })).unwrap();
+        vote_at(
+            &store,
+            voted,
+            Motion::UpgradeVouched(Upgrade { previous, next }),
+        )
+        .unwrap();
         previous = next;
     }
     let versions = [4, 5, 8, 9, 12, 13, 99].map(|height| at(&store, height).map(|at| at.0));
@@ -380,6 +388,7 @@ fn update(store: &MockHost, n: u8) -> Motion {
     Motion::CoreUpdate(Open::of(&CoreUpdate {
         previous,
         platforms,
+        source: Later(None),
     }))
 }
 
@@ -391,7 +400,7 @@ fn begins(store: &MockHost, voters: &[u8], height: u64, version: u64) -> Upgrade
     let next = Activation { version, from };
     let upgrade = Upgrade { previous, next };
     for voter in voters {
-        votes_at(store, *voter, height, Motion::Upgrade(upgrade)).unwrap();
+        votes_at(store, *voter, height, Motion::UpgradeVouched(upgrade)).unwrap();
     }
     upgrade
 }
@@ -404,6 +413,8 @@ fn says(store: &MockHost, member: u8, height: u64, core: u8, protocol: u64) {
         commit: None,
         core: Some(binary(core).blob),
         protocol,
+        leaves: Later(None),
+        went_back: Later(None),
     };
     let act = Act::Valset(valset::Act::Runs(crate::Open::of(&runs)));
     store
@@ -523,7 +534,7 @@ fn a_core_update_with_a_field_added_since_passes_and_is_told_in_its_own_bytes() 
     let Motion::CoreUpdate(known) = update(&store, 1) else {
         panic!()
     };
-    let added = abi::encode(&"built from this commit".to_owned());
+    let added = abi::encode(&"a field no build here knows".to_owned());
     let grown = Motion::CoreUpdate(Open::carried([known.bytes(), &added].concat()));
     for voter in [1, 2] {
         votes_at(&store, voter, 6, grown.clone()).unwrap();

@@ -208,7 +208,7 @@ fn a_motion_nobody_votes_for_any_more_ends_the_request_its_signers_answered() {
 }
 
 #[test]
-fn nobody_else_sends_a_passed_op_on() {
+fn nobody_else_sends_a_passed_op_on_tells_of_a_vote_or_ends_one() {
     let chain = network();
     for op in [
         Op::Carry {
@@ -216,9 +216,14 @@ fn nobody_else_sends_a_passed_op_on() {
             op: abi::encode(&Work::AtOnce),
         },
         Op::Lapse,
+        Op::Tell,
     ] {
         let forged = chain.submit(Origin::Signed(key(1)), crate::PROGRAM, &op);
         assert_eq!(forged.unwrap_err().code, code::UNAUTHORIZED);
+    }
+    for op in [Op::Lapse, Op::Tell] {
+        let itself = Origin::Program(crate::PROGRAM.into());
+        chain.submit(itself, crate::PROGRAM, &op).unwrap();
     }
 }
 

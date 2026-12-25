@@ -34,7 +34,7 @@ Who answers `http` is the whole switch, and the validators' vote sets it: `Serve
 servers: nobody }` turns the web off, and a request to `http` is then refused with the words of
 `egress_contract::WEB_OFF`; `anyone` turns it on. Either replaces an `Assign` list, so one vote is
 enough whatever stood before. An `Endpoint` for `http` is refused, naming `Servers`, so the switch
-has one owner. The Nodes view has it (`node-view`), for whoever votes.
+has one owner. Network settings has it (`network-view`), for whoever votes.
 
 A network that ran egress before it stated this keeps what it had, since a program starts once: the
 web is off there where no vote chose who answers `http`, and where the nodes an old `Assign` list

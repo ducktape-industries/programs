@@ -5,10 +5,11 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use super::parts;
+use crate::Nodes;
 use crate::queries::Node;
 use crate::row::Status;
+use crate::voting::Act;
 use crate::words::{self, bytes};
-use crate::{Nodes, voting};
 
 pub(super) fn render(node: Node, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Memo {
     let (ladder, theme) = (*ladder, *theme);
@@ -146,23 +147,28 @@ pub(super) fn motions(
     if !view.voting.votes() {
         return None;
     }
-    let presses = voting::motions_on(node)
-        .into_iter()
-        .map(|(name, label, motion)| {
-            let press = cx.listener(move |view: &mut Nodes, _: &ClickEvent, _, cx| {
-                view.press(motion.clone(), cx)
-            });
-            design::button(format!("nodes-{name}"), label, ladder, theme, press)
-                .kind(Kind::Outline)
-                .small()
-                .enabled(view.voting.pressable())
+    let presses = Act::on(node).iter().map(|act| {
+        let asked = act.asked(node);
+        let press = cx.listener(move |view: &mut Nodes, _: &ClickEvent, _, cx| {
+            view.press_asked(vec![asked.clone()], cx)
         });
+        design::button(act.id(), act.label(), ladder, theme, press)
+            .kind(Kind::Outline)
+            .small()
+            .enabled(view.voting.pressable())
+    });
+    let refused = view.voting.motions.failed().map(|refusal| {
+        let why = format!("The votes can’t be read: {}", design::sentence(refusal));
+        design::quiet(why, theme).id("nodes-votes-refused")
+    });
     Some(
         div()
             .flex()
             .flex_wrap()
+            .items_center()
             .gap(design::space::XS)
             .pt(design::space::XS)
-            .children(presses),
+            .children(presses)
+            .children(refused),
     )
 }

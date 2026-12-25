@@ -1,23 +1,20 @@
-//! The public web's switch, for a reader who votes: whether a node here answers egress's `http`, and
-//! the votes that turn it off, or on with what egress's running code asks halo for (README).
+//! The public web's switch: whether a node here answers egress's `http`, and the votes that turn it
+//! off, or on with what egress's running code asks halo for (README).
 use abi::role::halo::Capability as Grant;
 use egress_contract::{self as egress, PageRequest, Servers};
 use hosting_view::Row;
-use programs_contract::Entry;
 use valset_contract::Motion;
 use view::prelude::*;
 
-use crate::voting::{self, Asked};
-use crate::words;
-
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Web {
-    pub(crate) state: State,
-    pub(crate) turn: Vec<Asked>,
+pub struct Web {
+    pub state: State,
+    pub turn: Vec<Motion>,
+    pub allows: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum State {
+pub enum State {
     On,
     NeedsNode,
     Off,
@@ -44,7 +41,12 @@ fn servers() -> egress::ask::Servers {
     }
 }
 
-pub(crate) async fn read(host: Host, live: Entry) -> Result<Web, Error> {
+pub async fn read(host: Host) -> Result<Option<Web>, Error> {
+    let live = programs_contract::ask::Program(egress::PROGRAM.to_owned());
+    let (_, live) = host.query(live).await?;
+    let Some(live) = live else {
+        return Ok(None);
+    };
     let keys = host.query_all(serving).await?;
     let chosen = host.query(servers()).await?;
     let code = schedule_view::code_id(&live.code);
@@ -53,11 +55,13 @@ pub(crate) async fn read(host: Host, live: Entry) -> Result<Web, Error> {
         named: chosen.is_some_and(|servers| servers != Servers::Nobody),
         row: hosting_view::row(&host, egress::PROGRAM, &code).await?,
     };
-    Ok(found.web())
+    Ok(Some(found.web()))
 }
 
-pub(crate) fn runs(roster: &[Entry]) -> Option<&Entry> {
-    roster.iter().find(|entry| entry.program == egress::PROGRAM)
+impl Web {
+    pub fn is_on(&self) -> bool {
+        matches!(self.state, State::On | State::NeedsNode)
+    }
 }
 
 impl Found {
@@ -72,45 +76,34 @@ impl Found {
             (false, false, true) => State::PageTooOld,
             (false, false, false) => State::NeedsUpdate,
         };
-        let turn = match state {
-            State::On | State::NeedsNode => vec![off()],
-            State::Off => {
-                let named = (!self.named).then(on);
-                let rows = self.row.votes().into_iter();
-                let rows = rows.map(|op| allowed(&op));
-                rows.chain(named).collect()
-            }
-            State::NeedsUpdate | State::PageTooOld => Vec::new(),
+        let rows = match state {
+            State::Off => self.row.votes(),
+            _ => Vec::new(),
         };
-        Web { state, turn }
+        let switches = match state {
+            State::On | State::NeedsNode => Some(switched(Servers::Nobody)),
+            State::Off if !self.named => Some(switched(Servers::Anyone)),
+            State::Off | State::NeedsUpdate | State::PageTooOld => None,
+        };
+        Web {
+            state,
+            allows: rows.iter().filter_map(hosting_view::allows).collect(),
+            turn: rows
+                .iter()
+                .map(hosting_view::motion)
+                .chain(switches)
+                .collect(),
+        }
     }
 }
 
-fn allowed(row: &halo_contract::Op) -> Asked {
-    let motion = hosting_view::motion(row);
-    let words = hosting_view::allows(row).unwrap_or_else(|| voting::words(&motion));
-    Asked { motion, words }
-}
-
-fn on() -> Asked {
-    switched(Servers::Anyone, words::WEB_TURNS_ON)
-}
-
-fn off() -> Asked {
-    switched(Servers::Nobody, words::WEB_TURNS_OFF)
-}
-
-fn switched(servers: Servers, words: &str) -> Asked {
+fn switched(servers: Servers) -> Motion {
     let op = egress::Op::Servers {
         service: egress::HTTP.into(),
         servers,
     };
-    let motion = Motion::Role {
+    Motion::Role {
         role: abi::role::EGRESS.into(),
         op: abi::encode(&op),
-    };
-    Asked {
-        motion,
-        words: words.to_owned(),
     }
 }

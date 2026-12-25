@@ -11,12 +11,11 @@ use schedule_view::{Reader, Undone, VOTE_FLOOR, Way, Whose};
 use serde::{Deserialize, Serialize};
 use valset_contract::Motion;
 use view::block_clock::BlockClock;
-use view::methods::catalog::{CORE, Offered};
+use view::methods::catalog::Offered;
 use view::methods::{BlobBody, BlobSection, NewBlob, PutBlobs, SectionAsk};
 use view::prelude::*;
 
-use crate::by_vote::{ByVote, Goes};
-use crate::core_row::{self, Core, Newest};
+use crate::by_vote::ByVote;
 use crate::shelf::Roster;
 use crate::{names, nodes, old_page, web_app};
 
@@ -66,9 +65,7 @@ pub struct Pack {
     pub bulks: bool,
     /// The protocol version in force.
     pub protocol: u64,
-    pub by_vote: Vec<ByVote>,
-    pub newest: Option<Newest>,
-    pub core: Option<Core>,
+    pub web: Option<ByVote>,
     pub brought: Option<BTreeSet<String>>,
     /// Why what is scheduled and voted could not be read; nothing is changed while it is not known.
     pub unread: Option<Error>,
@@ -77,7 +74,6 @@ pub struct Pack {
 /// What the page offers beside what runs.
 pub struct Offers {
     pub apps: Vec<Offered>,
-    pub newest: Option<Newest>,
     pub brought: Option<BTreeSet<String>>,
 }
 
@@ -89,8 +85,6 @@ pub enum Stands {
     Differs,
     Gathering { votes: u64, needed: u64 },
     Lands(u64),
-    Moving,
-    Elsewhere,
     Unread,
 }
 
@@ -127,8 +121,6 @@ pub struct Checked {
     /// What does not fit, with why. It holds back nothing else.
     pub unfit: Unfit,
     pub over: BTreeMap<String, String>,
-    /// The binaries the network must hold before a vote names them.
-    pub brings: Vec<String>,
     pub allows: BTreeMap<String, Row>,
 }
 
@@ -216,7 +208,7 @@ impl Pack {
             roles,
         } = roster;
         let mut offered = old_page::replaced(offers.apps, &runs);
-        offered.retain(|app| ![web_app::ID, core_row::ID].contains(&app.id.as_str()));
+        offered.retain(|app| !web_app::is(app));
         let (offered, names_in_the_pack) = names::as_run_here(offered, &runs, &renames);
         Self {
             height,
@@ -279,11 +271,7 @@ impl Pack {
     }
 
     pub fn by_vote(&self, id: &str) -> Option<&ByVote> {
-        self.by_vote.iter().find(|item| item.id == id)
-    }
-
-    fn goes_after(&self, id: &str) -> Option<&str> {
-        self.by_vote(id)?.after.as_deref()
+        self.web.as_ref().filter(|_| id == web_app::ID)
     }
 
     fn stands_alone(&self, id: &str) -> bool {
@@ -310,8 +298,8 @@ impl Pack {
     }
 
     pub fn ballot_votes(&self, id: &str) -> Option<u64> {
-        let ballot = self.by_vote(id)?.leading()?;
-        Some(ballot.voters.len() as u64)
+        let voters = self.by_vote(id)?.voters.as_ref()?;
+        Some(voters.len() as u64)
     }
 
     fn gathers(&self, app: &Offered) -> Option<&Gathering> {
@@ -325,7 +313,7 @@ impl Pack {
 
     fn voters(&self, app: &Offered) -> Option<&[Vec<u8>]> {
         match self.by_vote(&app.id) {
-            Some(item) => item.leading().map(|ballot| ballot.voters.as_slice()),
+            Some(item) => item.voters.as_deref(),
             None => self
                 .gathers(app)
                 .map(|gathering| gathering.voters.as_slice()),
@@ -357,7 +345,7 @@ impl Pack {
             return Stands::Lands(landing.at);
         }
         if !self.differs(app) {
-            return self.settled(id);
+            return Stands::Same;
         }
         match self.voters(app) {
             Some(voters) => Stands::Gathering {
@@ -366,24 +354,6 @@ impl Pack {
             },
             None => Stands::Differs,
         }
-    }
-
-    fn settled(&self, id: &str) -> Stands {
-        let core = self.core.as_ref().filter(|_| id == core_row::ID);
-        match core.map(|core| &core.stands) {
-            Some(core_row::Stands::Moving) => Stands::Moving,
-            Some(core_row::Stands::Elsewhere) => Stands::Elsewhere,
-            Some(core_row::Stands::Unread(_)) => Stands::Unread,
-            Some(
-                core_row::Stands::Newest | core_row::Stands::Unbegun | core_row::Stands::Waits,
-            )
-            | None => Stands::Same,
-        }
-    }
-
-    pub fn has_rules_to_begin(&self, id: &str) -> bool {
-        let core = self.core.as_ref().filter(|_| id == core_row::ID);
-        core.is_some_and(|core| core.stands == core_row::Stands::Unbegun)
     }
 
     pub fn is_moving(&self, id: &str) -> bool {
@@ -503,10 +473,8 @@ impl Pack {
     pub fn next_block(&self) -> Option<u64> {
         let landing = self.landing.iter().map(|landing| landing.at);
         let gathering = self.gathering.iter().map(|gathering| gathering.at);
-        let core = self.core.as_ref().and_then(|core| core.begins);
         landing
             .chain(gathering)
-            .chain(core)
             .filter(|at| self.is_ahead(*at))
             .min()
     }
@@ -557,7 +525,7 @@ impl Pack {
             .max()
     }
 
-    fn first_landing(&self, way: Way) -> u64 {
+    pub fn first_landing(&self, way: Way) -> u64 {
         let approvals = match way {
             Way::Vote => self.needed,
             Way::Held => 1,
@@ -640,16 +608,9 @@ impl Pack {
         runs.chain(landing).collect()
     }
 
-    fn still_waits(&self, id: &str, first: &str) -> bool {
-        match self.by_vote(id) {
-            Some(_) => self.goes_after(id) == Some(first),
-            None => self.runs_another(first),
-        }
-    }
-
     pub fn still_judged(&self, checked: &Checked) -> bool {
-        let mut later = checked.later.iter();
-        let still_wait = later.all(|(id, first)| self.still_waits(id, first));
+        let mut later = checked.later.values();
+        let still_wait = later.all(|first| self.runs_another(first));
         still_wait && self.beside(&checked.apps) == checked.over
     }
 
@@ -759,11 +720,10 @@ impl Pack {
     }
 
     fn votes_beside(&self, apps: &[&Offered]) -> Vec<(String, valset_contract::Op)> {
-        let counted = self.first_landing(Way::Vote);
         apps.iter()
             .filter(|app| !self.voted(app))
             .filter_map(|app| {
-                let vote = self.by_vote(&app.id)?.vote(counted)?;
+                let vote = self.by_vote(&app.id)?.vote()?;
                 Some((app.id.clone(), vote))
             })
             .collect()
@@ -784,16 +744,6 @@ impl Pack {
         }
     }
 
-    /// Whether sending this moves a network that cannot hear what its computers run, so one left on
-    /// an older version stops following it. Only the pane of the core says so before the press.
-    fn leaves_computers_behind(&self, checked: &Checked, sends: &[&str]) -> bool {
-        let was_told = matches!(checked.asked, Asked::App(_));
-        let core = self.by_vote(core_row::ID);
-        let is_the_first_jump =
-            core.is_some_and(|core| matches!(core.goes, Some(Goes::Version { .. })));
-        is_the_first_jump && !was_told && sends.contains(&core_row::ID)
-    }
-
     pub fn is_all_that_was_asked(&self, checked: &Checked) -> bool {
         let joined = |(id, _): &(String, Whose)| !checked.asked.ids().contains(id);
         let next = self.next(checked);
@@ -802,7 +752,6 @@ impl Pack {
             checked.apps.iter().any(joined),
             !checked.later.is_empty(),
             !checked.unfit.is_empty(),
-            self.leaves_computers_behind(checked, &sends),
             self.asks_with(checked).is_some(),
         ];
         !sends.is_empty() && !says_more.contains(&true)
@@ -1017,12 +966,8 @@ pub async fn check(
         },
         unfit: Unfit::new(),
     };
-    let waits = |id: &String| Some((id.clone(), pack.goes_after(id)?.to_owned()));
-    let mut later: BTreeMap<String, String> = asked.ids().iter().filter_map(waits).collect();
-    let now = asked.ids().iter();
-    let now = now.filter(|id| !later.contains_key(*id));
-    let first = later.values().filter(|id| pack.runs_another(id));
-    let now: Vec<String> = now.chain(first).cloned().collect();
+    let now: Vec<String> = asked.ids().to_vec();
+    let mut later = BTreeMap::new();
     let mut goes = judge.fitting(&now).await?;
     let new: Vec<usize> = goes
         .keys()
@@ -1059,12 +1004,6 @@ pub async fn check(
         .into_iter()
         .map(|(at, whose)| (pack.offered[at].id.clone(), whose))
         .collect();
-    let brings = apps
-        .iter()
-        .filter(|(id, whose)| *whose == Whose::By(Way::Vote) && !pack.is_brought(id))
-        .filter_map(|(id, _)| pack.by_vote(id))
-        .flat_map(ByVote::binaries)
-        .collect();
     Ok(Checked {
         asked,
         over: pack.beside(&apps),
@@ -1072,7 +1011,6 @@ pub async fn check(
         apps,
         later,
         unfit: judge.unfit,
-        brings,
     })
 }
 
@@ -1088,8 +1026,7 @@ struct Together {
     found: Vec<Found>,
 }
 
-const NEEDS_THE_CORE: &str =
-    "it needs newer Network software than this network runs, so update that first";
+const NEEDS_THE_CORE: &str = "it needs newer network software than this network runs, so update that first, in Network settings";
 
 struct Found {
     app: String,
@@ -1165,10 +1102,6 @@ pub fn code_to_put(app: &Offered) -> NewBlob {
         false => programs_contract::CODE_KIND,
     };
     offered(kind, app.code.clone(), app.code_len)
-}
-
-pub fn core_to_put(binary: String) -> NewBlob {
-    offered(CORE, binary, 0)
 }
 
 fn offered(kind: &str, blob: String, len: u64) -> NewBlob {
@@ -1342,36 +1275,23 @@ pub async fn read(
     } = roster;
     let Offers {
         apps: offered,
-        newest,
         brought,
     } = offers;
     let voices = schedule_view::voices(host, reader).await?;
     let protocol = schedule_view::protocol(host).await?;
     let mut offered = old_page::replaced(offered, &runs);
-    let mut by_vote = Vec::new();
     let web = offered.iter().find(|app| web_app::is(app));
     let served = match web {
         Some(app) => web_app::served(host).await?.map(|served| (app, served)),
         None => None,
     };
+    let mut web = None;
     if let Some((app, served)) = served {
-        let goes = (served.code != app.code).then(|| Goes::Web(app.code.clone()));
-        by_vote.push(ByVote::new(web_app::ID, goes));
+        let goes = (served.code != app.code).then(|| app.code.clone());
+        web = Some(ByVote::new(goes));
         runs.insert(web_app::ID.to_owned(), served);
     }
-    let core = match &newest {
-        Some(newest) => core_row::read(host, height, &protocol, &voices, newest).await?,
-        None => None,
-    };
-    let (core, item) = core.unzip();
-    if let Some(item) = item {
-        by_vote.push(item);
-        runs.insert(core_row::ID.to_owned(), Runs::default());
-    }
-    offered.retain(|app| {
-        let goes_by_vote = [web_app::ID, core_row::ID].contains(&app.id.as_str());
-        !goes_by_vote || by_vote.iter().any(|item| item.id == app.id)
-    });
+    offered.retain(|app| !web_app::is(app) || web.is_some());
     let (offered, names_in_the_pack) = names::as_run_here(offered, &runs, &renames);
     let pending = host
         .query_all(|after| programs_contract::ask::Scheduled {
@@ -1397,7 +1317,7 @@ pub async fn read(
         needed,
         gathering,
         cancelling,
-    } = votes(host, &mut by_vote).await?;
+    } = votes(host, web.as_mut()).await?;
     Ok(Pack {
         height,
         clock: BlockClock::read(host).await?,
@@ -1412,9 +1332,7 @@ pub async fn read(
         voices,
         bulks: protocol.bulks(height),
         protocol: protocol.in_force(height).unwrap_or(abi::began::FIRST),
-        by_vote,
-        newest,
-        core,
+        web,
         brought,
         unread: None,
     })
@@ -1427,14 +1345,14 @@ struct Votes {
     cancelling: Vec<Cancelling>,
 }
 
-async fn votes(host: &Host, by_vote: &mut [ByVote]) -> Result<Votes, Error> {
+async fn votes(host: &Host, mut web: Option<&mut ByVote>) -> Result<Votes, Error> {
     let (needed, motions) = schedule_view::motions(host).await?;
     let mut votes = Votes {
         needed,
         ..Votes::default()
     };
     for pending in motions {
-        let taken = by_vote.iter_mut().any(|item| item.takes(&pending));
+        let taken = web.as_mut().is_some_and(|web| web.takes(&pending));
         if !taken {
             votes.add(pending);
         }

@@ -1,0 +1,223 @@
+//! The settings that hold a value: how each reads, what a vote would make of it, and the vote a
+//! person's own entry proposes (README).
+use abi::version::Version;
+use valset_contract::{Limits, Motion, QueryPolicy, Setting as Voted};
+use view::prelude::*;
+
+use crate::network::Network;
+use crate::setting::Setting;
+
+const MILLION: u64 = 1_000_000;
+const MEGABYTE: u64 = 1 << 20;
+
+#[derive(Clone, Debug, Default)]
+pub struct Entries {
+    pub members: TextField,
+    pub seconds: TextField,
+    pub run_work: TextField,
+    pub run_memory: TextField,
+    pub block_work: TextField,
+    pub preparing_memory: TextField,
+}
+
+/// How a value would read once a vote passes, beside how it reads now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Change {
+    pub now: String,
+    pub proposed: String,
+}
+
+/// Whether the network can vote on a value at all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Votable {
+    Yes,
+    AfterRules,
+    AfterValset,
+}
+
+fn door(is_open: bool) -> &'static str {
+    match is_open {
+        true => "Open to anyone",
+        false => "By invite",
+    }
+}
+
+fn reading(policy: QueryPolicy) -> &'static str {
+    match policy {
+        QueryPolicy::Signed => "With a key",
+        QueryPolicy::Open => "Anyone",
+    }
+}
+
+pub fn seconds(millis: u64) -> String {
+    let (whole, rest) = (millis / 1000, millis % 1000);
+    let decimals = format!("{rest:03}");
+    match decimals.trim_end_matches('0') {
+        "" => design::plural(whole, "second", "seconds"),
+        decimals => format!("{whole}.{decimals} seconds"),
+    }
+}
+
+fn millions(work: u64) -> String {
+    format!("{} million", design::grouped(work / MILLION))
+}
+
+fn megabytes(bytes: u64) -> String {
+    format!("{} MB", design::grouped(bytes / MEGABYTE))
+}
+
+fn limits(limits: Option<Limits>) -> String {
+    let Some(limits) = limits else {
+        return "None".to_owned();
+    };
+    format!(
+        "{} and {} a run, {} a block",
+        millions(limits.fuel),
+        megabytes(limits.memory_bytes),
+        millions(limits.block_fuel)
+    )
+}
+
+pub fn stands(network: &Network, setting: Setting) -> Option<String> {
+    let values = &network.values;
+    match setting {
+        Setting::Door => values.door_is_open.map(|is_open| door(is_open).to_owned()),
+        Setting::Reading => Some(reading(values.reading).to_owned()),
+        Setting::MostMembers => values
+            .most_members
+            .map(|most| design::grouped(u64::from(most))),
+        Setting::BlockTime => values.block_time.map(|time| seconds(time.now)),
+        Setting::Limits => values.limits.map(|kept| limits(kept.now)),
+        Setting::Preparing => values.preparing.map(|kept| megabytes(kept.now)),
+        Setting::Software | Setting::Following | Setting::Web | Setting::Logo => None,
+    }
+}
+
+pub fn coming(network: &Network, setting: Setting) -> Option<(String, u64)> {
+    let values = &network.values;
+    match setting {
+        Setting::BlockTime => {
+            let next = values.block_time?.next?;
+            Some((seconds(next.millis), next.from))
+        }
+        Setting::Limits => {
+            let next = values.limits?.next?;
+            Some((limits(next.limits), next.from))
+        }
+        Setting::Preparing => {
+            let next = values.preparing?.next?;
+            Some((megabytes(next.bytes), next.from))
+        }
+        _ => None,
+    }
+}
+
+pub fn change(network: &Network, motion: &Motion) -> Option<Change> {
+    let (setting, proposed) = match motion {
+        Motion::Door { open } => (Setting::Door, door(*open).to_owned()),
+        Motion::Queries { policy } => (Setting::Reading, reading(*policy).to_owned()),
+        Motion::Setting(Voted::MemberCap { members }) => {
+            let members = design::grouped(u64::from(*members));
+            (Setting::MostMembers, members)
+        }
+        Motion::Setting(Voted::BlockTime { millis }) => (Setting::BlockTime, seconds(*millis)),
+        Motion::Setting(Voted::Limits(kept)) => (Setting::Limits, limits(*kept)),
+        Motion::Setting(Voted::PreparationMemory { bytes }) => {
+            (Setting::Preparing, megabytes(*bytes))
+        }
+        _ => return None,
+    };
+    Some(Change {
+        now: stands(network, setting).unwrap_or_else(|| "Not known".to_owned()),
+        proposed,
+    })
+}
+
+pub fn votable(network: &Network, setting: Setting) -> Votable {
+    let (is_known, needs) = match setting {
+        Setting::MostMembers => (network.values.most_members.is_some(), Version::Growth),
+        Setting::BlockTime => (network.values.block_time.is_some(), Version::Growth),
+        Setting::Limits => (network.values.limits.is_some(), Version::Limits),
+        Setting::Preparing => (network.values.preparing.is_some(), Version::Prepared),
+        _ => return Votable::Yes,
+    };
+    let has_begun = network.opens_on() >= needs as u64;
+    match (is_known, has_begun) {
+        (false, _) => Votable::AfterValset,
+        (true, false) => Votable::AfterRules,
+        (true, true) => Votable::Yes,
+    }
+}
+
+pub fn begins_with_an_epoch(setting: Setting) -> bool {
+    matches!(
+        setting,
+        Setting::BlockTime | Setting::Limits | Setting::Preparing
+    )
+}
+
+fn number(field: &TextField) -> Option<u64> {
+    let text = field.text();
+    let digits: String = text.trim().chars().filter(|each| *each != ',').collect();
+    digits.parse().ok()
+}
+
+fn millis(field: &TextField) -> Option<u64> {
+    let text = field.text();
+    let (whole, decimals) = text.trim().split_once('.').unwrap_or((text.trim(), ""));
+    let is_plain = decimals.len() <= 3 && decimals.chars().all(|each| each.is_ascii_digit());
+    if !is_plain {
+        return None;
+    }
+    let decimals: u64 = format!("{decimals:0<3}").parse().ok()?;
+    let whole: u64 = whole.parse().ok()?;
+    let millis = whole.checked_mul(1000)?.checked_add(decimals)?;
+    (millis > 0).then_some(millis)
+}
+
+fn limit(field: &TextField, unit: u64, least: u64, name: &str) -> Result<u64, String> {
+    let least_shown = design::grouped(least / unit);
+    let entered = number(field).and_then(|entered| entered.checked_mul(unit));
+    let entered = entered.filter(|entered| *entered >= least);
+    entered.ok_or_else(|| format!("{name} takes a whole number, {least_shown} or more."))
+}
+
+fn entered_limits(entries: &Entries) -> Result<Limits, String> {
+    let least = Limits::LEAST;
+    Ok(Limits {
+        fuel: limit(&entries.run_work, MILLION, least.fuel, "Work in one run")?,
+        memory_bytes: limit(
+            &entries.run_memory,
+            MEGABYTE,
+            least.memory_bytes,
+            "Memory in one run",
+        )?,
+        block_fuel: limit(
+            &entries.block_work,
+            MILLION,
+            least.block_fuel,
+            "Work in one block",
+        )?,
+    })
+}
+
+pub fn entered(setting: Setting, entries: &Entries) -> Result<Motion, String> {
+    let voted = match setting {
+        Setting::MostMembers => {
+            let members = number(&entries.members).and_then(|most| u32::try_from(most).ok());
+            let members = members.filter(|members| *members > 0);
+            Voted::MemberCap {
+                members: members.ok_or("Enter a whole number of computers.")?,
+            }
+        }
+        Setting::BlockTime => Voted::BlockTime {
+            millis: millis(&entries.seconds).ok_or("Enter a time in seconds, like 2 or 0.5.")?,
+        },
+        Setting::Limits => Voted::Limits(Some(entered_limits(entries)?)),
+        Setting::Preparing => Voted::PreparationMemory {
+            bytes: limit(&entries.preparing_memory, MEGABYTE, MEGABYTE, "Memory")?,
+        },
+        _ => return Err("This setting takes no entry.".to_owned()),
+    };
+    Ok(Motion::Setting(voted))
+}

@@ -627,6 +627,9 @@ key (`env.signer()`); every other origin is refused.
   motion with no vote left is gone. A validator that is demoted, removed or leaves takes its votes
   with it in the same op, and a motion the validators left already passed is enacted there. A vote
   has no expiry.
+- `Tell`: the role program's own, refused from anyone else. valset books it for the next block after an
+  op that moved a vote or a seat, where the notifications role is filled, and it tells the managers of the
+  validators still to vote (valset's README, "Who is told that a vote waits").
 
 The validators role accepts the original `Genesis` or a founding paired with
 `protocol::Founding` to start at a version from height zero. A new founding

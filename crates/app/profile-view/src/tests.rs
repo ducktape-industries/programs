@@ -1,4 +1,6 @@
 use super::*;
+use logo_view::{Digest, LOGO};
+use profile_contract::{BlobId, Contract as Profile};
 use std::cell::Cell;
 use std::rc::Rc;
 use view::testing::{TestAppContext, TestNotifier};

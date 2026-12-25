@@ -9,6 +9,8 @@ store = { path = "../../../sdk/store" }
 program = { path = "../../../sdk/program" }
 abi = { workspace = true }
 borsh = { workspace = true }
+# how a notice of a waiting vote is asked its words
+notifications-contract = { path = "../../../app/attribution/contract" }
 
 [dev-dependencies]
 describe = { path = "../../../sdk/describe" }

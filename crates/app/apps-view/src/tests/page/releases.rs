@@ -1,11 +1,8 @@
 //! The page where the network runs release: what the networks it follows sent, put on by the reader's
-//! own press, and the row that says whose updates come here and whether they install by themselves.
+//! own press.
 use super::*;
 
 const NOTE: &str = "Drafts are kept for each thread.";
-pub(super) const ROW: &str = "app-updates-from";
-const SWITCH: &str = "automatic-3-stable";
-const UNFOLLOW: &str = "unfollow-3-stable";
 pub(super) const AT: u64 = HEIGHT + 2 * NOTICE;
 
 impl Default for Releases {
@@ -13,9 +10,7 @@ impl Default for Releases {
         Self {
             program: release::PROGRAM,
             follows: vec![by_hand()],
-            linked: Some(vec![SEALPOND]),
-            may_update: Some(false),
-            has_asked: false,
+            may_update: false,
             arrivals: Vec::new(),
             ring: 21,
             is_held: false,
@@ -53,12 +48,6 @@ pub(super) fn on_release(releases: Releases) -> Network {
         releases: Some(releases),
         ..Network::default()
     }
-}
-
-fn follows_by(releases: Releases) -> TestAppContext {
-    let mut cx = network(on_release(releases));
-    press(&mut cx, ROW);
-    cx
 }
 
 fn code_sent(byte: u8) -> release::Code {
@@ -119,11 +108,6 @@ pub(super) fn votes(cx: &TestAppContext) -> Vec<valset::Op> {
     cx.host().requests::<Submit<Valset>>()
 }
 
-fn is_disabled(cx: &TestAppContext, id: &str) -> bool {
-    let interactivity = cx.interactivity(id);
-    interactivity.aria.disabled == Some(true) && interactivity.on_click.is_none()
-}
-
 #[test]
 fn update_all_puts_on_what_a_followed_network_sent_and_tells_release_nothing() {
     for touch in [false, true] {
@@ -148,7 +132,7 @@ fn update_all_puts_on_what_a_followed_network_sent_and_tells_release_nothing() {
             cx.host().requests::<Submit<::updates::Updates>>(),
             vec![whole(AT)]
         );
-        assert!(put(&cx, false).is_empty());
+        assert!(put(&cx).is_empty());
         reads(&cx, &["Updates around 3:42 PM"]);
 
         press(&mut cx, "apps-take-back");
@@ -212,119 +196,58 @@ fn update_all_has_release_fetch_what_is_not_here_yet_and_puts_on_the_rest() {
     reads(&cx, &["Fetching", "Updating"]);
 }
 
-fn newer_core() -> release::What {
-    let platform = |platform: Platform| release::Platform {
-        name: platform.name,
-        node: code_sent(NEW_CORE),
-        halo: code_sent(NEW_CORE + 1),
-    };
-    release::What::Core {
-        protocol: RUNNING,
-        platforms: platforms(NEW_CORE).into_iter().map(platform).collect(),
-    }
-}
-
-fn a_core_and_a_web_app_came(state: &release::State) -> Network {
+fn a_web_app_and_a_core_came(state: &release::State) -> Network {
     let web = release::What::Web {
         code: code_sent(WEB),
     };
-    let arrivals = vec![
-        arrival(1, newer_core(), state.clone()),
-        arrival(2, web, state.clone()),
-    ];
+    let core = release::What::Core {
+        protocol: RUNNING + 1,
+        platforms: Vec::new(),
+    };
     Network {
-        protocol: RUNNING,
         serves: Serves::NoneVoted,
-        core: Some(Cores::default()),
         ..on_release(Releases {
-            arrivals,
+            arrivals: vec![
+                arrival(1, core, state.clone()),
+                arrival(2, web, state.clone()),
+            ],
             ..Releases::default()
         })
     }
 }
 
 #[test]
-fn a_core_and_a_web_app_that_came_are_each_put_up_by_a_validators_press() {
-    let mut cx = network(a_core_and_a_web_app_came(&release::State::ReadyToSet));
-    press(&mut cx, "app-core");
+fn a_web_app_that_came_goes_up_by_a_validators_press_and_a_core_is_no_app() {
+    let mut cx = network(a_web_app_and_a_core_came(&release::State::ReadyToSet));
     reads(
         &cx,
         &[
-            "4 running · 2 to add · 2 updates · you hold a validator vote",
-            "All 6",
-            "Running 4",
-            "Update all · 2",
+            "4 running · 2 to add · 1 update · you hold a validator vote",
+            "Update all · 1",
             NOTE,
-            PAUSES,
         ],
     );
-    press(&mut cx, "apps-update");
+    assert!(cx.find("app-core").is_none(), "{:?}", cx.texts());
     press(&mut cx, "app-web");
     press(&mut cx, "apps-update");
-    assert_eq!(votes(&cx), vec![core_vote(), voted_web()]);
+    assert_eq!(votes(&cx), vec![voted_web()]);
     assert!(told(&cx).is_empty());
-    assert!(put(&cx, true).is_empty());
-    assert!(put(&cx, false).is_empty());
-    press(&mut cx, "app-core");
-    reads(&cx, &["Updating", "0 of 1 computer"]);
+    assert!(put(&cx).is_empty());
 }
 
 #[test]
-fn a_core_that_is_not_here_yet_is_fetched_first_and_not_put_to_the_vote() {
-    let mut cx = network(a_core_and_a_web_app_came(&release::State::Announced));
-    press(&mut cx, "app-core");
+fn a_web_app_that_is_not_here_yet_is_fetched_first_and_not_put_to_the_vote() {
+    let mut cx = network(a_web_app_and_a_core_came(&release::State::Announced));
+    press(&mut cx, "app-web");
     reads(
         &cx,
         &["Updating brings it here first. It is put on by the press after that."],
     );
     press(&mut cx, "apps-update");
-    assert_eq!(told(&cx), vec![release::Op::Go { arrival: 1 }]);
+    assert_eq!(told(&cx), vec![release::Op::Go { arrival: 2 }]);
     assert!(votes(&cx).is_empty());
     reads(&cx, &["Its new code is being brought here."]);
     assert!(cx.find("apps-update").is_none(), "{:?}", cx.texts());
-}
-
-fn a_core_waits_for_valset(valset_stands: release::State) -> Network {
-    let valset = new_code("valset", NEW_VALSET);
-    Network {
-        protocol: RUNNING,
-        runs: vec![("valset", 4), ("files", 7), (release::PROGRAM, 8)],
-        core: Some(Cores {
-            heard: false,
-            ..Cores::default()
-        }),
-        offers: vec![offered("valset", "Validators", LIVE)],
-        ..on_release(Releases {
-            arrivals: vec![
-                arrival(1, newer_core(), release::State::ReadyToSet),
-                arrival(2, valset, valset_stands),
-            ],
-            ..Releases::default()
-        })
-    }
-}
-
-#[test]
-fn a_core_goes_after_the_valset_that_came_with_it_which_goes_by_the_same_press_once_it_is_here() {
-    for state in [release::State::Requesting, release::State::ReadyToSet] {
-        let is_here = state == release::State::ReadyToSet;
-        let mut cx = network(a_core_waits_for_valset(state));
-        press(&mut cx, "app-core");
-        press(&mut cx, "apps-update");
-        reads(
-            &cx,
-            &[
-                "Network software goes after Validators: the Validators this network runs now does not know the vote for it yet. Update Network software once Validators has landed.",
-            ],
-        );
-        assert!(votes(&cx).is_empty());
-        assert_eq!(cx.find("apps-update-checked").is_some(), is_here);
-        if is_here {
-            press(&mut cx, "apps-update-checked");
-            assert_eq!(votes(&cx), vec![voted(&over("valset", NEW_VALSET, 4, AT))]);
-            assert!(told(&cx).is_empty());
-        }
-    }
 }
 
 #[test]
@@ -413,8 +336,6 @@ fn a_network_that_follows_none_is_offered_nothing_new_by_its_nodes_pack() {
             "Running 3",
             "To add 2",
             "This network takes its updates from networks it follows. It follows none yet, so none come.",
-            "Updates from",
-            "no network yet",
         ],
     );
     press(&mut cx, "app-identity");
@@ -425,9 +346,11 @@ fn a_network_that_follows_none_is_offered_nothing_new_by_its_nodes_pack() {
 
 #[test]
 fn what_a_network_sent_is_offered_no_more_once_it_is_unfollowed() {
-    let mut cx = follows_by(two_came());
+    let (mut cx, chain) = on_chain(on_release(two_came()));
     assert!(cx.find("apps-update-all").is_some(), "{:?}", cx.texts());
-    press(&mut cx, UNFOLLOW);
+    chain.borrow_mut().release().follows.clear();
+    cx.host().stand::<Release>().moved();
+    cx.run_until_parked();
     assert!(cx.find("apps-update-all").is_none(), "{:?}", cx.texts());
     reads(&cx, &["3 running · 2 to add · you hold a validator vote"]);
 }
@@ -447,321 +370,6 @@ fn update_all_removes_the_old_page_with_what_came() {
     assert!(chain.borrow().views.is_empty());
 }
 
-fn release_vote(op: &release::Op) -> valset::Op {
-    valset::Op::Vote(Motion::Role {
-        role: release::ROLE.into(),
-        op: abi::encode(op),
-    })
-}
-
-fn settings(auto: bool, ring: u64) -> release::Op {
-    release::Op::Settings {
-        link: SEALPOND,
-        channel: release::STABLE.into(),
-        auto,
-        ring: Some(ring),
-    }
-}
-
-fn unfollows() -> release::Op {
-    release::Op::Unfollow {
-        link: SEALPOND,
-        channel: release::STABLE.into(),
-    }
-}
-
-fn lets_release_update() -> Op {
-    Op::LetUpdate {
-        account: RELEASE,
-        may: true,
-    }
-}
-
-#[test]
-fn a_network_is_followed_by_one_press_and_installs_nothing_by_itself() {
-    let mut cx = follows_by(Releases {
-        follows: Vec::new(),
-        linked: Some(vec![SEALPOND, SEALGARDEN]),
-        ..Releases::default()
-    });
-    reads(&cx, &["sealgarden", "sealpond", "no network yet"]);
-    assert!(cx.find("follow-4").is_some(), "{:?}", cx.texts());
-    press(&mut cx, "follow-3");
-    let follow = release::Op::Follow {
-        link: SEALPOND,
-        channel: release::STABLE.into(),
-        auto: false,
-        ring: Some(21),
-    };
-    assert_eq!(votes(&cx), vec![release_vote(&follow)]);
-    assert!(!cx.has_text("no network yet"), "{:?}", cx.texts());
-    assert!(!cx.has_text("sealpond, automatic"), "{:?}", cx.texts());
-    for id in [SWITCH, UNFOLLOW, "follow-4"] {
-        assert!(cx.find(id).is_some(), "{id}: {:?}", cx.texts());
-    }
-}
-
-#[test]
-fn turning_it_on_lets_release_install_and_turning_it_off_is_one_vote() {
-    for (protocol, tells) in [(Version::Bulk as u64, Some(15)), (2, None)] {
-        let mut cx = network(Network {
-            protocol,
-            ..on_release(Releases {
-                follows: vec![release::Follow {
-                    ring: tells,
-                    ..by_hand()
-                }],
-                ..Releases::default()
-            })
-        });
-        press(&mut cx, ROW);
-        press(&mut cx, SWITCH);
-        let ring = tells.unwrap_or(21);
-        let mut sent = vec![
-            release_vote(&settings(true, ring)),
-            voted(&lets_release_update()),
-        ];
-        assert_eq!(votes(&cx), sent);
-        reads(&cx, &["sealpond, automatic"]);
-        press(&mut cx, SWITCH);
-        sent.push(release_vote(&settings(false, ring)));
-        assert_eq!(votes(&cx), sent);
-        assert!(!cx.has_text("sealpond, automatic"), "{:?}", cx.texts());
-    }
-}
-
-#[test]
-fn a_second_network_turned_on_needs_no_other_right() {
-    let another = release::Follow {
-        link: SEALGARDEN,
-        ..automatic()
-    };
-    let mut cx = follows_by(Releases {
-        follows: vec![by_hand(), another],
-        linked: Some(vec![SEALPOND, SEALGARDEN]),
-        may_update: Some(true),
-        has_asked: true,
-        ..Releases::default()
-    });
-    reads(&cx, &["sealgarden, automatic · sealpond"]);
-    press(&mut cx, SWITCH);
-    assert_eq!(votes(&cx), vec![release_vote(&settings(true, 21))]);
-    reads(&cx, &["sealgarden, automatic · sealpond, automatic"]);
-}
-
-#[test]
-fn a_channel_that_is_automatic_without_the_right_reads_as_by_hand_until_it_is_turned_on() {
-    for has_asked in [true, false] {
-        let mut cx = follows_by(Releases {
-            follows: vec![automatic()],
-            has_asked,
-            ..Releases::default()
-        });
-        assert!(!cx.has_text("sealpond, automatic"), "{:?}", cx.texts());
-        press(&mut cx, SWITCH);
-        let asks = (!has_asked).then(|| release_vote(&settings(true, 21)));
-        let lets_it = [voted(&lets_release_update())];
-        let sent: Vec<valset::Op> = asks.into_iter().chain(lets_it).collect();
-        assert_eq!(votes(&cx), sent);
-        reads(&cx, &["sealpond, automatic"]);
-    }
-}
-
-#[test]
-fn another_validator_only_lets_it_once_whoever_holds_releases_name_turned_it_on() {
-    let mut cx = network(Network {
-        needed: 3,
-        motions: vec![open(voted(&lets_release_update()), 8)],
-        ..on_release(Releases {
-            follows: vec![automatic()],
-            has_asked: true,
-            ..Releases::default()
-        })
-    });
-    press(&mut cx, ROW);
-    reads(&cx, &["Waiting for more votes (1 of 3)"]);
-    press(&mut cx, SWITCH);
-    assert_eq!(votes(&cx), vec![voted(&lets_release_update())]);
-}
-
-#[test]
-fn a_network_is_unfollowed_by_one_press_however_it_stands() {
-    let refused = release::Following::Refused {
-        why: "it follows nobody".into(),
-    };
-    let stands = [
-        (by_hand(), None),
-        (automatic(), None),
-        (
-            release::Follow {
-                state: release::Following::LinkClosed,
-                ..by_hand()
-            },
-            Some("No longer linked, so nothing comes from here"),
-        ),
-        (
-            release::Follow {
-                state: refused,
-                ..by_hand()
-            },
-            Some("It does not send its updates here: it follows nobody"),
-        ),
-    ];
-    for (follow, says) in stands {
-        let is_linked = follow.state != release::Following::LinkClosed;
-        let mut cx = follows_by(Releases {
-            may_update: Some(follow.auto),
-            has_asked: follow.auto,
-            follows: vec![follow],
-            linked: Some(is_linked.then_some(SEALPOND).into_iter().collect()),
-            ..Releases::default()
-        });
-        reads(&cx, says.as_slice());
-        assert_eq!(cx.find(SWITCH).is_some(), is_linked, "{:?}", cx.texts());
-        press(&mut cx, UNFOLLOW);
-        assert_eq!(votes(&cx), vec![release_vote(&unfollows())]);
-        assert_eq!(cx.find(ROW).is_some(), is_linked, "{:?}", cx.texts());
-    }
-}
-
-fn open(vote: valset::Op, voter: u8) -> valset::Waiting {
-    let valset::Op::Vote(motion) = vote else {
-        panic!("{vote:?}");
-    };
-    valset::Waiting {
-        motion: Open::of(&motion),
-        voters: vec![vec![voter; 32]],
-    }
-}
-
-fn turned_on_by(voter: u8) -> Network {
-    let open = [
-        release_vote(&settings(true, 15)),
-        voted(&lets_release_update()),
-    ]
-    .map(|vote| open(vote, voter));
-    Network {
-        needed: 3,
-        motions: open.into(),
-        ..on_release(Releases::default())
-    }
-}
-
-#[test]
-fn votes_others_cast_to_turn_it_on_are_joined_whoever_they_tell() {
-    let mut cx = network(turned_on_by(8));
-    press(&mut cx, ROW);
-    reads(&cx, &["Waiting for more votes (1 of 3)"]);
-    press(&mut cx, SWITCH);
-    assert_eq!(
-        votes(&cx),
-        vec![
-            release_vote(&settings(true, 15)),
-            voted(&lets_release_update())
-        ]
-    );
-}
-
-#[test]
-fn who_voted_to_turn_it_on_waits_for_the_others_and_can_still_unfollow() {
-    let mut cx = network(turned_on_by(9));
-    press(&mut cx, ROW);
-    reads(&cx, &["Waiting for more votes (1 of 3)"]);
-    assert!(is_disabled(&cx, SWITCH), "{:?}", cx.texts());
-    press(&mut cx, UNFOLLOW);
-    assert_eq!(votes(&cx), vec![release_vote(&unfollows())]);
-}
-
-#[test]
-fn a_vote_to_unfollow_that_waits_says_so() {
-    let motions = vec![open(release_vote(&unfollows()), 9)];
-    let mut cx = network(Network {
-        needed: 3,
-        motions,
-        ..on_release(Releases::default())
-    });
-    press(&mut cx, ROW);
-    reads(&cx, &["Waiting for more votes to unfollow (1 of 3)"]);
-    assert!(is_disabled(&cx, UNFOLLOW), "{:?}", cx.texts());
-    assert!(!is_disabled(&cx, SWITCH), "{:?}", cx.texts());
-}
-
-#[test]
-fn a_reader_who_may_not_change_it_reads_how_each_network_stands() {
-    let stands = [
-        (vec![by_hand()], "By hand"),
-        (vec![automatic()], "Automatic"),
-        (Vec::new(), "Not followed"),
-    ];
-    for (follows, says) in stands {
-        let is_automatic = follows.iter().any(|follow| follow.auto);
-        let mut cx = network(Network {
-            voice: false,
-            ..on_release(Releases {
-                follows,
-                may_update: Some(is_automatic),
-                has_asked: is_automatic,
-                ..Releases::default()
-            })
-        });
-        press(&mut cx, ROW);
-        reads(&cx, &[says]);
-        for id in [SWITCH, UNFOLLOW, "follow-3"] {
-            assert!(cx.find(id).is_none(), "{id}: {:?}", cx.texts());
-        }
-    }
-}
-
-#[test]
-fn whoever_holds_releases_name_asks_the_vote_to_turn_it_on_and_turns_it_off_alone() {
-    let mut cx = follows_by(Releases {
-        is_held: true,
-        ..Releases::default()
-    });
-    press(&mut cx, SWITCH);
-    let on = vec![
-        release_vote(&settings(true, 21)),
-        voted(&lets_release_update()),
-    ];
-    assert_eq!(votes(&cx), on);
-    assert!(told(&cx).is_empty());
-    reads(&cx, &["sealpond, automatic"]);
-    press(&mut cx, SWITCH);
-    assert_eq!(votes(&cx), on);
-    assert_eq!(told(&cx), vec![settings(false, 21)]);
-}
-
-#[test]
-fn a_holder_without_a_vote_turns_no_network_on_and_may_end_each() {
-    let another = release::Follow {
-        link: SEALGARDEN,
-        ..automatic()
-    };
-    let mut cx = network(Network {
-        voice: false,
-        ..on_release(Releases {
-            follows: vec![by_hand(), another],
-            may_update: Some(true),
-            has_asked: true,
-            is_held: true,
-            ..Releases::default()
-        })
-    });
-    press(&mut cx, ROW);
-    assert!(cx.find(SWITCH).is_none(), "{:?}", cx.texts());
-    reads(&cx, &["By hand"]);
-    let turns_off = release::Op::Settings {
-        link: SEALGARDEN,
-        channel: release::STABLE.into(),
-        auto: false,
-        ring: Some(21),
-    };
-    press(&mut cx, "automatic-4-stable");
-    press(&mut cx, UNFOLLOW);
-    assert_eq!(told(&cx), vec![turns_off, unfollows()]);
-    assert!(votes(&cx).is_empty());
-}
-
 #[test]
 fn while_release_installs_by_itself_its_own_update_takes_the_vote_whoever_holds_its_name() {
     for may in [false, true] {
@@ -776,8 +384,7 @@ fn while_release_installs_by_itself_its_own_update_takes_the_vote_whoever_holds_
         };
         let mut cx = network(on_release(Releases {
             follows: vec![follow],
-            may_update: Some(may),
-            has_asked: may,
+            may_update: may,
             arrivals: vec![update],
             is_held: true,
             ..Releases::default()
@@ -806,8 +413,7 @@ fn an_update_not_here_yet_goes_on_by_itself_only_where_its_network_is_automatic(
     for (follow, says) in cases {
         let withdrawn = new_code("identity", IDENTITY);
         let mut cx = network(on_release(Releases {
-            may_update: Some(follow.auto),
-            has_asked: follow.auto,
+            may_update: follow.auto,
             follows: vec![follow],
             arrivals: vec![arrival(1, withdrawn, release::State::Withdrawn)],
             ..Releases::default()
@@ -848,51 +454,4 @@ fn a_programs_too_old_to_say_what_was_renamed_renamed_nothing() {
         ..on_release(two_came())
     });
     reads(&cx, &["Update all · 2"]);
-}
-
-#[test]
-fn an_older_programs_or_release_turns_it_on_once_its_own_update_is_on() {
-    let is_older = [
-        (Some(vec![SEALPOND]), None, "programs"),
-        (None, Some(false), release::PROGRAM),
-    ];
-    for (linked, may_update, first) in is_older {
-        for has_come in [false, true] {
-            let update = arrival(1, new_code(first, NEW_PROGRAMS), release::State::ReadyToSet);
-            let mut cx = network(Network {
-                runs: vec![("programs", 4), ("files", 7), (release::PROGRAM, 8)],
-                ..on_release(Releases {
-                    linked: linked.clone(),
-                    may_update,
-                    arrivals: has_come.then_some(update).into_iter().collect(),
-                    ..Releases::default()
-                })
-            });
-            press(&mut cx, ROW);
-            assert!(is_disabled(&cx, SWITCH), "{:?}", cx.texts());
-            assert!(!is_disabled(&cx, UNFOLLOW), "{:?}", cx.texts());
-            assert_eq!(cx.has_text("Available after Update all"), has_come);
-        }
-    }
-}
-
-#[test]
-fn the_row_is_found_by_the_name_of_a_network_and_is_no_app_to_add() {
-    let mut cx = network(on_release(Releases::default()));
-    cx.simulate_input("apps-search", "SEALPOND");
-    cx.run_until_parked();
-    assert!(cx.find(ROW).is_some(), "{:?}", cx.texts());
-    assert!(cx.find("app-identity").is_none(), "{:?}", cx.texts());
-}
-
-#[test]
-fn a_network_that_can_follow_no_other_has_no_such_row() {
-    let cx = network(on_release(Releases {
-        follows: Vec::new(),
-        linked: Some(Vec::new()),
-        ..Releases::default()
-    }));
-    assert!(cx.find(ROW).is_none(), "{:?}", cx.texts());
-    let cx = network(Network::default());
-    assert!(cx.find(ROW).is_none(), "{:?}", cx.texts());
 }

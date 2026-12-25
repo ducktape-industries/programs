@@ -405,6 +405,26 @@
       }
     ],
     [
+      "Later<Option<WentBack>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<WentBack>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Option<u64>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<u64>"
+          ]
+        }
+      }
+    ],
+    [
       "Migrated",
       {
         "struct": {
@@ -1269,6 +1289,26 @@
               1,
               "Some",
               "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<WentBack>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "WentBack"
             ]
           ]
         }
@@ -2379,6 +2419,14 @@
               [
                 "protocol",
                 "u64"
+              ],
+              [
+                "leaves",
+                "Later<Option<u64>>"
+              ],
+              [
+                "went_back",
+                "Later<Option<WentBack>>"
               ]
             ]
           }
@@ -2828,6 +2876,29 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "WentBack",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "core",
+                "BlobId"
+              ],
+              [
+                "decision",
+                "Option<u64>"
+              ],
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
