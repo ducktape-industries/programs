@@ -542,14 +542,17 @@ impl Sketches {
     }
     fn corner(&self, k: &Kit, cx: Cx) -> Div {
         let answer = self.answers.of(COPY_LINK, cx);
-        let share = k.press(
-            COPY_LINK.into(),
-            design::done_icon("link", "Board link copied", answer, k.l.icon, &k.t),
-            "Copy board link",
-            Press::Act(true),
-            cx,
-            Self::share,
-        );
+        let stands_alone = self.session.inline | k.l.touch;
+        let share = stands_alone.then(|| {
+            k.press(
+                COPY_LINK.into(),
+                design::done_icon("link", "Board link copied", answer, k.l.icon, &k.t),
+                "Copy board link",
+                Press::Act(true),
+                cx,
+                Self::share,
+            )
+        });
         let ask = self.quickchat.runs().then(|| {
             div()
                 .bg(k.t.agent_soft)
@@ -564,7 +567,7 @@ impl Sketches {
             .flex_col()
             .items_end()
             .gap(space::XXS)
-            .child(row().gap(space::XXS).child(share).children(ask));
+            .child(row().gap(space::XXS).children(share).children(ask));
         if !k.compact {
             corner = corner.child(self.styles(k, cx));
         }

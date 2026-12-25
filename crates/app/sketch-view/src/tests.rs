@@ -327,8 +327,13 @@ fn a_frame_is_passive_until_chosen_and_an_older_phone_can_tap() {
     assert_eq!(cx.host().requests::<Submit<sketch::Sketch>>().len(), 1);
 }
 #[test]
-fn a_boards_link_is_copied_and_its_button_stays() {
+fn a_board_copies_its_own_link_on_a_phone_and_in_a_page_and_leaves_it_to_a_computers_window() {
     let (mut cx, _) = open(false, true);
+    assert!(cx.find("control-link").is_none());
+    cx.simulate_touch(true);
+    assert!(cx.find("control-link").is_some());
+    let (mut cx, _) = open(true, true);
+    cx.simulate_click("Edit here");
     cx.host().handle::<ClipboardWrite>(|_| Ok(()));
     cx.simulate_click("control-link");
     cx.run_until_parked();
