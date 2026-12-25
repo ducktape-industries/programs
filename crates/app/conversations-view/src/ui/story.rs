@@ -158,7 +158,8 @@ fn cards(
     let shown: Vec<AnyElement> = shown
         .map(|(at, link)| {
             let id = format!("{key}-{at}");
-            super::embedded::view(chat, id, link.clone(), false, cx, theme, ladder)
+            let under = super::embedded::Under::default();
+            super::embedded::view(chat, id, link.clone(), under, cx, theme, ladder)
         })
         .collect();
     let more = (more > 0).then(|| {

@@ -609,6 +609,57 @@ fn holds(node: &Node, key: &str) -> bool {
     node.key() == Some(key) || node.children().iter().any(|child| holds(child, key))
 }
 
+#[derive(Debug, PartialEq)]
+struct Stands {
+    whole_up_to: Option<view::Length>,
+    ends_at_the_right: bool,
+}
+
+fn card_stands(cx: &TestAppContext, card: &str) -> Stands {
+    let style = cx.style(&format!("{card}-link"));
+    assert_eq!(style.size.width, Some(view::relative(1.).into()), "{card}");
+    Stands {
+        whole_up_to: style.max_size.width,
+        ends_at_the_right: style.margin.left == Some(view::Length::Auto),
+    }
+}
+
+#[test]
+fn a_links_card_is_as_wide_as_a_links_preview_and_as_a_reading_column_once_open() {
+    for (full_width, touch) in [(true, true), (true, false), (false, true), (false, false)] {
+        let works = Works::default();
+        let talk = Talk::new();
+        let rows =
+            [(1, 8, 7), (2, 7, 8)].map(|(seq, from, n)| linking(row(seq, from, ""), &task(n)));
+        talk.rows.replace(rows.to_vec());
+        talk.linking.replace(vec![conversations::Linking {
+            root: 1,
+            seq: 1,
+            link: task(9),
+        }]);
+        let (mut cx, _view) = drawn(full_width, page_wide(), talk, |cx| works.serve(cx));
+        cx.simulate_touch(touch);
+        cx.simulate_resize(1100., 780.);
+        cx.run_until_parked();
+        let written = "chat-message-m1-block-0-embed-0".to_owned();
+        let told = format!("chat-message-m1-linking-{}", task(9));
+        let own = "chat-message-m2-block-0-embed-0".to_owned();
+        for (card, is_own) in [(written, false), (told, false), (own, true)] {
+            let stands = |widest: view::Rems| Stands {
+                whole_up_to: Some(widest.into()),
+                ends_at_the_right: is_own && full_width,
+            };
+            assert_eq!(card_stands(&cx, &card), stands(design::widths::DETAIL));
+            cx.simulate_click(&format!("{card}-unfold"));
+            cx.run_until_parked();
+            assert_eq!(card_stands(&cx, &card), stands(crate::ui::full::COLUMN));
+            cx.simulate_click(&format!("{card}-unfold"));
+            cx.run_until_parked();
+            assert_eq!(card_stands(&cx, &card), stands(design::widths::DETAIL));
+        }
+    }
+}
+
 type Desk = (TestAppContext, Entity<Conversation>);
 type Opened = fn(Talk, Works) -> Desk;
 

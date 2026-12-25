@@ -495,6 +495,11 @@ fn what_it_made_on_the_way_stands_as_cards_and_the_ones_past_three_fold() {
         let mut seen = agent.seen(rows, phone);
         let card = |at: usize| made_card(ANSWER, at);
         assert!(seen.shows(&card(2)) && !seen.shows(&card(3)));
+        for at in 0..3 {
+            let link = of_answer(ANSWER, &format!("made-{at}-link"));
+            let link = seen.cx.style(&link);
+            assert_eq!(link.max_size.width, Some(design::widths::DETAIL.into()));
+        }
         seen.says("Task 2");
         seen.says("Show 1 more");
         seen.presses(&of_answer(ANSWER, "made"));

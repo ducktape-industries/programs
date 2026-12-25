@@ -1,6 +1,6 @@
 //! A thing a link names, as the SDK's link card: under the block that writes the link, or under the message the
-//! thing itself links (`linking`), at most a third of the pane tall or whole where its reader answers (`offers`).
-//! A message's is titled by its place (`cards`); any other says how its thing stands, turning as it moves (`linked`).
+//! thing itself links (`linking`), as wide as a link's preview (`peek`), wider and at most a third of the pane tall
+//! once open, or whole where its reader answers (`offers`). It says how its thing stands (`linked`, `cards`).
 use view::design::{Face, Ladder, LinkCard, LinkMoved, LinkStanding};
 use view::prelude::*;
 
@@ -8,6 +8,13 @@ use crate::message::ChatMessage;
 use crate::{Conversation, Pane};
 
 const STANDS_BY: Face = Face::of(18.);
+
+/// The message a card stands under.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Under {
+    pub(crate) arrives: bool,
+    pub(crate) is_own: bool,
+}
 
 pub(crate) fn linking(
     chat: &Conversation,
@@ -17,11 +24,14 @@ pub(crate) fn linking(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
-    let arriving = chat.arrives(pane, &message.id);
+    let under = Under {
+        arrives: chat.arrives(pane, &message.id),
+        is_own: super::full::is_own(chat, message),
+    };
     (chat.linking_under(message.seq).iter())
         .map(|link| {
             let id = format!("chat-message-{}-linking-{link}", message.id);
-            view(chat, id, link.clone(), arriving, cx, theme, ladder)
+            view(chat, id, link.clone(), under, cx, theme, ladder)
         })
         .collect()
 }
@@ -30,7 +40,7 @@ pub(crate) fn view(
     chat: &Conversation,
     id: String,
     link: String,
-    arriving: bool,
+    under: Under,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -78,17 +88,25 @@ pub(crate) fn view(
         line: working_view::line(format!("{id}-stands"), &line, None, theme, &its_line)
             .into_any_element(),
     });
+    let unfolded = chat.card_open(&id, &link);
     let card = LinkCard {
         link: &link,
         label,
         caption: message.as_ref().and_then(|card| card.caption.as_deref()),
         standing,
-        unfolded: chat.card_open(&id, &link),
+        unfolded,
         whole: chat.offer_stands(&link).whole,
-        arriving,
+        arriving: under.arrives,
         slim: chat.full_width,
         frame_h: crate::peek::embed_cap,
     };
-    let card = design::link_card(&id, card, ladder, theme, toggle, open);
-    card.bg(theme.background).into_any_element()
+    let widest = match unfolded {
+        true => super::full::COLUMN,
+        false => design::widths::DETAIL,
+    };
+    design::link_card(&id, card, ladder, theme, toggle, open)
+        .max_w(widest)
+        .when(under.is_own, Styled::ml_auto)
+        .bg(theme.background)
+        .into_any_element()
 }

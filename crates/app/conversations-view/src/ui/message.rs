@@ -997,6 +997,13 @@ impl<'a> Whose<'a> {
         }
     }
 
+    pub(crate) fn under(self) -> super::embedded::Under {
+        super::embedded::Under {
+            arrives: self.arrives,
+            is_own: self.is_own,
+        }
+    }
+
     pub(crate) fn at(self, block: usize, blocks: &[Block]) -> Self {
         let last = block + 1 == blocks.len();
         Self {
@@ -1113,7 +1120,7 @@ fn piece_view(
             chat,
             id,
             link,
-            whose.arrives,
+            whose.under(),
             cx,
             theme,
             &chat.layout.ladder,

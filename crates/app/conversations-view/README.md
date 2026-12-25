@@ -265,6 +265,17 @@ An embedder that hears nothing gets the defaults: no unread line, threads below 
 Fields and variants are only appended, and both sides read with `frame::decode`, which takes the
 prefix it knows, so an embedder and this view on different Sets still read each other.
 
+## How wide a link's card is
+
+The card of what a message links stands under it whether its words write the link, the thing links the
+message itself or an agent made the thing on its way there, and one place says how wide it is
+(`ui/embedded.rs`). Folded, it is at most as wide as a link's preview (design width DETAIL), so how its
+thing stands and how long ago stay near its title in the widest pane, and the cards of one message
+are as wide as each other. Open, it holds a whole page or task, so it takes up to the 768 px words are
+read along (`full::COLUMN`), wider than a page's own column. It begins at the words' left edge both
+ways, or, among the reader's own words where those stand at the right, ends at their right edge. A pane
+narrower than that, a phone's too, gives it all of its width.
+
 ## Links to messages
 
 A bare link to a message on this network is drawn as the view SDK's link card, as any bare link
@@ -485,8 +496,8 @@ the hover's actions, the arrows' cells and an author's status stay as they were:
 
 - A ground means one thing: the reader's own, their words and the field they write in. Their words stand
   in a soft box at the right with their time at its left, under no face and no name, and what they hand
-  over stands outside it, so no box holds another: a card, a table and code as wide as the pane, a
-  picture and a file at the right, as wide as they are (`full::own`). Anyone else's run from edge to
+  over stands outside it, so no box holds another: a table and code as wide as the pane, a link's
+  card, a picture and a file at the right, as wide as they are (`full::own`). Anyone else's run from edge to
   edge under one line: a face, the name at the words' size, and the time.
 - A line as wide as the pane, or as the column on a desktop, parts two messages that both stand bare,
   since neither has a ground to end at. It is stronger than a figure's rules, which stop at the words'
