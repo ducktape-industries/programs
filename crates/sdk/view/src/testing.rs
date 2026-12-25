@@ -533,6 +533,7 @@ pub fn assert_fits(
     );
 }
 
+mod beside;
 mod context;
 mod fake_host;
 mod felt;
@@ -543,6 +544,7 @@ mod relay;
 #[cfg(feature = "scenario")]
 mod replay;
 mod screens;
+pub(crate) use beside::assert_widths_stand_in_rows;
 pub use context::{TestAppContext, TickReport, VIEWPORT};
 pub use screens::{Screen, export_screens, screens};
 

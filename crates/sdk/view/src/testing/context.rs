@@ -420,6 +420,9 @@ impl TestAppContext {
         let eased = super::eased_looks(self.tree.as_ref(), &self.styles);
         super::assert_lengths_ease(&self.eased, &eased);
         self.eased = eased;
+        if let Some(tree) = &self.tree {
+            super::assert_widths_stand_in_rows(tree, &self.styles);
+        }
         if let (true, Some(tree)) = (self.touch, &self.tree) {
             super::assert_rows_tick(tree, &self.styles);
         }

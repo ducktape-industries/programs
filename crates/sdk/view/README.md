@@ -1604,6 +1604,9 @@ Nothing is cut there that is written nowhere else, and no button ends up past th
   `design::wraps(row, &ladder)` puts a row's parts under each other there, its words made with
   `design::beside(..)` so they take a line of their own. `design::tall(control, height, &ladder)` is a
   height that grows there. The kit's rows, buttons, menus, segments and heads are made of these.
+- Words made with `design::beside(..)` or `design::room(..)` stand in a row, never in a column: there the
+  width they ask for is a height, with a hole under them. A test's frame that has them in one fails
+  (`src/testing/beside.rs`). A part drawn both in a row and in a column is made so where the row takes it.
 - A row of your own with a least height, in a column that scrolls, is `.flex_none()`: a column with more
   rows than room presses each down to that height, and words on a second line are drawn over the next row.
 - A row of a `uniform_list` is as tall as the first one, so its words stay cut there and are said whole

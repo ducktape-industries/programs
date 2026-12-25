@@ -177,3 +177,24 @@ fn a_rows_words_shrink_before_what_stands_beside_them() {
     assert_eq!(words.min_size.width, Some(gpui::Length::from(px(0.))));
     assert!(words.flex_shrink > Some(1.));
 }
+
+#[derive(Default, Serialize, Deserialize)]
+struct Tall;
+
+impl View for Tall {
+    const NAME: &'static str = "Tall";
+}
+
+impl Render for Tall {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let title = design::beside(div().id("title")).child("Release planning");
+        let column = div().id("column").flex().flex_col();
+        column.child(title).child("3 things")
+    }
+}
+
+#[test]
+#[should_panic(expected = "stand in a column")]
+fn words_that_ask_for_a_width_are_refused_in_a_column() {
+    TestAppContext::new().open::<Tall>();
+}

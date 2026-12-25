@@ -65,7 +65,8 @@ fn words() -> Div {
 }
 
 fn title(said: &str, lines: usize, look: &Look) -> Div {
-    let said = design::beside(div())
+    let said = div()
+        .min_w_0()
         .text_type(look.sizes.title)
         .font_weight(FontWeight::MEDIUM)
         .child(said.to_owned());
@@ -78,7 +79,7 @@ fn titled(line: &Line, lines: usize, look: &Look) -> Div {
         .flex()
         .items_start()
         .gap_x(rem(12.))
-        .child(title(&line.title, lines, look))
+        .child(design::beside(title(&line.title, lines, look)))
         .child(
             worded(sizes.small, theme.faint, line.aside.clone())
                 .flex_none()
@@ -306,7 +307,7 @@ impl Front {
             match sizes.wide {
                 true => row
                     .items_center()
-                    .child(title(&piece.title, 1, &look))
+                    .child(design::beside(title(&piece.title, 1, &look)))
                     .child(does.w(DOES_ACROSS).flex_none()),
                 false => row.child(words().child(title(&piece.title, 2, &look)).child(does)),
             }

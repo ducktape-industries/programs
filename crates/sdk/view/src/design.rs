@@ -560,7 +560,7 @@ const WORDS_BESIDE: Rems = rem(128.);
 
 pub(crate) const NARROW: Rems = rem(::design::width::PHONE);
 
-const WORDS_YIELD: f32 = 1000.;
+pub(crate) const WORDS_YIELD: f32 = 1000.;
 
 pub fn beside<E: Styled>(words: E) -> E {
     room(words, WORDS_BESIDE)
