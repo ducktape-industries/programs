@@ -60,10 +60,9 @@ pub(crate) fn replies(
     let mut rows = Vec::with_capacity(count);
     let shared = crate::ui::message::Shared::of(chat);
     for (at, reply) in replies.iter().enumerate() {
-        let which = chat.which_of(pane, at, count);
         let look = (theme, ladder);
         let heard = crate::heard::line(chat, pane, reply, Vec::new());
-        let row = super::message::row(chat, reply, pane, (which, heard), &shared, cx, look);
+        let row = super::message::row(chat, reply, pane, (at, heard), &shared, cx, look);
         rows.push(crate::listing::edged(
             chat,
             pane,
@@ -74,7 +73,11 @@ pub(crate) fn replies(
             look,
         ));
     }
-    div()
+    let list = div()
+        .id("chat-thread-replies")
+        .role(Role::Feed)
+        .aria_label(crate::ui::full::held_in(pane));
+    chat.holding(pane, count, list)
         .w_full()
         .flex()
         .flex_col()

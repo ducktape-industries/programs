@@ -561,7 +561,8 @@ the hover's actions, the arrows' cells and an author's status stay as they were:
   and the cell answers a reader's ask for its menu (`with_its_menu`). On a phone the row is an `Article`,
   read whole and stopped at once, with the same menu. A new mark on a message goes into `line`. Who
   wrote it is said by `ChatMessage::spoken`, which is "account 7" until the name is read; `author` is
-  what the eye sees, and is blank until then.
+  what the eye sees, and is blank until then. In a pane read whole a message says which it is (`placed`)
+  and its list alone of how many (`holding`), so one that comes changes no message but the last.
 - **What comes while the person is elsewhere is told once a pane** (`told`, from each pane's `Drawn`): a
   message that came, by who wrote it and its first line, since a long one cannot be cut short; the
   reader's own, sent or not; an agent that begins, where it answers the reader or stands at the end. What

@@ -77,22 +77,50 @@ fn a_message_is_read_as_one_line_with_who_what_when_and_what_became_of_it() {
 }
 
 #[test]
-fn a_message_says_which_of_how_many_it_is_only_where_the_room_is_read_from_its_start() {
-    for touch in [false, true] {
+fn a_message_says_which_it_is_and_its_list_of_how_many_only_where_the_room_is_read_whole() {
+    for (touch, list) in [(false, LIST), (true, "chat-timeline")] {
         let (mut cx, view, talk) = opened_at(&general());
         cx.simulate_touch(touch);
         cx.run_until_parked();
         let count = talk.rows.borrow().len();
-        for (has_older, which) in [(true, (None, None)), (false, (Some(3), Some(count)))] {
+        let whole = (Some(3), Some(count));
+        for (older, newer, which) in [
+            (true, false, (None, None)),
+            (false, true, (None, None)),
+            (false, false, whole),
+        ] {
             cx.update(&view, |chat, _, cx| {
                 let room = chat.room.as_mut().expect("the room it reads");
-                room.has_older = has_older;
+                (room.has_older, room.landed) = (older, newer);
                 cx.notify();
             });
             cx.run_until_parked();
             let row = &cx.interactivity("chat-message-m3-row").aria;
-            assert_eq!((row.position_in_set, row.size_of_set), which);
+            let of = cx.interactivity(list).aria.size_of_set;
+            assert_eq!((row.position_in_set, of), which, "touch {touch}");
+            assert_eq!(row.size_of_set, None, "touch {touch}");
         }
+    }
+}
+
+#[test]
+fn a_message_that_comes_leaves_the_rows_over_the_last_as_they_were() {
+    for (touch, list) in [(false, LIST), (true, "chat-timeline")] {
+        let (mut cx, view, talk) = opened_at(&general());
+        cx.simulate_touch(touch);
+        cx.update(&view, |chat, _, cx| {
+            chat.room.as_mut().expect("the room it reads").has_older = false;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let rows = |cx: &TestAppContext| {
+            ["m1", "m2"].map(|id| cx.node(&format!("chat-message-{id}-row")).clone())
+        };
+        let (were, held) = (rows(&cx), cx.interactivity(list).aria.size_of_set);
+        comes(&mut cx, &talk, row(4, 8, "a fourth"));
+        let holds = cx.interactivity(list).aria.size_of_set;
+        assert_eq!(holds, held.map(|held| held + 1), "touch {touch}");
+        assert!(rows(&cx) == were, "touch {touch}");
     }
 }
 

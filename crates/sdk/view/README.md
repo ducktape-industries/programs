@@ -1626,6 +1626,8 @@ What a pointer does by going over a thing, or by pressing it, a key does too, an
   takes the keyboard itself.
 - A place is counted from 1, as ARIA counts it: `aria_position_in_set`, `aria_row_index`,
   `aria_column_index` and `aria_level` alike. The host turns it into what each system counts from.
+- How many there are is the list's to say, once (`aria_size_of_set` on it), where rows come as they are
+  watched. A row that says it changes with each that comes, and so is drawn again.
 - A press of a list that does nothing now is `.idle()` in its `design::Presses`: the arrows still reach it,
   so what it is can be read.
 

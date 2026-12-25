@@ -227,10 +227,7 @@ pub(super) fn grid(
             Pane::Thread(_) => "chat-thread-list",
         },
         Role::Grid,
-        match pane {
-            Pane::Timeline => "Messages",
-            Pane::Thread(_) => "Replies",
-        },
+        full::held_in(pane),
     )
     .active(at, messages.len())
     .cells(cell)
@@ -292,6 +289,7 @@ pub(super) fn grid(
     }));
     let items = composite.items();
     let grid = (composite.build()).aria_description(words::SHOWS_ITS_ACTIONS);
+    let grid = chat.holding(pane, messages.len(), grid);
     let asked = messages
         .get(at)
         .filter(|message| !message.pending && !message.deleted)
@@ -452,7 +450,6 @@ fn rows(
             false => marks,
         };
         let active = (active_id.as_ref() == Some(&message.id)).then_some(cell);
-        let which = chat.which_of(pane, at, messages.len());
         let stands = (original_indices[at], at + 1 == messages.len());
         if let Some(burst) = group.as_ref().filter(|burst| !burst.expanded) {
             let id = message.id.clone();
@@ -461,7 +458,7 @@ fn rows(
             let row = div()
                 .id(format!("chat-message-{id}-row"))
                 .role(Role::Row)
-                .map(|row| which.said_by(row))
+                .map(|row| chat.placed(pane, at, row))
                 .w_full()
                 .flex()
                 .flex_col()
@@ -502,7 +499,7 @@ fn rows(
         let body = (body.by_deps_of(chat.files_held()))
             .by_deps_of(chat.clock_held())
             .into_any_element();
-        let row = message::row(chat, &shown, pane, which, body, cx);
+        let row = message::row(chat, &shown, pane, at, body, cx);
         let seq = shown.seq;
         let unfolded_below = pane == Pane::Timeline;
         let thread = unfolded_below

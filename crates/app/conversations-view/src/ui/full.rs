@@ -41,29 +41,29 @@ impl Conversation {
         })
     }
 
-    pub(super) fn which_of(&self, pane: Pane, at: usize, read: usize) -> Which {
+    fn is_read_whole(&self, pane: Pane) -> bool {
         let has_newer = self.room.as_ref().is_some_and(|room| match pane {
             Pane::Timeline => room.landed,
             Pane::Thread(root) => (room.threads.get(root)).is_some_and(|thread| thread.has_newer),
         });
-        let from_the_start = !self.has_older(pane);
-        Which {
-            place: from_the_start.then_some(at + 1),
-            of: (from_the_start & !has_newer).then_some(read),
-        }
+        !self.has_older(pane) & !has_newer
+    }
+
+    pub(super) fn holding(&self, pane: Pane, read: usize, list: Stateful<Div>) -> Stateful<Div> {
+        list.when(self.is_read_whole(pane), |list| list.aria_size_of_set(read))
+    }
+
+    pub(super) fn placed(&self, pane: Pane, at: usize, row: Stateful<Div>) -> Stateful<Div> {
+        row.when(self.is_read_whole(pane), |row| {
+            row.aria_position_in_set(at + 1)
+        })
     }
 }
 
-#[derive(Clone, Copy)]
-pub(crate) struct Which {
-    place: Option<usize>,
-    of: Option<usize>,
-}
-
-impl Which {
-    pub(super) fn said_by(self, row: Stateful<Div>) -> Stateful<Div> {
-        row.when_some(self.place, |row, place| row.aria_position_in_set(place))
-            .when_some(self.of, |row, of| row.aria_size_of_set(of))
+pub(super) fn held_in(pane: Pane) -> &'static str {
+    match pane {
+        Pane::Timeline => "Messages",
+        Pane::Thread(_) => "Replies",
     }
 }
 

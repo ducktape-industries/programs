@@ -95,7 +95,10 @@ fn drawn(
         return frame.child(scene).into_any_element();
     }
     let timeline = pane == Pane::Timeline;
-    frame
+    let listing = chat.listing(pane);
+    let count = listing.as_ref().map_or(0, |listing| listing.messages.len());
+    let list = frame.role(Role::Feed).aria_label(full::held_in(pane));
+    chat.holding(pane, count, list)
         .when_some(
             room.older_failed
                 .as_deref()
@@ -109,7 +112,7 @@ fn drawn(
                 ))
             },
         )
-        .children((chat.listing(pane)).map(|listing| rows(chat, pane, listing, cx, theme, ladder)))
+        .children(listing.map(|listing| rows(chat, pane, listing, cx, theme, ladder)))
         .when(timeline && chat.older_loading(), |frame| {
             let label = waiting("chat-load-older", words::LOADING_OLDER, theme, ladder)
                 .bg(theme.background);
@@ -274,11 +277,10 @@ fn rows(
             };
             let count =
                 (pane.root() == Some(message.seq)).then(|| replies(message, &theme, &ladder));
-            let which = chat.which_of(pane, at, messages.len());
             let look = (&theme, &ladder);
             let mut original = || {
                 let heard = crate::heard::line(chat, pane, message, Vec::new());
-                let row = message::row(chat, message, pane, (which, heard), &shared, cx, look);
+                let row = message::row(chat, message, pane, (at, heard), &shared, cx, look);
                 let thread = (pane == Pane::Timeline)
                     .then(|| crate::ui::below::thread(chat, message.seq, true, cx, &theme, &ladder))
                     .flatten();
