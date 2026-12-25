@@ -92,10 +92,9 @@ impl Chat {
         cx.observe(&inbox, |chat, _, cx| chat.settle_named(cx))
             .detach();
         cx.subscribe(&inbox, |chat, _, moved, cx| {
-            chat.inbox_open = false;
-            if let Moved::Opened { room, seq } = moved {
-                chat.search_clear();
-                chat.open_at(room.clone(), *seq, cx);
+            match moved {
+                Moved::Opened { room, seq } => chat.follow_route(room.clone(), *seq, cx),
+                Moved::Closed => chat.close_inbox(),
             }
             cx.notify();
         })
@@ -109,6 +108,11 @@ impl Chat {
         }
         self.inbox_open = true;
         cx.notify();
+    }
+
+    pub(crate) fn close_inbox(&mut self) {
+        self.inbox_open = false;
+        self.visits.replaces();
     }
 
     // The open Inbox is drawn again by a block's time only as a row's age reads otherwise.

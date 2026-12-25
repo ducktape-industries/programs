@@ -1,10 +1,12 @@
 //! Chat's part in its window's history, which the host keeps: the place chat names (the open room,
-//! the thread beside it and which visit it is; none is its root), a route followed, and the place
-//! the host returns it to.
+//! the thread beside it and which visit it is, or the Inbox; none is its root, the room list), a link
+//! followed, and the place the host returns it to.
 use borsh::{BorshDeserialize, BorshSerialize};
 use view::prelude::*;
 
 use crate::Chat;
+
+const INBOX: &[u8] = b"inbox";
 
 #[derive(BorshSerialize, BorshDeserialize)]
 struct Place {
@@ -67,7 +69,11 @@ impl Chat {
                 self.visit.returned(place.visit);
                 self.stand_at(place.room, place.thread, cx);
             }
-            None => self.close_room(),
+            None if place == INBOX => self.open_inbox(cx),
+            None => {
+                self.close_room();
+                self.close_inbox();
+            }
         }
         cx.notify();
     }
@@ -75,6 +81,7 @@ impl Chat {
     pub(crate) fn settle_visit(&mut self, cx: &mut Context<Self>) {
         let place = match &self.room {
             Some(room) => place_of(&room.id, room.thread, self.visit.shown()),
+            None if self.inbox_open => INBOX.to_vec(),
             None => Vec::new(),
         };
         let depth = self.pages().depth();

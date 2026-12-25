@@ -290,7 +290,7 @@ impl Chat {
             Page::Thread => self.close_thread_beside(cx),
             Page::Room => self.close_room(),
             Page::Search => self.search_clear(),
-            Page::Inbox => self.inbox_open = false,
+            Page::Inbox => self.close_inbox(),
             // a dialog above: closed first
             Page::New | Page::NewMessage | Page::Browse | Page::Rooms => {}
         }

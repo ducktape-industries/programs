@@ -245,6 +245,29 @@ fn search_asks_on_the_search_key_and_a_hit_opens_its_room_over_the_page() {
 }
 
 #[test]
+fn a_room_a_search_found_by_name_opens_over_the_page_and_back_returns_to_it() {
+    let (mut cx, _) = phone();
+    answer_both(&cx.host(), |query| {
+        Ok(match query {
+            Asked::Talk(conversations::Query::TextSearch { .. }) => {
+                Answer::Talk(conversations::Reply::TextHits(page(Vec::new())))
+            }
+            query => chat_reply(query),
+        })
+    });
+    cx.simulate_click("Search");
+    cx.simulate_input("search", "general");
+    cx.simulate_submit("search");
+    cx.run_until_parked();
+    cx.simulate_click("chat-search-room-general");
+    cx.run_until_parked();
+    assert!(cx.find("chat-room-page").is_some());
+    cx.simulate_back();
+    assert!(cx.find("chat-search-page").is_some());
+    assert!(cx.find("chat-search-room-general").is_some());
+}
+
+#[test]
 fn a_search_field_is_one_box_with_its_magnifier_in_it() {
     let (mut cx, _view) = phone();
     cx.simulate_click("chat-rooms-search");

@@ -129,7 +129,7 @@ fn rooms(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) ->
         let room = info.channel.id.clone();
         let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
             cx.notify();
-            chat.choose(room.clone(), cx)
+            chat.open(room.clone(), cx)
         });
         let name = info.channel.name.clone();
         let hash = design::icon("hash", ladder.icon_row).text_color(theme.muted);

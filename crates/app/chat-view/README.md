@@ -106,8 +106,12 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   until it is shown. A page the phone's stack still holds is open under the page over it, so its
   frame is told nothing and stays live. Another reader starts with neither.
 - Back (`history.rs`) is the window's, which the host keeps across every view: chat names its place
-  as it settles (the open room, the thread beside it and the visit's number; none is its
-  root) and opens the place the host returns it to. On the phone a page chat pushed pops in chat and
+  as it settles (the open room, the thread beside it and the visit's number, or the Inbox; none is
+  its root, the room list) and opens the place the host returns it to. A message opened in the Inbox
+  is followed as a link is, so Back from its room shows the Inbox again. Search, New channel, New
+  message and Browse channels name no place: they stand over the list and are done with once a room
+  opens, save the phone's search page, which the room it found opens over and Back uncovers. On the
+  phone a page chat pushed pops in chat and
   replaces its visit, and the page a route or a return landed on, a room or a thread, is left by the
   window's Back while a visit is before it and for the page under it when none is
   (`view::Visits`); under a pointer the room has no Back of its own. A closed room or thread

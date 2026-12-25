@@ -6,10 +6,14 @@ use std::rc::Rc;
 use chat::{Principal, Query};
 use conversations::{MsgRow, Op};
 use view::Theme;
-use view::methods::{ClipboardWrite, HostSession, KeyState, Session, Submit, WatchKey};
+use view::methods::{
+    ClipboardWrite, HostNavigate, HostReturn, HostSession, KeyState, Navigation, Session, Submit,
+    WatchKey,
+};
 use view::testing::TestAppContext;
 
 use super::*;
+use crate::Page;
 use crate::tests::{
     Answer, Asked, answer_both, channel, chat_reply, configure, page, seat, session,
 };
@@ -30,10 +34,11 @@ fn desk_with(saved: Vec<conversations::SavedMessage>) -> (TestAppContext, Entity
     desk_keeping(Kept::new(saved.into()), Rc::new(RefCell::new("General")))
 }
 
-fn desk_keeping(
+fn chat_keeping(
     saved: Kept,
     general: Rc<RefCell<&'static str>>,
-) -> (TestAppContext, Entity<Inbox>) {
+    touch: bool,
+) -> (TestAppContext, Entity<Chat>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     answer_both(&cx.host(), move |query| {
@@ -49,7 +54,19 @@ fn desk_keeping(
         })
     });
     let view = cx.open::<Chat>();
+    if touch {
+        cx.simulate_touch(true);
+        cx.simulate_resize(390., 844.);
+    }
     seat(&mut cx);
+    (cx, view)
+}
+
+fn desk_keeping(
+    saved: Kept,
+    general: Rc<RefCell<&'static str>>,
+) -> (TestAppContext, Entity<Inbox>) {
+    let (mut cx, view) = chat_keeping(saved, general, false);
     cx.simulate_click("chat-sidebar-inbox");
     cx.run_until_parked();
     let inbox = view.read(|chat| chat.inbox.clone());
@@ -329,4 +346,74 @@ fn an_inbox_nobody_reads_says_why() {
     cx.run_until_parked();
     assert!(cx.find("desk-nobody").is_some(), "{:?}", cx.texts());
     assert!(cx.find("desk-saved-loading").is_none(), "it reads nothing");
+}
+
+fn last_step(cx: &TestAppContext) -> Option<Navigation> {
+    cx.host().requests::<HostNavigate>().pop()
+}
+
+fn top(view: &Entity<Chat>) -> Page {
+    view.read(|chat| *chat.pages().top())
+}
+
+fn inbox_visited(touch: bool) -> (TestAppContext, Entity<Chat>, Vec<u8>) {
+    let general = Rc::new(RefCell::new("General"));
+    let (mut cx, view) = chat_keeping(Kept::new(two_saved().into()), general, touch);
+    cx.simulate_click(match touch {
+        true => "chat-rooms-inbox",
+        false => "chat-sidebar-inbox",
+    });
+    cx.run_until_parked();
+    let Some(Navigation::Visit(inbox)) = last_step(&cx) else {
+        panic!("the Inbox is a step from the rooms");
+    };
+    (cx, view, inbox)
+}
+
+#[test]
+fn back_from_a_message_opened_in_the_inbox_shows_the_inbox_and_then_the_rooms() {
+    for touch in [false, true] {
+        let (mut cx, view, inbox) = inbox_visited(touch);
+        cx.simulate_click("desk-saved-general-5");
+        cx.run_until_parked();
+        assert_eq!(top(&view), Page::Room);
+        let Some(Navigation::Visit(room)) = last_step(&cx) else {
+            panic!("the message is a step from the Inbox");
+        };
+        if touch {
+            assert_eq!(cx.back_handler(), None, "Back there is the window's");
+            cx.simulate_click("chat-room-page-back");
+            cx.run_until_parked();
+            assert_eq!(last_step(&cx), Some(Navigation::Back));
+        }
+        let rooms = Vec::new();
+        for (place, leads_to) in [
+            (&inbox, Page::Inbox),
+            (&room, Page::Room),
+            (&inbox, Page::Inbox),
+            (&rooms, Page::Rooms),
+            (&inbox, Page::Inbox),
+        ] {
+            cx.host().stream::<HostReturn>().send(place.clone());
+            cx.run_until_parked();
+            assert_eq!(top(&view), leads_to);
+            let is_listed = cx.find("desk-saved-general-5").is_some();
+            assert_eq!(is_listed, leads_to == Page::Inbox);
+            assert_eq!(last_step(&cx), Some(Navigation::Replace(place.clone())));
+        }
+    }
+}
+
+#[test]
+fn an_inbox_closed_by_its_own_back_leaves_its_visit_to_the_rooms() {
+    for (touch, swiped) in [(false, false), (true, false), (true, true)] {
+        let (mut cx, view, _inbox) = inbox_visited(touch);
+        match swiped {
+            true => cx.simulate_back(),
+            false => cx.simulate_click("desk-saved-back"),
+        }
+        cx.run_until_parked();
+        assert_eq!(top(&view), Page::Rooms);
+        assert_eq!(last_step(&cx), Some(Navigation::Replace(Vec::new())));
+    }
 }
