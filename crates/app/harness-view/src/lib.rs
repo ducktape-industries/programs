@@ -59,7 +59,7 @@ use view::prelude::*;
 use create::Draft;
 use detail::Detailed;
 use fence_view::Fences;
-use harness_contract::{Asking, ThreadRow};
+use harness_contract::Asking;
 use identity_contract::Contract as Identity;
 pub use look::Look;
 use offers::Offers;
@@ -316,13 +316,6 @@ pub(crate) fn log_refused(host: &Host, what: &str, refusal: &Error) {
     host.log(format!("{}: {what} refused: {refusal}", Agents::NAME));
 }
 
-pub(crate) fn thread_state(thread: &ThreadRow) -> State {
-    match !thread.closed && thread.asking != Asking::Idle {
-        true => State::Working,
-        false => State::Idle,
-    }
-}
-
 pub(crate) fn agent_state(card: &read::Card) -> State {
     let asks_a_model = crate::words::runs_here(&card.setup.configured);
     match (asks_a_model, card.serving) {
@@ -330,10 +323,7 @@ pub(crate) fn agent_state(card: &read::Card) -> State {
         (true, Some(0)) => return State::NoNode,
         _ => {}
     }
-    let working = card
-        .asking
-        .iter()
-        .any(|said| thread_state(&said.thread) == State::Working);
+    let working = !card.at_work.is_empty();
     let (goes_on, stopped): (Vec<_>, Vec<_>) =
         card.failing.iter().partition(|failing| failing.goes_on);
     match (!stopped.is_empty(), working || !goes_on.is_empty()) {
@@ -393,7 +383,10 @@ impl Agents {
 }
 
 fn runs_a_tool(card: &read::Card) -> bool {
-    (card.asking.iter()).any(|said| !said.thread.closed && said.thread.asking == Asking::Running)
+    let mut asking = card.asking.iter();
+    let mut at_work = card.at_work.iter();
+    asking.any(|said| said.thread.asking == Asking::Running)
+        || at_work.any(|one| matches!(one.does, Some(working_view::Doing::Tool { .. })))
 }
 
 impl View for Agents {
@@ -480,7 +473,7 @@ impl Agents {
         let stats = self.stats.take();
         let stats = stats.unwrap_or_else(|| cx.new(|_| stats::State::default()));
         let offers = cx.new(|_| Offers::default());
-        let roll = cx.new(|_| Roll::of(rooms.clone(), tip, self.me));
+        let roll = cx.new(|cx| Roll::of(rooms.clone(), tip, self.me, cx));
         usage.update(cx, |usage, _| usage.worn(look));
         let walked = cx.new(|_| walked::Walked::default());
         stats.update(cx, |stats, _| stats.begins(rooms.clone(), walked.clone()));

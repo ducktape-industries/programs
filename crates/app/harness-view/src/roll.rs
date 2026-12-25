@@ -4,11 +4,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use harness_contract::AgentNow;
+use harness_contract::{AgentNow, WorkNow};
 use view::prelude::*;
+use working_view::Doing;
 
 use crate::lately;
-use crate::read::{self, Card, Index, Rooms, Roster, Seated};
+use crate::read::{self, Card, Index, Rooms, Roster, Seated, Working};
 use crate::slot::Slot;
 use crate::words::{last_moved, read_otherwise};
 
@@ -47,6 +48,10 @@ pub(crate) struct Roll {
     index: Slot<Index>,
     index_is_of: Whom,
     doing: BTreeMap<u64, Slot<AgentNow>>,
+    everyone_at_work: Slot<Vec<WorkNow>>,
+    turns: Slot<BTreeMap<u64, Doing>>,
+    turns_of: Vec<u64>,
+    settles: bool,
     /// How many accounts of each provider an agent asks are ready.
     serving: BTreeMap<String, Slot<usize>>,
     /// Whether any provider is ready, which only an empty list asks.
@@ -56,8 +61,8 @@ pub(crate) struct Roll {
 }
 
 impl Roll {
-    pub(crate) fn of(rooms: Rooms, now: u64, reader: Option<u64>) -> Self {
-        Self {
+    pub(crate) fn of(rooms: Rooms, now: u64, reader: Option<u64>, cx: &mut Context<Self>) -> Self {
+        let mut roll = Self {
             drawn: Whom::Every,
             rests_on: Whom::One(None),
             roster: Loadable::Idle,
@@ -66,11 +71,17 @@ impl Roll {
             index: Slot::default(),
             index_is_of: Whom::One(None),
             doing: BTreeMap::new(),
+            everyone_at_work: Slot::default(),
+            turns: Slot::default(),
+            turns_of: Vec::new(),
+            settles: false,
             serving: BTreeMap::new(),
             model_ready: Slot::default(),
             reader,
             rooms,
-        }
+        };
+        roll.follow_the_work(cx);
+        roll
     }
 
     pub(crate) fn read_by(&mut self, reader: Option<u64>, cx: &mut Context<Self>) {
@@ -100,6 +111,10 @@ impl Roll {
         if self.model_ready.refused.is_some() {
             self.model_ready = Slot::default();
         }
+        if self.turns.refused.is_some() {
+            self.turns_of.clear();
+        }
+        self.follow_the_work(cx);
         if self.rests_on.is_known() {
             self.follow_index(cx);
             self.follow_agents(cx);
@@ -159,7 +174,96 @@ impl Roll {
             ));
         }
         self.follow_serving(cx);
+        self.follow_turns_soon(cx);
         self.lay(cx);
+    }
+
+    fn follow_the_work(&mut self, cx: &mut Context<Self>) {
+        if self.everyone_at_work.stands() {
+            return;
+        }
+        self.everyone_at_work.follows = Some(cx.keep(
+            |_: &mut Self, reading| read::everyone_at_work(reading.host()),
+            Self::work_landed,
+        ));
+    }
+
+    fn at_work(&self) -> impl Iterator<Item = &WorkNow> {
+        self.everyone_at_work.read.iter().flatten()
+    }
+
+    fn work_landed(&mut self, read: Result<Vec<WorkNow>, Error>, cx: &mut Context<Self>) {
+        let before = self.everyone_at_work.read.clone().unwrap_or_default();
+        if !self.everyone_at_work.land(read) {
+            return;
+        }
+        let worked = before.iter().map(|one| one.conversation);
+        if !worked.eq(self.at_work().map(|one| one.conversation)) {
+            cx.emit(Moved);
+        }
+        if self.roster.ready().is_none() {
+            self.follow_turns_soon(cx);
+            return self.lay(cx);
+        }
+        let agents = before.iter().chain(self.at_work()).map(|one| one.agent);
+        let agents: BTreeSet<u64> = agents.filter(|agent| self.rests_on.holds(*agent)).collect();
+        for agent in agents {
+            self.stands_anew(agent, cx);
+        }
+    }
+
+    fn asks_no_model(&self, one: &WorkNow) -> bool {
+        let now = self.doing.get(&one.agent);
+        let now = now.and_then(|doing| doing.read.as_ref());
+        now.is_some_and(|now| {
+            let mut asking = now.asking.iter();
+            !asking.any(|said| said.thread.id == one.conversation)
+        })
+    }
+
+    fn follow_turns_soon(&mut self, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.settles, true) {
+            return;
+        }
+        cx.once_all_landed(|roll, cx| {
+            roll.settles = false;
+            roll.follow_turns(cx);
+        })
+        .detach();
+    }
+
+    fn follow_turns(&mut self, cx: &mut Context<Self>) {
+        let mut each = self.doing.values();
+        if each.any(|doing| doing.follows.is_some() && !doing.is_heard()) {
+            return;
+        }
+        let works = self.at_work().filter(|one| self.rests_on.holds(one.agent));
+        let works: Vec<WorkNow> = works
+            .filter(|one| self.asks_no_model(one))
+            .cloned()
+            .collect();
+        let turns_of: Vec<u64> = works.iter().map(|one| one.conversation).collect();
+        if self.turns_of == turns_of {
+            return;
+        }
+        self.turns_of = turns_of;
+        if works.is_empty() {
+            self.turns = Slot::default();
+            return;
+        }
+        let rooms = self.rooms.clone();
+        self.turns.follows = Some(cx.keep(
+            move |_: &mut Self, reading| read::turns(reading.host(), rooms.clone(), works.clone()),
+            |roll, read, cx| {
+                if roll.turns.land(read) {
+                    roll.lay(cx);
+                }
+            },
+        ));
+    }
+
+    pub(crate) fn is_at_work(&self, conversation: u64) -> bool {
+        self.at_work().any(|one| one.conversation == conversation)
     }
 
     fn follow_serving(&mut self, cx: &mut Context<Self>) {
@@ -193,9 +297,13 @@ impl Roll {
         let Some(doing) = self.doing.get_mut(&agent) else {
             return;
         };
-        if !doing.land(read) {
-            return;
+        if doing.land(read) {
+            self.stands_anew(agent, cx);
         }
+    }
+
+    fn stands_anew(&mut self, agent: u64, cx: &mut Context<Self>) {
+        self.follow_turns_soon(cx);
         let card = self.card_of(agent);
         let moved = match (self.roster.ready_mut(), card) {
             (Some(roster), Some(card)) => roster.takes(card, self.now),
@@ -221,6 +329,15 @@ impl Roll {
 
     fn card(&self, seated: &Seated) -> Option<Rc<Card>> {
         let now = self.doing.get(&seated.agent)?.read.as_ref()?;
+        let at_work = self.everyone_at_work.read.as_ref()?.iter();
+        let at_work = at_work.filter(|one| one.agent == seated.agent);
+        let at_work = at_work.map(|one| {
+            let does = self.turns.read.as_ref().filter(|_| self.asks_no_model(one));
+            Working {
+                now: one.clone(),
+                does: does.and_then(|does| does.get(&one.conversation)).cloned(),
+            }
+        });
         let serving = match seated.asks() {
             Some(provider) => Some(*self.serving.get(provider)?.read.as_ref()?),
             None => None,
@@ -233,6 +350,7 @@ impl Roll {
             last_time: now.last_time,
             newest: now.newest.clone(),
             asking: now.asking.clone(),
+            at_work: at_work.collect(),
             failing: failing.cloned().collect(),
             serving,
             under_way: now.under_way.clone(),
@@ -295,7 +413,11 @@ impl Roll {
     fn refusal(&self) -> Option<Error> {
         let doing = self.doing.values().map(|doing| &doing.refused);
         let serving = self.serving.values().map(|serving| &serving.refused);
-        let of_all = [&self.index.refused, &self.model_ready.refused];
+        let of_all = [
+            &self.index.refused,
+            &self.everyone_at_work.refused,
+            &self.model_ready.refused,
+        ];
         let mut refused = of_all.into_iter().chain(doing).chain(serving).flatten();
         refused.next().cloned()
     }

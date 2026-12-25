@@ -270,7 +270,9 @@ fn warnings(view: &Agents, shown: &Transcript, look: &Look) -> Option<Div> {
 fn stands(view: &Agents, shown: &Transcript, look: &Look) -> Stateful<Div> {
     let Look { ladder, theme, .. } = look;
     let row = &shown.thread;
-    let status = status(shown, serving_of(view, row.agent));
+    let record = view.record();
+    let does = record.is_at_work(row.id).then(|| record.doing(row.id));
+    let status = status(shown, serving_of(view, row.agent), does.as_ref());
     let badge = match status.state {
         Some(state) => state_badge("thread-state", state, theme, ladder),
         None => closed_badge("thread-state", theme, ladder),

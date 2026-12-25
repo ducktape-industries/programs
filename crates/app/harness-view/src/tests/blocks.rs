@@ -42,11 +42,11 @@ fn a_turn_sends_its_conversation_alone() {
     let (mut cx, shared) = page_of_scout(Net::default(), "conversations");
     (shared.borrow_mut().topics).push((7, "Payments are slow".into()));
     let (sent, asked) = block(&mut cx);
-    let of_it = [named(7), now_of_the(SCOUT)];
-    assert!(
-        !sent.is_empty() && sent.iter().all(|one| of_it.contains(one)),
-        "{sent:?}"
-    );
+    let its_rows = [named(7), now_of_the(SCOUT)];
+    let of_it = |one: &harness::Query| {
+        matches!(one, harness::Query::AtWork { .. }) || its_rows.contains(one)
+    };
+    assert!(!sent.is_empty() && sent.iter().all(of_it), "{sent:?}");
     assert!(asked.is_empty(), "{asked:?}");
     assert!(cx.has_text("Payments are slow"), "{:?}", cx.texts());
 

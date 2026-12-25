@@ -7,9 +7,9 @@ use std::rc::Rc;
 
 use abi::open::Open;
 use harness_contract::{
-    AgentNow, AgentSetup, Asking, BlobId, Body, Configured, FinalError, Frame, ListedSetup,
-    Partial, Place, ProviderModel, SessionRow, SessionStatus, SessionsOf, Spoken, Tally, ThreadRow,
-    ToolInfo, UnderWay, UnderWayOf, WithheldFrame,
+    ActivityState, AgentNow, AgentSetup, Asking, BlobId, Body, Configured, FinalError, Frame,
+    ListedSetup, Partial, Place, ProviderModel, SessionRow, SessionStatus, SessionsOf, Spoken,
+    Tally, ThreadRow, ToolInfo, TurnNow, UnderWay, UnderWayOf, WithheldFrame, WorkNow,
 };
 use identity_contract::{Ownership, PageRequest};
 use ownership_contract::{Party, Writers};
@@ -17,6 +17,7 @@ use view::accounts::{Names, Principal};
 use view::design::wanted::Wanted;
 use view::host::Page;
 use view::prelude::*;
+use working_view::Doing;
 
 use crate::places::Opening;
 use crate::roll::Whom;
@@ -101,11 +102,20 @@ pub(crate) struct Card {
     pub newest: Option<Spoken>,
     // each open conversation asking, newest first
     pub asking: Vec<Spoken>,
+    pub at_work: Vec<Working>,
     pub failing: Vec<Failing>,
     pub serving: Option<usize>,
     pub under_way: UnderWayOf,
     // "suspended" or "revoked", for an agent that is
     pub note: Option<&'static str>,
+}
+
+/// A conversation at work, as harness says who is, and where its row asks no model what its turn does,
+/// once that is read.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Working {
+    pub now: WorkNow,
+    pub does: Option<Doing>,
 }
 
 impl Roster {
@@ -273,6 +283,37 @@ pub(crate) async fn doing(host: Host, rooms: Rooms, agent: u64) -> Result<AgentN
     let spoken = spoken.filter_map(|said| Place::of_key(&said.thread.place));
     name_rooms(&host, &rooms, spoken).await?;
     Ok(now)
+}
+
+pub(crate) async fn everyone_at_work(host: Host) -> Result<Vec<WorkNow>, Error> {
+    let rows = host.query_all(|page| harness_contract::ask::AtWork { page });
+    Ok(rows.await?.iter().filter_map(Open::read).collect())
+}
+
+pub(crate) fn doing_in(turn: Option<&TurnNow>) -> Doing {
+    let state = match turn {
+        Some(_) => ActivityState::Tools,
+        None => ActivityState::Preparing,
+    };
+    Doing::of(&state, turn)
+}
+
+pub(crate) async fn turns(
+    host: Host,
+    rooms: Rooms,
+    works: Vec<WorkNow>,
+) -> Result<BTreeMap<u64, Doing>, Error> {
+    let conversations = works.iter().map(|one| one.conversation).collect();
+    let turns = harness_contract::ask::TurnsNow { conversations };
+    let places = works.iter().filter_map(|one| one.place.clone());
+    let (turns, _) = futures::try_join!(host.query(turns), name_rooms(&host, &rooms, places))?;
+    let turns: Vec<TurnNow> = turns.iter().filter_map(Open::read).collect();
+    let does = works.iter().map(|one| {
+        let mut turns = turns.iter();
+        let turn = turns.find(|turn| turn.conversation == one.conversation);
+        (one.conversation, doing_in(turn))
+    });
+    Ok(does.collect())
 }
 
 async fn session(host: &Host, thread: u64) -> Result<Option<SessionRow>, Error> {

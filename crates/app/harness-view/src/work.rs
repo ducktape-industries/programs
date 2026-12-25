@@ -3,7 +3,7 @@
 //! say it stands, and its names, read for what is about to be drawn. `Shows` is all the page says.
 use std::collections::{BTreeMap, BTreeSet};
 
-use harness_contract::{Asking, BoundConversation, PageRequest, Place};
+use harness_contract::{BoundConversation, PageRequest, Place};
 use notifications_contract::{PanelMark, PanelsFor};
 use store::standings::{On, Stage, Standing, Tone};
 use view::accounts::{Names, Principal};
@@ -77,11 +77,6 @@ pub(crate) struct Seat {
 }
 
 impl Seat {
-    pub(crate) fn is_asking(&self) -> bool {
-        let open = self.open.as_ref();
-        open.is_some_and(|open| open.asking != Asking::Idle)
-    }
-
     pub(crate) fn last_moved(&self) -> u64 {
         let newest = || self.hours.keys().next_back().copied().unwrap_or_default();
         self.open.as_ref().map_or_else(newest, |row| row.last_time)
@@ -134,7 +129,7 @@ struct Basis {
     from: u64,
     /// The agents whose work is listed.
     listed: BTreeSet<u64>,
-    asking: BTreeSet<u64>,
+    at_work: BTreeSet<u64>,
     failing: BTreeMap<u64, Stands>,
     failed_at: BTreeMap<u64, u64>,
     due: BTreeSet<u64>,
@@ -199,7 +194,7 @@ pub(crate) struct State {
     rooms: Rooms,
 }
 
-/// The agents that moved in the hours `[from, to)`, the conversations asking now and those whose asks
+/// The agents that moved in the hours `[from, to)`, the conversations at work now and those whose asks
 /// go unanswered, whenever that began.
 #[derive(Clone, Debug, PartialEq)]
 struct Day {
@@ -223,7 +218,7 @@ impl Day {
         let failing = around.cards(whose).flat_map(|card| &card.failing);
         Some(Day {
             agents,
-            working: asking_among(around.cards(whose)),
+            working: at_work_among(around.cards(whose)),
             failing: failing.map(|failing| failing.error.thread).collect(),
             from,
             to,
@@ -381,7 +376,7 @@ pub(crate) enum Shelf {
 /// How a piece of work stands.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Stands {
-    /// This conversation of it is asking its model now.
+    /// This conversation of it is at work now.
     Working,
     /// Its model asks go unanswered, for this reason, and nothing asks again.
     Failing(String),
@@ -665,7 +660,7 @@ pub(crate) fn shelf(stands: &Stands, names: &Names, me: Option<u64>) -> Shelf {
 
 pub(crate) fn stood(
     seats: &[&Seat],
-    asking: &BTreeSet<u64>,
+    at_work: &BTreeSet<u64>,
     failing: &BTreeMap<u64, Stands>,
     owner: Option<&Standing>,
     chain: &str,
@@ -676,11 +671,11 @@ pub(crate) fn stood(
     if let Some((at, stands)) = failed {
         return (stands.clone(), Some(at));
     }
-    let at_work = seats
+    let works = seats
         .iter()
-        .position(|seat| asking.contains(&seat.conversation));
-    if at_work.is_some() {
-        return (Stands::Working, at_work);
+        .position(|seat| at_work.contains(&seat.conversation));
+    if works.is_some() {
+        return (Stands::Working, works);
     }
     let stage = owner.map(|owner| &owner.stage);
     if let Some(Stage::Over { word, tone }) = stage {
@@ -710,12 +705,9 @@ pub(crate) fn stood(
     (of_the_work, None)
 }
 
-fn asking_among<'a>(cards: impl Iterator<Item = &'a Card>) -> BTreeSet<u64> {
-    cards
-        .flat_map(|card| &card.asking)
-        .filter(|said| said.thread.asking != Asking::Idle && !said.thread.closed)
-        .map(|said| said.thread.id)
-        .collect()
+fn at_work_among<'a>(cards: impl Iterator<Item = &'a Card>) -> BTreeSet<u64> {
+    let at_work = cards.flat_map(|card| &card.at_work);
+    at_work.map(|one| one.now.conversation).collect()
 }
 
 impl State {
@@ -822,6 +814,11 @@ impl State {
         read.flat_map(BTreeMap::values)
     }
 
+    pub(crate) fn is_at_work(&self, conversation: u64) -> bool {
+        let day = self.asked.as_ref();
+        day.is_some_and(|day| day.working.contains(&conversation))
+    }
+
     /// The conversations of one piece of work, the newest first.
     pub(crate) fn seats_at(&self, about: &About) -> impl Iterator<Item = &Seat> {
         let of = self.pieces.of.get(about).into_iter();
@@ -845,7 +842,7 @@ impl State {
     fn stood_by(&self, about: &About, seats: &[&Seat], basis: &Basis) -> Option<(Lead, Stands)> {
         let owner = self.owners.get(about);
         let said = owner.and_then(Option::as_ref);
-        let (stands, whose) = stood(seats, &basis.asking, &basis.failing, said, &self.chain);
+        let (stands, whose) = stood(seats, &basis.at_work, &basis.failing, said, &self.chain);
         let says_itself = matches!(
             stands,
             Stands::Working | Stands::Failing(_) | Stands::Again(_)
@@ -939,7 +936,7 @@ impl State {
             listed: (around.cards(self.whose).filter(listed))
                 .map(|card| card.setup.agent)
                 .collect(),
-            asking: asking_among(around.cards(self.whose)),
+            at_work: at_work_among(around.cards(self.whose)),
             failing: (failing.iter())
                 .map(|failing| (failing.error.thread, failing.stands()))
                 .collect(),
@@ -1014,7 +1011,7 @@ impl State {
         let since = now.saturating_sub(DAY + HOUR);
         let agent = basis.page.agent();
         let is_of_the_day =
-            |seat: &Seat| seat.last_moved() >= since || basis.asking.contains(&seat.conversation);
+            |seat: &Seat| seat.last_moved() >= since || basis.at_work.contains(&seat.conversation);
         let is_on_the_page = |seat: &&Seat| {
             let stays = basis.failing.contains_key(&seat.conversation)
                 || basis.due.contains(&seat.conversation);
@@ -1050,9 +1047,9 @@ impl State {
         let Some(before) = self.basis.as_ref().filter(|before| basis.lays_over(before)) else {
             return self.pieces.of.keys().cloned().collect();
         };
-        let asking = before.asking.symmetric_difference(&basis.asking);
+        let at_work = before.at_work.symmetric_difference(&basis.at_work);
         let due = before.due.symmetric_difference(&basis.due);
-        let conversations = asking.chain(due);
+        let conversations = at_work.chain(due);
         let conversations = conversations.chain(differing(&before.failing, &basis.failing));
         let seats = conversations.filter_map(|conversation| self.seat(*conversation));
         moved.extend(seats.map(|seat| seat.about.clone()));

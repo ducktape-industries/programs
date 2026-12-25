@@ -1,6 +1,6 @@
 //! One conversation as far as it is read: how it stands, what was said in it, what it made, and how
 //! many steps it had taken by the times a page draws.
-use harness_contract::{Asking, FinalError, PageRequest, StepsBy, ThreadRow, UnderWay};
+use harness_contract::{FinalError, PageRequest, StepsBy, ThreadRow, UnderWay};
 use view::Paged;
 use view::prelude::*;
 
@@ -29,36 +29,11 @@ pub(crate) enum Depth {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Bearing {
     pub row: ThreadRow,
-    pub runs_on: bool,
     pub link: Option<String>,
     pub under_way: Vec<UnderWay>,
     pub failed: Option<FinalError>,
     pub asks_again_by_itself: bool,
     pub by_now: Option<StepsBy>,
-}
-
-impl Bearing {
-    pub(crate) fn works(&self) -> bool {
-        self.runs_on || is_asking(&self.row)
-    }
-
-    pub(crate) fn runs_a_tool(&self) -> bool {
-        self.runs_on || self.row.asking == Asking::Running
-    }
-}
-
-fn is_asking(row: &ThreadRow) -> bool {
-    !row.closed && row.asking != Asking::Idle
-}
-
-async fn runs_on(host: &Host, row: &ThreadRow) -> Result<bool, Error> {
-    if row.closed || is_asking(row) {
-        return Ok(false);
-    }
-    let turns = harness_contract::ask::TurnsNow {
-        conversations: vec![row.id],
-    };
-    Ok(!host.query(turns).await?.is_empty())
 }
 
 async fn bearing(host: Host, thread: u64) -> Result<Option<Bearing>, Error> {
@@ -73,8 +48,7 @@ async fn bearing(host: Host, thread: u64) -> Result<Option<Bearing>, Error> {
         thread,
         page: PageRequest::first(HELD),
     };
-    let (runs_on, links, under_way, failed, by_now) = futures::try_join!(
-        runs_on(&host, &row),
+    let (links, under_way, failed, by_now) = futures::try_join!(
         host.query(link),
         host.query(under_way),
         host.query(harness_contract::ask::FinalError { thread }),
@@ -86,7 +60,6 @@ async fn bearing(host: Host, thread: u64) -> Result<Option<Bearing>, Error> {
     };
     Ok(Some(Bearing {
         row,
-        runs_on,
         link: links.items.into_iter().next().map(|(_, link)| link),
         under_way: under_way.items,
         failed,

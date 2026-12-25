@@ -238,7 +238,7 @@ impl Way {
         let failing = session.failing.as_ref();
         let Told { said, ink, aside } = match (failing, stage) {
             _ if session.closed => told("Closed", Ink::Muted, ago),
-            _ if session.works => {
+            _ if record.is_at_work(session.id) => {
                 let act = record.doing(session.id).act();
                 told("Working now", Ink::Agent, act)
             }

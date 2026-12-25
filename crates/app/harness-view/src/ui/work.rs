@@ -361,7 +361,10 @@ impl Agents {
         let about = About::of_key(self.subject.as_deref()?);
         let work = self.work();
         let here = work.seats_at(&about);
-        let lead = here.max_by_key(|seat| (seat.is_asking(), seat.last_moved(), seat.conversation));
+        let lead = here.max_by_key(|seat| {
+            let works = work.is_at_work(seat.conversation);
+            (works, seat.last_moved(), seat.conversation)
+        });
         lead.map(Lead::of)
     }
 

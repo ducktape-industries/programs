@@ -41,7 +41,7 @@ to nothing, is its own, called by what gave it its work: the thing it was asked 
 its newest ask that day and who said them (`spoken::Given`). The topic its agent set is that agent's
 note to itself and names nothing here. Work with no title is drawn all the same, by the place it is
 bound to, or by its conversation's number. A row speaks for one conversation, its lead: the one that
-stopped, is asking or waits, when that is what the row says, else the newest. The name, the face and
+stopped, is at work or waits, when that is what the row says, else the newest. The name, the face and
 the side of a direct room are the lead's. How a resource stands is its program's to say, through its
 link's standing. A piece of work waits on a person when its program's standing names an account
 identity says is a user, as a task does that names whom it waits for. A question an agent only asked
@@ -103,8 +103,8 @@ the answer stands there once there is one, and until then the kinds of step take
 this page is summed up by a model: every word on it was said by somebody, or is harness's own word for a
 kind of step.
 
-How it stands is `record::How`. It works while its model is asked and, its turn over, while a call it
-made still runs (`TurnsNow`), as harness's `AtWork` has it. "Stopped" is said in red only of what stays
+How it stands is `record::How`. It works while harness says it is at work (`AtWork`), and what it does
+then is its turn's to say (`TurnsNow`). "Stopped" is said in red only of what stays
 so until somebody asks its model again; one harness asks again by itself says that instead. It waits for
 whom its thing's program names, else for the newest work its calls started that goes on, and work that is
 over waits for nothing. A question an agent asked only in words is recorded nowhere, so it reads as the
@@ -168,6 +168,17 @@ ran in it, and a press on the kept hour lets go. The hour under the hand and the
 `day::State`, an entity of their own: told to `work::State`, every hour a hand crosses would lay the
 shelves again. The head above an agent's Work is one line, since its day says the rest, and a phone, which
 has no head there, offers the ways to the agent in its sheet.
+
+Who is at work is harness's to say (`AtWork`), and no row says it: a conversation whose turn is over
+while a call it made still runs is at work, and so is one a voice is being written down for, though
+neither row asks a model. `Roll` asks it once for every agent for as long as it is there, and all take it
+from there: the list and the shelves by an agent's card (`Card::at_work`), a conversation's page and rows
+by `Roll::is_at_work`, which the root hands the record as it settles. The roll says each move of it
+(`roll::Moved`), whether or not a card draws otherwise by it, since a row can be heard before it.
+
+What one at work does is another fact. Its row says it while a model is asked, and otherwise its turn
+does (`TurnsNow`), which the roll asks of those alone whose rows ask none. A tool is said to run only
+where one of the two says so; an agent at work whose turn names no tool is thinking, as Now has it.
 
 A face in the list of agents says what its agent is at: thinking, running something, waiting on
 a person (the newest work it started is a person's to move, as that work's program says), or just

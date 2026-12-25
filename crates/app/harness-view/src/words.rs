@@ -11,12 +11,12 @@ use ownership_contract::{Party, Writers};
 use policy_view::link;
 use view::accounts::{Names, Principal};
 use view::prelude::*;
-use working_view::Waits;
+use working_view::{Doing, Waits};
 
 use crate::places::Opening;
-use crate::read::{Card, Changing, Detail, RoomNames, Transcript, Wait};
+use crate::read::{Card, Changing, Detail, RoomNames, Transcript, Wait, Working};
 use crate::waits::newest_words;
-use crate::{Agents, State, agent_state, thread_state};
+use crate::{Agents, State, agent_state};
 
 /// What accounts and chat's rooms are called, as a screen draws them.
 #[derive(Clone, Copy)]
@@ -134,7 +134,7 @@ fn sentence(card: &Card, called: Called, waits: &Waits, with_topic: bool) -> Str
         },
         (State::Working, _) => {
             let asks_again = card.failing.first();
-            let doing = match (busiest(card), asks_again) {
+            let doing = match (card.at_work.first(), asks_again) {
                 (None, Some(_)) => "asking its model again".to_owned(),
                 _ => doing_words(card, called),
             };
@@ -142,10 +142,7 @@ fn sentence(card: &Card, called: Called, waits: &Waits, with_topic: bool) -> Str
         }
         (State::Idle, _) => (doing_words(card, called), None),
     };
-    let topic = spoken_of(card)
-        .and_then(|said| said.topic.as_deref())
-        .filter(|_| with_topic)
-        .map(quoted);
+    let topic = topic_of(card).filter(|_| with_topic).map(quoted);
     let waiting = newest_words(card, called, waits);
     let parts = [Some(doing), topic, waiting, reason];
     let parts: Vec<String> = parts.into_iter().flatten().collect();
@@ -153,7 +150,7 @@ fn sentence(card: &Card, called: Called, waits: &Waits, with_topic: bool) -> Str
 }
 
 fn doing_words(card: &Card, called: Called) -> String {
-    if let Some(said) = busiest(card) {
+    if let Some(said) = card.asking.first() {
         let thread = &said.thread;
         return format!(
             "in {} · {} since {}",
@@ -161,6 +158,14 @@ fn doing_words(card: &Card, called: Called) -> String {
             asking_lower(thread.asking),
             design::clock(thread.last_time)
         );
+    }
+    if let Some(Working { now, does }) = card.at_work.first() {
+        let place = match &now.place {
+            Some(place) => place_label(now.agent, place, called),
+            None => format!("Conversation {}", now.conversation),
+        };
+        let does = does.as_ref().map(|does| format!(" · {}", does.act()));
+        return format!("in {place}{}", does.unwrap_or_default());
     }
     match card.newest.as_ref() {
         Some(newest) => format!("last in {}", conversation_place(&newest.thread, called)),
@@ -178,17 +183,16 @@ fn stuck_words(failing: &crate::stats::Failing, called: Called) -> String {
     }
 }
 
-fn busiest(card: &Card) -> Option<&Spoken> {
-    let mut open = card.asking.iter().filter(|said| !said.thread.closed);
-    open.find(|said| thread_state(&said.thread) == State::Working)
-}
-
-fn spoken_of(card: &Card) -> Option<&Spoken> {
-    let Some(failing) = card.failing.first() else {
-        return busiest(card).or(card.newest.as_ref());
-    };
+fn topic_of(card: &Card) -> Option<&str> {
     let mut spoken = card.asking.iter().chain(card.newest.as_ref());
-    spoken.find(|said| said.thread.id == failing.error.thread)
+    if let Some(failing) = card.failing.first() {
+        let failed = spoken.find(|said| said.thread.id == failing.error.thread);
+        return failed?.topic.as_deref();
+    }
+    match (card.asking.first(), card.at_work.first()) {
+        (None, Some(one)) => one.now.topic.as_deref(),
+        _ => spoken.next()?.topic.as_deref(),
+    }
 }
 
 pub(crate) fn quoted(topic: &str) -> String {
@@ -203,6 +207,11 @@ fn drawn_of(said: &Spoken) -> impl PartialEq + '_ {
     (thread.id, &thread.place, thread.closed, doing, since, topic)
 }
 
+fn drawn_at_work(one: &Working) -> impl PartialEq + '_ {
+    let Working { now, does } = one;
+    (now.conversation, &now.place, &now.topic, does)
+}
+
 fn drawn(card: &Card, now: u64) -> impl PartialEq + '_ {
     let Card {
         name,
@@ -210,6 +219,7 @@ fn drawn(card: &Card, now: u64) -> impl PartialEq + '_ {
         last_time,
         newest,
         asking,
+        at_work,
         failing,
         serving,
         under_way,
@@ -219,6 +229,7 @@ fn drawn(card: &Card, now: u64) -> impl PartialEq + '_ {
     let spoken = (
         newest.as_ref().map(drawn_of),
         asking.iter().map(drawn_of).collect::<Vec<_>>(),
+        at_work.iter().map(drawn_at_work).collect::<Vec<_>>(),
     );
     (
         name, note, setup, serving, moved, spoken, failing, under_way,
@@ -580,7 +591,7 @@ pub(crate) struct Status {
     pub caption: String,
 }
 
-pub(crate) fn conversation_state(shown: &Transcript, serving: Option<usize>) -> State {
+fn conversation_state(shown: &Transcript, serving: Option<usize>, works: bool) -> State {
     let asks_a_model = shown
         .setup
         .as_ref()
@@ -589,7 +600,8 @@ pub(crate) fn conversation_state(shown: &Transcript, serving: Option<usize>) -> 
     match (asks_a_model, routed, serving) {
         (true, false, _) => State::Unconfigured,
         (true, true, Some(0)) => State::NoNode,
-        _ => thread_state(&shown.thread),
+        _ if works => State::Working,
+        _ => State::Idle,
     }
 }
 
@@ -599,7 +611,14 @@ pub(crate) fn serving_of(view: &Agents, agent: u64) -> Option<usize> {
     card.serving
 }
 
-pub(crate) fn status(shown: &Transcript, serving: Option<usize>) -> Status {
+fn at_work_words(row: &ThreadRow, does: &Doing) -> String {
+    match row.asking {
+        Asking::Idle => design::capital(&does.act()),
+        doing => asking(doing),
+    }
+}
+
+pub(crate) fn status(shown: &Transcript, serving: Option<usize>, does: Option<&Doing>) -> Status {
     let row = &shown.thread;
     let frames = design::plural(row.frames, "frame", "frames");
     let turns_since_a_post = shown
@@ -628,14 +647,14 @@ pub(crate) fn status(shown: &Transcript, serving: Option<usize>) -> Status {
             ),
         };
     }
-    let state = conversation_state(shown, serving);
-    let (words, caption) = match thread_state(row) {
-        State::Working => (
+    let state = conversation_state(shown, serving, does.is_some());
+    let (words, caption) = match does {
+        Some(does) => (
             match row.held {
-                0 => asking(row.asking),
+                0 => at_work_words(row, does),
                 held => format!(
                     "{} · {} waiting",
-                    asking(row.asking),
+                    at_work_words(row, does),
                     design::plural(held, "message", "messages")
                 ),
             },
@@ -647,7 +666,7 @@ pub(crate) fn status(shown: &Transcript, serving: Option<usize>) -> Status {
                 ),
             },
         ),
-        _ => {
+        None => {
             let last = moved_at(row.last_time).map_or_else(String::new, |last| {
                 format!(" · last at {}, {}", design::clock(last), design::day(last))
             });

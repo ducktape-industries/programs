@@ -1,6 +1,6 @@
 //! The shelves are laid a piece at a time: they hold what laying the whole day over would put there,
 //! and of all that is read each move stands again the pieces it may move and no other.
-use harness_contract::WaitFor;
+use harness_contract::{Asking, WaitFor};
 use identity_contract::{Face, Kind};
 
 use super::*;
@@ -50,7 +50,7 @@ struct Told {
     seats: Seats,
     agent: Option<u64>,
     revoked: Option<u64>,
-    asking: BTreeSet<u64>,
+    at_work: BTreeSet<u64>,
     failing: BTreeMap<u64, Stands>,
     failed_at: BTreeMap<u64, u64>,
     due: BTreeSet<u64>,
@@ -94,7 +94,7 @@ impl Told {
             listed: (1..=3)
                 .filter(|agent| Some(*agent) != self.revoked)
                 .collect(),
-            asking: self.asking.clone(),
+            at_work: self.at_work.clone(),
             failing: self.failing.clone(),
             failed_at: self.failed_at.clone(),
             due: self.due.clone(),
@@ -167,8 +167,8 @@ impl Told {
                 }
             }
             (5, Some(seat)) => seat.open = None,
-            (6, _) if !self.asking.remove(&conversation) => {
-                self.asking.insert(conversation);
+            (6, _) if !self.at_work.remove(&conversation) => {
+                self.at_work.insert(conversation);
             }
             (7, _) if self.failing.remove(&conversation).is_none() => {
                 let reason = "No room".to_owned();
@@ -306,7 +306,7 @@ fn what_stopped_or_waits_on_the_reader_stands_whatever_day_it_last_moved() {
 #[test]
 fn a_piece_at_rest_stands_nowhere_before_its_own_program_says_whose_move_it_is() {
     let mut told = Told::of(5..7);
-    told.asking.insert(6);
+    told.at_work.insert(6);
     let (at_rest, at_work) = (at_a_task(5), at_a_task(6));
     told.owners.insert(at_rest.clone(), waits_on(1));
     let mut state = State::default();
@@ -362,9 +362,9 @@ fn a_move_stands_again_the_pieces_it_may_move_and_no_other() {
     let (at_work, at_rest) = (at_a_task(5), About::Conversation(8));
     told.seats.insert(5, seat(5, NOW - 1));
     assert_eq!(again(&told, &mut state), one(&at_work), "it moved");
-    told.asking.insert(8);
+    told.at_work.insert(8);
     assert_eq!(again(&told, &mut state), one(&at_rest), "it is at work");
-    told.asking.remove(&8);
+    told.at_work.remove(&8);
     assert_eq!(again(&told, &mut state), one(&at_rest), "it is no longer");
     told.failing
         .insert(5, Stands::Failing("No room".to_owned()));

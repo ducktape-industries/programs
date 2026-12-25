@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use harness_contract::{ActivityState, Place, Spot};
+use harness_contract::{Asking, Place, Spot};
 use store::standings::{Stage, Standing};
 use view::design::Hand;
 use view::labels::{Labels, Progresses, Standings};
@@ -13,6 +13,7 @@ use working_view::{Doing, Hold, Turns};
 
 use crate::hours::{Hours, Rewound, hour_of, marks};
 use crate::places::Opening;
+use crate::read::doing_in;
 use crate::run::{Bearing, Depth, Run};
 use crate::said::{Lines, lines};
 use crate::slot::Slot;
@@ -24,7 +25,7 @@ use crate::waits::hold_of;
 use crate::walked::Turned;
 use crate::way::{self, Moment, Walker, What, With, way};
 use crate::work::Page;
-use crate::{Agents, Look, Screen, log_refused, thread_state};
+use crate::{Agents, Look, Screen, log_refused};
 
 pub(crate) const RUNS: usize = 6;
 const DRAWN: usize = 12;
@@ -158,9 +159,9 @@ impl State {
         let page = self.follows.page.iter();
         let page = page.filter_map(|id| Some((*id, self.runs.get(id)?.bears()?)));
         let mut page: Vec<(u64, &Bearing)> = page.collect();
-        page.sort_by_key(|(_, bearing)| {
+        page.sort_by_key(|(id, bearing)| {
             let newest_first = u64::MAX - bearing.row.last_time;
-            (!bearing.works(), newest_first)
+            (!self.is_at_work(*id), newest_first)
         });
         page
     }
@@ -224,7 +225,7 @@ impl State {
             return How::Rests;
         };
         match &bearing.failed {
-            _ if bearing.works() => return How::Works,
+            _ if self.is_at_work(conversation) => return How::Works,
             Some(_) if bearing.asks_again_by_itself => return How::AsksAgain,
             Some(_) => return How::Stopped,
             None => {}
@@ -423,7 +424,7 @@ impl State {
         let is_silent = self.said_under_the_face().is_none() && self.rewound_to().is_none();
         let (lead, _) = self
             .lead()
-            .filter(|(_, bearing)| bearing.works() && is_silent)?;
+            .filter(|(id, _)| self.is_at_work(*id) && is_silent)?;
         let since = self.ask(lead)?.time;
         let leg = self.runs.get(&lead)?.steps.leg(lead, since, BY_NOW)?;
         (leg.steps > 0).then_some(leg)
@@ -499,6 +500,10 @@ impl State {
             record.read_what_is_missing(cx);
             cx.notify();
         }));
+    }
+
+    pub(crate) fn is_at_work(&self, conversation: u64) -> bool {
+        self.follows.working.contains(&conversation)
     }
 
     pub(crate) fn thing_of(&self, conversation: u64) -> Option<&String> {
@@ -578,7 +583,7 @@ impl State {
         self.read_steps(cx);
         self.read_kinds(cx);
         let of: fn(&mut Self) -> &mut Turns = |record| &mut record.turns;
-        let working = self.working();
+        let working = self.follows.working.clone();
         working_view::follow(self, of, Self::doings, working, cx);
         self.follow_the_day(cx);
         self.name_links(cx);
@@ -594,7 +599,7 @@ impl State {
 
     fn last_hour(&self) -> Option<(u64, bool)> {
         let page = self.page_lead_first();
-        let works = page.iter().any(|(_, bearing)| bearing.works());
+        let works = page.iter().any(|(id, _)| self.is_at_work(*id));
         if works {
             return Some((hour_of(self.tip), true));
         }
@@ -887,29 +892,21 @@ impl State {
         cx.notify();
     }
 
-    fn working(&self) -> Vec<u64> {
-        let drawn = self.follows.page.iter().chain(&self.follows.rows);
-        let working = drawn.filter(|id| self.bears(**id).is_some_and(Bearing::works));
-        working.chain(&self.follows.working).copied().collect()
-    }
-
     fn doings(&self) -> Vec<(String, Option<harness_contract::ToolKind>)> {
-        let working = self.working().into_iter();
-        let doings = working.map(|asked| self.doing(asked));
+        let working = self.follows.working.iter();
+        let doings = working.map(|asked| self.doing(*asked));
         doings.map(|doing| (doing.act(), doing.kind())).collect()
     }
 
     pub(crate) fn doing(&self, conversation: u64) -> Doing {
-        let turn = self.turns.of(conversation);
-        let state = match turn {
-            Some(_) => ActivityState::Tools,
-            None => ActivityState::Preparing,
-        };
-        Doing::of(&state, turn)
+        doing_in(self.turns.of(conversation))
     }
 
     pub(crate) fn runs_a_tool(&self, conversation: u64) -> bool {
-        self.bears(conversation).is_some_and(Bearing::runs_a_tool)
+        match self.bears(conversation).map(|bearing| bearing.row.asking) {
+            Some(Asking::Idle) => self.turns.of(conversation).is_some(),
+            asking => asking == Some(Asking::Running),
+        }
     }
 }
 
@@ -936,15 +933,8 @@ impl Agents {
             Tab::Conversations => {
                 let detail = self.detail();
                 let threads = detail.data.ready().into_iter();
-                let threads = threads.flat_map(|detail| &detail.threads);
-                for thread in threads {
-                    follows.listed.push(thread.id);
-                    let is_working = thread_state(thread) == crate::State::Working;
-                    let is_at_work = is_working && !thread.closed;
-                    if is_at_work {
-                        follows.working.push(thread.id);
-                    }
-                }
+                let listed = threads.flat_map(|detail| &detail.threads);
+                follows.listed = listed.map(|thread| thread.id).collect();
             }
             Tab::Record if self.has_shelves() => {
                 let work = self.work();
@@ -954,6 +944,13 @@ impl Agents {
             Tab::Record => follows.rows = self.rows_of(agent),
             Tab::Metrics | Tab::Calls | Tab::Setup => {}
         }
+    }
+
+    fn those_at_work(&self, follows: &Follows) -> Vec<u64> {
+        let roll = self.roll();
+        let shown = follows.page.iter().chain(&follows.rows);
+        let shown = shown.chain(&follows.listed).copied();
+        shown.filter(|id| roll.is_at_work(*id)).collect()
     }
 
     pub(crate) fn settle_record(&mut self, cx: &mut Context<Self>) {
@@ -971,6 +968,8 @@ impl Agents {
             (Some(Page::Everyones), _) => follows.answered = self.work().finished(),
             (Some(Page::Agents(_)) | None, _) => {}
         }
+        let works = self.those_at_work(&follows);
+        follows.working.extend(works);
         tell(&self.record, cx, |record, cx| record.follow(follows, cx));
         self.settle_people(cx);
     }

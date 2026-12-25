@@ -1,3 +1,4 @@
+mod at_work;
 mod blocks;
 mod both_edits;
 mod busy;
@@ -51,8 +52,8 @@ use std::rc::Rc;
 use super::*;
 use harness::{
     AgentSetup, BlobId, Body, CallRow, CallState, Config, Configured, Context as Fill, Flow,
-    Forming, Frame, Partial, Principal, Said, Standing, Stop, ToolInfo, Usage, Window, Wire,
-    WithheldFrame,
+    Forming, Frame, Partial, Principal, Said, Standing, Stop, ThreadRow, ToolInfo, Usage, Window,
+    Wire, WithheldFrame,
 };
 use view::block_clock::BlockClock;
 use view::methods::{
@@ -530,6 +531,7 @@ struct Net {
     failing: Vec<harness::FinalError>,
     wakes: Vec<(u64, harness::Wake)>,
     turns: Vec<harness::TurnNow>,
+    between_asks: Vec<u64>,
     kept: Vec<harness::ConversationModel>,
     prices: Vec<harness::ModelPrice>,
     refuses: Option<fn(&harness::Query) -> bool>,
@@ -695,6 +697,7 @@ impl Default for Net {
             wakes: Vec::new(),
             unnoted: Vec::new(),
             turns: Vec::new(),
+            between_asks: Vec::new(),
             kept: Vec::new(),
             prices: Vec::new(),
             refuses: None,
@@ -1203,9 +1206,14 @@ fn seated_in(
                 harness::Reply::WokenBy(rows(wakes.map(|(_, wake)| wake.clone()).collect()))
             }
             harness::Query::AtWork { .. } => {
-                let asks = net.threads.iter();
-                let asks = asks.filter(|row| !row.closed && row.asking != Asking::Idle);
-                let works = asks.map(|row| {
+                let goes_on = |row: &ThreadRow| {
+                    let turns = net.turns.iter().map(|turn| turn.conversation);
+                    let mut going = turns.chain(net.between_asks.iter().copied());
+                    going.any(|id| id == row.id)
+                };
+                let works = net.threads.iter().filter(|row| !row.closed);
+                let works = works.filter(|row| row.asking != Asking::Idle || goes_on(row));
+                let works = works.map(|row| {
                     let topic = net.topics.iter().find(|(id, _)| *id == row.id);
                     abi::open::Open::of(&harness::WorkNow {
                         conversation: row.id,

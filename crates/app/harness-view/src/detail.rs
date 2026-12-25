@@ -6,7 +6,6 @@ use view::prelude::*;
 
 use crate::read::{self, Detail, Rooms, Shown};
 use crate::words::{Called, conversation_label, read_otherwise};
-use crate::{State, thread_state};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Session {
@@ -15,7 +14,6 @@ pub(crate) struct Session {
     pub(crate) place: String,
     pub(crate) label: String,
     pub(crate) closed: bool,
-    pub(crate) works: bool,
     pub(crate) failing: Option<FinalError>,
     pub(crate) topic: Option<String>,
     pub(crate) ago: Option<String>,
@@ -30,7 +28,6 @@ impl Session {
             place: thread.place.clone(),
             label: conversation_label(thread, called),
             closed: thread.closed,
-            works: thread_state(thread) == State::Working,
             failing: detail.failing.get(&id).cloned(),
             topic: detail.topics.get(&id).cloned(),
             ago: moved_at(thread.last_time).map(|last| design::ago(now, last)),
