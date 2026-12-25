@@ -34,15 +34,14 @@ fn networked() -> World {
 
 fn with_programs_listed(world: &mut World) {
     world.chain.seat::<programs::Programs>(programs::PROGRAM);
-    use crate::schema::tests::code_with;
-    use ::program::schema::interface;
+    use crate::schema::tests::packed;
     let codes = [
-        (PROGRAM, code_with(&interface::<Harness>())),
-        (files::PROGRAM, code_with(&interface::<files::Files>())),
-        (chat::PROGRAM, code_with(&interface::<chat::Chat>())),
+        (PROGRAM, packed::<Harness>()),
+        (files::PROGRAM, packed::<files::Files>()),
+        (chat::PROGRAM, packed::<chat::Chat>()),
         (
             ::conversations::PROGRAM,
-            code_with(&interface::<::conversations::Conversations>()),
+            packed::<::conversations::Conversations>(),
         ),
     ];
     crate::schema::tests::listed(&world.chain, &codes);

@@ -358,15 +358,14 @@ fn a_whole_stream_a_switch_cut_off_records_its_calls_and_waits_for_their_results
 
 #[test]
 fn a_write_new_code_cut_off_is_answered_once_by_its_own_answer() {
-    use crate::schema::tests::{code_with, listed, module};
-    use ::program::schema::interface;
+    use crate::schema::tests::{listed, module, packed};
     let mut world = world();
     let chain = &mut world.chain;
     chain.seat::<programs::Programs>(programs::PROGRAM);
     let codes = |build: &[u8]| {
         vec![
             (PROGRAM, module(&[("ducktape.build", build)])),
-            (egress::PROGRAM, code_with(&interface::<Egress>())),
+            (egress::PROGRAM, packed::<Egress>()),
             ("valset", module(&[])),
         ]
     };

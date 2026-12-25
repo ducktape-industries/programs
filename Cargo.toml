@@ -103,14 +103,12 @@ commonware-codec = { version = "2026.11.0", default-features = false }
 commonware-cryptography = { version = "2026.11.0", default-features = false }
 commonware-utils = { version = "2026.11.0", default-features = false }
 commonware-consensus = "2026.11.0"
-commonware-parallel = "2026.11.0"
 commonware-runtime = "2026.11.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # borsh — the one codec the program abi is written in, with the schemas that describe a
 # program's ops, queries and replies to a reader that has no Rust type for them.
 borsh = { version = "1", default-features = false, features = ["derive", "std", "unstable__schema"] }
-sha1-checked = { version = "0.10", default-features = false }
 sha2 = "0.10"
 lz4_flex = { version = "0.11", default-features = false, features = ["std", "safe-encode", "safe-decode"] }
 # seal (crates/lib/seal): HPKE base mode and XChaCha20-Poly1305 bodies for sealed rooms,
@@ -126,10 +124,6 @@ ed25519-dalek = "2"
 rand_chacha = "0.10"
 rand_core = "0.10"
 getrandom = "0.4.3"
-num-bigint = "0.5"
-sha1 = "0.11"
-md-5 = "0.10.6"
-flate2 = "1"
 tempfile = "3"
 base64 = "0.22"
 futures = "0.3"
@@ -141,8 +135,6 @@ pulldown-cmark = { version = "0.13", default-features = false }
 unicode-normalization = "0.1"
 # harness's agent configuration: the TOML front matter of a file in files.
 toml = { version = "1", default-features = false, features = ["std", "parse", "display", "serde"] }
-# A table cell's characters as Unicode's East Asian Width tells full from half width.
-unicode-width = "0.2"
 
 # No check, test or local run reads debug info, and writing it is a good part of every test build's time and
 # size. Whoever opens a debugger, or wants lines in a backtrace, asks for it on that build:
@@ -154,6 +146,16 @@ debug = false
 # are compiled once and then run for every unit below them — unoptimized they
 # dominate a debug build.
 [profile.dev.build-override]
+opt-level = 2
+
+# Every crate this repository does not write itself is built optimized: its tests hash, sign, parse and decode
+# in them, and a kept build makes them once for as long as Cargo.lock names the same ones. Debug assertions and
+# overflow checks stay on.
+[profile.dev.package."*"]
+opt-level = 2
+
+# The mock chain every program's tests run over.
+[profile.dev.package.program]
 opt-level = 2
 
 [profile.dev.package.design]

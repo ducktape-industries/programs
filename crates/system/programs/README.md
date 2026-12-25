@@ -490,13 +490,12 @@ to 6, and every app built before the move could not list views on a
 network that ran it.
 
 The test above lives in the crate it guards, so the change that edits the
-enum can edit the list too. The gate a change can't edit is the tools
-repo's standalone `interfaces.py`. It reads each
-program's `crates/sdk/founding/interfaces/<program>.schema` at the base it is
-given and at the change, and fails on any difference
+enum can edit the list too. What a change can't edit is the check its Set
+needs, the tools repo's `schema-check.py`. It reads the interface out of the
+new code and out of the code that runs, and refuses any difference
 `schema-diff` marks `!` (a field added, removed or retyped, a variant
 renamed, retyped or dropped from the end, or a tag taken again, in `Op`,
-`Query` or `Reply`), or on a program's file that goes. A variant retired
+`Query` or `Reply`) that no ruling there covers. A variant retired
 with its tag kept is marked `-` and passes. founding's
 `the_committed_interfaces_are_the_built_ones` holds the files to the
 crates: a change that grows an interface writes them again with

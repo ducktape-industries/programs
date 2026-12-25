@@ -7,10 +7,10 @@ use borsh::schema::{BorshSchemaContainer, Definition, Fields};
 use programs::Programs;
 
 use super::*;
-use crate::schema::tests::{code_with, described_code, forge_code, listed, module};
+use crate::schema::tests::{code_with, described_code, forge_code, listed, module, packed};
 
 fn schemed() -> World {
-    schemed_with(code_with(&interface::<files::Files>()))
+    schemed_with(packed::<files::Files>())
 }
 
 fn schemed_with(files_code: Vec<u8>) -> World {
@@ -21,13 +21,13 @@ fn schemed_listing(files_code: Vec<u8>, more: Vec<(&'static str, Vec<u8>)>) -> W
     let mut world = world();
     world.chain.seat::<Programs>(programs::PROGRAM);
     let mut codes = vec![
-        (chat::PROGRAM, code_with(&interface::<chat::Chat>())),
+        (chat::PROGRAM, packed::<chat::Chat>()),
         (
             ::conversations::PROGRAM,
-            code_with(&interface::<::conversations::Conversations>()),
+            packed::<::conversations::Conversations>(),
         ),
         (files::PROGRAM, files_code),
-        (egress::PROGRAM, code_with(&interface::<Egress>())),
+        (egress::PROGRAM, packed::<Egress>()),
         ("valset", module(&[])),
     ];
     codes.extend(more);
@@ -206,8 +206,8 @@ fn a_program_whose_schema_declares_no_envelope_is_asked_the_bare_query() {
 #[test]
 fn an_agent_reads_its_own_tally_and_usage_from_a_tool_call_but_no_calls_answer() {
     let world = schemed_listing(
-        code_with(&interface::<files::Files>()),
-        vec![(PROGRAM, code_with(&interface::<crate::Harness>()))],
+        packed::<files::Files>(),
+        vec![(PROGRAM, packed::<crate::Harness>())],
     );
     let chain = &world.chain;
     let thread = world.opened("m1", "read your own usage", Some(WINDOW));
@@ -793,7 +793,7 @@ fn described() -> World {
     let codes = [
         (chat::PROGRAM, chat_code),
         (::conversations::PROGRAM, conversations_code),
-        (files::PROGRAM, code_with(&interface::<files::Files>())),
+        (files::PROGRAM, packed::<files::Files>()),
         ("valset", module(&[])),
         ("odd", module(&[(::program::tools::SECTION, b"[]")])),
     ];
@@ -1028,10 +1028,7 @@ fn an_agent_starts_itself_a_fresh_conversation_its_managers_list_and_policy_refu
     let mut world = world();
     world.chain.seat::<Programs>(programs::PROGRAM);
     world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
-    listed(
-        &world.chain,
-        &[(PROGRAM, code_with(&interface::<Harness>()))],
-    );
+    listed(&world.chain, &[(PROGRAM, packed::<Harness>())]);
     let chain = &world.chain;
     let agent = world.agent;
     let claim = Op::ClaimConversations { agent };
@@ -1126,7 +1123,7 @@ fn every_request_carries_the_programs_as_their_live_code_declares_them_and_a_new
     );
     let codes = [
         (chat::PROGRAM, chat_code.clone()),
-        (files::PROGRAM, code_with(&interface::<files::Files>())),
+        (files::PROGRAM, packed::<files::Files>()),
         ("fresh", chat_code),
     ];
     listed(chain, &codes);
@@ -1144,9 +1141,9 @@ fn every_request_carries_the_programs_as_their_live_code_declares_them_and_a_new
 
 #[test]
 fn an_agent_reads_its_own_notices_and_no_one_elses() {
-    let notices = code_with(&interface::<attribution::Attribution>());
+    let notices = packed::<attribution::Attribution>();
     let world = schemed_listing(
-        code_with(&interface::<files::Files>()),
+        packed::<files::Files>(),
         vec![(attribution::PROGRAM, notices)],
     );
     let changes_to = |recipient: u64| {

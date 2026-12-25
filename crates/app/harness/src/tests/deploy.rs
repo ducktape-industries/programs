@@ -1,6 +1,6 @@
 use super::forge_tools::{answered, head, refusal, seeded, turn, world};
 use super::*;
-use crate::schema::tests::{code_with, forge_code, module};
+use crate::schema::tests::{code_with, forge_code, module, packed};
 use ::program::schema::interface;
 use ::program::source::{SECTION, Source};
 
@@ -42,15 +42,12 @@ fn fixture() -> (World, u64, String, String, String, BlobId) {
     world.chain.seat::<programs::Programs>(programs::PROGRAM);
     world.chain.seat::<Validators>("valset");
     let codes = [
-        (
-            programs::PROGRAM,
-            code_with(&interface::<programs::Programs>()),
-        ),
-        (chat::PROGRAM, code_with(&interface::<chat::Chat>())),
-        (files::PROGRAM, code_with(&interface::<files::Files>())),
-        (PROGRAM, code_with(&interface::<Harness>())),
+        (programs::PROGRAM, packed::<programs::Programs>()),
+        (chat::PROGRAM, packed::<chat::Chat>()),
+        (files::PROGRAM, packed::<files::Files>()),
+        (PROGRAM, packed::<Harness>()),
         (forge::PROGRAM, forge_code()),
-        (egress::PROGRAM, code_with(&interface::<Egress>())),
+        (egress::PROGRAM, packed::<Egress>()),
         ("worker", module(&[])),
         ("valset", code_with(&interface::<Validators>())),
     ];

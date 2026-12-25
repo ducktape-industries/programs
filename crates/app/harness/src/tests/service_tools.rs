@@ -6,7 +6,7 @@ mod catalog;
 use base64::Engine;
 
 use super::*;
-use crate::schema::tests::code_with;
+use crate::schema::tests::packed;
 
 const LOCAL: &str = "shell-host";
 
@@ -695,7 +695,7 @@ fn kept_whole(tool: &str, text: &str, input: Value, path: &str) {
     let mut world = local(world());
     world.chain.seat::<programs::Programs>(programs::PROGRAM);
     let chain = &world.chain;
-    let egress = code_with(&::program::schema::interface::<Egress>());
+    let egress = packed::<Egress>();
     let files = crate::schema::tests::module(&[]);
     let codes = [(egress::PROGRAM, egress), (files::PROGRAM, files)];
     crate::schema::tests::listed(chain, &codes);

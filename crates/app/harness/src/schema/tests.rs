@@ -1,9 +1,13 @@
+use std::any::type_name;
 use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::sync::Mutex;
 
-use ::program::MockChain;
 use ::program::schema::interface;
 use ::program::section::{CUSTOM, MODULE};
 use ::program::tools::Tools;
+use ::program::{MockChain, Program};
+use borsh::BorshSchema;
 use borsh::schema::BorshSchemaContainer;
 use programs::{Entry, Genesis, Programs};
 
@@ -48,6 +52,24 @@ pub(crate) fn code_with(schema: &BorshSchemaContainer) -> Vec<u8> {
     ])
 }
 
+fn said_once(program: &'static str, say: impl FnOnce() -> Vec<u8>) -> Vec<u8> {
+    static SAID: Mutex<BTreeMap<&str, Vec<u8>>> = Mutex::new(BTreeMap::new());
+    SAID.lock()
+        .unwrap()
+        .entry(program)
+        .or_insert_with(say)
+        .clone()
+}
+
+pub(crate) fn packed<P: Program>() -> Vec<u8>
+where
+    P::Op: BorshSchema,
+    P::Query: BorshSchema,
+    P::Reply: BorshSchema,
+{
+    said_once(type_name::<P>(), || code_with(&interface::<P>()))
+}
+
 // Code as founding packs it: the schema, and the tools section `tools` tells.
 pub(crate) fn described_code(schema: &BorshSchemaContainer, tools: &Tools) -> Vec<u8> {
     let encoded = borsh::to_vec(schema).unwrap();
@@ -69,10 +91,12 @@ pub(crate) fn tooled_code(
 }
 
 pub(crate) fn forge_code() -> Vec<u8> {
-    tooled_code(
-        &::program::schema::interface::<forge::Forge>(),
-        <forge::Forge as ::program::Program>::TOOL_FILES,
-    )
+    said_once("forge's tools", || {
+        tooled_code(
+            &interface::<forge::Forge>(),
+            <forge::Forge as Program>::TOOL_FILES,
+        )
+    })
 }
 
 pub(crate) fn listed(chain: &MockChain, codes: &[(&str, Vec<u8>)]) {
@@ -108,7 +132,7 @@ fn chain() -> MockChain {
     chain.seat::<Programs>(programs::PROGRAM);
     chain.seat::<crate::Harness>(crate::PROGRAM);
     let codes = [
-        ("chat", code_with(&interface::<chat::Chat>())),
+        ("chat", packed::<chat::Chat>()),
         ("plain", module(&[("ducktape.view", b"view")])),
         ("text", b"not a module".to_vec()),
         ("broken", module(&[(SECTION, b"\x05")])),
@@ -174,7 +198,7 @@ fn a_kept_interface_is_read_again_from_new_code() {
     let host = chain.host(crate::PROGRAM);
     let ctx = host.exec(chain.env(crate::PROGRAM));
     schema_of(&ctx, "chat").unwrap();
-    let newer = code_with(&interface::<crate::Harness>());
+    let newer = packed::<crate::Harness>();
     let newer = chain.put_blob(programs::CODE_KIND, newer).unwrap();
     let read = schema_in(&ctx, "chat", newer).unwrap();
     assert_eq!(read.schema, interface::<crate::Harness>());
@@ -233,7 +257,7 @@ fn a_program_asked_by_the_id_it_had_before_its_rename_is_found_under_its_new_id(
     let mut chain = MockChain::default();
     chain.seat::<Renamed>(programs::PROGRAM);
     chain.seat::<crate::Harness>(crate::PROGRAM);
-    let code = code_with(&interface::<chat::Chat>());
+    let code = packed::<chat::Chat>();
     let code = chain.put_blob(programs::CODE_KIND, code).unwrap();
     let entry = Entry {
         program: RENAMED.into(),

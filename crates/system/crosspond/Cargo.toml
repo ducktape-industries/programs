@@ -28,9 +28,7 @@ awaits = { path = "../awaits" }
 crosspond-rig = { path = "../../lib/crosspond-rig" }
 commonware-codec = { workspace = true, features = ["std"] }
 commonware-cryptography = { workspace = true, features = ["std"] }
-commonware-parallel = { workspace = true }
 commonware-runtime = { workspace = true }
-commonware-utils = { workspace = true, features = ["std"] }
 identity = { path = "../identity" }
 keyscheme = { workspace = true }
 light = { workspace = true, features = ["local"] }

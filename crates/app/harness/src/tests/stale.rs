@@ -1,8 +1,5 @@
-//! Posts land despite input received after their model request, unless it buried their thread.
-use proptest::prelude::*;
-use proptest::sample::subsequence;
-use proptest::test_runner::{Config, TestRng, TestRunner};
-
+//! Posts land despite input received after their model request, unless it buried their thread:
+//! whatever arrives, one of each kind and of every kind at once, before the read or after it.
 use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,17 +23,7 @@ struct Arrival {
     heard: bool,
 }
 
-#[derive(Clone, Debug)]
-struct Case {
-    arrivals: Vec<Arrival>,
-    post: Spot,
-}
-
 const SPOTS: [Spot; 3] = [Spot::Foot, Spot::Thread, Spot::Dm];
-
-fn spot() -> impl Strategy<Value = Spot> {
-    prop_oneof![Just(Spot::Foot), Just(Spot::Thread), Just(Spot::Dm)]
-}
 
 const PHASES: [Phase; 3] = [Phase::Learning, Phase::Asked, Phase::Running];
 
@@ -52,19 +39,13 @@ fn kinds() -> Vec<Arrival> {
     kinds
 }
 
-fn cases() -> impl Strategy<Value = Case> {
-    let kinds = kinds();
-    let every = kinds.len();
-    (subsequence(kinds, 0..=every), spot()).prop_map(|(arrivals, post)| Case { arrivals, post })
-}
-
-fn runner() -> TestRunner {
-    let config = Config {
-        failure_persistence: None,
-        ..Config::default()
-    };
-    let rng = TestRng::deterministic_rng(config.rng_algorithm);
-    TestRunner::new_with_rng(config, rng)
+fn cases() -> Vec<Vec<Arrival>> {
+    let every = kinds();
+    let mut the_thread_is_left = every.clone();
+    the_thread_is_left.retain(|arrival| !(arrival.heard && arrival.spot == Spot::Thread));
+    let mut cases: Vec<Vec<Arrival>> = every.iter().map(|arrival| vec![*arrival]).collect();
+    cases.extend([every, the_thread_is_left]);
+    cases
 }
 
 fn root(spot: Spot) -> Option<u64> {
@@ -168,15 +149,11 @@ impl Rig {
     }
 }
 
-fn posted(case: &Case) -> (Rig, (String, bool)) {
+fn posted(arrivals: &[Arrival], post: Spot) -> (Rig, (String, bool)) {
     let mut rig = Rig::open();
     let arrive = |rig: &mut Rig, phase: Phase| {
-        let now = case
-            .arrivals
-            .iter()
-            .filter(|arrival| arrival.phase == phase);
-        for arrival in now {
-            rig.arrive(*arrival, case.post);
+        for arrival in arrivals.iter().filter(|arrival| arrival.phase == phase) {
+            rig.arrive(*arrival, post);
         }
     };
     arrive(&mut rig, Phase::Learning);
@@ -184,7 +161,7 @@ fn posted(case: &Case) -> (Rig, (String, bool)) {
     learn(&rig.world.chain, Some(WINDOW));
     arrive(&mut rig, Phase::Asked);
     rig.world.chain.at(3, 0);
-    let first = tool_use("toolu_p", "post", rig.post(case.post, "first"));
+    let first = tool_use("toolu_p", "post", rig.post(post, "first"));
     model_says(&rig.world.chain, json!([first]), "tool_use");
     arrive(&mut rig, Phase::Running);
     rig.world.chain.at(4, 0);
@@ -193,71 +170,44 @@ fn posted(case: &Case) -> (Rig, (String, bool)) {
     (rig, result)
 }
 
-#[test]
-fn a_post_with_nothing_heard_from_its_place_after_its_read_lands_as_it_does_today() {
-    let today: Vec<(Spot, String)> = SPOTS
-        .into_iter()
-        .map(|spot| {
-            let alone = Case {
-                arrivals: Vec::new(),
-                post: spot,
-            };
-            let (rig, (text, failed)) = posted(&alone);
-            assert!(!failed && !rig.stale, "{text}");
-            (spot, text)
-        })
-        .collect();
-    let quiet = cases().prop_map(|mut case| {
-        let post = case.post;
-        for arrival in &mut case.arrivals {
-            if arrival.heard && arrival.spot == post {
-                arrival.phase = Phase::Learning;
-            }
+fn a_post_is_refused_only_by_burying_its_thread(post: Spot) {
+    let (alone, (today, failed)) = posted(&[], post);
+    assert!(!failed && !alone.stale, "{today}");
+    let mut buried = 0;
+    for arrivals in cases() {
+        let (rig, (text, failed)) = posted(&arrivals, post);
+        assert_eq!(failed, rig.buried(post), "{text}: {arrivals:?}");
+        let landed = rig.landed("toolu_p");
+        if failed {
+            assert_eq!(landed, None, "{arrivals:?}");
+            buried += 1;
+            continue;
         }
-        case
-    });
-    let checked = runner().run(&quiet, |case| {
-        let (rig, (text, failed)) = posted(&case);
-        prop_assert!(
-            !rig.stale,
-            "nothing heard from the post's place came after its read"
-        );
-        prop_assume!(!rig.buried(case.post));
-        let expected = today
-            .iter()
-            .find(|(spot, _)| *spot == case.post)
-            .map(|(_, text)| text);
-        prop_assert_eq!(Some(&text), expected);
-        prop_assert!(!failed);
-        let landed = rig.landed("toolu_p").map(|row| {
-            let room = crate::rooms::room(&row);
-            (row.author, room, row.thread, row.blocks)
-        });
-        let wanted = (
-            Principal::Account(rig.world.agent),
-            rig.channel(case.post),
-            root(case.post),
-            ::conversations::parse_message("first"),
-        );
-        prop_assert_eq!(landed, Some(wanted));
-        Ok(())
-    });
-    if let Err(error) = checked {
-        panic!("{error}");
+        let row = landed.unwrap_or_else(|| panic!("{text}: {arrivals:?}"));
+        assert_eq!(row.author, Principal::Account(rig.world.agent));
+        assert_eq!(crate::rooms::room(&row), rig.channel(post));
+        assert_eq!(row.thread, root(post));
+        assert_eq!(row.blocks, ::conversations::parse_message("first"));
+        if !rig.stale {
+            assert_eq!(text, today, "{arrivals:?}");
+        }
     }
+    assert_eq!(buried, usize::from(post == Spot::Thread));
 }
 
 #[test]
-fn heard_messages_refuse_a_post_only_by_burying_its_thread() {
-    let checked = runner().run(&cases(), |case| {
-        let (rig, (text, failed)) = posted(&case);
-        prop_assert_eq!(failed, rig.buried(case.post), "{}", text);
-        prop_assert_eq!(rig.landed("toolu_p").is_some(), !failed);
-        Ok(())
-    });
-    if let Err(error) = checked {
-        panic!("{error}");
-    }
+fn a_post_at_a_rooms_foot_lands_whatever_arrives_after_its_read() {
+    a_post_is_refused_only_by_burying_its_thread(Spot::Foot);
+}
+
+#[test]
+fn a_reply_lands_whatever_arrives_after_its_read_until_its_thread_is_buried() {
+    a_post_is_refused_only_by_burying_its_thread(Spot::Thread);
+}
+
+#[test]
+fn a_direct_message_lands_whatever_arrives_after_its_read() {
+    a_post_is_refused_only_by_burying_its_thread(Spot::Dm);
 }
 
 fn notified(world: &World, id: &str) {

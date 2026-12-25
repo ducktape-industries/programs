@@ -16,7 +16,6 @@ view = { path = "../../sdk/view" }
 approvals-contract = { path = "../approvals/contract" }
 # the code the kernel refuses an op with that cannot be one step of several
 error = { path = "../../sdk/error" }
-identity-contract = { path = "../../system/identity/contract" }
 programs-contract = { path = "../../system/programs/contract" }
 # the paths `LinkOrigins` is asked by, a page at a time
 store = { path = "../../sdk/store" }
@@ -30,7 +29,6 @@ serde_json.workspace = true
 approvals = { path = "../approvals" }
 identity = { path = "../../system/identity" }
 programs = { path = "../../system/programs" }
-rig = { path = "../../sdk/rig" }
 # the program a test request's op names
 chat = { path = "../chat" }
 # the interface a test's op is read by, as a deployed program carries it

@@ -21,7 +21,6 @@ ducklink = { workspace = true }
 conversations-contract = { path = "../conversations/contract" }
 files-contract = { path = "../files/contract" }
 describe = { path = "../../sdk/describe" }
-mls-check = { path = "../../lib/mls-check" }
 mls-groups = { path = "../../lib/mls-groups" }
 # the crosspond/messaging wire chat speaks to linked networks, and the entry it takes it by
 messaging-protocol = { path = "../../protocols/messaging" }
@@ -30,9 +29,7 @@ borsh = { workspace = true }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program", features = ["serde"] }
-sha2.workspace = true
 store = { path = "../../sdk/store" }
-unicode-normalization = { workspace = true }
 
 [dev-dependencies]
 ownership = { path = "../../system/ownership" }
@@ -54,5 +51,4 @@ crosspond = { path = "../../system/crosspond" }
 crosspond-rig = { path = "../../lib/crosspond-rig" }
 keyscheme = { workspace = true }
 scheduler = { path = "../../system/scheduler" }
-proptest = { version = "=1.11.0", default-features = false, features = ["std"] }
 store = { path = "../../sdk/store" }

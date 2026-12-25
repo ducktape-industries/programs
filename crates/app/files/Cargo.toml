@@ -26,7 +26,6 @@ ownership-contract = { path = "../../system/ownership/contract" }
 moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
-text-reads = { path = "../../lib/text-reads" }
 unicode-normalization = { workspace = true }
 
 [dev-dependencies]

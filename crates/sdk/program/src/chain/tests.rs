@@ -210,7 +210,9 @@ fn left(
 ) -> (Vec<(Vec<u8>, Vec<u8>)>, usize, Vec<u8>, usize, usize) {
     let host = chain.host(program).borrow();
     (
-        host.state.clone().into_iter().collect(),
+        (host.state.iter())
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect(),
         host.blobs.len(),
         host.output.clone(),
         host.emissions.len(),

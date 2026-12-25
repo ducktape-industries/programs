@@ -7,7 +7,6 @@ license.workspace = true
 [dependencies]
 access-contract = { path = "../access/contract" }
 ownership-contract = { path = "contract" }
-scheduler-contract = { path = "../scheduler/contract" }
 identity-contract = { path = "../identity/contract" }
 abi = { workspace = true }
 design = { path = "../../sdk/design" }

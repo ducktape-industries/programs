@@ -10,6 +10,7 @@ use abi::role::{self, reads};
 use borsh::{BorshDeserialize, BorshSerialize};
 
 use crate::awaiting::{self, Answer, Awaiting, Step, Suspended};
+use crate::mock::Blobs;
 use crate::{
     AccountNumber, Blob, BlobId, Called, Cause, Emitted, EntryId, Env, Error, ExecCtx, FrameId,
     HashKind, MessageId, MockHost, Need, Origin, Outcome, Principal, Program, ProgramId, QueryCtx,
@@ -317,7 +318,8 @@ pub struct MockChain {
     parked: RefCell<BTreeMap<FrameId, Parked>>,
     owing: RefCell<Owing>,
     clock: Cell<(u64, u64)>,
-    held: RefCell<BTreeMap<BlobId, Blob>>,
+    held: RefCell<Blobs>,
+    shared: RefCell<Blobs>,
     reads: RefCell<BTreeMap<Ticket, OpenRead>>,
     preparations: RefCell<BTreeMap<Ticket, OpenPreparation>>,
     unserved: Cell<bool>,
@@ -350,6 +352,7 @@ impl MockChain {
             owing: RefCell::default(),
             clock: Cell::new((1, 0)),
             held: RefCell::default(),
+            shared: RefCell::default(),
             reads: RefCell::default(),
             preparations: RefCell::default(),
             unserved: Cell::new(false),
@@ -377,7 +380,7 @@ impl MockChain {
         let id = crate::blob_id(HashKind::Sha256, kind, &body)?;
         let kind = kind.to_owned();
         self.held.borrow_mut().insert(id, Blob { kind, body });
-        self.share_blobs();
+        self.gather_blobs();
         Ok(id)
     }
 
@@ -399,7 +402,7 @@ impl MockChain {
         });
         let blob = blob.expect("a blob the network holds");
         let stowed = abi::stowed::Stowed {
-            kind: blob.kind,
+            kind: blob.kind.clone(),
             len: blob.body.len() as u64,
             since: height,
             holding: abi::stowed::HeldAs::Unread,
@@ -1579,13 +1582,31 @@ impl MockChain {
     }
 
     fn share_blobs(&self) {
+        let alike = {
+            let shared = self.shared.borrow();
+            let mut seats = self.seats.values();
+            seats.all(|seat| seat.host.borrow().blobs.is(&shared))
+        };
+        if !alike {
+            self.gather_blobs();
+        }
+    }
+
+    fn gather_blobs(&self) {
         let mut every = self.held.borrow().clone();
+        let mut gathered: Option<Blobs> = None;
         for seat in self.seats.values() {
-            every.extend(seat.host.borrow().blobs.clone());
+            let blobs = seat.host.borrow().blobs.clone();
+            if gathered.as_ref().is_some_and(|last| last.is(&blobs)) {
+                continue;
+            }
+            every.extend(blobs.iter().map(|(id, blob)| (*id, blob.clone())));
+            gathered = Some(blobs);
         }
         for seat in self.seats.values() {
-            seat.host.borrow_mut().blobs.extend(every.clone());
+            seat.host.borrow_mut().blobs = every.clone();
         }
+        *self.shared.borrow_mut() = every;
     }
 
     fn checkpoint(&self) -> Checkpoint {

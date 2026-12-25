@@ -120,10 +120,6 @@ pub fn attributed_as() -> Vec<u8> {
     vec![1]
 }
 
-pub fn posted_as() -> Vec<u8> {
-    vec![85]
-}
-
 pub fn announced_as() -> Vec<u8> {
     vec![98]
 }

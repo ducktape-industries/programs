@@ -7,7 +7,6 @@ license.workspace = true
 # The workspace extension's placed code: an agent's tools on the computer a halo node runs on.
 
 [dependencies]
-scheduler-contract = { path = "../../system/scheduler/contract" }
 abi = { workspace = true }
 blob = { workspace = true }
 borsh = { workspace = true }

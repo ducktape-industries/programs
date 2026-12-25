@@ -2,12 +2,11 @@
 //! agent's, and the next one goes on top; a stale base, a repository someone else owns and a
 //! commit over forge's bounds are refused in the tool's words, and a new repository's first
 //! commit over them in forge's.
-use ::program::schema::interface;
 use ::program::{Ownership, Party};
 use forge::{Bounds, CommitInfo, Revision, TreeInfo};
 
 use super::*;
-use crate::schema::tests::{code_with, forge_code, listed, module};
+use crate::schema::tests::{forge_code, listed, module, packed};
 
 const TIME_MS: u64 = 1_760_000_000_000;
 
@@ -54,13 +53,13 @@ pub(super) fn tool_files(world: &mut World) {
     world.chain.seat::<programs::Programs>(programs::PROGRAM);
     let codes = [
         (forge::PROGRAM, forge_code()),
-        (chat::PROGRAM, code_with(&interface::<chat::Chat>())),
+        (chat::PROGRAM, packed::<chat::Chat>()),
         (
             ::conversations::PROGRAM,
-            code_with(&interface::<::conversations::Conversations>()),
+            packed::<::conversations::Conversations>(),
         ),
-        (files::PROGRAM, code_with(&interface::<files::Files>())),
-        (PROGRAM, code_with(&interface::<Harness>())),
+        (files::PROGRAM, packed::<files::Files>()),
+        (PROGRAM, packed::<Harness>()),
     ];
     listed(&world.chain, &codes);
 }

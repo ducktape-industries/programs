@@ -17,7 +17,6 @@ connect = { path = "../../app/connect" }
 design = { path = "../../sdk/design" }
 # whom the door's own reader key reads as
 identity-contract = { path = "../../system/identity/contract" }
-approvals-contract = { path = "../../app/approvals/contract" }
 # who owns the node the door is on, and whether halo lists the door's lane
 halo-contract = { path = "../../system/halo/contract" }
 program = { path = "../../sdk/program" }

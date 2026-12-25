@@ -5,10 +5,10 @@ use super::network::{
     Unsaid, head, http_answer, notes, pods_answer, pods_get, reads_as_nothing_more_than, served,
 };
 use super::*;
-use crate::schema::tests::{code_with, listed, module};
+use crate::schema::tests::{code_with, listed, module, packed};
 
 pub(super) fn schemed() -> World {
-    schemed_with(code_with(&interface::<files::Files>()))
+    schemed_with(packed::<files::Files>())
 }
 
 fn schemed_with(files_code: Vec<u8>) -> World {
@@ -16,35 +16,29 @@ fn schemed_with(files_code: Vec<u8>) -> World {
 }
 
 pub(super) fn schemed_beside(others: Vec<(&'static str, Vec<u8>)>) -> World {
-    seated_with(PROGRAM, code_with(&interface::<files::Files>()), others)
+    seated_with(PROGRAM, packed::<files::Files>(), others)
 }
 
 pub(super) fn schemed_as(id: &str) -> World {
-    seated_with(id, code_with(&interface::<files::Files>()), Vec::new())
+    seated_with(id, packed::<files::Files>(), Vec::new())
 }
 
 fn seated_with(id: &str, files_code: Vec<u8>, others: Vec<(&'static str, Vec<u8>)>) -> World {
     let mut world = world_as(id);
     world.chain.seat::<Programs>(programs::PROGRAM);
     let mut codes = vec![
-        (chat::PROGRAM, code_with(&interface::<chat::Chat>())),
+        (chat::PROGRAM, packed::<chat::Chat>()),
         (
             ::conversations::PROGRAM,
-            code_with(&interface::<::conversations::Conversations>()),
+            packed::<::conversations::Conversations>(),
         ),
         (files::PROGRAM, files_code),
-        (id, code_with(&interface::<Harness>())),
-        (
-            scheduler::PROGRAM,
-            code_with(&interface::<scheduler::Scheduler>()),
-        ),
-        (egress::PROGRAM, code_with(&interface::<Egress>())),
-        (
-            attribution::PROGRAM,
-            code_with(&interface::<attribution::Attribution>()),
-        ),
-        (awaits::PROGRAM, code_with(&interface::<awaits::Awaits>())),
-        (forge::PROGRAM, code_with(&interface::<forge::Forge>())),
+        (id, packed::<Harness>()),
+        (scheduler::PROGRAM, packed::<scheduler::Scheduler>()),
+        (egress::PROGRAM, packed::<Egress>()),
+        (attribution::PROGRAM, packed::<attribution::Attribution>()),
+        (awaits::PROGRAM, packed::<awaits::Awaits>()),
+        (forge::PROGRAM, packed::<forge::Forge>()),
         ("valset", module(&[])),
     ];
     codes.extend(others);

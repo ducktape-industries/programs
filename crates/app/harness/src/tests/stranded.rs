@@ -1,10 +1,9 @@
 //! Cut-off calls recover independently of the conversation model retry allowance.
-use ::program::schema::interface;
 use programs::Programs;
 
 use super::network::{pods_get, served};
 use super::*;
-use crate::schema::tests::{code_with, listed, module};
+use crate::schema::tests::{listed, module, packed};
 use crate::wire::tests::{TEXT, events};
 
 const PODS: &str = "pods";
@@ -22,7 +21,7 @@ fn codes(build: &[u8]) -> [(&'static str, Vec<u8>); 4] {
     [
         (files::PROGRAM, module(&[])),
         (PROGRAM, module(&[("ducktape.build", build)])),
-        (egress::PROGRAM, code_with(&interface::<Egress>())),
+        (egress::PROGRAM, packed::<Egress>()),
         ("valset", module(&[])),
     ]
 }

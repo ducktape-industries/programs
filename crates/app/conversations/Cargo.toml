@@ -33,7 +33,6 @@ borsh = { workspace = true }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program", features = ["serde"] }
-sha2.workspace = true
 store = { path = "../../sdk/store" }
 # how search cuts a message's text and a search's terms into words, shared with pages
 words = { path = "../../lib/words" }

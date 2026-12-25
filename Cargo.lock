@@ -324,11 +324,9 @@ dependencies = [
  "error",
  "futures",
  "identity",
- "identity-contract",
  "program",
  "programs",
  "programs-contract",
- "rig",
  "serde",
  "serde_json",
  "store",
@@ -1164,7 +1162,6 @@ version = "0.1.0"
 name = "canvas-view"
 version = "0.1.0"
 dependencies = [
- "abi",
  "base64 0.22.1",
  "canvas-files",
  "file-reads",
@@ -1315,7 +1312,6 @@ dependencies = [
  "identity-contract",
  "keyscheme",
  "messaging-protocol",
- "mls-check",
  "mls-groups",
  "moves",
  "notifications-contract",
@@ -1324,14 +1320,11 @@ dependencies = [
  "program",
  "programs",
  "programs-contract",
- "proptest",
  "protocol",
  "scheduler",
  "scheduler-contract",
- "sha2 0.10.9",
  "store",
  "subscriptions-contract",
- "unicode-normalization",
 ]
 
 [[package]]
@@ -1375,18 +1368,15 @@ dependencies = [
  "access",
  "borsh",
  "borsh-json",
- "canvas-files",
  "chat",
  "chat-contract",
  "conversations",
  "conversations-contract",
  "conversations-sealed",
- "criterion",
  "crosspond",
  "crosspond-contract",
  "delivery",
  "ducklink",
- "emojis",
  "fence-view",
  "file-reads",
  "files",
@@ -1394,7 +1384,6 @@ dependencies = [
  "files-sealed",
  "forge",
  "futures",
- "gif",
  "harness",
  "hierarchy",
  "hierarchy-contract",
@@ -1402,7 +1391,6 @@ dependencies = [
  "huddle-contract",
  "identity",
  "identity-contract",
- "image",
  "markdown",
  "mention-view",
  "mls-view",
@@ -1416,10 +1404,8 @@ dependencies = [
  "serde",
  "serde_json",
  "toml 1.1.6+spec-1.1.0",
- "unicode-normalization",
  "view",
  "words",
- "working-view",
 ]
 
 [[package]]
@@ -2208,7 +2194,6 @@ dependencies = [
  "proptest",
  "scheduler",
  "scheduler-contract",
- "sha2 0.10.9",
  "store",
  "subscriptions-contract",
  "words",
@@ -2310,7 +2295,6 @@ dependencies = [
  "ownership",
  "ownership-contract",
  "policy-view",
- "profile-contract",
  "program",
  "programs",
  "programs-contract",
@@ -2660,9 +2644,7 @@ dependencies = [
  "borsh",
  "commonware-codec",
  "commonware-cryptography",
- "commonware-parallel",
  "commonware-runtime",
- "commonware-utils",
  "crosspond-contract",
  "crosspond-rig",
  "describe",
@@ -3522,7 +3504,6 @@ dependencies = [
  "scheduler-contract",
  "store",
  "subscriptions-contract",
- "text-reads",
  "unicode-normalization",
 ]
 
@@ -3534,9 +3515,7 @@ dependencies = [
  "blob",
  "borsh",
  "describe",
- "identity-contract",
  "mls-groups",
- "ownership-contract",
  "program",
  "programs-contract",
  "store",
@@ -3704,7 +3683,6 @@ dependencies = [
  "conformance",
  "conversations",
  "conversations-contract",
- "criterion",
  "describe",
  "ducklink",
  "files",
@@ -3766,7 +3744,6 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
- "describe",
  "forge-contract",
  "program",
  "scheduler-contract",
@@ -3799,14 +3776,10 @@ dependencies = [
  "describe",
  "ducklink",
  "gitcore",
- "identity-contract",
  "notifications-contract",
  "ownership-contract",
  "program",
- "programs-contract",
  "scheduler-contract",
- "serde",
- "serde_json",
  "store",
  "text-reads",
 ]
@@ -4461,7 +4434,6 @@ name = "halo-extension-connect-halo"
 version = "0.1.0"
 dependencies = [
  "abi",
- "approvals-contract",
  "borsh",
  "borsh-json",
  "connect",
@@ -4507,9 +4479,7 @@ dependencies = [
  "abi",
  "egress",
  "egress-contract",
- "halo-queue",
  "program",
- "scheduler-contract",
  "serde",
  "serde_json",
  "store",
@@ -4548,7 +4518,6 @@ dependencies = [
  "halo-contract",
  "halo-queue",
  "program",
- "store",
 ]
 
 [[package]]
@@ -4612,7 +4581,6 @@ dependencies = [
  "halo-queue",
  "program",
  "rank",
- "scheduler-contract",
  "serde",
  "serde_json",
 ]
@@ -4652,7 +4620,6 @@ dependencies = [
  "borsh",
  "halo-queue",
  "program",
- "scheduler-contract",
  "serde_json",
  "speech",
 ]
@@ -4723,7 +4690,6 @@ dependencies = [
  "program",
  "programs-contract",
  "regex",
- "scheduler-contract",
  "serde",
  "serde_json",
  "store",
@@ -4781,7 +4747,6 @@ dependencies = [
  "conformance",
  "conversations",
  "conversations-contract",
- "criterion",
  "crosspond-contract",
  "describe",
  "design",
@@ -4812,7 +4777,6 @@ dependencies = [
  "program",
  "programs",
  "programs-contract",
- "proptest",
  "scheduler",
  "scheduler-contract",
  "serde",
@@ -5506,7 +5470,6 @@ dependencies = [
  "abi",
  "access",
  "access-contract",
- "borsh",
  "conformance",
  "crosspond-contract",
  "describe",
@@ -6438,11 +6401,9 @@ dependencies = [
 name = "messaging-protocol"
 version = "0.1.0"
 dependencies = [
- "abi",
  "borsh",
  "conversations-contract",
  "pack",
- "program",
  "protocol",
 ]
 
@@ -7251,7 +7212,6 @@ dependencies = [
  "ownership-contract",
  "program",
  "programs-contract",
- "scheduler-contract",
  "store",
 ]
 
@@ -7431,9 +7391,7 @@ dependencies = [
  "pages",
  "pages-contract",
  "program",
- "rig",
  "serde",
- "serde_json",
  "store",
  "view",
  "words",
@@ -8188,7 +8146,6 @@ dependencies = [
  "delivery",
  "describe",
  "ducklink",
- "ed25519-dalek",
  "egress-contract",
  "identity-contract",
  "notifications-contract",
@@ -8211,7 +8168,6 @@ dependencies = [
  "delivery",
  "ed25519-dalek",
  "program",
- "sha2 0.10.9",
  "store",
  "subscriptions-contract",
 ]
@@ -9594,7 +9550,6 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 name = "sidebar"
 version = "0.1.0"
 dependencies = [
- "abi",
  "describe",
  "program",
  "sidebar-contract",
@@ -9864,7 +9819,6 @@ dependencies = [
  "program",
  "scheduler",
  "scheduler-contract",
- "serde",
  "serde_json",
  "store",
  "valset",
@@ -10114,7 +10068,6 @@ dependencies = [
  "abi",
  "awaits-contract",
  "blob",
- "blobs-contract",
  "borsh",
  "describe",
  "halo-contract",
@@ -12084,7 +12037,6 @@ dependencies = [
  "program",
  "programs-contract",
  "scheduler",
- "scheduler-contract",
  "store",
 ]
 

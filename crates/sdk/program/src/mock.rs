@@ -8,6 +8,7 @@
 
 use std::cell::{Cell, Ref, RefCell, RefMut};
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Bound;
 use std::rc::Rc;
 
 use abi::open::Open;
@@ -24,6 +25,10 @@ use crate::{
     AccountNumber, Cause, Env, Error, ExecCtx, FrameId, Order, Origin, Principal, Program,
     ProgramId, QueryCtx, Range, Roles, Ticket, code,
 };
+
+mod kept;
+pub(crate) use kept::Blobs;
+pub use kept::Kept;
 
 /// A program another one queries: the env the host hands the answering
 /// program (the asker's chain, height, time and roles; `program` the one
@@ -47,17 +52,17 @@ pub struct Touch {
 
 #[derive(Default)]
 pub struct MockState {
-    pub state: BTreeMap<Vec<u8>, Vec<u8>>,
-    pub committed_before_the_prediction: Option<BTreeMap<Vec<u8>, Vec<u8>>>,
+    pub state: Kept<BTreeMap<Vec<u8>, Vec<u8>>>,
+    pub committed_before_the_prediction: Option<Kept<BTreeMap<Vec<u8>, Vec<u8>>>>,
     // each key a run set or deleted, with whether it held a value the first time and the kind a
     // write claimed it as: what the kernel tells the ownership role (a `MockChain` clears it
     // before each run)
     pub touched: BTreeMap<Vec<u8>, Touch>,
-    pub blobs: BTreeMap<BlobId, Blob>,
+    pub blobs: Blobs,
     // the programs that hold each blob they put, as the host's roster keeps them; a blob in
     // `blobs` with no entry here has unknown holders and is never released
-    pub holders: BTreeMap<BlobId, BTreeSet<ProgramId>>,
-    pub lines: BTreeMap<(ProgramId, Vec<u8>), BlobId>,
+    pub holders: Kept<BTreeMap<BlobId, BTreeSet<ProgramId>>>,
+    pub lines: Kept<BTreeMap<(ProgramId, Vec<u8>), BlobId>>,
     /// The kinds each program says no block of its reads.
     pub unread: BTreeSet<(ProgramId, String)>,
     /// What the network keeps of its stowed blobs, which a test of a network with a storage sets.
@@ -158,10 +163,10 @@ pub struct MockHost(Rc<RefCell<MockState>>);
 
 #[derive(Clone)]
 pub(crate) struct Written {
-    state: BTreeMap<Vec<u8>, Vec<u8>>,
-    blobs: BTreeMap<BlobId, Blob>,
-    holders: BTreeMap<BlobId, BTreeSet<ProgramId>>,
-    lines: BTreeMap<(ProgramId, Vec<u8>), BlobId>,
+    state: Kept<BTreeMap<Vec<u8>, Vec<u8>>>,
+    blobs: Blobs,
+    holders: Kept<BTreeMap<BlobId, BTreeSet<ProgramId>>>,
+    lines: Kept<BTreeMap<(ProgramId, Vec<u8>), BlobId>>,
     unread: BTreeSet<(ProgramId, String)>,
     stowed: BTreeMap<BlobId, Stowed>,
     sent: (Vec<u8>, Vec<Message>, Vec<Vec<u8>>),
@@ -565,13 +570,13 @@ impl MockHost {
             }
             HostOp::BlobGet(id) => {
                 mock.work.blob_gets += 1;
-                let blob = mock.blobs.get(&id).cloned().or(in_custody);
+                let blob = mock.held(&id).cloned().or(in_custody);
                 mock.decode(id, blob.as_ref().map_or(0, |b| b.body.len()), 0, u64::MAX);
                 HostReply::Blob(blob)
             }
             HostOp::BlobStat(id) => {
                 mock.work.blob_stats += 1;
-                let blob = mock.blobs.get(&id).or(in_custody.as_ref());
+                let blob = mock.held(&id).or(in_custody.as_ref());
                 let held = blob.map(|blob| BlobHeader {
                     kind: blob.kind.clone(),
                     len: blob.body.len() as u64,
@@ -611,7 +616,7 @@ impl MockHost {
             }
             HostOp::BlobRead { id, offset, len } => {
                 mock.work.blob_reads += 1;
-                let blob = mock.blobs.get(&id).or(in_custody.as_ref());
+                let blob = mock.held(&id).or(in_custody.as_ref());
                 let size = blob.map_or(0, |b| b.body.len());
                 let read = blob.map(|b| {
                     let start = (offset as usize).min(b.body.len());
@@ -863,6 +868,11 @@ fn served_to_a_placed_run(op: &HostOp) -> bool {
 }
 
 impl MockState {
+    fn held(&self, id: &BlobId) -> Option<&Blob> {
+        let held = self.blobs.get(id)?;
+        Some(held)
+    }
+
     fn is_unread(&self, id: &BlobId) -> bool {
         self.stowed.get(id).is_some_and(Stowed::unread)
     }
@@ -921,21 +931,34 @@ impl MockState {
 }
 
 fn scanned(state: &BTreeMap<Vec<u8>, Vec<u8>>, range: &Range) -> Vec<Entry> {
-    let admitted = (state.iter())
-        .filter(|(key, _)| range.admits(key))
-        .map(|(key, value)| Entry {
-            key: key.clone(),
-            value: value.clone(),
-        });
-    let ordered: Vec<Entry> = if range.order == Order::Descending {
-        admitted.rev().collect()
-    } else {
-        admitted.collect()
+    let ends_before_it_starts = range.end.as_ref().is_some_and(|end| *end < range.start);
+    if ends_before_it_starts {
+        return Vec::new();
+    }
+    let start = Bound::Included(range.start.as_slice());
+    let end = range
+        .end
+        .as_deref()
+        .map_or(Bound::Unbounded, Bound::Excluded);
+    let admitted = state.range::<[u8], _>((start, end));
+    let taken_before_the_limit_is_checked = range
+        .limit
+        .map_or(usize::MAX, |limit| limit.max(1) as usize);
+    let entry = |(key, value): (&Vec<u8>, &Vec<u8>)| Entry {
+        key: key.clone(),
+        value: value.clone(),
     };
-    let taken_before_the_limit_is_checked = range.limit.map(|limit| limit.max(1) as usize);
-    match taken_before_the_limit_is_checked {
-        Some(entries) => ordered.into_iter().take(entries).collect(),
-        None => ordered,
+    if range.order == Order::Descending {
+        let last_first = admitted.rev();
+        last_first
+            .take(taken_before_the_limit_is_checked)
+            .map(entry)
+            .collect()
+    } else {
+        admitted
+            .take(taken_before_the_limit_is_checked)
+            .map(entry)
+            .collect()
     }
 }
 

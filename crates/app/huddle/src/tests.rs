@@ -264,7 +264,7 @@ impl Line {
 
     fn state(&self) -> std::collections::BTreeMap<Vec<u8>, Vec<u8>> {
         self.run_due();
-        self.store.borrow().state.clone()
+        std::collections::BTreeMap::clone(&self.store.borrow().state)
     }
 }
 

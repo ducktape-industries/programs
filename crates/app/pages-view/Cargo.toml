@@ -46,8 +46,6 @@ files = { path = "../files" }
 identity = { path = "../../system/identity" }
 harness = { path = "../harness" }
 hierarchy = { path = "../hierarchy" }
-rig = { path = "../../sdk/rig" }
-serde_json.workspace = true
 
 [package.metadata.ducktape]
 ships = true

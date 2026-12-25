@@ -9,7 +9,6 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-abi.workspace = true
 view = { path = "../../sdk/view" }
 files-contract = { path = "../files/contract" }
 file-reads = { path = "../../lib/file-reads" }

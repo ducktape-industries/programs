@@ -17,4 +17,3 @@ gitcore = { workspace = true }
 halo-contract = { path = "../../system/halo/contract" }
 halo-queue = { path = "../../lib/halo-queue" }
 program = { path = "../../sdk/program" }
-store = { path = "../../sdk/store" }

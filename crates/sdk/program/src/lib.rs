@@ -43,7 +43,7 @@ pub use kernel::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use mock::{
-    Called, Emitted, MockHost, MockState, Resumed, Sibling, Touch, Verifier, Work, blob_id,
+    Called, Emitted, Kept, MockHost, MockState, Resumed, Sibling, Touch, Verifier, Work, blob_id,
 };
 #[cfg(target_arch = "wasm32")]
 pub use program::exports;

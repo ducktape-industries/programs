@@ -188,17 +188,6 @@ pub async fn ready<G: Program>(
     Ok(held)
 }
 
-pub async fn ready_shared<G: Program>(
-    host: &G::Host,
-    slot: &Slot<G>,
-    me: u64,
-) -> Result<Option<Rc<Held<G>>>, Error> {
-    if !host.shares_turns().await {
-        return Ok(None);
-    }
-    ready(host, slot, me).await.map(Some)
-}
-
 pub async fn enrolled<G: Program>(
     host: &G::Host,
     held: &Held<G>,

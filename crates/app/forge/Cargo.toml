@@ -47,7 +47,6 @@ files = { path = "../files" }
 conversations = { path = "../conversations" }
 # `conformance::labels`: link_previews read as a view reads it
 conformance = { path = "../../sdk/conformance" }
-criterion = "=0.8.2"
 access = { path = "../../system/access" }
 # seated at the notifications role in tests: a review request read back as the notice it is
 attribution = { path = "../attribution" }
@@ -56,7 +55,3 @@ scheduler = { path = "../../system/scheduler" }
 sha2 = { version = "0.10", default-features = false }
 # what a node charges a run for its reads: the prices `tests/default_limits.rs` counts by
 runtime = { workspace = true }
-
-[[bench]]
-name = "tree"
-harness = false

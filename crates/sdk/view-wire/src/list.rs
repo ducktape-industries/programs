@@ -95,16 +95,6 @@ pub enum ListKey {
     Float(f64),
 }
 
-impl ListKey {
-    pub fn virtual_key(self) -> u64 {
-        match self {
-            Self::Bool(value) => u64::from(value),
-            Self::Integer(value) => value.cast_unsigned(),
-            Self::Float(value) => value.to_bits(),
-        }
-    }
-}
-
 impl From<bool> for ListKey {
     fn from(value: bool) -> Self {
         Self::Bool(value)

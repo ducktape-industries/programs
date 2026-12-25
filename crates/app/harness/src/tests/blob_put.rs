@@ -2,21 +2,17 @@
 //! body, puts a file of files whole at a snapshot or at its head, and gives content or source,
 //! never both or neither; the hash and the kind are the network's.
 use ::program::HashKind;
-use ::program::schema::interface;
 use programs::Programs;
 
 use super::*;
-use crate::schema::tests::{code_with, listed};
+use crate::schema::tests::{listed, packed};
 
 const PODS: &str = "pods";
 
 pub(super) fn pods() -> World {
     let mut world = world();
     world.chain.seat::<Programs>(programs::PROGRAM);
-    listed(
-        &world.chain,
-        &[(egress::PROGRAM, code_with(&interface::<Egress>()))],
-    );
+    listed(&world.chain, &[(egress::PROGRAM, packed::<Egress>())]);
     let chain = &world.chain;
     answered_by_the_node(chain, PODS);
     world
@@ -67,7 +63,7 @@ fn the_agents_text_is_put_as_a_part_and_an_egress_request_names_it_as_its_body()
     assert_eq!(put["entry"], entry);
     assert_eq!(recorded.id, id);
     let held = chain.host(egress::PROGRAM).borrow().blobs[&id].clone();
-    assert_eq!((held.kind.as_str(), held.body), (PART, text.into_bytes()));
+    assert_eq!((held.kind.as_str(), &held.body), (PART, &text.into_bytes()));
 
     let request = json!({ "program": egress::PROGRAM, "op": { "request": {
         "request": { "http": {

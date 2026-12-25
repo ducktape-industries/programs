@@ -27,23 +27,12 @@ files-contract = { path = "../files/contract" }
 file-reads = { path = "../../lib/file-reads" }
 # the closed folders and where threads open, sealed in the account's personal Files folder for chat
 files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
-# a canvas link's card: where the canvas view keeps each frame's picture and their index
-canvas-files = { path = "../../lib/canvas-files" }
-unicode-normalization.workspace = true
 # where a find's terms stand in a line, as pages' search marks them too
 words = { path = "../../lib/words" }
-# the picker's emoji: Unicode's whole set in CLDR order, names, shortcodes, skin tones
-emojis = "0.9"
 crosspond-contract = { path = "../../system/crosspond/contract" }
 hierarchy-contract = { path = "../hierarchy/contract" }
-# an agent's writing/thinking mark beside the message it answers, every conversation view's
-working-view = { path = "../../sdk/working-view" }
 program = { path = "../../sdk/program", features = ["serde"] }
 abi.workspace = true
-# a custom emoji's picture, decoded and shrunk before it is put
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }
-# an animated emoji shrunk frame by frame, each frame clearing the one before
-gif = "0.14"
 # sealed DMs: device keys, wraps and bodies
 seal = { path = "../../lib/seal" }
 # sealed rooms on MLS: this device's member, on openmls as vendored, its randomness from host.random
@@ -75,16 +64,11 @@ harness = { path = "../harness" }
 hierarchy = { path = "../hierarchy" }
 ownership = { path = "../../system/ownership" }
 programs = { path = "../../system/programs" }
-criterion = "=0.8.2"
 # `examples/live.rs` and the chain-backed tests: the fake node
 rig = { path = "../../sdk/rig" }
 # the sealed-room tests seat the real chat program on the rig
 chat = { path = "../chat" }
 conversations = { path = "../conversations", features = ["document"] }
-
-[[bench]]
-name = "timeline"
-harness = false
 
 [package.metadata.ducktape]
 ships = true

@@ -67,14 +67,6 @@ pub struct Note {
     pub marks: Vec<Marked>,
 }
 
-/// A thread with whether it is resolved and its opening note.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Threaded {
-    pub thread: Thread,
-    pub resolved: bool,
-    pub opening: Note,
-}
-
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let page_field = |page: &PageId| field("page", Value::text(page.to_string()));

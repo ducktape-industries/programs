@@ -418,7 +418,7 @@ pub fn fetch(sandbox: &MemorySandbox, repo: &str, hash: HashKind, request: &[u8]
         let id = forge::blob_id_of(&item.id);
         let blob = sandbox.forge.borrow().blobs.get(&id).cloned().unwrap();
         assert_eq!(Kind::parse(blob.kind.as_bytes()).unwrap(), item.kind);
-        Ok(Object::new(item.kind, blob.body))
+        Ok(Object::new(item.kind, blob.body.clone()))
     });
     let mut response = Vec::new();
     respond(&command, objects, &mut |chunk| {

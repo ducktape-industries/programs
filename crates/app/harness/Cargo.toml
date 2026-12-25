@@ -76,8 +76,6 @@ sha2 = { workspace = true }
 attribution = { path = "../attribution" }
 # the program the tests seat at the subscriptions role
 subscriptions = { path = "../subscriptions" }
-criterion = "=0.8.2"
-proptest = { version = "=1.11.0", default-features = false, features = ["std"] }
 blobs = { path = "../../system/blobs" }
 halo = { path = "../../system/halo" }
 workspace-chain = { package = "workspace", path = "../../halo-extension-workspace/chain" }
@@ -87,10 +85,6 @@ scheduler = { path = "../../system/scheduler" }
 valset = { path = "../../system/valset" }
 # `conformance::labels`: link_previews read as a view reads it
 conformance = { path = "../../sdk/conformance" }
-
-[[bench]]
-name = "decode"
-harness = false
 
 # the view it packs, of those that ride it: agents-work-view, agents-activity-view and
 # agents-log-view

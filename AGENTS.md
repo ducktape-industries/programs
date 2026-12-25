@@ -131,7 +131,7 @@ line breaks.
 - `doc-paths`: Every path a document names must exist in the tree, so a backticked path a changed
   `.md` file names that the tree doesn't hold fails, and so does one any `.md` file names that the
   change deletes. Another repository's paths follow its name: `core`, `app`, `tools`,
-  `services`, `infra`, `qa`, `programs-lab`, `landing`, `auth`.
+  `services`, `infra`, `programs-lab`, `landing`, `auth`.
 - `self-id`: A program names itself by `ctx.env().program`, never by its `PROGRAM` literal, so it
   runs under whatever id a network gives it. Guarded: `crates/app/harness`.
 - `timers`: Nothing in the UI is timer-based, only event-driven: no timers, sleeps, intervals,

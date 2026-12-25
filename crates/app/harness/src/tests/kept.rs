@@ -1,10 +1,9 @@
-use ::program::schema::interface;
 use programs::Programs;
 
 use super::conversations::renewed;
 use super::network::served;
 use super::*;
-use crate::schema::tests::{code_with, listed, module};
+use crate::schema::tests::{listed, module, packed};
 use crate::state::MODEL_KEPT;
 
 const NEXT: &str = "claude-next";
@@ -79,7 +78,7 @@ fn bind(world: &World, channel: &str) -> u64 {
 pub(super) fn codes(build: &[u8]) -> [(&'static str, Vec<u8>); 3] {
     [
         (PROGRAM, module(&[("ducktape.build", build)])),
-        (egress::PROGRAM, code_with(&interface::<Egress>())),
+        (egress::PROGRAM, packed::<Egress>()),
         ("valset", module(&[])),
     ]
 }

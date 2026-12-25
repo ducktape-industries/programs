@@ -24,4 +24,3 @@ subscriptions-contract = { path = "../subscriptions/contract" }
 
 [dev-dependencies]
 programs = { path = "../../system/programs" }
-ed25519-dalek = { workspace = true }

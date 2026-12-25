@@ -11,7 +11,6 @@ license.workspace = true
 abi = { workspace = true }
 awaits-contract = { path = "../../system/awaits/contract" }
 blob = { workspace = true }
-blobs-contract = { path = "../../system/blobs/contract" }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 halo-contract = { path = "../../system/halo/contract" }

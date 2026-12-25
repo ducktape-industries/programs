@@ -606,7 +606,7 @@ fn plain(steps: &[Step]) -> Talk {
 
 fn kept(chat: &Talk) -> BTreeMap<Vec<u8>, Vec<u8>> {
     let held = [LEASES.key(&()), PLACE_WATCHERS.key(&()), ASKED.key(&())];
-    let state = chat.store.borrow().state.clone();
+    let state = BTreeMap::clone(&chat.store.borrow().state);
     let others = state.into_iter();
     (others.filter(|(key, _)| !held.iter().any(|prefix| key.starts_with(prefix)))).collect()
 }

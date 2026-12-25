@@ -40,7 +40,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use commonware_cryptography::{Signer as _, ed25519};
 use program::abi;
 use program::{
-    AccountNumber, Awaiting, ExecCtx, MockChain, MockHost, Origin, Program, ProgramId, hook,
+    AccountNumber, Awaiting, ExecCtx, Kept, MockChain, MockHost, Origin, Program, ProgramId, hook,
 };
 use programs::{Entry, Genesis as Roster, Stored};
 use valset_contract::{Genesis as Validators, Member};
@@ -1063,7 +1063,7 @@ impl Network {
             .take()
             .unwrap_or_else(|| now_ms().max(last + 1));
         state.chain.at(height, time);
-        let before: Vec<BTreeMap<Vec<u8>, Vec<u8>>> = state
+        let before: Vec<Kept<BTreeMap<Vec<u8>, Vec<u8>>>> = state
             .seats
             .iter()
             .map(|(_, host)| host.borrow().state.clone())

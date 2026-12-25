@@ -15,8 +15,8 @@ use crosspond_contract::{
 use crosspond_rig::{Clocked, Context, Network, Runner as _, Writes, seat_keys};
 use program::awaiting::{Step, Suspended, resume, start};
 use program::{
-    Blob, Called, Cause, Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Roles,
-    Scheme, Ticket,
+    Blob, Called, Cause, Error, ExecCtx, Kept, MockChain, MockHost, Origin, Program, QueryCtx,
+    Roles, Scheme, Ticket,
 };
 
 use crate::wire::{Ask, Frames, Letter, Meta, Told};
@@ -160,7 +160,7 @@ struct Side {
     closed: State,
     proven: u64,
     height: u64,
-    blobs: BTreeMap<BlobId, Blob>,
+    blobs: Kept<BTreeMap<BlobId, Kept<Blob>>>,
     locks: BTreeMap<(Vec<u8>, Vec<u8>), usize>,
     holding: BTreeMap<Vec<u8>, usize>,
     refuses: fn(&Op) -> bool,
@@ -203,16 +203,16 @@ impl Side {
         let codes = codes.map(|(role, spoken)| (role.clone().into_bytes(), abi::encode(spoken)));
         match program {
             programs_contract::PROGRAM => codes.collect(),
-            halo_contract::PROGRAM => self.chain.host(program).borrow().state.clone(),
+            halo_contract::PROGRAM => State::clone(&self.chain.host(program).borrow().state),
             _ => {
-                let rows = self.chain.host(program).borrow().state.clone();
+                let rows = State::clone(&self.chain.host(program).borrow().state);
                 rows.into_iter().filter(|(key, _)| under(key)).collect()
             }
         }
     }
 
     fn state(&self) -> State {
-        self.chain.host(CROSSPOND).borrow().state.clone()
+        State::clone(&self.chain.host(CROSSPOND).borrow().state)
     }
 
     fn ask(&self, query: &Query) -> Reply {
@@ -593,7 +593,7 @@ impl Rig {
             closed: State::new(),
             proven: 0,
             height: 1,
-            blobs: BTreeMap::new(),
+            blobs: Kept::default(),
             locks: BTreeMap::new(),
             holding: BTreeMap::new(),
             refuses: |_| false,

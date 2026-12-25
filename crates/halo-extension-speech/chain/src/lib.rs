@@ -17,8 +17,6 @@ pub use speech_contract::*;
 
 pub const RING_MS: u64 = 45 * 1000;
 
-pub const CREATE_SESSION_PATH: &str = "/v1/live/sessions";
-
 pub const CLIENT_EVENTS: &[&str] = &[
     "session.instructions.append",
     "session.commentary.append",

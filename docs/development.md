@@ -221,10 +221,8 @@ The tree vocabulary, manifests, and five-function Wasm ABI are unchanged.
    enum that grew at its end (old bytes read the same) and `!` for one that
    reads old bytes otherwise, and exits 1 on any `!`. `--decoded` compares only
    the replies and op returns, what another program built against OLD reads of
-   NEW (tools `schema-check.py` holds a program's listed readers to it). Every change is held
-   to it already: the tools repo's `interfaces` gate compares
-   `crates/sdk/founding/interfaces/*.schema` at the change's merge base
-   with main against the change's own (`crates/system/programs/README.md`, "Retire by
+   NEW. The tools repo's `schema-check.py` holds each Set to both, against the code that
+   runs and the program's listed readers (`crates/system/programs/README.md`, "Retire by
    deleting, keep the tag").
 6. A new program: `make new-program NAME=x`, then `make new-view NAME=x-view`;
    each prints what to do next, down to its place in `crates/sdk/founding`
