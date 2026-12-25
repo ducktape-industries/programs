@@ -11361,6 +11361,7 @@ dependencies = [
  "error",
  "futures",
  "identity-contract",
+ "ownership-contract",
  "profile-contract",
  "program",
  "programs-contract",

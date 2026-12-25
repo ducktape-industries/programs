@@ -1,15 +1,17 @@
 //! One owner's side of the ownership program, read whole: their policies, their open policy and
-//! their defaults, with the names of every account those policies list; and how many items are on
+//! their defaults; what the accounts and groups a policy names are called; and how many items are on
 //! one policy.
 use std::collections::BTreeSet;
 
-use ownership_contract::{PageRequest, Party, Policy, PolicyId, Scope, ScopeDefault, Writers};
+use futures::future::try_join_all;
+use ownership_contract::{PageRequest, Party, Policy, PolicyId, Scope, ScopeDefault};
 use serde::{Deserialize, Serialize};
 use view::accounts::Names;
 use view::host::Error;
 use view::prelude::*;
 
 use crate::kind;
+use crate::page::parties;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Holdings {
@@ -22,7 +24,6 @@ pub struct Holdings {
     pub policies: Vec<Policy>,
     #[serde(with = "view::borsh_bytes")]
     pub defaults: Vec<ScopeDefault>,
-    // every account a policy lists, by its number
     #[serde(skip)]
     pub names: Names,
 }
@@ -85,7 +86,8 @@ pub async fn holdings(host: Host, owner: Party) -> Result<Holdings, Error> {
     });
     let (policies, open, only_me, defaults) =
         futures::try_join!(policies, open, only_me, defaults)?;
-    let names = view::accounts::named(&host, listed_accounts_once(&policies)).await?;
+    let others = policies.iter().flat_map(parties);
+    let names = named(&host, others.filter(|party| *party != owner)).await?;
     Ok(Holdings {
         owner,
         open,
@@ -94,6 +96,30 @@ pub async fn holdings(host: Host, owner: Party) -> Result<Holdings, Error> {
         defaults,
         names,
     })
+}
+
+pub(crate) async fn named(
+    host: &Host,
+    parties: impl IntoIterator<Item = Party>,
+) -> Result<Names, Error> {
+    let (mut accounts, mut groups) = (BTreeSet::new(), BTreeSet::new());
+    for party in parties {
+        match party {
+            Party::Account(number) => accounts.insert(number),
+            Party::Group(group) => groups.insert(group),
+            Party::Program(_) | Party::Vote => false,
+        };
+    }
+    let groups = groups.into_iter().map(|group| {
+        let asked = host.query(ownership_contract::ask::Group { id: group });
+        async move { Ok::<_, Error>((group, asked.await?.map(|found| found.name))) }
+    });
+    let accounts = view::accounts::named(host, accounts);
+    let (mut names, groups) = futures::try_join!(accounts, try_join_all(groups))?;
+    for (group, name) in groups {
+        names.learn_group(group, name);
+    }
+    Ok(names)
 }
 
 /// How many items are on a policy, counted no further than one page of them.
@@ -123,17 +149,4 @@ pub async fn items(host: Host, id: PolicyId) -> Result<Items, Error> {
         counted: linked.items.len(),
         more: linked.next.is_some(),
     })
-}
-
-fn listed_accounts_once(policies: &[Policy]) -> BTreeSet<u64> {
-    let mut numbers = BTreeSet::new();
-    for policy in policies {
-        if let Writers::Listed(parties) = &policy.write {
-            numbers.extend(parties.iter().filter_map(|party| match party {
-                Party::Account(number) => Some(*number),
-                Party::Program(_) | Party::Group(_) | Party::Vote => None,
-            }));
-        }
-    }
-    numbers
 }

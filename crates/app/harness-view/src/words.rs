@@ -552,7 +552,7 @@ fn party_name(party: &Party, called: Called) -> String {
     match party {
         Party::Account(number) => called.name(*number),
         Party::Program(program) => format!("the {program} program"),
-        Party::Group(_) | Party::Vote => party.to_string(),
+        Party::Group(_) | Party::Vote => policy_view::party(party, called.names),
     }
 }
 

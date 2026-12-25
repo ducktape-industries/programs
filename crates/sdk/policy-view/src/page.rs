@@ -1,7 +1,6 @@
 //! One policy read for a page of its own, alike in every view that shows it: its owner and who may
 //! write by it, each a link to their page in Members, whether it is still in use, and the items it
 //! governs (its own and those of every policy switched into it) a page at a time.
-use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use futures::future::try_join_all;
@@ -12,6 +11,8 @@ use view::design::Ladder;
 use view::host::{Error, Page};
 use view::prelude::*;
 use view::{Div, Paged, Stateful};
+
+use crate::reads::named;
 
 pub(crate) const OWNER: &str = "Owner";
 pub(crate) const POLICY: &str = "Policy";
@@ -41,8 +42,7 @@ pub enum Shows {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Read {
     pub policy: Option<Policy>,
-    pub accounts: Names,
-    pub groups: BTreeMap<u64, String>,
+    pub names: Names,
     pub sources: Vec<PolicyId>,
 }
 
@@ -120,33 +120,17 @@ pub async fn read(host: Host, shows: Shows) -> Result<Read, Error> {
                 .await?
         }
     };
-    let (mut accounts, mut groups) = (BTreeSet::new(), BTreeSet::new());
-    for named in policy.iter().flat_map(parties) {
-        match named {
-            Party::Account(number) => accounts.insert(number),
-            Party::Group(group) => groups.insert(group),
-            Party::Program(_) | Party::Vote => false,
-        };
-    }
-    let groups = groups.into_iter().map(|group| {
-        let asked = host.query(ownership_contract::ask::Group { id: group });
-        async move { Ok::<_, Error>(asked.await?.map(|found| (group, found.name))) }
-    });
+    let named = named(&host, policy.iter().flat_map(parties));
     let sources = async {
         match &policy {
             Some(policy) => sources(&host, policy).await,
             None => Ok(Vec::new()),
         }
     };
-    let (accounts, groups, sources) = futures::try_join!(
-        view::accounts::named(&host, accounts),
-        try_join_all(groups),
-        sources,
-    )?;
+    let (names, sources) = futures::try_join!(named, sources)?;
     Ok(Read {
         policy,
-        accounts,
-        groups: groups.into_iter().flatten().collect(),
+        names,
         sources,
     })
 }
@@ -240,17 +224,6 @@ pub fn editors(policy: &Policy) -> Option<Vec<Party>> {
         Writers::Anyone => None,
         Writers::Owner => Some(vec![policy.owner.clone()]),
         Writers::Listed(_) => Some(parties(policy)),
-    }
-}
-
-pub fn named(party: &Party, read: &Read) -> String {
-    match party {
-        Party::Group(group) => read
-            .groups
-            .get(group)
-            .cloned()
-            .unwrap_or_else(|| crate::party(party, &read.accounts)),
-        Party::Account(_) | Party::Program(_) | Party::Vote => crate::party(party, &read.accounts),
     }
 }
 
@@ -432,7 +405,7 @@ fn mention(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let words = named(party, read);
+    let words = crate::party(party, &read.names);
     match party_link(chain, party) {
         Some(href) => design::link(id, words, href, ladder, theme).into_any_element(),
         None => caption(words, ladder, theme).into_any_element(),

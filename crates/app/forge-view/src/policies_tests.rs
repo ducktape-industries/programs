@@ -105,7 +105,13 @@ fn owned(cx: &TestAppContext, records: Vec<Held>, policies: Vec<ownership::Polic
                         next: None,
                     })
                 }
-                ownership::Query::Group { .. } => ownership::Reply::Group(None),
+                ownership::Query::Group { id } => {
+                    ownership::Reply::Group((id == TEAM).then(|| ownership::Group {
+                        id,
+                        name: "kitchen".into(),
+                        manager: ownership::Party::Account(1),
+                    }))
+                }
                 query => panic!("unexpected ownership query: {query:?}"),
             })
         });
@@ -324,7 +330,7 @@ fn a_member_of_a_group_the_policy_lists_merges_and_the_settings_name_the_group()
     let (mut cx, _) = opened_open(1, records(), vec![team.clone()]);
     settings(&mut cx);
     let named = cx.node(&format!("forge-writer-group-{TEAM}"));
-    assert!(says(named, "group #4"), "{:?}", cx.texts());
+    assert!(says(named, "kitchen (group)"), "{:?}", cx.texts());
 }
 
 #[test]

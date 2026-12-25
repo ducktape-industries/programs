@@ -1,6 +1,6 @@
-//! What accounts are called on a screen, from the faces identity answered so far. An account asked
-//! for that was not read yet is noted (`Wanted`), so whoever keeps the names (`view::accounts`) asks
-//! identity for the ones a screen shows and no others.
+//! What accounts and groups are called on a screen, from what identity and ownership answered so far.
+//! One asked for that was not read yet is noted (`Wanted`), so whoever keeps the names
+//! (`view::accounts`) asks for the ones a screen shows and no others.
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -24,6 +24,7 @@ pub enum Read<'a> {
 pub struct Wants {
     pub accounts: BTreeSet<AccountNumber>,
     pub afar: BTreeSet<(LinkId, AccountNumber)>,
+    pub groups: BTreeSet<u64>,
     pub keys: BTreeSet<Vec<u8>>,
     pub links: BTreeSet<LinkId>,
     pub logos: BTreeSet<LinkId>,
@@ -56,6 +57,7 @@ pub struct Names {
     homes: Rc<BTreeMap<LinkId, String>>,
     logos: Rc<BTreeMap<LinkId, Option<String>>>,
     handles: Rc<BTreeMap<AccountNumber, String>>,
+    groups: Rc<BTreeMap<u64, Option<String>>>,
     whole: bool,
     wanted: Wanted<Wants>,
 }
@@ -73,6 +75,7 @@ impl PartialEq for Names {
             && same(&self.handles, &other.handles)
             && same(&self.homes, &other.homes)
             && same(&self.logos, &other.logos)
+            && same(&self.groups, &other.groups)
     }
 }
 
@@ -145,6 +148,14 @@ impl Names {
             return false;
         }
         Rc::make_mut(&mut self.logos).insert(link, logo);
+        true
+    }
+
+    pub fn learn_group(&mut self, group: u64, name: Option<String>) -> bool {
+        if self.groups.get(&group) == Some(&name) {
+            return false;
+        }
+        Rc::make_mut(&mut self.groups).insert(group, name);
         true
     }
 
@@ -345,6 +356,19 @@ impl Names {
         }
     }
 
+    pub fn group(&self, group: u64) -> String {
+        match self.groups.get(&group) {
+            Some(Some(name)) => return format!("{name} (group)"),
+            Some(None) => {}
+            None if self.whole => {}
+            None => {
+                self.wanted.note(|wants| wants.groups.insert(group));
+                return String::new();
+            }
+        }
+        format!("group #{group}")
+    }
+
     pub fn spoken(&self, principal: &Principal) -> String {
         Some(self.member(principal))
             .filter(|name| !name.is_empty())
@@ -411,6 +435,26 @@ mod tests {
             name: name.into(),
             kind,
         })
+    }
+
+    #[test]
+    fn a_group_is_asked_for_and_drawn_by_its_number_only_once_ownership_has_none() {
+        let mut names = Names::empty();
+        assert_eq!(names.group(4), "");
+        let mut wanted = pin!(names.wanted().next());
+        let polled = wanted
+            .as_mut()
+            .poll(&mut Context::from_waker(Waker::noop()));
+        let Poll::Ready(wants) = polled else {
+            panic!("a group that was drawn is wanted");
+        };
+        assert_eq!(wants.groups, BTreeSet::from([4]));
+        assert!(names.learn_group(4, Some("kitchen".into())));
+        assert!(!names.learn_group(4, Some("kitchen".into())));
+        assert_eq!(names.group(4), "kitchen (group)");
+        assert!(names.learn_group(4, None));
+        assert_eq!(names.group(4), "group #4");
+        assert_eq!(Names::of([]).group(4), "group #4");
     }
 
     #[test]

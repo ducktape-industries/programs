@@ -141,13 +141,14 @@ fn an_item_says_whose_it_is_and_whether_its_policy_admits_the_reader() {
     );
     let kitchen = Party::Group(4);
     let mut shared = standing(true);
+    shared.names.learn_group(4, Some("Kitchen".into()));
     shared.record = shared.record.map(|record| ownership::Record {
         owner: kitchen,
         ..record
     });
     assert_eq!(
         facts(&shared, Some(&maya))[0],
-        "Owner: group #4",
+        "Owner: Kitchen (group)",
         "a group owns it, whoever of its members reads that"
     );
     let before = Standing {

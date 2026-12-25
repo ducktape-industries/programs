@@ -1,4 +1,4 @@
-//! The accounts a view shows. Drawing a name or a face that is not read asks identity for it
+//! The accounts and groups a view shows. Drawing a name or a face that is not read asks for it
 //! (`Names::wanted`): a question stands for each few accounts drawn, so the view draws again when
 //! one of them moves and never reads the ones it does not show. `Found` is a search by name.
 use std::collections::BTreeMap;
@@ -89,6 +89,7 @@ pub struct Accounts {
     links: BTreeMap<LinkId, Standing>,
     logos: BTreeMap<LinkId, Standing>,
     afar: BTreeMap<(LinkId, AccountNumber), Standing>,
+    groups: BTreeMap<u64, Standing>,
     keeps: bool,
     asking: Option<Task<()>>,
 }
@@ -137,6 +138,9 @@ impl Accounts {
                     }
                     for link in wants.logos {
                         ask_logo(view, link, cx, shown);
+                    }
+                    for group in wants.groups {
+                        ask_group(view, group, cx, shown);
                     }
                 });
                 if asked.is_err() {
@@ -271,6 +275,26 @@ fn ask_link<V: View>(view: &mut V, link: LinkId, cx: &mut Context<V>, shown: Sho
         }
     });
     (shown.of)(view).links.insert(link, standing);
+}
+
+fn ask_group<V: View>(view: &mut V, group: u64, cx: &mut Context<V>, shown: Shown<V>) {
+    if (shown.of)(view).groups.contains_key(&group) {
+        return;
+    }
+    let question = ownership_contract::ask::Group { id: group };
+    let standing = cx.watch(question, move |view, answer, cx| {
+        let name = match answer {
+            Ok(found) => found.map(|found| found.name),
+            Err(refusal) => {
+                cx.log_refused("a group's name", &refusal);
+                None
+            }
+        };
+        if (shown.of)(view).faces.names.learn_group(group, name) {
+            shown.moved(view, cx);
+        }
+    });
+    (shown.of)(view).groups.insert(group, standing);
 }
 
 fn ask_logo<V: View>(view: &mut V, link: LinkId, cx: &mut Context<V>, shown: Shown<V>) {

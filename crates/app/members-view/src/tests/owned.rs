@@ -171,7 +171,7 @@ fn a_link_to_a_group_shows_its_manager_members_and_policies_and_one_opens_its_pa
     for text in [
         "Policy #30",
         "Owner",
-        "deployers",
+        "deployers (group)",
         "Can edit",
         "Anyone",
         "In use",
@@ -227,7 +227,7 @@ fn a_policy_that_names_many_groups_opens_as_soon_as_one_that_names_one() {
             .stream::<view::methods::HostRoute>()
             .send("policy/50".into());
         cx.run_until_parked();
-        let last = format!("team {groups}");
+        let last = format!("team {groups} (group)");
         assert!(cx.has_text(&last), "{last}: {:?}", cx.texts());
         cx.reports().len()
     };

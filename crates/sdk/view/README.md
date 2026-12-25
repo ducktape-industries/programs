@@ -775,7 +775,8 @@ Until it is read a name is empty and a face the plain ground; only `mention` and
 number then. What a press is called where its words are a name alone is `spoken` (`aria_label`): a
 press that says nothing is a fault the tests stop at.
 `follow_then` also calls the view back when one of them moves, for what it makes from names.
-`names().network(..)` is a linked network's name and logo, asked the same way. `Counts` says how many
+`names().network(..)` is a linked network's name and logo, asked the same way, and `names().group(id)`
+what ownership calls a group, "kitchen (group)". `Counts` says how many
 people, agents and programs there are, and `Found` finds accounts by what a person types, a page at a
 time (`look`, `show_more`). No view reads identity's `List`: a test in identity
 (`crates/system/identity/src/tests/listed.rs`) names the one page that may.

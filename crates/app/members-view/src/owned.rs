@@ -360,7 +360,7 @@ fn manager(
     let names = view.names();
     let (label, opens) = match manager {
         Party::Account(number) => (name_or_number(names, *number), Some(Page::Member(*number))),
-        Party::Group(group) => (words::group_title(*group), Some(Page::Group(*group))),
+        Party::Group(group) => (names.group(*group), Some(Page::Group(*group))),
         Party::Program(_) | Party::Vote => (policy_view::party(manager, names), None),
     };
     let row = design::row("members-group-manager", ladder, theme)

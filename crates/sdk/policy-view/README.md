@@ -14,12 +14,12 @@ caller's one `op.bulk`.
   once; `kind(name)`. A test holds `KINDS` to the kinds the programs' owned
   tables claim (each `Map<_, Owned<T>>`'s `kind()`).
 - `writers(write, owner, reader, names)`: who may write the items on a policy,
-  beside its owner, in words: "Anyone", "Only you", "You, Ada and board" to the
-  owner, "Only Maya" to anyone else. `party(party, names)` and `scope(scope)`
+  beside its owner, in words: "Anyone", "Only you", "You, Ada and board (group)" to
+  the owner, "Only Maya" to anyone else. `party(party, names)` and `scope(scope)`
   ("Everything", "Everything in chat", "Chat messages") likewise.
 - `holdings(host, owner)`: one owner's side read whole (every page of
-  `Policies` and `Defaults`, `Open`, `OnlyMe`, and identity's name for each
-  account a policy lists), as `Holdings`, whose `default_of(scope)` is the
+  `Policies` and `Defaults`, `Open`, `OnlyMe`, and the name of each account
+  and group a policy names), as `Holdings`, whose `default_of(scope)` is the
   owner's own choice there and `inherited(scope)` what the guard falls back to
   without one (a kind's program, then everything, then the owner's "Only me",
   `None` until ownership makes it).
@@ -33,7 +33,7 @@ caller's one `op.bulk`.
   is told of another item, and it reads again by itself when ownership changes.
   The view keeps a `Held` for each row it shows. `hold(item, reader, cx)`, from
   the input that names the item and never while drawing, reads the item's
-  `Record` and `Effective` policy (and identity's names for the accounts they
+  `Record` and `Effective` policy (and the names of the accounts and groups they
   name) when it is another item or reader than the one held; `let_go(cx)` holds
   none. An item left while its relink or transfer is still out is kept until it
   is shown again, and says a refusal then: on its row, or in the open sheet.

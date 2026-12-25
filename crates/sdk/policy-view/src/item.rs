@@ -4,9 +4,7 @@
 use std::cell::Ref;
 
 use identity_contract::name;
-use ownership_contract::{
-    Contract as Ownership, PageRequest, Party, Policy, PolicyId, Record, Writers,
-};
+use ownership_contract::{Contract as Ownership, PageRequest, Party, Policy, PolicyId, Record};
 use view::accounts::Names;
 use view::design::{Kind as ButtonKind, Ladder};
 use view::host::Error;
@@ -14,6 +12,7 @@ use view::prelude::*;
 use view::{AppContext, Div, Stateful};
 
 use crate::page::{self, PolicyPage};
+use crate::reads::named;
 use crate::{Holdings, holdings, party, writers};
 
 // The row's title, and the menu item a view opens its sheet from.
@@ -507,25 +506,8 @@ pub async fn standing(host: Host, item: Item, reader: Option<Party>) -> Result<S
         key: item.key,
     });
     let (record, policy) = futures::try_join!(record, policy)?;
-    let mut numbers = Vec::new();
-    if let Some(Record {
-        owner: Party::Account(number),
-        ..
-    }) = &record
-    {
-        numbers.push(*number);
-    }
-    if let Some(Policy {
-        write: Writers::Listed(parties),
-        ..
-    }) = &policy
-    {
-        numbers.extend(parties.iter().filter_map(|party| match party {
-            Party::Account(number) => Some(*number),
-            Party::Program(_) | Party::Group(_) | Party::Vote => None,
-        }));
-    }
-    let names = view::accounts::named(&host, numbers);
+    let owner = record.iter().map(|record| record.owner.clone());
+    let names = named(&host, owner.chain(policy.iter().flat_map(page::parties)));
     let judged = async {
         match (&record, &reader) {
             (Some(record), Some(reader)) => {

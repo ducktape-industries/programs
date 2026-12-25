@@ -4,9 +4,6 @@ use view::accounts::{Names, Principal};
 
 use crate::kind;
 
-// Who may write the items on a policy with `write`, beside its `owner`: "Anyone", "Only you",
-// "You, Ada and board" to the owner, and to a `reader` who is someone else (or nobody seated)
-// the same with the owner named: "Only Maya".
 pub fn writers(write: &Writers, owner: &Party, reader: Option<&Party>, names: &Names) -> String {
     let theirs = reader == Some(owner);
     let listed: Vec<String> = match write {
@@ -34,7 +31,7 @@ pub fn party(party: &Party, names: &Names) -> String {
     match party {
         Party::Account(number) => names.member(&Principal::Account(*number)),
         Party::Program(program) => program.clone(),
-        Party::Group(group) => format!("group #{group}"),
+        Party::Group(group) => names.group(*group),
         Party::Vote => "the validators' vote".to_owned(),
     }
 }

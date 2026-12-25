@@ -363,11 +363,7 @@ impl Forge {
 
     pub(crate) fn writer_name(&self, writer: &Writer) -> String {
         match writer {
-            Writer::Party(Party::Account(number)) => {
-                self.principal_name(&Principal::Account(*number))
-            }
-            Writer::Party(Party::Program(program)) => program.clone(),
-            Writer::Party(party @ (Party::Group(_) | Party::Vote)) => party.to_string(),
+            Writer::Party(party) => policy_view::party(party, self.names()),
             Writer::Everyone => words::EVERYONE.to_owned(),
         }
     }

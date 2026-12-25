@@ -65,6 +65,7 @@ fn a_folder_shared_with_a_group_is_its_members_to_write_and_nobody_elses() {
         shared_with(&net, group);
         let mut cx = at_the_rota(&net);
         assert!(cx.has_text("week.txt"), "{:?}", cx.texts());
+        assert!(cx.has_text("ada and Kitchen (group)"), "{:?}", cx.texts());
         assert_eq!(
             cx.find("files/begin/new-folder").is_some(),
             member,
