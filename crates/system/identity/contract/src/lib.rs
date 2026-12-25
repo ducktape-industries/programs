@@ -118,6 +118,15 @@ pub struct Crossing {
     pub avatar: Option<BlobId>,
     pub updated_at: u64,
     pub nature: Open<Nature>,
+    pub keys: Later<Vec<RoleKey>>,
+}
+
+/// The live MLS key an account sits under in the groups of the program that fills a protocol's
+/// role. A linked network's program for that protocol may go by another id, so the role names it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct RoleKey {
+    pub role: String,
+    pub mls_signature_key: [u8; 32],
 }
 
 impl Crossing {
@@ -139,6 +148,7 @@ impl From<HomeCard> for Crossing {
             avatar: card.avatar,
             updated_at: card.updated_at,
             nature: Open::of(&card.being.into()),
+            keys: Later::default(),
         }
     }
 }
@@ -647,7 +657,6 @@ impl Account {
         }
     }
 
-    /// The card other networks get for this account; none for another network's.
     pub fn crossing(&self, halo: Option<AccountNumber>) -> Option<Crossing> {
         let nature = self.nature(halo)?;
         Some(Crossing {
@@ -655,6 +664,7 @@ impl Account {
             avatar: self.card.avatar,
             updated_at: self.card.updated_at,
             nature: Open::of(&nature),
+            keys: Later::default(),
         })
     }
 
@@ -1093,7 +1103,7 @@ pub enum Query {
         account: AccountNumber,
     },
     #[ask(Reply::AccountLeaves(Vec<Option<AccountLeaf>>))]
-    #[tool_query(description = "What a program that seats accounts as one leaf each asks, in one read for every account of a group: for each of accounts, in the order given, its current device group for program: its generation and epoch, whether it is behind, the account's live MLS key (null while none is set or it is retired), and whether device holds a live leaf of that group, so acts for the account; null for an account with no device group here. An empty device asks of no device.", example = examples::account_leaves)]
+    #[tool_query(description = "What a program that seats accounts as one leaf each asks, in one read for every account of a group: for each of accounts, in the order given, its current device group for program: its generation and epoch, whether it is behind, the account's live MLS key (null while none is set or it is retired), and whether device holds a live leaf of that group, so acts for the account; null for an account with no device group here. An empty device asks of no device. For an account of a linked network it answers the key its network's last card gave for the protocol program fills, at generation and epoch 0, and null where the card gave none.", example = examples::account_leaves)]
     AccountLeaves {
         program: ProgramId,
         accounts: Vec<AccountNumber>,

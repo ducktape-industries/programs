@@ -9,9 +9,10 @@ mod state;
 pub use ::program::view_sign::VIEW_SIGN;
 pub use ::program::{AccountNumber, BlobId, NetworkId, Principal};
 pub use abi::hex;
+use abi::open::Open;
 pub use arrivals::{JOINED, joined_by};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use conversations_contract::{Block, Notice};
+use conversations_contract::{Block, NewsTold, Notice, Undone};
 pub use conversations_contract::{foreign_handle, foreign_of, is_foreign};
 pub use crosspond_contract::LinkId;
 pub use discussed::{
@@ -197,6 +198,14 @@ pub enum Op {
     } = 88,
     #[tool_op(ends = at_once, description = "What the ownership role tells chat when a room is handed to another owner there (its Transfer): chat reads from the room's record whose it is and answers that owner from then on, as the one who posts in a members-only room without a seat. A direct room stays its two people's, and an event about anything else changes nothing. Anyone may, since only the record says whose the room is.", example = examples::transferred)]
     Transferred { event: ownership_contract::KeyEvent } = 89,
+    #[tool_op(ends = at_once, description = "conversations' alone: what this network tells another of the sealed direct conversation between ours and theirs (an account of that network, by its number here), carried over their link in crosspond/messaging. It goes whatever is known of that network, which takes it or refuses it with why (NewsDelivered); an ask alone is held back, as refused, from one that takes no changed cards. Over a closed link an ask or a commit is refused, and a KeyPackage it asked for is let go.", example = examples::news)]
+    News(NewsTold) = 90,
+    #[tool_op(ends = at_once, description = "crosspond's alone: what became of news of a sealed direct room sent to its other network. Where that network refused it, conversations hears what no longer stands, with why.", example = examples::news_delivered)]
+    NewsDelivered {
+        channel_id: String,
+        undone: Undone,
+        delivery: ::crosspond_contract::Delivery,
+    } = 91,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -379,6 +388,23 @@ pub enum Query {
         reader: Principal,
         page: PageRequest,
     } = 76,
+    #[ask(Reply::SealedOnly(bool))]
+    #[tool_query(description = "For conversations: whether a room takes sealed posts alone, before its first group starts too: a direct room of two people, of this network or of two, does; one with an agent does not.", example = examples::sealed_only)]
+    SealedOnly { kind: String, id: String } = 77,
+    #[ask(Reply::SealsAcross(Option<Open<SealsAcross>>))]
+    #[tool_query(description = "Whether the other network of a direct room has told that it takes what a sealed one needs. Nothing waits on it: an ask for keys goes anyway, and one refused before that network had told is made again once it has. Null for any room but a direct one with a user of another network.", example = examples::seals_across)]
+    SealsAcross { channel_id: String } = 78,
+}
+
+/// What the other network of a sealed direct room has told of taking what one needs.
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SealsAcross {
+    /// It speaks a version that carries sealed rooms and takes changed cards.
+    Ready,
+    /// It has not told that it does.
+    Untold,
+    /// The link to it is closed.
+    Closed,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -412,6 +438,8 @@ pub enum Reply {
     Untaken(PageResponse<UntakenWrite>) = 71,
     RoomNames(PageRows<RoomName>) = 72,
     NewcomersRoom(Option<String>) = 73,
+    SealedOnly(bool) = 74,
+    SealsAcross(Option<Open<SealsAcross>>) = 75,
 }
 
 #[derive(
@@ -761,6 +789,8 @@ fn op_variants_only_append() {
             "Announced",
             "SetChannelMetaOver",
             "Transferred",
+            "News",
+            "NewsDelivered",
         ]
     );
 }

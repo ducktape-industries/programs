@@ -1,13 +1,17 @@
-//! messaging-protocol: what crosses a link to the `crosspond/messaging` role. Each write in a
-//! linked room or a direct room with a user there, as its author wrote it, and every file a post or
-//! an edit attaches named by its chunks, which the receiving network fetches by crosspond's Request.
+//! What crosses a link to the `crosspond/messaging` role: each write in a linked or direct room as
+//! its author wrote it, its files named by their chunks, which the receiving network fetches by
+//! crosspond's Request; and of a sealed direct room each MLS message, and the news of its group.
 use abi::carrier::crosspond::LinkId;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use conversations_contract::{AccountNumber, Block, Notice};
+use conversations_contract::{AccountNumber, Block, News, Notice};
 use program::{Error, ExecCtx, MessageId};
 use protocol::{Peer, Protocol, Sending, Version};
 
 include!(concat!(env!("OUT_DIR"), "/versions.rs"));
+
+pub fn carries_sealed(version: &Version) -> bool {
+    VERSIONS.first() != Some(version)
+}
 
 impl Protocol for Op {
     const ROLE: &'static str = "crosspond/messaging";
@@ -59,6 +63,16 @@ pub enum Op {
         seated: Vec<AccountNumber>,
         risen: Vec<AccountNumber>,
     } = 5,
+    News {
+        room: String,
+        news: News,
+    } = 6,
+    Sealed {
+        room: String,
+        message_id: String,
+        thread: Option<Named>,
+        message: Vec<u8>,
+    } = 7,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -121,6 +135,13 @@ pub struct Seats {
     pub risen: Vec<AccountNumber>,
 }
 
+/// A post in a sealed direct room: its MLS message, of the group the sending network orders.
+pub struct Sealed {
+    pub message_id: String,
+    pub thread: Option<Named>,
+    pub message: Vec<u8>,
+}
+
 /// The messages of the messaging protocol: a program that implements each may fill
 /// `crosspond/messaging`. `room` is the room of the network that runs the message, and its author is
 /// the peer's account.
@@ -138,6 +159,8 @@ pub trait Messaging {
         on: bool,
     ) -> Result<(), Error>;
     fn seats(ctx: &ExecCtx, peer: &Peer, room: String, seats: Seats) -> Result<(), Error>;
+    fn news(ctx: &ExecCtx, peer: &Peer, room: String, news: News) -> Result<(), Error>;
+    fn sealed(ctx: &ExecCtx, peer: &Peer, room: String, sealed: Sealed) -> Result<(), Error>;
 }
 
 pub fn take<M: Messaging>(ctx: &ExecCtx, peer: &Peer, op: Op) -> Result<Answer, Error> {
@@ -204,6 +227,20 @@ pub fn take<M: Messaging>(ctx: &ExecCtx, peer: &Peer, op: Op) -> Result<Answer, 
                 risen,
             };
             M::seats(ctx, peer, room, seats)
+        }
+        Op::News { room, news } => M::news(ctx, peer, room, news),
+        Op::Sealed {
+            room,
+            message_id,
+            thread,
+            message,
+        } => {
+            let sealed = Sealed {
+                message_id,
+                thread,
+                message,
+            };
+            M::sealed(ctx, peer, room, sealed)
         }
     };
     taken.map(|()| Answer::Taken)

@@ -1,7 +1,7 @@
 //! This device's MLS member of chat's sealed rooms, which the view and the notifier share: chat's
 //! `conversations_sealed::Client`, who reads a room, and how its ops are sent and seen to land.
 use conversations_contract::Op;
-use conversations_sealed::{Readers, Sent, Words};
+use conversations_sealed::{Crossing, Readers, Sent, Words};
 use mls_view::mls_keys;
 use view::Ended;
 use view::prelude::*;
@@ -46,6 +46,19 @@ impl conversations_sealed::Client for Rooms {
         if let Some((a, b)) = chat_contract::dm_peers(channel) {
             return Ok(Readers {
                 accounts: Some(vec![a, b]),
+                direct: true,
+                archived: false,
+            });
+        }
+        if Rooms::between_networks(channel) {
+            let resource = Rooms::resource(channel);
+            let across = host
+                .query(conversations_contract::ask::Across { resource })
+                .await?;
+            let across = across.and_then(|across| across.read());
+            return Ok(Readers {
+                accounts: across.map(|across| vec![across.ours, across.theirs]),
+                direct: true,
                 archived: false,
             });
         }
@@ -58,6 +71,7 @@ impl conversations_sealed::Client for Rooms {
         let archived = info.channel.archived;
         let unsealed = Readers {
             accounts: None,
+            direct: false,
             archived,
         };
         if !info.channel.members_only() {
@@ -67,7 +81,24 @@ impl conversations_sealed::Client for Rooms {
         let accounts = seated.iter().filter_map(|row| row.principal.account());
         Ok(Readers {
             accounts: Some(accounts.collect()),
+            direct: false,
             archived,
+        })
+    }
+
+    fn between_networks(channel: &str) -> bool {
+        chat_contract::foreign_dm_peers(channel).is_some()
+    }
+
+    async fn crossing(host: &Host, channel: &str) -> Result<Crossing, Error> {
+        let asked = chat_contract::ask::SealsAcross {
+            channel_id: channel.to_owned(),
+        };
+        let told = host.query(asked).await?;
+        Ok(match told.and_then(|told| told.read()) {
+            Some(chat_contract::SealsAcross::Ready) => Crossing::Ready,
+            Some(chat_contract::SealsAcross::Untold) | None => Crossing::Untold,
+            Some(chat_contract::SealsAcross::Closed) => Crossing::Closed,
         })
     }
 
@@ -100,7 +131,6 @@ impl conversations_sealed::Client for Rooms {
 }
 
 pub(crate) type Mls = conversations_sealed::Sealed<Rooms>;
-pub(crate) type Held = mls_view::Held<Mls>;
 pub(crate) type Slot = mls_view::Slot<Mls>;
 
 #[cfg(test)]

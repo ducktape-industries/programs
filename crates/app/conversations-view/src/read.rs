@@ -127,6 +127,7 @@ impl Conversation {
         self.sighted(given.hidden, cx);
         self.show_visit(given.visit, cx);
         self.tell_landing(cx);
+        self.hand_on(cx);
         cx.notify();
     }
 

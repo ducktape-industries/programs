@@ -273,6 +273,27 @@ pub fn describe(op: &Op) -> Description {
                 fields: vec![field("key", Value::bytes(key))],
             };
         }
+        Op::News(told) => (
+            "Tell the other network of a sealed direct room",
+            &told.id,
+            vec![field("with", Value::Account(told.theirs))],
+        ),
+        Op::NewsDelivered {
+            channel_id,
+            delivery,
+            ..
+        } => {
+            let became = match &delivery.result {
+                Ok(_) => "taken",
+                Err(_) => "not taken",
+            };
+            let fields = vec![field("by the other network", Value::text(became))];
+            (
+                "Tell what became of a sealed room's news",
+                channel_id,
+                fields,
+            )
+        }
         Op::Fetched { request, .. } => {
             return Description {
                 title: "Hear what became of a chunk fetched for a write from afar".into(),

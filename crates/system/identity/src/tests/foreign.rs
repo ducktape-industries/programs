@@ -1,6 +1,6 @@
 use ::program::{BlobId, HashKind, Roles};
 use abi::open::Open;
-use identity_contract::{Being, Card, Crossing, FOREIGN, HomeCard, Nature};
+use identity_contract::{Being, Card, Crossing, FOREIGN, HomeCard, Nature, RoleKey};
 use programs_contract::mock::Renamer;
 
 use super::*;
@@ -422,6 +422,7 @@ fn a_card_from_a_newer_network_is_answered_in_its_own_bytes_and_shows_its_pictur
         avatar: Some(face),
         updated_at: 50,
         nature: Open::carried(vec![200, 7]),
+        keys: Default::default(),
     });
     bytes.extend([1, 2, 3]);
     let card = Open::carried(bytes);
@@ -446,6 +447,7 @@ fn a_card_that_comes_again_renews_the_account_issued_here_and_makes_none() {
             avatar,
             updated_at,
             nature,
+            keys: Default::default(),
         }
         .into()
     };
@@ -555,4 +557,60 @@ fn an_upgrade_holds_the_pictures_set_before_identity_held_them() {
     assert_eq!(picture_on_line(&store, 1), Some(face));
     assert_eq!(picture_on_line(&store, 2), None);
     assert_eq!(get(&store, 2).card.avatar, Some(gone));
+}
+
+const LETTERS: &str = "crosspond/letters";
+
+fn sits_under(store: &MockHost, program: &str, account: u64) -> Option<[u8; 32]> {
+    let env = Env {
+        roles: MockHost::roles_and(roles(), LETTERS, "o/letters"),
+        ..env(Origin::Root, None, 100)
+    };
+    let query = Query::AccountLeaves {
+        program: program.into(),
+        accounts: vec![account],
+        device: Vec::new(),
+    };
+    match Identity::query(&store.query(env), query).unwrap() {
+        Reply::AccountLeaves(leaves) => leaves[0].as_ref()?.mls_signature_key,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_foreign_account_sits_under_the_key_its_card_gave_for_the_role_the_asker_fills() {
+    let store = memory();
+    store.renamed("letters", "o/letters");
+    let card = |updated_at, keys: &[(&str, u8)]| -> Open<Crossing> {
+        let keys = keys.iter().map(|(role, seed)| RoleKey {
+            role: (*role).into(),
+            mls_signature_key: [*seed; 32],
+        });
+        Crossing {
+            name: "bob".into(),
+            avatar: None,
+            updated_at,
+            nature: Nature::Person.into(),
+            keys: abi::open::Later(keys.collect()),
+        }
+        .into()
+    };
+    let without_keys = {
+        let mut bytes = card(50, &[]).into_bytes();
+        bytes.truncate(bytes.len() - abi::encode(&0u32).len());
+        Open::carried(bytes)
+    };
+    let bob = crossed(&store, &without_keys, false);
+    assert_eq!(get(&store, bob).card.name, "bob");
+    assert_eq!(sits_under(&store, "o/letters", bob), None);
+    crossed(
+        &store,
+        &card(60, &[(LETTERS, 7), ("crosspond/other", 8)]),
+        false,
+    );
+    assert_eq!(sits_under(&store, "o/letters", bob), Some([7; 32]));
+    assert_eq!(sits_under(&store, "letters", bob), Some([7; 32]));
+    assert_eq!(sits_under(&store, "o/another", bob), None);
+    crossed(&store, &card(70, &[]), false);
+    assert_eq!(sits_under(&store, "o/letters", bob), None);
 }

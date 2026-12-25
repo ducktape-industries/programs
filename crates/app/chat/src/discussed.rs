@@ -6,7 +6,8 @@ pub(crate) use chat_contract::{ROOM, resource};
 
 use borsh::BorshSerialize;
 use conversations_contract::{
-    Access, Event, Hand, Held, Hooks, Posting, Readers, Tags, Told, Writing, Written,
+    Access, Event, Hand, Held, Hooks, News, NewsTold, Posting, Readers, Tags, Told, Writing,
+    Written,
 };
 use identity_contract::{AsksAccount as _, Moderation as _};
 
@@ -15,7 +16,7 @@ use identity_contract as role;
 
 use crate::{ChannelRow, Op, Query, Reply, dm_peers, is_direct, rules};
 
-const CONVERSATIONS: &str = conversations_contract::PROGRAM;
+pub(crate) const CONVERSATIONS: &str = conversations_contract::PROGRAM;
 
 fn tag(value: &impl BorshSerialize) -> u8 {
     abi::encode(value)[0]
@@ -151,6 +152,25 @@ pub(crate) fn naming_tags() -> Tags {
     )
 }
 
+pub(crate) fn sealing_tags() -> (Tags, u8) {
+    let sealed_only = tags(
+        &Query::SealedOnly {
+            kind: String::new(),
+            id: String::new(),
+        },
+        &Reply::SealedOnly(false),
+    );
+    let news = NewsTold {
+        kind: String::new(),
+        id: String::new(),
+        ours: 0,
+        theirs: 0,
+        news: News::Asked { package: None },
+        undone: None,
+    };
+    (sealed_only, tag(&Op::News(news)))
+}
+
 pub(crate) fn register(ctx: &ExecCtx) -> Result<(), Error> {
     let hooks = hooks(crate::held::holds_history(ctx)?);
     send(ctx, &conversations_contract::Op::Register { hooks });
@@ -170,6 +190,11 @@ pub(crate) fn register(ctx: &ExecCtx) -> Result<(), Error> {
     send(
         ctx,
         &conversations_contract::Op::RegisterWritten { written },
+    );
+    let (sealed_only, news) = sealing_tags();
+    send(
+        ctx,
+        &conversations_contract::Op::RegisterSealing { sealed_only, news },
     );
     Ok(())
 }
@@ -293,7 +318,10 @@ pub(crate) fn discussable(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option
     };
     Ok(Some(Access {
         readers,
-        group: sealable.then(|| crate::group_id(&ctx.env().chain_id, &room.id)),
+        group: match sealable {
+            true => Some(crate::sealing::group_id(ctx, &room.id)?),
+            false => None,
+        },
         posting,
         hears_posts: true,
         moving: crate::held::moving(ctx, &room.id),
@@ -335,14 +363,17 @@ pub(crate) fn link(tail: &[String]) -> Option<conversations_contract::Linked> {
     })
 }
 
-pub(crate) fn written(ctx: &ExecCtx, written: Written) -> Result<(), Error> {
-    let from_conversations =
-        matches!(&ctx.env().origin, Origin::Program(program) if program.as_str() == CONVERSATIONS);
-    if !from_conversations {
-        return Err(unauthorized(
-            "only conversations tells chat what was written in a room",
-        ));
+pub(crate) fn by_conversations(ctx: &ExecCtx) -> Result<(), Error> {
+    match &ctx.env().origin {
+        Origin::Program(program) if program.as_str() == CONVERSATIONS => Ok(()),
+        _ => Err(unauthorized(
+            "only conversations tells chat what a room's conversation became",
+        )),
     }
+}
+
+pub(crate) fn written(ctx: &ExecCtx, written: Written) -> Result<(), Error> {
+    by_conversations(ctx)?;
     if written.kind != ROOM || !CHANNELS.has(ctx, &written.id) {
         return Ok(());
     }

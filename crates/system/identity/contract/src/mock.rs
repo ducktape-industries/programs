@@ -118,6 +118,7 @@ fn profile_of(
 fn crossing_of(
     book: &Book,
     profiles: &BTreeMap<AccountNumber, Profile>,
+    moderated: &Moderated,
     number: AccountNumber,
 ) -> Option<Crossing> {
     let profile = profile_of(book, profiles, number)?;
@@ -130,13 +131,14 @@ fn crossing_of(
             ..
         } => Nature::Resource { standing },
         Kind::Program { standing, .. } => Nature::Agent { standing },
-        Kind::Foreign { .. } => return None,
+        Kind::Foreign { .. } => *moderated.natures.get(&number)?,
     };
     Some(Crossing {
         name: profile.name,
         avatar: None,
         updated_at: 0,
         nature: nature.into(),
+        keys: Default::default(),
     })
 }
 
@@ -268,6 +270,7 @@ fn holder(profiles: Vec<Profile>, whole: &str) -> Option<AccountNumber> {
 struct Moderated {
     blocks: BTreeSet<(AccountNumber, AccountNumber)>,
     operators: BTreeSet<AccountNumber>,
+    natures: BTreeMap<AccountNumber, Nature>,
 }
 
 fn answer(
@@ -290,14 +293,14 @@ fn answer(
         Query::OfForeign { link, account } => Reply::Number(book.foreign_for(link, account)?),
         Query::Profile { number } => Reply::Profile(profile_of(book, profiles, number)),
         Query::Crossing { number } => {
-            Reply::Crossing(crossing_of(book, profiles, number).map(Into::into))
+            Reply::Crossing(crossing_of(book, profiles, moderated, number).map(Into::into))
         }
         Query::HomeCard { number } => {
-            let crossing = crossing_of(book, profiles, number);
+            let crossing = crossing_of(book, profiles, moderated, number);
             Reply::HomeCard(crossing.and_then(|crossing| crossing.home_card()))
         }
         Query::Being { number } => {
-            let crossing = crossing_of(book, profiles, number);
+            let crossing = crossing_of(book, profiles, moderated, number);
             let card = crossing.and_then(|crossing| crossing.home_card());
             Reply::Being(card.map(|card| card.being))
         }
@@ -427,6 +430,7 @@ pub trait Profiles {
     fn profiles(&self) -> Vec<Profile>;
     fn block(&self, by: AccountNumber, account: AccountNumber);
     fn operate(&self, account: AccountNumber);
+    fn nature(&self, account: AccountNumber, nature: Nature);
 }
 
 impl Profiles for MockChain {
@@ -458,6 +462,11 @@ impl Profiles for MockChain {
         let held = profiled(self);
         held.moderated.borrow_mut().operators.insert(account);
     }
+
+    fn nature(&self, account: AccountNumber, nature: Nature) {
+        let held = profiled(self);
+        held.moderated.borrow_mut().natures.insert(account, nature);
+    }
 }
 
 /// The identity role over a fixed roster, seated as a [`program::MockHost`]'s sibling.
@@ -485,6 +494,7 @@ impl HostIdentity for program::MockHost {
         let moderated = Moderated {
             blocks: blocks.iter().copied().collect(),
             operators: operators.iter().copied().collect(),
+            natures: BTreeMap::new(),
         };
         let answer: program::Sibling = Box::new(move |_, request| {
             answer(&roster.book(), &roster.profiles, &moderated, None, request)

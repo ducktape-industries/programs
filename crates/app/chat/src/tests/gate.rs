@@ -3,6 +3,8 @@
 //! others do the same, or ownership hands it to another, whose it is from then on.
 use ::program::{MockChain, Origin, Ownership, Party, code};
 use conversations::{Address, Resource};
+use identity_contract::mock::Profiles as _;
+use identity_contract::{Category, Kind, Profile, Standing};
 
 use crate::{Op, PageRequest, PostPolicy, Principal, Query, Reply};
 
@@ -316,6 +318,16 @@ fn a_channels_posting_is_set_by_whoever_may_rename_it_and_conversations_keeps_to
 #[test]
 fn a_direct_room_takes_no_post_from_anyone_but_its_two_peers() {
     let chain = chain();
+    chain.profile(Profile {
+        number: 2,
+        name: "bo".into(),
+        kind: Kind::Program {
+            manager: 1,
+            category: Category::Agent,
+            standing: Standing::Active,
+            script: None,
+        },
+    });
     let open = Op::CreateDmChannel {
         counterpart: 2,
         name: "dm".into(),

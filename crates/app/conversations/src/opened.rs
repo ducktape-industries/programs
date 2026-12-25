@@ -8,10 +8,11 @@ use ::program::{
 
 use crate::state::{
     ACCESS, FOLLOWED, FOLLOWING, HANDING, HOOKS, LINK_PLACES, MESSAGE_IDS, PART_LABELS, PLACES_OF,
-    SWITCHES, WRITTEN,
+    SEALINGS, SWITCHES, Sealing, WRITTEN,
 };
 use crate::{
-    Access, AccountNumber, Address, Hooks, Posted, Posting, Resource, Switch, Tags, Written,
+    Access, AccountNumber, Address, Hooks, NewsTold, Posted, Posting, Readers, Resource, Switch,
+    Tags, Written,
 };
 
 fn access_key(root_key: &str) -> String {
@@ -112,6 +113,58 @@ fn link_place(ctx: &QueryCtx, program: &str, tail: &[String]) -> Result<Option<A
     let fields = abi::encode(&tail.to_vec());
     let place = ask(ctx, &program, &tags, fields, "link place")?;
     of_its_own(ctx, &program, place)
+}
+
+pub(crate) fn register_sealing(ctx: &ExecCtx, sealed_only: Tags, news: u8) -> Result<(), Error> {
+    let Some(program) = program_of(ctx)? else {
+        return Err(unauthorized(
+            "RegisterSealing comes from a program, as itself",
+        ));
+    };
+    SEALINGS.put(ctx, &program.to_string(), &Sealing { sealed_only, news });
+    Ok(())
+}
+
+pub(crate) fn takes_sealed_alone(ctx: &QueryCtx, root_key: &str) -> Result<bool, Error> {
+    let kept_to_peers =
+        access(ctx, root_key)?.is_some_and(|access| matches!(access.readers, Readers::Peers(_)));
+    let Some(resource) = Resource::of_key(root_key).filter(|_| kept_to_peers) else {
+        return Ok(false);
+    };
+    let Some(sealing) = SEALINGS.get(ctx, &resource.program)? else {
+        return Ok(false);
+    };
+    let fields = abi::encode(&(resource.kind.clone(), resource.id.clone()));
+    ask(
+        ctx,
+        &resource.program,
+        &sealing.sealed_only,
+        fields,
+        "sealed only",
+    )
+}
+
+pub(crate) fn tell_news(ctx: &ExecCtx, resource: &Resource, told: &NewsTold) -> Result<(), Error> {
+    let Some(sealing) = SEALINGS.get(ctx, &resource.program)? else {
+        return Err(::program::wrong_state(format!(
+            "{} registered no sealing, so nothing sealed in its conversations crosses to another network",
+            resource.program
+        )));
+    };
+    let payload = [vec![sealing.news], abi::encode(told)].concat();
+    ctx.emit_raw(
+        crate::names::current(ctx, &resource.program)?,
+        payload,
+        Answer::None,
+    );
+    Ok(())
+}
+
+pub(crate) fn group_named(ctx: &QueryCtx, root_key: &str) -> Result<Vec<u8>, Error> {
+    let resource = Resource::of_key(root_key)
+        .ok_or_else(|| invalid(format!("{root_key} names no resource")))?;
+    let named = discussable(ctx, &resource)?.and_then(|access| access.group);
+    Ok(named.unwrap_or_else(|| crate::group_id(&ctx.env().chain_id, root_key)))
 }
 
 pub(crate) fn switch(ctx: &ExecCtx, switch: Switch, on: bool) -> Result<(), Error> {
@@ -519,8 +572,8 @@ pub(crate) fn peers(ctx: &QueryCtx, root_key: &str) -> Result<Option<Vec<Account
     Ok(ACCESS
         .get(ctx, &access_key(root_key))?
         .and_then(|access| match access.readers {
-            crate::Readers::Peers(peers) => Some(peers),
-            crate::Readers::Anyone => None,
+            Readers::Peers(peers) => Some(peers),
+            Readers::Anyone => None,
         }))
 }
 

@@ -545,7 +545,6 @@ pub(crate) const SEND_AGAIN: &str = "Send again";
 pub(crate) const DISCARD: &str = "Discard";
 pub(crate) const PICK_AGAIN: &str = "Choose the file again.";
 pub(crate) const STOPPED_BEFORE_SENDING: &str = "Sending stopped before the post went out.";
-pub(crate) const CUT_OFF: &str = "Sending was cut off partway.";
 pub(crate) const ATTACHED_SEND_AGAIN: &str = "The files are attached. Send it again.";
 pub(crate) const ACCOUNT_CHANGED: &str = "The account changed before the post went out.";
 pub(crate) const NOT_REGISTERED: &str = "The post wasn’t registered in time.";

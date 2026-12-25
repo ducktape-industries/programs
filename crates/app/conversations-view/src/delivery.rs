@@ -126,8 +126,13 @@ impl Waiting {
         self.stage == Stage::Uploading && self.number == 0 && self.message_id.is_none()
     }
 
+    fn goes_again(&self) -> bool {
+        self.here && self.stage == Stage::Embedded && self.lost_its_embedder
+    }
+
     pub fn waits_for_its_seal(&self) -> bool {
-        self.stage == Stage::Minting && self.message_id.is_some()
+        let is_waiting = self.stage == Stage::Minting || self.goes_again();
+        is_waiting && self.message_id.is_some()
     }
 
     fn op(&self, id: String) -> Result<Op, Error> {
@@ -197,6 +202,12 @@ impl Waiting {
         self.is_failure_told = self.stopped();
     }
 
+    fn stands(&mut self, here: bool) {
+        let comes_here = here & !self.here;
+        self.here = here;
+        self.lost_its_embedder |= comes_here & (self.stage == Stage::Embedded);
+    }
+
     fn cut_off(&mut self) {
         self.checking = false;
         self.stage = match &self.stage {
@@ -213,7 +224,6 @@ impl Waiting {
                 }
                 Stage::Failed(crate::words::STOPPED_BEFORE_SENDING.into())
             }
-            Stage::Embedded => Stage::Failed(crate::words::CUT_OFF.into()),
             _ => return,
         };
     }
@@ -406,6 +416,7 @@ impl Conversation {
             naming: false,
             here: true,
             is_taken_up: false,
+            lost_its_embedder: false,
             is_failure_told: false,
             network_holds_it: false,
         };
@@ -481,11 +492,12 @@ impl Conversation {
     }
 
     pub(crate) fn post_minted(&mut self, attempt: Attempt, cx: &mut Context<Self>) {
-        let channel = self.drafts.get(&attempt.key).and_then(|draft| {
+        let waits = self.drafts.get(&attempt.key).and_then(|draft| {
             let post = draft.delivery_of(&attempt)?;
-            (post.waits_for_its_seal()).then(|| post.target.channel().to_owned())
+            let channel = post.target.channel().to_owned();
+            (post.waits_for_its_seal()).then_some((channel, post.goes_again()))
         });
-        let Some(channel) = channel else {
+        let Some((channel, goes_again)) = waits else {
             return;
         };
         let seal = self.seal_wanted(&channel, cx);
@@ -494,6 +506,10 @@ impl Conversation {
         }
         let hears = self.reads.hears;
         let embedded = hears && self.posts_by_embedder(&channel);
+        let has_no_embedder_yet = goes_again && !embedded;
+        if has_no_embedder_yet {
+            return;
+        }
         let Some(mut draft) = self.drafts.get_mut(&attempt.key) else {
             return;
         };
@@ -521,9 +537,19 @@ impl Conversation {
         };
         if embedded {
             post.stage = Stage::Embedded;
+            post.lost_its_embedder = false;
+            let maybe_there = post.message_id.clone().filter(|_| goes_again);
             let host = cx.host();
             cx.land(
-                async move { Ok(crate::sealed::post_by_embedder(&host, op).await) },
+                async move {
+                    if let Some(message_id) = maybe_there {
+                        let asked = conversations_contract::ask::MessageById { message_id };
+                        if host.query(asked).await?.is_some() {
+                            return Ok(None);
+                        }
+                    }
+                    Ok(Some(crate::sealed::post_by_embedder(&host, op).await))
+                },
                 move |chat, sent, cx| {
                     let Some(mut draft) = chat.drafts.get_mut(&attempt.key) else {
                         return;
@@ -533,9 +559,16 @@ impl Conversation {
                     else {
                         return;
                     };
+                    let was_there_before = matches!(sent, Ok(None));
+                    if was_there_before {
+                        let message_id = post.message_id.clone();
+                        drop(draft);
+                        chat.read_refused(message_id, cx);
+                        return chat.drop_post(&attempt, cx);
+                    }
                     post.stage = match sent {
-                        Ok(Sent::Landed) => Stage::Registered,
-                        Ok(Sent::Refused(why)) => Stage::Failed(why),
+                        Ok(None | Some(Sent::Landed)) => Stage::Registered,
+                        Ok(Some(Sent::Refused(why))) => Stage::Failed(why),
                         Err(error) => Stage::Failed(design::sentence(&error)),
                     };
                     drop(draft);
@@ -570,6 +603,23 @@ impl Conversation {
         }
         drop(draft);
         self.project(cx);
+    }
+
+    pub(crate) fn hand_on(&mut self, cx: &mut Context<Self>) {
+        let open = self.room_id();
+        let has_its_embedder = self.reads.hears && self.posts_by_embedder(&open);
+        if !has_its_embedder {
+            return;
+        }
+        let mut held = Vec::new();
+        for draft in self.drafts.values() {
+            let posts = (draft.waiting.iter())
+                .filter(|post| post.goes_again() && post.target.channel() == open);
+            held.extend(posts.map(Waiting::attempt));
+        }
+        for attempt in held {
+            self.post_minted(attempt, cx);
+        }
     }
 }
 
@@ -647,6 +697,7 @@ impl Conversation {
             self.advance(&target, cx);
         }
         self.check_deliveries(cx);
+        self.hand_on(cx);
     }
 
     pub(crate) fn project(&mut self, cx: &mut Context<Self>) {
@@ -655,7 +706,7 @@ impl Conversation {
         for (_, draft) in self.drafts.entities() {
             draft.update(cx, |draft, _| {
                 for post in &mut draft.waiting {
-                    post.here = post.belongs(&self.session);
+                    post.stands(post.belongs(&self.session));
                     has_failed |= post.tells_a_failure();
                 }
             });

@@ -4,7 +4,10 @@ use super::seals::{hears, left_and_reopened, reread, restarted};
 use super::*;
 use crate::composer::Target;
 use crate::delivery::Stage;
-use view::methods::{Held, OpHeld, StoreChanges, StoreSecretGet, StoreSet};
+use conversations::frame::{Given, POST, PostAsk, Posted};
+use view::methods::{
+    FrameAsk, Framing, FramingGiven, Held, OpHeld, StoreChanges, StoreSecretGet, StoreSet,
+};
 
 const SAID: &str = "a question";
 
@@ -179,6 +182,102 @@ fn a_post_taken_up_whose_message_the_place_has_is_shown_once() {
     });
     assert!(!waits);
     assert!(next.has_text(SAID));
+}
+
+fn posts_go_to_the_embedder(cx: &mut TestAppContext) {
+    let given = Given {
+        posts: true,
+        ..Given::default()
+    };
+    cx.host().stream::<FramingGiven>().send(Framing {
+        given: borsh::to_vec(&given).expect("a given encodes"),
+        hears: true,
+        ..Framing::default()
+    });
+    cx.run_until_parked();
+}
+
+fn handed(cx: &TestAppContext) -> Vec<PostAsk> {
+    let asks = cx.host().requests::<FrameAsk>();
+    (asks.into_iter())
+        .filter(|ask| ask.kind == POST)
+        .map(|ask| borsh::from_slice(&ask.body).expect("a post decodes"))
+        .collect()
+}
+
+fn held_by_the_embedder() -> (TestAppContext, Talk, PostAsk) {
+    let (mut cx, _view, talk) = opened_with(|cx| cx.host().never::<FrameAsk>());
+    posts_go_to_the_embedder(&mut cx);
+    typed(&mut cx, SAID);
+    sent(&mut cx);
+    let mut handed = handed(&cx);
+    assert_eq!(handed.len(), 1);
+    (cx, talk, handed.remove(0))
+}
+
+fn takes_posts(cx: &mut TestAppContext) {
+    cx.host()
+        .handle::<FrameAsk>(|asking| match asking.kind.as_str() {
+            POST => Ok(borsh::to_vec(&Posted::Taken).expect("an answer encodes")),
+            _ => Err(view::host::Error::new("unsupported", "not asked here")),
+        });
+    posts_go_to_the_embedder(cx);
+}
+
+#[test]
+fn a_post_its_embedder_held_as_the_app_closed_is_handed_to_it_again_under_its_id() {
+    let (first, talk, held) = held_by_the_embedder();
+    let (mut next, view, _talk) = another_pane(&first, talk, 1);
+    takes_posts(&mut next);
+    assert_eq!(handed(&next), [held]);
+    let stage = view.read(|chat| chat.drafts.get(&draft()).unwrap().waiting[0].stage.clone());
+    assert_eq!(stage, Stage::Registered);
+}
+
+#[test]
+fn a_post_its_embedder_held_as_the_pane_was_taken_down_is_handed_to_it_again() {
+    let (mut cx, _talk, held) = held_by_the_embedder();
+    let left = cx.snapshot().expect("a snapshot");
+    let view = cx
+        .restore::<Conversation>(&left)
+        .expect("the pane as it was");
+    cx.host().stream::<HostSession>().send(session());
+    cx.host().stream::<HostVisible>().send(true);
+    takes_posts(&mut cx);
+    assert_eq!(handed(&cx), [held.clone(), held]);
+    let stage = view.read(|chat| chat.drafts.get(&draft()).unwrap().waiting[0].stage.clone());
+    assert_eq!(stage, Stage::Registered);
+}
+
+#[test]
+fn a_post_held_as_the_reader_changed_is_handed_on_again_once_they_are_back() {
+    let (mut cx, _talk, held) = held_by_the_embedder();
+    let other = Session {
+        signer: "other".into(),
+        ..session()
+    };
+    cx.host().stream::<HostSession>().send(other);
+    cx.run_until_parked();
+    assert_eq!(handed(&cx), std::slice::from_ref(&held));
+    cx.host().stream::<HostSession>().send(session());
+    cx.run_until_parked();
+    assert_eq!(handed(&cx), [held.clone(), held]);
+}
+
+#[test]
+fn a_post_that_went_before_the_app_closed_is_not_handed_to_the_embedder_again() {
+    let (first, talk, held) = held_by_the_embedder();
+    let mut landed = row(4, 7, SAID);
+    landed.message_id = held.message_id;
+    talk.replies.borrow_mut().push(landed);
+    let (mut next, view, _talk) = another_pane(&first, talk, 1);
+    takes_posts(&mut next);
+    assert!(handed(&next).is_empty());
+    let waits = view.read(|chat| {
+        let mut drafts = chat.drafts.values();
+        drafts.any(|draft| !draft.waiting.is_empty())
+    });
+    assert!(!waits);
 }
 
 #[test]

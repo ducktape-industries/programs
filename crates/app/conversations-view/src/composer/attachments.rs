@@ -54,6 +54,8 @@ pub struct Waiting {
     #[serde(skip)]
     pub is_taken_up: bool,
     #[serde(skip)]
+    pub lost_its_embedder: bool,
+    #[serde(skip)]
     pub is_failure_told: bool,
     #[serde(skip)]
     pub naming: bool,

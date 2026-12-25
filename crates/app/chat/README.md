@@ -333,12 +333,31 @@ crosspond to append. On the joining network the first write that arrives in the 
 only that link writes there from afar. The chat view lists a pond room like any room: whoever sits
 there sees it.
 
+### Direct rooms sealed between two networks
+
+A direct room of two people takes nothing in the clear, so chat answers `SealedOnly { kind, id }` yes for
+one, whichever networks the two are of, and conversations refuses a plain write there from either
+side. A room with an agent stays plain. An account of another network counts as a person unless its card
+says otherwise (`conversations_contract::foreign::is_a_person`).
+
+Such a room's posts are MLS messages, and [sealed-rooms.md](../../../docs/sealed-rooms.md), "A person of
+another network", says how its two groups work. chat's part (`src/sealing.rs`) is to carry them: `Op::News`,
+which only conversations sends, goes as the protocol's `news`, and a post conversations keeps sealed goes as
+`sealed` with its MLS message, read back with `MlsSealed`. Both are taken only from the program filling
+`crosspond/messaging` there. An ask for keys goes whatever is known of the other network, as any write
+does, and a network that cannot take it says so by refusing it. One thing alone is held against the link
+first, by the asker and by the asked: that the other end takes changed cards (crosspond's `PeerReads`), since
+a network that takes none never hears that a device was removed. What the other network refused comes back
+as `Op::NewsDelivered`, which chat takes only from crosspond and hands to conversations as `NewsRefused`,
+with why and whether that network had told it takes such news. `Query::SealsAcross { channel_id }`
+answers what it has told: `Ready`, `Untold` or `Closed` for a closed link, and null for a room of one network.
+
 ### The wire and the files a write attaches
 
 chat fills the protocol role `crosspond/messaging` beside `chat`, by implementing the trait
-`Messaging` of `crates/protocols/messaging`: `post`, `notify`, `edit`, `delete`, `react` and `seats`,
-each naming the room on the receiving network. A program that implements those six exchanges with
-chat, whatever else it is. A post or an edit also names each file it attaches by
+`Messaging` of `crates/protocols/messaging`: `post`, `notify`, `edit`, `delete`, `react`, `seats`,
+`news` and `sealed`, each naming the room on the receiving network. A program that implements those
+exchanges with chat, whatever else it is. A post or an edit also names each file it attaches by
 its files path and snapshot here, its size and its chunks (sha256 and length), read from the file
 object conversations holds for the message. Before sending, chat offers those chunks to the link
 with crosspond's `Offer` for that role, and notes per message what it offered (`offered/`,
@@ -370,7 +389,7 @@ crosspond's `Later` as it puts the write in its line, and sends `Settle` once co
 the write or refused it. So the sender's network counts the write owed (`Owed` there) until it
 stands here, and hears the refusal when it does not. The line goes on either way.
 
-A write that uses what the version both ends speak lacks, such as a `Mark` or `Block` added since,
-goes in the version that has it, for the other network to take or refuse. `Op::FromPeer`, by which
+A write that uses what the version both ends speak lacks, such as a `Mark`, a `Block` or a message
+added since, goes in the version that has it, for the other network to take or refuse. `Op::FromPeer`, by which
 linked rooms wrote to each other before the protocol, keeps tag 34 and its shapes and is always
 refused.

@@ -391,12 +391,16 @@ fn work_opened_at_a_part_takes_what_its_opener_owes_at_that_part() {
 fn owing_in_a_room_it_does_not_read(world: &World) -> u64 {
     let chain = &world.chain;
     let thread = world.opened_owing("m1", "fix the build", Some(WINDOW));
+    let named = identity::Op::CreateAgent {
+        name: "Vale".into(),
+    };
+    let vale = number(identity_op(chain, ADA, named).unwrap());
     let open = chat::Op::CreateDmChannel {
-        counterpart: world.bo,
-        name: "ada and bo".into(),
+        counterpart: vale,
+        name: "ada and vale".into(),
     };
     chain.submit(signed(ADA), chat::PROGRAM, &open).unwrap();
-    let direct = chat::dm_channel_id(world.ada, world.bo);
+    let direct = chat::dm_channel_id(world.ada, vale);
     world.post_owing(ADA, &direct, "d1", "between us");
     let roots = ::conversations::Query::Roots {
         at: ::conversations::Address::of(chat::room(&direct)),

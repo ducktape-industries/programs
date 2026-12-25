@@ -259,8 +259,8 @@ impl Program for Conversations {
                 let room = crate::sealed::generation(ctx, &root_key)?;
                 crate::sealed::archive(
                     ctx,
-                    &root_key,
-                    room,
+                    &resource.program,
+                    (&root_key, room),
                     epoch,
                     generation,
                     devices_epoch,
@@ -276,13 +276,54 @@ impl Program for Conversations {
                 sealed,
             } => crate::sealed::archive(
                 ctx,
-                &key(&resource)?,
-                room,
+                &resource.program,
+                (&key(&resource)?, room),
                 epoch,
                 generation,
                 devices_epoch,
                 sealed,
             ),
+            Op::ArchiveThere {
+                resource,
+                room,
+                epoch,
+                generation,
+                devices_epoch,
+                sealed,
+            } => crate::sealed::archive(
+                ctx,
+                &resource.program,
+                (&crate::across::there(&key(&resource)?), room),
+                epoch,
+                generation,
+                devices_epoch,
+                sealed,
+            ),
+            Op::AskKeys { resource } => {
+                resource.check()?;
+                crate::across::ask_keys(ctx, &sender, &resource)
+            }
+            Op::TakeNews {
+                resource,
+                ours,
+                theirs,
+                news,
+            } => {
+                resource.check()?;
+                crate::across::take_news(ctx, &resource, (ours, theirs), news)
+            }
+            Op::NewsRefused {
+                resource,
+                undone,
+                why,
+                told,
+            } => {
+                resource.check()?;
+                crate::across::news_refused(ctx, &resource, &undone, (why, told))
+            }
+            Op::AnswerAsks { program, account } => {
+                crate::across::answer_asks(ctx, &program, account)
+            }
             Op::AccountKey { .. } => Err(crate::legacy::moved("SetAccountMlsKey")),
             Op::PublishAccountKeyPackages {
                 program,
@@ -341,6 +382,9 @@ impl Program for Conversations {
                 crate::opened::register_link_place(ctx, link_place)
             }
             Op::RegisterLinking { linking } => crate::linking::register(ctx, linking),
+            Op::RegisterSealing { sealed_only, news } => {
+                crate::opened::register_sealing(ctx, sealed_only, news)
+            }
             Op::Switch { switch, on } => crate::opened::switch(ctx, switch, on),
             Op::Retell { kind, id } => crate::opened::retell(ctx, kind, id),
             Op::Move { program, limit } => crate::moved::run(ctx, &program, limit),
@@ -976,6 +1020,59 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
                 vec![],
             )
         }
+        Query::Across { resource } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            (
+                Reply::Across(crate::across::across(ctx, &root_key)?),
+                vec![],
+            )
+        }
+        Query::GroupThere {
+            resource,
+            generation,
+        } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            let group = crate::across::group_there(ctx, &root_key, generation)?;
+            (Reply::Group(group), vec![])
+        }
+        Query::CommitsThere {
+            resource,
+            generation,
+            from,
+            limit,
+        } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            let there = crate::across::there(&root_key);
+            let commits = crate::sealed::commits(ctx, &there, generation, from, limit)?;
+            (Reply::Commits(commits), vec![])
+        }
+        Query::WelcomeThere {
+            resource,
+            generation,
+            epoch,
+        } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            let there = crate::across::there(&root_key);
+            let welcome = crate::sealed::welcome(ctx, &there, generation, epoch)?;
+            (Reply::Welcome(welcome), vec![])
+        }
+        Query::ArchivedThere {
+            resource,
+            room,
+            account,
+            from,
+            limit,
+        } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            let there = crate::across::there(&root_key);
+            let archived = crate::sealed::archived(ctx, &there, room, account, from, limit)?;
+            (Reply::Archived(archived), vec![])
+        }
         Query::Restarts {
             resource,
             from,
@@ -1135,6 +1232,10 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             Reply::AccountPool(crate::sealed::account_pool(ctx, &program, account)?),
             vec![],
         ),
+        Query::LastResort { program, account } => (
+            Reply::LastResort(crate::sealed::last_resort(ctx, &program, account)?),
+            vec![],
+        ),
         Query::LeafKeys { program, accounts } => (
             Reply::LeafKeys(crate::sealed::leaf_keys(ctx, &program, &accounts)?),
             vec![],
@@ -1165,10 +1266,15 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             limit,
         } => {
             let root_key = key(&resource)?;
-            reader.room(ctx, &root_key)?;
-            let rows = crate::carried::read(ctx, &root_key, |ctx| {
-                crate::sealed::mls_sealed(ctx, &root_key, after, limit)
-            })?;
+            let read = |ctx: &QueryCtx| crate::sealed::mls_sealed(ctx, &root_key, after, limit);
+            let carried_by_its_program = ctx.sent_by_program(&resource.program)?;
+            let rows = match carried_by_its_program {
+                true => read(ctx)?,
+                false => {
+                    reader.room(ctx, &root_key)?;
+                    crate::carried::read(ctx, &root_key, read)?
+                }
+            };
             (Reply::MlsSealed(rows), vec![])
         }
         Query::Reports { page } => (

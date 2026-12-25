@@ -866,8 +866,12 @@ pub enum Control {
     },
     /// the lock by a sealed message: what the network holds of it
     Proof,
-    /// what the embedder draws in one slot of the row: the press is told back to it
-    Accessory(conversations_contract::frame::Slot),
+    /// what the embedder draws in one slot of the row: the press is told back to it, by the
+    /// message's id, since posts on their way share the seq 0
+    Accessory {
+        message: String,
+        slot: conversations_contract::frame::Slot,
+    },
 }
 
 impl Conversation {

@@ -7,7 +7,7 @@ use error::Error;
 use futures::lock::{Mutex, MutexGuard};
 use mls_member::{GroupIdOf, Member, Refused};
 
-use crate::{Agreement, Binding, Committed, Ending, Heard, Keys, Unconfirmed};
+use crate::{Agreement, Binding, Committed, Ending, Heard, Keys, Offered, Unconfirmed};
 
 const NONCE: usize = 24;
 
@@ -214,7 +214,7 @@ impl Kept {
     }
 
     fn group_of(&self, place: &str) -> Vec<u8> {
-        (self.group_id)(&self.chain, place)
+        self.read(|member| member.group_of(place))
     }
 }
 
@@ -492,6 +492,43 @@ impl<S: Store> Keys for KeptAt<'_, S> {
 
     async fn emulations(&self) -> Result<Vec<Vec<u8>>, Error> {
         Ok(self.kept.read(Member::emulations))
+    }
+
+    async fn name_group(&self, place: String, group_id: Vec<u8>) -> Result<(), Error> {
+        let is_named = |member: &Member| member.is_named(&place, &group_id);
+        if self.kept.read(is_named) {
+            return Ok(());
+        }
+        self.kept.change(|member| {
+            member.name_group(&place, &group_id);
+            Ok(())
+        })
+    }
+
+    async fn join_added(
+        &self,
+        place: String,
+        welcome: Vec<u8>,
+        commit: Vec<u8>,
+    ) -> Result<(), Error> {
+        self.kept
+            .change(|member| member.join_added(&place, &welcome, &commit))
+    }
+
+    async fn account_packages(
+        &self,
+        key: [u8; 32],
+        emulation: Vec<u8>,
+        count: u32,
+    ) -> Result<Offered, Error> {
+        self.kept.change(|member| {
+            let made = member.account_packages(&key, &emulation, count as usize)?;
+            Ok(made.into())
+        })
+    }
+
+    async fn hold_package(&self, opened_by: Vec<u8>) -> Result<(), Error> {
+        self.kept.change(|member| member.hold_package(&opened_by))
     }
 
     async fn lend(&self, place: String) -> Result<(), Error> {

@@ -648,6 +648,10 @@
               [
                 "nature",
                 "Open<Nature>"
+              ],
+              [
+                "keys",
+                "Later<Vec<RoleKey>>"
               ]
             ]
           }
@@ -1059,6 +1063,16 @@
         "tuple": {
           "elements": [
             "Vec<Open<Shown>>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Vec<RoleKey>>",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<RoleKey>"
           ]
         }
       }
@@ -6229,6 +6243,25 @@
       }
     ],
     [
+      "RoleKey",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "role",
+                "String"
+              ],
+              [
+                "mls_signature_key",
+                "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Scheme",
       {
         "enum": {
@@ -7197,6 +7230,19 @@
       {
         "sequence": {
           "elements": "Removed",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<RoleKey>",
+      {
+        "sequence": {
+          "elements": "RoleKey",
           "length_range": {
             "end": 4294967295,
             "start": 0

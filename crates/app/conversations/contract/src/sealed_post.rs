@@ -2,7 +2,7 @@
 //! post's own id, so what one message holds is never read as another's.
 use borsh::{BorshDeserialize, BorshSerialize};
 
-use crate::{AccountNumber, Block, credential};
+use crate::Block;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct SealedPost {
@@ -17,12 +17,11 @@ impl SealedPost {
     pub fn opened(
         plain: &[u8],
         sender: &[u8],
-        chain: &[u8],
-        author: AccountNumber,
+        author: &[u8],
         message_id: &str,
     ) -> Option<Vec<Block>> {
         let said: SealedPost = borsh::from_slice(plain).ok()?;
-        let theirs = said.message_id == message_id && sender == credential(chain, author);
+        let theirs = said.message_id == message_id && sender == author;
         theirs.then_some(said.blocks)
     }
 }

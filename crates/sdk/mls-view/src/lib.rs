@@ -83,6 +83,16 @@ pub trait Program: 'static {
         key_packages: Vec<Vec<u8>>,
         last_resort: Vec<u8>,
     ) -> impl Future<Output = Result<(), Error>>;
+    fn hold_added(
+        _host: &Self::Host,
+        _held: &Held<Self>,
+        _commit: &[u8],
+    ) -> impl Future<Output = Result<bool, Error>>
+    where
+        Self: Sized,
+    {
+        async { Ok(false) }
+    }
     fn entered(
         _host: &Self::Host,
         _held: &Held<Self>,
@@ -381,6 +391,68 @@ pub async fn my_leaf<G: Program>(
     Ok(nearest.map(|(index, leaf)| (index as u32, leaf.added, leaf.rejoining)))
 }
 
+async fn named<G: Program>(
+    host: &G::Host,
+    held: &Held<G>,
+    place: &str,
+    group_id: &[u8],
+) -> Result<(), Error> {
+    let derived = G::group_id(&held.chain, place) == group_id;
+    match derived {
+        true => Ok(()),
+        false => {
+            let (place, group_id) = (place.to_owned(), group_id.to_vec());
+            held.keys(host).name_group(place, group_id).await
+        }
+    }
+}
+
+pub async fn name<G: Program>(
+    host: &G::Host,
+    held: &Held<G>,
+    place: &str,
+    group_id: &[u8],
+) -> Result<(), Error> {
+    let keys = held.keys(host);
+    let turn = keys.turn().await?;
+    let named = named(host, held, place, group_id).await;
+    turn.end().await?;
+    named
+}
+
+async fn welcomed<K: Keys>(
+    keys: &K,
+    place: &str,
+    welcome: &[u8],
+    commit: Option<&[u8]>,
+) -> Result<(), Error> {
+    let (place, welcome) = (place.to_owned(), welcome.to_vec());
+    let Some(commit) = commit else {
+        return keys.join(place, welcome).await;
+    };
+    match (keys.join_added(place.clone(), welcome.clone(), commit.to_vec())).await {
+        Err(refusal) if mls_keys::is_unknown(&refusal) => keys.join(place, welcome).await,
+        joined => joined,
+    }
+}
+
+async fn welcomed_by_keys_left<G: Program>(
+    host: &G::Host,
+    held: &Held<G>,
+    place: &str,
+    welcome: &[u8],
+    commit: Option<&[u8]>,
+) -> Result<bool, Error> {
+    let holds = match commit {
+        Some(commit) => G::hold_added(host, held, commit).await?,
+        None => false,
+    };
+    Ok(holds
+        && welcomed(&held.keys(host), place, welcome, commit)
+            .await
+            .is_ok())
+}
+
 pub async fn join<G: Program>(
     host: &G::Host,
     held: &Held<G>,
@@ -388,6 +460,7 @@ pub async fn join<G: Program>(
     group: &Group,
 ) -> Result<bool, Error> {
     let keys = held.keys(host);
+    named(host, held, place, &group.group_id).await?;
     let Some((leaf, added, false)) = my_leaf(host, held, group).await? else {
         keys.forget(place.to_owned()).await?;
         return Ok(false);
@@ -401,8 +474,13 @@ pub async fn join<G: Program>(
     let Some(welcome) = G::welcome(host, place, added).await? else {
         return Ok(false);
     };
-    let joined = keys.join(place.to_owned(), welcome).await.is_ok();
-    let entered = joined || G::recover(host, held, place, group).await?;
+    let commits = G::commits(host, place, added, 1).await?;
+    let commit = commits.into_iter().find(|(epoch, _)| *epoch == added);
+    let commit = commit.as_ref().map(|(_, commit)| commit.as_slice());
+    let joined = welcomed(&keys, place, &welcome, commit).await.is_ok();
+    let entered = joined
+        || G::recover(host, held, place, group).await?
+        || welcomed_by_keys_left(host, held, place, &welcome, commit).await?;
     if !entered {
         return Ok(false);
     }

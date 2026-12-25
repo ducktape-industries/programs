@@ -2,6 +2,7 @@
 //! first, and the seal or person it posts through, as chat's room facts route it.
 use std::cell::Cell;
 
+use conversations_sealed::PeerKeys;
 use view::Host;
 use view::methods::refusal;
 use view::prelude::*;
@@ -11,8 +12,10 @@ use crate::{Chat, words};
 
 pub(crate) struct Route {
     open_dm: Option<chat_contract::Op>,
+    channel: String,
+    pressed: bool,
     sealer: Option<(crate::sealing::Shared, u64)>,
-    direct: Option<(String, u64, u64, Option<bool>)>,
+    direct: Option<(u64, Option<bool>)>,
     unsupported: bool,
     slot: crate::member::Slot,
     pub(crate) entering: Option<Device>,
@@ -30,11 +33,17 @@ pub(crate) enum Sent {
 }
 
 impl Sent {
-    fn of(failed: Option<String>) -> Sent {
+    pub(crate) fn of(failed: Option<String>) -> Sent {
         match failed {
             None => Sent::Landed,
             Some(said) => Sent::Refused(said),
         }
+    }
+}
+
+impl Route {
+    pub(crate) fn may_wait(&self) -> bool {
+        self.sealer.is_some() || self.direct.is_some()
     }
 }
 
@@ -63,10 +72,13 @@ impl Chat {
     }
 
     pub(crate) fn route(&mut self, channel: &str, pressed: bool) -> Route {
-        let open_dm = self.dm_to_open(channel);
+        let open_dm = match pressed {
+            true => self.dm_to_open(channel),
+            false => None,
+        };
         let sealer = self.sealer(channel);
         let direct = match sealer {
-            None => self.direct_peer(channel),
+            None => self.direct(channel),
             Some(_) => None,
         };
         let entering = match pressed && (sealer.is_some() || direct.is_some()) {
@@ -75,6 +87,8 @@ impl Chat {
         };
         Route {
             open_dm,
+            channel: channel.to_owned(),
+            pressed,
             sealer,
             direct,
             unsupported: self.seals.device == Entering::Unsupported,
@@ -114,6 +128,19 @@ fn refused(refusal: &Error) -> Sent {
     })
 }
 
+async fn waits(host: &Host, route: &Route, me: u64) -> Option<Sent> {
+    let (slot, channel) = (&route.slot, &route.channel);
+    match crate::sealing::reach(host, slot, channel, me, route.pressed).await {
+        Ok(None) => None,
+        Ok(Some(afar)) => Some(match afar.keys {
+            PeerKeys::Closed => Sent::Refused(words::link_closed(&afar.network)),
+            PeerKeys::Refused(why) => Sent::Refused(words::keys_refused(&afar.network, &why)),
+            _ => Sent::Held(words::waits_for(&afar)),
+        }),
+        Err(refusal) => Some(refused(&refusal)),
+    }
+}
+
 async fn send(
     host: &Host,
     route: &Route,
@@ -129,36 +156,58 @@ async fn send(
         }
     }
     if let Some((seal, me)) = &route.sealer {
+        if let Some(never) = crate::sealing::never_takes(&op) {
+            return Sent::Refused(never);
+        }
         let refused = enter().await;
-        let failed = crate::sealing::post(host, seal.clone(), *me, op).await;
-        return match (failed, refused) {
-            (Some(_), Some(refused)) => refused,
-            (failed, _) => Sent::of(failed),
+        if let Some(waits) = waits(host, route, *me).await {
+            return refused.unwrap_or(waits);
+        }
+        let sent = crate::sealing::post(host, seal.clone(), *me, op).await;
+        return match (sent, refused) {
+            (Sent::Landed, _) => Sent::Landed,
+            (_, Some(refused)) => refused,
+            (sent, None) => sent,
         };
     }
-    if let Some((channel, me, peer, known)) = &route.direct {
-        let person = match crate::sealing::person(host, *peer, *known).await {
-            Ok(person) => person,
+    if let Some((me, known)) = &route.direct {
+        let channel = &route.channel;
+        let told = match known {
+            Some(sealed_only) => Ok(*sealed_only),
+            None => crate::sealing::sealed_only(host, channel).await,
+        };
+        let sealed_only = match told {
+            Ok(sealed_only) => sealed_only,
             Err(refusal) => return Sent::of(design::failure(&Err(refusal))),
         };
-        if !person {
-            let posted = host
-                .ask::<Submit<::conversations_contract::Contract>>(op)
-                .await;
-            return Sent::of(design::failure(&posted));
+        if !sealed_only {
+            return plain(host, route, op).await;
+        }
+        if let Some(never) = crate::sealing::never_takes(&op) {
+            return Sent::Refused(never);
         }
         if let Some(refused) = enter().await {
             return refused;
         }
+        if let Some(waits) = waits(host, route, *me).await {
+            return waits;
+        }
         return match crate::sealing::sealed_for_post(host, &route.slot, channel, *me).await {
-            Ok(seal) => Sent::of(crate::sealing::post(host, seal, *me, op).await),
-            Err(crate::sealing::Unsealed::Held(said)) => Sent::Held(said.to_owned()),
+            Ok(seal) => crate::sealing::post(host, seal, *me, op).await,
+            Err(crate::sealing::Unsealed::Held(said)) => Sent::Held(said),
             Err(crate::sealing::Unsealed::Said(said)) => Sent::Refused(said),
         };
     }
-    Sent::of(design::failure(
-        &host
-            .ask::<Submit<::conversations_contract::Contract>>(op)
-            .await,
-    ))
+    plain(host, route, op).await
+}
+
+async fn plain(host: &Host, route: &Route, op: conversations_contract::Op) -> Sent {
+    let waited_to_be_sealed = !route.pressed;
+    if waited_to_be_sealed {
+        return Sent::Refused(words::NEVER_SEALED.to_owned());
+    }
+    let posted = host
+        .ask::<Submit<::conversations_contract::Contract>>(op)
+        .await;
+    Sent::of(design::failure(&posted))
 }

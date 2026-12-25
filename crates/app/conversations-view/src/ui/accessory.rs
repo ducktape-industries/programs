@@ -22,6 +22,13 @@ pub(crate) fn pressable(chat: &Conversation, message: &ChatMessage, slot: Slot) 
     held.is_some_and(|held| held.accessory.action.is_some())
 }
 
+pub(crate) fn control(message: &ChatMessage, slot: Slot) -> Control {
+    Control::Accessory {
+        message: message.id.clone(),
+        slot,
+    }
+}
+
 pub(crate) fn drawn(
     chat: &Conversation,
     message: &ChatMessage,
@@ -79,7 +86,7 @@ pub(crate) fn pressed(
     if !pressable(chat, message, slot) {
         return Some(drawn.into_any_element());
     }
-    let control = Control::Accessory(slot);
+    let control = control(message, slot);
     let press = crate::ui::message::acts(pane, message.seq, control, cx);
     let button = drawn
         .role(view::Role::Button)

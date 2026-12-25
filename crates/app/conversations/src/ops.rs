@@ -281,6 +281,14 @@ pub(crate) fn relay(
             let seq = named(ctx, &root_key, &message_id)?;
             react(ctx, author, &root_key, seq, &emoji, on)
         }
+        Carried::Sealed {
+            thread,
+            message_id,
+            message,
+        } => {
+            let thread = thread_of(thread)?;
+            crate::across::post(ctx, author, root_key, message_id, &message, thread)
+        }
     }
 }
 

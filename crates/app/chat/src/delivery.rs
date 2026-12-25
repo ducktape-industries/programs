@@ -1,9 +1,10 @@
 //! What became of each write this network sent to a linked room's peer: a post's state, and each
 //! edit, delete, reaction and seat the peer did not take, with why, until it takes a later one of
-//! the same kind.
+//! the same kind. A sealed room's news the peer refused is conversations' to undo.
 use ::program::{Error, ExecCtx, QueryCtx, kernel, unauthorized};
 
 use abi::Refusal;
+use conversations_contract::Undone;
 use crosspond_contract as role;
 use store::{PageRequest, PageResponse};
 
@@ -20,9 +21,10 @@ pub(crate) enum Sent {
         after: AccountNumber,
     },
     Write(SentWrite),
+    News(Option<Undone>),
 }
 
-pub(crate) fn told(channel_id: &str, sent: &Sent) -> Vec<u8> {
+pub(crate) fn told(channel_id: &str, sent: &Sent) -> Option<Vec<u8>> {
     let delivery = role::Delivery {
         to: 0,
         seq: 0,
@@ -30,7 +32,7 @@ pub(crate) fn told(channel_id: &str, sent: &Sent) -> Vec<u8> {
     };
     let crosspond_appends = abi::encode(&delivery).len();
     let channel_id = channel_id.to_owned();
-    let mut told = abi::encode(&match sent.clone() {
+    let told = match sent.clone() {
         Sent::Post(message_id) => Op::Delivered {
             channel_id,
             message_id,
@@ -47,9 +49,16 @@ pub(crate) fn told(channel_id: &str, sent: &Sent) -> Vec<u8> {
             write,
             delivery,
         },
-    });
+        Sent::News(Some(undone)) => Op::NewsDelivered {
+            channel_id,
+            undone,
+            delivery,
+        },
+        Sent::News(None) => return None,
+    };
+    let mut told = abi::encode(&told);
     told.truncate(told.len() - crosspond_appends);
-    told
+    Some(told)
 }
 
 pub(crate) fn owed(ctx: &ExecCtx, channel_id: &str, message_id: &str) {
@@ -105,6 +114,19 @@ pub(crate) fn became(
                 };
                 DELIVERIES.put(ctx, &key, &state);
                 DELIVERED_OVER.put(ctx, &key, &link);
+            }
+            return Ok(());
+        }
+        Sent::News(undone) => {
+            if let (Some(undone), Err(why)) = (undone, result) {
+                let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
+                let refused = conversations_contract::Op::NewsRefused {
+                    resource: crate::discussed::resource(channel_id),
+                    undone,
+                    why,
+                    told: crate::sealing::has_told(ctx, &crosspond, link)?,
+                };
+                crate::discussed::send(ctx, &refused);
             }
             return Ok(());
         }

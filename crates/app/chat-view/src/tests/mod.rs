@@ -15,6 +15,7 @@ use identity::Identity;
 use view::methods::Query as Ask;
 use view::methods::{HostSession, HostVisible, Session, Submit};
 
+mod across;
 mod agents;
 mod archived;
 mod arrivals;
@@ -683,6 +684,10 @@ fn ambient(query: Asked) -> Answer {
         }
         Asked::Chat(Query::MemberCounts { channel_ids }) => {
             Answer::Chat(Reply::MemberCounts(vec![0; channel_ids.len()]))
+        }
+        Asked::Chat(Query::SealedOnly { id, .. }) => {
+            let with_the_agent = ::chat::dm_peers(&id).is_some_and(|(_, other)| other == 8);
+            Answer::Chat(Reply::SealedOnly(!with_the_agent))
         }
         Asked::Chat(Query::NewcomersRoom) => Answer::Chat(Reply::NewcomersRoom(None)),
         Asked::Talk(conversations::Query::SavedIn { .. }) => {

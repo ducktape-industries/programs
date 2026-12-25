@@ -5,7 +5,7 @@ use ::program::{
     already_exists, code, decoded, invalid, not_found, unauthorized, wrong_state,
 };
 use abi::BlobId;
-use abi::open::Open;
+use abi::open::{Later, Open};
 use store::{Item, Map, Renamed, Set};
 
 use crate::devices::STOPPED;
@@ -13,9 +13,9 @@ use crate::finding::keep;
 use crate::refusals::{called, no_account, not_its_steward, sent_by, voted};
 use crate::{
     Account, AccountNumber, Admission, CONSENT_NAMESPACE, Card, Category, Consent, Control,
-    Crossing, FOREIGN, Founder, Genesis, Key, Life, LinkId, Look, Op, PageRequest, PageResponse,
-    ReaderKey, Reference, RemovalAgreement, Reply, ResourceAddress, Script, Shown, Standing,
-    Status,
+    Crossing, FOREIGN, Founder, Genesis, Key, Kind, Life, LinkId, Look, Op, PageRequest,
+    PageResponse, ReaderKey, Reference, RemovalAgreement, Reply, ResourceAddress, Script, Shown,
+    Standing, Status,
 };
 
 pub(crate) use identity_contract::tables::{ACCOUNTS, ANSWERS, CROSSINGS, DEPARTED, OF_KEY};
@@ -314,9 +314,36 @@ fn save(ctx: &ExecCtx, account: Account) -> Result<(), Error> {
     save_told_before(ctx, account, before)
 }
 
-fn card_told(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Crossing>, Error> {
-    let halo = halo_account(ctx)?;
-    Ok(shown(ctx, number)?.and_then(|account| account.crossing(halo)))
+pub(crate) fn card_told(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Crossing>, Error> {
+    match shown(ctx, number)? {
+        Some(account) => card_of(ctx, &account),
+        None => Ok(None),
+    }
+}
+
+fn card_of(ctx: &QueryCtx, account: &Account) -> Result<Option<Crossing>, Error> {
+    let Some(card) = account.crossing(halo_account(ctx)?) else {
+        return Ok(None);
+    };
+    let keys = match account.kind() {
+        Kind::User => crate::groups::role_keys(ctx, account.number)?,
+        Kind::Program { .. } | Kind::System(_) | Kind::Foreign { .. } => Vec::new(),
+    };
+    Ok(Some(Crossing {
+        keys: Later(keys),
+        ..card
+    }))
+}
+
+pub(crate) fn keys_changed(
+    ctx: &ExecCtx,
+    number: AccountNumber,
+    before: Option<Crossing>,
+) -> Result<(), Error> {
+    match ACCOUNTS.get(ctx, &number)? {
+        Some(account) => save_told_before(ctx, account, before),
+        None => Ok(()),
+    }
 }
 
 fn save_told_before(
@@ -324,7 +351,7 @@ fn save_told_before(
     account: Account,
     before: Option<Crossing>,
 ) -> Result<(), Error> {
-    let now = told(ctx, account.clone())?.crossing(halo_account(ctx)?);
+    let now = card_of(ctx, &told(ctx, account.clone())?)?;
     crate::card::changed(ctx, account.number, before, now);
     put(ctx, account)
 }
@@ -600,7 +627,7 @@ pub(crate) fn crossing(
     let Some(account) = shown(ctx, number)? else {
         return Ok(None);
     };
-    match account.crossing(halo_account(ctx)?) {
+    match card_of(ctx, &account)? {
         Some(ours) => Ok(Some(ours.into())),
         None => CROSSINGS.get(ctx, &number),
     }

@@ -383,6 +383,49 @@
       }
     ],
     [
+      "Across",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ours",
+                "u64"
+              ],
+              [
+                "theirs",
+                "u64"
+              ],
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "network",
+                "String"
+              ],
+              [
+                "next_group",
+                "Vec<u8>"
+              ],
+              [
+                "asked",
+                "Option<KeysAsked>"
+              ],
+              [
+                "refused",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Address",
       {
         "struct": {
@@ -790,6 +833,11 @@
               4,
               "React",
               "Carried__React"
+            ],
+            [
+              5,
+              "Sealed",
+              "Carried__Sealed"
             ]
           ]
         }
@@ -900,6 +948,29 @@
               [
                 "on",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Carried__Sealed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "Option<String>"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "message",
+                "Vec<u8>"
               ]
             ]
           }
@@ -1378,6 +1449,59 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "KeysAsked",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Open",
+              "KeysAsked__Open"
+            ],
+            [
+              1,
+              "Untaken",
+              "KeysAsked__Untaken"
+            ],
+            [
+              2,
+              "Refused",
+              "KeysAsked__Refused"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "KeysAsked__Open",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "KeysAsked__Refused",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Refusal"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "KeysAsked__Untaken",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -1920,6 +2044,84 @@
           "fields": {
             "unnamed_fields": [
               "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "News",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Asked",
+              "News__Asked"
+            ],
+            [
+              1,
+              "Lent",
+              "News__Lent"
+            ],
+            [
+              2,
+              "Committed",
+              "News__Committed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "News__Asked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "package",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "News__Committed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "commit",
+                "Vec<u8>"
+              ],
+              [
+                "welcome",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "signed_by",
+                "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "News__Lent",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "package",
+                "Vec<u8>"
+              ]
             ]
           }
         }
@@ -3014,6 +3216,36 @@
               66,
               "EditOver",
               "Op__EditOver"
+            ],
+            [
+              67,
+              "RegisterSealing",
+              "Op__RegisterSealing"
+            ],
+            [
+              68,
+              "AskKeys",
+              "Op__AskKeys"
+            ],
+            [
+              69,
+              "TakeNews",
+              "Op__TakeNews"
+            ],
+            [
+              70,
+              "NewsRefused",
+              "Op__NewsRefused"
+            ],
+            [
+              71,
+              "ArchiveThere",
+              "Op__ArchiveThere"
+            ],
+            [
+              72,
+              "AnswerAsks",
+              "Op__AnswerAsks"
             ]
           ]
         }
@@ -3063,6 +3295,25 @@
               [
                 "image",
                 "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AnswerAsks",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "account",
+                "u64"
               ]
             ]
           }
@@ -3129,6 +3380,56 @@
               [
                 "sealed",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ArchiveThere",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "room",
+                "u64"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "generation",
+                "u64"
+              ],
+              [
+                "devices_epoch",
+                "u64"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AskKeys",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
               ]
             ]
           }
@@ -3473,6 +3774,33 @@
               [
                 "limit",
                 "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__NewsRefused",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "undone",
+                "Undone"
+              ],
+              [
+                "why",
+                "Refusal"
+              ],
+              [
+                "told",
+                "bool"
               ]
             ]
           }
@@ -3850,6 +4178,25 @@
       }
     ],
     [
+      "Op__RegisterSealing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "sealed_only",
+                "Tags"
+              ],
+              [
+                "news",
+                "u8"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__RegisterWritten",
       {
         "struct": {
@@ -4157,6 +4504,33 @@
       }
     ],
     [
+      "Op__TakeNews",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "ours",
+                "u64"
+              ],
+              [
+                "theirs",
+                "u64"
+              ],
+              [
+                "news",
+                "News"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Transcribed",
       {
         "struct": {
@@ -4240,6 +4614,19 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Open<Across>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],
@@ -4694,6 +5081,26 @@
       }
     ],
     [
+      "Option<KeysAsked>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "KeysAsked"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Label>",
       {
         "enum": {
@@ -4848,6 +5255,26 @@
               1,
               "Some",
               "Notices"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Across>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Across>"
             ]
           ]
         }
@@ -6511,6 +6938,36 @@
               107,
               "LinkEnds",
               "Query__LinkEnds"
+            ],
+            [
+              108,
+              "Across",
+              "Query__Across"
+            ],
+            [
+              109,
+              "GroupThere",
+              "Query__GroupThere"
+            ],
+            [
+              110,
+              "CommitsThere",
+              "Query__CommitsThere"
+            ],
+            [
+              111,
+              "WelcomeThere",
+              "Query__WelcomeThere"
+            ],
+            [
+              112,
+              "ArchivedThere",
+              "Query__ArchivedThere"
+            ],
+            [
+              113,
+              "LastResort",
+              "Query__LastResort"
             ]
           ]
         }
@@ -6597,6 +7054,21 @@
       }
     ],
     [
+      "Query__Across",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__ArchiveChain",
       {
         "struct": {
@@ -6656,6 +7128,37 @@
     ],
     [
       "Query__ArchivedAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "room",
+                "u64"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "limit",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__ArchivedThere",
       {
         "struct": {
           "fields": {
@@ -6873,6 +7376,33 @@
       }
     ],
     [
+      "Query__CommitsThere",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "generation",
+                "u64"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "limit",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__DeviceCommits",
       {
         "struct": {
@@ -7045,6 +7575,25 @@
               [
                 "generation",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__GroupThere",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "generation",
+                "Option<u64>"
               ]
             ]
           }
@@ -7261,6 +7810,25 @@
               [
                 "resource",
                 "Resource"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LastResort",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "account",
+                "u64"
               ]
             ]
           }
@@ -8422,6 +8990,29 @@
       }
     ],
     [
+      "Query__WelcomeThere",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "generation",
+                "u64"
+              ],
+              [
+                "epoch",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Words",
       {
         "struct": {
@@ -8618,6 +9209,25 @@
           "fields": {
             "unnamed_fields": [
               "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Refusal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reason",
+                "String"
+              ],
+              [
+                "sentence",
+                "String"
+              ]
             ]
           }
         }
@@ -9066,6 +9676,16 @@
               92,
               "LinkEnds",
               "Reply__LinkEnds"
+            ],
+            [
+              93,
+              "Across",
+              "Reply__Across"
+            ],
+            [
+              94,
+              "LastResort",
+              "Reply__LastResort"
             ]
           ]
         }
@@ -9114,6 +9734,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<(u64, u64, Vec<u8>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Across",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Across>>"
             ]
           }
         }
@@ -9433,6 +10065,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Label>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LastResort",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Vec<u8>>"
             ]
           }
         }
@@ -10682,6 +11326,25 @@
       }
     ],
     [
+      "Sealing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "sealed_only",
+                "Tags"
+              ],
+              [
+                "news",
+                "u8"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Settled",
       {
         "struct": {
@@ -11071,6 +11734,10 @@
                 "Tags"
               ],
               [
+                "sealing/",
+                "Sealing"
+              ],
+              [
                 "written/",
                 "u8"
               ],
@@ -11220,6 +11887,18 @@
               ],
               [
                 "restart/",
+                "u64"
+              ],
+              [
+                "keys-asked/",
+                "KeysAsked"
+              ],
+              [
+                "keys-waiting/",
+                "String"
+              ],
+              [
+                "group-refused/",
                 "u64"
               ],
               [
@@ -11448,6 +12127,49 @@
               [
                 "reply",
                 "u8"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Undone",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Ask",
+              "Undone__Ask"
+            ],
+            [
+              1,
+              "Group",
+              "Undone__Group"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Undone__Ask",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Undone__Group",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "generation",
+                "u64"
               ]
             ]
           }

@@ -1,9 +1,9 @@
 //! Sealed conversations: a peers-only one, or one its program keeps to the members it follows, whose
-//! posts are MLS (RFC 9420) application messages to its group, one leaf per reader's device; this
-//! checks the framing and the leaf table (mls-check), each device does the crypto.
+//! posts are MLS (RFC 9420) application messages to its group, one leaf per reader's device. This
+//! checks the framing and the leaf table (mls-check); `across` has another network's group.
 use std::collections::BTreeSet;
 
-use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, wrong_state};
+use ::program::{Error, ExecCtx, ProgramId, QueryCtx, invalid, unauthorized, wrong_state};
 use abi::open::Open;
 use mls_groups::{AccountPool, Admits, Asked, GROUPS, PoolUpload, Registry, person};
 
@@ -13,8 +13,8 @@ use crate::state::{
     SEALED_READERS, WRAPS, message,
 };
 use crate::{
-    Access, AccountNumber, ArchiveRow, Block, MlsRow, Op, Posting, Principal, Readers, Resource,
-    Restart, SealedRow, WrapRow, rules,
+    Access, AccountNumber, ArchiveRow, Block, Carried, MlsRow, Op, Posting, Principal, Readers,
+    Resource, Restart, SealedRow, WrapRow, rules,
 };
 
 pub(crate) use mls_groups::{
@@ -52,6 +52,10 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         | Op::Follow { resource, .. }
         | Op::Save { resource, .. }
         | Op::WriteDown { resource, .. }
+        | Op::AskKeys { resource }
+        | Op::TakeNews { resource, .. }
+        | Op::NewsRefused { resource, .. }
+        | Op::ArchiveThere { resource, .. }
         | Op::React {
             resource,
             on: false,
@@ -64,7 +68,9 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         Op::Post { at, .. } | Op::PostText { at, .. } | Op::Notify { at, .. } => {
             (&at.resource, Takes::Never)
         }
-        Op::Relay { resource, .. } => (resource, Takes::Never),
+        Op::Relay {
+            resource, write, ..
+        } => (resource, carried(write)),
         Op::Edit { resource, .. } | Op::EditOver { resource, .. } => (resource, Takes::Never),
         Op::WatchPlaces { .. }
         | Op::WatchPosts { .. }
@@ -83,6 +89,8 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         | Op::RegisterPlaceOf { .. }
         | Op::RegisterLinkPlace { .. }
         | Op::RegisterLinking { .. }
+        | Op::RegisterSealing { .. }
+        | Op::AnswerAsks { .. }
         | Op::Switch { .. }
         | Op::Retell { .. }
         | Op::Migrate { .. }
@@ -101,12 +109,24 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
     Some((resource, takes))
 }
 
+fn carried(write: &Carried) -> Takes<'_> {
+    match write {
+        Carried::Sealed { .. } | Carried::Delete { .. } | Carried::React { on: false, .. } => {
+            Takes::Any
+        }
+        Carried::React { emoji, .. } => Takes::Emoji(emoji),
+        Carried::Post { .. } | Carried::Notify { .. } | Carried::Edit { .. } => Takes::Never,
+    }
+}
+
 pub(crate) fn admitted(ctx: &QueryCtx, op: &Op) -> Result<(), Error> {
     let Some((resource, takes)) = in_conversation(op) else {
         return Ok(());
     };
+    let carries_words = !matches!(takes, Takes::Any);
     let root_key = resource.key();
-    if !is_sealed(ctx, &root_key) {
+    let is_judged = carries_words && takes_sealed_alone(ctx, &root_key)?;
+    if !is_judged {
         return Ok(());
     }
     match takes {
@@ -118,7 +138,7 @@ pub(crate) fn admitted(ctx: &QueryCtx, op: &Op) -> Result<(), Error> {
             )),
         },
         Takes::Never => Err(wrong_state(format!(
-            "{root_key} is sealed: it takes sealed posts and ops that carry no text"
+            "{root_key} takes sealed posts and ops that carry no text, so nothing is said there in the clear"
         ))),
     }
 }
@@ -130,7 +150,12 @@ pub(crate) fn holds(ctx: &QueryCtx, root_key: &str, seq: u64) -> bool {
 
 pub(crate) fn is_sealed(ctx: &QueryCtx, root_key: &str) -> bool {
     let id = root_key.to_owned();
-    GROUPS.has(ctx, &id) || ROOM_EPOCHS.has(ctx, &id)
+    let there = crate::across::there(root_key);
+    GROUPS.has(ctx, &id) || ROOM_EPOCHS.has(ctx, &id) || GROUPS.has(ctx, &there)
+}
+
+pub(crate) fn takes_sealed_alone(ctx: &QueryCtx, root_key: &str) -> Result<bool, Error> {
+    Ok(is_sealed(ctx, root_key) || crate::opened::takes_sealed_alone(ctx, root_key)?)
 }
 
 pub(crate) fn stays_with_its_readers(
@@ -184,10 +209,14 @@ fn reader_account(ctx: &QueryCtx, principal: &Principal) -> Result<AccountNumber
 }
 
 fn people(ctx: &QueryCtx, root_key: &str) -> Result<Vec<AccountNumber>, Error> {
+    let direct = crate::opened::peers(ctx, root_key)?.is_some();
     let accounts = readers(ctx, root_key)?;
     for account in &accounts {
         reader_account(ctx, &Principal::Account(*account))?;
-        person::<Asked>(ctx, *account)?;
+        match direct {
+            true => person::<Legacy>(ctx, *account)?,
+            false => person::<Asked>(ctx, *account)?,
+        }
     }
     Ok(accounts)
 }
@@ -231,11 +260,8 @@ enum Start {
 }
 
 fn begin(ctx: &ExecCtx, sender: &Principal, root_key: &str, start: Start) -> Result<(), Error> {
-    let access = crate::opened::opened(ctx, root_key)?;
     crate::opened::may_post(ctx, root_key, sender)?;
-    let group_id = access
-        .group
-        .unwrap_or_else(|| crate::group_id(&ctx.env().chain_id, root_key));
+    let group_id = crate::opened::group_named(ctx, root_key)?;
     let program = owner(root_key)?;
     let readers = || people(ctx, root_key);
     let accounts = match start {
@@ -297,8 +323,11 @@ pub(crate) fn commit(
     welcome: Option<Vec<u8>>,
 ) -> Result<(), Error> {
     crate::opened::may_post(ctx, root_key, sender)?;
+    crate::across::goes_on(ctx, root_key)?;
     let readers = || reader_accounts(ctx, root_key);
     let before = crate::seats::of(ctx, root_key)?;
+    let news =
+        crate::across::ends(ctx, root_key)?.map(|ends| (ends, bytes.clone(), welcome.clone()));
     mls_groups::commit::<Legacy>(
         ctx,
         root_key,
@@ -308,7 +337,13 @@ pub(crate) fn commit(
         bytes,
         welcome,
     )?;
-    crate::seats::committed(ctx, root_key, &before)
+    crate::seats::committed(ctx, root_key, &before)?;
+    match news {
+        Some((ends, bytes, welcome)) => {
+            crate::across::committed(ctx, root_key, ends, bytes, welcome)
+        }
+        None => Ok(()),
+    }
 }
 
 pub(crate) fn no_door() -> Error {
@@ -353,6 +388,63 @@ fn owner(root_key: &str) -> Result<String, Error> {
     program_of(root_key).ok_or_else(|| invalid(format!("{root_key} names no resource")))
 }
 
+pub(crate) fn at_its_epoch(
+    key: &str,
+    group: &mls_groups::Group,
+    mls_message: &[u8],
+) -> Result<(), Error> {
+    let read = mls_check::application(mls_message)
+        .map_err(|refused| invalid(format!("the post is no MLS application message: {refused}")))?;
+    if read.group_id != group.group_id {
+        return Err(invalid(format!(
+            "the post is for another group than {key}'s"
+        )));
+    }
+    if read.epoch != group.epoch {
+        return Err(wrong_state(format!(
+            "{key} is at epoch {}, not {}: encrypt at the current epoch",
+            group.epoch, read.epoch
+        )));
+    }
+    Ok(())
+}
+
+pub(crate) fn keep_body(
+    ctx: &ExecCtx,
+    root_key: String,
+    message_id: String,
+    mls_message: &Vec<u8>,
+) -> Result<(), Error> {
+    let Some((_, seq)) = MESSAGE_IDS.get(ctx, &message_id)? else {
+        return Err(wrong_state(format!("{message_id} was not written")));
+    };
+    MLS_BODIES.put(ctx, &(root_key, seq), mls_message);
+    Ok(())
+}
+
+fn both_hold_a_leaf(
+    ctx: &QueryCtx,
+    root_key: &str,
+    group: &mls_groups::Group,
+) -> Result<(), Error> {
+    let holds = |account: &AccountNumber| {
+        (group.leaves.iter().flatten()).any(|leaf| leaf.account == *account)
+    };
+    let peers = crate::opened::peers(ctx, root_key)?.unwrap_or_default();
+    let Some(account) = peers.into_iter().find(|account| !holds(account)) else {
+        return Ok(());
+    };
+    let seats = mls_groups::offered_seats::<Legacy>(ctx, &owner(root_key)?, account, PEOPLE)?;
+    Err(wrong_state(match seats.is_empty() {
+        true => format!(
+            "account {account} holds no leaf in {root_key} and offers no KeyPackage to add it by, so it would never open this post: wait until it publishes one"
+        ),
+        false => format!(
+            "commit first: account {account} holds no leaf in {root_key}, so it would never open this post"
+        ),
+    }))
+}
+
 pub(crate) fn post_mls(
     ctx: &ExecCtx,
     sender: &Principal,
@@ -364,6 +456,8 @@ pub(crate) fn post_mls(
 ) -> Result<(), Error> {
     ctx.sender_account()?;
     let group = mls_groups::group_of(ctx, &root_key)?;
+    crate::across::goes_on(ctx, &root_key)?;
+    both_hold_a_leaf(ctx, &root_key, &group)?;
     if group.behind {
         return Err(wrong_state(format!(
             "commit first: {root_key}'s readers or a device of its group moved since its last commit"
@@ -391,19 +485,7 @@ pub(crate) fn post_mls(
             "this frame's key holds no leaf of {root_key}'s group it posts as: post from a device a commit added, or as an account leaf from a device of its device group"
         )));
     }
-    let read = mls_check::application(&mls_message)
-        .map_err(|refused| invalid(format!("the post is no MLS application message: {refused}")))?;
-    if read.group_id != group.group_id {
-        return Err(invalid(format!(
-            "the post is for another group than {root_key}'s"
-        )));
-    }
-    if read.epoch != group.epoch {
-        return Err(wrong_state(format!(
-            "{root_key} is at epoch {}, not {}: encrypt at the current epoch",
-            group.epoch, read.epoch
-        )));
-    }
+    at_its_epoch(&root_key, &group, &mls_message)?;
     if let Some(generation_id) = generation_id {
         if generation_id.is_empty() {
             return Err(invalid("an account leaf's post carries its generation id"));
@@ -425,11 +507,7 @@ pub(crate) fn post_mls(
         thread,
         in_channel,
     )?;
-    let Some((_, seq)) = MESSAGE_IDS.get(ctx, &message_id)? else {
-        return Err(wrong_state(format!("{message_id} was not written")));
-    };
-    MLS_BODIES.put(ctx, &(root_key, seq), &mls_message);
-    Ok(())
+    keep_body(ctx, root_key, message_id, &mls_message)
 }
 
 pub(crate) fn mls_sealed(
@@ -534,7 +612,8 @@ pub(crate) fn publish_account_key_packages(
         key_packages,
         last_resort,
         upload,
-    )
+    )?;
+    crate::across::published(ctx, &program, ctx.sender_account()?)
 }
 
 pub(crate) fn account_pool(
@@ -558,6 +637,14 @@ pub(crate) fn leaf_keys(
     Ok(keys.collect())
 }
 
+pub(crate) fn last_resort(
+    ctx: &QueryCtx,
+    program: &ProgramId,
+    account: AccountNumber,
+) -> Result<Option<Vec<u8>>, Error> {
+    mls_groups::last_resort::<Legacy>(ctx, program, account)
+}
+
 pub(crate) fn pool_uploads(
     ctx: &QueryCtx,
     program: &str,
@@ -570,8 +657,8 @@ pub(crate) fn pool_uploads(
 
 pub(crate) fn archive(
     ctx: &ExecCtx,
-    root_key: &str,
-    at: u64,
+    program: &ProgramId,
+    (root_key, at): (&str, u64),
     epoch: u64,
     generation: u64,
     devices_epoch: u64,
@@ -591,8 +678,7 @@ pub(crate) fn archive(
     }
     let device = ctx.env().signer()?;
     let account = leaf.account;
-    let Some(devices) = mls_groups::leaf_of::<Legacy>(ctx, &owner(root_key)?, account, &device)?
-    else {
+    let Some(devices) = mls_groups::leaf_of::<Legacy>(ctx, program, account, &device)? else {
         return Err(wrong_state(format!(
             "account {account} has no device group yet: one of its devices founds it in identity"
         )));

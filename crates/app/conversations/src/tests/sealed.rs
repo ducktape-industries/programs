@@ -388,8 +388,15 @@ fn a_gone_device_holds_the_room_from_the_block_it_left_until_a_commit_removes_it
     assert_eq!(accounts_of(&left), [Some(1)]);
 
     let after = ada.say("after");
-    chat.from(&ADA, &key, post_mls(ROOM, "m2", after.clone()))
-        .unwrap();
+    let post = |message: &str| post_mls(ROOM, message, after.clone());
+    let unread = chat.from(&ADA, &key, post("m2")).unwrap_err();
+    assert_eq!(unread.code, code::WRONG_STATE, "bo would never open it");
+    let said = "offers no KeyPackage to add it by";
+    assert!(unread.message.contains(said), "{}", unread.message);
+    publish(&mut chat, &handset(&registry, 2, phone(2)), &BO);
+    let seatable = chat.from(&ADA, &key, post("m3")).unwrap_err();
+    let said = "commit first: account 2 holds no leaf";
+    assert!(seatable.message.contains(said), "{}", seatable.message);
     assert!(
         bo.hear(&after).is_err(),
         "a removed device reads nothing after"

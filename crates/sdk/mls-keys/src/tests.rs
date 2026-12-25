@@ -286,6 +286,36 @@ fn a_retired_call_keeps_its_number_and_is_unknown_with_or_without_what_it_once_c
         for carried in [&[][..], &place] {
             let refusal = read(&[&[number], carried].concat()).unwrap_err();
             assert_eq!(refusal.code, "unknown_request");
+            assert!(is_unknown(&refusal));
         }
+    }
+}
+
+#[test]
+fn a_call_made_after_the_retired_ones_is_numbered_past_them() {
+    let retired = borsh::to_vec(&Call::Door).unwrap()[0];
+    let place = room();
+    let made = [
+        Call::NameGroup {
+            place: place.clone(),
+            group_id: vec![1],
+        },
+        Call::JoinAdded {
+            place,
+            welcome: vec![2],
+            commit: vec![3],
+        },
+        Call::AccountPackages {
+            key: [4; 32],
+            emulation: vec![5],
+            count: 6,
+        },
+        Call::HoldPackage { opened_by: vec![7] },
+    ];
+    for (call, number) in made.into_iter().zip(retired + 1..) {
+        let sent = borsh::to_vec(&call).unwrap();
+        assert_eq!(sent[0], number);
+        assert!(call.changes());
+        assert_eq!(read(&sent).unwrap(), call);
     }
 }

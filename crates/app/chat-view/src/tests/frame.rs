@@ -24,16 +24,26 @@ pub(super) fn given(cx: &TestAppContext) -> Given {
     talk::decode::<Given>(given).expect("given decodes")
 }
 
-fn answered(cx: &TestAppContext, ask: u64) -> Option<Vec<u8>> {
+pub(super) fn answered(cx: &TestAppContext, ask: u64) -> Option<Vec<u8>> {
     let answers = cx.host().requests::<FrameAnswer>();
     let found = answers.into_iter().find(|answer| answer.ask == ask);
     found.map(|FrameAnswering { body, .. }| body)
 }
 
-fn asked(cx: &mut TestAppContext, ask: u64, kind: &str, body: Vec<u8>) -> Option<Vec<u8>> {
+pub(super) fn asked(
+    cx: &mut TestAppContext,
+    ask: u64,
+    kind: &str,
+    body: Vec<u8>,
+) -> Option<Vec<u8>> {
     cx.simulate_frame_ask(ROOM, Some(ask), kind, body);
     cx.run_until_parked();
     answered(cx, ask)
+}
+
+pub(super) fn told(cx: &mut TestAppContext, kind: &str, body: Vec<u8>) {
+    cx.simulate_frame_ask(ROOM, None, kind, body);
+    cx.run_until_parked();
 }
 
 pub(super) fn thread_beside(cx: &mut TestAppContext, root: u64) {
@@ -352,6 +362,8 @@ fn unjoined(chat: &Chat, channel: &str) -> crate::sealing::RoomSeal {
             behind: false,
             seated: Vec::new(),
         }),
+        there: false,
+        afar: None,
         standing: Default::default(),
         keys: Default::default(),
     }
@@ -396,24 +408,26 @@ fn a_send_in_a_sealed_room_waits_for_this_device_to_enter_its_account() {
     });
 }
 
-fn posted_in(room: &str) -> PostAsk {
-    PostAsk {
+fn held(ask: u64, room: &str) -> crate::frame::Waits {
+    let post = PostAsk {
         at: at(room, None),
         message_id: "m4".into(),
         blocks: vec![conversations::Block::paragraph("hello")],
         in_timeline: true,
+    };
+    crate::frame::Waits {
+        asks: vec![ask],
+        post,
+        why: crate::words::PEER_CANT_SEAL.to_owned(),
     }
 }
 
 #[test]
 fn a_post_held_once_its_room_was_left_waits_under_that_rooms_seal_and_never_for_another_reader() {
     let (mut cx, view) = opened();
-    let late = view.read(|chat| chat.whose.clone());
     cx.update(&view, |chat, _, cx| {
         assert!(!chat.seals.following.contains_key("dm-7-10"));
-        let said = crate::posting::Sent::Held(crate::words::PEER_CANT_SEAL.to_owned());
-        let whose = chat.whose.clone();
-        chat.post_landed(&whose, (12, posted_in("dm-7-10")), said, cx);
+        chat.hold_post(held(12, "dm-7-10"), (false, 0), cx);
         assert!(chat.seals.following.contains_key("dm-7-10"));
     });
     cx.run_until_parked();
@@ -424,26 +438,14 @@ fn a_post_held_once_its_room_was_left_waits_under_that_rooms_seal_and_never_for_
         ..session()
     });
     cx.run_until_parked();
-    let refused = Posted::Refused(crate::words::HELD_FOR_ANOTHER.to_owned());
-    let answer = answered(&cx, 12).expect("the wait ends with its writer");
-    assert_eq!(talk::decode::<Posted>(&answer), Some(refused.clone()));
     view.read(|chat| assert!(chat.frames.posts.is_empty() && chat.seals.following.len() <= 1));
-    cx.update(&view, |chat, _, cx| {
-        let said = crate::posting::Sent::Held(crate::words::PEER_CANT_SEAL.to_owned());
-        chat.post_landed(&late, (13, posted_in("dm-7-10")), said, cx);
-    });
-    cx.run_until_parked();
-    let answer = answered(&cx, 13).expect("one held after they left is refused too");
-    assert_eq!(talk::decode::<Posted>(&answer), Some(refused));
 }
 
 #[test]
 fn a_post_held_waits_while_no_account_is_told_for_the_one_that_wrote_it() {
     let (mut cx, view) = opened();
     cx.update(&view, |chat, _, cx| {
-        let said = crate::posting::Sent::Held(crate::words::PEER_CANT_SEAL.to_owned());
-        let whose = chat.whose.clone();
-        chat.post_landed(&whose, (12, posted_in("dm-7-10")), said, cx);
+        chat.hold_post(held(12, "dm-7-10"), (false, 0), cx);
     });
     let sessions = cx.host().stream::<HostSession>();
     sessions.send(Session {
@@ -487,7 +489,7 @@ fn what_one_reader_opened_of_a_sealed_room_does_not_stand_for_the_next() {
 
 #[test]
 fn a_room_that_reads_as_sealed_is_entered_once_whichever_way_it_was_opened() {
-    use crate::sealing::Read;
+    use crate::sealing::{Direct, Read};
     let (mut cx, view) = opened();
     cx.update(&view, |chat, _, cx| {
         chat.seals.device = crate::sealing::Entering::Waiting;
@@ -497,6 +499,10 @@ fn a_room_that_reads_as_sealed_is_entered_once_whichever_way_it_was_opened() {
             sealable: false,
             peer_live: false,
             offered: Default::default(),
+            direct: Some(Direct {
+                sealed_only: true,
+                afar: None,
+            }),
         };
         chat.seal_read("dm-7-8".into(), Ok(unsealed), cx);
         assert!(chat.seals.opened.is_some(), "an open room enters nothing");

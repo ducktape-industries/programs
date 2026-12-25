@@ -283,7 +283,9 @@ fn chat_registers_its_hooks_with_conversations_as_it_is_founded() {
     let written = conversations::Op::RegisterWritten {
         written: crate::discussed::written_tag(),
     };
-    let sent = vec![register, hearing, members, naming, written];
+    let (sealed_only, news) = crate::discussed::sealing_tags();
+    let sealing = conversations::Op::RegisterSealing { sealed_only, news };
+    let sent = vec![register, hearing, members, naming, written, sealing];
     assert_eq!(chat.sent(), sent);
 }
 
@@ -306,7 +308,9 @@ fn discuss_tells_conversations_the_hooks_chat_answers() {
     let written = conversations::Op::RegisterWritten {
         written: crate::discussed::written_tag(),
     };
-    let sent = vec![register, hearing, members, naming, written];
+    let (sealed_only, news) = crate::discussed::sealing_tags();
+    let sealing = conversations::Op::RegisterSealing { sealed_only, news };
+    let sent = vec![register, hearing, members, naming, written, sealing];
     assert_eq!(chat.sent(), sent);
     let hooks = crate::discussed::hooks(true);
     let discussable = Query::Discussable {

@@ -1,6 +1,6 @@
 //! A client's side of conversations' sealed conversations over mls-view: each room's group as its
-//! people use it (`room`), the account's device group and its one leaf in each room, the archive
-//! another device opens a room from (`archive`), and what the recovery words open (`recovery`).
+//! people use it (`room`), both groups of one between two networks (`across`), the account's device
+//! group and one leaf in each room, the `archive` its devices open rooms from, and `recovery`.
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
@@ -8,14 +8,13 @@ use std::marker::PhantomData;
 use std::rc::Rc;
 
 use conversations_contract::view::Stored;
-use conversations_contract::{
-    AccountSeat, Group, Leaf, MlsRow, Op, Resource, generation_of, placed,
-};
+use conversations_contract::{AccountSeat, Group, Leaf, MlsRow, Op, Resource, generation_of};
 use error::Error;
 use mls_keys::{Ending, Keys, Store};
 use mls_member::form;
 use mls_view::{Add, Device, Program, Target, fault, refused};
 
+mod across;
 mod archive;
 mod recovery;
 mod room;
@@ -23,10 +22,11 @@ mod room;
 #[cfg(test)]
 mod tests;
 
+pub use across::{Afar, Crossing, PeerKeys, group_there, peer, reach};
 pub use archive::{History, row_label, send_archives};
 pub use room::{
-    Opened, Post, Readers, Standing, Words, commit, group, kept_posts, named, open_posts, post,
-    read, read_on, restart, seal as seal_room,
+    Opened, Post, Posted, Readers, Standing, Words, commit, group, kept_posts, named, open_posts,
+    post, read, read_on, restart, seal as seal_room,
 };
 
 pub const ARCHIVE_LABEL: &str = "conversations archive";
@@ -72,6 +72,8 @@ pub trait Client: 'static {
     fn place(resource: &Resource) -> String;
     fn room_group_id(chain: &[u8], place: &str) -> Vec<u8>;
     fn readers(host: &Self::Host, place: &str) -> impl Future<Output = Result<Readers, Error>>;
+    fn between_networks(place: &str) -> bool;
+    fn crossing(host: &Self::Host, place: &str) -> impl Future<Output = Result<Crossing, Error>>;
     fn submit(host: &Self::Host, op: Op) -> impl Future<Output = Sent>;
     fn landed<T>(
         host: &Self::Host,
@@ -86,6 +88,7 @@ pub struct Local {
     stored: RefCell<Option<Rc<Stored>>>,
     emulation: RefCell<Option<Vec<u8>>>,
     commits: room::Commits,
+    afar: RefCell<BTreeMap<String, Vec<u8>>>,
     sending: futures::lock::Mutex<()>,
     recovered: RefCell<Option<Vec<mls_view::recovery::Opened>>>,
     pass: futures::lock::Mutex<()>,
@@ -119,10 +122,7 @@ enum Place {
         account: u64,
         generation: u64,
     },
-    Room {
-        resource: Resource,
-        generation: u64,
-    },
+    Room(across::Kept),
 }
 
 fn devices_of(place: &str) -> Option<(String, u64, u64)> {
@@ -140,13 +140,7 @@ fn place_of<C: Client>(place: &str) -> Place {
             account,
             generation,
         },
-        None => {
-            let (place, generation) = placed(place);
-            Place::Room {
-                resource: C::resource(place),
-                generation,
-            }
-        }
+        None => Place::Room(across::kept_as::<C>(place)),
     }
 }
 
@@ -232,7 +226,7 @@ impl<C: Client> Program for Sealed<C> {
     fn group_id(chain: &[u8], place: &str) -> Vec<u8> {
         match place_of::<C>(place) {
             Place::Devices { .. } => conversations_contract::group_id(chain, place),
-            Place::Room { .. } => C::room_group_id(chain, place),
+            Place::Room(_) => C::room_group_id(chain, place),
         }
     }
 
@@ -251,16 +245,7 @@ impl<C: Client> Program for Sealed<C> {
                 account,
                 generation,
             } => (program, account, generation),
-            Place::Room {
-                resource,
-                generation,
-            } => {
-                let asked = conversations_contract::ask::GroupAt {
-                    resource,
-                    generation,
-                };
-                return host.query(asked).await;
-            }
+            Place::Room(room) => return room.group(host).await,
         };
         if is_kept::<C>(host, account, generation).await? {
             let kept = kept_group::<C>(host, account).await?;
@@ -281,17 +266,7 @@ impl<C: Client> Program for Sealed<C> {
                 account,
                 generation,
             } => (program, account, generation),
-            Place::Room {
-                resource,
-                generation,
-            } => {
-                let asked = conversations_contract::ask::WelcomeAt {
-                    resource,
-                    generation,
-                    epoch,
-                };
-                return host.query(asked).await;
-            }
+            Place::Room(room) => return room.welcome(host, epoch).await,
         };
         match is_kept::<C>(host, account, generation).await? {
             true => {
@@ -327,18 +302,7 @@ impl<C: Client> Program for Sealed<C> {
                 account,
                 generation,
             } => (program, account, generation),
-            Place::Room {
-                resource,
-                generation,
-            } => {
-                let asked = conversations_contract::ask::CommitsAt {
-                    resource,
-                    generation,
-                    from,
-                    limit,
-                };
-                return host.query(asked).await;
-            }
+            Place::Room(room) => return room.commits(host, from, limit).await,
         };
         match is_kept::<C>(host, account, generation).await? {
             true => {
@@ -386,7 +350,7 @@ impl<C: Client> Program for Sealed<C> {
         place: &str,
         group: &Group,
     ) -> Result<bool, Error> {
-        let Place::Room { .. } = place_of::<C>(place) else {
+        let Place::Room(_) = place_of::<C>(place) else {
             return Ok(false);
         };
         let Some((index, ..)) = mls_view::my_leaf(host, held, group).await? else {
@@ -399,6 +363,25 @@ impl<C: Client> Program for Sealed<C> {
             return archive::adopt::<C>(host, held, place, group.epoch).await;
         }
         Ok(false)
+    }
+
+    async fn hold_added(host: &C::Host, held: &Held<C>, commit: &[u8]) -> Result<bool, Error> {
+        let read = mls_check::commit(commit).map_err(fault)?;
+        let own = conversations_contract::credential(&held.chain, held.account);
+        let mine = (read.adds.into_iter()).filter(|add| add.key_package.leaf.identity == own);
+        let mut holds = false;
+        for add in mine {
+            let left = shared_secret::<C>(host, held, &add.key_package_bytes).await?;
+            let Shared::Opened(keys) = left else {
+                continue;
+            };
+            match held.keys(host).hold_package(keys).await {
+                Ok(()) => holds = true,
+                Err(refusal) if mls_keys::is_unknown(&refusal) => return Ok(false),
+                Err(refusal) => return Err(refusal),
+            }
+        }
+        Ok(holds)
     }
 
     async fn publish_key_packages(
@@ -416,7 +399,7 @@ impl<C: Client> Program for Sealed<C> {
 
     async fn entered(host: &C::Host, held: &Held<C>, place: &str) -> Result<(), Error> {
         match place_of::<C>(place) {
-            Place::Room { .. } => archive::keep::<C>(host, held, place).await,
+            Place::Room(_) => archive::keep::<C>(host, held, place).await,
             Place::Devices { .. } => Ok(()),
         }
     }
@@ -1604,25 +1587,54 @@ async fn publish_account_packages<C: Client>(
     let device =
         conversations_contract::account_device(&kept::<C>(host, held).await?, held.account);
     let offered = <Sealed<C> as Program>::key_packages(host, vec![device]).await?;
-    let current = tagged && !offered.is_empty();
-    if current || !held.local.may_write() {
+    let one_time = match offered.into_iter().next() {
+        Some(offer) => keys.last_resort(offer.key_package).await? == Some(false),
+        None => false,
+    };
+    let asked = conversations_contract::ask::LastResort {
+        program: C::PROGRAM.into(),
+        account: held.account,
+    };
+    let reusable = host.query(asked).await?.is_some();
+    let offers = tagged && one_time;
+    let has_nothing_to_publish = (offers && reusable) || !held.local.may_write();
+    if has_nothing_to_publish {
         return Ok(());
     }
     let turn = keys.turn().await?;
     let made = async {
         let count = mls_view::KEY_PACKAGES as u32;
-        let (key_packages, upload) =
-            (keys.account_key_packages(*key, emulation.to_vec(), count)).await?;
+        let (key, emulation) = (*key, emulation.to_vec());
+        let made = match keys.account_packages(key, emulation.clone(), count).await {
+            Ok(made) => {
+                let reusable = (made.last_resort, made.last_resort_keys);
+                (made.one_time, Some(reusable), made.upload)
+            }
+            Err(refusal) if !mls_keys::is_unknown(&refusal) => return Err(refusal),
+            Err(_) if offers => return Ok(None),
+            Err(_) => {
+                let (one_time, upload) = keys.account_key_packages(key, emulation, count).await?;
+                (one_time, None, upload)
+            }
+        };
+        let (key_packages, reusable, upload) = made;
         let archive = archive_key(&keys, devices).await?;
-        let sealed = seal(&archive, &upload_label(devices, epoch), &upload)?;
-        Ok::<_, Error>(Op::PublishAccountKeyPackages {
-            program: C::PROGRAM.into(),
-            key_packages,
-            last_resort: None,
-            upload: sealed,
-        })
+        let upload = seal(&archive, &upload_label(devices, epoch), &upload)?;
+        Ok(Some((key_packages, reusable, upload)))
     }
     .await;
     turn.end().await?;
-    C::submit(host, made?).await.taken()
+    let Some((key_packages, reusable, upload)) = made? else {
+        return Ok(());
+    };
+    if let Some((package, keys)) = &reusable {
+        share_secret::<C>(host, held, (devices, generation), package, keys).await?;
+    }
+    let op = Op::PublishAccountKeyPackages {
+        program: C::PROGRAM.into(),
+        key_packages,
+        last_resort: reusable.map(|(package, _)| package),
+        upload,
+    };
+    C::submit(host, op).await.taken()
 }

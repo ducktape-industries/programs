@@ -580,7 +580,7 @@ fn accessory(
     if !crate::ui::accessory::pressable(chat, message, slot) {
         return Some(drawn.into_any_element());
     }
-    let control = Control::Accessory(slot);
+    let control = crate::ui::accessory::control(message, slot);
     let active = cells.on(&control);
     let press = acts(pane, message.seq, control, cx);
     let button = drawn.cursor_pointer().on_click(press).consumes_click();
@@ -1727,7 +1727,8 @@ pub(crate) fn in_flight(
     theme: &Theme,
 ) -> Option<Stateful<view::Div>> {
     let post = pending_delivery(chat, message).filter(|_| !message.sealed)?;
-    let said = on_its_way(&post)?;
+    let is_held = chat.accessory_in(&message.id, Slot::Under).is_some();
+    let said = on_its_way(&post).filter(|_| !is_held)?;
     let id = format!("delivery-{}-sending", message.id);
     Some(design::dots(id, said, theme))
 }

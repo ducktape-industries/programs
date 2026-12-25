@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod tests;
 
-use conversations_contract::{SealedPost, plain_text};
+use conversations_contract::{SealedPost, credential, plain_text};
 use mls_member::{Heard, Past};
 use notifications_contract::Sealed;
 
@@ -29,7 +29,8 @@ pub fn words(reader: &[u8], sealed: &Sealed, said: &Said) -> Option<String> {
     };
     let words = match sealed.form.as_str() {
         SealedPost::FORM => {
-            let blocks = SealedPost::opened(&plain, &sender, said.network, said.by, said.item)?;
+            let author = credential(said.network, said.by);
+            let blocks = SealedPost::opened(&plain, &sender, &author, said.item)?;
             plain_text(&blocks)
         }
         _ => return None,

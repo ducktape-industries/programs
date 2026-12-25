@@ -39,7 +39,10 @@ impl Registry for Legacy {
     }
 
     fn is_person(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
-        Asked::is_person(ctx, account)
+        match crate::foreign::is_foreign(account) {
+            true => crate::foreign::is_a_person(ctx, account),
+            false => Asked::is_person(ctx, account),
+        }
     }
 
     fn devices_of(ctx: &QueryCtx, account: AccountNumber) -> Result<Vec<Vec<u8>>, Error> {

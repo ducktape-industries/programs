@@ -9,14 +9,14 @@ use chat_contract::Principal;
 use conversations_contract::Block;
 use conversations_contract::{Group, Op};
 use conversations_contract::{SealedRow, WrapRow};
-use conversations_sealed::{Readers, Sent};
+use conversations_sealed::{Afar, Client, PeerKeys, Posted, Sent};
 use mls_view::mls_keys::Keys;
 use mls_view::{mine_live, ready, targets_of};
 use view::prelude::*;
 
 use crate::Chat;
-use crate::member::{Held, Mls, Rooms, Slot};
-use crate::words;
+use crate::member::{Mls, Rooms, Slot};
+use crate::{posting, words};
 
 const PEOPLE: &[identity_contract::DeviceKind] = &[identity_contract::DeviceKind::Person];
 
@@ -26,6 +26,8 @@ pub(crate) struct RoomSeal {
     pub(crate) channel: String,
     pub(crate) me: u64,
     pub(crate) group: Option<Group>,
+    pub(crate) there: bool,
+    pub(crate) afar: Option<Afar>,
     pub(crate) standing: conversations_sealed::Standing,
     pub(crate) keys: BTreeMap<u64, [u8; 32]>,
 }
@@ -33,14 +35,17 @@ pub(crate) struct RoomSeal {
 impl PartialEq for RoomSeal {
     fn eq(&self, other: &RoomSeal) -> bool {
         let read = |seal: &RoomSeal| (seal.me, seal.standing);
+        let across = |seal: &RoomSeal| (seal.there, seal.afar.clone());
         let same = self.channel == other.channel && read(self) == read(other);
-        same && self.group == other.group && self.keys == other.keys
+        same && self.group == other.group
+            && self.keys == other.keys
+            && across(self) == across(other)
     }
 }
 
 impl RoomSeal {
     pub(crate) fn waiting(&self) -> bool {
-        self.group.is_some() && !self.standing.joined
+        (self.group.is_some() || self.there) && !self.standing.joined
     }
 
     fn owes(&self) -> bool {
@@ -56,11 +61,21 @@ impl RoomSeal {
 
 pub(crate) type Shared = Rc<RefCell<RoomSeal>>;
 
+/// A direct room nothing was sealed in yet: whether it takes sealed posts alone, as chat rules, and
+/// what sealing to someone of another network waits for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Direct {
+    pub(crate) sealed_only: bool,
+    pub(crate) afar: Option<Afar>,
+}
+
 #[derive(Default)]
 pub(crate) struct Seals {
     pub(crate) rooms: BTreeMap<String, Shared>,
     // each room's seal revision, moved each time its seal is read again (`Given::seal`)
     pub(crate) moved: BTreeMap<String, u64>,
+    pub(crate) read: BTreeMap<String, u64>,
+    pub(crate) direct: BTreeMap<String, Direct>,
     pub(crate) tried: BTreeMap<String, Offered>,
     pub(crate) begun: BTreeSet<Vec<u8>>,
     pub(crate) following: BTreeMap<String, Task<()>>,
@@ -131,12 +146,13 @@ pub(crate) enum Read {
         sealable: bool,
         peer_live: bool,
         offered: Offered,
+        direct: Option<Direct>,
     },
     Sealed(RoomSeal),
 }
 
 pub(crate) enum Unsealed {
-    Held(&'static str),
+    Held(String),
     Said(String),
 }
 
@@ -179,7 +195,10 @@ pub(crate) fn open_row(
 }
 
 fn said(refusal: Error) -> Option<String> {
-    design::failure(&Err(refusal))
+    match refusal.code == view::methods::refusal::UNKNOWN_REQUEST {
+        true => Some(words::CANT_SEAL_YET.to_owned()),
+        false => design::failure(&Err(refusal)),
+    }
 }
 
 fn unhex(text: &str) -> Option<Vec<u8>> {
@@ -193,10 +212,7 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-async fn people(host: &Host, readers: &[u64], known: Option<bool>) -> Result<bool, Error> {
-    if let Some(people) = known {
-        return Ok(people);
-    }
+async fn people(host: &Host, readers: &[u64]) -> Result<bool, Error> {
     let accounts = readers.to_vec();
     let faces = host
         .query(identity_contract::ask::Faces { accounts })
@@ -219,68 +235,32 @@ async fn seals_as_a_group(host: Host, slot: Slot, channel: String, me: u64) -> R
     if !seated.contains(&me) {
         return Ok(false);
     }
-    people(&host, &seated, None).await
+    people(&host, &seated).await
 }
 
-async fn read_unsealed(
-    host: &Host,
-    held: &Held,
-    channel: &str,
-    me: u64,
-    known_people: Option<bool>,
-) -> Result<Read, Error> {
-    let Some((low, high)) = chat_contract::dm_peers(channel) else {
-        return Ok(Read::Open {
-            sealable: false,
-            peer_live: false,
-            offered: Vec::new(),
-        });
+pub(crate) async fn sealed_only(host: &Host, channel: &str) -> Result<bool, Error> {
+    let room = crate::place::resource(channel);
+    let asked = chat_contract::ask::SealedOnly {
+        kind: room.kind,
+        id: room.id,
     };
-    let accounts = [low, high];
-    let targets = targets_of::<Mls>(host, &accounts, PEOPLE).await?;
-    let peer_live = (accounts.iter())
-        .filter(|account| **account != me)
-        .all(|account| targets.get(account).is_some_and(|held| !held.is_empty()));
-    let all_people = people(host, &accounts, known_people).await?;
-    let mine = mine_live(host, held, &targets).await?;
-    let sealable = all_people & accounts.contains(&me) & mine & peer_live;
-    let devices: Vec<Vec<u8>> = (targets.values().flatten())
-        .filter(|_| sealable)
-        .map(|target| target.device.clone())
-        .collect();
-    let offered = match devices.is_empty() {
-        true => Vec::new(),
-        false => <Mls as mls_view::Program>::key_packages(host, devices)
-            .await?
-            .into_iter()
-            .map(|offer| (offer.device, offer.key_package))
-            .collect(),
-    };
-    Ok(Read::Open {
-        sealable,
-        peer_live,
-        offered,
-    })
+    host.query(asked).await
 }
 
-async fn read_room(
-    host: &Host,
-    slot: &Slot,
-    channel: &str,
-    me: u64,
-    known_people: Option<bool>,
-) -> Result<Read, Error> {
-    let held = ready(host, slot, me).await?;
+async fn read_room(host: &Host, slot: &Slot, channel: &str, me: u64) -> Result<Read, Error> {
     let resource = crate::place::resource(channel);
     let sealing = conversations_contract::ask::Sealing {
         resources: vec![resource.clone()],
     };
     let group = conversations_sealed::group::<Rooms>(host, channel);
-    let (group, sealing) = futures::future::try_join(group, host.query(sealing)).await?;
+    let there = conversations_sealed::group_there::<Rooms>(host, channel);
+    let read = futures::future::try_join3(group, there, host.query(sealing));
+    let (group, there, sealing) = read.await?;
     let before_mls = (sealing.into_iter()).find(|(room, _)| *room == resource);
-    if let (None, None) = (&group, &before_mls) {
-        return read_unsealed(host, &held, channel, me, known_people).await;
+    if let (None, None, None) = (&group, &there, &before_mls) {
+        return read_open(host, slot, channel, me).await;
     }
+    let held = ready(host, slot, me).await?;
     let keys = match before_mls {
         Some(_) => {
             let keys = held.keys(host);
@@ -302,34 +282,74 @@ async fn read_room(
         }
         None => BTreeMap::new(),
     };
-    let standing = match &group {
-        Some(group) => {
-            let readers = <Rooms as conversations_sealed::Client>::readers(host, channel).await?;
-            read_group(host, &held, channel, group, &readers).await?
-        }
-        None => conversations_sealed::Standing {
-            within: conversations_sealed::emulation::<Rooms>(&held).is_some(),
-            ..Default::default()
-        },
-    };
+    let readers = Rooms::readers(host, channel).await?;
+    let afar = conversations_sealed::peer::<Rooms>(host, &held, channel).await?;
+    let standing =
+        conversations_sealed::read::<Rooms>(host, &held, channel, group.as_ref(), &readers).await?;
     Ok(Read::Sealed(RoomSeal {
         slot: slot.clone(),
         channel: channel.to_owned(),
         me,
         group,
+        there: there.is_some(),
+        afar,
         standing,
         keys,
     }))
 }
 
-async fn read_group(
-    host: &Host,
-    held: &Held,
-    channel: &str,
-    group: &Group,
-    readers: &Readers,
-) -> Result<conversations_sealed::Standing, Error> {
-    conversations_sealed::read::<Rooms>(host, held, channel, group, readers).await
+async fn read_open(host: &Host, slot: &Slot, channel: &str, me: u64) -> Result<Read, Error> {
+    let is_direct = chat_contract::is_direct(channel);
+    let is_sealed_only = is_direct && sealed_only(host, channel).await?;
+    if !is_sealed_only {
+        return Ok(Read::Open {
+            sealable: false,
+            peer_live: false,
+            offered: Vec::new(),
+            direct: is_direct.then_some(Direct {
+                sealed_only: false,
+                afar: None,
+            }),
+        });
+    }
+    let held = ready(host, slot, me).await?;
+    let readers = Rooms::readers(host, channel).await?;
+    let accounts = readers.accounts.unwrap_or_default();
+    let ours: Vec<u64> = (accounts.iter().copied())
+        .filter(|account| !chat_contract::is_foreign(*account))
+        .collect();
+    let targets = targets_of::<Mls>(host, &ours, PEOPLE).await?;
+    let afar = conversations_sealed::peer::<Rooms>(host, &held, channel).await?;
+    let peer_live = match &afar {
+        Some(afar) => afar.keys == PeerKeys::Held,
+        None => (accounts.iter())
+            .filter(|account| **account != me)
+            .all(|account| targets.get(account).is_some_and(|held| !held.is_empty())),
+    };
+    let mine = mine_live(host, &held, &targets).await?;
+    let sealable = accounts.contains(&me) && mine && peer_live;
+    let seals_as_it_opens = sealable && afar.is_none();
+    let devices: Vec<Vec<u8>> = (targets.values().flatten())
+        .filter(|_| seals_as_it_opens)
+        .map(|target| target.device.clone())
+        .collect();
+    let offered = match devices.is_empty() {
+        true => Vec::new(),
+        false => <Mls as mls_view::Program>::key_packages(host, devices)
+            .await?
+            .into_iter()
+            .map(|offer| (offer.device, offer.key_package))
+            .collect(),
+    };
+    Ok(Read::Open {
+        sealable,
+        peer_live,
+        offered,
+        direct: Some(Direct {
+            sealed_only: true,
+            afar,
+        }),
+    })
 }
 
 async fn seal_room(host: &Host, slot: &Slot, channel: &str, me: u64) -> Result<(), Error> {
@@ -337,8 +357,18 @@ async fn seal_room(host: &Host, slot: &Slot, channel: &str, me: u64) -> Result<(
     conversations_sealed::seal_room::<Rooms>(host, &held, channel).await
 }
 
-pub(crate) async fn person(host: &Host, peer: u64, known: Option<bool>) -> Result<bool, Error> {
-    people(host, &[peer], known).await
+pub(crate) async fn reach(
+    host: &Host,
+    slot: &Slot,
+    channel: &str,
+    me: u64,
+    pressed: bool,
+) -> Result<Option<Afar>, Error> {
+    if !Rooms::between_networks(channel) {
+        return Ok(None);
+    }
+    let held = ready(host, slot, me).await?;
+    conversations_sealed::reach::<Rooms>(host, &held, channel, pressed).await
 }
 
 async fn is_sealed(host: &Host, channel: &str) -> Result<bool, Error> {
@@ -365,28 +395,34 @@ pub(crate) async fn sealed_for_post(
     me: u64,
 ) -> Result<Shared, Unsealed> {
     let said = |refusal: Error| Unsealed::Said(said(refusal).unwrap_or_default());
-    let sealed = match read_room(host, slot, channel, me, Some(true)).await {
+    let sealed = match read_room(host, slot, channel, me).await {
         Ok(Read::Sealed(seal)) => return Ok(Rc::new(RefCell::new(seal))),
         Ok(Read::Open {
-            peer_live: false, ..
-        }) => return Err(Unsealed::Held(words::PEER_CANT_SEAL)),
+            peer_live: false,
+            direct,
+            ..
+        }) => {
+            let afar = direct.and_then(|direct| direct.afar);
+            return Err(Unsealed::Held(waits_for(afar.as_ref())));
+        }
         Ok(Read::Open {
             sealable: false, ..
-        }) => return Err(Unsealed::Held(words::DEVICE_NOT_LIVE)),
+        }) => return Err(Unsealed::Held(words::DEVICE_NOT_LIVE.to_owned())),
         Ok(Read::Open { .. }) => seal_room(host, slot, channel, me).await,
         Err(refusal) => return Err(said(refusal)),
     };
-    match read_room(host, slot, channel, me, Some(true)).await {
+    match read_room(host, slot, channel, me).await {
         Ok(Read::Sealed(seal)) => Ok(Rc::new(RefCell::new(seal))),
         Ok(Read::Open { .. }) => Err(match sealed {
-            Err(refusal) if refusal.code == view::methods::refusal::UNKNOWN_REQUEST => {
-                Unsealed::Said(words::CANT_SEAL_YET.to_owned())
-            }
             Err(refusal) => said(refusal),
             Ok(()) => Unsealed::Said(words::SEAL_PENDING.to_owned()),
         }),
         Err(refusal) => Err(said(refusal)),
     }
+}
+
+fn waits_for(afar: Option<&Afar>) -> String {
+    afar.map_or_else(|| words::PEER_CANT_SEAL.to_owned(), words::waits_for)
 }
 
 fn unsent(sent: Sent) -> Option<String> {
@@ -396,7 +432,15 @@ fn unsent(sent: Sent) -> Option<String> {
     }
 }
 
-pub(crate) async fn post(host: &Host, seal: Shared, me: u64, op: Op) -> Option<String> {
+pub(crate) fn never_takes(op: &Op) -> Option<String> {
+    let Op::Post { blocks, .. } = op else {
+        return None;
+    };
+    let attached = |block: &Block| matches!(block, Block::Attachment(_));
+    (blocks.iter().any(attached)).then(|| words::SEALED_NO_FILES.to_owned())
+}
+
+pub(crate) async fn post(host: &Host, seal: Shared, me: u64, op: Op) -> posting::Sent {
     let post = match op {
         Op::Post {
             at,
@@ -410,21 +454,17 @@ pub(crate) async fn post(host: &Host, seal: Shared, me: u64, op: Op) -> Option<S
             in_timeline,
         },
         op => {
-            return design::failure(
-                &host
-                    .ask::<Submit<::conversations_contract::Contract>>(op)
-                    .await,
-            );
+            let sent = host
+                .ask::<Submit<::conversations_contract::Contract>>(op)
+                .await;
+            return posting::Sent::of(design::failure(&sent));
         }
     };
-    let attached = |block: &Block| matches!(block, Block::Attachment(_));
-    if post.blocks.iter().any(attached) {
-        return Some(words::SEALED_NO_FILES.to_owned());
-    }
-    let (slot, channel, owed) = {
+    let (slot, channel, owed, unseated) = {
         let seal = seal.borrow();
         let owed = seal.standing.owed || !seal.standing.within;
-        (seal.slot.clone(), seal.channel.clone(), owed)
+        let unseated = waits_for(seal.afar.as_ref());
+        (seal.slot.clone(), seal.channel.clone(), owed, unseated)
     };
     let posted = async {
         let held = ready(host, &slot, me).await?;
@@ -432,8 +472,9 @@ pub(crate) async fn post(host: &Host, seal: Shared, me: u64, op: Op) -> Option<S
     }
     .await;
     match posted {
-        Ok(sent) => unsent(sent),
-        Err(refusal) => said(refusal),
+        Ok(Posted::Sent(sent)) => posting::Sent::of(unsent(sent)),
+        Ok(Posted::Unseated) => posting::Sent::Held(unseated),
+        Err(refusal) => posting::Sent::of(said(refusal)),
     }
 }
 
@@ -445,14 +486,14 @@ pub(crate) fn header_line(chat: &Chat) -> Option<String> {
         return seal.borrow().waiting().then(waits);
     }
     let me = chat.my_account()?;
-    let peer = crate::names::dm_peer_of(me, &room.id)?;
     let names = chat.names();
-    let peer = Principal::Account(peer);
-    let program = matches!(names.kind(&peer), Some(chat_contract::Kind::Program { .. }));
-    match program {
-        true => Some(words::not_sealed(&names.member(&peer))),
-        false => refused,
+    let peer = crate::names::direct_peer_of(names, me, &room.id)?;
+    let direct = chat.seals.direct.get(&room.id);
+    if direct.is_some_and(|direct| !direct.sealed_only) {
+        return Some(words::not_sealed(&names.member(&peer)));
     }
+    let afar = direct.and_then(|direct| direct.afar.as_ref());
+    refused.or_else(|| words::sealing_with(afar?))
 }
 
 impl Chat {
@@ -510,21 +551,17 @@ impl Chat {
         self.seals.rooms.contains_key(channel)
     }
 
-    fn peer_kind(&self, peer: u64) -> Option<bool> {
-        let kind = self.names().kind(&Principal::Account(peer))?;
-        Some(!matches!(kind, chat_contract::Kind::Program { .. }))
-    }
-
-    pub(crate) fn direct_peer(&self, channel: &str) -> Option<(String, u64, u64, Option<bool>)> {
+    pub(crate) fn direct(&self, channel: &str) -> Option<(u64, Option<bool>)> {
         let me = self.my_account()?;
-        let peer = crate::names::dm_peer_of(me, channel)?;
-        Some((channel.to_owned(), me, peer, self.peer_kind(peer)))
+        let read = self.seals.direct.get(channel);
+        let sealed_only = read.map(|direct| direct.sealed_only);
+        crate::names::direct_of_mine(me, channel).then_some((me, sealed_only))
     }
 
     fn read_waiting_seals(&mut self, cx: &mut Context<Self>) {
         let rooms: Vec<String> = self.frames.posts.keys().cloned().collect();
         for id in rooms {
-            self.follow_seal(id, Some(true), cx);
+            self.follow_seal(id, cx);
         }
     }
 
@@ -600,10 +637,14 @@ impl Chat {
             cx.log_refused("device key", refusal);
         }
         let just_enrolled = !self.seals.device.enrolled() && entering.enrolled();
+        let just_within = self.seals.device != entering && entering == Entering::Within;
         self.seals.device = entering;
         if just_enrolled {
             self.seals.tried.clear();
             self.read_waiting_seals(cx);
+        }
+        if just_within {
+            self.take_up_waiting(cx);
         }
         self.enter_opened(cx);
         self.read_unjoined_seals(cx);
@@ -623,19 +664,15 @@ impl Chat {
     }
 
     pub(crate) fn read_seal(&mut self, id: String, cx: &mut Context<Self>) {
-        let peer = self
-            .my_account()
-            .and_then(|me| crate::names::dm_peer_of(me, &id));
-        let known_people = peer.and_then(|peer| self.peer_kind(peer));
         if self.seal_followed(&id) {
-            return self.follow_seal(id, known_people, cx);
+            return self.follow_seal(id, cx);
         }
         let Some(me) = self.my_account() else {
             return;
         };
         let (host, slot, room) = (cx.host(), self.seals.slot.clone(), id.clone());
         let room_read = id.clone();
-        let read = async move { read_room(&host, &slot, &room, me, known_people).await };
+        let read = async move { read_room(&host, &slot, &room, me).await };
         let reading = cx.land(read, move |chat, read, cx| {
             chat.seal_read(room_read, read, cx)
         });
@@ -654,6 +691,7 @@ impl Chat {
         let last = std::mem::take(&mut self.seals);
         self.seals.slot = last.slot;
         self.seals.moved = last.moved;
+        self.seals.read = last.read;
         self.seals.opened = last.opened;
     }
 
@@ -667,7 +705,7 @@ impl Chat {
         self.seals.following = followed;
     }
 
-    fn follow_seal(&mut self, id: String, known_people: Option<bool>, cx: &mut Context<Self>) {
+    fn follow_seal(&mut self, id: String, cx: &mut Context<Self>) {
         let Some(me) = self.my_account() else {
             return;
         };
@@ -676,7 +714,7 @@ impl Chat {
         let following = cx.keep(
             move |_, reading| {
                 let (host, slot, room) = (reading.host(), slot.clone(), room.clone());
-                async move { read_room(&host, &slot, &room, me, known_people).await }
+                async move { read_room(&host, &slot, &room, me).await }
             },
             move |chat, read, cx| chat.seal_read(landing.clone(), read, cx),
         );
@@ -708,21 +746,26 @@ impl Chat {
         cx: &mut Context<Self>,
     ) {
         self.send_archives(cx);
+        *self.seals.read.entry(id.clone()).or_default() += 1;
         match read {
             Ok(Read::Open {
-                sealable, offered, ..
+                sealable,
+                offered,
+                direct,
+                ..
             }) => {
                 self.seals.rooms.remove(&id);
-                let direct = chat_contract::dm_peers(&id).is_some();
-                if !direct {
-                    self.seals.unsealed.insert(id.clone());
-                }
-                let seals_by_itself = direct
-                    && sealable
-                    && self.seals.tried.insert(id.clone(), offered.clone()) != Some(offered);
                 self.seal_landed(&id, false, cx);
-                if seals_by_itself {
-                    self.seal_conversation(id, cx);
+                let Some(direct) = direct else {
+                    self.seals.unsealed.insert(id);
+                    return cx.notify();
+                };
+                let as_a_post_goes = direct.afar.is_some() || !direct.sealed_only;
+                self.seals.direct.insert(id.clone(), direct);
+                if as_a_post_goes {
+                    self.send_waiting(&id, cx);
+                } else if sealable {
+                    self.seal_offered(id, offered, cx);
                 }
             }
             Ok(Read::Sealed(seal)) => {
@@ -745,6 +788,13 @@ impl Chat {
             }
         }
         cx.notify();
+    }
+
+    fn seal_offered(&mut self, id: String, offered: Offered, cx: &mut Context<Self>) {
+        let tried = self.seals.tried.insert(id.clone(), offered.clone());
+        if tried != Some(offered) {
+            self.seal_conversation(id, cx);
+        }
     }
 
     fn commit_owed(&mut self, id: String, cx: &mut Context<Self>) {
@@ -802,9 +852,6 @@ impl Chat {
             let failed = match sealed {
                 Ok(()) => None,
                 Err(_) if is_sealed(&host, &id).await.unwrap_or(false) => None,
-                Err(refusal) if refusal.code == view::methods::refusal::UNKNOWN_REQUEST => {
-                    Some(words::CANT_SEAL_YET.to_owned())
-                }
                 Err(refusal) => said(refusal),
             };
             let _ = this.update(cx, |chat, cx| {
@@ -837,7 +884,7 @@ pub(crate) async fn shown(
     seal: &Shared,
     seqs: &[u64],
 ) -> Result<(Vec<Shown>, bool), Error> {
-    let (slot, channel, me, keys, joined) = {
+    let (slot, channel, me, keys, reads_all) = {
         let seal = seal.borrow();
         let held = (seal.slot.clone(), seal.channel.clone(), seal.me);
         (
@@ -845,7 +892,7 @@ pub(crate) async fn shown(
             held.1,
             held.2,
             seal.keys.clone(),
-            seal.standing.joined,
+            seal.standing.joined && seal.standing.reads_all,
         )
     };
     let held = ready(host, &slot, me).await?;
@@ -879,7 +926,7 @@ pub(crate) async fn shown(
             (conversations_sealed::Opened::Blocks(blocks), _) => (seq, Some(blocks)),
             (_, Some(row)) => (seq, open_row(&keys, &channel, row)),
             (conversations_sealed::Opened::Later, None) => {
-                behind |= joined;
+                behind |= reads_all;
                 (seq, None)
             }
             (conversations_sealed::Opened::Unopenable, None) => (seq, None),

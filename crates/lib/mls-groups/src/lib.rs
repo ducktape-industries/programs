@@ -1,6 +1,6 @@
-//! The program side of MLS groups (RFC 9420) a program keeps beside its own places: leaf tables,
-//! KeyPackages, commits checked by mls-check against identity's device entries, and the standing
-//! of each leaf's account; a place's group ends and another starts after it, its next generation.
+//! The program side of MLS groups (RFC 9420) a program keeps beside its places: leaf tables,
+//! KeyPackages, commits checked by mls-check against identity's device entries, the standing of each
+//! leaf's account, a place's next generation, and the copy of a group another network orders.
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::identity as role;
@@ -130,6 +130,19 @@ pub struct PoolUpload {
     pub generation: u64,
     pub epoch: u64,
     pub sealed: Vec<u8>,
+}
+
+pub struct Ends {
+    pub ours: AccountNumber,
+    pub our_credential: Vec<u8>,
+    pub theirs: AccountNumber,
+    pub their_key: Option<[u8; 32]>,
+}
+
+pub struct Followed {
+    pub commit: Vec<u8>,
+    pub welcome: Option<Vec<u8>>,
+    pub signed_by: [u8; 32],
 }
 
 pub struct Standing {
@@ -525,9 +538,18 @@ pub fn group_of(ctx: &QueryCtx, key: &str) -> Result<Group, Error> {
 }
 
 pub fn generation(ctx: &QueryCtx, key: &str) -> Result<u64, Error> {
+    if let Some(standing) = group(ctx, key)? {
+        return Ok(generation_of(&standing.group_id));
+    }
     let last = PAST.prefix_of(&key.to_owned()).reverse().limit(1);
     let last = PAST.scan(ctx, last)?.into_iter().next();
     Ok(last.map_or(0, |((_, ended), _)| ended + 1))
+}
+
+pub fn next_group_id(ctx: &QueryCtx, key: &str, group_id: Vec<u8>) -> Result<Vec<u8>, Error> {
+    let at = generation(ctx, key)?;
+    let stands = GROUPS.has(ctx, &key.to_owned());
+    group_id_at(group_id, at + u64::from(stands))
 }
 
 pub fn group_at(ctx: &QueryCtx, key: &str, at: u64) -> Result<Option<Group>, Error> {
@@ -669,7 +691,7 @@ pub fn publish_key_packages<R: Registry>(
         ctx,
         program,
         device,
-        account,
+        &credential(&ctx.env().chain_id, account),
         mls_signature_key,
         key_packages,
         last_resort,
@@ -706,17 +728,12 @@ pub fn publish_account_key_packages<R: Registry>(
         ));
     };
     let held = account_device(program, account);
-    let by = offerer::<R>(program, &held);
-    let offered = DEVICE_KEY_PACKAGES.prefix_of(&by);
-    for (_, key, kind, hash) in DEVICE_KEY_PACKAGES.scan(ctx, offered)? {
-        KEY_PACKAGES.remove(ctx, &hash);
-        DEVICE_KEY_PACKAGES.remove(ctx, &(by.clone(), key, kind, hash));
-    }
+    clear_key_packages::<R>(ctx, program, &held)?;
     keep_key_packages::<R>(
         ctx,
         program,
         held,
-        account,
+        &credential(&ctx.env().chain_id, account),
         mls_signature_key,
         key_packages,
         last_resort,
@@ -760,18 +777,76 @@ pub fn pool_uploads(
     Ok(rows.map(|((_, _, n), upload)| (n, upload)).collect())
 }
 
+pub fn last_resort<R: Registry>(
+    ctx: &QueryCtx,
+    program: &::program::ProgramId,
+    account: AccountNumber,
+) -> Result<Option<Vec<u8>>, Error> {
+    let held = account_device(program, account);
+    let Some((_, key)) = entry::<R>(ctx, &held, program, Admits::People)? else {
+        return Ok(None);
+    };
+    let offered = DEVICE_KEY_PACKAGES
+        .prefix_of(&(offerer::<R>(program, &held), key, LAST_RESORT))
+        .limit(1);
+    let offered = DEVICE_KEY_PACKAGES.scan(ctx, offered)?;
+    let Some((_, _, _, hash)) = offered.first() else {
+        return Ok(None);
+    };
+    Ok(KEY_PACKAGES.get(ctx, hash)?.map(|row| row.bytes))
+}
+
+pub fn keep_lent<R: Registry>(
+    ctx: &ExecCtx,
+    program: &::program::ProgramId,
+    account: AccountNumber,
+    identity: &[u8],
+    lent: Vec<u8>,
+) -> Result<(), Error> {
+    let held = account_device(program, account);
+    let Some((_, mls_signature_key)) = entry::<R>(ctx, &held, program, Admits::People)? else {
+        return Err(wrong_state(format!(
+            "account {account}'s card gives no key for this program, so its KeyPackage cannot be told as its own"
+        )));
+    };
+    checked_key_package(&lent, identity, &mls_signature_key)?;
+    clear_key_packages::<R>(ctx, program, &held)?;
+    put_key_packages::<R>(
+        ctx,
+        program,
+        &held,
+        mls_signature_key,
+        Vec::new(),
+        Some(lent),
+    );
+    Ok(())
+}
+
+fn clear_key_packages<R: Registry>(
+    ctx: &ExecCtx,
+    program: &::program::ProgramId,
+    device: &[u8],
+) -> Result<(), Error> {
+    let by = offerer::<R>(program, device);
+    let offered = DEVICE_KEY_PACKAGES.prefix_of(&by);
+    for (_, key, kind, hash) in DEVICE_KEY_PACKAGES.scan(ctx, offered)? {
+        KEY_PACKAGES.remove(ctx, &hash);
+        DEVICE_KEY_PACKAGES.remove(ctx, &(by.clone(), key, kind, hash));
+    }
+    Ok(())
+}
+
 fn keep_key_packages<R: Registry>(
     ctx: &ExecCtx,
     program: &::program::ProgramId,
     device: Vec<u8>,
-    account: AccountNumber,
+    identity: &[u8],
     mls_signature_key: [u8; 32],
     key_packages: Vec<Vec<u8>>,
     last_resort: Option<Vec<u8>>,
 ) -> Result<(), Error> {
-    let identity = credential(&ctx.env().chain_id, account);
     for bytes in key_packages.iter().chain(last_resort.iter()) {
-        checked_key_package(bytes, &identity, &mls_signature_key)?;
+        checked_key_package(bytes, identity, &mls_signature_key)?;
     }
     let by = offerer::<R>(program, &device);
     if last_resort.is_some() {
@@ -781,6 +856,26 @@ fn keep_key_packages<R: Registry>(
             DEVICE_KEY_PACKAGES.remove(ctx, &(by.clone(), mls_signature_key, LAST_RESORT, hash));
         }
     }
+    put_key_packages::<R>(
+        ctx,
+        program,
+        &device,
+        mls_signature_key,
+        key_packages,
+        last_resort,
+    );
+    Ok(())
+}
+
+fn put_key_packages<R: Registry>(
+    ctx: &ExecCtx,
+    program: &::program::ProgramId,
+    device: &[u8],
+    mls_signature_key: [u8; 32],
+    key_packages: Vec<Vec<u8>>,
+    last_resort: Option<Vec<u8>>,
+) {
+    let by = offerer::<R>(program, device);
     let rows = key_packages
         .into_iter()
         .map(|bytes| (bytes, ONE_TIME))
@@ -788,14 +883,13 @@ fn keep_key_packages<R: Registry>(
     for (bytes, kind) in rows {
         let hash = offer::<R>(program, &bytes);
         let row = KeyPackageRow {
-            device: device.clone(),
+            device: device.to_vec(),
             bytes,
             last_resort: kind == LAST_RESORT,
         };
         KEY_PACKAGES.put(ctx, &hash, &row);
         DEVICE_KEY_PACKAGES.insert(ctx, &(by.clone(), mls_signature_key, kind, hash));
     }
-    Ok(())
 }
 
 pub fn adopt_key_package<R: Registry>(
@@ -1109,31 +1203,17 @@ pub fn commit<R: Registry>(
         }
     }
     for account in &leafless {
-        let account_held = account_device(program, *account);
-        let account_joinable = match entry::<R>(ctx, &account_held, program, admits)? {
-            Some((_, key)) => has_key_packages::<R>(ctx, program, &account_held, &key)?,
-            None => false,
-        };
-        if account_joinable {
-            if !taken.contains(&account_held) {
-                return Err(wrong_state(format!(
-                    "account {account} reads {key} and holds no leaf: add its account leaf"
-                )));
+        for seat in offered_seats::<R>(ctx, program, *account, admits)? {
+            if taken.contains(&seat) {
+                continue;
             }
-            continue;
-        }
-        for held in R::devices_of(ctx, *account)? {
-            let joinable = match entry::<R>(ctx, &held, program, admits)? {
-                Some((_, key)) => has_key_packages::<R>(ctx, program, &held, &key)?,
-                None => false,
+            let add = match seat == account_device(program, *account) {
+                true => "account leaf".to_owned(),
+                false => format!("device {}", abi::hex(&seat)),
             };
-            let left_out = joinable && !taken.contains(&held);
-            if left_out {
-                return Err(wrong_state(format!(
-                    "account {account} reads {key} and holds no leaf: add its device {}",
-                    abi::hex(&held)
-                )));
-            }
+            return Err(wrong_state(format!(
+                "account {account} reads {key} and holds no leaf: add its {add}"
+            )));
         }
     }
     let at = (place_at(key, generation(ctx, key)?), group.epoch);
@@ -1156,6 +1236,125 @@ pub fn commit<R: Registry>(
     group.seated.clear();
     GROUPS.put(ctx, &id, &group);
     keep_departures::<R>(ctx, key, &group)
+}
+
+fn leaf_there(
+    program: &::program::ProgramId,
+    ends: &Ends,
+    credential: &[u8],
+    key: [u8; 32],
+    added: u64,
+) -> Leaf {
+    let theirs = ends.their_key == Some(key);
+    let ours = !theirs && credential == ends.our_credential;
+    let account = match ours {
+        true => ends.ours,
+        false => ends.theirs,
+    };
+    let device = match ours || theirs {
+        true => account_device(program, account),
+        false => key.to_vec(),
+    };
+    Leaf {
+        device,
+        account,
+        mls_signature_key: key,
+        added,
+        rejoining: false,
+    }
+}
+
+fn copy_to_follow(
+    ctx: &ExecCtx,
+    key: &str,
+    program: &::program::ProgramId,
+    ends: &Ends,
+    read: &mls_check::Commit,
+    signed_by: [u8; 32],
+) -> Result<Group, Error> {
+    let standing = group(ctx, key)?;
+    let followed = (standing.as_ref()).filter(|copy| copy.group_id == read.group_id);
+    if let Some(copy) = followed {
+        if copy.epoch != read.epoch {
+            return Err(wrong_state(format!(
+                "{key} is at epoch {}, not {}: a commit was missed, so start another group",
+                copy.epoch, read.epoch
+            )));
+        }
+        return Ok(copy.clone());
+    }
+    let is_first = read.epoch == 0 && read.committer == 0;
+    let generation = generation_of(&read.group_id);
+    let after_the_last =
+        (standing.as_ref()).is_none_or(|ended| generation > generation_of(&ended.group_id));
+    let starts_the_copy = is_first && after_the_last;
+    if !starts_the_copy {
+        return Err(wrong_state(format!(
+            "{key} follows another group: only the first commit of a later one starts after it"
+        )));
+    }
+    if let Some(ended) = standing {
+        PAST.put(
+            ctx,
+            &(key.to_owned(), generation_of(&ended.group_id)),
+            &ended,
+        );
+    }
+    let founder = leaf_there(program, ends, &[], signed_by, 0);
+    Ok(Group {
+        group_id: read.group_id.clone(),
+        epoch: 0,
+        leaves: vec![Some(founder)],
+        behind: false,
+        seated: Vec::new(),
+    })
+}
+
+pub fn follow(
+    ctx: &ExecCtx,
+    key: &str,
+    program: &::program::ProgramId,
+    ends: &Ends,
+    followed: Followed,
+) -> Result<(), Error> {
+    let Followed {
+        commit,
+        welcome,
+        signed_by,
+    } = followed;
+    let read = mls_check::commit(&commit)
+        .map_err(|refused| invalid(format!("the commit does not read: {refused}")))?;
+    let adds_without_a_welcome = !read.adds.is_empty() && welcome.is_none();
+    if adds_without_a_welcome {
+        return Err(invalid(
+            "a commit that adds carries the welcome its new members join by",
+        ));
+    }
+    let mut copy = copy_to_follow(ctx, key, program, ends, &read, signed_by)?;
+    let mut added = Vec::new();
+    for add in &read.adds {
+        let leaf = &add.key_package.leaf;
+        let key = <[u8; 32]>::try_from(leaf.signature_key.as_slice())
+            .map_err(|_| invalid("an add's leaf signature key is not 32 bytes"))?;
+        added.push(leaf_there(program, ends, &leaf.identity, key, copy.epoch));
+    }
+    let committer = read.committer as usize;
+    if !matches!(copy.leaves.get(committer), Some(Some(_))) {
+        return Err(invalid(format!("leaf {} holds no member", read.committer)));
+    }
+    mls_check::place(&mut copy.leaves, &read.removes, added)
+        .map_err(|refused| invalid(format!("the commit's leaves do not place: {refused}")))?;
+    if let Some(Some(leaf)) = copy.leaves.get_mut(committer) {
+        *leaf = leaf_there(program, ends, &[], signed_by, leaf.added);
+    }
+    let at = (place_at(key, generation_of(&copy.group_id)), copy.epoch);
+    COMMITS.put(ctx, &at, &commit);
+    if let Some(welcome) = welcome {
+        WELCOMES.put(ctx, &at, &welcome);
+    }
+    copy.epoch += 1;
+    GROUPS.put(ctx, &key.to_owned(), &copy);
+    Ok(())
 }
 
 pub fn rejoin(ctx: &ExecCtx, key: &str) -> Result<(), Error> {
@@ -1199,6 +1398,29 @@ pub fn welcome(
     epoch: u64,
 ) -> Result<Option<Vec<u8>>, Error> {
     WELCOMES.get(ctx, &(place_at(key, generation), epoch))
+}
+
+pub fn offered_seats<R: Registry>(
+    ctx: &QueryCtx,
+    program: &::program::ProgramId,
+    account: AccountNumber,
+    admits: Admits,
+) -> Result<Vec<Vec<u8>>, Error> {
+    let offers = |device: &[u8]| match entry::<R>(ctx, device, program, admits)? {
+        Some((_, key)) => has_key_packages::<R>(ctx, program, device, &key),
+        None => Ok(false),
+    };
+    let account_leaf = account_device(program, account);
+    if offers(&account_leaf)? {
+        return Ok(vec![account_leaf]);
+    }
+    let mut seats = Vec::new();
+    for device in R::devices_of(ctx, account)? {
+        if offers(&device)? {
+            seats.push(device);
+        }
+    }
+    Ok(seats)
 }
 
 pub fn key_packages<R: Registry>(

@@ -3,14 +3,15 @@
 //! stopped acting for each account.
 use std::collections::BTreeSet;
 
+use ::program::crosspond::is_protocol_role;
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx, code, invalid, unauthorized, wrong_state};
 use mls_groups::{Admits, Group, Leaf, Offered, Offers, Registry, group_of};
 use store::Map;
 
-use crate::rules::{ACCOUNTS, DEPARTED};
+use crate::rules::{ACCOUNTS, CROSSINGS, DEPARTED};
 use crate::{
-    AccountLeaf, AccountMlsKey, AccountNumber, Device, DeviceGroup, DeviceLeaf, Kind, Reply,
-    SharedSecret, device_group_id, device_group_key, device_group_of,
+    AccountLeaf, AccountMlsKey, AccountNumber, Device, DeviceGroup, DeviceLeaf, FOREIGN, Kind,
+    Reply, RoleKey, SharedSecret, device_group_id, device_group_key, device_group_of,
 };
 
 use identity_contract::tables::{
@@ -219,8 +220,17 @@ pub(crate) fn set_account_key(
         sealed,
         retired: false,
     };
-    ACCOUNT_KEYS.put(ctx, &(program, account), &row);
-    Ok(())
+    keep_account_key(ctx, &(program, account), &row)
+}
+
+fn keep_account_key(
+    ctx: &ExecCtx,
+    at: &(ProgramId, AccountNumber),
+    row: &AccountMlsKey,
+) -> Result<(), Error> {
+    let before = crate::rules::card_told(ctx, at.1)?;
+    ACCOUNT_KEYS.put(ctx, at, row);
+    crate::rules::keys_changed(ctx, at.1, before)
 }
 
 pub(crate) fn share_secret(
@@ -307,7 +317,7 @@ pub(crate) fn lost(
     let opened_the_key = (row.generation..=kept).contains(&generation);
     if opened_the_key {
         row.retired = true;
-        ACCOUNT_KEYS.put(ctx, at, &row);
+        keep_account_key(ctx, at, &row)?;
     }
     Ok(())
 }
@@ -371,6 +381,9 @@ fn account_leaf(
     account: AccountNumber,
     device: &[u8],
 ) -> Result<Option<AccountLeaf>, Error> {
+    if account & FOREIGN != 0 {
+        return foreign_leaf(ctx, program, account);
+    }
     let at = (program.clone(), account);
     let Some(generation) = GENERATIONS.get(ctx, &at)? else {
         return Ok(None);
@@ -384,6 +397,56 @@ fn account_leaf(
         mls_signature_key: live_key.map(|key| key.mls_signature_key),
         acts: acts(ctx, program, &kept, device)?,
     }))
+}
+
+fn foreign_leaf(
+    ctx: &QueryCtx,
+    program: &ProgramId,
+    account: AccountNumber,
+) -> Result<Option<AccountLeaf>, Error> {
+    let Some(card) = CROSSINGS.get(ctx, &account)?.and_then(|card| card.read()) else {
+        return Ok(None);
+    };
+    let mut roles = protocol_roles(ctx, program)?.into_iter();
+    let given = roles.find_map(|role| card.keys.0.iter().find(|key| key.role == role));
+    Ok(given.map(|key| AccountLeaf {
+        generation: 0,
+        epoch: 0,
+        behind: false,
+        mls_signature_key: Some(key.mls_signature_key),
+        acts: false,
+    }))
+}
+
+fn protocol_roles(ctx: &QueryCtx, program: &ProgramId) -> Result<Vec<String>, Error> {
+    let now = ctx.runs_as(program)?;
+    let fills = |(role, bound): &(&str, &ProgramId)| is_protocol_role(role) && **bound == now;
+    let env = ctx.env();
+    let roles = env.roles.iter().filter(fills);
+    Ok(roles.map(|(role, _)| role.to_owned()).collect())
+}
+
+pub(crate) fn role_keys(ctx: &QueryCtx, account: AccountNumber) -> Result<Vec<RoleKey>, Error> {
+    let mut keys: Vec<RoleKey> = Vec::new();
+    let mut at = None;
+    loop {
+        at = next_grouped(ctx, at)?;
+        let Some(program) = &at else {
+            return Ok(keys);
+        };
+        let kept = ACCOUNT_KEYS.get(ctx, &(program.clone(), account))?;
+        let Some(live) = kept.filter(|key| !key.retired) else {
+            continue;
+        };
+        for role in protocol_roles(ctx, program)? {
+            if !keys.iter().any(|key| key.role == role) {
+                keys.push(RoleKey {
+                    role,
+                    mls_signature_key: live.mls_signature_key,
+                });
+            }
+        }
+    }
 }
 
 fn next_grouped(ctx: &QueryCtx, after: Option<ProgramId>) -> Result<Option<ProgramId>, Error> {

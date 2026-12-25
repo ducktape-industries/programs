@@ -10,12 +10,12 @@ use ::program::{
 use abi::Refusal;
 use crosspond_contract as role;
 use identity_contract::FOREIGN;
-use messaging_protocol::{Chunk, Edit, File, Named, Notified, Op as Wire, Post, Seats};
+use messaging_protocol::{Chunk, Edit, File, Named, Notified, Op as Wire, Post, Sealed, Seats};
 use protocol::Protocol as _;
 
 use conversations_contract::foreign::{foreign_profile, issued};
 use conversations_contract::message::{Attachment, every_block};
-use conversations_contract::{Block, Carried, Mark, Notice, Span, Writing, Written};
+use conversations_contract::{Block, Carried, Mark, News, Notice, Span, Writing, Written};
 pub use conversations_contract::{foreign_of, is_foreign};
 
 use crate::delivery::{self, Sent};
@@ -49,7 +49,7 @@ fn ask(ctx: &QueryCtx, crosspond: &ProgramId, query: &role::Query) -> Result<rol
     ctx.query::<role::Query, role::Reply>(crosspond, query)
 }
 
-fn link_of(
+pub(crate) fn link_of(
     ctx: &QueryCtx,
     crosspond: &ProgramId,
     link: LinkId,
@@ -557,13 +557,13 @@ impl Sending<'_> {
     }
 }
 
-struct ToPeer<'a> {
-    channel_id: &'a str,
-    link: LinkId,
-    account: AccountNumber,
-    op: Wire,
-    sent: Sent,
-    about: Vec<AccountNumber>,
+pub(crate) struct ToPeer<'a> {
+    pub(crate) channel_id: &'a str,
+    pub(crate) link: LinkId,
+    pub(crate) account: AccountNumber,
+    pub(crate) op: Wire,
+    pub(crate) sent: Sent,
+    pub(crate) about: Vec<AccountNumber>,
 }
 
 impl ToPeer<'_> {
@@ -571,16 +571,20 @@ impl ToPeer<'_> {
         if let Some(refusal) = self.carried_nowhere(ctx, crosspond)? {
             return delivery::became(ctx, self.channel_id, self.sent, self.link, Err(refusal));
         }
+        self.go(ctx)
+    }
+
+    pub(crate) fn go(self, ctx: &ExecCtx) -> Result<(), Error> {
         if let Sent::Post(message_id) | Sent::Write(SentWrite::Edit { message_id }) = &self.sent {
             let files = attached(&self.op);
             attach(ctx, self.channel_id, message_id, Some((self.link, files)))?;
         }
-        let told = Some(delivery::told(self.channel_id, &self.sent));
+        let told = delivery::told(self.channel_id, &self.sent);
         messaging_protocol::send(ctx, self.link, &self.op, self.account, told, self.about)?;
         Ok(())
     }
 
-    fn carried_nowhere(
+    pub(crate) fn carried_nowhere(
         &self,
         ctx: &QueryCtx,
         crosspond: &ProgramId,
@@ -612,16 +616,21 @@ struct FromAfar {
     kept: String,
 }
 
+pub(crate) fn enters(ctx: &ExecCtx, peer: &protocol::Peer, room: &str) -> Result<(), Error> {
+    writes_in(ctx, peer, room)?;
+    if let Some((account, _, _)) = crate::foreign_dm_peers(room) {
+        crate::ops::open_from_afar(ctx, room, account, peer.here)?;
+    }
+    let pond_to_open = crate::pond_link(room).filter(|_| !CHANNELS.has(ctx, &room.to_owned()));
+    match pond_to_open {
+        Some(link) => open_pond(ctx, link),
+        None => Ok(()),
+    }
+}
+
 impl FromAfar {
     fn sent_by(ctx: &ExecCtx, peer: &protocol::Peer, room: String) -> Result<FromAfar, Error> {
-        writes_in(ctx, peer, &room)?;
-        if let Some((account, _, _)) = crate::foreign_dm_peers(&room) {
-            crate::ops::open_from_afar(ctx, &room, account, peer.here)?;
-        }
-        let pond_to_open = crate::pond_link(&room).filter(|_| !CHANNELS.has(ctx, &room));
-        if let Some(link) = pond_to_open {
-            open_pond(ctx, link)?;
-        }
+        enters(ctx, peer, &room)?;
         Ok(FromAfar {
             link: peer.link,
             author: Principal::Account(peer.here),
@@ -727,6 +736,27 @@ impl messaging_protocol::Messaging for crate::Chat {
                 Wire::ROLE
             ))),
         }
+    }
+
+    fn news(ctx: &ExecCtx, peer: &protocol::Peer, room: String, news: News) -> Result<(), Error> {
+        crate::sealing::hear(ctx, peer, &room, news)
+    }
+
+    fn sealed(
+        ctx: &ExecCtx,
+        peer: &protocol::Peer,
+        room: String,
+        sealed: Sealed,
+    ) -> Result<(), Error> {
+        crate::sealing::from_its_network(peer)?;
+        let from = FromAfar::sent_by(ctx, peer, room)?;
+        let write = Carried::Sealed {
+            thread: sealed.thread.map(|root| from.id_here(root)),
+            message_id: from.copy_of(&sealed.message_id),
+            message: sealed.message,
+        };
+        crate::arriving::relay(ctx, &from.room, &from.author, write, Answer::None);
+        Ok(())
     }
 }
 
@@ -970,8 +1000,15 @@ pub(crate) fn send_on(
             let Some(blocks) = &blocks.read() else {
                 return unsendable(ctx, room, link, Sent::Post(message_id));
             };
-            let op = match (notice, blocks.first()) {
-                (true, Some(Block::Notice(notice))) => Wire::Notify {
+            let sealed = crate::sealing::body_of(ctx, &room.id, written.seq, blocks)?;
+            let op = match (sealed, notice, blocks.first()) {
+                (Some(message), ..) => Wire::Sealed {
+                    room: there,
+                    message_id: message_id.clone(),
+                    thread,
+                    message,
+                },
+                (None, true, Some(Block::Notice(notice))) => Wire::Notify {
                     room: there,
                     message_id: message_id.clone(),
                     thread,
@@ -980,7 +1017,7 @@ pub(crate) fn send_on(
                         ..notice.clone()
                     },
                 },
-                _ => Wire::Post {
+                (None, ..) => Wire::Post {
                     room: there,
                     message_id: message_id.clone(),
                     thread,
@@ -1074,7 +1111,11 @@ fn fenced(ctx: &QueryCtx, written: &Written) -> Result<(), Error> {
     }
 }
 
-fn writes_in(ctx: &QueryCtx, peer: &protocol::Peer, channel_id: &str) -> Result<(), Error> {
+pub(crate) fn writes_in(
+    ctx: &QueryCtx,
+    peer: &protocol::Peer,
+    channel_id: &str,
+) -> Result<(), Error> {
     let link = peer.link;
     let refused = match (
         crate::foreign_dm_peers(channel_id),

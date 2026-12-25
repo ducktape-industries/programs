@@ -382,6 +382,7 @@ impl Conversation {
             if is_taken_up {
                 chat.project(cx);
                 chat.check_deliveries(cx);
+                chat.hand_on(cx);
             }
             chat.settle_kept_drafts(cx);
         });

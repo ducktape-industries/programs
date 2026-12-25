@@ -2,6 +2,7 @@
 //! more than one place shows, in either tree. The model keeps the
 //! sentences only it says (`names.rs`, `room.rs`, `actions.rs`, `search.rs`).
 use chat_contract::ChannelRow;
+use conversations_sealed::{Afar, PeerKeys};
 
 use crate::choices::Choice;
 pub(crate) const CANCEL: &str = "Cancel";
@@ -377,7 +378,6 @@ pub(crate) const SEALED_UNOPENED: &str = "🔒 This message doesn't open on this
 pub(crate) const CANT_SEAL_YET: &str = "This app can't seal conversations yet: update it first";
 pub(crate) const PEER_CANT_SEAL: &str = "The other person hasn't opened chat on a device that can seal yet. This conversation seals by itself once they do; your message waits here until then.";
 pub(crate) const DEVICE_NOT_LIVE: &str = "This device's key isn't on the network yet. Your message waits here and goes sealed once it is.";
-pub(crate) const HELD_FOR_ANOTHER: &str = "Not sent: the account here changed while your message waited. Send it again from the account you mean.";
 pub(crate) const SEAL_PENDING: &str = "🔓 Not sealed yet: this conversation seals by itself once you both have opened chat on a device that can seal. Nothing is sent until then.";
 pub(crate) const NO_BLOCK: &str = "the network didn’t take it in time.";
 pub(crate) const SEAL_NOT_LANDED: &str =
@@ -388,6 +388,50 @@ pub(crate) fn not_sealed(agent: &str) -> String {
         "Not encrypted. {agent} runs on the network, so anyone who reads the network can read this conversation, and {agent}'s model provider receives what {agent} reads."
     )
 }
+
+pub(crate) fn sealing_with(afar: &Afar) -> Option<String> {
+    let network = &afar.network;
+    Some(match &afar.keys {
+        PeerKeys::Untaken => format!(
+            "🔓 Not sealed yet: {network} runs a version that can't seal messages with other networks. Nothing is sent until it updates."
+        ),
+        PeerKeys::Closed => {
+            format!("🔓 Not sealed: the link to {network} is closed, so nothing is sent.")
+        }
+        PeerKeys::Asked => format!(
+            "🔓 Not sealed yet: waiting for {network} to answer. Nothing is sent until it does."
+        ),
+        PeerKeys::Held | PeerKeys::Unasked | PeerKeys::Refused(_) => return None,
+    })
+}
+
+pub(crate) fn waits_for(afar: &Afar) -> String {
+    let network = &afar.network;
+    let until = match afar.keys {
+        PeerKeys::Untaken => "updates",
+        _ => "answers",
+    };
+    format!("Your message waits here and goes sealed once {network} {until}.")
+}
+
+pub(crate) fn link_closed(network: &str) -> String {
+    format!("The link to {network} is closed, so nothing can be sent there.")
+}
+
+pub(crate) fn keys_refused(network: &str, why: &str) -> String {
+    format!(
+        "{network} gave no key to seal this message with, so it wasn't sent: {why}. Send it again to ask once more."
+    )
+}
+
+pub(crate) const DONT_SEND: &str = "Don't send";
+pub(crate) const STOPPED: &str = "You stopped it before it went";
+
+pub(crate) fn press_not_to_send(why: &str) -> String {
+    format!("{why} Press to stop it.")
+}
+
+pub(crate) const NEVER_SEALED: &str = "This is an agent, and a conversation with an agent isn't sealed, so your message wasn't sent. Send it again to send it unsealed.";
 pub(crate) const SEALED_NO_FILES: &str = "Files can't be sent in a sealed conversation yet";
 pub(crate) const SEALING: &str = "Sealing";
 pub(crate) const SEAL_CHANNEL: &str = "Seal this channel";

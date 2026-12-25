@@ -1,7 +1,7 @@
 use crate::{AccountNumber, LinkId, NetworkId};
 use ::program::{Error, ProgramId, QueryCtx, unexpected_reply};
 use crosspond_contract as role;
-use identity_contract::{FOREIGN, Kind};
+use identity_contract::{Being, FOREIGN, Kind};
 
 pub fn is_foreign(number: AccountNumber) -> bool {
     number & FOREIGN != 0
@@ -19,14 +19,14 @@ pub fn ask(
     ctx.query::<role::Query, role::Reply>(crosspond, query)
 }
 
-pub(crate) fn home(ctx: &QueryCtx, crosspond: &ProgramId) -> Result<NetworkId, Error> {
+pub fn home(ctx: &QueryCtx, crosspond: &ProgramId) -> Result<NetworkId, Error> {
     match ask(ctx, crosspond, &role::Query::Home)? {
         role::Reply::Home(network) => Ok(network),
         other => Err(unexpected_reply(crosspond, "Home", &other)),
     }
 }
 
-fn link_of(
+pub fn link_of(
     ctx: &QueryCtx,
     crosspond: &ProgramId,
     link: LinkId,
@@ -34,6 +34,16 @@ fn link_of(
     match ask(ctx, crosspond, &role::Query::Link { link })? {
         role::Reply::Link(row) => Ok(row),
         other => Err(unexpected_reply(crosspond, "Link", &other)),
+    }
+}
+
+pub fn is_a_person(ctx: &QueryCtx, number: AccountNumber) -> Result<bool, Error> {
+    use identity_contract::{Query, Reply};
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    match ctx.query::<Query, Reply>(&identity, &Query::Being { number })? {
+        Reply::Being(Some(being)) => Ok(being == Being::Person),
+        Reply::Being(None) => Ok(is_foreign(number)),
+        other => Err(unexpected_reply(&identity, "Being", &other)),
     }
 }
 

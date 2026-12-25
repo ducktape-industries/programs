@@ -9,7 +9,7 @@ use conversations::message::Attachment;
 use conversations::{Address, Block, Mark, MsgRow, Part, Resource, Span};
 use crosspond_contract::{self as role, LinkId, Packet};
 use identity_contract::mock::Profiles as _;
-use identity_contract::{FOREIGN, Kind, Profile};
+use identity_contract::{FOREIGN, Kind, Nature, Profile, Standing};
 use messaging_protocol::{Chunk, File, Named, Op as Wire};
 use protocol::{Delivered, Envelope, Protocol as _, Version};
 
@@ -95,6 +95,8 @@ fn chain() -> MockChain {
             kind: Kind::Foreign { link, account },
         });
     }
+    let standing = Standing::Active;
+    chain.nature(CHIEF, Nature::Agent { standing });
     opened(chain)
 }
 
@@ -285,7 +287,9 @@ fn room_there(packet: &Packet) -> String {
     | Wire::Edit { room, .. }
     | Wire::Delete { room, .. }
     | Wire::React { room, .. }
-    | Wire::Seats { room, .. }) = sent(packet);
+    | Wire::Seats { room, .. }
+    | Wire::News { room, .. }
+    | Wire::Sealed { room, .. }) = sent(packet);
     room
 }
 
@@ -919,6 +923,40 @@ fn a_direct_room_with_a_user_of_another_network_carries_each_side_to_the_other()
         1,
         "what came from there is not sent on"
     );
+}
+
+#[test]
+fn a_direct_room_with_a_person_there_takes_nothing_in_the_clear_from_either_side() {
+    let chain = chain();
+    let open = foreign_dm(DEV);
+    chain.submit(signed(ADA), crate::PROGRAM, &open).unwrap();
+    let dm = crate::foreign_dm_channel_id(1, 19, LINK);
+    let ours = write(&chain, ADA, &post(&dm, "d1", "in the clear", None));
+    assert_eq!(code_of(ours), code::WRONG_STATE);
+    let theirs = afar(&chain, DEV, &from_afar(&dm, "c1", "in the clear"));
+    assert_eq!(code_of(theirs), code::WRONG_STATE);
+    assert!(outbound(&chain).is_empty());
+
+    let sealed_only = |id: &str| {
+        let asked = Query::SealedOnly {
+            kind: crate::discussed::ROOM.into(),
+            id: id.into(),
+        };
+        match chain.query(crate::PROGRAM, &asked).unwrap() {
+            Reply::SealedOnly(sealed_only) => sealed_only,
+            other => panic!("SealedOnly answered {other:?}"),
+        }
+    };
+    assert!(sealed_only(&dm));
+    assert!(!sealed_only(&crate::foreign_dm_channel_id(1, 18, LINK)));
+    assert!(!sealed_only("general"));
+
+    let news = Wire::News {
+        room: dm,
+        news: conversations::News::Asked { package: None },
+    };
+    let by_an_account_alone = afar(&chain, DEV, &news);
+    assert_eq!(code_of(by_an_account_alone), code::UNAUTHORIZED);
 }
 
 #[test]

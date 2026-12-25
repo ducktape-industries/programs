@@ -1,6 +1,7 @@
 //! The conversations program: every conversation on the network, kept at the address of the
 //! resource it is about, with its messages, threads, reactions, read state and sealing.
 //! A write is an [`Op`], a read a [`Query`] answered by a [`Reply`], all borsh.
+mod across;
 mod attached;
 pub mod attributed;
 mod blocked;

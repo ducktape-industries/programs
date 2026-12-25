@@ -46,6 +46,7 @@ mod threads_open;
 mod titles;
 mod ui;
 mod unsaved;
+mod waiting;
 mod watch;
 mod widget;
 mod words;

@@ -1,14 +1,14 @@
 //! The room drawn by conversations-view in an embed: what chat hands it (`conversations_contract::frame::Given`)
 //! and its answers to the frame's asks, each read from the room fact chat owns.
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use conversations_contract::Address;
 use conversations_contract::frame::{
-    self, ACCESSORIES, ACCESSORY_ACT, Accessories, AccessoriesAsk, AccessoryAct, Given, LANDED,
-    Landed, NOTES, NamedRoom, NamedRooms, Notes, NotesAsk, POST, PostAsk, Posted, ROOMS,
-    ROOMS_OFFERED, RoomsAsk, SEALED_OPEN, SealedOpen, SealedOpened, THREAD_OPEN, ThreadOpen,
-    ThreadOpened,
+    self, ACCESSORIES, ACCESSORY_ACT, Accessories, AccessoriesAsk, Accessory, AccessoryAct, Given,
+    LANDED, Landed, NOTES, NamedRoom, NamedRooms, Notes, NotesAsk, POST, Piece, PostAsk, Posted,
+    ROOMS, ROOMS_OFFERED, RoomsAsk, SEALED_OPEN, SealedOpen, SealedOpened, Slot, THREAD_OPEN,
+    ThreadOpen, ThreadOpened,
 };
 use view::methods::{FrameAnswer, FrameAnswering};
 use view::prelude::*;
@@ -18,23 +18,56 @@ use crate::delivered::{Outcome, Screen, Waiting};
 use crate::posting::Sent;
 use crate::{Chat, words};
 
-pub(crate) struct HeldPost {
-    ask: u64,
-    post: PostAsk,
-}
+pub(crate) const STOP: &str = "post.stop";
 
 #[derive(Default)]
 pub(crate) struct Frames {
     pub(crate) opens: BTreeMap<String, Vec<(u64, Vec<u64>)>>,
-    pub(crate) posts: BTreeMap<String, Vec<HeldPost>>,
+    pub(crate) posts: BTreeMap<String, Vec<Waits>>,
+    pub(crate) going: BTreeMap<String, Vec<u64>>,
     pub(crate) room_stood: Option<String>,
     pub(crate) thread_stood: Option<(String, u64)>,
+}
+
+/// A post kept here until its conversation can be sealed, the asks its going out answers, and the
+/// line under it that says why.
+pub(crate) struct Waits {
+    pub(crate) asks: Vec<u64>,
+    pub(crate) post: PostAsk,
+    pub(crate) why: String,
+}
+
+impl Waits {
+    fn line(&self) -> Accessory {
+        Accessory {
+            message: self.post.message_id.clone(),
+            slot: Slot::Under,
+            pieces: vec![
+                Piece::Text(self.why.clone()),
+                Piece::Text(words::DONT_SEND.to_owned()),
+            ],
+            hint: words::press_not_to_send(&self.why),
+            action: Some(STOP.to_owned()),
+        }
+    }
 }
 
 impl Frames {
     pub(crate) fn forget_stood(&mut self) {
         self.room_stood = None;
         self.thread_stood = None;
+    }
+
+    pub(crate) fn forget_posts(&mut self) {
+        self.posts.clear();
+        self.going.clear();
+    }
+
+    pub(crate) fn asks_for(&mut self, post: &PostAsk) -> Option<&mut Vec<u64>> {
+        let mut waiting = (self.posts.get_mut(&place_of(&post.at)).into_iter()).flatten();
+        let waiting = waiting.find(|waits| waits.post.message_id == post.message_id);
+        let going = self.going.get_mut(&post.message_id);
+        going.or(waiting.map(|waits| &mut waits.asks))
     }
 }
 
@@ -117,6 +150,7 @@ impl Chat {
             Some(_) => None,
         };
         let posts = chat_contract::is_direct(id) || self.sealed(id);
+        let waits = u64::from(self.frames.posts.contains_key(id));
         Given {
             entry,
             rows: None,
@@ -130,7 +164,7 @@ impl Chat {
             rooms: self.rooms_named,
             seal: self.seal_revision(id),
             close_only: false,
-            accessories: room.map_or(0, |room| room.notes),
+            accessories: room.map_or(0, |room| room.notes).max(waits),
             compose: false,
             latest: false,
             hidden: false,
@@ -275,7 +309,7 @@ impl Chat {
                 frame::decode::<RoomsAsk>(body).map(|_| Some(frame::encode(&self.named_rooms())))
             }
             POST => frame::decode::<PostAsk>(body).map(|post| {
-                self.post_asked(ask, post, true, cx);
+                self.post_asked(ask, post, cx);
                 None
             }),
             _ => None,
@@ -340,6 +374,7 @@ impl Chat {
         }
         let slots = offer.slots;
         let place = id.clone();
+        let shown: BTreeSet<String> = offer.messages.iter().cloned().collect();
         let asked_by = (id, (thread, ACCESSORIES));
         self.deliveries_asked(
             ask,
@@ -348,12 +383,17 @@ impl Chat {
             cx,
             move |chat, deliveries| {
                 let room = chat.room.as_ref().filter(|room| room.id == place);
+                let waiting = (chat.frames.posts.get(&place).into_iter().flatten())
+                    .filter(|waits| shown.contains(&waits.post.message_id))
+                    .map(Waits::line)
+                    .filter(|line| slots.contains(&line.slot));
                 let items = deliveries
                     .iter()
                     .flat_map(|(message, outcome)| {
                         let open = room.is_some_and(|room| room.sent_on.detail_open(message));
                         crate::delivered::accessories(message, outcome, open, &slots)
                     })
+                    .chain(waiting)
                     .collect();
                 frame::encode(&Accessories { items })
             },
@@ -370,12 +410,31 @@ impl Chat {
             Some(root) => room.thread == Some(root),
         };
         let on_that_screen = drawn && room.sent_on.shows(thread, act.batch);
-        let opens_its_detail = on_that_screen && act.action == crate::delivered::DETAIL;
-        if !opens_its_detail {
+        if !on_that_screen {
             return;
         }
-        room.sent_on.toggle_detail(act.message);
+        match act.action.as_str() {
+            crate::delivered::DETAIL => room.sent_on.toggle_detail(act.message),
+            STOP => self.stop_waiting(&id, &act.message, cx),
+            _ => return,
+        }
         self.deliveries_moved(cx);
+    }
+
+    fn stop_waiting(&mut self, id: &str, message: &str, cx: &mut Context<Self>) {
+        let posts = self.frames.posts.remove(id).unwrap_or_default();
+        let (stopped, waiting): (Vec<Waits>, Vec<Waits>) =
+            (posts.into_iter()).partition(|waits| waits.post.message_id == message);
+        if !waiting.is_empty() {
+            self.frames.posts.insert(id.to_owned(), waiting);
+        }
+        let refused = frame::encode(&Posted::Refused(words::STOPPED.to_owned()));
+        for Waits { asks, .. } in stopped {
+            self.forget_waiting(message, cx);
+            for ask in asks {
+                answer(cx.host(), ask, refused.clone(), cx);
+            }
+        }
     }
 
     fn deliveries_asked(
@@ -481,10 +540,21 @@ impl Chat {
         for (ask, seqs) in opens {
             self.open_asked(ask, id.to_owned(), seqs, cx);
         }
-        let posts = self.frames.posts.remove(id).unwrap_or_default();
-        for held in posts {
-            self.post_asked(held.ask, held.post, false, cx);
+        self.send_waiting(id, cx);
+    }
+
+    pub(crate) fn send_waiting(&mut self, id: &str, cx: &mut Context<Self>) {
+        let Some(posts) = self.frames.posts.remove(id) else {
+            return;
+        };
+        for Waits { asks, post, .. } in posts {
+            self.send_post(asks, post, false, cx);
         }
+        self.deliveries_moved(cx);
+    }
+
+    fn seal_reads(&self, id: &str) -> u64 {
+        self.seals.read.get(id).copied().unwrap_or(0)
     }
 
     pub(crate) fn seal_unread(&mut self, id: &str, cx: &mut Context<Self>) {
@@ -494,31 +564,39 @@ impl Chat {
         }
     }
 
-    // What waited on a seal as the reader changed: no row opens by the last one's, and a post waits on
-    // only for its writer.
     pub(crate) fn waits_replaced(&mut self, somebody_else: bool, cx: &mut Context<Self>) {
         let opens: Vec<String> = self.frames.opens.keys().cloned().collect();
         for id in opens {
             self.seal_unread(&id, cx);
         }
-        if !somebody_else {
-            let rooms: Vec<String> = self.frames.posts.keys().cloned().collect();
-            for room in rooms {
-                self.await_seal(room, cx);
-            }
-            return;
+        if somebody_else {
+            return self.frames.forget_posts();
         }
-        let refused = frame::encode(&Posted::Refused(words::HELD_FOR_ANOTHER.to_owned()));
-        for held in std::mem::take(&mut self.frames.posts)
-            .into_values()
-            .flatten()
-        {
-            answer(cx.host(), held.ask, refused.clone(), cx);
+        let rooms: Vec<String> = self.frames.posts.keys().cloned().collect();
+        for room in rooms {
+            self.await_seal(room, cx);
         }
     }
 
-    fn post_asked(&mut self, ask: u64, post: PostAsk, pressed: bool, cx: &mut Context<Self>) {
-        let route = self.route(&place_of(&post.at), pressed);
+    fn post_asked(&mut self, ask: u64, post: PostAsk, cx: &mut Context<Self>) {
+        match self.frames.asks_for(&post) {
+            Some(asks) => asks.push(ask),
+            None => self.send_post(vec![ask], post, true, cx),
+        }
+    }
+
+    pub(crate) fn send_post(
+        &mut self,
+        asks: Vec<u64>,
+        post: PostAsk,
+        pressed: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let channel = place_of(&post.at);
+        let route = self.route(&channel, pressed);
+        let read_at = self.seal_reads(&channel);
+        let may_wait = route.may_wait();
+        self.frames.going.insert(post.message_id.clone(), asks);
         let op = conversations_contract::Op::Post {
             at: post.at.clone(),
             message_id: post.message_id.clone(),
@@ -529,44 +607,52 @@ impl Chat {
         let whose = self.whose.clone();
         let sent = async move { Ok::<_, Error>(crate::posting::deliver(&host, &route, op).await) };
         cx.land(sent, move |chat, delivered, cx| {
-            let sent = match delivered {
-                Ok(delivered) => {
-                    if let Some((me, kept)) = delivered.kept {
-                        chat.device_kept(me, kept, cx);
-                    }
-                    delivered.sent
+            if chat.whose != whose {
+                return;
+            }
+            let asks = chat.frames.going.remove(&post.message_id);
+            let asks = asks.unwrap_or_default();
+            let sent = delivered.map(|delivered| {
+                if let Some((me, kept)) = delivered.kept {
+                    chat.device_kept(me, kept, cx);
                 }
-                Err(refusal) => Sent::Refused(design::sentence(&refusal)),
+                delivered.sent
+            });
+            let posted = match sent {
+                Ok(Sent::Landed) => Posted::Taken,
+                Ok(Sent::Held(why)) => {
+                    return chat.hold_post(Waits { asks, post, why }, (pressed, read_at), cx);
+                }
+                Ok(Sent::Refused(said)) => Posted::Refused(said),
+                Err(refusal) => Posted::Refused(design::sentence(&refusal)),
             };
-            chat.post_landed(&whose, (ask, post), sent, cx);
+            if may_wait {
+                chat.forget_waiting(&post.message_id, cx);
+            }
+            for ask in asks {
+                answer(cx.host(), ask, frame::encode(&posted), cx);
+            }
         })
         .detach();
     }
 
-    // How a post ended, and whose it was as it was handed over. One held waits under its own room's
-    // seal, whichever room is open by now, until somebody else is here.
-    pub(crate) fn post_landed(
+    pub(crate) fn hold_post(
         &mut self,
-        whose: &view::Whose,
-        (ask, post): (u64, PostAsk),
-        sent: Sent,
+        waits: Waits,
+        (pressed, read_at): (bool, u64),
         cx: &mut Context<Self>,
     ) {
-        let posted = match sent {
-            Sent::Landed => Posted::Taken,
-            Sent::Refused(said) => Posted::Refused(said),
-            Sent::Held(_) if self.whose != *whose => {
-                Posted::Refused(words::HELD_FOR_ANOTHER.to_owned())
-            }
-            Sent::Held(said) => {
-                self.notice = said;
-                let room = place_of(&post.at);
-                let held = self.frames.posts.entry(room.clone()).or_default();
-                held.push(HeldPost { ask, post });
-                self.await_seal(room, cx);
-                return cx.notify();
-            }
-        };
-        answer(cx.host(), ask, frame::encode(&posted), cx);
+        if pressed {
+            self.keep_waiting(waits.post.clone(), cx);
+        }
+        let channel = place_of(&waits.post.at);
+        let read_since = self.seal_reads(&channel) != read_at;
+        if read_since & self.my_account().is_some() {
+            return self.send_post(waits.asks, waits.post, false, cx);
+        }
+        let posts = self.frames.posts.entry(channel.clone()).or_default();
+        posts.push(waits);
+        self.await_seal(channel, cx);
+        self.deliveries_moved(cx);
     }
 }

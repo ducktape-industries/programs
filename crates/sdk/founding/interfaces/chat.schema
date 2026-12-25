@@ -552,6 +552,11 @@
               4,
               "React",
               "Carried__React"
+            ],
+            [
+              5,
+              "Sealed",
+              "Carried__Sealed"
             ]
           ]
         }
@@ -662,6 +667,29 @@
               [
                 "on",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Carried__Sealed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "Option<String>"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "message",
+                "Vec<u8>"
               ]
             ]
           }
@@ -2327,6 +2355,119 @@
       }
     ],
     [
+      "News",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Asked",
+              "News__Asked"
+            ],
+            [
+              1,
+              "Lent",
+              "News__Lent"
+            ],
+            [
+              2,
+              "Committed",
+              "News__Committed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "NewsTold",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ],
+              [
+                "ours",
+                "u64"
+              ],
+              [
+                "theirs",
+                "u64"
+              ],
+              [
+                "news",
+                "News"
+              ],
+              [
+                "undone",
+                "Option<Undone>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "News__Asked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "package",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "News__Committed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "commit",
+                "Vec<u8>"
+              ],
+              [
+                "welcome",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "signed_by",
+                "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "News__Lent",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "package",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Notice",
       {
         "struct": {
@@ -2586,6 +2727,16 @@
               89,
               "Transferred",
               "Op__Transferred"
+            ],
+            [
+              90,
+              "News",
+              "Op__News"
+            ],
+            [
+              91,
+              "NewsDelivered",
+              "Op__NewsDelivered"
             ]
           ]
         }
@@ -2911,6 +3062,41 @@
               [
                 "peer",
                 "Option<Peer>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__News",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "NewsTold"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__NewsDelivered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "undone",
+                "Undone"
+              ],
+              [
+                "delivery",
+                "Delivery"
               ]
             ]
           }
@@ -3277,6 +3463,19 @@
       }
     ],
     [
+      "Open<SealsAcross>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Vec<Block>>",
       {
         "sequence": {
@@ -3482,6 +3681,26 @@
       }
     ],
     [
+      "Option<Open<SealsAcross>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<SealsAcross>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Peer>",
       {
         "enum": {
@@ -3596,6 +3815,26 @@
               1,
               "Some",
               "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Undone>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Undone"
             ]
           ]
         }
@@ -4586,6 +4825,16 @@
               76,
               "Directs",
               "Query__Directs"
+            ],
+            [
+              77,
+              "SealedOnly",
+              "Query__SealedOnly"
+            ],
+            [
+              78,
+              "SealsAcross",
+              "Query__SealsAcross"
             ]
           ]
         }
@@ -5086,6 +5335,40 @@
       }
     ],
     [
+      "Query__SealedOnly",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__SealsAcross",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Seated",
       {
         "struct": {
@@ -5385,6 +5668,16 @@
               73,
               "NewcomersRoom",
               "Reply__NewcomersRoom"
+            ],
+            [
+              74,
+              "SealedOnly",
+              "Reply__SealedOnly"
+            ],
+            [
+              75,
+              "SealsAcross",
+              "Reply__SealsAcross"
             ]
           ]
         }
@@ -5691,6 +5984,30 @@
       }
     ],
     [
+      "Reply__SealedOnly",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "bool"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__SealsAcross",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<SealsAcross>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Seated",
       {
         "struct": {
@@ -5920,6 +6237,55 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "SealsAcross",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Ready",
+              "SealsAcross__Ready"
+            ],
+            [
+              1,
+              "Untold",
+              "SealsAcross__Untold"
+            ],
+            [
+              2,
+              "Closed",
+              "SealsAcross__Closed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "SealsAcross__Closed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "SealsAcross__Ready",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "SealsAcross__Untold",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -6644,6 +7010,49 @@
               [
                 "event",
                 "Event"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Undone",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Ask",
+              "Undone__Ask"
+            ],
+            [
+              1,
+              "Group",
+              "Undone__Group"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Undone__Ask",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Undone__Group",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "generation",
+                "u64"
               ]
             ]
           }

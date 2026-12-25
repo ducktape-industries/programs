@@ -71,6 +71,12 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::RegisterPlaceOf { .. }
         | Op::RegisterLinkPlace { .. }
         | Op::RegisterLinking { .. }
+        | Op::RegisterSealing { .. }
+        | Op::AskKeys { .. }
+        | Op::TakeNews { .. }
+        | Op::NewsRefused { .. }
+        | Op::ArchiveThere { .. }
+        | Op::AnswerAsks { .. }
         | Op::Switch { .. }
         | Op::Retell { .. }
         | Op::Relay { .. }

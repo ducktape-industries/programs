@@ -271,7 +271,9 @@ account's only device goes on in its group, with every key it kept.
 
 `AccountLeaves { program, accounts, device }` answers a program in one read for every account it
 seats as a leaf: each one's group generation and epoch, whether it is behind, the account's live
-MLS key and whether the device acts for the account. `DeviceGroup`, `DeviceGroupCommits`, `DeviceGroupWelcome`, `DeviceKeyPackages`,
+MLS key and whether the device acts for the account. An account of a linked network has its device
+group there, so its leaf here is the key its card carries for the protocol the program fills (Accounts
+of linked networks, below), and null while the card carries none. `DeviceGroup`, `DeviceGroupCommits`, `DeviceGroupWelcome`, `DeviceKeyPackages`,
 `DeviceGroupChain` and `SharedSecret` are what the account's devices follow the group by.
 `GroupsWithout { account, device, after, limit }` answers the programs whose device group of the
 account the device holds no live leaf of: a device that approved a new one stays until the new
@@ -333,7 +335,11 @@ the program bound to the crosspond role, acting as itself, issues one or writes 
 message crosspond forwards as an account does neither. `Foreign { link, account, name }` serves
 a packet that carries only its sender's name: it renames the copy and keeps the rest of its
 card. `Crossed { link, account, card, pictured }` serves one that carries the account's `Crossing`:
-its name, picture, when it changed there and its `Nature`. A card older at home than the one kept
+its name, picture, when it changed there, its `Nature` and its keys: for each protocol role
+(`crosspond/...`), the account's live MLS key for the program that fills it, so the program that fills
+the same role on the other network seats the account as a leaf. A role names the key because the two
+programs may go by different ids; a key kept under an id its program had before a rename is found. A
+retired key is on no card. A card older at home than the one kept
 (`CROSSINGS`: the last card taken, in the bytes it came in) changes nothing; a copy no card reached
 yet takes its first whatever its time. A linked network may run a newer identity than this one, so
 the card is read by the fields this build knows and kept with what it doesn't; a `Nature` it has no
@@ -442,10 +448,10 @@ each answer that moved. The contract's `tables` are for this program's own crate
 them.
 
 Another network can ask nothing here, so identity has the change brought to it: whenever the
-`Crossing` of one of this network's own accounts comes to say something else (its name, its picture
-or its `Nature`, a standing with it), identity sends the program filling the crosspond role
+`Crossing` of one of this network's own accounts comes to say something else (its name, its picture,
+its `Nature`, a standing with it, or a key it seals with, set or retired), identity sends the program filling the crosspond role
 `BringCard { account }`, and crosspond brings the new card to each linked network that has an older
-one. A write that leaves the card as it was, such as a key added or a bio, brings nothing; nor does
+one. A write that leaves the card as it was, such as a signing key added or a bio, brings nothing; nor does
 an account as it is made, a copy of another network's account, or a program renamed in place. An
 agent the network suspends, or lets act again, is brought like any other change of its card. One
 that stops, or acts again, only with whoever manages it is not, since nothing of its own changed:

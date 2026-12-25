@@ -1,6 +1,7 @@
 //! conversations' wire as the programs that host conversations speak it: a conversation's
 //! address, a message's blocks and notices, and the access a host answers for its resources.
 pub mod access;
+mod across;
 pub mod address;
 mod attached;
 pub mod attributed;
@@ -45,6 +46,7 @@ pub use access::{
     Access, AccessChanged, Carried, Event, Hand, Hooks, Label, Linked, Posted, Posting, Readers,
     Switch, Tags, Told, Writing, Written,
 };
+pub use across::{Across, KeysAsked, News, NewsTold, Undone};
 pub use address::{Address, Part, Resource};
 pub use attached::AttachedIn;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -235,7 +237,7 @@ pub enum Op {
     Register { hooks: Hooks } = 25,
     #[tool_op(ends = at_once, description = "From a resource's own program: its access changed (archived, its posting rule), so conversations asks discussable again. Refused, and the op that sent it with it, where it would open a sealed conversation to everyone.", example = examples::retell)]
     Retell { kind: String, id: String } = 26,
-    #[tool_op(ends = at_once, description = "From a resource's own program, as an author it carries writes for (a user of another network over a link, or someone a line of its own is about): post, a notice placed without telling anyone, an edit, a delete or a reaction, each message named by its id.", example = examples::relay)]
+    #[tool_op(ends = at_once, description = "From a resource's own program, as an author it carries writes for (a user of another network over a link, or someone a line of its own is about): post, a notice placed without telling anyone, an edit, a delete, a reaction, or a sealed post of a user of another network, each message named by its id. A conversation that takes sealed posts alone takes no other post, notice or edit by it.", example = examples::relay)]
     Relay {
         resource: Resource,
         author: Principal,
@@ -367,6 +369,38 @@ pub enum Op {
         blocks: Vec<Block>,
         over: Vec<Block>,
     } = 66,
+    #[tool_op(ends = at_once, description = "From a program, as itself: name the tags of the query that says whether one of its resources takes sealed posts alone and of the reply it answers (a yes or no), asked with the resource's kind and id, and the tag of its op that hears a NewsTold: what one network's side of a sealed direct conversation tells the other's, for the program to carry there. The question is asked of a peers-only conversation each time an op with words in the clear comes to it, and its answer is not kept. A program that registers none takes what it took.", example = examples::register_sealing)]
+    RegisterSealing { sealed_only: Tags, news: u8 } = 67,
+    #[tool_op(ends = at_once, description = "Ask the other network for the reusable KeyPackage of the person a direct conversation is with, lending yours: what the first commit adds them by (KeyPackages then answers it for their account leaf). Yours to send as the person of this network in it. While an ask is open it does nothing more; Across says how it stands. Refused where the resource's program cannot carry it now.", example = examples::ask_keys)]
+    AskKeys { resource: Resource } = 68,
+    #[tool_op(ends = at_once, description = "From a resource's own program, as it carries it from the network of theirs (an account of another network, by its number here): what that side of the sealed direct conversation with ours tells this one. An ask is answered with the reusable KeyPackage of ours, at once or as one of its devices first publishes one; a KeyPackage is kept under the key the card of theirs gives; a commit is the next of the group that network orders, of which this one keeps a copy by its order alone (GroupThere).", example = examples::take_news)]
+    TakeNews {
+        resource: Resource,
+        ours: AccountNumber,
+        theirs: AccountNumber,
+        news: News,
+    } = 69,
+    #[tool_op(ends = at_once, description = "From a resource's own program: the other network refused a news it carried there, so what it told no longer stands: an ask may be made again, and a group takes no more posts or commits until RestartGroup starts the next. why is what that network said, and told whether it had told by then that it takes such news.", example = examples::news_refused)]
+    NewsRefused {
+        resource: Resource,
+        undone: Undone,
+        why: abi::Refusal,
+        told: bool,
+    } = 70,
+    #[tool_op(ends = at_once, description = "Archive for the copy of the group another network orders (GroupThere): your state on entering epoch of its generation room, sealed as Archive seals it, for your other devices to open what the other person posted in it.", example = examples::archive_there)]
+    ArchiveThere {
+        resource: Resource,
+        room: u64,
+        epoch: u64,
+        generation: u64,
+        devices_epoch: u64,
+        sealed: Vec<u8>,
+    } = 71,
+    #[tool_op(ends = at_once, description = "Sent by anyone: answers one ask of another network that waited for account to offer a reusable KeyPackage for program, and books itself for the next block while another waits. Does nothing where none waits or none is offered.", example = examples::answer_asks)]
+    AnswerAsks {
+        program: String,
+        account: AccountNumber,
+    } = 72,
 }
 
 #[derive(
@@ -570,7 +604,7 @@ pub enum Query {
         devices: Vec<Vec<u8>>,
     } = 40,
     #[ask(Reply::MlsSealed(Vec<MlsRow>))]
-    #[tool_query(description = "A sealed conversation's MLS messages after seq after, at most limit.", example = examples::mls_sealed)]
+    #[tool_query(description = "A sealed conversation's MLS messages after seq after, at most limit, to its readers and to its resource's own program, which carries them to another network.", example = examples::mls_sealed)]
     MlsSealed {
         resource: Resource,
         after: u64,
@@ -908,6 +942,45 @@ pub enum Query {
     #[ask(Reply::LinkEnds(::store::ends::Endings))]
     #[tool_query(description = "What ends a wait at each of the link paths given, for whoever is about to wait there, a page at a time: a place, or the message a thread hangs under, answers AnAct, since a post is announced and never as settling, so a wait there names the account whose post ends it; Came where it takes no posts now. Null for a path where nothing ends a wait. An omitted limit answers one path.", example = examples::link_ends)]
     LinkEnds(::store::ends::LinkEnds) = 107,
+    #[ask(Reply::Across(Option<Open<Across>>))]
+    #[tool_query(description = "The other side of a direct conversation with a person of another network: both accounts, the link and that network's chain name, the id the next group started here takes, how the last ask for their KeyPackage stands, and whether that network refused the group this one orders. Null for a conversation held here alone.", example = examples::across)]
+    Across { resource: Resource } = 108,
+    #[ask(Reply::Group(Option<Group>))]
+    #[tool_query(description = "This network's copy of the MLS group the other network orders in a sealed direct conversation, in which its person posts: of one generation, or the current one where none is named. Its leaves are whom that network's commits added; null before its first.", example = examples::group_there)]
+    GroupThere {
+        resource: Resource,
+        generation: Option<u64>,
+    } = 109,
+    #[ask(Reply::Commits(Vec<(u64, Vec<u8>)>))]
+    #[tool_query(description = "The commits of one generation of the group another network orders (GroupThere) from epoch from, at most limit.", example = examples::commits_there)]
+    CommitsThere {
+        resource: Resource,
+        generation: u64,
+        from: u64,
+        limit: u32,
+    } = 110,
+    #[ask(Reply::Welcome(Option<Vec<u8>>))]
+    #[tool_query(description = "The welcome at epoch of one generation of the group another network orders (GroupThere).", example = examples::welcome_there)]
+    WelcomeThere {
+        resource: Resource,
+        generation: u64,
+        epoch: u64,
+    } = 111,
+    #[ask(Reply::Archived(Vec<ArchiveRow>))]
+    #[tool_query(description = "An account's archive rows of one generation of the group another network orders (ArchiveThere) from epoch from, at most limit, to the conversation's readers.", example = examples::archived_there)]
+    ArchivedThere {
+        resource: Resource,
+        room: u64,
+        account: AccountNumber,
+        from: u64,
+        limit: u32,
+    } = 112,
+    #[ask(Reply::LastResort(Option<Vec<u8>>))]
+    #[tool_query(description = "The reusable KeyPackage an account offers for its account leaf in program's sealed conversations, under the key it holds now: what another network is lent for a direct conversation with it. Null where none is offered.", example = examples::last_resort)]
+    LastResort {
+        program: String,
+        account: AccountNumber,
+    } = 113,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -1012,6 +1085,8 @@ pub enum Reply {
     AttachedIn(PageRows<Open<AttachedIn>>) = 90,
     Voices(Vec<Open<Voice>>) = 91,
     LinkEnds(::store::ends::Endings) = 92,
+    Across(Option<Open<Across>>) = 93,
+    LastResort(Option<Vec<u8>>) = 94,
 }
 
 #[derive(
@@ -1469,6 +1544,12 @@ fn op_variants_only_append() {
             "Transcribed",
             "WriteDown",
             "EditOver",
+            "RegisterSealing",
+            "AskKeys",
+            "TakeNews",
+            "NewsRefused",
+            "ArchiveThere",
+            "AnswerAsks",
         ]
     );
 }

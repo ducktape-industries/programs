@@ -56,7 +56,9 @@ fn landed_key(link: LinkId, file: &File) -> Source {
 
 fn posted(write: &Carried) -> Option<&str> {
     match write {
-        Carried::Post { message_id, .. } | Carried::Notify { message_id, .. } => Some(message_id),
+        Carried::Post { message_id, .. }
+        | Carried::Notify { message_id, .. }
+        | Carried::Sealed { message_id, .. } => Some(message_id),
         _ => None,
     }
 }
@@ -67,6 +69,9 @@ fn line_of(ctx: &QueryCtx, room: &str, write: &Carried) -> Result<Line, Error> {
             thread, message_id, ..
         }
         | Carried::Notify {
+            thread, message_id, ..
+        }
+        | Carried::Sealed {
             thread, message_id, ..
         } => (message_id, thread.as_ref()),
         Carried::Edit { message_id, .. }
@@ -302,6 +307,7 @@ fn message_of(write: &Carried) -> &str {
     match write {
         Carried::Post { message_id, .. }
         | Carried::Notify { message_id, .. }
+        | Carried::Sealed { message_id, .. }
         | Carried::Edit { message_id, .. }
         | Carried::Delete { message_id }
         | Carried::React { message_id, .. } => message_id,
@@ -427,7 +433,7 @@ fn moved_block(ctx: &QueryCtx, link: LinkId, block: Block) -> Result<Block, Erro
     })
 }
 
-fn relay(
+pub(crate) fn relay(
     ctx: &ExecCtx,
     room: &str,
     author: &Principal,

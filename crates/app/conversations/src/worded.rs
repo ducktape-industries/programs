@@ -136,7 +136,7 @@ fn answer(
     let message_id = format!("answer-{}", change.seq);
     let recipient = Principal::Account(change.recipient);
     let answered = MESSAGE_IDS.has(ctx, &message_id);
-    let sealed = crate::sealed::is_sealed(ctx, &row.root_key);
+    let sealed = crate::sealed::takes_sealed_alone(ctx, &row.root_key)?;
     let refused = crate::opened::admits(ctx, &row.root_key, &recipient).is_err();
     let takes_none = answered || sealed || refused;
     if takes_none {

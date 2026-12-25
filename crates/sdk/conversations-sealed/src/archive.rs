@@ -4,12 +4,13 @@
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
-use conversations_contract::{ArchiveRow, MlsRow, Op, Resource, place_at, placed};
+use conversations_contract::{ArchiveRow, MlsRow, Resource, place_at};
 use error::Error;
 use mls_keys::{Ending, Keys, Store};
 use mls_member::{Heard, Past, form};
 use mls_view::{Program, fault, refused};
 
+use crate::across::{Kept, kept_as, label};
 use crate::{
     Client, Held, PAGE, Sealed, Sent, archive_key, key_at, named_generation, open, seal,
     shared_state, stored,
@@ -29,10 +30,11 @@ fn kept_mark(named: &str) -> String {
 }
 
 pub fn row_label(resource: &Resource, room: u64, account: u64, epoch: u64) -> String {
-    format!(
-        "archive {} {account} {epoch}",
-        place_at(&resource.key(), room)
-    )
+    label(&resource.key(), room, account, epoch)
+}
+
+fn label_of(kept: &Kept, account: u64, epoch: u64) -> String {
+    label(&kept.key(), kept.generation, account, epoch)
 }
 
 async fn pending<H: Store>(host: &H) -> Result<Pending, Error> {
@@ -129,9 +131,9 @@ async fn send_one<C: Client>(
     epoch: u64,
 ) -> Result<bool, Error> {
     let keys = held.keys(host);
-    let label = item(named, epoch);
-    let opened = match host.kept(&label).await? {
-        Some(sealed) => keys.open(label, sealed).await?,
+    let mine = item(named, epoch);
+    let opened = match host.kept(&mine).await? {
+        Some(sealed) => keys.open(mine, sealed).await?,
         None => None,
     };
     let Some(snapshot) = opened else {
@@ -152,17 +154,10 @@ async fn send_one<C: Client>(
     let Some((devices_epoch, key)) = under? else {
         return Ok(false);
     };
-    let (place, room) = placed(named);
-    let resource = C::resource(place);
-    let label = row_label(&resource, room, held.account, epoch);
-    let op = Op::ArchiveAt {
-        resource: resource.clone(),
-        room,
-        epoch,
-        generation,
-        devices_epoch,
-        sealed: seal(&key, &label, &form::write(&snapshot))?,
-    };
+    let kept = kept_as::<C>(named);
+    let row = label_of(&kept, held.account, epoch);
+    let sealed = seal(&key, &row, &form::write(&snapshot))?;
+    let op = kept.archive(epoch, (generation, devices_epoch), sealed);
     let refusal = match C::submit(host, op).await {
         Sent::Taken => return Ok(true),
         Sent::Unknown(_) => return Ok(false),
@@ -201,13 +196,11 @@ async fn opened<C: Client>(
     let Some(key) = key_at::<C>(host, held, row.generation, row.devices_epoch).await? else {
         return Ok(None);
     };
-    let (place, room) = placed(named);
-    let now = C::resource(place);
+    let kept = kept_as::<C>(named);
     let stored = stored::<C>(host, held).await?;
-    let opened = stored.every_program(&now.program).find_map(|program| {
-        let sealed_as = Resource::new(program, &now.kind, &now.id);
-        let label = row_label(&sealed_as, room, held.account, row.epoch);
-        open(&key, &label, &row.sealed)
+    let opened = (stored.every_program(&kept.resource.program)).find_map(|program| {
+        let sealed_as = label_of(&kept.of_program(program), held.account, row.epoch);
+        open(&key, &sealed_as, &row.sealed)
     });
     let Some(snapshot) = opened else {
         host.log(&format!(
@@ -228,15 +221,8 @@ async fn rows<C: Client>(
     from: u64,
     limit: u32,
 ) -> Result<Vec<ArchiveRow>, Error> {
-    let (place, room) = placed(named);
-    let asked = conversations_contract::ask::ArchivedAt {
-        resource: C::resource(place),
-        room,
-        account: held.account,
-        from,
-        limit,
-    };
-    mls_view::Device::query(host, asked).await
+    let kept = kept_as::<C>(named);
+    kept.archived(host, held.account, from, limit).await
 }
 
 pub(crate) async fn adopt<C: Client>(

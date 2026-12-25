@@ -262,6 +262,9 @@ pub fn describe(op: &Op) -> Description {
         }
         | Op::ArchiveAt {
             resource, epoch, ..
+        }
+        | Op::ArchiveThere {
+            resource, epoch, ..
         } => (
             "Archive a sealed epoch",
             vec![
@@ -304,6 +307,26 @@ pub fn describe(op: &Op) -> Description {
                 field("seq", Value::text(seq.to_string())),
             ],
         ),
+        Op::RegisterSealing { .. } => ("Say which resources take sealed posts alone", vec![]),
+        Op::AskKeys { resource } => (
+            "Ask another network for a person's invite key",
+            vec![resource_field(resource)],
+        ),
+        Op::TakeNews { resource, .. } => (
+            "Take another network's news of a sealed conversation",
+            vec![resource_field(resource)],
+        ),
+        Op::NewsRefused { resource, .. } => (
+            "Undo what another network refused of a sealed conversation",
+            vec![resource_field(resource)],
+        ),
+        Op::AnswerAsks { program, account } => (
+            "Answer an ask for an invite key",
+            vec![
+                field("program", Value::text(program)),
+                field("account", Value::Account(*account)),
+            ],
+        ),
         Op::Switch { switch, on } => (
             "Turn a conversation switch",
             vec![
@@ -338,6 +361,9 @@ pub fn describe(op: &Op) -> Description {
                 crate::Carried::Edit { blocks, .. } => ("Relayed edit", plain_text(blocks)),
                 crate::Carried::Delete { message_id } => ("Relayed delete", message_id.clone()),
                 crate::Carried::React { emoji, .. } => ("Relayed reaction", emoji.clone()),
+                crate::Carried::Sealed { message_id, .. } => {
+                    ("Relayed sealed post", message_id.clone())
+                }
             };
             return said(title, fields, text);
         }

@@ -1,5 +1,5 @@
 //! The program: the signer resolved to its principal, then every op and every query, each handed
-//! to its function in `ops.rs`, `queries.rs`, `linked.rs` or `discussed.rs`.
+//! to its function in `ops.rs`, `queries.rs`, `linked.rs`, `sealing.rs` or `discussed.rs`.
 use ::program::requires::Requires;
 use std::collections::BTreeMap;
 
@@ -174,6 +174,15 @@ impl Program for Chat {
             Op::SetNewcomersRoom { channel_id } => crate::newcomers::set(ctx, channel_id),
             Op::Announced(activity) => crate::newcomers::announced(ctx, activity),
             Op::Transferred { event } => crate::whose::heard(ctx, event),
+            Op::News(told) => crate::sealing::tell(ctx, told),
+            Op::NewsDelivered {
+                channel_id,
+                undone,
+                delivery,
+            } => {
+                let news = Sent::News(Some(undone));
+                crate::delivery::delivered(ctx, channel_id, news, delivery)
+            }
         }
     }
 
@@ -307,6 +316,13 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             Reply::Nameable(crate::discussed::nameable(ctx, &kind, &id, accounts)?)
         }
         Query::NewcomersRoom => Reply::NewcomersRoom(NEWCOMERS_ROOM.get(ctx)?),
+        Query::SealedOnly { kind, id } => {
+            Reply::SealedOnly(crate::sealing::sealed_only(ctx, &kind, &id)?)
+        }
+        Query::SealsAcross { channel_id } => {
+            reader.room(ctx, &channel_id)?;
+            Reply::SealsAcross(crate::sealing::seals_across(ctx, &channel_id)?)
+        }
         Query::As { .. } => {
             return Err(invalid(
                 "an As inside an As is refused: a proxy names one reader",

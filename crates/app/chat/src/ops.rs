@@ -132,7 +132,7 @@ pub(crate) fn open_dm(
     answer_opened(ctx, id, &both)
 }
 
-fn reaches(ctx: &ExecCtx, from: AccountNumber, to: AccountNumber) -> Result<(), Error> {
+pub(crate) fn reaches(ctx: &ExecCtx, from: AccountNumber, to: AccountNumber) -> Result<(), Error> {
     match ctx.those_who_block(from, [to])?.is_empty() {
         true => Ok(()),
         false => Err(unauthorized(format!(

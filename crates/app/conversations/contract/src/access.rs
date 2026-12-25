@@ -422,6 +422,11 @@ pub enum Carried {
         emoji: String,
         on: bool,
     },
+    Sealed {
+        thread: Option<String>,
+        message_id: String,
+        message: Vec<u8>,
+    },
 }
 
 impl store::KeyCodec for crate::Switch {

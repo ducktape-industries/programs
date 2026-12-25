@@ -83,6 +83,27 @@ impl From<mls_member::Binding> for Binding {
     }
 }
 
+/// A batch of an account's KeyPackages: one to use once each, and one that joins any number of groups
+/// with the keys every device of the account opens it by.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub struct Offered {
+    pub one_time: Vec<Vec<u8>>,
+    pub last_resort: Vec<u8>,
+    pub last_resort_keys: Vec<u8>,
+    pub upload: Vec<u8>,
+}
+
+impl From<mls_member::AccountPackages> for Offered {
+    fn from(made: mls_member::AccountPackages) -> Self {
+        Offered {
+            one_time: made.one_time,
+            last_resort: made.last_resort,
+            last_resort_keys: made.last_resort_keys,
+            upload: made.upload,
+        }
+    }
+}
+
 pub type Committed = (Vec<u8>, Option<Vec<u8>>);
 
 pub fn group_id(chain: &[u8], place: &str) -> Vec<u8> {
@@ -126,6 +147,10 @@ pub const UNKNOWN: &str = "unknown_request";
 
 fn unknown() -> Error {
     Error::new(UNKNOWN, "a call this keeper does not know")
+}
+
+pub fn is_unknown(refusal: &Error) -> bool {
+    refusal.code == UNKNOWN
 }
 
 macro_rules! calls {
@@ -255,4 +280,12 @@ calls! {
     Emulations => read fn emulations() -> Vec<Vec<u8>>;
     [retired: Enter, Door]
     Lend => read fn lend(place: String) -> ();
+    NameGroup => change fn name_group(place: String, group_id: Vec<u8>) -> ();
+    JoinAdded => change fn join_added(place: String, welcome: Vec<u8>, commit: Vec<u8>) -> ();
+    AccountPackages => change fn account_packages(
+        key: [u8; 32],
+        emulation: Vec<u8>,
+        count: u32
+    ) -> Offered;
+    HoldPackage => change fn hold_package(opened_by: Vec<u8>) -> ();
 }

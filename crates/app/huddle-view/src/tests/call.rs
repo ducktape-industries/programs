@@ -191,6 +191,12 @@ fn seated(me: u64, chain: MockHost, now: Rc<Cell<u64>>, touch: bool) -> Line {
     let wrote = posted.clone();
     cx.host()
         .handle::<Submit<chat::Chat>>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.host().handle::<Ask<chat::Chat>>(|query| match query {
+        chat::Query::SealedOnly { id, .. } => {
+            Ok(chat::Reply::SealedOnly(chat::dm_peers(&id).is_some()))
+        }
+        query => panic!("unexpected chat query: {query:?}"),
+    });
     cx.host()
         .handle::<Submit<conversations::Conversations>>(move |op| {
             wrote.borrow_mut().push(op);
@@ -641,6 +647,10 @@ fn invite_starts_a_call_and_a_waiting_track_sends_one_join() {
             },
             joined(MINTED),
         ]
+    );
+    assert!(
+        line.posted.borrow().is_empty(),
+        "two people's room takes sealed posts alone"
     );
     assert_eq!(
         line.pieces().microphone,

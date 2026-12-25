@@ -388,6 +388,7 @@ fn two_devices_of_an_account_share_its_leaf_in_a_room_through_their_device_group
 }
 
 mod late;
+mod named;
 
 #[test]
 fn a_refused_commit_drops_the_pending_one_it_cleared_and_an_overtaken_own_commit_keeps_the_group() {
@@ -450,6 +451,7 @@ fn every_form_ever_written_still_opens() {
             .unwrap();
         assert_eq!(other.epoch(ROOM), Some(2));
     }
+    member(1).hold_package(&saved("package.1")).unwrap();
 }
 
 fn write_forms() {
@@ -481,6 +483,9 @@ fn write_forms() {
     phone.hear(ROOM, &commit).unwrap();
     let archive = phone.snapshot(ROOM).unwrap();
     let share = phone.share(&emulation).unwrap();
+    let package = (laptop.account_packages(&key, &emulation, 1))
+        .unwrap()
+        .last_resort_keys;
     let said = laptop.say(ROOM, b"kept for good").unwrap();
     let out = std::env::var("OUT").unwrap();
     let kept = format!("{}/src/kept", env!("CARGO_MANIFEST_DIR"));
@@ -491,10 +496,15 @@ fn write_forms() {
         ("share.1", form::write(&share)),
         ("account.0", account.clone()),
         ("account.1", form::write(&account)),
+        ("package.1", form::write(&package)),
         ("account.public", key.to_vec()),
         ("emulation", emulation),
         ("said", said),
     ] {
+        let is_saved = std::path::Path::new(&format!("{kept}/{name}")).exists();
+        if is_saved {
+            continue;
+        }
         for folder in [&out, &kept] {
             std::fs::write(format!("{folder}/{name}"), &bytes).unwrap();
         }

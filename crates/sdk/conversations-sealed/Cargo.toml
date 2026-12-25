@@ -28,3 +28,12 @@ access = { path = "../../system/access" }
 chat = { path = "../../app/chat" }
 ownership = { path = "../../system/ownership" }
 program = { path = "../program" }
+# two people of two networks, each over a chain of its own, and what crosses between the two
+awaits = { path = "../../system/awaits" }
+crosspond = { path = "../../system/crosspond" }
+crosspond-contract = { path = "../../system/crosspond/contract" }
+crosspond-rig = { path = "../../lib/crosspond-rig" }
+messaging-protocol = { path = "../../protocols/messaging" }
+protocol = { path = "../protocol" }
+scheduler = { path = "../../system/scheduler" }
+store = { path = "../store" }

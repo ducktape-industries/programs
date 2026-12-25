@@ -1,5 +1,6 @@
 //! A sealed place as its people use it: its group read on in seq order through every start it had,
-//! posts sealed and opened, each change of its readers committed, and the place started again.
+//! and the copy of the one another network orders beside it; posts sealed and opened, each change of
+//! its readers committed, and the place started again.
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -12,6 +13,7 @@ use futures::future::try_join_all;
 use mls_keys::{Committed, Ending, Heard, Keys, Store};
 use mls_view::{Device, Plan, fault};
 
+use crate::across::{self, side_of};
 use crate::archive::{self, History};
 use crate::{Client, Held, PAGE, RoomPlan, Sent, emulation, named_generation, room_plan, unbound};
 
@@ -22,9 +24,11 @@ pub struct Words {
     pub not_landed: &'static str,
 }
 
+/// Who reads a place, and whether they are the two people of a direct one.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Readers {
     pub accounts: Option<Vec<u64>>,
+    pub direct: bool,
     pub archived: bool,
 }
 
@@ -35,15 +39,25 @@ pub struct Post {
     pub in_timeline: bool,
 }
 
+/// What became of a post.
+pub enum Posted {
+    Sent(Sent),
+    /// The other person of a direct place offers no key to seat them by, so nothing was sealed.
+    Unseated,
+}
+
 pub enum Opened {
     Blocks(Vec<Block>),
     Later,
     Unopenable,
 }
 
+/// How this device stands in a sealed place: `joined` in the group it posts to, or in the copy of
+/// the other network's before there is one; `reads_all` once every post there can be read here.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Standing {
     pub joined: bool,
+    pub reads_all: bool,
     pub owed: bool,
     pub may_commit: bool,
     pub lost: bool,
@@ -126,37 +140,57 @@ pub async fn read_on<C: Client>(
 ) -> Result<bool, Error> {
     let keys = held.keys(host);
     let turn = keys.turn().await?;
-    let read = read_in_turn::<C>(host, held, place, group).await;
+    let read = read_in_turn::<C>(host, held, (place, place), group).await;
     turn.end().await?;
     read
+}
+
+async fn read_there<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    place: &str,
+) -> Result<Option<bool>, Error> {
+    let Some(copy) = across::group_there::<C>(host, place).await? else {
+        return Ok(None);
+    };
+    let at = across::there(place);
+    let keys = held.keys(host);
+    let turn = keys.turn().await?;
+    let read = read_in_turn::<C>(host, held, (place, &at), &copy).await;
+    turn.end().await?;
+    read.map(Some)
 }
 
 async fn read_in_turn<C: Client>(
     host: &C::Host,
     held: &Held<C>,
-    place: &str,
+    (place, at): (&str, &str),
     group: &Group,
 ) -> Result<bool, Error> {
     let keys = held.keys(host);
     let current = generation_of(&group.group_id);
-    let now = place_at(place, current);
+    let now = place_at(at, current);
     let joined = mls_view::join(host, held, &now, group).await?;
     archive::keep::<C>(host, held, &now).await?;
     let mut ended = BTreeMap::new();
     loop {
         let asked = conversations_contract::ask::MlsSealed {
             resource: C::resource(place),
-            after: keys.cursor(place.to_owned()).await?,
+            after: keys.cursor(at.to_owned()).await?,
             limit: PAGE,
         };
         let rows = host.query(asked).await?;
         let more = rows.len() >= PAGE as usize;
         for row in &rows {
+            if side_of(place, row) != at {
+                keys.read_to(at.to_owned(), row.seq).await?;
+                continue;
+            }
             let of = named_generation(row);
             if of > current {
                 return Ok(false);
             }
-            let named = place_at(place, of);
+            let named = place_at(at, of);
             let entered = match of == current {
                 true => joined,
                 false => match ended.get(&of) {
@@ -175,7 +209,7 @@ async fn read_in_turn<C: Client>(
             if keys.epoch(named.clone()).await? == Some(row.epoch) {
                 hear_post::<C>(host, held, place, &named, row).await?;
             }
-            keys.read_to(place.to_owned(), row.seq).await?;
+            keys.read_to(at.to_owned(), row.seq).await?;
         }
         if !more {
             break;
@@ -184,7 +218,7 @@ async fn read_in_turn<C: Client>(
     if !joined {
         return Ok(false);
     }
-    forget_ended::<C>(host, held, place, current).await?;
+    forget_ended::<C>(host, held, at, current).await?;
     let reached = reach::<C>(host, held, &now, group.epoch).await?;
     let reads = reached && keys.epoch(now.clone()).await? == Some(group.epoch);
     if reads {
@@ -270,24 +304,22 @@ async fn hear_post<C: Client>(
     let heard = (held.keys(host))
         .hear(named.to_owned(), row.message.clone())
         .await;
+    let author = across::credential::<C>(host, held, place, &row.author).await?;
     let blocks = match heard {
-        Ok(Heard::Said { plain, sender }) => said_blocks::<C>(held, row, &plain, &sender),
+        Ok(Heard::Said { plain, sender }) => said_blocks(author.as_deref(), row, &plain, &sender),
         _ => None,
     };
     let blocks = blocks.unwrap_or_else(|| vec![Block::paragraph(C::WORDS.unopened)]);
     keep_blocks::<C>(host, held, &label, &blocks).await
 }
 
-fn said_blocks<C: Client>(
-    held: &Held<C>,
+fn said_blocks(
+    author: Option<&[u8]>,
     row: &MlsRow,
     plain: &[u8],
     sender: &[u8],
 ) -> Option<Vec<Block>> {
-    let Principal::Account(author) = &row.author else {
-        return None;
-    };
-    SealedPost::opened(plain, sender, &held.chain, *author, &row.message_id)
+    SealedPost::opened(plain, sender, author?, &row.message_id)
 }
 
 pub async fn kept_posts<C: Client>(
@@ -337,33 +369,60 @@ async fn open_unread<C: Client>(
     place: &str,
     unread: &[u64],
 ) -> Result<BTreeMap<u64, Opened>, Error> {
-    let keys = held.keys(host);
-    let mut read_to = keys.cursor(place.to_owned()).await?;
+    let mut read_to = ReadTo::of::<C>(host, held, place).await?;
     let ahead: Vec<u64> = (unread.iter().copied())
-        .filter(|seq| *seq > read_to)
+        .filter(|seq| *seq > read_to.here.min(read_to.there))
         .collect();
-    let group = match ahead.is_empty() {
-        true => None,
-        false => group::<C>(host, place).await?,
-    };
     let mut opened = BTreeMap::new();
-    if let Some(group) = group {
-        read_on::<C>(host, held, place, &group).await?;
+    if !ahead.is_empty() {
+        read_there::<C>(host, held, place).await?;
+        if let Some(group) = group::<C>(host, place).await? {
+            read_on::<C>(host, held, place, &group).await?;
+        }
         opened = kept_posts::<C>(host, held, place, &ahead).await?;
-        read_to = keys.cursor(place.to_owned()).await?;
+        read_to = ReadTo::of::<C>(host, held, place).await?;
     }
+    let newest = read_to.here.max(read_to.there);
     let passed: Vec<u64> = (unread.iter().copied())
-        .filter(|seq| *seq <= read_to && !opened.contains_key(seq))
+        .filter(|seq| !opened.contains_key(seq))
+        .filter(|seq| *seq <= newest)
         .collect();
-    opened.extend(recover::<C>(host, held, place, &passed).await?);
+    let mut recovered = recover::<C>(host, held, place, &passed, read_to).await?;
     let as_opened = |&seq: &u64| {
-        let closed = match seq <= read_to {
+        let closed = match seq <= newest {
             true => Opened::Unopenable,
             false => Opened::Later,
         };
-        (seq, opened.remove(&seq).map_or(closed, Opened::Blocks))
+        let read = opened.remove(&seq).map(Opened::Blocks);
+        let read = read.or_else(|| recovered.remove(&seq));
+        (seq, read.unwrap_or(closed))
     };
     Ok(unread.iter().map(as_opened).collect())
+}
+
+#[derive(Clone, Copy)]
+struct ReadTo {
+    here: u64,
+    there: u64,
+}
+
+impl ReadTo {
+    async fn of<C: Client>(host: &C::Host, held: &Held<C>, place: &str) -> Result<ReadTo, Error> {
+        let keys = held.keys(host);
+        let here = keys.cursor(place.to_owned()).await?;
+        let there = match C::between_networks(place) {
+            true => keys.cursor(across::there(place)).await?,
+            false => here,
+        };
+        Ok(ReadTo { here, there })
+    }
+
+    fn passed(self, place: &str, side: &str, seq: u64) -> bool {
+        match side == place {
+            true => seq <= self.here,
+            false => seq <= self.there,
+        }
+    }
 }
 
 async fn recover<C: Client>(
@@ -371,7 +430,8 @@ async fn recover<C: Client>(
     held: &Held<C>,
     place: &str,
     lost: &[u64],
-) -> Result<BTreeMap<u64, Vec<Block>>, Error> {
+    read_to: ReadTo,
+) -> Result<BTreeMap<u64, Opened>, Error> {
     let mut recovered = BTreeMap::new();
     let (Some(&first), Some(&last)) = (lost.iter().min(), lost.iter().max()) else {
         return Ok(recovered);
@@ -384,9 +444,9 @@ async fn recover<C: Client>(
     let rows = host.query(asked).await?;
     let mut history = History::default();
     for row in rows.iter().filter(|row| lost.contains(&row.seq)) {
-        match recover_one::<C>(host, held, place, &mut history, row).await {
-            Ok(Some(blocks)) => {
-                recovered.insert(row.seq, blocks);
+        match recover_one::<C>(host, held, place, &mut history, row, read_to).await {
+            Ok(Some(opened)) => {
+                recovered.insert(row.seq, opened);
             }
             Ok(None) => {}
             Err(fault) => host.log(&format!(
@@ -404,22 +464,41 @@ async fn recover_one<C: Client>(
     place: &str,
     history: &mut History,
     row: &MlsRow,
-) -> Result<Option<Vec<Block>>, Error> {
-    let opened = history.open::<C>(host, held, place, row).await?;
-    let blocks = opened.and_then(|(plain, sender)| said_blocks::<C>(held, row, &plain, &sender));
-    if let Some(blocks) = &blocks {
-        keep_blocks::<C>(host, held, &post_key(place, row.seq), blocks).await?;
+    read_to: ReadTo,
+) -> Result<Option<Opened>, Error> {
+    let side = side_of(place, row);
+    if !read_to.passed(place, &side, row.seq) {
+        return Ok(Some(Opened::Later));
     }
-    Ok(blocks)
+    let Some((plain, sender)) = history.open::<C>(host, held, &side, row).await? else {
+        return Ok(None);
+    };
+    let author = across::credential::<C>(host, held, place, &row.author).await?;
+    let Some(blocks) = said_blocks(author.as_deref(), row, &plain, &sender) else {
+        return Ok(None);
+    };
+    keep_blocks::<C>(host, held, &post_key(place, row.seq), &blocks).await?;
+    Ok(Some(Opened::Blocks(blocks)))
 }
 
 pub async fn read<C: Client>(
     host: &C::Host,
     held: &Held<C>,
     place: &str,
-    group: &Group,
+    group: Option<&Group>,
     readers: &Readers,
 ) -> Result<Standing, Error> {
+    let there = read_there::<C>(host, held, place).await?;
+    let reads_all = there.unwrap_or(true);
+    let within = emulation::<C>(held).is_some();
+    let Some(group) = group else {
+        return Ok(Standing {
+            joined: there.unwrap_or(false),
+            reads_all,
+            within,
+            ..Standing::default()
+        });
+    };
     let joined = read_on::<C>(host, held, place, group).await?;
     let accounts = readers.accounts.clone().unwrap_or_default();
     let RoomPlan {
@@ -428,10 +507,11 @@ pub async fn read<C: Client>(
     let mine = live && accounts.contains(&held.account);
     Ok(Standing {
         joined,
+        reads_all,
         owed: owed || group.behind,
         may_commit: mine && !readers.archived,
         lost: !joined && !open,
-        within: emulation::<C>(held).is_some(),
+        within,
     })
 }
 
@@ -519,6 +599,7 @@ pub async fn seal<C: Client>(host: &C::Host, held: &Held<C>, place: &str) -> Res
     let op = Op::SealGroup {
         resource: C::resource(place),
     };
+    across::name_next::<C>(host, held, place, place).await?;
     let land = landed::<C>(host, place, op, |_| true);
     match mls_view::seal(host, held, place, land).await? {
         Some(_) => commit::<C>(host, held, place).await.map(|_| ()),
@@ -546,6 +627,7 @@ pub async fn restart<C: Client>(
     }
     let founded_before = held.keys(host).epoch(next.clone()).await?.is_some();
     if !founded_before {
+        across::name_next::<C>(host, held, place, &next).await?;
         mls_view::found(host, held, &next).await?;
     }
     let land = landed::<C>(host, place, op, started);
@@ -553,6 +635,17 @@ pub async fn restart<C: Client>(
         Some(_) => commit::<C>(host, held, place).await.map(|_| ()),
         None => Ok(()),
     }
+}
+
+async fn seats_both<C: Client>(host: &C::Host, place: &str) -> Result<bool, Error> {
+    let readers = C::readers(host, place).await?;
+    if !readers.direct {
+        return Ok(true);
+    }
+    let group = group_now::<C>(host, place).await?;
+    let holds =
+        |account: &u64| (group.leaves.iter().flatten()).any(|leaf| leaf.account == *account);
+    Ok(readers.accounts.iter().flatten().all(holds))
 }
 
 async fn enter_or_start_again<C: Client>(
@@ -584,13 +677,17 @@ pub async fn post<C: Client>(
     place: &str,
     owed: bool,
     post: Post,
-) -> Result<Sent, Error> {
+) -> Result<Posted, Error> {
     match group::<C>(host, place).await? {
         None => {
             seal::<C>(host, held, place).await?;
             commit::<C>(host, held, place).await?;
         }
-        Some(group) => {
+        Some(mut group) => {
+            if across::refused_there::<C>(host, place).await? {
+                restart::<C>(host, held, place, &group).await?;
+                group = group_now::<C>(host, place).await?;
+            }
             let owed = owed || group.behind;
             let entered = enter_or_start_again::<C>(host, held, place, group).await?;
             if owed || entered.behind {
@@ -603,6 +700,9 @@ pub async fn post<C: Client>(
         commit::<C>(host, held, place).await?;
         now = current::<C>(host, held, place).await?;
     }
+    if !seats_both::<C>(host, place).await? {
+        return Ok(Posted::Unseated);
+    }
     let said = SealedPost {
         message_id: post.message_id.clone(),
         blocks: post.blocks.clone(),
@@ -612,7 +712,8 @@ pub async fn post<C: Client>(
     let keys = held.keys(host);
     if keys.shared(now.clone()).await? {
         keep_blocks::<C>(host, held, &sent, &said.blocks).await?;
-        return post_as_account::<C>(host, held, place, now, &plain, &post).await;
+        let sent = post_as_account::<C>(host, held, place, now, &plain, &post).await?;
+        return Ok(Posted::Sent(sent));
     }
     let turn = keys.turn().await?;
     let made = keys.say(now, plain).await;
@@ -625,7 +726,7 @@ pub async fn post<C: Client>(
         message,
         in_timeline: post.in_timeline,
     };
-    Ok(C::submit(host, op).await)
+    Ok(Posted::Sent(C::submit(host, op).await))
 }
 
 async fn current<C: Client>(host: &C::Host, held: &Held<C>, place: &str) -> Result<String, Error> {

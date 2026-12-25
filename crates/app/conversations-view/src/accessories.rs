@@ -9,7 +9,7 @@ use conversations_contract::frame::{
 use view::methods::{FrameAsk, FrameAsking, FrameTell};
 use view::prelude::*;
 
-use crate::{Conversation, Pane};
+use crate::Conversation;
 
 const SLOTS: [Slot; 3] = [Slot::Byline, Slot::Gutter, Slot::Under];
 
@@ -133,12 +133,8 @@ impl Conversation {
         cx.notify();
     }
 
-    pub(crate) fn act_accessory(&self, pane: Pane, seq: u64, slot: Slot, cx: &mut Context<Self>) {
+    pub(crate) fn act_accessory(&self, message: String, slot: Slot, cx: &mut Context<Self>) {
         let Some(place) = self.room.as_ref().map(|room| room.id.clone()) else {
-            return;
-        };
-        let shown = self.shown(pane);
-        let Some(message) = shown.row(seq).map(|row| row.message_id.clone()) else {
             return;
         };
         let Some(held) = self.accessory_in(&message, slot) else {

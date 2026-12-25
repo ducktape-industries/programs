@@ -456,6 +456,111 @@ pub(crate) fn register_linking() -> Op {
     }
 }
 
+pub(crate) fn register_sealing() -> Op {
+    Op::RegisterSealing {
+        sealed_only: Tags {
+            query: 40,
+            reply: 34,
+        },
+        news: 30,
+    }
+}
+
+fn dm_across() -> Resource {
+    Resource::new("ducktape-industries/chat", "room", "dm-15-18@5")
+}
+
+pub(crate) fn ask_keys() -> Op {
+    Op::AskKeys {
+        resource: dm_across(),
+    }
+}
+
+pub(crate) fn take_news() -> Op {
+    Op::TakeNews {
+        resource: dm_across(),
+        ours: 15,
+        theirs: crate::FOREIGN | 1,
+        news: crate::News::Asked {
+            package: Some(vec![0; 306]),
+        },
+    }
+}
+
+pub(crate) fn news_refused() -> Op {
+    Op::NewsRefused {
+        resource: dm_across(),
+        undone: crate::Undone::Group { generation: 1 },
+        why: abi::Refusal::new(::program::code::WRONG_STATE, "that room is not here"),
+        told: true,
+    }
+}
+
+pub(crate) fn archive_there() -> Op {
+    Op::ArchiveThere {
+        resource: dm_across(),
+        room: 1,
+        epoch: 3,
+        generation: 0,
+        devices_epoch: 1,
+        sealed: vec![0; 4096],
+    }
+}
+
+pub(crate) fn answer_asks() -> Op {
+    Op::AnswerAsks {
+        program: "ducktape-industries/chat".into(),
+        account: 15,
+    }
+}
+
+pub(crate) fn across() -> Query {
+    Query::Across {
+        resource: dm_across(),
+    }
+}
+
+pub(crate) fn group_there() -> Query {
+    Query::GroupThere {
+        resource: dm_across(),
+        generation: None,
+    }
+}
+
+pub(crate) fn commits_there() -> Query {
+    Query::CommitsThere {
+        resource: dm_across(),
+        generation: 1,
+        from: 0,
+        limit: 10,
+    }
+}
+
+pub(crate) fn welcome_there() -> Query {
+    Query::WelcomeThere {
+        resource: dm_across(),
+        generation: 1,
+        epoch: 0,
+    }
+}
+
+pub(crate) fn last_resort() -> Query {
+    Query::LastResort {
+        program: "ducktape-industries/chat".into(),
+        account: 15,
+    }
+}
+
+pub(crate) fn archived_there() -> Query {
+    Query::ArchivedThere {
+        resource: dm_across(),
+        room: 1,
+        account: 15,
+        from: 0,
+        limit: 10,
+    }
+}
+
 pub(crate) fn place_of() -> Query {
     Query::PlaceOf {
         object: Resource::new("ducktape-industries/pages", "block", "7.5"),

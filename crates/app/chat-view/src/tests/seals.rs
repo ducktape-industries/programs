@@ -5,7 +5,7 @@ use conversations_sealed::Client as _;
 
 use super::dms::{desk, dm_id, hand, three_dms};
 use super::*;
-use crate::sealing::{Entering, Read, RoomSeal};
+use crate::sealing::{Direct, Entering, Read, RoomSeal};
 use crate::words;
 
 fn stands(cx: &mut TestAppContext, view: &Entity<Chat>, device: Entering, joined: bool) {
@@ -22,6 +22,8 @@ fn stands(cx: &mut TestAppContext, view: &Entity<Chat>, device: Entering, joined
                 behind: false,
                 seated: Vec::new(),
             }),
+            there: false,
+            afar: None,
             standing: conversations_sealed::Standing {
                 joined,
                 ..Default::default()
@@ -94,6 +96,10 @@ fn a_persons_direct_room_has_no_line_of_its_seal_while_it_is_read_nor_once_it_re
                     sealable: false,
                     peer_live: false,
                     offered: Vec::new(),
+                    direct: Some(Direct {
+                        sealed_only: true,
+                        afar: None,
+                    }),
                 };
                 chat.seal_read(dm_id(10), Ok(unsealed), cx);
             });

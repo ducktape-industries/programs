@@ -47,7 +47,9 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::WithdrawOffers { .. }
         | Op::SetNewcomersRoom { .. }
         | Op::Announced(_)
-        | Op::Transferred { .. } => Vec::new(),
+        | Op::Transferred { .. }
+        | Op::News(_)
+        | Op::NewsDelivered { .. } => Vec::new(),
     })
 }
 

@@ -1,5 +1,6 @@
 //! The accessories an embedder draws beside messages: the batches the view asks them in, the slot
 //! each lands in, and the press it tells back.
+use super::kept_drafts::{sent, typed};
 use super::*;
 use conversations::frame::{
     ACCESSORIES, ACCESSORY_ACT, Accessories, AccessoriesAsk, Accessory, AccessoryAct, Given, NOTES,
@@ -269,4 +270,52 @@ fn on_a_phone_the_accessories_land_in_the_same_slots_and_a_press_is_told() {
         action: "why".into(),
     };
     assert_eq!(acts_told(&heard.borrow()), [press]);
+}
+
+fn holds_posts(cx: &mut TestAppContext, accessories: u64) {
+    let given = conversations::frame::encode(&Given {
+        posts: true,
+        accessories,
+        ..Given::default()
+    });
+    cx.host().stream::<FramingGiven>().send(Framing {
+        given,
+        hears: true,
+        ..Framing::default()
+    });
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_line_under_a_post_its_embedder_holds_stands_for_the_dots_and_a_press_names_that_post() {
+    let mut heard = None;
+    let (mut cx, view, _) = opened_with(|cx| {
+        heard = Some(told(cx));
+        cx.host().never::<FrameAsk>();
+    });
+    let heard = heard.expect("what the frame tells is heard");
+    holds_posts(&mut cx, 0);
+    for said in ["first", "second"] {
+        typed(&mut cx, said);
+        sent(&mut cx);
+    }
+    let ids = waiting_ids(&view);
+    assert_eq!(ids.len(), 2, "{ids:?}");
+    let sending = |cx: &TestAppContext, id: &str| {
+        let dots = format!("delivery-{id}-sending");
+        cx.find(&dots).is_some()
+    };
+    assert!(ids.iter().all(|id| sending(&cx, id)));
+
+    embedder(&mut cx, None);
+    holds_posts(&mut cx, 1);
+    for id in &ids {
+        assert!(!sending(&cx, id), "{id}");
+        cx.simulate_click(&format!("chat-message-{id}-accessory-under"));
+        cx.run_until_parked();
+    }
+    let pressed: Vec<String> = (acts_told(&heard.borrow()).into_iter())
+        .map(|act| act.message)
+        .collect();
+    assert_eq!(pressed, ids);
 }

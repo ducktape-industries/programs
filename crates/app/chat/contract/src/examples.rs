@@ -9,6 +9,10 @@ fn room() -> String {
     ROOM.into()
 }
 
+fn direct_across() -> String {
+    crate::foreign_dm_channel_id(18, 7, 1)
+}
+
 fn every() -> PageRequest {
     PageRequest {
         after: None,
@@ -272,6 +276,42 @@ pub(crate) fn write_delivered() -> Op {
             seq: 3,
             result: Ok(Vec::new()),
         },
+    }
+}
+
+pub(crate) fn news() -> Op {
+    Op::News(conversations_contract::NewsTold {
+        kind: crate::discussed::ROOM.into(),
+        id: direct_across(),
+        ours: 18,
+        theirs: FOREIGN | 7,
+        news: conversations_contract::News::Asked { package: None },
+        undone: Some(conversations_contract::Undone::Ask),
+    })
+}
+
+pub(crate) fn news_delivered() -> Op {
+    Op::NewsDelivered {
+        channel_id: direct_across(),
+        undone: conversations_contract::Undone::Ask,
+        delivery: ::crosspond_contract::Delivery {
+            to: 1,
+            seq: 4,
+            result: Ok(Vec::new()),
+        },
+    }
+}
+
+pub(crate) fn sealed_only() -> Query {
+    Query::SealedOnly {
+        kind: crate::discussed::ROOM.into(),
+        id: direct_across(),
+    }
+}
+
+pub(crate) fn seals_across() -> Query {
+    Query::SealsAcross {
+        channel_id: direct_across(),
     }
 }
 

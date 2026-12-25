@@ -46,7 +46,7 @@ pub(crate) fn controls(
 ) -> Vec<Control> {
     let accessory = |slot| {
         let pressed = crate::ui::accessory::pressable(chat, message, slot);
-        pressed.then_some(Control::Accessory(slot))
+        pressed.then(|| crate::ui::accessory::control(message, slot))
     };
     let lock = crate::ui::proof::lock(chat, message);
     let mut controls = Vec::new();

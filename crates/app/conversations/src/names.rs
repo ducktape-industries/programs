@@ -137,12 +137,17 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::PrepareLive { resource }
         | Op::Relay { resource, .. }
         | Op::Archive { resource, .. }
-        | Op::ArchiveAt { resource, .. } => names.resource(resource),
+        | Op::ArchiveAt { resource, .. }
+        | Op::AskKeys { resource }
+        | Op::TakeNews { resource, .. }
+        | Op::NewsRefused { resource, .. }
+        | Op::ArchiveThere { resource, .. } => names.resource(resource),
         Op::PublishKeyPackages { program, .. }
         | Op::SealDevices { program, .. }
         | Op::CommitDevices { program, .. }
         | Op::AccountKey { program, .. }
         | Op::PublishAccountKeyPackages { program, .. }
+        | Op::AnswerAsks { program, .. }
         | Op::Move { program, .. } => names.program(program),
         Op::AddEmoji { .. }
         | Op::RemoveEmoji { .. }
@@ -162,6 +167,7 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::RegisterPlaceOf { .. }
         | Op::RegisterLinkPlace { .. }
         | Op::RegisterLinking { .. }
+        | Op::RegisterSealing { .. }
         | Op::SettleReport { .. }
         | Op::KeepDrafts { .. }
         | Op::RetireTurns { .. }
@@ -221,6 +227,11 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::WelcomeAt { resource, .. }
         | Query::ArchivedAt { resource, .. }
         | Query::Restarts { resource, .. }
+        | Query::Across { resource }
+        | Query::GroupThere { resource, .. }
+        | Query::CommitsThere { resource, .. }
+        | Query::WelcomeThere { resource, .. }
+        | Query::ArchivedThere { resource, .. }
         | Query::HasPosted { resource, .. }
         | Query::Hearing { resource }
         | Query::Hears { resource, .. }
@@ -252,6 +263,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::AccountKey { program, .. }
         | Query::AccountUploads { program, .. }
         | Query::AccountPool { program, .. }
+        | Query::LastResort { program, .. }
         | Query::PoolUploads { program, .. }
         | Query::LeafKeys { program, .. } => names.program(program),
         Query::MessageById { .. }
@@ -347,6 +359,7 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::Group(_)
         | Reply::Commits(_)
         | Reply::Restarts(_)
+        | Reply::Across(_)
         | Reply::Welcome(_)
         | Reply::KeyPackages(_)
         | Reply::MlsSealed(_)
@@ -363,6 +376,7 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::AccountKey(_)
         | Reply::AccountUploads(_)
         | Reply::AccountPool(_)
+        | Reply::LastResort(_)
         | Reply::PoolUploads(_)
         | Reply::LeafKeys(_)
         | Reply::Hearing(_)

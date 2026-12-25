@@ -43,7 +43,8 @@ offers Send again and Discard as a failed post does: the retry carries the same 
 the row is still replaced if the first one turns up. An outstanding call and a prediction offer no
 retry.
 Embedded and sealed posts take the embedder’s outcome and fail in place the same way, one that
-already counted as sent included. An own
+already counted as sent included; while the embedder says something under one (`Slot::Under`), that
+line stands in place of the dots. An own
 sealed post keeps its words as its row lands: they are held as the embedder's answer for it. Edits keep
 their own draft, and a refused edit offers Restore in its composer.
 
@@ -292,7 +293,10 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   above it do not open.
 - `POST` (`PostAsk { at, message_id, blocks, in_timeline }`, answered `Posted::Taken` or
   `Posted::Refused`): a post the embedder sends, where `posts` is given or the place is sealed;
-  the view refuses an edit in a sealed place itself.
+  the view refuses an edit in a sealed place itself. The embedder may hold one unanswered for as long
+  as it needs. One it still held as the app closed, as the pane was taken down, or as the reader changed
+  is looked for by its message id once its reader stands here again and, where the conversation does not
+  have it, asked again under the same id.
 - `ROOMS` (`RoomsAsk { at }`, answered `NamedRooms { rooms }`): the rooms the embedder names, asked
   again when `rooms` moves (`named.rs`). An embedder moves `rooms` when a room's name, link or offer
   changes, or a room comes or goes. A message's `#word` that is one of their names alone links to it

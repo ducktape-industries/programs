@@ -72,6 +72,7 @@ fn a_card_of_a_kind_added_since_names_its_account_and_is_kept_in_the_bytes_it_ca
         avatar: None,
         updated_at: 50,
         nature: Open::carried(vec![200, 1]),
+        keys: Default::default(),
     };
     let card: Open<Crossing> = Open::carried(grown(&card));
     let people: People = vec![(SENDER, card.clone())];

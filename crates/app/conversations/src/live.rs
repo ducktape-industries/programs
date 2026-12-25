@@ -43,7 +43,7 @@ fn put_member(
     account: AccountNumber,
 ) -> Result<(), Error> {
     let member = crate::opened::follows(ctx, root_key, account);
-    let sealed = crate::sealed::is_sealed(ctx, root_key);
+    let sealed = crate::sealed::takes_sealed_alone(ctx, root_key)?;
     live::grant(
         ctx,
         &typing_room(root_key)?,
@@ -55,7 +55,7 @@ fn put_member(
 
 pub(crate) fn prepare(ctx: &ExecCtx, root_key: &str) -> Result<(), Error> {
     let access = crate::opened::opened(ctx, root_key)?;
-    let sealed = crate::sealed::is_sealed(ctx, root_key);
+    let sealed = crate::sealed::takes_sealed_alone(ctx, root_key)?;
     live::grant(
         ctx,
         &typing_room(root_key)?,
@@ -85,7 +85,7 @@ pub(crate) fn followed(
 
 pub(crate) fn refresh(ctx: &ExecCtx, root_key: &str) -> Result<(), Error> {
     let access = crate::opened::opened(ctx, root_key)?;
-    let sealed = crate::sealed::is_sealed(ctx, root_key);
+    let sealed = crate::sealed::takes_sealed_alone(ctx, root_key)?;
     live::grant(
         ctx,
         &typing_room(root_key)?,

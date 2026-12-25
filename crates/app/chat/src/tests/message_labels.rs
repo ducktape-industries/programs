@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 use ::program::preview::PreviewBody;
 use ::program::{Env, MockChain, MockHost, Origin};
 use conversations::{Address, Part, Resource};
+use identity_contract::mock::Profiles as _;
+use identity_contract::{Category, Kind, Profile, Standing};
 
 use crate::{Op, PageRequest, PostPolicy, Query, Reply};
 
@@ -128,6 +130,16 @@ fn general_with_root(chain: &MockChain) -> u64 {
 }
 
 fn direct(chain: &MockChain) -> u64 {
+    chain.profile(Profile {
+        number: 2,
+        name: "bo".into(),
+        kind: Kind::Program {
+            manager: 1,
+            category: Category::Agent,
+            standing: Standing::Active,
+            script: None,
+        },
+    });
     let dm = Op::CreateDmChannel {
         counterpart: 2,
         name: "ada and bo".into(),

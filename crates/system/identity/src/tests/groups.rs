@@ -3,7 +3,8 @@
 
 use super::*;
 use crate::{
-    AccountLeaf, DeviceGroup, DeviceKind, SharedSecret, device_entry_statement, device_group_key,
+    AccountLeaf, Crossing, DeviceGroup, DeviceKind, RoleKey, SharedSecret, device_entry_statement,
+    device_group_key,
 };
 use mls_groups::testing::{Handset, Shared, bytes, handset};
 
@@ -645,4 +646,56 @@ fn a_devices_key_packages_are_kept_for_the_program_they_were_offered_to() {
     run(&store, &as_laptop, last_resort(FILES, &for_chat)).unwrap();
     assert_eq!(offered(CHAT), Some(for_chat.clone()));
     assert_eq!(offered(FILES), Some(for_chat));
+}
+
+const LETTERS: &str = "crosspond/letters";
+const CROSSPOND: &str = "crosspond";
+
+fn speaking(env: Env) -> Env {
+    let crossing = MockHost::roles_with(abi::role::CROSSPOND, CROSSPOND);
+    Env {
+        roles: MockHost::roles_and(crossing, LETTERS, "o/chat"),
+        ..env
+    }
+}
+
+fn card(store: &MockHost, account: u64) -> Crossing {
+    let ctx = store.query(speaking(env(Origin::Root, None, 100)));
+    match Identity::query(&ctx, Query::Crossing { number: account }).unwrap() {
+        Reply::Crossing(Some(card)) => card.read().unwrap(),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn brought(store: &MockHost) -> usize {
+    let told = store.take_emissions().into_iter();
+    told.filter(|told| told.target == CROSSPOND).count()
+}
+
+#[test]
+fn an_account_key_is_on_the_card_under_the_role_its_program_fills_and_leaves_it_when_retired() {
+    let Pair { store, alice, .. } = two_devices();
+    store.renamed(CHAT, "o/chat");
+    assert_eq!(card(&store, alice).keys.0, []);
+    brought(&store);
+
+    let as_phone = speaking(signed_at(&store, SECOND, 200).unwrap());
+    run(&store, &as_phone, account_key(1, 7)).unwrap();
+    let keyed = card(&store, alice);
+    let sits_under = RoleKey {
+        role: LETTERS.into(),
+        mls_signature_key: [7; 32],
+    };
+    assert_eq!((keyed.keys.0, keyed.updated_at), (vec![sits_under], 200));
+    assert_eq!(brought(&store), 1);
+
+    let removal = Op::RemoveKey {
+        account: alice,
+        key: SECOND.to_vec(),
+    };
+    let as_phone = speaking(signed_at(&store, SECOND, 300).unwrap());
+    run(&store, &as_phone, removal).unwrap();
+    let left = card(&store, alice);
+    assert_eq!((left.keys.0, left.updated_at), (Vec::new(), 300));
+    assert_eq!(brought(&store), 1);
 }

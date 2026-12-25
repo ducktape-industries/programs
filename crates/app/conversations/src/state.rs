@@ -27,6 +27,7 @@ pub const NAMING: Map<String, crate::Tags> = Map::new("naming/");
 pub const PART_LABELS: Map<String, crate::Tags> = Map::new("part-label/");
 pub const PLACES_OF: Map<String, crate::Tags> = Map::new("place-of/");
 pub const LINK_PLACES: Map<String, crate::Tags> = Map::new("link-place/");
+pub const SEALINGS: Map<String, Sealing> = Map::new("sealing/");
 pub const HANDING: Set<String> = Set::new("handing/");
 pub const SWITCHES: Map<(String, crate::Switch), bool> = Map::new("switches/");
 pub const FOLLOWING: Set<(RootKey, AccountNumber)> = Set::new("following/");
@@ -98,6 +99,7 @@ const OWN: &[Table] = &[
     PLACES_OF.table(),
     LINK_PLACES.table(),
     crate::linking::LINKING.table(),
+    SEALINGS.table(),
     WRITTEN.table(),
     HANDING.table(),
     crate::thread_links::THREAD_LINKS.table(),
@@ -136,6 +138,9 @@ const OWN: &[Table] = &[
     ARCHIVE.table(),
     ARCHIVE_CHAINS.table(),
     RESTARTS.table(),
+    crate::across::ASKED.table(),
+    crate::across::WAITING.table(),
+    crate::across::REFUSED.table(),
     DEVICE_GENERATIONS.table(),
     ACCOUNT_KEYS.table(),
     ACCOUNT_UPLOADS.table(),
@@ -371,6 +376,12 @@ pub(crate) fn toggle<K: store::KeyCodec>(ctx: &ExecCtx, set: &Set<K>, key: &K, o
     } else {
         set.remove(ctx, key);
     }
+}
+
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Sealing {
+    pub(crate) sealed_only: crate::Tags,
+    pub(crate) news: u8,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema)]

@@ -253,7 +253,7 @@ impl Conversation {
                 agent,
                 conversation,
             } => self.open_work(agent, conversation, cx),
-            Control::Accessory(slot) => self.act_accessory(pane, seq, slot, cx),
+            Control::Accessory { message, slot } => self.act_accessory(message, slot, cx),
         }
     }
 

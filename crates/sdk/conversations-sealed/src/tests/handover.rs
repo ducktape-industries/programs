@@ -16,6 +16,8 @@ use program::{Ask, Interface, MockChain, MockHost, Origin, Scheme};
 
 use super::*;
 
+mod across;
+
 const NAMES: Names = Names {
     device_secret: "seal/device",
     state_key: "mls/key",
@@ -87,6 +89,7 @@ struct ReadsOut {
 struct Hand<N: Named = Now> {
     machine: Machine,
     account: u64,
+    room: String,
     slot: Slot<Sealed<RoomsOf<N>>>,
     sends: Cell<bool>,
 }
@@ -263,11 +266,24 @@ impl<N: Named> Client for RoomsOf<N> {
         resource.id.clone()
     }
 
-    async fn readers(_host: &Machine, _place: &str) -> Result<Readers, Error> {
+    async fn readers(host: &Machine, place: &str) -> Result<Readers, Error> {
+        let accounts = match Rooms::between_networks(place) {
+            true => across::two_of(host, place).await?,
+            false => Some(vec![ADA, BO]),
+        };
         Ok(Readers {
-            accounts: Some(vec![ADA, BO]),
+            accounts,
+            direct: true,
             archived: false,
         })
+    }
+
+    fn between_networks(place: &str) -> bool {
+        chat::foreign_dm_peers(place).is_some()
+    }
+
+    async fn crossing(host: &Machine, place: &str) -> Result<Crossing, Error> {
+        across::crossing(host, place).await
     }
 
     async fn landed<T>(
@@ -321,6 +337,7 @@ impl Hand {
                 reads_out: None,
             },
             account,
+            room: DM.to_owned(),
             slot: Slot::default(),
             sends: Cell::new(true),
         }
@@ -361,6 +378,7 @@ impl<N: Named> Hand<N> {
         Hand {
             machine: self.machine,
             account: self.account,
+            room: self.room,
             slot: Slot::default(),
             sends: self.sends,
         }
@@ -397,12 +415,11 @@ impl<N: Named> Hand<N> {
         .unwrap()
     }
 
-    async fn standing(&self, held: &Held<RoomsOf<N>>) -> Result<(Group, Standing), Error> {
-        let host = &self.machine;
-        let readers = RoomsOf::<N>::readers(host, DM).await?;
-        let group = group::<RoomsOf<N>>(host, DM).await?;
-        let group = group.ok_or_else(|| fault("the room has no group"))?;
-        let standing = read::<RoomsOf<N>>(host, held, DM, &group, &readers).await?;
+    async fn standing(&self, held: &Held<RoomsOf<N>>) -> Result<(Option<Group>, Standing), Error> {
+        let (host, room) = (&self.machine, &self.room);
+        let readers = RoomsOf::<N>::readers(host, room).await?;
+        let group = group::<RoomsOf<N>>(host, room).await?;
+        let standing = read::<RoomsOf<N>>(host, held, room, group.as_ref(), &readers).await?;
         Ok((group, standing))
     }
 
@@ -422,7 +439,8 @@ impl<N: Named> Hand<N> {
         let held = self.held();
         block_on(async {
             let (ended, _) = self.standing(&held).await?;
-            restart::<RoomsOf<N>>(&self.machine, &held, DM, &ended).await
+            let ended = ended.ok_or_else(|| fault("the room has no group"))?;
+            restart::<RoomsOf<N>>(&self.machine, &held, &self.room, &ended).await
         })
         .unwrap();
         self.archive();
@@ -437,15 +455,19 @@ impl<N: Named> Hand<N> {
     fn say(&self, id: &str) -> Result<(), Error> {
         let held = self.held();
         let words = Post {
-            at: Address::of(chat::room(DM)),
+            at: Address::of(chat::room(&self.room)),
             message_id: id.to_owned(),
             blocks: vec![Block::paragraph(id)],
             in_timeline: false,
         };
         block_on(async {
             let (_, standing) = self.standing(&held).await?;
-            let sent = post::<RoomsOf<N>>(&self.machine, &held, DM, standing.owed, words).await?;
-            sent.taken()
+            let (host, room) = (&self.machine, &self.room);
+            let posted = post::<RoomsOf<N>>(host, &held, room, standing.owed, words);
+            match posted.await? {
+                Posted::Sent(sent) => sent.taken(),
+                Posted::Unseated => Err(unseated()),
+            }
         })?;
         self.archive();
         Ok(())
@@ -462,14 +484,14 @@ impl<N: Named> Hand<N> {
         let held = self.held();
         let host = &self.machine;
         let asked = conversations::ask::MlsSealed {
-            resource: chat::room(DM),
+            resource: chat::room(&self.room),
             after: 0,
             limit: PAGE,
         };
         let opened = block_on(async {
             let rows = host.query(asked).await?;
             let seqs: Vec<u64> = rows.iter().map(|row| row.seq).collect();
-            open_posts::<RoomsOf<N>>(host, &held, DM, &seqs).await
+            open_posts::<RoomsOf<N>>(host, &held, &self.room, &seqs).await
         });
         let said = |opened| match opened {
             Opened::Blocks(blocks) => blocks[0].spans()[0].text.clone(),
@@ -508,6 +530,10 @@ impl<N: Named> Hand<N> {
         };
         block_on(self.machine.query(asked)).unwrap().0
     }
+}
+
+fn unseated() -> Error {
+    fault("the other person offers no key to seat them by")
 }
 
 fn keep_at_once(windows: &[Hand], pressed: bool) -> Vec<bool> {
@@ -707,7 +733,8 @@ fn what_a_device_lent_opens_the_posts_that_come_after_whether_or_not_it_heard_th
         let mls_member::Heard::Said(plain, sender) = reader.hear(&row.message).unwrap() else {
             panic!("a post is said");
         };
-        let opened = SealedPost::opened(&plain, &sender, b"net", ADA, &row.message_id);
+        let author = conversations::credential(b"net", ADA);
+        let opened = SealedPost::opened(&plain, &sender, &author, &row.message_id);
         opened.unwrap()[0].spans()[0].text.clone()
     };
     let came: Vec<String> = rows.iter().rev().take(2).map(said).collect();
@@ -945,6 +972,21 @@ fn an_accounts_only_device_that_changes_its_signing_key_keeps_its_seats_and_ever
 }
 
 #[test]
+fn a_post_is_not_sealed_while_the_other_person_offers_no_key_to_seat_them_by() {
+    let (chain, laptop, desk) = talking();
+    approve(&chain, LAPTOP, MOVED);
+    remove(&chain, LAPTOP, LAPTOP);
+    let waits = desk.say("are you there?").unwrap_err();
+    assert_eq!(waits.message, unseated().message);
+    assert_eq!(desk.reads(), ["hello", "hi"]);
+
+    let laptop = laptop.signs_by(MOVED);
+    assert!(laptop.open_chat());
+    desk.say("are you there?").unwrap();
+    assert_eq!(laptop.reads().last().unwrap(), "are you there?");
+}
+
+#[test]
 fn an_account_whose_only_device_lost_its_keys_is_seated_again_by_the_peers_next_message() {
     let (chain, laptop, desk) = talking();
     drop(laptop);
@@ -1109,6 +1151,7 @@ fn of_two_devices_starting_a_room_again_at_once_one_does_and_the_other_reads_on_
     assert!(laptop.open_chat() && desk.open_chat());
     let (held, host) = (desk.held(), &desk.machine);
     let (ended, _) = block_on(desk.standing(&held)).unwrap();
+    let ended = ended.unwrap();
     laptop.restart();
     block_on(restart::<Rooms>(host, &held, DM, &ended)).unwrap();
     laptop.say("one room").unwrap();

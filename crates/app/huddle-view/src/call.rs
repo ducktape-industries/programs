@@ -539,6 +539,11 @@ impl Huddle {
             return;
         };
         let room = chat_contract::room(&place.channel);
+        let of_two = chat_contract::is_direct(&place.channel);
+        let sealed_only = of_two.then(|| chat_contract::ask::SealedOnly {
+            kind: room.kind.clone(),
+            id: room.id.clone(),
+        });
         let at = match place.thread {
             Some(root) => conversations_contract::Address::at(
                 room,
@@ -555,11 +560,24 @@ impl Huddle {
             blocks: conversations_contract::parse_message(&link),
             in_timeline: false,
         };
-        submit::<conversations_contract::Contract>(op, cx, |view, posted, cx| {
-            if let Some(why) = refused(&posted) {
-                view.call_failed(&why, cx);
+        let host = cx.host();
+        cx.spawn(async move |view, cx| {
+            let takes_no_link = match sealed_only {
+                Some(asked) => host.query(asked).await.unwrap_or(false),
+                None => false,
+            };
+            if takes_no_link {
+                return;
             }
-        });
+            let _ = view.update(cx, |_, cx| {
+                submit::<conversations_contract::Contract>(op, cx, |view, posted, cx| {
+                    if let Some(why) = refused(&posted) {
+                        view.call_failed(&why, cx);
+                    }
+                });
+            });
+        })
+        .detach();
     }
 
     pub(crate) fn call_agent(&mut self, cx: &mut Context<Self>) {
