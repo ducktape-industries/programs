@@ -205,7 +205,7 @@ impl Row {
         if !self.is_open {
             return words.line_clamp(2).child(said.line(names));
         }
-        let read = (names, &view.record().fences.clone());
+        let read = (names, &view.fences);
         let id = format!("{}-whole", self.id());
         words.child(said.whole(id, sizes.words, read, cx, theme, ladder))
     }

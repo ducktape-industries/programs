@@ -259,7 +259,7 @@ impl Spoken {
         if !self.is_open {
             return Some(words.line_clamp(3).child(line));
         }
-        let read = (names, &view.record().fences.clone());
+        let read = (names, &view.fences);
         let id = format!("{id}-whole");
         Some(words.child(self.said.whole(id, sizes.words, read, cx, theme, ladder)))
     }

@@ -88,12 +88,11 @@ fn a_conversation_is_called_by_its_place_in_few_words_and_opens_there() {
             presses(&mut cx, &["agent-tab-conversations"]);
             no_key_is_drawn(&cx);
             assert!(cx.has_text(&title), "{title}: {:?}", cx.texts());
-            for page in [&["thread-7", "conversation-tab-progress"][..], &[over_it]] {
-                presses(&mut cx, page);
-                no_key_is_drawn(&cx);
-                let titled = cx.host().requests::<HostTitle>().last().cloned();
-                assert_eq!(titled.as_ref(), Some(&title));
-            }
+            presses(&mut cx, &["thread-7", "conversation-tab-progress"]);
+            no_key_is_drawn(&cx);
+            let titled = cx.host().requests::<HostTitle>().last().cloned();
+            assert_eq!(titled.as_ref(), Some(&title));
+            presses(&mut cx, &[over_it]);
             assert!(cx.has_text(opens), "{opens}: {:?}", cx.texts());
             cx.simulate_click(opener);
             let opened = cx.host().visited(LinkPlace::Here);

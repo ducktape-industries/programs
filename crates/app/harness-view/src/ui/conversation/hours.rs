@@ -1,7 +1,7 @@
 //! The hours the page's conversations ran, a column each, as tall as the steps taken in it, with the
 //! face of whoever asked something over the hour they did. A hand that goes over them reads the page
 //! as it stood then.
-use view::design::{CHANGE, Face, Hand, eases, rem, rises, space, under_hand};
+use view::design::{CHANGE, Face, Hand, HandOver, eases, rem, rises, space, under_hand};
 use view::faces::Wearer;
 use view::motion::Motion;
 use view::prelude::*;
@@ -157,7 +157,7 @@ impl Strip {
             .children(read)
     }
 
-    fn drawn(&self, view: &Agents, look: &Look, cx: &mut Context<Agents>) -> Stateful<Div> {
+    fn drawn(&self, hand: &HandOver, look: &Look, cx: &mut Context<Agents>) -> Stateful<Div> {
         let Look {
             sizes,
             ladder,
@@ -167,8 +167,7 @@ impl Strip {
         let heard = cx.listener(|view: &mut Agents, hand: &Hand, _, cx| {
             view.hand_on_the_hours(*hand, cx);
         });
-        let hand = view.record().rewound.hand.clone();
-        let strip = under_hand(UNDER_HAND, "The hours it ran", &hand, ladder, theme, heard);
+        let strip = under_hand(UNDER_HAND, "The hours it ran", hand, ladder, theme, heard);
         let strip = strip.gap(sizes.gap).at(self.read);
         let columns = 0..self.hours.steps.len();
         let strip = columns.fold(strip, |strip, column| {
@@ -202,8 +201,9 @@ fn moves(read: Option<usize>) -> Motion {
 pub(super) fn part(cx: &Context<Agents>, look: Look) -> Memo {
     cx.part(PART, move |view, _, cx| {
         let strip = Strip::of(view).map(|strip| {
-            cx.memo(STRIP, strip.clone(), move |view, _, cx| {
-                strip.drawn(view, &look, cx)
+            let hand = view.record().rewound.hand.clone();
+            cx.memo(STRIP, strip.clone(), move |_, _, cx| {
+                strip.drawn(&hand, &look, cx)
             })
         });
         div().id(PART).flex_none().children(strip)

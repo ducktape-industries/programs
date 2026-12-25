@@ -4,7 +4,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use fence_view::Fences;
 use harness_contract::{ActivityState, Asking, Place, Spot};
 use store::standings::{Stage, Standing};
 use view::design::Hand;
@@ -119,11 +118,10 @@ pub(crate) struct State {
     pub labels: Labels,
     pub standings: Standings,
     pub progress: Progresses,
-    pub fences: Fences,
 }
 
 impl State {
-    pub(crate) fn at(tip: u64, cx: &mut App) -> State {
+    pub(crate) fn at(tip: u64) -> State {
         State {
             runs: BTreeMap::new(),
             follows: Follows::default(),
@@ -149,7 +147,6 @@ impl State {
             labels: Labels::default(),
             standings: Standings::default(),
             progress: Progresses::default(),
-            fences: Fences::new(cx),
         }
     }
 

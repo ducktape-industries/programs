@@ -63,7 +63,7 @@ impl Said {
             theme,
             ..
         } = look;
-        let read = (view.called().names, &view.record().fences.clone());
+        let read = (view.called().names, &view.fences);
         let (size, weight) = match self.is_an_answer {
             true => (sizes.answer, FontWeight::NORMAL),
             false => (sizes.now, FontWeight::MEDIUM),

@@ -58,6 +58,7 @@ use view::prelude::*;
 
 use create::Draft;
 use detail::Detailed;
+use fence_view::Fences;
 use harness_contract::{Asking, ThreadRow};
 use identity_contract::Contract as Identity;
 pub use look::Look;
@@ -98,6 +99,8 @@ pub struct Agents {
     whose_move: view::labels::Standings,
     #[serde(skip)]
     record: Told<record::State>,
+    #[serde(skip)]
+    fences: Fences,
     #[serde(skip)]
     states: design::Moves<u64, State>,
     #[serde(skip)]
@@ -403,6 +406,7 @@ impl View for Agents {
     fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.desktop = !window.touch();
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
+        self.fences = Fences::new(cx);
         self.begin(cx);
         cx.observe_self(|view, window, cx| {
             view.settle(cx);
@@ -507,7 +511,7 @@ impl Agents {
         self.day = Some(cx.new(|_| day::State::default()));
         self.work = Some(Self::hear_the_work(work::State::everyones(rooms), cx));
         self.one_agents_work = None;
-        let record = cx.new(|cx| record::State::at(tip, cx));
+        let record = cx.new(|_| record::State::at(tip));
         cx.observe(&record, |view, _, cx| {
             view.settle_people(cx);
             view.settle_given(cx);

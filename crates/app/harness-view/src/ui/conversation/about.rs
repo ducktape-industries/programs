@@ -168,7 +168,7 @@ impl About {
                     .child(design::face(wearer.clone(), FACE, theme))
                     .child(super::before::said_by(name, aside, look))
                     .children(goes);
-                let read = (view.called().names, &view.record().fences.clone());
+                let read = (view.called().names, &view.fences);
                 let said = said.whole("conversation-asked", sizes.title, read, cx, theme, ladder);
                 head.child(words.child(who).child(said))
             }

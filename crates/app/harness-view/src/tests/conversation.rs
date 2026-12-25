@@ -1006,3 +1006,17 @@ fn a_step_taken_draws_the_line_that_says_it_and_nothing_else_of_the_page() {
     let drawn: Vec<&str> = others.into_iter().filter(|part| is_drawn(part)).collect();
     assert_eq!(drawn, [""; 0], "{lowered:?}");
 }
+
+#[test]
+fn a_tool_that_starts_draws_no_word_that_was_said_and_no_hour_again() {
+    let (mut cx, shared) = opened(a_night(), true);
+    cx.memo_checks(false);
+    shared.borrow_mut().turns = vec![runs("listing a folder")];
+    cx.host().stand::<harness::Harness>().moved();
+    let lowered = parts::drawn_until_parked(&mut cx);
+    tells(&cx, PAGE, &["Working now", "listing a folder"]);
+    for part in ["conversation-said", "conversation-hours"] {
+        assert!(cx.find(part).is_some(), "{part}: {:?}", cx.texts());
+        assert!(!lowered.contains(part), "{part}: {lowered:?}");
+    }
+}
