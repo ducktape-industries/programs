@@ -3014,11 +3014,13 @@ mod row_tests {
 
     fn opens_a_menu(cx: &mut TestAppContext, pages: &Entity<Pages>, kind: MenuKind) {
         cx.update(pages, |view, _, cx| {
+            let row = view.doc.as_ref().and_then(|doc| doc.row(5));
+            let caret = row.expect("the page holds block 5").selection().start;
             view.open_page.focus = Focus::on(Some(5));
             view.open_page.menu = Some(Menu {
                 row: 5,
                 kind,
-                from: 0,
+                from: caret,
                 highlight: Default::default(),
             });
             cx.notify();

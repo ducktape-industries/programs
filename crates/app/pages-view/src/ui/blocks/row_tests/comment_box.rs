@@ -257,3 +257,15 @@ fn a_tables_comments_opened_by_a_link_or_a_new_ones_bubble_turn_to_its_last_line
         assert_eq!(turns.next_back(), Some(&last), "{asked:?}");
     }
 }
+
+#[test]
+fn closing_the_comments_of_a_table_leaves_the_page_where_it_is() {
+    let (mut cx, pages) = a_table_commented_on();
+    cx.simulate_range("pages-rows", 3..5);
+    cx.update(&pages, |view, _, cx| view.open_comments(6, cx));
+    asked_of_the_list(&mut cx);
+    cx.update(&pages, |view, _, cx| view.close_comments(cx));
+    let asked = asked_of_the_list(&mut cx);
+    let turns = |ask: &ListCommand| matches!(ask, ListCommand::ScrollToRevealItem(_));
+    assert!(!asked.iter().any(turns), "{asked:?}");
+}

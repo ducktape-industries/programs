@@ -12,6 +12,7 @@ use view::faces::Faces;
 use view::prelude::*;
 
 use crate::Pages;
+use crate::block::Shape;
 use crate::doc::Row;
 use crate::focus::Focus;
 
@@ -382,7 +383,7 @@ impl Pages {
 
     pub(crate) fn close_comments(&mut self, cx: &mut Context<Self>) {
         if let Some(block) = self.open_page.talk.open.take() {
-            self.open_page.pending_focus = Some(block);
+            self.keyboard_goes_to(block);
         }
         self.open_page.sight.rests();
         cx.notify();
@@ -403,14 +404,20 @@ impl Pages {
 
     pub(crate) fn reveal_block(&mut self, block: BlockId) {
         self.scroll_to_block(block);
-        self.open_page.focus = Focus::on(Some(block));
-        self.open_page.pending_focus = Some(block);
+        self.keyboard_goes_to(block);
     }
 
     pub(crate) fn scroll_to_block(&mut self, block: BlockId) {
         self.open_page.reveals += 1;
         self.open_page.reveal = Some((block, self.open_page.reveals));
         self.turn_to(block);
+    }
+
+    fn keyboard_goes_to(&mut self, block: BlockId) {
+        let row = self.doc.as_ref().and_then(|doc| doc.row(block));
+        let is_a_table = row.is_some_and(|row| row.block.kind.is_table());
+        self.open_page.focus = Focus::on(Some(block));
+        self.open_page.pending_focus = (!is_a_table).then_some(block);
     }
 
     fn turn_to(&mut self, block: BlockId) {
