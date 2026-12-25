@@ -219,6 +219,19 @@ fn files_write_sets_the_mode_it_is_given() {
 }
 
 #[test]
+fn a_write_given_no_message_says_what_it_wrote() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("unsaid", "write", Some(WINDOW));
+    written_by_the_model(chain, thread, 3, "unsaid", "/shared/notes/week.md", "x");
+    let files::Reply::Head(Some(head)) = chain.query(files::PROGRAM, &files::Query::Head).unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(head.message, "Write week.md");
+}
+
+#[test]
 fn a_written_files_chunks_are_files_to_keep_so_writing_it_again_lets_the_old_ones_go() {
     let world = world();
     let chain = &world.chain;

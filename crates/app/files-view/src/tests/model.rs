@@ -230,7 +230,7 @@ fn a_new_folder_is_made_by_its_name_in_the_folder_on_screen() {
         }
     );
     assert_eq!(
-        message, "Make docs",
+        message, "Create docs",
         "an empty message says what the change does"
     );
 }

@@ -498,24 +498,15 @@ impl Tool for History {
     }
 }
 
-// One files commit of `changes` on `base`, already resolved: files refuses it as stale if a
-// path it touches changed since.
-fn commit(seat: &Seat, base: Option<BlobId>, message: Option<String>, changes: Vec<Change>) -> Run {
-    Run::Write(vec![committing(seat, base, message, changes)])
+fn commit(base: Option<BlobId>, message: Option<String>, change: Change) -> Run {
+    Run::Write(vec![committing(base, message, change)])
 }
 
-fn committing(
-    seat: &Seat,
-    base: Option<BlobId>,
-    message: Option<String>,
-    changes: Vec<Change>,
-) -> super::Write {
-    let message =
-        message.unwrap_or_else(|| format!("harness thread {} call {}", seat.thread, seat.call));
+fn committing(base: Option<BlobId>, message: Option<String>, change: Change) -> super::Write {
     let op = files_contract::Op::Commit {
         base,
-        message,
-        changes,
+        message: message.unwrap_or_else(|| change.says()),
+        changes: vec![change],
     };
     super::Write {
         target: files_contract::PROGRAM.into(),
@@ -734,7 +725,7 @@ fn base_schema() -> Value {
 }
 
 fn message_schema() -> Value {
-    json!({ "type": "string", "description": "the commit message" })
+    json!({ "type": "string", "description": "why, in a line: people read it in Files' History. Omitted, it says what was written" })
 }
 
 #[derive(Deserialize)]
@@ -974,7 +965,7 @@ impl Tool for Write {
             meta,
             content,
         };
-        let commit = committing(seat, base, args.message, vec![put]);
+        let commit = committing(base, args.message, put);
         let Some(list) = args.write else {
             return Ok(Run::Write(vec![commit]));
         };
@@ -1027,7 +1018,7 @@ impl Tool for Remove {
     fn run(ctx: &ExecCtx, seat: &Seat, args: RemoveArgs) -> Result<Run, Error> {
         let base = resolved(ctx, seat.agent, snapshot(&args.base)?)?;
         let change = Change::Remove { path: args.path };
-        Ok(commit(seat, base, args.message, vec![change]))
+        Ok(commit(base, args.message, change))
     }
 
     fn render(output: &[u8]) -> Result<Value, Error> {
@@ -1072,7 +1063,7 @@ impl Tool for Move {
             from: args.from,
             to: args.to,
         };
-        Ok(commit(seat, base, args.message, vec![change]))
+        Ok(commit(base, args.message, change))
     }
 
     fn render(output: &[u8]) -> Result<Value, Error> {

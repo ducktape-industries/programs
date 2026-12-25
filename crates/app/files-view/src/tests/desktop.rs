@@ -473,7 +473,7 @@ fn a_new_folder_is_committed_and_listed() {
     cx.simulate_input("files/write/name", "drafts");
     commit_form(&mut cx);
     assert!(cx.has_text("drafts"), "{:?}", cx.texts());
-    assert!(cx.has_text("Done: Make drafts"));
+    assert!(cx.has_text("Done: Create drafts"));
     assert!(cx.find("files/write").is_none(), "the form closes");
 }
 
@@ -650,7 +650,7 @@ fn a_removed_file_leaves_its_folder_on_screen() {
     commit_form(&mut cx);
     assert!(cx.has_text("docs"), "{:?}", cx.texts());
     assert!(!cx.has_text("notes.txt"));
-    assert!(cx.has_text("Done: Remove notes.txt"));
+    assert!(cx.has_text("Done: Delete notes.txt"));
 }
 
 #[test]
@@ -1941,7 +1941,7 @@ fn a_reader_is_told_what_opened_and_once_that_a_write_landed() {
     assert_eq!(heard(&cx, "files-opened-told"), [opened]);
     begin(&mut cx, "remove");
     commit_form(&mut cx);
-    assert_eq!(cx.answers(), [(1, "Done: Remove notes.txt")]);
+    assert_eq!(cx.answers(), [(1, "Done: Delete notes.txt")]);
     let told = heard(&cx, "files-note-told");
     assert!(told.is_empty(), "the line itself says it: {told:?}");
 }

@@ -170,7 +170,9 @@ its state kept per path and any op it asks sent as the reader once they approve 
 settled kept on this device per reader), each with Preview and Code to show what it
 is written as), the history, who writes a path (the policy of its nearest guard,
 `Guarded`), and the writes the reader may make there (a new folder or a new text file,
-an edit, a rename or move, a removal), each one commit with a message; a new folder or
+an edit, a rename or move, a removal), each one commit with a message, and where none is given
+the message says what the change does (`Change::says`, which harness's file tools use too, so
+History reads as words whoever wrote); a new folder or
 file may be narrowed to the writers its maker names: files-view sends its guard with the commit in
 one bulk, so the path is never there without it. Its notifier names the places Files starts from to the sidebar
 (`notify.lists`), and titles each path the sidebar asks about (`notify.titles`): a place as it

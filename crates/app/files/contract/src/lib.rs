@@ -261,6 +261,18 @@ impl Change {
             Change::Move { from, to } => vec![from, to],
         }
     }
+
+    pub fn says(&self) -> String {
+        let name = |path: &str| path.rsplit('/').next().unwrap_or(path).to_owned();
+        match self {
+            Change::Mkdir { path } => format!("Create {}", name(path)),
+            Change::Put { path, .. } => format!("Write {}", name(path)),
+            Change::Move { from, to } => format!("Move {from} to {to}"),
+            Change::Remove { path } => format!("Delete {}", name(path)),
+            Change::Symlink { path, .. } => format!("Link {}", name(path)),
+            Change::SetOwnership { path, .. } => format!("Set who can edit {}", name(path)),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

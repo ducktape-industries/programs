@@ -84,14 +84,8 @@ impl Tool for Edit {
                 meta,
                 content: chunked(ctx, &held_for_the_call, text.as_bytes())?,
             };
-            let seat = Seat {
-                thread,
-                agent,
-                call: &call,
-                shown: None,
-            };
             let base = base.or(Some(read_at));
-            Ok(commit(&seat, base, args.message, vec![put]))
+            Ok(commit(base, args.message, put))
         })
     }
 

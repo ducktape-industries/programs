@@ -243,7 +243,7 @@ impl Form {
         if let Write::Upload { .. } = self.write {
             return words::uploads(&upload::sent(&self.upload));
         }
-        built(self).map_or_else(|_| words::MESSAGE.to_owned(), |(message, _)| message)
+        built(self).map_or_else(|_| words::MESSAGE_LEFT.to_owned(), |(message, _)| message)
     }
 
     pub(crate) fn pick_list(&mut self, choice: ListChoice, cx: &mut Context<Self>) {
@@ -803,7 +803,7 @@ pub(crate) fn built(form: &Form) -> Result<(String, Vec<Change>), String> {
         }
         Write::Remove { path, .. } => Change::Remove { path: path.clone() },
     };
-    Ok((message(form, words::message(&change)), vec![change]))
+    Ok((message(form, change.says()), vec![change]))
 }
 
 fn source_of(form: &Form, path: &str) -> Option<crate::sealed::Source> {

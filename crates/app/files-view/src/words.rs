@@ -3,7 +3,7 @@
 //! things from here and never type a sentence the other also types.
 use std::sync::Arc;
 
-use files_contract::{Change, DiffEntry, DiffKind, EntryRow, NodeRow, Principal, SnapshotRow};
+use files_contract::{DiffEntry, DiffKind, EntryRow, NodeRow, Principal, SnapshotRow};
 use view::Image;
 use view::accounts::Names;
 use view::design::{byte_size, date, grouped, plural};
@@ -131,6 +131,7 @@ pub fn several_named(name: &str) -> String {
 pub const NEW_PATH: &str = "New path";
 pub const TEXT: &str = "Text";
 pub const MESSAGE: &str = "Message in History";
+pub const MESSAGE_LEFT: &str = "Says what was done if left empty";
 pub const CANCEL: &str = "Cancel";
 pub const ACTIONS: &str = "Actions";
 pub const OPEN: &str = "Open";
@@ -378,18 +379,6 @@ pub fn removes(path: &str, folder: bool) -> String {
     match folder {
         true => format!("Delete {path} and everything in it?"),
         false => format!("Delete {path}?"),
-    }
-}
-
-/// A commit's message when none is typed: what its change does.
-pub fn message(change: &Change) -> String {
-    match change {
-        Change::Mkdir { path } => format!("Make {}", name_of(path)),
-        Change::Put { path, .. } => format!("Write {}", name_of(path)),
-        Change::Move { from, to } => format!("Move {from} to {to}"),
-        Change::Remove { path } => format!("Remove {}", name_of(path)),
-        Change::Symlink { path, .. } => format!("Link {}", name_of(path)),
-        Change::SetOwnership { path, .. } => format!("Set who writes {}", name_of(path)),
     }
 }
 
