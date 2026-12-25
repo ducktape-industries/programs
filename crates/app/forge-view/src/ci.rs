@@ -129,11 +129,20 @@ impl Forge {
                 },
             });
         }
-        let waits = self.ci.waits_for_a_push.as_ref() == Some(&question);
+        let pressed_for_nothing = self.ci.waits_for_a_push.as_ref() == Some(&question);
+        let waits = pressed_for_nothing && !self.has_checks(&question.head);
         waits.then(|| Shown {
             said: words::CI_WAITS_FOR_A_PUSH.to_owned(),
             press: None,
         })
+    }
+
+    fn has_checks(&self, commit: &str) -> bool {
+        let query = self.statuses_query(commit);
+        match query.and_then(|query| self.ready(&query)) {
+            Some(forge_contract::Reply::Statuses { page, .. }) => !page.items.is_empty(),
+            _ => false,
+        }
     }
 
     fn ci_off(&self) -> Shown {

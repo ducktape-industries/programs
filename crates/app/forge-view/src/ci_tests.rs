@@ -9,19 +9,19 @@ use view::methods::{Call, NamedQuery, NamedSubmit, Submitted, decode, encode};
 
 const RUNS_CHECKS_HERE: &str = "somebody/checks";
 const LINE: &str = "forge-ci";
-const BUTTON: &str = "forge-ci-start";
-const OWNER: u64 = 1;
+pub(super) const BUTTON: &str = "forge-ci-start";
+pub(super) const OWNER: u64 = 1;
 const REVIEWER: u64 = 2;
 const WRITER: u64 = 9;
 
 #[derive(Clone)]
-struct Checks {
+pub(super) struct Checks {
     unstarted: Rc<Cell<Option<Unstarted>>>,
     starts: u64,
 }
 
 impl Checks {
-    fn off(starts: u64) -> Checks {
+    pub(super) fn off(starts: u64) -> Checks {
         Checks::unstarted(Some(Unstarted::Off), starts)
     }
 
@@ -91,7 +91,7 @@ impl Checks {
         cx
     }
 
-    fn on_both(&self, account: u64) -> [TestAppContext; 2] {
+    pub(super) fn on_both(&self, account: u64) -> [TestAppContext; 2] {
         [self.on_the_desktop(account), self.on_the_phone(account)]
     }
 }
@@ -106,12 +106,12 @@ fn nothing_reported(cx: &mut TestAppContext) {
     });
 }
 
-fn press(cx: &mut TestAppContext, id: &str) {
+pub(super) fn press(cx: &mut TestAppContext, id: &str) {
     cx.simulate_click(id);
     cx.run_until_parked();
 }
 
-fn says(cx: &TestAppContext, said: &str) -> bool {
+pub(super) fn says(cx: &TestAppContext, said: &str) -> bool {
     cx.texts().iter().any(|text| text.contains(said))
 }
 

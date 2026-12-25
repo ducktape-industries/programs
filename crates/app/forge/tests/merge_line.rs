@@ -269,7 +269,6 @@ fn a_closed_change_leaves_and_the_author_or_a_writer_takes_one_out() {
     rig.refused(&leave(1));
     rig.actor = TESTER.to_vec();
     rig.execute(&leave(1)).unwrap();
-    rig.refused(&leave(1));
     rig.execute(&Op::ChangeClose {
         repo: REPO.into(),
         n: 2,
@@ -278,7 +277,7 @@ fn a_closed_change_leaves_and_the_author_or_a_writer_takes_one_out() {
     assert_eq!(
         left(&rig),
         vec![
-            (1, "it was taken out of the merge line".to_owned()),
+            (1, "account 1 took it out of the merge line".to_owned()),
             (2, "it was closed".to_owned())
         ]
     );
@@ -318,7 +317,9 @@ fn an_ask_names_the_source_head_and_waits_once() {
     require_merge(&mut rig);
     rig.refused(&merge_ask(1, &story.root));
     asked(&mut rig, 1, &story.feature);
-    rig.refused(&merge_ask(1, &story.feature));
+    let place = line(&rig);
+    asked(&mut rig, 1, &story.feature);
+    assert_eq!(line(&rig), place);
 }
 
 #[test]

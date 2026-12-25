@@ -10,7 +10,7 @@
 //!
 //! - `forge-contract` (`contract/`): the wire and every table, re-exported here
 //! - `program.rs`: [`Forge`], the program: the account resolved, then one
-//!   match over every op and one over every query
+//!   match over every op and one over every query; `already.rs`: the ops that ask for what stands
 //! - `state.rs`: reading and writing the tables
 //! - `ops.rs`: the repository ops; `changes.rs` the change ops
 //! - `queries.rs`, `reads.rs`, `diffs.rs`, `change_queries.rs`: the answers
@@ -21,6 +21,7 @@
 //! - `description.rs`: [`describe()`], an op in a person's words
 mod admits;
 mod adopt;
+mod already;
 mod announced;
 mod change_heads;
 mod change_lists;

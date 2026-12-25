@@ -51,12 +51,12 @@ fn way(
     if archived(ctx, repo) {
         return blocked(ARCHIVED);
     }
-    let (Some(source), Some(target)) = crate::change_heads::load(ctx, repo, change)? else {
-        return blocked(ENDPOINT_GONE);
-    };
     if MERGE_PLACE.has(ctx, &(repo.to_owned(), change.n)) {
         return Ok(MergeWay::Waiting);
     }
+    let (Some(source), Some(target)) = crate::change_heads::load(ctx, repo, change)? else {
+        return blocked(ENDPOINT_GONE);
+    };
     let read = reading(ctx, repo, bounds, compare_reads(bounds))?;
     let (head, into) = (read.oid(&source)?, read.oid(&target)?);
     let compared = counted(ctx, &read, repo, &change.from, into)?;

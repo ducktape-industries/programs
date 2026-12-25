@@ -62,14 +62,17 @@ fn shown_settings(view: &Entity<Forge>) -> forge::Settings {
         .expect("the repository is read")
 }
 
-fn configured(cx: &TestAppContext) -> Vec<forge::Settings> {
-    submitted(cx)
-        .into_iter()
-        .filter_map(|op| match op {
-            forge::Op::Configure { settings, .. } => Some(settings),
-            _ => None,
-        })
-        .collect()
+fn settings_edit(
+    head: Option<&[u8]>,
+    allow_force: Option<bool>,
+    allow_delete: Option<bool>,
+) -> forge::Op {
+    forge::Op::SettingsEdit {
+        repo: "project".into(),
+        head: head.map(<[u8]>::to_vec),
+        allow_force,
+        allow_delete,
+    }
 }
 
 fn press(cx: &mut TestAppContext, id: &str) {
@@ -872,11 +875,8 @@ fn a_refused_setting_leaves_the_switches_on_and_the_next_flip_sends_what_shows()
         assert!(!disabled(&cx, control), "{control} stays on");
     }
     press(&mut cx, "forge-settings-force");
-    let flipped = forge::Settings {
-        allow_force: !shown.allow_force,
-        ..shown.clone()
-    };
-    assert_eq!(configured(&cx), vec![flipped.clone(), flipped]);
+    let flipped = settings_edit(None, Some(!shown.allow_force), None);
+    assert_eq!(submitted(&cx), [flipped.clone(), flipped]);
     let rows = |cx: &TestAppContext| {
         (1..=2)
             .filter(|id| cx.find(&format!("forge-pending-{id}")).is_some())
@@ -895,11 +895,8 @@ fn the_delete_switch_saves_the_settings_on_screen_with_it_flipped() {
     let shown = shown_settings(&view);
     cx.host().never::<SubmitForge>();
     press(&mut cx, "forge-settings-delete");
-    let flipped = forge::Settings {
-        allow_delete: !shown.allow_delete,
-        ..shown
-    };
-    assert_eq!(configured(&cx), vec![flipped]);
+    let flipped = settings_edit(None, None, Some(!shown.allow_delete));
+    assert_eq!(submitted(&cx), [flipped]);
     assert!(
         cx.has_text("Saving these settings · Submitting"),
         "{:?}",
@@ -913,10 +910,8 @@ fn the_delete_switch_saves_the_settings_on_screen_with_it_flipped() {
 
 #[test]
 fn default_head_opens_branches_and_tags_and_a_pick_saves_it() {
-    let (mut cx, view) = phone_view("default");
-    press(&mut cx, "forge-repo-project");
+    let mut cx = repository("default");
     press(&mut cx, "forge-tab-settings");
-    let shown = shown_settings(&view);
     press(&mut cx, "forge-settings-head");
     assert!(cx.find("forge-settings-head-sheet").is_some());
     assert!(
@@ -925,11 +920,8 @@ fn default_head_opens_branches_and_tags_and_a_pick_saves_it() {
     );
     press(&mut cx, "forge-ref-refs/heads/clean");
     assert!(cx.find("forge-settings-head-sheet").is_none());
-    let head = forge::Settings {
-        head: b"refs/heads/clean".to_vec(),
-        ..shown
-    };
-    assert_eq!(configured(&cx), vec![head]);
+    let head = settings_edit(Some(b"refs/heads/clean"), None, None);
+    assert_eq!(submitted(&cx), [head]);
 }
 
 #[test]

@@ -10,7 +10,7 @@ use view::prelude::*;
 use crate::api::submitted;
 use crate::drafts::Thing;
 use crate::select::Writer;
-use crate::state::{ChangeForm, Forge, Pending, Progress, Said, Scope, change_key};
+use crate::state::{ChangeForm, Forge, Pending, Progress, Said, Scope, SettingsForm, change_key};
 use crate::words;
 use forge_contract::{Op, OpReply, Principal, Revision, Settings, Verdict, valid_repo_name};
 use identity_contract::{Ownership, Party};
@@ -305,7 +305,7 @@ impl Forge {
 
     pub(crate) fn configure(&mut self, cx: &mut Context<Self>) {
         let changed = self.settings_form().cloned().unwrap_or_default();
-        self.configure_with(|settings| *settings = changed.over(settings), cx);
+        self.send_settings(changed, cx);
     }
 
     /// Changes a setting on the desktop's form; Save sends it.
@@ -349,15 +349,26 @@ impl Forge {
         let Some((info, _)) = self.repo() else {
             return;
         };
-        let mut settings = info.repo.settings.clone();
-        change(&mut settings);
-        let repo = self.repo_name();
-        self.submit(
-            Op::Configure { repo, settings },
-            self.settings_scope(),
-            "Saving these settings",
-            cx,
-        );
+        let saved = info.repo.settings.clone();
+        let mut asked = saved.clone();
+        change(&mut asked);
+        let mut changed = SettingsForm::default();
+        changed.ask(asked, &saved);
+        self.send_settings(changed, cx);
+    }
+
+    fn send_settings(&mut self, changed: SettingsForm, cx: &mut Context<Self>) {
+        if !changed.changes_a_setting() {
+            return;
+        }
+        let edit = Op::SettingsEdit {
+            repo: self.repo_name(),
+            head: changed.head,
+            allow_force: changed.allow_force,
+            allow_delete: changed.allow_delete,
+        };
+        let scope = self.settings_scope();
+        self.submit(edit, scope, "Saving these settings", cx);
     }
 
     pub(crate) fn grant(&mut self, cx: &mut Context<Self>) {

@@ -41,7 +41,8 @@ do.
 `Enroll { repo, change }` and `Withdraw { repo }` answer to forge's `Admits { repo, account, right:
 Settings }`, the rule forge judges a change of the repository's settings by. Turning on starts
 nothing by itself, but for the open change it names: that one's head starts what its opening would
-have, and the answer is how many runs that made. Turning off ends every check still going there, and
+have, and the answer is how many runs that made. Where it is on already, a second `Enroll` starts
+nothing and whoever turned it on stays named. Turning off ends every check still going there, and
 stops only what starts: where a change closes, merges or leaves its line after that, forge-ci still
 ends what it ran for it and lets go of the outputs it held. `Enrolled { repo }` and `Repos` say
 where it is on.
@@ -145,7 +146,8 @@ something newer happens on that line, one rule says what an older run does (`src
   its own, which starts nothing and says which one answers it.
 
 The line ends with its change, and every run on it gives way. One that gave way is not run again,
-but for those the exception covers. A trigger stands on no line, so nothing newer ends its run.
+but for those the exception covers. A trigger stands on no line, so nothing newer ends its run. A second
+one at the same commit starts no other run of a file whose triggered run still goes.
 
 A merge line may have several of its changes tested at once, each on the squash in front of it. Each
 change has its own line here, so they run side by side, and a squash built again ends the run of the
@@ -166,7 +168,8 @@ one does: compute's guide says how to add it (`## Attach a computer`), and its q
 those there are. forge is told `Pending` as it is queued and how it ended, with its log. A check that
 gives way says nothing where a newer one at its commit has the same context, since that one owns the
 status. Running a check again is a new attempt, and one that passes brings back the jobs its failure
-skipped.
+skipped. `Rerun` of a check whose newer attempt still goes starts no other, so two people who press
+it on one failure get one attempt; `Rerun` of that attempt takes it back and offers a new one.
 
 ## Runners
 

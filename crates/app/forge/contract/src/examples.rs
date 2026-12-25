@@ -44,6 +44,15 @@ pub fn configure() -> Op {
     }
 }
 
+pub fn settings_edit() -> Op {
+    Op::SettingsEdit {
+        repo: repo(),
+        head: None,
+        allow_force: Some(true),
+        allow_delete: None,
+    }
+}
+
 pub fn push() -> Op {
     Op::Push {
         repo: repo(),

@@ -41,11 +41,11 @@ pub struct Params {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "Turn a repository's workflows on here. Whoever may change the repository's settings in forge. change, an open change of it, starts at its head as Start starts it; every other change starts with its next push, or with Start. Returns how many runs that started.", returns = u64, example = crate::examples::enroll)]
+    #[tool_op(description = "Turn a repository's workflows on here. Whoever may change the repository's settings in forge. change, an open change of it, starts at its head as Start starts it; every other change starts with its next push, or with Start. Sent where they are on already it starts nothing, and whoever turned them on first stays named. Returns how many runs that started.", returns = u64, example = crate::examples::enroll)]
     Enroll { repo: String, change: Option<u64> } = 0,
-    #[tool_op(description = "Run the workflows that take a trigger at a commit (a full id, or a branch for its newest commit), beside what already ran there. Whoever may push to the repository; refused where the repository is not turned on, and at a commit a merge line is checking, whose own checks decide it.", example = crate::examples::trigger)]
+    #[tool_op(description = "Run the workflows that take a trigger at a commit (a full id, or a branch for its newest commit), beside what already ran there; a workflow whose triggered run still goes there starts no second one. Whoever may push to the repository; refused where the repository is not turned on, and at a commit a merge line is checking, whose own checks decide it.", example = crate::examples::trigger)]
     Trigger { repo: String, commit: String } = 1,
-    #[tool_op(description = "Run one check again, as a new attempt of its job in the same run: one that ended, one that runs, or one no runner has claimed yet, whose own attempt is taken back. Whoever may push to the repository; refused where a newer run took that one's place, and while the check waits for a job or a run before it. Start starts a whole change.", example = crate::examples::rerun)]
+    #[tool_op(description = "Run one check again, as a new attempt of its job in the same run: one that ended, one that runs, or one no runner has claimed yet, whose own attempt is taken back. A check whose newer attempt still goes starts no other: name that attempt to take it back. Whoever may push to the repository; refused where a newer run took that one's place, and while the check waits for a job or a run before it. Start starts a whole change.", example = crate::examples::rerun)]
     Rerun { check: u64 } = 2,
     #[tool_op(description = "A runner takes a queued check: an account its job names, or the program it was offered to. at is where it runs, as a duck:// path, like @ducktape-industries/compute/run/1, if it has one.", example = crate::examples::claim)]
     Claim { check: u64, at: Option<String> } = 3,

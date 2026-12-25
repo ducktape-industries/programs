@@ -255,7 +255,8 @@ fn close_is_the_authors_or_a_writers_and_happens_once() {
     assert_eq!(closed.state, ChangeState::Closed);
     assert_eq!(closed.closed_by, Some(Principal::Account(1)));
     assert_eq!(closed.merged_by, None);
-    assert_eq!(rig.refused(&close).code, code::WRONG_STATE);
+    rig.execute(&close).unwrap();
+    assert_eq!(record(&rig, n), closed);
 
     let second = opened(&mut rig, &story);
     rig.sandbox

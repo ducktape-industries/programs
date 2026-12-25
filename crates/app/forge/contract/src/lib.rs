@@ -118,6 +118,8 @@ fn op_variants_only_append() {
             "Receive",
             "SetMergeDepth",
             "MergeStageRefused",
+            "-",
+            "SettingsEdit",
         ]
     );
 }

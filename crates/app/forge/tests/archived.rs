@@ -121,8 +121,8 @@ fn an_archived_repository_refuses_every_write() {
         assert_eq!(refusal.code, code::WRONG_STATE, "{op:?}");
         assert!(refusal.message.contains("is archived"), "{refusal:?}");
     }
-    let again = refused(&sandbox, OWNER, &archive(true));
-    assert_eq!(again.code, code::WRONG_STATE);
+    act(&sandbox, OWNER, &archive(true)).unwrap();
+    assert_eq!(archived_ones(&sandbox), [REPO]);
     let create = Op::Create {
         repo: REPO.into(),
         hash: HashKind::Sha1,
@@ -134,8 +134,8 @@ fn an_archived_repository_refuses_every_write() {
         act(&sandbox, OWNER, op).unwrap();
     }
     assert!(refs_of(&sandbox, REPO).contains_key("refs/heads/copy"));
-    let restored = refused(&sandbox, OWNER, &archive(false));
-    assert_eq!(restored.code, code::WRONG_STATE);
+    act(&sandbox, OWNER, &archive(false)).unwrap();
+    assert!(archived_ones(&sandbox).is_empty());
 }
 
 #[test]

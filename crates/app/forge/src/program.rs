@@ -6,6 +6,7 @@ use ::program::requires::Requires;
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
+use crate::already::Asked;
 use crate::change_queries::{change, review_requests};
 use crate::changes::{
     Draft, Edit, MergeRequest, RebaseRequest, SquashRequest, close, edit, merge_heads, open,
@@ -13,7 +14,8 @@ use crate::changes::{
 };
 use crate::checks::{Report, status, statuses};
 use crate::ops::{
-    configure, create, delete_branch, init, needs, protect, push, receive, resource, stage, touch,
+    SettingsFields, configure, create, delete_branch, edit_settings, init, needs, protect, push,
+    receive, resource, stage, touch,
 };
 use crate::queries::{
     advertise, closure, entries, history, listing, protected_branches, ref_names, refs, refs_after,
@@ -387,8 +389,13 @@ impl Awaiting for Forge {
         match op {
             Op::MergeAsk { ref repo, n, .. } => {
                 let repo = repo.clone();
-                ran(&ctx, op)?;
-                crate::line::entered(&ctx, &repo, n).await
+                match ran(&ctx, op)? {
+                    Some(stands) => {
+                        ctx.set_return_data(stands);
+                        Ok(())
+                    }
+                    None => crate::line::entered(&ctx, &repo, n).await,
+                }
             }
             op => <Forge as Program>::execute(&ctx, op),
         }
@@ -401,6 +408,12 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
     let governed = crate::ops::governed(ctx, &op).map(str::to_owned);
     let changes_settings = crate::ops::changes_settings(&op);
     crate::ops::writable(ctx, &op)?;
+    if let Asked::Stands(reply) = crate::already::asked(ctx, actor, &op)? {
+        if let Some(repo) = &governed {
+            crate::state::kept(ctx, repo, changes_settings)?;
+        }
+        return Ok(reply.map(|reply| abi::encode(&reply)));
+    }
     let mut pushed = None;
     let reply = match op {
         Op::RequireReview { repo, required } => {
@@ -425,6 +438,19 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
         Op::Tool(tool) => return crate::tool::run(ctx, tool).map(|said| Some(abi::encode(&said))),
         Op::Create { repo, hash } => create(ctx, actor, &repo, hash).map(|()| None),
         Op::Configure { repo, settings } => configure(ctx, &repo, settings).map(|()| None),
+        Op::SettingsEdit {
+            repo,
+            head,
+            allow_force,
+            allow_delete,
+        } => {
+            let fields = SettingsFields {
+                head,
+                allow_force,
+                allow_delete,
+            };
+            edit_settings(ctx, &repo, fields).map(|()| None)
+        }
         Op::Push {
             repo,
             request,
@@ -619,7 +645,7 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             n,
             expected_from,
         } => crate::line::enter(ctx, actor, &repo, n, &expected_from).map(|()| None),
-        Op::MergeLeave { repo, n } => crate::line::leave(ctx, &repo, n).map(Some),
+        Op::MergeLeave { repo, n } => crate::line::leave(ctx, actor, &repo, n).map(Some),
         Op::MergeStage { repo, into } => crate::line::stage(ctx, &repo, &into).map(|()| None),
         Op::MergeStageRefused {
             repo,

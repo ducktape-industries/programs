@@ -182,7 +182,7 @@ fn leaving_a_merge_line_is_told_in_the_change_s_room_and_a_close_there_is_told_c
     assert_eq!(left.notice.group, "left project 1");
     assert_eq!(
         left.notice.detail,
-        "left its merge line into main without landing: it was taken out of the merge line"
+        "left its merge line into main without landing: account 11 took it out of the merge line"
     );
     assert_eq!(left.notice.status, Status::Note);
     assert_eq!(

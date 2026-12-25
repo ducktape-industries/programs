@@ -168,11 +168,13 @@ fn saving_a_setting_keeps_what_someone_else_changed_since_the_form_opened() {
     cx.simulate_click("forge-settings-save");
     cx.run_until_parked();
     let sent = cx.host().requests::<SubmitForge>();
-    let keeps_both = |op: &Op| match op {
-        Op::Configure { settings, .. } => settings.allow_force && settings.allow_delete,
-        _ => false,
+    let mine_alone = Op::SettingsEdit {
+        repo: "project".into(),
+        head: None,
+        allow_force: Some(true),
+        allow_delete: None,
     };
-    assert!(sent.iter().any(keeps_both), "{sent:?}");
+    assert_eq!(sent, [mine_alone]);
 }
 
 fn the_key_holds_another_account(cx: &mut TestAppContext) {

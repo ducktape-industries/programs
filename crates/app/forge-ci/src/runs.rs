@@ -96,6 +96,7 @@ struct Asked {
 
 pub(crate) fn start(ctx: &ExecCtx, started: &Started) -> Result<(), Error> {
     let standing = lines::standing(ctx, &started.repo, &started.event)?;
+    let triggered = triggered_and_going(ctx, started)?;
     let mut newest = Vec::new();
     for Asked {
         file,
@@ -111,11 +112,31 @@ pub(crate) fn start(ctx: &ExecCtx, started: &Started) -> Result<(), Error> {
             }
         };
         match pinned(ctx, started, &parsed) {
-            Ok(jobs) => newest.push(run_of(ctx, started, &standing, &file, &parsed, jobs)?),
+            Ok(jobs) => {
+                let goes_already = answering(ctx, started, &triggered, &file, &jobs)?.is_some();
+                if !goes_already {
+                    newest.push(run_of(ctx, started, &standing, &file, &parsed, jobs)?);
+                }
+            }
             Err(why) => broken(ctx, started, &file, contexts, Some(&parsed), why)?,
         }
     }
     lines::give_way(ctx, standing, &newest, started)
+}
+
+fn triggered_and_going(ctx: &QueryCtx, started: &Started) -> Result<Vec<RunRow>, Error> {
+    let mut going = Vec::new();
+    if started.event != Event::Trigger {
+        return Ok(going);
+    }
+    for id in runs_at(ctx, &started.repo, &started.commit)? {
+        let run = load_run(ctx, id)?;
+        let goes = !checks::ended_all(&of_run(ctx, id)?);
+        if goes && run.event == Event::Trigger {
+            going.push(run);
+        }
+    }
+    Ok(going)
 }
 
 fn asked(ctx: &QueryCtx, started: &Started) -> Result<Vec<Asked>, Error> {

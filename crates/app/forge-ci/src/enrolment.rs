@@ -32,11 +32,10 @@ pub(crate) fn arrived(ctx: &ExecCtx) -> Result<(), Error> {
 pub(crate) async fn enroll(ctx: &Ctx, repo: String, change: Option<u64>) -> Result<(), Error> {
     let by = whoever_may_turn_it(ctx, &repo)?;
     let was_on = ENROLLED.has(ctx, &repo);
-    let enrolment = Enrolment {
-        by,
-        height: ctx.env().height,
-    };
-    ENROLLED.put(ctx, &repo, &enrolment);
+    if !was_on {
+        let height = ctx.env().height;
+        ENROLLED.put(ctx, &repo, &Enrolment { by, height });
+    }
     let started = match change.filter(|_| !was_on) {
         Some(n) => start_change(ctx, repo, n, by).await?,
         None => 0,

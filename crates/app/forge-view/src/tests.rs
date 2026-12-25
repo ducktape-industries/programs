@@ -1956,8 +1956,8 @@ fn settings_shows_only_what_the_contract_exposes_and_grants_by_account() {
     cx.run_until_parked();
     assert!(cx.host().requests::<SubmitForge>().iter().any(|op| matches!(
         op,
-        Op::Configure { repo, settings }
-            if repo == "project" && settings.allow_force && settings.head == b"refs/heads/clean"
+        Op::SettingsEdit { repo, head: Some(head), allow_force: Some(true), allow_delete: None }
+            if repo == "project" && head == b"refs/heads/clean"
     )));
     cx.simulate_input("forge-settings-grant-input", "acct:4");
     cx.simulate_click("forge-settings-grant");
@@ -2303,6 +2303,9 @@ mod link_tests;
 
 #[path = "apart_tests.rs"]
 mod apart_tests;
+
+#[path = "two_writers.rs"]
+mod two_writers;
 
 #[test]
 fn copy_puts_the_address_on_the_clipboard_without_opening_the_repository() {

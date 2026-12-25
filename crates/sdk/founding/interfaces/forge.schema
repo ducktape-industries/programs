@@ -3668,6 +3668,11 @@
               60,
               "MergeStageRefused",
               "Op__MergeStageRefused"
+            ],
+            [
+              62,
+              "SettingsEdit",
+              "Op__SettingsEdit"
             ]
           ]
         }
@@ -4559,6 +4564,33 @@
               [
                 "train",
                 "Option<Train>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SettingsEdit",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "head",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "allow_force",
+                "Option<bool>"
+              ],
+              [
+                "allow_delete",
+                "Option<bool>"
               ]
             ]
           }

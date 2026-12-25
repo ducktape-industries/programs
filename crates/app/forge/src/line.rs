@@ -6,6 +6,7 @@ use ::program::{
     wrong_state,
 };
 use abi::open::Open;
+use identity_contract::CallsAccount as _;
 use scheduler_contract::{RunRefused, When};
 use store::Listing;
 
@@ -291,7 +292,7 @@ pub(crate) fn enter(
 ) -> Result<(), Error> {
     let hash = repo_hash(&load_repo(ctx, repo)?);
     let change = load_change(ctx, repo, n)?;
-    crate::changes::require_open(&change)?;
+    crate::changes::require_open(ctx, &change)?;
     let expected = parse_oid(hash, expected_from)?;
     let source = resolve(ctx, repo, &change.from, hash)?;
     if source != expected {
@@ -303,11 +304,6 @@ pub(crate) fn enter(
     }
     crate::changes::require_review(ctx, repo, Some(&change), source)?;
     let place = (repo.to_owned(), n);
-    if MERGE_PLACE.has(ctx, &place) {
-        return Err(wrong_state(format!(
-            "change {n} is in its merge line already: MergeLeave takes it out"
-        )));
-    }
     if let Some(failed) = failed_head(ctx, repo, &source.to_hex())? {
         return Err(wrong_state(format!(
             "change {n} does not enter its merge line: {failed}"
@@ -363,12 +359,23 @@ pub(crate) fn last_left(ctx: &QueryCtx, repo: &str, n: u64) -> Result<Option<Mer
     MERGE_LEFT.get(ctx, &(repo.to_owned(), n))
 }
 
-pub(crate) fn leave(ctx: &ExecCtx, repo: &str, n: u64) -> Result<OpReply, Error> {
-    load_repo(ctx, repo)?;
-    let was_waiting = left(ctx, repo, n, "it was taken out of the merge line")?;
-    if !was_waiting {
-        return Err(wrong_state(format!("change {n} is in no merge line")));
-    }
+pub(crate) fn leave(
+    ctx: &ExecCtx,
+    actor: &Principal,
+    repo: &str,
+    n: u64,
+) -> Result<OpReply, Error> {
+    crate::changes::require_open(ctx, &load_change(ctx, repo, n)?)?;
+    let who = match actor.account() {
+        Some(account) => ctx.called(account)?,
+        None => ctx.env().program.clone(),
+    };
+    left(
+        ctx,
+        repo,
+        n,
+        &format!("{who} took it out of the merge line"),
+    )?;
     Ok(OpReply::Change {
         height: ctx.env().height,
         n,
@@ -401,7 +408,11 @@ pub(crate) fn left(ctx: &ExecCtx, repo: &str, n: u64, reason: &str) -> Result<bo
     Ok(true)
 }
 
-fn waiting_of(ctx: &QueryCtx, repo: &str, n: u64) -> Result<Option<(u64, MergeWaiting)>, Error> {
+pub(crate) fn waiting_of(
+    ctx: &QueryCtx,
+    repo: &str,
+    n: u64,
+) -> Result<Option<(u64, MergeWaiting)>, Error> {
     let Some((into, seq)) = MERGE_PLACE.get(ctx, &(repo.to_owned(), n))? else {
         return Ok(None);
     };

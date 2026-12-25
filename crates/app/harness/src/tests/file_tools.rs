@@ -158,10 +158,8 @@ fn forge_merge_squash_merges_a_change_and_forge_change_names_the_commit_it_made(
         "expected_into": head(chain, "notes", "main") });
     turn(chain, 9, &[("f1", "forge_merge", merge.clone())]);
     let main = head(chain, "notes", "main");
-    assert_eq!(
-        answered(chain, thread, "f1"),
-        json!({ "ok": true, "text": format!("Merged #1 → {main}") })
-    );
+    let landed = json!({ "ok": true, "text": format!("Merged #1 → {main}") });
+    assert_eq!(answered(chain, thread, "f1"), landed);
     let asked = forge::Query::Change {
         repo: "notes".into(),
         n: 1,
@@ -178,12 +176,18 @@ fn forge_merge_squash_merges_a_change_and_forge_change_names_the_commit_it_made(
     assert_eq!(shown["merged_as"], json!(main));
     assert_ne!(shown["target_head"], json!(main));
 
-    turn(chain, 13, &[("f2", "forge_merge", merge)]);
-    let again = refusal(chain, thread, "f2");
+    turn(chain, 13, &[("f2", "forge_merge", merge.clone())]);
+    assert_eq!(answered(chain, thread, "f2"), landed);
+
+    let mut at_another_head = merge;
+    at_another_head["expected_from"] = json!(main);
+    turn(chain, 15, &[("f3", "forge_merge", at_another_head)]);
+    let refused = refusal(chain, thread, "f3");
     assert!(
-        again.starts_with("step 2 (op ducktape-industries/forge): "),
-        "{again}"
+        refused.starts_with("step 2 (op ducktape-industries/forge): "),
+        "{refused}"
     );
+    assert!(refused.contains("change 1 was merged by "), "{refused}");
     assert_eq!(head(chain, "notes", "main"), main);
 }
 

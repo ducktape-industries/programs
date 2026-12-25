@@ -768,11 +768,13 @@ fn settings_changed_and_not_saved_stay_their_own_repository_s() {
     assert_eq!(picked(&cx), [false, true]);
     press(&mut cx, "forge-settings-save");
     let sent = cx.host().requests::<SubmitForge>();
-    let [Op::Configure { repo, settings }] = &sent[..] else {
-        panic!("one repository is saved: {sent:?}");
+    let saved = Op::SettingsEdit {
+        repo: "other".into(),
+        head: None,
+        allow_force: None,
+        allow_delete: Some(true),
     };
-    let saved = (settings.allow_force, settings.allow_delete);
-    assert_eq!((repo.as_str(), saved), ("other", (false, true)));
+    assert_eq!(sent, [saved], "one repository is saved");
 }
 
 #[test]

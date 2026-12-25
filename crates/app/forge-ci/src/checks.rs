@@ -263,6 +263,13 @@ pub(crate) fn rerun(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     let check = load_check(ctx, id)?;
     let run = load_run(ctx, check.run)?;
     crate::enrolment::may_run(ctx, &run.repo)?;
+    let checks = of_run(ctx, run.id)?;
+    let runs_again_already = checks.iter().any(|other| {
+        other.job == check.job && other.attempt > check.attempt && other.state.going()
+    });
+    if runs_again_already {
+        return Ok(());
+    }
     if check.state == State::Waiting {
         return Err(wrong_state(format!(
             "check {id} waits for a job or a run before it and is with no runner yet: run again what it waits for"
@@ -274,7 +281,7 @@ pub(crate) fn rerun(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
             run.id
         )));
     }
-    again(ctx, &run, &of_run(ctx, run.id)?, &check)?;
+    again(ctx, &run, &checks, &check)?;
     lines::next_goes(ctx, &run)
 }
 

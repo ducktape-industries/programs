@@ -115,14 +115,40 @@ pub(crate) fn configure(ctx: &ExecCtx, name: &str, settings: Settings) -> Result
     save_repo(ctx, name, &repo)
 }
 
+pub(crate) struct SettingsFields {
+    pub head: Option<Vec<u8>>,
+    pub allow_force: Option<bool>,
+    pub allow_delete: Option<bool>,
+}
+
+pub(crate) fn edit_settings(
+    ctx: &ExecCtx,
+    name: &str,
+    fields: SettingsFields,
+) -> Result<(), Error> {
+    let repo = load_repo(ctx, name)?;
+    let mut settings = repo.settings.clone();
+    if let Some(head) = fields.head {
+        let has_refs = repo.refs_count > 0;
+        if has_refs && load_ref(ctx, name, &head, repo_hash(&repo))?.is_none() {
+            let shown = String::from_utf8_lossy(&head);
+            return Err(not_found(format!(
+                "{name} has no ref {shown} to open on: name one it has"
+            )));
+        }
+        settings.head = head;
+    }
+    settings.allow_force = fields.allow_force.unwrap_or(settings.allow_force);
+    settings.allow_delete = fields.allow_delete.unwrap_or(settings.allow_delete);
+    configure(ctx, name, settings)
+}
+
 pub(crate) fn archive(ctx: &ExecCtx, name: &str, archived: bool) -> Result<(), Error> {
     let repo = load_repo(ctx, name)?;
     let key = name.to_owned();
-    match (archived, crate::state::archived(ctx, name)) {
-        (true, true) => return Err(wrong_state(format!("{name} is archived already"))),
-        (false, false) => return Err(wrong_state(format!("{name} is not archived"))),
-        (true, false) => ARCHIVED.insert(ctx, &key),
-        (false, true) => ARCHIVED.remove(ctx, &key),
+    match archived {
+        true => ARCHIVED.insert(ctx, &key),
+        false => ARCHIVED.remove(ctx, &key),
     }
     save_repo(ctx, name, &repo)
 }
@@ -144,6 +170,7 @@ pub(crate) fn changes_settings(op: &Op) -> bool {
             | Op::RequireStatus { .. }
             | Op::SetMergeDepth { .. }
             | Op::Configure { .. }
+            | Op::SettingsEdit { .. }
             | Op::Protect { .. }
             | Op::SetTrain { .. }
             | Op::Archive { .. }
@@ -156,6 +183,7 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
         | Op::RequireStatus { repo, .. }
         | Op::SetMergeDepth { repo, .. }
         | Op::Configure { repo, .. }
+        | Op::SettingsEdit { repo, .. }
         | Op::Protect { repo, .. }
         | Op::SetTrain { repo, .. }
         | Op::Push { repo, .. }
@@ -210,6 +238,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::RequireStatus { repo, .. }
         | Op::SetMergeDepth { repo, .. }
         | Op::Configure { repo, .. }
+        | Op::SettingsEdit { repo, .. }
         | Op::Protect { repo, .. }
         | Op::SetTrain { repo, .. }
         | Op::Archive { repo, .. } => {

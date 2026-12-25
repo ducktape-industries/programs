@@ -42,9 +42,9 @@ only.
   pack, a branch deleted, a rebase, and closing someone else's change)
   writes it, while the shared record (`p/`) takes every op's activity. Its settings are a
   second owned row (`f/`, kind `forge.settings`), its creator's from `Create`:
-  `Configure`, `Protect`, `RequireReview`, `RequireStatus`, `SetMergeDepth` and `Archive` write that
-  row, so the settings' own policy decides them. A repository created before the settings row has none,
-  and those ops write its custody row as the other ops do.
+  `Configure`, `SettingsEdit`, `Protect`, `RequireReview`, `RequireStatus`, `SetMergeDepth` and
+  `Archive` write that row, so the settings' own policy decides them. A repository created before the
+  settings row has none, and those ops write its custody row as the other ops do.
   A repository's number counter allocates the shared future issue/change number space.
 - Every table is declared once in `contract/src/tables.rs` as a typed `store::Map`/`Set`/`Item`:
   records (repos, refs, changes, reviews), the indexes over them and the counters.
@@ -318,8 +318,8 @@ A repository's writers are whoever its list in the access program allows, at
 (`access_contract::Op::Amend` for one who comes or goes, `Set` for the whole list). A repository created before forge kept that default (it has no row in
 `REPOS_DEFAULTING_TO_OWNER`, `d/`) takes anyone's writes until its owner sets a list. `Push`, `Receive`, `Merge`, `SquashMerge`, `MergeAsk`, `Stage`, `DeleteBranch`, `Prune`, `Retarget` and
 a `ChangeClose` by anyone but the change's author need that key; `Configure`,
-`Protect`, `RequireReview`, `RequireStatus` and `Archive` need `forge::settings_key(repo)`: its owner alone unless
-the owner sets a list there; on a repository from before the default it follows the
+`SettingsEdit`, `Protect`, `RequireReview`, `RequireStatus`, `SetMergeDepth` and `Archive` need
+`forge::settings_key(repo)`: its owner alone unless the owner sets a list there; on a repository from before the default it follows the
 repository's list unless the owner sets one of its own. While the ownership role is bound
 beside access, a write needs both: the access list and the policy of the owned row it writes (the
 repository's custody row, or a change's authorship row), which with no default of its owner's is
@@ -361,20 +361,21 @@ not independent object-retention roots; a surviving change is what needs its OID
 | `RequireReview { repo: r, required: true }` | repository settings writers opt into independent approval of the source for both merge APIs; `ReviewRequired { repo: r }` reads the flag; empty output |
 | `RequireStatus { repo: r, context: "gates.toml#tests".into(), reporter, required: true }` | repository settings writers require that context's `Passed` status from `reporter` on the commit a merge line lands, and `Merge` and `SquashMerge` refuse and `Push` moves none of its protected branches while one is required, and `MergeAsk` refuses a change whose own head carries it `Failed` (`required: false` drops it); `StatusRequired { repo: r, page }` lists them; empty output |
 | `SetMergeDepth { repo: r, depth: 3 }` | repository settings writers say how many changes of each merge line are tested at once, 1 or more, 1 where it was never set; a squash that stands already is kept while the commit it is built on is still the one in front of it; `MergeTested { repo: r, into, page }` reads it; empty output |
-| `Configure { repo: r, settings: Settings::default() }` | owner configures default ref and force/delete policy; empty output |
+| `Configure { repo: r, settings: Settings::default() }` | repository settings writers set every setting at once, whatever stood: the default ref and the force/delete policy; empty output |
+| `SettingsEdit { repo: r, head: None, allow_force: Some(true), allow_delete: None }` | repository settings writers change the settings it names; `None` leaves one unchanged, so two people who change different ones both keep theirs; a `head` the repository has no ref for is `not_found` once it has refs; empty output |
 | `Push { repo: r, request: receive_pack_commands, pack: Some(pack) }` | Git receive-pack: the ref commands in `request`, the objects in the held `pack`; Git's report |
 | `Receive { repo: r, pack: Some(PackFrom { pack, from: 0 }), shallow, refs }` | one run of a push of any size: entries of the held pack from the byte `from`, then the refs in order, as many as the run holds; `Received`: each ref decided, and the byte the next run goes on from |
 | `Stage { repo: r, pack }` | stores the held pack's objects in one run and moves no ref; empty output |
 | `Unstage { repo: r }` | drops the sender's own stages in the repository, a page of them: an upload given up; whether more are left |
 | `ChangeOpen { repo: r, from: feature, into: b"refs/heads/main".to_vec(), title: "Fix parser".into(), body: "Why this changes".into(), reviewers: vec![reviewer] }` | assigns `n`, stores body, announces `Opened`; `OpReply::Change { height, n }` |
 | `ChangeEdit { repo: r, n: 1, title: None, body: Some("Updated rationale".into()), reviewers: None }` | `None` leaves a field unchanged; `Some(vec![])` clears requests; `OpReply::Change` |
-| `ChangeClose { repo: r, n: 1 }` | open to closed, retains both endpoint OIDs and announces `Closed`; `OpReply::Change` |
+| `ChangeClose { repo: r, n: 1 }` | open to closed, retains both endpoint OIDs and announces `Closed`; one closed already stays as it is; `OpReply::Change` |
 | `ReviewSubmit { repo: r, n: 1, review: ReviewDraft { commit_oid: b, base_oid: Some(a), verdict: Verdict::RequestChanges, body: "Please check this".into(), comments: vec![LineComment { path: b"src/lib.rs".to_vec(), side: Side::New, line: 12, body: "Check this bound".into() }] } }` | one immutable review and all comments, announced as `Reviewed`; `OpReply::Review { height, n, id }` |
 | `Merge { repo: r, into: b"refs/heads/main".to_vec(), from: feature, expected_into: a, expected_from: b, result: client_result_oid, change: Some(1) }` | both-head CAS and open to merged together, the change's source branch deleted; `OpReply::Merged { height, oid, change }` |
 | `SquashMerge { repo: r, into: b"refs/heads/main".to_vec(), from: feature, expected_into: a, expected_from: b, message: None, change: Some(1) }` | one squash commit built in consensus on `a`, the same CAS, open to merged together, the change's source branch deleted; `OpReply::Merged { height, oid, change }` |
 | `Rebase { repo: r, n: 1, onto: main, expected_head: b }` | one squash commit of the change on `onto`, and the change's source moved to it under a CAS on `b`; `OpReply::Rebased { height, n, oid }` |
 | `ChangeRepoint { repo: r, n: 1, from: feature }` | the change's source becomes `from`; `OpReply::Change` |
-| `DeleteBranch { repo: r, branch: b"refs/heads/old".to_vec(), expected: a }` | deletes an unprotected branch at `a` that no open change names; empty output |
+| `DeleteBranch { repo: r, branch: b"refs/heads/old".to_vec(), expected: a }` | deletes an unprotected branch at `a` that no open change names; one deleted already changes nothing; empty output |
 | `Prune { repo: r, prefix: b"refs/heads/".to_vec(), after: None, limit: 128 }` | deletes a page of branches whose work landed (the head reaches them, or a merged change landed that exact head) that are unprotected and no open change's source or target, and sends the next page; the next page's cursor or null |
 | `Retarget { repo: r, from: b"refs/heads/dev".to_vec(), into: b"refs/heads/main".to_vec(), after: None, limit: 128 }` | a page of open changes into `dev` target `main` and the next page is sent; the next page's cursor or null |
 | `TellReviews { after: None, limit: 128 }` | a page of open changes with reviewers told to the notifications role where it holds other askers than the change, and the next page is sent; the next page's cursor or null |
@@ -383,7 +384,16 @@ not independent object-retention roots; a surviving change is what needs its OID
 | `SetFileLimit { bytes: Some(10485760) }` | the validators' vote or an account holding forge's name limits each new file in git, in every repository (`None`: lifts the limit); empty output |
 | `Protect { repo: r, branch: b"refs/heads/dev".to_vec(), protected: true }` | adds (`false`: removes) a protected branch; empty output |
 | `Status { repo: r, commit: c, context: "gates.toml#tests".into(), state: CheckState::Passed, url: Some(log) }` | the sender's status of `c` in that context; empty output |
-| `Archive { repo: r, archived: true }` | archives the repository (`false`: restores it); empty output |
+| `Archive { repo: r, archived: true }` | archives the repository (`false`: restores it); one that stands so already changes nothing; empty output |
+
+Two people, or one person on two devices, may ask for one thing. `src/already.rs` decides before an
+op runs whether what it asks for stands already, for each op a second run of which would refuse, tell
+everyone again or throw tested squashes away: `Archive`, `RequireStatus`, `DeleteBranch` of a branch
+that was deleted, `ChangeClose`, `MergeLeave`, `MergeAsk`, a `Merge` or a `SquashMerge` without a
+message of its own of a change that landed from the same head, and a `ReviewSubmit` that repeats its
+sender's newest review there word for word, an `Approve` or a `RequestChanges`. Such an op is judged
+as it always is, answers what stands, and nobody is told again. An op on a change that ended
+otherwise is refused `wrong_state`, naming who merged or closed it.
 
 A push's objects never ride inside its frame. The client puts git's pack as a
 blob of kind `pack` (`forge::PACK_KIND`) with `ducktape blob put FILE --kind
@@ -455,7 +465,8 @@ With `RequireStatus { context, reporter, required: true }`, `Merge` and `SquashM
 `wrong_state`, pointing to the merge line. `MergeAsk { repo, n, expected_from }` (whoever the
 repository's policy admits, under the same review requirement as a merge) puts change `n` at the
 end of its target's line while its source is still at `expected_from`. Changes land in the order
-they were asked.
+they were asked. An ask for a change that waits there at that head keeps its place, one for a change
+that landed from it answers `Merged`, and neither tells anyone again.
 
 A change whose own head failed a required check does not enter: its squash would most likely fail
 the same one, and every squash tested behind it would be built and tested again without it. The ask
@@ -491,8 +502,9 @@ behind it do:
 - **The front change lands.** The next one is the front, on a squash that stands on the target's new
   head already: its test goes on, or it lands at once where that passed before.
 - **A change leaves**, by its test, by a head that failed before its turn, by a moved source, by a
-  close or by `MergeLeave { repo, n }` (its author, or whom the repository's policy admits). `Left { repo, n, into, reason }` is told (after
-  `Closed` or `Merged` when the change ended). The squashes behind it held it, so each is built and
+  close or by `MergeLeave { repo, n }` (its author, or whom the repository's policy admits).
+  `Left { repo, n, into, reason }` is told (after `Closed` or `Merged` when the change ended), and
+  after a `MergeLeave` its reason names who sent it. The squashes behind it held it, so each is built and
   tested again; those in front of it are not.
 - **One behind the front fails.** Nothing happens until it is the front, since the fault may be of
   a change in front of it that is yet to fail. So its failed check asks nobody to look
@@ -747,8 +759,7 @@ rules and statuses alike, so its open changes stay as they are. `Create`
 of its name still answers that the name is taken. Every query answers as before,
 the git wire (`Advertise`, `Upload`, `Closure`, `History`, `Shallow`) included, so a clone, a fetch or a
 pinned dependency keeps working. `Archive { archived: false }` restores it: it is
-listed again and takes writes again. Archiving an archived repository, or
-restoring one that is not, is `wrong_state`.
+listed again and takes writes again.
 
 ### A change's new heads
 

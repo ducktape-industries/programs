@@ -756,9 +756,12 @@ impl SettingsForm {
         self.allow_delete = differs(asked.allow_delete, saved.allow_delete);
     }
 
+    pub(crate) fn changes_a_setting(&self) -> bool {
+        self.head.is_some() | self.allow_force.is_some() | self.allow_delete.is_some()
+    }
+
     pub(crate) fn is_written(&self) -> bool {
-        let is_changed = self.head.is_some() | self.allow_force.is_some();
-        is_changed | self.allow_delete.is_some() | !self.grant.is_blank()
+        self.changes_a_setting() | !self.grant.is_blank()
     }
 
     pub(crate) fn sought(&self) -> Option<String> {

@@ -1,7 +1,7 @@
 //! The change ops: open, edit, close, review and merge. Acceptance reads
 //! refs and records, and the commit a merge lands or a rebase rewrites.
 
-use identity_contract::RequireAccount as _;
+use identity_contract::{CallsAccount as _, RequireAccount as _};
 use std::collections::BTreeSet;
 
 use ::program::Env;
@@ -104,7 +104,7 @@ pub(crate) fn edit(ctx: &ExecCtx, repo: &str, n: u64, fields: Edit) -> Result<Op
     let env = ctx.env();
     load_repo(ctx, repo)?;
     let mut change = load_change(ctx, repo, n)?;
-    require_open(&change)?;
+    require_open(ctx, &change)?;
     if let Some(title) = fields.title {
         check_title(&title)?;
         change.title = title;
@@ -147,7 +147,7 @@ pub(crate) fn close(
 ) -> Result<OpReply, Error> {
     let env = ctx.env();
     let mut change = load_change(ctx, repo, n)?;
-    require_open(&change)?;
+    require_open(ctx, &change)?;
     let heads = crate::change_heads::load(ctx, repo, &change)?;
     crate::state::CLOSED_HEADS.put(ctx, &(repo.to_owned(), n), &heads);
     change.state = ChangeState::Closed;
@@ -167,22 +167,26 @@ pub(crate) fn close(
     })
 }
 
-pub(crate) fn submit_review(
-    ctx: &ExecCtx,
-    actor: &Principal,
-    repo: &str,
-    n: u64,
-    mut draft: ReviewDraft,
-) -> Result<OpReply, Error> {
-    let env = ctx.env();
-    let record = load_repo(ctx, repo)?;
-    let mut change = load_change(ctx, repo, n)?;
-    let hash = repo_hash(&record);
+pub(crate) fn as_kept(hash: Hash, mut draft: ReviewDraft) -> Result<ReviewDraft, Error> {
     draft.commit_oid = parse_oid(hash, &draft.commit_oid)?.to_hex();
     draft.base_oid = draft
         .base_oid
         .map(|hex| parse_oid(hash, &hex).map(|oid| oid.to_hex()))
         .transpose()?;
+    Ok(draft)
+}
+
+pub(crate) fn submit_review(
+    ctx: &ExecCtx,
+    actor: &Principal,
+    repo: &str,
+    n: u64,
+    draft: ReviewDraft,
+) -> Result<OpReply, Error> {
+    let env = ctx.env();
+    let record = load_repo(ctx, repo)?;
+    let mut change = load_change(ctx, repo, n)?;
+    let draft = as_kept(repo_hash(&record), draft)?;
     check_comments(&draft)?;
     let id = next(change.review_count)?;
     let review = Review {
@@ -242,14 +246,14 @@ pub(crate) fn merge_heads(
     let result = parse_oid(hash, &merge.result)?;
     root_tree(&ObjectStore::new(ctx), &result)?;
     let ends = (merge.into.as_slice(), &merge.from);
-    heads_still_at_merge_inputs(ctx, repo, hash, ends, (expected_into, expected_from))?;
-    if result == expected_into || expected_from == expected_into {
-        return Err(wrong_state("merge does not advance the target"));
-    }
     let change = merge
         .change
         .map(|n| open_change_on_endpoints(ctx, repo, hash, n, ends))
         .transpose()?;
+    heads_still_at_merge_inputs(ctx, repo, hash, ends, (expected_into, expected_from))?;
+    if result == expected_into || expected_from == expected_into {
+        return Err(wrong_state("merge does not advance the target"));
+    }
     require_review(ctx, repo, change.as_ref(), expected_from)?;
     crate::line::refuse_outside_the_line(ctx, repo)?;
     if let Some(change) = change {
@@ -355,15 +359,25 @@ fn open_change_on_endpoints(
     (into, from): (&[u8], &Revision),
 ) -> Result<Change, Error> {
     let change = load_change(ctx, repo, n)?;
-    require_open(&change)?;
-    let same_source = match (&change.from, from) {
-        (Revision::Oid(a), Revision::Oid(b)) => parse_oid(hash, a)? == parse_oid(hash, b)?,
-        (a, b) => a == b,
-    };
-    if change.into != into || !same_source {
-        return Err(invalid("merge endpoints differ from the change"));
+    require_open(ctx, &change)?;
+    if change.into != into || !same_source(hash, &change.from, from)? {
+        let source = match &change.from {
+            Revision::Ref(name) => String::from_utf8_lossy(name),
+            Revision::Oid(oid) => oid.into(),
+        };
+        return Err(invalid(format!(
+            "merge endpoints differ from the change: change {n} goes from {source} into {} now",
+            String::from_utf8_lossy(&change.into)
+        )));
     }
     Ok(change)
+}
+
+pub(crate) fn same_source(hash: Hash, kept: &Revision, asked: &Revision) -> Result<bool, Error> {
+    Ok(match (kept, asked) {
+        (Revision::Oid(a), Revision::Oid(b)) => parse_oid(hash, a)? == parse_oid(hash, b)?,
+        (a, b) => a == b,
+    })
 }
 
 pub(crate) fn merged(
@@ -434,14 +448,14 @@ pub(crate) fn squash(
     let expected_into = parse_oid(hash, &squash.expected_into)?;
     let expected_from = parse_oid(hash, &squash.expected_from)?;
     let ends = (squash.into.as_slice(), &squash.from);
-    heads_still_at_merge_inputs(ctx, repo, hash, ends, (expected_into, expected_from))?;
-    if expected_from == expected_into {
-        return Err(wrong_state("merge does not advance the target"));
-    }
     let change = match squash.change {
         Some(n) => Some(open_change_on_endpoints(ctx, repo, hash, n, ends)?),
         None => None,
     };
+    heads_still_at_merge_inputs(ctx, repo, hash, ends, (expected_into, expected_from))?;
+    if expected_from == expected_into {
+        return Err(wrong_state("merge does not advance the target"));
+    }
     require_review(ctx, repo, change.as_ref(), expected_from)?;
     crate::line::refuse_outside_the_line(ctx, repo)?;
     let of = SquashOf {
@@ -512,7 +526,7 @@ pub(crate) fn squash_for_line(
     target: Oid,
 ) -> Result<Oid, Error> {
     let change = load_change(ctx, repo, waiting.n)?;
-    require_open(&change)?;
+    require_open(ctx, &change)?;
     let of = SquashOf {
         change: Some(&change),
         message: None,
@@ -595,7 +609,7 @@ pub(crate) fn rebase(
     let record = load_repo(ctx, repo)?;
     let hash = repo_hash(&record);
     let mut change = load_change(ctx, repo, request.n)?;
-    require_open(&change)?;
+    require_open(ctx, &change)?;
     let head = parse_oid(hash, &request.expected_head)?;
     if resolve(ctx, repo, &change.from, hash)? != head {
         return Err(stale("the change's head moved; read it again"));
@@ -672,7 +686,7 @@ pub(crate) fn repoint(ctx: &ExecCtx, repo: &str, n: u64, from: Revision) -> Resu
     let env = ctx.env();
     let record = load_repo(ctx, repo)?;
     let mut change = load_change(ctx, repo, n)?;
-    require_open(&change)?;
+    require_open(ctx, &change)?;
     check_endpoints(&change.into, &from)?;
     let hash = repo_hash(&record);
     let source = resolve(ctx, repo, &from, hash)?;
@@ -833,13 +847,20 @@ fn count_verdict(counts: &mut ReviewCounts, verdict: Verdict) -> Result<(), Erro
     Ok(())
 }
 
-pub(crate) fn require_open(change: &Change) -> Result<(), Error> {
-    if change.state != ChangeState::Open {
-        return Err(wrong_state(
-            "change is not open: open a new change for further work",
-        ));
-    }
-    Ok(())
+pub(crate) fn require_open(ctx: &QueryCtx, change: &Change) -> Result<(), Error> {
+    let (ended, who) = match change.state {
+        ChangeState::Open => return Ok(()),
+        ChangeState::Merged => ("merged", &change.merged_by),
+        ChangeState::Closed => ("closed", &change.closed_by),
+    };
+    let by = match who.as_ref().and_then(Principal::account) {
+        Some(account) => format!(" by {}", ctx.called(account)?),
+        None => String::new(),
+    };
+    Err(wrong_state(format!(
+        "change {} was {ended}{by} already: open a new change for further work",
+        change.n
+    )))
 }
 
 fn enforce_record_size(ctx: &QueryCtx, record: &impl borsh::BorshSerialize) -> Result<(), Error> {

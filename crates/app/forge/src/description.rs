@@ -96,6 +96,24 @@ pub fn describe(op: &Op) -> Description {
                 ),
             ],
         ),
+        Op::SettingsEdit {
+            repo,
+            head,
+            allow_force,
+            allow_delete,
+        } => {
+            let allows = |allowed: &bool| Value::Text(allowed.to_string());
+            let changed = [
+                head.as_ref().map(|head| field("head", text(head))),
+                allow_force
+                    .as_ref()
+                    .map(|it| field("allow force", allows(it))),
+                allow_delete
+                    .as_ref()
+                    .map(|it| field("allow delete", allows(it))),
+            ];
+            ("Configure", repo, changed.into_iter().flatten().collect())
+        }
         Op::Push {
             repo,
             request,

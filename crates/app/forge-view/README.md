@@ -112,10 +112,11 @@ comment anchors remain separate from the document body.
   alone, since it may have landed. A write shows on the screen of what it was for (`Scope`: a
   repository's changes or settings, a change, its reply) and on no other.
 - The desktop's settings (`SettingsForm`), one for each repository under its name
-  (`Forge::settings_forms`), hold only what the reader changed, drawn and sent over what forge last
-  answered, so Save keeps what someone else changed meanwhile and never carries one repository's
-  change to another. One goes once it is saved or its Settings tab is pressed again, all of them once
-  the session names another account.
+  (`Forge::settings_forms`), hold only what the reader changed, drawn over what forge last answered.
+  Save sends those choices alone (`SettingsEdit`) and nothing where none differs from what stands, so
+  what someone else changed meanwhile is kept and one repository's change never reaches another. One
+  goes once it is saved or its Settings tab is pressed again, all of them once the session names
+  another account.
 - `sync.rs` and `queries.rs`: reads are a cache keyed by the query itself; `sync`
   asks what the screen needs and drops what it left.
 - `navigate.rs`, `actions.rs`, `review.rs`, `tree.rs`: what an event changes.
@@ -143,9 +144,10 @@ comment anchors remain separate from the document body.
   pack and pushes it as the reader: onto a new branch from the commit the
   edit began at, with a change opened into the browsed one, or straight onto
   the browsed branch while the file there is still the blob the edit began
-  from. A branch that moved refuses, and the dialog then offers a new branch;
-  any other refusal shows forge's reason, in the notice too once the reader is elsewhere, and a
-  commit that lands then moves nobody. Each file edited stands by itself
+  from. A branch that moved refuses, and one someone deleted meanwhile is said
+  before anything is sent; the words stay and the dialog then offers a new
+  branch. Any other refusal shows forge's reason, in the notice too once the reader is elsewhere, and
+  a commit that lands then moves nobody. Each file edited stands by itself
   (`Editor::edits`), under its account, repository and the ref it began on: its
   tab stays open until it is committed or cancelled. Binary and oversize files
   have no Edit. Its time is the node's (`chain.status`).
@@ -191,7 +193,8 @@ press ends it:
 
 - Nobody turned CI on for the repository. Whoever may change its settings turns it on, which also
   starts what opening this change would have, or says CI begins with the next push where that is
-  nothing; anyone else reads who can turn it on.
+  nothing and the head has no check from someone who turned it on first; anyone else reads who can
+  turn it on.
 - CI is on and none of them ran at the change's head. Whoever may push starts them; anyone else reads
   who can.
 

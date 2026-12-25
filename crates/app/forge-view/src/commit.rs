@@ -293,10 +293,10 @@ async fn commit(host: Host, order: Order) -> Result<Pushed, Error> {
     }
 }
 
-/// Who commits, and where the branch browsed stands.
+/// Who commits, and where the branch browsed stands: nowhere once someone deleted it.
 pub(crate) struct Committer {
     pub(crate) hash: Hash,
-    pub(crate) head: String,
+    pub(crate) head: Option<String>,
     pub(crate) name: String,
     pub(crate) email: String,
 }
@@ -330,6 +330,18 @@ impl Editor {
             ));
             return;
         }
+        let onto = match new_branch {
+            true => Some(began),
+            false => by.head,
+        };
+        let Some(head) = onto else {
+            form.saving = Some(Saving::Failed(format!(
+                "{} was deleted since this edit began: commit it to a new branch instead",
+                crate::words::ref_label(&browsed)
+            )));
+            form.destination = Destination::NewBranch;
+            return;
+        };
         form.saving = Some(Saving::Working);
         let target = match new_branch {
             true => format!("refs/heads/{branch}").into_bytes(),
@@ -338,10 +350,7 @@ impl Editor {
         let order = Order {
             repo,
             hash: by.hash,
-            head: match new_branch {
-                true => began,
-                false => by.head,
-            },
+            head,
             base,
             target: target.clone(),
             new_branch,
@@ -416,11 +425,14 @@ impl Editor {
 
 impl Forge {
     pub(crate) fn commit_edit(&mut self, cx: &mut Context<Self>) {
-        let (Some(head), Some((info, _)), Some(me)) =
-            (self.head_oid(), self.repo(), self.me_principal())
-        else {
+        let (Some((info, _)), Some(me)) = (self.repo(), self.me_principal()) else {
             return;
         };
+        let head = self.head_oid();
+        let is_unread = head.is_none() && !self.resolves();
+        if is_unread {
+            return;
+        }
         let by = Committer {
             hash: hash_of(info.repo.hash),
             head,
