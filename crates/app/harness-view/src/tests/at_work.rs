@@ -1,6 +1,7 @@
 //! Who is at work is harness's to say, and what each does its turn's: an agent whose row asks no model
 //! while a call it made still runs, or while a voice is written down for it, is at work wherever it is
 //! drawn, and is said to run a tool only where one runs.
+use super::conversation::tells;
 use super::work::by_work;
 use super::*;
 
@@ -111,8 +112,8 @@ fn one_that_works_and_runs_no_tool_is_said_to_think_wherever_it_is_drawn() {
 
     let (mut cx, _) = shown(a_voice_is_written_down_for_it(), false, |_| {});
     opens_the_conversation(&mut cx);
-    assert!(cx.has_text("Working now"), "{:?}", cx.texts());
-    assert!(cx.has_text("thinking"), "{:?}", cx.texts());
+    presses(&mut cx, &["conversation-tab-progress"]);
+    tells(&cx, "conversation-progress", &["Working now", "thinking"]);
     opens_its_usage(&mut cx);
     says(&cx, "thread-strip", &["Working", "Thinking"]);
 }
