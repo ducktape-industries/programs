@@ -2,7 +2,7 @@
 //! model call, checked against the live schemas; one that does not load says why in the system
 //! prompt, and a step refused mid-run says which.
 
-use super::forge_tools::{answered, head, refusal, seeded, turn, world as forged};
+use super::forge_tools::{answered, called_for, head, refusal, seeded, turn, world as forged};
 use super::*;
 
 const MERGE: &str = r#"name = "forge_merge"
@@ -28,7 +28,7 @@ as = "merged"
 text = "Merged #$number → $merged.merged.oid"
 "#;
 
-const CHANNEL: &str = r#"name = "channel_name"
+pub(super) const CHANNEL: &str = r#"name = "channel_name"
 description = "A chat channel's name."
 
 [input]
@@ -317,50 +317,46 @@ fn an_agents_own_tool_file_takes_the_place_of_a_shared_one_and_its_query_answers
     );
 }
 
-fn tool_file_reads(chain: &MockChain) -> std::rc::Rc<std::cell::Cell<usize>> {
-    let host = chain.host(PROGRAM);
-    let files_id = ::program::ProgramId::from(files::PROGRAM);
-    let current = host.borrow_mut().siblings.remove(&files_id).unwrap();
-    let reads = std::rc::Rc::new(std::cell::Cell::new(0));
-    let counted = reads.clone();
-    let counting: ::program::Sibling = Box::new(move |env, request| {
-        if let Ok(files::Query::Read { path, .. }) = abi::decode::<files::Query>(request)
-            && path.starts_with("/shared/tools/")
-        {
-            counted.set(counted.get() + 1);
-        }
-        current(env, request)
-    });
-    host.borrow_mut().siblings.insert(files_id, counting);
-    reads
-}
+pub(super) const CHANNEL_FILE: &str = "/shared/tools/channel_name.toml";
 
 #[test]
 fn a_model_call_reads_no_tool_file_again_until_its_folder_changes() {
     let world = tooled();
     let chain = &world.chain;
-    commit(chain, ADA, "/shared/tools/channel_name.toml", CHANNEL);
-    let reads = tool_file_reads(chain);
-    world.opened("m1", "name a channel", Some(WINDOW));
-    let folder = reads.get();
-    assert!(folder > 0);
+    commit(chain, ADA, CHANNEL_FILE, CHANNEL);
+    chain.stow_away(&copies::chunk(CHANNEL.as_bytes()));
+    let hears = |id: &str, text: &str| {
+        world.post_owing(ADA, "general", id, &format!("<@{}> {text}", world.agent));
+    };
+    hears("m1", "name a channel");
+    assert!(copies::files_are_asked(chain), "a new folder is read");
+    copies::files_answer(chain);
+    world.answered();
+    chain.at(2, 0);
+    learn(chain, Some(WINDOW));
     let done = json!([{ "type": "text", "text": "Hi." }]);
 
     chain.at(3, 0);
     model_says(chain, done.clone(), "end_turn");
     commit(chain, ADA, "/shared/notes.md", "the files moved on");
     chain.at(4, 0);
-    world.mention("m2", "again");
+    hears("m2", "again");
+    let read_again = copies::files_are_asked(chain);
+    assert!(!read_again, "an unchanged tool file was read again");
+    world.answered();
     let (tools, _) = sent(chain);
     assert_eq!(named(&tools, "channel_name").len(), 1);
-    assert_eq!(reads.get(), folder, "an unchanged tool file was read again");
 
     chain.at(5, 0);
     model_says(chain, done, "end_turn");
     let changed = CHANNEL.replace("A chat channel's name.", "What a room is called.");
-    commit(chain, ADA, "/shared/tools/channel_name.toml", &changed);
+    commit(chain, ADA, CHANNEL_FILE, &changed);
+    chain.stow_away(&copies::chunk(changed.as_bytes()));
     chain.at(6, 0);
-    world.mention("m3", "once more");
+    hears("m3", "once more");
+    assert!(copies::files_are_asked(chain), "a changed file is read");
+    copies::files_answer(chain);
+    world.answered();
     let (tools, _) = sent(chain);
     let [tool] = named(&tools, "channel_name").try_into().unwrap();
     let description = tool["description"].as_str().unwrap();
@@ -368,42 +364,85 @@ fn a_model_call_reads_no_tool_file_again_until_its_folder_changes() {
         description.starts_with("What a room is called."),
         "{description}"
     );
-    assert_eq!(reads.get(), 2 * folder);
-}
-
-#[test]
-fn a_query_of_an_agents_tools_asks_nothing_a_halo_built_before_storages_does_not_know() {
-    let world = tooled();
-    let chain = &world.chain;
-    commit(chain, ADA, "/shared/tools/channel_name.toml", CHANNEL);
-    let asked = || chain.host(PROGRAM).borrow().work.blob_stowed;
-    let before = asked();
-    let listed = agent_tools(&world);
-    let read = listed.tools.iter().any(|tool| tool.name == "channel_name");
-    assert!(read, "{:?}", listed.problems);
-    assert_eq!(asked(), before);
 }
 
 #[test]
 fn a_tool_folder_is_checked_again_when_a_programs_code_changes() {
     let world = tooled();
     let chain = &world.chain;
-    commit(chain, ADA, "/shared/tools/channel_name.toml", CHANNEL);
-    let reads = tool_file_reads(chain);
-    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    commit(chain, ADA, CHANNEL_FILE, CHANNEL);
+    world.opened("m1", "name a channel", Some(WINDOW));
+    let host = chain.host(PROGRAM);
+    let ctx = host.exec(chain.env(PROGRAM));
+    let copies_read = || host.borrow().work.blob_gets;
     let mut roster = crate::schema::roster(&ctx).unwrap();
+    let start = copies_read();
     let loaded = crate::tools::file::load(&ctx, world.agent, &roster);
-    let folder = reads.get();
+    assert_eq!(copies_read(), start, "an unchanged folder was read again");
     let written =
         |tool: &&crate::tools::file::Offered| matches!(tool.source, ToolSource::File { .. });
     let written = loaded.tools.iter().filter(written).count();
-    assert_eq!(written, folder, "{:?}", loaded.problems);
-    crate::tools::file::load(&ctx, world.agent, &roster);
-    assert_eq!(reads.get(), folder);
+    assert!(written > 0, "{:?}", loaded.problems);
     let (last, first) = (roster[1].1, &mut roster[0].1);
     *first = last;
     crate::tools::file::load(&ctx, world.agent, &roster);
-    assert_eq!(reads.get(), 2 * folder);
+    assert_eq!(copies_read() - start, written as u64);
+}
+
+#[test]
+fn a_tool_harness_listed_before_it_kept_copies_has_its_file_read_before_it_runs() {
+    let world = tooled();
+    let chain = &world.chain;
+    commit(chain, ADA, CHANNEL_FILE, CHANNEL);
+    let thread = world.opened("m1", "name a channel", Some(WINDOW));
+    {
+        let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+        crate::copies::COPIES.remove(&ctx, &CHANNEL_FILE.to_owned());
+    }
+    let asked = json!({ "channel": "general" });
+    turn(chain, 3, &[("q1", "channel_name", asked)]);
+    assert_eq!(
+        answered(chain, thread, "q1"),
+        json!({ "ok": true, "text": "general is called general" })
+    );
+}
+
+const PROPOSED: &str = r#"name = "proposed"
+description = "Open a change titled with what a file holds."
+
+[input]
+path = { type = "string", description = "the file" }
+
+[[step]]
+query = "ducktape-industries/files"
+body = { read = { path = "$path", offset = 0, len = 64 } }
+as = "file"
+
+[[step]]
+op = "ducktape-industries/forge"
+body = { change_open = { repo = "notes", from = { ref = { utf8 = "refs/heads/dev" } }, into = { utf8 = "refs/heads/main" }, title = "$file.contents.bytes", body = "", reviewers = [] } }
+"#;
+
+#[test]
+fn a_step_that_reads_a_file_ahead_of_an_op_reads_it_outside_the_block() {
+    let world = tooled();
+    let chain = &world.chain;
+    let (path, title) = ("/shared/title.md", "Open the gate");
+    commit(chain, ADA, "/shared/tools/proposed.toml", PROPOSED);
+    commit(chain, ADA, path, title);
+    let thread = world.opened("m1", "open it", Some(WINDOW));
+    seeded(&world, thread);
+    chain.stow_away(&copies::chunk(title.as_bytes()));
+    called_for(chain, 7, &[("c1", "proposed", json!({ "path": path }))]);
+    assert!(copies::files_are_asked(chain));
+    copies::files_answer(chain);
+    answered(chain, thread, "c1");
+    assert_eq!(changed(chain, 1).title, abi::hex(title.as_bytes()));
+
+    let missing = json!({ "path": "/shared/none.md" });
+    turn(chain, 9, &[("c2", "proposed", missing)]);
+    let why = refusal(chain, thread, "c2");
+    assert!(why.contains("query ducktape-industries/files"), "{why}");
 }
 
 const CONTROL: &str = r#"name = "control"

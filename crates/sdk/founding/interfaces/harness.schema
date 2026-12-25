@@ -85,6 +85,17 @@
       }
     ],
     [
+      "(String, Option<u64>)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Option<u64>"
+          ]
+        }
+      }
+    ],
+    [
       "(String, String)",
       {
         "tuple": {
@@ -157,6 +168,17 @@
           "elements": [
             "u64",
             "Place"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, Standing)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Standing"
           ]
         }
       }
@@ -630,6 +652,11 @@
               5,
               "Hearing",
               "Among__Hearing"
+            ],
+            [
+              6,
+              "Unheard",
+              "Among__Unheard"
             ]
           ]
         }
@@ -677,6 +704,14 @@
     ],
     [
       "Among__Streaming",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Among__Unheard",
       {
         "struct": {
           "fields": "empty"
@@ -5786,6 +5821,29 @@
       }
     ],
     [
+      "NotTaken",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tagger",
+                "u64"
+              ],
+              [
+                "part",
+                "(String, Option<u64>)"
+              ],
+              [
+                "stopped",
+                "Vec<(u64, Standing)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Object",
       {
         "struct": {
@@ -6199,6 +6257,11 @@
               107,
               "ChangeExtensions",
               "Op__ChangeExtensions"
+            ],
+            [
+              108,
+              "HearKept",
+              "Op__HearKept"
             ]
           ]
         }
@@ -6748,6 +6811,25 @@
               [
                 "text",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__HearKept",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "place",
+                "u64"
               ]
             ]
           }
@@ -8120,6 +8202,26 @@
               1,
               "Some",
               "Named"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<NotTaken>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "NotTaken"
             ]
           ]
         }
@@ -10589,6 +10691,37 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Passed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "author",
+                "Principal"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "room",
+                "String"
+              ],
+              [
+                "takers",
+                "Vec<Taker>"
+              ],
+              [
+                "not_taken",
+                "Option<NotTaken>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -17441,6 +17574,10 @@
                 "Copy"
               ],
               [
+                "unheard/",
+                "Unheard"
+              ],
+              [
                 "hidden/",
                 "Hidden"
               ],
@@ -18179,6 +18316,25 @@
           "fields": {
             "unnamed_fields": [
               "BlobId"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Taker",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "heard_first_at",
+                "Vec<String>"
+              ]
             ]
           }
         }
@@ -19464,6 +19620,98 @@
       }
     ],
     [
+      "Unheard",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Change",
+              "Unheard__Change"
+            ],
+            [
+              1,
+              "Post",
+              "Unheard__Post"
+            ],
+            [
+              2,
+              "Given",
+              "Unheard__Given"
+            ],
+            [
+              3,
+              "Rest",
+              "Unheard__Rest"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Unheard__Change",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Change"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Unheard__Given",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Unheard__Post",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Passed"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Unheard__Rest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Until",
       {
         "enum": {
@@ -20467,6 +20715,19 @@
       }
     ],
     [
+      "Vec<(u64, Standing)>",
+      {
+        "sequence": {
+          "elements": "(u64, Standing)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(u64, String)>",
       {
         "sequence": {
@@ -21225,6 +21486,19 @@
       {
         "sequence": {
           "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Taker>",
+      {
+        "sequence": {
+          "elements": "Taker",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -45,14 +45,15 @@ impl Tool for View {
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: ViewArgs) -> Result<Run, Error> {
-        let Some(at) = resolved(ctx, seat.agent, snapshot(&args.snapshot)?)? else {
+        let named = snapshot(&args.snapshot)?;
+        let Some(at) = resolved(ctx, seat.agent, named)? else {
             return Err(not_found(
                 "files holds nothing yet: commit an image file before trying to view it",
             ));
         };
         let path = args.path;
         let Some(EntryInfo {
-            node: Node::File { size, .. },
+            node: Node::File { .. },
             ..
         }) = stat(ctx, seat.agent, &path, Some(&at))?
         else {
@@ -60,7 +61,7 @@ impl Tool for View {
         };
         let (thread, call) = (seat.thread, seat.call.to_owned());
         let seen = path.clone();
-        with_file(ctx, seat.agent, seen, Some(at), move |ctx, bytes| {
+        with_file(ctx, seat.agent, seen, named, move |ctx, at, bytes| {
             let format = pictures::format(&bytes);
             let media = match format {
                 Some(format) => format.media(),
@@ -74,7 +75,7 @@ impl Tool for View {
             let mut answer = json!({
                 "path": path,
                 "snapshot": blob(&at),
-                "size": size,
+                "size": bytes.len(),
                 "media_type": media,
             });
             let side = format.and_then(|format| pictures::dimensions(&bytes, format));
@@ -298,18 +299,19 @@ fn given(
     if names_no_picture {
         return Ok(Vec::new());
     }
-    let Some(at) = resolved(ctx, agent, snapshot(&args.snapshot)?)? else {
+    let named = snapshot(&args.snapshot)?;
+    if resolved(ctx, agent, named)?.is_none() {
         return Err(not_found(
             "files holds nothing yet, so no reference or mask can be read",
         ));
-    };
-    Ok(pictures.map(|path| (path.clone(), Some(at))).collect())
+    }
+    Ok(pictures.map(|path| (path.clone(), named)).collect())
 }
 
-fn pictured(args: &GenerateArgs, files: Vec<Vec<u8>>) -> Result<Given, Error> {
+fn pictured(args: &GenerateArgs, files: Vec<(BlobId, Vec<u8>)>) -> Result<Given, Error> {
     let mut files = files.into_iter();
     let mut picture = |path: &String| -> Result<(String, String), Error> {
-        let bytes = files.next().unwrap_or_default();
+        let bytes = files.next().map(|(_, bytes)| bytes).unwrap_or_default();
         let Some(format) = pictures::format(&bytes) else {
             return Err(invalid(format!(
                 "no image was drawn: {path} is not a png, jpeg, gif or webp image"

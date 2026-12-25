@@ -67,6 +67,10 @@ pub struct MockState {
     pub unread: BTreeSet<(ProgramId, String)>,
     /// What the network keeps of its stowed blobs, which a test of a network with a storage sets.
     pub stowed: BTreeMap<BlobId, Stowed>,
+    /// Whether the network lists a storage, so that a block is refused each body its program says
+    /// no block reads ([`MockChain::list_a_storage`](crate::MockChain::list_a_storage)).
+    pub storage: bool,
+    pub(crate) read_apart: BTreeSet<Keeper>,
     pub stowage: Stowage,
     /// The programs whose blocks read bodies a storage would have refused them.
     pub readers: Vec<ProgramId>,
@@ -94,6 +98,13 @@ pub struct MockState {
     pub client: Option<String>,
     pub replayed: Option<abi::Root>,
     pub placed: bool,
+}
+
+/// Who has a body that no block reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Keeper {
+    Members,
+    Storages,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -541,6 +552,13 @@ impl MockHost {
         }
         let in_custody = self.kept_by_a_bundle(env, in_op, &op);
         let mut mock = self.borrow_mut();
+        let apart = match &op {
+            HostOp::BlobGet(id) | HostOp::BlobRead { id, .. } => mock.keeper(&env.program, id),
+            _ => None,
+        };
+        if let Some(keeper) = apart.filter(|_| !in_a_block) {
+            mock.read_apart.insert(keeper);
+        }
         match op {
             HostOp::Get(key) => {
                 mock.work.gets += 1;
@@ -560,9 +578,7 @@ impl MockHost {
                 mock.work.scanned += entries.len() as u64;
                 HostReply::Entries(entries)
             }
-            HostOp::BlobGet(id) | HostOp::BlobRead { id, .. }
-                if in_a_block && mock.is_unread(&id) =>
-            {
+            HostOp::BlobGet(_) | HostOp::BlobRead { .. } if in_a_block && apart.is_some() => {
                 HostReply::Refused(abi::Refusal::new(
                     code::WRONG_STATE,
                     "held as one no block reads: read it outside a block, through $reads",
@@ -873,8 +889,13 @@ impl MockState {
         Some(held)
     }
 
-    fn is_unread(&self, id: &BlobId) -> bool {
-        self.stowed.get(id).is_some_and(Stowed::unread)
+    fn keeper(&self, program: &ProgramId, id: &BlobId) -> Option<Keeper> {
+        if self.stowed.get(id).is_some_and(Stowed::unread) {
+            return Some(Keeper::Storages);
+        }
+        let blob = self.held(id).filter(|_| self.storage)?;
+        let said = (program.clone(), blob.kind.clone());
+        self.unread.contains(&said).then_some(Keeper::Members)
     }
 
     fn stow(&mut self, Unstowed { id, kind, len }: Unstowed, height: u64) {

@@ -2,7 +2,8 @@
 //! with its fixed answer); results enter as inputs of their own, held until their reply is recorded,
 //! a nil tool's only on failure. A tool may show partial input and take it back if the reply restarts.
 use ::program::{
-    BlobId, Cause, Ctx, Error, ExecCtx, HashKind, QueryCtx, Ticket, all, unauthorized, wrong_state,
+    AccountNumber, BlobId, Cause, Ctx, Error, ExecCtx, HashKind, QueryCtx, Ticket, all,
+    unauthorized, wrong_state,
 };
 use abi::role::reads;
 use serde_json::Value;
@@ -473,12 +474,12 @@ pub(crate) async fn void_reply(ctx: &Ctx, id: u64) -> Result<Settled, Error> {
             continue;
         };
         match row.state {
-            CallState::Showing => {
+            CallState::Showing | CallState::Relaying => {
                 taken_back(ctx, id, &row.id, why).await?;
                 voided(ctx, id, &row.id)?;
                 settled = settled.and(release(ctx, id)?);
             }
-            CallState::Relaying | CallState::Writing => {
+            CallState::Writing => {
                 if crate::gather::children(ctx, id, &row.id)?.is_some() {
                     voided(ctx, id, &row.id)?;
                 }
@@ -646,7 +647,13 @@ fn opened_showing(
 }
 
 pub(crate) async fn dispatch(ctx: &Ctx, id: u64, index: u64) -> Result<Settled, Error> {
-    let Some((call, tool, input)) = said_at(ctx, id, index)? else {
+    let Some((formed, tool, _)) = said_at(ctx, id, index)? else {
+        return Ok(Settled::default());
+    };
+    let written = tools::written_in(ctx, thread(ctx, id)?.agent, [tool.as_str()])?;
+    crate::copies::ready(ctx, written).await?;
+    let still_said = said_at(ctx, id, index)?.filter(|(call, _, _)| *call == formed);
+    let Some((call, tool, input)) = still_said else {
         return Ok(Settled::default());
     };
     let finished = LIVE
@@ -755,12 +762,12 @@ async fn cancelled_child(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<S
 
 async fn book_call(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<Settled, Error> {
     let owner = thread(ctx, id)?;
-    let row = CALLS.get(ctx, &(id, call.to_owned()))?;
-    let resolved = row
-        .as_ref()
-        .and_then(|row| tools::resolve(ctx, owner.agent, &row.tool).ok().flatten());
+    let Some(row) = CALLS.get(ctx, &(id, call.to_owned()))? else {
+        return Ok(Settled::default());
+    };
+    let resolved = tools::resolve(ctx, owner.agent, &row.tool).ok().flatten();
     let writes_in_place = resolved.as_ref().is_some_and(in_place);
-    if let Some(row) = row.filter(|_| !writes_in_place) {
+    if !writes_in_place {
         let run = OwnRun::Call {
             thread: id,
             call: call.to_owned(),
@@ -769,6 +776,9 @@ async fn book_call(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<Settled
         if crate::own_runs::book_here(ctx, run).await.is_ok() {
             return Ok(Settled::default());
         }
+    }
+    if !ready_to_run(ctx, id, call, row.made).await? {
+        return Ok(Settled::default());
     }
     run_now(ctx, id, index, call).await
 }
@@ -793,7 +803,7 @@ pub(crate) async fn run_booked_call(
             "a tool call runs only as harness's own scheduled run",
         ));
     }
-    if !still_booked(ctx, id, &call, made)? {
+    if !ready_to_run(ctx, id, &call, made).await? {
         return Ok(());
     }
     let index = live_index(ctx, id, &call)?;
@@ -811,22 +821,25 @@ pub(crate) async fn unran(
     if !still_booked(ctx, id, &call, made)? {
         return Ok(());
     }
-    if is_voided(ctx, id, &call)? {
-        let settled = release(ctx, id)?;
-        return went_on(ctx, id, settled).await;
-    }
     let index = live_index(ctx, id, &call)?;
     let text = format!("harness's run of this call was refused, so it did nothing: {why}");
     let settled = finish(ctx, id, index, &call, text, true).await?;
     went_on(ctx, id, settled).await
 }
 
+// takes the files a call's run reads, and says whether the call is still this run's: while it took
+// them another run may have had the call for its own, or ended it
+async fn ready_to_run(ctx: &Ctx, id: u64, call: &str, made: u64) -> Result<bool, Error> {
+    let agent = thread(ctx, id)?.agent;
+    let mut files = crate::copies::settings(ctx, [agent])?;
+    files.extend(written_in(ctx, id, agent, [call.to_owned()])?);
+    crate::copies::ready(ctx, files).await?;
+    still_booked(ctx, id, call, made)
+}
+
 fn still_booked(ctx: &ExecCtx, id: u64, call: &str, made: u64) -> Result<bool, Error> {
     let row = CALLS.get(ctx, &(id, call.to_owned()))?;
-    Ok(row.is_some_and(|row| {
-        let waiting = matches!(row.state, CallState::Relaying | CallState::Voided { .. });
-        waiting && row.made == made
-    }))
+    Ok(row.is_some_and(|row| row.state == CallState::Relaying && row.made == made))
 }
 
 async fn went_on(ctx: &Ctx, id: u64, settled: Settled) -> Result<(), Error> {
@@ -840,9 +853,6 @@ async fn went_on(ctx: &Ctx, id: u64, settled: Settled) -> Result<(), Error> {
 }
 
 async fn run_now(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<Settled, Error> {
-    if is_voided(ctx, id, call)? {
-        return release(ctx, id);
-    }
     if crate::gather::cancelled(ctx, id, call)? {
         return cancelled_child(ctx, id, index, call).await;
     }
@@ -971,7 +981,7 @@ async fn recorded(
     answered: Result<Vec<u8>, Error>,
 ) -> Result<Settled, Error> {
     if is_voided(ctx, id, call)? {
-        return release(ctx, id);
+        return released_as_it_ends(ctx, id, call);
     }
     if crate::gather::cancelled(ctx, id, call)? {
         return cancelled_child(ctx, id, index, call).await;
@@ -998,6 +1008,18 @@ async fn recorded(
         },
     };
     finished(ctx, id, index, call, done).await
+}
+
+// a call taken back before it did anything was let go then (`void_reply`), one that had begun as it
+// ends
+fn released_as_it_ends(ctx: &ExecCtx, id: u64, call: &str) -> Result<Settled, Error> {
+    let key = (id, call.to_owned());
+    let had_begun = AWAITED.has(ctx, &key);
+    AWAITED.remove(ctx, &key);
+    match had_begun {
+        true => release(ctx, id),
+        false => Ok(Settled::default()),
+    }
 }
 
 fn held_read(ctx: &ExecCtx, id: u64, call: &str, read: &reads::Read) -> Done {
@@ -1132,14 +1154,38 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
     })
 }
 
+// the files the tools of these calls, and of those a gather among them makes, may be written in
+fn written_in(
+    ctx: &QueryCtx,
+    id: u64,
+    agent: AccountNumber,
+    calls: impl IntoIterator<Item = String>,
+) -> Result<Vec<String>, Error> {
+    let mut called = Vec::new();
+    for call in calls {
+        let Some(row) = CALLS.get(ctx, &(id, call))? else {
+            continue;
+        };
+        let gathers = row.tool == <tools::gather::Gather as tools::Tool>::NAME;
+        if gathers {
+            called.extend(tools::gather::named(&row.input));
+        }
+        called.push(row.tool);
+    }
+    tools::written_in(ctx, agent, called.iter().map(String::as_str))
+}
+
+// the files the tools of a conversation's calls that did not run yet may be written in
+pub(crate) fn unrun(ctx: &QueryCtx, id: u64, agent: AccountNumber) -> Result<Vec<String>, Error> {
+    written_in(ctx, id, agent, relaying(ctx, id)?)
+}
+
 async fn performed(
     ctx: &Ctx,
     id: u64,
     call: &str,
     started: &mut Vec<UnderWay>,
 ) -> Result<Performed, Error> {
-    let agent = thread(ctx, id)?.agent;
-    crate::copies::ready(ctx, crate::copies::settings(ctx, [agent])?).await?;
     let owner = thread(ctx, id)?;
     let Some(row) = CALLS.get(ctx, &(id, call.to_owned()))? else {
         return Ok(Performed::Result((
@@ -1223,11 +1269,19 @@ async fn performed(
                 let read = files
                     .iter()
                     .map(|(path, at)| files_contract::client::read_all(ctx, path, *at));
-                let bytes: Result<Vec<_>, Error> = all(read).await.into_iter().collect();
-                next = bytes.and_then(|read| {
-                    let bytes = read.into_iter().map(|(_, bytes)| bytes).collect();
-                    then(ctx, bytes)
-                });
+                let read: Result<Vec<_>, Error> = all(read).await.into_iter().collect();
+                next = read.and_then(|read| then(ctx, read));
+                continue;
+            }
+            Ok(Run::Outside {
+                target,
+                query,
+                then,
+            }) => {
+                mark(ctx, id, call, CallState::Writing)?;
+                crate::resume::awaiting(ctx, id, call);
+                let answer = ctx.query_outside_raw(target, query).await;
+                next = then(ctx, answer);
                 continue;
             }
             Ok(Run::Streamed { request, about }) => {

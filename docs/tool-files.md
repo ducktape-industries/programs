@@ -276,7 +276,9 @@ the place of, and those reasons.
 A call's input is checked against `[input]` before it runs. The file is read again when the call
 runs, so a file changed in between runs as it is now. A tool whose every step is a query is a read:
 it runs off the block path, as harness's own read tools do. In any other tool a query step answers
-in place; an op step or
+in place, in the block of the step after it, but for one that asks files what a file holds (`read`,
+`grep`, `grep_any`, `grep_files`, `link_preview`, `personal_contents`): no block reads that, so a
+member answers it outside the block and the walk goes on a block or two later. An op step or
 a service step is sent as the agent and the walk goes on from what it returns. A step the program refuses stops the
 tool, and the result names it: `step 2 (op forge): wrong_state: …`; in a tool of one query or op
 step, the program's refusal is answered as it is. What earlier op steps did stays.

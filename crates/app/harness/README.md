@@ -215,9 +215,19 @@ conversation keeps its model. A model call then sends each paragraph of the syst
 own system block, in order,
 then harness's own block, the ducktape resource manual: the agent's account and its
 manager, the conversation, and how writes, tool calls and chat replies work. Harness
-reads the file at the head at each model call. Where a block can't, since only a storage may have
-the file's bytes, harness reads its own copy: the turn waits while the file as it is now is taken
-from the storage, once until it changes again, and one no storage gives is told with the reason.
+reads the file at the head at each model call. No block reads what a file holds (files' README), so
+harness goes by its own copy (`copies.rs`), of this file and of every other it runs an agent by (the
+files that open the prompt, the network's context, a room's rules, tool files): the turn waits while
+a file as it is now is read outside the block, once until it changes again, and one that does not
+read is told with the reason. A run that waited for a file may find its work another's by then, so a
+tool call runs only while it is still the call that run was booked for, and a run that records a
+reply an update cut off after it streamed whole claims it before it waits. An update cuts a waiting
+run off as it does any other, and the new code goes on with it: a conversation's wait is noted
+(`looking/`), which wakes it, and what an agent is to hear and nobody tells it twice (a change, a
+post, work it was given, that it has room for more) is kept while the files are read (`unheard/`,
+`src/unheard.rs`) and then heard in a frame of its own (`HearKept`, from harness alone), a post as it
+stands by then. A refusal after a wait undoes only what came after it, so a run that keeps such a row
+refuses nothing.
 Each turn harness records names the files snapshot it read. A conversation keeps the system blocks
 (opening files, prompt, manual, program list, tool-file notes) its first call after each summary
 sent, so its cached context stays valid: when they read differently at a later call, harness adds a post from the network
@@ -283,6 +293,7 @@ conversations holding an open call (`with-open-calls/`), being shown a picture o
 (`hearing/`), and those asking,
 twenty a run. What one run does not reach is noted in `picking-up` and goes on a page a block
 (`Op::PickUp`, harness's own scheduled run), so however many are under way no run grows with them.
+The last run hears what the code before left unheard (`unheard/`, above).
 A page that is refused is read again one conversation at a time, and one that cannot be woken even so
 hears why as its final error and is passed. A network whose conversations are not all in
 `asking-by-agent/` yet (`asking-kept`) has its open ones read instead of it, that once, and one from
@@ -309,8 +320,9 @@ run again until it is refused as not_found. A route is its owner's in ownership,
 it; an upgrade's walk leaves the routes, which nothing reads, and lets the rest go by itself.
 A file's picture is read and scaled once, by a member off the block path (`$reads` asking `Look`).
 Where that read trapped, as past the fuel one read may burn, the picture reads as words saying so and
-no block does the work again. Any other refusal of the read is about the member, which failed itself,
-or says that none read, and never about the picture: the block that shows it reads it then.
+no member does the work again. Any other refusal of the read is about the member, which failed itself,
+or says that none read, and never about the picture: the request says it is not shown yet, and the
+next one has it read again.
 A voice in a message is told to the model as its words, whichever model answers (`voices.rs`), read from
 the program seated at the `transcripts` role as the request is written, and said to be a machine's. A
 turn whose request would show a voice still being written down waits for it (`hearing/`), so an agent
@@ -900,8 +912,10 @@ tool call other than native `files_write` and the reads books harness's own `Run
 with the scheduler for the end of the block it starts in (`When::ThisBlock`, or the next block beside a
 scheduler that does not know it; a call of a reply read whole starts when the reply is recorded); no
 egress request and no member node is involved, so egress carries only real external I/O (model calls and HTTP services). The
-run performs the call only while the call is still the one booked (in flight or voided,
-with the same `made` height), so a run a recovery's rerun left behind does nothing; a
+run performs the call only while the call is still the one booked (in flight, with the same
+`made` height) once the files it reads are taken, a gather's with those its calls read, so a run a
+recovery's rerun left behind does nothing. A call taken back before it did anything is waited for no
+more from then on, and what still runs for it does nothing; a
 booking the scheduler refuses runs the call in the block that started it. An agent cancels a
 run it booked (`Unbook`) until it starts: one still waiting for the answer of what it sent is
 refused, since what it sent went out. A booked run

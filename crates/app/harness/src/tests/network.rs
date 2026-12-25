@@ -144,15 +144,24 @@ fn the_model_reads_a_programs_shapes_asks_its_queries_and_reads_the_replies() {
     );
 }
 
+// the call that reads a file whose bytes storages alone have, so the read waits to be answered
+fn notes_kept_elsewhere(chain: &MockChain) -> Value {
+    let (path, text) = ("/shared/notes.md", "noted\n");
+    commit(chain, ADA, path, text);
+    chain.stow_away(&super::copies::chunk(text.as_bytes()));
+    let read = json!({ "path": path, "offset": 0, "len": 64 });
+    json!({ "program": files::PROGRAM, "query": { "read": read } })
+}
+
 #[test]
 fn a_query_of_another_program_is_asked_of_that_program_itself_and_its_reply_read_back() {
     let world = schemed();
     let chain = &world.chain;
-    let thread = world.opened("m1", "stat the config", Some(WINDOW));
+    let input = notes_kept_elsewhere(chain);
+    let thread = world.opened("m1", "read the notes", Some(WINDOW));
     chain.at(3, 0);
-    let input = json!({ "program": files::PROGRAM, "query": { "stat": { "path": CONFIG } } });
-    let stat = tool_use("q_files", "network_query", input);
-    model_says(chain, json!([stat]), "tool_use");
+    let read = tool_use("q_files", "network_query", input);
+    model_says(chain, json!([read]), "tool_use");
     chain.at(4, 0);
     let asked: Vec<_> = chain.reads().into_iter().map(|(_, open)| open).collect();
     assert_eq!(asked.len(), 1, "one read is asked: {asked:?}");
@@ -165,7 +174,7 @@ fn a_query_of_another_program_is_asked_of_that_program_itself_and_its_reply_read
     assert!(
         matches!(
             abi::decode::<files::Query>(&its_own_query),
-            Ok(files::Query::Stat { .. })
+            Ok(files::Query::Read { .. })
         ),
         "files is asked its own query"
     );
@@ -175,9 +184,9 @@ fn a_query_of_another_program_is_asked_of_that_program_itself_and_its_reply_read
         "the query names the agent it is read for"
     );
     let_call_run(chain, "q_files");
-    let stat = json_result(chain, thread, "q_files");
+    let read = json_result(chain, thread, "q_files");
     assert_eq!(
-        stat["reply"]["stat"]["snapshot"],
+        read["reply"]["contents"]["snapshot"],
         json!({ "sha256": abi::hex(head(chain).digest()) })
     );
 }
@@ -186,18 +195,18 @@ fn a_query_of_another_program_is_asked_of_that_program_itself_and_its_reply_read
 fn a_program_whose_schema_declares_no_envelope_is_asked_the_bare_query() {
     let world = schemed_with(code_with(&before_returns(interface::<files::Files>())));
     let chain = &world.chain;
-    world.opened("m1", "stat the config", Some(WINDOW));
+    let input = notes_kept_elsewhere(chain);
+    world.opened("m1", "read the notes", Some(WINDOW));
     chain.at(3, 0);
-    let input = json!({ "program": files::PROGRAM, "query": { "stat": { "path": CONFIG } } });
-    let stat = tool_use("q_files", "network_query", input);
-    model_says(chain, json!([stat]), "tool_use");
+    let read = tool_use("q_files", "network_query", input);
+    model_says(chain, json!([read]), "tool_use");
     chain.at(4, 0);
     let asked: Vec<_> = chain.reads().into_iter().map(|(_, open)| open).collect();
     assert_eq!(asked.len(), 1, "one read is asked: {asked:?}");
     assert!(
         matches!(
             abi::decode::<files::Query>(&asked[0].query),
-            Ok(files::Query::Stat { .. })
+            Ok(files::Query::Read { .. })
         ),
         "a build from before the envelope could not read one"
     );

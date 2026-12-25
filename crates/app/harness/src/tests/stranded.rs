@@ -6,7 +6,7 @@ use super::*;
 use crate::schema::tests::{listed, module, packed};
 use crate::wire::tests::{TEXT, events};
 
-const PODS: &str = "pods";
+pub(super) const PODS: &str = "pods";
 const AGAIN: &str = "It may have run: check, and run it again if it is still needed";
 
 pub(super) fn listed_world() -> World {
@@ -110,6 +110,7 @@ fn a_network_call_held_for_a_thousand_blocks_still_gets_its_answer() {
     assert!(sent(chain).contains("duckpond-7"));
 }
 
+const RUN_FILE: &str = "/home/Scout/tools/run.toml";
 const RUN: &str = r#"name = "run"
 description = "Run a command in the pod."
 
@@ -143,7 +144,7 @@ fn sent_unheld(chain: &MockChain, thread: u64, call: &str) {
     crate::under_way::SENT.remove(&ctx, &sent);
 }
 
-fn tooled() -> World {
+pub(super) fn tooled() -> World {
     let world = listed_world();
     for (name, text) in [("run", RUN), ("stream", STREAM)] {
         commit(
@@ -154,6 +155,13 @@ fn tooled() -> World {
         );
     }
     world
+}
+
+// the `run` tool described anew, in a file that members read outside the block alone
+pub(super) fn run_file_moves_on(chain: &MockChain, does: &str) {
+    let text = RUN.replace("Run a command in the pod.", does);
+    commit(chain, ADA, RUN_FILE, &text);
+    chain.stow_away(&super::copies::chunk(text.as_bytes()));
 }
 
 #[test]
@@ -260,7 +268,7 @@ data: {"exit_code": 0, "stdout": "test result: ok", "stderr": ""}"#;
     assert!(called(chain).is_empty());
 }
 
-fn resumed(chain: &MockChain, thread: u64) {
+pub(super) fn resumed(chain: &MockChain, thread: u64) {
     chain
         .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
         .unwrap();

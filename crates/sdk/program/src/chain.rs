@@ -10,7 +10,7 @@ use abi::role::{self, reads};
 use borsh::{BorshDeserialize, BorshSerialize};
 
 use crate::awaiting::{self, Answer, Awaiting, Step, Suspended};
-use crate::mock::Blobs;
+use crate::mock::{Blobs, Keeper};
 use crate::{
     AccountNumber, Blob, BlobId, Called, Cause, Emitted, EntryId, Env, Error, ExecCtx, FrameId,
     HashKind, MessageId, MockHost, Need, Origin, Outcome, Principal, Program, ProgramId, QueryCtx,
@@ -323,6 +323,7 @@ pub struct MockChain {
     reads: RefCell<BTreeMap<Ticket, OpenRead>>,
     preparations: RefCell<BTreeMap<Ticket, OpenPreparation>>,
     unserved: Cell<bool>,
+    storage: Cell<bool>,
 }
 
 impl Default for MockChain {
@@ -356,6 +357,7 @@ impl MockChain {
             reads: RefCell::default(),
             preparations: RefCell::default(),
             unserved: Cell::new(false),
+            storage: Cell::new(false),
         }
     }
 
@@ -388,6 +390,17 @@ impl MockChain {
         self.held.borrow_mut().remove(id);
         for seat in self.seats.values() {
             seat.host.borrow_mut().blobs.remove(id);
+        }
+    }
+
+    /// From here on the network lists a storage: a block is refused each body its program says no
+    /// block reads. Whatever `$reads` asks such a program is answered in the block that asks, but
+    /// where it reads a body [`stow_away`](MockChain::stow_away) took from members: that waits for
+    /// a test to answer it, as what `$reads` asks of every other program does.
+    pub fn list_a_storage(&self) {
+        self.storage.set(true);
+        for seat in self.seats.values() {
+            seat.host.borrow_mut().storage = true;
         }
     }
 
@@ -436,29 +449,68 @@ impl MockChain {
             self.reads.borrow_mut().remove(&id);
             return Ok(());
         }
-        let (height, _) = self.clock.get();
-        let env = Env {
-            origin: Origin::Program(open.requester.clone()),
-            sender: None,
-            ..self.env(open.target.clone())
-        };
-        let reply = match self.query_raw(&env, &open.query) {
+        let reply = match self.read_apart(&open) {
             Ok(reply) => reply,
             Err(refusal) => {
                 self.reads.borrow_mut().remove(&id);
                 return self.submission(|| self.resolve_read(id, Err(refusal)));
             }
         };
+        let read = self.put_answer(reply)?;
+        if let Some(open) = self.reads.borrow_mut().get_mut(&id) {
+            open.answered = Some(read);
+        }
+        Ok(())
+    }
+
+    fn read_apart(&self, open: &OpenRead) -> Result<Vec<u8>, Error> {
+        let env = Env {
+            origin: Origin::Program(open.requester.clone()),
+            sender: None,
+            ..self.env(open.target.clone())
+        };
+        self.query_raw(&env, &open.query)
+    }
+
+    fn put_answer(&self, reply: Vec<u8>) -> Result<reads::Read, Error> {
         let framed = blob::frame(reads::KIND, &reply).map_err(crate::kernel::error_from)?;
         let entry = reads::Entry {
             id: self.put_blob(reads::KIND, reply)?,
             len: framed.len() as u64,
             kind: reads::KIND.to_owned(),
         };
-        if let Some(open) = self.reads.borrow_mut().get_mut(&id) {
-            open.answered = Some(reads::Read { entry, at: height });
-        }
+        let (at, _) = self.clock.get();
+        Ok(reads::Read { entry, at })
+    }
+
+    fn hold_answer(&self, id: Ticket, open: &OpenRead, read: &reads::Read) -> Result<(), Error> {
+        let line = crate::kernel::read_line(id);
+        let requester = self.seated(&open.requester)?;
+        let on = (open.requester.clone(), line);
+        requester.host.borrow_mut().lines.insert(on, read.entry.id);
         Ok(())
+    }
+
+    // the answer to a read of bodies its target says no block reads, where members have each
+    fn answered_by_members(&self, id: Ticket) -> Option<Answer> {
+        let open = self.reads.borrow().get(&id).cloned()?;
+        let target = self.seated(&open.target).ok()?.host.clone();
+        let keeps_unread = self.storage.get() && !target.borrow().unread.is_empty();
+        if !keeps_unread {
+            return None;
+        }
+        target.borrow_mut().read_apart.clear();
+        let reply = self.read_apart(&open);
+        let keepers = target.borrow().read_apart.clone();
+        if keepers.contains(&Keeper::Storages) {
+            return None;
+        }
+        self.reads.borrow_mut().remove(&id);
+        let read = reply.and_then(|reply| self.put_answer(reply));
+        Some(read.and_then(|read| {
+            self.hold_answer(id, &open, &read)?;
+            Ok(abi::encode(&read))
+        }))
     }
 
     pub fn refuse_read(&self, id: Ticket, refusal: Error) -> Result<(), Error> {
@@ -469,7 +521,7 @@ impl MockChain {
 
     pub fn ready_read(&self, id: Ticket) -> Result<(), Error> {
         let open = self.open_read(id)?;
-        let Some(read) = open.answered else {
+        let Some(read) = open.answered.clone() else {
             let early = format!("read {id} is not answered yet");
             return Err(Error::new(code::WRONG_STATE, early));
         };
@@ -477,10 +529,7 @@ impl MockChain {
         if !self.awaited(id) {
             return Ok(());
         }
-        let line = crate::kernel::read_line(id);
-        let requester = self.seated(&open.requester)?;
-        let on = (open.requester.clone(), line);
-        requester.host.borrow_mut().lines.insert(on, read.entry.id);
+        self.hold_answer(id, &open, &read)?;
         self.submission(|| self.resolve_read(id, Ok(abi::encode(&read))))
     }
 
@@ -535,6 +584,7 @@ impl MockChain {
 
     fn seat_with<M: Program>(&mut self, program: ProgramId, execute: Execute) -> MockHost {
         let host = MockHost::default();
+        host.borrow_mut().storage = self.storage.get();
         let seat = Seat {
             host: host.clone(),
             init: Rc::new(|ctx, params| M::init(&ctx, params)),
@@ -1354,9 +1404,13 @@ impl MockChain {
         } in calls
         {
             if target == reads::PROGRAM {
-                match self.ask_read(env, ticket, &payload) {
-                    Ok(()) => open.push(awaits::Call { ticket, target }),
-                    Err(refusal) => ready.push_back((ticket, Err(refusal))),
+                if let Err(refusal) = self.ask_read(env, ticket, &payload) {
+                    ready.push_back((ticket, Err(refusal)));
+                    continue;
+                }
+                match self.answered_by_members(ticket) {
+                    Some(answer) => ready.push_back((ticket, answer)),
+                    None => open.push(awaits::Call { ticket, target }),
                 }
                 continue;
             }

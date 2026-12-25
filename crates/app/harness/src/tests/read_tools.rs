@@ -228,8 +228,8 @@ fn a_read_result_a_request_is_too_large_with_is_left_out_as_a_note_and_its_blob_
 fn with_no_member_serving_reads_a_read_tool_fails_at_once_saying_so() {
     let world = world();
     let chain = &world.chain;
-    chain.serve_reads(false);
     let thread = world.opened("m1", "find the needle", Some(WINDOW));
+    chain.serve_reads(false);
     chain.at(3, 0);
     let grep = tool_use("toolu_g", "files_grep", json!({ "pattern": "needle" }));
     model_says(chain, json!([grep]), "tool_use");

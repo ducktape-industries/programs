@@ -919,6 +919,27 @@ impl Loaded {
     }
 }
 
+// the files tools of these names may be written in for the agent, each where `resolve` looks for it
+pub(crate) fn paths<'a>(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    names: impl Iterator<Item = &'a str>,
+) -> Result<Vec<String>, Error> {
+    let names: BTreeSet<&str> = names.filter(|name| named(name, name).is_ok()).collect();
+    if names.is_empty() {
+        return Ok(Vec::new());
+    }
+    let folders = folders(ctx, agent)?;
+    let written = folders
+        .iter()
+        .flat_map(|folder| names.iter().map(move |name| written_at(folder, name)));
+    Ok(written.collect())
+}
+
+fn written_at(folder: &str, name: &str) -> String {
+    format!("{folder}/{name}.toml")
+}
+
 // the tool files the agent's next list of tools is read from; `load` tells what does not list
 pub(crate) fn unlisted(ctx: &QueryCtx, agent: AccountNumber) -> Vec<String> {
     let roster = schema::roster(ctx).unwrap_or_default();
@@ -998,7 +1019,7 @@ pub(crate) fn resolve(
     let mut schemas = Schemas::default();
     let folders = folders(ctx.query_ctx(), agent).map_err(|error| refusal(&error))?;
     for folder in folders {
-        let path = format!("{folder}/{name}.toml");
+        let path = written_at(&folder, name);
         let asked = files_contract::Query::Stat {
             path: path.clone(),
             at: None,
@@ -1042,13 +1063,21 @@ struct Walk {
     agent: AccountNumber,
 }
 
-// the tool's steps from the first, as the agent: a query answers in place, an op is a write
-// whose output the next steps read
+// the tool's steps from the first, as the agent: a query answers in place, but outside the block
+// where it asks what files hold; an op is a write whose output the next steps read
 pub(crate) fn run(ctx: &ExecCtx, seat: &Seat, tool: FileTool, input: Value) -> Result<Run, Error> {
     walk(ctx, started(seat, tool, input)?)
 }
 
 impl FileTool {
+    // a tool of one step answers as that step does; of more, the step is named
+    fn refused_at(&self, label: &str, error: Error) -> Error {
+        match self.steps.len() {
+            1 => error,
+            _ => labelled(label, error),
+        }
+    }
+
     pub(crate) fn reads(&self) -> bool {
         self.steps
             .iter()
@@ -1080,31 +1109,74 @@ pub(crate) fn answer(
             .map(|body| filled(body, &walk.bound, &walk.absent))
             .transpose()
             .map_err(|why| invalid(format!("{label}: {why}")))?;
-        queried(ctx, &mut walk, index, &label, body)?;
+        let Sends::Query(interface) = &walk.tool.steps[index].sends else {
+            return Err(invalid(format!("{label}: a read sends queries alone")));
+        };
+        let payload = asked(interface, &label, body)?;
+        answered_here(ctx, &mut walk, index, &label, payload)?;
     }
     Ok(finished(&walk))
 }
 
-fn queried(
+fn asked(interface: &Interface, label: &str, body: Option<Value>) -> Result<Vec<u8>, Error> {
+    interface
+        .encode_query(&body.unwrap_or_default())
+        .map_err(|fault| invalid(format!("{label}: {fault}")))
+}
+
+fn answered_here(
     ctx: &QueryCtx,
     walk: &mut Walk,
     index: usize,
     label: &str,
-    body: Option<Value>,
+    payload: Vec<u8>,
+) -> Result<(), Error> {
+    let program = walk.tool.steps[index].program.clone();
+    let answer = crate::reading::raw_for(ctx, walk.agent, program, payload);
+    queried(walk, index, label, answer)
+}
+
+// whether a query step asks files for what files hold, which no block reads
+fn asks_contents(ctx: &QueryCtx, program: &str, payload: &[u8]) -> Result<bool, Error> {
+    let asks_files = ctx.same_program(program, files_contract::PROGRAM)?;
+    let query = abi::decode::<files_contract::Query>(payload);
+    Ok(asks_files && query.is_ok_and(|query| query.reads_contents()))
+}
+
+fn answered_outside(
+    ctx: &ExecCtx,
+    mut walk: Walk,
+    index: usize,
+    label: String,
+    payload: Vec<u8>,
+) -> Result<Run, Error> {
+    let target = walk.tool.steps[index].program.clone();
+    let query = crate::readers::read(ctx, walk.agent, &target, |ctx| {
+        crate::reading::asked_as(ctx, walk.agent, &target, payload)
+    })
+    .map_err(|error| walk.tool.refused_at(&label, error))?;
+    let then = move |ctx: &ExecCtx, answer: Result<Vec<u8>, Error>| {
+        queried(&mut walk, index, &label, answer)?;
+        self::walk(ctx, walk)
+    };
+    Ok(Run::Outside {
+        target,
+        query,
+        then: Box::new(then),
+    })
+}
+
+fn queried(
+    walk: &mut Walk,
+    index: usize,
+    label: &str,
+    answer: Result<Vec<u8>, Error>,
 ) -> Result<(), Error> {
     let step = &walk.tool.steps[index];
     let Sends::Query(interface) = &step.sends else {
-        return Err(invalid(format!("{label}: a read sends queries alone")));
+        return Err(invalid(format!("{label}: a query step alone is answered")));
     };
-    let payload = interface
-        .encode_query(&body.unwrap_or_default())
-        .map_err(|fault| invalid(format!("{label}: {fault}")))?;
-    let answer = crate::reading::raw_for(ctx, walk.agent, step.program.clone(), payload).map_err(
-        |error| match walk.tool.steps.len() {
-            1 => error,
-            _ => labelled(label, error),
-        },
-    )?;
+    let answer = answer.map_err(|error| walk.tool.refused_at(label, error))?;
     let reply = interface.decode_reply(&answer).map_err(|fault| {
         let why = format!("{label}: the reply does not read: {fault}");
         Error::new(code::CORRUPT, why)
@@ -1182,7 +1254,13 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
             None => None,
         };
         match &step.sends {
-            Sends::Query(_) => queried(ctx, &mut walk, index, &label, body)?,
+            Sends::Query(interface) => {
+                let payload = asked(interface, &label, body)?;
+                if asks_contents(ctx, &step.program, &payload)? {
+                    return answered_outside(ctx, walk, index, label, payload);
+                }
+                answered_here(ctx, &mut walk, index, &label, payload)?;
+            }
             Sends::Op(interface) => {
                 let payload = interface
                     .encode_op(&body.unwrap_or_default())

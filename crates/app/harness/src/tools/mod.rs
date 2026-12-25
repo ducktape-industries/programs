@@ -60,8 +60,12 @@ pub(crate) type Reading = Box<dyn FnOnce(&[u8]) -> Result<Value, Error>>;
 
 pub(crate) type Following = Box<dyn FnOnce(&ExecCtx, &[u8]) -> Result<Run, Error>>;
 
-/// What follows the bytes of the files a run asked for, in their order.
-pub(crate) type Reads = Box<dyn FnOnce(&ExecCtx, Vec<Vec<u8>>) -> Result<Run, Error>>;
+/// What follows the files a run asked for, in their order: the snapshot each was read at and its
+/// bytes.
+pub(crate) type Reads = Box<dyn FnOnce(&ExecCtx, Vec<(BlobId, Vec<u8>)>) -> Result<Run, Error>>;
+
+pub(crate) type AfterAnswer =
+    Box<dyn FnOnce(&ExecCtx, Result<Vec<u8>, Error>) -> Result<Run, Error>>;
 
 pub(crate) enum Run {
     Gather(Vec<gather::Call>),
@@ -69,6 +73,11 @@ pub(crate) enum Run {
     Files {
         files: Vec<(String, Option<BlobId>)>,
         then: Reads,
+    },
+    Outside {
+        target: ProgramId,
+        query: Vec<u8>,
+        then: AfterAnswer,
     },
     Write(Vec<Write>),
     Read {
@@ -435,6 +444,17 @@ impl Resolved {
     pub fn is_own_affair(&self) -> bool {
         matches!(self, Resolved::Native(entry) if entry.own_affair)
     }
+}
+
+// the files the tools of these names may be written in for `agent`, which a frame about to `resolve`
+// one takes first
+pub(crate) fn written_in<'a>(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    names: impl IntoIterator<Item = &'a str>,
+) -> Result<Vec<String>, Error> {
+    let written = names.into_iter().filter(|name| find(name).is_none());
+    file::paths(ctx, agent, written)
 }
 
 // the tool `name` is for `agent`: harness's own, else the agent's tool file, else the shared one;

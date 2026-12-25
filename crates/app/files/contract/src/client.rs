@@ -1,9 +1,9 @@
 //! Reads another program makes of files: the snapshot a name or the head names, what is at a
-//! path, every byte of a file (outside the block where a storage has them) and every entry beneath
-//! a prefix, each over files' own queries.
+//! path, every byte of a file, which no block reads, and every entry beneath a prefix, each over
+//! files' own queries.
 use crate::{CHUNK, CHUNK_SIZE, EntryInfo, Node, PROGRAM, Query, Reply};
 use ::program::{
-    BlobId, Ctx, Error, ExecCtx, QueryCtx, corrupt, invalid, not_found, unexpected_reply,
+    BlobId, Ctx, Error, QueryCtx, corrupt, invalid, not_found, stale, unexpected_reply, wrong_state,
 };
 use store::PageRequest;
 
@@ -95,17 +95,6 @@ fn chunks(ctx: &QueryCtx, file: BlobId) -> Result<(u64, Vec<BlobId>), Error> {
     }
 }
 
-/// Whether members have every byte of a file, so that a block reads it: a frame's to ask, since a
-/// halo built before storages runs queries itself and has no answer.
-pub fn is_readable(ctx: &ExecCtx, file: BlobId) -> Result<bool, Error> {
-    let (_, chunks) = chunks(ctx, file)?;
-    let away = |chunk: BlobId| {
-        let stowed = ctx.blob_stowed(chunk).and_then(|stowed| stowed.read());
-        stowed.is_some_and(|stowed| stowed.unread())
-    };
-    Ok(!chunks.into_iter().any(away))
-}
-
 /// Whether `bytes` are a file's, told by the ids of its chunks.
 pub fn is_file(ctx: &QueryCtx, file: BlobId, bytes: &[u8]) -> Result<bool, Error> {
     let (size, held) = chunks(ctx, file)?;
@@ -149,13 +138,19 @@ fn ended(path: &str, bytes: &mut Vec<u8>, answered: Reply) -> Result<(BlobId, bo
     Ok((contents.snapshot, contents.eof))
 }
 
-/// Every byte of the file at a path and the snapshot they are of, read where the caller runs: a
-/// query outside a block reads any file, a frame none that is not `is_readable`.
+/// Every byte of the file at a path and the snapshot they are of, for a query: an op asks
+/// `read_all`.
 pub fn read_here(
     ctx: &QueryCtx,
     path: &str,
     at: Option<BlobId>,
 ) -> Result<(BlobId, Vec<u8>), Error> {
+    let reads_a_file_in_a_block = ctx.in_op() && file_at(ctx, path, at.as_ref())?.is_some();
+    if reads_a_file_in_a_block {
+        return Err(wrong_state(format!(
+            "{path} is a file, and what a file holds is read outside the block"
+        )));
+    }
     let mut bytes = Vec::new();
     let mut at = at;
     loop {
@@ -168,24 +163,72 @@ pub fn read_here(
     }
 }
 
-/// `read_here`, for a frame: a file it could not read is read outside the block.
+/// What a path names as its bytes arrive: the snapshot, the file, and its bytes or why they did not
+/// read.
+pub struct Newest {
+    pub snapshot: BlobId,
+    pub file: BlobId,
+    pub bytes: Result<Vec<u8>, Error>,
+}
+
+/// The file a path names now, read outside the block; a file that changed meanwhile is read as it is
+/// by then. None where the path names no file.
+pub async fn read_newest(ctx: &Ctx, path: &str) -> Result<Option<Newest>, Error> {
+    let mut named = file_at(ctx, path, None)?;
+    while let Some((snapshot, file)) = named {
+        let bytes = read_outside(ctx, path, snapshot, file).await;
+        named = file_at(ctx, path, None)?;
+        let still_named = named.is_some_and(|(_, now)| now == file);
+        if still_named {
+            return Ok(Some(Newest {
+                snapshot,
+                file,
+                bytes,
+            }));
+        }
+    }
+    Ok(None)
+}
+
+/// `read_here`, for an op: the file is read outside the block, at the newest snapshot (`at` none)
+/// as `read_newest` reads it.
 pub async fn read_all(
     ctx: &Ctx,
     path: &str,
     at: Option<BlobId>,
 ) -> Result<(BlobId, Vec<u8>), Error> {
-    if let Some((snapshot, file)) = file_at(ctx, path, at.as_ref())?
-        && !is_readable(ctx, file)?
-    {
-        let bytes = read_outside(ctx, path, snapshot, file).await?;
-        return Ok((snapshot, bytes));
-    }
-    read_here(ctx, path, at)
+    let (snapshot, bytes) = match at {
+        None => match read_newest(ctx, path).await? {
+            Some(newest) => (newest.snapshot, newest.bytes),
+            None => return read_here(ctx, path, None),
+        },
+        Some(at) => match file_at(ctx, path, Some(&at))? {
+            Some((snapshot, file)) => {
+                let bytes = read_outside(ctx, path, snapshot, file).await;
+                (
+                    snapshot,
+                    bytes.map_err(|error| moved(ctx, path, file, error)),
+                )
+            }
+            None => return read_here(ctx, path, Some(at)),
+        },
+    };
+    Ok((snapshot, bytes?))
 }
 
-/// Every byte of a file at a path of a snapshot, as one validator answers them outside the block:
-/// refused where they are not the file's.
-pub async fn read_outside(
+// why a file of a snapshot did not read: files lets the bytes go once its path changes
+fn moved(ctx: &QueryCtx, path: &str, file: BlobId, error: Error) -> Error {
+    match file_at(ctx, path, None) {
+        Ok(now) if now.is_none_or(|(_, now)| now != file) => stale(format!(
+            "{path} changed while it was read, and files keeps only what a path holds now: read it again"
+        )),
+        _ => error,
+    }
+}
+
+// every byte of a file at a path of a snapshot, as one validator answers them outside the block:
+// refused where they are not the file's
+async fn read_outside(
     ctx: &Ctx,
     path: &str,
     snapshot: BlobId,

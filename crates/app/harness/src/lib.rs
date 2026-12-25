@@ -91,6 +91,7 @@ mod turn;
 mod turns;
 mod unbooked;
 mod under_way;
+mod unheard;
 mod unsummarized;
 mod upgrade;
 mod uploads;
@@ -510,6 +511,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::LetGoClosed => (
             "Let go of what closed conversations held".to_owned(),
             Vec::new(),
+        ),
+        Op::HearKept { height, .. } => (
+            format!("Hear what was kept for an agent at block {height}"),
+            vec![field("height", Value::count(*height))],
         ),
         Op::Brought { brought, .. } => (
             format!(

@@ -448,28 +448,11 @@ pub(super) fn said_again(world: &World, message: &str, at: u64) {
     world.chain.at(at, 0);
 }
 
-#[test]
-fn a_picture_whose_read_no_member_answers_is_shown_from_the_frame() {
-    let world = world();
-    let chain = &world.chain;
-    chain.serve_reads(false);
-    let bytes = speckled(2400, 1200);
-    let shot = put(chain, SHOT, &bytes);
-    mentioned(&world, vec![attached(SHOT, shot, "image/png", bytes.len())]);
-    let content = last_content(chain);
-    let [image] = images(&content)[..] else {
-        panic!("the image, read in the frame: {content:?}");
-    };
-    assert_eq!(image["source"]["media_type"], "image/jpeg");
-    assert!(chain.reads().is_empty(), "nothing waits on a member");
-}
-
-fn shown_where_its_read_is_refused(refusal: ::program::Error) -> Value {
-    let world = world();
+fn look_refused(world: &World, refusal: ::program::Error) {
     let chain = &world.chain;
     let bytes = speckled(2400, 1200);
     let shot = put(chain, SHOT, &bytes);
-    mentioned(&world, vec![attached(SHOT, shot, "image/png", bytes.len())]);
+    mentioned(world, vec![attached(SHOT, shot, "image/png", bytes.len())]);
     let look = chain
         .reads()
         .into_iter()
@@ -477,24 +460,37 @@ fn shown_where_its_read_is_refused(refusal: ::program::Error) -> Value {
         .map(|(id, _)| id)
         .expect("the picture asked of $reads");
     chain.refuse_read(look, refusal).unwrap();
-    json!(last_content(chain))
 }
 
 #[test]
-fn a_picture_whose_read_the_members_own_fault_ended_is_shown_from_the_frame() {
+fn a_picture_no_member_read_is_words_saying_so_and_the_next_request_has_it_read_again() {
     use ::program::code;
-    for code in [code::CORRUPT, code::NOT_FOUND, code::EXHAUSTED] {
-        let fault = ::program::Error::new(code, "the validator that ran the read failed");
-        let said = shown_where_its_read_is_refused(fault).to_string();
-        assert!(said.contains("image/jpeg"), "{code}: {said}");
-        assert!(!said.contains("not shown"), "{code}: {said}");
+    let failed = |code: &str| ::program::Error::new(code, "the validator that ran it failed");
+    let unserved = ::program::kernel::error_from(abi::role::reads::unserved());
+    for refusal in [unserved, failed(code::CORRUPT), failed(code::EXHAUSTED)] {
+        let world = world();
+        let chain = &world.chain;
+        look_refused(&world, refusal);
+        let sent = json!(sent_messages(chain)).to_string();
+        assert!(!sent.contains("image/jpeg"), "{sent}");
+        assert!(sent.contains("not shown yet"), "{sent}");
+
+        chain.at(3, 0);
+        let said = json!([{ "type": "text", "text": "I see no picture yet." }]);
+        model_says(chain, said, "end_turn");
+        said_again(&world, "m2", 4);
+        let sent = json!(sent_messages(chain)).to_string();
+        assert!(sent.contains("image/jpeg"), "{sent}");
+        assert!(!sent.contains("not shown yet"), "{sent}");
     }
 }
 
 #[test]
 fn a_picture_a_member_could_not_finish_reading_is_words_and_no_block_reads_it() {
     let out_of_fuel = ::program::Error::new(::program::code::TRAP, "the run spent its fuel");
-    let said = shown_where_its_read_is_refused(out_of_fuel).to_string();
+    let world = world();
+    look_refused(&world, out_of_fuel);
+    let said = json!(last_content(&world.chain)).to_string();
     assert!(!said.contains("image/jpeg"), "{said}");
     assert!(
         said.contains("reading it was refused (trap: the run spent its fuel)"),

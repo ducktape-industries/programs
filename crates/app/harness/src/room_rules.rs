@@ -54,17 +54,22 @@ pub(crate) fn file(ctx: &QueryCtx, channel: &str) -> Result<Option<String>, Erro
     })
 }
 
+// what a conversation is told of a room's rules, and whether that is all the file named holds: one
+// that did not read, or changed since harness took it, is told again with the next message
 struct Words {
     rules: RoomRules,
     read: bool,
 }
 
-fn words(ctx: &QueryCtx, told: &Told) -> Words {
+fn words(ctx: &QueryCtx, told: &Told) -> Result<Words, Error> {
     let (path, text, read) = match told {
         Told::Text(text) => (None, text.clone(), true),
-        Told::File { path, .. } => {
+        Told::File { path, file } => {
             let (text, read) = match crate::copies::read(ctx, path, None) {
-                Ok((_, bytes)) => (String::from_utf8_lossy(&bytes).into_owned(), true),
+                Ok((_, bytes)) => {
+                    let is_of_it = crate::copies::has(ctx, path, *file)?;
+                    (String::from_utf8_lossy(&bytes).into_owned(), is_of_it)
+                }
                 Err(error) => {
                     let why = crate::calls::refusal(&error);
                     (format!("({path} does not read: {why})"), false)
@@ -74,7 +79,7 @@ fn words(ctx: &QueryCtx, told: &Told) -> Words {
         }
     };
     let rules = RoomRules { path, text };
-    Words { rules, read }
+    Ok(Words { rules, read })
 }
 
 pub(crate) fn tell(ctx: &ExecCtx, thread: &mut ThreadRow, channel: &str) -> Result<(), Error> {
@@ -85,7 +90,7 @@ pub(crate) fn tell(ctx: &ExecCtx, thread: &mut ThreadRow, channel: &str) -> Resu
     if RULES_TOLD.get(ctx, &key)? == now {
         return Ok(());
     }
-    let words = now.as_ref().map(|told| words(ctx, told));
+    let words = now.as_ref().map(|told| words(ctx, told)).transpose()?;
     let read = words.as_ref().is_none_or(|words| words.read);
     let notice = HarnessNotice::Rules {
         channel: channel.to_owned(),

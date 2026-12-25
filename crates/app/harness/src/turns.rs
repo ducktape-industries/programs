@@ -1088,7 +1088,7 @@ enum Step {
 struct Tried {
     pictures: pictures::Tried,
     voices: BTreeSet<u64>,
-    files: BTreeSet<(String, BlobId)>,
+    files: BTreeSet<Unread>,
 }
 
 impl Step {
@@ -1130,7 +1130,7 @@ pub(crate) async fn rest(ctx: &Ctx, id: u64) -> Result<(), Error> {
     crate::public_activity::settled(ctx, &row)?;
     crate::owed::rested(ctx, id).await?;
     let given_work_rests = crate::given::carries_untold(ctx, id)?;
-    let worth_hearing = given_work_rests || crate::at_work::may_have_room(ctx, &row).await?;
+    let worth_hearing = given_work_rests || crate::at_work::may_have_room(ctx, &row)?;
     if worth_hearing {
         let rested = crate::Op::Rested { thread: id };
         ctx.emit(&ctx.env().program, &rested, ::program::Reply::None);
@@ -1138,10 +1138,10 @@ pub(crate) async fn rest(ctx: &Ctx, id: u64) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn rested(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
+pub(crate) async fn rested(ctx: &Ctx, id: u64) -> Result<(), Error> {
     ctx.sent_by(&ctx.env().program)?;
     crate::given::rested(ctx, id)?;
-    crate::at_work::rested(ctx, id)
+    crate::unheard::hear(ctx, crate::unheard::Unheard::Rest { thread: id }).await
 }
 
 pub(crate) type Calls = Vec<(u64, String)>;
@@ -1245,8 +1245,7 @@ async fn drive(
                     tried.voices.extend(heard);
                 }
                 Step::Take(unread) => {
-                    let taken = unread.iter().map(|one| (one.path.clone(), one.file));
-                    tried.files.extend(taken);
+                    tried.files.extend(unread.iter().cloned());
                 }
                 Step::Learn { .. } | Step::Compact { .. } | Step::Ask { .. } | Step::Again(_) => {}
             }
@@ -1310,7 +1309,7 @@ fn claim(ctx: &ExecCtx, id: u64, tried: &Tried) -> Result<Option<Step>, Error> {
         .is_some_and(|frame| frame.body.heard_input() || matches!(frame.body, Body::Notice { .. }));
     let new_turn = idle && thread.open_calls == 0 && new_input;
     let mut unread = copies::before_asking(ctx, &thread, &agent, new_turn)?;
-    unread.retain(|one| !tried.files.contains(&(one.path.clone(), one.file)));
+    unread.retain(|one| !tried.files.contains(one));
     if !unread.is_empty() {
         let taking = pictures::looking(ctx, id)?;
         return Ok((!taking).then_some(Step::Take(unread)));
@@ -1879,9 +1878,12 @@ pub(crate) async fn conclude(
     read: impl FnOnce(Option<Partial>) -> Result<Answered, Failure>,
 ) -> Result<Calls, Error> {
     let partial = crate::replies::read(ctx, id)?;
+    let answered = read(partial.clone());
+    let called = answered.iter().flat_map(Answered::tools);
+    let written = crate::tools::written_in(ctx, thread(ctx, id)?.agent, called)?;
+    copies::ready(ctx, written).await?;
     crate::replies::clear(ctx, id)?;
     take_back_showing(ctx, id).await?;
-    let answered = read(partial.clone());
     let Turned { calls, again, told } = turned(ctx, id, upto, config, answered, partial)?;
     let mut thread = thread(ctx, id)?;
     settle(ctx, &mut thread)?;

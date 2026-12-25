@@ -1373,6 +1373,110 @@ fn a_read_whose_reply_starts_over_while_it_reads_is_held_on_no_line() {
     );
 }
 
+#[test]
+fn a_reply_that_starts_over_while_its_tools_file_is_read_places_the_new_replys_call_alone() {
+    use crate::tests::file_tools::{CHANNEL, CHANNEL_FILE};
+    let world = crate::tests::forge_tools::world();
+    let chain = &world.chain;
+    commit(chain, ADA, CHANNEL_FILE, CHANNEL);
+    let (thread, request) = asked(&world);
+    {
+        let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+        crate::copies::COPIES.remove(&ctx, &CHANNEL_FILE.to_owned());
+    }
+    chain.stow_away(&copies::chunk(CHANNEL.as_bytes()));
+    let calling = |call: &str| {
+        vec![
+            began(),
+            calls(0, call, "channel_name"),
+            input(0, r#"{"channel":"general"}"#),
+            stops(0),
+        ]
+    };
+    let old = calling("toolu_old");
+    through(chain, &request, &old, old.len());
+    assert!(copies::files_are_asked(chain));
+    let new = [calling("toolu_new"), ended("tool_use").to_vec()].concat();
+    from(chain, &request, &new, 0);
+    end(chain, &request, new.len() as u64);
+    copies::files_answer(chain);
+    ran(chain, "toolu_new");
+    let (text, failed) = result_of(chain, thread, "toolu_new");
+    assert!(
+        !failed && text.contains("general is called general"),
+        "{text}"
+    );
+    assert_eq!(call_state(chain, thread, "toolu_old"), None);
+    assert_eq!(thread_row(chain, thread).open_calls, 0);
+}
+
+fn runs(call: &str) -> Vec<Vec<u8>> {
+    let said = vec![
+        began(),
+        calls(0, call, "run"),
+        input(0, r#"{"command":["make"]}"#),
+        stops(0),
+    ];
+    [said, ended("tool_use").to_vec()].concat()
+}
+
+#[test]
+fn a_call_voided_while_its_tools_file_is_read_never_runs() {
+    use crate::tests::stranded::{PODS, run_file_moves_on, tooled};
+    let world = tooled();
+    let chain = &world.chain;
+    let (thread, request) = asked(&world);
+    through(chain, &request, &runs("toolu_old"), 4);
+    let placed = call_state(chain, thread, "toolu_old");
+    assert_eq!(placed, Some(CallState::Relaying));
+    run_file_moves_on(chain, "Run one thing.");
+    chain.at(5, 0);
+    assert!(copies::files_are_asked(chain), "its run waits for the file");
+    let new = runs("toolu_new");
+    from(chain, &request, &new, 0);
+    end(chain, &request, new.len() as u64);
+    assert_eq!(
+        thread_row(chain, thread).open_calls,
+        0,
+        "nobody waits for a call taken back before it ran, though its run be cut off"
+    );
+    copies::files_answer(chain);
+    chain.at(8, 0);
+    let [run]: [RequestRow; 1] = assigned(chain, PODS).try_into().unwrap();
+    let done = response(200, json!({ "exit_code": 0 }));
+    answer(chain, &run, Answer::Output(done));
+    let (text, failed) = result_of(chain, thread, "toolu_new");
+    assert!(!failed, "{text}");
+    assert_eq!(thread_row(chain, thread).open_calls, 0);
+}
+
+#[test]
+fn a_whole_reply_two_wakes_find_cut_off_is_one_turn_whose_call_runs_once() {
+    use crate::tests::stranded::{PODS, resumed, run_file_moves_on, tooled, updated};
+    let world = tooled();
+    let chain = &world.chain;
+    let (thread, request) = asked(&world);
+    run_file_moves_on(chain, "Run one thing.");
+    let reply = runs("toolu_run");
+    through(chain, &request, &reply, reply.len());
+    assert_eq!(call_state(chain, thread, "toolu_run"), None);
+    updated(chain, 5);
+    chain.cancel_parked(PROGRAM);
+    resumed(chain, thread);
+    assert!(
+        copies::files_are_asked(chain),
+        "its turn waits for the file"
+    );
+    resumed(chain, thread);
+    copies::files_answer(chain);
+    assert_eq!(turns(chain, thread).len(), 1);
+    chain.at(8, 0);
+    let [run]: [RequestRow; 1] = assigned(chain, PODS).try_into().unwrap();
+    let done = response(200, json!({ "exit_code": 0 }));
+    answer(chain, &run, Answer::Output(done));
+    assert_eq!(thread_row(chain, thread).open_calls, 0);
+}
+
 mod frame;
 
 #[test]

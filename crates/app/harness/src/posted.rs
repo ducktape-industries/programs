@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 use ::program::{
     Ctx, Error, ExecCtx, Principal, QueryCtx, invalid, unauthorized, unexpected_reply,
 };
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use conversations_contract::{Address, Hearer, Hears, MsgRow, Posted, Resource};
 use identity_contract::{AccountNumber, Nature, Standing};
 use store::{Map, PageRequest, Set};
@@ -17,6 +18,7 @@ use crate::agents::Taker;
 use crate::state::{RETRIES, THREADS};
 use crate::turn::{Answering, Place as _, Said, Turn, Who};
 use crate::turns::say;
+use crate::unheard::{Unheard, hear};
 use crate::{Body, HarnessNotice, Op};
 
 pub const LAST_ANSWERED: Map<(String, Option<u64>), (AccountNumber, u64)> =
@@ -68,40 +70,51 @@ pub(crate) async fn announced(ctx: Ctx, activity: Announcement) -> Result<(), Er
     }
     let posted: Posted = borsh::from_slice(&activity.event)
         .map_err(|_| invalid("a post's activity carries conversations' borsh Posted"))?;
-    let author = posted.author.clone();
-    let Some(Passed {
-        row,
-        takers,
-        not_taken,
-    }) = passed(&ctx, posted)?
-    else {
-        return Ok(());
-    };
-    let room = crate::rooms::room(&row);
-    let told = not_taken.iter().map(|told| told.tagger);
-    let taking = takers.iter().map(|taker| taker.account);
-    let hearers: BTreeSet<AccountNumber> = taking.chain(told).collect();
-    if !hearers.is_empty() {
-        crate::copies::before_hearing(&ctx, hearers, Some(&room)).await?;
+    match passed(&ctx, posted)? {
+        Some(passed) => hear(&ctx, Unheard::Post(Box::new(passed))).await,
+        None => Ok(()),
     }
-    let mut hearings = crate::agents::posted(&ctx, &row, &author, &takers)?;
-    if let Some(told) = not_taken {
-        hearings.extend(say_not_taken(&ctx, &row, told)?);
-    }
-    for hearing in hearings {
-        crate::agents::settle(&ctx, hearing).await?;
-    }
-    Ok(())
 }
 
-/// A post in its place, and whose move it passes the turn to there.
-struct Passed {
-    row: MsgRow,
+/// A post, named so that it is heard as it then reads, and whose move it passes the turn to there.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Passed {
+    author: Principal,
+    message_id: String,
+    room: String,
     takers: Vec<Taker>,
     not_taken: Option<NotTaken>,
 }
 
+impl Passed {
+    pub(crate) fn hearers(&self) -> BTreeSet<AccountNumber> {
+        let told = self.not_taken.iter().map(|told| told.tagger);
+        let taking = self.takers.iter().map(|taker| taker.account);
+        taking.chain(told).collect()
+    }
+
+    pub(crate) fn room(&self) -> &str {
+        &self.room
+    }
+
+    pub(crate) async fn reach(self, ctx: &Ctx) -> Result<(), Error> {
+        let said = said(ctx, self.author.clone(), &self.message_id)?;
+        let Some(row) = said.filter(|row| !row.deleted) else {
+            return Ok(());
+        };
+        let mut hearings = crate::agents::posted(ctx, &row, &self.author, &self.takers)?;
+        if let Some(told) = self.not_taken {
+            hearings.extend(say_not_taken(ctx, &row, told)?);
+        }
+        for hearing in hearings {
+            crate::agents::settle(ctx, hearing).await?;
+        }
+        Ok(())
+    }
+}
+
 /// The agents a post tags that take no turn, and the agent that tagged them, who hears so.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 struct NotTaken {
     tagger: AccountNumber,
     part: Part,
@@ -109,7 +122,8 @@ struct NotTaken {
 }
 
 fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
-    let Some(row) = said(ctx, posted.author.clone(), &posted.message_id)? else {
+    let author = posted.author;
+    let Some(row) = said(ctx, author.clone(), &posted.message_id)? else {
         return Ok(None);
     };
     let resource = crate::place_names::resource(ctx, posted.resource.clone())?;
@@ -120,17 +134,17 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
         resource: &resource,
         listening: RefCell::new(None),
     };
-    let author = match posted.author {
+    let account = match author {
         Principal::Account(account) => Some(account),
         _ => None,
     };
-    let by = match author {
+    let by = match account {
         Some(account) => place.who(account)?,
         None => Who::Other,
     };
     let part = (row.root_key.clone(), discussion(&row, threads));
     let by_agent = match by {
-        Who::Agent(_) => author,
+        Who::Agent(_) => account,
         _ => None,
     };
     let answering = by_agent.filter(|_| !says_the_work_goes_on(&row));
@@ -158,7 +172,7 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
     }
     let handers: Vec<AccountNumber> = answers.iter().map(|(hander, _)| *hander).collect();
     let said = Said {
-        author,
+        author: account,
         by_person: by == Who::Person,
         top_level: row.thread.is_none(),
         in_room: row.thread.is_none() && threads,
@@ -184,8 +198,14 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
         }
         None => None,
     };
+    let reaches_no_one = takers.is_empty() && not_taken.is_none();
+    if reaches_no_one {
+        return Ok(None);
+    }
     Ok(Some(Passed {
-        row,
+        author,
+        message_id: posted.message_id,
+        room: crate::rooms::room(&row),
         takers,
         not_taken,
     }))

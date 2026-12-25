@@ -9,6 +9,7 @@ use crate::agents::{attributed, card, close, setup};
 use crate::bookings::{book, run_booked, unbook};
 use crate::conversations::{fork_thread, new_thread, open_thread};
 use crate::streams::streamed;
+use crate::unheard::{Unheard, hear};
 use crate::{Op, PROGRAM, Query, Reply, attributed_as, bookings, queries, resume, tallies, tools};
 
 pub struct Harness;
@@ -497,17 +498,20 @@ impl Awaiting for Harness {
                 agent,
                 by,
             } => {
-                if let Some(thread) = crate::conversations::given(&ctx, resource, agent, by)? {
-                    crate::turns::converse(&ctx, thread).await;
-                }
-                Ok(())
+                crate::conversations::may_give(&ctx, &resource)?;
+                let given = Unheard::Given {
+                    resource,
+                    agent,
+                    by,
+                };
+                hear(&ctx, given).await
             }
             Op::TakeBack {
                 resource,
                 agent,
                 by,
             } => crate::given::taken_back(&ctx, resource, agent, by),
-            Op::Attributed(change) => attributed(ctx, *change).await,
+            Op::Attributed(change) => attributed(ctx, change).await,
             Op::Streamed { thread, event } => streamed(&ctx, thread, event).await,
             Op::StreamedBatch { thread, events } => {
                 crate::streams::batch(&ctx, thread, events).await
@@ -562,7 +566,7 @@ impl Awaiting for Harness {
                 crate::resumed_lines::withdraw(&ctx, limit).await
             }
             Op::RespellPlaceKeys { limit } => crate::respelled::respell(&ctx, limit).await,
-            Op::Rested { thread } => crate::turns::rested(&ctx, thread),
+            Op::Rested { thread } => crate::turns::rested(&ctx, thread).await,
             Op::Covers {
                 resource,
                 place,
@@ -599,6 +603,9 @@ impl Awaiting for Harness {
             }
             Op::PickUp { since } => crate::cut_off::pick_up(&ctx, since).await,
             Op::LetGoClosed => crate::leaving::let_go_closed(&ctx).await,
+            Op::HearKept { height, place } => {
+                crate::unheard::hear_kept(&ctx, (height, place)).await
+            }
             Op::Brought {
                 waiter,
                 agent,

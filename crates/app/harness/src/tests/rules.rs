@@ -159,3 +159,19 @@ fn a_file_with_storages_alone_is_told_once_it_reads_and_the_message_never_waits_
     let told = told(&world);
     assert_eq!(told[1..], [from_file(FILE, "Be brief.")], "once it reads");
 }
+
+#[test]
+fn a_file_that_changes_while_it_is_read_is_told_once_as_it_is_now() {
+    let world = world();
+    let chain = &world.chain;
+    commit(chain, ADA, FILE, "Be brief.");
+    set_rules(&world, FILE);
+    chain.stow_away(&copies::chunk(b"Be brief."));
+    world.post_owing(ADA, "general", "m1", &format!("<@{}> first", world.agent));
+    assert!(copies::files_are_asked(chain));
+    commit(chain, ADA, FILE, "Be briefer.");
+    copies::files_answer(chain);
+    world.answered();
+    world.mention("m2", "second");
+    assert_eq!(told(&world), [from_file(FILE, "Be briefer.")]);
+}

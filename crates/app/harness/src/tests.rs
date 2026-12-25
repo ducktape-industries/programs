@@ -104,6 +104,7 @@ mod under_way;
 mod uploads;
 mod usage_index;
 mod voices;
+mod waiting;
 mod waits_cleared;
 mod wakes;
 mod working;
@@ -500,6 +501,7 @@ fn world_seating(id: &str, roles: ::program::Roles) -> World {
     PROMPTS.with(|prompts| prompts.set(false));
     let notices = roles.get(notifications_contract::ROLE).cloned();
     let mut chain = MockChain::founded(roles);
+    chain.list_a_storage();
     chain.seat::<identity::Identity>(identity::PROGRAM);
     chain.seat::<Valset>("valset");
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);

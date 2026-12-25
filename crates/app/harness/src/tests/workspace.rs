@@ -747,3 +747,25 @@ fn a_commit_whose_source_a_storage_has_reads_it_first() {
         "kept elsewhere\n"
     );
 }
+
+#[test]
+fn a_commit_whose_source_changes_while_it_is_read_is_refused_saying_so() {
+    let world = forged(10_000);
+    let chain = &world.chain;
+    let at = "/home/Ada/ws/notes.md";
+    put(chain, at, "first\n", false, &[]);
+    chain.stow_away(&copies::chunk(b"first\n"));
+    let thread = world.opened("m1", "commit the notes", Some(WINDOW));
+    let commit = json!({
+        "repo": "notes",
+        "message": "notes",
+        "files": [{ "path": "notes.md", "source": at }],
+    });
+    blob_put::made(chain, 3, &[("c1", "forge_commit", commit)]);
+    assert!(copies::files_are_asked(chain));
+    put(chain, at, "second\n", false, &[]);
+    chain.drop_blob(&copies::chunk(b"first\n"));
+    copies::files_answer(chain);
+    let (why, failed) = result_of(chain, thread, "c1");
+    assert!(failed && why.contains("changed while it was read"), "{why}");
+}

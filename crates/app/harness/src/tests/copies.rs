@@ -1,6 +1,6 @@
-//! A file an agent runs by, once storages alone have its bytes: harness reads it outside the block
-//! ahead of the frame that needs it, keeps that copy until the file changes, and where it did not
-//! read says why. A tool that takes a file's bytes waits for them the same way.
+//! A file an agent runs by is read outside the block ahead of the frame that needs it, here once
+//! storages alone have its bytes: harness keeps that copy until the file changes, and where it did
+//! not read says why. A tool that takes a file's bytes waits for them the same way.
 use super::*;
 use crate::copies::{COPIES, Copy, Taken};
 
@@ -218,6 +218,23 @@ fn a_tool_that_takes_a_files_bytes_waits_for_the_storage_that_has_them() {
     let (edited, failed) = result_of(chain, thread, "c1");
     assert!(!failed, "{edited}");
     assert_eq!(read_at(chain, BOARD), "one\ntwo\n");
+}
+
+#[test]
+fn an_edit_of_a_file_that_changes_while_it_is_read_applies_to_what_it_holds_then() {
+    let world = blob_put::pods();
+    let chain = &world.chain;
+    commit(chain, ADA, BOARD, "one\n");
+    chain.stow_away(&chunk(b"one\n"));
+    let thread = world.opened("m1", "edit the board", Some(WINDOW));
+    let edit = json!({ "path": BOARD, "edits": [{ "append": "two\n" }] });
+    blob_put::made(chain, 3, &[("c1", "files_edit", edit)]);
+    assert!(files_are_asked(chain));
+    commit(chain, ADA, BOARD, "three\n");
+    files_answer(chain);
+    let (edited, failed) = result_of(chain, thread, "c1");
+    assert!(!failed, "{edited}");
+    assert_eq!(read_at(chain, BOARD), "three\ntwo\n");
 }
 
 #[test]

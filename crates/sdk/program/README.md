@@ -57,7 +57,10 @@ lines. Attachment does not transfer or retire an upload bundle's independent cus
 `blob_unread(kind)` says for good that no block of the program reads the bodies of that kind it
 holds. A network with a storage then keeps them there, and its validators need not: a query, or
 `Ctx::query_outside` from a block, reads one as before, and an op that reads one is refused.
-`blob_stowed(id)` answers what the network keeps of such a blob.
+A program whose op still reads one is why a network can list no storage at all, so an op never
+does, storages or not: `QueryCtx::in_op` tells it from a query, and `MockChain::list_a_storage`
+has a test's blocks refused as such a network's are. `blob_stowed(id)` answers what the network
+keeps of such a blob.
 
 `crosspond` is a program's door to other networks. `Program::CROSSPOND` (none by
 default) names the protocol roles (`crosspond/<name>`, `is_protocol_role`) the

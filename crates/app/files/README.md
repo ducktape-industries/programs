@@ -60,8 +60,12 @@ the same atomic execution. No content payload is copied or rehashed. files says 
 of its reads a chunk (`blob_unread`), so where the network lists a storage (the blobs program)
 chunks move there, validators let go of theirs and a query still reads them; every other object
 stays with the validators. So a program reads what a file holds by a query or through `$reads`: an op
-that asks `Read`, `Grep`, `GrepAny`, `GrepFiles` or `LinkPreview` itself is refused `wrong_state` from
-then on, and one that asks `Stat`, `List` or `Spans` is answered as ever. `HoldHead` also
+that asks `Read`, `Grep`, `GrepAny`, `GrepFiles`, `LinkPreview` or `PersonalContents` itself
+(`Query::reads_contents`) is refused `wrong_state` from then on, and one that asks `Stat`, `List` or
+`Spans` is answered as ever. A program reads this way before there is a storage too, since one whose
+op asks them itself keeps the network from listing its first (the blobs program's `Readers`):
+`files_contract::client::read_all` is an op's read of a whole file, and `read_here` a query's.
+`HoldHead` also
 attaches each file's chunks. What leaves a path lets go of that path's holds (Letting go,
 below), not another path, program or upload bundle's custody; existing upload bundles are
 not retired by Files. files keeps the newest contents of each path and, for good, the record of every commit: nothing

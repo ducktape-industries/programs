@@ -397,6 +397,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     LOOKING.table(),
     HEARING.table(),
     crate::copies::COPIES.table(),
+    crate::unheard::UNHEARD.table(),
     HIDDEN.table(),
     TOPICS.table(),
     ASKED_IN.table(),

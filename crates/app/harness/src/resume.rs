@@ -566,7 +566,9 @@ pub(crate) async fn recover(
 ) -> Result<(crate::turns::Calls, Vec<Rejoin>), Error> {
     let since = crate::cut_off::switched(ctx).await?;
     let agent = thread(ctx, id)?.agent;
-    crate::copies::ready(ctx, crate::copies::settings(ctx, [agent])?).await?;
+    let mut files = crate::copies::settings(ctx, [agent])?;
+    files.extend(crate::calls::unrun(ctx, id, agent)?);
+    crate::copies::ready_for(ctx, id, files).await?;
     lost_writes(ctx, id).await?;
     let mut rejoins = lost_streams(ctx, id, since).await?;
     let mut calls = crate::calls::unrelayed(ctx, id, since)?;
@@ -603,8 +605,9 @@ pub(crate) async fn recover(
             rejoins.push(Rejoin::Turn { upto, config, cut });
         }
         Asking::Asked { upto } => {
-            withdraw(ctx, id).await?;
             let config = asked_config(ctx, asked, &row)?;
+            asking(ctx, id, config);
+            withdraw(ctx, id).await?;
             let read = move |partial: Option<Partial>| match partial.filter(streamed) {
                 Some(partial) => Ok(wire::folded(partial)),
                 None => Err(Failure::lost(cut)),

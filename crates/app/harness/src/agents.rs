@@ -5,6 +5,7 @@ use ::program::{
     BlobId, Ctx, Error, ExecCtx, Principal, QueryCtx, code, not_found, unauthorized,
     unexpected_reply, wrong_state,
 };
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::{AccountNumber, Category, Kind, Profile, Standing};
 use notifications_contract::{Actor, Change, Kind as Changed, Reason, Source};
 use store::PageRequest;
@@ -927,9 +928,23 @@ fn named_by_notice(
     }))
 }
 
-pub(crate) async fn attributed(ctx: Ctx, change: Change) -> Result<(), Error> {
-    let hearing = heard(&ctx, change)?;
-    settle(&ctx, hearing).await
+pub(crate) async fn attributed(ctx: Ctx, change: Box<Change>) -> Result<(), Error> {
+    let seat = notifications_contract::seated(ctx.env());
+    let from_the_role = seat.is_some_and(|seat| ctx.sent_by(&seat).is_ok());
+    if !from_the_role {
+        return Err(unauthorized(
+            "only the program at the notifications role delivers a change",
+        ));
+    }
+    if heeded(&ctx, &change)?.is_none() {
+        return Ok(());
+    }
+    crate::unheard::hear(&ctx, crate::unheard::Unheard::Change(change)).await
+}
+
+pub(crate) async fn changed(ctx: &Ctx, change: Change) -> Result<(), Error> {
+    let hearing = heard(ctx, change)?;
+    settle(ctx, hearing).await
 }
 
 pub(crate) async fn settle(ctx: &Ctx, hearing: Hearing) -> Result<(), Error> {
@@ -997,29 +1012,28 @@ pub(crate) fn own_posts(
     }
 }
 
-fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
-    let seat = notifications_contract::seated(ctx.env());
-    let from_the_role = seat.is_some_and(|seat| ctx.sent_by(&seat).is_ok());
-    if !from_the_role {
-        return Err(unauthorized(
-            "only the program at the notifications role delivers a change",
-        ));
-    }
+// who a change comes from and how its recipient hears it; none where it hears nothing of it, as of a
+// post, which conversations hands over itself
+fn heeded(ctx: &QueryCtx, change: &Change) -> Result<Option<(Principal, Heard)>, Error> {
     let added = change.kind == Changed::Added;
     let actor = match &change.actor {
         Actor::Account(number) => Principal::Account(*number),
-        Actor::Key(_) | Actor::Program(_) | Actor::System => return Ok(Hearing::default()),
+        Actor::Key(_) | Actor::Program(_) | Actor::System => return Ok(None),
     };
     let Some(why) = heard_as(ctx, &change.source.program, &change.reason)? else {
-        return Ok(Hearing::default());
+        return Ok(None);
     };
     let by_another = actor != Principal::Account(change.recipient);
     let told_already =
         LAST.get(ctx, &change.recipient)? == Some((change.source.clone(), change.revision));
-    let heeded = added && by_another && !told_already;
-    if !heeded {
+    let heeds = added && by_another && !told_already;
+    Ok(heeds.then_some((actor, why)))
+}
+
+fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
+    let Some((actor, why)) = heeded(ctx, &change)? else {
         return Ok(Hearing::default());
-    }
+    };
     let Some(agent) = running(ctx, change.recipient)? else {
         return Ok(Hearing::default());
     };
@@ -1029,7 +1043,8 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
     take(ctx, &agent, &told, &actor, why, &[])
 }
 
-pub(crate) struct Taker {
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Taker {
     pub(crate) account: AccountNumber,
     pub(crate) heard_first_at: Vec<String>,
 }
@@ -1282,10 +1297,6 @@ fn posted_row(
             &other,
         )),
     }
-}
-
-pub(crate) fn message_channel(ctx: &QueryCtx, change: &Change) -> Result<Option<String>, Error> {
-    Ok(posted_row(ctx, change)?.map(|row| crate::rooms::room(&row)))
 }
 
 // who an agent answers is identity's to say; what it did not answer still leaves a trace

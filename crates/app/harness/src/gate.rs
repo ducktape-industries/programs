@@ -302,6 +302,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Unran { .. }
         | Op::PickUp { .. }
         | Op::LetGoClosed
+        | Op::HearKept { .. }
         | Op::Brought { .. }
         | Op::BindFor { .. } => Vec::new(),
     })

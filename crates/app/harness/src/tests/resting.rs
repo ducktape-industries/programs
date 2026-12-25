@@ -3,7 +3,7 @@
 //! Work its program takes back is told once, and its conversation then rests untold.
 use super::*;
 
-fn room(world: &World, id: &str) {
+pub(super) fn room(world: &World, id: &str) {
     let op = chat::Op::CreateChannel {
         channel_id: id.into(),
         name: id.into(),

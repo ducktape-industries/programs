@@ -1,12 +1,16 @@
 //! `files_edit`: change part of a text file without re-sending the rest. The file is read whole at
-//! the head, the edits apply in order, and the new text commits on the base, so a file changed
-//! since the base is refused stale, never overwritten. The file keeps its mode and meta.
-use ::program::{Error, ExecCtx, invalid, not_found};
+//! the head, the edits apply in order, and the new text commits on the base, else on what was read,
+//! so a file changed since is refused stale, never overwritten. The file keeps its mode and meta.
+use std::collections::BTreeMap;
+
+use ::program::{BlobId, Error, ExecCtx, QueryCtx, invalid, not_found};
 use files_contract::{Change, EntryInfo, Node};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{chunked, commit, committed, message_schema, resolved, snapshot, stat, with_file};
+use identity_contract::AccountNumber;
+
+use super::{chunked, commit, committed, message_schema, snapshot, stat, with_file};
 use crate::tools::{Run, Seat, Tool, object};
 use text_reads::edits::{EditArg, applied, edit_schema, steps};
 
@@ -16,6 +20,24 @@ pub(crate) struct EditArgs {
     edits: Vec<EditArg>,
     base: Option<String>,
     message: Option<String>,
+}
+
+// the mode and meta a file keeps
+fn kept(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    path: &str,
+    at: Option<&BlobId>,
+) -> Result<(bool, BTreeMap<String, String>), Error> {
+    match stat(ctx, agent, path, at)? {
+        Some(EntryInfo {
+            node: Node::File { exec, .. },
+            meta,
+            ..
+        }) => Ok((exec, meta)),
+        Some(_) => Err(invalid(format!("{path} is not a file"))),
+        None => Err(not_found(format!("there is no file at {path} to edit"))),
+    }
 }
 
 pub(crate) struct Edit;
@@ -45,26 +67,13 @@ impl Tool for Edit {
             return Err(invalid("files_edit takes at least one edit"));
         }
         let steps = steps(args.edits)?;
-        let head = resolved(ctx, seat.agent, None)?;
-        let base = snapshot(&args.base)?.or(head);
-        let (exec, meta) = match stat(ctx, seat.agent, &args.path, None)? {
-            Some(EntryInfo {
-                node: Node::File { exec, .. },
-                meta,
-                ..
-            }) => (exec, meta),
-            Some(_) => return Err(invalid(format!("{} is not a file", args.path))),
-            None => {
-                return Err(not_found(format!(
-                    "there is no file at {} to edit",
-                    args.path
-                )));
-            }
-        };
+        let base = snapshot(&args.base)?;
+        kept(ctx, seat.agent, &args.path, None)?;
         let (thread, agent) = (seat.thread, seat.agent);
         let call = seat.call.to_owned();
         let path = args.path.clone();
-        with_file(ctx, agent, path, head, move |ctx, bytes| {
+        with_file(ctx, agent, path, None, move |ctx, read_at, bytes| {
+            let (exec, meta) = kept(ctx, agent, &args.path, Some(&read_at))?;
             let text = String::from_utf8(bytes)
                 .map_err(|_| invalid(format!("{} is not text", args.path)))?;
             let text = applied(text, steps, &args.path)?;
@@ -81,6 +90,7 @@ impl Tool for Edit {
                 call: &call,
                 shown: None,
             };
+            let base = base.or(Some(read_at));
             Ok(commit(&seat, base, args.message, vec![put]))
         })
     }

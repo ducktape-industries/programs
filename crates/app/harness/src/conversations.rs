@@ -403,19 +403,26 @@ pub(crate) fn open_thread(ctx: &ExecCtx, number: AccountNumber, place: Place) ->
     Ok(())
 }
 
+pub(crate) fn may_give(
+    ctx: &QueryCtx,
+    resource: &::conversations_contract::Resource,
+) -> Result<(), Error> {
+    match crate::gate::from_its_program(ctx, resource)? {
+        true => Ok(()),
+        false => Err(unauthorized(format!(
+            "only {} gives an agent the conversation of {}",
+            resource.program,
+            resource.key()
+        ))),
+    }
+}
+
 pub(crate) fn given(
     ctx: &ExecCtx,
     resource: ::conversations_contract::Resource,
     agent: AccountNumber,
     by: AccountNumber,
 ) -> Result<Option<u64>, Error> {
-    if !crate::gate::from_its_program(ctx, &resource)? {
-        return Err(unauthorized(format!(
-            "only {} gives an agent the conversation of {}",
-            resource.program,
-            resource.key()
-        )));
-    }
     let Some(agent) = crate::agents::running(ctx, agent)? else {
         return Ok(None);
     };

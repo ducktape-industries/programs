@@ -184,8 +184,7 @@ fn files_says_no_block_reads_a_chunk_and_of_no_other_object() {
     assert_eq!(host.borrow().unread, said.into());
 }
 
-#[test]
-fn a_program_s_op_is_refused_what_a_file_holds_once_a_storage_does_and_a_query_reads_it() {
+fn holding_a_file() -> (::program::MockChain, BlobId) {
     let mut chain = ::program::MockChain::default();
     chain.seat::<Files>(PROGRAM);
     chain.seat::<Files>("reader");
@@ -201,16 +200,29 @@ fn a_program_s_op_is_refused_what_a_file_holds_once_a_storage_does_and_a_query_r
     };
     let ada = ::program::Origin::Signed(b"ada".to_vec());
     chain.submit(ada, PROGRAM, &commit).unwrap();
-    let read = Query::Read {
-        path: "/shared/a".into(),
+    (chain, id)
+}
+
+fn read_whole(path: &str) -> Query {
+    Query::Read {
+        path: path.into(),
         at: None,
         offset: 0,
         len: u64::MAX,
-    };
-    let stat = Query::Stat {
-        path: "/shared/a".into(),
+    }
+}
+
+fn stat_of(path: &str) -> Query {
+    Query::Stat {
+        path: path.into(),
         at: None,
-    };
+    }
+}
+
+#[test]
+fn a_program_s_op_is_refused_what_a_file_holds_once_a_storage_does_and_a_query_reads_it() {
+    let (chain, id) = holding_a_file();
+    let (read, stat) = (read_whole("/shared/a"), stat_of("/shared/a"));
     let in_an_op = |query: &Query| -> Result<Reply, Error> {
         let op = chain.host("reader").exec(chain.env("reader"));
         op.query(PROGRAM, query)
@@ -225,4 +237,56 @@ fn a_program_s_op_is_refused_what_a_file_holds_once_a_storage_does_and_a_query_r
         panic!("Read answers contents");
     };
     assert_eq!(contents.bytes, b"stowed");
+}
+
+#[test]
+fn an_op_of_a_network_that_lists_a_storage_is_refused_just_what_reads_contents_names() {
+    let (chain, _) = holding_a_file();
+    chain.list_a_storage();
+    let op = chain.host("reader").exec(chain.env("reader"));
+    assert!(op.in_op());
+    let (prefix, patterns) = ("/shared".to_owned(), vec!["stow".to_owned()]);
+    let (at, page) = (None, PageRequest::default());
+    let queries = [
+        read_whole("/shared/a"),
+        Query::Grep {
+            pattern: patterns[0].clone(),
+            prefix: prefix.clone(),
+            at,
+            page: page.clone(),
+        },
+        Query::GrepAny {
+            patterns: patterns.clone(),
+            fold: Fold::Exact,
+            prefix: prefix.clone(),
+            at,
+            page: page.clone(),
+        },
+        Query::GrepFiles {
+            patterns,
+            fold: Fold::Exact,
+            prefix: prefix.clone(),
+            at,
+            count: false,
+            page: page.clone(),
+        },
+        Query::LinkPreview {
+            path: vec!["shared".into(), "a".into()],
+            lines: 1,
+        },
+        stat_of("/shared/a"),
+        Query::List {
+            path: prefix.clone(),
+            at,
+            page: page.clone(),
+        },
+        Query::Find { prefix, at, page },
+    ];
+    for query in queries {
+        let answered: Result<Reply, Error> = op.query(PROGRAM, &query);
+        let refused = answered.is_err_and(|error| error.code == code::WRONG_STATE);
+        assert_eq!(refused, query.reads_contents(), "{query:?}");
+        let outside: Result<Reply, Error> = chain.query(PROGRAM, &query);
+        assert!(outside.is_ok(), "{query:?}");
+    }
 }

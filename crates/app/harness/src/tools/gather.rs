@@ -18,6 +18,13 @@ pub(crate) struct Args {
 
 pub(crate) struct Gather;
 
+// the tools a gather's calls name; an input that reads as no gather names none
+pub(crate) fn named(input: &str) -> Vec<String> {
+    let args = serde_json::from_str::<Args>(input);
+    let calls = args.map(|args| args.calls).unwrap_or_default();
+    calls.into_iter().map(|call| call.tool).collect()
+}
+
 impl Tool for Gather {
     const NAME: &'static str = "gather";
     const DOING: &'static str = "running tools together";

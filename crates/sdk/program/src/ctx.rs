@@ -27,7 +27,6 @@ pub(crate) struct Frame {
     ending: Cell<Option<crate::ends::When>>,
     #[cfg(not(target_arch = "wasm32"))]
     host: crate::MockHost,
-    #[cfg(not(target_arch = "wasm32"))]
     in_op: bool,
 }
 
@@ -130,11 +129,16 @@ fn protocol(expected: &str, got: HostReply) -> ! {
 #[cfg(target_arch = "wasm32")]
 impl QueryCtx {
     pub(crate) fn new(env: Env) -> QueryCtx {
+        QueryCtx::framed(env, false)
+    }
+
+    fn framed(env: Env, in_op: bool) -> QueryCtx {
         let env = RefCell::new(Rc::new(env));
         QueryCtx {
             frame: Rc::new(Frame {
                 env,
                 reads_for: Cell::new(None),
+                in_op,
             }),
             as_of: AsOf::ThisFrame,
         }
@@ -145,7 +149,7 @@ impl QueryCtx {
 impl ExecCtx {
     pub(crate) fn new(env: Env) -> ExecCtx {
         ExecCtx {
-            reads: QueryCtx::new(env),
+            reads: QueryCtx::framed(env, true),
         }
     }
 }
@@ -194,6 +198,11 @@ impl QueryCtx {
     /// ([`reads_for`](crate::reads_for)): a claim, which identity judges.
     pub fn reads_for(&self) -> Option<AccountNumber> {
         self.frame.reads_for.get()
+    }
+
+    // Whether these are the reads of an op, which a block runs: it is refused what no block reads.
+    pub fn in_op(&self) -> bool {
+        self.frame.in_op
     }
 
     pub(crate) fn frame(&self) -> &Rc<Frame> {

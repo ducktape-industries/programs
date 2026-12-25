@@ -113,9 +113,18 @@ impl Ctx {
         target: impl Into<ProgramId>,
         query: &Q,
     ) -> Result<R, Error> {
+        let answer = self.query_outside_raw(target, abi::encode(query)).await?;
+        abi::decode(&answer).map_err(crate::kernel::error_from)
+    }
+
+    pub async fn query_outside_raw(
+        &self,
+        target: impl Into<ProgramId>,
+        query: impl Into<Vec<u8>>,
+    ) -> Answer {
         let asked = reads::Op::Read {
             target: target.into(),
-            query: abi::encode(query),
+            query: query.into(),
         };
         let mut reading = self.call_raw(reads::PROGRAM, abi::encode(&asked));
         let ticket = reading.ticket()?;
@@ -129,7 +138,7 @@ impl Ctx {
                 "the answer read outside the block is no longer held",
             )
         })?;
-        abi::decode(&reply.body).map_err(crate::kernel::error_from)
+        Ok(reply.body)
     }
 }
 

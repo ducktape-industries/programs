@@ -1,6 +1,7 @@
 //! What new harness code picks up. Its first run notes the block and wakes each conversation whose
-//! turn, call, stream, picture or voice the old code left under way, as many as one page holds; the rest
-//! follow a page a block (`Op::PickUp`), so however many are under way a run stays small.
+//! turn, call, stream, picture or voice the old code left under way, as many as one page holds; the
+//! rest follow a page a block (`Op::PickUp`), so however many are under way a run stays small, and
+//! the last goes on with what the old code left unheard (`unheard.rs`).
 use std::collections::BTreeSet;
 
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, all, unauthorized};
@@ -27,6 +28,7 @@ pub enum Among {
     Looking,
     Asking,
     Hearing,
+    Unheard,
 }
 
 impl Among {
@@ -37,7 +39,8 @@ impl Among {
             Among::Calling => Some(Among::Looking),
             Among::Looking => Some(Among::Hearing),
             Among::Hearing => Some(Among::Asking),
-            Among::Asking => None,
+            Among::Asking => Some(Among::Unheard),
+            Among::Unheard => None,
         }
     }
 }
@@ -80,6 +83,10 @@ pub(crate) async fn pick_up(ctx: &Ctx, since: u64) -> Result<(), Error> {
         ));
     }
     match under_way(ctx, since)? {
+        Some(at) if at.among == Among::Unheard => {
+            finish(ctx)?;
+            crate::unheard::go_on(ctx, since).await
+        }
         Some(at) => page(ctx, at).await,
         None => Ok(()),
     }
@@ -89,6 +96,10 @@ pub(crate) async fn refused(ctx: &Ctx, since: u64, why: String) -> Result<(), Er
     let Some(mut at) = under_way(ctx, since)? else {
         return Ok(());
     };
+    if at.among == Among::Unheard {
+        crate::unheard::let_go(ctx, since)?;
+        return finish(ctx);
+    }
     if at.page == 1 {
         let (ids, next) = candidates(ctx, &at, 1)?;
         for id in ids {
@@ -118,7 +129,10 @@ async fn page(ctx: &Ctx, from: PickingUp) -> Result<(), Error> {
     let mut wakes = BTreeSet::new();
     let mut left = from.page;
     let mut at = Some(from);
-    while let Some(here) = at.clone().filter(|_| left > 0) {
+    while let Some(here) = at
+        .clone()
+        .filter(|at| left > 0 && at.among != Among::Unheard)
+    {
         let (ids, next) = candidates(ctx, &here, left)?;
         left -= ids.len() as u64;
         for id in ids {
@@ -139,7 +153,11 @@ async fn page(ctx: &Ctx, from: PickingUp) -> Result<(), Error> {
             crate::unbooked::WAKES.insert(ctx, &id);
         }
     }
-    match at {
+    let nothing_left = match &at {
+        Some(at) => at.among == Among::Unheard && !crate::unheard::any_left(ctx, at.since)?,
+        None => true,
+    };
+    match at.filter(|_| !nothing_left) {
         Some(at) => book(ctx, at).await,
         None => finish(ctx),
     }
@@ -193,6 +211,7 @@ fn candidates(
             (false, true) => ids(OPEN_BY_AGENT.pairs().batch(ctx, after, limit)?, numbered),
             (false, false) => ids(THREADS.batch(ctx, after, limit)?, |id| id),
         },
+        Among::Unheard => (Vec::new(), None),
     })
 }
 

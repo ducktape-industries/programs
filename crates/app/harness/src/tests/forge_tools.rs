@@ -9,6 +9,14 @@ use super::*;
 const TIME_MS: u64 = 1_760_000_000_000;
 
 pub(super) fn turn(chain: &MockChain, height: u64, calls: &[(&str, &str, Value)]) {
+    called_for(chain, height, calls);
+    for (id, _, _) in calls {
+        let_call_run(chain, id);
+    }
+}
+
+// a turn whose calls started and are answered no read yet
+pub(super) fn called_for(chain: &MockChain, height: u64, calls: &[(&str, &str, Value)]) {
     chain.at(height, TIME_MS + height * 1000);
     let uses: Vec<Value> = calls
         .iter()
@@ -16,9 +24,6 @@ pub(super) fn turn(chain: &MockChain, height: u64, calls: &[(&str, &str, Value)]
         .collect();
     model_says(chain, Value::Array(uses), "tool_use");
     chain.at(height + 1, TIME_MS + (height + 1) * 1000);
-    for (id, _, _) in calls {
-        let_call_run(chain, id);
-    }
 }
 
 pub(super) fn world() -> World {

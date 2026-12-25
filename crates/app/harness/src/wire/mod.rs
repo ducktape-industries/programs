@@ -43,6 +43,20 @@ pub(crate) enum Answered {
     TooLarge(String),
 }
 
+impl Answered {
+    // the tools the reply calls
+    pub fn tools(&self) -> Vec<&str> {
+        let Answered::Reply(reply) = self else {
+            return Vec::new();
+        };
+        let called = reply.said.iter().filter_map(|said| match said {
+            crate::Said::ToolUse { name, .. } => Some(name.as_str()),
+            _ => None,
+        });
+        called.collect()
+    }
+}
+
 pub(crate) struct Summary {
     pub block: String,
     pub tokens: u64,

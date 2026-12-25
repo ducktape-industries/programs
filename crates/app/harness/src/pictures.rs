@@ -398,7 +398,7 @@ pub(crate) fn looks(
         };
         let refused = hidden.as_ref().filter(|hidden| frame.seq <= hidden.through);
         let key = (thread, frame.seq);
-        let (mut kept, other_wires): (Vec<PicturePart>, Vec<PicturePart>) = PICTURE_PARTS
+        let (kept, other_wires): (Vec<PicturePart>, Vec<PicturePart>) = PICTURE_PARTS
             .get(ctx, &key)?
             .unwrap_or_default()
             .into_iter()
@@ -406,7 +406,6 @@ pub(crate) fn looks(
         for part in &other_wires {
             ctx.blob_release_lines(part_line(thread, frame.seq, part.index, part.wire));
         }
-        let kept_before = kept.len();
         let mut shown = Vec::new();
         for (index, picture) in (0u64..).zip(&pictures) {
             let at = PictureAt {
@@ -415,28 +414,21 @@ pub(crate) fn looks(
                 index,
                 wire,
             };
-            shown.push(kept_look(ctx, at, picture, refused, &mut kept)?);
+            shown.push(kept_look(ctx, at, picture, refused, &kept)?);
         }
-        let kept_more = kept.len() > kept_before;
         let dropped_wires = !other_wires.is_empty();
-        let keeps_none = kept.is_empty();
-        if kept_more {
-            PICTURE_PARTS.put(ctx, &key, &kept);
-        } else if dropped_wires {
-            if keeps_none {
-                PICTURE_PARTS.remove(ctx, &key);
-            } else {
-                PICTURE_PARTS.put(ctx, &key, &kept);
-            }
+        match (dropped_wires, kept.is_empty()) {
+            (false, _) => {}
+            (true, true) => PICTURE_PARTS.remove(ctx, &key),
+            (true, false) => PICTURE_PARTS.put(ctx, &key, &kept),
         }
         looks.insert(frame.seq, shown);
     }
     Ok(looks)
 }
 
-// whether a read this conversation's next request waits on, of its pictures (`show`) or its files
-// (`copies::take_for`), is still out: one this code made; an older one a harness update cut off
-// is let go
+// whether a read this conversation goes on from, of its pictures (`show`) or its files (`copies.rs`),
+// is still out: one this code made; an older one a harness update cut off is let go
 pub(crate) fn looking(ctx: &ExecCtx, thread: u64) -> Result<bool, Error> {
     let Some(made) = LOOKING.get(ctx, &thread)? else {
         return Ok(false);
@@ -535,9 +527,9 @@ pub(crate) async fn show(
     Ok(())
 }
 
-// what a picture reads as where its read trapped, as past the fuel one read may burn: every member
-// would do that work again in the block, so the block never does. Any other refusal tells of the
-// member that answered, or that none did, never of the picture, so the frame reads it then
+// what a picture reads as from now on where its read trapped, as past the fuel one read may burn:
+// another member would spend it again. Any other refusal tells of the member that answered, or that
+// none did, never of the picture, so nothing is kept and the next request has it read again
 fn unread(ctx: &ExecCtx, thread: u64, at: &Unshown, error: &Error) -> Result<Option<Seen>, Error> {
     let pictures = PICTURES.get(ctx, &(thread, at.seq))?.unwrap_or_default();
     let picture = usize::try_from(at.index)
@@ -681,7 +673,7 @@ pub(crate) fn looked(
 ) -> Result<Vec<u8>, Error> {
     let pictures = PICTURES.get(ctx, &(thread, seq))?.unwrap_or_default();
     let seen = match usize::try_from(index).ok().and_then(|at| pictures.get(at)) {
-        Some(picture) => look(ctx, thread, wire, picture, None),
+        Some(picture) => look(ctx, thread, wire, picture),
         None => Seen::Words(format!(
             "picture {index} of frame {seq}: not shown, as conversation {thread} no longer keeps it"
         )),
@@ -751,7 +743,7 @@ fn kept_look(
     at: PictureAt,
     picture: &Picture,
     hidden: Option<&Hidden>,
-    kept: &mut Vec<PicturePart>,
+    kept: &[PicturePart],
 ) -> Result<Look, Error> {
     if let PictureSource::Voice { sound, .. } = &picture.source {
         let said = crate::voices::said(ctx, sound);
@@ -781,10 +773,16 @@ fn kept_look(
             },
         });
     }
+    if let Some(hidden) = hidden {
+        return Ok(Look::Words(format!(
+            "{}: not shown, as the model refused a request with it: {}",
+            picture.label(),
+            hidden.why
+        )));
+    }
     let shown_before = kept
         .iter()
-        .find(|part| part.wire == at.wire && part.index == at.index)
-        .filter(|_| hidden.is_none());
+        .find(|part| part.wire == at.wire && part.index == at.index);
     if let Some(part) = shown_before {
         return Ok(Look::Image {
             label: part.label.clone(),
@@ -792,51 +790,22 @@ fn kept_look(
             part: part.part,
         });
     }
-    let said_before = match hidden {
-        Some(_) => None,
-        None => PICTURE_WORDS
-            .get(ctx, &(at.thread, at.seq))?
-            .unwrap_or_default()
-            .into_iter()
-            .find(|kept| kept.wire == at.wire && kept.index == at.index),
-    };
-    if let Some(said) = said_before {
-        return Ok(Look::Words(said.text));
-    }
-    let (label, media, data) = match look(ctx, at.thread, at.wire, picture, hidden) {
-        Seen::Image { label, media, data } => (label, media, data),
-        Seen::Words(text) => return Ok(Look::Words(text)),
-    };
-    let line = part_line(at.thread, at.seq, at.index, at.wire);
-    let part = ctx.blob_put_on(HashKind::Sha256, PART, data.into_bytes(), line)?;
-    kept.push(PicturePart {
-        wire: at.wire,
-        index: at.index,
-        label: label.clone(),
-        media: media.to_owned(),
-        part,
-    });
-    Ok(Look::Image {
-        label,
-        media: media.to_owned(),
-        part,
-    })
+    let said_before = PICTURE_WORDS
+        .get(ctx, &(at.thread, at.seq))?
+        .unwrap_or_default()
+        .into_iter()
+        .find(|kept| kept.wire == at.wire && kept.index == at.index);
+    Ok(Look::Words(match said_before {
+        Some(said) => said.text,
+        None => format!(
+            "{}: not shown yet, as no validator's read of it came back; the next request has it read again",
+            picture.label()
+        ),
+    }))
 }
 
-fn look(
-    ctx: &QueryCtx,
-    thread: u64,
-    wire: Wire,
-    picture: &Picture,
-    hidden: Option<&Hidden>,
-) -> Seen {
+fn look(ctx: &QueryCtx, thread: u64, wire: Wire, picture: &Picture) -> Seen {
     let label = picture.label();
-    if let Some(hidden) = hidden {
-        let why = &hidden.why;
-        return Seen::Words(format!(
-            "{label}: not shown, as the model refused a request with it: {why}"
-        ));
-    }
     let (bytes, size, read_at_head) = match source(ctx, thread, wire, picture) {
         Ok(read) => read,
         Err(why) => return Seen::Words(format!("{label}: not shown, {why}")),

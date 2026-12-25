@@ -9,7 +9,9 @@ pub(crate) use edit::Edit;
 
 use std::collections::BTreeMap;
 
-use ::program::{BlobId, Error, ExecCtx, HashKind, Principal, QueryCtx, invalid, stale};
+use ::program::{
+    BlobId, Error, ExecCtx, HashKind, Principal, QueryCtx, invalid, stale, wrong_state,
+};
 use files_contract::{Change, Content, EntryInfo, Node, Ownership, Party, Query, Reply};
 use identity_contract::AccountNumber;
 use serde::Deserialize;
@@ -62,7 +64,7 @@ pub(crate) fn with_files(
     ctx: &ExecCtx,
     agent: AccountNumber,
     files: Vec<(String, Option<BlobId>)>,
-    then: impl FnOnce(&ExecCtx, Vec<Vec<u8>>) -> Result<Run, Error> + 'static,
+    then: impl FnOnce(&ExecCtx, Vec<(BlobId, Vec<u8>)>) -> Result<Run, Error> + 'static,
 ) -> Result<Run, Error> {
     crate::readers::read(ctx, agent, files_contract::PROGRAM, |_| {
         Ok(Run::Files {
@@ -77,10 +79,14 @@ pub(crate) fn with_file(
     agent: AccountNumber,
     path: String,
     at: Option<BlobId>,
-    then: impl FnOnce(&ExecCtx, Vec<u8>) -> Result<Run, Error> + 'static,
+    then: impl FnOnce(&ExecCtx, BlobId, Vec<u8>) -> Result<Run, Error> + 'static,
 ) -> Result<Run, Error> {
     with_files(ctx, agent, vec![(path, at)], |ctx, files| {
-        then(ctx, files.concat())
+        let (at, bytes) = files
+            .into_iter()
+            .next()
+            .ok_or_else(|| wrong_state("a run that asks for one file goes on with it"))?;
+        then(ctx, at, bytes)
     })
 }
 pub(super) use text_reads::sought::{

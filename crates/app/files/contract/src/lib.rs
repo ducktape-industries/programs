@@ -713,6 +713,22 @@ pub enum Reply {
 /// files as its callers speak to it.
 pub struct Contract;
 
+impl Query {
+    /// Whether the answer holds what files hold, which no block reads: an op asks it through
+    /// `$reads`.
+    pub fn reads_contents(&self) -> bool {
+        matches!(
+            self,
+            Query::Read { .. }
+                | Query::Grep { .. }
+                | Query::GrepAny { .. }
+                | Query::GrepFiles { .. }
+                | Query::LinkPreview { .. }
+                | Query::PersonalContents { .. }
+        )
+    }
+}
+
 impl ::program::Interface for Contract {
     const NAME: &'static str = PROGRAM;
     type Op = Op;

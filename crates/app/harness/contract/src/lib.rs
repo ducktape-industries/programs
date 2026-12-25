@@ -466,6 +466,11 @@ pub mod op {
             add: Vec<Extension>,
             remove: Vec<String>,
         },
+        #[tool_op(
+            ends = at_once,
+            description = "From harness itself only: hears what it kept at block height, place in that block, for an agent (a post, a change, work it was given, that it has room for more) while it read the files that agent runs by. One heard already is nothing to hear."
+        )]
+        HearKept { height: u64, place: u64 },
     }
 }
 
@@ -2338,6 +2343,7 @@ fn op_variants_only_append() {
             "LetGoClosed",
             "Brought",
             "ChangeExtensions",
+            "HearKept",
         ]
     );
 }
