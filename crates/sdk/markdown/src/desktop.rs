@@ -275,7 +275,8 @@ pub fn code_with(
 }
 
 // A grid with a hairline around and between its cells, the header row first
-// on `surface` and semibold.
+// on `surface` and semibold. Each column is as wide as its words where they all
+// fit; where one would be left less than its least, the table scrolls sideways.
 fn table(key: &str, rows: &[Vec<Text>], theme: &Theme, on_link: &OnLink) -> AnyElement {
     let width = rows.iter().map(Vec::len).max().unwrap_or(0);
     let cells = rows.iter().enumerate().flat_map(|(r, row)| {
@@ -295,14 +296,22 @@ fn table(key: &str, rows: &[Vec<Text>], theme: &Theme, on_link: &OnLink) -> AnyE
                 .child(rich(format!("{key}-{r}-{c}"), text, theme, on_link))
         })
     });
-    let grid = design::table(div().id(id(format!("{key}-table"))), rows.len(), width)
+    let insets = design::space::SM * 2.;
+    let said = crate::ruled::said(rows);
+    let least = design::least_table(said, design::POINTER.body, insets);
+    let grid = div()
+        .id(id(format!("{key}-table-grid")))
         .min_w(px(0.))
         .grid()
         .grid_cols_max_content(width as u16)
         .border_1()
         .border_color(theme.border)
         .children(cells.collect::<Vec<_>>());
-    div().flex().child(grid).into_any_element()
+    let table = design::table(div().id(id(format!("{key}-table"))), rows.len(), width);
+    design::scrolled_table(table, &design::POINTER)
+        .flex()
+        .child(div().flex_1().min_w(least).flex().child(grid))
+        .into_any_element()
 }
 
 /// A table between two rules (`ruled.rs`), its words as this design draws them.
@@ -313,6 +322,7 @@ pub fn ruled_table(key: &str, rows: &[Vec<Text>], theme: &Theme, on_link: &OnLin
 
 #[cfg(all(test, feature = "parse"))]
 mod view_tests {
+    use view::design;
     use view::testing::TestAppContext;
     use view::{Context, IntoElement, ParentElement, Render, Styled, View, Window};
 
@@ -434,11 +444,11 @@ mod view_tests {
         cx.run_until_parked();
         let mut max_content_columns = view::div().grid_cols_max_content(2);
         assert_eq!(
-            cx.style("sheet-0-table").grid_cols,
+            cx.style("sheet-0-table-grid").grid_cols,
             max_content_columns.style().grid_cols
         );
         let cell_white_space: Vec<_> = cx
-            .node("sheet-0-table")
+            .node("sheet-0-table-grid")
             .children()
             .iter()
             .map(|cell| {
@@ -447,6 +457,10 @@ mod view_tests {
             })
             .collect();
         assert_eq!(cell_white_space, vec![Some(None); 4]);
+        let around = cx.node("sheet-0-table").children()[0].style();
+        let least = cx.styles()[around.expect("a style")].min_size.width;
+        let long_column = design::least_column(design::POINTER.body).0 * design::ROOT as f32;
+        assert!(view::testing::drawn_px(least) > Some(long_column));
     }
 
     #[test]

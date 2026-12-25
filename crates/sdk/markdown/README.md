@@ -26,6 +26,9 @@ its `parse` feature, pulldown-cmark. It reads nothing from a network and writes 
 - Between two rules (`ruled.rs`), for a view whose words take their whole width: each design's
   `ruled_table` draws a table whose columns share its width by their longest words, `ruled::code`
   draws code, and `ruled::source` its lines alone where a line stands round them already.
+- A table of more columns than fit slides sideways: a phone keeps each cell on one line, and a
+  desktop's and a ruled one's columns are never less than words can be read in
+  (`design::least_column`).
 - Pictures: `fence` (`DrawFence`) is asked for each fenced block, at any depth, by its key, language
   and text, and what it draws stands for the block; where it draws nothing the block is its code.
   Every caller names one, so no document leaves a fence code by oversight:
@@ -44,10 +47,11 @@ its `parse` feature, pulldown-cmark. It reads nothing from a network and writes 
 - By ear: a heading is one with its level, a task's box says Done or Not done, a quote and a fenced
   block (with its language) say so before their words, and a table says its rows and columns and
   each cell its column's name before its words (`design::table`, `design::table_cell`). What
-  scrolls sideways, a code panel and a phone's table, is named, since the host makes a named
-  scroller with nothing to press in it a Tab stop the arrows read.
+  scrolls sideways, a code panel and a table, is named, since the host makes a named scroller with
+  nothing to press in it a Tab stop the arrows read.
 - Element ids: a document named `name` keys block `i` as `name-i`; a heading's box is `-h`, a
-  table `-table` (cell `-r-c-cell`, its words `-r-c`), a code block `-code`, a list item `-li`.
+  table `-table` (a desktop's grid in it `-table-grid`, a cell `-r-c-cell`, its words `-r-c`), a code
+  block `-code`, a list item `-li`.
 
 ## Repository overview
 

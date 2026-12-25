@@ -18,7 +18,7 @@ use super::here;
 use super::reads::{Marks, Reads};
 use crate::block::{Kind, Shape};
 use crate::byline::Byline;
-use crate::columns::{self, Sizing, Slide, Slides};
+use crate::columns::{self, Bar, Sizing, Slide, Slides};
 use crate::doc::Row;
 use crate::edit::Choice;
 use crate::find::Place;
@@ -40,6 +40,10 @@ const BAND: &str = "pages-row-band";
 const MENU: &str = "pages-menu";
 const EMBED_MAX_H: f32 = 440.;
 const TABLE_BORDERS_PX: f32 = 2.;
+const TABLE_BAR_ROOM_PX: f64 = 14.;
+const TABLE_BAR_PX: f64 = 6.;
+const TABLE_BAR_SHORTEST_PX: f64 = 48.;
+const TABLE_BAR_INK: f32 = 0.35;
 const FIELD_MARGIN: f32 = 10.;
 const INDENT_PX: f64 = 24.;
 const DIGIT_PX: f64 = 10.;
@@ -1315,7 +1319,10 @@ fn columns_of(view: &Pages, row: &Row, stood: Stood, k: &Kit, cx: &App) -> Colum
         .filter(|sizing| sizing.from.len() == count);
     let widths = match dragged {
         Some(sizing) => sizing.widths(),
-        None => columns::widths(count, row.block.kind.kept_widths(), room, cell_insets()),
+        None => {
+            let least = design::least_column(k.ladder.body).0;
+            columns::widths(count, row.block.kind.kept_widths(), room, least)
+        }
     };
     Columns { widths, room }
 }
@@ -1402,6 +1409,54 @@ fn slide_of(view: &Pages, table: u64, columns: &Columns) -> Slide {
     }
 }
 
+fn table_bar(table: u64, slide: Slide, room: f32, cx: Cx, k: &Kit) -> AnyElement {
+    let bar = Bar::of(slide, room, rem(TABLE_BAR_SHORTEST_PX).0);
+    let drawn = div()
+        .w(view::Rems(bar.thumb))
+        .h(rem(TABLE_BAR_PX))
+        .bg(k.theme.foreground.opacity(TABLE_BAR_INK));
+    let dragged = cx.listener(
+        move |view: &mut Pages, delta: &(Pixels, Pixels), window, cx| {
+            let moved = f32::from(delta.0) / f32::from(window.rem_size());
+            view.drag_table(table, moved * bar.slid_by_a_rem, slide, cx)
+        },
+    );
+    let step = design::least_column(k.ladder.body).0;
+    let keyed = cx.listener(move |view: &mut Pages, event: &KeyDownEvent, _, cx| {
+        let by = match event.keystroke.key.as_str() {
+            "left" => -step,
+            "right" => step,
+            "home" => -slide.most,
+            "end" => slide.most,
+            _ => return,
+        };
+        view.slide_table(table, by, slide, cx)
+    });
+    let name = format!("pages-table-{table}-bar");
+    let thumb = view::resize_handle(ElementId::Name(name.into()), drawn)
+        .cursor(view::CursorStyle::Arrow)
+        .on_drag(dragged)
+        .role(Role::Slider)
+        .aria_label(words::SCROLL_TABLE)
+        .aria_orientation(design::Orientation::Horizontal)
+        .aria_numeric_value(f64::from(100. * slide.rems / slide.most))
+        .aria_min_numeric_value(0.)
+        .aria_max_numeric_value(100.)
+        .focusable()
+        .on_key_down(keyed);
+    let at = div()
+        .absolute()
+        .top(rem((TABLE_BAR_ROOM_PX - TABLE_BAR_PX) / 2.))
+        .left(view::Rems(bar.before))
+        .child(thumb);
+    div()
+        .relative()
+        .w_full()
+        .h(rem(TABLE_BAR_ROOM_PX))
+        .child(at)
+        .into_any_element()
+}
+
 fn table_line(
     view: &Pages,
     row: &Row,
@@ -1414,6 +1469,8 @@ fn table_line(
     let theme = k.theme;
     let last = line + 1 >= row.lines.len();
     let slide = slide_of(view, id, columns);
+    let has_a_bar = last & !k.ladder.touch & (slide.slides() != Slides::Nowhere);
+    let bar = has_a_bar.then(|| table_bar(id, slide, columns.room, cx, k));
     let line_h = k.ladder.body.line.unwrap_or(k.ladder.body.size).0;
     let panned = cx.listener(
         move |view: &mut Pages, event: &view::ScrollEvent, window, cx| {
@@ -1497,7 +1554,9 @@ fn table_line(
             Slides::OneWay(way) => line.on_scroll_wheel(panned).pans(way),
             Slides::EitherWay => line.on_scroll_wheel(panned),
         })
+        .when(bar.is_some(), |line| line.flex_col().items_start())
         .child(grid)
+        .children(bar)
         .into_any_element()
 }
 
@@ -2564,7 +2623,7 @@ mod row_tests {
                 (line.on_scroll_wheel.is_some(), line.pans)
             })
         };
-        for columns in [2, 3, 7] {
+        for columns in [2, 3] {
             drawn(&mut cx, columns);
             assert_eq!(
                 takes(&cx, columns),

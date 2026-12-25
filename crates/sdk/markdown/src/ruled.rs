@@ -6,17 +6,21 @@ use view::{Div, Stateful, StyledText};
 
 use crate::{Text, id};
 
+/// What each cell of `rows` says, a row at a time.
+pub(crate) fn said(rows: &[Vec<Text>]) -> impl Iterator<Item = impl Iterator<Item = &str>> {
+    rows.iter()
+        .map(|row| row.iter().map(|words| words.text.as_str()))
+}
+
 /// A table whose columns share its width by their longest words, each cell's words drawn by `cell`
 /// under the name it is given.
-pub(crate) fn table<'a>(
+pub(crate) fn table(
     key: &str,
-    rows: &'a [Vec<Text>],
+    rows: &[Vec<Text>],
     cell: impl Fn(&str, &Text) -> AnyElement,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let said = |row: &'a Vec<Text>| row.iter().map(|words| words.text.as_str());
-    let shares = design::column_shares(rows.iter().map(said));
     let cells = rows.iter().enumerate().map(|(r, row)| {
         let words = row.iter().enumerate();
         words
@@ -31,7 +35,7 @@ pub(crate) fn table<'a>(
         .id(id(format!("{key}-ruled")))
         .child(design::shared_columns(
             &name,
-            &shares,
+            &design::column_shares(said(rows)),
             cells.collect(),
             ladder,
             theme,

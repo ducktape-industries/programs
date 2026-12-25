@@ -19,6 +19,10 @@ const COUNTS: &str = r#"{"root":"all","elements":{
     "table":{"type":"Table","props":{"columns":["What","Before"],"rows":[["a key to its letter","25.7ms"],["short"]]}}
 }}"#;
 
+const PLAN: &str = r#"{"root":"table","elements":{
+    "table":{"type":"Table","props":{"columns":["Where it runs today","Where it runs next","Who moves it there","What it costs a month"],"rows":[["on one computer"]]}}
+}}"#;
+
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 struct Stands {
     #[serde(skip)]
@@ -40,6 +44,8 @@ impl Render for Stands {
             ("cards", Stance::Ruled, OF_CARDS),
             ("boxed-counts", Stance::Boxed, COUNTS),
             ("ruled-counts", Stance::Ruled, COUNTS),
+            ("boxed-plan", Stance::Boxed, PLAN),
+            ("ruled-plan", Stance::Ruled, PLAN),
         ]
         .map(|(key, stance, source)| {
             let setting = Setting {
@@ -109,6 +115,24 @@ fn a_ruled_screens_bars_are_of_one_tone_and_its_tables_columns_share_its_width()
             "in every row, the short one too"
         );
     }
+}
+
+#[test]
+fn a_table_at_either_stance_is_never_so_narrow_that_a_column_leaves_words_no_room() {
+    let mut cx = TestAppContext::new();
+    let _stands = cx.open::<Stands>();
+    cx.run_until_parked();
+    let four = |words: design::Type| 4. * design::least_column(words).0;
+    let px = |rems: f32| view::testing::drawn_px(Some(view::Rems(rems).into()));
+    let boxed = cx.style("boxed-plan-table-grid").min_size.width;
+    assert_eq!(
+        view::testing::drawn_px(boxed),
+        px(four(design::POINTER.small))
+    );
+    let ruled = cx.node("ruled-plan-table-grid").children()[0].style();
+    let ruled = cx.styles()[ruled.expect("a style")].min_size.width;
+    let less_the_last_gap = four(design::POINTER.secondary) - design::space::MD.0;
+    assert_eq!(view::testing::drawn_px(ruled), px(less_the_last_gap));
 }
 
 #[test]

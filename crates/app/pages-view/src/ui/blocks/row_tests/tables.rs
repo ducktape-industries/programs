@@ -261,3 +261,66 @@ fn another_in_a_table_in_a_toggle_stands_beside_the_line_they_write_in() {
         }
     }
 }
+
+fn eight_columns(view: &mut Pages) {
+    let line = ["Monday"; 8];
+    view.doc = Some(Doc::of(
+        page(),
+        Sync::of(1, 0, table_of(&[&line, &line])),
+        100,
+    ));
+}
+
+fn slides(cx: &TestAppContext) -> (bool, Option<view::wire::Pans>) {
+    let line = cx.interactivity("pages-table-6-7");
+    (line.on_scroll_wheel.is_some(), line.pans)
+}
+
+#[test]
+fn a_table_of_many_columns_on_a_phone_leaves_each_room_to_read_and_slides_to_the_rest() {
+    let (cx, _) = paged(390., true, eight_columns);
+    let six_letters_and_insets = 7. * 15.;
+    for line in 0..2 {
+        for column in 0..8 {
+            let width = drawn_width(&cx, &format!("{}-box", cell_of(8, line, column)));
+            assert!(
+                (width - six_letters_and_insets).abs() < 0.05,
+                "line {line}, column {column}: {width}"
+            );
+        }
+    }
+    assert_eq!(slides(&cx), (true, Some(view::wire::Pans::Left)));
+    assert!(cx.find("pages-table-6-bar").is_none(), "a finger slides it");
+}
+
+#[test]
+fn a_pointer_slides_a_table_wider_than_its_pane_by_the_bar_under_it() {
+    use view::wire::Pans;
+    let bar = "pages-table-6-bar";
+    let (mut cx, _) = paged(390., false, eight_columns);
+    assert_eq!(slides(&cx), (true, Some(Pans::Left)));
+    for (dragged, stands) in [
+        (40., None),
+        (4000., Some(Pans::Right)),
+        (-4000., Some(Pans::Left)),
+    ] {
+        cx.simulate_drag(bar, dragged, 0.);
+        cx.run_until_parked();
+        assert_eq!(slides(&cx), (true, stands), "dragged by {dragged}");
+    }
+    cx.simulate_focus(bar);
+    for (key, stands) in [
+        ("right", None),
+        ("end", Some(Pans::Right)),
+        ("left", None),
+        ("home", Some(Pans::Left)),
+    ] {
+        cx.simulate_key_down(bar, key);
+        cx.run_until_parked();
+        assert_eq!(slides(&cx), (true, stands), "{key}");
+    }
+    let (cx, _) = paged(390., false, |view| {
+        view.doc = Some(Doc::of(page(), Sync::of(1, 0, table()), 100));
+    });
+    assert!(cx.find(bar).is_none(), "two columns fit");
+}

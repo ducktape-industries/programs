@@ -217,7 +217,8 @@ writes (`61h`, `1.2M`): no number is read back out of them, so a shortened or mi
 draws nor orders wrong. Pressing a head orders the rows by it, numbers from the most, words from the
 first, and the other way round when pressed again; a row with no number comes last either way. The
 order is the reader's own and stays on the surface. A table without `bars` keeps the order the spec
-gives and its heads are words.
+gives and its heads are words, and with more columns than its room gives a readable width
+(`design::least_column`) it slides sideways, in either stance.
 
 A record of a lying `BarGraph` may name an `account`, and a `Table` an account for each of its rows
 (`accounts`): that account's face leads the bar or the row. The words of a label name nobody, so no

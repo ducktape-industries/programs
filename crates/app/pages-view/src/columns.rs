@@ -1,19 +1,21 @@
 //! A table's column widths: those its page keeps, as kept, else an equal share of the room the
-//! kept ones leave, never narrower than a drag goes; a drag; and how far a table wider than its
-//! page is slid, with the ways it still slides, so a finger's swipe the other way is the host's.
+//! kept ones leave, never less than the design's least for words to be read in; a drag; and how far
+//! a table wider than its page is slid, with the ways it still slides, so a finger's swipe the
+//! other way is the host's, and the bar that shows and moves it under a pointer.
 use view::wire::Pans;
 
 use crate::find::Place;
+use crate::pointer::Pointer;
 
 pub(crate) const KEPT_WIDTH_UNITS_PER_REM: f32 = 100.;
 
-pub(crate) fn widths(count: usize, kept: &[u32], room: f32, narrowest: f32) -> Vec<f32> {
+pub(crate) fn widths(count: usize, kept: &[u32], room: f32, least: f32) -> Vec<f32> {
     let held: Vec<Option<f32>> = (0..count)
         .map(|column| Some(*kept.get(column)? as f32 / KEPT_WIDTH_UNITS_PER_REM))
         .collect();
     let taken: f32 = held.iter().flatten().sum();
     let open = held.iter().filter(|held| held.is_none()).count();
-    let share = ((room - taken) / open as f32).max(narrowest);
+    let share = ((room - taken) / open as f32).max(least);
     (held.into_iter())
         .map(|held| held.unwrap_or(share))
         .collect()
@@ -73,6 +75,26 @@ impl Slide {
     }
 }
 
+/// The bar under a table slid sideways: its thumb is to the room what the room is to the table.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Bar {
+    pub(crate) thumb: f32,
+    pub(crate) before: f32,
+    pub(crate) slid_by_a_rem: f32,
+}
+
+impl Bar {
+    pub(crate) fn of(slide: Slide, room: f32, shortest: f32) -> Self {
+        let thumb = (room * room / (room + slide.most)).max(shortest).min(room);
+        let way = (room - thumb).max(f32::EPSILON);
+        Bar {
+            thumb,
+            before: way * slide.rems / slide.most,
+            slid_by_a_rem: slide.most / way,
+        }
+    }
+}
+
 impl crate::Pages {
     fn column_at(&self, place: Place) -> Option<usize> {
         let Place::Cell(table, cell) = place else {
@@ -109,6 +131,11 @@ impl crate::Pages {
             self.shows_column(table, column);
             cx.notify();
         }
+    }
+
+    pub(crate) fn drag_table(&mut self, table: u64, by: f32, slide: Slide, cx: crate::Cx) {
+        self.open_page.pointer = Pointer::Up;
+        self.slide_table(table, by, slide, cx);
     }
 
     pub(crate) fn slide_table(&mut self, table: u64, by: f32, slide: Slide, cx: crate::Cx) {

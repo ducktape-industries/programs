@@ -1,6 +1,7 @@
 //! Column widths: a column no one sized shares what the kept ones leave, whatever it holds, and
-//! is never narrower than a drag goes; kept widths are drawn as kept; a drag moves one column
-//! and stops at its insets; and a table slides only while its columns reach past the page.
+//! is never narrower than the least it is given; kept widths are drawn as kept; a drag moves one
+//! column and stops at its insets; and a table slides only while its columns reach past the page,
+//! its bar with it.
 use super::*;
 
 fn close(drawn: &[f32], wanted: &[f32]) -> bool {
@@ -30,7 +31,7 @@ fn columns_without_a_kept_width_share_what_the_kept_ones_leave_so_a_narrowed_tab
 }
 
 #[test]
-fn a_column_without_a_kept_width_is_never_narrower_than_a_drag_goes() {
+fn a_column_without_a_kept_width_is_never_narrower_than_the_least() {
     let drawn = widths(3, &[1000], 12., 0.5);
     assert!(close(&drawn, &[10., 1., 1.]), "{drawn:?}");
     let widened_past_the_page = widths(3, &[1300], 12., 0.5);
@@ -68,6 +69,16 @@ fn a_table_slides_the_ways_it_has_columns_left_to_show_and_one_sharing_its_page_
     }
     let narrowed = Slide::of(9., &[10., 10.], 12.);
     assert_eq!(narrowed.slides(), Slides::OneWay(Pans::Right));
+}
+
+#[test]
+fn the_bar_under_a_table_is_as_long_as_what_is_in_sight_and_a_drag_along_it_reaches_the_end() {
+    let bar = |rems: f32, shortest: f32| Bar::of(Slide { rems, most: 30. }, 10., shortest);
+    let (start, end) = (bar(0., 1.), bar(30., 1.));
+    assert_eq!((start.before, start.thumb), (0., 2.5));
+    assert_eq!(end.before + end.thumb, 10.);
+    assert_eq!(end.before * end.slid_by_a_rem, 30.);
+    assert_eq!(bar(0., 4.).thumb, 4.);
 }
 
 #[test]

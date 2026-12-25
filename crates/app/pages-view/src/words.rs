@@ -73,6 +73,7 @@ pub(crate) fn say_what_to_keep(agent: &str) -> String {
 
 pub(crate) const TITLE: &str = "Title";
 pub(crate) const RESIZE_COLUMN: &str = "Resize the column";
+pub(crate) const SCROLL_TABLE: &str = "Scroll the table sideways";
 pub(crate) const GONE: &str = "This page no longer exists";
 pub(crate) const NEVER_LANDED: &str = "The last edit never reached the network";
 pub(crate) const MAY_HAVE_LANDED: &str =

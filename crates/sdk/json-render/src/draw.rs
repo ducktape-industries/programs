@@ -1129,6 +1129,9 @@ impl Draw<'_> {
         }
         let theme = self.theme;
         let ladder = self.ladder;
+        let said = std::iter::once(&columns).chain(&rows);
+        let said = said.map(|row| row.iter().map(String::as_str));
+        let least = design::least_table(said, ladder.small, space::SM * 2.);
         let names = &columns;
         let header = std::iter::once(columns.clone());
         let cells = header.chain(rows).enumerate().flat_map(move |(r, row)| {
@@ -1158,16 +1161,15 @@ impl Draw<'_> {
         });
         let grid = div()
             .id(format!("{id}-grid"))
-            .min_w(px(0.))
+            .min_w(least)
             .grid()
             .grid_cols_max_content(width.max(1) as u16)
             .border_1()
             .border_color(self.theme.border)
             .children(cells.collect::<Vec<_>>());
-        table
+        design::scrolled_table(table, &ladder)
             .role(Role::Table)
             .aria_label(named)
-            .overflow_x_scroll()
             .child(grid)
             .children(caption)
             .into_any_element()
