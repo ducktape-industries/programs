@@ -347,7 +347,12 @@ impl Pages {
     pub(crate) fn open_comments(&mut self, block: BlockId, cx: &mut Context<Self>) {
         self.open_page.talk.cancel_jump();
         self.open_page.talk.stopped = false;
-        self.open_page.talk.open = (self.open_page.talk.open != Some(block)).then_some(block);
+        let opens = self.open_page.talk.open != Some(block);
+        self.open_page.talk.open = opens.then_some(block);
+        match opens {
+            true => self.brings_the_box_to_sight(block),
+            false => self.open_page.sight.rests(),
+        }
         self.forget_comment(block);
         self.open_page.talk.opened_to_write = true;
         self.open_page.focus.lets_go();
@@ -358,13 +363,23 @@ impl Pages {
         self.open_page.talk.stopped = false;
         self.open_page.talk.open = Some(block);
         self.open_page.talk.opened_to_write = false;
+        self.open_page.sight.opens_turned_to();
         self.forget_comment(block);
+    }
+
+    fn brings_the_box_to_sight(&mut self, block: BlockId) {
+        if self.in_view(block) {
+            return self.open_page.sight.opens();
+        }
+        self.turn_to(block);
+        self.open_page.sight.opens_turned_to();
     }
 
     pub(crate) fn close_comments(&mut self, cx: &mut Context<Self>) {
         if let Some(block) = self.open_page.talk.open.take() {
             self.open_page.pending_focus = Some(block);
         }
+        self.open_page.sight.rests();
         cx.notify();
     }
 
@@ -390,6 +405,10 @@ impl Pages {
     pub(crate) fn scroll_to_block(&mut self, block: BlockId) {
         self.open_page.reveals += 1;
         self.open_page.reveal = Some((block, self.open_page.reveals));
+        self.turn_to(block);
+    }
+
+    fn turn_to(&mut self, block: BlockId) {
         let line = (self.doc.as_ref()).and_then(|doc| crate::page_lines::line_of(&doc.rows, block));
         if let Some(line) = line {
             self.open_page.listed.aim(line);

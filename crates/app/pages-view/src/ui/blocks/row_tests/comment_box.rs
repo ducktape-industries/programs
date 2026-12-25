@@ -1,6 +1,7 @@
 use super::*;
 use crate::words;
 use conversations::frame;
+use view::wire::ListCommand;
 
 const BOX: &str = "pages-bubble-5";
 const FRAME: &str = "pages-bubble-5-frame";
@@ -115,4 +116,93 @@ fn a_box_the_reader_opens_at_its_block_asks_for_the_keyboard_and_one_a_link_open
     });
     cx.run_until_parked();
     assert!(!asks_for_the_keyboard(&cx));
+}
+
+fn stands_at(pages: &Entity<Pages>) -> (usize, f32) {
+    pages.read(|view| {
+        let drawn = view.open_page.listed.drawn().expect("the page's list");
+        let top = drawn.state.logical_scroll_top();
+        (top.item_ix, f32::from(top.offset_in_item))
+    })
+}
+
+#[test]
+fn a_box_opened_at_the_papers_foot_is_brought_into_sight_and_kept_there_as_it_grows() {
+    let (mut cx, pages) = paged(390., true, |view| {
+        *view.open_page.talk.parts = Loadable::Ready(vec![heard(5, 1)]);
+    });
+    cx.simulate_range("pages-rows", 0..4);
+    let (paper, line_and_box) = ("pages-paper-sight-1-1", "pages-row-5-sight-1-1");
+    assert!(cx.find(paper).is_none(), "nothing is asked before it opens");
+    cx.simulate_press("pages-row-5-comments");
+    cx.simulate_bounds(paper, (0., 100.), (390., 600.));
+    cx.simulate_bounds(line_and_box, (0., 650.), (390., 250.));
+    assert_eq!(stands_at(&pages), (0, 200.), "by what the paper hid of it");
+    cx.simulate_bounds(line_and_box, (0., 450.), (390., 250.));
+    cx.simulate_bounds(line_and_box, (0., 450.), (390., 400.));
+    assert_eq!(stands_at(&pages), (0, 350.));
+    cx.simulate_bounds(line_and_box, (0., 300.), (390., 400.));
+    cx.simulate_bounds(line_and_box, (0., 600.), (390., 400.));
+    cx.simulate_bounds(line_and_box, (0., 600.), (390., 440.));
+    assert_eq!(stands_at(&pages), (0, 350.), "the reader scrolled it away");
+    cx.simulate_press("pages-row-5-comments");
+    assert!(cx.find(paper).is_none() & cx.find(line_and_box).is_none());
+}
+
+fn asked_of_the_list(cx: &mut TestAppContext) -> Vec<ListCommand> {
+    let mut asked = Vec::new();
+    loop {
+        let report = cx.tick(Vec::new());
+        let Node::List { commands, .. } = cx.node("pages-rows") else {
+            panic!("a page is a list of its lines");
+        };
+        asked.extend(commands.iter().cloned());
+        if !report.busy && report.requests == 0 {
+            return asked;
+        }
+    }
+}
+
+#[test]
+fn a_box_opened_from_the_bar_at_a_block_out_of_sight_turns_the_page_to_that_block() {
+    for (seen, turns) in [(0..4, false), (3..4, true)] {
+        let (mut cx, pages) = paged(390., true, |view| {
+            view.open_page.focus = Focus::on(Some(5));
+            *view.open_page.talk.parts = Loadable::Ready(Vec::new());
+        });
+        cx.simulate_range("pages-rows", seen);
+        cx.update(&pages, |view, _, cx| view.start_comment(cx));
+        let asked = asked_of_the_list(&mut cx);
+        assert_eq!(
+            asked.contains(&ListCommand::ScrollToRevealItem(1)),
+            turns,
+            "{asked:?}"
+        );
+        assert_eq!(framed(&mut cx, "pages-bubble-5-frame"), conversation(5));
+    }
+}
+
+#[test]
+fn a_box_the_page_turned_to_is_brought_up_from_where_the_list_says_it_stands() {
+    let (mut cx, pages) = paged(390., true, |view| {
+        view.open_page.focus = Focus::on(Some(5));
+        *view.open_page.talk.parts = Loadable::Ready(Vec::new());
+    });
+    cx.simulate_range("pages-rows", 3..4);
+    cx.simulate_press("pages-bar-comment");
+    let told = |cx: &mut TestAppContext, asked: u64| {
+        let (paper, line_and_box) = ("pages-paper-sight-1", "pages-row-5-sight-1");
+        cx.simulate_bounds(&format!("{paper}-{asked}"), (0., 100.), (390., 600.));
+        cx.simulate_bounds(&format!("{line_and_box}-{asked}"), (0., 650.), (390., 250.));
+    };
+    told(&mut cx, 1);
+    assert_eq!(
+        stands_at(&pages),
+        (3, 0.),
+        "the list has yet to say it turned"
+    );
+    cx.simulate_range("pages-rows", 1..4);
+    assert_eq!(stands_at(&pages), (1, 0.));
+    told(&mut cx, 2);
+    assert_eq!(stands_at(&pages), (1, 200.));
 }

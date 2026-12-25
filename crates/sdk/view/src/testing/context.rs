@@ -818,16 +818,7 @@ impl TestAppContext {
         let Some(chain) = button(self.root(), name) else {
             panic!("no button {name:?} in {:?}", self.texts());
         };
-        let events = along(
-            &chain,
-            click_stops_at(&chain),
-            |_| None,
-            |i| i.on_click,
-            |handler, _| Event::Click {
-                handler,
-                event: (&click).into(),
-            },
-        );
+        let events = clicks(&chain, &click);
         let pressed = focus::pressed(&chain);
         self.press(pressed);
         self.run(events);
@@ -852,26 +843,7 @@ impl TestAppContext {
     /// does.
     pub fn simulate_mouse_down(&mut self, key: &str, event: gpui::MouseDownEvent) {
         let chain = self.chain(key);
-        let wire_event = wire::interactivity::MouseDown::from(&event);
-        let mut events = along(
-            &chain[press_stops_at(&chain)..],
-            0,
-            |i| i.capture_mouse_down,
-            |i| i.on_mouse_down,
-            |handler, phase| Event::MouseDown {
-                handler,
-                phase,
-                event: wire_event,
-            },
-        );
-        events.extend(
-            outside(self.root(), &chain, |i| i.on_mouse_down_out).map(|handler| {
-                Event::MouseDownOut {
-                    handler,
-                    event: wire_event,
-                }
-            }),
-        );
+        let events = downs(self.root(), &chain, &event);
         let pressed = focus::pressed(&chain);
         self.press(pressed);
         self.run(events);
@@ -879,26 +851,25 @@ impl TestAppContext {
     /// A mouse button comes up on `key`, as
     /// [`simulate_mouse_down`](Self::simulate_mouse_down) went down.
     pub fn simulate_mouse_up(&mut self, key: &str, event: gpui::MouseUpEvent) {
-        let chain = self.chain(key);
-        let wire_event = wire::interactivity::MouseUp::from(&event);
-        let mut events = along(
-            &chain,
-            0,
-            |i| i.capture_mouse_up,
-            |i| i.on_mouse_up,
-            |handler, phase| Event::MouseUp {
-                handler,
-                phase,
-                event: wire_event,
-            },
-        );
-        events.extend(
-            outside(self.root(), &chain, |i| i.on_mouse_up_out).map(|handler| Event::MouseUpOut {
-                handler,
-                event: wire_event,
-            }),
-        );
+        let events = ups(self.root(), &self.chain(key), &event);
         self.run(events);
+    }
+    /// A whole press of the button `name` as the host sends it: down, up and
+    /// click, each listener's part in a tick of its own and all at the
+    /// routes of the frame the press began on. A node the view takes away
+    /// before the press is over does not hear the rest of it.
+    pub fn simulate_press(&mut self, name: &str) {
+        let Some(chain) = button(self.root(), name) else {
+            panic!("no button {name:?} in {:?}", self.texts());
+        };
+        let mut events = downs(self.root(), &chain, &gpui::MouseDownEvent::default());
+        events.extend(ups(self.root(), &chain, &gpui::MouseUpEvent::default()));
+        events.extend(clicks(&chain, &gpui::ClickEvent::default()));
+        let pressed = focus::pressed(&chain);
+        self.press(pressed);
+        for event in events {
+            self.run(vec![event]);
+        }
     }
     /// The pointer moves over `key`: every listener up the chain hears it.
     pub fn simulate_mouse_move(&mut self, key: &str, event: gpui::MouseMoveEvent) {
@@ -1568,6 +1539,55 @@ fn along(
         .rev()
         .map(|handler| event(handler, DispatchPhase::Bubble));
     captured.chain(bubbled).collect()
+}
+
+fn downs(root: &Node, chain: &[&Node], event: &gpui::MouseDownEvent) -> Vec<Event> {
+    let event = wire::interactivity::MouseDown::from(event);
+    let mut events = along(
+        &chain[press_stops_at(chain)..],
+        0,
+        |i| i.capture_mouse_down,
+        |i| i.on_mouse_down,
+        |handler, phase| Event::MouseDown {
+            handler,
+            phase,
+            event,
+        },
+    );
+    let outside = outside(root, chain, |i| i.on_mouse_down_out);
+    events.extend(outside.map(|handler| Event::MouseDownOut { handler, event }));
+    events
+}
+
+fn ups(root: &Node, chain: &[&Node], event: &gpui::MouseUpEvent) -> Vec<Event> {
+    let event = wire::interactivity::MouseUp::from(event);
+    let mut events = along(
+        chain,
+        0,
+        |i| i.capture_mouse_up,
+        |i| i.on_mouse_up,
+        |handler, phase| Event::MouseUp {
+            handler,
+            phase,
+            event,
+        },
+    );
+    let outside = outside(root, chain, |i| i.on_mouse_up_out);
+    events.extend(outside.map(|handler| Event::MouseUpOut { handler, event }));
+    events
+}
+
+fn clicks(chain: &[&Node], click: &gpui::ClickEvent) -> Vec<Event> {
+    along(
+        chain,
+        click_stops_at(chain),
+        |_| None,
+        |i| i.on_click,
+        |handler, _| Event::Click {
+            handler,
+            event: click.into(),
+        },
+    )
 }
 
 fn consumed_at(

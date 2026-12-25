@@ -1,5 +1,6 @@
 //! The pointer over a page's blocks: the run it selects by a press on a block, a drag that crosses
-//! into another block while a button is held, and a shift-press from the run's anchor.
+//! into another block while a button is held, and a shift-press from the run's anchor. The page
+//! hears a press before the block under it does, so a press is on none only once it comes up.
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Pointer {
@@ -14,18 +15,26 @@ pub(crate) enum Pointer {
 }
 
 impl Pointer {
+    pub(crate) fn on_the_page() -> Pointer {
+        Pointer::Down { from: None }
+    }
+
     pub(crate) fn press(
         self,
-        row: Option<u64>,
+        row: u64,
         shift: bool,
         anchor: Option<u64>,
     ) -> (Pointer, Option<(u64, u64)>) {
-        match (row, anchor) {
-            (Some(row), Some(anchor)) if shift & (row != anchor) => {
+        match anchor {
+            Some(anchor) if shift & (row != anchor) => {
                 (Pointer::Across { from: anchor }, Some((anchor, row)))
             }
-            (row, _) => (Pointer::Down { from: row }, None),
+            _ => (Pointer::Down { from: Some(row) }, None),
         }
+    }
+
+    pub(crate) fn is_on_no_block(self) -> bool {
+        matches!(self, Pointer::Down { from: None })
     }
 
     pub(crate) fn moved(self, row: u64, held: bool) -> (Pointer, Option<(u64, u64)>) {
@@ -93,31 +102,36 @@ mod tests {
 
     #[test]
     fn a_drag_selects_once_it_crosses_blocks_and_a_shift_press_selects_from_the_block_in_hand() {
-        let (down, span) = Pointer::Up.press(Some(1), false, Some(1));
+        let (down, span) = Pointer::Up.press(1, false, Some(1));
         assert_eq!((down, span), (Pointer::Down { from: Some(1) }, None));
         assert_eq!(down.moved(1, true), (down, None));
         let (across, span) = down.moved(3, true);
         assert_eq!((across, span), (Pointer::Across { from: 1 }, Some((1, 3))));
         assert_eq!(across.moved(2, true), (across, Some((1, 2))));
         assert!(across.across() & !down.across());
-        let (shifted, span) = Pointer::Up.press(Some(5), true, Some(2));
+        let (shifted, span) = Pointer::Up.press(5, true, Some(2));
         assert_eq!((shifted, span), (Pointer::Across { from: 2 }, Some((2, 5))));
-        assert_eq!(Pointer::Up.press(Some(2), true, Some(2)).1, None);
-        let off_rows = Pointer::Up.press(None, true, Some(2)).0;
-        assert!(matches!(
-            off_rows,
-            Pointer::Up | Pointer::Down { from: None }
-        ));
+        assert_eq!(Pointer::Up.press(2, true, Some(2)).1, None);
         assert_eq!(Pointer::Up.moved(4, true), (Pointer::Up, None));
     }
 
     #[test]
     fn a_drag_released_where_no_block_hears_it_ends_on_the_next_move_without_a_button() {
-        let (down, _) = Pointer::Up.press(Some(1), false, None);
+        let (down, _) = Pointer::Up.press(1, false, None);
         let (across, _) = down.moved(3, true);
         assert_eq!(across.moved(4, false), (Pointer::Up, None));
         assert_eq!(down.moved(4, false), (Pointer::Up, None));
         assert_eq!(Pointer::Up.moved(4, true), (Pointer::Up, None));
+    }
+
+    #[test]
+    fn a_press_the_page_hears_is_on_no_block_until_a_block_hears_it_too() {
+        let heard = Pointer::on_the_page();
+        assert!(heard.is_on_no_block());
+        assert_eq!(heard.moved(4, true), (heard, None), "it selects nothing");
+        assert!(!heard.press(1, false, None).0.is_on_no_block());
+        assert!(!heard.press(1, true, Some(2)).0.is_on_no_block());
+        assert!(!Pointer::Up.is_on_no_block());
     }
 
     #[test]

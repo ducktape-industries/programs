@@ -566,9 +566,28 @@ impl Pages {
         }
     }
 
+    pub(crate) fn page_pressed(&mut self) {
+        self.open_page.pointer = Pointer::on_the_page();
+    }
+
+    pub(crate) fn page_released(&mut self, cx: &mut Context<Self>) {
+        if self.open_page.pointer.is_on_no_block() {
+            self.open_page.pointer = Pointer::Up;
+            self.press_lands(None, cx);
+            self.holds(None, cx);
+        }
+    }
+
+    fn holds(&mut self, row: Option<u64>, cx: &mut Context<Self>) {
+        if self.open_page.in_hand != row {
+            self.open_page.in_hand = row;
+            cx.notify();
+        }
+    }
+
     pub(crate) fn pressed(
         &mut self,
-        row: Option<u64>,
+        row: u64,
         shift: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -578,13 +597,10 @@ impl Pages {
             .selected
             .anchor()
             .or(self.open_page.focus.row());
-        self.press_lands(row, cx);
+        self.press_lands(Some(row), cx);
         let (pointer, span) = self.open_page.pointer.press(row, shift, anchor);
         self.open_page.pointer = pointer;
-        if self.open_page.in_hand != row {
-            self.open_page.in_hand = row;
-            cx.notify();
-        }
+        self.holds(Some(row), cx);
         if let Some((from, to)) = span {
             self.select_span(from, to, window, cx);
         }

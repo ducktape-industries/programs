@@ -30,6 +30,7 @@ mod records;
 mod replay;
 mod search;
 mod sections;
+mod sight;
 mod slides;
 mod splices;
 mod store;

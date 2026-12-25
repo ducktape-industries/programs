@@ -74,6 +74,7 @@ impl Pages {
             return;
         };
         self.open_page.talk.open = visited.comments;
+        self.open_page.sight.rests();
         self.side = visited.side;
         if self.side == Side::History {
             self.open_history(cx);

@@ -9,7 +9,7 @@ use view::prelude::*;
 use crate::edit::Landing;
 use crate::pointer::{Pointer, Selection};
 use crate::{Menu, columns, discussion, find, focus, fresh, history, more, page_lines, present};
-use crate::{Pages, sections, store};
+use crate::{Pages, sections, sight, store};
 
 #[derive(Default)]
 pub(crate) struct OpenPage {
@@ -40,6 +40,7 @@ pub(crate) struct OpenPage {
     pub(crate) folding: Option<BlockId>,
     pub(crate) table_x: BTreeMap<BlockId, f32>,
     pub(crate) comments_drawn_h: Option<f32>,
+    pub(crate) sight: sight::Sight,
     pub(crate) link_under: Option<(BlockId, String)>,
     pub(crate) pending: Vec<(BlockId, view::wire::WidgetCommand)>,
     pub(crate) pending_focus: Option<BlockId>,

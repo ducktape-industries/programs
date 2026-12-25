@@ -146,6 +146,18 @@ fn a_link_to_a_blocks_comments_opens_them_and_back_closes_them() {
 }
 
 #[test]
+fn back_at_an_open_comment_box_stands_where_it_was_left_and_moves_for_nothing() {
+    let (mut cx, pages) = reading_page_one();
+    cx.update(&pages, |view, _, cx| view.open_comments(20, cx));
+    cx.run_until_parked();
+    press_a_link_to(&mut cx, &pages, &["1", "40", "comments"]);
+    back_to(&mut cx, visit(1, 1));
+    let box_at = pages.read(|view| (view.open_page.talk.open, view.open_page.sight.asks()));
+    assert_eq!(box_at, (Some(20), None));
+    assert_eq!(stands_at(&pages), (9, 4.));
+}
+
+#[test]
 fn a_page_opened_from_its_own_link_again_is_no_visit() {
     let (mut cx, pages) = reading_page_one();
     cx.host().stream::<HostRoute>().send("1".to_owned());

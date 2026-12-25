@@ -27,6 +27,7 @@ use crate::hand::field_id;
 use crate::page_lines::{Beside, Drawn, Line};
 use crate::present::Person;
 use crate::sections::Section;
+use crate::sight::{Owed, Sight};
 use crate::slides::{Leaving, Spot};
 use crate::ui::light::reads_over;
 use crate::ui::{follows, fresh};
@@ -140,9 +141,8 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
     let keys = cx.listener(|view: &mut Pages, event: &KeyDownEvent, window, cx| {
         selection_key(view, event, window, cx)
     });
-    let pressed = cx.listener(|view: &mut Pages, event: &MouseDownEvent, window, cx| {
-        view.pressed(None, event.modifiers.shift, window, cx)
-    });
+    let pressed = cx.listener(|view: &mut Pages, _: &MouseDownEvent, _, _| view.page_pressed());
+    let released = cx.listener(|view: &mut Pages, _: &MouseUpEvent, _, cx| view.page_released(cx));
     let leaving = view.open_page.listed.leaving();
     let leaving = (leaving.iter()).filter_map(|left| leaves(view, left, &marks, cx, k));
     let leaving: Vec<AnyElement> = leaving.collect();
@@ -150,6 +150,8 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         let name = format!("pages-paper-told-{asked}");
         told_place(name, asked, Spot::Paper, cx)
     });
+    let sight = sight_name(view, "pages-paper");
+    let sight = sight.map(|name| told_sight(name, Sight::paper_told, cx));
     div()
         .id("pages-paper")
         .relative()
@@ -159,6 +161,7 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         .size_full()
         .on_key_down(keys)
         .capture_any_mouse_down(pressed)
+        .capture_any_mouse_up(released)
         .child(rows)
         .child(follows::read_line("pages-read", ROWS, k.theme.primary))
         .when(!leaving.is_empty(), |paper| {
@@ -171,6 +174,7 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
             )
         })
         .children(asked)
+        .children(sight)
 }
 
 fn tops(view: &Pages, index: usize, line: Line) -> bool {
@@ -185,6 +189,31 @@ fn told_place(name: String, asked: u64, spot: Spot, cx: Cx) -> AnyElement {
     let told = cx.listener(move |view: &mut Pages, place: &Bounds<Pixels>, _, cx| {
         view.line_told(asked, spot, *place, cx)
     });
+    tells_its_place(name, told)
+}
+
+fn sight_name(view: &Pages, of: &str) -> Option<String> {
+    let page = view.doc.as_ref()?.page.id;
+    let asked = view.open_page.sight.asks()?;
+    Some(format!("{of}-sight-{page}-{asked}"))
+}
+
+fn told_sight(
+    name: String,
+    tell: fn(&mut Sight, Bounds<Pixels>) -> Option<Owed>,
+    cx: Cx,
+) -> AnyElement {
+    let told = cx.listener(move |view: &mut Pages, place: &Bounds<Pixels>, _, cx| {
+        let owed = tell(&mut view.open_page.sight, *place);
+        view.brings_into_sight(owed, cx)
+    });
+    tells_its_place(name, told)
+}
+
+fn tells_its_place(
+    name: String,
+    told: impl Fn(&Bounds<Pixels>, &mut Window, &mut App) + 'static,
+) -> AnyElement {
     sensor(ElementId::Name(name.into()), div().size_full())
         .absolute()
         .inset_0()
@@ -366,6 +395,17 @@ fn selection_key(view: &mut Pages, event: &KeyDownEvent, window: &mut Window, cx
     }
 }
 
+fn presses(
+    block: u64,
+    cx: Cx,
+) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static + use<> {
+    cx.listener(
+        move |view: &mut Pages, event: &MouseDownEvent, window, cx| {
+            view.pressed(block, event.modifiers.shift, window, cx)
+        },
+    )
+}
+
 fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) -> AnyElement {
     let id = row.id;
     let theme = k.theme;
@@ -378,11 +418,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         (false, 1..) => Some(theme.surface_raised),
         (false, 0) => None,
     };
-    let pressed = cx.listener(
-        move |view: &mut Pages, event: &MouseDownEvent, window, cx| {
-            view.pressed(Some(id), event.modifiers.shift, window, cx)
-        },
-    );
+    let pressed = presses(id, cx);
     let up = cx.listener(move |view: &mut Pages, event: &MouseUpEvent, _, cx| {
         let held = event.modifiers;
         let opens = (event.button == MouseButton::Left) & (held.platform | held.control);
@@ -518,7 +554,8 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     });
     let lane = (k.lane).then(|| lane(view, id, marks, cx, k)).flatten();
     let line = band(view, format!("pages-row-{id}-band"), line, lane, k);
-    let below = (card.is_some() | under.is_some()).then(|| {
+    let has_box = card.is_some();
+    let below = (has_box | under.is_some()).then(|| {
         under_the_words(view, k)
             .flex()
             .flex_col()
@@ -527,18 +564,30 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
             .children(under)
             .children(card)
     });
+    let sight = sight_name(view, &format!("pages-row-{id}"));
+    let sight = sight.filter(|_| has_box & !marks.still);
+    let sight = sight.map(|name| told_sight(name, Sight::box_told, cx));
+    let line = match below {
+        Some(below) => div()
+            .relative()
+            .flex()
+            .flex_col()
+            .child(line)
+            .child(below)
+            .children(sight)
+            .into_any_element(),
+        None => line.into_any_element(),
+    };
     let has_lines_after_it = row.block.kind.is_table() & (depth == 0);
     let holds = !row.children.is_empty() & !has_lines_after_it;
-    let stacked = holds | below.is_some();
-    match stacked {
+    match holds {
         true => div()
             .flex()
             .flex_col()
             .child(line)
-            .children(below)
-            .children(holds.then(|| inside(view, row, open, depth, marks, cx, k)))
+            .child(inside(view, row, open, depth, marks, cx, k))
             .into_any_element(),
-        false => line.into_any_element(),
+        false => line,
     }
 }
 
@@ -965,11 +1014,13 @@ fn comments(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<Any
     let count = marks.comments.get(&id).copied().unwrap_or_default();
     let open =
         cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.open_comments(id, cx));
+    let pressed = presses(id, cx);
     let control = move |key: String, label: &'static str| {
         div()
             .id(ElementId::Name(key.into()))
             .flex_none()
             .cursor_pointer()
+            .capture_any_mouse_down(pressed)
             .on_click(open)
             .role(Role::Button)
             .focusable()
@@ -1690,11 +1741,7 @@ fn table_line_row(
     let theme = k.theme;
     let indent = row.block.kind.indent() as usize;
     let widths = drawn_widths(view, row, &k.ladder, cx);
-    let pressed = cx.listener(
-        move |view: &mut Pages, event: &MouseDownEvent, window, cx| {
-            view.pressed(Some(id), event.modifiers.shift, window, cx)
-        },
-    );
+    let pressed = presses(id, cx);
     let up = cx.listener(move |view: &mut Pages, event: &MouseUpEvent, _, cx| {
         let held = event.modifiers;
         let opens = (event.button == MouseButton::Left) & (held.platform | held.control);
@@ -3540,9 +3587,56 @@ mod row_tests {
             cx.find("pages-row-5-comment").is_none(),
             "on the block in hand alone"
         );
-        cx.simulate_click("pages-row-6-comment");
-        cx.run_until_parked();
+        cx.simulate_mouse_down("pages-end", MouseDownEvent::default());
+        assert!(
+            cx.find("pages-row-6-comment").is_some(),
+            "a press is off every block once it comes up"
+        );
+        cx.simulate_mouse_up("pages-end", view::MouseUpEvent::default());
+        assert!(cx.find("pages-row-6-comment").is_none());
+    }
+
+    #[test]
+    fn under_a_finger_a_blocks_comment_opens_wherever_it_is_drawn_beside_the_block() {
+        for (width, block, hears) in [
+            (390., 5, "pages-grip-5"),
+            (1000., 5, "pages-grip-5"),
+            (1000., 6, "pages-row-6"),
+        ] {
+            let mut cx = embed_and_table(width, true);
+            cx.simulate_mouse_down(hears, MouseDownEvent::default());
+            let in_the_lane = cx.find(&format!("pages-row-{block}-lane")).is_some();
+            assert_eq!(in_the_lane, width > 864., "{width}");
+            cx.simulate_press(&format!("pages-row-{block}-comment"));
+            let opened = framed(&mut cx, &format!("pages-bubble-{block}-frame"));
+            assert_eq!(opened, conversation(block), "{block} at {width}");
+        }
+    }
+
+    #[test]
+    fn under_a_finger_each_way_to_a_pages_comments_opens_them() {
+        let phone = |talk: Vec<conversations::PartHead>| {
+            discussed_on(390., true, move |view| {
+                view.open_page.focus = Focus::on(Some(5));
+                *view.open_page.talk.parts = Loadable::Ready(talk);
+            })
+        };
+        let mut cx = phone(vec![heard(5, 2)]);
+        cx.simulate_press("pages-row-5-comments");
+        assert_eq!(framed(&mut cx, "pages-bubble-5-frame"), conversation(5));
+        let mut cx = phone(Vec::new());
+        cx.simulate_mouse_down("pages-row-6", MouseDownEvent::default());
+        cx.simulate_press("pages-row-6-comment");
         assert_eq!(framed(&mut cx, "pages-bubble-6-frame"), conversation(6));
+        let mut cx = phone(Vec::new());
+        cx.simulate_press("pages-bar-comment");
+        assert_eq!(framed(&mut cx, "pages-bubble-5-frame"), conversation(5));
+        let mut cx = phone(Vec::new());
+        cx.simulate_press("pages-discussion");
+        assert_eq!(
+            framed(&mut cx, "pages-discussion-frame"),
+            conversation(pages::TITLE)
+        );
     }
 
     #[test]

@@ -166,7 +166,7 @@ impl Fresh {
 }
 
 impl Pages {
-    fn in_view(&self, block: BlockId) -> bool {
+    pub(crate) fn in_view(&self, block: BlockId) -> bool {
         let Some(doc) = &self.doc else {
             return false;
         };

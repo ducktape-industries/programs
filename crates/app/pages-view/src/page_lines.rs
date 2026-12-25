@@ -11,6 +11,7 @@ use view::prelude::*;
 
 use crate::block::{Kind, Shape};
 use crate::doc::{Row, TableLine};
+use crate::sight::Owed;
 use crate::slides::{Leaving, Placing, Slides, Spot};
 use crate::{Cx, Pages};
 
@@ -239,6 +240,17 @@ impl Listed {
         self.aims(Aim::AtTop(top));
     }
 
+    fn moves(&mut self, by: Pixels) {
+        let Some(drawn) = &self.drawn else {
+            return;
+        };
+        let top = drawn.state.logical_scroll_top();
+        drawn.state.scroll_to(ListOffset {
+            offset_in_item: top.offset_in_item + by,
+            ..top
+        });
+    }
+
     fn turns(&mut self, ticked: BlockId, line: Line, laid: &Laid) {
         let Some(drawn) = &self.drawn else {
             return;
@@ -322,6 +334,15 @@ impl Pages {
         if self.open_page.listed.told(asked, spot, place) {
             cx.notify();
         }
+    }
+
+    pub(crate) fn brings_into_sight(&mut self, owed: Option<Owed>, cx: Cx) {
+        match owed {
+            None => return,
+            Some(Owed::Look) => {}
+            Some(Owed::Move(hidden)) => self.open_page.listed.moves(hidden),
+        }
+        cx.notify();
     }
 
     pub(crate) fn stops_moving(&mut self) -> bool {

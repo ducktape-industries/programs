@@ -406,6 +406,20 @@ asks its conversation for the keyboard (`conversations_contract::frame::Given { 
 reader writes at once. One opened by a link, a notification's included, or by a comment that just
 rose is opened to be read and asks for nothing.
 
+Under a finger a block with no comments shows the control to start one while it is the block in
+hand: the one the last press landed on, its own control being part of the block wherever it is
+drawn. The page hears each press before the block under it does, so it lets the block in hand go
+only as a press that no block heard comes up, never as it goes down: the control being pressed
+would be taken away under the finger, and its click lost.
+
+A box that opens stands in sight (`crates/app/pages-view/src/sight.rs`). The app tells the page where
+its paper is and where the block's line and its box are, and the page moves by what the paper
+hides of the box's foot, where the composer is, as the box opens, as it grows with what it holds,
+and as the paper gets shorter over a keyboard. The app tells places in the drawing itself and where
+the list stands only after it, so the page moves by places told while the list stood still, and asks
+for them once more when it was turned to the block first. A box the reader scrolls out of sight is
+left there, and one a return to a visit opens again leaves the page where the reader stood.
+
 ## What just happened to a page
 
 What others do to an open page shows once where it happens and rests (`crates/app/pages-view/src/fresh.rs`,
