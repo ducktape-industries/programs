@@ -1450,17 +1450,17 @@ two rows last told one place, `CarriedRows` takes the one told later to be there
 
 A phone, and a Mac's trackpad under a resting finger, can answer a moment to the hand
 (`view-wire`'s README, `host.haptic`). One kind of act has one feel in every view, so the kit says each
-one it can know, and a view says only what no component knows. Getting around is silent, as it is in
-iOS: opening, closing, going back, a tab, a menu's row, a link, a plain button, a copy, a sheet pulled.
+one it can know, and a view says only what no component knows. Every press on what takes one is answered
+once, whatever it opens, closes, moves or turns, so a finger always knows that it landed; what is read
+or typed in, and what says it is off, are silent.
 
 | What happened | Feel | Said by |
 |---|---|---|
-| A thing turned on or off, or one picked of several | `Touch`, each way; one that was picked already turns nothing | The kit, for a press on what says `aria_toggled` and for a picker's choice. So a node whose press only opens something says `aria_expanded` or `aria_selected`, never `aria_toggled` |
+| A press: a row that opens, a tab, a menu's row, a link, a button, a thing turned on or off, a mark put on or taken off | `Touch`, each way | The kit, for every `on_click` and for a link in words. Silent are what is read (a message, a page's paper, a figure such as a chart), a field, where a press puts the caret, what says `aria_disabled`, and what a finger slides and does not press (`design::slide_to`). The one picked already answers as the rest do: often its press closes what it stands in. Going back and a sheet pulled closed are the app's to say |
 | A press held until it opens what it holds | `Catch`, since the finger covers what opens | The kit, for an `on_aux_click` that notified. One that opens nothing is silent |
 | A row one could pick from passes under the finger | `Tick`, one a row | The kit: `design::row`, `sidebar_row`, `sheet_row`, `table_row` and any option, menu or tree item. A row built of a bare `div` is finished with `design::pressed_row`, and a line that divides what is read, such as a day's, says `.detent()`. What is read is silent: a message, a transcript's entry, a page's paper, a figure such as a chart. So is a link, as a card (`design::link_card`) or in words, and a form's field, box or button |
 | What a press asked for did not go | `Failed`, once a press however many ops it sent | The kit, from the op's own answer. Nothing where the person declined it themselves, or it may still have gone. Where the op ran and its reply says what it was for did not go, the view says `cx.host().failed()`, as `vote-view` does for a change refused after its vote passed |
 | What a person wrote leaves for others | `Tap`, at the press and not at the answer | The view: a post, a comment, a review |
-| A mark put on something or taken off it, where a menu's row does it | `Touch` | The view: a reaction, a saved message |
 | What they drag passes one step of many | `Tick` for each new place it would land; before one row and after the row above are one place, and where it already stands is none | `design::CarriedRows`, or the view that follows the drag |
 | What they drag comes to where letting go does something | `Catch`, each time it comes there | `design::slide_to`, or the view that follows the drag |
 | Something of theirs is finished, or what they approved went through | `Done`, once for a batch, and `Failed` in its place if any of the batch did not go | The view: a to-do ticked, an approval, a vote, a change merged. Any other save that landed is silent, so that this stays news |
@@ -1470,6 +1470,10 @@ iOS: opening, closing, going back, a tab, a menu's row, a link, a plain button, 
 or nothing at all, by the device, its settings and whether the view is on screen, so a view sends it
 wherever it runs and says nothing in words of it. A view that says a feel in a press's handler says it
 in place of the kit's.
+
+A press is seen as it is felt. Under a finger the kit dims a row one could pick from while it is held,
+where its press is one the hand feels, unless the row says `.active(..)` or a press motion of its own;
+whatever else a view makes pressable takes `design::pressed`.
 
 Each op belongs to the press it came of (`src/host.rs`, `Press`): one asked in the press's handler, in
 a task that handler started, or by whoever hears what these emit. What a view does as news reaches it

@@ -1,7 +1,7 @@
 use super::*;
 use crate::methods::Haptic;
 use crate::slots::Kind;
-use gpui::{Role, Toggled};
+use gpui::Role;
 
 impl Interactivity {
     pub(crate) fn into_wire(
@@ -55,7 +55,15 @@ impl Interactions {
                 })
                 .collect();
         }
-        let turned = turns(self.role, &aria).then_some(Haptic::Touch);
+        let is_slid = self.pans.is_some();
+        let answers = !self.on_click.is_empty() && !is_slid && answers_a_press(self.role, &aria);
+        let detent = self.detent || lowering.touch() && is_a_row(self.role);
+        let has_a_look = self.active.is_some()
+            || (self.motion.as_ref()).is_some_and(|motion| motion.press.is_some());
+        let active = match lowering.touch() && detent && answers && !has_a_look {
+            true => Some(Box::new(crate::design::held_down())),
+            false => self.active,
+        };
         let tooltip = self.tooltip.map(|tooltip| {
             let request = lowering.tooltip(tooltip.build);
             wire::Tooltip {
@@ -94,7 +102,7 @@ impl Interactions {
             group: self.group,
             hover: self.hover.map(|style| lowering.style(&style)),
             file_drag_over: self.file_drag_over.map(|style| lowering.style(&style)),
-            active: self.active.map(|style| lowering.style(&style)),
+            active: active.map(|style| lowering.style(&style)),
             group_hover: self
                 .group_hover
                 .map(|(group, style)| wire::GroupRefinement {
@@ -107,9 +115,11 @@ impl Interactions {
                     group,
                     style: lowering.style(&style),
                 }),
-            on_click: match turned {
-                Some(haptic) => route_felt(self.on_click, lowering, Kind::Click, haptic, |_| true),
-                None => route_plain(self.on_click, lowering, Kind::Click),
+            on_click: match answers {
+                true => route_felt(self.on_click, lowering, Kind::Click, Haptic::Touch, |_| {
+                    true
+                }),
+                false => route_plain(self.on_click, lowering, Kind::Click),
             },
             on_aux_click: route_felt(
                 self.on_aux_click,
@@ -179,7 +189,7 @@ impl Interactions {
             page: self.page,
             pans: self.pans,
             title_row: self.title_row,
-            detent: self.detent || lowering.touch() && is_a_row(self.role),
+            detent,
             full_bleed: self.full_bleed,
             stays: self.stays,
             motion: self
@@ -189,15 +199,18 @@ impl Interactions {
     }
 }
 
-/// Whether a press turns what the node says it is: on or off, or the one picked of several where it
-/// is not picked yet.
-fn turns(role: Option<Role>, aria: &wire::Aria) -> bool {
-    match role {
-        Some(Role::RadioButton | Role::MenuItemRadio) => {
-            aria.toggled.is_some_and(|on| on != Toggled::True)
-        }
-        _ => aria.toggled.is_some(),
-    }
+/// Whether a press is answered to the hand: not on what is read or on what says it is off. The one
+/// picked already answers as any does, since only the view knows what else its press does, such as
+/// closing the sheet it stands in. What a finger slides (`design::slide_to`) takes no press of one,
+/// and is never asked.
+fn answers_a_press(role: Option<Role>, aria: &wire::Aria) -> bool {
+    aria.disabled != Some(true) && !is_read(role, aria)
+}
+
+/// Whether the node is what one reads rather than presses: a page's paper, a figure such as a chart,
+/// whose press points at what it draws, or a message, which is numbered among its set.
+pub(crate) fn is_read(role: Option<Role>, aria: &wire::Aria) -> bool {
+    matches!(role, Some(Role::Document | Role::Figure)) || aria.position_in_set.is_some()
 }
 
 /// Whether what the node says it is makes it one of the rows of a list to pick from.
@@ -225,17 +238,29 @@ fn route_felt<E: 'static>(
 ) -> Option<u32> {
     (!listeners.is_empty()).then(|| {
         lowering.route(kind, move |event: &E, window, app| {
-            let (host, dirty) = (app.host(), app.inner.dirty.replace(false));
-            let felt = host.felt();
-            for listener in &listeners {
-                listener(event, window, app);
-            }
-            if app.touch() && did_something(app) && host.felt() == felt {
-                host.feel_for_the_view(haptic);
-            }
-            app.inner.dirty.set(dirty | app.inner.dirty.get());
+            feel(haptic, did_something, app, |app| {
+                for listener in &listeners {
+                    listener(event, window, app);
+                }
+            });
         })
     })
+}
+
+/// Runs what a finger's press does and says `haptic` for it, by [`route_felt`]'s rule.
+pub(crate) fn feel(
+    haptic: Haptic,
+    did_something: fn(&App) -> bool,
+    app: &mut App,
+    does: impl FnOnce(&mut App),
+) {
+    let (host, dirty) = (app.host(), app.inner.dirty.replace(false));
+    let felt = host.felt();
+    does(app);
+    if app.touch() && did_something(app) && host.felt() == felt {
+        host.feel_for_the_view(haptic);
+    }
+    app.inner.dirty.set(dirty | app.inner.dirty.get());
 }
 
 fn route_plain<E: 'static>(

@@ -42,7 +42,6 @@ impl Conversation {
             seq,
             saved: !self.is_saved(seq),
         };
-        cx.haptic(Haptic::Touch);
         self.submit(op, cx);
     }
 }

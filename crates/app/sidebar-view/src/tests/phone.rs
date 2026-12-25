@@ -2,7 +2,8 @@
 //! and their marks, a Workspace line's sheet, the apps of Resources, and the sweep over all three.
 use super::*;
 use view::methods::{
-    HostRoute, HostSession, HostShowing, LinkPlace, Session, SlotFolderList, Submit, Submitted,
+    Haptic, HostRoute, HostSession, HostShowing, LinkPlace, Session, SlotFolderList, Submit,
+    Submitted,
 };
 use view::wire;
 
@@ -151,6 +152,20 @@ fn a_tap_on_a_desk_row_opens_it_and_its_cross_takes_it_away() {
     assert!(cx.find(&row("notes")).is_none());
     assert!(cx.find(&row("general")).is_some());
     assert_eq!(cx.host().visited(LinkPlace::Here).len(), 1);
+}
+
+#[test]
+fn a_line_is_seen_held_and_felt_once_as_it_opens() {
+    let mut phone = phone();
+    on_desk(&mut phone, &["general"]);
+    let Workspace { mut cx, .. } = phone;
+    tap(&mut cx, &row("general"));
+    assert_eq!(cx.host().requests::<HostHaptic>(), [Haptic::Touch]);
+    turned_to(&mut cx, "workspace");
+    assert!(cx.interactivity("filed-chat/notes").active.is_some());
+    tap(&mut cx, "filed-chat/notes");
+    assert_eq!(cx.host().requests::<HostHaptic>(), [Haptic::Touch; 2]);
+    assert_eq!(cx.host().visited(LinkPlace::Here).len(), 2);
 }
 
 #[test]

@@ -1,4 +1,5 @@
 //! GPUI-shaped rich text recipes lowered into one native host paragraph.
+use crate::methods::Haptic;
 use crate::{App, Element, ElementId, IntoElement, Lowering, Window, wire};
 use gpui::{
     HighlightStyle, MouseMoveEvent, SharedString, StyleRefinement, Styled, TextRun, TextStyle,
@@ -243,7 +244,10 @@ impl Element for InteractiveText {
         let on_click = on_click.map(|listener| {
             lowering.route(
                 crate::slots::Kind::RichClick,
-                move |index: &u32, window, cx| listener(*index as usize, window, cx),
+                move |index: &u32, window, cx| {
+                    let pressed = |cx: &mut App| listener(*index as usize, window, cx);
+                    crate::interactivity::feel(Haptic::Touch, |_| true, cx, pressed);
+                },
             )
         });
         let on_hover = on_hover.map(|listener| {

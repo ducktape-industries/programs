@@ -1,5 +1,5 @@
-//! What the kit tells the hand for every view: a thing turned on or off, one picked of several, a press
-//! held to what it opens, and once a press an op that did not go.
+//! What the kit tells the hand for every view: a press that does something, and that it is seen held, a
+//! press held to what it opens, and once a press an op that did not go.
 use serde::{Deserialize, Serialize};
 
 use crate::design;
@@ -95,6 +95,11 @@ impl Render for Pane {
                 .detach();
         });
         let sends = |id: &'static str| div().id(id).role(Role::Button).aria_label(id).focusable();
+        let row = |id: &'static str| design::sidebar_row(id, false, &ladder, &theme);
+        let says = |id: &'static str, role: Role| div().id(id).role(role).on_click(|_, _, _| {});
+        let words = crate::StyledText::new("read more");
+        let link =
+            crate::InteractiveText::new("words", words).on_click(vec![0..4, 5..9], |_, _, _| {});
         div()
             .child(design::switch(
                 "switch", "Sound", self.on, true, &ladder, &theme, turn,
@@ -116,6 +121,19 @@ impl Render for Pane {
             .child(sends("nothing").on_click(comes_to_nothing))
             .child(sends("look").on_click(looks_first))
             .child(sends("follow").on_click(follows))
+            .child(row("row").on_click(|_, _, _| {}))
+            .child(
+                row("lit")
+                    .on_click(|_, _, _| {})
+                    .active(|row| row.opacity(0.9)),
+            )
+            .child(row("still"))
+            .child(link)
+            .child(says("there", Role::Tab).aria_selected(false))
+            .child(says("here", Role::Tab).aria_selected(true))
+            .child(says("off", Role::Button).aria_disabled(true))
+            .child(says("slid", Role::Button).pans(crate::wire::Pans::Right))
+            .child(says("message", Role::ListItem).aria_position_in_set(1))
     }
 }
 
@@ -130,8 +148,39 @@ fn felt(cx: &TestAppContext) -> Vec<Haptic> {
     cx.host().requests::<HostHaptic>()
 }
 
+const DID_NOT_GO: [Haptic; 2] = [Haptic::Touch, Haptic::Failed];
+
 fn refused(cx: &TestAppContext, code: &str) {
     cx.host().refuse::<NamedSubmit>(code, "no");
+}
+
+#[test]
+fn a_press_is_felt_once_whatever_it_does_and_what_takes_none_is_not() {
+    let (mut cx, _) = opened(true);
+    for (press, nth) in ["card", "row", "there", "here"].into_iter().zip(1..) {
+        cx.simulate_click(press);
+        assert_eq!(felt(&cx), vec![Haptic::Touch; nth], "{press}");
+    }
+    cx.simulate_rich_click("words", 0);
+    assert_eq!(felt(&cx), [Haptic::Touch; 5]);
+    for press in ["off", "slid", "message"] {
+        cx.simulate_click(press);
+        assert_eq!(felt(&cx).len(), 5, "{press}");
+    }
+}
+
+#[test]
+fn a_row_is_seen_held_under_a_finger_unless_it_says_how_itself() {
+    let (mut cx, _) = opened(true);
+    let held = |cx: &TestAppContext, key: &str| {
+        let active = cx.interactivity(key).active?;
+        cx.styles()[active].opacity
+    };
+    assert_eq!(held(&cx, "row"), Some(0.6));
+    assert_eq!(held(&cx, "lit"), Some(0.9));
+    assert_eq!(held(&cx, "still"), None, "it takes no press");
+    cx.simulate_touch(false);
+    assert_eq!(held(&cx, "row"), None);
 }
 
 #[test]
@@ -149,12 +198,12 @@ fn a_switch_is_felt_as_it_turns_on_and_as_it_turns_off_unless_the_view_says_more
 }
 
 #[test]
-fn one_picked_of_several_is_felt_and_the_one_that_was_picked_already_is_not() {
+fn one_of_several_is_felt_as_it_is_picked_and_as_it_is_pressed_again() {
     let (mut cx, _) = opened(true);
-    cx.simulate_click("near");
-    assert!(felt(&cx).is_empty());
     cx.simulate_click("far");
     assert_eq!(felt(&cx), [Haptic::Touch]);
+    cx.simulate_click("far");
+    assert_eq!(felt(&cx), [Haptic::Touch; 2]);
 }
 
 #[test]
@@ -169,7 +218,7 @@ fn a_press_held_to_what_it_opens_is_felt_where_it_opens_something() {
     cx.simulate_aux_click("card");
     assert_eq!(felt(&cx), [Haptic::Catch]);
     cx.simulate_click("card");
-    assert_eq!(felt(&cx), [Haptic::Catch]);
+    assert_eq!(felt(&cx), [Haptic::Catch, Haptic::Touch]);
 }
 
 #[test]
@@ -181,6 +230,8 @@ fn a_pointer_feels_none_of_them() {
     });
     cx.simulate_click("switch");
     cx.simulate_click("far");
+    cx.simulate_click("row");
+    cx.simulate_rich_click("words", 0);
     cx.simulate_aux_click("card");
     assert!(felt(&cx).is_empty());
 }
@@ -191,10 +242,10 @@ fn an_op_refused_is_felt_once_for_the_press_that_sent_it() {
     refused(&cx, "unauthorized");
     cx.simulate_click("buy-two");
     cx.run_until_parked();
-    assert_eq!(felt(&cx), [Haptic::Failed]);
+    assert_eq!(felt(&cx), DID_NOT_GO);
     cx.simulate_click("buy");
     cx.run_until_parked();
-    assert_eq!(felt(&cx), [Haptic::Failed; 2]);
+    assert_eq!(felt(&cx), DID_NOT_GO.repeat(2));
     let call = |_: &Call| Submitted::Refused {
         frame: [0; 32],
         until: 0,
@@ -204,7 +255,7 @@ fn an_op_refused_is_felt_once_for_the_press_that_sent_it() {
         .handle::<NamedSubmit>(move |asked| Ok(call(&asked)));
     cx.simulate_click("buy");
     cx.run_until_parked();
-    assert_eq!(felt(&cx), [Haptic::Failed; 3]);
+    assert_eq!(felt(&cx), DID_NOT_GO.repeat(3));
 }
 
 #[test]
@@ -217,7 +268,10 @@ fn two_presses_on_their_way_at_once_are_each_felt_as_they_are_refused() {
     refused(&cx, "unauthorized");
     cx.host().answer_held::<NamedSubmit>();
     cx.run_until_parked();
-    assert_eq!(felt(&cx), [Haptic::Failed; 2]);
+    assert_eq!(
+        felt(&cx),
+        [[Haptic::Touch; 2], [Haptic::Failed; 2]].concat()
+    );
 }
 
 #[test]
@@ -226,7 +280,7 @@ fn an_op_asked_once_the_press_has_read_and_told_something_is_still_that_presss()
     refused(&cx, "unauthorized");
     cx.simulate_click("look");
     cx.run_until_parked();
-    assert_eq!(felt(&cx), [Haptic::Failed]);
+    assert_eq!(felt(&cx), DID_NOT_GO);
 }
 
 #[test]
@@ -244,7 +298,7 @@ fn an_op_nobody_pressed_for_is_not_felt_whatever_was_pressed_before_it() {
     sessions.send(Session::default());
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<NamedSubmit>().len(), sent + 1);
-    assert!(felt(&cx).is_empty());
+    assert_eq!(felt(&cx), [Haptic::Touch; 3], "the presses alone");
 }
 
 #[test]
@@ -253,11 +307,11 @@ fn a_refusal_the_view_goes_on_from_is_not_felt_and_any_other_is() {
     refused(&cx, "taken");
     cx.simulate_click("past");
     cx.run_until_parked();
-    assert!(felt(&cx).is_empty());
+    assert_eq!(felt(&cx), [Haptic::Touch]);
     refused(&cx, "unauthorized");
     cx.simulate_click("past");
     cx.run_until_parked();
-    assert_eq!(felt(&cx), [Haptic::Failed]);
+    assert_eq!(felt(&cx), [Haptic::Touch, Haptic::Touch, Haptic::Failed]);
 }
 
 #[test]
@@ -274,6 +328,6 @@ fn an_op_the_person_declined_or_that_may_have_left_did_not_fail() {
         refused(&cx, code);
         cx.simulate_click("buy");
         cx.run_until_parked();
-        assert!(felt(&cx).is_empty(), "{code}");
+        assert_eq!(felt(&cx), [Haptic::Touch], "{code}");
     }
 }

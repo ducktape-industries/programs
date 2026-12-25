@@ -2738,7 +2738,7 @@ pub struct CardAsk {
 pub enum Haptic {
     /// One light tap: what the reader did has gone out.
     Tap,
-    /// Lighter than [`Haptic::Tap`]: something small was put on or taken off.
+    /// Lighter than [`Haptic::Tap`]: a press was taken, and something opened, closed, moved or turned.
     Touch,
     /// One click of a dial: a list, a date or a value went one step on.
     Tick,

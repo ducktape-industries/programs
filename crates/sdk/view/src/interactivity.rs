@@ -12,6 +12,7 @@ use gpui::{
 mod bindings;
 use bindings::ButtonBinding;
 pub(crate) use bindings::EventListener;
+pub(crate) use lowering::{feel, is_read};
 
 mod focus;
 pub use focus::FocusHandle;

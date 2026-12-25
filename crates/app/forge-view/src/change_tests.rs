@@ -201,7 +201,8 @@ fn a_merge_in_its_line_is_felt_done_and_one_thrown_out_at_once_is_felt_to_fail()
         reason: "its squash conflicts".into(),
     };
     for (said, felt) in [(in_line, Haptic::Done), (thrown_out, Haptic::Failed)] {
-        for mut cx in on_both_designs() {
+        let presses = [None, Some(Haptic::Touch)];
+        for (mut cx, press) in on_both_designs().into_iter().zip(presses) {
             let output = abi::encode(&said);
             cx.host()
                 .handle::<SubmitForge>(move |_| Ok(view::testing::applied(output.clone())));
@@ -215,9 +216,11 @@ fn a_merge_in_its_line_is_felt_done_and_one_thrown_out_at_once_is_felt_to_fail()
                     left: None,
                 },
             );
+            let before = cx.host().requests::<HostHaptic>().len();
             cx.simulate_click("forge-merge");
             cx.run_until_parked();
-            assert_eq!(cx.host().requests::<HostHaptic>(), [felt]);
+            let told = cx.host().requests::<HostHaptic>().split_off(before);
+            assert_eq!(told, press.into_iter().chain([felt]).collect::<Vec<_>>());
         }
     }
 }

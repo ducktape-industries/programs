@@ -825,17 +825,22 @@ pub fn dense(mut element: Stateful<Div>) -> Stateful<Div> {
 
 const PRESSED_OPACITY: f32 = 0.6;
 
+pub(crate) fn held_down() -> StyleRefinement {
+    StyleRefinement::default().opacity(PRESSED_OPACITY)
+}
+
 /// What a press shows: under a finger the control dims while it is held,
-/// since a finger has no hover; under a pointer, nothing. Most of the
-/// kit's own controls add it (not [`tab`] or a touch segment, whose Expo
-/// pieces set no pressed look); a caller adds it to what it makes
-/// pressable itself, so only something that presses dims (Expo
+/// since a finger has no hover; under a pointer, nothing. A row one picks
+/// from dims by itself where it presses (`README.md`, "What is felt"), and
+/// most of the kit's own controls add it (not [`tab`] or a touch segment,
+/// whose Expo pieces set no pressed look); a caller adds it to what else it
+/// makes pressable itself, so only something that presses dims (Expo
 /// `Row.tsx:39`):
 /// `design::pressed(design::row("ada", &ladder, &theme), &ladder)
 /// .role(Role::Button).focusable().on_click(..)`.
 pub fn pressed<E: StatefulInteractiveElement>(element: E, ladder: &Ladder) -> E {
     match ladder.touch {
-        true => element.active(|style| style.opacity(PRESSED_OPACITY)),
+        true => element.active(|_| held_down()),
         false => element,
     }
 }
@@ -1099,8 +1104,8 @@ pub fn lead(child: impl IntoElement) -> Div {
 /// title in `ladder.body` (with a caption under it in `ladder.caption`,
 /// and the row then `.min_h(ladder.row_tall)`) and what trails it. A row
 /// that presses is the press whole: the caller adds its role and click,
-/// and [`pressed`] so it dims while held; a row that does not press does
-/// not dim (`Row.tsx:39`).
+/// and it dims while held; a row that does not press does not dim
+/// (`Row.tsx:39`).
 pub fn row(id: impl Into<ElementId>, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     div()
         .id(id)
@@ -4830,21 +4835,17 @@ mod tests {
     }
 
     #[test]
-    fn a_row_dims_only_once_it_presses() {
+    fn what_is_pressed_dims_under_a_finger_and_not_under_a_pointer() {
         let theme = Theme::light();
-        let dim = |element: Stateful<Div>| {
-            let (node, styles) = lower_styled(element);
+        let dim = |ladder: &Ladder| {
+            let ada = row("ada", ladder, &theme).role(Role::Button).focusable();
+            let (node, styles) = lower_styled(pressed(ada, ladder).on_click(|_, _, _| {}));
             interactivity(&node)
                 .active
                 .and_then(|active| styles[active].opacity)
         };
-        let ada = || row("ada", &TOUCH, &theme).role(Role::Button).focusable();
-        assert_eq!(dim(ada().on_click(|_, _, _| {})), None);
-        assert_eq!(
-            dim(pressed(ada(), &TOUCH).on_click(|_, _, _| {})),
-            Some(0.6)
-        );
-        assert_eq!(dim(pressed(ada(), &POINTER).on_click(|_, _, _| {})), None);
+        assert_eq!(dim(&TOUCH), Some(0.6));
+        assert_eq!(dim(&POINTER), None);
     }
 
     #[test]

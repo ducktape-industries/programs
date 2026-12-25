@@ -3,7 +3,6 @@
 //! a long press, Back through all of it, and the sweep that holds every frame to the touch
 //! ladder at 360, 390 and 430. The fixtures are the desktop's (`super`): the same network.
 use super::*;
-use view::wire;
 
 fn phone(net: Net, me: u64) -> (TestAppContext, Shared) {
     let (mut cx, shared) = seated(net, me);
@@ -20,24 +19,9 @@ fn tap(cx: &mut TestAppContext, taps: &[&str]) {
     }
 }
 
-fn touch(cx: &mut TestAppContext, key: &str, long: bool) {
-    let handler = cx
-        .interactivity(key)
-        .on_click
-        .unwrap_or_else(|| panic!("{key} has no click route"));
-    cx.tick(vec![wire::Event::Click {
-        handler,
-        event: wire::click::Click::Touch {
-            position: Default::default(),
-            tap_count: 1,
-            long_press: long,
-        },
-    }]);
-    cx.run_until_parked();
-}
-
 fn long_press(cx: &mut TestAppContext, key: &str) {
-    touch(cx, key, true);
+    cx.simulate_aux_click(key);
+    cx.run_until_parked();
 }
 
 #[test]
@@ -261,8 +245,10 @@ fn a_conversation_hides_where_each_entry_is_and_a_long_press_opens_its_facts() {
         "a finger reads it in the facts"
     );
     assert!(cx.find("meta-1").is_none());
-    touch(&mut cx, "entry-1", false);
-    assert!(cx.find("frame-sheet").is_none());
+    assert!(
+        cx.interactivity("entry-1").on_click.is_none(),
+        "a tap reads on"
+    );
     long_press(&mut cx, "entry-1");
     for text in ["Entry 1", "Entry", "#1", "Block", "9,001"] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());

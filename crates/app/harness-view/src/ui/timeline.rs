@@ -250,12 +250,8 @@ fn entry(
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let facts = ladder.touch.then(|| {
-        cx.listener(move |view: &mut Agents, event: &ClickEvent, _, cx| {
-            if let ClickEvent::Touch(touch) = event
-                && touch.long_press
-            {
-                view.show_sheet(Some(Sheet::Frame(seq)), cx);
-            }
+        cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
+            view.show_sheet(Some(Sheet::Frame(seq)), cx);
         })
     });
     div()
@@ -277,7 +273,7 @@ fn entry(
                 .min_h(ladder.hit)
                 .role(Role::Group)
                 .focusable()
-                .on_click(facts)
+                .on_aux_click(facts)
         })
         .child(byline().children(head).child(div().flex_1()).children(meta))
         .child(held)
