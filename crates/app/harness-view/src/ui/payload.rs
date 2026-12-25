@@ -94,6 +94,7 @@ pub(super) fn row(
                 .min_w_0()
                 .whitespace_normal()
                 .on_click(open)
+                .consumes_click()
                 .map(|row| design::pressed_row(row, ladder))
                 .child(div().flex_1().min_w_0().child(label))
                 .child(design::chevron(ladder, theme).flex_none()),

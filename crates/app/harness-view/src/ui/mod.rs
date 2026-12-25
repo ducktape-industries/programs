@@ -592,6 +592,7 @@ pub(crate) fn fold(
         .aria_expanded(open)
         .focusable()
         .on_click(toggle)
+        .consumes_click()
         .map(|row| design::pressed_row(design::wraps(row, ladder), ladder))
         .child(design::fold_mark(open, ladder.icon_row).text_color(theme.faint))
         .child(label)

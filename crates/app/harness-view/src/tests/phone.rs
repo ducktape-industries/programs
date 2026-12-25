@@ -244,10 +244,9 @@ fn a_conversation_hides_where_each_entry_is_and_a_long_press_opens_its_facts() {
         "a finger reads it in the facts"
     );
     assert!(cx.find("meta-1").is_none());
-    assert!(
-        cx.interactivity("entry-1").on_click.is_none(),
-        "a tap reads on"
-    );
+    cx.simulate_clicks("entry-1", 1);
+    cx.run_until_parked();
+    assert!(cx.find("frame-sheet").is_none(), "a tap reads on");
     long_press(&mut cx, "entry-1");
     for text in ["Entry 1", "Entry", "#1", "Block", "9,001"] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
