@@ -290,6 +290,9 @@ fn leaves(text: &str, block: &Block, at: usize) -> Option<Rewrite> {
     let before = line_at(text, last.start.checked_sub(1)?);
     let both_blank = is_blank(&text[last.clone()]) & is_blank(&text[before.clone()]);
     let is_there = (at >= last.start) & (before.start >= code.start) & both_blank;
+    if !is_there {
+        return None;
+    }
     let is_all_blank = before.start == code.start;
     let kept = match is_all_blank {
         true => before.end,
@@ -299,7 +302,7 @@ fn leaves(text: &str, block: &Block, at: usize) -> Option<Rewrite> {
         Some(closer) => &text[closer.clone()],
         None => &text[block.opener.ticks.clone()],
     };
-    is_there.then(|| past(text, kept..block.end, format!("\n{closer}")))
+    Some(past(text, kept..block.end, format!("\n{closer}")))
 }
 
 // `closes` in place of `range`, and the caret on the line after it: a blank one there, or a new one.
