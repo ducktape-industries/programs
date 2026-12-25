@@ -622,6 +622,16 @@ fn a_page_above_a_reader_leaves_their_row_and_is_the_only_one_read() {
 
 const PAST_THE_TOP: f32 = 10_000.;
 
+// one turn of a wheel stops at the last row the list has measured, short of a page's first
+fn goes_up_to_the_first_row(reading: &mut Reading) {
+    let held = oldest(&reading.view, Pane::Timeline);
+    while reading.reader.laid.0 > 0 && oldest(&reading.view, Pane::Timeline) == held {
+        reading.reader.wheel(PAST_THE_TOP);
+        let frames = reading.reader.settles(&mut reading.cx, FRAMES);
+        assert!(frames < FRAMES, "it never rests");
+    }
+}
+
 fn lifts_its_top_row(reading: &mut Reading) -> Vec<String> {
     let (top, _) = reading.top();
     let top = top.expect("a row stands at the top");
@@ -652,8 +662,7 @@ fn a_message_held_at_the_top_reads_one_page_until_it_is_put_back() {
         reading.cx.simulate_touch(true);
         let mut reading = reading.settled();
         let opened = oldest(&reading.view, Pane::Timeline);
-        reading.reader.wheel(PAST_THE_TOP);
-        let mut reading = reading.settled();
+        goes_up_to_the_first_row(&mut reading);
         let held = oldest(&reading.view, Pane::Timeline);
         let page = opened - held;
         assert!(page > 0, "the first row in sight reads a page");
@@ -661,8 +670,7 @@ fn a_message_held_at_the_top_reads_one_page_until_it_is_put_back() {
         let host = reading.cx.host();
         if is_on_its_way {
             host.never::<Ask<::conversations::Conversations>>();
-            reading.reader.wheel(PAST_THE_TOP);
-            reading = reading.settled();
+            goes_up_to_the_first_row(&mut reading);
         }
         let listed = lifts_its_top_row(&mut reading);
         if is_on_its_way {
@@ -671,7 +679,7 @@ fn a_message_held_at_the_top_reads_one_page_until_it_is_put_back() {
             });
             host.answer_held::<Ask<::conversations::Conversations>>();
         } else {
-            reading.reader.wheel(PAST_THE_TOP);
+            goes_up_to_the_first_row(&mut reading);
         }
         let mut reading = reading.settled();
         let still = keys(&reading.view, Pane::Timeline);
@@ -682,8 +690,7 @@ fn a_message_held_at_the_top_reads_one_page_until_it_is_put_back() {
         puts_it_back(&mut reading);
         reading.holds("the message is put back", &stood);
         assert_eq!(oldest(&reading.view, Pane::Timeline), held - page);
-        reading.reader.wheel(PAST_THE_TOP);
-        let reading = reading.settled();
+        goes_up_to_the_first_row(&mut reading);
         let read_on = oldest(&reading.view, Pane::Timeline);
         assert!(read_on < held - page, "paging goes on as it did");
     }
