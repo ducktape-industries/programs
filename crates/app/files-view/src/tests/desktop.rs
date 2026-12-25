@@ -1517,17 +1517,6 @@ fn a_cancel_opens_nothing_and_a_refused_pick_says_why() {
     );
 }
 
-fn on_a_chain(net: &Network) -> Session {
-    Session {
-        chain_id: "live#0a1b2c3d".into(),
-        ..net.session()
-    }
-}
-
-fn linked(net: &Network) -> TestAppContext {
-    opened_as(net, on_a_chain(net), false)
-}
-
 const PRESS: (f32, f32) = (240., 180.);
 
 fn right_press(cx: &mut TestAppContext, key: &str) {

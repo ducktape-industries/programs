@@ -256,6 +256,17 @@ pub(crate) fn desktop(net: &Network) -> TestAppContext {
     opened_as(net, net.session(), false)
 }
 
+pub(crate) fn on_a_chain(net: &Network) -> Session {
+    Session {
+        chain_id: "live#0a1b2c3d".into(),
+        ..net.session()
+    }
+}
+
+pub(crate) fn linked(net: &Network) -> TestAppContext {
+    opened_as(net, on_a_chain(net), false)
+}
+
 pub(crate) fn desktop_at(net: &Network, width: f32) -> TestAppContext {
     let mut cx = desktop(net);
     cx.simulate_resize(width, 900.);

@@ -337,7 +337,7 @@ fn an_item_under_a_policy_opens_where_its_program_shows_it() {
     assert_eq!(
         opens(conversations::PROGRAM, conversations::owned_key(MESSAGE)),
         there(format!(
-            "conversations/@ducktape-industries/chat/room/{ROOM}/2423"
+            "conversations/%40ducktape-industries/chat/room/{ROOM}/2423"
         ))
     );
     let service = egress::state::SERVICES.key(&"mail".to_owned());

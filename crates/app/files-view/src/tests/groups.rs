@@ -51,7 +51,10 @@ fn handed_to(net: &Network, group: GroupId) {
 }
 
 fn at_the_rota(net: &Network) -> TestAppContext {
-    let mut cx = desktop(net);
+    to_the_rota(desktop(net))
+}
+
+fn to_the_rota(mut cx: TestAppContext) -> TestAppContext {
     press(&mut cx, "files/place/shared");
     press(&mut cx, "files/entry/rota");
     cx
@@ -120,7 +123,7 @@ fn a_press_on_a_folder_the_policy_governs_opens_it_with_no_sheet_over_it() {
     let net = seeded();
     let group = a_rota(&net, vec![net.me()]);
     shared_with(&net, group);
-    let mut cx = at_the_rota(&net);
+    let mut cx = to_the_rota(linked(&net));
     press(&mut cx, "files-policy");
     assert!(cx.find("files-policy/sheet").is_some(), "{:?}", cx.texts());
     let key: String = (files::guard_key(ROTA).iter())
