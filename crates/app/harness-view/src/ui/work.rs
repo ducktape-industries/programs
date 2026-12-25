@@ -536,7 +536,7 @@ impl Agents {
 
     pub(crate) fn enter_work(&mut self, subject: String, cx: &mut Context<Self>) {
         self.open_work(Some(subject), cx);
-        self.turned = Some(crate::walked::Turned::Into);
+        self.keys.owe(crate::walked::Turned::Into);
     }
 
     pub(crate) fn open_work(&mut self, subject: Option<String>, cx: &mut Context<Self>) {

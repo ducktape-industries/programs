@@ -94,7 +94,7 @@ fn a_stuck_agents_row_says_where_and_why() {
             ..Net::default()
         };
         net.threads[0].place = place.to_owned();
-        let (cx, _) = seated(net, EDDY);
+        let cx = places::placed(net, true);
         let row = format!("stuck in {called} · invalid_request_error: prompt is too long");
         assert!(cx.has_text(&row), "{row}: {:?}", cx.texts());
     }

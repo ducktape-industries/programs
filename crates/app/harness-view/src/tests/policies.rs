@@ -257,7 +257,7 @@ fn a_group_that_may_change_the_file_is_named_and_stays_in_the_list_an_edit_start
         "{:?}",
         cx.texts()
     );
-    editing_scout(&mut cx);
+    open(&mut cx, "agent-edit");
     assert_eq!(
         cx.field_text("create-changers-listed").as_deref(),
         Some("group#4, 8")

@@ -1729,6 +1729,7 @@ impl Agents {
         let work = cx.new(|_| work);
         cx.observe(&work, |view, _, cx| view.settle_soon(cx))
             .detach();
+        Self::pays_as_it_lands(&work, cx);
         cx.subscribe(&work, |view, _, _: &Landed, cx| view.settle_soon(cx))
             .detach();
         work

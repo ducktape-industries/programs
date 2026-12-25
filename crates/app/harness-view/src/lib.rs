@@ -109,9 +109,7 @@ pub struct Agents {
     #[serde(skip)]
     walked: Told<walked::Walked>,
     #[serde(skip)]
-    turned: Option<walked::Turned>,
-    #[serde(skip)]
-    keys: design::KeysOwed<()>,
+    keys: design::KeysOwed<walked::Turned>,
     #[serde(skip)]
     done: unseen::Done,
     #[serde(skip)]
@@ -466,13 +464,27 @@ impl Agents {
             .detach();
         cx.subscribe(&roll, |view, _, _: &roll::Moved, cx| view.settle_soon(cx))
             .detach();
+        Self::pays_as_it_lands(&usage, cx);
+        Self::pays_as_it_lands(&stats, cx);
+        Self::pays_as_it_lands(&roll, cx);
         self.usage = Some(usage);
         self.stats = Some(stats);
         self.walked = Some(walked);
         self.offers = Some(offers);
         self.roll = Some(roll);
-        self.detail = Some(cx.new(|_| Detailed::of(rooms, tip)));
+        let detail = cx.new(|_| Detailed::of(rooms, tip));
+        Self::pays_as_it_lands(&detail, cx);
+        self.detail = Some(detail);
         self.begin_the_work(cx);
+    }
+
+    pub(crate) fn pays_as_it_lands<T: 'static>(subject: &Entity<T>, cx: &mut Context<Self>) {
+        cx.observe(subject, |view, _, cx| {
+            if view.keys.to().is_some() {
+                cx.notify();
+            }
+        })
+        .detach();
     }
 
     /// The day's work and what was asked are named as this reader may see them.
@@ -492,12 +504,7 @@ impl Agents {
         let front = cx.new(|_| front::Front::default());
         cx.subscribe(&front, |view, _, wants, cx| view.front_wants(wants, cx))
             .detach();
-        cx.observe(&front, |view, _, cx| {
-            if view.keys.to().is_some() {
-                cx.notify();
-            }
-        })
-        .detach();
+        Self::pays_as_it_lands(&front, cx);
         self.front = Some(front);
     }
 
@@ -691,6 +698,7 @@ impl Agents {
         }
         self.routing = None;
         self.payload = None;
+        self.keys.end();
         self.screen = screen;
         self.arming = None;
         self.menu = None;
@@ -734,15 +742,15 @@ impl Agents {
         let from = self.screen;
         self.visits.replaces();
         self.go(self.parent(), cx);
-        self.turned = Some(match from {
-            Screen::Create => walked::Turned::To(self.opens_the_form()),
+        self.keys.owe(match from {
+            Screen::Create => walked::Turned::OutOfTheForm,
             _ => walked::Turned::Back,
         });
     }
 
     pub(crate) fn enter(&mut self, screen: Screen, cx: &mut Context<Self>) {
         self.go(screen, cx);
-        self.turned = Some(walked::Turned::Into);
+        self.keys.owe(walked::Turned::Into);
     }
 
     pub(crate) fn show_parent(&mut self, cx: &mut Context<Self>) {
@@ -794,7 +802,7 @@ impl Agents {
             (None, "") => self.go(Screen::List, cx),
             (None, route) => self.open_route(route, cx),
         }
-        self.turned = Some(walked::Turned::Back);
+        self.keys.owe(walked::Turned::Back);
     }
 
     pub(crate) fn show_sheet(&mut self, sheet: Option<Sheet>, cx: &mut Context<Self>) {

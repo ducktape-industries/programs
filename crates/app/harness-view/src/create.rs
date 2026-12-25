@@ -13,8 +13,9 @@ use identity_contract::{Contract as Identity, Ownership, Party, Script};
 use ownership_contract::{Party as Changer, Writers};
 use policy_view::link::{self, Act, Change};
 
-use crate::read::{self, Changing, Detail, Roster};
+use crate::read::{self, Changing, Detail};
 use crate::sends::{self, Sent};
+use crate::words::runs_here;
 use crate::{Agents, Screen};
 
 const GROUP: &str = "group#";
@@ -620,14 +621,20 @@ impl Agents {
         self.enter(Screen::Create, cx);
     }
 
-    pub(crate) fn opens_the_form(&self) -> &'static str {
-        match self.draft.again {
-            true => "agent-edit",
-            false if self.roll().roster.ready().is_some_and(Roster::is_empty) => {
-                "agents-empty-create"
-            }
-            false => "agents-create",
+    pub(crate) fn opens_the_form(&self) -> Option<&'static str> {
+        if self.active_screen().agent().is_some() {
+            let setup = self.agent_shown()?;
+            return self.offers_an_edit(&setup).then_some("agent-edit");
         }
+        let is_empty = self.roll().roster.ready()?.is_empty();
+        self.me.map(|_| match is_empty {
+            true => "agents-empty-create",
+            false => "agents-create",
+        })
+    }
+
+    pub(crate) fn offers_an_edit(&self, setup: &AgentSetup) -> bool {
+        self.me == Some(setup.manager) && runs_here(&setup.configured)
     }
 
     pub(crate) fn resume(&mut self, agent: u64, name: &str, cx: &mut Context<Self>) {

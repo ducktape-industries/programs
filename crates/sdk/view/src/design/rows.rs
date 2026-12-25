@@ -298,10 +298,10 @@ impl Walk {
         let (held, now, stands) = (self.held.clone(), self.now.clone(), self.stands.clone());
         Rc::new(move |press: &Press, window: &mut Window, app: &mut App| {
             let row = &held[press.index];
-            if press.cell.is_some() {
-                stands(press.index, press.cell, false, window, app);
-            }
-            let at = row.met_at(press.cell.or(now.get().1));
+            let is_by_keys = press.cell.is_none();
+            let cell = press.cell.or(now.get().1);
+            stands(press.index, cell, is_by_keys, window, app);
+            let at = row.met_at(cell);
             if let Some(Some(click)) = row.does.get(at) {
                 click(&press.click, window, app)
             }
@@ -483,6 +483,18 @@ mod tests {
         });
         cx.run_until_parked();
         assert!(is_met(&cx, "open-Wren"));
+    }
+
+    #[test]
+    fn who_pressed_a_row_by_a_key_stands_on_it_though_no_arrow_took_them_there() {
+        let (mut cx, boats) = boats();
+        keys(&mut cx, &["enter"]);
+        cx.update(&boats, |boats, _, cx| {
+            boats.names = ["Teal", "Heron", "Wren"].map(String::from).to_vec();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(is_met(&cx, "open-Heron"));
     }
 
     #[derive(Default, Serialize, Deserialize)]

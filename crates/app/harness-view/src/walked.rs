@@ -1,10 +1,14 @@
 //! Where a person on the keys stands in each list of the Agents view. One entity keeps every
-//! place, so a step along a list draws again the parts that hold lists and nothing else. A page
-//! opened from a list takes the keys, and coming back gives them to what the person left.
+//! place, so a step along a list draws again those parts alone. A page opened from a list takes the
+//! keys, and coming back gives them to what the person left, once the page that holds it is read.
+use std::cell::Ref;
+
+use harness_contract::AgentSetup;
 use view::design::{Presses, Rows, Stand};
 use view::prelude::*;
 use view::{Div, Stateful};
 
+use crate::front::Way;
 use crate::told::tell;
 use crate::ui::{REVOKED, docked, opened};
 use crate::usage::{Tab, Table};
@@ -82,8 +86,18 @@ impl List {
 pub(crate) enum Turned {
     Into,
     Back,
+    /// Back from the form an agent is made or edited in.
+    OutOfTheForm,
     To(&'static str),
 }
+
+/// Why the keys have nowhere to go: the page is still read, or it draws nothing they could stand on.
+enum Without {
+    Yet,
+    End,
+}
+
+type Goes = Result<Way, Without>;
 
 /// Where the person stands in each list, the one they stood in last at the end.
 #[derive(Default)]
@@ -124,38 +138,74 @@ impl Agents {
     }
 
     pub(crate) fn follow_the_turn(&mut self, window: &mut Window, cx: &App) {
-        let Some(turned) = self.turned.take().filter(|_| self.desktop) else {
-            return self.goes_back_to_everyones(window);
+        let Some(turned) = self.keys.to() else {
+            return;
         };
+        let goes = match (self.desktop, turned) {
+            (false, _) => Err(Without::End),
+            (true, Turned::Into) => self.way_in(cx),
+            (true, Turned::Back) => self.list_left(cx),
+            (true, Turned::OutOfTheForm) => self.way_to_the_form(),
+            (true, Turned::To(button)) => Ok(vec![button.to_owned()]),
+        };
+        match goes {
+            Err(Without::Yet) => return,
+            Err(Without::End) => {}
+            Ok(way) => window.focus_path(way),
+        }
         self.keys.end();
+    }
+
+    fn way_in(&self, cx: &App) -> Goes {
         let last = self.walked().last().next();
         let is_beside_its_list = last.is_some_and(List::holds_agents) && docked(self, cx);
-        let to = match turned {
-            Turned::Into if is_beside_its_list => None,
-            Turned::Into => way_back(self.active_screen()).map(str::to_owned),
-            Turned::To(button) => Some(button.to_owned()),
-            Turned::Back => {
-                let drawn = self.walked().last().find(|list| self.draws(*list, cx));
-                if drawn == Some(List::Everyones) {
-                    self.keys.owe(());
-                    return self.goes_back_to_everyones(window);
-                }
-                drawn.map(List::id)
-            }
-        };
-        if let Some(to) = to {
-            window.focus(SharedString::from(to));
+        let back = way_back(self.active_screen()).filter(|_| !is_beside_its_list);
+        back.map(|back| vec![back.to_owned()]).ok_or(Without::End)
+    }
+
+    fn list_left(&self, cx: &App) -> Goes {
+        if self.reads_its_lists() {
+            return Err(Without::Yet);
+        }
+        let drawn = self.walked().last().find(|list| self.draws(*list, cx));
+        match drawn.ok_or(Without::End)? {
+            List::Everyones if !self.shows_the_front() => Err(Without::Yet),
+            List::Everyones => self.front().way_back().ok_or(Without::Yet),
+            list => Ok(vec![list.id()]),
         }
     }
 
-    fn goes_back_to_everyones(&mut self, window: &mut Window) {
-        let draws_it = self.active_screen() == Screen::Work && self.shows_the_front();
-        let is_owed = draws_it && self.keys.to().is_some();
-        let Some(way) = is_owed.then(|| self.front().way_back()).flatten() else {
-            return;
+    fn way_to_the_form(&self) -> Goes {
+        if self.reads_its_head() {
+            return Err(Without::Yet);
+        }
+        let button = self.opens_the_form().ok_or(Without::End)?;
+        Ok(vec![button.to_owned()])
+    }
+
+    fn reads_its_head(&self) -> bool {
+        let is_an_agents = self.active_screen().agent().is_some();
+        (is_an_agents && is_to_come(&self.detail().data)) || is_to_come(&self.roll().roster)
+    }
+
+    fn reads_its_lists(&self) -> bool {
+        let reads_them = match self.active_screen() {
+            Screen::Agent(_) => match self.usage().tab {
+                Tab::Record => is_to_come(&self.work().opened),
+                Tab::Calls => is_to_come(&self.usage().calls),
+                Tab::Metrics | Tab::Conversations | Tab::Setup => false,
+            },
+            Screen::Stats => is_to_come(&self.stats().used),
+            _ => false,
         };
-        self.keys.end();
-        window.focus_path(way);
+        reads_them || self.reads_its_head()
+    }
+
+    pub(crate) fn agent_shown(&self) -> Option<Ref<'_, AgentSetup>> {
+        self.active_screen().agent()?;
+        self.roll().roster.ready()?;
+        let read = Ref::filter_map(self.detail(), |read| read.data.ready()?.setup.as_ref());
+        read.ok()
     }
 
     fn draws(&self, list: List, cx: &App) -> bool {
@@ -167,7 +217,8 @@ impl Agents {
         });
         let groups = roster.map(|roster| &roster.groups);
         let is_stats = screen == Screen::Stats;
-        let tab = matches!(screen, Screen::Agent(_)).then(|| self.usage().tab);
+        let is_an_agents = matches!(screen, Screen::Agent(_)) && self.agent_shown().is_some();
+        let tab = is_an_agents.then(|| self.usage().tab);
         match list {
             List::Everyones => screen == Screen::Work,
             List::Mine => groups.is_some_and(|groups| !groups.mine.is_empty()),
@@ -212,6 +263,10 @@ impl Agents {
             }
         }
     }
+}
+
+fn is_to_come<T>(slot: &Loadable<T>) -> bool {
+    slot.is_idle() || slot.is_loading()
 }
 
 fn way_back(screen: Screen) -> Option<&'static str> {

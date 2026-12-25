@@ -54,7 +54,6 @@ fn page(agent: u64, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Mem
     })
 }
 
-/// What stands where an agent has no head, which draws its own way back.
 fn under_back(
     shown: impl IntoElement,
     cx: &mut Context<Agents>,
@@ -65,7 +64,7 @@ fn under_back(
         .flex()
         .flex_col()
         .gap(space::BLOCK)
-        .child(to_the_list(cx, theme, ladder))
+        .child(div().id(HEAD).child(to_the_list(cx, theme, ladder)))
         .child(shown)
         .into_any_element()
 }
@@ -250,7 +249,7 @@ fn actions(
     let edit =
         cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.edit(&edit_name, cx));
     let acts = setup.standing != identity_contract::Standing::Revoked;
-    let edits = runs_here(&setup.configured);
+    let edits = view.offers_an_edit(setup);
     let rename = cx.listener(move |view: &mut Agents, _: &ClickEvent, window, cx| {
         view.arm(Arm::Rename(agent), window, cx)
     });

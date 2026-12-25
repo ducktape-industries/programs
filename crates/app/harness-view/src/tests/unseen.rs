@@ -22,6 +22,11 @@ fn keys(cx: &mut TestAppContext, list: &str, pressed: &[&str]) {
     }
 }
 
+fn enters(cx: &mut TestAppContext, button: &str) {
+    cx.simulate_enter(button);
+    cx.run_until_parked();
+}
+
 pub(super) fn told(cx: &TestAppContext, place: &str) -> Option<(view::Role, String)> {
     let told = cx.find(place)?.children().first()?.interactivity()?;
     let words = told.aria.label.as_deref()?;
@@ -72,9 +77,38 @@ fn a_page_opened_from_a_list_takes_the_keys_and_gives_them_back() {
     assert!(row.contains("Current"), "{row}");
     keys(&mut cx, "agent-conversations-rows", &["enter"]);
     assert_eq!(holds_the_keys(&cx), Some("thread-back"));
-    keys(&mut cx, "thread-back", &["enter"]);
+    enters(&mut cx, "thread-back");
     assert_eq!(holds_the_keys(&cx), Some("agent-conversations-rows"));
     assert!(is_met(&cx, "thread-7"));
+}
+
+#[test]
+fn the_keys_wait_for_the_page_the_person_comes_back_to_and_stay_where_they_went_on() {
+    let came_back = |goes_on: fn(&mut TestAppContext)| {
+        let (mut cx, net) = of_width(1280.);
+        cx.simulate_click("agent-12");
+        cx.run_until_parked();
+        cx.simulate_click("agent-tab-conversations");
+        cx.run_until_parked();
+        cx.simulate_focus("agent-conversations-rows");
+        keys(&mut cx, "agent-conversations-rows", &["enter"]);
+        net.borrow_mut().holds = Some(|query| matches!(query, harness::Query::Tools));
+        enters(&mut cx, "thread-back");
+        assert!(cx.find("agent-conversations-rows").is_none());
+        goes_on(&mut cx);
+        net.borrow_mut().holds = None;
+        cx.host().answer_held::<Query<harness::Harness>>();
+        cx.run_until_parked();
+        assert!(cx.find("agent-conversations-rows").is_some());
+        holds_the_keys(&cx).map(str::to_owned)
+    };
+    let waited = came_back(|_| {});
+    assert_eq!(waited.as_deref(), Some("agent-conversations-rows"));
+    let went_on = came_back(|cx| {
+        cx.simulate_focus("agents-others-rows");
+        keys(cx, "agents-others-rows", &["down"]);
+    });
+    assert_eq!(went_on.as_deref(), Some("agents-others-rows"));
 }
 
 #[test]
@@ -92,7 +126,7 @@ fn the_agents_of_stats_are_one_stop_and_the_presses_of_one_are_walked_from_its_l
     keys(&mut cx, AGENTS, &["enter"]);
     assert!(cx.find("agent-tab-metrics").is_some(), "{:?}", cx.texts());
     assert_eq!(holds_the_keys(&cx), Some("agent-back"));
-    keys(&mut cx, "agent-back", &["enter"]);
+    enters(&mut cx, "agent-back");
     assert_eq!(holds_the_keys(&cx), Some(AGENTS));
     assert!(is_met(&cx, "stats-figures"));
     keys(&mut cx, AGENTS, &["left", "enter"]);

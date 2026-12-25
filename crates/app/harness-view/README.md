@@ -310,13 +310,14 @@ the screens ask among three agents and among forty.
 Every list is one Tab stop, walked by the arrows (`Agents::walks`, over `design::options`): the agents of
 a group, a shelf's work, an agent's conversations, the pieces of a day, the rows of a table and the
 columns of a chart. The agents of Stats are one too (`stats::State::walks`, over `design::rows`): up and
-down go from agent to agent, left and right to what the unfolded one holds. `Walked` keeps where the person stands in each by the row's name, so a list that
-moves under them keeps their place. A page opened from a list takes the keys to its Back, and coming back
-gives them to the list the person left (`Agents::follow_the_turn`), but for an agent that opens beside the
-list. Everyone's page (`src/ui/front.rs`) is no list: each line and press of it is a Tab stop, and its
-sections are heads. `Front` keeps the press the person left it by, and as they come back the keys are owed to
-that press (`design::KeysOwed`) until the page draws it, since who is at work is read again by then; one that is
-gone once it is read gives them to the page's first press. A press the page repeats says which work, agent or
+down go from agent to agent, left and right to what the unfolded one holds. `Walked` keeps where the
+person stands in each by the row's name, so a list that moves under them keeps their place. A page
+opened from a list takes the keys to its Back, but for an agent that opens beside the list. Coming back
+owes them to the list the person left, or to the press that opened a form, until what that page draws is
+read (a `design::KeysOwed` of `walked::Turned`, which `Agents::follow_the_turn` pays). Everyone's page
+(`src/ui/front.rs`) is no list: each line and press of it is a Tab stop, and its sections are heads.
+`Front` keeps the press the person left it by, and that press is what they are owed; one that is gone
+once the page is read gives them to its first press. A press the page repeats says which work, agent or
 section it is for (`Try again: Keep receipts for seven years`). A line in
 large letters stands under its face and is read whole, and the cards of what waits on the reader take the
 whole width with "Answer" under them. A press asked for again, such as a revoke, has the keys on its Cancel

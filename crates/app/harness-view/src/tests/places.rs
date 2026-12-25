@@ -34,6 +34,20 @@ fn labels(cx: &TestAppContext, named: bool) {
         });
 }
 
+pub(super) fn placed(net: Net, named: bool) -> TestAppContext {
+    let (mut cx, _) = seated_in(TestAppContext::new(), net, EDDY, |cx| {
+        labels(cx, named);
+        cx.open::<Agents>();
+    });
+    cx.host().stream::<ChainHeads>().send(Head {
+        height: 9010,
+        time: NOW,
+        ..Head::default()
+    });
+    cx.run_until_parked();
+    cx
+}
+
 fn no_key_is_drawn(cx: &TestAppContext) {
     let texts = cx.texts();
     for key in ["ducktape-industries/", ROOM, "1796724416"] {
@@ -53,8 +67,7 @@ fn a_conversation_is_called_by_its_place_in_few_words_and_opens_there() {
         (thread.as_str(), "#payments", "Open in chat", &to_thread),
     ] {
         for phone in [false, true] {
-            let (mut cx, _) = seated(bound_to(place), EDDY);
-            labels(&cx, true);
+            let mut cx = placed(bound_to(place), true);
             if phone {
                 cx.simulate_touch(true);
                 cx.simulate_resize(390., 844.);
@@ -92,8 +105,7 @@ fn a_conversation_is_called_by_its_place_in_few_words_and_opens_there() {
 
 #[test]
 fn a_place_its_program_names_no_way_to_is_called_and_offers_no_opening() {
-    let (mut cx, _) = seated(bound_to(TASK), EDDY);
-    labels(&cx, false);
+    let mut cx = placed(bound_to(TASK), false);
     for key in ["agent-12", "agent-tab-conversations", "thread-7"] {
         cx.simulate_click(key);
         cx.run_until_parked();

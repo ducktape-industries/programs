@@ -376,6 +376,6 @@ fn an_agents_page_has_its_way_back_while_the_list_of_agents_is_not_read() {
     cx.host().stream::<HostRoute>().send(route);
     cx.run_until_parked();
     assert!(cx.find("agent-page").is_some(), "{:?}", cx.texts());
-    assert!(cx.find("agent-head").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("agent-name").is_none(), "{:?}", cx.texts());
     assert!(cx.find("agent-back").is_some(), "{:?}", cx.texts());
 }

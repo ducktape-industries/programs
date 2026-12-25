@@ -780,7 +780,7 @@ pub(super) fn sheet(
                 view.converse(harness_contract::Op::ClaimConversations { agent }, cx)
             });
             let acts = setup.standing != identity_contract::Standing::Revoked;
-            let edits = runs_here(&setup.configured);
+            let edits = view.offers_an_edit(setup);
             let rename = cx.listener(move |view: &mut Agents, _: &ClickEvent, window, cx| {
                 view.arm(Arm::Rename(agent), window, cx)
             });
@@ -802,7 +802,7 @@ pub(super) fn sheet(
                 .flex()
                 .flex_col()
                 .children(ways)
-                .when(manages && edits, |rows| {
+                .when(edits, |rows| {
                     rows.child(
                         design::sheet_row(
                             "agent-sheet-edit",
