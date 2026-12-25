@@ -62,32 +62,26 @@ impl State {
             },
         );
         let turns =
-            || cx.listener(|stats: &mut State, _: &ClickEvent, _, cx| stats.turns_the_price(cx));
+            cx.listener(|stats: &mut State, _: &ClickEvent, _, cx| stats.turns_the_price(cx));
         let ink = match self.priced {
             true => theme.foreground,
             false => theme.muted,
         };
         let said = "Estimated price";
-        let switch = design::switch(
+        let priced = design::switch(
             "stats-priced",
             said,
             self.priced,
             true,
             ladder,
             theme,
-            turns(),
-        );
-        let priced = div()
-            .flex()
-            .items_center()
-            .gap(space::XS)
-            .child(
-                worded(sizes.now, ink, said)
-                    .id("stats-priced-label")
-                    .cursor_pointer()
-                    .on_click(turns()),
-            )
-            .child(switch);
+            turns,
+        )
+        .flex_initial()
+        .max_w_full()
+        .flex_row_reverse()
+        .gap(space::SM)
+        .child(worded(sizes.now, ink, said).min_w_0());
         div()
             .flex()
             .flex_wrap()

@@ -21,16 +21,10 @@ const READS: [&str; 3] = [
 
 const FILTERS: [&str; 3] = [".revoked", "Standing::Revoked", "Standing::Active"];
 
-const LOOKUPS: [(&str, &str); 2] = [
-    (
-        "app/harness-view/src/read.rs",
-        "the agent view's groups fold revoked agents (ui/mod.rs)",
-    ),
-    (
-        "app/harness-view/src/stats.rs",
-        "says who spent in the hours shown, an agent revoked since among them",
-    ),
-];
+const LOOKUPS: [(&str, &str); 1] = [(
+    "app/harness-view/src/read.rs",
+    "the agent view's groups fold revoked agents (ui/mod.rs)",
+)];
 
 #[test]
 fn a_revoked_agent_is_said_to_be_one() {
