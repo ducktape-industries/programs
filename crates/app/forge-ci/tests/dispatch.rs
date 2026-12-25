@@ -115,6 +115,28 @@ fn a_run_overtaken_at_its_own_commit_leaves_the_newer_runs_statuses_standing() {
 }
 
 #[test]
+fn an_older_run_that_ends_says_nothing_over_a_newer_one_at_its_commit() {
+    for (newer_passed, says) in [(true, CheckState::Passed), (false, CheckState::Pending)] {
+        let mut world = World::new();
+        let both = BUILD.replace("push = ", "dispatch = [\"nightly\"]\npush = ");
+        let commit = world.main_with(&both).to_hex();
+        let pushed = world.check(&commit, "build").id;
+        world.claim(pushed);
+        world.forge(&world.dispatch("nightly", b"")).unwrap();
+        let dispatched = world.check(&commit, "build").id;
+        assert_ne!(dispatched, pushed);
+        if newer_passed {
+            world.pass(dispatched);
+        }
+
+        world.mac(&failed(pushed)).unwrap();
+
+        assert_eq!(world.check_by_id(pushed).state, State::Failed);
+        assert_eq!(world.status(&commit, "ci.toml#build"), Some(says));
+    }
+}
+
+#[test]
 fn a_dispatch_is_answered_by_a_run_with_the_same_inputs_going_or_passed() {
     let mut world = World::new();
     let extra = "inputs = [{path = 'extra', forge = {repo = 'project', rev = 'extra'}}]";

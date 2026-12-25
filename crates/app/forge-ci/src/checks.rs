@@ -106,34 +106,40 @@ fn close(
     check.log = ending.log.or(check.log);
     CHECKS.put(ctx, &check.id, &check);
     CHECKS_GOING.remove(ctx, &(run.repo.clone(), check.id));
-    let gave_way = check.state == State::Superseded;
-    let newer_one_says = gave_way && a_newer_check_says(ctx, run, &check)?;
+    let stands = newest_that_stands(ctx, run, &check)?;
+    let owner = stands.as_ref().unwrap_or(&check);
+    let newer_one_says = owner.id > check.id;
     if !newer_one_says {
-        let state = match check.state {
+        let state = match owner.state {
             State::Passed => CheckState::Passed,
             State::Failed => CheckState::Failed,
             State::Superseded => CheckState::Superseded { by: ending.by },
             State::Errored | State::Skipped => CheckState::Errored,
             State::Queued | State::Running | State::Waiting => CheckState::Pending,
         };
-        say(ctx, run, run.context(&check), state, check.log.clone())?;
+        say(ctx, run, run.context(&check), state, owner.log.clone())?;
     }
     Ok(check)
 }
 
-fn a_newer_check_says(ctx: &QueryCtx, run: &RunRow, check: &CheckRow) -> Result<bool, Error> {
+fn newest_that_stands(
+    ctx: &QueryCtx,
+    run: &RunRow,
+    ended: &CheckRow,
+) -> Result<Option<CheckRow>, Error> {
     let at = (run.repo.clone(), run.commit.clone());
-    for (_, _, id) in CHECKS_AT_COMMIT.scan(ctx, CHECKS_AT_COMMIT.prefix_of(&at))? {
-        if id <= check.id {
+    let there = CHECKS_AT_COMMIT.scan(ctx, CHECKS_AT_COMMIT.prefix_of(&at))?;
+    for (_, _, id) in there.into_iter().rev() {
+        let other = load_check(ctx, id)?;
+        if other.state == State::Superseded {
             continue;
         }
-        let newer = load_check(ctx, id)?;
-        let of = load_run(ctx, newer.run)?;
-        if of.context(&newer) == run.context(check) {
-            return Ok(true);
+        let of = load_run(ctx, other.run)?;
+        if of.context(&other) == run.context(ended) {
+            return Ok(Some(other));
         }
     }
-    Ok(false)
+    Ok(None)
 }
 
 pub(crate) fn finish(ctx: &ExecCtx, check: CheckRow, ending: Ending) -> Result<(), Error> {

@@ -166,6 +166,38 @@ fn a_file_waits_for_its_own_runs_on_its_own_line_alone() {
 }
 
 #[test]
+fn a_run_that_gives_way_leaves_its_commit_to_the_run_of_another_line_there() {
+    for has_passed in [false, true] {
+        let mut world = World::new();
+        let both = waiting(BUILD).replace("push = ", "dispatch = [\"nightly\"]\npush = ");
+        let (first, _) = started(&mut world, &both);
+        let second = world.commit(&[first], &[("ci.toml", &both)]);
+        world.push(None, second, "topic");
+        let at = Revision::Oid(second.to_hex());
+        let nightly = world.dispatch_at("nightly", b"", at);
+        world.forge(&nightly).unwrap();
+        let dispatched = world.check(&second.to_hex(), "build").id;
+        world.claim(dispatched);
+        if has_passed {
+            world.mac(&passed(dispatched)).unwrap();
+        }
+        world.push(Some(first), second, "main");
+        let pushed = world.check(&second.to_hex(), "build").id;
+        assert_ne!(pushed, dispatched);
+        assert_eq!(world.check_by_id(pushed).state, State::Waiting);
+
+        world.next_main(second, &both);
+
+        assert_eq!(world.check_by_id(pushed).state, State::Superseded);
+        let says = match has_passed {
+            true => CheckState::Passed,
+            false => CheckState::Pending,
+        };
+        assert_eq!(world.status(&second.to_hex(), "ci.toml#build"), Some(says));
+    }
+}
+
+#[test]
 fn a_check_run_again_holds_the_next_run_until_the_new_attempt_ends() {
     let mut world = World::new();
     let build = waiting(BUILD);
