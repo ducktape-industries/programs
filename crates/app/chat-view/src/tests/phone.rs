@@ -307,11 +307,7 @@ fn create_with_no_account_says_why_and_neither_a_tap_nor_return_sends() {
     cx.simulate_click("New channel");
     cx.simulate_input("chat-new-name", "random");
     assert!(!cx.has_text("Create an account to create a channel"));
-    cx.update(&view, |chat, _, cx| {
-        chat.session.account = None;
-        cx.notify();
-    });
-    cx.run_until_parked();
+    form_with(&mut cx, &view, None);
     assert!(
         cx.has_text("Create an account to create a channel"),
         "{:?}",

@@ -924,8 +924,12 @@ fn a_thread_laid_out_whole_opens_around_an_old_reply_and_shows_newer_ones_as_ask
             });
         let alone = crate::place::in_thread(&room().place_key(), Some(1));
         routes(&mut cx, &alone, Some(100));
+        cx.run_until_parked();
+        let around = replies_held(&view);
         cx.simulate_viewport(1_000);
         cx.run_until_parked();
+        let held = replies_held(&view);
+        assert_eq!(held, around, "its foot in sight is no reader going down");
         (cx, view, talk)
     };
     let read = |(cx, view, _): &(TestAppContext, Entity<Conversation>, Talk)| {

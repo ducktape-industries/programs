@@ -191,7 +191,7 @@ fn a_long_thread_opens_on_its_newest_replies_and_shows_older_ones_when_asked() {
 }
 
 #[test]
-fn a_thread_opened_on_an_old_reply_is_read_back_to_it() {
+fn a_thread_opened_on_an_old_reply_is_read_around_it() {
     let (mut cx, view, _) = open_on(a_thread_of(300), |_| {});
     cx.update(&view, |chat, _, cx| {
         if chat.thread(2).is_none() {
@@ -203,8 +203,8 @@ fn a_thread_opened_on_an_old_reply_is_read_back_to_it() {
     });
     cx.run_until_parked();
     let (held, _) = replies_held(&view);
-    assert!(held.contains(&10));
-    assert_eq!(held.last(), Some(&303), "and holds every reply since");
+    assert!(held.contains(&9) & held.contains(&10) & held.contains(&11));
+    assert!(!held.contains(&303), "the newest is not read for it");
     assert!(held.is_sorted());
 }
 

@@ -822,6 +822,7 @@ impl Conversation {
             event.visible_range.clone(),
         );
         let left = self.drawn(pane).borrow_mut().rested(event);
+        let scrolls = !self.laid_out_whole(pane);
         match pane {
             Pane::Timeline => {
                 if moved || left {
@@ -883,7 +884,7 @@ impl Conversation {
                     thread.older_failed = false;
                     thread.scroll = scroll;
                 }
-                let reads_on = thread.has_newer & at_foot;
+                let reads_on = thread.has_newer & at_foot & scrolls;
                 drop(thread);
                 if reads_on {
                     self.load_newer_replies(root, cx);
