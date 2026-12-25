@@ -428,6 +428,27 @@ Cursors are on chain, so who has read which page through which seq is public.
 `[page, v, n]`) reads as the page's title, and a removed
 or missing page as null.
 
+## A page nobody has written in
+
+A page just made opens with the keyboard in its title and the words `Untitled` chosen, so the first
+letter takes their place. Enter in a title keeps the words chosen there and goes on under it.
+
+While a page holds nothing but its title and empty lines and nobody commented on it or on a block of
+it, the view offers under them to have an agent write it (`crates/app/pages-view/src/offer.rs`): the
+first agent harness's `Askable` lists for the reader, by face and name, then a few jobs and the
+reader's own words. A job goes out as the reader's own comment on the page (conversations
+`PostText`) that names the agent, and Discussion opens on it. That comment is what ends the offer,
+for every reader, once the page hears it: pages keeps nothing of the offer, and the view holds the
+job only until then, so a page says one job at a time. The agent goes on from there as from any
+comment, and whatever more is wanted is said in the comments. Own words open Discussion with the
+keyboard in its composer and a line that says to name the agent, since a comment that names nobody
+calls no agent to a page none has spoken on.
+
+The offer asks pages' own `Discussable` and stands only where anyone may read and post: an agent
+writes on nobody's `Home` page and reads no page kept in a Personal Workspace. Where no agent answers
+the reader there is no offer. So the app's New and the phone's + make a `Shared` page, which people
+and agents write together, and a `Home` page is made with the + beside Mine.
+
 ## Opening a comment
 
 A conversation link naming a message opens Discussion at that message. For a block comment,
@@ -599,8 +620,9 @@ shows, and the title of each page asked for. A `[[` menu lists the first pages o
 the ones `Search` finds by title, and an `@` menu the people identity finds by name; every other
 name drawn is asked of identity for the accounts drawn alone. Of the open page the view keeps its
 row (`Page`), which says that it moved, that it was deleted or that this account may no longer read
-it; its pictures, each on its file, so one replaced is drawn anew; its editors (`Editing`), its
-comment counts (conversations `Parts`) and who works for each block
+it; its pictures, each on its file, so one replaced is drawn anew; its editors (`Editing`), the
+comment counts of its blocks (conversations `Parts`), whether anyone commented on the page itself
+(`Started`, since `Parts` lists no page's own conversation) and who works for each block
 (harness `MarksInParts`). While an agent's mark at a block runs a tool of the kind that looks, a
 soft light passes over the block: it says that the block is read, never which line. Each stands on
 the node, which answers again as a block moves the answer, wherever the answering program keeps it:

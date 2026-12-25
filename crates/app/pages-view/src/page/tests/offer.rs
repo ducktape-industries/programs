@@ -1,0 +1,326 @@
+//! What a page nobody has written in offers, from the line pressed to the comment heard on the page,
+//! and how a page just made has its title in hand and is anyone's to write in.
+use conversations::frame::{self, Given};
+use conversations::{Access, PartHead, Posting, Readers};
+use view::methods::{CreateAsk, WatchCreateAsks};
+
+use super::left::{CHAIN, paragraph};
+use super::*;
+
+type Asked<P> = view::methods::Query<P>;
+type Says = Submit<conversations::Conversations>;
+type Makes = Submit<pages::Pages>;
+
+const ME: u64 = 15;
+const ADA: Option<(u64, &str)> = Some((17, "ada"));
+const PAGE: PageId = 7;
+const OTHER: PageId = 8;
+const OFFER: &str = "pages-offer";
+const MORNING: &str = "pages-offer-morning";
+const RELEASE: &str = "pages-offer-release";
+const IN_WORDS: &str = "pages-offer-in-words";
+const TITLE_FIELD: &str = "pages-block-0";
+
+fn unasked<T>() -> Result<T, view::host::Error> {
+    Err(view::host::malformed("not asked in this test".to_owned()))
+}
+
+fn conversations_hold(cx: &TestAppContext, started: &'static [u64]) {
+    let host = cx.host();
+    host.handle::<Asked<conversations::Conversations>>(move |query| match query {
+        conversations::Query::Parts { .. } => Ok(conversations::Reply::Parts(answered(Vec::new()))),
+        conversations::Query::Started { at, .. } if at.anchor.is_empty() => {
+            Ok(conversations::Reply::Started(started.to_vec()))
+        }
+        _ => unasked(),
+    });
+}
+
+fn a_comment_stands_on_the_page(cx: &mut TestAppContext) {
+    conversations_hold(cx, &[1]);
+    cx.host().stand::<conversations::Conversations>().moved();
+    cx.run_until_parked();
+}
+
+fn opens(cx: &mut TestAppContext, pages: &Entity<Pages>, page: PageId) {
+    cx.update(pages, |view, _, cx| view.open(page, cx));
+    cx.run_until_parked();
+    assert_eq!(shown(cx, pages).1, Some(page));
+}
+
+fn new_page(
+    access: Access,
+    askable: Option<(u64, &'static str)>,
+) -> (TestAppContext, Entity<Pages>) {
+    let mut cx = TestAppContext::new();
+    answer(&cx, Rc::new(Cell::new(true)));
+    let host = cx.host();
+    host.handle::<Asked<pages::Pages>>(move |query| match query {
+        Query::Page { page } => Ok(Reply::Page(Some(made_page(page)))),
+        Query::Blocks { .. } => Ok(Reply::Blocks(answered(vec![title()]))),
+        Query::Discussable { .. } => Ok(Reply::Discussable(Some(access.clone()))),
+        _ => unasked(),
+    });
+    conversations_hold(&cx, &[]);
+    host.handle::<Asked<harness::Harness>>(move |query| match query {
+        harness::Query::Askable { account: ME, .. } => {
+            let listed = askable.map(|(agent, name)| harness::AskableAgent {
+                agent,
+                name: name.to_owned(),
+            });
+            let listed = listed.into_iter().collect();
+            Ok(harness::Reply::Askable(answered(listed)))
+        }
+        _ => unasked(),
+    });
+    host.never::<Says>();
+    let pages = cx.open::<Pages>();
+    cx.simulate_resize(1600., 1000.);
+    cx.run_until_parked();
+    cx.update(&pages, |view, _, cx| {
+        view.me = Some(ME);
+        view.chain = CHAIN.into();
+        view.new_page(Place::Shared, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(shown(&mut cx, &pages).1, Some(PAGE));
+    (cx, pages)
+}
+
+fn said(cx: &TestAppContext) -> Vec<(conversations::Address, String)> {
+    let sent = cx.host().requests::<Says>().into_iter();
+    let posts = sent.filter_map(|op| match op {
+        conversations::Op::PostText { at, text, .. } => Some((at, text)),
+        _ => None,
+    });
+    posts.collect()
+}
+
+fn landed() -> Submitted {
+    Submitted::Applied {
+        frame: FRAME,
+        until: UNTIL,
+        output: Vec::new(),
+    }
+}
+
+fn answers_what_was_said(cx: &mut TestAppContext, answer: Submitted) {
+    cx.host().handle::<Says>(move |_| Ok(answer.clone()));
+    cx.host().answer_held::<Says>();
+    cx.run_until_parked();
+}
+
+fn given(cx: &TestAppContext) -> Given {
+    match cx.node("pages-discussion-frame") {
+        view::wire::Node::Embed { given, .. } => frame::decode(given).expect("a given"),
+        node => panic!("no frame: {node:?}"),
+    }
+}
+
+#[test]
+fn a_job_pressed_is_said_on_the_page_once_and_discussion_opens_as_it_lands() {
+    for (width, touch) in [(1600., false), (390., true)] {
+        let (mut cx, pages) = new_page(Access::OPEN, ADA);
+        cx.simulate_touch(touch);
+        cx.simulate_resize(width, 1000.);
+        cx.run_until_parked();
+        assert!(cx.has_text("Or ask ada to write it"), "{:?}", cx.texts());
+        cx.simulate_click(MORNING);
+        cx.run_until_parked();
+        cx.simulate_click(RELEASE);
+        cx.run_until_parked();
+        let sent = said(&cx);
+        let [(at, text)] = sent.as_slice() else {
+            panic!("one comment, not {sent:?}");
+        };
+        let page = conversations::Address::of(pages::discussed::resource(PAGE));
+        assert_eq!(*at, page);
+        let asks = "<@17> Keep this page as my morning board.";
+        assert!(text.starts_with(asks), "{text}");
+        assert_eq!(pages.read(|view| view.side), Side::None);
+        answers_what_was_said(&mut cx, landed());
+        assert_eq!(pages.read(|view| view.side), Side::Discussion);
+        assert_eq!(given(&cx), Given::default());
+    }
+}
+
+#[test]
+fn no_second_job_is_said_until_the_page_hears_the_first() {
+    let (mut cx, _pages) = new_page(Access::OPEN, ADA);
+    cx.simulate_click(MORNING);
+    cx.run_until_parked();
+    answers_what_was_said(&mut cx, landed());
+    cx.simulate_click(RELEASE);
+    cx.run_until_parked();
+    assert_eq!(said(&cx).len(), 1);
+}
+
+#[test]
+fn a_page_that_hears_a_comment_offers_no_more_and_neither_does_one_discussed_before() {
+    let (mut cx, pages) = new_page(Access::OPEN, ADA);
+    cx.simulate_click(MORNING);
+    cx.run_until_parked();
+    answers_what_was_said(&mut cx, landed());
+    assert!(cx.find(OFFER).is_some(), "not heard on the page yet");
+    a_comment_stands_on_the_page(&mut cx);
+    assert!(cx.find(OFFER).is_none(), "{:?}", cx.texts());
+    for page in [OTHER, PAGE] {
+        opens(&mut cx, &pages, page);
+        assert!(cx.find(OFFER).is_none(), "{page}: {:?}", cx.texts());
+    }
+}
+
+#[test]
+fn a_page_left_while_its_job_is_on_its_way_says_no_second_one() {
+    let (mut cx, pages) = new_page(Access::OPEN, ADA);
+    cx.simulate_click(MORNING);
+    cx.run_until_parked();
+    for page in [OTHER, PAGE] {
+        opens(&mut cx, &pages, page);
+        assert!(cx.find(OFFER).is_some(), "{page}: {:?}", cx.texts());
+    }
+    cx.simulate_click(RELEASE);
+    cx.run_until_parked();
+    assert_eq!(said(&cx).len(), 1);
+    opens(&mut cx, &pages, OTHER);
+    answers_what_was_said(&mut cx, landed());
+    assert_eq!(
+        pages.read(|view| view.side),
+        Side::None,
+        "it was said there"
+    );
+    cx.simulate_click(RELEASE);
+    cx.run_until_parked();
+    let of = |page| conversations::Address::of(pages::discussed::resource(page));
+    let said_at: Vec<_> = said(&cx).into_iter().map(|(at, _)| at).collect();
+    assert_eq!(said_at, [of(PAGE), of(OTHER)]);
+}
+
+#[test]
+fn a_job_refused_says_why_and_is_offered_again() {
+    let (mut cx, pages) = new_page(Access::OPEN, ADA);
+    cx.simulate_click(MORNING);
+    cx.run_until_parked();
+    let refusal = view::host::Error::new("unauthorized", "ada takes no more today");
+    let refused = Submitted::Refused {
+        frame: FRAME,
+        until: UNTIL,
+        refusal,
+    };
+    answers_what_was_said(&mut cx, refused);
+    let note = shown(&mut cx, &pages).0.unwrap_or_default();
+    assert!(note.contains("ada takes no more today"), "{note}");
+    assert_eq!(pages.read(|view| view.side), Side::None);
+    cx.simulate_click(MORNING);
+    cx.run_until_parked();
+    assert_eq!(said(&cx).len(), 2);
+}
+
+#[test]
+fn the_offer_goes_with_the_first_word_or_comment_and_empty_lines_leave_it() {
+    let (mut cx, pages) = new_page(Access::OPEN, ADA);
+    cx.simulate_input(&paragraph(), "We meet on Tuesday");
+    cx.run_until_parked();
+    assert!(cx.find(OFFER).is_none());
+    cx.simulate_input(&paragraph(), "");
+    cx.run_until_parked();
+    cx.simulate_field_key(&paragraph(), "enter");
+    cx.run_until_parked();
+    assert!(cx.find(OFFER).is_some());
+    cx.update(&pages, |view, _, cx| {
+        let comment = PartHead {
+            anchor: vec![conversations::Part::new(pages::discussed::BLOCK, "5")],
+            count: 1,
+            head: 1,
+        };
+        *view.open_page.talk.parts = Loadable::Ready(vec![comment]);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.find(OFFER).is_none());
+}
+
+#[test]
+fn a_page_no_agent_reads_or_writes_offers_none_and_neither_does_a_network_without_one() {
+    let on_a_home_page = Access {
+        posting: Posting::Asked,
+        ..Access::OPEN
+    };
+    let kept = Access {
+        readers: Readers::Peers(vec![ME]),
+        ..on_a_home_page.clone()
+    };
+    for (access, askable) in [(on_a_home_page, ADA), (kept, ADA), (Access::OPEN, None)] {
+        let (cx, _pages) = new_page(access, askable);
+        assert!(cx.find(OFFER).is_none(), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn own_words_open_discussion_to_write_in_and_say_whom_to_name() {
+    let (mut cx, pages) = new_page(Access::OPEN, ADA);
+    cx.simulate_click(IN_WORDS);
+    cx.run_until_parked();
+    assert_eq!(pages.read(|view| view.side), Side::Discussion);
+    let asked = given(&cx);
+    let intro = asked.intro.unwrap_or_default();
+    assert!(asked.compose & intro.contains("@ada"), "{intro}");
+    for _ in 0..2 {
+        cx.simulate_click("pages-discussion");
+        cx.run_until_parked();
+    }
+    assert_eq!(given(&cx), Given::default(), "opened to be read");
+    assert!(said(&cx).is_empty());
+}
+
+#[test]
+fn the_apps_new_and_the_phones_plus_make_a_page_anyone_writes_in() {
+    for from_the_app in [true, false] {
+        let mut cx = TestAppContext::new();
+        answer(&cx, Rc::new(Cell::new(true)));
+        let asks = cx.host().stream::<WatchCreateAsks>();
+        let pages = cx.open::<Pages>();
+        cx.simulate_touch(true);
+        cx.simulate_resize(390., 800.);
+        cx.update(&pages, |view, _, cx| {
+            view.me = Some(ME);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        match from_the_app {
+            true => asks.send(CreateAsk {
+                ask: 1,
+                label: crate::PAGE.to_owned(),
+            }),
+            false => cx.simulate_click("pages-new"),
+        }
+        cx.run_until_parked();
+        let made = cx.host().requests::<Makes>().into_iter();
+        let places = made.filter_map(|op| match op {
+            pages::Op::CreatePage { place, .. } => Some(place),
+            _ => None,
+        });
+        assert_eq!(places.collect::<Vec<_>>(), [Place::Shared]);
+    }
+}
+
+#[test]
+fn a_page_just_made_has_its_title_chosen_and_enter_goes_on_under_it() {
+    let (mut cx, pages) = new_page(Access::OPEN, ADA);
+    let chosen = |pages: &Entity<Pages>| {
+        pages.read(|view| {
+            let doc = view.doc.as_ref().expect("an open page");
+            doc.row(pages::TITLE).map(|title| title.selection())
+        })
+    };
+    let holds_the_keys = cx.focused().and_then(|node| node.key().map(str::to_owned));
+    assert_eq!(holds_the_keys.as_deref(), Some(TITLE_FIELD));
+    assert_eq!(chosen(&pages), Some(0..words::UNTITLED.len()));
+    cx.simulate_field_key(TITLE_FIELD, "enter");
+    cx.run_until_parked();
+    let title = cx.field_text(TITLE_FIELD);
+    assert_eq!(title.as_deref(), Some(words::UNTITLED));
+    let holds_the_keys = cx.focused().and_then(|node| node.key().map(str::to_owned));
+    assert_ne!(holds_the_keys.as_deref(), Some(TITLE_FIELD));
+    assert!(cx.find(OFFER).is_some());
+}

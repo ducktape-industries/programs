@@ -36,6 +36,7 @@ enum Jump {
 pub(crate) struct Talk {
     jump: Jump,
     pub(crate) parts: Reread<Vec<conversations_contract::PartHead>>,
+    pub(crate) is_page_spoken_on: Reread<bool>,
     /// Each block with comments, and its newest.
     heads: BTreeMap<BlockId, u64>,
     pub(crate) commenters: BTreeMap<BlockId, Commenters>,
@@ -122,6 +123,21 @@ async fn parts(
     .await
 }
 
+/// Whether anyone commented on the page itself, which `Parts` never lists: a notice of an edit or of
+/// a block's comment is told there too, and `Started` leaves both out.
+async fn is_page_spoken_on(host: Host, page: Option<PageId>) -> Result<bool, Error> {
+    let Some(page) = page else {
+        return Ok(false);
+    };
+    let started = conversations_contract::ask::Started {
+        at: conversations_contract::Address::of(pages_contract::discussed::resource(page)),
+        after: 0,
+        before: None,
+        limit: 1,
+    };
+    Ok(!host.query(started).await?.is_empty())
+}
+
 async fn commenters(host: Host, page: PageId, block: BlockId) -> Result<Vec<u64>, Error> {
     let asked = conversations_contract::ask::Writers {
         at: pages_contract::discussed::block_address(page, block),
@@ -153,6 +169,7 @@ impl Pages {
         self.read_editing(cx);
         self.read_presence(cx);
         self.read_parts(cx);
+        self.read_spoken_on(cx);
         self.read_stored(cx);
         self.read_working(cx);
     }
@@ -177,6 +194,15 @@ impl Pages {
             |view, reading| parts(reading.host(), view.shown_page()),
             Self::read_parts,
             Self::hear_parts,
+        );
+    }
+
+    fn read_spoken_on(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |view| &mut view.open_page.talk.is_page_spoken_on,
+            |view, reading| is_page_spoken_on(reading.host(), view.shown_page()),
+            Self::read_spoken_on,
         );
     }
 
@@ -253,8 +279,7 @@ impl Pages {
     }
 
     pub(crate) fn only_on_blocks(&self) -> Option<usize> {
-        let parts = self.open_page.talk.parts.ready()?;
-        let on_page = (parts.iter()).any(|part| part.anchor.is_empty() && part.count > 0);
+        let on_page = *self.open_page.talk.is_page_spoken_on.ready()?;
         let on_blocks: usize = self.discussed_blocks().values().sum();
         (!on_page && on_blocks > 0).then_some(on_blocks)
     }
@@ -472,20 +497,18 @@ mod tests {
     }
 
     #[test]
-    fn the_pages_own_comments_count_for_the_page_and_never_as_a_block() {
-        let part = |anchor, count| conversations::PartHead {
-            anchor,
-            count,
-            head: count,
+    fn comments_are_on_blocks_alone_until_the_page_itself_is_spoken_on() {
+        let on_a_block = conversations::PartHead {
+            anchor: vec![conversations::Part::new(pages::discussed::BLOCK, "5")],
+            count: 2,
+            head: 2,
         };
-        let block = |id: &str| conversations::Part::new(pages::discussed::BLOCK, id);
         let mut view = Pages::default();
-        *view.open_page.talk.parts = Loadable::Ready(vec![part(vec![block("5")], 2)]);
+        *view.open_page.talk.parts = Loadable::Ready(vec![on_a_block]);
+        assert_eq!(view.only_on_blocks(), None, "not known yet");
+        *view.open_page.talk.is_page_spoken_on = Loadable::Ready(false);
         assert_eq!(view.only_on_blocks(), Some(2), "comments on blocks alone");
-        let on_the_page = pages::discussed::block_address(1, TITLE).anchor;
-        *view.open_page.talk.parts =
-            Loadable::Ready(vec![part(on_the_page, 3), part(vec![block("5")], 2)]);
-        assert_eq!(view.discussed_blocks(), BTreeMap::from([(5, 2)]));
+        *view.open_page.talk.is_page_spoken_on = Loadable::Ready(true);
         assert_eq!(
             view.only_on_blocks(),
             None,

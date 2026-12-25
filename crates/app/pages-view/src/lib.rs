@@ -21,6 +21,7 @@ mod inline;
 mod keys;
 mod lists;
 mod more;
+mod offer;
 mod open_page;
 mod page;
 mod page_lines;
@@ -142,9 +143,13 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) making: Option<Task<()>>,
     #[serde(skip)]
+    pub(crate) just_made: Option<pages_contract::PageId>,
+    #[serde(skip)]
     pub(crate) freezes: BTreeMap<pages_contract::PageId, Task<()>>,
     #[serde(skip)]
     pub(crate) removals: BTreeMap<pages_contract::PageId, Task<()>>,
+    #[serde(skip)]
+    pub(crate) jobs_sent: BTreeMap<pages_contract::PageId, &'static str>,
     #[serde(skip)]
     pub(crate) stored: Reread<Rc<conversations_contract::view::Stored>>,
     #[serde(skip)]
@@ -218,8 +223,10 @@ impl Default for Pages {
             open_page: Default::default(),
             opening: None,
             making: None,
+            just_made: None,
             freezes: BTreeMap::new(),
             removals: BTreeMap::new(),
+            jobs_sent: BTreeMap::new(),
             stored: Default::default(),
             is_on_screen: false,
             another_room: Default::default(),
@@ -315,6 +322,7 @@ impl Pages {
         self.settle_showing(cx);
         self.settle_side(cx);
         self.settle_menu(cx);
+        self.settle_offer(cx);
         let asks = std::mem::take(&mut self.open_page.pending);
         let in_hand = self.open_page.focus.row();
         if let Some(doc) = &mut self.doc {

@@ -85,8 +85,9 @@ impl Pages {
         }
         let reader_stayed = self.is_open(key) & self.opening.is_none();
         let opens = made.last().filter(|_| reader_stayed);
-        if let Some(page) = opens {
-            self.go(Target::Page(*page), cx);
+        if let Some(page) = opens.copied() {
+            self.just_made = Some(page);
+            self.go(Target::Page(page), cx);
         }
     }
 }

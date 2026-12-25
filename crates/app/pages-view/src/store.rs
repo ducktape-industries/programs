@@ -52,6 +52,18 @@ pub(crate) async fn make(
     host.ask::<Submit<pages_contract::Contract>>(op).await
 }
 
+pub(crate) async fn say(host: Host, page: PageId, text: String) -> Result<Submitted, Error> {
+    let message_id = format!("pages-{:016x}", random(host.clone()).await?);
+    let resource = pages_contract::discussed::resource(page);
+    let op = conversations_contract::Op::PostText {
+        at: conversations_contract::Address::of(resource),
+        message_id,
+        text,
+    };
+    host.ask::<Submit<conversations_contract::Contract>>(op)
+        .await
+}
+
 pub(crate) async fn remove(host: Host, page: PageId) -> Result<Submitted, Error> {
     host.ask::<Submit<pages_contract::Contract>>(pages_contract::Op::RemovePage { page })
         .await

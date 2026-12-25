@@ -55,6 +55,16 @@ pub(crate) const PAGES_TO_LINK: &str = "Pages to link";
 pub(crate) const PEOPLE: &str = "People";
 pub(crate) const NO_MATCH: &str = "Nothing matches";
 pub(crate) const TYPE_HERE: &str = "Type / for blocks, @ for people, [[ for pages";
+pub(crate) const IN_YOUR_OWN_WORDS: &str = "In your own words";
+
+pub(crate) fn ask_to_write_it(agent: &str) -> String {
+    format!("Or ask {agent} to write it")
+}
+
+pub(crate) fn say_what_to_keep(agent: &str) -> String {
+    format!("Write @{agent} and what you want on this page.")
+}
+
 pub(crate) const TITLE: &str = "Title";
 pub(crate) const RESIZE_COLUMN: &str = "Resize the column";
 pub(crate) const GONE: &str = "This page no longer exists";

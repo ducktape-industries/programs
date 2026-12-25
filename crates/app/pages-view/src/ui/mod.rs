@@ -18,6 +18,7 @@ mod fresh;
 mod here;
 pub(crate) mod history;
 mod light;
+mod offer;
 pub(crate) mod phone;
 mod reads;
 pub(crate) mod tree;

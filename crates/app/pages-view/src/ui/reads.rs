@@ -21,6 +21,7 @@ use crate::edit::picture_path;
 use crate::find::Place;
 use crate::fresh::{Done, Edited, Said};
 use crate::history::Changed;
+use crate::offer::Offered;
 use crate::page_lines::{Beside, Laid, Line, position};
 use crate::present::Person;
 use crate::slides::Placing;
@@ -126,6 +127,7 @@ pub(super) struct Reads {
     side_w: Option<f32>,
     placed: BTreeMap<Line, Placing>,
     slides_within: Option<Line>,
+    offered: Option<Offered>,
 }
 
 impl Reads {
@@ -184,6 +186,7 @@ impl Reads {
             side_w: super::side_w(view),
             placed: open.listed.placed(),
             slides_within: open.listed.slides_within(),
+            offered: view.offered(),
         }
     }
 
@@ -256,6 +259,10 @@ impl Reads {
                 .map(|(at, _)| at),
         );
         lines.at(self.said.keys().copied());
+        let asks_another_face = |offered: &Offered| reads_otherwise(offered.agent.agent);
+        if self.offered.as_ref().is_some_and(asks_another_face) {
+            lines.stand([Line::End]);
+        }
     }
 
     fn names_acts(&self, was: &Reads, lines: &mut Lines) {
@@ -272,6 +279,9 @@ impl Reads {
             lines.at(revealed.map(|(block, _)| block));
         }
         lines.at(was.struck.symmetric_difference(&self.struck).copied());
+        if was.offered != self.offered {
+            lines.stand([Line::End]);
+        }
         if was.under_a_finger != self.under_a_finger {
             lines.whole(was.under_a_finger.into_iter().chain(self.under_a_finger));
         }

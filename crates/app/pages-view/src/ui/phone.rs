@@ -75,8 +75,7 @@ fn places(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     let shared = list("pages-shared-list", words::SHARED, false);
     let mine = list("pages-mine-list", words::MINE, true);
     let new = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
-        let place = view.home().unwrap_or(pages_contract::Place::Shared);
-        view.new_page(place, cx)
+        view.new_page(pages_contract::Place::Shared, cx)
     });
     let reader = (view.me).map_or_else(Wearer::unknown, |me| view.faces().of(me));
     let (page, room) = design::page(

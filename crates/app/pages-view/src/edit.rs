@@ -3,7 +3,7 @@
 //! and links.
 use std::collections::BTreeSet;
 
-use pages_contract::text;
+use pages_contract::{TITLE, text};
 use view::accounts::{Found, Names, Principal};
 use view::methods::{ClipboardRead, ClipboardWrite};
 use view::prelude::*;
@@ -159,6 +159,7 @@ impl Pages {
         };
         let Some(doc) = &mut self.doc else { return };
         let landed = match act {
+            Act::Split if id == TITLE => doc.split(id, selection.end),
             Act::Split => doc.split(id, selection.start),
             Act::JoinBack => doc.join_back(id),
             Act::JoinForward => doc.join_forward(id),
@@ -852,6 +853,7 @@ impl Pages {
 
     pub(crate) fn show_side(&mut self, side: Side, cx: &mut Context<Self>) {
         self.open_page.talk.cancel_jump();
+        self.asks_in_words_no_more();
         self.side = match self.side == side {
             true => Side::None,
             false => side,

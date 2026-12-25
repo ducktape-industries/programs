@@ -1122,6 +1122,10 @@ impl TestAppContext {
             let Ok(command) = wire::decode::<wire::WidgetCommand>(&request.payload) else {
                 continue;
             };
+            if let wire::WidgetCommand::SelectAll { target } = &command {
+                events.extend(self.selects_all(&root, target));
+                continue;
+            }
             let (target, cursor, len) = match &command {
                 wire::WidgetCommand::Replace {
                     target,
@@ -1200,6 +1204,26 @@ impl TestAppContext {
             });
         }
         events
+    }
+    fn selects_all(&mut self, root: &Node, target: &[wire::ElementIdWire]) -> Option<Event> {
+        let chain = Focus::Path(target.to_vec()).chain(root)?;
+        let Some(Node::Field {
+            on_change: Some(handler),
+            ..
+        }) = chain.last()
+        else {
+            panic!("every word chosen in no field that hears changes: {target:?}");
+        };
+        let held = self.fields.get_mut(target)?;
+        let all = wire::TextRange {
+            start: 0,
+            end: held.text.len() as u32,
+        };
+        let change = held.change(&mut self.text_revision, None, all);
+        Some(Event::Text {
+            handler: *handler,
+            change,
+        })
     }
     /// The field with key or placeholder `name` is submitted (Enter).
     pub fn simulate_submit(&mut self, name: &str) {

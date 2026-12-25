@@ -227,8 +227,12 @@ impl Pages {
         self.leave_page(cx);
         self.put_by(cx);
         doc.by = doc.by.or(self.me);
+        let is_just_made = self.just_made.take() == Some(doc.page.id);
         self.doc = Some(doc);
         self.stands(cx);
+        if is_just_made {
+            self.takes_up_the_title();
+        }
         if self.side == crate::Side::History {
             self.open_history(cx);
         }
@@ -310,8 +314,7 @@ impl Pages {
         if ask.label != crate::PAGE {
             return;
         }
-        let place = self.home().unwrap_or(Place::Shared);
-        self.make(place, Some(asked), cx).detach();
+        self.make(Place::Shared, Some(asked), cx).detach();
     }
 
     fn make(
@@ -359,6 +362,7 @@ impl Pages {
             asked.made(page.to_string());
         }
         if opens {
+            self.just_made = Some(page);
             self.open(page, cx);
         }
     }
@@ -416,6 +420,7 @@ mod tests {
     mod left;
     mod long;
     mod message_links;
+    mod offer;
     mod opening;
     mod sub_page;
     mod ticks;

@@ -107,10 +107,18 @@ pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<An
 
 pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit, close: Option<AnyElement>) -> Stateful<Div> {
     let head = design::title_bar(words::DISCUSSION, close, &k.ladder, &k.theme);
+    let given = match view.asked_in_words() {
+        Some(agent) => Given {
+            compose: true,
+            intro: Some(words::say_what_to_keep(&agent.name)),
+            ..Given::default()
+        },
+        None => Given::default(),
+    };
     let frame = (view.embedded_conversation_link(None)).map(|link| {
         view::embed("pages-discussion-frame", link)
             .body()
-            .given(frame::encode(&Given::default()))
+            .given(frame::encode(&given))
             .shares_layer()
             .when(view.open_page.talk.destination().is_some(), |frame| {
                 frame.on_ask(

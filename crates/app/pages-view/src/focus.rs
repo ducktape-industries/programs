@@ -1,13 +1,15 @@
 //! The block in hand on the open page, which its menus act on, and whether the keyboard is in its
 //! words. Every move of the keyboard this view makes or is told of goes through here, so whatever
 //! asks where this person writes reads the one answer.
-use pages_contract::BlockId;
+use pages_contract::{BlockId, TITLE};
 use view::prelude::*;
+use view::wire::{ElementIdWire, WidgetCommand};
 
 use crate::Pages;
 use crate::block::Shape;
 use crate::blocks::InHand;
 use crate::find::Place;
+use crate::hand::field_id;
 
 /// A block's words that hold the caret: the row they are drawn in, and the block they are of,
 /// which in a table is the caret's line.
@@ -78,6 +80,13 @@ impl Pages {
 
     pub(crate) fn focus_row(&mut self, row: BlockId, window: &mut Window) {
         self.focus_words(Place::Block(row), window);
+    }
+
+    pub(crate) fn takes_up_the_title(&mut self) {
+        let target = vec![ElementIdWire::Name(field_id(TITLE).into())];
+        let chooses_its_words = WidgetCommand::SelectAll { target };
+        self.open_page.pending.push((TITLE, chooses_its_words));
+        self.open_page.pending_focus = Some(TITLE);
     }
 
     pub(crate) fn focus_words(&mut self, place: Place, window: &mut Window) {

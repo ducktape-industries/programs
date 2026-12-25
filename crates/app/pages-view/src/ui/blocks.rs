@@ -27,7 +27,7 @@ use crate::page_lines::{Drawn, Line};
 use crate::sight::{Owed, Sight};
 use crate::slides::{self, Leaving, Spot};
 use crate::ui::light::reads_over;
-use crate::ui::{follows, fresh};
+use crate::ui::{follows, fresh, offer};
 use crate::{Cx, Kit, MenuKind, Pages, words};
 use working_view::Shown;
 
@@ -215,7 +215,10 @@ fn drawn_line(view: &Pages, line: Line, marks: &Marks, cx: Cx, k: &Kit) -> AnyEl
     let (row, at) = match line {
         Line::Block(id) => (row(id), 0),
         Line::Table(id, line) => (row(id), row(id).map_or(0, |row| row.line_at(line))),
-        Line::End => return under_the_words(view, k).child(end(cx)).into_any_element(),
+        Line::End => {
+            let under = under_the_words(view, k).children(offer::line(view, cx, k));
+            return under.child(end(cx)).into_any_element();
+        }
     };
     let Some(row) = row else {
         return div().into_any_element();
@@ -3493,6 +3496,7 @@ mod row_tests {
             let cx = discussed_on(width, touch, |view| {
                 view.side = crate::Side::Discussion;
                 *view.open_page.talk.parts = Loadable::Ready(vec![heard(5, 2), heard(6, 2)]);
+                *view.open_page.talk.is_page_spoken_on = Loadable::Ready(false);
             });
             assert!(cx.find("pages-discussion-frame").is_some(), "{touch}");
             assert!(
@@ -3501,15 +3505,11 @@ mod row_tests {
                 cx.texts()
             );
         }
-        let on_page = conversations::PartHead {
-            anchor: vec![],
-            count: 1,
-            head: 1,
-        };
-        for parts in [vec![heard(5, 2), on_page], vec![]] {
+        for (parts, on_page) in [(vec![heard(5, 2)], true), (vec![], false)] {
             let cx = discussed(2000., |view| {
                 view.side = crate::Side::Discussion;
                 *view.open_page.talk.parts = Loadable::Ready(parts);
+                *view.open_page.talk.is_page_spoken_on = Loadable::Ready(on_page);
             });
             assert!(cx.find("pages-discussion-on-blocks").is_none());
         }

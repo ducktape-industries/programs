@@ -10,7 +10,7 @@ use view::prelude::*;
 use crate::edit::Landing;
 use crate::pointer::{Pointer, Selection};
 use crate::{Menu, byline, columns, discussion, find, focus, fresh, history, more, page_lines};
-use crate::{Pages, present, sections, sight, store};
+use crate::{Pages, offer, present, sections, sight, store};
 
 #[derive(Default)]
 pub(crate) struct OpenPage {
@@ -50,6 +50,7 @@ pub(crate) struct OpenPage {
     pub(crate) pending: Vec<(BlockId, view::wire::WidgetCommand)>,
     pub(crate) pending_focus: Option<BlockId>,
     pub(crate) struck: BTreeSet<BlockId>,
+    pub(crate) offer: offer::Offer,
 }
 
 /// A page asked for and still being read: the one before it stays on the screen until it is here,
