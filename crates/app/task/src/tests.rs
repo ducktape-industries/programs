@@ -345,15 +345,18 @@ fn task(host: &MockHost, id: TaskId) -> TaskRow {
 }
 
 fn steps(host: &MockHost, id: TaskId) -> Vec<What> {
-    match ask(
-        host,
-        Query::Steps {
-            task: id,
-            page: page(),
-        },
-    ) {
-        Reply::Steps(steps) => steps.items.into_iter().map(|step| step.what).collect(),
-        other => panic!("{other:?}"),
+    let mut whole = Vec::new();
+    let mut after = None;
+    loop {
+        let page = PageRequest { after, ..page() };
+        let Reply::Steps(steps) = ask(host, Query::Steps { task: id, page }) else {
+            panic!("not steps");
+        };
+        whole.extend(steps.items.into_iter().map(|step| step.what));
+        after = steps.next;
+        if after.is_none() {
+            return whole;
+        }
     }
 }
 
