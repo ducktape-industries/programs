@@ -104,7 +104,7 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, tables, after, 64))
     }),
     Move::new("waits cleared", |ctx, after| {
-        crate::waits::cleared_page(ctx, after, 64)
+        crate::waits::cleared_page(ctx, moves::row(after), 64)
     })
     .out_of(crate::waits::TABLES),
     Move::new("resumed lines withdrawn", |ctx, _| {

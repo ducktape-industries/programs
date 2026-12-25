@@ -77,7 +77,12 @@ pub const fn names<const N: usize>(moves: &[Move]) -> [&'static str; N] {
 
 pub fn cursor<C: BorshDeserialize>(after: Option<Vec<u8>>) -> Result<Option<C>, Error> {
     let read = |bytes: Vec<u8>| program::decoded("moves", "a page's cursor", &bytes);
-    after.map(read).transpose()
+    row(after).map(read).transpose()
+}
+
+/// The row a page goes on after: none also where it, or an earlier build of it, answered `more`.
+pub fn row(after: Option<Vec<u8>>) -> Option<Vec<u8>> {
+    after.filter(|row| !row.is_empty())
 }
 
 pub fn more(more: bool) -> Option<Vec<u8>> {
@@ -130,7 +135,7 @@ pub fn clear_range(
     after: Option<Vec<u8>>,
     limit: u64,
 ) -> Option<Vec<u8>> {
-    let left = match after {
+    let left = match row(after) {
         Some(row) => range.after(row),
         None => range,
     };
@@ -380,10 +385,7 @@ fn first_unfinished<'m>(ctx: &ExecCtx, moves: &'m [Move]) -> Result<Option<Unfin
     for each in moves {
         match REACHED.get(ctx, &each.name.to_owned())? {
             Some(MoveReached::End) => {}
-            Some(MoveReached::Cursor(cursor)) => {
-                let place = Some(cursor).filter(|cursor| !cursor.is_empty());
-                return Ok(Some((each, place)));
-            }
+            Some(MoveReached::Cursor(cursor)) => return Ok(Some((each, Some(cursor)))),
             None => return Ok(Some((each, None))),
         }
     }

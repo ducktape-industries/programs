@@ -9,8 +9,8 @@ use store::{Item, Kind, Map, Owned, PageResponse};
 
 use super::again::{CLEARED_TO, from_the_start};
 use super::{
-    Move, MoveReached, after_landing, carry_on, clear, first_unfinished, founded, land,
-    page_beside_owned_rows, take, upgraded,
+    Move, MoveReached, after_landing, carry_on, clear, first_unfinished, founded, land, more,
+    page_beside_owned_rows, row, take, upgraded,
 };
 
 const PROGRAM: &str = "owner/ledger";
@@ -188,7 +188,7 @@ fn a_page_runs_on_through_short_tables_and_keeps_to_one_row_where_a_table_is_one
 #[test]
 fn a_walk_an_earlier_build_left_with_no_place_goes_on_from_the_front() {
     const CLEARS: &[Move] = &[Move::new("old let go", |ctx, after| {
-        assert_eq!(after, None);
+        assert_eq!(row(after.clone()), None);
         Ok(clear(ctx, &[OLD.prefix()], after, 5))
     })];
     let host = with_rows(3);
@@ -196,6 +196,20 @@ fn a_walk_an_earlier_build_left_with_no_place_goes_on_from_the_front() {
     super::REACHED.put(&at(&host, 2), &"old let go".to_owned(), &no_place);
     carry_on(&at(&host, 2), CLEARS, &Op::CarryOn).unwrap();
     assert_eq!(OLD.all(&at(&host, 3)).unwrap(), []);
+}
+
+#[test]
+fn a_page_that_answers_more_is_told_from_the_first_page() {
+    const TWICE: &[Move] = &[Move::new("twice", |ctx, after| {
+        let already_ran = after.is_some();
+        NEW.put(ctx, &u64::from(already_ran), &7);
+        Ok(more(!already_ran))
+    })];
+    let host = with_rows(0);
+    carry_on(&at(&host, 2), TWICE, &Op::CarryOn).unwrap();
+    assert_eq!(NEW.all(&at(&host, 3)).unwrap(), [(0, 7)]);
+    carry_on(&at(&host, 3), TWICE, &Op::CarryOn).unwrap();
+    assert_eq!(NEW.all(&at(&host, 4)).unwrap(), [(0, 7), (1, 7)]);
 }
 
 #[test]

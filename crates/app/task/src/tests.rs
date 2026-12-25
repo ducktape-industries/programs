@@ -2483,6 +2483,10 @@ fn hear_first_deletes_the_link_indexes_kept_before_a_page_at_a_time() {
     assert!(!abi::decode::<bool>(&host.take_output()).unwrap());
     let read = host.query(env());
     assert!(crate::state::CHANGES_LINKED.all(&read).unwrap().is_empty());
+    assert_eq!(crate::state::PLACES_LINKED.all(&read).unwrap().len(), 1);
+    send(&host, 17, Op::Hear { limit: 1 }).unwrap();
+    assert!(!abi::decode::<bool>(&host.take_output()).unwrap());
+    let read = host.query(env());
     assert!(crate::state::PLACES_LINKED.all(&read).unwrap().is_empty());
     assert!(subscriptions_sent(&host).is_empty(), "the walk starts next");
     send(&host, 17, Op::Hear { limit: 1 }).unwrap();

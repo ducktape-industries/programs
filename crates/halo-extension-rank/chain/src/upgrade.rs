@@ -26,7 +26,7 @@ pub(crate) struct OwnersOffer {
 pub(crate) const OFFERS: Map<Vec<u8>, OwnersOffer> = Map::new("offers/");
 
 pub(crate) const MOVES: &[Move] = &[Move::new("offers into the pool", |ctx, after| {
-    into_the_pool_page(ctx, after, 20)
+    into_the_pool_page(ctx, moves::row(after), 20)
 })
 .out_of(&[OFFERS.prefix()])];
 

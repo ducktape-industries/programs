@@ -17,7 +17,7 @@ pub(crate) const ASKS: &[&str] = &[notifications_contract::ROLE];
 
 pub(crate) const MOVES: &[Move] = &[
     Move::new("staged squashes by place", |ctx, after| {
-        crate::line::keep_staged_by_place(ctx, after, 100)
+        crate::line::keep_staged_by_place(ctx, moves::row(after), 100)
     })
     .out_of(&[MERGE_STAGED.prefix()]),
     Move::new("reviews asked, told", |ctx, after| {

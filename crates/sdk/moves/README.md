@@ -103,13 +103,16 @@ Adding a walk:
 2. Until its walk ends, the program is asked over rows it hasn't reached yet, so what reads them
    answers for both.
 3. Tables no code reads any more are let go by a `Move` whose page is `clear`, one after the other, or
-   `clear_range` for a part of one. `take` does the same and hands over the rows it removed, for a page
-   that puts them elsewhere. Each answers the last row it removed, and the next page goes on after it.
-   A page that removes rows never starts from the front of their table again: a removed row stays in
-   the store until its files are merged, so each page would walk past every row the pages before it
-   took. harness' walk over old waits did, and its run grew from 70 ms to 300 ms of every block over
-   180,000 rows. A page that keeps its own place answers `more`; one that answers its place in a shape
-   of its own reads it back with `cursor`; one over the rows of one table answers `batch`'s own.
+   `clear_range` for a part of one. `take` does the same and hands over the rows it removed, for a
+   page that puts them elsewhere. Each answers the last row it removed, and the next page goes on
+   after it. A page that removes rows never starts from the front of their table again: a removed row
+   stays in the store until its files are merged, so each page would walk past every row the pages
+   before it took. harness' walk over old waits did, and its run grew from 70 ms to 300 ms of every
+   block over 180,000 rows. A page that keeps its own place answers `more`; one that answers its place
+   in a shape of its own reads it back with `cursor`; one over the rows of one table answers `batch`'s
+   own. A page is handed exactly what the page before it answered, so after `more` it gets a place
+   that names no row, which chat's page takes to mean that the history is handed over. A walk that
+   answered `more` in an earlier build and names a row now reads its place through `row`.
 4. A program that declares its `TABLES` lists `moves::TABLES` among them.
 5. Size a page by the rows it writes or removes, not by the rows it reads. A walk runs a page in every
    block until it ends, nobody can pause it, and everyone's frames wait for the same blocks. Where one
