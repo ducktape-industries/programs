@@ -2,7 +2,7 @@
 //! at what, and the day by the hour.
 use super::parts::drawn_until_parked;
 use super::work::{
-    INVOICES, LEDGER, RECEIPTS, REMINDERS, at_a_task, by_work, in_order, spent_in, working,
+    INVOICES, LEDGER, RECEIPTS, REMINDERS, at_a_task, by_work, goes_on, in_order, spent_in, working,
 };
 use super::*;
 use view::methods::LinkVisit;
@@ -13,6 +13,24 @@ const REFUSED: &str = "the model refused the request (400): {\"type\":\"error\"}
 
 fn row_of(conversation: u64) -> String {
     format!("work-ducktape-industries/task task {conversation}")
+}
+
+fn every_line_slides_once(cx: &TestAppContext) {
+    use view::wire::Node;
+    fn walk(node: &Node, boxes: usize, wrong: &mut Vec<(usize, String)>) {
+        let motion = node.interactivity().and_then(|own| own.motion.as_ref());
+        let slides = motion.is_some_and(|motion| motion.moves.is_some());
+        let boxes = boxes + usize::from(slides);
+        let is_a_line_astray = matches!(node, Node::Text(_)) && boxes != 1;
+        if is_a_line_astray {
+            wrong.push((boxes, format!("{node:?}")));
+        }
+        let children = node.children().iter();
+        children.for_each(|child| walk(child, boxes, wrong));
+    }
+    let mut wrong = Vec::new();
+    walk(cx.node("front"), 0, &mut wrong);
+    assert!(wrong.is_empty(), "{wrong:?}");
 }
 
 fn receipts_failed(text: &str) -> Net {
@@ -48,6 +66,7 @@ fn a_providers_own_answer_stands_behind_the_words_it_was_refused_in() {
     cx.simulate_click("The whole error: Keep receipts for seven years");
     cx.run_until_parked();
     assert!(cx.has_text(REFUSED), "{:?}", cx.texts());
+    every_line_slides_once(&cx);
     cx.simulate_click("The whole error: Keep receipts for seven years");
     cx.run_until_parked();
     assert!(!cx.has_text(REFUSED), "{:?}", cx.texts());
@@ -86,6 +105,8 @@ fn more_of_what_finished_and_more_of_what_waits_are_told_apart() {
     let mut net = working();
     let finished = (300..320).map(|conversation| at_a_task(conversation, SCOUT));
     let waiting = (200..220).map(|conversation| thread(conversation, SCOUT, EDDY, ""));
+    let held = (200..220).map(|conversation| goes_on(conversation, conversation, SCOUT, 12));
+    net.under_way.extend(held);
     for row in finished.chain(waiting) {
         net.usage.push(spent_in(SCOUT, row.id));
         net.threads.push(row);
@@ -99,6 +120,7 @@ fn more_of_what_finished_and_more_of_what_waits_are_told_apart() {
         cx.run_until_parked();
         assert!(cx.texts().len() > before, "{more}: {:?}", cx.texts());
     }
+    every_line_slides_once(&cx);
 }
 
 fn three_days_ago(conversation: u64) -> ThreadRow {
@@ -185,6 +207,7 @@ fn what_waits_on_someone_else_is_one_line_that_opens_to_what_waits() {
     cx.simulate_click(&format!("work-on-{ADA}"));
     cx.run_until_parked();
     in_order(&cx, &["Ada", "Move the ledger to the new store"]);
+    every_line_slides_once(&cx);
 }
 
 #[test]
@@ -226,6 +249,7 @@ fn an_agent_at_many_things_shows_the_first_of_them_until_asked_for_all() {
     cx.simulate_click(&rest);
     cx.run_until_parked();
     in_order(&cx, &["Piece 204", "Piece 206", "Fewer"]);
+    every_line_slides_once(&cx);
     assert_eq!(heard(&cx).as_deref(), Some("Fewer: Scout"));
 }
 

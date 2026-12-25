@@ -233,6 +233,7 @@ fn head<V: 'static>(
     });
     let head = div()
         .id("asks-lay")
+        .motion(design::slides())
         .flex()
         .items_center()
         .gap(space::SM)
@@ -304,6 +305,7 @@ fn words<V: 'static>(
     });
     let told = div()
         .id(TOLD)
+        .motion(design::slides())
         .flex()
         .flex_col()
         .gap(space::XS)
@@ -505,6 +507,7 @@ fn line<V: 'static>(
     let raised = theme.surface;
     let line = design::wraps(div(), ladder)
         .id(line_id(&ask.id))
+        .motion(design::slides())
         .flex()
         .items_center()
         .gap(rem(12.))

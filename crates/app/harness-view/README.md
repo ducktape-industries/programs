@@ -144,10 +144,11 @@ answers it. One that is not set up wears its plain face.
 
 ## Home
 
-In the looks that open with Stats, wide windows put the list on the left and narrow ones stack the
-two panes with Stats first. Choosing an agent opens its details. Back or pressing the selected row in
-the docked list returns home. On phones each is a tab. Explicit links and restored details keep their
-destination.
+In the looks that open with Stats, wide windows put the list on the left and narrow ones stack the two
+panes with Stats first. The list is 288 wide there, so a row keeps the name on a line of its own, over
+the state and what the agent does, and puts the small line of its week under when it last moved. Choosing
+an agent opens its details. Back or pressing the selected row in the docked list returns home. On phones
+each is a tab. Explicit links and restored details keep their destination.
 
 ## Stats
 

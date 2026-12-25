@@ -293,7 +293,7 @@ fn known_as(lead: &Lead, called: Called) -> String {
 fn title(view: &Agents, about: &About) -> Option<String> {
     let work = view.work();
     let given = work.given(about).map(|given| given.title(view.called()));
-    given.or_else(|| work.named(about)?.title.clone())
+    given.or_else(|| work.title(about).map(str::to_owned))
 }
 
 pub(crate) fn called(view: &Agents, about: &About, lead: &Lead) -> (String, Option<String>) {
@@ -490,7 +490,7 @@ pub(crate) fn tabs(
             )
         })
         .collect();
-    design::strip(bar.build().flex().children(tabs), ladder, theme)
+    design::strip(bar.build().flex().children(tabs), ladder, theme).mx(-space::BLOCK)
 }
 
 fn unanswered(

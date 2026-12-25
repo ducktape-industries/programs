@@ -178,6 +178,7 @@ pub(crate) struct State {
     now: u64,
     asked: Option<Day>,
     pub names: Reread<BTreeMap<About, Named>>,
+    opened_as: Option<(About, String)>,
     /// What gave a conversation its work, by which one that is its own work is called.
     given: BTreeMap<u64, Given>,
     wanted: BTreeMap<About, ToName>,
@@ -789,6 +790,17 @@ impl State {
 
     pub(crate) fn named(&self, about: &About) -> Option<&Named> {
         self.names.ready()?.get(about)
+    }
+
+    pub(crate) fn opened_as(&mut self, about: About, title: Option<String>) {
+        self.opened_as = title.map(|title| (about, title));
+    }
+
+    pub(crate) fn title(&self, about: &About) -> Option<&str> {
+        let named = self.named(about);
+        let named = named.and_then(|named| named.title.as_deref());
+        let opened_as = self.opened_as.as_ref().filter(|(of, _)| of == about);
+        named.or(opened_as.map(|(_, title)| title.as_str()))
     }
 
     pub(crate) fn given(&self, about: &About) -> Option<&Given> {

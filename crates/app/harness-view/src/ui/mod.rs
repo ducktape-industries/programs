@@ -33,6 +33,7 @@ use crate::words::{thinking_short, thinking_words};
 use crate::{Agents, Look, Screen, State};
 
 const LIST: f32 = 288.;
+const BESIDE_THE_LIST: Pixels = px(8.);
 
 #[derive(Clone, Copy)]
 struct Panes {
@@ -86,16 +87,13 @@ fn front_across(touch: bool, cx: &App) -> f32 {
 }
 
 fn split(list: AnyElement, side: AnyElement, docked: bool, theme: &Theme) -> AnyElement {
-    let panes = div()
-        .id("agents-panes")
-        .flex_1()
-        .min_h_0()
-        .flex()
-        .gap(space::BLOCK);
+    let panes = div().id("agents-panes").flex_1().min_h_0().flex();
     let list = div()
         .id("agents-list-pane")
         .overflow_y_scroll()
         .border_color(theme.border)
+        .ml(-BESIDE_THE_LIST)
+        .pl(BESIDE_THE_LIST)
         .child(list);
     let side = div()
         .id("agents-side")
@@ -106,12 +104,21 @@ fn split(list: AnyElement, side: AnyElement, docked: bool, theme: &Theme) -> Any
         .child(side);
     match docked {
         true => panes
-            .child(list.w(px(LIST)).flex_none().pr(space::BLOCK).border_r_1())
-            .child(side.mr(-space::BLOCK)),
-        false => panes
-            .flex_col()
-            .child(side)
-            .child(list.flex_1().min_h_0().pt(space::BLOCK).border_t_1()),
+            .child(
+                list.w(px(LIST) + BESIDE_THE_LIST)
+                    .flex_none()
+                    .pr(space::BLOCK)
+                    .border_r_1(),
+            )
+            .child(side.pl(space::BLOCK).mr(-space::BLOCK)),
+        false => panes.flex_col().gap(space::BLOCK).child(side).child(
+            list.flex_1()
+                .min_h_0()
+                .mr(-BESIDE_THE_LIST)
+                .pr(BESIDE_THE_LIST)
+                .pt(space::BLOCK)
+                .border_t_1(),
+        ),
     }
     .into_any_element()
 }
@@ -290,18 +297,22 @@ pub(crate) fn state_words(state: State) -> &'static str {
     }
 }
 
+fn state_ink(state: State, theme: &Theme) -> (Hsla, Hsla) {
+    match state {
+        State::Idle => (theme.muted, theme.surface_raised),
+        State::Working => (theme.agent, theme.agent_soft),
+        State::Stuck => (theme.warning, theme.warning_soft),
+        State::NoNode | State::Unconfigured => (theme.danger, theme.danger_soft),
+    }
+}
+
 pub(crate) fn state_badge(
     id: impl Into<ElementId>,
     state: State,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let (foreground, background) = match state {
-        State::Idle => (theme.muted, theme.surface_raised),
-        State::Working => (theme.success, theme.success_soft),
-        State::Stuck => (theme.warning, theme.warning_soft),
-        State::NoNode | State::Unconfigured => (theme.danger, theme.danger_soft),
-    };
+    let (foreground, background) = state_ink(state, theme);
     dotted(id, state_words(state), foreground, background, ladder)
 }
 

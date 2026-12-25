@@ -9,7 +9,7 @@ use view::design::{Hand, HandOver, Moves, Stand};
 use view::faces::Wearer;
 use view::prelude::*;
 use working_view::asks::{self, Ask, Asked, AskedHand, Pressed, icon_of};
-use working_view::{AtWork, Busy, Hold, SaysWork, follow_work};
+use working_view::{AtWork, Busy, Hold, On, SaysWork, follow_work};
 
 use crate::Agents;
 use crate::places::Opening;
@@ -292,6 +292,16 @@ impl Front {
                 },
             })
             .collect()
+    }
+
+    fn thing(&self, conversation: u64) -> Option<String> {
+        let busy = self.at_work.busy().unwrap_or_default();
+        let mut works = busy.iter().flat_map(|busy| &busy.works);
+        let work = works.find(|work| work.conversation == conversation)?;
+        match work.on.as_ref()? {
+            On::Thing(title) => Some(title.clone()),
+            On::Words { .. } | On::Topic(_) => None,
+        }
     }
 
     pub(crate) fn groups(&self) -> Vec<Group> {
@@ -595,6 +605,10 @@ impl Agents {
             Wants::Open(key) => self.leave_the_page(key.clone(), cx),
             Wants::At(conversation) => {
                 let about = self.work().about(*conversation);
+                let title = self.front().thing(*conversation);
+                tell(&self.work, cx, |work, _| {
+                    work.opened_as(about.clone(), title)
+                });
                 self.leave_the_page(about.key(), cx);
             }
             Wants::Retry(thread) => self.converse(Op::Retry { thread: *thread }, cx),

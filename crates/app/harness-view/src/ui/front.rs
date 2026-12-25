@@ -16,7 +16,7 @@ use crate::work::Shelf;
 
 const CARD: (f64, f64) = (28., 32.);
 const DOES_ACROSS: Rems = rem(240.);
-pub(super) const BESIDE_THE_WORDS: f64 = 12.;
+pub(super) const BESIDE_THE_WORDS: f64 = 16.;
 
 fn wants(
     wants: Wants,
@@ -98,6 +98,7 @@ fn drawn(line: &Line, each: &str, look: &Look, cx: &Context<Front>) -> Memo {
         let way = vec![id.clone()];
         let row = div()
             .id(id)
+            .motion(design::slides())
             .aria_label(line.title.clone())
             .aria_description(line.heard())
             .on_click(leaves(way, Wants::Open(line.key.clone()), cx));
@@ -114,7 +115,13 @@ fn lines(lines: &[Line], each: &str, look: &Look, cx: &Context<Front>) -> Vec<Me
         .collect()
 }
 
-fn more(of: &str, shelf: Shelf, listed: &Listed, look: &Look, cx: &Context<Front>) -> Option<Div> {
+fn more(
+    of: &str,
+    shelf: Shelf,
+    listed: &Listed,
+    look: &Look,
+    cx: &Context<Front>,
+) -> Option<Stateful<Div>> {
     listed.more.then(|| {
         let press = wants(Wants::More(shelf), cx);
         let id = SharedString::from(format!("work-{of}-more"));
@@ -122,6 +129,8 @@ fn more(of: &str, shelf: Shelf, listed: &Listed, look: &Look, cx: &Context<Front
             .named(format!("Show more {of}"))
             .small();
         div()
+            .id(format!("work-{of}-more-line"))
+            .motion(design::slides())
             .flex()
             .px(rem(look.sizes.side))
             .py(space::SM)
@@ -139,6 +148,7 @@ fn folded(
     let raised = look.theme.surface;
     let line = div()
         .id(id)
+        .motion(design::slides())
         .flex()
         .flex_none()
         .items_center()
@@ -229,6 +239,7 @@ impl Front {
             ));
             div()
                 .id(id)
+                .motion(design::slides())
                 .flex()
                 .flex_col()
                 .child(pressable(row, &look).child(face).child(said))
@@ -287,6 +298,7 @@ impl Front {
             let way = vec![id.clone()];
             let row = div()
                 .id(id)
+                .motion(design::slides())
                 .aria_label(piece.title.clone())
                 .aria_description(piece.does.clone())
                 .on_click(leaves(way, Wants::At(piece.conversation), cx));
@@ -316,6 +328,8 @@ impl Front {
             .min_w_0()
             .font_weight(FontWeight::SEMIBOLD);
         let head = design::wraps(div(), ladder)
+            .id(format!("work-of-{agent}"))
+            .motion(design::slides())
             .flex()
             .flex_none()
             .items_center()
@@ -415,9 +429,15 @@ impl Front {
             },
         };
         let columns = day(&shown, Front::hand_on_the_day, look, cx);
+        let columns = div()
+            .id("work-day")
+            .motion(design::slides())
+            .flex_none()
+            .child(columns);
         let refused = self.read.refused.clone().map(|refused| {
             let again = wants(Wants::Answers, cx);
             design::refused("work-answers", refused, &look.ladder, &look.theme, again)
+                .motion(design::slides())
         });
         let tall = match look.sizes.touch {
             true => rem(380.),
@@ -454,13 +474,13 @@ impl Front {
             ));
         let is_open = !waiting.lines.is_empty();
         let press = wants(Wants::Unfold(Shelf::Waiting), cx);
-        let head = folded(WAITING.to_owned(), said, is_open, press, look);
-        let rule = section()
+        let head = folded(WAITING.to_owned(), said, is_open, press, look)
             .mt(space::SM)
             .border_t_1()
             .border_color(look.theme.border);
         Some(
-            rule.child(head)
+            section()
+                .child(head)
                 .children(lines(&waiting.lines, LISTED, look, cx))
                 .children(more("waiting", Shelf::Waiting, waiting, look, cx)),
         )

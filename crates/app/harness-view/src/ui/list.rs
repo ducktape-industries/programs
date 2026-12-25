@@ -8,7 +8,8 @@ use view::prelude::*;
 use view::{FontWeight, Memo, Stateful};
 
 use super::{
-    REVOKED, caption, fold, folded_head, listed_face, opened, state_badge, state_words, waiting,
+    BESIDE_THE_LIST, REVOKED, caption, fold, folded_head, listed_face, opened, state_ink,
+    state_words, waiting,
 };
 use crate::lately::Listed;
 use crate::read::{Card, Groups, Roster};
@@ -173,7 +174,7 @@ fn walked(
         row(listed, at, &made, chosen, cx, theme, ladder)
     });
     let rows: Vec<Memo> = rows.collect();
-    list.flex().flex_col().children(rows)
+    list.flex().flex_col().mx(-BESIDE_THE_LIST).children(rows)
 }
 
 pub(super) fn group(
@@ -237,7 +238,7 @@ fn row(
     let lit = made.is_lit(at);
     let shown = (listed.clone(), chosen, at, made.met(at), lit);
     cx.memo(listed.row_id(), shown, move |_, _, _| {
-        let row = walked_row(listed.row_id(), lit, &theme);
+        let row = walked_row(listed.row_id(), lit, &theme).border_b_0();
         let row = row.when(chosen, |row| row.bg(theme.surface_raised));
         made.option(at, drawn(row, &listed, &theme, &ladder), chosen)
             .aria_label(heard(&listed))
@@ -259,33 +260,39 @@ fn drawn(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<view::Div> {
-    let named = design::wraps(div().flex().gap(space::SM), ladder)
-        .items_center()
-        .child(
-            design::one_line(div().min_w_0(), ladder)
-                .font_weight(FontWeight::MEDIUM)
-                .child(listed.name.clone()),
-        )
-        .child(state_badge(
-            format!("agent-{}-state", listed.agent),
-            listed.state,
-            theme,
+    let (ink, _) = state_ink(listed.state, theme);
+    let state = caption(state_words(listed.state), theme)
+        .id(format!("agent-{}-state", listed.agent))
+        .flex_none()
+        .text_color(ink);
+    let does = design::wraps(div().flex(), ladder)
+        .gap_x(space::XS)
+        .child(state)
+        .child(design::one_line(
+            caption(listed.said.clone(), theme).min_w_0(),
             ladder,
         ));
+    let lately = div()
+        .flex()
+        .flex_none()
+        .flex_col()
+        .items_end()
+        .child(caption(ago(listed), theme))
+        .children(listed.lately(theme));
     design::wraps(row, ladder)
         .child(listed_face(listed, FACE, theme))
         .child(
             design::beside(div())
                 .flex()
                 .flex_col()
-                .child(named)
-                .child(design::one_line(
-                    caption(listed.said.clone(), theme),
-                    ladder,
-                )),
+                .child(
+                    design::one_line(div(), ladder)
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(listed.name.clone()),
+                )
+                .child(does),
         )
-        .children(listed.lately(theme))
-        .child(caption(ago(listed), theme).flex_none())
+        .child(lately)
 }
 
 fn ago(listed: &Listed) -> String {

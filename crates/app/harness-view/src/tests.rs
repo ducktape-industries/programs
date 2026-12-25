@@ -1634,6 +1634,27 @@ fn the_list_shows_each_agent_with_its_state() {
 }
 
 #[test]
+fn a_name_in_the_list_of_agents_has_its_line_to_itself() {
+    use view::wire::Node;
+    fn says(node: &Node, words: &str) -> bool {
+        let is_said = matches!(node, Node::Text(_)) && format!("{node:?}").contains(words);
+        is_said || node.children().iter().any(|child| says(child, words))
+    }
+    fn is_named_beside(node: &Node, words: [&str; 2], name: &str) -> Option<bool> {
+        if !words.iter().all(|words| says(node, words)) {
+            return None;
+        }
+        let mut within = node.children().iter();
+        let within = within.find_map(|child| is_named_beside(child, words, name));
+        within.or_else(|| Some(says(node, name)))
+    }
+    let (cx, _) = seated(Net::default(), EDDY);
+    let row = cx.node(&format!("agent-{SCOUT}"));
+    let is_named_there = is_named_beside(row, ["Working", "in #general"], "Scout");
+    assert_eq!(is_named_there, Some(false));
+}
+
+#[test]
 fn no_node_shows_on_the_agent_and_in_the_thread() {
     let net = Net {
         serving: Vec::new(),
