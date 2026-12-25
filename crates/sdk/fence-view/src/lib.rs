@@ -1,6 +1,6 @@
-//! A fenced code block drawn as the picture its language writes, the same picture in every view: a
-//! `mermaid` block its diagram, a `json-render` block its screen. A view keeps [`Fences`],
-//! draws each such block through them, and hands the code that stands where the picture does not.
+//! A fenced code block, the same in every view: a `mermaid` block drawn as its diagram, a
+//! `json-render` block as its screen, any other as its code with Copy. A view keeps [`Fences`] and
+//! draws each block through them.
 mod diagram;
 mod draw;
 
@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use json_render::Surfaces;
-use view::design::Ladder;
+use view::design::{Answers, Ladder};
 use view::prelude::*;
 
 pub use draw::{Fence, Key, Source};
@@ -44,14 +44,17 @@ struct Block {
     diagram: Diagram,
 }
 
-/// The fenced blocks a view draws as pictures, by the [`Key`] it gives each; a clone holds the same
-/// ones.
+/// The fenced blocks a view draws, by the [`Key`] it gives each; a clone holds the same ones.
 #[derive(Clone, Default)]
 pub struct Fences {
     screens: Surfaces,
     blocks: Rc<RefCell<BTreeMap<String, Entity<Block>>>>,
     labels: Option<Entity<Labels>>,
+    copied: Option<Entity<Answers>>,
 }
+
+const COPY_CODE: &str = "Copy code";
+const COPIED: &str = "Copied";
 
 impl Fences {
     /// What a view keeps from its `attach` on: only there can it ask for its labels' sizes and what
@@ -61,6 +64,7 @@ impl Fences {
             screens: Surfaces::new(cx),
             blocks: Rc::default(),
             labels: Some(cx.new(Labels::new)),
+            copied: Some(cx.new(|_| Answers::default())),
         }
     }
 
@@ -93,8 +97,41 @@ impl Fences {
             let within = drawn.strip_prefix(drawn_as)?;
             let (block, place) = (format!("{document}{within}"), format!("{document}-{drawn}"));
             let (block, place) = (&*block, &*place);
-            self.read(Key { block, place }, lang, text, ladder, theme, cx)
+            Some(self.read(Key { block, place }, lang, text, ladder, theme, cx))
         }
+    }
+
+    fn copy(
+        &self,
+        place: &str,
+        text: &str,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &App,
+    ) -> AnyElement {
+        let copied = self.copied.as_ref();
+        let copied = copied.expect("a view makes its fences in attach, with Fences::new");
+        let control = format!("{place}-copy");
+        let answer = copied.get().of(&control, cx);
+        let (copied, said, code) = (copied.clone(), control.clone(), text.to_owned());
+        let press = move |_: &ClickEvent, _: &mut Window, app: &mut App| {
+            copied.update(app, |_, cx| {
+                design::copies(code.clone(), said.clone(), |answers| answers, cx)
+            });
+        };
+        let side = match ladder.touch {
+            true => ladder.code.size,
+            false => ladder.caption.size,
+        };
+        design::icon_button(
+            ElementId::Name(control.into()),
+            design::done_icon("copy", COPIED, answer, side, theme),
+            COPY_CODE,
+            ladder,
+            theme,
+            press,
+        )
+        .into_any_element()
     }
 
     pub fn read(
@@ -105,13 +142,11 @@ impl Fences {
         ladder: &Ladder,
         theme: &Theme,
         cx: &mut App,
-    ) -> Option<AnyElement> {
-        if !draws(lang) {
-            return None;
-        }
+    ) -> AnyElement {
+        let copy = Some(self.copy(key.place, text, ladder, theme, cx));
         let code = match ladder.touch {
-            true => markdown::phone::code_box(key.place, lang, text, ladder, theme),
-            false => markdown::desktop::code(key.place, lang, text, theme),
+            true => markdown::phone::code_box_with(key.place, lang, text, copy, ladder, theme),
+            false => markdown::desktop::code_with(key.place, lang, text, copy, theme),
         };
         let fence = Fence {
             key,
@@ -122,7 +157,7 @@ impl Fences {
             written: None,
             code,
         };
-        Some(self.draw(fence, ladder, theme, cx))
+        self.draw(fence, ladder, theme, cx)
     }
 }
 

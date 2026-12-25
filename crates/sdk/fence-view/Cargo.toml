@@ -5,11 +5,11 @@ license.workspace = true
 version.workspace = true
 publish = false
 
-# A fenced code block drawn as the picture its language writes, the same in every view: a mermaid
-# diagram, or a json-render screen.
+# A fenced code block, the same in every view: a mermaid diagram, a json-render screen, or its code
+# with Copy.
 [dependencies]
 view = { path = "../view" }
-# a block's code, where its picture does not stand
+# a block's code
 markdown = { path = "../markdown" }
 # a `json-render` block
 json-render = { path = "../json-render" }

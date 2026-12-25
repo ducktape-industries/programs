@@ -394,7 +394,7 @@ fn said_body(
     let mut fence = |drawn: &str, lang: &str, text: &str| {
         let (block, place) = (blocks.next()?, format!("chat-peek-{link}-{drawn}"));
         let (block, place) = (&*block, &*place);
-        (chat.fences).read(Key { block, place }, lang, text, ladder, theme, cx)
+        Some((chat.fences).read(Key { block, place }, lang, text, ladder, theme, cx))
     };
     let drawn = document.iter().enumerate().map(|(at, block)| {
         let key = format!("chat-peek-said-{at}");

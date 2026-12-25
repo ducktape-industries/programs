@@ -1,8 +1,8 @@
 # fence-view
 
-A fenced code block drawn as the picture its language writes, the same picture in every view that
-shows it: a `mermaid` block draws its diagram, and a `json-render` block its
-[json-render](../json-render/README.md) screen. Which languages draw is decided here alone
+A fenced code block, the same in every view that shows it: a `mermaid` block draws its diagram, a
+`json-render` block its [json-render](../json-render/README.md) screen, and any other stands as its
+code with a Copy that answers where it was pressed. Which languages draw is decided here alone
 (`draws(lang)`, `Picture::of`), so a language added here draws in every view at once, and a view
 never matches a language itself.
 
@@ -13,8 +13,9 @@ does not read whole or names no element at its root, stands as its code with the
 
 A view keeps one `Fences` (a handle: a clone holds the same blocks; `#[serde(skip)]` in its
 snapshot), makes it with `Fences::new(cx)` first in its `attach`, and lists `Capability::Text`, by
-which a diagram's labels are measured with the faces the app host draws (`text.measure`), and
-`Program`, `Host`, `Store` and `Blob`, by which a screen asks what its `queries` name.
+which a diagram's labels are measured with the faces the app host draws (`text.measure`),
+`Clipboard`, without which the host refuses its Copy, and `Program`, `Host`, `Store` and `Blob`, by
+which a screen asks what its `queries` name.
 
 - A document `markdown` draws: `fences.in_document(document, drawn_as, ladder, theme, cx)` is the
   `DrawFence` its drawing takes. `document` names what is read (a file's path, a blob, a part of a
@@ -27,7 +28,7 @@ which a diagram's labels are measured with the faces the app host draws (`text.m
   json-render's: `Boxed`, or `Ruled` where a picture only read, a screen or a diagram, stands between
   two rules and on no ground. `written` is when the block was written, where the view knows it
   of the block and not of its page: a screen that asks says it beside a value nothing answered.
-  `fences.read(key, ..)` draws one only read, `Boxed`, with `markdown`'s code.
+  `fences.read(key, ..)` draws one only read, `Boxed`, with `markdown`'s code and Copy.
 
 ## A block and its places
 
@@ -39,8 +40,9 @@ its peek, or a file in two panes. A `Key` says both facts, and neither stands fo
   what this device kept of it is read back wherever the block is drawn next.
 - `place` is one drawing of it. A diagram's room, zoom and source go by it, since each place is as
   wide as its own column: `{place}-switch` turns between the picture and the source,
-  `{place}-shrink` and `{place}-grow` zoom, `{place}-failed` says why nothing drew. What a press on a
-  screen gives the keys to goes by it too, so that they stay where the press was.
+  `{place}-shrink` and `{place}-grow` zoom, `{place}-copy` copies its code, `{place}-failed` says why
+  nothing drew. What a press on a screen gives the keys to goes by it too, so that they stay where the
+  press was.
 
 `Key::of_one_place` is for a block with only one place, such as a page's.
 
